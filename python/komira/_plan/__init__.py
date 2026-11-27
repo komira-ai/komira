@@ -5,8 +5,8 @@ wire the engine reads (src/plan_proto/plan.proto, src/plan_wire).
 door takes (`komira_plan_stream`), each node with the output schema the engine
 derives for it. Its scans read sources libkomira describes: `parquet_source`
 over the schema bytes of `komira_parquet_schema`, `binding_source` over the
-binding bytes of `komira_csv_binding` and `komira_json_binding`, keyed by the
-scan's path.
+binding bytes of `komira_csv_binding`, `komira_json_binding` and
+`komira_arrow_binding`, keyed by the scan's path.
 
 `encode_expr` gives the `WireExpr` of an expression node over an input schema,
 and `expr_field` the output field the engine derives for it. An input schema

@@ -7,9 +7,10 @@ own readers:
     parquet_source   the `WireSchema` bytes of `komira_parquet_schema`, put
                      in a `WireParquetSource` of one local path, as the SQL
                      catalog binds a registered file (no name, mtime 0)
-    binding_source   the `WireScanBinding` bytes of `komira_csv_binding` or
-                     `komira_json_binding`, whole: its fingerprint and
-                     snapshot token are the file's identity
+    binding_source   the `WireScanBinding` bytes of `komira_csv_binding`,
+                     `komira_json_binding` or `komira_arrow_binding`, whole:
+                     its fingerprint and snapshot token are the file's
+                     identity
 
 `encode_plan` takes these keyed by the scan's path. A `Scan` names its columns
 and their types itself; `encode_scan` checks them against the source, column
