@@ -9,7 +9,7 @@ reader; paths are taken as `register_parquet` takes them. Each takes
 default session, made by the first reader called without one. No table name
 is registered.
 
-`komira.read_feather(path, columns=None)` reads one local Arrow IPC file
+`komira.read_feather(path, columns=None)` (newer than 0.1.1623) reads one local Arrow IPC file
 (Feather v2: the File format, which starts and ends with `ARROW1`; the
 uncompressed, lz4 and zstd bodies pyarrow writes). The columns and their types,
 a timestamp's unit and timezone included, come from the file's footer when the
@@ -29,6 +29,6 @@ given `compat_level=polars.CompatLevel.oldest()`. The file is read again when th
 frame runs, and a column found with another type than at the reader is refused by
 name. It needs libkomira ABI 1.10.
 
-`komira.read_orc` is refused by name: the engine does not run an ORC scan.
+`komira.read_orc` is refused by name (newer than 0.1.1623): the engine does not run an ORC scan.
 
 Back to [the DataFrame overview](overview.md).

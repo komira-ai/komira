@@ -21,13 +21,14 @@ A frame is a plan: no verb runs a query, and `collect()` encodes the plan and
 runs it through `komira_plan_stream`. Nothing writes SQL text and nothing
 imports polars.
 
-- **Readers.** `scan_parquet`, `scan_ndjson`, `scan_csv` and `scan_ipc` (one local Arrow IPC
+- **Readers.** `scan_parquet`, `scan_ndjson`, `scan_csv` and `scan_ipc` (newer than 0.1.1623; one local Arrow IPC
   file, Feather v2; an Arrow IPC stream is refused; see
   [the pandas readers](../dataframe/readers.md) for the types it reads).
 - **`LazyFrame`.** `select`, `with_columns`, `filter`, `sort`, `head`,
   `limit`, `slice`, `tail`, `top_k`, `bottom_k`, `drop`, `rename`,
   `drop_nulls`, `columns`, `schema`, `explain` and `collect`;
-  [`group_by`, `join` and `unique`](group_by_join_unique.md).
+  [`group_by`, `join` and `unique`](group_by_join_unique.md) (newer than
+  0.1.1623).
 - **Module functions.** `col`, `lit`, `when`, `len`, `concat`.
 - **Names it does not define** raise `AttributeError`, with the refusal
   tables' message for the names they hold.
