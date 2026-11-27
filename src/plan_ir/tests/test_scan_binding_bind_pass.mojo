@@ -608,6 +608,8 @@ def test_two_child_expressions_descend_both_sides() raises:
     _walk_expr(m, 2, 12)
     var g = Expr.map_get(_subq(16), _subq(32))
     _walk_expr(g, 2, 48)
+    var lg = Expr.list_get(_subq(64), _subq(128))
+    _walk_expr(lg, 2, 192)
 
 
 def test_when_walks_every_condition_result_and_default() raises:
