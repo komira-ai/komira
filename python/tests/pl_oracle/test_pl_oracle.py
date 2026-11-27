@@ -13,7 +13,8 @@ file pyarrow writes here, with nulls in every column but the key, negative
 values, a NaN-free float column, a boolean, strings and narrow types, and over
 an empty file of the same columns:
 
-- the readers: a whole Parquet file, an NDJSON file, and the default session;
+- the readers: a whole Parquet file, an NDJSON file, Arrow IPC (Feather v2)
+  files and the default session;
 - select of columns and of expressions, with polars' output names (the
   leftmost column, `literal` for a literal on the left);
 - arithmetic with true division, and floor division and modulo with negative
@@ -38,7 +39,10 @@ an empty file of the same columns:
 And the edges the oracle does not cover: collect() twice runs the plan
 twice; collect() calls the plan entry and never the SQL entry; explain()
 renders the plan; a missing file is refused at the reader with the engine's
-message; frames of two sessions are refused by concat; a CSV scan, with a
+message; frames of two sessions are refused by concat; an Arrow IPC scan
+of files pyarrow (lz4, zstd and uncompressed bodies, several record batches)
+and polars wrote gives polars' frame, and an Arrow IPC stream, a Parquet file
+and a decimal column are refused at the reader with the engine's message; a CSV scan, with a
 semicolon separator and an empty field, gives polars' frame; and median, std,
 var and the min of a string column, which the engine's aggregation sinks do not
 serve yet, are refused at the terminal at execute.
@@ -60,6 +64,7 @@ import tempfile
 
 import polars as pl
 import pyarrow as pa
+import pyarrow.feather as feather
 import pyarrow.parquet as pq
 from polars.testing import assert_frame_equal
 
@@ -404,6 +409,60 @@ def test_ndjson_scan(session, work):
     check("ndjson", program(kpl, kpl.scan_ndjson(path, session=session)), program(pl, pl.scan_ndjson(path)), False)
 
 
+def test_ipc_scan(session, work):
+    """`scan_ipc` over Feather v2 files, written by pyarrow with each body codec
+    and several record batches, and by polars, gives what `pl.scan_ipc` gives."""
+    source = table()
+    paths = []
+    for codec in ("uncompressed", "lz4", "zstd"):
+        path = os.path.join(work, "t_" + codec + ".arrow")
+        feather.write_feather(source, path, compression=codec, chunksize=3)
+        paths.append((codec, path))
+    # polars' newest compatibility level writes strings as utf8_view, which the
+    # engine does not read; the oldest writes large_utf8, which it does.
+    polars_path = os.path.join(work, "t_polars.arrow")
+    pl.from_arrow(source).write_ipc(polars_path, compression="zstd", compat_level=pl.CompatLevel.oldest())
+    paths.append(("polars", polars_path))
+    programs = [
+        ("whole", lambda P, lf: lf),
+        ("filter", lambda P, lf: lf.filter(P.col("x") > 0).select("id", "g", (P.col("y") * 2).alias("twice"), "s")),
+        ("narrow", lambda P, lf: lf.select("u16", "i32", "f32", "flag").filter(P.col("i32") > 2)),
+        ("aggregate", lambda P, lf: lf.select(P.col("x").sum().alias("sx"), P.col("y").max().alias("my"), P.len().alias("n"))),
+    ]
+    for codec, path in paths:
+        for name, program in programs:
+            lf_k = program(kpl, kpl.scan_ipc(path, session=session))
+            lf_p = program(pl, pl.scan_ipc(path))
+            check("ipc " + codec + " " + name, lf_k, lf_p, False)
+
+
+def test_ipc_scan_refusals(session, work):
+    """A stream, a Parquet file, a missing file and a decimal column are refused at
+    the reader, each with the engine's message naming the file."""
+    not_a_file = (
+        "arrow ipc: '{}' is not an Arrow IPC file (it does not start and end with ARROW1); "
+        "an Arrow IPC stream is not read"
+    )
+    stream = os.path.join(work, "stream.arrow")
+    with pa.OSFile(stream, "wb") as sink, pa.ipc.new_stream(sink, table().schema) as writer:
+        writer.write_table(table())
+    parquet = os.path.join(work, "t.parquet")
+    pq.write_table(table(), parquet)
+    for path in (stream, parquet):
+        e = raised(lambda: kpl.scan_ipc(path, session=session))
+        assert type(e) is komira.BindError and str(e) == not_a_file.format(path), repr(e)
+    missing = os.path.join(work, "missing.arrow")
+    e = raised(lambda: kpl.scan_ipc(missing, session=session))
+    assert type(e) is komira.BindError and str(e).startswith("arrow ipc: '{}' cannot be opened: ".format(missing)), repr(e)
+    decimals = os.path.join(work, "decimals.arrow")
+    feather.write_feather(pa.table({"d": pa.array([1, 2], pa.decimal128(10, 2))}), decimals)
+    e = raised(lambda: kpl.scan_ipc(decimals, session=session))
+    want = "arrow ipc: '{}' has column 'd' of type decimal128, which komira does not read".format(decimals)
+    assert type(e) is komira.BindError and str(e) == want, repr(e)
+    # The session answers after each refusal.
+    assert kpl.scan_ipc(os.path.join(work, "t_lz4.arrow"), session=session).select(kpl.len()).collect().to_arrow().to_pylist() == [{"len": 10}]
+
+
 def test_default_session(path):
     got = kpl.scan_parquet(path).select(kpl.len()).collect().to_arrow()
     assert got.to_pylist() == [{"len": 10}]
@@ -507,6 +566,8 @@ def main(argv):
             run_cases(session, empty, EMPTY_CASES)
             test_head_of_an_unordered_frame_is_some_rows_of_it(session, path)
             test_ndjson_scan(session, work)
+            test_ipc_scan(session, work)
+            test_ipc_scan_refusals(session, work)
             test_default_session(path)
             test_collect_twice_runs_twice(session, path)
             test_collect_calls_the_plan_entry_and_never_sql(path)

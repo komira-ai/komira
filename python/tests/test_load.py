@@ -91,6 +91,7 @@ def main(args):
         "abi_version",
         "concat",
         "read_csv",
+        "read_feather",
         "read_json",
         "read_parquet",
     ]
@@ -217,7 +218,7 @@ def main(args):
     assert native.register_parquet(a, "two", parquet) is None
     assert native.last_error(a) == "", native.last_error(a)
 
-    # The four calls that answer bytes or text, each on a file it reads and on
+    # The calls that answer bytes or text, each on a file it reads and on
     # one it cannot.
     schema = native.parquet_schema(a, parquet)
     assert type(schema) is bytes and schema, schema
@@ -237,6 +238,18 @@ def main(args):
     binding = native.json_binding(a, ndjson)
     assert type(binding) is bytes and binding, binding
     engine_error(lambda: native.json_binding(a, gone), a, native, "bind")
+
+    # The Arrow IPC binding refuses a file that is not an Arrow IPC file (the
+    # Parquet file here) with the message that names it, at step bind, and a
+    # file that is not there; both leave the context answering.
+    engine_error(lambda: native.arrow_binding(a, parquet), a, native, "bind")
+    want = (
+        "arrow ipc: '{}' is not an Arrow IPC file (it does not start and end with ARROW1); "
+        "an Arrow IPC stream is not read".format(parquet)
+    )
+    assert native.last_error(a) == want, native.last_error(a)
+    engine_error(lambda: native.arrow_binding(a, gone), a, native, "bind")
+    assert native.last_error(a).startswith("arrow ipc: '{}' cannot be opened: ".format(gone)), native.last_error(a)
 
     # Bytes that are not a plan are refused by the decoder.
     engine_error(lambda: native.plan_render(a, b"\xff\xff\xff"), a, native)

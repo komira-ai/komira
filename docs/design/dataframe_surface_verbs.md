@@ -38,7 +38,7 @@ the surface has no spelling, and the cell stays empty by decision.
 | `scan_jsonl` | `km.read_json(path, lines=True)`; `lines=False` refused | `kpl.scan_ndjson(path)` | SCAN, `SOURCE_NDJSON` | cut (`SOURCE_JSONL`, one local file) |
 | `scan_orc` | `km.read_orc(path)` | `kpl.scan_orc(path)` (komira's verb; polars has none) | SCAN, `SOURCE_ORC` | refused at lower |
 | `scan_avro` | `km.read_avro(path)` (komira's verb; pandas has none) | `kpl.scan_avro(path)` (komira's verb; polars reads Avro only eagerly) | SCAN, `SOURCE_AVRO` | refused at lower |
-| `scan_arrow_ipc` | `km.read_feather(path)` | `kpl.scan_ipc(path)` | SCAN, `SOURCE_ARROW` | refused at lower |
+| `scan_arrow_ipc` | `km.read_feather(path)` | `kpl.scan_ipc(path)` | SCAN of the `komira.arrow.ipc` binding (`SOURCE_ARROW`) | cut (`SOURCE_ARROW_IPC`, one local Arrow IPC file; a stream is refused) |
 | `scan_in_memory` | `km.from_arrow(data)` | `kpl.from_arrow(data)` | SCAN of a table the session registered from the Arrow C stream (rules section 4) | not wired |
 | `scan_s3` | a reader given an `s3://` path | the same | SCAN with the `s3` scheme | cut; read through the run's `S3ScanFs` |
 | `scan_gs` | a reader given a `gs://` path | the same | SCAN with the `gcs` scheme | cut; read through the run's `GcsScanFs` |
@@ -85,6 +85,12 @@ the surface has no spelling, and the cell stays empty by decision.
 | `errors` | rules section 6 | rules section 6 | contract | contract |
 | `output_dtypes` | `df.materialize().to_pandas()`, `to_arrow()` | `lf.collect().to_polars()`, `to_arrow()` | contract | contract |
 | `output_nan_null` | `to_pandas` with NumPy dtypes shows a NULL float as NaN, which is pandas' own form; `to_arrow` keeps NULL and NaN apart | a NULL and a NaN stay distinct in `to_polars` and `to_arrow` | contract | contract |
+
+`scan_orc` and `scan_avro` are still refused at `lower`, with `LOWERING_UNCUTTABLE_NODE: Scan (a orc source) is
+not cut` and `LOWERING_UNCUTTABLE_NODE: Scan (a avro source) is not cut`. `km.read_orc` is refused by name in the
+Python skin before a plan is built. The Arrow IPC cut reads one local File-format file (`ARROW1` magic) whose
+columns are booleans, integers, floats, strings, binary, dates, times of seconds to nanoseconds, timestamps with or
+without a timezone, or dictionary-encoded strings; any other column type is refused when the file is bound.
 
 The pandas-shaped skin leaves 3 cells empty by decision: `between`, `json_extract` and `subquery`. The
 polars-shaped skin leaves 2 empty: `between` and `subquery`. The counts are the dash and "stays empty"

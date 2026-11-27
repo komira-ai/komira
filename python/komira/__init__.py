@@ -3,7 +3,7 @@
 This is an early release: a `Session` registers Parquet, CSV and
 newline-delimited JSON files and runs SQL over them, and each `Result` reads
 as Arrow (pyarrow). The pandas-shaped `DataFrame` reads the same files
-(`read_parquet`, `read_csv`, `read_json`), groups and reduces them
+(`read_parquet`, `read_csv`, `read_json`, `read_feather`), groups and reduces them
 (`groupby`, `agg`), stacks frames (`concat`), and builds a plan that runs, with no SQL, at
 `materialize()` (docs/design/dataframe_surface.md). The public names
 are exactly `__all__`; every other module is private
@@ -34,7 +34,7 @@ from ._errors import (
     UnsupportedCpuError,
     UnsupportedOperation,
 )
-from ._frame import DataFrame, concat, read_csv, read_json, read_parquet
+from ._frame import DataFrame, concat, read_csv, read_feather, read_json, read_parquet
 from ._groupby import GroupBy
 from ._refusals import MODULE as _MODULE_REFUSALS
 from ._refusals import refused as _refused
@@ -83,6 +83,7 @@ __all__ = [
     "abi_version",
     "concat",
     "read_csv",
+    "read_feather",
     "read_json",
     "read_parquet",
 ]

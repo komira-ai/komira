@@ -23,7 +23,7 @@ runs it through the engine's plan entry (`komira_plan_stream`, which takes no
 SQL), and returns a `Result`, read once as above. Every call runs the plan
 again. The install test runs this program on the installed wheel.
 
-- [Readers](readers.md): `read_parquet`, `read_csv`, `read_json`.
+- [Readers](readers.md): `read_parquet`, `read_csv`, `read_json`, `read_feather`.
 - [Verbs](verbs.md): subscripts, `assign`, `sort_values`, `head`, `copy`.
 - [Missing values](missing_values.md): `fillna`, `dropna`.
 - [Names and types](names_and_types.md): `rename`, `add_prefix`, `add_suffix`, `astype`.

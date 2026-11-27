@@ -108,6 +108,7 @@ MODULE = _rows(
     ),
     (("to_datetime", "to_numeric"), "komira.{name}() is not supported; cast a column with s.astype(...)"),
     (("NamedAgg",), 'use a tuple: agg(out=("column", "func"))'),
+    (("read_orc",), "komira.{name}() is not supported yet: the engine does not run an ORC scan"),
 )
 
 

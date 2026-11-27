@@ -9,4 +9,26 @@ reader; paths are taken as `register_parquet` takes them. Each takes
 default session, made by the first reader called without one. No table name
 is registered.
 
+`komira.read_feather(path, columns=None)` reads one local Arrow IPC file
+(Feather v2: the File format, which starts and ends with `ARROW1`; the
+uncompressed, lz4 and zstd bodies pyarrow writes). The columns and their types,
+a timestamp's unit and timezone included, come from the file's footer when the
+reader is called. `columns=` keeps those columns, in that order, as pandas'
+`read_feather` does; a name the file lacks raises `KeyError`. It is refused, at
+the reader and with the engine's message naming the file, for a file that is not
+an Arrow IPC file (an Arrow IPC stream, which has no footer, a Parquet file, a
+truncated file), for a column of a type komira does not read (decimal, list,
+struct, map, union, fixed-size, `large_binary`, view types such as `utf8_view`,
+null, float16, duration, interval) and for a dictionary column whose values are not strings or
+whose indices are 8 or 16 bits wide (a pandas `category` written by
+`DataFrame.to_feather` has 8-bit indices when it has few categories; write it
+from a dictionary with 32-bit indices); a dictionary of strings reads as the
+strings it stands for, and a `large_string` column reads as a string column (a
+record batch of more than 2 GiB of its text is refused when the frame runs). polars' `write_ipc` writes strings as `utf8_view` unless
+given `compat_level=polars.CompatLevel.oldest()`. The file is read again when the
+frame runs, and a column found with another type than at the reader is refused by
+name. It needs libkomira ABI 1.10.
+
+`komira.read_orc` is refused by name: the engine does not run an ORC scan.
+
 Back to [the DataFrame overview](overview.md).
