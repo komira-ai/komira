@@ -20,9 +20,10 @@ Arguments are checked when the source is built, before any library call: a
 wrong type raises `TypeError` and a wrong value `ValueError`. A credential of
 another store than the location's (an `AzureKey` on `s3://`), and any setting
 on a local path, are a `ValueError`; the library refuses them again by name.
-What the library does not read yet (a `gs://` location, `ANONYMOUS` or an
-`AwsProfile` on `s3://`, `AMBIENT` on any store) is refused by the library
-when the source is bound, with its named code.
+What the library does not read yet (`ANONYMOUS` or an `AwsProfile` on
+`s3://`, `ANONYMOUS` or a `GcpServiceAccount` on `gs://`, `AMBIENT` on any
+store) is refused by the library when the source is bound, with its named
+code.
 
 A source holds a credential, so like one it refuses `pickle` and `copy` with
 `TypeError`, compares by identity, and shows each secret as `<set>` in its
@@ -172,18 +173,21 @@ def files(
     to a SQL name.
 
     `location` is a local path or glob, or a URL of an object store:
-    `s3://bucket/key` (`s3a://` too), or `az://container/blob` (`abfs://`,
-    `abfss://`). The key may be a glob (`*`, `?`, `[...]`, one `**`; a
+    `s3://bucket/key` (`s3a://` too), `gs://bucket/object` (`gcs://` too),
+    or `az://container/blob` (`abfs://`, `abfss://`). The key may be a glob (`*`, `?`, `[...]`, one `**`; a
     brace list is not expanded), listed when the source is bound.
     `credential` reads it:
     `AwsKeys` (or `AwsProfile`) for `s3://`, `GcpServiceAccount` or `GcpToken`
     for `gs://`, `AzureKey` or `AzureSas` for Azure, `ANONYMOUS` for an
     unsigned read, and `AMBIENT`, the default, for the process's own
     identity. `endpoint` is the store's address when it is not the
-    provider's (`http://` reaches an emulator in plaintext), `region` the
-    S3 region requests are signed for, and `url_style` `"vhost"` (the bucket
-    in the host name) or `"path"` (the bucket as the first path segment);
-    None leaves each to the store, which addresses its own endpoint by path.
+    provider's (`http://` reaches an S3 or Azure emulator in plaintext; a
+    `gs://` endpoint is `https://host[:port]`, since Cloud Storage is read
+    over gRPC on TLS), `region` the S3 region requests are signed for, and
+    `url_style` `"vhost"` (the bucket in the host name) or `"path"` (the
+    bucket as the first path segment); None leaves each to the store, which
+    addresses its own endpoint by path. A `gs://` source takes no `region`
+    and no `url_style`.
 
     A local path is read under the process's identity and takes no
     credential but `AMBIENT` and no setting. Raises `TypeError` for an
