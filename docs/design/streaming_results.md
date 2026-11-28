@@ -571,13 +571,15 @@ queue after an error, a cancel or release.
 
 **At a run's end, what was thrown away goes back.** The result sink throws away chunks of claims whose
 mark is set in three cases: the rows past a trailing limit's cut (§5.5), the failing claim and the claims
-after it (§5.7), and the chunks still in the sink at a cancel or a release. None of them reaches the
-queue, so no pop gives them back. So when the run is over, before its frame goes, the stream's thread
-applies one rule. The queue keeps its own tally of the claims and bytes its batches carry, changed only
-under the queue's lock by push, pop and free. The thread takes that lock, reads the tally and the
-stream's counter, subtracts their difference from both the stream's counter and the context's counter,
-and drops the lock. A pop or a free that follows subtracts its batches from both, so each claim goes
-back once. From then on both counters hold only what the queue holds, and they reach 0 when it is empty.
+after it (§5.7), and the chunks still in the sink at a cancel inside a dispatch. (A release finds the
+stream's thread parked between dispatches, so the sink holds nothing then and a release has nothing of
+its own to give back beyond the queue.) None of them reaches the queue, so no pop gives them back. So
+when the run is over, before its frame goes, the stream's thread applies one rule. The queue keeps its
+own tally of the claims and bytes its batches carry, changed only under the queue's lock by push, pop and
+free. The thread takes that lock, reads the tally and the stream's counter, subtracts their difference
+from both the stream's counter and the context's counter, and drops the lock. A pop or a free that
+follows subtracts its batches from both, so each claim goes back once. From then on both counters hold
+only what the queue holds, and they reach 0 when it is empty.
 
 A claim's bytes in the stream's counter are:
 
@@ -1387,8 +1389,8 @@ count.
   the stream's own thread is started; the stream's own thread gives the place back as the last thing
   before it sets its end flag (§5.10, "How it wakes"). So two opens on two threads cannot both take the
   eighth place. If the thread cannot be started, open gives the place back before it returns the error,
-  and if open fails after the thread has started, it stops the thread, waits for its end, and gives the
-  place back.
+  and if open fails after the thread has started, it stops the thread and waits for its end flag; the
+  thread's own give-back is then the only one, and open does not give the place back again.
 - **What is not counted.** A stream decided at open to run materialised starts no thread and takes no
   place, so their number is not capped. Each holds a share of the shared engine and the plan's data
   shared by `ArcPointer` until its first `get_next` has run it, and then only its queue, as today's
@@ -2442,10 +2444,11 @@ through the C stream; the C-interface tests are the fifth pull request's alone):
   empty row window and each worker's last claim of a dispatch are among the cases.
 - `the_accounting_counters_return_to_zero`: for a stream ended by its source's end, by a trailing limit
   whose cut throws away part of a claim and whole claims after it, by an error at a claim with claims
-  after it already in the sink, by a cancel and by a release before the end while chunks are in the sink,
-  the stream's counter and the shared engine's counter read 0 once the queue is empty or freed, and a
-  second stream on the context then takes claims as the first did. Catches a run's end that leaves
-  thrown-away claims' bytes in the context's counter.
+  after it already in the sink, by a cancel inside a dispatch while chunks are in the sink, and by a
+  release before the end, the stream's counter and the shared engine's counter read 0 once the queue is
+  empty or freed, a second stream on the context then takes claims as the first did, and the count of
+  running streams is back where it was, so with eight other streams running a ninth can open after each
+  of these endings. Catches a run's end that leaves thrown-away claims' bytes in the context's counter.
 - `two_streams_share_the_context_byte_limit`: two streams on one context, each over the generated source
   with claims of 3 MiB, with a memory budget that gives the context 8 MiB of outstanding bytes (a test
   hook). Each stream is read once and then held. The shared engine's counter is at most 8 MiB plus one
