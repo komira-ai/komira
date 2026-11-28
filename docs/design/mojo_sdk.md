@@ -89,10 +89,10 @@ Fixed before this design, and not reopened here:
 | what the user writes | files and SQL text, and later logical plans; reads rows back | the physical plan itself: pipelines, their operators and the step that ends each, run as written | a program whose schema is a compile-time value |
 | when names and types are checked | at run time, when the library binds the plan | at run time, when the plan is submitted (§5) | when the user's program is compiled |
 | what it rests on | the shared library's C interface (§1 to §3) | the engine's Mojo libraries, linked into the user's program (§5) | the typed operator tables (§6) |
-| what installing it compiles | `komira` and the 19 libraries of its closure (§4); no engine | `komira_direct` and the 88 libraries of its closure (`sdk_exec`, its 86 and `komira_error`), the engine among them; of these, 58 packages are still to publish (§5) | not designed |
+| what installing it compiles | `komira` and the 18 libraries of its closure (§4); no engine | `komira_direct` and the 87 libraries of its closure (`sdk_exec` and its 86), the engine among them; of these, 58 packages are still to publish (§5) | not designed |
 | built | first | second | not planned; the owner has not ruled on it |
 
-The untyped SDK comes first because the examples gate needs it and because it needs only four
+The untyped SDK comes first because the examples gate needs it and because it needs only three
 packages and one change to mopm (§4). The physical-plan surface needs the engine's closure
 published. The order of the work is not a question for the owner.
 
@@ -136,9 +136,9 @@ with the package (§2), so the user installs nothing else.
 
 ### Its names, and the C calls each one makes
 
-The package is `komira-ai/komira`, imported as `komira`. It has four names, `Session`, `files`,
-`Result` and `KomiraError`, and `Session` has two methods, `add_sql_binding` and `sql`. Each one is
-a call the C interface already has. The Python package makes the same calls
+The package is `komira-ai/komira`, imported as `komira`. It has five names, `Session`, `files`,
+`Result`, `KomiraError` and `Stage`, and `Session` has two methods, `add_sql_binding` and `sql`.
+Each one is a call the C interface already has. The Python package makes the same calls
 (`python/komira/_native.py`, `_session.py`, `_sources.py`).
 
 | name | what it is | the C calls (**EXISTS**, ABI version) |
@@ -148,7 +148,7 @@ a call the C interface already has. The Python package makes the same calls
 | `session.add_sql_binding(name: String, source: Files) raises` | `name` reads `source` in later `sql` calls; binding a name again replaces it | `komira_add_sql_binding(ctx, name, source, len, KOMIRA_BIND_SESSION)` (1.10), with the source as `komira.plan.v1.WireBoundSource` bytes, encoded with the published `plan_proto` and `proto_codec` |
 | `session.sql(query: String) raises -> Result` | runs one statement, raises on any refusal | `komira_sql_stream(ctx, sql, &stream)` (1.3), then the stream is read into Mojo values (§3) |
 | `Result` | the answer: `num_rows()`, `num_columns()`, `column_names()`, `table()` (a `ref [self] Table`), and `Writable` for `print` | the stream's batches, read once and released (§3) |
-| `KomiraError` (from `komira_error`) | what each call raises: `code`, `step`, `status` and the message | `komira_last_error` (1.0), `komira_last_error_code` and `komira_last_error_step` (1.7) |
+| `KomiraError`, with `Stage` | what each call raises: `stage`, `step`, `code`, `status` and the message (Errors, below) | `komira_last_error` (1.0), `komira_last_error_code` and `komira_last_error_step` (1.7) |
 
 The behaviour:
 - **Options.** `threads` and `memory_limit` mean what they mean in Python's `Session(threads=...,
@@ -178,48 +178,132 @@ The behaviour:
 
 ### Errors
 
-- **Python and Node already raise a `KomiraError`.** It carries `code` (the named code, such as
-  `SQL_SYNTAX_ERROR`), `step` (`parse`, `bind`, `optimize`, `lower` or `execute`), the C call's
-  `status`, and the library's message `<step>: <reason>`.
-- **Each has subclasses chosen by the code, then the step.**
-  - Python has `ParseError`, `BindError`, `UnsupportedOperation`, `MemoryLimitError`,
-    `CredentialsError`, `StorageError`, `LibraryLoadError` and `UnsupportedCpuError`
-    (`python/komira/_errors.py`, `_CODE_CLASSES` and `_STEP_CLASSES`).
-  - Node has `UnsupportedOperation`, `LibraryLoadError` and `UnsupportedCpuError`
-    (`node/src/errors.ts`).
-- **`komira` matches them.** Every call raises a `KomiraError` struct with `code: Optional[String]`,
-  `step: Optional[String]`, `status: Optional[Int]` and the message. Its text is the message.
-- **Where each field comes from.** After a status other than 0, `komira` reads the three last-error
-  calls of the context before making any other call on it. The message comes from
-  `komira_last_error`, the code from `komira_last_error_code`, and the step from
-  `komira_last_error_step`. Its values 1 to 5 map to the step's name, and 0 means no step (`step`
-  is `None`).
-- **The same classes, as a value.** Mojo structs have no inheritance, so the class is a value, not a
-  type. `KomiraError.error_class()` returns the name Python and Node use for the same refusal:
-  `ParseError`, `BindError`, `UnsupportedOperation`, `MemoryLimitError`, `CredentialsError`,
-  `StorageError`, `LibraryLoadError`, `UnsupportedCpuError`, or else `KomiraError`. The mapping is
-  Python's: its code-then-step tables, `_CODE_CLASSES` and `_STEP_CLASSES`. TypeScript's is coarser.
-  Node's `errorClass(status, code)` has no step table, has one subclass for refusals
-  (`UnsupportedOperation`, else `KomiraError`), and maps fewer codes than Python
-  (`COPY_TYPE_UNSUPPORTED`, `TABLE_TYPE_UNSUPPORTED` and `COPY_COMPRESSION_UNSUPPORTED` are
-  Python's only). So a refusal TypeScript calls `KomiraError` can be a `ParseError` in Python and in
-  Mojo. The two codes `komira` raises itself (below) map to `LibraryLoadError`
-  (`LIBRARY_VERSION_UNSUPPORTED`) and `UnsupportedCpuError` (`CPU_UNSUPPORTED`).
-- **Two codes are new.** `LIBRARY_VERSION_UNSUPPORTED` and `CPU_UNSUPPORTED` are **PROPOSED** for
-  the Mojo packages alone: they come from checks `komira` makes before the library is called.
-  Python's `LibraryLoadError` and `UnsupportedCpuError` carry no code.
-- **Where it lives.** `KomiraError` and `error_class()` live in a small package of their own,
-  `komira_error`, with no dependencies. `komira` and `komira_direct` both import it, so a
-  physical-plan error has the same type as a session error, and `komira_direct` does not depend on
-  `komira` or on the shared library.
-- **Typed raises.** A `KomiraError` raised by type needs the pinned compiler's typed raises:
-  `def sql(mut self, query: String) raises KomiraError -> Result`. No function under `src/`
-  declares one yet, so slice 1 first proves them on the pinned Mojo with a standalone program that
-  uses no komira code. The repository asks that a claim about the compiler be shown by such a
-  small program.
-- **The fallback.** If typed raises do not work there, every call raises a plain `Error` with the
-  same text and the code at the start of the reason. A later move to `KomiraError` would change the
-  signatures, a public interface change, so this is settled before the first release.
+The owner asked for errors that say where a query failed: "is the error in logical plan parsing? Is
+it in logical plan optimization? Is it in building the physical plan? Or is it a runtime error?
+Like runtime error would be common to both komira and komira_direct sdk's." He also said the two
+packages' errors "aren't actually the same".
+
+**The stages, onto what the library already reports.** The library tells every refusal's step
+(`komira_last_error_step`, ABI 1.7: 1 parse, 2 bind, 3 optimize, 4 lower, 5 execute, 0 none;
+[libkomira_run_abi.md](libkomira_run_abi.md)). The owner's four stages map onto those steps, with
+one more stage for what fails before the library runs a query.
+
+| stage (`Stage`) | the owner's words | the library's steps | examples of codes |
+|---|---|---|---|
+| `PARSE` | "logical plan parsing" | `parse`, `bind`, and the decoding of a plan's bytes (step 0, `decode`) | `SQL_SYNTAX_ERROR`, `SQL_BIND_ERROR`, `BIND_SCOPE_NOT_A_TABLE`, `CREDENTIALS_NOT_FOUND`, `STORAGE_URL_REFUSED`, `PLAN_WIRE_UDFS_DROPPED` |
+| `OPTIMIZE` | "logical plan optimization" | `optimize` | `OPTIMIZE_UNRESOLVED_SCALAR` |
+| `PHYSICAL_PLAN` | "building the physical plan" | `lower` | `LOWERING_SINK_UNSERVED`, `LOWERING_WINDOW_UNSERVED` |
+| `RUNTIME` | "a runtime error" | `execute` | `MEMORY_BUDGET_EXCEEDED`, `QUERY_CANCELLED`, `STORAGE_IO`, `COPY_TYPE_UNSUPPORTED` |
+| `SETUP` | (before the library runs a query) | none: the library is not reached or a context is not made; and step 0 with any code that is not a plan's decoding (a NULL or too-large argument, a codec library that cannot load) | `LIBRARY_VERSION_UNSUPPORTED`, `CPU_UNSUPPORTED`, a refused option |
+
+- **Bind goes with parsing.** Binding resolves the names and types of the parsed text into the
+  logical plan. That is the second half of making the logical plan, and the library reports a
+  binding's refusals (`add_sql_binding`) at the same step.
+- **A plan submitted as bytes** (slice 5) is decoded instead of parsed. Its refusals are step 0 with
+  a `PLAN_WIRE_*` or decode code, so `komira` gives them stage `PARSE` by their code. Any other
+  step-0 error is `SETUP`.
+
+**PROPOSED: two error types, one per package, with the same stage words.**
+- **`komira.KomiraError`** has:
+  - `stage: Stage`, one of the five above;
+  - `step: Optional[String]`, the library's step name;
+  - `code: Optional[String]`, `status: Optional[Int]` and the message `<step>: <reason>`.
+
+  It is filled from the three last-error calls of the context, read before any other call on it.
+- **`komira_direct.DirectError`** has `stage: Stage`, `code: Optional[String]` and the message, and
+  its stages are only three:
+  - `SETUP`: engine options;
+  - `PHYSICAL_PLAN`: the checks at submit (§5: `PHYSICAL_PLAN_COLUMN_UNKNOWN`, ...);
+  - `RUNTIME`: the executor.
+
+  It has no `PARSE` or `OPTIMIZE`, because nothing is parsed or optimized. Its code comes from the
+  engine's error text by the rule libkomira applies (`error_code` in `src/so/session.mojo`). Slice 6
+  moves that rule into `sdk_exec`, so the library and `komira_direct` use one copy.
+- **What is common is the words, not a type.** A runtime error comes from the same executor in both,
+  so its codes are the same strings (`MEMORY_BUDGET_EXCEEDED` is `MEMORY_BUDGET_EXCEEDED` in
+  either). Both packages define a `Stage` with the same names, but they are two types, so a program
+  that uses both matches on `e.code` (the same strings) or on the stage's name, not on one `Stage`
+  value.
+
+Why two types and not a small shared package of the common errors:
+- **They are not the same error.** `KomiraError` carries the library's status and step, and
+  `DirectError` has neither: nothing in it crosses the C interface. The owner said as much.
+- **A typed raise names one type.** A function raises one declared error type (`raises KomiraError`)
+  *(inferred, as for the examples below; slice 1's proof checks it)*. A shared `RuntimeError` type
+  would not let `sql` raise both it and a parse error. `sql` would raise a wrapper holding one or
+  the other, which is two types where one serves.
+- **A shared package costs a package and a dependency for two fields.** The stage names and the
+  codes are strings both packages document. The design keeps them in one table: this one, which
+  `komira_direct`'s README points to.
+- So `komira_error` is gone. `komira` publishes three packages, and no shared package's name is
+  asked.
+
+**What a user writes.**
+
+```mojo
+from komira import Session, KomiraError, Stage
+
+def main() raises:
+    var session = Session()
+    try:
+        print(session.sql("SELECT city, count(*) FROM trips GROUP BY city"))
+    except e:   # a KomiraError
+        if e.stage == Stage.PARSE:
+            print("the SQL or a name in it is wrong:", e)
+        elif e.stage == Stage.RUNTIME and e.code and e.code.value() == "MEMORY_BUDGET_EXCEEDED":
+            print("give the session more memory:", e)
+        else:
+            raise e^
+```
+
+```mojo
+from komira_direct import Engine, PhysicalPlan, DirectError, Stage
+
+def main() raises:
+    var engine = Engine()
+    var plan = PhysicalPlan()
+    # ... the plan of §5 ...
+    try:
+        print(engine.run(plan^))
+    except e:   # a DirectError
+        if e.stage == Stage.PHYSICAL_PLAN:
+            print("the plan is refused at submit:", e)   # PHYSICAL_PLAN_COLUMN_UNKNOWN, ...
+        elif e.stage == Stage.RUNTIME:
+            print("the plan failed while running:", e)
+```
+
+*(inferred: that `except e:` gives `e` the raised type when the body's calls raise one type is what
+typed raises provide; slice 1's standalone proof checks it.)*
+
+**How Python's and TypeScript's classes relate.**
+- **Python** picks a subclass by code, then by step:
+  - `ParseError` and `BindError` by step, for a refusal whose code names no class;
+  - `UnsupportedOperation`, `MemoryLimitError`, `CredentialsError` and `StorageError` by code;
+  - `LibraryLoadError` and `UnsupportedCpuError` at load;
+  - else `KomiraError` (`python/komira/_errors.py`, `_CODE_CLASSES`, `_STEP_CLASSES`).
+
+  Python's `ParseError` and `BindError` are both Mojo's stage `PARSE`, told apart by `step`. Its
+  code classes cross the stages: a `MemoryLimitError` is stage `RUNTIME`, and a `CredentialsError`
+  is stage `PARSE`, at bind.
+- **TypeScript** is coarser. Node's `errorClass(status, code)` has no step table and one subclass
+  for refusals (`UnsupportedOperation`, else `KomiraError`), and it maps fewer codes than Python
+  (`node/src/errors.ts`).
+- **What Mojo keeps.** It keeps the code, the step and the message, so a program can match any of
+  Python's distinctions. The stage is the one field neither has; it is the owner's grouping.
+
+**Two codes are new.** `LIBRARY_VERSION_UNSUPPORTED` and `CPU_UNSUPPORTED` are **PROPOSED** for the
+Mojo packages alone, at stage `SETUP`. Python's `LibraryLoadError` and `UnsupportedCpuError` carry
+no code.
+
+**Typed raises.**
+- `KomiraError` and `DirectError` raised by type need the pinned compiler's typed raises:
+  `def sql(mut self, query: String) raises KomiraError -> Result`.
+- No function under `src/` declares one yet. So slice 1 first proves them on the pinned Mojo with a
+  standalone program that uses no komira code, as the repository asks of a claim about the
+  compiler.
+- If they do not work there, every call raises a plain `Error` whose text starts with the stage and
+  the code. A later move to the typed errors would change the signatures, a public interface
+  change, so this is settled before the first release.
 
 ### `Result`, and `print(result)` when formatting fails
 
@@ -415,9 +499,8 @@ only inside `komira._lib` and never names it in its own API.
 
 ## 4. What `komira` needs published
 
-`komira` imports `komira_error` (for `KomiraError`), `arrow` (for `Table` and `format_table`),
-`arrow_ipc` (to read the stream) and `plan_proto` with `proto_codec` (for `WireBoundSource`).
-`komira_error` is new and imports nothing. Their closures, from `./buck2 uquery
+`komira` imports `arrow` (for `Table` and `format_table`), `arrow_ipc` (to read the stream) and
+`plan_proto` with `proto_codec` (for `WireBoundSource`). Their closures, from `./buck2 uquery
 "deps(//src/<name>:<name>)" --output-attribute deps` with the `deps` attribute walked and test
 dependencies left out:
 - `arrow` (11 libraries, with itself): `arrow`, `atomic_alias`, `byte_buffer`, `compression`,
@@ -431,25 +514,25 @@ Of those 18, all are published except two:
   is published.
 - `arrow_ipc`: its reason is "depends on an unpublished library", namely `arrow`.
 
-So the untyped SDK publishes **four packages**, `komira_error`, `arrow`, `arrow_ipc` and `komira`,
+So the untyped SDK publishes **three packages**, `arrow`, `arrow_ipc` and `komira`,
 plus the mopm change of §2. Notes on them:
 - **Coverage.** By the census of 2026-10-10 (each library's `coverage_census.tsv`), `arrow` has
   67.8% line coverage of 7,042 lines and `arrow_ipc` 86.1% of 6,827. The repository holds every
   package a pull request touches to 99% line and branch coverage, so both need tests first. The pull
   request's check measures again.
 - **Names.** `arrow` and `arrow_ipc` are claimed on the prod registry already
-  (`release/prod_claimed_names.txt`). `komira` and `komira_error` are not.
+  (`release/prod_claimed_names.txt`). `komira` is not.
 - **Why a binding, not `komira_register_parquet`.** The first slice binds a file through
   `komira_add_sql_binding`, with the source encoded as protobuf, although `komira_register_parquet`
   (1.1) takes a bare path. Sources are values in every SDK (credentials_and_writes.md, decision 12),
   and the same `files` value later carries a credential for a remote file, which
   `komira_register_parquet` cannot. The encoding libraries are published already, and the logical
   plans of slice 5 need them anyway. Their cost is the five libraries of the `plan_proto` set,
-  counted in the 19 below.
+  counted in the 18 below.
 
 The engine is compiled once, by the release, into the shared library, as it is for the wheel. A
-user's build of a program that imports `komira` compiles `komira` and the 19 libraries of its
-closure: `komira_error`, the 13 of `arrow` and `arrow_ipc`, and the 5 of the `plan_proto` set. None
+user's build of a program that imports `komira` compiles `komira` and the 18 libraries of its
+closure: the 13 of `arrow` and `arrow_ipc`, and the 5 of the `plan_proto` set. None
 of them is an engine library *(inferred: a `.mojoc` holds no machine code, so the user's build
 compiles every library it imports)*.
 
@@ -575,9 +658,9 @@ Two changes make this hold, both **PROPOSED**:
   The builder holds the flowing schema of each pipeline when the plan is submitted, so it can run
   them.
 
-Each refusal is a `KomiraError` from `komira_error` (§1) whose code is the name above and whose
-message names the pipeline, the operator and the column. `komira_direct` depends on `komira_error`
-and on the engine's closure (below), and not on `komira` or the shared library.
+Each refusal is a `komira_direct.DirectError` at stage `PHYSICAL_PLAN` (§1, Errors) whose code is
+the name above and whose message names the pipeline, the operator and the column. `komira_direct`
+depends on the engine's closure (below), and not on `komira` or the shared library.
 
 ### What is stable enough to expose, and what is not
 
@@ -901,8 +984,8 @@ How the two packages obey the rules:
 - **Packaging is `.mojoc`, and `deps` list the whole closure.**
   - Both are `mojo_package`s from their first commit, so each library is a `.mojoc` and each
     package a `.conda` with a `mopm.toml`.
-  - Their BUCK `deps` are their whole closures: 19 libraries for `komira`, with `komira_error`
-    (§4); `komira_error`, `sdk_exec` and its 86 for `komira_direct` (§5).
+  - Their BUCK `deps` are their whole closures: 18 libraries for `komira` (§4); `sdk_exec` and its
+    86 for `komira_direct` (§5).
   - Each `mopm.toml` `[dependencies]` names only what the package imports. mopm resolves the rest
     from each package's own dependencies (`>=0.1,<0.2`, [docs/ci.md](../ci.md)).
 - **Files, tests and examples.** Every file stays under 1,000 lines, every test file is in
@@ -1025,7 +1108,7 @@ The happy path:
 - two sessions in one process share nothing;
 - `Result` over zero rows, and over more than 20 rows (the printer's "more rows" line).
 
-Refusals, each asserted by its exact message and by the `code`, `step` and `status` of its
+Refusals, each asserted by its exact message and by the `stage`, `code`, `step` and `status` of its
 `KomiraError`:
 - a parse error, with the line and column;
 - an unknown table (`bind`);
@@ -1034,12 +1117,14 @@ Refusals, each asserted by its exact message and by the `code`, `step` and `stat
 - `files("")`;
 - `files("http://...")` (`STORAGE_URL_REFUSED`) and `files("s3://b/k.parquet")` with no credential
   (`CREDENTIALS_NOT_FOUND`);
-- a NULL context from the library (the fixed message), and a library that cannot be opened
-  (`LibraryLoadError` from `error_class()`);
+- a NULL context from the library (the fixed message), and a library that cannot be opened, both
+  at stage `SETUP`;
 - a CPU without the x86-64-v3 flags (`CPU_UNSUPPORTED`), given stand-in flags by the test;
 - a cell `format_table` cannot render: `sql` returns the rows, `table()` reads them, and `print`
   writes the fixed line;
-- `error_class()` for one code of each class and for a step with no code;
+- the stage of a refusal at each library step: `parse` and `bind` give `PARSE`, `optimize` gives
+  `OPTIMIZE`, `lower` gives `PHYSICAL_PLAN`, `execute` gives `RUNTIME`, step 0 with a plan-decode
+  code gives `PARSE`, and step 0 with any other code gives `SETUP`;
 - a relative path and a `~` path made absolute by `files`;
 - `Session(threads=0)` and `Session(memory_limit=0)`;
 - a SQL text holding a NUL;
@@ -1057,12 +1142,12 @@ Everything below the C interface is libkomira's, already tested by its gate driv
 
 | slice | what lands | ends with |
 |---|---|---|
-| 1 | the first query through the shared library, in this order: komira-ai/mopm gains `[native.<id>] kind = "shared"` and the mopm pin is bumped here; the install test learns to install and find a shared native, with its scenario and negative case; `arrow` (with `format_table` moved into it) and `arrow_ipc` published, tests to 99% first; a sub-target of `//src/so:libkomira` that leaves out the Mojo runtime; the standalone proof that the pinned compiler's typed raises work; then `komira_error`; then `komira`: `komira._lib` with its CPU check and its row in `tests/pointer_lint_ffi.tsv`, `Session`, `files`, `add_sql_binding`, `sql`, `Result`, `KomiraError`, its tests (§10) and its README example | **the install test**: `//release/readme_e2e/verify:komira` installs `komira-ai/komira` into an empty project and runs one SQL query over one local Parquet file through the shared library. Then `prod-add` does `mopm add komira-ai/komira` from the prod registry on the next release |
+| 1 | the first query through the shared library, in this order: komira-ai/mopm gains `[native.<id>] kind = "shared"` and the mopm pin is bumped here; the install test learns to install and find a shared native, with its scenario and negative case; `arrow` (with `format_table` moved into it) and `arrow_ipc` published, tests to 99% first; a sub-target of `//src/so:libkomira` that leaves out the Mojo runtime; the standalone proof that the pinned compiler's typed raises work; then `komira`: `komira._lib` with its CPU check and its row in `tests/pointer_lint_ffi.tsv`, `Session`, `files`, `add_sql_binding`, `sql`, `Result`, `KomiraError`, its tests (§10) and its README example | **the install test**: `//release/readme_e2e/verify:komira` installs `komira-ai/komira` into an empty project and runs one SQL query over one local Parquet file through the shared library. Then `prod-add` does `mopm add komira-ai/komira` from the prod registry on the next release |
 | 2 | Mojo task examples in `src/komira/docs/tasks/`, form `mojo`, run by komira-ai/komira#2495's `mojo_task_examples` with its byte-for-byte compare (komira-ai/komira#2495 slice 5) | every task SQL can answer shown in Mojo; the rest `not-shown` with a reason (§9) |
 | 3 | the CPU-level variants: the `VARIANTS` selector in `komira._lib`, as in [isa_variants.md](isa_variants.md) | `komira` runs on an x86-64-v2 CPU |
 | 4 | cancel and progress (`komira_run_*`, `komira_sql_stream_run`), and credentials with remote files (`komira_credential_*`, `files("s3://...", credential=...)`) | a cancelled query refused by name; a query over a bucket through a fake object store |
 | 5 | logical plans: a design for the Mojo frame API, then that API over `plan_proto` and `komira_plan_stream` | a plan run through the shared library gives the same rows as its SQL |
-| 6 | the physical-plan surface's first step: `engine_iceberg.mojo` and its test `sdk_exec/tests/test_run_sql_iceberg.mojo` move to `sdk_exec_iceberg`, and `sdk_exec`'s `deps` drop `iceberg_catalog` and gain the 4 libraries of the 86 they lack (a library's `deps` list its full closure). No behaviour changes | `sdk_exec`'s closure is the 86 of §5 |
+| 6 | the physical-plan surface's first step: `so`'s `error_code` rule moves into `sdk_exec` for `komira_direct` to share; `engine_iceberg.mojo` and its test `sdk_exec/tests/test_run_sql_iceberg.mojo` move to `sdk_exec_iceberg`, and `sdk_exec`'s `deps` drop `iceberg_catalog` and gain the 4 libraries of the 86 they lack (a library's `deps` list its full closure). No behaviour changes | `sdk_exec`'s closure is the 86 of §5 |
 | 7 | the 54 libraries left of the engine's closure, in the waves of §5, then `sdk_exec` | `sdk_exec` published |
 | 8 | the executor's own checks: the sink capability table moves to `physical_plan` and `check_plan` refuses an unserved sink; `run_lowered_plan_with` refuses a missing result or a stray root, before any pipeline runs (§5) | a hand-made `LoweredPlan` with either fault refused by name |
 | 9 | `komira_direct`: `Engine`, `PhysicalPlan`, `parquet`, `filter`, `project`, `limit`, `hash_aggregate`, collect, the expressions and aggregates, the checks at submit, `run` and its README example. The `mojo_plan` tree and its first task examples land with komira-ai/komira#2495's slice 6, which owns the tree | the install test runs its README example; the same query through `komira` and `komira_direct` gives the same rows |
@@ -1085,8 +1170,8 @@ Slice 1 uses the name `komira`, which the owner confirmed.
   better name"). Its form's tab reads "Mojo direct"; its key stays `mojo_plan`.
 
 **What follows from the names, for the owner to do, not to decide:**
-- Claim `komira` and the small `komira_error` beside it on the production registry before slice 1
-  publishes. `arrow` and `arrow_ipc` are claimed already.
+- Claim `komira` on the production registry before slice 1 publishes. `arrow` and `arrow_ipc` are
+  claimed already.
 - For information: the physical-plan surface needs 50 more names before its waves are published,
   `komira_direct` among them. They are listed in §5's table (every row marked "claim the name") and
   are claimed as each wave comes, or all at once.
@@ -1121,8 +1206,10 @@ These are engineering choices, not the owner's. Each says what the design does a
   ([typescript_package.md](typescript_package.md), section 3).
 - **The package carries no Mojo runtime.** The user's Mojo at the same pin already holds one, and a
   second copy would not be mapped anyway (§2).
-- **Errors match Python's classes**, from a small `komira_error` package both Mojo packages share,
-  with plain `Error` as the fallback if typed raises fail on the pinned compiler (§1).
+- **Errors name the owner's stages**: two types, `komira.KomiraError` and
+  `komira_direct.DirectError`, with the same stage words and the same runtime codes, and no shared
+  package. They keep Python's code and step, with plain `Error` as the fallback if typed raises fail
+  on the pinned compiler (§1).
 - **`format_table` moves into `arrow`.** Then `komira` can print without depending on `sdk`.
 - **What is copied from Python as it ships:**
   - `add_sql_binding(name, files(...))`;
