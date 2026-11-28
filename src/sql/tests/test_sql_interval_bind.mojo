@@ -380,10 +380,11 @@ def test_interval_anywhere_else_is_refused() raises:
 
 
 def test_column_valued_interval_is_refused_by_name() raises:
-    for q in List[String](
+    var queries: List[String] = [
         "interval (x) day", "interval x day", "interval t.x day",
         "d + interval (x) day", "d + interval x month",
-    ):
+    ]
+    for q in queries:
         var plan = _got("SELECT d FROM t WHERE d < " + q)
         assert_true(plan.startswith("ERR: "), q + " bound: " + plan)
         assert_true("non-constant count" in plan, q + " raised: " + plan)
