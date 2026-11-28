@@ -11,23 +11,31 @@ the query is still to run, the engine reads ahead of the reader by a bounded amo
 stops early stops the query.
 
 It answers, in order: what the earlier engine built (§2), where komira materialises the answer today
-(§3), what the reference libraries promise (§4), the execution model (§5), the C interface (§6), the
-SDKs (§7), writes (§8), the tests (§9), the slices (§10), the open decision (§11) and the decisions
+(§3), what the reference libraries promise (§4), the execution model (§5), the C interface (§6), the SDKs
+(§7), writes (§8), the tests (§9), the pull requests (§10), the open decision (§11) and the decisions
 taken (§12). "Streaming" here means streaming the result of a bounded query. Plans over unbounded input,
 run in epochs, are a different subject ([plan_models.md](plan_models.md) §4.3), and nothing here changes
 them.
 
-A **claim** is the unit of input a worker takes from a source at a time: for Parquet, one row group or
-one row range of a split row group; for a table in memory, one morsel. The work lands as a first slice of
-five pull requests and later slices, all listed in §10.
+Some words of the engine, in plain terms. The engine cuts a query into **pipelines**: a pipeline reads a
+source, runs operators over it, and ends in a sink. An operator that must see all its input before it
+gives any output (a sort, an aggregate, a window, a `DISTINCT`, a join's build side) is a **breaker**: it
+ends one pipeline, and its output is the source of the next. The **last pipeline** is the one that makes
+the answer. A **morsel** is a batch of rows, the unit an operator works on. A **claim** is the unit of
+input a worker takes from a source at a time: for Parquet, one row group or one row range of a split row
+group; for a table in memory, one morsel. A **dispatch** is one parallel run of a pipeline on the
+engine's worker threads, each worker taking claims until none is left or none is allowed. The **shared
+engine** is the engine state a context and its open streams share: the worker threads and their
+dispatcher, the lock on that dispatcher, and the memory pool (§5.10). The work lands as five pull
+requests and then later ones, all listed in §10.
 
 ## 1. Summary
 
 | item | design |
 |---|---|
 | the model | **dispatches pulled by the reader** (§5). The breakers below the last pipeline run as today. The last pipeline is built once and runs as several ordinary parallel dispatches, in which workers take claims while the limits on reading ahead allow. A dispatch of the last pipeline therefore stops by itself, and the reader's `get_next` asks for the next dispatch when nothing is left to hand out. Each open stream has a thread of its own, whose frame holds the run, and which runs a dispatch only when asked. No worker and no lock ever waits on a reader |
-| the bound | what is held for the reader: no more claims than the limit on claims, taken and not yet handed out, counting the claims still being worked on. That is one claim per worker for the first dispatch and two per worker after, so a Parquet stream holds up to twice the workers' row groups. The limit on bytes (at most half the memory budget, 35% of available memory by default) is checked against footer estimates, which a row group's decoded size can exceed: the claim count is a hard bound, the bytes a best-effort one, no worse than today's decode. Joins, aggregates, and file sets whose files disagree get today's memory in the first slices, since they run whole or hold their breaker's output. Besides that, a stream holds what its source holds today (a table in memory is copied and cut into morsels; a breaker's output is held whole). §5.3 gives the peak for each kind of source. A stream's held batches are not charged to the context's pool, as today's answer is not, so an unread `Result` never makes another query fail. When the run is over, the stream holds only its queue (§5.2). At most eight streams per context are running, each with one thread of its own and mapping only the files its outstanding claims are in, and their held bytes share one limit on bytes; a ninth `stream()` is refused by name, and `sql()` still runs the query whole (§5.10) |
-| what streams | the last pipeline over a Parquet file set, a table in memory, a breaker's output, a `UNION ALL` or a whole-decoded CSV, JSONL or Iceberg file, through filters, projections and limits. A join probe in the last pipeline, and a Parquet file set whose files disagree on a column, run as today inside the first `get_next`, their limits kept, and are handed out from memory; they work the same and only do not stream yet. A statement with effects (`COPY ... TO`, a write) runs to completion inside the open call, so it never depends on the stream being read (§5.11) |
+| the bound | what is held for the reader: no more claims than the limit on claims, taken and not yet handed out, counting the claims still being worked on. That is one claim per worker for the first dispatch and two per worker after, so a Parquet stream holds up to twice the workers' row groups. The limit on bytes (at most half the memory budget, 35% of available memory by default) is checked against footer estimates, which a row group's decoded size can exceed: the claim count is a hard bound, the bytes a best-effort one, no worse than today's decode. Joins, aggregates, and file sets whose files disagree get today's memory in the first five pull requests, since they run whole or hold their breaker's output. Besides that, a stream holds what its source holds today (a table in memory is copied and cut into morsels; a breaker's output is held whole). §5.3 gives the peak for each kind of source. A stream's held batches are not charged to the context's pool, as today's answer is not, so an unread `Result` never makes another query fail. When the run is over, the stream holds only its queue (§5.2). At most eight streams per context are running, each with one thread of its own and mapping only the files its outstanding claims are in, and their held bytes share one limit on bytes; a ninth `stream()` is refused by name, and `sql()` still runs the query whole (§5.10) |
+| what streams | the last pipeline over a Parquet file set, a table in memory, a breaker's output, a `UNION ALL` or a whole-decoded CSV, JSONL or Iceberg file, through filters, projections and limits. A join probe in the last pipeline, and a Parquet file set whose files disagree on a column, run as today inside the first `get_next`, their limits kept, and are handed out from memory; they work the same and merely do not stream yet. A statement with effects (`COPY ... TO`, a write) runs to completion inside the open call, so it never depends on the stream being read (§5.11) |
 | order | a streamed result comes out in the order the materialised result has today: file order for a scan, the sort's order for `ORDER BY`. A final `LIMIT` without `ORDER BY` is applied as rows are handed out, so it returns the first rows in that order (§5.4, §5.5) |
 | what cannot stream | a sort, an aggregate, a window, a distinct and a join's build side finish before their output exists. The first `get_next` waits for them; progress and cancel work meanwhile (§5.6) |
 | a late error | an error while producing a claim is returned by the `get_next` that would have returned that claim's batch, after every batch before it, when each claim yields one batch. The code and step are read from the run handle, not from the text (§5.7, §6.3) |
@@ -37,7 +45,7 @@ five pull requests and later slices, all listed in §10.
 | ABI version | the next minor for each call, as it lands (§6.6) |
 | SDKs | `sql()` keeps today's behaviour and returns the whole answer. A caller who wants batches asks for them: `Session.stream(query)` in Python, `session.stream(query)` in Node, `collect_batches` in `komira.pl`. A stream pulls the first batch so an error before it still raises there; every terminal reads on the helper thread, so Ctrl-C cancels (§12, decisions 5 and 29). `read_csv(chunksize=n)` waits for a CSV source that streams. The Mojo SDK is left to its own design (§7.3) |
 | writes | `COPY ... TO` and the SDK writers do not stream today. They move onto the same streamed run, with a writer appending to a temporary file renamed at the end (§8) |
-| first slice | five pull requests, the third itself several pull requests, that together stream one SQL query over Parquet end to end through `komira_sql_open`, proven by the engine tests and the C driver; only C callers can stream until the Python and Node slice (§10) |
+| first five pull requests | the third itself split into several, they together stream one SQL query over Parquet end to end through `komira_sql_open`, proven by the engine tests and the C driver; only C callers can stream until the Python and Node pull request (§10) |
 
 ## 2. What the earlier engine did
 
@@ -426,8 +434,9 @@ decision 2).
      stream over a table in memory, keeps the whole row group, or the whole table copy, alive. Today the
      concatenation makes fresh buffers (`sink_collect.mojo:144`), so a reader holding part of today's
      answer holds only that part. The step before a batch is queued does not copy such views in the first
-     slices: copying them would cost every stream the concatenation streaming saves. The amplification is
-     at most one row group per held Parquet batch, or one table copy for an in-memory stream.
+     five pull requests: copying them would cost every stream the concatenation streaming saves. The
+     amplification is at most one row group per held Parquet batch, or one table copy for an in-memory
+     stream.
 
 **`get_next`**, on the reader's thread, written out:
 
@@ -577,7 +586,8 @@ empty. A claim's bytes in that word are:
   can be larger than the column it came from. For a source over a table in memory, a morsel's buffers
   belong to the source (below), so a claim counts only what the operators and the step before queueing
   made.
-- measured by a new function, which the second pull request adds to `arrow`: the bytes a set of batches
+  - The bytes are measured by a new function, which the second pull request adds to `arrow`: the bytes a
+    set of batches
   keeps alive, with every shared buffer counted once. Today a column holds its buffers as
   `SharedAlignedBuffer`s, and nothing sums what a column keeps alive or tells two views of one buffer
   apart (`src/arrow/column.mojo`). The function counts each underlying buffer once by its identity: the
@@ -587,11 +597,35 @@ empty. A claim's bytes in that word are:
   chunk the buffer covers), which is what the copy made before it is queued will hold (§5.12, step 5).
   The copies made before a batch is queued (§5.12, §6.3) are buffers like any other, so they are counted
   the same way.
-- released when the claim's last batch is handed out. A claim that yields nothing (a row group pruned,
-  skipped or filtered empty) releases its reservation when its worker moves on. A claim that prune skips
-  (the `continue` after `_skip_by_prune`, `parquet_source.mojo:797-805`) releases nothing today, so the
-  source releases its reservation there, before the worker's next reservation, so that a worker is never
-  refused by its own stale reservation.
+- released when the claim's last batch is handed out.
+
+**A claim that yields no rows gives back its reservation.** The result sink drops a batch of no rows
+(`CollectSink.consume` returns early for one, `sink_collect.mojo:101-102`), so a claim whose rows the
+operators filter away never reaches the sink, and the sink cannot release what it never sees. So the
+release is made in three places, and between them every claim is released exactly once:
+
+- **A claim the source itself drops.** A row group pruned by its statistics (the `continue` after
+  `_skip_by_prune`, `parquet_source.mojo:797-798`), a claim the reader answers with `OUTCOME_SKIP`
+  (`:818-819`), and a claim whose row window is empty are all skipped inside `next_morsel` before any
+  morsel exists. The source releases the claim's reservation there, before it reserves the next.
+- **A claim filtered to no rows.** The accounting cell keeps, for each worker, a record of the claim it
+  is working on and a mark that the sink sets, through `claim_of`, when a batch of that claim with at
+  least one row arrives. A worker's `_push` of a morsel finishes before the worker calls `next_morsel`
+  again, so at the top of that call, before the limit check, the source looks at the record. If the claim
+  still has a sub-morsel parked, the call hands it out and the record stays. If it has none, the source
+  clears the record and, when the mark is not set, releases the claim's reservation, since no batch of it
+  will reach the sink. So a worker whose next claim is refused has already settled its last one in that
+  same call.
+- **A worker that stops without another call.** A worker returns from `_work` without calling
+  `next_morsel` again when an operator reports `FINISHED` (a limit) or `should_stop()` is true (a cancel,
+  or another worker's error), `segment_task.mojo:124-125` and `:144-150`. So when the dispatch has ended,
+  and before the result sink drains it, the stream's own thread looks at every worker whose cell still
+  records a claim, releases the claim's reservation when its mark is not set, and clears the record. In
+  each of those cases the run is ending, so a sub-morsel still parked is dropped with its claim.
+
+Each release clears the record it settles, so no claim is released twice, and every taken claim is
+settled by one of the three places or, when its mark is set, by the sink and the reader, as above. The
+test is `a_filter_that_keeps_no_rows_of_most_claims_gives_back_their_reservations` (§9.2).
 
 The sink learns which claim a chunk belongs to from the chunk's position. For Parquet a position is the
 claimed flat row group times `SUB_SLOT_STRIDE` plus the sub-slot (`parquet_source_emit.mojo:116`, `:139`,
@@ -741,7 +775,7 @@ each worker count.
   cap.
 - If it still does not reach 90%, the fifth pull request does not land until the cause is fixed within
   it: the stride-1 claims, or the idle time between dispatches. If the cause is the idle time, the
-  read-ahead of §5.1 is built inside the fifth pull request, and the slice that reads ahead is folded
+  read-ahead of §5.1 is built inside the fifth pull request, and the read-ahead pull request is folded
   into it.
 
 The same measurement is made over a 64-file glob, a resident table, a breaker's output, a `UNION ALL` and
@@ -789,11 +823,12 @@ between dispatches: each keeps its own cursor, as it does within one run today.
   - Its cursor is `rg_cursor`, advanced in `_claim` (`src/parquet_scan/parquet_source.mojo:551-572`,
     the `fetch_add` at `:565`). The limit goes there, as the compare-and-swap loop of §5.3.
   - The cursor-grain route hands out grains of a claim this cursor took (`_plain_claim` opens it after
-    `_claim`), so it needs no limit of its own.
+    `_claim`), so it would need no limit of its own. A streamed run turns it off all the same (the third
+    pull request), so that a claim stays the one unit the accounting counts.
   - The row-range split of a large row group has its own counter
     (`src/parquet_scan/parquet_source_subrg.mojo:297`), which `_next_morsel_claim` reaches before
     `_claim`. It is off by default (`subrg_mode = 0`, `parquet_source_options.mojo`), and a streamed run
-    keeps it off until a later slice puts the limit on that counter.
+    keeps it off until a later pull request puts the limit on that counter.
   - A streamed run builds the source with stride 1 (`forced_cursor_stride`, one claim per cursor move).
     When that option is set the claim order is ignored and the per-worker range cache stays empty
     (`parquet_source.mojo:423-425`). The real builder gives the source no options today, so the third
@@ -1031,7 +1066,14 @@ a materialised query, may each want the dispatcher, so a lock serialises them.
   column kernels take an optional dispatcher the real builder never gives. So the lock is taken in
   exactly three places, and any later code that dispatches inside a segment runs under the same lock:
   - around each `run_segment` call of a materialised run, covering its dispatch, tails, `combine`,
-    `finalize` and `take_output`;
+    `finalize`, `take_output` and the pool check. `run_segment` is called inside `pipeline_exec`'s
+    `run_plan` (`run_plan.mojo:79`), generic over its dispatcher and its `SegmentBuilder`, while the lock
+    belongs to the shared engine in `sdk_exec`. So `SegmentBuilder` gains two defaulted methods,
+    `before_segment()` (which can raise `ECANCELED` while it waits) and `after_segment()`, which
+    `run_plan` calls around each `run_segment`, `after_segment()` also when `run_segment` raises. Their
+    defaults do nothing, so `FakeBuilder` and every test call of `run_plan` stay as they are. The lock's
+    type lives in `pipeline_exec` (which already depends on `async_rt`, for its wait), the shared engine
+    holds it by `ArcPointer`, and `RealBuilder` is given it and takes and drops it in the two methods;
   - around each breaker segment and the build of the last pipeline of a streamed run, on its thread;
   - around each dispatch of a streamed run, and around its tails and `finalize`, on its thread.
 - **Who takes it.** Only streams' threads and callers' threads take it, never a worker. A worker blocking
@@ -1039,23 +1081,24 @@ a materialised query, may each want the dispatcher, so a lock serialises them.
 - **Waiting for it.** Today's locks block on a futex word and no cancel wakes them (`async_rt/sync`,
   `async_mutex.mojo`: "`lock()` blocks the calling thread on `wait_on_address`"), and a cancellation
   token is an atomic flag with no waker (`token.mojo:134-170`). So the dispatch lock is waited on with
-  `wait_on_address`'s timeout (`async_rt/runtime/wake_primitives.mojo:170-173`, `timeout_ns`) in 1 ms
-  slices, re-reading the stream's token between slices. That is how the dispatch barrier already waits
-  (1 ms waits, [async_runtime.md](async_runtime.md)). A run waiting for the lock ends with `ECANCELED`
-  within one slice of a cancel. The wait watches a cancel flag, not memory, so it is no watchdog.
+  `wait_on_address`'s timeout (`async_rt/runtime/wake_primitives.mojo:170-173`, `timeout_ns`) in steps of
+  1 ms, re-reading the stream's token between slices. That is how the dispatch barrier already waits (1
+  ms waits, [async_runtime.md](async_runtime.md)). A run waiting for the lock ends with `ECANCELED`
+  within one step of a cancel. The wait watches a cancel flag, not memory, so it is no watchdog.
 - **The lock is fair.** A stream read without pause asks for a dispatch as soon as its last one ends, so
   a lock that any waiter could take on release would let it take the lock again and again ahead of a
   `sql()` waiting on the same context. So the lock is a queue: a waiter takes a ticket, and the holder's
   unlock hands the lock to the waiter with the next ticket, never to whoever asks first. Each waiter
-  waits on its own word in the 1 ms slices above. A waiter that is cancelled marks its ticket given up,
+  waits on its own word in the steps of 1 ms above. A waiter that is cancelled marks its ticket given up,
   and an unlock skips given-up tickets. So a waiting `sql()` runs after the dispatch in progress and the
   waiters that took a ticket before it, and never behind a request made later.
 - **The runtime goes inside the lock.** `dispatcher()` takes `mut self`
   (`async_rt/runtime/runtime.mojo:887`), so the worker runtime moves into the shared engine behind the
   dispatch lock, and a run reaches the dispatcher only by taking the lock. Its one call site in the
-  engine, `run_lowered_plan_with`'s `ctx.runtime.dispatcher()` (`engine_execute.mojo:159`), changes to
-  take the lock. So do the tests that reach `EngineContext.runtime` directly; the first pull request
-  lists each one it changes.
+  engine, `run_lowered_plan_with`'s `ctx.runtime.dispatcher()` (`engine_execute.mojo:159`), no longer
+  hands out a bare reference: it gives `run_plan` the lock's handle, and the dispatcher is borrowed only
+  inside `before_segment`/`after_segment`, so it changes to take the lock. So do the tests that reach
+  `EngineContext.runtime` directly; the first pull request lists each one it changes.
 - **What a waiter waits for.** A run that wants the dispatcher waits for the dispatch or segment in
   progress. That is engine work, never a reader.
 
@@ -1101,7 +1144,7 @@ Consequences:
       and the stream fails by name, as an error at that claim's position
       (`STREAM_SOURCE_CHANGED: <path>`);
     - a different inode, or no file at the path, means the file was replaced or removed. The old inode is
-      intact under the held mapping, so the stream keeps reading it, as above.
+      intact under the held mapping, so the stream keeps reading it, as above;
     - a file that is not open yet, because no claim in it has been taken (§5.3), has no mapping holding
       its old version. So when it is opened, a different inode or size or modification time from the
       build's, or no file at the path, fails the stream by name, `STREAM_SOURCE_CHANGED: <path>`. The
@@ -1129,11 +1172,17 @@ Consequences:
       (`read_parquet_preamble`, `parquet/file_reader.mojo:157` and `:214-216`; the S3 header says such a
       footer "may be two versions", `s3_fs.mojo:605`). On Azure every footer takes two:
       `AzureFs.read_footer` asks the blob's size with a HEAD, then reads the tail with a ranged GET
-      (`azure_fs.mojo:487-520`), because Azure's range has no suffix form. So in a streamed run the
-      second request carries the first answer's tag as `If-Match`: S3's second read is made on the same
-      handle through `read_footer_of`, which already sends it, and Azure's ranged GET sends the HEAD's
-      ETag. A blob or object replaced between the two requests fails the precondition, and the stream
-      fails by name before any claim. The footer's tag is the first answer's.
+      (`azure_fs.mojo:487-520`, through `file_size`, `:694`, which keeps only the size and drops the
+      HEAD's ETag), because Azure's range has no suffix form. So in a streamed run the second request
+      carries the first answer's tag as `If-Match`, through one named route: a defaulted `FileSystem`
+      method that reads a footer given a tag, `read_footer_matching(path, window, tag)`, which returns
+      the region and the tag its answer carried. Its default ignores the tag and calls `read_footer`. S3
+      implements it with its footer request's `If-Match` (`_footer`'s `if_match`, `s3_fs.mojo`); Azure
+      implements it, and its `read_footer`, by keeping the HEAD's ETag from `AzureStore.head` instead of
+      calling `file_size`, and sending it on the ranged GET; `StoreFs` forwards it.
+      `read_parquet_preamble`'s second call (`file_reader.mojo:214-216`) passes the first answer's tag
+      through it. A blob or object replaced between the two requests fails the precondition, and the
+      stream fails by name before any claim. The footer's tag is the first answer's.
     - **Each worker pins its own version.** Each worker's reader is a clone with its own handle
       (`clone_reader_for_worker`, `parquet_scan/parquet_reader_factory.mojo:78`), so each pins whatever
       version its first read sees. In a streamed run the source gives every worker's handle the footer's
@@ -1141,10 +1190,11 @@ Consequences:
       tag (S3's handle already has the private `_pin`). So every column read of every worker sends
       `If-Match` with the footer's tag.
     - **Azure has no such code.** `AzureFs` gains the same: a handle that keeps a tag, `If-Match` on its
-      ranged reads, and the same error. Azure's HEAD already answers the ETag (`azure_client.mojo:262`),
-      but `AzureClient.get_blob_range` takes no header and returns only the bytes
-      (`azure_client.mojo:271`), so the third pull request gives it an optional `If-Match` value and
-      makes a precondition answer (412) its own error.
+      ranged reads, and the same error. `AzureStore.head` already answers the ETag
+      (`azure.mojo:398-427`), but `AzureFs` reads through `AzureStore.get_range` (`azure.mojo:429`,
+      called from `azure_fs.mojo:409` for column reads and `:536` for the footer), which sends only a
+      `Range` header. So the third pull request gives `AzureStore.get_range` an optional `If-Match` value
+      and makes a precondition answer (412) its own error.
 
     A read whose precondition fails is mapped by the Parquet source, in a streamed run, to the stream's
     error at that claim's position: `STREAM_SOURCE_CHANGED: <url>`. `StoreFs` forwards the new methods. A
@@ -1235,11 +1285,11 @@ itself, and no pointer type appears in any public signature.
 - **How it is made.** The stream's own thread is a plain operating-system thread, outside the worker
   runtime, started through `async_rt`'s own thread boundary, the one that starts its worker threads
   (`async_rt/runtime/pthread_worker.mojo`), with a second entry for a thread that is not a worker. Two
-  other `pthread_create` boundaries exist (`async_api/spawn_drop.mojo`, and `fork_join/_pthread.mojo`,
-  which is private to `fork_join`). `fork_join`'s header warns that two bindings of the call with
-  different argument types can fail to compile, so the stream's own thread reuses `async_rt`'s binding
-  shape rather than adding a fourth. The entry carries the boundary comment that says who owns and frees
-  each pointer.
+  other `pthread_create` boundaries exist: `async_api/spawn_drop.mojo`, which binds `pthread_create` and
+  `pthread_detach` to drop a value on a thread of its own, and `fork_join/_pthread.mojo`, which is
+  private to `fork_join`. `fork_join`'s header warns that two bindings of the call with different
+  argument types can fail to compile, so the stream's own thread reuses `async_rt`'s binding shape rather
+  than adding a fourth. The entry carries the boundary comment that says who owns and frees each pointer.
 - **Its stack.** The entry sets the thread's stack size to 8 MiB. `pthread_worker.mojo` sets no stack
   attribute today, and its workers run only tasks, but the stream's own thread runs the segment driver, a
   source's build (a CSV file decoded whole) and a sort's combine, which today run on the caller's thread.
@@ -1259,10 +1309,10 @@ itself, and no pointer type appears in any public signature.
   stream's thread, its end word, goes to memory that outlives the thread, and the stream frees the
   channel when it drops its share.
 - **A cancel of an idle stream.** A cancellation token has no waker (`token.mojo:134-170`), so the parked
-  thread of the stream waits in 1 ms slices that re-read the stream's token, as the dispatch lock's wait
-  does (§5.9). When it sees a cancel, it marks the run cancelled, returns from its frame, gives back its
-  place under the cap and ends: the run state, the thread and the files are freed within one slice of the
-  cancel, with no `get_next` or release. The queue stays until the next `get_next` (which returns
+  thread of the stream waits in steps of 1 ms that re-read the stream's token, as the dispatch lock's
+  wait does (§5.9). When it sees a cancel, it marks the run cancelled, returns from its frame, gives back
+  its place under the cap and ends: the run state, the thread and the files are freed within one step of
+  the cancel, with no `get_next` or release. The queue stays until the next `get_next` (which returns
   `ECANCELED` and frees it) or release. The cost is one wake per millisecond per parked running stream,
   at most eight per context.
 - **After `fork`.** A child process inherits the stream's memory but not its threads, so the thread it
@@ -1294,7 +1344,11 @@ count.
   takes a place with a compare-and-swap that succeeds only while the count is below eight, before the
   stream's own thread is started; the stream's own thread gives the place back as the last thing before
   it sets its end word (§5.10, "How it wakes"). So two opens on two threads cannot both take the eighth
-  place.
+  place. If the thread cannot be started, open gives the place back before it returns the error.
+- **What is not counted.** A stream decided at open to run materialised starts no thread and takes no
+  place, so their number is not capped. Each holds a share of the shared engine and the plan's data
+  shared by `ArcPointer` until its first `get_next` has run it, and then only its queue, as today's
+  `Result` holds its answer.
 - **What a ninth open does.** It is refused by name: `komira_sql_open` and `komira_plan_open` return -3,
   with `STREAM_LIMIT_REACHED: eight streams on this context are still running` in the context's last
   error, and `*out` untouched. Python's and Node's `stream()` raise it as a `KomiraError`. Waiting for a
@@ -1342,8 +1396,9 @@ exactly what `komira_sql_stream_run` does today, on the caller's thread:
 
 So whether the file is written never depends on the caller reading the stream. A caller that opens a
 `COPY` and releases the stream unread has the file, and a failure is reported by the open call itself.
-When streamed writes land (§8, the writes slice), the write streams inside the engine, still within open.
-Writes are the one kind of statement whose open call does not return before the work is done.
+When streamed writes land (§8, the writes pull request), the write streams inside the engine, still
+within open. Writes are the one kind of statement whose open call does not return before the work is
+done.
 
 **A query whose shape cannot stream yet is run materialised inside the stream.**
 
@@ -1359,18 +1414,18 @@ Writes are the one kind of statement whose open call does not return before the 
   the SDK computed whole, as it does today.
 
 **When the choice is made.** Every reason to run materialised that the plan shows is decided at open,
-before anything runs. In the first slices there are two: a join probe in the last pipeline, and a lowered
-plan whose result segment is not last or does not have every other segment among its ancestors (§10, the
-second pull request). One reason can show only when the last pipeline is built: a Parquet file set whose
-files disagree on a column (§6.3). A Parquet last pipeline has nothing below it but join builds: the
-optimizer turns subqueries into joins, an `IN` over a subquery becomes a semi-join probe, and a shared
-subplan cut as a breaker is read through `SOURCE_SINK_OUTPUT`, not Parquet. A probe is decided at open,
-so in that case nothing has run when the last pipeline is built. The stream's own thread drops it, and
-runs the root segment whole through the same builder, with the plan's full operator list, as
-`run_segment` runs it today. The progress counter is started once, at the first request
-(`RunProgress.start`, `run_plan.mojo:64`, which adds to the total), and the fall-back does not start it
-again; it counts the root segment when it finishes (`:85`). The cost is the footers read twice, never the
-answer.
+before anything runs. In the first five pull requests there are two: a join probe in the last pipeline,
+and a lowered plan whose result segment is not last or does not have every other segment among its
+ancestors (§10, the second pull request). One reason can show only when the last pipeline is built: a
+Parquet file set whose files disagree on a column (§6.3). A Parquet last pipeline has nothing below it
+but join builds: the optimizer turns subqueries into joins, an `IN` over a subquery becomes a semi-join
+probe, and a shared subplan cut as a breaker is read through `SOURCE_SINK_OUTPUT`, not Parquet. A probe
+is decided at open, so a last pipeline that reaches its build has no join builds below it, and nothing
+has run before the build. The stream's own thread drops it, and runs the root segment whole through the
+same builder, with the plan's full operator list, as `run_segment` runs it today. The progress counter is
+started once, at the first request (`RunProgress.start`, `run_plan.mojo:64`, which adds to the total),
+and the fall-back does not start it again; it counts the root segment when it finishes (`:85`). The cost
+is the footers read twice, never the answer.
 
 **A result whose columns depend on its data** has no schema before it runs: a pivot, whose column names
 are values in the data, is one. Such a query is run in two parts. The first part's result, the values
@@ -1378,24 +1433,24 @@ that become columns, returns to the SDK. The SDK then builds the second part, wh
 known, and runs it, and the second part streams like any other query. The plan has no node for such a
 query today: `pivot`, `pivot_table`, `crosstab`, `get_dummies`, `stack`, `unstack`, `explode` and
 `transpose` are refused with "the plan has no node for it"
-([dataframe_surface_verbs.md](dataframe_surface_verbs.md)). So no such shape exists in the first slices.
-A result with a nested column is not one of them: it streams like any other, and its child types come
-from the first batch (§6.3).
+([dataframe_surface_verbs.md](dataframe_surface_verbs.md)). So no such shape exists in the first five
+pull requests. A result with a nested column is not one of them: it streams like any other, and its child
+types come from the first batch (§6.3).
 
-**Every other query streams.** After the first slice that is the last pipeline over a Parquet file set, a
-table in memory, a breaker's output, a `UNION ALL`, or a whole-decoded CSV, JSONL or Iceberg file,
-through filters, projections and limits.
+**Every other query streams.** After the first five pull requests, that is the last pipeline over a
+Parquet file set, a table in memory, a breaker's output, a `UNION ALL`, or a whole-decoded CSV, JSONL or
+Iceberg file, through filters, projections and limits.
 
 So no binding needs a fallback of its own, and no statement is left undone through the open call. No
 statement that works today fails through it either, except in the named cases §6.3 lists ("What the
-promise covers"). The shapes below are the ones that do not stream fully in the first slices:
+promise covers"). The shapes below are the ones that do not stream fully in the first five pull requests:
 
 | shape | what happens | streams fully from |
 |---|---|---|
-| a CSV source in the last pipeline | the file is decoded whole when the last pipeline is built (§3), then handed out in dispatches | the CSV slice, which claims byte ranges |
-| a JSONL or Iceberg source in the last pipeline | the same | a later slice |
-| `UNION ALL` | each branch is its own segment, run whole and published, then concatenated into one batch when the last pipeline is built (`cut_union.mojo`, `real_builder.mojo:552-566`); the concatenated batch is then read in dispatches | a later slice, when branches stream into the union |
-| a join probe in the last pipeline | runs materialised inside the stream, its limits kept: one claim's output is not bounded (§5.3) | a later slice |
+| a CSV source in the last pipeline | the file is decoded whole when the last pipeline is built (§3), then handed out in dispatches | the CSV pull request, which claims byte ranges |
+| a JSONL or Iceberg source in the last pipeline | the same | a later pull request |
+| `UNION ALL` | each branch is its own segment, run whole and published, then concatenated into one batch when the last pipeline is built (`cut_union.mojo`, `real_builder.mojo:552-566`); the concatenated batch is then read in dispatches | a later pull request, when branches stream into the union |
+| a join probe in the last pipeline | runs materialised inside the stream, its limits kept: one claim's output is not bounded (§5.3) | a later pull request |
 | a Parquet file set whose files disagree on a projected column's decimal precision or scale, timestamp unit or zone, width hint, presence, list item name, struct field order, or nested child type | runs materialised inside the stream, decided when the last pipeline is built (§6.3) | not planned: the files themselves disagree |
 
 The test of each materialised row asserts that the answer equals the materialised one, and that the
@@ -1470,9 +1525,9 @@ and the batches of a run materialised inside the stream (§5.11). The one `Count
 effects answers is built by the open call itself and is not sent through it.
 
 **Small batches.** A selective filter leaves small batches, one per morsel, and the step does not
-coalesce them in the first slices. The fifth pull request measures batches handed out per second, and the
-cost of pyarrow's `to_arrow` over them, on a filter that keeps 1% of a 64-row-group file. Coalescing is
-added if that measurement shows the per-batch cost matters.
+coalesce them in the first five pull requests. The fifth pull request measures batches handed out per
+second, and the cost of pyarrow's `to_arrow` over them, on a filter that keeps 1% of a 64-row-group file.
+Coalescing is added if that measurement shows the per-batch cost matters.
 
 **The importer.** The Arrow importer refuses every array with a non-zero offset (`_import_column`,
 `c_data_stream.mojo:1821-1825`), and the batch import calls it for every top-level column (`:2860`). A
@@ -1506,15 +1561,15 @@ polars, ADBC. Only when it is produced changes. Four rows are added, in the gold
 (`symbol<TAB>return<TAB>arguments<TAB>since`, `src/so/abi/komira.tsv`):
 
 ```text
-version	1.12
-komira_run_error_code	Int32	Handle,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.11
-komira_run_error_step	Int32	Handle	1.11
-komira_sql_open	Int32	Handle,CStr,Handle,ArrowStream	1.11
-komira_plan_open	Int32	Handle,ConstBytes,UInt64,Handle,ArrowStream	1.12
+version	1.13
+komira_run_error_code	Int32	Handle,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.12
+komira_run_error_step	Int32	Handle	1.12
+komira_sql_open	Int32	Handle,CStr,Handle,ArrowStream	1.12
+komira_plan_open	Int32	Handle,ConstBytes,UInt64,Handle,ArrowStream	1.13
 ```
 
-The minors shown are examples. Each change takes the next minor at the time it lands (§6.6), and other
-open changes also claim 1.11.
+`main`'s golden is at 1.11, so the next free minor is 1.12. The minors shown are examples: each change
+takes the next minor at the time it lands (§6.6).
 
 ```c
 int32_t komira_sql_open(komira_handle ctx, const char *sql, komira_handle run,
@@ -1675,31 +1730,28 @@ segment's id). A streamed run keeps today's rule, with one change:
   A `stream()` that the cap on running streams (§5.10) refuses is not a query that works today: it is
   refused by name at open, and `sql()` answers the same query as today.
 
-  The fourth pull request looks for the later-batch case on real queries: a Mojo runner in
-  `src/sdk_exec/tests` reads
-  every case of the SQL conformance corpus (`src/tests/conformance/komira_sql_conformance/cases/`). It
-  registers each case's tables twice: from Parquet files, as the corpus's existing runner does, and as
-  resident tables in memory, so that both kinds of source are swept. The corpus's tables are written as
-  one Parquet file per table, by DuckDB's `COPY`
-  (`src/tests/conformance/komira_sql_conformance/README.md`, "The tables as Parquet"), and are small, so
-  each is one row group and one claim. Small morsels alone would give several batches from one claim in
-  one dispatch, which never reaches a row group, or a file, decoded after another. So the runner writes
-  each
-  case's tables again for the sweep, with row groups of 1,024 rows split across several files, and forces
-  the smallest morsel size the sizing policy allows (1,024 rows) and, through a test hook, a limit on
-  claims of one. Every case with more than 1,024 rows then yields several batches from several row groups
-  and files over several dispatches. It runs every query streamed and materialised, and asserts that
-  every
-  streamed batch agrees with the stream's schema and that the two answers are equal. The existing runner
-  belongs to the TypeScript package and cannot stream before the Python and Node slice. The corpus has
-  6,481 cases (`git ls-tree` of its `cases/` at `main`), so the sweep is about 26,000 runs: streamed and
-  materialised, from Parquet and from resident tables. It is split into 32 test targets by the case's
-  path, each a few hundred cases, so the farm runs them side by side. A case the sweep finds disagreeing
-  is fixed in the engine when the fix is small; otherwise it goes on a list in the runner of cases that
-  run
-  materialised by a named reason, with an issue for each, so the fourth pull request lands with every
-  known disagreement
-  either fixed or run whole.
+  A pull request of its own, after the fourth and before the fifth, looks for the later-batch case on
+  real queries: a Mojo runner in `src/sdk_exec/tests` reads every case of the SQL conformance corpus
+  (`src/tests/conformance/komira_sql_conformance/cases/`). It registers each case's tables twice: from
+  Parquet files, as the corpus's existing runner does, and as resident tables in memory, so that both
+  kinds of source are swept. The corpus's tables are written as one Parquet file per table, by DuckDB's
+  `COPY` (`src/tests/conformance/komira_sql_conformance/README.md`, "The tables as Parquet"), and are
+  small, so each is one row group and one claim. Small morsels alone would give several batches from one
+  claim in one dispatch, which never reaches a row group, or a file, decoded after another. So the runner
+  writes each case's tables again for the sweep, with row groups of 1,024 rows split across several
+  files, and forces the smallest morsel size the sizing policy allows (1,024 rows) and, through a test
+  hook, a limit on claims of one. Every case with more than 1,024 rows then yields several batches from
+  several row groups and files over several dispatches. It runs every query streamed and materialised,
+  and asserts that every streamed batch agrees with the stream's schema and that the two answers are
+  equal. The existing runner belongs to the TypeScript package and cannot stream before the Python and
+  Node pull request. The corpus has 6,481 cases (`git ls-tree` of its `cases/` at `main`), so the sweep
+  is about 26,000 runs: streamed and materialised, from Parquet and from resident tables. It is split
+  into 32 test targets by the case's path, each a few hundred cases, so the farm runs them side by side.
+  A case the sweep finds disagreeing is fixed in the engine when the fix is small; otherwise it goes on a
+  list in the runner of cases that run materialised by a named reason, with an issue for each, so it
+  lands with every known disagreement either fixed or run whole, and the fifth pull request, which lets C
+  callers stream, waits for it. The fourth lands without it, since nothing outside the engine's tests can
+  stream before the fifth.
 - **What the sweep cannot cover.** It cannot cover data the corpus does not have: file sets from several
   writers (which the build's comparison covers instead), answers of fewer than 1,024 rows (which are one
   batch, so cannot disagree with themselves), and engine paths no corpus case reaches. A later batch that
@@ -1735,19 +1787,21 @@ array.
   any thread, like `komira_run_progress`.
 - Today `RunControl` holds a cancel token, a progress counter and a claim cell, and no error
   (`src/sdk_exec/run_control.mojo:28-34`). The handle itself is an `OwnedPointer` freed by
-  `komira_run_free` (`src/so/_c_abi.mojo`). The fourth pull request adds the code and step in a shared
-  cell (an
-  `ArcPointer`, like the claim cell), so the stream's share of the control can set them after the caller
-  has freed the handle, and the fifth pull request's two calls read it. From then on today's run calls
-  given a handle set
-  them as well, so one way of reading a run's error serves both kinds of call.
+  `komira_run_free` (`src/so/_c_abi.mojo`). The fourth pull request adds a shared cell (an `ArcPointer`,
+  like the claim cell) that holds the failed run's error text and the engine's step string. The code and
+  the `KOMIRA_STEP_*` number are derived from them in `so` when `komira_run_error_code` and
+  `komira_run_error_step` are called, by `error_code` and `step_number` (`src/so/session.mojo:25`,
+  `:72`), because `sdk_exec` cannot import `so`. The cell is shared so the stream's share of the control
+  can set them after the caller has freed the handle, and the fifth pull request's two calls read it.
+  From then on today's run calls given a handle set them as well, so one way of reading a run's error
+  serves both kinds of call.
 
 **Also:**
 
 - **`EINVAL`** for a NULL argument or a call on a released stream, as today.
 - **A batch with no rows** is never handed out by a stream: an empty answer is its schema, then the end.
   The old calls keep their one batch of no rows (§6.5).
-- **A batch's size** is one morsel's output. Batches are not coalesced in the first slices.
+- **A batch's size** is one morsel's output. Batches are not coalesced in the first five pull requests.
 
 ### 6.4 Threads
 
@@ -1775,9 +1829,9 @@ array.
 - the schema is today's: the first batch's, in position order (`concat_record_batches_nway` takes
   `batches[0].schema`; `arrow_result.mojo:73`).
 
-They stay as they are, and no slice rebuilds them. `sql()` runs `komira_sql_stream_run`
+They stay as they are, and no pull request rebuilds them. `sql()` runs `komira_sql_stream_run`
 (§7.1), so `sql()`'s answer, its batches, their order and its schema stay byte for byte today's. That
-holds because no slice changes what these calls compute: `run_sql_with`, `run_lowered_plan_with`,
+holds because no pull request changes what these calls compute: `run_sql_with`, `run_lowered_plan_with`,
 `run_plan` with the root run by `run_segment` as one dispatch, `CollectSink`'s concatenation, and
 `build_record_batch_stream` over the one batch. Four changes reach a materialised run, and none of them
 changes a row, a batch or a schema:
@@ -1795,10 +1849,10 @@ changes a row, a batch or a schema:
   changes only what `komira_run_error_code` and `komira_run_error_step` can read, not the answer.
 
 The limit on claims, the stride-1 cursor, the trailing-limit cut, the file checks and the step before a
-batch is queued are
-made only in a streamed run. The test that holds this is `the_old_calls_answer_as_before` (§9.2): the SQL
-conformance corpus's runner, which reads through the old calls, still succeeds unchanged after every
-slice, with its batch count and schema compared as well as its rows.
+batch is queued are made only in a streamed run. The test that holds this is
+`the_old_calls_answer_as_before` (§9.2): the SQL conformance corpus's runner, which reads through the old
+calls, still succeeds unchanged after every pull request, with its batch count and schema compared as
+well as its rows.
 
 ### 6.6 Versions and bindings
 
@@ -1823,9 +1877,9 @@ them (§12, decision 29).
 
 - **`Session.sql(query)` is unchanged.** It runs the query whole before it returns, through
   `komira_sql_stream_run`, and its `Result` holds the whole answer, as today. Its schema is today's.
-- **`Session.stream(query)`** asks for a stream. It is a new public method, and the Python and Node
-  slice's pull request marks it as an interface change. It calls `komira_sql_open` when the library has
-  it, and then **pulls the first batch before it returns** (§12, decision 5).
+- **`Session.stream(query)`** asks for a stream. It is a new public method, and the Python and Node pull
+  request marks it as an interface change. It calls `komira_sql_open` when the library has it, and then
+  **pulls the first batch before it returns** (§12, decision 5).
   - An error before the first batch (every parse, bind, optimise and lower refusal, every execution error
     of a breaker below, and every error of a query run materialised, §5.11) raises `KomiraError` from
     `stream()` with its code and step, as `sql()` raises it.
@@ -1841,11 +1895,11 @@ them (§12, decision 29).
   thread waits as it does today, so Ctrl-C cancels through the run handle. The terminals are
   `to_reader()`'s batches, `to_arrow()`, `to_pandas()`, `to_polars()` and `_repr_html_`.
 - **The run handle lives as long as the streamed `Result`.** Today `_Call.finish` frees it before the
-  `Result` exists (`_run.py:110-120`). A streamed `Result` keeps it, for Ctrl-C, for `Result.cancel()`
-  (below), and for the late error's code and step.
+  `Result` exists (`_run.py:110-120`). A streamed `Result` keeps it, for Ctrl-C and for the late error's
+  code and step.
 - **A streamed result's schema marks every field nullable** (§6.3). A Parquet file with required columns
-  answers `int64 not null` through `sql()`, and `int64` through `stream()`. The Python and Node slice
-  says so in its changelog entry and in `stream()`'s docstring.
+  answers `int64 not null` through `sql()`, and `int64` through `stream()`. The Python and Node pull
+  request says so in its changelog entry and in `stream()`'s docstring.
 - **`Result.to_reader()`** on a streamed result returns a `pyarrow.RecordBatchReader` that streams. To
   keep komira's error type, it is `pa.RecordBatchReader.from_batches(schema, gen)`, whose generator reads
   the next batch on the helper thread. It turns pyarrow's exception into `KomiraError`, with the code and
@@ -1854,37 +1908,42 @@ them (§12, decision 29).
 - **`to_arrow()`, `to_pandas()`, `to_polars()`** read everything and are all or nothing. A late error
   raises and returns nothing.
 - **`__arrow_c_stream__`** hands the raw stream to DuckDB, polars or pyarrow, which read it lazily on
-  their own threads. Errors are then theirs to raise. Ctrl-C reaches the run only through the handle the
-  `Result` keeps, so the Python and Node slice adds `Result.cancel()`, which calls `komira_run_cancel`.
-  It is a new public method too. On a stream nobody is reading, such as one held in a notebook,
-  `cancel()` ends the run at once: its thread, files and place under the cap are freed within one of the
-  1 ms waits of the stream's thread, and only the batches already queued wait for the next read or for
-  the
-  `Result` to be dropped (§5.8).
+  their own threads. Errors are then theirs to raise. A consumer that stops early releases the
+  stream, which ends the run.
+- **Ending a stream early** is done the Python way, with no method of komira's own:
+  - `to_reader()`'s reader is pyarrow's `RecordBatchReader`, whose `close()` and context manager
+    (`with result.to_reader() as reader:`) release the stream;
+  - a generator over the reader that is abandoned is closed by Python (`generator.close()`), which closes
+    the reader;
+  - a `Result` dropped, such as one held in a notebook and then deleted or replaced, is released when it
+    is collected.
+
+  Release ends the run (§5.8): its thread, files and place under the cap are freed when release returns.
+  Ctrl-C during a read cancels through the run handle, as above.
 - **`_repr_html_`** reads only the first rows it shows (`_read_head`), so for a streamed result it reads
   one or two dispatches, not the whole answer.
 - **The pandas DataFrame path** (`DataFrame.materialize()`) and `komira.pl`'s `collect()` stay whole. The
-  plan door's stream (`komira_plan_open`, the plan slice) is reached through `komira.pl`'s
+  plan door's stream (`komira_plan_open`, the plan pull request) is reached through `komira.pl`'s
   `collect_batches` below.
 - **GIL.** pyarrow calls `get_next` with the GIL released. Neither SQL nor the plan door runs a Python
   function in the engine's threads (§5.10). So a dispatch never waits on the reader's interpreter, and a
   release under the GIL waits for a thread of the stream that needs nothing from Python.
 
 **`read_csv(path, chunksize=n)` and `iterator=True`** are left out until streaming is done. They need a
-CSV source that streams, a later slice (§10). What a chunk is is the open decision (§11).
+CSV source that streams, a later pull request (§10). What a chunk is is the open decision (§11).
 
 **polars (`komira.pl`).**
 
-- `LazyFrame.collect(engine=...)` takes `"auto"`, `"streaming"` and `"in-memory"`, which all run the same
-  engine, and refuses `"gpu"` by name. It still returns a whole `Result`.
-- `LazyFrame.collect_batches(chunk_size=None, maintain_order=True)` returns an iterator over a streamed
-  run through `komira_plan_open`, and each chunk is a `Result` over up to `chunk_size` rows, the type
-  `collect()` returns. The engine's batches are one morsel each and are not coalesced (§12, decision 22),
-  so the binding makes the chunks: it gathers batches until it has `chunk_size` rows, slices the batch
-  that crosses the count, and concatenates the gathered rows into the chunk with pyarrow. That costs one
-  copy of each chunk's rows in Python's memory. With `chunk_size=None` each chunk is one engine batch,
-  and nothing is copied. `maintain_order=False` is refused by name (§12, decision 4). It lands with the
-  plan slice, and does not wait for §11, which is about `read_csv` only.
+- `LazyFrame.collect()` (`python/komira/pl/_frame.py:660`) is unchanged and returns a whole `Result`.
+- **PROPOSED (the plan pull request).** `LazyFrame.collect_batches(chunk_size=None, maintain_order=True)`
+  returns an iterator over a streamed run through `komira_plan_open`, and each chunk is a `Result` over
+  up to `chunk_size` rows, the type `collect()` returns. The engine's batches are one morsel each and are
+  not coalesced (§12, decision 22), so the binding makes the chunks: it gathers batches until it has
+  `chunk_size` rows, slices the batch that crosses the count, and concatenates the gathered rows into the
+  chunk with pyarrow. That costs one copy of each chunk's rows in Python's memory. With `chunk_size=None`
+  each chunk is one engine batch, and nothing is copied. `maintain_order=False` is refused by name (§12,
+  decision 4). It lands with the plan pull request, and does not wait for §11, which is about `read_csv`
+  only.
 - `sink_parquet`, `sink_csv` and `sink_ndjson` already write through the engine, with no row returned to
   Python. They stream their writes when §8 lands, with no change to their signatures.
 
@@ -1897,7 +1956,8 @@ draining it.
 
 - **`for await (const batch of result)`** runs each `get_next` on the session's native thread, and
   settles one promise per batch.
-- **`return()`** (a `break` out of the loop) releases the stream, which ends the run.
+- **`return()`** (a `break` out of the loop) releases the stream, which ends the run. That is how a Node
+  caller ends a stream early; there is no method of komira's own for it.
 - **`toArrow()`** reads everything.
 - **`session.stream(query, { signal })`** binds the run handle; it is the cancel the TypeScript design
   already plans ([typescript_package.md](typescript_package.md), "Cancellation"). An abort while reading
@@ -1944,10 +2004,9 @@ pull request has landed.
   renamed (`src/sdk_exec/engine_write.mojo:5-12`).
 - A failure leaves the destination as it was.
 
-**PROPOSED (the writes slice).** A write is a streamed run whose reader is a writer inside the engine:
-the same `StreamedRun`, the same dispatches and the same bound, without the C stream. The writer takes
-the
-earlier engine's streaming writer's shape (§2.1):
+**PROPOSED (the writes pull request).** A write is a streamed run whose reader is a writer inside the
+engine: the same `StreamedRun`, the same dispatches and the same bound, without the C stream. The writer
+takes the earlier engine's streaming writer's shape (§2.1):
 
 1. It opens the temporary file first.
 2. It appends batches as they arrive, coalescing them up to a row group: Parquet row groups of
@@ -1972,7 +2031,18 @@ Every test is hermetic (no network, no fixed paths, no shared state) and asserts
 - the C tests in the C driver (`src/so/tests/c/abi_driver.c`);
 - the binding tests in `python/tests` and `node/tests`.
 
-Four test-only parts make the counts possible:
+Four test-only parts make the counts possible. Where each lives, and the pull request that adds it: the
+generated source and the counting builder in `src/pipeline_exec/tests` (the second pull request); the
+counting file system, with entity tags and the test scheme, in a test library of `parquet_scan` that
+`sdk_exec`'s tests also use (the third); the reader of anonymous resident memory in `engine_runtime` (the
+fourth). Tests that drive real sources through the builder live in `src/pipeline_exec/tests`. A test
+reaches `StreamedRun` through a generic entry in `sdk_exec`, `open_lowered[B: SegmentBuilder]`, which
+takes a lowered plan and a builder, beside `open_sql`; `open_sql` calls it with the `RealBuilder` it
+makes (whose `build_source` serves only the plan's source kinds, so a generated source cannot be named
+from SQL). The resident-memory tests read `/proc/self/status`, a fixed system path, so they form a named
+integration target, `//src/sdk_exec:resident_memory_integration`, which runs on the build farm; every
+other test is a unit test.
+
 
 - **A generated source.** A `pipeline_exec` source that makes each claim from its index and stores
   nothing. A claim is a counter column of 131,072 rows of 8 bytes, 1 MiB, and one morsel unless a test
@@ -2299,6 +2369,12 @@ through the C stream; the C-interface tests are the fifth pull request's alone):
 - `a_stream_read_in_a_forked_child_fails_by_name`: a C test opens a stream, reads one batch, and forks.
   In the child, `get_next` returns `EIO` with exactly `STREAM_USED_AFTER_FORK` at once, and release
   returns; in the parent the stream reads to its end.
+- `a_filter_that_keeps_no_rows_of_most_claims_gives_back_their_reservations`: over the generated source
+  of 1,000 claims and over a Parquet file of 256 row groups, a filter that keeps one row of every
+  fiftieth claim and none of the others, with a limit on claims of four. The stream reads to its end, the
+  answer is the kept rows in order, and after every `get_next` the stream's word counts only the claims
+  whose batches are queued or being worked on. A pruned row group, an `OUTCOME_SKIP` claim, an empty row
+  window and each worker's last claim of a dispatch are among the cases.
 - `the_accounting_words_return_to_zero`: for a stream ended by its source's end, by a trailing limit, by
   an error, by a cancel, and by a release before the end, the stream's word and the shared engine's word
   read 0 once the queue is empty or freed.
@@ -2364,14 +2440,18 @@ through the C stream; the C-interface tests are the fifth pull request's alone):
   `binding_falls_back_when_the_library_has_no_open_call` (a binding of this version against the stand-in
   library of the previous minor).
 
-**The old calls** (every slice):
+**The old calls** (every pull request):
 
-- `the_old_calls_answer_as_before`: for every query of the SQL conformance corpus,
-  `komira_sql_stream_run` returns the status, the schema, the number of batches and the rows that its
-  golden records, which are today's, after each slice. One batch per answer, one batch of no rows for an
-  empty answer, and every refusal at the call, as today.
+- `the_old_calls_answer_as_before`: the corpus's goldens hold column names and rows only
+  (`cases/*/*.tsv`), and its runner is the TypeScript package's. So the first pull request adds a Mojo
+  runner in `src/sdk_exec/tests` that runs every case through `komira_sql_stream_run`'s engine call and
+  records, per case, the status, the Arrow schema with its nullability, the number of batches, and a hash
+  of the rows in order. It writes them, in its first commit and at `main`, as 32 golden files beside the
+  corpus, one per shard of the cases by path. From then on the same runner, sharded the same way,
+  compares each case with its golden after every pull request. One batch per answer, one batch of no rows
+  for an empty answer, and every refusal at the call, as today.
 
-**The bindings** (the Python and Node slice):
+**The bindings** (the Python and Node pull request):
 
 - **Python:**
   - `sql_is_unchanged`: every Python test of `sql()` passes unchanged, with `komira_sql_open` in the
@@ -2381,7 +2461,9 @@ through the C stream; the C-interface tests are the fifth pull request's alone):
     the handle;
   - one Ctrl-C test per terminal (`ctrl_c_during_to_reader_cancels_the_run`, and the same for `to_arrow`,
     `to_pandas`, `to_polars` and the repr);
-  - `result_cancel_stops_a_capsule_consumer`, where DuckDB reads `__arrow_c_stream__` on its own thread;
+  - `releasing_the_result_stops_a_capsule_consumer`, where DuckDB reads `__arrow_c_stream__` on its own
+    thread, the Result is released (deleted) mid-read, and the consumer's next read returns the cancelled
+    error;
   - `repr_reads_only_the_rows_it_shows`, by the run's claim count, read through a test hook;
   - `releasing_the_last_share_from_a_finalizer_joins_cleanly`: drop the session, then let the garbage
     collector release the last open reader. The stream's thread has signalled its end, the worker threads
@@ -2396,7 +2478,7 @@ through the C stream; the C-interface tests are the fifth pull request's alone):
   `a_streamed_result_reads_and_releases_after_session_close` (a streamed `Result` read to its end after
   `session.close()`, and another released by `return()` after it, both on the session's native thread,
   which then stops), and `sql_is_unchanged`.
-- **The plan slice:** `a_plan_with_a_write_target_opened_and_never_read_writes_its_file`, through
+- **The plan pull request:** `a_plan_with_a_write_target_opened_and_never_read_writes_its_file`, through
   `komira_plan_open` in the C driver and through `to_parquet` and `sink_parquet` in Python.
 
 ### 9.3 Why this list is complete
@@ -2426,7 +2508,8 @@ Each promise of §5 and §6 has a test that fails when the promise breaks:
   Parquet), the failing claim's own chunks, an error that stays after a cancel, the code and step from
   the handle, and an export refusal at its batch.
 - **Cancel:** from another thread, while waiting for the dispatch lock, during a breaker, inside a `COPY`
-  in open, through Ctrl-C on each terminal, and through `Result.cancel()`. Also the end staying the end
+  in open, and through Ctrl-C on each terminal. Early release through pyarrow's `close()`, the context
+  manager, a closed generator and a collected `Result`. Also the end staying the end
   after a cancel.
 - **Order:** the schedule test and the split row group, with the source modes that would break order
   tested apart.
@@ -2453,7 +2536,7 @@ dispatch that yields nothing, an error in the first claim, a cancel before the f
 after the
 end, and a release before the first `get_next`.
 
-## 10. Slices
+## 10. Pull requests
 
 Every dependency a pull request below relies on was checked against the `deps` lists of `src/*/BUCK` at
 `main`, walked to their full closure: each edge it uses exists already, and none closes a cycle. The one
@@ -2462,7 +2545,7 @@ place that would have needed a new edge, the channel's wake words in `arrow_ipc`
 constant in `fs`, which the S3 and Azure file systems already depend on, so `parquet_scan` needs no edge
 to `objectstore`.
 
-The first slice is five pull requests, each tested alone and each leaving the tree working, in this
+The first five pull requests are each tested alone, and each leaves the tree working, in this
 order. The third is itself split into several. Each lists every part of the mechanism it needs from the
 engine, and the libraries it changes.
 
@@ -2473,8 +2556,13 @@ engine, and the libraries it changes.
   - The builder drawing its operators' reservations from the context's pool, with a per-run tally layered
     over the pool's shared counter, and the end-of-run check reading that tally (§5.3). Today
     `set_memory_budget` replaces the pool (`real_builder.mojo:351-355`).
-  - The dispatch lock taken around each `run_segment` call, a queue of tickets handed on in order, waited
-    on in 1 ms slices that re-read a token (§5.9). The one call site of `ctx.runtime.dispatcher()` and
+  - The dispatch lock taken around each `run_segment` call through `SegmentBuilder`'s two defaulted
+    methods, which `RealBuilder` implements, a queue of tickets handed on in order, waited on in steps of
+    1 ms that re-read a token (§5.9).
+  - The shared engine's word of outstanding bytes across its running streams and its count of running
+    streams, both 0 until streams exist (§5.3, §5.10).
+  - The goldens of `the_old_calls_answer_as_before` (§9.2), generated at `main` in this pull request's
+    first commit, before any engine change. The one call site of `ctx.runtime.dispatcher()` and
     the tests that reach `EngineContext.runtime` change with it.
 
   Tested by today's tests, unchanged, `a_waiting_sql_runs_after_the_dispatch_in_progress` and
@@ -2514,7 +2602,7 @@ engine, and the libraries it changes.
     reads, so that no new claim is taken once it reaches the limit (§5.5).
   - On the source trait `MorselSourceImpl` (`src/morsel/morsel_source.mojo:41`): `is_exhausted()`,
     `claim_of(position)`, and the claim each worker is decoding, each a defaulted method, so its
-    implementors keep compiling unchanged until a later slice gives them their own: among them
+    implementors keep compiling unchanged until a later pull request gives them their own: among them
     `ParquetSource` (`parquet_scan/parquet_source.mojo`) and `BatchMorselSource`
     (`op_sources/batch_morsel_source.mojo`), which the third pull request implements, and
     `VTableMorselSource` (`morsel/vtable_source.mojo`), `op_sources/cte_morsel_source.mojo`,
@@ -2542,7 +2630,15 @@ engine, and the libraries it changes.
   `arrow_ipc`).
   - The Parquet source of a streamed run opening a file, and cloning its workers' readers, when the first
     claim in it is taken, and closing it after its last claim, with every footer still read when the
-    source is built (§5.3).
+    source is built (§5.3). A streamed run asks the metadata cache for no mapping pin:
+    `get_or_parse_shared_via_fs` already takes the pin as an argument (`True` at
+    `parquet_reader_factory.mojo`'s `open`), so the source passes `False` through a new field of its
+    options, and the cache's `_ensure_mmap_pin` maps nothing for it.
+  - A streamed Parquet source does not take the cursor-grain route. Its gate is process-wide
+    (`set_cursor_grain_enabled`, `cursor_grain_feed.mojo:483`), so a streamed source is built with a
+    per-source option that turns the route off for it alone, whatever the gate says, so that a claim
+    stays the one unit the accounting of §5.3 and the order of §5.4 count, as the row-range split stays
+    off.
   - The limit at the Parquet cursor (`_claim`), and the stop once a trailing limit's row count is
     reached, with stride 1 and no row-range split for a streamed run, given through a new parameter of
     both `build_parquet_source` (local) and `build_parquet_source_on`.
@@ -2562,9 +2658,11 @@ engine, and the libraries it changes.
     carried, kept in the metadata cache with the footer, and a footer's second request (S3's exact read,
     Azure's ranged GET after its HEAD) carrying the first answer's tag; a defaulted `FileSystem` method
     that pins a handle to a given tag, which S3's handle already supports and `AzureFs` gains with its
-    `If-Match` reads; in `azure_blob`, `get_blob_range` given an optional `If-Match` and its 412 made an
-    error of its own; `StoreFs` forwarding both; a version-changed error constant in `fs`, which both
-    file systems raise; and that error mapped to `STREAM_SOURCE_CHANGED` (§5.9).
+    `If-Match` reads; in `azure_blob`, `AzureStore.get_range` given an optional `If-Match` and its 412
+    made an error of its own, and `AzureFs.read_footer` keeping the HEAD's ETag; the defaulted
+    `read_footer_matching`, implemented by S3, Azure and `StoreFs` and called by
+    `read_parquet_preamble`'s second request; `StoreFs` forwarding both; a version-changed error constant
+    in `fs`, which both file systems raise; and that error mapped to `STREAM_SOURCE_CHANGED` (§5.9).
   - The builder call that counts each resident handle's readers before the first segment, and a resident
     batch read by one segment moved into its source, not copied (§5.3).
   - The importer's window copy, at any offset, with validity rebased (§5.12).
@@ -2586,8 +2684,8 @@ engine, and the libraries it changes.
     an edge from `arrow_ipc` to `async_rt` would be a cycle. `sdk_exec` already depends on `async_rt`,
     `morsel`, `pipeline_exec` and `arrow_ipc`, so the channel adds no dependency. The Mojo tests read
     batches through it.
-  - The failed run's code and step added to `RunControl` in a shared cell (§6.3), so the stream sets them
-    and the C calls of the fifth pull request can read them.
+  - The failed run's error text and step string added to `RunControl` in a shared cell (§6.3), so the
+    stream sets them and the C calls of the fifth pull request can read them.
   - The entry for the stream's own thread in `async_rt`'s thread boundary, with an 8 MiB stack (§5.10).
   - The park of the stream's thread: the two wake words, the 1 ms waits that see a cancel, and the
     process id that refuses a stream used after `fork` (§5.10).
@@ -2603,8 +2701,8 @@ engine, and the libraries it changes.
     - the stream's child token;
     - a root breaker's output is handed out uncut.
   - The stream's schema from the first batch, with every field nullable, and the empty answer's schema
-    built as today's; the fall-back when a file set disagrees; and the conformance sweep with its Mojo
-    runner.
+    built as today's; and the fall-back when a file set disagrees. The conformance sweep with its Mojo
+    runner is a pull request of its own after this one (§6.3).
   - Statements with effects run inside open, and the other unstreamed shapes run materialised inside the
     stream (§5.11).
   - The helper in `engine_runtime` that reads the process's anonymous resident memory, and the
@@ -2613,6 +2711,15 @@ engine, and the libraries it changes.
   Tests: §9.1, and §9.2's schema and run groups, through `open_sql` in Mojo. A user sees nothing: no C
   call exists yet.
 - **The fifth pull request, in `arrow_ipc` and `so`.**
+  - **First, a compile proof.** No `abi("C")` function at `main` is generic: today's callbacks
+    (`_exported_get_next` and the rest, `c_data_stream.mojo`) are plain module functions over one fixed
+    state type. So the pull request's first commit is a test in `arrow_ipc` that takes the address of a C
+    callback instantiated for a fake feed type, installs it in an `ArrowArrayStream`, and calls it
+    through the struct. That generic C callbacks compile and run is inferred until that test passes. If
+    Mojo refuses it, the fallback keeps every callback a plain function: the exporter's private state
+    holds a small table of plain function pointers (next batch, error, cancel, release of the feed) that
+    `so` fills from `sdk_exec`'s channel, under the module's `# FFI-BOUNDARY:` comment, and no public
+    signature carries a pointer.
   - The incremental exporter state in `arrow_ipc`, generic over a small trait of its own, a feed that
     hands the next batch or the end, the error's errno and text, and a cancel. The C callbacks are the
     exporter's functions instantiated for the feed's type, so `arrow_ipc` names no type of `sdk_exec`.
@@ -2627,43 +2734,43 @@ engine, and the libraries it changes.
   Tests: the C-interface tests of §9.2. After it, a C caller can stream. Python and Node do not call it
   yet.
 
-The slices after it:
+The pull requests after them:
 
-- **The Python and Node slice: Python and Node read streams.** `sql()` stays whole (§12, decision 29).
+- **The Python and Node pull request: Python and Node read streams.** `sql()` stays whole (§12, decision
+  29).
   - `Session.stream(query)` in Python and `session.stream(query)` in Node, through `komira_sql_open`,
     with the first-batch pull. `sql()` is unchanged.
   - Every terminal of a streamed `Result` reads on the helper thread, and the `Result` keeps the run
-    handle and gains `Result.cancel()`.
+    handle.
   - It also brings `to_reader()`'s wrapper, and Node's iterator, `signal`, finalizer and late-error path
     (§7.2).
-  - **What a user sees change.** Two new public methods, `stream()` and `Result.cancel()`, each marked as
-    an interface change. A streamed `Result`'s schema marks every field nullable (§6.3, §7), which the
-    changelog entry and `stream()`'s docstring say. Results of `sql()` change in nothing. The docs that
-    say `to_reader()` reads only what is asked change with it.
+  - **What a user sees change.** One new public method, `stream()` (`Session.stream` in Python,
+    `session.stream` in Node), marked as an interface change. A stream ends early through pyarrow's and
+    Python's own protocols and Node's `return()` (§7). A streamed `Result`'s schema marks every field
+    nullable (§6.3, §7), which the changelog entry and `stream()`'s docstring say. Results of `sql()`
+    change in nothing. The docs that say `to_reader()` reads only what is asked change with it.
   - **How streaming is turned off if it misbehaves.** A caller stops calling `stream()`. `sql()` never
     streams, so it needs no switch.
-  - **Until this slice, no user of Python or Node sees streaming at all.** Only C callers can stream
-    after the fifth pull request.
+  - **Until this pull request, no user of Python or Node sees streaming at all.** Only C callers can
+    stream after the fifth pull request.
 
   Because §5.11 runs every statement with effects inside open, and every unstreamed shape materialised
-  inside the stream, no statement is left undone after this slice, and none that works today fails,
-  except in the named cases §6.3 lists. Results of `sql()` meet none of them (§12, decision 29).
-- **The plan slice.** `komira_plan_open` (the next minor) and `open_plan`. `komira.pl`'s
+  inside the stream, no statement is left undone after this pull request, and none that works today
+  fails, except in the named cases §6.3 lists. Results of `sql()` meet none of them (§12, decision 29).
+- **The plan pull request.** `komira_plan_open` (the next minor) and `open_plan`. `komira.pl`'s
   `collect_batches` streams, with its chunks made to `chunk_size` rows in the binding (§7.1).
-  `DataFrame.materialize()`, `collect()` and `collect(engine=...)` stay whole (§12, decision 29). The
+  `DataFrame.materialize()` and `collect()` stay whole (§12, decision 29). The
   pandas `to_*` and polars `sink_*` writers run inside open.
-- **The CSV slice: a CSV source that streams.** It claims byte ranges cut at line ends, decodes one range
-  per claim, and keeps the types inferred at open. Then `read_csv(chunksize=n)` and `iterator=True` once
-  §11 is decided.
-- **The writes slice: streamed writes.** `COPY ... TO` and the SDK writers as a streamed run with an
-  in-engine writer (§8), still run to completion inside open.
-- **The slice that reads ahead, if measured.** The stream's own thread starts the next dispatch by itself
-  when half
-  the bound is free. It is built only if a later measurement (a slow reader, or a query the throughput
-  check did not cover) shows the idle time matters (§12, decision 2). If the fifth pull request's own
-  throughput check
-  needs it, it is built there instead (§5.3).
-- **Later slices.**
+- **The CSV pull request: a CSV source that streams.** It claims byte ranges cut at line ends, decodes
+  one range per claim, and keeps the types inferred at open. Then `read_csv(chunksize=n)` and
+  `iterator=True` once §11 is decided.
+- **The writes pull request: streamed writes.** `COPY ... TO` and the SDK writers as a streamed run with
+  an in-engine writer (§8), still run to completion inside open.
+- **The read-ahead pull request, if measured.** The stream's own thread starts the next dispatch by
+  itself when half the bound is free. It is built only if a later measurement (a slow reader, or a query
+  the throughput check did not cover) shows the idle time matters (§12, decision 2). If the fifth pull
+  request's own throughput check needs it, it is built there instead (§5.3).
+- **Later pull requests.**
   - The keyed join probes split their output into chunks, as CROSS does, and a probe in the last pipeline
     streams.
   - The JSONL and Iceberg sources claim parts of a file instead of decoding it whole.
@@ -2675,8 +2782,8 @@ The slices after it:
     comes to need it (§5.12).
   - A cancel check inside a sort, merge and combine.
 
-The five pull requests of the first slice touch the libraries each names. This document is their design,
-as a change across several packages needs one. The CSV slice and the writes slice do not depend on each
+The first five pull requests touch the libraries each names. This document is their design, as a change
+across several packages needs one. The CSV pull request and the writes pull request do not depend on each
 other.
 
 ## 11. The open decision
@@ -2686,7 +2793,7 @@ One decision is left, about what users see.
 ### What a `read_csv(chunksize=n)` chunk is
 
 `read_csv(chunksize=n)` is left out until streaming is done. It needs a CSV source that streams, a later
-slice (§10). When it comes, a chunk could be:
+pull request (§10). When it comes, a chunk could be:
 
 - **a pyarrow table,** which works in the examples environment, but pandas code over a chunk
   (`chunk[chunk.x > 0]`) does not run;
@@ -2701,7 +2808,7 @@ slice (§10). When it comes, a chunk could be:
 
 ## 12. Decisions taken
 
-Each is decided here so the slices can start, with its reason.
+Each is decided here so the pull requests can start, with its reason.
 
 1. **The model is dispatches pulled by the reader** (§5.1). It fits the fork-join executor unchanged. No
    worker and no lock waits on a reader, so a stream read back into its own context cannot deadlock. A
@@ -2724,7 +2831,7 @@ Each is decided here so the slices can start, with its reason.
    runs one dispatch, or the breakers, even when nothing is read. Opening without a pull would move every
    execution error to the reads. That results read whole by default, and a stream is asked for, is
    decision 29.
-6. **The plan door's cancel is `komira_plan_open`** (the plan slice). A `komira_plan_stream_run`
+6. **The plan door's cancel is `komira_plan_open`** (the plan pull request). A `komira_plan_stream_run`
    added now would be a second plan call with a cancel beside it.
 7. **A shape that cannot stream yet runs materialised inside the stream, and a statement with effects
    runs to completion inside open** (§5.11). Neither is refused, so the bindings need no fallback of
@@ -2783,7 +2890,7 @@ Each is decided here so the slices can start, with its reason.
     dispatches do not decode the rest of the input for nothing.
 18. **A root breaker's output is handed out uncut, as one batch** (§5.6). The in-memory cut refuses
     nested and large columns that a breaker's output can hold, so cutting it would fail queries that work
-    today. The output is in memory whole already. Handing it out in slices waits for a cut that serves
+    today. The output is in memory whole already. Handing it out in pieces waits for a cut that serves
     every type.
 19. **A file set whose files disagree on a column runs materialised, decided when the last pipeline is
     built** (§6.3, §5.11). The source has every footer by then and nothing has run, so falling back costs
@@ -2794,8 +2901,8 @@ Each is decided here so the slices can start, with its reason.
 21. **The dispatch lock is taken around each segment of a materialised run, and around each breaker,
     build and dispatch of a streamed run, only by streams' threads and caller threads, and its wait is
     cancellable** (§5.9).
-22. **No empty batch is handed out by a stream, and batches are not coalesced** in the first slices. A
-    morsel's output is the unit. The fifth pull request measures what small batches cost.
+22. **No empty batch is handed out by a stream, and batches are not coalesced** in the first five pull
+    requests. A morsel's output is the unit. The fifth pull request measures what small batches cost.
 23. **A stream cancels a child of the run handle's token, never the handle's own** (§5.2, §5.8). A cancel
     of the handle is permanent and reaches every run given it, so an early release or a limit's end must
     not use it.
@@ -2815,11 +2922,11 @@ Each is decided here so the slices can start, with its reason.
     inside its stream was not chosen: the caller who asked for a stream would get today's memory without
     being told.
 27. **A NULL run handle is allowed** in `komira_*_open`. Release still cancels the stream's own token.
-28. **The old run calls stay as they are, and no slice rebuilds them** (§6.5). `sql()` runs them, and
-    keeps today's behaviour (decision 29), so its answer, batches, order and schema stay byte for byte
-    today's. Rebuilding them over the streamed run would change the batch count and which rows a final
-    `LIMIT` keeps. They keep their schema rule (the first batch's), their one batch of no rows, and every
-    refusal at the call.
+28. **The old run calls stay as they are, and no pull request rebuilds them** (§6.5). `sql()` runs them,
+    and keeps today's behaviour (decision 29), so its answer, batches, order and schema stay byte for
+    byte today's. Rebuilding them over the streamed run would change the batch count and which rows a
+    final `LIMIT` keeps. They keep their schema rule (the first batch's), their one batch of no rows, and
+    every refusal at the call.
 29. **Results read whole by default; a caller who wants batches asks for them** (§7). `sql()` keeps
     today's behaviour and returns the whole answer. A stream is asked for when the query runs:
     `Session.stream(query)` in Python, `session.stream(query)` in Node, `collect_batches` in `komira.pl`,
@@ -2847,18 +2954,18 @@ Each is decided here so the slices can start, with its reason.
 
 ## 13. Docs this design finds stale
 
-Docs describe only what the code does, so each of these is fixed by the slice that changes the behaviour,
-not here:
+Docs describe only what the code does, so each of these is fixed by the pull request that changes the
+behaviour, not here:
 
 - `Result.to_reader()`'s docstring says it "reads its batches as they are asked for". That is true of the
-  reader, and not of the engine, which has computed them all. The Python and Node slice rewords it to say
-  that a `sql()` result reads an answer already computed, and that a `stream()` result reads its batches
-  as they are asked for.
+  reader, and not of the engine, which has computed them all. The Python and Node pull request rewords it
+  to say that a `sql()` result reads an answer already computed, and that a `stream()` result reads its
+  batches as they are asked for.
 - `Session.close()`'s docstring says it "frees the context, after the call running on another thread, if
   any, returns" (`python/komira/_session.py:434-436`). With a stream running, closing frees the context's
   share, but the worker threads stop only when the last running stream's run is over or released (§5.10).
-  The Python and Node slice says so in the docstring.
+  The Python and Node pull request says so in the docstring.
 - [libkomira_run_abi.md](libkomira_run_abi.md) §5 ("Materialized first") and §10 (`ECANCELED` "when one
   exists") point forward to this document once the fifth pull request lands.
 - The `read_csv` task page (rank 28, "process a CSV larger than memory") says `to_reader()` reads batches
-  as they are asked for. It is fixed with the Python and Node slice and the CSV slice.
+  as they are asked for. It is fixed with the Python and Node pull request and the CSV pull request.
