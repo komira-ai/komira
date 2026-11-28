@@ -29,8 +29,8 @@ them cannot do yet is the first question at the end. The count of such tasks is 
   file?", with a rank and a short name (its *slug*, `read-csv-file`).
 - **Form**: one way to write a task's program, a language and the part of komira it uses. There are
   five: `sql`, `python`, `typescript`, `mojo` ("Mojo": the untyped Mojo SDK, which calls the
-  shared library as Python and TypeScript do) and `mojo_plan` ("Mojo physical plan": the separate,
-  Mojo-only surface that writes physical plans, section 7).
+  shared library as Python and TypeScript do) and `mojo_plan` ("Mojo direct": the separate,
+  Mojo-only surface, the package `komira_direct`, that writes physical plans, section 7).
 - **Shared library**: libkomira, the C interface every SDK calls. It has two ways in, SQL text and
   a logical plan; SQL is turned into a logical plan inside it.
 - **Tree**: the folder that holds one form's examples, one sub-folder per task, named
@@ -53,7 +53,7 @@ them cannot do yet is the first question at the end. The count of such tasks is 
 1. **One tree per form, joined by slug.** A tree sits in the package whose runner runs its
    examples: Python in `python/docs/tasks/` (exists), TypeScript in `node/docs/tasks/`, Mojo in
    `src/komira/docs/tasks/` (the package the Mojo SDK design, komira-ai/komira#2496, proposes),
-   Mojo physical plan in `src/komira_physical/docs/tasks/`, and SQL in
+   Mojo direct in `src/komira_direct/docs/tasks/`, and SQL in
    `python/docs/sql_tasks/`, beside the Python lines that run it. Each task folder keeps exactly `example.<ext>`,
    `expected_output.txt` and `page.md`, as today. The open komira.dev design
    (komira-ai/komira#2352) moves to these names.
@@ -156,10 +156,12 @@ them cannot do yet is the first question at the end. The count of such tasks is 
   - The owner's model of the Mojo SDKs: the untyped Mojo SDK is the package `komira`, a thin package
     that calls the shared library through its C interface, as the Python and TypeScript packages
     do, so installing it compiles no engine. Writing physical plans is a separate, Mojo-only
-    surface; it is the one that links the engine's Mojo libraries. The Mojo SDK design
+    surface, the package `komira_direct` (the owner's name; the tab is "Mojo direct"); it is the one
+    that links the engine's Mojo libraries. The untyped package is `komira`, which the owner has
+    confirmed. The Mojo SDK design
     (komira-ai/komira#2496) works this out.
   - `sdk_exec` runs SQL over Parquet, CSV and local Iceberg (`run_sql`, `EngineContext`) inside the
-    engine; the physical-plan surface would rest on it.
+    engine; `komira_direct` would rest on it.
   - `src/sdk/table_display.mojo` has
     `def format_table(batch: RecordBatch, max_rows: Int = 20) raises -> String`.
   - `sdk` and `sdk_exec` are unpublished because they depend on unpublished libraries, and so is
@@ -179,7 +181,7 @@ them cannot do yet is the first question at the end. The count of such tasks is 
     TypeScript do.
   - The untyped Mojo package `komira` has no linux-arm64 build because the shared library it calls
     has none, as the Python wheel has none. This is listed with the gate's exceptions (the question
-    at the end). `komira_physical` is not built for linux-arm64 either: no mopm package is built
+    at the end). `komira_direct` is not built for linux-arm64 either: no mopm package is built
     there, and its closure links `awslc`, which has no linux-arm64 build (the Mojo SDK design). It
     is outside the gate, so it is not an exception.
 
@@ -216,7 +218,7 @@ Today it prints 16 `sql-only` lines (the examples that use no frame API), `60 no
 | SQL | 0 | between 5 and 69: at least the 5 above, at most those 5 and the 64 to be written first *[est]* |
 | TypeScript | 0 | between 5 and 69, the same 5 today, and the same 64 to write *[est]*. Ranks 31 and 93 leave the 5 once the package passes on credentials to the shared library's binding call |
 | Mojo | 0 | between 5 and 69 today, as SQL: it hands SQL text (or a logical plan) to the shared library, so it can show what SQL and logical plans can show, and reads CSV and JSON through `read_csv('<file>')` as SQL and TypeScript do. Ranks 31 and 93 leave the 5 once `files` names a credential (the Mojo SDK design's slice 4), so its floor is then 3 |
-| Mojo physical plan | 0 | all 80 until that surface exists (the Mojo SDK design) |
+| Mojo direct | 0 | all 80 until that surface exists (the Mojo SDK design) |
 
 Rank 75 reads two CSV files. Its Mojo example reads them with `read_csv('<file>')` in the
 SQL text, as its TypeScript example does, so it can be shown as soon as `komira` is published.
@@ -233,7 +235,7 @@ node/docs/tasks/<rank>-<slug>/               form typescript
     example.ts    expected_output.txt  page.md  [probe_<name>.ts    probe_<name>.error.txt]
 src/komira/docs/tasks/<rank>-<slug>/         form mojo (Mojo)
     example.mojo  expected_output.txt  page.md  [probe_<name>.mojo  probe_<name>.error.txt]
-src/komira_physical/docs/tasks/<rank>-<slug>/ form mojo_plan (Mojo physical plan)
+src/komira_direct/docs/tasks/<rank>-<slug>/ form mojo_plan (Mojo direct)
     example.mojo  expected_output.txt  page.md  [probe_<name>.mojo  probe_<name>.error.txt]
 python/docs/sql_tasks/<rank>-<slug>/         form sql
     example.sql   expected_output.txt  page.md  [probe_<name>.sql   probe_<name>.error.txt]
@@ -259,8 +261,8 @@ Where each tree sits:
   working name the Mojo SDK design (komira-ai/komira#2496) uses. If that name
   changes, the path follows it. If `//:src_layout` reads the nested package as one of its own, the
   slice that adds the tree adds its row to [docs/architecture.md](../architecture.md).
-- **The `mojo_plan` tree** (Mojo physical plan, section 7) is `src/komira_physical/docs/tasks/`, in
-  the package `komira_physical` that owns that surface (the Mojo SDK design), with its own tab.
+- **The `mojo_plan` tree** (Mojo direct, section 7) is `src/komira_direct/docs/tasks/`, in
+  the package `komira_direct` that owns that surface (the Mojo SDK design), with its own tab.
 - **The SQL tree** is `python/docs/sql_tasks/`, beside `run_sql.py`, the Python lines that run it.
   Its per-task runs install the wheel, which `//:python_closure` allows only under `python/`, and
   they are declared from a glob of the tree's own folders, which only the tree's own BUCK file can
@@ -334,8 +336,8 @@ Output:
   non-gap entry with no record for a form. A page in one tree says nothing about the other forms;
   the catalogue and the site, which joins the pages, hold that, and the site generator's refusal
   (section 1) keeps the two the same.
-- **Tab order.** The design proposes SQL first, then Python, TypeScript, Mojo and Mojo physical
-  plan: SQL is the one
+- **Tab order.** The design proposes SQL first, then Python, TypeScript, Mojo and Mojo
+  direct: SQL is the one
   form every SDK runs as written (79 of the 80 Python examples hold SQL text), and a reader who
   knows SQL needs no SDK to read it. The order is the site's to set, and the order of the profile
   table carries whatever it sets.
@@ -355,16 +357,16 @@ language would:
 | SQL | what `run_sql.py` and `run_sql.ts` print, the same bytes from both: per statement, a line of column names, then a line per row, tab-separated, a null as `NULL` (section 4) |
 | Python | as today: `to_pylist()` dict reprs (`{'id': 1, 'name': 'Ana'}`), `None`, `7.0`, dtype names (`int64 float64`). Each of the 7 lines of rank 1's `expected_output.txt` (read by hand) is Python `print` output of a dict, a list or dtype names |
 | TypeScript | the values the example reads from the `Table`, with `console.log`. `Result` has no printer. `apache-arrow` gives an Int64 value as a `bigint` *[inferred, not measured here]*. Slice 1 fixes the exact form by running rank 75 |
-| Mojo, and Mojo physical plan | `print(result)`, as the Mojo SDK design (komira-ai/komira#2496) proposes: how each form's result prints is that design's (its section on `Result` for `komira`, its section 5 for `komira_physical`) |
+| Mojo, and Mojo direct | `print(result)`, as the Mojo SDK design (komira-ai/komira#2496) proposes: how each form's result prints is that design's (its section on `Result` for `komira`, its section 5 for `komira_direct`) |
 
 The Mojo SDK design settles the Mojo printer: `print(result)` writes the table `format_table`
 makes (an ASCII box with a row of column names, a row of type labels such as `str` and `i64`, and
 a footer line `N rows`, held exactly by its unit test `test_exact_table_alignment`), after that
 design moves `format_table` into `arrow`. The text is made when `sql` returns, so `print(result)`
-cannot fail. A Mojo physical plan example prints the same text as a Mojo example, as the Mojo SDK
+cannot fail. A Mojo direct example prints the same text as a Mojo example, as the Mojo SDK
 design says in its sections 5 and 9, and its `expected_output.txt` holds that text. Slice 5 builds the one Mojo
-runner, `mojo_task_examples`, for both Mojo forms; slice 6 adds the Mojo physical plan tree and its
-examples to it, after the Mojo SDK design's slice 9 builds `komira_physical`.
+runner, `mojo_task_examples`, for both Mojo forms; slice 6 adds the Mojo direct tree and its
+examples to it, after the Mojo SDK design's slice 9 builds `komira_direct`.
 
 One output file that every form prints byte for byte is not part of this design. It would need a
 printer on Python's and Node's `Result`, an API komira would invent, and every Python output would
@@ -413,7 +415,7 @@ pages need the printed table compared too. The compare is part of slice 5. So:
 - In the pull request's check, `mojo_task_examples` builds each `example.mojo` against `komira` as
   the build holds it, with the shared library beside it, the same compile the welded tests of
   README examples use. A Mojo example compiles no engine: `komira` calls the shared library, so the
-  compile is of the example and the thin package only. (A Mojo physical plan example links the
+  compile is of the example and the thin package only. (A Mojo direct example links the
   engine's libraries and pays their compile.) It runs the program from
   an empty folder and compares the output with `expected_output.txt`. `mojo_binary`'s
   `expected_stdout` takes a string, and Starlark cannot read a file, so the compare is a step of the
@@ -597,9 +599,9 @@ has no `files` yet; its examples read files in the SQL text until it does.
 ```
 
 - `forms` has exactly the profile names as keys: `sql`, `python`, `typescript`, `mojo` and,
-  once its profile row lands, `mojo_plan` (Mojo physical plan).
+  once its profile row lands, `mojo_plan` (Mojo direct).
 - **A new form is a new key.** It comes with its profile row, and with a record in every non-gap
-  entry, in one commit. Mojo physical plan's key is `mojo_plan` (section 7). Its records start as
+  entry, in one commit. Mojo direct's key is `mojo_plan` (section 7). Its records start as
   `not-shown`, with the reason that the surface does not exist yet.
 - Each value has a `status` of `works`, `partial` or `not-shown`, and an optional `issues` list in
   today's `komira-ai/<repo>#<n>` form. A form's `issues` are those that block that form only: a
@@ -645,10 +647,10 @@ has no `files` yet; its examples read files in the SQL text until it does.
 | `python` | `python/docs/tasks` | `example.py` | `probe_<name>.py` | `python` | `py` |
 | `typescript` | `node/docs/tasks` | `example.ts` | `probe_<name>.ts` | `typescript` | `ts` |
 | `mojo` | none until the Mojo SDK design's slice 1 is done: `komira_error`, `arrow`, `arrow_ipc` and `komira` published, mopm packing a shared library, and the install test finding it (then `src/komira/docs/tasks`) | `example.mojo` | `probe_<name>.mojo` | `mojo` | `Mojo` |
-| `mojo_plan` | added with Mojo physical plan (then `src/komira_physical/docs/tasks`) | `example.mojo` | `probe_<name>.mojo` | `mojo` | `Mojo` |
+| `mojo_plan` | added with Mojo direct (then `src/komira_direct/docs/tasks`) | `example.mojo` | `probe_<name>.mojo` | `mojo` | `Mojo` |
 
 Every profile has `expected_output.txt` (`text`), `page.md` and `probe_<name>.error.txt`. The
-`mojo_plan` row (Mojo physical plan) is the fifth row, with its own tree, the same file names and the same fence word. Two rows
+`mojo_plan` row (Mojo direct) is the fifth row, with its own tree, the same file names and the same fence word. Two rows
 may share a fence word; no two rows share a tree.
 
 - **The new flag.** `tasks-check` takes `--profile <name>`, and it is required. Each tree's `:pages`
@@ -706,9 +708,9 @@ may share a fence word; no two rows share a tree.
   - **Mojo**: the untyped Mojo SDK, the package `komira`, which calls the shared library. Its column
     names and types are checked when the plan is bound in the library, at run time. Form `mojo`,
     tree `src/komira/docs/tasks/`.
-  - **Mojo physical plan**: the separate, Mojo-only surface whose code writes physical plans. It
+  - **Mojo direct**: the separate, Mojo-only surface whose code writes physical plans. It
     links the engine's Mojo libraries, so it needs them published. Form `mojo_plan`, tree
-    `src/komira_physical/docs/tasks/`, with the same Mojo runner, once it exists.
+    `src/komira_direct/docs/tasks/`, with the same Mojo runner, once it exists.
 
   A typed Mojo SDK, whose column types are checked when the user's program is compiled, may come
   later; the owner has not ruled on it. It has no form here; its own design would add one, as a
@@ -765,8 +767,8 @@ would pass the pull request's check and fail for every reader.
    targets, the compare phase in the release's
    README e2e, the byte-for-byte compare of each output with its `expected_output.txt`, and the
    Mojo examples of the tasks it can show, rank 75 among them.
-6. **The Mojo physical plan tree** (`mojo_plan`), after the Mojo SDK design's slice 9 builds
-   `komira_physical`: its profile row, tree, records and examples, run by the runner of slice 5. Its examples link the engine's
+6. **The Mojo direct tree** (`mojo_plan`), after the Mojo SDK design's slice 9 builds
+   `komira_direct`: its profile row, tree, records and examples, run by the runner of slice 5. Its examples link the engine's
    Mojo libraries, so each pays the engine's compile, which the `mojo` examples do not; that
    surface's design gives the cost.
 
@@ -805,7 +807,7 @@ Every row has a negative case that must go red and name the line or the entry.
      reason that names no issue.
 
    The gate counts four languages: SQL, Python, TypeScript and Mojo, where Mojo is the untyped SDK
-   `komira`. The Mojo physical plan tab is outside it.
+   `komira`. The Mojo direct tab is outside it.
 
    The ranks each language cannot show today, for a reason other than work not yet done (counted on
    main at commit 4371842, [What each form can show](#what-each-form-can-show)):
