@@ -713,7 +713,7 @@ process's memory, but it counts in a container's memory limit, and release does 
 
 **The throughput check.** Part 5 measures a streamed full scan against the materialised run
 of the same Parquet file, at 1 and at 16 workers, and reports both in its pull request. It is a
-measurement, not a test (tests never assert time), and no build fails on it. It is that slice's gate:
+measurement, not a test (tests never assert time), and no build fails on it. It is part 5's gate:
 the streamed scan must reach at least 90% of the materialised run's rows per second at each worker
 count.
 - If it does not, the default limit on bytes is doubled and the measurement repeated, up to the budget
@@ -1140,10 +1140,11 @@ dispatcher, the dispatch lock and the context's pool. These move into a shared e
   request). The stream drops its share when the run is over (§5.2, step 7), because a finished stream's
   queue needs no engine.
 - `komira_ctx_free` drops the context's share.
-- The core, and with it the worker threads, stops when the last share is dropped: by the context, by the
-  end of the last running stream's run, or by its release. So closing a session (`komira_ctx_free`,
-  Python's `Session.close`) no longer stops the worker threads at once while a stream's run is still
-  going: they stop when that run is over or released. A finished `Result` keeps no worker alive.
+- The shared engine, and with it the worker threads, stops when the last share is dropped: by the
+  context, by the end of the last running stream's run, or by its release. So closing a session
+  (`komira_ctx_free`, Python's `Session.close`) no longer stops the worker threads at once while a
+  stream's run is still going: they stop when that run is over or released. A finished `Result` keeps no
+  worker alive.
 - The thread that drops the last share joins the worker threads, which are idle between passes. That
   thread is never a worker. It may be a garbage collector's: pyarrow releases an imported stream when the
   reader is collected, with the GIL held. No worker and no stream thread ever needs the GIL, so that join
@@ -1220,7 +1221,7 @@ itself, and no pointer type appears in any public signature.
 - **When it ends.** When the run is over (the end queued, a limit reached, an error, a cancel, or a run
   materialised inside the stream done), it returns from its frame and ends, without waiting for release
   (§5.2, step 7). So only a stream that streams and whose run is still going has a thread; a stream
-  that runs materialised has none (§5.2, step 1).
+  that was decided at open to run materialised has none (§5.2, step 1).
 - **Detached, so an ended thread holds nothing.** The thread is created detached, so its stack is freed
   when it ends and no one joins it. A thread that has ended but was not joined would otherwise keep its
   stack until joined. Release of a stream whose run is still going tells the stream thread to stop and
@@ -1260,7 +1261,7 @@ not count.
 - **What eight streams hold together.** Each holds at most as many claims as the limit on claims allows.
   Their bytes share one limit on bytes, at most half the memory budget for the context (§5.3), so eight
   streams together hold no more than one stream may, beyond one claim each and the claims' excess.
-- **What it is not.** It is not a read-ahead driver: it runs a pass only when a reader asks (§5.1).
+- **What it is not.** It is not a read-ahead thread: it runs a pass only when a reader asks (§5.1).
 
 Not chosen: owning the built last pipeline in the `StreamedRun` value itself, rebuilt or not. A struct
 that owned the cache and pool and also a builder borrowing them would refer to itself. That is not
@@ -1703,9 +1704,9 @@ array.
 
 They stay as they are, and no slice rebuilds them. `sql()` runs `komira_sql_stream_run`
 (§7.1), so `sql()`'s answer, its batches, their order and its schema stay byte for byte today's. That
-holds because no slice changes the path these calls run: `run_sql_with`, `run_lowered_plan_with`,
+holds because no slice changes what these calls compute: `run_sql_with`, `run_lowered_plan_with`,
 `run_plan` with the root run by `run_segment` as one dispatch, `CollectSink`'s concatenation, and
-`build_record_batch_stream` over the one batch. Three changes reach a materialised run, and none of them
+`build_record_batch_stream` over the one batch. Four changes reach a materialised run, and none of them
 changes a row, a batch or a schema:
 
 - part 1 draws a run's reservations from the context's one pool with a per-run tally, and
@@ -1714,7 +1715,9 @@ changes a row, a batch or a schema:
 - part 2 splits `run_plan` and `run_segment` into calls that today's `run_segment` makes in a
   row, in today's order (§5.2, steps 3 and 4);
 - part 3 moves a resident batch read once into its source instead of copying it (§5.3).
-  The source then reads the same buffers in the same order.
+  The source then reads the same buffers in the same order;
+- part 4 stores a failed run's code and step in the run's control, for the old calls too (§6.3). It
+  changes only what `komira_run_error_code` and `komira_run_error_step` can read, not the answer.
 
 The limit on claims, the stride-1 cursor, the trailing-limit cut, the file checks and the hand-out are
 made only in a streamed run. The test that holds this is `the_old_calls_answer_as_before` (§9.2): the SQL
@@ -1858,7 +1861,7 @@ struct ResultStream(Movable):
 ```
 
 `Session.sql_stream(query: String) raises -> ResultStream` wraps `sdk_exec.open_sql` directly, in
-process, with no C call. It lands after the first slice, in the Mojo SDK's own slice, with a README
+process, with no C call. It lands after the first slice, in a later slice (§10), with a README
 example, as every new public Mojo API has.
 
 ## 8. Writes
@@ -2362,7 +2365,7 @@ libraries it changes.
 
 - **Part 1, in `sdk_exec`, `pipeline_exec` and `async_rt`.** No streaming yet.
   - The shared engine: the worker runtime moved behind the dispatch lock, the context's one pool, and the
-    core held by `ArcPointer` (§5.9, §5.10).
+    shared engine held by `ArcPointer` (§5.9, §5.10).
   - The builder drawing its operators' reservations from the context's pool, with a per-run tally layered
     over the pool's shared counter, and the end-of-run check reading that tally (§5.3). Today
     `set_memory_budget` replaces the pool (`real_builder.mojo:351-355`).
@@ -2491,7 +2494,7 @@ libraries it changes.
     channel for batches, with its error and cancel returns (§5.2).
   - `komira_sql_open`, `komira_run_error_code` and `komira_run_error_step` (the next minor), reading the
     cell part 4 added.
-  - The throughput measurement, the slice's gate (§5.3), and the small-batch measurement (§5.12).
+  - The throughput measurement, part 5's gate (§5.3), and the small-batch measurement (§5.12).
 
   Tests: the C-interface tests of §9.2. After it, a C caller can stream. Python and Node do not call it
   yet.
