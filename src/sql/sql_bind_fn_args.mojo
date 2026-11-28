@@ -10,6 +10,8 @@ from column_kernels.regexp_functions import regexp_escape_str
 from plan_expr.expr import (
     BIN_GT, BIN_LT, EXPR_LITERAL, Expr, REGEXP_SPLIT_TO_ARRAY, UN_IS_NULL, WhenCaseData,
 )
+from plan_expr.expr_walk import PlanColRefFields, walk_expr_field
+from plan_expr.scalar_value import ScalarValue
 from plan_expr.scalar_desugar import (
     FLOAT_CLASS_FINITE, FLOAT_CLASS_INFINITE, FLOAT_CLASS_NAN, YEAR_DERIVED_CENTURY,
     YEAR_DERIVED_DECADE, YEAR_DERIVED_ERA, YEAR_DERIVED_MILLENNIUM, coalesce_of,
@@ -696,12 +698,20 @@ def _bind_string_split(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: S
     NFA compiles once per batch), not a shortcut taken here — the same rule
     `regexp_split_to_array` states.
     """
-    ref sargs = sx._call.value().args
-    if len(sargs) != 2:
+    if len(sx._call.value().args) != 2:
         raise Error(
             "SQL bind error: " + sx.text + "() expects exactly 2 arguments"
-            " (string, separator) — got " + String(len(sargs))
+            " (string, separator) — got " + String(len(sx._call.value().args))
         )
+    return _split_by_literal(sx, schema, scope, catalog, cte_scope, prebound)
+
+
+def _split_by_literal(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: SqlCatalog, cte_scope: CteScope, prebound: List[Expr]) raises -> Expr:
+    """The `REGEXP_SPLIT_TO_ARRAY` of the escaped literal separator, over the
+    first two arguments of `sx`: the one producer of the `string_split` escape
+    rule, shared by `string_split` and `split_part`. Any further argument is
+    the caller's."""
+    ref sargs = sx._call.value().args
     var subject = _bind_scalar(sargs[0], schema, scope, catalog, cte_scope, prebound)
     var sep_expr = _bind_scalar(sargs[1], schema, scope, catalog, cte_scope, prebound)
     var sep = _regexp_literal_string(sep_expr^, sx.text, String("separator"))
@@ -710,3 +720,34 @@ def _bind_string_split(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: S
     )
 
 
+def _require_integer_index(index: Expr, schema: Schema, shown: String) raises:
+    """Raise a named SQL error unless the bound `index` has an integer type."""
+    var missing = String("")
+    if not walk_expr_field[PlanColRefFields](index, schema, missing).arrow_type.is_integer():
+        raise Error(
+            "SQL bind error: " + shown + " needs an integer index; the"
+            " index operand is not an integer type"
+        )
+
+
+def _bind_split_part(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: SqlCatalog, cte_scope: CteScope, prebound: List[Expr]) raises -> Expr:
+    """`split_part(s, sep, n)` -> `COALESCE(string_split(s, sep)[n], '')`,
+    DuckDB v1.5.3's own macro body.
+
+    The part is 1-based and a negative `n` counts from the end. A position of
+    0, one past the last part, or a NULL `s` gives the empty string, not NULL.
+    The separator must be a literal, as for `string_split`.
+    """
+    ref pargs = sx._call.value().args
+    if len(pargs) != 3:
+        raise Error(
+            "SQL bind error: " + sx.text + "() expects exactly 3 arguments"
+            " (string, separator, position) — got " + String(len(pargs))
+        )
+    var parts = _split_by_literal(sx, schema, scope, catalog, cte_scope, prebound)
+    var position = _bind_scalar(pargs[2], schema, scope, catalog, cte_scope, prebound)
+    _require_integer_index(position, schema, sx.text + "()")
+    var choices = List[Expr]()
+    choices.append(Expr.list_get(parts^, position^))
+    choices.append(Expr.literal(ScalarValue.from_string(String(""))))
+    return coalesce_of(choices^)

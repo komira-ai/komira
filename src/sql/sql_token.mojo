@@ -54,7 +54,7 @@ three had to move together or the layer that refuses just moves one file over.
 
 ⚠ A LONE `:` IS STILL REFUSED, AND ITS MESSAGE NOW NAMES THE OPERATOR IT IS
 ONE CHARACTER SHORT OF. `:` has no meaning in this dialect (no named
-parameters, no array slices), so keeping it a refusal is correct; what would be
+parameters, no list slices `x[a:b]`), so keeping it a refusal is correct; what would be
 wrong is refusing it with the SAME sentence as before, which said the character
 is unexpected when the only unexpected thing is that there is one of it."""
 
@@ -76,6 +76,8 @@ comptime TK_DPIPE: UInt8 = 26  # || — string concatenation (NULL-PROPAGATING)
 comptime TK_LIKE_SYM: UInt8 = 27  # ~~ / !~~ / ~~* / !~~*
 comptime TK_TILDE: UInt8 = 28  # ~  — infix regexp_full_match; PREFIX is DuckDB's bitwise NOT (refused)
 comptime TK_NTILDE: UInt8 = 29  # !~ — NOT regexp_full_match
+comptime TK_LBRACK: UInt8 = 30  # [  — opens a list subscript `x[i]`
+comptime TK_RBRACK: UInt8 = 31  # ]  — closes a list subscript
 
 
 @fieldwise_init
@@ -448,6 +450,10 @@ def tokenize(sql: String, mut starts: List[Int]) raises -> List[Token]:
             out.append(Token(TK_LPAREN, String(""), Int64(0), Float64(0.0))); i += 1; continue
         if c == UInt8(ord(")")):
             out.append(Token(TK_RPAREN, String(""), Int64(0), Float64(0.0))); i += 1; continue
+        if c == UInt8(ord("[")):
+            out.append(Token(TK_LBRACK, String(""), Int64(0), Float64(0.0))); i += 1; continue
+        if c == UInt8(ord("]")):
+            out.append(Token(TK_RBRACK, String(""), Int64(0), Float64(0.0))); i += 1; continue
         if c == UInt8(ord(",")):
             out.append(Token(TK_COMMA, String(""), Int64(0), Float64(0.0))); i += 1; continue
         if c == UInt8(ord(";")):
@@ -529,8 +535,8 @@ def tokenize(sql: String, mut starts: List[Int]) raises -> List[Token]:
                 out.append(Token(TK_DCOLON, String(""), Int64(0), Float64(0.0))); i += 2; continue
             raise Error(
                 "SQL syntax error: unexpected character ':' — a single colon has"
-                " no meaning in this dialect; the cast operator is '::', as in"
-                " `x::BIGINT`"
+                " no meaning in this dialect (list slices `x[a:b]` are not"
+                " supported); the cast operator is '::', as in `x::BIGINT`"
             )
         raise Error("SQL syntax error: unexpected character '" + chr(Int(c)) + "'")
     starts.append(n)

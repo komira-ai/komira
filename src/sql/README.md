@@ -51,6 +51,15 @@ LEFT, SEMI or ANTI join after it keeps the same answer and is parsed.
 `SUBSTRING(s FROM start [FOR length])`, the standard form TPC-H Q22 writes,
 parses as the call `substring(s, start[, length])`, as DuckDB reads it.
 
+A list subscript `x[i]` is one-based, a negative index counts from the end, and
+it chains with itself and with `::`. It parses as a call to the reserved name
+`LIST_GET_DESUGAR_NAME` and binds, like `list_extract`, `list_element` and
+`array_extract`, to the list-get expression: an index of 0 or past either end,
+a NULL list, a NULL index and a NULL element all give NULL. The parent must be
+a list and the index an integer, or the binder refuses by name. `split_part(s,
+sep, n)` binds to `COALESCE(string_split(s, sep)[n], '')`, with a literal
+separator as for `string_split`. A list slice `x[a:b]` is refused by name.
+
 A `COPY ... TO` with no `FORMAT` takes its format from the destination's
 extension, as DuckDB does (`sql.sql_copy_format`): `.parquet`, `.csv`, and
 `.json`, `.jsonl` or `.ndjson`, after one `.gz` or `.zst` suffix is removed.

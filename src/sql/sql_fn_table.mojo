@@ -419,6 +419,10 @@ visible failure.
 `_R_TSMINT`, whose missing primitive — civil-calendar-to-days — is REAL and is
 untouched by this. See `_bind_make_timestamp_epoch`."""
 
+# The list subscript `x[i]` and its three function names; `split_part`.
+comptime DSG_LIST_GET: UInt8 = 36
+comptime DSG_SPLIT_PART: UInt8 = 37
+
 
 # -----------------------------------------------------------------------------
 # ⭐ THE TWO CAST DESUGAR NAMES — NAMES THE TOKENIZER CANNOT PRODUCE.
@@ -457,6 +461,12 @@ DuckDB answers NULL. MEASURED in the committed v1.5.3 oracle:
 `TRY_CAST(i64 AS INTEGER)` over INT64_MIN is `null` there; the truncating
 kernel here would answer `0`. Two selectors is what lets the binder refuse one
 by name while serving the other."""
+
+comptime LIST_GET_DESUGAR_NAME: String = "list subscript"
+"""The `SX_CALL` name the postfix subscript `x[i]` desugars to, over (list,
+index). Unlexable by the same construction as `CAST_DESUGAR_NAME` (the space),
+so its row opens no calling spelling beyond `x[i]` itself; the named functions
+`list_extract`, `list_element` and `array_extract` share the row."""
 
 comptime POSITION_IN_DESUGAR_NAME: String = "position in"
 """The `SX_CALL` name `POSITION(<needle> IN <haystack>)` desugars to,
@@ -660,15 +670,12 @@ comptime _R_BUILD: String = (
 
 comptime _R_SLICE: String = (
     "SQL not supported: this name is a DuckDB v1.5.3 MACRO bodied over "
-    "LIST SLICING or INDEXING (measured bodies: `array_pop_front` is "
-    "`arr[2:]`, `array_pop_back` is `arr[:(len(arr) - 1)]`, "
-    "`list_reverse` is `l[:-:-1]`, `split_part` is "
-    "`COALESCE(string_split(s,d)[pos], '')`). THE MISSING PRIMITIVE IS "
-    "A LIST SUBSCRIPT: this engine has no expression that indexes or "
-    "slices a list cell. ⛔ `split_part` IS NOT ABSENT FROM DuckDB — the "
-    "record that called it a PostgreSQL name was a measurement against "
-    "the scalar tier only; it is blocked here, "
-    "not missing there."
+    "LIST SLICING (measured bodies: `array_pop_front` is `arr[2:]`, "
+    "`array_pop_back` is `arr[:(len(arr) - 1)]`, `list_reverse` is "
+    "`l[:-:-1]`). THE MISSING PRIMITIVES ARE A LIST SLICE (`x[a:b]`) AND "
+    "A LIST LENGTH: the single-element subscript `x[i]` is served, but "
+    "this engine has no expression that slices a list cell or reports its "
+    "length."
 )
 
 comptime _R_CATALOG: String = (
@@ -1810,13 +1817,12 @@ comptime _R_AGGMONOID: String = (
 #   the `DSG_JSON_EXTRACT*` / `DSG_STRUCT_EXTRACT*` / `DSG_MAP_EXTRACT_VALUE`
 #   rows; `_R_NESTEDDOOR` holds the two whose RETURN SHAPE no tag can produce.
 #
-# ⚠ AND THE LARGEST BLOCK IS NOT CHEAP: 82 of the 193 are the LIST/ARRAY
-#   surface behind EIGHT missing primitives (subscript, constructor, element
-#   search, set op, intra-cell ordering, lambda parameter, named-aggregate
-#   reduction, fixed-width vector distance). The
-#   ordering:
-#   the SUBSCRIPT has an operand today (`regexp_split_to_array` already
-#   produces a List<Utf8> column from SQL), the constructor does not.
+# ⚠ AND THE LARGEST BLOCK IS NOT CHEAP: the LIST/ARRAY surface sits behind
+#   missing primitives (slice and length, constructor, element search, set
+#   op, intra-cell ordering, lambda parameter, named-aggregate reduction,
+#   fixed-width vector distance). The single-element subscript is served by
+#   `EXPR_LIST_GET`; its operand is `regexp_split_to_array`'s List<Utf8>
+#   column, while the constructor has none.
 # =============================================================================
 
 comptime _R_JSONLEAFMODE: String = (
@@ -1912,16 +1918,15 @@ comptime _R_NESTEDDOOR: String = (
 )
 
 comptime _R_LISTCELL: String = (
-    "SQL not supported: this name INDEXES, SLICES OR GATHERS POSITIONS "
-    "out of one LIST cell on DuckDB v1.5.3 "
-    "(`list_extract([10,20,30],2)` = 20, `list_slice([1,2,3,4],2,3)` = "
-    "[2, 3], `list_where([1,2,3],[true,false,true])` = [1, 3], "
-    "`array_length([1,2,3])` = 3). THE MISSING PRIMITIVE IS A LIST CELL "
-    "SUBSCRIPT: there is no `EXPR_*` member in "
-    "`plan_expr/expr.mojo` that takes a List operand and a "
-    "position and returns the element — `EXPR_LIST_EXTRACT` does not "
-    "exist (grep: zero hits in the whole tree) — and nothing reports a "
-    "list cell's length either. ⚠ NOT THE SAME GAP AS `_R_SLICE`, which "
+    "SQL not supported: this name SLICES, GATHERS POSITIONS OUT OF, or "
+    "MEASURES one LIST cell on DuckDB v1.5.3 "
+    "(`list_slice([1,2,3,4],2,3)` = [2, 3], "
+    "`list_where([1,2,3],[true,false,true])` = [1, 3], "
+    "`array_length([1,2,3])` = 3). THE MISSING PRIMITIVES ARE A LIST "
+    "SLICE, A POSITION GATHER AND A LIST LENGTH: the single-element "
+    "subscript (`list_extract`, `list_element`, `array_extract`, `x[i]`) is "
+    "served by `EXPR_LIST_GET`, which returns one element and cannot return "
+    "a sub-list or a count. ⚠ NOT THE SAME GAP AS `_R_SLICE`, which "
     "is about DuckDB MACROS whose published bodies happen to use "
     "`arr[2:]`; these are the NATIVE functions that macro layer is "
     "built on, so they would still refuse after every one of those "
@@ -2867,10 +2872,9 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     # ⛔⛔ `split_part` IS NOT "A PostgreSQL NAME THAT DOES NOT EXIST in
     # v1.5.3", which is what a census over `function_type='scalar'` reports —
     # a tier `split_part` is not in. It IS callable on v1.5.3, as a `macro`, and its
-    # published body is `COALESCE(string_split(s, d)[pos], '')`. So it is
-    # BLOCKED, not absent: the blocker is LIST INDEXING, which this engine has
-    # no expression for. See the MACROS block below for the tier the
-    # scalar census cannot see.
+    # published body is `COALESCE(string_split(s, d)[pos], '')`; it is served
+    # as exactly that, over `EXPR_LIST_GET`, with the same literal separator.
+    if name == "split_part": return SqlFnSpec(FNK_DESUGAR, DSG_SPLIT_PART, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     if name == "string_split" or name == "str_split" or name == "string_to_array" or name == "split": return SqlFnSpec(FNK_DESUGAR, DSG_STRING_SPLIT, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     #
     # ---- the JSON PATH EXTRACT family.
@@ -2909,6 +2913,7 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     # `json_value` is a third leaf mode on the wire (`_R_JSONLEAFMODE`).
     if name == "struct_extract": return SqlFnSpec(FNK_DESUGAR, DSG_STRUCT_EXTRACT, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     if name == "struct_extract_at": return SqlFnSpec(FNK_DESUGAR, DSG_STRUCT_EXTRACT_AT, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    if name == LIST_GET_DESUGAR_NAME or name == "list_extract" or name == "list_element" or name == "array_extract": return SqlFnSpec(FNK_DESUGAR, DSG_LIST_GET, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     if name == "map_extract_value": return SqlFnSpec(FNK_DESUGAR, DSG_MAP_EXTRACT_VALUE, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
 
     # -- DATE SUB --------------------------------------------------------
@@ -2976,9 +2981,8 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     # ⛔ `split_part` IS A MACRO AND IS REACHABLE THERE — a measurement against
     # the scalar tier ONLY reports it as "does not exist in v1.5.3, it is a
     # PostgreSQL name". Its body is `COALESCE(string_split(s, d)[pos], '')`,
-    # i.e. LIST INDEXING, which this engine has no expression for; it is
-    # BLOCKED, not absent. ⇒ IT IS A ROW — an `FNK_REFUSED` one carrying that
-    # sentence, in the blocked macro tier at the bottom of this table.
+    # i.e. LIST INDEXING, which `EXPR_LIST_GET` is; ⇒ IT IS A
+    # `FNK_DESUGAR` ROW, beside `string_split`.
     #
     # ⛔ `round_even` / `roundbankers` are also `FNK_REFUSED` ROWS, and their
     # reason names THREE candidate blockers where the note above `abs` names
@@ -3482,12 +3486,11 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     if name == "list_append": return SqlFnSpec(FNK_REFUSED, _R_BUILD)
     if name == "list_prepend": return SqlFnSpec(FNK_REFUSED, _R_BUILD)
     #
-    # ---- LIST SLICING AND INDEXING
+    # ---- LIST SLICING
     if name == "array_pop_back": return SqlFnSpec(FNK_REFUSED, _R_SLICE)
     if name == "array_pop_front": return SqlFnSpec(FNK_REFUSED, _R_SLICE)
     if name == "array_reverse": return SqlFnSpec(FNK_REFUSED, _R_SLICE)
     if name == "list_reverse": return SqlFnSpec(FNK_REFUSED, _R_SLICE)
-    if name == "split_part": return SqlFnSpec(FNK_REFUSED, _R_SLICE)
     #
     # ---- THE CATALOG READERS
     if name == "current_catalog": return SqlFnSpec(FNK_REFUSED, _R_CATALOG)
@@ -4025,10 +4028,7 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     if name == "map_extract": return SqlFnSpec(FNK_REFUSED, _R_NESTEDDOOR)
     if name == "json_value": return SqlFnSpec(FNK_REFUSED, _R_JSONLEAFMODE)
     #
-    # ---- LIST CELL SUBSCRIPT — 10 names
-    if name == "array_extract": return SqlFnSpec(FNK_REFUSED, _R_LISTCELL)
-    if name == "list_extract": return SqlFnSpec(FNK_REFUSED, _R_LISTCELL)
-    if name == "list_element": return SqlFnSpec(FNK_REFUSED, _R_LISTCELL)
+    # ---- LIST CELL SLICE, GATHER AND LENGTH — 7 names
     if name == "list_slice": return SqlFnSpec(FNK_REFUSED, _R_LISTCELL)
     if name == "array_slice": return SqlFnSpec(FNK_REFUSED, _R_LISTCELL)
     if name == "list_select": return SqlFnSpec(FNK_REFUSED, _R_LISTCELL)

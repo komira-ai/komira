@@ -21,10 +21,10 @@ from sql.sql_bind_expr import _bind_scalar
 from sql.sql_bind_fn_args import (
     _bind_greatest_least, _bind_coalesce, _fn_arity_msg, _bind_date_part,
     _bind_date_trunc, _bind_left_right, _bind_substring, _bind_year_derived,
-    _bind_nanosecond, _bind_float_class, _bind_string_split,
+    _bind_nanosecond, _bind_float_class, _bind_string_split, _bind_split_part,
 )
 from sql.sql_bind_fn_nested import (
-    _bind_json_extract, _bind_struct_extract, _bind_map_get, _bind_date_diff,
+    _bind_json_extract, _bind_struct_extract, _bind_map_get, _bind_list_get, _bind_date_diff,
     _bind_date_sub, _bind_even, _bind_fdiv_fmod, _bind_nullif, _bind_days_in_month,
 )
 from sql.sql_bind_ops import _bind_sql_division
@@ -37,10 +37,10 @@ from sql.sql_fn_table import (
     CONST_FALSE, CONST_INT_ZERO, CONST_TRUE, CONST_USER, DSG_CAST, DSG_CENTURY,
     DSG_COALESCE, DSG_DATE_DIFF, DSG_DATE_PART, DSG_DATE_SUB, DSG_DATE_TRUNC,
     DSG_DAYS_IN_MONTH, DSG_DECADE, DSG_ERA, DSG_EVEN, DSG_FDIV, DSG_FMOD, DSG_GREATEST,
-    DSG_IFNULL, DSG_ISFINITE, DSG_ISINF, DSG_ISNAN, DSG_JSON_EXTRACT,
+    DSG_IFNULL, DSG_ISFINITE, DSG_ISINF, DSG_ISNAN, DSG_JSON_EXTRACT, DSG_LIST_GET,
     DSG_JSON_EXTRACT_TEXT, DSG_LEAST, DSG_LEFT, DSG_MAKE_TS_MS, DSG_MAKE_TS_NS,
     DSG_MAKE_TS_US, DSG_MAP_EXTRACT_VALUE, DSG_MILLENNIUM, DSG_NANOSECOND, DSG_NULLIF,
-    DSG_PI, DSG_RIGHT, DSG_STRING_SPLIT, DSG_STRUCT_EXTRACT, DSG_STRUCT_EXTRACT_AT,
+    DSG_PI, DSG_RIGHT, DSG_SPLIT_PART, DSG_STRING_SPLIT, DSG_STRUCT_EXTRACT, DSG_STRUCT_EXTRACT_AT,
     DSG_SUBSTRING, DSG_TRY_CAST, FNK_BINARY_OP, FNK_CONST, FNK_DESUGAR, FNK_EXTRACT_FIELD,
     FNK_MATH_FN, FNK_MATH_FN2, FNK_REFUSED, FNK_REGEXP, FNK_STRING_FN, FNK_STRING_FN_N,
     FNK_STRING_PRED, FNK_UNARY_NUM, sql_scalar_fn_spec,
@@ -378,6 +378,10 @@ def _bind_scalar_call(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: Sq
         )
     if dsg_op == DSG_MAP_EXTRACT_VALUE:
         return _bind_map_get(sx, schema, scope, catalog, cte_scope, prebound)
+    if dsg_op == DSG_LIST_GET:
+        return _bind_list_get(sx, schema, scope, catalog, cte_scope, prebound)
+    if dsg_op == DSG_SPLIT_PART:
+        return _bind_split_part(sx, schema, scope, catalog, cte_scope, prebound)
     if dsg_op == DSG_DATE_SUB:
         # ITS OWN FOLD AND ITS OWN LOWERING, NOT `DSG_DATE_DIFF`'s: date_sub
         # counts complete units and date_diff the boundaries crossed, so they
