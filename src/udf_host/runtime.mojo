@@ -201,7 +201,7 @@ struct UdfRuntime(Movable):
                 + " answered describe with " + status_name(caps.status)
             )
         return UdfRuntime(
-            config^, caps.runtime_id^, caps.runtime_abi^, caps.shapes,
+            config^, caps.runtime_id.copy(), caps.runtime_abi.copy(), caps.shapes,
             o.lib, o.table, o.rt, o.host,
         )
 
@@ -409,8 +409,14 @@ struct UdfBinding(Movable):
         return _udf_name(self._refs[index], index)
 
     def __del__(deinit self):
-        if not self._runtime:
+        # The runtime field is moved out whole: a field of a value being
+        # destroyed is not borrowed through.
+        var held = self._runtime^
+        if not held:
             return
-        ref rt = self._runtime.value()[]
+        var t = held.value()[].table()
         for i in range(len(self._udfs)):
-            unload(rt.table(), self._udfs[i])
+            unload(t, self._udfs[i])
+        # Held to here: a value is destroyed at its last use, and the
+        # runtime's end shuts it down, after which no entry may be called.
+        _ = held^

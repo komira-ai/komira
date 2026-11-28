@@ -187,11 +187,17 @@ struct UdfInstance(Movable):
         self._inst = inst.made
 
     def __del__(deinit self):
-        var rt = self._binding[].runtime()
+        # The binding field is moved out whole, as UdfBinding's own __del__
+        # does with its runtime; the binding is dropped after the closes.
+        var binding = self._binding^
+        var rt = binding[].runtime()
         if not self._inst.is_null():
             close_instance(rt[].table(), self._inst)
         if not self._ctx.is_null():
             close_context(rt[].table(), self._ctx)
+        # Held to here: a value is destroyed at its last use, and the
+        # binding's end unloads the UDF this instance was opened on.
+        _ = binding^
 
     def lost(self) -> String:
         """Why the instance is lost; "" while calls may be made."""
@@ -323,10 +329,10 @@ struct UdfInstance(Movable):
                 var at = Int(row) + first
                 var caller_row = rows_of[at] if at < len(rows_of) else at
                 text += " (row " + String(caller_row) + " of the batch)"
-            if got.error.trace != "":
-                text += "\n" + got.error.trace
             if got.fault != "":
                 text += "; and " + got.fault
+            if got.error.trace != "":
+                text += "\n" + got.error.trace
             raise Error(text^)
         if got.fault != "":
             raise Error(String(UDF_RUNTIME_FAULT) + ": " + name + ": " + got.fault)

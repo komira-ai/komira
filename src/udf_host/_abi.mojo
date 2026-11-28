@@ -486,19 +486,35 @@ struct SpecValues(Movable):
 
 
 struct _Spec:
-    """A komira_udf_spec in a block, with the schemas it borrows."""
+    """A komira_udf_spec in a block, with the schemas it borrows, each in a
+    block of its own so that its address does not move with this value.
+    A caller keeps the `_Spec` alive until the entry it is passed to has
+    returned (`_ = spec^` after the call: the value would otherwise be
+    destroyed at its last use, before the runtime reads it)."""
 
     var block: Void
-    var args: CArrowSchema
-    var result: CArrowSchema
+    var args: UnsafePointer[CArrowSchema, MutUntrackedOrigin]
+    var result: UnsafePointer[CArrowSchema, MutUntrackedOrigin]
 
     def __init__(out self, ref v: SpecValues) raises:
-        self.args = export_struct_schema(v.args)
+        # SAFETY: two fresh one-slot allocations, untracked because the
+        # runtime reads them through the spec; each is written once here
+        # (an exported schema moved in) and released and freed in __del__,
+        # or here on a failed export.
+        self.args = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+        self.result = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
         try:
-            self.result = export_field_schema(v.result)
+            self.args.unsafe_write(export_struct_schema(v.args))
         except e:
-            # SAFETY: `self.args` is the live schema just exported.
-            consumer_release_c_schema(UnsafePointer(to=self.args).unsafe_origin_cast[MutUntrackedOrigin]())
+            self.args.free()
+            self.result.free()
+            raise e^
+        try:
+            self.result.unsafe_write(export_field_schema(v.result))
+        except e:
+            consumer_release_c_schema(self.args)
+            self.args.free()
+            self.result.free()
             raise e^
         self.block = _zeroed(size_of[CUdfSpec]())
         # SAFETY: a zeroed block of the struct's size, written in place; each
@@ -514,8 +530,8 @@ struct _Spec:
             d.bitcast[UInt8]()[i] = v.descriptor[i]
         s[].descriptor = d
         s[].descriptor_len = len(v.descriptor)
-        s[].args = UnsafePointer(to=self.args).bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
-        s[].result = UnsafePointer(to=self.result).bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
+        s[].args = self.args.bitcast[NoneType]()
+        s[].result = self.result.bitcast[NoneType]()
         s[].state = _null()
         s[].null_mode = v.null_mode
         s[].stability = v.stability
@@ -533,7 +549,8 @@ struct _Spec:
     def __del__(deinit self):
         # SAFETY: the block and every block it points at were made in
         # __init__ and are freed once; the schemas are this struct's own
-        # exports, released once through their callbacks.
+        # exports, released once through their callbacks, then their slots
+        # freed.
         var s = self.block.bitcast[CUdfSpec]()
         _free(s[].entry)
         _free(s[].descriptor)
@@ -543,8 +560,10 @@ struct _Spec:
         _free(s[].code_roles)
         _free(s[].code_sha256)
         _free(self.block)
-        consumer_release_c_schema(UnsafePointer(to=self.args).unsafe_origin_cast[MutUntrackedOrigin]())
-        consumer_release_c_schema(UnsafePointer(to=self.result).unsafe_origin_cast[MutUntrackedOrigin]())
+        consumer_release_c_schema(self.args)
+        consumer_release_c_schema(self.result)
+        self.args.free()
+        self.result.free()
 
 
 @fieldwise_init
@@ -561,6 +580,7 @@ def validate(t: Handle, rt: Handle, ref v: SpecValues) raises -> Status:
     var err = _new_error()
     var f = _tbl(t)[].validate
     var rc = f(rt._p, spec.block, err)
+    _ = spec^  # alive until validate returned (see _Spec)
     return Status(rc, _take_error(err), Handle.null())
 
 
@@ -570,6 +590,7 @@ def load(t: Handle, rt: Handle, ref v: SpecValues) raises -> Status:
     var slot = _zeroed(8)
     var f = _tbl(t)[].load
     var rc = f(rt._p, spec.block, slot, err)
+    _ = spec^  # alive until load returned (see _Spec)
     # SAFETY: `slot` is an 8-byte block load wrote the UDF into (or left 0).
     var made = Handle(slot.bitcast[Void]()[]) if rc == 0 else Handle.null()
     _free(slot)

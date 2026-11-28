@@ -47,6 +47,11 @@ from udf_host.instance import UdfInstance
 from udf_host.runtime import UdfBinding, UdfRuntime, UdfRuntimeConfig
 
 
+comptime TRACE = "echo_runtime.c: the fixture raised"
+"""The user trace echo reports with every raise: the host puts it on the
+line after the message."""
+
+
 def _binding(var u: UdfRef, library: String = ECHO_LIBRARY) raises -> ArcPointer[UdfBinding]:
     var rt = ArcPointer(UdfRuntime.open(UdfRuntimeConfig(library, List[String](), "")))
     var refs = List[UdfRef]()
@@ -115,7 +120,7 @@ def test_manual_hands_the_null_row_to_the_runtime() raises:
     assert_equal(
         _error(inst, args, 2),
         "UDF_RAISED: UDF 0 (add_strict, komira-test/echo) (ERR_RAISED): a strict fixture got a null argument"
-        " (row 1 of the batch)",
+        " (row 1 of the batch)\n" + TRACE,
     )
 
 
@@ -134,7 +139,7 @@ def test_a_raise_names_the_callers_row_through_the_compaction() raises:
     assert_equal(
         _error(inst, args, 4),
         "UDF_RAISED: UDF 0 (raise_on_row_3, komira-test/echo) (ERR_RAISED): raise_on_row_3: the value 3"
-        " (row 3 of the batch)",
+        " (row 3 of the batch)\n" + TRACE,
     )
 
 
@@ -145,7 +150,7 @@ def test_the_row_ceiling_cuts_the_batch_in_order() raises:
     var raising = _instance(echo_ref("raise_on_row_3", 1, max_batch_rows=2))
     var three = _cols(int64_column([Int64(1), 2, 3, 4, 5], List[Bool]()))
     # 3 is row 0 of the second call, row 2 of the batch.
-    assert_true(_error(raising, three, 5).endswith("the value 3 (row 2 of the batch)"))
+    assert_true("the value 3 (row 2 of the batch)\n" in _error(raising, three, 5))
 
 
 def test_a_lost_context_refuses_every_later_call() raises:
@@ -214,7 +219,7 @@ def test_each_abi_fault_of_the_output_is_named() raises:
     assert_equal(
         _error(set_out, one, 2),
         "UDF_RAISED: UDF 0 (out_set_on_error, komira-test/echo) (ERR_RAISED): out_set_on_error: raised with out"
-        " still set; and call_batch set its output on a failure",
+        " still set; and call_batch set its output on a failure\n" + TRACE,
     )
 
 

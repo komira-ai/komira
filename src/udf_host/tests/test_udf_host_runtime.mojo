@@ -95,7 +95,7 @@ def test_each_refusal_of_opening_is_named() raises:
     assert_true(got.startswith("UDF_RUNTIME_ABI_MISMATCH: the UDF runtime ./echo_variant.so has a table of major 2 and "), got)
     got = _variant_error("table_short")
     assert_true(got.startswith("UDF_RUNTIME_ABI_MISMATCH: the UDF runtime ./echo_variant.so has a table of major 1 and "), got)
-    assert_true(got.endswith("this engine needs major 1 and 176 bytes"), got)
+    assert_true(got.endswith("this engine needs major 1 and 168 bytes"), got)
     got = _variant_error("describe_fails")
     assert_equal(got, "UDF_RUNTIME_FAULT: the UDF runtime ./echo_variant.so answered describe with ERR_INTERNAL")
 

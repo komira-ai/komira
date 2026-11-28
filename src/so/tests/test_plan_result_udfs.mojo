@@ -180,7 +180,7 @@ def test_a_udf_failure_is_a_named_error_at_execute() raises:
     assert_equal(
         raised,
         "execute: UDF_RAISED: UDF 0 (raise_on_row_3, komira-test/echo) (ERR_RAISED): raise_on_row_3: the value 3"
-        " (row 2 of the batch)",
+        " (row 2 of the batch)\necho_runtime.c: the fixture raised",
     )
     assert_equal(s.last_error_step(), KOMIRA_STEP_EXECUTE)
     assert_equal(s.last_error_code(), String("UDF_RAISED"))
