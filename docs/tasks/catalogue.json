@@ -147,8 +147,7 @@
     "question": "How do I read many files matching a pattern into one table?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2385",
-      "komira-ai/komira#2386"
+      "komira-ai/komira#2385"
     ]
   },
   {
@@ -282,10 +281,7 @@
     "slug": "select-drop-columns",
     "category": "Transform",
     "question": "How do I select or drop columns?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2390"
-    ]
+    "status": "works"
   },
   {
     "rank": 35,
@@ -441,8 +437,7 @@
     "question": "How do I melt (unpivot) wide data to long?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2399",
-      "komira-ai/komira#2400"
+      "komira-ai/komira#2399"
     ]
   },
   {
@@ -640,10 +635,7 @@
     "slug": "compare-row-previous-row",
     "category": "Time",
     "question": "How do I compare each row with the previous row (lag, lead, change)?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2387"
-    ]
+    "status": "works"
   },
   {
     "rank": 78,
