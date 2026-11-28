@@ -235,6 +235,24 @@ def test_operator_router() raises:
     # An operand whose type this schema cannot see is not refused.
     var unseen = _bind_sql_operator(SXOP_CONCAT, Expr.col_ref("outer_s"), Expr.col_ref("s"), sch)
     assert_equal(unseen.tag, EXPR_WHEN)
+    # A LARGE_STRING column, a dictionary column (its values are strings the
+    # check cannot see) and a NULL-typed literal are not refused either.
+    var wide = SchemaBuilder()
+    wide.add_field(Field(String("ls"), ArrowType.LARGE_STRING, True))
+    wide.add_field(Field.dictionary(String("ds"), ArrowType.INT32, True))
+    var wide_sch = wide.build()
+    var large = _bind_sql_operator(SXOP_CONCAT, Expr.col_ref("ls"), Expr.col_ref("ls"), wide_sch)
+    assert_equal(large.tag, EXPR_WHEN)
+    var dict_operand = _bind_sql_operator(SXOP_CONCAT, Expr.col_ref("ds"), Expr.col_ref("ls"), wide_sch)
+    assert_equal(dict_operand.tag, EXPR_WHEN)
+    var untyped_null = _bind_sql_operator(
+        SXOP_CONCAT, Expr.literal(ScalarValue()), Expr.col_ref("s"), sch
+    )
+    assert_equal(untyped_null.tag, EXPR_WHEN)
+    # A correlated body's outer reference is typed by the outer relation, not
+    # by this schema: `i` is INT64 here, and the outer `i` is not refused.
+    var outer_ref = _bind_sql_operator(SXOP_CONCAT, Expr.left("i"), Expr.col_ref("s"), sch)
+    assert_equal(outer_ref.tag, EXPR_WHEN)
     var add = _bind_sql_operator(SXOP_ADD, Expr.col_ref("i"), Expr.col_ref("i"), sch)
     assert_equal(add.binary_op(), BIN_ADD)
     assert_true(_sxop_is_comparison(SXOP_GE))

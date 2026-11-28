@@ -1340,9 +1340,9 @@ def _scalar_to_wire(v: ScalarValue) raises -> WireScalar:
     (`_kind`, `dtype`); every other slot is zero, and proto3 omits zeros, so
     totality is free on the wire.
 
-    `null_kind` is left absent for every NULL typed by a DType, so a scalar
-    that has no string-typed NULL in it has the bytes it always had, and is
-    the string kind for `ScalarValue.null_string()`.
+    `null_kind` is written only for `ScalarValue.null_string()`, as the
+    string kind; it is absent for every other scalar, so a plan with no
+    string-typed NULL in it has the bytes it always had.
 
     THE ENUM SLOTS GO THROUGH THE DERIVED VOCABULARY, so encoding a kind or
     unit the engine does not declare RAISES here rather than writing bytes no
@@ -1430,6 +1430,16 @@ def _scalar_from_wire(w: WireScalar) raises -> ScalarValue:
     v.dec256_high_lo = w.dec256_high_lo
     v.dec256_high_hi = w.dec256_high_hi
     v.null_kind = _null_kind_from_wire(w.null_kind)
+    if v.null_kind != SCALAR_KIND_DTYPE and not (
+        v.is_null() and v.null_dtype == DTYPE_NONE
+    ):
+        # A string-typed NULL is a NULL and nothing else: a scalar that also
+        # carries a value or a DType for its NULL contradicts itself, and
+        # reading it as either would type it one way and evaluate it another.
+        raise _malformed(
+            "WireScalar.null_kind is the string kind on a scalar that is not"
+            " an untyped NULL"
+        )
     return v^
 
 

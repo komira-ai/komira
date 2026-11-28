@@ -166,18 +166,17 @@ SELECT
     CAST(i % 11 AS DOUBLE) + 0.5 AS f64_dict,
     CAST(CAST(i % 7 AS DOUBLE) - 2.5 AS FLOAT) AS f32_dict
 FROM range(6000) AS r(i);
--- String pairs for `||`: a NULL on the left, on the right and on both, an
--- empty string beside a NULL (the empty string is a value, never NULL), and
--- an INT64 column n for the operand rule.
+-- String pairs for `||`: a NULL on the left, on the right and on both, and
+-- an empty string beside a value (the empty string is a value, never NULL).
 CREATE TABLE concat_pairs AS
 SELECT * FROM (VALUES
-    (CAST(1 AS BIGINT), 'Ana', 'Diaz', CAST(10 AS BIGINT)),
-    (2, NULL, 'Lee', 20),
-    (3, 'Cy', NULL, 30),
-    (4, NULL, NULL, 40),
-    (5, '', 'Ito', 50),
-    (6, 'Bo', '', NULL)
-) AS t(id, a, b, n);
+    (CAST(1 AS BIGINT), 'Ana', 'Diaz'),
+    (2, NULL, 'Lee'),
+    (3, 'Cy', NULL),
+    (4, NULL, NULL),
+    (5, '', 'Ito'),
+    (6, 'Bo', '')
+) AS t(id, a, b);
 
 COPY agg_scalar TO 'agg_scalar.parquet' (FORMAT parquet, COMPRESSION snappy);
 COPY count_groups TO 'count_groups.parquet' (FORMAT parquet, COMPRESSION snappy);

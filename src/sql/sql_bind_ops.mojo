@@ -15,7 +15,7 @@ from plan_expr.agg_expr import (
 from plan_expr.col_expr_division import true_divide
 from plan_expr.expr import (
     BIN_ADD, BIN_AND, BIN_DIV, BIN_EQ, BIN_GE, BIN_GT, BIN_LE, BIN_LT, BIN_MOD, BIN_MUL,
-    BIN_NE, BIN_OR, BIN_SUB, EXPR_BINARY_OP, EXPR_CAST,
+    BIN_NE, BIN_OR, BIN_SUB, COL_SIDE_NONE, EXPR_BINARY_OP, EXPR_CAST, EXPR_COL_REF,
     EXPR_CORRELATED_SUBQUERY, EXPR_LITERAL, EXPR_UNARY_OP, Expr, MATH2_POW, STRFN_LOWER, STR_LIKE,
     STR_STARTS_WITH, UN_ABS, UN_IS_NOT_NULL, UN_IS_NULL, UN_NEGATE, UN_NOT,
     WhenCaseData,
@@ -285,7 +285,12 @@ comptime _CONCAT_OPERAND_REFUSAL = (
 
 def _is_non_string_typed(e: Expr, typing: Schema) -> Bool:
     """`e`'s value is PROVABLY neither a string (STRING / LARGE_STRING / a
-    dictionary, whose values this check cannot see) nor a NULL-typed one."""
+    dictionary, whose values this check cannot see) nor a NULL-typed one.
+    A correlated body's OUTER reference (a side-qualified column) is not
+    typed here: `typing` is the inner relation's schema, where the same name
+    can be another column."""
+    if e.tag == EXPR_COL_REF and e.col_ref_side() != COL_SIDE_NONE:
+        return False
     var missing = String("")
     var t = walk_expr_field[PlanColRefFields](e, typing, missing).arrow_type
     if missing.byte_length() > 0 or t == ArrowType.NULL:

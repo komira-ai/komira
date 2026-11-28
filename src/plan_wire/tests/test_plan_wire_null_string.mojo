@@ -146,5 +146,34 @@ def test_dtype_and_unspecified_null_kinds_are_refused_by_name() raises:
         assert_true("WireScalar.null_kind" in text, text)
 
 
+def test_string_null_kind_on_a_value_or_a_typed_null_is_refused_by_name() raises:
+    """The string kind on an int64 value, or on a NULL typed int64, is a
+    scalar that says two types at once; it is refused, never read as one."""
+    var value = _project_literal(ScalarValue.from_int64(5))
+    var text = _refusal(_with_null_kind(value, 5))
+    assert_true(
+        text.startswith(
+            PLAN_WIRE_MALFORMED + ": WireScalar.null_kind is the string kind on"
+            " a scalar that is not an untyped NULL"
+        ),
+        text,
+    )
+    var typed = _project_literal(ScalarValue.null(DType.int64))
+    assert_equal(_refusal(_with_null_kind(typed, 5)), text)
+
+
+def test_an_engine_null_kind_without_a_wire_number_is_refused_at_encode() raises:
+    var sv = ScalarValue()
+    sv.null_kind = UInt8(99)
+    var plan = _project_literal(sv^)
+    var text = String("")
+    try:
+        _ = plan_to_bytes(plan)
+    except e:
+        text = String(e)
+    assert_true(text.startswith(PLAN_WIRE_MALFORMED), text)
+    assert_true("engine null kind 99 has no wire number" in text, text)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
