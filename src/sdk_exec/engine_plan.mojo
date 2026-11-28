@@ -244,7 +244,7 @@ def run_plan_write(
     mut ctx: EngineContext, var plan: LogicalPlan, target: WriteTarget
 ) -> SqlOutcome:
     """`run_plan_write` reading the local file system only (`LocalOnlyScanFs`)."""
-    return run_plan_write(ctx, plan^, target, LocalOnlyScanFs(), ArcPointer(UdfBinding()))
+    return run_plan_write(ctx, plan^, target, LocalOnlyScanFs())
 
 
 def run_plan_write(
@@ -256,6 +256,18 @@ def run_plan_write(
     """`run_plan_write` of a plan whose UDF calls name the UDFs `udfs`
     holds, reading the local file system only."""
     return run_plan_write(ctx, plan^, target, LocalOnlyScanFs(), udfs)
+
+
+def run_plan_write[
+    R: ScanFsOpener
+](
+    mut ctx: EngineContext,
+    var plan: LogicalPlan,
+    target: WriteTarget,
+    var opener: R,
+) -> SqlOutcome:
+    """`run_plan_write` of a plan that calls no UDF."""
+    return run_plan_write(ctx, plan^, target, opener^, ArcPointer(UdfBinding()))
 
 
 def run_plan_write[
