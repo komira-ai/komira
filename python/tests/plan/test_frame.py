@@ -953,7 +953,9 @@ FRAME_MODULES = (
     "_windows.py",
     "_write.py",
 )
-PRIVATE_SESSION = {"_plan_stream", "_plan_render", "_plan_write", "_parquet_schema", "_csv_binding", "_json_binding"}
+PRIVATE_SESSION = {
+    "_plan_stream", "_plan_render", "_plan_write", "_parquet_schema", "_parquet_source", "_csv_binding", "_json_binding"
+}
 ALLOWED_IMPORTS = {
     ".:_accessors",
     ".:_cast",
@@ -981,7 +983,9 @@ ALLOWED_IMPORTS = {
     "._series:operand",
     "._session:Result",
     "._session:Session",
+    "._session:_HIVE_AUTO",
     "._session:_local_path",
+    "._session:_names_many_files",
     "._session:default_session",
     "._unpivot:unpivot_plan",  # komira/_unpivot.py: the plan melt builds
     "._windows:Windows",

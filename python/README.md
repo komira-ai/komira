@@ -70,7 +70,7 @@ import pyarrow.parquet as pq
 import komira
 
 print(komira.__version__)     # the installed version
-print(komira.abi_version())   # the engine's C ABI version: 1010 is 1.10
+print(komira.abi_version())   # the engine's C ABI version: 1011 is 1.11
 
 # A small Parquet file to query: six days of weather in three cities.
 weather = pa.table({
@@ -117,7 +117,7 @@ It prints:
 
 ```text
 0.1.1623
-1010
+1011
 [{'days': 6, 'rain': 9.5}]
 city: string
 days: int64 not null
@@ -585,7 +585,7 @@ How the loader behaves:
   own default (`CredentialsError` for the credential calls, which a library
   older than 1.7 answers only with `CREDENTIALS_INVALID`). The package never
   parses the message to choose the class.
-- **Private calls.** `parquet_schema`, `csv_binding`, `json_binding`,
+- **Private calls.** `parquet_schema`, `parquet_source`, `csv_binding`, `json_binding`,
   `plan_render`, `plan_stream`, `credential_add`, `credential_set` and
   `credential_seal` exist only on `_native.Native`, and so does
   `Native.add_sql_binding`, which the public `Session.add_sql_binding` makes. They have no public API and no stability

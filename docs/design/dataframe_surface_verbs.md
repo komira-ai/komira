@@ -670,16 +670,18 @@ Engine today: cut, for one file or several listed files, Hive columns included; 
 pandas-shaped (`km`):
 
 - `km.read_parquet([paths])`, a list (not built)
-- `km.read_parquet(directory)`, a directory (not built)
-- `km.read_parquet(glob)`, a glob (not built)
+- `km.read_parquet(directory)`, a directory (`komira_parquet_source`)
+- `km.read_parquet(glob)`, a glob (`komira_parquet_source`)
 - `km.read_parquet(path)`, one local file
+- Hive columns when every file has the same keys
 
 polars-shaped (`kpl`):
 
 - `kpl.scan_parquet([paths])`, a list (not built)
-- `kpl.scan_parquet(directory)`, a directory (not built)
-- `kpl.scan_parquet(glob)`, a glob (not built)
-- `kpl.scan_parquet(path)`, one local file
+- `kpl.scan_parquet(directory)`, a directory
+- `kpl.scan_parquet(glob)`, a glob
+- `kpl.scan_parquet(path, hive_partitioning=None)`, one local file
+- Hive columns as polars reads them (a directory by default, a glob with `hive_partitioning=True`)
 
 ### `scan_s3`
 
