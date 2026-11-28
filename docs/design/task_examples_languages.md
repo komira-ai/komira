@@ -18,10 +18,18 @@ document uses what that design proposes and says where the two meet.
 ## The gate this design serves
 
 The owner's gate for publishing komira.dev: "we need to have the examples working in all 3
-languages: python, typescript, and mojo". He added SQL to it later. So every task page has to show
-a tested example in SQL, Python, TypeScript and Mojo. What the gate means for a task that one of
-them cannot do yet is the first question at the end. The count of such tasks is in
-[What each form can show](#what-each-form-can-show).
+languages: python, typescript, and mojo". He added SQL to it later. He has also asked for the Mojo direct
+tab (the package `komira_direct`) among them. On a task one of them cannot express he ruled: "Like
+the examples where we can't write sql, then we don't have that as an option." So the rule is:
+
+- every task a language **can** express is written and tested in it;
+- a task a language **cannot** express has **no tab** in that language, and that is not a gap;
+- a task a language can express but does not show yet is **not yet**, and the site does not
+  publish while any is left in SQL, Python, TypeScript or Mojo. Mojo direct joins this rule once
+  `komira_direct` exists; whether the site waits for it is the one question left.
+
+Which ranks have no tab, and which are not yet, is in [The gate](#the-gate). The one question left
+is at the end.
 
 ## Words used here
 
@@ -45,8 +53,10 @@ them cannot do yet is the first question at the end. The count of such tasks is 
   if the test fails.
 - **Slice**: one step of the work, landed as one pull request or a few. Section 8 lists them in
   order.
-- **Shown / not shown**: a task is shown in a form when that form's tree has its folder and the
-  folder's program passes its test. Otherwise the catalogue records it as not shown, with a reason.
+- **Shown / not yet / no tab**: a task is shown in a form when that form's tree has its folder and
+  the folder's program passes its test. A task the form can express but does not show yet is *not
+  yet* (`not-shown` in the catalogue). A task the form cannot express at all has *no tab*
+  (`no-tab`). Each of the last two carries its reason.
 
 ## The answer
 
@@ -70,13 +80,14 @@ them cannot do yet is the first question at the end. The count of such tasks is 
    SDK and the same in TypeScript run its statements through `sql()`, the page shows those lines,
    and both runs compare what they print with the one `expected_output.txt`.
 5. **The catalogue records each form.** A non-gap entry gains `forms`, with one status per form:
-   `works`, `partial`, or `not-shown` with a reason. A new form is a new key.
+   `works`, `partial`, `not-shown` (not yet) with a reason, or `no-tab` (the form cannot express
+   the task) with a reason. A new form is a new key.
 6. **The checker gets a profile per form** in `tools/build/readme_examples`. Every rule that holds
    today stays and applies to each profile.
 7. **Which API the TypeScript and Mojo examples use is decided elsewhere.** The layout, checker,
    runners and catalogue are the same whatever is decided.
 8. **The first slice** makes rank 75 hold and test its Python and TypeScript examples, with SQL and
-   Mojo recorded as not shown and why.
+   Mojo recorded as not yet, and ranks 22, 89 and 90 as no tab in SQL, each with its reason.
 
 ## What exists today
 
@@ -180,10 +191,10 @@ them cannot do yet is the first question at the end. The count of such tasks is 
     document relies only on `komira` running SQL text through the shared library, as Python and
     TypeScript do.
   - The untyped Mojo package `komira` has no linux-arm64 build because the shared library it calls
-    has none, as the Python wheel has none. This is listed with the gate's exceptions (the question
-    at the end). `komira_direct` is not built for linux-arm64 either: no mopm package is built
-    there, and its closure links `awslc`, which has no linux-arm64 build (the Mojo SDK design). It
-    is outside the gate, so it is not an exception.
+    has none, as the Python wheel has none. `komira_direct` is not built for linux-arm64 either: no
+    mopm package is built there, and its closure links `awslc`, which has no linux-arm64 build (the
+    Mojo SDK design). This is a platform the site names on its install page, not a task with no
+    tab.
 
 ## What each form can show
 
@@ -203,22 +214,27 @@ done | sort -n
 Today it prints 16 `sql-only` lines (the examples that use no frame API), `60 no-sql`, `31 cloud`,
 `93 cloud`, and `22`, `89` and `90 sqlite3`.
 
-- **Cannot be shown in SQL today, for a reason other than work not yet done: 5.** Ranks 31 and 93
-  read cloud storage with a credential, which SQL text cannot name. Ranks 22, 89 and 90 store rows
-  in a database with Python's `sqlite3`, and komira writes to no database.
+- **No SQL tab: 3.** Ranks 22, 89 and 90 store rows in a database with Python's `sqlite3`; a `.sql`
+  file runs only SQL, and komira's SQL writes to no database.
+- **Not yet in SQL, for a reason other than writing it: 2.** Ranks 31 and 93 read cloud storage with
+  a credential, which komira's SQL cannot name yet.
 - **Rank 60** ("convert column to numbers") has no SQL in its Python example, which uses the
   polars-shaped `cast(strict=False)`. That is not shown to be impossible in SQL, so it is counted
   with the tasks whose SQL is written first.
-- **Showable as they stand: 11**, the 16 `sql-only` examples less the 5 above.
+- **Showable as they stand: 11**, the 16 `sql-only` examples less the 5 above, all of which are
+  among the 16.
 - **SQL to be written first: 64**, the other 80 − 5 − 11.
 
-| Form | Shown today | Not shown when its first examples land, and why |
+The same 5 ranks are the ones the other languages need something for; [The gate](#the-gate) says,
+per language, which have no tab and which are not yet.
+
+| Form | Shown today | No tab, and not yet, with why |
 |---|---|---|
 | Python | 80 (47 `works`, 33 `partial`) | 0. The 33 `partial` ones do part of their task |
-| SQL | 0 | between 5 and 69: at least the 5 above, at most those 5 and the 64 to be written first *[est]* |
-| TypeScript | 0 | between 5 and 69, the same 5 today, and the same 64 to write *[est]*. Ranks 31 and 93 leave the 5 once the package passes on credentials to the shared library's binding call |
-| Mojo | 0 | between 5 and 69 today, as SQL: it hands SQL text (or a logical plan) to the shared library, so it can show what SQL and logical plans can show, and reads CSV and JSON through `read_csv('<file>')` as SQL and TypeScript do. Ranks 31 and 93 leave the 5 once `files` names a credential (the Mojo SDK design's slice 4), so its floor is then 3 |
-| Mojo direct | 0 | all 80 until that surface exists (the Mojo SDK design) |
+| SQL | 0 | no tab: 3 (22, 89, 90). Not yet: 2 (31, 93), and up to 64 to be written first *[est]* |
+| TypeScript | 0 | no tab: none. Not yet: the same 5, and the same 64 to write *[est]*. Ranks 31 and 93 come once the package passes on credentials to the shared library's binding call; 22, 89 and 90 with Node's own `node:sqlite` |
+| Mojo | 0 | no tab: none. Not yet: the same 5 and 64 *[est]*. It hands SQL text (or a logical plan) to the shared library, so it can express what SQL and logical plans express, and reads CSV and JSON through `read_csv('<file>')` as SQL and TypeScript do. Ranks 31 and 93 come once `files` names a credential (the Mojo SDK design's slice 4); 22, 89 and 90 once a SQLite library is published for Mojo |
+| Mojo direct | 0 | all 80 not yet, until `komira_direct` exists (the Mojo SDK design); its no-tab list is set then |
 
 Rank 75 reads two CSV files. Its Mojo example reads them with `read_csv('<file>')` in the
 SQL text, as its TypeScript example does, so it can be shown as soon as `komira` is published.
@@ -281,9 +297,10 @@ the checker already holds:
   has no `<version>` or `<cwd>` filters. Those exist for the quickstart only.
 - The stored status words are `works`, `partial` and `gap`, and each form has its own (section 5).
   The site may show a gap under another word. That is display, and the stored word stays.
-- A tab is drawn for every form. A form that does not show a task draws its not-shown reason from
-  the catalogue. The generator refuses a task whose tabs differ from the catalogue's form records,
-  so a tab can be neither dropped nor added outside the catalogue.
+- A tab is drawn for every form whose record is `works`, `partial` or `not-shown`; a `not-shown` tab
+  draws its reason from the catalogue. A `no-tab` form draws no tab. The generator refuses a task
+  whose tabs differ from what its catalogue records give, so a tab can be neither dropped nor added
+  outside the catalogue.
 - komira-ai/komira#2352's rule that a TypeScript tab waits for the npm row of its install table to
   leave "not yet" stays, for every form. A form's tab shows its example only once the package that
   runs it is published. Until then the tab shows the line "not published yet". Its examples are
@@ -330,9 +347,10 @@ Output:
 - The TypeScript page says it needs Node 22.18 or later, where Node runs a `.ts` file as written.
 - The answer line, the notes and the related links are the page's own. They differ by form (`None`
   in Python, `null` in TypeScript). Related links point to the same tree (`../<folder>/page.md`).
-- **A form that does not show a task** has no folder and no page in its tree. Its line is the
-  catalogue's `not-shown` record (section 5): one reason, and the issues that would lift it. The
-  site draws that reason in the tab. Nothing is left out without saying so: the checker refuses a
+- **A form that does not show a task** has no folder and no page in its tree. If it is not yet, its
+  line is the catalogue's `not-shown` record (section 5): one reason, and the issues that would lift
+  it, and the site draws that reason in the tab. If the form cannot express the task, its record is
+  `no-tab`, with the reason, and the site draws no tab for it. Nothing is left out without saying so: the checker refuses a
   non-gap entry with no record for a form. A page in one tree says nothing about the other forms;
   the catalogue and the site, which joins the pages, hold that, and the site generator's refusal
   (section 1) keeps the two the same.
@@ -537,8 +555,8 @@ page shows. Slice 2 fixes their exact text by running them. What they do is fixe
   where the Node rules and the package are, so it is `node/docs/run_sql.ts`, beside the target
   `//node/docs:sql_tasks` that runs it.
 - A SQL example makes its own input files with `COPY ... TO` over a query of literal rows. Where
-  the engine cannot write the input a task needs, the SQL form is not shown for that task, with
-  that reason. A task folder never holds a hidden input file.
+  the engine cannot yet write the input a task needs, the SQL form is `not-shown` for that task,
+  with that reason; it is `no-tab` only when SQL can never express the task. A task folder never holds a hidden input file.
 - No libkomira call changes, and no SDK gains a method: the lines use `sql()` and the Arrow table
   each SDK already returns.
 
@@ -603,27 +621,32 @@ has no `files` yet; its examples read files in the SQL text until it does.
 - **A new form is a new key.** It comes with its profile row, and with a record in every non-gap
   entry, in one commit. Mojo direct's key is `mojo_plan` (section 7). Its records start as
   `not-shown`, with the reason that the surface does not exist yet.
-- Each value has a `status` of `works`, `partial` or `not-shown`, and an optional `issues` list in
+- Each value has a `status` of `works`, `partial`, `not-shown` (not yet) or `no-tab` (the form
+  cannot express the task; the site draws no tab for it, and it is not a gap), and an optional
+  `issues` list in
   today's `komira-ai/<repo>#<n>` form. A form's `issues` are those that block that form only: a
   missing verb in its SDK, or its package unpublished. The entry's own `issues` stay as today: the
   issues that block the task as komira does it, required for a gap and allowed for a partial entry.
   An issue may appear in both.
-- A `not-shown` value also has a `reason`: one line, not empty. The checker does not require it to
-  name an issue; the question at the end is whether the gate does.
+- A `not-shown` or `no-tab` value also has a `reason`: one line, not empty. A `no-tab` reason
+  names what makes the task impossible in that form, never work not done; review holds that, since
+  the checker cannot. A `no-tab` form has no folder in its tree, like `not-shown`.
 - A gap entry has no `forms`. No form shows a gap.
 - **What "works" means.** A form's `works` means its example does the whole task. `partial` means
   the example does part of it, and its page says which part. The entry's `status` is held equal to
   the best of its forms:
   - `works` when any form works;
   - `partial` when the best is partial;
-  - an entry whose forms are all `not-shown` is refused, because it is a gap.
+  - an entry with no form `works` or `partial` is refused, because it is a gap.
 
   So `status` keeps today's meaning, "komira does the task". An entry can be `works` while Python
   is `partial`, for example when the SQL form does the whole task and the Python page shows a frame
   verb that is missing.
 - **The gate as a report.** The output of each `:pages` target, today `<folder> <status>` per
   folder, gains a line per entry with its form statuses. It also gains a last line per form
-  counting its `works`, `partial` and `not-shown` entries: the numbers of
+  counting its `works`, `partial`, `not-shown` and `no-tab` entries. The site may publish when SQL,
+  Python, TypeScript and Mojo have no `not-shown` entry left (The gate), and Mojo direct too if the
+  owner rules that the site waits for it. Those counts are the numbers of
   [What each form can show](#what-each-form-can-show), measured. It is a report, not a gate. It
   fails no pull request, and the site's deploy reads it.
 - **Probes** follow the form. A probe in a tree is allowed when that form's status is `partial`, and
@@ -675,10 +698,12 @@ may share a fence word; no two rows share a tree.
   whole catalogue:
   - the form of `forms`;
   - `status` equal to the best form status;
-  - an entry with every form not shown is refused.
+  - an entry with no form `works` or `partial` is refused; a `no-tab` form never counts toward the
+    entry's best status.
 - **New rules for a tree's own form.** Each tree's run checks its own profile's form:
   - every folder's entry has that form `works` or `partial`;
-  - every entry with that form `works` or `partial` has a folder;
+  - every entry with that form `works` or `partial` has a folder, and an entry with it `not-shown`
+    or `no-tab` has none;
   - a probe needs that form `partial`.
 
   For a profile with no tree (SQL and Mojo today), every run refuses an entry that marks that form
@@ -729,7 +754,7 @@ would pass the pull request's check and fail for every reader.
 
 ## 8. The slices, in order
 
-1. **One task in Python and TypeScript, with SQL and Mojo recorded as not shown.** The task is rank
+1. **One task in Python and TypeScript, with SQL and Mojo recorded as not yet.** The task is rank
    75, `join-value-falls-two-bounds`. Its status is `works`. Its Python example is SQL only, over two
    small CSV files, and prints only integers and strings, with no probes. The slice holds:
    - `PROFILES` with `python` and `typescript`, and `sql` and `mojo` with no tree;
@@ -738,7 +763,8 @@ would pass the pull request's check and fail for every reader.
    - `forms` filled for all 80 non-gap entries:
      - Python copies today's `status`;
      - TypeScript is `not-shown`, "no TypeScript example yet", except rank 75;
-     - SQL is `not-shown`, "no SQL example yet";
+     - SQL is `no-tab` for ranks 22, 89 and 90, with the reason of [The gate](#the-gate), and
+       `not-shown`, "no SQL example yet", for the rest;
      - Mojo is `not-shown`, "no Mojo library a user can install runs a query yet";
    - `node_act run-task-example`, `node/task_examples.bzl` and the six TypeScript `refuses_*`
      targets with their fixtures;
@@ -783,8 +809,8 @@ Every row has a negative case that must go red and name the line or the entry.
 | Profile: include | a page that shows another program than the one that ran | one changed byte of `example.ts` in the page |
 | SQL page's run lines | a page that shows other run lines or steps than the ones the tests ran | one changed byte of the `run_sql.py` fence on a SQL page; one changed byte of the steps on one SQL page; a SQL page without the `run_sql.ts` include; an `example.sql` that does not end with a `;` line and a line feed; an `example.sql` with a string literal over two lines, a `/* */` comment, or a `--` comment line ending in `;` |
 | Catalogue: `forms` | a form left out without a word | a non-gap entry with no `mojo`; a `not-shown` with no reason; a key no profile names |
-| Catalogue: status | an entry whose word disagrees with its forms | `status` `works` with every form `partial`; every form `not-shown` on a non-gap entry |
-| Tree against catalogue | a tab with no tested example, or a tested example the catalogue hides | `typescript` `works` with no folder, the catalogue the only file changed; a folder with `typescript` `not-shown`; `mojo` shown while the profile has no tree |
+| Catalogue: status | an entry whose word disagrees with its forms | `status` `works` with every form `partial`; every form `not-shown` or `no-tab` on a non-gap entry |
+| Tree against catalogue | a tab with no tested example, or a tested example the catalogue hides | `typescript` `works` with no folder, the catalogue the only file changed; a folder with `typescript` `not-shown`, or with `sql` `no-tab`; a `no-tab` with no reason; `mojo` shown while the profile has no tree |
 | Probes per form | a probe rule that reads the wrong status | a Python `partial` folder with probes whose entry is `works` through TypeScript passes; a probe in a `works` form is refused |
 | Mojo tree's library | a Mojo tab for a library a reader cannot install | a Mojo `:pages` naming a library that is not in `release/readme_e2e/packages.bzl` fails analysis |
 | TypeScript run | changed output, a throw, a type error, a probe that passes, fails another way or fails on a syntax error | the six `refuses_*` targets |
@@ -792,41 +818,42 @@ Every row has a negative case that must go red and name the line or the entry.
 | SQL run | changed output, a failing statement, a probe that passes or fails another way | the four `refuses_*` targets |
 | SQL in two SDKs | a SQL example whose output depends on the SDK that ran it | `refuses_sql_output_that_differs` |
 
+## The gate
+
+The owner's rule (the start of this document), counted on main at commit 4371842 from
+[What each form can show](#what-each-form-can-show):
+
+| Language | No tab: the language cannot express the task | Not yet: written once something lands |
+|---|---|---|
+| SQL | 22, 89, 90: the task stores rows in a database, and the Python example does it with Python's own `sqlite3`; a `.sql` file runs only SQL, and komira's SQL writes to no database | 31, 93: they read cloud storage with a credential, which komira's SQL cannot name yet; and every task whose SQL is still to be written (up to 64, rank 60 among them) |
+| Python | none | none: all 80 are shown |
+| TypeScript | none | 22, 89, 90: Node has its own SQLite module, `node:sqlite`, as Python has `sqlite3`, so these can be written (whether it needs a flag on the pinned Node lines is not checked here); 31, 93: the package passes no credential to the shared library yet; and the examples still to be written |
+| Mojo (`komira`) | none | 22, 89, 90: no SQLite library a Mojo user can install yet (`db_sqlite` is unpublished, its native dependency pending, [release/UNPUBLISHED.md](../../release/UNPUBLISHED.md)); 31, 93: `files` names no credential until the Mojo SDK design's slice 4; and the examples still to be written |
+| Mojo direct (`komira_direct`) | not known until the surface exists: its no-tab list is what its first builder cannot express, set when its tree lands | every task, until `komira_direct` exists |
+
+Rank 60 has no SQL in its Python example, but SQL is not shown to be unable to do it, so it is not
+yet, not no tab. The exact counts of "not yet" exist only once the examples are written; the
+`:pages` report gives them as each batch lands. Linux arm64 is a platform note, not a task with no
+tab: neither `komira` nor `komira_direct` is built there.
+
+**When the site can publish.** When, for SQL, Python, TypeScript and Mojo, every non-gap task is
+shown or has no tab: no `not-shown` record is left. For SQL, Python, TypeScript and Mojo that waits
+on writing the examples, on credentials in TypeScript and Mojo, on a SQLite library in Mojo, and on
+the Mojo SDK design's slice 1 (the four packages, mopm's change and the install test). For Mojo
+direct it waits on `komira_direct` itself, which exists only after the engine's packages are
+published: the Mojo SDK design's slices 6 to 9, the 54 engine libraries left and `sdk_exec` among
+them, the longest chain in either design.
+
 ## Question for the owner
 
-1. **What the gate means for a task a language cannot show yet.** The gate is that the examples work in
-   SQL, Python, TypeScript and Mojo.
-   - **Option 1:** every task that Python shows, and that the language can show at all, works in
-     that language before the site publishes; the tasks a language cannot show today are listed by rank
-     with the reason (the list below). Cost: nothing publishes until every other task works in
-     every language. Up to 64 tasks need their SQL written first, and some may need a frame API
-     in TypeScript or Mojo, which has no design yet.
-   - **Option 2:** a task may also be left out of one language when a tracked issue says why. This is an
-     exception to the gate. Cost: the site publishes with holes, and you grant each one. The
-     checker today would accept any reason; if this is granted, the checker is changed to refuse a
-     reason that names no issue.
+1. **Does the site wait for the Mojo direct tab, or add it when it exists?**
+   - **Wait.** komira.dev publishes only when Mojo direct, too, shows every task it can express.
+     Cost: the four other tabs, done earlier, wait for the engine's packages to be published and
+     for `komira_direct` to be built, the longest chain of work in either design.
+   - **Add it when it exists.** komira.dev publishes when SQL, Python, TypeScript and Mojo meet the
+     rule. The Mojo direct tab appears on every task page once `komira_direct` is published, and
+     from then on the same rule holds for it: every task it can express is written before the next
+     publish.
 
-   The gate counts four languages: SQL, Python, TypeScript and Mojo, where Mojo is the untyped SDK
-   `komira`. The Mojo direct tab is outside it.
-
-   The ranks each language cannot show today, for a reason other than work not yet done (counted on
-   main at commit 4371842, [What each form can show](#what-each-form-can-show)):
-
-   | Language | Ranks | Why | Until |
-   |---|---|---|---|
-   | SQL | 22, 89, 90 | the task stores rows in a database: the Python example does it with Python's own `sqlite3`, and komira writes to no database | komira writes to a database |
-   | SQL | 31, 93 | the task reads cloud storage with a credential, which SQL text cannot name | never in SQL text alone |
-   | Python | none | | |
-   | TypeScript | 22, 89, 90 | as for SQL | komira writes to a database |
-   | TypeScript | 31, 93 | the package passes no credential to the shared library yet | it does |
-   | Mojo | 22, 89, 90 | as for SQL | komira writes to a database |
-   | Mojo | 31, 93 | `files` names no credential yet | the Mojo SDK design's slice 4 |
-
-   Under either option, the list of exceptions also says that the untyped Mojo package `komira` has
-   no linux-arm64 build, because the shared library it calls has none.
-
-   The exact counts do not exist until the examples are written; the ranges are bounds.
-
-   **Recommendation:** option 1 as the target. The `:pages` report (section 5) gives the count of
-   tasks not shown per form, measured, as each batch lands. Grant exceptions, if any, once you see
-   those counts, not before.
+   **Recommendation: add it when it exists.** The four tabs that call the shared library meet the
+   gate without the engine's packages, and the Mojo direct tab then joins under the same rule.
