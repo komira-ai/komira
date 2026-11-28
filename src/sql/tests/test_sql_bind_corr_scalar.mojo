@@ -451,10 +451,11 @@ def test_a_null_operand_of_concat_binds_inside_a_correlated_body() raises:
         "SELECT k FROM t WHERE EXISTS (SELECT * FROM u WHERE u.k = t.k AND (NULL || u.w) = 'x')",
         [refusal],
     )
-    _has(
-        "SELECT k FROM t WHERE EXISTS (SELECT * FROM u WHERE u.k = t.k AND (NULL || NULL) IS NULL)",
-        ["CorrelatedSubquery", "Literal(ScalarValue(null, utf8))"],
+    var both_null = String(
+        "SELECT k FROM t WHERE EXISTS (SELECT * FROM u WHERE u.k = t.k AND (NULL || NULL) IS NULL)"
     )
+    _has(both_null, ["CorrelatedSubquery"])
+    _inner_has(both_null, ["Literal(ScalarValue(null, utf8))"])
 
 
 def main() raises:
