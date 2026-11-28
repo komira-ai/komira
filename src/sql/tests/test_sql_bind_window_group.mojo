@@ -27,7 +27,8 @@
 #      an unaliased column is named as the input spells it (a qualified one
 #      by its column), an unaliased aggregate by DuckDB's text, a repeated
 #      one with `_1`.
-#   7. A statement-level ORDER BY sorts the projected output.
+#   7. A statement-level ORDER BY sorts the projected output, and a bare
+#      integer literal item is INT32 as beside an aggregate.
 #   8. Refused by name: `*` beside a window (grouped or not) and a window
 #      function used as a window's key.
 
@@ -218,6 +219,19 @@ def test_a_having_can_name_a_select_alias_beside_a_window() raises:
         "Project(exprs=[ColRef(x), Alias(ColRef(__sel_1), \"x\"), ColRef(r)])" in twice,
         twice,
     )
+
+
+def test_a_bare_integer_literal_item_is_an_integer_beside_a_window() raises:
+    # As beside an aggregate without a window: DuckDB types `1` INTEGER.
+    var plan = _plan(
+        "SELECT 1 AS one, count(*) AS n, rank() OVER (ORDER BY count(*)) AS r"
+        " FROM t"
+    )
+    _in_order(plan, [
+        String("Project(exprs=[ColRef(one), ColRef(n), ColRef(r)])"),
+        String("Alias(Literal(ScalarValue(int32, 1)), \"one\")"),
+        String("Aggregate(group_by=[]"),
+    ])
 
 
 def test_a_statement_order_by_sorts_the_projected_output() raises:

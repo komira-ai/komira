@@ -211,10 +211,13 @@ def _bind_grouped_windows(
     catalog: SqlCatalog,
     cte_scope: CteScope,
     prebound: List[Expr],
+    result_int_literals: Bool = False,
 ) raises -> LogicalPlan:
     """Bind a SELECT that aggregates and has window functions: the aggregate
     over the rebuilt SELECT list, then the windows over its output and the
-    projection of the SELECT list (see the header)."""
+    projection of the SELECT list (see the header). `result_int_literals` is
+    the aggregate binder's: a bare integer literal item is INT32, as in
+    DuckDB."""
     for i in range(len(stmt.select_items)):
         if stmt.select_items[i].is_star:
             raise Error("SQL not supported: SELECT * alongside a window function")
@@ -275,7 +278,7 @@ def _bind_grouped_windows(
     var no_idx = List[Int]()
     var agg = _bind_aggregate(
         inner, schema, scope, child^, catalog, cte_scope, prebound, no_names,
-        no_carry, no_idx, no_names,
+        no_carry, no_idx, no_names, result_int_literals=result_int_literals,
     )
 
     # 2. The windows over the groups, and the SELECT list.
