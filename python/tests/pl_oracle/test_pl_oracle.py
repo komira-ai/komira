@@ -1,49 +1,17 @@
-"""komira.pl against polars itself, on the real libkomira.
+"""komira.pl's edges on the real libkomira, beside its oracle: the programs
+held to polars itself, one test per capability, are the polars cells of the
+surface capability matrix (src/tests/e2e/polars_e2e).
 
-Each case is one program written once for both modules: run through
-komira.pl, whose frame is encoded as a plan and run by `komira_plan_stream`,
-and through the pinned polars, its answer must be the same frame, values and
-dtypes (`polars.testing.assert_frame_equal`; floats to its default relative
-tolerance, rows in order when the frame is ordered and as a multiset when it
-is not). The schema komira.pl derives without running (`LazyFrame.schema`)
-must also be the schema of the answer the engine gives.
-
-The programs cover every verb and expression of komira.pl over a Parquet
-file pyarrow writes here, with nulls in every column but the key, negative
-values, a NaN-free float column, a boolean, strings and narrow types, and over
-an empty file of the same columns:
-
-- the readers: a whole Parquet file, an NDJSON file, and the default session;
-- select of columns and of expressions, with polars' output names (the
-  leftmost column, `literal` for a literal on the left);
-- arithmetic with true division, and floor division and modulo with negative
-  operands, by a negative divisor and by zero;
-- comparisons, `&`, `|`, `~`, a boolean column as a filter, is_null,
-  is_not_null, fill_null, is_in, is_between with each `closed`, when/then/
-  otherwise with several branches and a null condition, cast, abs, negation;
-- the string functions;
-- sort by several keys, each direction and null placement, then head, slice,
-  tail, filter, select, with_columns and rename that keep the order; head on
-  an unordered frame (some n rows of the frame); top_k and bottom_k over a
-  column with nulls;
-- drop, drop_nulls with and without a subset, with_columns that replaces a
-  column and appends one;
-- every aggregate, the types polars gives a sum, mean and count over int32,
-  float32, uint16 and bool, expressions over aggregates, and the aggregates
-  of the empty file (a sum of nothing is 0); median, std and var (ddof 1
-  and 0) over ints and floats with nulls, over a Float32 column, over an odd
-  and an even count, over one value and over no value;
-- int literals beside an int32 column and alone (Int32, as in polars), and
-  fill_null and when/then over int32, int64, float64 and string columns;
-- concat of two frames of the file.
-
-And the edges the oracle does not cover: collect() twice runs the plan
+What no polars answer can check: head on an unordered frame is some n rows of
+the frame; the default session is one session; collect() twice runs the plan
 twice; collect() calls the plan entry and never the SQL entry; explain()
 renders the plan; a missing file is refused at the reader with the engine's
-message; frames of two sessions are refused by concat; a CSV scan, with a
-semicolon separator and an empty field, gives polars' frame; and the min of a
+message; frames of two sessions are refused by concat; and the min of a
 string column, which the engine's aggregation sinks do not serve yet, is
 refused at the terminal at execute.
+
+The file the edges read is a Parquet file pyarrow writes here, with nulls in
+every column but the key.
 
 The test is of the `pl_oracle/` family (python/tests/BUCK): CPython 3.13
 alone, the one minor with a pinned polars (1.44.2), on the real libkomira, with
@@ -55,22 +23,16 @@ the generated plan modules, protobuf, polars and pyarrow.
 """
 
 import argparse
-import json
 import os
 import sys
 import tempfile
 
-import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
-from polars.testing import assert_frame_equal
 
-import komira
 import komira.pl as kpl
 from komira import KomiraError, Session, UnsupportedOperation
 from komira import _native
-
-assert pl.__version__ == "1.44.2", pl.__version__
 
 
 def raised(call):
@@ -81,7 +43,7 @@ def raised(call):
     raise AssertionError("the call raised nothing")
 
 
-# ---- the files -----------------------------------------------------------------
+# ---- the file ------------------------------------------------------------------
 
 COLUMNS = {
     "id": (pa.int64(), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
@@ -96,350 +58,8 @@ COLUMNS = {
 }
 
 
-def table(rows=True):
-    return pa.table(
-        {name: pa.array(values if rows else [], type=t) for name, (t, values) in COLUMNS.items()}
-    )
-
-
-# ---- the comparison ------------------------------------------------------------
-
-
-# The engine may answer a string column as any of Arrow's three string
-# layouts; each is the same polars String.
-_STRING_LAYOUTS = (pa.string(), pa.large_string(), pa.string_view())
-
-
-def _same_type(derived, answered):
-    if derived in _STRING_LAYOUTS:
-        return answered in _STRING_LAYOUTS
-    return derived == answered
-
-
-def check(name, lf_k, lf_p, ordered):
-    """The komira.pl frame's answer equals polars', and its schema the answer's.
-
-    The one departure applied: where polars answers UInt32 (a count, len(),
-    str.len_chars(), the sum of a boolean or of a UInt32), komira.pl answers
-    Int64, so polars' column is compared as Int64."""
-    want = lf_p.collect()
-    arrow = lf_k.collect().to_arrow()
-    derived = lf_k.schema
-    assert list(derived) == arrow.schema.names, (name, list(derived), arrow.schema.names)
-    for field in arrow.schema:
-        assert _same_type(derived[field.name], field.type), (name, field.name, derived[field.name], field.type)
-    got = pl.from_arrow(arrow)
-    want = want.with_columns(
-        [
-            pl.col(c).cast(pl.Int64)
-            for c, t in want.schema.items()
-            if t == pl.UInt32 and c in got.columns and got.schema[c] == pl.Int64
-        ]
-    )
-    try:
-        assert_frame_equal(got, want, check_row_order=ordered)
-    except AssertionError as e:
-        raise AssertionError(f"{name}: komira.pl\n{got}\npolars\n{want}\n{e}") from None
-
-
-# Each case: (name, program, ordered). `program(P, lf)` builds a frame with
-# the module P (komira.pl or polars) over the frame lf of the file.
-CASES = [
-    ("scan", lambda P, lf: lf, False),
-    ("select_names", lambda P, lf: lf.select("id", "g", P.col("x")), False),
-    (
-        "select_exprs_named_by_leftmost_column",
-        lambda P, lf: lf.select(
-            P.col("id"),
-            P.col("x") + 1,
-            (P.col("y") * P.col("x")).alias("yx"),
-            (P.col("id") - 100).alias("d"),
-        ),
-        False,
-    ),
-    ("literal_on_the_left_is_named_literal", lambda P, lf: lf.select(P.col("id"), 10 - P.col("x")), False),
-    ("named_keyword_outputs", lambda P, lf: lf.select("id", twice=P.col("x") * 2), False),
-    (
-        "true_division",
-        lambda P, lf: lf.filter(P.col("y") != 0).select(
-            "id",
-            (P.col("x") / 2).alias("half"),
-            (P.col("x") / P.col("y")).alias("ratio"),
-            (P.col("i32") / P.col("x")).alias("narrow"),
-        ),
-        False,
-    ),
-    (
-        "floor_division_and_modulo",
-        lambda P, lf: lf.select(
-            "id",
-            (P.col("x") // 3).alias("fd"),
-            (P.col("x") % 3).alias("md"),
-            (P.col("x") // -3).alias("fdn"),
-            (P.col("x") % -3).alias("mdn"),
-            (-7 // P.col("i32")).alias("rfd"),
-            (-7 % P.col("i32")).alias("rmd"),
-        ),
-        False,
-    ),
-    (
-        "integer_division_by_zero_is_null",
-        lambda P, lf: lf.select("id", (P.col("x") // 0).alias("fd"), (P.col("x") % 0).alias("md")),
-        False,
-    ),
-    (
-        "float_floor_division_and_modulo",
-        lambda P, lf: lf.select("id", (P.col("y") // 2).alias("fd"), (P.col("y") % -2).alias("md")),
-        False,
-    ),
-    ("filter_and", lambda P, lf: lf.filter((P.col("x") > 0) & (P.col("y") < 3)), False),
-    ("filter_or_not", lambda P, lf: lf.filter((P.col("x") >= 5) | ~(P.col("g") == "a")), False),
-    ("filter_several_predicates", lambda P, lf: lf.filter(P.col("x") != 0, P.col("y") <= 2.0), False),
-    ("filter_boolean_column", lambda P, lf: lf.filter(P.col("flag")), False),
-    ("filter_boolean_column_and", lambda P, lf: lf.filter(P.col("flag") & (P.col("id") > 2)), False),
-    (
-        "missing_values",
-        lambda P, lf: lf.select(
-            "id",
-            P.col("x").is_null().alias("xn"),
-            P.col("g").is_not_null().alias("gn"),
-            P.col("x").fill_null(0).alias("xf"),
-            P.col("y").fill_null(-1.0).alias("yf"),
-            P.col("s").fill_null("none").alias("sf"),
-            P.col("x").fill_null(P.col("id")).alias("xi"),
-        ),
-        False,
-    ),
-    ("is_in_filter", lambda P, lf: lf.filter(P.col("g").is_in(["a", "c"])), False),
-    (
-        "is_in_and_is_between",
-        lambda P, lf: lf.select(
-            "id",
-            P.col("x").is_in([5, -8, 100]).alias("inx"),
-            P.col("x").is_between(0, 5).alias("both"),
-            P.col("x").is_between(0, 5, closed="left").alias("left"),
-            P.col("x").is_between(0, 5, closed="right").alias("right"),
-            P.col("x").is_between(0, 5, closed="none").alias("none"),
-        ),
-        False,
-    ),
-    (
-        "when_then_otherwise",
-        lambda P, lf: lf.select(
-            "id",
-            P.when(P.col("x") > 0)
-            .then(P.lit("pos"))
-            .when(P.col("x") < 0)
-            .then(P.lit("neg"))
-            .otherwise(P.lit("zero or null"))
-            .alias("sign"),
-            P.when(P.col("flag")).then(P.col("y")).otherwise(0.0),
-        ),
-        False,
-    ),
-    (
-        "int32_columns_and_literals",
-        lambda P, lf: lf.select(
-            "id",
-            (P.col("i32") + 1).alias("plus"),
-            (2 * P.col("i32")).alias("twice"),
-            P.col("i32").fill_null(0).alias("filled"),
-            P.when(P.col("i32") > 3).then(P.col("i32")).otherwise(-1).alias("capped"),
-            P.col("f32").fill_null(0.5).alias("f32_filled"),
-            (P.col("f32") * 2).alias("f32_twice"),
-        ),
-        False,
-    ),
-    (
-        "casts",
-        lambda P, lf: lf.select(
-            "id",
-            P.col("y").cast(P.Int64 if P is pl else "int64", strict=False).alias("y_int"),
-            P.col("x").cast(P.Float32 if P is pl else "float32").alias("x_f32"),
-            P.col("u16").cast(P.Int32 if P is pl else "int32").alias("u16_i32"),
-            P.col("x").cast(P.String if P is pl else "string").alias("x_str"),
-        ),
-        False,
-    ),
-    ("abs_and_negation", lambda P, lf: lf.select("id", P.col("x").abs().alias("a"), (-P.col("x")).alias("n")), False),
-    (
-        "strings",
-        lambda P, lf: lf.select(
-            "id",
-            P.col("s").str.to_lowercase().alias("lo"),
-            P.col("s").str.to_uppercase().alias("up"),
-            P.col("s").str.len_chars().alias("n"),
-            P.col("s").str.starts_with("a").alias("sw"),
-            P.col("s").str.ends_with("e").alias("ew"),
-            P.col("s").str.contains("an", literal=True).alias("has"),
-        ),
-        False,
-    ),
-    ("string_filter", lambda P, lf: lf.filter(P.col("s").str.contains("p", literal=True)), False),
-    ("sort_one_key_nulls_first", lambda P, lf: lf.sort("y", "id"), True),
-    ("sort_keys_and_directions", lambda P, lf: lf.sort(["g", "id"], descending=[True, False]), True),
-    ("sort_nulls_last", lambda P, lf: lf.sort("x", "id", nulls_last=True), True),
-    (
-        "sort_descending_nulls_last",
-        lambda P, lf: lf.sort("y", "id", descending=[True, False], nulls_last=True),
-        True,
-    ),
-    ("sort_then_head", lambda P, lf: lf.sort("id", descending=True).head(3), True),
-    ("sort_then_limit", lambda P, lf: lf.sort("x", "id").limit(4), True),
-    ("sort_then_slice", lambda P, lf: lf.sort("id").slice(2, 3), True),
-    ("sort_then_slice_from_0", lambda P, lf: lf.sort("id").slice(0, 2), True),
-    ("sort_then_tail", lambda P, lf: lf.sort("id").tail(3), True),
-    ("sort_head_then_tail", lambda P, lf: lf.sort("id").head(6).tail(2), True),
-    ("sort_head_then_filter", lambda P, lf: lf.sort("id").head(6).filter(P.col("x") > 0), True),
-    ("sort_then_filter", lambda P, lf: lf.sort("y", "id").filter(P.col("x").is_not_null()), True),
-    ("sort_then_select", lambda P, lf: lf.sort("id", descending=True).select("id", "x"), True),
-    (
-        "sort_head_then_with_columns",
-        lambda P, lf: lf.sort("id").head(5).with_columns((P.col("x") * 2).alias("x2")),
-        True,
-    ),
-    ("sort_then_rename", lambda P, lf: lf.sort("id").rename({"id": "key", "x": "value"}), True),
-    ("sort_head_then_rename", lambda P, lf: lf.sort("id").head(4).rename({"id": "key"}), True),
-    ("sort_then_drop_key", lambda P, lf: lf.sort("id").drop("id"), False),
-    ("top_k", lambda P, lf: lf.top_k(3, by="x"), False),
-    ("top_k_reverse", lambda P, lf: lf.top_k(3, by="y", reverse=True), False),
-    ("bottom_k", lambda P, lf: lf.bottom_k(4, by="y"), False),
-    ("drop", lambda P, lf: lf.drop("s", "flag"), False),
-    ("drop_nulls", lambda P, lf: lf.drop_nulls(), False),
-    ("drop_nulls_subset", lambda P, lf: lf.drop_nulls("x"), False),
-    ("drop_nulls_subset_list", lambda P, lf: lf.drop_nulls(["x", "y"]), False),
-    ("rename_function", lambda P, lf: lf.rename(lambda c: c.upper()), False),
-    (
-        "with_columns_replaces_and_appends",
-        lambda P, lf: lf.with_columns(P.col("x") + 1, (P.col("y") * 2).alias("y2"), z=P.lit(1)),
-        False,
-    ),
-    (
-        "aggregates",
-        lambda P, lf: lf.select(
-            P.col("x").sum(),
-            P.col("y").mean().alias("mean"),
-            P.col("x").min().alias("min"),
-            P.col("x").max().alias("max"),
-            P.col("x").count().alias("count"),
-            P.len(),
-            P.col("g").n_unique().alias("n_unique"),
-            P.col("x").n_unique().alias("n_unique_x"),
-            P.col("id").n_unique().alias("n_unique_no_nulls"),
-        ),
-        False,
-    ),
-    (
-        "aggregate_types",
-        lambda P, lf: lf.select(
-            P.col("i32").sum(),
-            P.col("f32").sum(),
-            P.col("u16").sum(),
-            P.col("flag").sum(),
-            (P.col("x") > 0).sum().alias("positive"),
-            P.col("f32").mean().alias("f32_mean"),
-            P.col("i32").mean().alias("i32_mean"),
-            P.col("i32").min().alias("i32_min"),
-            P.col("f32").max().alias("f32_max"),
-        ),
-        False,
-    ),
-    (
-        "expressions_over_aggregates",
-        lambda P, lf: lf.select(
-            (P.col("x").sum() * 2).alias("twice"),
-            (P.col("x").max() - P.col("x").min()).alias("range"),
-            (P.col("x").sum() / P.col("x").count()).alias("avg"),
-            (P.col("x") * 2).sum().alias("sum_of_double"),
-        ),
-        False,
-    ),
-    (
-        "median_std_and_var_of_ints_and_floats_with_nulls",
-        lambda P, lf: lf.select(
-            P.col("x").median().alias("x_median"),
-            P.col("x").std().alias("x_std"),
-            P.col("x").var().alias("x_var"),
-            P.col("y").median().alias("y_median"),
-            P.col("y").std().alias("y_std"),
-            P.col("y").var().alias("y_var"),
-            P.col("i32").median().alias("i32_median"),
-            P.col("u16").std().alias("u16_std"),
-        ),
-        False,
-    ),
-    (
-        "std_and_var_with_ddof_0_are_the_population_ones",
-        lambda P, lf: lf.select(
-            P.col("x").std(ddof=0).alias("x_std"),
-            P.col("y").var(ddof=0).alias("y_var"),
-            P.col("y").std(0).alias("y_std"),
-            P.col("x").var(ddof=1).alias("x_var"),
-        ),
-        False,
-    ),
-    (
-        "median_std_and_var_of_a_float32_column_are_float32",
-        lambda P, lf: lf.select(
-            P.col("f32").median().alias("median"), P.col("f32").std().alias("std"), P.col("f32").var().alias("var")
-        ),
-        False,
-    ),
-    (
-        "median_of_an_odd_count_is_the_middle_value",
-        lambda P, lf: lf.filter(P.col("id") < 5).select(P.col("id").median().alias("median")),
-        False,
-    ),
-    (
-        "median_of_an_even_count_is_the_mean_of_the_middle_two",
-        lambda P, lf: lf.filter(P.col("id") < 4).select(P.col("id").median().alias("median")),
-        False,
-    ),
-    (
-        "std_and_var_of_one_value_are_null_for_ddof_1_and_zero_for_ddof_0",
-        lambda P, lf: lf.filter(P.col("id") == 3).select(
-            P.col("x").std().alias("sample"), P.col("x").std(ddof=0).alias("population"),
-            P.col("x").median().alias("median"),
-        ),
-        False,
-    ),
-    (
-        "median_std_and_var_of_a_column_with_no_values_are_null",
-        lambda P, lf: lf.filter(P.col("id") == 1).select(
-            P.col("y").median().alias("median"), P.col("y").std().alias("std"), P.col("y").var(ddof=0).alias("var")
-        ),
-        False,
-    ),
-    ("aggregate_after_filter", lambda P, lf: lf.filter(P.col("x") > 100).select(P.col("x").sum(), P.len()), False),
-    ("aggregate_after_sort", lambda P, lf: lf.sort("id").select(P.col("id").max()), False),
-    ("concat", lambda P, lf: P.concat([lf.filter(P.col("x") > 0), lf.filter(P.col("x") <= 0)]), False),
-]
-
-EMPTY_CASES = [
-    (
-        "empty_aggregates",
-        lambda P, lf: lf.select(
-            P.col("x").sum(),
-            P.col("y").sum().alias("ysum"),
-            P.col("y").mean().alias("mean"),
-            P.col("x").min().alias("min"),
-            P.col("x").count().alias("count"),
-            P.len(),
-        ),
-        False,
-    ),
-    ("empty_select", lambda P, lf: lf.filter(P.col("x") > 0).select("id", "g"), False),
-    ("empty_sort_head", lambda P, lf: lf.sort("id").head(3), True),
-]
-
-
-def run_cases(session, path, cases):
-    for name, program, ordered in cases:
-        lf_k = program(kpl, kpl.scan_parquet(path, session=session))
-        lf_p = program(pl, pl.scan_parquet(path))
-        assert (lf_k._order is not None) == ordered, (name, lf_k._order)
-        check(name, lf_k, lf_p, ordered)
-    print("pl_oracle: {} programs equal polars' answers".format(len(cases)))
+def table():
+    return pa.table({name: pa.array(values, type=t) for name, (t, values) in COLUMNS.items()})
 
 
 # ---- the edges ---------------------------------------------------------------
@@ -451,15 +71,6 @@ def test_head_of_an_unordered_frame_is_some_rows_of_it(session, path):
     rows = table().to_pylist()
     for row in got.to_pylist():
         assert row in rows, row
-
-
-def test_ndjson_scan(session, work):
-    path = os.path.join(work, "events.ndjson")
-    with open(path, "w", encoding="utf-8") as f:
-        for i, (name, score) in enumerate([("a", 1.5), ("b", None), ("c", -2.0), (None, 4.25)]):
-            f.write(json.dumps({"n": i, "name": name, "score": score}) + "\n")
-    program = lambda P, lf: lf.filter(P.col("n") > 0).select("n", "name", (P.col("score") * 2).alias("twice"))
-    check("ndjson", program(kpl, kpl.scan_ndjson(path, session=session)), program(pl, pl.scan_ndjson(path)), False)
 
 
 def test_default_session(path):
@@ -526,25 +137,17 @@ def test_two_sessions_never_meet(session, path):
 
 
 def test_statistics_the_engine_does_not_serve_are_refused_at_the_terminal(session, path):
-    """min of a string column builds the plan's own aggregate (the engine's to
-    refuse, rules section 6); the engine's aggregation sinks do not serve it
-    yet, so collect() raises its refusal at execute."""
+    """The min of a string column builds the plan's own aggregate (the
+    engine's to refuse, rules section 6); the engine's aggregation sinks do
+    not serve it yet, so collect() raises its refusal at execute. (median, std
+    and var run: the polars cells of src/tests/e2e/polars_e2e hold them to
+    polars.)"""
     lf = kpl.scan_parquet(path, session=session)
     for expr in (kpl.col("s").min(),):
         frame = lf.select(expr)
         e = raised(frame.collect)
         assert isinstance(e, KomiraError), repr(e)
         assert e.step == "execute", (e.step, e.code, str(e))
-
-
-def test_csv_scan(session, work):
-    path = os.path.join(work, "people.csv")
-    with open(path, "w", encoding="utf-8") as f:
-        f.write("name;age\nann;31\nbob;\ncy;7\n")
-    lf_k = kpl.scan_csv(path, separator=";", session=session)
-    assert lf_k.columns == ["name", "age"]
-    program = lambda P, lf: lf.filter(P.col("name") != "cy").select("name", (P.col("age") + 1).alias("next"))
-    check("csv", program(kpl, lf_k), program(pl, pl.scan_csv(path, separator=";")), False)
 
 
 def main(argv):
@@ -556,14 +159,9 @@ def main(argv):
     _native.load(lib_dir)
     with tempfile.TemporaryDirectory() as work:
         path = os.path.join(work, "t.parquet")
-        empty = os.path.join(work, "empty.parquet")
         pq.write_table(table(), path)
-        pq.write_table(table(rows=False), empty)
         with Session() as session:
-            run_cases(session, path, CASES)
-            run_cases(session, empty, EMPTY_CASES)
             test_head_of_an_unordered_frame_is_some_rows_of_it(session, path)
-            test_ndjson_scan(session, work)
             test_default_session(path)
             test_collect_twice_runs_twice(session, path)
             test_collect_calls_the_plan_entry_and_never_sql(path)
@@ -571,7 +169,6 @@ def main(argv):
             test_missing_file_is_refused_at_the_reader(session, work)
             test_two_sessions_never_meet(session, path)
             test_statistics_the_engine_does_not_serve_are_refused_at_the_terminal(session, path)
-            test_csv_scan(session, work)
     print("pl_oracle: the edge cases passed")
 
 
