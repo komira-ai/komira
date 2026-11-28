@@ -47,7 +47,11 @@ python_source_package(
         ":plan_pb2[plan_pb2]",
         ":plan_pb2[plan_vocabulary_pb2]",
     ],
-    visibility = ["komira//python/tests:"],
+    visibility = [
+        "komira//python/tests:",
+        "komira//src/tests/e2e/pandas_e2e:",
+        "komira//src/tests/e2e/polars_e2e:",
+    ],
 )
 
 # ---- The supported Pythons ---------------------------------------------------
@@ -478,7 +482,9 @@ wheel_install_test(
 # `komira.files` and `Session.add_sql_binding`. One object and a glob of two
 # on each store answer SQL exactly as the same bytes bound from local files
 # do, and as pyarrow reads them, and no request carries a secret; a `gs://`
-# source is refused at bind by name, the library having no GCS store; a wrong
+# source with a GcpToken is read from the endpoint it names (a loopback
+# listener that hangs up counts the dial, and the refusal names no token),
+# and an `http://` endpoint for it is refused by name before any dial; a wrong
 # S3 secret, a wrong access key id, a wrong Shared Key and a SAS of another
 # signature are each refused at bind as the store's refusal, naming no
 # secret and binding nothing, and the credential sealed again with the right

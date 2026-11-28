@@ -34,6 +34,12 @@ when a signature did not match, so a test that expects none can print it.
 (names in lower case) and the head as one text, so a test can check that no
 secret ever reached the store. A fake is a context manager; leaving it shuts
 the server down.
+
+`Hangup` is no store: a TCP listener on 127.0.0.1, port 0, that accepts
+each connection and closes it at once, counting them in `connections`. Its
+`endpoint` is `https://127.0.0.1:<port>`, so a test can give a `gs://`
+source an endpoint of its own and see that the library dialed it, where
+no GCS conversation can follow (Cloud Storage is read over gRPC on TLS).
 """
 
 from __future__ import annotations
@@ -42,6 +48,7 @@ import base64
 import hashlib
 import hmac
 import http.server
+import socketserver
 import threading
 from urllib.parse import quote, unquote
 from xml.sax.saxutils import escape
@@ -393,3 +400,35 @@ class FakeAzure(_Fake):
             escape(prefix), "".join(blobs)
         )
         return 200, [("Content-Type", "application/xml")], xml.encode()
+
+
+class Hangup:
+    """A listener on 127.0.0.1, port 0, that closes every connection it
+    accepts (module header); a context manager, like the fakes."""
+
+    def __init__(self) -> None:
+        self.connections = 0
+        self._lock = threading.Lock()
+        hangup = self
+
+        class _Close(socketserver.BaseRequestHandler):
+            def handle(self) -> None:
+                with hangup._lock:
+                    hangup.connections += 1
+
+        self._server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), _Close)
+        self._server.daemon_threads = True
+        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+        self._thread.start()
+        self.endpoint = "https://127.0.0.1:{}".format(self._server.server_address[1])
+
+    def close(self) -> None:
+        self._server.shutdown()
+        self._server.server_close()
+        self._thread.join()
+
+    def __enter__(self) -> Hangup:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()

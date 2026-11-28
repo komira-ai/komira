@@ -373,8 +373,8 @@ class Session:
         with the latest value (docs/design/credentials_and_writes.md,
         decision 2). Then the source is bound through
         `komira_add_sql_binding`, which reads the footers now: a local file,
-        or the objects of an `s3://` or Azure location (a glob is listed
-        now), through the store with the sealed value. Queries read the
+        or the objects of an `s3://`, `gs://` or Azure location (a glob is
+        listed now), through the store with the sealed value. Queries read the
         objects through the same store. No secret is in what the library is
         given to bind, and the package writes none to a log or a message.
 
@@ -384,8 +384,8 @@ class Session:
         remote source with `AMBIENT` (`CREDENTIALS_NOT_FOUND`: the library does
         not resolve the process's identity yet) or a credential of another
         store (`CREDENTIAL_KIND_MISMATCH`); a location no store of the library
-        reads, `gs://` among them, is an `UnsupportedOperation`
-        (`STORAGE_URL_REFUSED`); a store that refuses the read, a missing
+        reads, `https://` among them, or a plaintext `http://` endpoint for
+        `gs://` is an `UnsupportedOperation` (`STORAGE_URL_REFUSED`); a store that refuses the read, a missing
         object or an S3 location with no `region` a `StorageError`; any other
         refusal (`BIND_SOURCE_UNSUPPORTED`, `BIND_SCOPE_NOT_A_TABLE`,
         `BIND_STORE_CONFLICT`, a missing local file) a `BindError`. A
