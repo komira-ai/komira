@@ -175,7 +175,7 @@ def test_escaped_field_key_named_by_spelling() raises:
     _assert_child(s, 0, 1, 'c"d', ArrowType.INT64)
 
 
-def _tape_prefix(text: String, k: Int) -> StructuralIndex:
+def _tape_prefix(text: String, k: Int) raises -> StructuralIndex:
     """The first `k` tokens of the tape of `text`: a tape cut short."""
     var full = build_structural_index(text.as_bytes())
     var o = List[UInt32]()
