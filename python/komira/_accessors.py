@@ -20,6 +20,10 @@ regexp_extract does, where pandas gives NaN).
   does, so the node keeps a longer string as it is);
 - `extract(pat, expand=False)` of the one capture group; a string that does
   not match gives '', not a missing value.
+- `cat(others, sep, na_rep, join)` of Series of the same frame: the strings
+  joined row by row, NULL where any is NULL unless `na_rep` replaces it
+  (`cat()` of the whole column into one string is refused). `s + t` builds the
+  same node.
 
 `.dt` builds `year`, `quarter`, `month`, `day`, `dayofweek` (Monday is 0),
 `dayofyear` of a timestamp or a date, `hour`, `minute`, `second` and
@@ -40,6 +44,7 @@ from typing import TYPE_CHECKING
 
 from . import _ops, _refusals
 from ._errors import UnsupportedOperation
+from ._windows import merged
 
 if TYPE_CHECKING:
     from ._series import Series
@@ -305,6 +310,59 @@ class StringMethods(_Accessor):
         long_enough = _ops.Compare("ge", _ops.StringFn("length", child), _ops.Lit(width))
         padded = _ops.StringFnN(op, (child, _ops.Lit(width), _ops.Lit(fillchar)))
         return self._derive(_ops.When(((long_enough, child),), padded))
+
+    def cat(
+        self, others: object = None, sep: str | None = None, na_rep: str | None = None, join: str = "left"
+    ) -> Series:
+        """Each string joined with the same row of `others` (a Series of the
+        same frame, or a list or tuple of them), `sep` between. A row where
+        any of them is NULL is NULL, unless `na_rep` stands for a NULL. A Series
+        of the same frame aligns row for row, so every `join` gives the same."""
+        verb = "str.cat()"
+        child = self._child()
+        if others is None:
+            raise UnsupportedOperation(
+                "str.cat() without others joins the whole column into one string, which a Series of the same "
+                "length cannot hold: pass others, a Series of the same frame"
+            )
+        if sep is None:
+            sep = ""
+        _check_text(sep, "sep", verb)
+        if na_rep is not None:
+            _check_text(na_rep, "na_rep", verb)
+        if join not in ("left", "right", "outer", "inner"):
+            raise ValueError(f"{verb}: join must be 'left', 'right', 'outer' or 'inner', not {join!r}")
+        series = self._series
+        listed = list(others) if isinstance(others, (list, tuple)) else [others]
+        if not listed:
+            raise ValueError(f"{verb}: others is an empty list")
+        for item in listed:
+            if type(item).__name__ != "Series":
+                raise TypeError(
+                    f"{verb}: others must be a Series of the same frame, or a list or tuple of them, "
+                    f"not {type(item).__name__}"
+                )
+        nodes, windows = [child], series._windows
+        for item in listed:
+            node, theirs = item._bound(series._frame)
+            nodes.append(node)
+            windows = merged(windows, theirs)
+        for node in nodes:
+            kind = series._type_of(node, windows)
+            if not is_string(kind):
+                raise TypeError(f"{verb} takes string Series, not {kind}")
+        if na_rep is not None:
+            filled = [_ops.When(((_ops.Unary("is_null", n), _ops.Lit(na_rep)),), n) for n in nodes]
+            args = [filled[0]]
+            for n in filled[1:]:
+                args.extend((_ops.Lit(sep), n) if sep else (n,))
+            return series._derive(_ops.StringFnN("concat", tuple(args)), windows)
+        result = nodes[0]
+        for n in nodes[1:]:
+            if sep:
+                result = _ops.concat_null_propagating(result, _ops.Lit(sep))
+            result = _ops.concat_null_propagating(result, n)
+        return series._derive(result, windows)
 
     def extract(self, pat: str, flags: int = 0, expand: bool = True) -> Series:
         """The text of the one capture group of `pat` in each string, as a

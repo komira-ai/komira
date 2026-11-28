@@ -54,6 +54,7 @@ from komira._ops._expr import (
     Regexp,
     StringFn,
     StringFnN,
+    StringNull,
     StringOp,
     StructField,
     Substring,
@@ -63,7 +64,7 @@ from komira._ops._expr import (
 )
 
 from ._field import call_ref, cast_parts, check_columns, columns_of, field_of, promotes, sided_columns
-from ._scalar import scalar
+from ._scalar import scalar, string_null
 from ._udf import UdfTable
 from ._wire import member, pb
 
@@ -154,6 +155,8 @@ def _encode(out: pb.WireExpr, node: Node, columns, udfs, as_float: bool = False)
         out.col_ref.side = member("COL_SIDE_", node.side or "none")
     elif isinstance(node, Lit):
         out.literal.CopyFrom(scalar(node.value, as_float))
+    elif isinstance(node, StringNull):
+        out.literal.CopyFrom(string_null())
     elif isinstance(node, (Compare, Arith, BoolOp)):
         _binary(out, node.op, node.left, node.right, columns, udfs)
     elif isinstance(node, Unary):

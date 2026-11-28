@@ -711,7 +711,7 @@ def test_an_accessor_refuses_every_attribute_assignment_and_construction():
 def test_dir_lists_only_the_defined_members_of_each_accessor():
     s, t = series("s"), series("t")
     assert dir(s.str) == sorted(
-        ["contains", "endswith", "extract", "fullmatch", "len", "lower", "match", "pad", "replace", "slice", "startswith", "upper"]
+        ["cat", "contains", "endswith", "extract", "fullmatch", "len", "lower", "match", "pad", "replace", "slice", "startswith", "upper"]
     )
     assert dir(t.dt) == sorted(
         [

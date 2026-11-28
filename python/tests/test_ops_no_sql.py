@@ -54,6 +54,7 @@ from komira._ops import (
     SortKey,
     StringFn,
     StringFnN,
+    StringNull,
     StringOp,
     StructField,
     Substring,
@@ -158,6 +159,7 @@ EXPR_INSTANCES = [
     StructField(A, "f"),
     Alias(A, "n"),
     UdfCall(SCALAR, (A,)),
+    StringNull(),
 ]
 
 PLAN_INSTANCES = [

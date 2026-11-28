@@ -254,7 +254,7 @@ def test_even_fdiv_nullif_days_in_month() raises:
     )
     _check(
         "SELECT nullif(s, 'a') FROM t",
-        "ERR: SQL not supported: nullif() over a STRING operand. Its THEN arm is a typed NULL and this IR has no string-typed NULL literal (`ScalarValue.null` takes a DType, and the engine's scalar broadcast, `broadcast_scalar` in column_kernels, builds an all-NULL column for float64 and int64 only), so there is no value to return for the matching rows. The numeric form is served."
+        "ERR: SQL not supported: nullif() over a STRING operand. The numeric form is served; the string form is not bound yet."
     )
     _check(
         "SELECT nullif(k) FROM t",

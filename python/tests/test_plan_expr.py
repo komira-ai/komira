@@ -23,6 +23,7 @@ from komira._ops import (
     Extract,
     Lit,
     StringFnN,
+    StringNull,
     StructField,
     Unary,
     When,
@@ -240,6 +241,31 @@ def test_the_type_of_each_kind_of_literal():
     f = expr_field(Lit(decimal.Decimal("-12.345")), SCHEMA)
     assert (f.decimal_precision, f.decimal_scale, f.dtype_code) == (5, 3, vocab._DT_INVALID), f
     assert expr_field(Lit(datetime.datetime(2024, 1, 1)), SCHEMA).dtype_code == vocab._DT_INT64
+
+
+def test_a_string_null_is_a_null_scalar_whose_null_kind_is_string():
+    got = encode_expr(StringNull(), SCHEMA).literal
+    assert got == scalar(null_kind=vocab.SCALAR_KIND_STRING)
+    assert got.kind == vocab.SCALAR_KIND_DTYPE
+    assert got.null_dtype_code == vocab._DT_INVALID
+    assert got.dtype_code == vocab._DT_INVALID
+    # An int64 NULL and the string NULL are different scalars.
+    assert got != literal(None)
+    assert literal(None).null_kind == 0
+
+
+def test_a_string_null_is_typed_string_and_never_nullable_like_every_literal():
+    f = expr_field(StringNull(), SCHEMA)
+    assert (f.name, f.nullable) == ("literal", False), f
+    assert arrow_of(StringNull()) == "STRING"
+
+
+def test_a_case_with_a_string_null_branch_is_a_string_case():
+    node = When(((P, StringNull()),), Lit("x"))
+    assert arrow_of(node) == "STRING"
+    w = encode_expr(node, SCHEMA).when
+    assert w.cases[0].result.literal == scalar(null_kind=vocab.SCALAR_KIND_STRING)
+    assert w.default_expr.literal == scalar(kind=vocab.SCALAR_KIND_STRING, string_val="x")
 
 
 # ---- columns ----------------------------------------------------------------

@@ -12,7 +12,10 @@ nothing. It is used inside its own frame's verbs: `df[s]` filters by it and
   it is used: a frame has no index to align two plans by. The one exception is
   `isin(other["k"])`, a semi join of the two frames (komira/_merge.py).
 - Operators build expressions: comparisons, `+ - * /` (true division: the left
-  operand of an integer division is cast to float64, as Python divides), unary
+  operand of an integer division is cast to float64, as Python divides; `+` of
+  two string Series, or of a string Series and a str, concatenates and is NULL
+  where either side is NULL, and `+` of a string and a non-string raises
+  `TypeError`), unary
   `-`, and `& | ~` over boolean Series. `isin` takes a list of values, or a
   Series of a frame of the same session (a semi join, which only `df[...]`
   takes).
@@ -414,6 +417,15 @@ class Series:
         left = self._node
         if reflected:
             left, right = right, left
+        if op == "add":
+            lt, rt = self._type_of(left, windows), self._type_of(right, windows)
+            if _accessors.is_string(lt) or _accessors.is_string(rt):
+                if not (_accessors.is_string(lt) and _accessors.is_string(rt)):
+                    raise TypeError(
+                        "+ of a string Series takes a string Series or a str literal, "
+                        f"not {rt if _accessors.is_string(lt) else lt}"
+                    )
+                return self._derive(_ops.concat_null_propagating(left, right), theirs)
         if op == "div" and self._type_of(left, windows) in _INTEGERS and self._type_of(right, windows) in _INTEGERS:
             left = _ops.Cast(left, "float64")
         wide_left, wide_right = self._widened(left, right, windows)

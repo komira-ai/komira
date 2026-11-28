@@ -23,6 +23,7 @@ from plan_expr.expr import (
 from plan_expr.expr_walk import (
     PlanColRefFields, walk_expr_field,
 )
+from plan_expr.scalar_desugar import concat_null_propagating
 from plan_expr.scalar_value import ScalarValue
 from plan_ir.corr_subquery import corr_data_inner_plan_ref
 from plan_ir.logical_plan import (
@@ -104,7 +105,7 @@ def _map_binop(op: UInt8) raises -> UInt8:
         )
     if op == SXOP_POW or op == SXOP_CONCAT or op == SXOP_STARTS_WITH:
         # ⛔ None of the three is an EXPR_BINARY_OP: `^` is a math node,
-        # `^@` a string predicate and `||` has no node (see
+        # `^@` a string predicate and `||` a CASE over `concat` (see
         # `_bind_sql_operator`). A site that reached here skipped that router.
         raise Error(
             "SQL internal: a `^` / `^@` / `||` operator reached the plain"
@@ -267,21 +268,33 @@ def _bind_sql_division(op: UInt8, var lhs: Expr, var rhs: Expr, typing: Schema) 
 # every walker recurses through a unary node, which lets `-sum(a)` and
 # `@(max(a) - min(a))` hoist their aggregates.
 #
-# `||` is refused by name. Binding it to the NULL-skipping `concat()` would
-# answer 'a' for `'a' || NULL` where DuckDB answers NULL. Propagating the NULL
-# needs a STRING-typed NULL value, and this IR has none (the same gap refuses
-# `nullif()` over strings; see `_bind_nullif`).
+# `||` is `concat_null_propagating` (plan_expr/scalar_desugar): a CASE that is
+# the STRING-typed NULL when an operand is NULL and the NULL-skipping
+# `concat()` otherwise, one CASE for a whole chain. DuckDB casts a non-string
+# operand to VARCHAR; the plan's concat takes STRING operands only, so an
+# operand PROVABLY of another type is refused by name (`_is_non_string_typed`)
+# and the user writes the CAST. An operand whose type the binder cannot see
+# (an outer reference, an aggregate hoisted to a later stage) is passed on.
 
-comptime _CONCAT_OP_REFUSAL = (
-    "SQL not supported: the `||` string-concatenation operator. DuckDB's `||`"
-    " PROPAGATES NULL (`'a' || NULL` is NULL) where this engine's only"
-    " concatenation, `concat()`, SKIPS a NULL operand (`concat('a', NULL)` is"
-    " 'a'), and answering one for the other would be wrong on every row with a"
-    " NULL. The missing primitive is a STRING-typed NULL value in the plan"
-    " (the CASE that would propagate the NULL has no string NULL to return)."
-    " `concat(a, b)` is served for the NULL-skipping answer, and is EXACT"
-    " wherever neither operand can be NULL."
+comptime _CONCAT_OPERAND_REFUSAL = (
+    "SQL not supported: the `||` operator over a non-STRING operand. DuckDB"
+    " casts it to VARCHAR; this engine's concat takes STRING operands only, so"
+    " cast it first with CAST(x AS VARCHAR)"
 )
+
+
+def _is_non_string_typed(e: Expr, typing: Schema) -> Bool:
+    """`e`'s value is PROVABLY neither a string (STRING / LARGE_STRING / a
+    dictionary, whose values this check cannot see) nor a NULL-typed one."""
+    var missing = String("")
+    var t = walk_expr_field[PlanColRefFields](e, typing, missing).arrow_type
+    if missing.byte_length() > 0 or t == ArrowType.NULL:
+        return False
+    return not (
+        t == ArrowType.STRING
+        or t == ArrowType.LARGE_STRING
+        or t == ArrowType.DICTIONARY
+    )
 
 
 def _bind_sql_operator(op: UInt8, var lhs: Expr, var rhs: Expr, typing: Schema) raises -> Expr:
@@ -307,7 +320,9 @@ def _bind_sql_operator(op: UInt8, var lhs: Expr, var rhs: Expr, typing: Schema) 
             STR_STARTS_WITH, lhs^, rhs.literal_value().string_val.copy()
         )
     if op == SXOP_CONCAT:
-        raise Error(_CONCAT_OP_REFUSAL)
+        if _is_non_string_typed(lhs, typing) or _is_non_string_typed(rhs, typing):
+            raise Error(_CONCAT_OPERAND_REFUSAL)
+        return concat_null_propagating(lhs^, rhs^)
     if (
         op == SXOP_EQ or op == SXOP_NE or op == SXOP_LT or op == SXOP_LE
         or op == SXOP_GT or op == SXOP_GE

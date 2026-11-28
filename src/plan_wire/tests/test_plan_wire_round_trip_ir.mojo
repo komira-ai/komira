@@ -5918,6 +5918,7 @@ def _wire_slot_registry() -> List[String]:
     r.append(String("WireScalar|17|time_unit||ScalarTimeUnit"))
     r.append(String("WireScalar|18|dec256_high_lo||"))
     r.append(String("WireScalar|19|dec256_high_hi||"))
+    r.append(String("WireScalar|21|null_kind||ScalarKind"))
     r.append(String("WireScanBinding|1|kind_id||"))
     r.append(String("WireScanBinding|2|kind_name||"))
     r.append(String("WireScanBinding|3|name||"))
@@ -8581,13 +8582,13 @@ def _append_varint_field_to_the_envelopes_plan(
     return out^
 
 
-comptime _ENUM_SLOTS_PIN: Int = 39
+comptime _ENUM_SLOTS_PIN: Int = 40
 """How many wire slots carry a DECLARED enum.
 
 The number is a property of the FORMAT, so it moves only when the format does.
 A vocabulary field that crosses as a bare `uint32` is validated by nothing, so
 every vocabulary-valued slot is a declared enum: `WireScalar.kind` /
-`.time_unit`, `WireParam.tag`, `WirePushdownGate.mode`,
+`.time_unit` / `.null_kind`, `WireParam.tag`, `WirePushdownGate.mode`,
 `WireScanBinding.snapshot_policy`, the four `DTypeCode` slots
 (`WireField.dtype_code`, `WireScalar.dtype_code` / `.null_dtype_code`,
 `WireCast.target_dtype_code`), `WireWriteTarget.format` / `.codec`,

@@ -118,7 +118,7 @@ STRING = _rows(
         ".str.{name}() is not supported yet: the engine trims spaces only, and pandas trims all whitespace",
     ),
     (
-        ("split", "rsplit", "cat", "get", "join", "findall", "extractall", "get_dummies", "partition", "rpartition"),
+        ("split", "rsplit", "get", "join", "findall", "extractall", "get_dummies", "partition", "rpartition"),
         ".str.{name}() is not supported yet: the plan has no node for it",
     ),
     (

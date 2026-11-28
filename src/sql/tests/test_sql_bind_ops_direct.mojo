@@ -12,8 +12,9 @@
 #      float operand it stays a plain division. `//` over integers is a plain
 #      division and over a float is a CASE guarding a zero divisor.
 #   3. `^` is the math node, `^@` a starts-with predicate over a string
-#      literal (a column pattern is refused), `||` is refused, `+` is a plain
-#      node.
+#      literal (a column pattern is refused), `||` is the NULL-propagating
+#      CASE over `concat` (a chain is one CASE; a non-STRING operand is
+#      refused by name), `+` is a plain node.
 #   4. LIKE keeps the pattern; ILIKE folds the pattern and lower-cases the
 #      child; NOT LIKE wraps the predicate in NOT.
 #   5. An integer literal past BIGINT binds as a UINT64 literal as a comparison
@@ -40,7 +41,7 @@ from plan_expr.agg_expr import (
 from plan_expr.expr import (
     BIN_ADD, BIN_AND, BIN_DIV, BIN_EQ, BIN_GE, BIN_GT, BIN_LE, BIN_LT, BIN_MOD,
     BIN_MUL, BIN_NE, BIN_OR, BIN_SUB, EXPR_BINARY_OP, EXPR_CAST, EXPR_COL_REF,
-    EXPR_LITERAL, EXPR_MATH_FN2, EXPR_STRING_FN, EXPR_STRING_OP, EXPR_UNARY_OP,
+    EXPR_LITERAL, EXPR_MATH_FN2, EXPR_STRING_FN, EXPR_STRING_FN_N, EXPR_STRING_OP, EXPR_UNARY_OP,
     EXPR_WHEN, Expr, MATH2_POW, STR_LIKE, STR_STARTS_WITH, UN_ABS,
     UN_IS_NOT_NULL, UN_IS_NULL, UN_NEGATE, UN_NOT,
 )
@@ -197,12 +198,43 @@ def test_operator_router() raises:
     except e:
         col_pattern = String(e)
     assert_true(col_pattern.find("right operand must be a string literal") >= 0)
-    var concat = String("")
+    var cat = _bind_sql_operator(SXOP_CONCAT, Expr.col_ref("s"), Expr.col_ref("s"), sch)
+    assert_equal(cat.tag, EXPR_WHEN)
+    assert_equal(cat.when_num_cases(), 1)
+    assert_true(cat.when_case_result_ref(0).literal_value().is_null_string())
+    assert_equal(cat.when_default_ref().tag, EXPR_STRING_FN_N)
+    assert_equal(cat.when_default_ref().string_fn_n_num_args(), 2)
+    var lit = _bind_sql_operator(
+        SXOP_CONCAT, Expr.col_ref("s"), Expr.literal(ScalarValue.from_string("x")), sch
+    )
+    assert_equal(lit.tag, EXPR_WHEN)
+    assert_equal(lit.when_case_condition_ref(0).tag, EXPR_UNARY_OP)
+    var only_lits = _bind_sql_operator(
+        SXOP_CONCAT,
+        Expr.literal(ScalarValue.from_string("a")),
+        Expr.literal(ScalarValue.from_string("b")),
+        sch,
+    )
+    assert_equal(only_lits.tag, EXPR_STRING_FN_N)
+    var chain = _bind_sql_operator(SXOP_CONCAT, cat.copy(), Expr.col_ref("s"), sch)
+    assert_equal(chain.tag, EXPR_WHEN)
+    assert_equal(chain.when_num_cases(), 1)
+    assert_equal(chain.when_default_ref().string_fn_n_num_args(), 3)
+    var int_operand = String("")
     try:
-        _ = _bind_sql_operator(SXOP_CONCAT, Expr.col_ref("s"), Expr.col_ref("s"), sch)
+        _ = _bind_sql_operator(SXOP_CONCAT, Expr.col_ref("i"), Expr.col_ref("s"), sch)
     except e:
-        concat = String(e)
-    assert_true(concat.find("the `||` string-concatenation operator") >= 0)
+        int_operand = String(e)
+    assert_true(int_operand.find("the `||` operator over a non-STRING operand") >= 0)
+    var float_right = String("")
+    try:
+        _ = _bind_sql_operator(SXOP_CONCAT, Expr.col_ref("s"), Expr.col_ref("f"), sch)
+    except e:
+        float_right = String(e)
+    assert_true(float_right.find("the `||` operator over a non-STRING operand") >= 0)
+    # An operand whose type this schema cannot see is not refused.
+    var unseen = _bind_sql_operator(SXOP_CONCAT, Expr.col_ref("outer_s"), Expr.col_ref("s"), sch)
+    assert_equal(unseen.tag, EXPR_WHEN)
     var add = _bind_sql_operator(SXOP_ADD, Expr.col_ref("i"), Expr.col_ref("i"), sch)
     assert_equal(add.binary_op(), BIN_ADD)
     assert_true(_sxop_is_comparison(SXOP_GE))

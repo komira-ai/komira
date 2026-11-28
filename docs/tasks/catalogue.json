@@ -368,10 +368,7 @@
     "slug": "concatenate-string-columns",
     "category": "Strings",
     "question": "How do I concatenate string columns?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2373"
-    ]
+    "status": "works"
   },
   {
     "rank": 44,

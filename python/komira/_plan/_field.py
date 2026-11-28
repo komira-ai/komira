@@ -35,6 +35,7 @@ from komira._ops._expr import (
     Regexp,
     StringFn,
     StringFnN,
+    StringNull,
     StringOp,
     StructField,
     Substring,
@@ -44,7 +45,7 @@ from komira._ops._expr import (
 )
 from komira._ops._walk import column_refs
 
-from ._scalar import literal_field, scalar
+from ._scalar import literal_field, scalar, string_null
 from ._udf import udf_ref
 from ._wire import arrow_id, dtype_code, field, pb, physical_dtype
 
@@ -336,6 +337,8 @@ def field_of(node: Node, columns: dict[str, pb.WireField]) -> pb.WireField:
         return f
     if isinstance(node, Lit):
         return literal_field(scalar(node.value))
+    if isinstance(node, StringNull):
+        return literal_field(string_null())
     if isinstance(node, (Compare, BoolOp)):
         return field("expr", _BOOL, True)
     if isinstance(node, Arith):

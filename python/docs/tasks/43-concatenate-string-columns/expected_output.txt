@@ -1,2 +1,5 @@
 [{'id': 1, 'name': 'Ana Diaz'}, {'id': 2, 'name': 'Bo Lee'}, {'id': 3, 'name': 'Cy Ito'}]
 [{'id': 1, 'name': 'Ana Q Diaz'}, {'id': 2, 'name': 'Bo Lee'}, {'id': 3, 'name': 'Cy R Ito'}]
+[{'id': 1, 'name': 'Ana Diaz'}, {'id': 2, 'name': 'Bo Lee'}, {'id': 3, 'name': 'Cy Ito'}]
+[{'id': 1, 'name': 'Ana Q Diaz'}, {'id': 2, 'name': None}, {'id': 3, 'name': 'Cy R Ito'}]
+[{'id': 1, 'first': 'Ana', 'middle': 'Q', 'last': 'Diaz', 'name': 'Ana Diaz', 'with_middle': 'Ana Q'}, {'id': 2, 'first': 'Bo', 'middle': None, 'last': 'Lee', 'name': 'Bo Lee', 'with_middle': None}, {'id': 3, 'first': 'Cy', 'middle': 'R', 'last': 'Ito', 'name': 'Cy Ito', 'with_middle': 'Cy R'}]

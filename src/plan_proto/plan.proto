@@ -356,6 +356,16 @@ message WireScalar {
   // use either.
   reserved 20;
   reserved "error_code";
+  // The logical type of a NULL that `null_dtype_code` cannot name: no DType
+  // code is a string. Absent means the NULL is typed by `null_dtype_code`,
+  // which is what every scalar written before this field carries and what a
+  // writer emits for every NULL but a string one. `optional`, so that the
+  // binary encoder, which writes every singular field it holds, writes
+  // nothing for an absent one and every existing plan keeps its bytes.
+  // SCALAR_KIND_STRING marks a NULL of type string, read with `kind` =
+  // SCALAR_KIND_DTYPE and no `dtype_code`. Any other value, SCALAR_KIND_DTYPE
+  // and an explicit WIRE_UNSPECIFIED included, is refused by name.
+  optional ScalarKind null_kind = 21;
 }
 
 // ===========================================================================

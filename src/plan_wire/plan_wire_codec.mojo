@@ -689,7 +689,11 @@ from .plan_wire_udf_check import (
     udf_entry_index,
     udf_frame_schema,
 )
-from plan_expr.scalar_value import ScalarValue
+from plan_expr.scalar_value import (
+    ScalarValue,
+    SCALAR_KIND_DTYPE,
+    SCALAR_KIND_STRING,
+)
 from scan_source.pushdown_gate import PushdownGate
 from scan_source.scan_binding import (
     ScanBinding,
@@ -1332,9 +1336,13 @@ def _opt_schema_from_wire(
 
 
 def _scalar_to_wire(v: ScalarValue) raises -> WireScalar:
-    """TOTAL: 19 `var`s, 19 slots. The struct is a flat union whose live arm is
+    """TOTAL: 20 `var`s, 20 slots. The struct is a flat union whose live arm is
     (`_kind`, `dtype`); every other slot is zero, and proto3 omits zeros, so
     totality is free on the wire.
+
+    `null_kind` is left absent for every NULL typed by a DType, so a scalar
+    that has no string-typed NULL in it has the bytes it always had, and is
+    the string kind for `ScalarValue.null_string()`.
 
     THE ENUM SLOTS GO THROUGH THE DERIVED VOCABULARY, so encoding a kind or
     unit the engine does not declare RAISES here rather than writing bytes no
@@ -1359,6 +1367,36 @@ def _scalar_to_wire(v: ScalarValue) raises -> WireScalar:
         ScalarTimeUnit(Int(scalar_time_unit_to_wire(v.time_unit))),
         v.dec256_high_lo,
         v.dec256_high_hi,
+        _null_kind_to_wire(v.null_kind),
+    )
+
+
+def _null_kind_to_wire(null_kind: UInt8) raises -> Optional[ScalarKind]:
+    """Absent for a DType-typed NULL; the string kind for a string-typed one.
+    Any other `null_kind` is not a type this wire can name and RAISES."""
+    if null_kind == SCALAR_KIND_DTYPE:
+        return None
+    if null_kind == SCALAR_KIND_STRING:
+        return Optional(ScalarKind(Int(scalar_kind_to_wire(SCALAR_KIND_STRING))))
+    raise _malformed(
+        "WireScalar.null_kind: engine null kind " + String(Int(null_kind))
+        + " has no wire number"
+    )
+
+
+def _null_kind_from_wire(w: Optional[ScalarKind]) raises -> UInt8:
+    """Absent is the legacy NULL typed by `null_dtype_code`; the string kind is
+    the string-typed NULL; every other value, the DTYPE kind and an explicit
+    WIRE_UNSPECIFIED included, is REFUSED by name rather than read as one of
+    the two."""
+    if not w:
+        return SCALAR_KIND_DTYPE
+    var n = Int(w.value().number())
+    if n == Int(scalar_kind_to_wire(SCALAR_KIND_STRING)):
+        return SCALAR_KIND_STRING
+    raise _malformed(
+        "WireScalar.null_kind " + String(n)
+        + " is neither absent nor the string kind"
     )
 
 
@@ -1391,6 +1429,7 @@ def _scalar_from_wire(w: WireScalar) raises -> ScalarValue:
     v.time_unit = scalar_time_unit_from_wire(Int32(w.time_unit.number()))
     v.dec256_high_lo = w.dec256_high_lo
     v.dec256_high_hi = w.dec256_high_hi
+    v.null_kind = _null_kind_from_wire(w.null_kind)
     return v^
 
 
