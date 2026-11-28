@@ -249,7 +249,7 @@ lowering-row names (the first two lines); 3 run without DuckDB's answer (two
 differ, one is refused at execute); 8 are unmeasured, each for the reason its
 line gives. The gap list of common analysis
 functions is the `common = yes` lines whose `row` is `FNK_REFUSED` or
-`NO_ROW`: for example `split_part`, `strftime`, `strptime`, `epoch`, `age`,
+`NO_ROW`: for example `strftime`, `strptime`, `epoch`, `age`,
 `current_date`, `now`, `dayname`, `monthname`, `make_date`, `to_timestamp`,
 `random`, `gcd`, `lcm`, `list_*` and `array_length`, `date_add`, `typeof`,
 `position`, `format` and `printf`, `chr`, `initcap`, `current_timestamp`;
