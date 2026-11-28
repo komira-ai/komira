@@ -357,7 +357,7 @@ _LIBKOMIRA = dict(
 
 mojo_shared_lib(
     name = "libkomira",
-    visibility = ["komira//ci:", "komira//tools/build/package/libkomira:", "//node:", "//python:", "//python/tests:"],
+    visibility = ["komira//ci:", "komira//tools/build/package/libkomira:", "//node:", "//python:", "//python/tests:", "//src/tests/e2e/pandas_e2e:", "//src/tests/e2e/polars_e2e:"],
     **_LIBKOMIRA
 )
 
