@@ -33,12 +33,9 @@ _BOTH = _rows(
     (
         (
             "bfill",
-            "diff",
             "expanding",
             "ffill",
             "interpolate",
-            "pct_change",
-            "shift",
         ),
         ".{name}() is not supported yet",
     ),
@@ -50,6 +47,18 @@ _BOTH = _rows(
 )
 
 FRAME = _BOTH | _rows(
+    (
+        (
+            "diff",
+            "pct_change",
+            "shift",
+        ),
+        'DataFrame.{name}() of every column is not supported yet: take one column, as df["column"].{name}()',
+    ),
+    (
+        ("shift", "diff", "pct_change"),
+        'DataFrame.{name}() of every column is not supported yet: take one column, as df["column"].{name}()',
+    ),
     (
         ("join",),
         "DataFrame.join joins on the index, which komira frames do not have; use merge(other, on=...)",
@@ -70,7 +79,6 @@ FRAME = _BOTH | _rows(
         (
             "T",
             "explode",
-            "melt",
             "pivot",
             "pivot_table",
             "stack",
@@ -138,7 +146,6 @@ MODULE = _rows(
         (
             "crosstab",
             "get_dummies",
-            "melt",
             "pivot_table",
         ),
         "komira.{name}() is not supported yet: the plan has no node for it",

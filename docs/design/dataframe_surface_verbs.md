@@ -870,17 +870,20 @@ polars-shaped (`kpl`):
 
 ### `union`
 
-Plan: UNION of one schema (`concat_schema_check`; rules section 8, ruling 15).
+Plan: UNION of one schema (`concat_schema_check`; rules section 8, ruling 15); a melt or unpivot is a UNION of one PROJECT per value column (the id columns, the column's name as a string literal, the column), its value columns of one type.
 
 Engine today: cut.
 
 pandas-shaped (`km`):
 
+- `df.melt(id_vars, value_vars, var_name, value_name)`
 - `km.concat(frames)`
+- `km.melt(df, ...)`
 
 polars-shaped (`kpl`):
 
 - `kpl.concat(frames, how="vertical")`
+- `lf.unpivot(on, index=, variable_name=, value_name=)`
 
 ### `view`
 
@@ -900,15 +903,18 @@ polars-shaped (`kpl`):
 
 ### `window`
 
-Plan: PARTITION_BY (`select_broadcasting_aggregates` for a broadcast); rules section 7 for the order.
+Plan: PARTITION_BY (`select_broadcasting_aggregates` for a broadcast; LAG and LEAD for a shift); rules section 7 for the order.
 
 Engine today: cut; a key or argument type the window sink does not serve is refused (`LOWERING_WINDOW_UNSERVED`).
 
 pandas-shaped (`km`):
 
 - `.cumsum()` on an ordered frame
+- `.diff(periods)` on an ordered frame
+- `.pct_change(periods)` on an ordered frame
 - `.rank(method="min"|"dense")`
 - `.rolling(n, min_periods=1).mean()` on an ordered frame
+- `.shift(periods)` on an ordered frame
 - `df.groupby(k)[c].transform("sum")`
 - a `Series` aggregate used inside `assign`
 
@@ -918,12 +924,14 @@ polars-shaped (`kpl`):
 - `cum_max` with an order (`order_by=` or an ordered frame)
 - `cum_min` with an order (`order_by=` or an ordered frame)
 - `cum_sum` with an order (`order_by=` or an ordered frame)
+- `diff(n, null_behavior="ignore")` with an order (`order_by=` or an ordered frame)
 - `expr.over(keys)`
 - `rank(method="min"|"max"|"dense"|"average")`
 - `rolling_max` with an order (`order_by=` or an ordered frame)
 - `rolling_mean` with an order (`order_by=` or an ordered frame)
 - `rolling_min` with an order (`order_by=` or an ordered frame)
 - `rolling_sum` with an order (`order_by=` or an ordered frame)
+- `shift(n)` with an order (`order_by=` or an ordered frame)
 - an aggregate beside a row-wise value in `select`, `with_columns` or `filter` (a broadcast)
 
 ### `write_csv`
@@ -1020,7 +1028,6 @@ A verb that does exist but refuses some arguments, or an unordered frame, is not
 | `crosstab` | `komira.<name>() is not supported yet: the plan has no node for it` |
 | `get_dummies` | `komira.<name>() is not supported yet: the plan has no node for it` |
 | `Index` | `komira frames have no index` |
-| `melt` | `komira.<name>() is not supported yet: the plan has no node for it` |
 | `merge_ordered` | `merge_ordered() fills by row order, which a frame does not have; use merge() then sort_values()` |
 | `MultiIndex` | `komira frames have no index` |
 | `NamedAgg` | `use a tuple: agg(out=("column", "func"))` |
@@ -1054,7 +1061,7 @@ In the `read_*` message, `<format>` is the format of the name looked up (`parque
 | `collect` | `DataFrame` | `.collect() is the polars-shaped skin's word; this frame runs at .materialize()` |
 | `compute` | `DataFrame` | `.compute() is dask's word; this frame runs at .materialize()` |
 | `describe` | `DataFrame` | `.<name>() reports on a pandas object; run with materialize(), then call to_pandas().<name>()` |
-| `diff` | both | `.<name>() is not supported yet` |
+| `diff` | `DataFrame` | `DataFrame.<name>() of every column is not supported yet: take one column, as df["column"].<name>()` |
 | `empty` | `DataFrame` | `.<name> needs a query to run: count rows with df.agg(n=(column, "size")).materialize()` |
 | `eval` | `DataFrame` | `.<name>() takes an expression as text, which komira does not parse; write df[df["a"] > 1]` |
 | `expanding` | both | `.<name>() is not supported yet` |
@@ -1071,9 +1078,8 @@ In the `read_*` message, `<format>` is the format of the name looked up (`parque
 | `itertuples` | both | `.<name> needs the rows: run the frame with materialize(), then convert the Result with to_pandas()` |
 | `join` | `DataFrame` | `DataFrame.join joins on the index, which komira frames do not have; use merge(other, on=...)` |
 | `loc` | both | `.<name> selects by index label or position, and komira frames have no index: filter with df[pred], or sort_values(...).head(n)` |
-| `melt` | `DataFrame` | `.<name>() is not supported yet: the plan has no node for it` |
 | `memory_usage` | `DataFrame` | `.<name>() reports on a pandas object; run with materialize(), then call to_pandas().<name>()` |
-| `pct_change` | both | `.<name>() is not supported yet` |
+| `pct_change` | `DataFrame` | `DataFrame.<name>() of every column is not supported yet: take one column, as df["column"].<name>()` |
 | `pivot` | `DataFrame` | `.<name>() is not supported yet: the plan has no node for it` |
 | `pivot_table` | `DataFrame` | `.<name>() is not supported yet: the plan has no node for it` |
 | `plot` | both | `.plot needs the rows: use materialize().to_pandas().plot` |
@@ -1083,7 +1089,7 @@ In the `read_*` message, `<format>` is the format of the name looked up (`parque
 | `sample` | both | `.sample() is not supported: it picks rows at random, and a plan names no random rows` |
 | `set_index` | both | `komira frames have no index` |
 | `shape` | `DataFrame` | `.<name> needs a query to run: count rows with df.agg(n=(column, "size")).materialize()` |
-| `shift` | both | `.<name>() is not supported yet` |
+| `shift` | `DataFrame` | `DataFrame.<name>() of every column is not supported yet: take one column, as df["column"].<name>()` |
 | `size` | `DataFrame` | `.<name> needs a query to run: count rows with df.agg(n=(column, "size")).materialize()` |
 | `sort_index` | both | `komira frames have no index` |
 | `sparse` | `Series` | `the .<name> accessor is not supported: komira has no categorical or sparse dtype` |
@@ -1147,7 +1153,6 @@ In the `read_*` message, `<format>` is the format of the name looked up (`parque
 | `to_arrow` | `LazyFrame` | `a LazyFrame is a plan: run it with .collect(), then convert the Result` |
 | `to_pandas` | `LazyFrame` | `a LazyFrame is a plan: run it with .collect(), then convert the Result` |
 | `to_polars` | `LazyFrame` | `a LazyFrame is a plan: run it with .collect(), then convert the Result` |
-| `unpivot` | `LazyFrame` | `.<name>() is not supported yet: the plan has no node for it` |
 | `weekday` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every); the pandas-shaped frame's .dt has the date parts` |
 | `with_column` | `LazyFrame` | `with_column() is not a polars verb; use with_columns()` |
 | `year` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every); the pandas-shaped frame's .dt has the date parts` |

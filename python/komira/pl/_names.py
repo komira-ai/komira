@@ -59,7 +59,6 @@ TABLES = {
         "to_arrow": _PLAN,
         "to_pandas": _PLAN,
         "to_polars": _PLAN,
-        "unpivot": _NO_NODE,
         "with_column": "with_column() is not a polars verb; use with_columns()",
         "write_csv": _EAGER_WRITE.replace("{sink}", "sink_csv"),
         "write_ndjson": _EAGER_WRITE.replace("{sink}", "sink_ndjson"),

@@ -44,6 +44,7 @@ again. The install test runs this program on the installed wheel.
   - `astype`
   - `rename`
 - [tail and concat](tail_and_concat.md) (newer than 0.1.1623).
+- [melt](melt.md): wide columns into long rows (newer than 0.1.1623).
 - [Series](series.md): the operators of a column, with the
   [`.str`](str_accessor.md) and [`.dt`](dt_accessor.md) accessors
   (newer than 0.1.1623).
@@ -66,8 +67,11 @@ again. The install test runs this program on the installed wheel.
   - `cummax`
   - `cummin`
   - `cumsum`
+  - `diff`
+  - `pct_change`
   - `rank`
   - `rolling`
+  - `shift`
   - `transform`
 - [In a notebook](display.md).
 
