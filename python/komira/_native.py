@@ -573,8 +573,9 @@ class Native:
         self._check(op, ctx, fn(ctx, c_name, c_path, d, h, a))
 
     def register_json(self, ctx: int, name: str, path: str | os.PathLike[str]) -> None:
-        """Registers the newline-delimited JSON file at `path` in the context
-        as the table `name`. The library infers the schema now."""
+        """Registers the JSON file at `path` (one object per line, or one
+        array of records) in the context as the table `name`. The library
+        infers the schema now."""
         op = "komira_register_json"
         fn = self._fn(op)
         self._check(op, ctx, fn(ctx, _c_string("name", name), _c_path(path)))
@@ -593,7 +594,8 @@ class Native:
         return self._out("komira_csv_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, d, h, a, b, c, n))
 
     def json_binding(self, ctx: int, path: str | os.PathLike[str]) -> bytes:
-        """The `WireScanBinding` bytes of the newline-delimited JSON file at `path`."""
+        """The `WireScanBinding` bytes of the JSON file at `path`; a file that
+        is one array of records carries the param `format` = "array"."""
         c_path = _c_path(path)
         return self._out("komira_json_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, b, c, n))
 

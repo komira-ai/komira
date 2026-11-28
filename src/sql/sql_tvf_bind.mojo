@@ -54,12 +54,16 @@ from scan_source.source_variant import SourceVariant
 from avro import decode_ocf_header, ResolutionTable
 from csv.csv_options import CsvReadOptions, QUOTE_STYLE_TAG_RFC4180
 from csv.reader import read_csv_bytes_to_schema_dynamic
+from jsonl.array_records import json_array_to_lines, json_text_is_array
 from jsonl.schema_inference import infer_jsonl_schema
 from parquet_codec.text_decompress import (
     is_compressed_text_path, read_text_source_to_heap_buffer,
 )
 
 from .sql_ast import FromRelation, TvfOptions, TVF_CSV, TVF_JSON, TVF_AVRO
+from .sql_tvf_options import (
+    JSON_FORMAT_ARRAY, JSON_FORMAT_AUTO, JSON_FORMAT_NEWLINE_DELIMITED,
+)
 
 
 # Bytes of JSONL prefix handed to the record-shape inferrer (256 KiB, the same
@@ -139,27 +143,128 @@ def _jsonl_prefix_end(imm span: Span[UInt8, _]) -> Int:
     return _JSONL_SCHEMA_SAMPLE_PREFIX_BYTES
 
 
-def json_tvf_schema(path: String) raises -> Schema:
-    """Infer the schema of a `read_json('path', format='newline_delimited')`
-    relation from a bounded leading-record prefix."""
+struct JsonBinding(Copyable, Movable):
+    """What binding `read_json('path', ...)` finds: the inferred `schema`, and
+    whether the file is one JSON array of records (`is_array`) and not JSON
+    Lines."""
+
+    var schema: Schema
+    var is_array: Bool
+
+    def __init__(out self, var schema: Schema, is_array: Bool):
+        self.schema = schema^
+        self.is_array = is_array
+
+
+def _first_char_text(imm span: Span[UInt8, _]) -> String:
+    """The first character of a JSON text that is not whitespace (after an
+    optional byte order mark), quoted for an error message; `end of file` for
+    a text that holds none."""
+    var i = 0
+    if (
+        len(span) >= 3
+        and span[0] == UInt8(0xEF)
+        and span[1] == UInt8(0xBB)
+        and span[2] == UInt8(0xBF)
+    ):
+        i = 3
+    while i < len(span) and (
+        span[i] == UInt8(0x20)
+        or span[i] == UInt8(0x09)
+        or span[i] == UInt8(0x0A)
+        or span[i] == UInt8(0x0D)
+    ):
+        i += 1
+    if i >= len(span):
+        return String("end of file")
+    var b = span[i]
+    if b >= UInt8(0x21) and b <= UInt8(0x7E):
+        return String("'") + chr(Int(b)) + "'"
+    var digits = String("0123456789ABCDEF")
+    var db = digits.as_bytes()
+    var out = String("byte 0x")
+    out += chr(Int(db[Int(b >> 4)]))
+    out += chr(Int(db[Int(b & 0x0F)]))
+    return out^
+
+
+def _json_bind_text(
+    path: String, imm full: Span[UInt8, _], json_format: UInt8
+) raises -> JsonBinding:
+    """Check `json_format` against the file's first character and infer the
+    schema over a bounded prefix of its records (an array's elements, as
+    lines)."""
+    var is_array = json_text_is_array(full)
+    if json_format == JSON_FORMAT_ARRAY and not is_array:
+        raise Error(
+            "SQL bind error: read_json('" + path + "', format='array'): the"
+            + " file is not one JSON array: its first character is "
+            + _first_char_text(full)
+            + "; use format='auto' or 'newline_delimited'"
+        )
+    if json_format == JSON_FORMAT_NEWLINE_DELIMITED and is_array:
+        raise Error(
+            "SQL bind error: read_json('" + path + "',"
+            + " format='newline_delimited'): the file is one JSON array, not"
+            + " one record per line; use format='auto' or 'array'"
+        )
     var inferred: Schema
-    if is_compressed_text_path(path):
-        var buf = read_text_source_to_heap_buffer(path)
-        var full = buf.view_range_ro(0, buf.len()).into_span()
-        inferred = infer_jsonl_schema(full[0:_jsonl_prefix_end(full)])
-        _ = buf^
+    if is_array:
+        var lines: List[UInt8]
+        try:
+            lines = json_array_to_lines(full)
+        except e:
+            raise Error(
+                "SQL bind error: read_json('" + path + "'): " + String(e)
+            )
+        var span = Span(lines)
+        inferred = infer_jsonl_schema(span[0:_jsonl_prefix_end(span)])
     else:
-        var mbuf = read_chunked(path)
-        var mfull = mbuf.view_range_ro(0, mbuf.len()).into_span()
-        inferred = infer_jsonl_schema(mfull[0:_jsonl_prefix_end(mfull)])
-        _ = mbuf^
+        inferred = infer_jsonl_schema(full[0:_jsonl_prefix_end(full)])
     if inferred.num_columns() == 0:
+        if is_array:
+            raise Error(
+                "SQL bind error: read_json('" + path + "') inferred ZERO"
+                + " columns — the array has no records"
+            )
         raise Error(
             "SQL bind error: read_json('" + path + "') inferred ZERO columns —"
             + " the file is empty, or its leading records are not"
             + " newline-delimited JSON objects"
         )
-    return inferred^
+    return JsonBinding(inferred^, is_array)
+
+
+def json_tvf_bind(
+    path: String, json_format: UInt8 = JSON_FORMAT_AUTO
+) raises -> JsonBinding:
+    """Bind `read_json('path', format = ...)`: infer the schema from a bounded
+    leading-record prefix and say whether the file is one JSON array of
+    records. A file that is an array is read whole (it is converted to lines to
+    be inferred over); a JSON Lines file is read through a bounded prefix.
+
+    Raises:
+        `SQL bind error` naming the path when `json_format` names the other
+        shape than the file's first character, when the array is malformed
+        (the `json array:` problem), or when no column is inferred."""
+    if is_compressed_text_path(path):
+        var buf = read_text_source_to_heap_buffer(path)
+        var full = buf.view_range_ro(0, buf.len()).into_span()
+        var out = _json_bind_text(path, full, json_format)
+        _ = buf^
+        return out^
+    var mbuf = read_chunked(path)
+    var mfull = mbuf.view_range_ro(0, mbuf.len()).into_span()
+    var mout = _json_bind_text(path, mfull, json_format)
+    _ = mbuf^
+    return mout^
+
+
+def json_tvf_schema(
+    path: String, json_format: UInt8 = JSON_FORMAT_AUTO
+) raises -> Schema:
+    """The schema of `read_json('path', format = ...)`; see `json_tvf_bind`."""
+    return json_tvf_bind(path, json_format).schema.copy()
 
 
 def avro_tvf_schema(path: String) raises -> Schema:
@@ -192,7 +297,7 @@ def tvf_relation_schema(imm rel: FromRelation) raises -> Schema:
         return csv_tvf_schema(path, rel.tvf_opts)
     if rel.tvf_kind == TVF_AVRO:
         return avro_tvf_schema(path)
-    return json_tvf_schema(path)
+    return json_tvf_schema(path, rel.tvf_opts.json_format)
 
 
 def tvf_relation_scan(imm rel: FromRelation) raises -> LogicalPlan:
@@ -232,11 +337,13 @@ def tvf_relation_scan(imm rel: FromRelation) raises -> LogicalPlan:
             has_header=o.has_header,
         )
         return LogicalPlan.scan_from_source(SourceVariant(cs^), schema^)
-    var jschema = json_tvf_schema(path)
+    var jb = json_tvf_bind(path, rel.tvf_opts.json_format)
+    var jschema = jb.schema.copy()
     var js = JsonSource(
         String(path),
         jschema.copy(),
         mtime_ns=UInt64(FileIdentity.stat_path(String(path)).mtime_ns),
+        is_array=jb.is_array,
     )
     var sv = SourceVariant(js^)
     return LogicalPlan.scan_from_source(sv^, jschema^)

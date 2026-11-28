@@ -88,6 +88,19 @@ decompressed whole first (`parquet_codec.text_decompress`). An inference
 that finds no column raises an `Error` naming the file. `tvf_relation_scan`
 returns a lazy row-oriented scan whose source carries the dialect and the
 file's mtime, so two dialects of one file are two different sources.
+`read_json` takes `format` = `'auto'` (the default), `'array'` or
+`'newline_delimited'` (`'nd'`); any other value is refused by name, and the
+choice is `TvfOptions.json_format`. A JSON file whose first non-whitespace
+byte is `[` is one array of records and reads like the JSON Lines file of the
+same records: `json_tvf_bind` reads it whole, converts it with
+`jsonl.json_array_to_lines`, and infers over the same bounded prefix of the
+lines; it returns the schema and whether the file is an array, and the scan's
+`JsonSource` carries that. `format='array'` on a file that is not an array,
+and `format='newline_delimited'` on one that is, are refused naming the path
+and the first character. An array with no record infers no column and is
+refused (`the array has no records`).
+
+A record's nested object is a STRUCT column. `s.field` binds to a `StructField` over the column (a relation alias that has the column wins over a struct column of the same name), is named by the field, and a missing field is refused by name with the struct's fields. `unnest(s)` in a plain SELECT list expands to one column per field, named by the field; `unnest` of a non-struct, with an alias, or outside the SELECT list is refused by name. `s.field` in WHERE, ORDER BY, GROUP BY or inside an aggregate is not served: take the field out in a subquery and use that column.
 
 The expression binder (`sql_bind_expr`, `sql_bind_call`, `sql_bind_cast`,
 `sql_bind_fn_args`, `sql_bind_fn_nested`, `sql_bind_timestamp`) lowers one

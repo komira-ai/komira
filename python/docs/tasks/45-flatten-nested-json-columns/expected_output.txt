@@ -1,0 +1,7 @@
+struct<name: string, age: int64>
+[{'id': 1, 'customer': {'name': 'ana', 'age': 30}}, {'id': 2, 'customer': {'name': 'bo', 'age': None}}, {'id': 3, 'customer': None}, {'id': 4, 'customer': None}]
+['id', 'name', 'age']
+[{'id': 1, 'name': 'ana', 'age': 30}, {'id': 2, 'name': 'bo', 'age': None}, {'id': 3, 'name': None, 'age': None}, {'id': 4, 'name': None, 'age': None}]
+['id', 'name', 'age']
+[{'id': 1, 'name': 'ana', 'age': 30}, {'id': 2, 'name': 'bo', 'age': None}, {'id': 3, 'name': None, 'age': None}, {'id': 4, 'name': None, 'age': None}]
+[{'id': 1, 'name': 'ana'}]

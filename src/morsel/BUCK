@@ -33,6 +33,7 @@ mojo_library(
         "tests/test_dynamic_join_filter.mojo",
         "tests/test_fused_filter_refuses_a_nullable_column.mojo",
         "tests/test_g4_bool_morsel_split_silent_overread.mojo",
+        "tests/test_struct_column_split.mojo",
         "tests/test_mask_kernels_nulls_and_slices.mojo",
         "tests/test_mock_source.mojo",
         "tests/test_morsel_replace_batch.mojo",

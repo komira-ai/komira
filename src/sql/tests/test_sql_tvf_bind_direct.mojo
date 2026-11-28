@@ -69,10 +69,16 @@ from scan_source.source_variant import (
 )
 
 from sql.sql_ast import FromRelation, TvfOptions, TVF_AVRO, TVF_CSV, TVF_JSON
+from sql.sql_tvf_options import (
+    JSON_FORMAT_ARRAY,
+    JSON_FORMAT_AUTO,
+    JSON_FORMAT_NEWLINE_DELIMITED,
+)
 from sql.sql_tvf_bind import (
     _jsonl_prefix_end,
     avro_tvf_schema,
     csv_tvf_schema,
+    json_tvf_bind,
     json_tvf_schema,
     tvf_relation_scan,
     tvf_relation_schema,
@@ -390,6 +396,126 @@ def test_json_and_avro_scans_carry_mtime() raises:
         asource.fingerprint() != unpinned.fingerprint(),
         "a leaf with mtime 0 is a different source",
     )
+
+
+# =============================================================================
+# read_json over one JSON array of records
+# =============================================================================
+
+comptime _ARRAY_TEXT = '[\n  {"a": 1, "b": "x"},\n  {"a": 2, "b": "y"}\n]\n'
+
+
+def _expect_bind_error(
+    path: String, fmt: UInt8, *needles: String
+) raises:
+    var raised = False
+    try:
+        _ = json_tvf_bind(path, fmt)
+    except e:
+        raised = True
+        var msg = String(e)
+        for n in needles:
+            assert_true(msg.find(n) >= 0, "missing '" + n + "' in: " + msg)
+    assert_true(raised, "the bind must raise")
+
+
+def test_json_array_file_binds_the_schema_of_its_lines_file() raises:
+    var arr = _write_text("a1.json", _ARRAY_TEXT)
+    var lines = _write_text("a1.jsonl", _JSONL_TEXT)
+    var b = json_tvf_bind(arr)
+    assert_true(b.is_array, "an array file says so")
+    _assert_same_schema(b.schema, json_tvf_schema(lines), "array vs lines")
+    assert_false(json_tvf_bind(lines).is_array)
+
+
+def test_json_auto_and_explicit_array_agree_on_an_array_file() raises:
+    var arr = _write_text("a2.json", _ARRAY_TEXT)
+    var auto = json_tvf_bind(arr, JSON_FORMAT_AUTO)
+    var explicit = json_tvf_bind(arr, JSON_FORMAT_ARRAY)
+    assert_true(auto.is_array)
+    assert_true(explicit.is_array)
+    _assert_same_schema(auto.schema, explicit.schema, "auto vs array")
+    var lines = _write_text("a2.jsonl", _JSONL_TEXT)
+    var nd = json_tvf_bind(lines, JSON_FORMAT_NEWLINE_DELIMITED)
+    assert_false(nd.is_array)
+
+
+def test_json_array_file_with_leading_whitespace_is_an_array() raises:
+    var arr = _write_text("a3.json", "  \n\t" + _ARRAY_TEXT)
+    assert_true(json_tvf_bind(arr).is_array)
+
+
+def test_json_gz_array_file_binds_through_the_decompressing_arm() raises:
+    var gz = _write("a4.json.gz", _gzip(_bytes_of(_ARRAY_TEXT)))
+    var b = json_tvf_bind(gz)
+    assert_true(b.is_array)
+    assert_equal(b.schema.num_columns(), 2)
+
+
+def test_json_format_array_on_a_lines_file_is_refused_naming_the_character() raises:
+    var lines = _write_text("a5.jsonl", _JSONL_TEXT)
+    _expect_bind_error(
+        lines,
+        JSON_FORMAT_ARRAY,
+        "read_json('" + lines + "', format='array')",
+        "the file is not one JSON array: its first character is '{'",
+        "use format='auto' or 'newline_delimited'",
+    )
+
+
+def test_json_format_newline_delimited_on_an_array_file_is_refused() raises:
+    var arr = _write_text("a6.json", _ARRAY_TEXT)
+    _expect_bind_error(
+        arr,
+        JSON_FORMAT_NEWLINE_DELIMITED,
+        "format='newline_delimited'",
+        "the file is one JSON array",
+        "use format='auto' or 'array'",
+    )
+
+
+def test_json_array_of_arrays_is_refused_naming_the_problem() raises:
+    var path = _write_text("a7.json", "[[1, 2], [3]]")
+    _expect_bind_error(path, JSON_FORMAT_AUTO, "read_json('" + path + "')", "json array:")
+
+
+def test_json_malformed_array_is_refused_naming_the_problem() raises:
+    var path = _write_text("a8.json", '[{"a": 1}, {"a": 2}')
+    _expect_bind_error(path, JSON_FORMAT_AUTO, "read_json('" + path + "')", "json array:")
+
+
+def test_json_empty_array_has_no_records() raises:
+    var path = _write_text("a9.json", "[]")
+    _expect_bind_error(path, JSON_FORMAT_AUTO, "inferred ZERO columns", "the array has no records")
+
+
+def test_json_relation_schema_honours_the_format_option() raises:
+    var lines = _write_text("a10.jsonl", _JSONL_TEXT)
+    var o = TvfOptions()
+    o.json_format = JSON_FORMAT_ARRAY
+    var raised = False
+    try:
+        _ = tvf_relation_schema(FromRelation.tvf_of(lines, TVF_JSON, o^))
+    except e:
+        raised = True
+        assert_true(String(e).find("format='array'") >= 0, String(e))
+    assert_true(raised, "format='array' on a lines file must be refused")
+
+
+def test_json_array_scan_is_a_distinct_source_that_says_it_is_an_array() raises:
+    var arr = _write_text("a11.json", _ARRAY_TEXT)
+    var plan = tvf_relation_scan(FromRelation.tvf_of(arr, TVF_JSON, TvfOptions()))
+    ref source = plan.scan_data_ref().source
+    assert_equal(Int(source.tag), Int(SOURCE_VARIANT_JSON))
+    var schema = json_tvf_schema(arr)
+    var as_array = SourceVariant(
+        JsonSource(String(arr), schema.copy(), mtime_ns=_mtime(arr), is_array=True)
+    )
+    var as_lines = SourceVariant(
+        JsonSource(String(arr), schema.copy(), mtime_ns=_mtime(arr))
+    )
+    assert_equal(source.fingerprint(), as_array.fingerprint(), "array flag reaches the leaf")
+    assert_true(source.fingerprint() != as_lines.fingerprint(), "array differs from lines")
 
 
 def main() raises:

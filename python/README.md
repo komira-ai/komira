@@ -167,8 +167,10 @@ package, and each compares what it prints with that file, every line.
   - Registering a name again replaces the table.
 - `register_csv(name, path, *, delimiter=",", header=True, all_varchar=False)`
   registers a CSV file as the table `name`, the table SQL's `read_csv` makes
-  of the same file, and `register_json(name, path)` a newline-delimited JSON
-  file (one object per line), the table `read_json` makes.
+  of the same file, and `register_json(name, path)` a JSON file (one
+  object per line, or one array of records), the table `read_json` makes. `komira.read_json(path,
+  lines=False)` reads a file that is one JSON array of records and `lines=True` one
+  object per line; a record's nested object is a struct column.
   - The engine infers the column names and types when the call is made, and
     every later query reads the file with them. An empty CSV field and a JSON
     `null` or missing key read as NULL.

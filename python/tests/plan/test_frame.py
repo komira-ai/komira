@@ -22,7 +22,10 @@ given and has no SQL entry. Checked:
   nothing else, each time they are called;
 - no SQL: the frame modules import and call nothing that reaches SQL, and a
   chain of verbs reaches the session only as plan bytes;
-- the argument checks of the readers that fail before any library call.
+- the argument checks of the readers that fail before any library call, and
+  `read_json` over a JSON binding made here: an array file read with
+  `lines=False`, a newline-delimited file with `lines=True`, the cross cases
+  refused by name, and a struct column carried through the verbs.
 
 The test loads no library. It is of the `plan/` family (python/tests/BUCK):
 `frame_test` runs on each supported minor under protobuf 7.36.2, the newest
@@ -43,9 +46,10 @@ import komira
 from komira import _ops, _refusals
 from komira._errors import UnsupportedOperation
 from komira._frame import DataFrame
+from komira._session import Session
 from komira._ops import Arith, BoolOp, Cast, ColRef, Compare, Field, Filter, Limit, Lit, Project, Sort, SortKey, Unary
 from komira._plan import encode_plan, parquet_source
-from komira._plan._wire import arrow_id, field, pb
+from komira._plan._wire import arrow_id, field, pb, vocab
 
 # Never opened: the scan only names the file, and the schema is given here.
 PATH = os.path.join(tempfile.gettempdir(), "frame_test_input.parquet")
@@ -1044,15 +1048,125 @@ def test_the_source_checks_fail_on_sql_entries_a_library_import_and_other_sessio
 # --- readers' argument checks ----------------------------------------------------------------
 
 
-def test_read_json_needs_lines_true_before_any_library_call():
-    message = (
-        "read_json(lines={0!r}) reads one JSON document, which komira does not read: "
-        "write one object per line and pass lines=True"
+JSON_NAME = "records.json"
+
+
+def json_binding(array, children=True):
+    """The bytes of a JSON `WireScanBinding` as the engine makes them: columns
+    `id` (int64) and `user` (a struct of `name` string and `age` int64), and
+    the string param `format` = `array` only for a file that is one array."""
+    user = field("user", arrow_id("struct"), True)
+    if children:
+        user.child_names.extend(["name", "age"])
+        user.child_type_ids.extend([arrow_id("string"), arrow_id("int64")])
+        user.child_nullables.extend([True, True])
+    binding = pb.WireScanBinding(
+        kind_name="json",
+        variant_tag=vocab.SOURCE_VARIANT_JSON,
+        orientation=vocab.SOURCE_KIND_ROW,
+        schema=pb.WireSchema(fields=[field("id", arrow_id("int64"), True), user]),
     )
-    refuses(lambda: komira.read_json(PATH), UnsupportedOperation, message.format(False))
-    refuses(lambda: komira.read_json(PATH, lines=False), UnsupportedOperation, message.format(False))
-    refuses(lambda: komira.read_json(PATH, lines=1), UnsupportedOperation, message.format(1))
-    refuses(lambda: komira.read_json(PATH, lines=None), UnsupportedOperation, message.format(None))
+    if array:
+        binding.params.append(pb.WireParam(key="format", tag=vocab.PARAM_STR, s="array"))
+    return binding.SerializeToString()
+
+
+class JsonSession(Session):
+    """A session that answers `_json_binding` with given bytes and records the path."""
+
+    def __init__(self, binding):
+        self.binding = binding
+        self.paths = []
+
+    def _json_binding(self, path):
+        self.paths.append(path)
+        return self.binding
+
+    def _plan_stream(self, plan):
+        return object()
+
+
+def test_read_json_refuses_an_orient_other_than_records_before_any_library_call():
+    message = (
+        "read_json(orient={0!r}) is not read: only records-oriented files are read "
+        "(a JSON array of objects, or one object per line), so leave orient out or pass "
+        'orient="records"'
+    )
+    for orient in ("split", "index", "columns", "values", "table", 3):
+        refuses(lambda: komira.read_json(PATH, orient=orient), UnsupportedOperation, message.format(orient))
+        refuses(
+            lambda: komira.read_json(PATH, orient=orient, lines=True), UnsupportedOperation, message.format(orient)
+        )
+
+
+def test_read_json_refuses_a_lines_that_is_not_a_bool_before_any_library_call():
+    message = (
+        "read_json(lines={0!r}) is not a bool: pass lines=True for one object per line, "
+        "or lines=False for one JSON array of records"
+    )
+    for lines in (1, None, "yes", 0):
+        refuses(lambda: komira.read_json(PATH, lines=lines), UnsupportedOperation, message.format(lines))
+
+
+def test_read_json_lines_false_reads_an_array_file_and_carries_the_struct_column():
+    session = JsonSession(json_binding(array=True))
+    df = komira.read_json(os.path.join(tempfile.gettempdir(), JSON_NAME), session=session)
+    assert df.columns == ["id", "user"]
+    assert df.dtypes == {"id": "int64", "user": "struct"}
+    assert [os.path.basename(p) for p in session.paths] == [JSON_NAME]
+    plan = encode_plan(df._plan, df._sources).plan
+    user = plan.scan.schema.fields[1]
+    assert list(user.child_names) == ["name", "age"]
+    assert list(user.child_type_ids) == [arrow_id("string"), arrow_id("int64")]
+    assert list(plan.output_schema.fields[1].child_names) == ["name", "age"]
+
+
+def test_read_json_lines_true_reads_a_newline_delimited_file():
+    session = JsonSession(json_binding(array=False))
+    df = komira.read_json(PATH, lines=True, session=session)
+    assert df.columns == ["id", "user"]
+
+
+def test_read_json_lines_false_refuses_a_newline_delimited_file_by_the_name_given():
+    session = JsonSession(json_binding(array=False))
+    refuses(
+        lambda: komira.read_json(os.path.join("data", JSON_NAME), session=session),
+        UnsupportedOperation,
+        "read_json(lines=False) reads a file that is one JSON array of records, and "
+        f"'{JSON_NAME}' holds one object per line: pass lines=True",
+    )
+
+
+def test_read_json_lines_true_refuses_an_array_file_by_the_name_given():
+    session = JsonSession(json_binding(array=True))
+    refuses(
+        lambda: komira.read_json(os.path.join("data", JSON_NAME), lines=True, session=session),
+        UnsupportedOperation,
+        f"read_json(lines=True) reads one JSON object per line, and '{JSON_NAME}' is one JSON array "
+        "of records: pass lines=False",
+    )
+
+
+def test_a_binding_is_an_array_only_by_the_string_param_format_array():
+    from komira._plan import json_binding_is_array
+
+    parse = pb.WireScanBinding.FromString
+    assert json_binding_is_array(parse(json_binding(array=True)))
+    assert not json_binding_is_array(parse(json_binding(array=False)))
+    other = pb.WireScanBinding(params=[pb.WireParam(key="format", tag=vocab.PARAM_I64, i=1)])
+    assert not json_binding_is_array(other)
+    lines = pb.WireScanBinding(params=[pb.WireParam(key="format", tag=vocab.PARAM_STR, s="newline_delimited")])
+    assert not json_binding_is_array(lines)
+
+
+def test_a_frame_with_a_struct_column_selects_and_sorts_by_another_column():
+    session = JsonSession(json_binding(array=True))
+    df = komira.read_json(PATH, session=session)
+    picked = df[["user", "id"]].sort_values("id", ascending=False).head(2)
+    assert picked.columns == ["user", "id"]
+    assert picked.dtypes == {"user": "struct", "id": "int64"}
+    plan = encode_plan(picked._plan, picked._sources).plan
+    assert [list(f.child_names) for f in plan.output_schema.fields] == [["name", "age"], []]
 
 
 def test_read_csv_header_must_be_infer_zero_or_none_before_any_library_call():

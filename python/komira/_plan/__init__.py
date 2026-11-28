@@ -30,6 +30,13 @@ from __future__ import annotations
 from ._expr import encode_expr
 from ._field import expr_field
 from ._rel import encode_plan
-from ._source import binding_source, parquet_source
+from ._source import binding_source, json_binding_is_array, parquet_source
 
-__all__ = ["binding_source", "encode_expr", "encode_plan", "expr_field", "parquet_source"]
+__all__ = [
+    "binding_source",
+    "encode_expr",
+    "encode_plan",
+    "expr_field",
+    "json_binding_is_array",
+    "parquet_source",
+]

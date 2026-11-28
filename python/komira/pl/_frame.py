@@ -654,6 +654,12 @@ def scan_ndjson(source: str | os.PathLike[str], *, session: Session | None = Non
     s = _session_of(session)
     path = _path_of("scan_ndjson", source)
     src = _encoder().binding_source(s._json_binding(path))
+    if _encoder().json_binding_is_array(src.binding):
+        name = os.path.basename(os.fspath(source)) or os.fspath(source)
+        raise UnsupportedOperation(
+            f"scan_ndjson reads one JSON object per line, and '{name}' is one JSON array of "
+            "records: read it with komira.read_json(path, lines=False)"
+        )
     return _scan_frame(s, path, "ndjson", src, src.binding.schema)
 
 

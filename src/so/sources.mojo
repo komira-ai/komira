@@ -8,7 +8,7 @@ error. Nothing here holds a pointer.
 
 - `register_parquet`: bind Parquet files (one file, a glob or a directory)
   into a session's engine under a name, after reading their footers.
-- `register_csv`, `register_json`: bind one CSV or newline-delimited JSON
+- `register_csv`, `register_json`: bind one CSV or JSON (JSON Lines or an array of records)
   file into a session's engine under a name, schema inferred now, as
   `read_csv` and `read_json` bind it.
 - `register_arrow`: bind a table already in memory (what
@@ -65,7 +65,7 @@ from sdk_exec.engine_context import RegisteredTable
 from sdk_exec.engine_sql import STEP_BIND, STEP_EXECUTE, run_sql_with
 from sdk_exec.run_control import RunControl
 from sql.sql_ast import HIVE_PARTITIONING_AUTO, TvfOptions
-from sql.sql_tvf_bind import csv_tvf_schema, json_tvf_schema
+from sql.sql_tvf_bind import csv_tvf_schema, json_tvf_bind
 
 from .bindings import forget_table, store_opener
 from .session import Session, step_number
@@ -248,14 +248,17 @@ def _csv_source(
 
 
 def _json_source(path: String) raises -> SourceVariant:
-    """The source of a newline-delimited JSON file, as `read_json` binds it:
+    """The source of a JSON file (JSON Lines, or one array of records), as
+    `read_json` binds it:
     the schema inferred from the leading records and the file's mtime as its
     snapshot."""
-    var schema = json_tvf_schema(path)
+    var bound = json_tvf_bind(path)
+    var is_array = bound.is_array
     var source = JsonSource(
         String(path),
-        schema^,
+        bound.schema.copy(),
         mtime_ns=UInt64(FileIdentity.stat_path(path).mtime_ns),
+        is_array=is_array,
     )
     return SourceVariant(source^)
 
@@ -298,7 +301,8 @@ def csv_binding_bytes(
 
 
 def json_binding_bytes(path: String) raises -> List[UInt8]:
-    """The `WireScanBinding` of the newline-delimited JSON file at `path`.
+    """The `WireScanBinding` of the JSON file at `path`: JSON Lines, or one
+    array of records (then the binding's `format` param is "array").
 
     The schema is inferred from the leading records (a bounded prefix, cut at
     the last complete line).

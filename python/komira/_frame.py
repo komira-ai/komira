@@ -1027,20 +1027,47 @@ def read_csv(
 def read_json(
     path: str | os.PathLike[str],
     *,
+    orient: str | None = None,
     lines: bool = False,
     session: Session | None = None,
 ) -> DataFrame:
-    """A frame of the local newline-delimited JSON file at `path` (one object
-    per line), which needs `lines=True`, as in pandas; its column names and
-    types are inferred by the engine now, from the leading records. Failures,
-    paths and `session` are as for `read_parquet`."""
-    if lines is not True:
+    """A frame of the local JSON file of records at `path`, its column names
+    and types inferred by the engine now, from the leading records. As in
+    pandas, `lines=False` (the default) reads a file that is one JSON array of
+    records, `[{...}, {...}]`, and `lines=True` a file of one object per line;
+    the file of the other kind is refused by name. Only the records
+    orientation is read: `orient` is None or "records". A record's nested
+    object reads as a struct column (one level; its fields are the keys the
+    records hold, first seen first), and a nested array, an object that holds
+    an object or an array, and a value that is an object in one record and
+    something else in another are refused by name. Failures, paths and
+    `session` are as for `read_parquet`."""
+    if orient is not None and orient != "records":
         raise UnsupportedOperation(
-            f"read_json(lines={lines!r}) reads one JSON document, which komira does not read: "
-            "write one object per line and pass lines=True"
+            f"read_json(orient={orient!r}) is not read: only records-oriented files are read "
+            "(a JSON array of objects, or one object per line), so leave orient out or pass "
+            'orient="records"'
+        )
+    if not isinstance(lines, bool):
+        raise UnsupportedOperation(
+            f"read_json(lines={lines!r}) is not a bool: pass lines=True for one object per line, "
+            "or lines=False for one JSON array of records"
         )
     session = _session_of(session)
+    given = os.fspath(path)
     path = _local_path(path)
     binding = session._json_binding(path)
-    schema = _wire().pb.WireScanBinding.FromString(binding).schema
-    return _scan_frame(session, path, "ndjson", schema, _encoder().binding_source(binding))
+    parsed = _wire().pb.WireScanBinding.FromString(binding)
+    is_array = _encoder().json_binding_is_array(parsed)
+    name = os.path.basename(given) or given
+    if lines and is_array:
+        raise UnsupportedOperation(
+            f"read_json(lines=True) reads one JSON object per line, and '{name}' is one JSON array "
+            "of records: pass lines=False"
+        )
+    if not lines and not is_array:
+        raise UnsupportedOperation(
+            f"read_json(lines=False) reads a file that is one JSON array of records, and '{name}' "
+            "holds one object per line: pass lines=True"
+        )
+    return _scan_frame(session, path, "ndjson", parsed.schema, _encoder().binding_source(binding))

@@ -109,7 +109,7 @@
     "question": "How do I read a JSON file into a table?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2338"
+      "komira-ai/komira#2515"
     ]
   },
   {
@@ -183,8 +183,7 @@
     "question": "How do I read a JSON file and write the records to a database?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2335",
-      "komira-ai/komira#2338"
+      "komira-ai/komira#2335"
     ]
   },
   {
@@ -388,9 +387,9 @@
     "slug": "flatten-nested-json-columns",
     "category": "Nested/JSON",
     "question": "How do I flatten nested JSON into columns?",
-    "status": "gap",
+    "status": "partial",
     "issues": [
-      "komira-ai/komira#2338"
+      "komira-ai/komira#2515"
     ]
   },
   {

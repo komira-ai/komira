@@ -2,3 +2,7 @@
 [{'id': 1, 'name': 'ana', 'score': 9.5}, {'id': 2, 'name': 'bo', 'score': 7.0}, {'id': 3, 'name': 'cy', 'score': None}]
 [{'n': 3, 'best': 9.5}]
 [{'id': 1, 'name': 'ana', 'score': 9.5}, {'id': 2, 'name': 'bo', 'score': 7.0}, {'id': 3, 'name': 'cy', 'score': None}]
+[{'id': 1, 'name': 'ana', 'score': 9.5}, {'id': 2, 'name': 'bo', 'score': 7.0}, {'id': 3, 'name': 'cy', 'score': None}]
+[{'id': 1, 'name': 'ana'}, {'id': 2, 'name': 'bo'}, {'id': 3, 'name': 'cy'}]
+struct<name: string, age: int64>
+[{'id': 1, 'user': {'name': 'ana', 'age': 30}}, {'id': 2, 'user': {'name': 'bo', 'age': None}}, {'id': 3, 'user': None}, {'id': 4, 'user': None}]

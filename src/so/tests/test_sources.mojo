@@ -45,6 +45,7 @@ from so import (
     json_binding_bytes,
     parquet_schema_bytes,
     plan_render_text,
+    register_json,
     register_parquet,
     sql_result,
 )
@@ -273,6 +274,65 @@ def test_json_binding() raises:
     assert_true(raised)
 
 
+def test_json_array_file_binding_says_format_array() raises:
+    var arr = _write(
+        String("t_arr.json"), String('[{"a":1,"b":"x"},{"a":2,"b":"y"}]')
+    )
+    var bytes = json_binding_bytes(arr)
+    assert_true(_contains(bytes, String("komira.json")))
+    assert_true(_contains(bytes, String("format")))
+    assert_true(_contains(bytes, String("array")))
+    var lines = _write(
+        String("t_lines.jsonl"), String('{"a":1,"b":"x"}\n{"a":2,"b":"y"}\n')
+    )
+    assert_false(_contains(json_binding_bytes(lines), String("format")))
+
+
+def test_select_over_an_array_file_equals_select_over_its_lines_file() raises:
+    var s = Session()
+    var arr = _write(
+        String("e2e_arr.json"),
+        String('[\n {"a":1,"b":"x"},\n {"a":2,"b":"y"},\n {"a":3}\n]\n'),
+    )
+    var lines = _write(
+        String("e2e_lines.jsonl"),
+        String('{"a":1,"b":"x"}\n{"a":2,"b":"y"}\n{"a":3}\n'),
+    )
+    register_json(s, String("arr"), arr)
+    register_json(s, String("lns"), lines)
+    var q = String(" where a >= 1 order by a")
+    var ra = run_sql(s.engine, String("select a, b from arr") + q)
+    var rl = run_sql(s.engine, String("select a, b from lns") + q)
+    assert_true(ra.ok(), "a select over an array file was refused")
+    assert_true(rl.ok(), "a select over a lines file was refused")
+    assert_equal(len(ra.batches), 1)
+    assert_equal(ra.batches[0].num_rows(), 3)
+    assert_equal(rl.batches[0].num_rows(), 3)
+    var aa = ra.batches[0].column_at(0).as_primitive[DType.int64]()
+    var al = rl.batches[0].column_at(0).as_primitive[DType.int64]()
+    for i in range(3):
+        assert_equal(aa.get(i), al.get(i))
+        assert_equal(aa.get(i), Int64(i + 1))
+    var ca = run_sql(s.engine, String("select count(*) as c from arr"))
+    assert_true(ca.ok())
+    assert_equal(
+        ca.batches[0].column_at(0).as_primitive[DType.int64]().get(0),
+        Int64(3),
+    )
+
+
+def test_a_malformed_array_file_is_refused_naming_the_problem() raises:
+    var s = Session()
+    var bad = _write(String("t_bad.json"), String('[{"a":1},'))
+    var raised = False
+    try:
+        register_json(s, String("bad"), bad)
+    except e:
+        raised = True
+        assert_true(String(e).find("json array:") >= 0, String(e))
+    assert_true(raised)
+
+
 def test_plan_render() raises:
     var text = plan_render_text(_from_hex(String(SCAN_PLAN_HEX)))
     assert_true(text.startswith('Scan(path="orders"'))
@@ -416,6 +476,9 @@ def main() raises:
     test_csv_binding()
     test_csv_binding_missing_file()
     test_json_binding()
+    test_json_array_file_binding_says_format_array()
+    test_select_over_an_array_file_equals_select_over_its_lines_file()
+    test_a_malformed_array_file_is_refused_naming_the_problem()
     test_plan_render()
     test_plan_render_refuses_garbage()
     test_sql_result_answers_a_query_with_its_rows()

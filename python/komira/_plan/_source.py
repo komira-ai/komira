@@ -25,7 +25,7 @@ from komira._ops._rel import Scan
 
 from ._wire import arrow_name, member, pb, vocab
 
-__all__ = ["binding_source", "encode_scan", "parquet_source"]
+__all__ = ["binding_source", "encode_scan", "json_binding_is_array", "parquet_source"]
 
 # The binding variants a scan of each non-Parquet format reads
 # (`SourceVariantTag`, src/plan_proto/plan_vocabulary.proto).
@@ -66,6 +66,14 @@ def binding_source(binding: bytes) -> pb.WireScanSource:
     out = pb.WireScanSource()
     out.binding.ParseFromString(_need_bytes(binding, "binding"))
     return out
+
+
+def json_binding_is_array(binding: pb.WireScanBinding) -> bool:
+    """Whether the JSON binding `binding` reads a file that is one array of
+    records: the engine puts the string param `format` = `array` on it, and
+    leaves it off for a newline-delimited file."""
+    tag = member("PARAM_", "str")
+    return any(p.key == "format" and p.tag == tag and p.s == "array" for p in binding.params)
 
 
 def _source_of(node: Scan, sources: Mapping[str, pb.WireScanSource]) -> pb.WireScanSource:
