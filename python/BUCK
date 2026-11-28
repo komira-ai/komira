@@ -47,7 +47,11 @@ python_source_package(
         ":plan_pb2[plan_pb2]",
         ":plan_pb2[plan_vocabulary_pb2]",
     ],
-    visibility = ["komira//python/tests:"],
+    visibility = [
+        "komira//python/tests:",
+        "komira//src/tests/e2e/pandas_e2e:",
+        "komira//src/tests/e2e/polars_e2e:",
+    ],
 )
 
 # ---- The supported Pythons ---------------------------------------------------
