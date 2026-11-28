@@ -12,6 +12,10 @@
 #     record infers STRING and reads NULL in every row, beside a typed field.
 #   * test_escaped_field_key_named_by_spelling -- a field key with an escape
 #     is named by the text it spells.
+#   * test_malformed_struct_value_refused_at_its_token -- inside an object
+#     value, a key that is not a string, a key with no closing quote, a key
+#     with no colon, a colon with no value, and a string value with no
+#     closing quote are each refused with the exact tape message.
 #   * test_refusals_name_column_field_and_byte -- an array value in a column
 #     or in a field, an object inside an object, and a struct column of only
 #     `{}` are each refused with the exact message.
@@ -59,11 +63,17 @@ from jsonl.nested_inference import (
     merge_partial_with_children_into,
 )
 from jsonl.schema_inference import (
+    _infer_partial_into,
     infer_jsonl_schema,
     infer_jsonl_schema_parallel_into,
 )
 from jsonl.streaming_source import read_jsonl_streamed_to_batches
-from json_index.structural_index import JsonlPartitions, StructuralIndex
+from json_index.simd_primitives import TAG_COLON
+from json_index.structural_index import (
+    JsonlPartitions,
+    StructuralIndex,
+    build_structural_index,
+)
 
 comptime _EXPLICIT = " Pass an explicit schema via ctx.read_json_batch(path, schema)."
 comptime _TAIL = (
@@ -163,6 +173,61 @@ def test_escaped_field_key_named_by_spelling() raises:
     assert_equal(s.field_at(0).num_children(), 2)
     _assert_child(s, 0, 0, "ab", ArrowType.INT64)
     _assert_child(s, 0, 1, 'c"d', ArrowType.INT64)
+
+
+def _tape_prefix(text: String, k: Int) -> StructuralIndex:
+    """The first `k` tokens of the tape of `text`: a tape cut short."""
+    var full = build_structural_index(text.as_bytes())
+    var o = List[UInt32]()
+    var t = List[UInt8]()
+    for i in range(k):
+        o.append(full.offsets[i])
+        t.append(full.tags[i])
+    return StructuralIndex(o^, t^)
+
+
+def _tape_refusal(text: String, idx: StructuralIndex) raises -> String:
+    var b = _b(text)
+    var names = List[String]()
+    var tags = List[UInt8]()
+    var msg = String("not refused: ") + text
+    try:
+        _infer_partial_into(Span(b), idx, names, tags)
+    except e:
+        msg = String(e)
+    return msg
+
+
+def test_malformed_struct_value_refused_at_its_token() raises:
+    var w = String("infer_jsonl_schema: ")
+    assert_equal(
+        _refusal('{"u":{1:2}}'),
+        w + "expected TAG_QUOTE_OPEN at tape position 5, got tag="
+        + String(Int(TAG_COLON)),
+    )
+    assert_equal(
+        _refusal('{"u":{"a" 1}}'),
+        w + "expected TAG_COLON after key at byte 6",
+    )
+    # `{"u":{"a":"b"}}`: the tape is { " " : { " " : " " } } at bytes
+    # 0 1 3 4 5 6 8 9 10 12 13 14; cut it after the token named.
+    var text = String('{"u":{"a":"b"}}')
+    assert_equal(
+        _tape_refusal(text, _tape_prefix(text, 6)),
+        w + "missing TAG_QUOTE_CLOSE for key at byte 6",
+    )
+    assert_equal(
+        _tape_refusal(text, _tape_prefix(text, 7)),
+        w + "expected TAG_COLON after key at byte 6",
+    )
+    assert_equal(
+        _tape_refusal(text, _tape_prefix(text, 8)),
+        w + "truncated input (expected value after colon at byte 9)",
+    )
+    assert_equal(
+        _tape_refusal(text, _tape_prefix(text, 9)),
+        w + "missing TAG_QUOTE_CLOSE for string value at byte 6",
+    )
 
 
 def test_refusals_name_column_field_and_byte() raises:
@@ -469,6 +534,7 @@ def main() raises:
     test_null_and_absent_struct_keep_struct()
     test_all_null_field_reads_as_string_nulls()
     test_escaped_field_key_named_by_spelling()
+    test_malformed_struct_value_refused_at_its_token()
     test_refusals_name_column_field_and_byte()
     test_conflicts_name_the_column_and_field()
     test_merge_joins_struct_fields_in_file_order()

@@ -242,14 +242,11 @@ def _scalar_tag_at(
     key_offset: Int,
 ) raises -> UInt8:
     """The tag of the scalar (number / true / false / null) that follows the
-    colon at `colon_offset`. `t` is the tape position after the value (the
-    scalar ends where the next structural token starts, or at the end of the
-    input). `key_offset` names the key in the error for an empty value."""
-    var next_tape_pos: Int
-    if t < idx.size():
-        next_tape_pos = Int(idx.offsets[t])
-    else:
-        next_tape_pos = len(bytes)
+    colon at `colon_offset`. `t` is the tape position after the value: the
+    scalar ends where that structural token starts. Each caller has already
+    refused `t >= idx.size()` as a truncated input, so the token exists.
+    `key_offset` names the key in the error for an empty value."""
+    var next_tape_pos = Int(idx.offsets[t])
     var s_start = colon_offset + 1
     while s_start < next_tape_pos and _is_ws(bytes[s_start]):
         s_start += 1
