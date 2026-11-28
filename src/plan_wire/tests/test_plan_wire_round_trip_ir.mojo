@@ -2517,8 +2517,8 @@ def test_every_string_fn_n_member_round_trips() raises:
     # ⭐ THE TWO NUMBERS MUST AGREE, NOT ONLY EACH MATCH A LITERAL. Two
     # independent literal pins pass when the corpus enumerates fewer members
     # than the vocabulary (say ten against eleven), and the missing member
-    # round-trips through nothing with a green test naming it. The `== i`
-    # assertion below cannot see the gap either: it checks the members the
+    # round-trips through nothing with a green test naming it. The
+    # per-member pin below cannot see that either: it checks the members the
     # list HAS.
     assert_equal(
         len(sfnn_ops), STRING_FN_N_WIRE_MEMBERS,
@@ -2542,12 +2542,19 @@ def test_every_string_fn_n_member_round_trips() raises:
     var arg_names: List[String] = [
         String("a"), String("b"), String("s"), String("ts"),
     ]
+    # The engine values, pinned in declaration order. 14 to 16 are not
+    # assigned on this branch (the trim family takes them), so the list is
+    # not 0..N: each member is held to its own number.
+    var want_engine: List[Int] = [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 17, 18,
+    ]
+    assert_equal(len(want_engine), len(sfnn_ops), "one pinned value per member")
     for i in range(len(sfnn_ops)):
         assert_equal(
-            Int(sfnn_ops[i]), i,
-            "StringFnN engine values are not 0..N in declaration order. The"
-            + " wire number is engine+1, so a renumbering silently re-points"
-            + " every encoded call at a different function.",
+            Int(sfnn_ops[i]), want_engine[i],
+            "a StringFnN engine value moved. The wire number is engine+1, so"
+            + " a renumbering silently re-points every encoded call at a"
+            + " different function.",
         )
         # ⚠ THE ARITY COMES FROM THE ENGINE'S OWN TABLE, never from a number
         # written here — and a VARIADIC member is built at its floor PLUS ONE,
