@@ -31,7 +31,7 @@ _BOTH = _rows(
     (("index", "set_index", "reset_index", "sort_index", "reindex"), "komira frames have no index"),
     (("sample",), ".sample() is not supported: it picks rows at random, and a plan names no random rows"),
     (
-        ("shift", "diff", "pct_change", "ffill", "bfill", "interpolate", "expanding"),
+        ("ffill", "bfill", "interpolate", "expanding"),
         ".{name}() is not supported yet",
     ),
     (
@@ -42,6 +42,10 @@ _BOTH = _rows(
 )
 
 FRAME = _BOTH | _rows(
+    (
+        ("shift", "diff", "pct_change"),
+        'DataFrame.{name}() of every column is not supported yet: take one column, as df["column"].{name}()',
+    ),
     (
         ("join",),
         "DataFrame.join joins on the index, which komira frames do not have; use merge(other, on=...)",
@@ -59,7 +63,7 @@ FRAME = _BOTH | _rows(
         ".{name}() is pandas' own: run with materialize(), then call to_pandas().{name}()",
     ),
     (
-        ("pivot", "pivot_table", "melt", "stack", "unstack", "transpose", "T"),
+        ("pivot", "pivot_table", "stack", "unstack", "transpose", "T"),
         ".{name}() is not supported yet: the plan has no node for it",
     ),
     (
@@ -110,7 +114,7 @@ GROUPBY = _rows(
 MODULE = _rows(
     (("Index", "MultiIndex", "RangeIndex"), "komira frames have no index"),
     (
-        ("pivot_table", "melt", "crosstab", "get_dummies"),
+        ("pivot_table", "crosstab", "get_dummies"),
         "komira.{name}() is not supported yet: the plan has no node for it",
     ),
     (

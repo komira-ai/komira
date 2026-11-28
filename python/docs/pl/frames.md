@@ -24,7 +24,7 @@ imports polars.
 - **Readers.** `scan_parquet`, `scan_ndjson` and `scan_csv`.
 - **`LazyFrame`.** `select`, `with_columns`, `filter`, `sort`, `head`,
   `limit`, `slice`, `tail`, `top_k`, `bottom_k`, `drop`, `rename`,
-  `drop_nulls`, `columns`, `schema`, `explain` and `collect`;
+  `drop_nulls`, `unpivot`, `columns`, `schema`, `explain` and `collect`;
   [`group_by`, `join` and `unique`](group_by_join_unique.md) (newer than
   0.1.1623).
 - **Writing.** [`sink_csv`, `sink_parquet` and `sink_ndjson`](writing_files.md)
@@ -34,5 +34,5 @@ imports polars.
   tables' message for the names they hold.
 
 The expressions are on [their own page](expressions.md). Not built yet:
-`from_arrow`, `shift`, `join_asof`, regular expressions, and in `.dt`
+`from_arrow`, `join_asof`, regular expressions, and in `.dt`
 everything but `truncate(every)`.
