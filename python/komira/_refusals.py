@@ -59,7 +59,7 @@ FRAME = _BOTH | _rows(
         ".{name}() is pandas' own: run with materialize(), then call to_pandas().{name}()",
     ),
     (
-        ("pivot", "pivot_table", "melt", "stack", "unstack", "explode", "transpose", "T"),
+        ("pivot", "pivot_table", "stack", "unstack", "explode", "transpose", "T"),
         ".{name}() is not supported yet: the plan has no node for it",
     ),
     (
@@ -84,6 +84,12 @@ SERIES = _BOTH | _rows(
         ".{name}() gives a Series indexed by the values in pandas, and a komira Series has no index: "
         'count the rows per value with df.groupby(column).size(), and sort them with sort_values("size", ascending=False)',
     ),
+    (
+        ("unique",),
+        ".{name}() gives the distinct values as an array in pandas, which needs the rows, and a komira Series is "
+        "part of a plan: select the column as a frame and drop its duplicates, as "
+        "df[[column]].drop_duplicates(), then run it with materialize()",
+    ),
 )
 
 GROUPBY = _rows(
@@ -93,13 +99,18 @@ GROUPBY = _rows(
         ("ngroups", "groups", "indices", "get_group"),
         ".{name} needs a query to run; aggregate with .size() and materialize()",
     ),
-    (("ohlc", "resample"), ".{name}() is not supported: komira has no time index"),
+    (("ohlc",), ".{name}() is not supported: komira has no time index"),
+    (
+        ("resample",),
+        "GroupBy.resample() is not supported yet: resample the frame with df.resample(rule, on=column), "
+        "which groups by the bucket alone",
+    ),
 )
 
 MODULE = _rows(
     (("Index", "MultiIndex", "RangeIndex"), "komira frames have no index"),
     (
-        ("pivot_table", "melt", "crosstab", "get_dummies"),
+        ("pivot_table", "crosstab", "get_dummies"),
         "komira.{name}() is not supported yet: the plan has no node for it",
     ),
     (

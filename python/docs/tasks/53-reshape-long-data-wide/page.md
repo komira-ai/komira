@@ -69,6 +69,6 @@ Output:
 ## Related
 
 - [How do I make a pivot table?](../51-make-pivot-table/page.md) (rank 51, partial)
-- [How do I melt (unpivot) wide data to long?](../52-melt-wide-data-long/page.md) (rank 52, partial)
+- [How do I melt (unpivot) wide data to long?](../52-melt-wide-data-long/page.md) (rank 52, works)
 - [How do I cross-tabulate two columns?](../54-cross-tabulate-two-columns/page.md) (rank 54, partial)
 - How do I group by a column and sum another column? (rank 4, works; no page yet)
