@@ -56,7 +56,6 @@ TABLES = {
         "to_arrow": _PLAN,
         "fetch": _PLAN,
         "with_column": "with_column() is not a polars verb; use with_columns()",
-        "unpivot": _NO_NODE,
         "explode": _NO_NODE,
         "cache": _RUNS_AT,
         "profile": _RUNS_AT,
@@ -77,6 +76,13 @@ TABLES = {
     "LazyGroupBy": {
         "first": _ORDERED_KEY,
         "last": _ORDERED_KEY,
+    },
+    "ExprDateTimeNameSpace": {
+        name: (
+            ".dt.{name}() is not supported yet: komira.pl's dt has truncate(every); "
+            "the pandas-shaped frame's .dt has the date parts"
+        )
+        for name in ("year", "quarter", "month", "day", "weekday", "ordinal_day", "hour", "minute", "second")
     },
 }
 

@@ -55,7 +55,7 @@ marked **not built** is designed, but the skin does not define it yet: calling i
 | `between` | `s.between(lo, hi, inclusive="both")`, not built | `expr.is_between(lo, hi, closed="both")` | the two comparisons `between_of` and the SQL parser build, not `EXPR_BETWEEN` | in its node; the cell stays empty (see [Grounding](#grounding-that-no-surface-reaches)) |
 | `string_functions` | `s.str.lower`, `upper`, `len`, `slice`, `startswith`, `endswith`, `contains(p, regex=False)`, `replace(p, v, regex=False)`, `pad`; `+` of strings builds an arithmetic `add`, not a concatenation; not built: `strip` (refused by name) | `expr.str.to_lowercase`, `to_uppercase`, `len_chars`, `starts_with`, `ends_with`, `contains(p, literal=True)`; not built: `strip_chars`, `len_bytes`, `slice`, `replace(p, v, literal=True)`, `pad_start`, `pad_end`, `kpl.concat_str(exprs, separator=...)` | `EXPR_STRING_OP`, `EXPR_STRING_FN`, `EXPR_STRING_FN_N`, `EXPR_SUBSTRING` | in its node |
 | `regexp` | `s.str.contains(p, regex=True)`, `match`, `fullmatch`, `extract(p, expand=False)` (one group), `replace(p, v, regex=True)` (every match) | not built: `expr.str.contains(p)` (raises `UnsupportedOperation` unless `literal=True`), `extract(p, group_index)`, `replace(p, v)` (first match), `replace_all(p, v)` | `EXPR_REGEXP` | in its node |
-| `temporal_extract` | `s.dt.year`, `quarter`, `month`, `day`, `hour`, `minute`, `second`, `microsecond`, `dayofweek`, `dayofyear`, `floor(freq)` for one fixed unit | not built (the skin has no `expr.dt`): `expr.dt.year`, `quarter`, `month`, `day`, `hour`, `minute`, `second`, `millisecond`, `microsecond`, `weekday`, `ordinal_day`, `week`, `truncate(every)` for one fixed unit | `EXPR_EXTRACT` with the matching unit; pandas `dayofweek` is ISO minus one (Monday 0), polars `weekday` is ISO (Monday 1) | in its node |
+| `temporal_extract` | `s.dt.year`, `quarter`, `month`, `day`, `hour`, `minute`, `second`, `microsecond`, `dayofweek`, `dayofyear`, `floor(freq)` for one fixed unit; `floor("W")` and the other calendar rules refused, as pandas refuses them (use `df.resample`) | `expr.dt.truncate(every)` for `"1d"`, `"1w"` (from Monday) and `"1mo"`; not built: `expr.dt.year`, `quarter`, `month`, `day`, `hour`, `minute`, `second`, `millisecond`, `microsecond`, `weekday`, `ordinal_day`, `week`, a multiple of a unit | `EXPR_EXTRACT` with the matching unit; pandas `dayofweek` is ISO minus one (Monday 0), polars `weekday` is ISO (Monday 1) | in its node |
 | `math_functions` | not built: NumPy ufuncs on a `Series` (`np.sqrt(s)`, `np.log(s)`), `**` | not built: `expr.sqrt`, `exp`, `log(base)`, `log10`, `log1p`, `sin`, `cos`, `tan`, `arcsin`, `arccos`, `arctan`, `floor`, `ceil`, `pow`; the NumPy ufuncs of the same names | `EXPR_MATH_FN`, `EXPR_MATH_FN2` | in its node |
 | `nested_access` | `s.struct.field(name)`, not built | `expr.struct.field(name)`, not built | `EXPR_STRUCT_FIELD` | in its node |
 | `json_extract` | - | `expr.str.json_path_match(path)`, not built | `EXPR_JSON_EXTRACT` | in its node |
@@ -68,14 +68,14 @@ marked **not built** is designed, but the skin does not define it yet: calling i
 | `join_cross` | `how="cross"` | `how="cross"` | JOIN, `JOIN_CROSS` | cut; a cross join that names a key is refused (`LOWERING_JOIN_UNSERVED`) |
 | `join_asof` | `km.merge_asof(l, r, on=..., by=..., direction=...)`; `allow_exact_matches=False` refused; not built | `lf.join_asof(o, on=..., by=..., strategy="backward"\|"forward"\|"nearest")`, not built | ASOF_JOIN | refused at lower |
 | `aggregate` | `df.agg(total=("v", "sum"))`, `df.sum()` and the other frame reductions; a one-row frame (rules section 8, ruling 1) | `lf.select(kpl.col("v").sum())`, `lf.select(kpl.len())` | AGGREGATE with no keys | cut |
-| `group_by` | `df.groupby(keys).agg(...)`, `.size()`, `.count()`, `.sum()`, `.mean()`, `.min()`, `.max()` and the others (rules section 8, ruling 4) | `lf.group_by(keys).agg(...)`, `.len()`, `.sum()` and the others | AGGREGATE; pandas adds a SORT above it (`sort=True`) and a FILTER of missing keys below it (`dropna=True`) | cut, for the group key types the sinks serve; a grouped sum or mean of a float column is refused when the plan runs, naming its step (the grouped sinks fold no float argument) |
-| `window` | `df.groupby(k)[c].transform("sum")`; on an ordered frame `.cumsum()`, `.rolling(n, min_periods=1).mean()`; `.rank(method="min"\|"dense")`; a `Series` aggregate used inside `assign` | `expr.over(keys)`; with an order (`order_by=` or an ordered frame) `cum_sum`, `cum_count`, `cum_min`, `cum_max`, `rolling_sum`, `rolling_mean`, `rolling_min`, `rolling_max`; `rank(method="min"\|"max"\|"dense"\|"average")`; an aggregate beside a row-wise value in `select`, `with_columns` or `filter` (a broadcast) | PARTITION_BY (`select_broadcasting_aggregates` for a broadcast); rules section 7 for the order | cut; a key or argument type the window sink does not serve is refused (`LOWERING_WINDOW_UNSERVED`) |
+| `group_by` | `df.groupby(keys).agg(...)`, `.size()`, `.count()`, `.sum()`, `.mean()`, `.min()`, `.max()` and the others (rules section 8, ruling 4); `df.resample(rule, on=column)` with `D`, `W` (`W-SUN`), `MS` and `ME` (`M`) groups by the bucket of a date column, labelled as pandas labels it (komira/_resample.py), with no row order and no empty buckets | `lf.group_by(keys).agg(...)`, `.len()`, `.sum()` and the others; `lf.group_by_dynamic(index, every="1d"\|"1w"\|"1mo", group_by=...)` groups by `col(index).dt.truncate(every)` with polars' default windows | AGGREGATE; pandas adds a SORT above it (`sort=True`) and a FILTER of missing keys below it (`dropna=True`) | cut, for the group key types the sinks serve; a grouped sum or mean of a float column is refused when the plan runs, naming its step (the grouped sinks fold no float argument) |
+| `window` | `df.groupby(k)[c].transform("sum")`; on an ordered frame `.cumsum()`, `.rolling(n, min_periods=1).mean()`, `.shift(periods)`, `.diff(periods)`, `.pct_change(periods)`; `.rank(method="min"\|"dense")`; a `Series` aggregate used inside `assign` | `expr.over(keys)`; with an order (`order_by=` or an ordered frame) `cum_sum`, `cum_count`, `cum_min`, `cum_max`, `rolling_sum`, `rolling_mean`, `rolling_min`, `rolling_max`, `shift(n)`, `diff(n, null_behavior="ignore")`; `rank(method="min"\|"max"\|"dense"\|"average")`; an aggregate beside a row-wise value in `select`, `with_columns` or `filter` (a broadcast) | PARTITION_BY (`select_broadcasting_aggregates` for a broadcast; LAG and LEAD for a shift); rules section 7 for the order | cut; a key or argument type the window sink does not serve is refused (`LOWERING_WINDOW_UNSERVED`) |
 | `sort` | `df.sort_values(by, ascending=True, na_position="last")` | `lf.sort(by, descending=False, nulls_last=False)` | SORT, every key with an explicit `nulls_first` (rules section 8, ruling 5) | cut |
 | `topn` | `df.nlargest(n, columns)`, `df.nsmallest(n, columns)`, not built; `df.sort_values(...).head(n)` reaches the same `SINK_TOPN` as a LIMIT over a SORT | `lf.top_k(k, by=...)`, `lf.bottom_k(k, by=...)` | TOPN; ties at the boundary as in rules section 7 | cut (SINK_TOPN) |
 | `topn_per_group` | `df.sort_values(o).groupby(k).head(n)`, not built | `lf.sort(o).group_by(k).head(n)`, not built | PARTITION_TOPN | refused at lower |
 | `limit` | `df.head(n)` | `lf.head(n)`, `lf.limit(n)`; `lf.slice(offset, n)` on an ordered frame | LIMIT, offset 0 unless `slice` | cut; a limit or an offset above a sort is cut as that range of the sort (SINK_TOPN), an offset over no sort is refused |
 | `distinct` | `df.drop_duplicates()`, `df.drop_duplicates(subset=..., keep="first"\|"last"\|False)`; `df.duplicated(subset, keep)`, a bool `Series`; `s.unique()` refused by name (it gives an array of the rows) | `lf.unique()`, `lf.unique(subset=..., keep="any"\|"none")` | DISTINCT of whole rows; both skins build a `subset` of fewer columns, and pandas `keep=False` and polars `keep="none"` over one, as a PARTITION_BY (`ROW_NUMBER` or `COUNT` per value) under a FILTER, and pandas `duplicated` as that window `> 1` (dataframe_surface.md, rules section 7) | whole rows served by lowering for the key coverage of the grouped sinks; a `subset` of fewer columns, and `duplicated`, are cut as a window (`LOWERING_WINDOW_UNSERVED` for a type the window sink does not serve) |
-| `union` | `km.concat(frames)` | `kpl.concat(frames, how="vertical")` | UNION of one schema (`concat_schema_check`; rules section 8, ruling 15) | cut |
+| `union` | `km.concat(frames)`; `df.melt(id_vars, value_vars, var_name, value_name)` and `km.melt(df, ...)` | `kpl.concat(frames, how="vertical")`; `lf.unpivot(on, index=, variable_name=, value_name=)` | UNION of one schema (`concat_schema_check`; rules section 8, ruling 15); a melt or unpivot is a UNION of one PROJECT per value column (the id columns, the column's name as a string literal, the column), its value columns of one type | cut |
 | `subquery` | - | - | neither library has a subquery inside an expression; a broadcast aggregate is a window | - |
 | `view` | `km.add_sql_binding(name, df)`, then `km.sql(...)`; or `km.sql(..., name=df)`; not built (`Session.add_sql_binding` binds `komira.files` sources, not frames, and `Session.sql` takes SQL text only) | `km.add_sql_binding(name, lf)`, then `km.sql(...)`; or `km.sql(..., name=lf)`; not built | VIEW_REF | not wired |
 | `udf_map` | `s.map(f)`, `s.apply(f)`, `df.apply(f, axis=1)`; not built | `expr.map_elements(f, return_dtype=...)`, `expr.map_batches(f, return_dtype=...)`; not built | a `UdfRef` called by `WireUdfApply` | not wired: libkomira's plan entry refuses an envelope that carries `UdfRef` entries at step `decode` (`PLAN_WIRE_UDFS_DROPPED`). Lowering, for a Mojo caller of `plan_envelope_from_bytes`, cuts a call that is a whole projection column (`OP_UDF_APPLY`) and refuses one inside a larger expression (`LOWERING_UDF_UNSERVED`) |
@@ -158,7 +158,7 @@ A verb that does exist but refuses some arguments, or an unordered frame, is not
 | name | message |
 |---|---|
 | `Index`, `MultiIndex`, `RangeIndex` | `komira frames have no index` |
-| `pivot_table`, `melt`, `crosstab`, `get_dummies` | `komira.<name>() is not supported yet: the plan has no node for it` |
+| `pivot_table`, `crosstab`, `get_dummies` | `komira.<name>() is not supported yet: the plan has no node for it` |
 | `merge_ordered` | `merge_ordered() fills by row order, which a frame does not have; use merge() then sort_values()` |
 | `to_datetime`, `to_numeric` | `komira.<name>() is not supported; cast a column with s.astype(...)` |
 | `NamedAgg` | `use a tuple: agg(out=("column", "func"))` |
@@ -182,12 +182,13 @@ In the `read_*` message, `<format>` is the format of the name looked up (`parque
 | `index`, `set_index`, `reset_index`, `sort_index`, `reindex` | both | `komira frames have no index` |
 | `join` | `DataFrame` | `DataFrame.join joins on the index, which komira frames do not have; use merge(other, on=...)` |
 | `sample` | both | `.sample() is not supported: it picks rows at random, and a plan names no random rows` |
-| `shift`, `diff`, `pct_change`, `ffill`, `bfill`, `interpolate`, `expanding` | both | `.<name>() is not supported yet` |
+| `ffill`, `bfill`, `interpolate`, `expanding` | both | `.<name>() is not supported yet` |
+| `shift`, `diff`, `pct_change` | `DataFrame` | `DataFrame.<name>() of every column is not supported yet: take one column, as df["column"].<name>()` |
 | `to_pandas`, `to_polars`, `to_arrow` | `DataFrame` | `a komira DataFrame is a plan: run it with .materialize(), then call .<name>() on the Result` |
 | `iterrows`, `itertuples`, `items`, `values`, `to_numpy`, `to_list`, `tolist`, `item` | both | `.<name> needs the rows: run the frame with materialize(), then convert the Result with to_pandas()` |
 | `shape`, `size`, `empty` | `DataFrame` | `.<name> needs a query to run: count rows with df.agg(n=(column, "size")).materialize()` |
 | `to_dict`, `to_records`, `to_excel`, `to_sql`, `to_string`, `to_markdown` | `DataFrame` | `.<name>() is pandas' own: run with materialize(), then call to_pandas().<name>()` |
-| `pivot`, `pivot_table`, `melt`, `stack`, `unstack`, `explode`, `transpose`, `T` | `DataFrame` | `.<name>() is not supported yet: the plan has no node for it` |
+| `pivot`, `pivot_table`, `stack`, `unstack`, `explode`, `transpose`, `T` | `DataFrame` | `.<name>() is not supported yet: the plan has no node for it` |
 | `describe`, `info`, `memory_usage` | `DataFrame` | `.<name>() reports on a pandas object; run with materialize(), then call to_pandas().<name>()` |
 | `query`, `eval` | `DataFrame` | `.<name>() takes an expression as text, which komira does not parse; write df[df["a"] > 1]` |
 | `collect` | `DataFrame` | `.collect() is the polars-shaped skin's word; this frame runs at .materialize()` |
@@ -204,17 +205,19 @@ In the `read_*` message, `<format>` is the format of the name looked up (`parque
 | `first`, `last`, `nth`, `cumcount` | `.<name>() is not supported yet; use min() or max() of an ordered key` |
 | `filter` | `GroupBy.filter() is not supported yet; aggregate, then filter the result` |
 | `ngroups`, `groups`, `indices`, `get_group` | `.<name> needs a query to run; aggregate with .size() and materialize()` |
-| `ohlc`, `resample` | `.<name>() is not supported: komira has no time index` |
+| `ohlc` | `.<name>() is not supported: komira has no time index` |
+| `resample` | `GroupBy.resample() is not supported yet: resample the frame with df.resample(rule, on=column), which groups by the bucket alone` |
 
-### `LazyFrame`, `LazyGroupBy` and `Expr`
+### `LazyFrame`, `LazyGroupBy`, `Expr` and `ExprDateTimeNameSpace`
 
 | name | on | message |
 |---|---|---|
 | `materialize` | `LazyFrame` | `.materialize() is the pandas-shaped skin's word; this frame runs at .collect()` |
 | `to_pandas`, `to_polars`, `to_arrow`, `fetch` | `LazyFrame` | `a LazyFrame is a plan: run it with .collect(), then convert the Result` |
 | `with_column` | `LazyFrame` | `with_column() is not a polars verb; use with_columns()` |
-| `unpivot`, `explode` | `LazyFrame` | `.<name>() is not supported yet: the plan has no node for it` |
+| `explode` | `LazyFrame` | `.<name>() is not supported yet: the plan has no node for it` |
 | `cache`, `profile`, `collect_async` | `LazyFrame` | `.<name>() is not supported: komira runs a plan only at .collect()` |
 | `apply` | `Expr` | `Expr.apply is not a polars verb; use map_elements(f, return_dtype=...)` |
 | `sort_by` | `Expr` | `Expr.sort_by() is not supported: the plan carries no order inside an expression; sort the frame instead` |
 | `first`, `last` | `Expr`, `LazyGroupBy` | `.<name>() is not supported yet; use .min() or .max() of an ordered key` |
+| `year`, `quarter`, `month`, `day`, `weekday`, `ordinal_day`, `hour`, `minute`, `second` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every); the pandas-shaped frame's .dt has the date parts` |
