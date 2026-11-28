@@ -38,6 +38,7 @@ from std.testing import (
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
+from byte_buffer.heap_region import HeapRegion
 from arrow.column_builder import ColumnBuilder
 from arrow.list_array import ListArray
 from arrow.primitive_array import PrimitiveArray
@@ -87,7 +88,7 @@ def _names_of(n: Int) -> List[String]:
 
 def _assemble(
     var ids: List[Int],
-    var xs: Column,
+    var xs: Column[HeapRegion],
     var names: List[String],
     child_nullable: Bool = True,
 ) raises -> RecordBatch:
@@ -217,7 +218,7 @@ def test_string_elements_unnest_and_a_null_list_keeps_one_null_row() raises:
     assert_true(m.batch.schema.field_arrow_type(1) == ArrowType.STRING)
 
 
-def _list_with_null_elements() raises -> Column:
+def _list_with_null_elements() raises -> Column[HeapRegion]:
     """Two lists, [5, NULL, 6] and [NULL]."""
     var child = ColumnBuilder[DType.int64].with_capacity(4)
     child.append(Int64(5))
@@ -400,9 +401,11 @@ def test_an_unknown_column_and_a_non_list_column_are_refused_by_name() raises:
     var m2 = Morsel(_int_batch(lists, _valid(1)), 0, 0)
     with assert_raises(contains="unnest: column 'id' is not a list"):
         _ = plain.execute(m2)
+    # `execute` took m2's batch before it raised: read a fresh one's schema.
+    var fresh = _int_batch(lists, _valid(1))
     with assert_raises(contains="unnest: column 'name' is not a list"):
         _ = UnnestShared(MorselOp.unnest("name", True)).output_schema(
-            m2.batch.schema
+            fresh.schema
         )
 
 
