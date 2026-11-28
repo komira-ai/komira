@@ -133,6 +133,9 @@ def test_two_child_kinds_check_both_sides() raises:
     _bad(Expr.map_get(_c("nope"), _c("s")), "map_get parent")
     _bad(Expr.map_get(_c("s"), _c("nope")), "map_get key")
     _ok(Expr.map_get(_c("s"), _one()), "map_get")
+    _bad(Expr.list_get(_c("nope"), _one()), "list_get parent")
+    _bad(Expr.list_get(_c("s"), _c("nope")), "list_get index")
+    _ok(Expr.list_get(_c("s"), _one()), "list_get")
 
 
 def _case(var cond: Expr, var result: Expr, var default: Expr) -> Expr:

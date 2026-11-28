@@ -112,6 +112,7 @@ from plan_expr.expr import (
     EXPR_REGEXP,
     EXPR_STRUCT_FIELD,
     EXPR_STRUCT_FIELD_IDX,
+    EXPR_LIST_GET,
     EXPR_MAP_GET,
     EXPR_JSON_EXTRACT,
     EXPR_EXTRACT,
@@ -1258,6 +1259,16 @@ def resolve_expr_binding_leaves(
         )
         return n + resolve_expr_binding_leaves(
             g.key[], resolvers, scan_registry, snapshots
+        )
+    if tag == EXPR_LIST_GET:
+        if not expr._list_get:
+            return 0
+        ref lg = expr._list_get.value()
+        var n = resolve_expr_binding_leaves(
+            lg.parent[], resolvers, scan_registry, snapshots
+        )
+        return n + resolve_expr_binding_leaves(
+            lg.index[], resolvers, scan_registry, snapshots
         )
     if tag == EXPR_WHEN:
         if not expr._when:

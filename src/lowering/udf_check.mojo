@@ -53,6 +53,7 @@ from plan_expr.expr import (
     EXPR_IN_LIST,
     EXPR_JSON_EXTRACT,
     EXPR_LITERAL,
+    EXPR_LIST_GET,
     EXPR_MAP_GET,
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
@@ -299,6 +300,10 @@ def _udf_apply_count(e: Expr) raises -> Int:
     if tag == EXPR_MAP_GET:
         return _udf_apply_count(e.map_get_parent_ref()) + _udf_apply_count(
             e.map_get_key_ref()
+        )
+    if tag == EXPR_LIST_GET:
+        return _udf_apply_count(e.list_get_parent_ref()) + _udf_apply_count(
+            e.list_get_index_ref()
         )
     if tag == EXPR_WHEN:
         var n = _udf_apply_count(e.when_default_ref())
