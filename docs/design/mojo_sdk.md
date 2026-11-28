@@ -84,12 +84,12 @@ Fixed before this design, and not reopened here:
 
 ## The Mojo SDKs
 
-| | Mojo: the untyped SDK, `komira` | Mojo physical plan, `komira_physical` | A typed SDK, possibly later |
+| | Mojo: the untyped SDK, `komira` | Mojo direct, `komira_direct` | A typed SDK, possibly later |
 |---|---|---|---|
 | what the user writes | files and SQL text, and later logical plans; reads rows back | the physical plan itself: pipelines, their operators and the step that ends each, run as written | a program whose schema is a compile-time value |
 | when names and types are checked | at run time, when the library binds the plan | at run time, when the plan is submitted (§5) | when the user's program is compiled |
 | what it rests on | the shared library's C interface (§1 to §3) | the engine's Mojo libraries, linked into the user's program (§5) | the typed operator tables (§6) |
-| what installing it compiles | `komira` and the 19 libraries of its closure (§4); no engine | `komira_physical` and the 88 libraries of its closure (`sdk_exec`, its 86 and `komira_error`), the engine among them; of these, 58 packages are still to publish (§5) | not designed |
+| what installing it compiles | `komira` and the 19 libraries of its closure (§4); no engine | `komira_direct` and the 88 libraries of its closure (`sdk_exec`, its 86 and `komira_error`), the engine among them; of these, 58 packages are still to publish (§5) | not designed |
 | built | first | second | not planned; the owner has not ruled on it |
 
 The untyped SDK comes first because the examples gate needs it and because it needs only four
@@ -209,8 +209,8 @@ The behaviour:
   the Mojo packages alone: they come from checks `komira` makes before the library is called.
   Python's `LibraryLoadError` and `UnsupportedCpuError` carry no code.
 - **Where it lives.** `KomiraError` and `error_class()` live in a small package of their own,
-  `komira_error`, with no dependencies. `komira` and `komira_physical` both import it, so a
-  physical-plan error has the same type as a session error, and `komira_physical` does not depend on
+  `komira_error`, with no dependencies. `komira` and `komira_direct` both import it, so a
+  physical-plan error has the same type as a session error, and `komira_direct` does not depend on
   `komira` or on the shared library.
 - **Typed raises.** A `KomiraError` raised by type needs the pinned compiler's typed raises:
   `def sql(mut self, query: String) raises KomiraError -> Result`. No function under `src/`
@@ -302,7 +302,7 @@ user's own Mojo already has (below).
 Linux arm64, said for each package:
 - **`komira`** has no linux-arm64 build because the shared library has none. That is listed with
   the gate's exceptions (the gate question of komira-ai/komira#2495).
-- **`komira_physical`** does not use the shared library, and it is not built for linux-arm64 either.
+- **`komira_direct`** does not use the shared library, and it is not built for linux-arm64 either.
   No mopm package is built for linux-arm64 today ([docs/releases.md](../releases.md)), and its
   closure links `awslc`, whose static archive has no linux-arm64 build (`src/awslc/README.md`:
   "Not built: ... the linux arm64 assembly set"). It is outside the gate, so this is no gate
@@ -453,9 +453,10 @@ closure: `komira_error`, the 13 of `arrow` and `arrow_ipc`, and the 5 of the `pl
 of them is an engine library *(inferred: a `.mojoc` holds no machine code, so the user's build
 compiles every library it imports)*.
 
-## 5. Mojo physical plan: `komira_physical`
+## 5. Mojo direct: `komira_direct`
 
-**PROPOSED.** A separate package, `komira_physical`, imported as `komira_physical`. The user's code
+**PROPOSED.** A separate package, `komira_direct`, imported as `komira_direct`. The name is the
+owner's. The user's code
 writes the physical plan: the pipelines, the operators inside each one, and the step that ends each
 pipeline. The plan goes to the executor as written. There is no binder, no optimizer and no
 lowering, so nothing reorders, pushes down, fuses or chooses a sink for the user. Schemas are
@@ -498,7 +499,7 @@ city`. *(PROPOSED; the spelling of list arguments follows whatever the pinned co
 lists of the SDK's `Expr`.)*
 
 ```mojo
-from komira_physical import Engine, PhysicalPlan, parquet, col, lit, count_rows, sum_of
+from komira_direct import Engine, PhysicalPlan, parquet, col, lit, count_rows, sum_of
 
 def main() raises:
     var engine = Engine()
@@ -513,7 +514,7 @@ def main() raises:
     print(result)
 ```
 
-`engine.run` returns a `Result` of `komira_physical`'s own, over the result batch. It prints the
+`engine.run` returns a `Result` of `komira_direct`'s own, over the result batch. It prints the
 same `format_table` text as `komira`'s `Result`, by the same rule: the first 20 rows are formatted
 when it is built, and a formatting failure keeps the rows and prints one fixed line (§1). So a Mojo
 physical plan example prints the same way as a Mojo example. The pipeline's output schema, a
@@ -570,12 +571,12 @@ Two changes make this hold, both **PROPOSED**:
   goes in `run_lowered_plan_with` in `sdk_exec`, before it calls `run_plan`. Today a missing
   result is named only after the whole run (`out.take(lowered.result_seg_id)`). A lowered plan
   passes both checks, and the table becomes the one list `lowering` and the executor share.
-- **In `komira_physical`.** The checks that need schemas: column names, types and output schemas.
+- **In `komira_direct`.** The checks that need schemas: column names, types and output schemas.
   The builder holds the flowing schema of each pipeline when the plan is submitted, so it can run
   them.
 
 Each refusal is a `KomiraError` from `komira_error` (§1) whose code is the name above and whose
-message names the pipeline, the operator and the column. `komira_physical` depends on `komira_error`
+message names the pipeline, the operator and the column. `komira_direct` depends on `komira_error`
 and on the engine's closure (below), and not on `komira` or the shared library.
 
 ### What is stable enough to expose, and what is not
@@ -605,7 +606,7 @@ So:
 - **Not exposed.** `SegmentDescPod`, `SourceSpecPod`, `MorselOp`, `ParamTable`, sink indices, edge
   tags, `ir_version`, key type and orientation tags, order keys, morsel sizes, the estimates and the
   slots. The builder writes them. When the IR changes, the change updates the builder and its welded
-  tests in the same pull request, because `komira_physical` is built in this
+  tests in the same pull request, because `komira_direct` is built in this
   repository. A user's program
   does not change.
 
@@ -619,7 +620,7 @@ so this design settles it by the reading above ("What the design decides, and wh
 
 ### Which libraries it needs
 
-`komira_physical` links the engine: `sdk_exec` for `EngineContext` and `run_lowered_plan_with`, and
+`komira_direct` links the engine: `sdk_exec` for `EngineContext` and `run_lowered_plan_with`, and
 `physical_plan`, `plan_expr`, `plan_ir`, `lowering`, `pipeline_exec` and `parquet_footers` for the
 plan and its schemas. So it needs the engine's closure published, which the next section computes.
 
@@ -634,18 +635,18 @@ would need an execution context outside `sdk_exec`. That is a later refactor, no
 
 ### How the plan builder is tested
 
-- **The README example.** The README of `komira_physical` holds the plan above. It writes its input
-  file first, with `komira_physical`'s `write_parquet(batch, path)` over `sdk_exec`'s
+- **The README example.** The README of `komira_direct` holds the plan above. It writes its input
+  file first, with `komira_direct`'s `write_parquet(batch, path)` over `sdk_exec`'s
   `write_parquet_result`, and asserts the rows. So the install test runs it against the installed
   packages.
-- **Task pages.** This surface is the form "Mojo physical plan", key `mojo_plan`. Its tree is
-  `src/komira_physical/docs/tasks/`, in its own package, as komira-ai/komira#2495 places a tree, and
+- **Task pages.** This surface is the form "Mojo direct", key `mojo_plan`. Its tree is
+  `src/komira_direct/docs/tasks/`, in its own package, as komira-ai/komira#2495 places a tree, and
   it has its own tab. This path replaces `src/komira/docs/mojo_plan_tasks/` of the text the two
   designs shared earlier, which assumed both forms were one package. A task is shown in that form
   only when the builder can write its plan. Until the builder lands, every task's `mojo_plan` record
   is `not-shown`, with that reason.
 - **Welded tests.**
-  - The same query through `komira` and through `komira_physical` gives the same rows.
+  - The same query through `komira` and through `komira_direct` gives the same rows.
   - Each submit refusal of the table above is asserted by its exact message: an unknown column, a
     filter that is not boolean, a sum over a string, an unserved sink, a result pipeline that is
     not the root, and a pipeline that reads the output of a pipeline that does not exist.
@@ -716,7 +717,7 @@ The same walk over the imports of `sdk_exec`'s other modules then gives:
 |---|---|
 | closure | **86**, plus `sdk_exec` |
 | published | 30 (`rowcell` and `uuid` leave the closure) |
-| to publish | **56**, then `sdk_exec`, then `komira_physical`: **58 packages** |
+| to publish | **56**, then `sdk_exec`, then `komira_direct`: **58 packages** |
 | of the 56: depends on an unpublished library | 33 |
 | of the 56: no README example | 16 |
 | of the 56: native dependency pending | 5: `async_rt`, `fs`, `objectstore`, `parquet_codec`, `scan_source` |
@@ -821,7 +822,7 @@ The columns:
 | 14 | `op_join_probe` | depends on an unpublished library | not measured | 16 | measure coverage; reach 99% if short; claim the name |
 | 15 | `pipeline_exec` | depends on an unpublished library | not measured | 37 | measure coverage; reach 99% if short; claim the name |
 | 16 | `sdk_exec` | depends on an unpublished library | not measured | 56 | measure coverage; reach 99% if short; claim the name |
-| 17 | `komira_physical` | new | new | 57 | the package of §5 with its README example; claim the name |
+| 17 | `komira_direct` | new | new | 57 | the package of §5 with its README example; claim the name |
 
 #### What each kind of row takes
 
@@ -856,15 +857,16 @@ The columns:
   | `objectstore` | 9 | `_objectstore_shim.c`, 374 lines; it calls `fs`'s shim symbols | the same, with `fs` as a dependency | 10 |
 
   The last column counts the libraries whose BUCK closure holds the native library, and `sdk_exec`
-  and `komira_physical` wait for all five. Each is one pull request *(inferred)*. `async_rt` is the
+  and `komira_direct` wait for all five. Each is one pull request *(inferred)*. `async_rt` is the
   largest C, and `scan_source` holds back the most libraries.
 - **Names to claim (50 of the 58).** Already claimed: `arrow`, `arrow_ipc`, `column_format`,
   `column_kernels`, `plan_expr`, `plan_stats`, `secret_registry`, `secret_store`. The other 50,
-  `komira_physical` among them, are claimed by the owner on the registry, each before its wave's
-  pull request. Only the owner can do it, and it happens outside this repository (owner decision 2).
+  `komira_direct` among them, are claimed by the owner on the registry, each before its wave's pull
+  request. Only the owner can do it, and it happens outside this repository ("Decisions for the
+  owner").
 
 *(inferred)* The lower bound is 15 publishing pull requests (one per wave of the 56), then
-`sdk_exec` and `komira_physical`. Five of them carry a native move. The coverage and README work
+`sdk_exec` and `komira_direct`. Five of them carry a native move. The coverage and README work
 comes before or within them. Libraries of one wave that are ready can share a pull request, and a
 library that needs tests first goes in a later one of the same wave.
 
@@ -879,27 +881,28 @@ tables **EXISTS** (`op_agg_stage`'s `HashAggTable[KB, *Aggs]`, `op_sort`'s `Stag
 purpose ("Typed execution path not kept", [port_audit/sdk_group.md](port_audit/sdk_group.md)), and
 no test runs a typed program end to end. Like the physical-plan surface it would link the engine,
 and it would publish its own libraries beyond it (`eval`, `op_agg_stage` and `op_join_stage` among
-them). Whether it exists at the end is owner decision 1, and this design gives it no slices.
+them). Whether it exists at the end is the owner's open question, and this design gives it no
+slices.
 
 ## 7. The Mojo rules, and what a user's build needs
 
 How the two packages obey the rules:
 - **No pointer type in a public API.**
   - `komira`'s public names hold values: an `Int`, a `String`, a `Table`, strings (§3).
-  - `komira_physical` exposes its own values (`Engine`, `PhysicalPlan`, `PipelineId`, its
+  - `komira_direct` exposes its own values (`Engine`, `PhysicalPlan`, `PipelineId`, its
     expressions and aggregates) and `arrow`'s `Schema` and `RecordBatch`.
   - The IR it emits is pointer-free in its public fields too (`physical_plan.mojo`'s header says it
     is inert data with no `UnsafePointer`). `Expr` keeps its `OwnedPointer` children in private
     fields.
 - **Pointers, wildcard origins and foreign calls.** `komira`'s foreign pointers live in
-  `komira._lib` alone, with `# SAFETY:` and `# FFI-BOUNDARY:` comments (§3). `komira_physical` has
+  `komira._lib` alone, with `# SAFETY:` and `# FFI-BOUNDARY:` comments (§3). `komira_direct` has
   no FFI of its own: native code stays in the engine libraries that own it. `//:pointer_lint` runs
   over both, like every library under `src/`.
 - **Packaging is `.mojoc`, and `deps` list the whole closure.**
   - Both are `mojo_package`s from their first commit, so each library is a `.mojoc` and each
     package a `.conda` with a `mopm.toml`.
   - Their BUCK `deps` are their whole closures: 19 libraries for `komira`, with `komira_error`
-    (§4); `komira_error`, `sdk_exec` and its 86 for `komira_physical` (§5).
+    (§4); `komira_error`, `sdk_exec` and its 86 for `komira_direct` (§5).
   - Each `mopm.toml` `[dependencies]` names only what the package imports. mopm resolves the rest
     from each package's own dependencies (`>=0.1,<0.2`, [docs/ci.md](../ci.md)).
 - **Files, tests and examples.** Every file stays under 1,000 lines, every test file is in
@@ -949,7 +952,7 @@ The two kinds of Mojo example follow the one documentation and test framework
 
 ### README examples
 
-Every README example of `komira` and of `komira_physical` runs twice in the pull request check.
+Every README example of `komira` and of `komira_direct` runs twice in the pull request check.
 
 1. **The welded README gate** (**EXISTS** for every library). Each `mojo` fence of the README is
    cut into a program, compiled against the library's `.mojoc` and its closure in the build, and
@@ -991,10 +994,10 @@ runner.
   merge, the release runs the same examples against the installed packages, with
   komira-ai/komira#2495's exact compare added to the install test's phases (its slice 5).
 - **The output.** It is `format_table`'s text in both Mojo forms, since `print(result)` writes it
-  for `komira`'s `Result` and for `komira_physical`'s (§5).
+  for `komira`'s `Result` and for `komira_direct`'s (§5).
 - **The trees, one per form, each in its package:**
   - Mojo (key `mojo`): `src/komira/docs/tasks/<rank>-<slug>/`;
-  - Mojo physical plan (key `mojo_plan`): `src/komira_physical/docs/tasks/<rank>-<slug>/`.
+  - Mojo direct (key `mojo_plan`): `src/komira_direct/docs/tasks/<rank>-<slug>/`.
 
   Each holds `example.mojo`, `expected_output.txt` and `page.md`. A form draws its tab only once its
   package is published (komira-ai/komira#2495, section 1).
@@ -1062,8 +1065,8 @@ Everything below the C interface is libkomira's, already tested by its gate driv
 | 6 | the physical-plan surface's first step: `engine_iceberg.mojo` and its test `sdk_exec/tests/test_run_sql_iceberg.mojo` move to `sdk_exec_iceberg`, and `sdk_exec`'s `deps` drop `iceberg_catalog` and gain the 4 libraries of the 86 they lack (a library's `deps` list its full closure). No behaviour changes | `sdk_exec`'s closure is the 86 of §5 |
 | 7 | the 54 libraries left of the engine's closure, in the waves of §5, then `sdk_exec` | `sdk_exec` published |
 | 8 | the executor's own checks: the sink capability table moves to `physical_plan` and `check_plan` refuses an unserved sink; `run_lowered_plan_with` refuses a missing result or a stray root, before any pipeline runs (§5) | a hand-made `LoweredPlan` with either fault refused by name |
-| 9 | `komira_physical`: `Engine`, `PhysicalPlan`, `parquet`, `filter`, `project`, `limit`, `hash_aggregate`, collect, the expressions and aggregates, the checks at submit, `run` and its README example. The `mojo_plan` tree and its first task examples land with komira-ai/komira#2495's slice 6, which owns the tree | the install test runs its README example; the same query through `komira` and `komira_physical` gives the same rows |
-| 10 | `sort`, `top_n`, `output_of` and `hash_join` in `komira_physical` | a two-pipeline join plan run as written |
+| 9 | `komira_direct`: `Engine`, `PhysicalPlan`, `parquet`, `filter`, `project`, `limit`, `hash_aggregate`, collect, the expressions and aggregates, the checks at submit, `run` and its README example. The `mojo_plan` tree and its first task examples land with komira-ai/komira#2495's slice 6, which owns the tree | the install test runs its README example; the same query through `komira` and `komira_direct` gives the same rows |
+| 10 | `sort`, `top_n`, `output_of` and `hash_join` in `komira_direct` | a two-pipeline join plan run as written |
 
 The order inside slice 1 is fixed by what each part needs. The slices after it go in any order the
 dependencies allow, and no slice waits on an answer about order:
@@ -1072,38 +1075,39 @@ dependencies allow, and no slice waits on an answer about order:
 - 10 needs 9;
 - 2 to 5 need only 1.
 
-Slice 1 uses the name `komira` (owner decision 2); another name would change only the package's
-name.
+Slice 1 uses the name `komira`, which the owner confirmed.
 
 ## Decisions for the owner
 
-Two questions, each about what exists at the end; the third, about the gate, is asked once, in
-komira-ai/komira#2495. The order of the work is not among them.
+**Decided by the owner:**
+- The untyped Mojo SDK is named `komira`.
+- The physical-plan package is named `komira_direct`. The name is the owner's ("I think that's a
+  better name"). Its form's tab reads "Mojo direct"; its key stays `mojo_plan`.
 
+**What follows from the names, for the owner to do, not to decide:**
+- Claim `komira` and the small `komira_error` beside it on the production registry before slice 1
+  publishes. `arrow` and `arrow_ipc` are claimed already.
+- For information: the physical-plan surface needs 50 more names before its waves are published,
+  `komira_direct` among them. They are listed in §5's table (every row marked "claim the name") and
+  are claimed as each wave comes, or all at once.
+
+**Still open:**
 1. **Does a typed SDK exist at the end?** It would check column types when the user's program is
    compiled (§6).
    - *Yes, later.* It needs a front end that the port left out and a design of its own, and it
      links the engine like the physical-plan surface.
-   - *No.* The Mojo SDKs are then `komira` and `komira_physical`. The typed operator tables stay
+   - *No.* The Mojo SDKs are then `komira` and `komira_direct`. The typed operator tables stay
      engine internals.
-   - **Recommended:** decide after `komira` and `komira_physical` exist. Nothing in this design
+   - **Recommended:** decide after `komira` and `komira_direct` exist. Nothing in this design
      depends on the answer.
-2. **Is the untyped Mojo package called `komira`** (`from komira import Session, files`)? The
-   owner's words were "I think the untyped sdk is komira?", and this design uses it as the working
-   name.
-   - Confirming it means claiming `komira`, and the small `komira_error` beside it, on the
-     production registry before slice 1 publishes. These two are the only names that need a yes
-     now. `arrow` and `arrow_ipc` are claimed already.
-   - For information, not a question: the physical-plan surface needs 50 more names before its waves
-     are published, listed in §5's table (every row marked "claim the name"). They are claimed as
-     each wave comes, or all at once.
-   - **Recommended:** `komira`, the name on PyPI and npm.
-3. **The gate.** What it means for a task a language cannot show is asked once, in
+2. **The gate.** What it means for a task a language cannot show is asked once, in
    komira-ai/komira#2495's question for the owner, with its table of ranks per language and its
    recommendation. The gate counts four languages, SQL, Python, TypeScript and Mojo, where Mojo is
-   the untyped SDK `komira`, and the Mojo physical plan tab is outside it. For `komira` the answer
-   decides whether ranks 22, 89, 90 (and 31 and 93 until slice 4) and its missing linux-arm64 build
-   are listed exceptions or must be done first.
+   the untyped SDK `komira`, and the Mojo direct tab is outside it. For `komira` the answer decides
+   whether ranks 22, 89, 90 (and 31 and 93 until slice 4) and its missing linux-arm64 build are
+   listed exceptions or must be done first.
+
+The order of the work is not a question for the owner.
 
 ## What the design decides, and why
 
@@ -1128,7 +1132,7 @@ These are engineering choices, not the owner's. Each says what the design does a
 
   Each is the behaviour of `python/komira/_session.py` and `_sources.py` on main, over the same C
   calls.
-- **The physical-plan surface is its own package, `komira_physical`, with its own `Engine`.** It is
+- **The physical-plan surface is its own package, `komira_direct`, with its own `Engine`.** It is
   the only surface that links the engine, and a user of `komira` must not compile the engine.
 - **The physical-plan builder fills in the low-level plan fields.** The plan structures change
   about weekly: 12, 25 and 23 commits since 2026-10-01 in `physical_plan`, `lowering` and
