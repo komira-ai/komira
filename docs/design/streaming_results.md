@@ -2447,8 +2447,9 @@ through the C stream; the C-interface tests are the fifth pull request's alone):
   after it already in the sink, by a cancel inside a dispatch while chunks are in the sink, and by a
   release before the end, the stream's counter and the shared engine's counter read 0 once the queue is
   empty or freed, a second stream on the context then takes claims as the first did, and the count of
-  running streams is back where it was, so with eight other streams running a ninth can open after each
-  of these endings. Catches a run's end that leaves thrown-away claims' bytes in the context's counter.
+  running streams is back where it was, so with seven other streams running, an eighth can open after
+  each of these endings. Catches a run's end that leaves thrown-away claims' bytes in the context's
+  counter.
 - `two_streams_share_the_context_byte_limit`: two streams on one context, each over the generated source
   with claims of 3 MiB, with a memory budget that gives the context 8 MiB of outstanding bytes (a test
   hook). Each stream is read once and then held. The shared engine's counter is at most 8 MiB plus one
