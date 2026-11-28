@@ -2871,9 +2871,11 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     #
     # ⛔⛔ `split_part` IS NOT "A PostgreSQL NAME THAT DOES NOT EXIST in
     # v1.5.3", which is what a census over `function_type='scalar'` reports —
-    # a tier `split_part` is not in. It IS callable on v1.5.3, as a `macro`, and its
-    # published body is `COALESCE(string_split(s, d)[pos], '')`; it is served
-    # as exactly that, over `EXPR_LIST_GET`, with the same literal separator.
+    # a tier `split_part` is not in. It IS callable on v1.5.3, as a `macro`: its
+    # answer is `COALESCE(string_split(s, d)[pos], '')` when `s` and `pos` are
+    # not NULL, and NULL when either is (the `split_part_column_position` case
+    # holds both). It is served over `EXPR_LIST_GET`, with the same literal
+    # separator.
     if name == "split_part": return SqlFnSpec(FNK_DESUGAR, DSG_SPLIT_PART, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     if name == "string_split" or name == "str_split" or name == "string_to_array" or name == "split": return SqlFnSpec(FNK_DESUGAR, DSG_STRING_SPLIT, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     #
@@ -2980,8 +2982,8 @@ def sql_scalar_fn_spec(name: String) -> SqlFnSpec:
     #
     # ⛔ `split_part` IS A MACRO AND IS REACHABLE THERE — a measurement against
     # the scalar tier ONLY reports it as "does not exist in v1.5.3, it is a
-    # PostgreSQL name". Its body is `COALESCE(string_split(s, d)[pos], '')`,
-    # i.e. LIST INDEXING, which `EXPR_LIST_GET` is; ⇒ IT IS A
+    # PostgreSQL name". It answers through `string_split(s, d)[pos]`, i.e.
+    # LIST INDEXING, which `EXPR_LIST_GET` is; ⇒ IT IS A
     # `FNK_DESUGAR` ROW, beside `string_split`.
     #
     # ⛔ `round_even` / `roundbankers` are also `FNK_REFUSED` ROWS, and their

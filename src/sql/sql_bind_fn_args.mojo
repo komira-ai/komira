@@ -8,7 +8,8 @@
 from arrow.schema import Schema
 from column_kernels.regexp_functions import regexp_escape_str
 from plan_expr.expr import (
-    BIN_GT, BIN_LT, EXPR_LITERAL, Expr, REGEXP_SPLIT_TO_ARRAY, UN_IS_NULL, WhenCaseData,
+    BIN_AND, BIN_GT, BIN_LT, EXPR_LITERAL, Expr, REGEXP_SPLIT_TO_ARRAY, UN_IS_NOT_NULL, UN_IS_NULL,
+    WhenCaseData,
 )
 from plan_expr.expr_walk import PlanColRefFields, walk_expr_field
 from plan_expr.scalar_value import ScalarValue
@@ -731,12 +732,17 @@ def _require_integer_index(index: Expr, schema: Schema, shown: String) raises:
 
 
 def _bind_split_part(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: SqlCatalog, cte_scope: CteScope, prebound: List[Expr]) raises -> Expr:
-    """`split_part(s, sep, n)` -> `COALESCE(string_split(s, sep)[n], '')`,
-    DuckDB v1.5.3's own macro body.
+    """`split_part(s, sep, n)` as DuckDB v1.5.3 answers it:
+
+        CASE WHEN s IS NOT NULL AND n IS NOT NULL
+             THEN COALESCE(string_split(s, sep)[n], '')
+             ELSE string_split(s, sep)[n] END
 
     The part is 1-based and a negative `n` counts from the end. A position of
-    0, one past the last part, or a NULL `s` gives the empty string, not NULL.
-    The separator must be a literal, as for `string_split`.
+    0 or past either end gives the empty string; a NULL `s` or a NULL `n`
+    gives NULL (the ELSE is the subscript itself, which is NULL there and
+    typed as the string). The separator must be a literal, as for
+    `string_split`.
     """
     ref pargs = sx._call.value().args
     if len(pargs) != 3:
@@ -745,9 +751,18 @@ def _bind_split_part(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: Sql
             " (string, separator, position) — got " + String(len(pargs))
         )
     var parts = _split_by_literal(sx, schema, scope, catalog, cte_scope, prebound)
+    var subject = _bind_scalar(pargs[0], schema, scope, catalog, cte_scope, prebound)
     var position = _bind_scalar(pargs[2], schema, scope, catalog, cte_scope, prebound)
     _require_integer_index(position, schema, sx.text + "()")
+    var part = Expr.list_get(parts^, position.copy())
     var choices = List[Expr]()
-    choices.append(Expr.list_get(parts^, position^))
+    choices.append(part.copy())
     choices.append(Expr.literal(ScalarValue.from_string(String(""))))
-    return coalesce_of(choices^)
+    var both = Expr.binary(
+        BIN_AND,
+        Expr.unary(UN_IS_NOT_NULL, subject^),
+        Expr.unary(UN_IS_NOT_NULL, position^),
+    )
+    var cases = List[WhenCaseData]()
+    cases.append(WhenCaseData(both^, coalesce_of(choices^)))
+    return Expr.when(cases^, part^)

@@ -57,8 +57,9 @@ it chains with itself and with `::`. It parses as a call to the reserved name
 `array_extract`, to the list-get expression: an index of 0 or past either end,
 a NULL list, a NULL index and a NULL element all give NULL. The parent must be
 a list and the index an integer, or the binder refuses by name. `split_part(s,
-sep, n)` binds to `COALESCE(string_split(s, sep)[n], '')`, with a literal
-separator as for `string_split`. A list slice `x[a:b]` is refused by name.
+sep, n)` binds to `COALESCE(string_split(s, sep)[n], '')` when `s` and `n` are
+not NULL, and is NULL when either is, with a literal separator as for
+`string_split`. A list slice `x[a:b]` is refused by name.
 
 A `COPY ... TO` with no `FORMAT` takes its format from the destination's
 extension, as DuckDB does (`sql.sql_copy_format`): `.parquet`, `.csv`, and
