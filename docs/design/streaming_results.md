@@ -2149,7 +2149,7 @@ Each promise of §5 and §6 has a test that fails when the promise breaks:
 - **Export and import:**
   - the offset rules for every type the cut serves, and a root breaker's nested and large columns handed
     out uncut;
-  - an array with a nonzero offset;
+  - an array with a non-zero offset;
   - the importer's window for fixed-width, dictionary and string arrays, and with nulls;
   - sorted streams registered back with fixed-width and with string columns.
 - **Schema:**
