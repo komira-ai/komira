@@ -218,11 +218,14 @@ package, and each compares what it prints with that file, every line.
   Parquet objects of an object store, one key or a glob of keys.
   - `s3://bucket/key` (`s3a://` too) is read with
     `komira.AwsKeys(name, *, key_id, secret, session_token=None)` and a
-    `region`; `az://container/blob` (`abfs://`, `abfss://`) with
-    `komira.AzureKey(name, *, account, key)` or
+    `region`; `gs://bucket/object` (`gcs://` too) with
+    `komira.GcpToken(name, *, token)`, an OAuth access token, over gRPC on
+    TLS, with no `region` or `url_style`; `az://container/blob` (`abfs://`,
+    `abfss://`) with `komira.AzureKey(name, *, account, key)` or
     `komira.AzureSas(name, *, account, sas)`. `endpoint` reaches a store
-    that is not the provider's (`http://` for an emulator, in plaintext), and
-    `url_style` is `"vhost"` or `"path"`, as DuckDB's S3 settings are named.
+    that is not the provider's (`http://` for an S3 or Azure emulator, in
+    plaintext; `https://host[:port]` only for `gs://`), and `url_style` is
+    `"vhost"` or `"path"`, as DuckDB's S3 settings are named.
   - A credential has a name of your choice. Binding seals the credential's
     value on the session under that name, then binds the source, which the
     library is given with the name only; every table bound under that name
@@ -235,10 +238,12 @@ package, and each compares what it prints with that file, every line.
     named refusal: `CredentialsError` for `AMBIENT` on an object store
     (`CREDENTIALS_NOT_FOUND`: the engine does not read the process's own
     identity yet) or a credential the engine refuses, `UnsupportedOperation`
-    for a location no store reads (`STORAGE_URL_REFUSED`: `gs://` among
-    them), `StorageError` for an S3 source with no region, `BindError` for
-    the rest (`ANONYMOUS` or `AwsProfile` on `s3://`, a location ending in
-    `/`, a bucket another table reads with other settings).
+    for a location no store reads (`STORAGE_URL_REFUSED`: `https://` among
+    them) or an `http://` endpoint for `gs://`, `StorageError` for an S3
+    source with no region, `BindError` for the rest (`ANONYMOUS` or
+    `AwsProfile` on `s3://`, `ANONYMOUS`, `GcpServiceAccount` or a region on
+    `gs://`, a location ending in `/`, a bucket another table reads with
+    other settings).
   - A credential of another store than the location's, and a setting or a
     credential other than `AMBIENT` on a local path, raise `ValueError` when
     the source is built.
@@ -379,10 +384,11 @@ by `import komira`.
   has and lacks is recorded in
   [docs/design/dataframe_surface_verbs.md](https://github.com/komira-ai/komira/blob/main/docs/design/dataframe_surface_verbs.md).
 - Iceberg tables: reading one, and writing to one by its name in a catalog.
-- Of object stores: `gs://` and `https://` locations, CSV or JSON objects,
+- Of object stores: `https://` locations, CSV or JSON objects,
   a URL written in the SQL text (`FROM 's3://...'`), the DataFrame readers
-  on a URL, `COPY ... TO` a URL, the process's own identity (`AMBIENT`), and
-  `ANONYMOUS` or `AwsProfile` on `s3://` (komira-ai/komira#2337).
+  on a URL, `COPY ... TO` a URL, the process's own identity (`AMBIENT`),
+  `ANONYMOUS` or `AwsProfile` on `s3://`, and `ANONYMOUS` or
+  `GcpServiceAccount` on `gs://` (komira-ai/komira#2337).
 - Python user functions: no verb takes one and no query runs one yet.
 
 The DataFrame verbs not built yet come in later releases of this same package.
