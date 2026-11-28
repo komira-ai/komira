@@ -12,7 +12,9 @@ the pinned distribution and version. `python_source_package` stages the files
 of an import package of this repository at their paths in a directory of its
 own, which a test imports from as it does a wheel's. `py_test` runs one Python
 script with that interpreter as a build action, through `pyrun.py`; its output exists only if
-the script passed, so building the target is running the test.
+the script passed, so building the target is running the test. Both test rules
+return PythonTestInfo (providers.bzl), which says so to a rule that reads
+providers, as the surface capability matrix does.
 `python_oracle` runs one script twice, through `oracle_run.py`, and outputs
 the directory it wrote, which other targets take as test data; it fails
 unless both runs wrote the same tree. `python_proto` runs the pinned protoc
@@ -62,6 +64,7 @@ not marked. The farm's macOS tests run CPython 3.13 alone.
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
 load("@komira//tools/build/mojo:test_runtime.bzl", "data_map")
 load("@komira//tools/build/platforms:defs.bzl", "DARWIN_ARM64", "LINUX_X86_64")
+load("@komira//tools/build/python:providers.bzl", "PythonTestInfo")
 load("@komira//tools/build/rerun:rerun.bzl", "RERUN_ATTRS", "rerun_env", "rerun_info")
 
 PythonDistInfo = provider(
@@ -258,7 +261,7 @@ def _run_py_test(ctx, lib_args = [], env_extra = {}):
     env.update(env_extra)
     env.update(rerun_env(ctx))
     ctx.actions.run(cmd, env = env, category = ctx.attrs._category)
-    return [DefaultInfo(default_output = out, other_outputs = [tmp]), rerun_info(ctx)]
+    return [DefaultInfo(default_output = out, other_outputs = [tmp]), PythonTestInfo(src = ctx.attrs.src), rerun_info(ctx)]
 
 def _py_test_impl(ctx):
     return _run_py_test(ctx)

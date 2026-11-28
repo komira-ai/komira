@@ -118,6 +118,7 @@ _CODE_CLASSES: dict[str, type[KomiraError]] = {
             "COPY_OPTION_UNSUPPORTED",
             "COPY_FORMAT_NOT_INFERRED",
             "COPY_TYPE_UNSUPPORTED",
+            "TABLE_TYPE_UNSUPPORTED",
             "COPY_COMPRESSION_UNSUPPORTED",
             "COPY_TARGET_EXISTS",
             "STORAGE_URL_REFUSED",
