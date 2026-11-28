@@ -285,8 +285,8 @@ def test_null_test_cast_and_numeric_function_outputs() raises:
 def test_nested_and_temporal_extract_outputs() raises:
     """The five nested extracts (a list subscript among them) at the top and
     one alias down, EXTRACT at the top and one alias down, and neither over a
-    plain column. Mutant:
-    EXPR_MAP_GET removed from the tag list of `_is_nested_extract_output`."""
+    plain column. Catches a nested tag left out of the tag list of
+    `_is_nested_extract_output`."""
     var nested = List[Expr]()
     nested.append(Expr.struct_field(_c("s"), String("a")))
     nested.append(Expr.struct_field_idx(_c("s"), 0))

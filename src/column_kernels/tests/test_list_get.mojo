@@ -6,7 +6,8 @@
 # NULL list, a NULL position, a NULL element and an empty list each giving
 # NULL; a per-row position column; no rows; an INT64, a BOOL, a FLOAT64, a
 # DATE32, a TIMESTAMP_US, an INT8 and a LARGE_STRING / BINARY item type; every
-# integer position type; a sliced position column; and the refused item types,
+# integer position type; a sliced position column and a sliced item column;
+# and the refused item types,
 # position types, lengths and non-LIST input.
 # =============================================================================
 
@@ -380,6 +381,29 @@ def test_sliced_position_column_reads_from_its_offset() raises:
     var out = list_get_column(_string_lists_col(lists, _all_valid(2)), sliced)
     _expect_str(out, 0, "b")
     _expect_str(out, 1, "f")
+
+
+def test_sliced_item_column_reads_from_its_offset() raises:
+    """A zero-copy slice of the item column is read from its own start, values
+    and validity both: the lists index the slice's rows, not the shared
+    buffer's."""
+    var base = _with_validity(
+        Column.from_primitive[DType.int64](
+            PrimitiveArray[DType.int64].from_list(
+                _as_scalars[DType.int64]([9, 1, 2, 3])
+            )
+        ),
+        [True, True, True, False],
+    )
+    var items = base.slice(1, 3)
+    var lists = _wrap_list(items^, [2, 3], _all_valid(2))
+    var out = list_get_column(lists, _i64_idx([2, 1], _all_valid(2)))
+    assert_equal(out.as_primitive[DType.int64]().get(0), Int64(2))
+    assert_true(out.is_null_at(1))
+    assert_equal(out.null_count(), 1)
+    var first = list_get_column(lists, _i64_idx([1, -1], _all_valid(2)))
+    assert_equal(first.as_primitive[DType.int64]().get(0), Int64(1))
+    assert_true(first.is_null_at(1))
 
 
 # -----------------------------------------------------------------------------

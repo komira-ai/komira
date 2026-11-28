@@ -132,9 +132,9 @@ def _take_fixed(
     unsafe_memset(data_buf.into_span_capacity().unsafe_ptr(), 0, cap)
     for i in range(n):
         if src[i] >= 0:
+            var at_byte = (child._offset + src[i]) * elem
             data_buf.copy_from_view_at(
-                i * elem,
-                child._data.view_range_ro((child._offset + src[i]) * elem, elem),
+                i * elem, child._data.view_range_ro(at_byte, elem)
             )
     data_buf.set_length(Int64(n * elem))
     return Column[HeapRegion](
@@ -181,7 +181,9 @@ def _take_bool(
     )
 
 
-def _span_at(ref child: Column[HeapRegion], row: Int, wide: Bool) -> Tuple[Int, Int]:
+def _span_at(
+    ref child: Column[HeapRegion], row: Int, wide: Bool
+) -> Tuple[Int, Int]:
     """The `(start, end)` byte span of child string row `row`."""
     ref offs = child._offsets.value()
     if wide:

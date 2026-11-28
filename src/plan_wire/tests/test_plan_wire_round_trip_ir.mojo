@@ -7706,6 +7706,9 @@ def _parquet_leaf_b() raises -> LogicalPlan:
     )
 
 
+# 289 -> 292: the three slots of the list subscript, `WireExpr.list_get`,
+# `WireListGet.parent` and `WireListGet.index`, which the corpus's `list_get`
+# row reaches.
 comptime _WIRE_SLOTS_REACHED_FLOOR: Int = 292
 # ⚠ `WireExpr.col_idx` AND `WireColIdx.index` ARE NOT REACHED, AND THE FORMAT
 # DID NOT LOSE THEM — the encoder still writes both and `plan.proto` still
@@ -8684,6 +8687,8 @@ moves."""
 
 # 2794 -> 2796: the corpus holds two joins, and each now writes the new
 # `WireJoinNode.build_side` slot (JoinBuildSide), one enum site apiece.
+# 2796 -> 2805: the corpus's `list_get` row, whose parent and index children
+# write enum slots of their own in both variants (the census's measured count).
 comptime _ENUM_MUTATION_SITES_PIN: Int = 2805
 """How many perturbation sites `_census` mutated with the ENUM operator.
 
