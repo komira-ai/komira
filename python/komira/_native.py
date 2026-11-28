@@ -2,7 +2,7 @@
 
 `load` opens the library from a directory, once per process, checks that its
 ABI major version is the one this package was written for, and binds the
-calls of `_FUNCTIONS` (the newest from ABI 1.11); every failure is a `LibraryLoadError` that says which
+calls of `_FUNCTIONS` (the newest from ABI 1.12); every failure is a `LibraryLoadError` that says which
 library and why. `Native` holds the bound calls and turns their status codes
 into `KomiraError`, with the context's last error, read with the two-call
 protocol, as the message, and, from ABI 1.7, its code and step as the error's
@@ -64,7 +64,7 @@ held in memory, which `Session.register` hands it from a frame or any object
 with the Arrow PyCapsule stream interface.
 `add_sql_binding` (ABI 1.10) binds a SQL name to the bytes of a
 `WireBoundSource`, which `Session.add_sql_binding` makes of a `komira.files`
-source after it seals the source's credential. `udf_runtime_set` (ABI 1.11)
+source after it seals the source's credential. `udf_runtime_set` (ABI 1.12)
 opens a UDF runtime library on the context, which a plan carrying UDFs
 (`WirePlanEnvelope.udfs`) runs through (komira/_udf_runtime.py).
 """
@@ -99,6 +99,13 @@ KOMIRA_ERR_CANCELLED = -6
 # (src/so/abi/komira.tsv).
 KOMIRA_BIND_SESSION = 1
 
+# The Hive partitioning modes of komira_parquet_source (the KOMIRA_HIVE_*
+# constants of src/so/abi/komira.tsv): partition columns when every file has
+# the same keys, partition columns with files whose keys differ refused, none.
+KOMIRA_HIVE_AUTO = 0
+KOMIRA_HIVE_ON = 1
+KOMIRA_HIVE_OFF = 2
+
 # The step of a refusal, komira_last_error_step's answer, as the name the
 # error's `step` carries (the KOMIRA_STEP_* constants of src/so/abi/komira.tsv).
 # KOMIRA_STEP_NONE, and a number a later library adds, have no name.
@@ -126,6 +133,7 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
     "komira_last_error_step": (7, ctypes.c_int32, [ctypes.c_void_p]),
     "komira_register_parquet": (1, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p]),
     "komira_parquet_schema": (1, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
+    "komira_parquet_source": (11, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int32] + _Out),
     "komira_csv_binding": (
         1,
         ctypes.c_int32,
@@ -180,7 +188,7 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.c_int32],
     ),
     "komira_udf_runtime_set": (
-        11,
+        12,
         ctypes.c_int32,
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int64, ctypes.c_char_p, ctypes.c_uint64],
     ),
@@ -595,6 +603,15 @@ class Native:
         c_path = _c_path(path)
         return self._out("komira_parquet_schema", ctx, lambda fn, b, c, n: fn(ctx, c_path, b, c, n))
 
+    def parquet_source(self, ctx: int, path: str | os.PathLike[str], hive_partitioning: int) -> bytes:
+        """The `WireParquetSource` bytes of the Parquet files at `path` (one
+        file, a glob or a directory), with the Hive partition columns the
+        `KOMIRA_HIVE_*` mode `hive_partitioning` asks for. Needs ABI 1.11."""
+        c_path = _c_path(path)
+        return self._out(
+            "komira_parquet_source", ctx, lambda fn, b, c, n: fn(ctx, c_path, hive_partitioning, b, c, n)
+        )
+
     def csv_binding(
         self, ctx: int, path: str | os.PathLike[str], *, delimiter: str, has_header: bool, all_varchar: bool
     ) -> bytes:
@@ -736,7 +753,7 @@ class Native:
         the session's runtime), with the code objects of `code_root` (files
         named by the hex sha256 of their bytes), a bound of `batch_deadline_ms`
         for one batch's call (0 is the engine's default) and the runtime's own
-        `options` (`key=value` lines). Needs ABI 1.11; the engine's refusal
+        `options` (`key=value` lines). Needs ABI 1.12; the engine's refusal
         (`bind: UDF_RUNTIME_OPEN_FAILED: ...`) raises KomiraError."""
         op = "komira_udf_runtime_set"
         fn = self._fn(op)
