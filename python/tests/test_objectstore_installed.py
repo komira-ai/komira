@@ -23,9 +23,12 @@ request's signature (SigV4, Shared Key) or SAS. In order:
 - Azure Blob with `AzureKey` (one blob) and with `AzureSas` (a glob of two
   blobs): the same answers as the local files; the Shared Key never reaches
   the store, and a SAS request carries no Authorization header;
-- GCS: a `gs://` source is refused at bind with STORAGE_URL_REFUSED, word for
-  word, as `UnsupportedOperation`: the library has no GCS store, so there is
-  no request to send;
+- GCS: a `gs://` source with `GcpToken` and an `https://` endpoint of its
+  own is read from that endpoint: the library dials it (a loopback listener
+  that hangs up, `objectstore_fakes.Hangup`, counts the connection), and the
+  failed read is refused at bind, naming no token and binding nothing; an
+  `http://` endpoint is refused before any dial with STORAGE_URL_REFUSED,
+  word for word, as `UnsupportedOperation`;
 - wrong credentials, each in a new session: a wrong S3 secret
   (SignatureDoesNotMatch), a wrong S3 access key id (InvalidAccessKeyId), a
   wrong Azure Shared Key and a SAS with another signature (both
@@ -40,6 +43,7 @@ Any failure raises; its last traceback line is what a failing run names.
 import ctypes
 import importlib.util
 import os
+import re
 import sys
 import tempfile
 
@@ -55,7 +59,8 @@ AZURE_KEY = "a29taXJhLWZha2UtYXp1cmUta2V5LWJ5dGVz"
 WRONG_AZURE_KEY = "b3RoZXIta29taXJhLWZha2UtYXp1cmUta2V5"
 SAS = "sv=2024-08-04&sr=c&sp=rl&sig=c2lnbmF0dXJl"
 WRONG_SAS = "sv=2024-08-04&sr=c&sp=rl&sig=b3RoZXJzaWc"
-SECRETS = (SECRET, WRONG_SECRET, AZURE_KEY, WRONG_AZURE_KEY, "c2lnbmF0dXJl", "b3RoZXJzaWc")
+GCP_TOKEN = "ya29.a0-komira-test-token"
+SECRETS = (SECRET, WRONG_SECRET, AZURE_KEY, WRONG_AZURE_KEY, "c2lnbmF0dXJl", "b3RoZXJzaWc", GCP_TOKEN)
 
 # What every table is asked: all rows in a fixed order, and an aggregate.
 ROWS = "SELECT * FROM {} ORDER BY id"
@@ -214,16 +219,30 @@ def check_azure(komira, fakes, data):
         assert all("authorization" not in req.headers for req in fake.requests)
 
 
-def check_gcs(komira):
-    with komira.Session() as s:
-        source = komira.files("gs://lake/readings.parquet", credential=komira.GcpToken("gcs-reader", token="ya29.a0"))
-        e = raised(lambda: s.add_sql_binding("readings", source))
+def check_gcs(komira, fakes):
+    token = komira.GcpToken("gcs-reader", token=GCP_TOKEN)
+    with fakes.Hangup() as hangup, komira.Session() as s:
+        plain = komira.files("gs://lake/readings.parquet", credential=token, endpoint="http://127.0.0.1:1")
+        e = raised(lambda: s.add_sql_binding("readings", plain))
         assert type(e) is komira.UnsupportedOperation, repr(e)
         assert str(e) == (
-            "STORAGE_URL_REFUSED: add_sql_binding name=readings: no store of this library reads 'gs://' locations;"
-            " s3:// and az:// (abfs://, abfss://) are read"
+            "STORAGE_URL_REFUSED: add_sql_binding name=readings: a gs:// endpoint must start with https://:"
+            " Cloud Storage is read over gRPC on TLS, with no plaintext route"
         ), str(e)
         assert (e.status, e.code, e.step) == (-3, "STORAGE_URL_REFUSED", "bind"), (e.status, e.code, e.step)
+        assert hangup.connections == 0, hangup.connections
+
+        source = komira.files("gs://lake/readings.parquet", credential=token, endpoint=hangup.endpoint)
+        e = raised(lambda: s.add_sql_binding("readings", source))
+        assert type(e) is komira.BindError and (e.status, e.step) == (-3, "bind"), repr(e)
+        # The byte count is the TLS error's, which names the listener's port.
+        assert re.fullmatch(
+            r"StoreError\[TRANSPORT\] GetObject gs://lake/readings\.parquet status=500"
+            r" detail=TlsConnector\.connect, error text \d+ bytes",
+            str(e),
+        ), str(e)
+        assert GCP_TOKEN not in str(e), str(e)
+        assert hangup.connections >= 1, hangup.connections
         assert type(raised(lambda: s.sql("SELECT * FROM readings"))) is komira.BindError
 
 
@@ -285,7 +304,7 @@ def main(argv):
         data = Data(root, opts["readings"])
         check_s3(komira, fakes, data)
         check_azure(komira, fakes, data)
-        check_gcs(komira)
+        check_gcs(komira, fakes)
         check_wrong_credentials(komira, fakes, data)
 
 

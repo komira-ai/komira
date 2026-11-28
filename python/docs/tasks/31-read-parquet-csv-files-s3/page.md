@@ -91,7 +91,7 @@ with komira.Session() as s:
 
     # What komira does not read yet is refused by name when you bind it.
     try:
-        s.add_sql_binding("events", komira.files("gs://sales/2026/*.parquet", credential=komira.ANONYMOUS))
+        s.add_sql_binding("events", komira.files("https://example.com/sales/2026.parquet", credential=komira.ANONYMOUS))
     except komira.KomiraError as e:
         print(type(e).__name__, e.code)
 
@@ -115,12 +115,12 @@ UnsupportedOperation STORAGE_URL_REFUSED
 - The credential is a value with a name you choose: `komira.AwsKeys(name, key_id=..., secret=..., session_token=None)`. Binding seals its value on the session under that name, and the engine is given only the name, so no secret is in a log record, an error message or a `repr` (`print(keys)` shows `<set>`). Binding another source with a credential of the same name replaces the value for every table bound under it. Read the values from where you keep secrets, never from the program text.
 - `region=` is required for `s3://`: a source without one is refused with `STORAGE_REGION_UNKNOWN`. `endpoint=` reaches a store that is not AWS's own (an emulator, as here, or another S3-compatible store; `http://` is plaintext), and is addressed by path; `url_style="vhost"` or `"path"` chooses, as DuckDB's `URL_STYLE` does.
 - The program above runs a stand-in for S3 on this machine so that it needs no account; against real S3, leave the stand-in and `endpoint=` out.
-- Azure Blob is read the same way, with `komira.AzureKey` or `komira.AzureSas`: [How do I read files from Google Cloud Storage or Azure Blob?](../93-read-files-google-cloud-storage-azure/page.md) (rank 93, partial: `gs://` is not read yet).
-- Not read yet, each refused by name when the source is bound: CSV and JSON objects, `gs://` and `https://` locations (`STORAGE_URL_REFUSED`, as the last line shows), the process's own AWS identity (`komira.AMBIENT`, the default credential: `CREDENTIALS_NOT_FOUND`), unsigned reads (`komira.ANONYMOUS`) and `komira.AwsProfile` on `s3://`. A URL written in the SQL text (`FROM 's3://...'`) and the DataFrame readers do not read object stores yet. komira-ai/komira#2337 tracks them.
+- Azure Blob and Google Cloud Storage are read the same way, with `komira.AzureKey` or `komira.AzureSas`, and with `komira.GcpToken`: [How do I read files from Google Cloud Storage or Azure Blob?](../93-read-files-google-cloud-storage-azure/page.md) (rank 93, partial).
+- Not read yet, each refused by name when the source is bound: CSV and JSON objects, `https://` locations (`STORAGE_URL_REFUSED`, as the last line shows), the process's own AWS identity (`komira.AMBIENT`, the default credential: `CREDENTIALS_NOT_FOUND`), unsigned reads (`komira.ANONYMOUS`) and `komira.AwsProfile` on `s3://`. A URL written in the SQL text (`FROM 's3://...'`) and the DataFrame readers do not read object stores yet. komira-ai/komira#2337 tracks them.
 - `Session.add_sql_binding`, `komira.files` and the credential classes are newer than the PyPI release 0.1.1623.
 
 ## Related
 
 - [How do I read a Parquet file?](../15-read-parquet-file/page.md) (rank 15, works)
 - [How do I read many files matching a pattern into one table?](../19-read-many-files-matching-pattern-table/page.md) (rank 19, partial)
-- [How do I run SQL on a CSV or Parquet file (or a DataFrame)?](../37-run-sql-csv-parquet-file/page.md) (rank 37, partial)
+- [How do I run SQL on a CSV or Parquet file (or a DataFrame)?](../37-run-sql-csv-parquet-file/page.md) (rank 37, works)
