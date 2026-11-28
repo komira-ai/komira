@@ -273,7 +273,6 @@ functions is the `common = yes` lines whose `row` is `FNK_REFUSED` or
 - `initcap`
 - `lcm`
 - `list_*`
-- `make_date`
 - `monthname`
 - `now`
 - `position`
