@@ -297,6 +297,33 @@ def _is_non_string_typed(e: Expr, typing: Schema) -> Bool:
     )
 
 
+comptime CONCAT_NULL_LEFT = 1
+comptime CONCAT_NULL_RIGHT = 2
+
+
+def _concat_null_operands(sx: SqlExpr) -> Int:
+    """Which operands of `a || b` are the bare NULL keyword: CONCAT_NULL_LEFT,
+    CONCAT_NULL_RIGHT, both added, or 0 (also for every other operator).
+
+    DuckDB types such a NULL as VARCHAR and answers NULL (`'a' || NULL`). Each
+    SX_BINARY site binds that operand as the plan's STRING-typed NULL
+    (`ScalarValue.null_string`) instead of refusing the bare NULL, and binds
+    the other operand with its own walker."""
+    if sx.tag != SX_BINARY or sx.op != SXOP_CONCAT:
+        return 0
+    var sides = 0
+    if sx._binary.value().left[].tag == SX_NULL:
+        sides += CONCAT_NULL_LEFT
+    if sx._binary.value().right[].tag == SX_NULL:
+        sides += CONCAT_NULL_RIGHT
+    return sides
+
+
+def _string_null_operand() -> Expr:
+    """The bound form of a bare NULL operand of `||` (`_concat_null_operands`)."""
+    return Expr.literal(ScalarValue.null_string())
+
+
 def _bind_sql_operator(op: UInt8, var lhs: Expr, var rhs: Expr, typing: Schema) raises -> Expr:
     """Every SX_BINARY site's LAST step: the two operands are already bound by
     that site's own walker (so an aggregate operand is already hoisted), and

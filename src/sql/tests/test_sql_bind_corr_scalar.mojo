@@ -434,5 +434,28 @@ def test_substring_from_for_is_the_call() raises:
     )
 
 
+def test_a_null_operand_of_concat_binds_inside_a_correlated_body() raises:
+    # A bare NULL operand of `||` in the body's WHERE is bound as the
+    # STRING-typed NULL on either side; the other operand, an INT64 column
+    # here, is then refused by `||`'s own operand rule, not as a bare NULL.
+    var refusal = String(
+        "SQL not supported: the `||` operator over a non-STRING operand. DuckDB"
+        " casts it to VARCHAR; this engine's concat takes STRING operands only, so"
+        " cast it first with CAST(x AS VARCHAR)"
+    )
+    _has(
+        "SELECT k FROM t WHERE EXISTS (SELECT * FROM u WHERE u.k = t.k AND (u.w || NULL) = 'x')",
+        [refusal],
+    )
+    _has(
+        "SELECT k FROM t WHERE EXISTS (SELECT * FROM u WHERE u.k = t.k AND (NULL || u.w) = 'x')",
+        [refusal],
+    )
+    _has(
+        "SELECT k FROM t WHERE EXISTS (SELECT * FROM u WHERE u.k = t.k AND (NULL || NULL) IS NULL)",
+        ["CorrelatedSubquery", "Literal(ScalarValue(null, utf8))"],
+    )
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

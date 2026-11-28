@@ -372,11 +372,10 @@ def year_derived_of(which: UInt8, var child: Expr) -> Expr:
         # is not true, so the ELSE fires. DuckDB's `era(NULL)` is NULL, and
         # only a fixture with NULL rows can see the difference.
         #
-        # ⚠ A TYPED NULL LITERAL IS EXPRESSIBLE HERE AND ONLY BECAUSE THE
-        # BRANCHES ARE INT64. `broadcast_scalar`'s null arm has exactly two
-        # types — float64 and int64 — so the same shape is NOT available to a
-        # string-valued CASE, which is why `dayname`/`monthname` are still
-        # unbound (they need `CASE ... ELSE <string NULL>`).
+        # ⚠ THE TYPED NULL LITERAL HERE IS INT64 BECAUSE THE BRANCHES ARE.
+        # A string-valued CASE takes `ScalarValue.null_string()` instead
+        # (`concat_null_propagating` above); `dayname`/`monthname` are still
+        # unbound, and that shape is the one they would use.
         var ecases = List[WhenCaseData]()
         ecases.append(
             WhenCaseData(

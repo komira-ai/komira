@@ -419,6 +419,18 @@ def test_expressions_over_aggregates() raises:
         "    Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
     )
     _check(
+        "SELECT k, max(s) || NULL AS c FROM t GROUP BY k",
+        "Project(exprs=[ColRef(k), Alias(When(WHEN BinaryOp(OR, UnaryOp(IS_NULL, ColRef(_agg_x0)), UnaryOp(IS_NULL, Literal(ScalarValue(null, utf8)))) THEN Literal(ScalarValue(null, utf8)), ELSE StringFnN(op=0, n=2, ColRef(_agg_x0), Literal(ScalarValue(null, utf8)))), \"c\")])\n"
+        "  Aggregate(group_by=[ColRef(k)], aggs=[MAX(ColRef(s)).alias(\"_agg_x0\")])\n"
+        "    Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+    _check(
+        "SELECT k, NULL || max(s) AS c FROM t GROUP BY k",
+        "Project(exprs=[ColRef(k), Alias(When(WHEN BinaryOp(OR, UnaryOp(IS_NULL, Literal(ScalarValue(null, utf8))), UnaryOp(IS_NULL, ColRef(_agg_x0))) THEN Literal(ScalarValue(null, utf8)), ELSE StringFnN(op=0, n=2, Literal(ScalarValue(null, utf8)), ColRef(_agg_x0))), \"c\")])\n"
+        "  Aggregate(group_by=[ColRef(k)], aggs=[MAX(ColRef(s)).alias(\"_agg_x0\")])\n"
+        "    Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+    _check(
         "SELECT k, max(s) ^@ 'a' AS c FROM t GROUP BY k",
         "Project(exprs=[ColRef(k), Alias(StringOp(STARTS_WITH, ColRef(_agg_x0), \"a\"), \"c\")])\n"
         "  Aggregate(group_by=[ColRef(k)], aggs=[MAX(ColRef(s)).alias(\"_agg_x0\")])\n"

@@ -77,7 +77,7 @@ each is added under a new `format_version` (§9.2).
 | `WirePlan` | arm `WireIndexLookupNode index_lookup = 23`: engine tag `PLAN_INDEX_LOOKUP = 21`, `PlanTag` 22 | both |
 | `WirePlan` | arm `WireExpandNode expand = 24`: engine tag `PLAN_EXPAND = 22`, `PlanTag` 23; `PLAN_TAG_COUNT` becomes 23 | both |
 | `WireExpr` | arm `WireVectorDistance vector_distance = 28`: engine tag `EXPR_VECTOR_DISTANCE = 28`, `ExprTag` 29; `EXPR_TAG_COUNT` becomes 29 | both |
-| `WireScalar` | `WireVector vector_val = 21`; `ScalarKind` `SCALAR_KIND_VECTOR = 12` (11 stays reserved) | both |
+| `WireScalar` | `WireVector vector_val = 22` (21 is `null_kind`, the STRING-typed NULL); `ScalarKind` `SCALAR_KIND_VECTOR = 12` (11 stays reserved) | both |
 | `WireParam` | `bytes b = 6`; `PARAM_BYTES` moves to it; `s` carrying bytes is refused in OPTIMIZED | both |
 
 Arms admitted in both contexts follow §5.2's rule for UDF arms: a stored bound plan holds them too. The two new
