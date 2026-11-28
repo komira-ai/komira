@@ -92,9 +92,9 @@ ASOF_JOIN, UNION, VIEW_REF, CSE_REF, CAST_TO_VARCHAR. `WirePlan` has one arm per
 (`plan.proto:1558-1583`). Join types are INNER, LEFT, RIGHT, FULL, SEMI, ANTI and CROSS. A write is the envelope field
 `write_target` (`plan.proto:1655`, message `WireWriteTarget` at `:1610`), deliberately not a node arm.
 
-**Expressions.** `WireExpr` (`plan.proto:1060`) carries column references, literals, operators, casts, IN-lists, CASE,
-correlated subqueries that embed a `WirePlan`, aggregate, math, string, regexp, struct, map and JSON functions, SQL
-analytic windows (`WireWindowFn`, `plan.proto:1007`) and a name-keyed `WireUdfCall`.
+**Expressions.** `WireExpr` (`plan.proto:1118`) carries column references, literals, operators, casts, IN-lists, CASE,
+correlated subqueries that embed a `WirePlan`, aggregate, math, string, regexp, struct, map, list-subscript and JSON functions, SQL
+analytic windows (`WireWindowFn`, `plan.proto:1065`) and a name-keyed `WireUdfCall`.
 
 **Types.** `WireField` (`plan.proto:146`) follows the Arrow model: the engine's `ArrowType` id (an unknown id is
 refused, not narrowed), nullability, decimal precision and scale, timezone, dictionary index type, union ids and

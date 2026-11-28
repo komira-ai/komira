@@ -195,6 +195,8 @@ def test_a_call_under_either_child_of_a_two_child_expression_is_found() raises:
     _found(_project(Expr.atan2(_c(), _bad())), "MATH_FN2 right")
     _found(_project(Expr.map_get(_bad(), _c())), "MAP_GET parent")
     _found(_project(Expr.map_get(_c(), _bad())), "MAP_GET key")
+    _found(_project(Expr.list_get(_bad(), _c())), "LIST_GET parent")
+    _found(_project(Expr.list_get(_c(), _bad())), "LIST_GET index")
 
 
 def test_a_call_under_every_n_child_expression_is_found() raises:
