@@ -419,8 +419,8 @@ visible failure.
 `_R_TSMINT`, whose missing primitive — civil-calendar-to-days — is REAL and is
 untouched by this. See `_bind_make_timestamp_epoch`."""
 
-comptime DSG_STRPTIME: UInt8 = 36
-comptime DSG_TRY_STRPTIME: UInt8 = 37
+comptime DSG_STRPTIME: UInt8 = 38
+comptime DSG_TRY_STRPTIME: UInt8 = 39
 """`strptime(text, format)` / `try_strptime(text, format)` -> TIMESTAMP, an
 `EXPR_STRING_FN_N` node (`STRFNN_STRPTIME` / `STRFNN_TRY_STRPTIME`) whose
 format must be a string literal, as DuckDB requires ("strptime format must be
