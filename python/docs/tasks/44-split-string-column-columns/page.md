@@ -1,6 +1,6 @@
 # How do I split a string column into several columns?
 
-Take each part with its own `regexp_extract` in SQL, or its own `.str.extract(..., expand=False)` on the pandas-shaped frame; `.str.split(expand=True)` is not supported yet.
+In SQL, take each part with `split_part(s, sep, n)`, or index the list `string_split(s, sep)` with `[n]`; both count from 1. On the pandas-shaped frame, take each part with its own `.str.extract(..., expand=False)`; `.str.split(expand=True)` is not supported yet.
 
 <!-- include example.py -->
 ```python
@@ -10,14 +10,14 @@ import komira
 
 Path("people.csv").write_text("id,full_name\n1,Ana Smith\n2,Bo Lee\n3,Cy\n")
 
-# SQL: one regexp_extract per part, each taking one capture group of the
-# same pattern. A part the string lacks is ''.
+# SQL: split_part takes the n-th part (1-based) of the string split on the
+# separator. A part the string lacks is ''.
 with komira.Session() as s:
     s.register_csv("people", "people.csv")
     sql = (
         "SELECT id,"
-        " regexp_extract(full_name, '^(\\S+) ?(.*)$', 1) AS first,"
-        " regexp_extract(full_name, '^(\\S+) ?(.*)$', 2) AS last"
+        " split_part(full_name, ' ', 1) AS first,"
+        " split_part(full_name, ' ', 2) AS last"
         " FROM people ORDER BY id"
     )
     for row in s.sql(sql).to_arrow().to_pylist():
@@ -45,11 +45,10 @@ Output:
 
 ## Notes
 
-- Each part is one regular expression with a capture group, so the number of parts is fixed in the query. A string with fewer parts than the pattern names gives `''` for the missing ones, not NULL.
+- The number of parts is fixed in the query: one `split_part` call or one `.str.extract` call per column. `split_part` gives `''` for a part the string lacks, not NULL; `string_split(s, sep)[n]` gives NULL there, and a negative `n` counts from the end in both.
 - `.str.extract` takes `expand=False` only: `expand=True`, which returns a frame with a column per group, is refused and names `expand=False`.
-- Splitting by a separator is not supported yet (komira-ai/komira#2375): `.str.split()` raises an error saying the plan has no node for it, and SQL `split_part` is refused because the engine cannot index a list. `probe_split_expand.py` beside this page tries `.str.split(" ", expand=True)` and must fail with the line in `probe_split_expand.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
+- Splitting by a separator on the pandas-shaped frame is not supported yet (komira-ai/komira#2375): `.str.split()` raises an error saying the plan has no node for it. `probe_split_expand.py` beside this page tries `.str.split(" ", expand=True)` and must fail with the line in `probe_split_expand.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
 - `.str.partition()` and `.str.rsplit()` are refused the same way, and `substr(full_name, 1, strpos(full_name, ' ') - 1)` is refused because `substr` takes only an integer literal as its length.
-- SQL `string_split(full_name, ' ')` works and returns one list per row, but a list cannot be indexed into columns.
 
 ## Related
 
