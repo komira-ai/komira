@@ -39,10 +39,7 @@
     "slug": "find-fill-missing-values",
     "category": "Clean",
     "question": "How do I find and fill missing values?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2362"
-    ]
+    "status": "works"
   },
   {
     "rank": 7,
@@ -96,7 +93,6 @@
     "question": "How do I remove duplicate rows?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2378",
       "komira-ai/komira#2380"
     ]
   },
@@ -150,8 +146,7 @@
     "question": "How do I read many files matching a pattern into one table?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2385",
-      "komira-ai/komira#2386"
+      "komira-ai/komira#2385"
     ]
   },
   {
@@ -285,10 +280,7 @@
     "slug": "select-drop-columns",
     "category": "Transform",
     "question": "How do I select or drop columns?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2390"
-    ]
+    "status": "works"
   },
   {
     "rank": 35,
@@ -309,20 +301,14 @@
     "slug": "run-sql-csv-parquet-file",
     "category": "Performance",
     "question": "How do I run SQL on a CSV or Parquet file (or a DataFrame)?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2391"
-    ]
+    "status": "works"
   },
   {
     "rank": 38,
     "slug": "resample-time-series-daily-weekly-monthly",
     "category": "Time",
     "question": "How do I resample a time series to daily, weekly or monthly?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2392"
-    ]
+    "status": "works"
   },
   {
     "rank": 39,
@@ -451,8 +437,7 @@
     "question": "How do I melt (unpivot) wide data to long?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2399",
-      "komira-ai/komira#2400"
+      "komira-ai/komira#2399"
     ]
   },
   {
@@ -650,10 +635,7 @@
     "slug": "compare-row-previous-row",
     "category": "Time",
     "question": "How do I compare each row with the previous row (lag, lead, change)?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2387"
-    ]
+    "status": "works"
   },
   {
     "rank": 78,
