@@ -17,31 +17,32 @@ taken (§12). "Streaming" here means streaming the result of a bounded query. Pl
 run in epochs, are a different subject ([plan_models.md](plan_models.md) §4.3), and nothing here changes
 them.
 
-These words are used throughout:
+A few words have a narrow meaning here:
 
-- **A claim** is the unit of input a worker takes from a source at a time: for Parquet, one row group or
+- A **claim** is the unit of input a worker takes from a source at a time: for Parquet, one row group or
   one row range of a split row group; for a table in memory, one morsel.
-- **A round** is one ordinary parallel run of the last pipeline: every worker takes claims and runs
-  them through the pipeline's operators until the source is exhausted or no further claim is allowed.
-- **The read-ahead limit** decides whether a worker may take one more claim. It is the bound on how far
-  the engine runs ahead of the reader.
-- **The last stage** is the last pipeline of the plan, built once for the whole stream: its source, its
-  operators and its result sink.
-- **The result sink** collects a round's output in position order and hands it to the stream's queue
-  through **the hand-out step**, the one place every batch passes before a reader can take it (§5.12).
+- A **pass** is one ordinary parallel run (one `run_with_state` dispatch) of the plan's last pipeline,
+  which is built once for the whole stream: every worker takes claims and runs them through the
+  pipeline's operators until the source is exhausted or no further claim is allowed.
+- The **read-ahead limits** decide whether a worker may take one more claim: a limit on claims and a
+  limit on bytes. They bound how far the engine runs ahead of the reader.
+- The **result sink** collects a pass's output in position order, and the **hand-out** (§5.12) is what
+  every batch goes through before it is queued for the reader.
+- Each stream that streams has a **stream thread** of its own, which runs its passes when the reader
+  asks.
 
-The slices are named by what they change: the engine-core slice (one pool and one lock per context), the
-rounds slice (rounds in the executor), the source limits slice (the read-ahead limit in the sources), the
-streamed-run slice (the run a driver thread holds), the open-call slice (the new C calls), the bindings
-slice, the plan-door slice, the CSV slice, the writes slice, the read-ahead slice and the old calls slice
-(§10).
+The work is cut into slices (§10). The first slice is five parts, numbered in their order: part 1 (one
+pool and one lock per context), part 2 (passes in the executor), part 3 (the read-ahead limits in the
+sources), part 4 (the run a stream thread holds) and part 5 (the new C calls). The later slices are named
+by what they add: the Python and Node slice, the plan slice, the CSV slice, the writes slice and the
+slice that reads ahead.
 
 ## 1. Summary
 
 | item | design |
 |---|---|
-| the model | **rounds pulled by the reader** (§5). The breakers below the last pipeline run as today. The last pipeline is built once and runs in rounds, each one ordinary parallel dispatch in which workers take claims while the read-ahead limit allows. A round therefore stops by itself, and the reader's `get_next` asks for the next round when nothing is left to hand out. Each open stream has a driver thread whose frame holds the run, and which runs a round only when asked. No worker and no lock ever waits on a reader |
-| the bound | what is held for the reader: no more claims than the claim limit, taken and not yet handed out, counting the claims still being worked on. That is one claim per worker for the first round and two per worker after, so a Parquet stream holds up to twice the workers' row groups. The byte limit (at most half the memory budget, 35% of available memory by default) is checked against footer estimates, which a row group's decoded size can exceed: the claim count is a hard bound, the bytes a best-effort one, no worse than today's decode. Joins, aggregates, and file sets whose files disagree get today's memory in the first slices, since they run whole or hold their breaker's output. Besides that, a stream holds what its source holds today (a table in memory is copied and cut into morsels; a breaker's output is held whole). §5.3 gives the peak for each kind of source. A stream's held batches are not charged to the context's pool, as today's answer is not, so an unread `Result` never makes another query fail. When the run is over, the stream holds only its queue (§5.2). At most eight streams per context are running, each with one driver thread and its files mapped; a ninth runs materialised inside its first `get_next` (§5.10) |
+| the model | **passes pulled by the reader** (§5). The breakers below the last pipeline run as today. The last pipeline is built once and runs in passes, each one ordinary parallel dispatch in which workers take claims while the read-ahead limits allow. A pass therefore stops by itself, and the reader's `get_next` asks for the next pass when nothing is left to hand out. Each open stream has a stream thread whose frame holds the run, and which runs a pass only when asked. No worker and no lock ever waits on a reader |
+| the bound | what is held for the reader: no more claims than the limit on claims, taken and not yet handed out, counting the claims still being worked on. That is one claim per worker for the first pass and two per worker after, so a Parquet stream holds up to twice the workers' row groups. The limit on bytes (at most half the memory budget, 35% of available memory by default) is checked against footer estimates, which a row group's decoded size can exceed: the claim count is a hard bound, the bytes a best-effort one, no worse than today's decode. Joins, aggregates, and file sets whose files disagree get today's memory in the first slices, since they run whole or hold their breaker's output. Besides that, a stream holds what its source holds today (a table in memory is copied and cut into morsels; a breaker's output is held whole). §5.3 gives the peak for each kind of source. A stream's held batches are not charged to the context's pool, as today's answer is not, so an unread `Result` never makes another query fail. When the run is over, the stream holds only its queue (§5.2). At most eight streams per context are running, each with one stream thread and its files mapped, and their held bytes share one limit on bytes; a ninth `stream()` is refused by name, and `sql()` still runs the query whole (§5.10) |
 | what streams | the last pipeline over a Parquet file set, a table in memory, a breaker's output, a `UNION ALL` or a whole-decoded CSV, JSONL or Iceberg file, through filters, projections and limits. A join probe in the last pipeline, and a Parquet file set whose files disagree on a column, run as today inside the first `get_next`, their limits kept, and are handed out from memory; they work the same and only do not stream yet. A statement with effects (`COPY ... TO`, a write) runs to completion inside the open call, so it never depends on the stream being read (§5.11) |
 | order | a streamed result comes out in the order the materialised result has today: file order for a scan, the sort's order for `ORDER BY`. A final `LIMIT` without `ORDER BY` is applied as rows are handed out, so it returns the first rows in that order (§5.4, §5.5) |
 | what cannot stream | a sort, an aggregate, a window, a distinct and a join's build side finish before their output exists. The first `get_next` waits for them; progress and cancel work meanwhile (§5.6) |
@@ -52,7 +53,7 @@ slice, the plan-door slice, the CSV slice, the writes slice, the read-ahead slic
 | ABI version | the next minor for each call, as it lands (§6.6) |
 | SDKs | `sql()` keeps today's behaviour and returns the whole answer. A caller who wants batches asks for them: `Session.stream(query)` in Python, `session.stream(query)` in Node, `collect_batches` in `komira.pl`. A stream pulls the first batch so an error before it still raises there; every terminal reads on the helper thread, so Ctrl-C cancels (§12, decisions 5 and 29). `read_csv(chunksize=n)` waits for a CSV source that streams. The Mojo SDK gets a stream form beside its `Result` (§7) |
 | writes | `COPY ... TO` and the SDK writers do not stream today. They move onto the same streamed run, with a writer appending to a temporary file renamed at the end (§8) |
-| first slice | five parts, the source limits part itself several pull requests, that together stream one SQL query over Parquet end to end through `komira_sql_open`, proven by the engine tests and the C driver; only C callers can stream until the bindings slice (§10) |
+| first slice | five parts, part 3 itself several pull requests, that together stream one SQL query over Parquet end to end through `komira_sql_open`, proven by the engine tests and the C driver; only C callers can stream until the Python and Node slice (§10) |
 
 ## 2. What the earlier engine did
 
@@ -72,23 +73,23 @@ Each is described below, with what this design takes from it.
   receiver was dropped, the next send failed and the decode thread stopped, which is real stop-on-drop.
   The channel was between the scan and the operators, inside the engine, and it lasted until the Rust
   engine was deleted.
-- **An earlier Rust executor's writer path.** Reader threads sent decoded row groups to one Parquet writer
-  thread through a channel bounded at twice the reader count, with a reorder buffer on the writer's side
-  keyed by row-group index. That was file to file, and it was removed with that executor, before the
-  scan above.
+- **An earlier Rust executor's writer path.** Reader threads sent decoded row groups to one Parquet
+  writer thread through a channel bounded at twice the reader count, with a reorder buffer on the
+  writer's side keyed by row-group index. That was file to file, and it was removed with that executor,
+  before the scan above.
 - **The Mojo streaming scan.** The later Mojo engine made a streaming pull-decode the default scan for
-  integer-typed `SELECT`, filter and project queries over Parquet. Each worker claimed row groups, decoded
-  them in cache-sized chunks into a fixed per-worker buffer, and freed each chunk once the operators had
-  folded it. A later change split the three grains of that path apart: the row group is claimed, the page
-  decompressed, the grain decoded. Each chunk was stamped with its row group and chunk index, and the
-  drain sorted the chunks stably into file order, the same position order komira's collect sink keeps.
-  The scan streamed inside the engine; the result was still concatenated once at the API boundary.
-  komira's Parquet source claims and decodes the same way today, and this design builds on it.
+  integer-typed `SELECT`, filter and project queries over Parquet. Each worker claimed row groups,
+  decoded them in cache-sized chunks into a fixed per-worker buffer, and freed each chunk once the
+  operators had folded it. A later change split the three grains of that path apart: the row group is
+  claimed, the page decompressed, the grain decoded. Each chunk was stamped with its row group and chunk
+  index, and the drain sorted the chunks stably into file order, the same position order komira's collect
+  sink keeps. The scan streamed inside the engine; the result was still concatenated once at the API
+  boundary. komira's Parquet source claims and decodes the same way today, and this design builds on it.
 - **The Mojo streaming Parquet writer.** A writer that keeps the file open and writes each row group to
   disk as it is encoded, so its peak memory is one row group's working set and not the table's. It
-  coalesces incoming batches up to a row-group size, so that one morsel does not become one tiny row group.
-  It writes the footer at the end, and removes the partial file on an error if it created the file. The
-  engine's other Parquet writers buffered the whole table and wrote it at close.
+  coalesces incoming batches up to a row-group size, so that one morsel does not become one tiny row
+  group. It writes the footer at the end, and removes the partial file on an error if it created the
+  file. The engine's other Parquet writers buffered the whole table and wrote it at close.
 - **Micro-batch jobs between brokers.** A design and its code for exactly-once jobs over
   unbounded input: a broker, a write-ahead log, shuffle through a broker, and a streaming sink with
   `pre_commit`, `commit` and `abort` per step. It had no C or Python surface for a query's result.
@@ -107,8 +108,8 @@ Each is described below, with what this design takes from it.
   streaming-export ... is the ... streaming follow-up". Its C entry points (`komira_plan_stream`,
   `komira_sql_stream`) ran the plan to one batch or one chunked table, then built the stream over it. Its
   Python `Session` documented that `komira_sql_stream` "executes the query — it does not merely open a
-  stream". Its `to_reader()` docstring said "a real stream: nothing is materialised". That was true of the
-  pyarrow reader and not of the engine.
+  stream". Its `to_reader()` docstring said "a real stream: nothing is materialised". That was true of
+  the pyarrow reader and not of the engine.
 
 ### 2.3 Cancel, errors, memory and tests on the result path
 
@@ -117,14 +118,14 @@ Each is described below, with what this design takes from it.
   Neither was tied to a result: releasing a result stream only freed the buffered batches, since nothing
   was running by then.
 - **Late errors.** Impossible by construction: every execution error came back as the status of the run
-  call. `get_next` could fail only while building an Arrow array from a stored batch (`EIO`, with the text
-  in `get_last_error`).
+  call. `get_next` could fail only while building an Arrow array from a stored batch (`EIO`, with the
+  text in `get_last_error`).
 - **Memory.** The whole result was resident until the stream was released.
 - **Order.** The collect sink kept "collected order". A sink capability meant to make the planner disable
   parallel scheduling for sinks that need source order was declared and never read.
 - **Tests.** Lifetime tests only, and they were good ones: every buffer of every array read through the
-  raw C struct after the stream was released, in all three release orders; a chunk outliving its stream; a
-  stream read after its engine context was destroyed; ten thousand export cycles without a leak; a
+  raw C struct after the stream was released, in all three release orders; a chunk outliving its stream;
+  a stream read after its engine context was destroyed; ten thousand export cycles without a leak; a
   chunkless table keeping its schema. No test measured anything read at the first batch, a peak memory, a
   cancel through the stream or a late error, because none of those could happen.
 
@@ -167,16 +168,16 @@ So the answer is materialised by `CollectSink.take_output` at the end of the roo
 
 - **The dispatch returns only when every worker has finished.** `run_with_state` holds the caller in its
   barrier until every shard is done, and only one dispatch can be live per dispatcher
-  ([async_runtime.md](async_runtime.md), "What must always hold?"). Nothing can leave a segment before its
-  dispatch returns.
+  ([async_runtime.md](async_runtime.md), "What must always hold?"). Nothing can leave a segment before
+  its dispatch returns.
 - **The sink learns that every morsel has arrived only at `combine`**, so it can order by position only
   then. The order the result has today (file order, whatever the schedule) is bought by holding
   everything.
 - **The run call is synchronous and its errors are statuses.** "The answer is computed before the call
   returns" is the documented contract of `komira_sql_stream` (`_c_abi.mojo:695`), which
   `komira_sql_stream_run` and `komira_plan_stream` take over by reference. The rule "a query is never
-  answered from a part of its input" ([lowering_and_pipeline.md](lowering_and_pipeline.md), failure table)
-  holds because nothing is handed out before the end.
+  answered from a part of its input" ([lowering_and_pipeline.md](lowering_and_pipeline.md), failure
+  table) holds because nothing is handed out before the end.
 
 The memory cost: the collect sink holds every chunk until `take_output`, and the concatenation copies
 them, "so a segment's peak memory is about twice its output" (`src/pipeline_exec/README.md`, Known
@@ -184,7 +185,7 @@ limits). The collect sink's chunks are not charged to the memory budget, and nei
 published outputs.
 
 Above the C interface the same holds. Python's `Result.to_reader()` is a pyarrow reader over that stream
-(`python/komira/_session.py:623`), lazy only over batches that already exist. Node's addon drains the
+(`python/komira/_session.py:653`), lazy only over batches that already exist. Node's addon drains the
 stream on the session's thread before `sql` resolves (`node/src/result.ts:5-7`). pandas'
 `read_csv(chunksize=n)` was left unbuilt for this reason: chunks taken from the engine would read the
 whole file before the first chunk.
@@ -201,8 +202,8 @@ whole input before its first batch.
 **The Arrow C stream interface.** It has four callbacks: `get_schema`, `get_next`, `get_last_error` and
 `release`.
 
-- `get_next` returns 0 and an array, or an errno-like code. A released (NULL `release`) array is the end of
-  the stream.
+- `get_next` returns 0 and an array, or an errno-like code. A released (NULL `release`) array is the end
+  of the stream.
 - `get_last_error` may be called only after a failed call, and is valid until the next callback.
 - The source "is not assumed to be thread-safe": a consumer serialises its calls.
 - The spec says nothing about releasing before the end, and nothing about any call from a second thread.
@@ -210,9 +211,9 @@ whole input before its first batch.
 - An async device stream with a thread-safe `cancel` and `request(n)` back-pressure exists, but is marked
   experimental.
 
-pyarrow's reader calls `get_next` with the GIL released (`read_next_batch` and `read_all` are `with nogil`
-in `ipc.pxi`), and releases the stream when the reader is closed or collected. It turns a non-zero
-`get_next` into an exception whose message is exactly `get_last_error`'s text: `EINVAL` becomes
+pyarrow's reader calls `get_next` with the GIL released (`read_next_batch` and `read_all` are
+`with nogil` in `ipc.pxi`), and releases the stream when the reader is closed or collected. It turns a
+non-zero `get_next` into an exception whose message is exactly `get_last_error`'s text: `EINVAL` becomes
 `ArrowInvalid`, `ENOMEM` becomes `ArrowMemoryError`, and anything else becomes `OSError`.
 
 **ADBC**, the database API over that stream, fills both gaps.
@@ -226,14 +227,14 @@ in `ipc.pxi`), and releases the stream when the reader is closed or collected. I
 
 **DuckDB.** `con.sql(q).to_arrow_reader()` (also `fetch_record_batch(rows_per_batch)`) streams.
 
-- The result collector is a buffered collector. Its sink returns `BLOCKED` when its buffer is full, and is
-  rescheduled as the reader drains it.
+- The result collector is a buffered collector. Its sink returns `BLOCKED` when its buffer is full, and
+  is rescheduled as the reader drains it.
 - The query's tasks run on the fetching thread until the buffer is no longer empty.
 - The buffer is a byte bound: `streaming_buffer_size`, about 1 MB in 1.5, and a 10 MiB
   `max_streaming_buffer_size` on its main branch. It admits one unit even when that would overshoot.
 - `rows_per_batch` sizes the Arrow chunks only.
-- A late error makes the `get_next` that reaches it return -1 with the message, so pyarrow raises it there, after
-  the earlier batches.
+- A late error makes the `get_next` that reaches it return -1 with the message, so pyarrow raises it
+  there, after the earlier batches.
 - Destroying a streaming result whose statement has not completed aborts the statement, and another query
   on the same connection ends an open stream.
 - Order: with `preserve_insertion_order` (the default), a plan without `ORDER BY` keeps insertion order,
@@ -258,8 +259,8 @@ in `ipc.pxi`), and releases the stream when the reader is closed or collected. I
 - It is iterable, has `get_chunk(size)` and `close()`, and is a context manager.
 - Each chunk is a `DataFrame` of up to `n` rows, whose `RangeIndex` continues from the previous chunk.
 - Parsing is lazy: the C parser tokenises only the rows the chunk needs. A malformed line raises
-  `ParserError` while its chunk is read, after the earlier chunks were returned, and the reader then closes
-  itself.
+  `ParserError` while its chunk is read, after the earlier chunks were returned, and the reader then
+  closes itself.
 - `engine="pyarrow"` refuses both options.
 
 **Spark.** `toLocalIterator(prefetchPartitions=False)` yields `Row`s one partition at a time.
@@ -281,28 +282,28 @@ What they agree on, and what this design takes:
 - A cancel from another thread is a separate, thread-safe call.
 - Ordered output from parallel workers is bought with sequence numbers and a bounded window.
 
-## 5. The model: rounds pulled by the reader
+## 5. The model: passes pulled by the reader
 
 ### 5.1 The options
 
 1. **Pull, one batch per `get_next`.** `get_next` runs the pipeline until one batch comes out. With a
    morsel-driven parallel executor this means either a dispatch per batch or one worker per stream, so
    either the dispatch cost or the parallelism is lost.
-2. **Push into a bounded queue that blocks the producer.** A driver thread runs the plan as today, and the
-   last sink's `consume` waits while the queue is full. This is DuckDB's shape, and the Rust scan's. In
-   komira it holds the context's one dispatch for as long as the reader takes, so a reader that pauses
+2. **Push into a bounded queue that blocks the producer.** A stream thread runs the plan as today, and
+   the last sink's `consume` waits while the queue is full. This is DuckDB's shape, and the Rust scan's.
+   In komira it holds the context's one dispatch for as long as the reader takes, so a reader that pauses
    stops every other query on the context. A worker waiting inside `consume` waits on something outside
    the engine. If that reader is itself the engine, the engine waits on itself. That happens when
    `komira_register_arrow_stream` is fed a komira stream, or Python's `register` is given a `Result` of
    the same session. The runtime forbids exactly this for its own primitives ("a worker thread must not
    block on its own runtime").
-3. **Rounds pulled by the reader** (chosen).
-   - The last pipeline is built once and runs as a series of ordinary dispatches, called rounds.
-   - In each round, a worker takes a new claim only while the read-ahead limit allows, so the round stops
+3. **Passes pulled by the reader** (chosen).
+   - The last pipeline is built once and runs as a series of ordinary dispatches, called passes.
+   - In each pass, a worker takes a new claim only while the read-ahead limits allow, so the pass stops
      by itself once the claims outstanding reach the bound.
-   - The reader's `get_next` hands out a held batch, and asks for the next round when nothing is held.
-   - The rounds run on a driver thread that belongs to the stream (§5.10), and only when the reader asks.
-   - Between rounds no worker is busy, the dispatcher is free, and the driver thread waits for the next
+   - The reader's `get_next` hands out a held batch, and asks for the next pass when nothing is held.
+   - The passes run on a stream thread that belongs to the stream (§5.10), and only when the reader asks.
+   - Between passes no worker is busy, the dispatcher is free, and the stream thread waits for the next
      request, holding no lock.
 
 **Chosen: 3**, and the reasons are in §12 (decision 1). It keeps every guarantee the executor gives
@@ -317,9 +318,9 @@ It bounds what the last pipeline holds for the reader by construction: the limit
 so nothing has to watch memory and react. What the bound does not cover is listed in §5.3. It is pull in
 the Arrow sense: nothing runs unless a reader asks.
 
-Its cost is that the engine is idle while the reader works through the batches of a round. The driver
-thread could start the next round by itself when half the bound is free, which would close that gap.
-The cost of that read-ahead is a round that may be running when release comes, so release would wait
+Its cost is that the engine is idle while the reader works through the batches of a pass. The stream
+thread could start the next pass by itself when half the bound is free, which would close that
+gap. The cost of that read-ahead is a pass that may be running when release comes, so release would wait
 for it. It is left until a measurement shows the idle time matters (§5.3, §12, decision 2).
 
 ### 5.2 How a streamed run works
@@ -344,74 +345,76 @@ for it. It is left until a measurement shows the idle time matters (§5.3, §12,
      `src/async_api/src/async_api/token.mojo:195`). A cancel of the run handle reaches the child, and an
      early release cancels the child only. So the caller's handle, and every other run given it, stay
      usable (§5.8). A limit's end cancels nothing: it finishes the run (§5.5).
-   - The run starts the stream's driver thread (§5.10), unless it is marked to run materialised: a stream
-     that runs materialised (a shape decided at open, or a ninth running stream, §5.10) starts no driver
-     thread, and its first request runs the plan on the reader's thread, under the dispatch lock. Only a
-     stream with a driver thread counts toward the cap. It hands the thread, by value, everything
+   - The run starts the stream's own thread (§5.10), unless it was decided at open to run materialised
+     (§5.11). Such a stream starts no stream thread: its first `get_next` runs the plan on the reader's
+     thread, under the dispatch lock, in that call's own frame, which goes when the call returns. Only a
+     stream with a stream thread counts toward the cap (§5.10), and a stream past the cap is refused at
+     open. The run hands the stream thread, or that first call, by value, everything
      `run_lowered_plan_with` reads from the context or the plan today (`engine_execute.mojo:119-158`):
-     - the lowered plan with its parameters (the resident batches and the aggregate, sort, top-N and window
-       sink data);
+     - the lowered plan with its parameters (the resident batches and the aggregate, sort, top-N and
+       window sink data);
      - the opener and the credentials it resolved;
      - the worker count (`ctx.host_profile.thread_count`), the memory budget and the spill directory.
 
      After open, the run reads no mutable context state.
    - Nothing is claimed from any source yet, and no file is opened.
    - The C stream it fills is backed by a new exporter state in `arrow_ipc`, whose `get_next` asks the
-     driver for batches instead of walking a finished list (today's state ends at `len(state.batches)`,
-     `src/arrow_ipc/c_data_stream.mojo:2925-2948`). It carries the request to the driver and the error and
-     cancel returns below.
-2. **The driver thread's frame.** The driver makes, in its own frame, what `run_lowered_plan_with` makes
-   in its frame today (`src/sdk_exec/engine_execute.mojo:116-121`): a fresh Parquet metadata cache for the
-   run, an expression pool, and a `RealBuilder` that borrows both. It then waits for a request.
+     stream thread for batches instead of walking a finished list (today's state ends at
+     `len(state.batches)`, `src/arrow_ipc/c_data_stream.mojo:2925-2948`). It carries the request to the
+     stream thread and the error and cancel returns below.
+2. **The stream thread's frame.** The stream thread makes, in its own frame, what `run_lowered_plan_with`
+   makes in its frame today (`src/sdk_exec/engine_execute.mojo:116-121`): a fresh Parquet metadata cache
+   for the run, an expression pool, and a `RealBuilder` that borrows both. It then waits for a request.
 3. **The breakers (at the first request).** Every segment below the root runs as today, through
    `run_segment`, one dispatch each, in `run_plan`'s order. Their outputs are published as today. Today
    `run_plan` runs every segment, the root included, in one loop with its own plan check, ready set and
-   progress (`src/pipeline_exec/run_plan.mojo:49-86`). The rounds slice splits it so the driver can run
+   progress (`src/pipeline_exec/run_plan.mojo:49-86`). Part 2 splits it so the stream thread can run
    everything below the root with the same check, order and progress, and then hold the root.
-4. **The last stage, built once.** The driver builds the root segment once, through the same builder
-   calls a segment run makes today:
+4. **The last pipeline, built once.** The stream thread builds the root segment once, through the same
+   builder calls a segment run makes today:
    - `build_source`, which builds the source over a Parquet file set, a resident table, a breaker's
      published output, or the branches of a `UNION ALL`;
    - the operators' shared parts, so a limit's row budget is made once;
    - the **result sink**: `CollectSink` without its concatenation (§5.12).
 
-   Today `run_segment` builds, runs and drops
-   a segment in one call. The operators are built per worker and the sink sized once, before the dispatch
-   (`run_segment.mojo:85-99`), and nothing is consumed by `run_with_state`, so the same `SegmentRun` can be
-   dispatched again. The rounds slice splits `run_segment` into three calls, which keep today's order:
-   building the segment, running one round over it, and finishing it. That needs four changes in
-   `pipeline_exec`:
+   Today `run_segment` builds, runs and drops a segment in one call. The operators are built per worker
+   and the sink sized once, before the dispatch (`run_segment.mojo:85-99`), and nothing is consumed by
+   `run_with_state`, so the same `SegmentRun` can be dispatched again. Part 2 splits `run_segment` into
+   three calls, which keep today's order: building the segment, running one pass over it, and finishing
+   it. That needs four changes in `pipeline_exec`:
    - `CollectSink.combine` runs exactly once today, and leaves emptied chunks in the worker slots. The
-     result sink gets a separate per-round drain;
-   - `PipelineSink`, a fixed variant of four sinks (`real_builder.mojo`, `comptime Sink`), gets a forwarder
-     for that drain;
+     result sink gets a separate per-pass drain;
+   - `PipelineSink`, a fixed variant of four sinks (`real_builder.mojo`, `comptime Sink`), gets a
+     forwarder for that drain;
    - the source trait `MorselSourceImpl` gets `is_exhausted()`, with its forwarders in `SourceVariant`,
      `BatchSource` and `SinkOutputSource`;
-   - `SegmentRun.fail` and `SegmentTask.execute` get the streamed variant of §5.7, which records the lowest
-     position and does not cancel the pipeline. For that, a failure must know its claim's position: the
-     worker keeps the position of the morsel it hands to `_push` (`segment_task.mojo:144-150`, where the
-     morsel is moved), and a source exposes the position of the claim each worker is decoding, for an
-     error raised inside `next_morsel`.
-5. **One round at a time.** Each request that needs batches makes the driver run one round:
+   - `SegmentRun.fail` and `SegmentTask.execute` get the streamed variant of §5.7, which records the
+     lowest position and does not cancel the pipeline. For that, a failure must know its claim's
+     position: the worker keeps the position of the morsel it hands to `_push`
+     (`segment_task.mojo:144-150`, where the morsel is moved), and a source exposes the position of the
+     claim each worker is decoding, for an error raised inside `next_morsel`.
+5. **One pass at a time.** Each request that needs batches makes the stream thread run one pass:
    - one `run_with_state` over the segment built in step 4;
    - a worker first drains the sub-morsels of the claim it holds (the source parks them on the worker's
-     pending slab and hands them out on its next calls), and asks for a new claim only when it holds none;
-   - a new claim is taken only if the read-ahead limit allows it (§5.3);
+     pending slab and hands them out on its next calls), and asks for a new claim only when it holds
+     none;
+   - a new claim is taken only if the read-ahead limits allow it (§5.3);
    - when the limit refuses a claim, `next_morsel` returns `None`. The source records whether it was
-     refused or is exhausted, and is asked again in the next round. Today `None` means "never ask this
-     worker again" (`src/pipeline_exec/README.md`), so each source the source limits slice gates changes
+     refused or is exhausted, and is asked again in the next pass. Today `None` means "never ask this
+     worker again" (`src/pipeline_exec/README.md`), so each source that part 3 gates changes
      that contract (§5.4);
-   - the round ends when every worker has returned, and at that point no worker holds part of a claim;
-   - the result sink then hands the round's batches to the queue through the hand-out step (§5.12).
-6. **The end.** When a round ends with the source exhausted, the driver pushes the operator tails (the
-   unmatched rows of a RIGHT or FULL join, `run_segment`'s `_push_tails`). Then `finalize` runs, and the
-   run checks that its share of the pool is returned (`EXECUTE_POOL_NOT_RELEASED`, as today). A round that
-   ended at a trailing limit (§5.5) pushes no tails. A round that ended because a non-trailing limit's
-   budget is spent pushes the tails of the operators above that limit, then runs `finalize`.
+   - the pass ends when every worker has returned, and at that point no worker holds part of a claim;
+   - the result sink then hands the pass's batches to the queue through the hand-out (§5.12).
+6. **The end.** When a pass ends with the source exhausted, the stream thread pushes the operator tails
+   (the unmatched rows of a RIGHT or FULL join, `run_segment`'s `_push_tails`). Then `finalize` runs, and
+   the run checks that its share of the pool is returned (`EXECUTE_POOL_NOT_RELEASED`, as today). A pass
+   that ended at a trailing limit (§5.5) pushes no tails. A pass that ended because a non-trailing
+   limit's budget is spent pushes the tails of the operators above that limit, then runs `finalize`.
 7. **When the run is over, the frame goes.** The run is over when the source is exhausted and the end is
    queued, when a limit is reached, when it fails, when it is cancelled, or when a run materialised
-   inside the stream has queued its whole answer. At that moment the driver returns from its frame and its
-   thread ends. That frees:
+   inside the stream has queued its whole answer. At that moment the frame goes: the stream thread
+   returns from its frame and ends, or, for a run decided at open to run materialised, the first
+   `get_next` drops its own frame. That frees:
    - the builder and the operators' shared parts, a join's build rows and index included
      (`HashProbeShared` in the builder's parts, `real_builder.mojo:438-441`);
    - the source with its copies and morsels, its open files and mappings, and its prefetch buffers;
@@ -431,7 +434,7 @@ for it. It is left until a measurement shows the idle time matters (§5.3, §12,
      `morsel.mojo:838-870`). So a reader that keeps one batch of a row group, or every tenth batch of a
      stream over a table in memory, keeps the whole row group, or the whole table copy, alive. Today the
      concatenation makes fresh buffers (`sink_collect.mojo:144`), so a reader holding part of today's
-     answer holds only that part. The hand-out step does not copy such views in the first slices: copying
+     answer holds only that part. The hand-out does not copy such views in the first slices: copying
      them would cost every stream the concatenation streaming saves. The amplification is at most one row
      group per held Parquet batch, or one table copy for an in-memory stream.
 
@@ -441,15 +444,20 @@ for it. It is left until a measurement shows the idle time matters (§5.3, §12,
 loop:
     if the end has been returned once:     return 0 and a released array (the end, every time)
     if an error has been returned once:    return its errno (every time)
-    if the stream's token is cancelled:    mark the run cancelled; if the driver is parked, tell it to stop
-                                           and wait for it to end (it is parked, so this does not wait on
-                                           work); free the queue; return ECANCELED (every time)
+    if the stream's token is cancelled:    mark the run cancelled; if its thread is parked, tell it to
+                                           stop and wait for it to end (it is parked, so this does not
+                                           wait on work); free the queue; return ECANCELED (every time)
+    if the run was decided materialised at open and has not run:
+                                           on this thread, under the dispatch lock: run the plan's own
+                                           lowered plan, its limits included, as run_lowered_plan_with
+                                           does today; send its batches through the hand-out; mark
+                                           finished; drop this call's frame and the shared engine's share
     if the queue holds a batch:            pop it, return 0 and the batch
     if the run has failed:                 free the queue, return its errno, and remember that it was
                                            returned
     if the run is finished:                return 0 and a released array, and remember that the end was
                                            returned
-    ask the driver for more, and wait for its answer
+    ask the stream thread for more, and wait for its answer
 ```
 
 - **The end stays the end, and an error stays the error.** Once either has been returned, it is returned
@@ -458,25 +466,24 @@ loop:
   `ECANCELED`, even with batches still queued, as §5.7 says. That includes a cancel after the last batch
   was queued.
 - **An error comes after the batches before it.** They were queued before it, so they are popped first.
-- **The wait.** The wait for the driver's answer does not return early on a cancel. The driver sees the
-  cancel at its next check (the next morsel inside a round or a breaker), stops, and answers `ECANCELED`.
-  A cancel that lands in a sort's or an aggregate's `combine`, which checks no token today, waits for it
-  to finish, as a cancel of a materialised run does today. So when `get_next` returns, the driver is
-  parked again, and a release that follows never waits for running work.
+- **The wait.** The wait for the stream thread's answer does not return early on a cancel. The stream
+  thread sees the cancel at its next check (the next morsel inside a pass or a breaker), stops, and
+  answers `ECANCELED`. A cancel that lands in a sort's or an aggregate's `combine`, which checks no token
+  today, waits for it to finish, as a cancel of a materialised run does today. So when `get_next`
+  returns, the stream thread is parked again, and a release that follows never waits for running work.
 
-**The driver**, on its own thread:
+**The stream thread**, on its own thread:
 
 ```text
 wait for a request
-if the run is marked materialised:     run the plan's own lowered plan, its limits included, as
-                                       run_lowered_plan_with does today; pass its batches through the
-                                       hand-out step; mark finished
+if a breaker has not run:              run the breakers, build the last pipeline (steps 3 and 4)
+if the pipeline is a fall-back case:   drop it, and run the root segment whole with the plan's full
+                                       operator list, through the same builder; send its batches through
+                                       the hand-out; mark finished (§5.11)
 else:
-    if a breaker has not run:          run the breakers, build the last stage (steps 3 and 4)
-    if the stage is a fall-back case:  drop the stage, and run the root segment whole with the plan's full
-                                       operator list, through the same builder (§5.11)
-    run one round (and, when the source is exhausted, a trailing limit's count is reached, or a
-    non-trailing limit's budget is spent: the tails and finalize, then mark finished)
+    run one pass (and, when the source is exhausted or a non-trailing limit's budget is spent: the
+    tails and finalize; when a trailing limit's count is reached: finalize only, no tails; then mark
+    finished)
 answer the request
 if the run is over (the end queued, a limit reached, failed, cancelled, or a materialised answer queued):
     return from the frame, freeing it, and end the thread (step 7)
@@ -484,55 +491,62 @@ else:
     wait for the next request, or for release
 ```
 
-So one `get_next` may cause several rounds: a round whose filter rejects every row it read yields no
-batch, and the loop asks again. A cancel is seen between rounds and, inside a round, at every claim and
+So one `get_next` may cause several passes: a pass whose filter rejects every row it read yields no
+batch, and the loop asks again. A cancel is seen between passes and, inside a pass, at every claim and
 morsel the workers check (§5.8).
 
 **What the first batch costs.** The first `get_next` costs the breakers below, if any, then the build of
-the last stage, then one whole round. A round cannot hand out a batch before it ends, because the result
-sink orders the round's chunks only then.
-- **The first round takes one claim per worker.** The claim limit is the worker count for the first round
-  and twice it after (§5.3). Today a `LIMIT` query's workers each stop at about their first claim, when
-  their limit operator reports `FINISHED` (`op_limit.mojo:97-118`, `segment_task.mojo:124-125`), and
-  Python's `stream()` pulls the first batch (§7.1). A first round of two claims per worker would make every
-  `stream()` decode and hold about twice the row groups today's `LIMIT` does before its first batch. With one
-  claim per worker it costs what today's run costs up to its first morsel.
+the last pipeline, then one whole pass. A pass cannot hand out a batch before it ends, because the result
+sink orders the pass's chunks only then.
+- **The first pass takes one claim per worker.** The limit on claims is the worker count for the first
+  pass and twice it after (§5.3). Today a `LIMIT` query's workers each stop at about their first claim,
+  when their limit operator reports `FINISHED` (`op_limit.mojo:97-118`, `segment_task.mojo:124-125`), and
+  Python's `stream()` pulls the first batch (§7.1). A first pass of two claims per worker would make
+  every `stream()` decode and hold about twice the row groups today's `LIMIT` does before its first
+  batch. With one claim per worker it costs what today's run costs up to its first morsel.
 - So the first-batch bound of §9.1 holds for a scan that yields output per claim. A filter that rejects a
-  whole round makes the first `get_next` run another round.
+  whole pass makes the first `get_next` run another pass.
 
-No worker and no lock ever waits on a reader. The reader waits only on engine work (a breaker segment, the
-build of the last stage, or one round), and the driver thread waits for the reader holding nothing that
-another run needs. That property is what lets a reader pause, read from another thread, or feed the stream
-back into the same engine.
+No worker and no lock ever waits on a reader. The reader waits only on engine work (a breaker segment,
+the build of the last pipeline, or one pass), and the stream thread waits for the reader holding nothing
+that another run needs. That property is what lets a reader pause, read from another thread, or feed the
+stream back into the same engine.
 
-### 5.3 The read-ahead limit and the bound
+### 5.3 The read-ahead limits and the bound
 
-**The two limits.** The read-ahead limit has two parts, both fixed by the engine (§12, decision 3):
+**The two limits.** The read-ahead limits have two parts, both fixed by the engine (§12, decision 3):
 
-- **the claim limit**, a number of claims: the number of workers for the first round, and twice the
+- **the limit on claims**, a number of claims: the number of workers for the first pass, and twice the
   number of workers after it (§5.2, "What the first batch costs");
-- **the byte limit**, a number of bytes: the larger of 64 MiB and twice the number of workers times the
-  scan's largest claim estimate, and at most half the context's memory budget. Every context has a
+- **the limit on bytes**, a number of bytes: the larger of 64 MiB and twice the number of workers times
+  the scan's largest claim estimate, and at most half the context's memory budget. Every context has a
   budget: when none is given it is 70% of the available memory (`detect_host_profile`,
-  `engine_runtime/host_detect.mojo:36-41`; `default_memory_budget`, `host_profile/hardware.mojo:259-261`),
-  and every run is given it (`engine_execute.mojo:122`). So by default the byte limit is at most 35% of
-  the available memory. The second term keeps every worker busy when row groups are large. The budget cap
-  keeps one stream from holding more than half the budget.
+  `engine_runtime/host_detect.mojo:36-41`; `default_memory_budget`,
+  `host_profile/hardware.mojo:259-261`), and every run is given it (`engine_execute.mojo:122`). So by
+  default the limit on bytes is at most 35% of the available memory. The second term keeps every worker
+  busy when row groups are large. The budget cap is shared: the bytes outstanding across all of a
+  context's running streams together stay within half the budget (below), so eight streams hold no more
+  than one may.
 
 **The rule, stated once.** A claim is *outstanding* from the moment a worker takes it until every batch
 it produced has been handed out to the reader, or discarded. That covers claims being worked on, claims
-whose chunks sit in the result sink during the round, and claims whose batches sit in the queue. A worker
+whose chunks sit in the result sink during the pass, and claims whose batches sit in the queue. A worker
 may take one more claim only if, with that claim counted,
 
 ```text
-outstanding claims ≤ the claim limit   and   outstanding bytes ≤ the byte limit
+outstanding claims ≤ the limit on claims   and   outstanding bytes ≤ the limit on bytes
 ```
 
-When nothing is outstanding, one claim is always allowed, so a claim larger than the byte limit still
-makes progress, as DuckDB's buffer admits one unit when empty.
+and, across the context's running streams together, outstanding bytes ≤ half the memory budget. When
+nothing of this stream is outstanding, one claim is always allowed, so a claim larger than the limit on
+bytes still makes progress, as DuckDB's buffer admits one unit when empty, and a stream is never held up
+by the others for ever. So eight running streams together hold at most half the budget, plus one claim
+each, plus the claims' excess over their estimates (below).
 
 **What a claim counts.** The outstanding counts are the stream's own: one 64-bit atomic word per stream
-(claims in the low 16 bits, bytes in KiB above them), which the limit reads. It is not the context's
+(claims in the low 16 bits, bytes in KiB above them), which the limit reads. The shared engine keeps a
+second word, the bytes outstanding across the context's running streams, which each stream adds its
+bytes to and takes them from as its own word changes. It is not the context's
 memory pool (below). A claim's bytes in that word are:
 
 - before its output exists, its estimate: the source's own size for it, known before it is taken.
@@ -540,27 +554,27 @@ memory pool (below). A claim's bytes in that word are:
     that row group, from the footer. A row group's `total_byte_size`
     (`parquet_api/src/parquet_api/metadata.mojo:439`) counts every column, so a narrow projection over a
     wide file would be counted many times its real size. The reader has no accessor for the per-chunk
-    sizes of a projection today, so the source limits slice adds one.
+    sizes of a projection today, so part 3 adds one.
   - For a source over a table in memory it is the morsel's size, from a per-slot size array the source
     fills when it cuts the table. A slot's morsel cannot be read at the claim, because the winning worker
     swaps it out at the same time.
 - once its output reaches the result sink, the bytes of every buffer that output keeps alive, which
-  replace the estimate in the word. For a Parquet claim that includes the whole decoded row group, because
-  a morsel's columns are views of the decoded row group's buffers: non-nullable fixed-width columns by a
-  zero-copy slice, and strings by a window on their payload (`src/morsel/morsel.mojo:838-863`). So one
-  held morsel keeps the whole buffer alive. It also includes any buffer the operators made, such as a cast
-  of an integer column to text or a computed column, which can be larger than the column it came from.
-  For a source over a table in memory, a morsel's buffers belong to the source (below), so a claim counts
-  only what the operators and the hand-out step made.
-- measured by a new function, which the rounds slice adds to `arrow`: the bytes a set of batches keeps
-  alive, with every shared buffer counted once. Today a column holds its buffers as `SharedAlignedBuffer`s,
-  and nothing sums what a column keeps alive or tells two views of one buffer apart (`src/arrow/column.mojo`).
-  The function counts each underlying buffer once by its identity: the whole region behind a
-  `SharedAlignedBuffer`, not the view's length, identified by the region's shared pointer. So the many
-  morsels of one decoded row group are counted once, at the first that reaches the sink. A column whose
-  buffers borrow a file mapping counts its window (its rows, not the whole column chunk the buffer covers),
-  which is what the hand-out step's copy of it will hold (§5.12, step 5). The copies of the hand-out step (§5.12, §6.3) are buffers like any other, so they are
-  counted the same way.
+  replace the estimate in the word. For a Parquet claim that includes the whole decoded row group,
+  because a morsel's columns are views of the decoded row group's buffers: non-nullable fixed-width
+  columns by a zero-copy slice, and strings by a window on their payload
+  (`src/morsel/morsel.mojo:838-863`). So one held morsel keeps the whole buffer alive. It also includes
+  any buffer the operators made, such as a cast of an integer column to text or a computed column, which
+  can be larger than the column it came from. For a source over a table in memory, a morsel's buffers
+  belong to the source (below), so a claim counts only what the operators and the hand-out made.
+- measured by a new function, which part 2 adds to `arrow`: the bytes a set of batches keeps alive, with
+  every shared buffer counted once. Today a column holds its buffers as `SharedAlignedBuffer`s, and
+  nothing sums what a column keeps alive or tells two views of one buffer apart
+  (`src/arrow/column.mojo`). The function counts each underlying buffer once by its identity: the whole
+  region behind a `SharedAlignedBuffer`, not the view's length, identified by the region's shared
+  pointer. So the many morsels of one decoded row group are counted once, at the first that reaches the
+  sink. A column whose buffers borrow a file mapping counts its window (its rows, not the whole column
+  chunk the buffer covers), which is what the hand-out's copy of it will hold (§5.12, step 5). The copies
+  of the hand-out (§5.12, §6.3) are buffers like any other, so they are counted the same way.
 - released when the claim's last batch is handed out. A claim that yields nothing (a row group pruned,
   skipped or filtered empty) releases its reservation when its worker moves on. A claim that prune skips
   (the `continue` after `_skip_by_prune`, `parquet_source.mojo:797-805`) releases nothing today, so the
@@ -570,13 +584,13 @@ memory pool (below). A claim's bytes in that word are:
 The sink learns which claim a chunk belongs to from the chunk's position. For Parquet a position is the
 claimed flat row group times `SUB_SLOT_STRIDE` plus the sub-slot (`parquet_source_emit.mojo:116`, `:139`,
 `:159`), so the position divided by the stride is the flat row group. That is not the claim index when a
-pushed predicate prunes: the cursor counts claims, and `_rg_flat_index` maps a claim to its flat row group
-through the surviving units (`parquet_source.mojo:398-420`). So the outstanding claims are keyed by flat
-row group, which the reservation records when the claim is taken, and the estimate is read for that flat
-row group. For the in-memory
-source the position is the claimed slot itself (`batch_morsel_source.mojo:782`, `partition_id = c`). Each
-source states that mapping (`claim_of(position)`) in the rounds slice's source trait change, and the
-generated source follows the Parquet encoding, so the rounds slice's tests exercise the real one.
+pushed predicate prunes: the cursor counts claims, and `_rg_flat_index` maps a claim to its flat row
+group through the surviving units (`parquet_source.mojo:398-420`). So the outstanding claims are keyed by
+flat row group, which the reservation records when the claim is taken, and the estimate is read for that
+flat row group. For the in-memory source the position is the claimed slot itself
+(`batch_morsel_source.mojo:782`, `partition_id = c`). Each source states that mapping
+(`claim_of(position)`) in part 2's source trait change, and the generated source follows the Parquet
+encoding, so part 2's tests exercise the real one.
 
 **Taking a claim is one step.** The claim index is known only once the cursor has moved, so the check
 and the cursor's move are done together, in a compare-and-swap loop:
@@ -585,34 +599,39 @@ and the cursor's move are done together, in a compare-and-swap loop:
 loop:
     next_claim = cursor.load();  if next_claim >= end: return EXHAUSTED
     claim_bytes = estimate(next_claim)
+    if a trailing limit's row count is reached: return STOPPED       # §5.5; no new claim
     if not limit.try_reserve(1 claim, claim_bytes): return REFUSED   # the stream's one atomic word
+    if not context.try_reserve(claim_bytes, alone):                  # the context's word, fetch_add; given
+        limit.release(1 claim, claim_bytes); return REFUSED          # back if over half the budget, unless
+                                                                     # the stream had nothing outstanding
     if cursor.compare_exchange(next_claim, next_claim + 1): return next_claim
-    limit.release(1 claim, claim_bytes)              # another worker took that claim; try again
+    context.release(claim_bytes); limit.release(1 claim, claim_bytes)   # another worker took it; again
 ```
 
-**What that bounds.** Unless the budget cap is lower, the byte limit is never smaller than twice the
-workers times the largest claim estimate. So on estimates alone every claim the claim limit allows also
-fits under the byte limit, and the claim limit is the bound that binds. Where the cap is lower, as in a
-small container whose budget is 70% of little memory, the byte limit binds instead and fewer claims run
-at once; one claim is still always allowed when nothing is outstanding. A Parquet stream holds at most:
+**What that bounds.** Unless the budget cap is lower, the limit on bytes is never smaller than twice the
+workers times the largest claim estimate. So on estimates alone every claim the limit on claims allows
+also fits under the limit on bytes, and the limit on claims is the bound that binds. Where the cap is
+lower, as in a small container whose budget is 70% of little memory, the limit on bytes binds instead and
+fewer claims run at once; one claim is still always allowed when nothing is outstanding. A Parquet stream
+holds at most:
 
-- **the claim limit's number of decoded row groups:** the workers for the first round, twice the workers
-  after. For example, 16 workers over 128 MiB row groups hold up to 2 GiB for the first round, and up to
-  4 GiB after it;
-- **within the byte limit, which the outstanding bytes reach only through excess:** what the claims
-  being worked on hold beyond their estimates. Only a claim a worker is working on can exceed its estimate,
-  so that excess is at most one claim's excess per worker. A claim's excess has two sources: a decoded row
-  group larger than the footer's uncompressed sizes (dictionary or run-length encoded columns), and
-  operators whose output is larger than their input (a cast to text, a computed column). Nothing caps a
-  morsel's output today (`op_project`, `sink_collect`), so the excess is bounded per claim, not by a
-  constant. Once the excess has pushed the outstanding bytes over the byte limit, no claim is taken until
-  the reader drains them below it.
+- **as many decoded row groups as the limit on claims allows:** the workers for the first pass, twice the
+  workers after. For example, 16 workers over 128 MiB row groups hold up to 2 GiB for the first pass, and
+  up to 4 GiB after it;
+- **within the limit on bytes, which the outstanding bytes reach only through excess:** what the claims
+  being worked on hold beyond their estimates. Only a claim a worker is working on can exceed its
+  estimate, so that excess is at most one claim's excess per worker. A claim's excess has two sources: a
+  decoded row group larger than the footer's uncompressed sizes (dictionary or run-length encoded
+  columns), and operators whose output is larger than their input (a cast to text, a computed column).
+  Nothing caps a morsel's output today (`op_project`, `sink_collect`), so the excess is bounded per
+  claim, not by a constant. Once the excess has pushed the outstanding bytes over the limit on bytes, no
+  claim is taken until the reader drains them below it.
 
-**What the engine really holds, by the kind of source the last stage reads.** The limit bounds what is
-held for the reader. Each kind of last stage also holds what its source and the breakers below hold. None
-of that is new with streaming, and most of it is not charged to the pool today:
+**What the engine really holds, by the kind of source the last pipeline reads.** The limit bounds what is
+held for the reader. Each kind of last pipeline also holds what its source and the breakers below hold.
+None of that is new with streaming, and most of it is not charged to the pool today:
 
-| last stage reads | what it holds besides the outstanding claims | charged to the pool today |
+| last pipeline reads | what it holds besides the outstanding claims | charged to the pool today |
 |---|---|---|
 | a Parquet file set | per worker, the claim it is decoding, which is inside the bound above | no |
 | a resident table (`SOURCE_BATCH`) | two copies of the table and a cut. `run_lowered_plan_with` first concatenates the plan's batches into the builder's resident batch, which copies even a single batch (`_resident_batch`, `engine_execute.mojo:66-72`, `:125-127`; `concat_record_batches_nway_ref`, `arrow/concat.mojo:1301`). The builder keeps that for the whole run. `build_source` then copies it again (`real_builder.mojo:520`, `copy_batch` "copies all column data"), and the source cuts the copy at once into morsels (`batch_morsel_source.mojo:440`, `split_record_batch`). The cut shares the non-nullable fixed-width columns and the string payloads, rebuilds string offsets and validity, and copies nullable fixed-width and boolean columns (`morsel.mojo:838-870`, `:975`). It refuses list, map, struct, union, large string and large binary columns (they fall to `check_fixed_width_dispatch`, `arrow/varlen_width_guard.mojo:377-398`, which raises), so a table with such a column fails in a materialised run today, and the same in a stream. So the table's size twice, plus up to the table's size again for nullable columns | no |
@@ -620,22 +639,22 @@ of that is new with streaming, and most of it is not charged to the pool today:
 | a `UNION ALL` (`SOURCE_CONCAT`) | one concatenation of every branch's output (`real_builder.mojo:561`), and its cut into morsels; the branches' own outputs are freed once concatenated | no |
 | a CSV, JSONL or Iceberg file | the whole decoded input (§3), and its cut into morsels | no |
 
-Batches a reader has taken from a source over a table in memory are views of the source's buffers.
-After release they keep those buffers alive for as long as the reader holds them. A view keeps the whole
-copy alive, so one held batch pins the whole table copy (§5.2, step 7), where today a held part of the
-answer is only that part. When the run is over the frame goes (§5.2, step 7), so the copies a reader does not
+Batches a reader has taken from a source over a table in memory are views of the source's buffers. After
+release they keep those buffers alive for as long as the reader holds them. A view keeps the whole copy
+alive, so one held batch pins the whole table copy (§5.2, step 7), where today a held part of the answer
+is only that part. When the run is over the frame goes (§5.2, step 7), so the copies a reader does not
 hold are freed then, not at release.
 
-The source limits slice removes one of the two copies of a resident table: a resident batch read by
-exactly one segment is moved into its source instead of copied. The builder does not see the plan when
-the resident batches are added today (`add_resident` runs before `run_plan` builds its published outputs,
-`engine_execute.mojo:125-128`, `run_plan.mojo:65`), so the slice adds a call the driver makes before any
-segment runs, which counts each handle's readers over the plan's segments, as `PublishedOutputs` counts
-its readers. The copy exists today because a plan may read a resident batch twice (`source_batch.mojo`
-header). The change applies to materialised runs too.
+Part 3 removes one of the two copies of a resident table: a resident batch read by exactly one segment is
+moved into its source instead of copied. The builder does not see the plan when the resident batches are
+added today (`add_resident` runs before `run_plan` builds its published outputs,
+`engine_execute.mojo:125-128`, `run_plan.mojo:65`), so part 3 adds a call the stream thread makes
+before any segment runs, which counts each handle's readers over the plan's segments, as
+`PublishedOutputs` counts its readers. The copy exists today because a plan may read a resident batch
+twice (`source_batch.mojo` header). The change applies to materialised runs too.
 
-Below the last stage, a breaker holds its own state while it runs: a sort holds its input chunks, their
-concatenation, the sorted copy and scratch, all charged to the pool until `take_output`
+Below the last pipeline, a breaker holds its own state while it runs: a sort holds its input chunks,
+their concatenation, the sorted copy and scratch, all charged to the pool until `take_output`
 (`sink_sort.mojo` header, "Memory"). A join's build rows and index are not charged
 (`src/pipeline_exec/README.md`, Known limits).
 
@@ -644,8 +663,8 @@ So the peak of a streamed query is:
 - **over a Parquet scan:** the bound above;
 - **over a table in memory, a breaker's output, a `UNION ALL` or a whole-decoded file:** what the table
   above holds (the copy, or the moved output, and its cut), plus the bound;
-- **with breakers below:** the largest of each breaker's own peak while it runs, and the above once it has
-  finished.
+- **with breakers below:** the largest of each breaker's own peak while it runs, and the above once it
+  has finished.
 
 Streaming lowers today's peak by the collect sink's copies (its chunks and their concatenation, "about
 twice its output", §3). It does not lower what the sources and breakers hold. The tests that check these
@@ -656,34 +675,34 @@ peaks measure the process's anonymous resident memory, so they see what no count
 - **Operators draw from one pool per context.** Today each run builds its own segment pool
   (`set_memory_budget` "replaces the pool", `real_builder.mojo:351-355`), sized by the context's budget.
   With one run at a time per context, that was one budget per context. With open streams, two runs can be
-  open at once, so the engine core (§5.10) holds one pool for the context, and every run's builder draws
-  its operators' reservations from it.
+  open at once, so the shared engine (§5.10) holds one pool for the context, and every run's builder
+  draws its operators' reservations from it.
 - **Each run keeps its own tally.** A pool's handles share one counter today (`SegmentPool.share()`,
   `segment_pool.mojo:52-58`), so the end-of-run check that the run returned what it took
-  (`EXECUTE_POOL_NOT_RELEASED`, which reads `builder.pool_granted()`, `engine_execute.mojo:172-178`) would
-  see the other runs' grants. The engine-core slice adds a per-run tally layered over the shared counter:
-  every grant and return of a run's handles updates both, and the end-of-run check reads the run's tally.
+  (`EXECUTE_POOL_NOT_RELEASED`, which reads `builder.pool_granted()`, `engine_execute.mojo:172-178`)
+  would see the other runs' grants. Part 1 adds a per-run tally layered over the shared counter: every
+  grant and return of a run's handles updates both, and the end-of-run check reads the run's tally.
 - **Operators of two runs never hold the pool at once in a way today's engine could not.** Every segment
-  and every round runs under the context's dispatch lock (§5.9), so the operators of two runs are never
+  and every pass runs under the context's dispatch lock (§5.9), so the operators of two runs are never
   running together. A breaker returns its reservations when it finishes, and its published output is not
   charged, as today. So a sort that runs under the budget today still runs, whatever streams are open.
 - **What a stream holds for its reader is not charged to the pool,** and neither is its own state, as
   today's answer and today's `Result` are not (the collect sink's chunks and concatenation are not
-  charged, §3). So an unread `Result`, or several, can never make another query's sort or window fail with
-  `MEMORY_BUDGET_EXCEEDED`. A stream's held bytes are bounded by its own two limits instead, and when its
-  run is over it holds only its queue (§5.2, step 7).
+  charged, §3). So an unread `Result`, or several, can never make another query's sort or window fail
+  with `MEMORY_BUDGET_EXCEEDED`. A stream's held bytes are bounded by its own two limits instead, and
+  when its run is over it holds only its queue (§5.2, step 7).
 - **What that means for a caller holding several streams.** Each open stream that is still running holds
-  at most its own bound, plus what its source holds (the table above). A finished stream holds the batches
-  the reader has not taken, no more than today's `Result` holds. As today, the number of open results is
-  not bounded, and each holds memory outside the pool. But a context allows at most eight streams whose
-  run is still going (§5.10): each holds a thread, and every file of its set open and mapped, which counts
-  against the kernel's mapping limit, so those are bounded by construction. Unlike today, an unfinished stream holds a part of
-  its answer and not all of it.
+  at most its own bound, plus what its source holds (the table above). A finished stream holds the
+  batches the reader has not taken, no more than today's `Result` holds. As today, the number of open
+  results is not bounded, and each holds memory outside the pool. But a context allows at most eight
+  streams whose run is still going (§5.10): each holds a thread, and every file of its set open and
+  mapped, which counts against the kernel's mapping limit, so those are bounded by construction. Unlike
+  today, an unfinished stream holds a part of its answer and not all of it.
 
-An open stream whose run is not over holds its outstanding bytes, what its last stage holds (the table
-above), its open files and mappings, and its parked driver thread. Building a last stage over a Parquet
-file set opens every file of the set and reads its footer (`parquet_source.mojo:245-267`). Each file
-stays open and mapped until the run is over (§5.2, step 7).
+An open stream whose run is not over holds its outstanding bytes, what its last pipeline holds (the table
+above), its open files and mappings, and its parked stream thread. Building a last pipeline over a
+Parquet file set opens every file of the set and reads its footer (`parquet_source.mojo:245-267`). Each
+file stays open and mapped until the run is over (§5.2, step 7).
 
 **The kernel's read-ahead.** A mapping asks the kernel, by default, to read the whole file ahead
 (`madvise(MADV_WILLNEED)` over the whole mapping, `byte_buffer/src/byte_buffer/mmap_region.mojo:235`,
@@ -692,20 +711,21 @@ stays open and mapped until the run is over (§5.2, step 7).
 what remains outside the limits is the scan's own per-claim range hint (§5.8). It is page cache, not the
 process's memory, but it counts in a container's memory limit, and release does not undo it.
 
-**The throughput check.** The open-call slice measures a streamed full scan against the materialised run
+**The throughput check.** Part 5 measures a streamed full scan against the materialised run
 of the same Parquet file, at 1 and at 16 workers, and reports both in its pull request. It is a
 measurement, not a test (tests never assert time), and no build fails on it. It is that slice's gate:
 the streamed scan must reach at least 90% of the materialised run's rows per second at each worker
 count.
-- If it does not, the byte limit's default is doubled and the measurement repeated, up to the budget cap.
-- If it still does not reach 90%, the slice does not land until the cause is fixed within it: the
-  stride-1 claims, or the idle time between rounds. If the cause is the idle time, the read-ahead of §5.1
-  is built inside the open-call slice, and the read-ahead slice is folded into it.
+- If it does not, the default limit on bytes is doubled and the measurement repeated, up to the budget
+  cap.
+- If it still does not reach 90%, part 5 does not land until the cause is fixed within it: the
+  stride-1 claims, or the idle time between passes. If the cause is the idle time, the read-ahead of §5.1
+  is built inside part 5, and the slice that reads ahead is folded into it.
 
-The same measurement is made over a 64-file glob, and over a resident table, so that the build of the last
-stage and the in-memory source are measured as well. It is also made for `SELECT * FROM big LIMIT 5`
-against today's run of it, counting the row groups decoded and the peak anonymous memory: with one claim
-per worker in the first round, both should be today's.
+The same measurement is made over a 64-file glob, and over a resident table, so that the build of the
+last pipeline and the in-memory source are measured as well. It is also made for
+`SELECT * FROM big LIMIT 5` against today's run of it, counting the row groups decoded and the peak
+anonymous memory: with one claim per worker in the first pass, both should be today's.
 
 For the shapes that stream, no queue in this design is unbounded, and nothing watches memory at run time:
 the limit is the bound. A run materialised inside the stream (§5.11) queues its whole answer, a root
@@ -724,20 +744,20 @@ today's run is.
   before the first batch is handed out.
 - **A grouped aggregate** has no specified group order today (`sink_group_agg.mojo`), and keeps none.
 
-**How rounds keep it.** Within a round, the result sink sorts by position, as `combine` does. Across
-rounds, order holds if two things are true:
+**How passes keep it.** Within a pass, the result sink sorts by position, as `combine` does. Across
+passes, order holds if two things are true:
 
-1. **Claims are monotone in position.** Every claim a later round takes has a higher position than every
-   claim of an earlier round. That holds when each claim is the next unit, in position order, from one
+1. **Claims are monotone in position.** Every claim a later pass takes has a higher position than every
+   claim of an earlier pass. That holds when each claim is the next unit, in position order, from one
    atomic cursor.
-2. **No round ends with a claim half done.** A worker is stopped only between claims, after it has
+2. **No pass ends with a claim half done.** A worker is stopped only between claims, after it has
    drained the sub-morsels of the claim it holds (§5.2).
 
-**Each kind of source the real builder serves** (`real_builder.mojo`, `build_source`), and what the
-source limits slice changes in it. The last stage is built once (§5.2), so no source is rebuilt or reseeded
-between rounds: each keeps its own cursor, as it does within one run today.
+**Each kind of source the real builder serves** (`real_builder.mojo`, `build_source`), and what part 3
+changes in it. The last pipeline is built once (§5.2), so no source is rebuilt or reseeded
+between passes: each keeps its own cursor, as it does within one run today.
 
-- **Parquet, local or remote** (`ParquetSource`). It can run in rounds.
+- **Parquet, local or remote** (`ParquetSource`). It can run in passes.
   - Its cursor is `rg_cursor`, advanced in `_claim` (`src/parquet_scan/parquet_source.mojo:551-572`,
     the `fetch_add` at `:565`). The limit goes there, as the compare-and-swap loop of §5.3.
   - The cursor-grain route hands out grains of a claim this cursor took (`_plain_claim` opens it after
@@ -748,32 +768,34 @@ between rounds: each keeps its own cursor, as it does within one run today.
     keeps it off until a later slice puts the limit on that counter.
   - A streamed run builds the source with stride 1 (`forced_cursor_stride`, one claim per cursor move).
     When that option is set the claim order is ignored and the per-worker range cache stays empty
-    (`parquet_source.mojo:423-425`). The real builder passes the source no options today, so the slice
-    adds a parameter to both `build_parquet_source` (local) and `build_parquet_source_on` for it. The claim order (`claim_order`) and parked-morsel
-    sharing (`share_parked`) are not used by the real builder today.
+    (`parquet_source.mojo:423-425`). The real builder gives the source no options today, so part 3
+    adds a parameter to both `build_parquet_source` (local) and `build_parquet_source_on` for it. The
+    claim order (`claim_order`) and parked-morsel sharing (`share_parked`) are not used by the real
+    builder today.
   - `next_morsel` returns `None` on a refusal without ending the worker, and the source answers
     `is_exhausted()`.
 - **A table in memory, a breaker's output, a `UNION ALL`, and the whole-decoded CSV, JSONL and Iceberg
   files.** All of these are served by `BatchMorselSource` (through `BatchSource` and `SinkOutputSource`),
-  which cuts its batch into morsels when it is built. They can run in rounds.
+  which cuts its batch into morsels when it is built. They can run in passes.
   - Its cursor is the atomic slot index of its morsel array, with a per-worker range cache over it and an
     optional stealing mode (`batch_morsel_source.mojo:678-720`). The limit goes at the slot claim.
   - A streamed run uses stride 1, through a new option on `BatchMorselOptions` (the stride is the
     constant `_CURSOR_STRIDE` of 32, shrunk near the end). Its stealing mode is not used by the real
     builder.
-  - Its contract today is single-pass: after `None` "the scheduler must not call again". A streamed run
-    changes that: `None` on a refusal means "ask again next round", and `is_exhausted()` tells the two
+  - Its contract today is single-use: after `None` "the scheduler must not call again". A streamed run
+    changes that: `None` on a refusal means "ask again next pass", and `is_exhausted()` tells the two
     apart.
   - Its morsels are swapped out of the array as they are claimed, so a morsel handed out once is never
-    handed out again. That is what the rounds need, and it is why the source must live for the whole
-    stream (§5.10): a published output is taken from `PublishedOutputs` once (`published_outputs.mojo:89-100`,
-    a second take raises "was taken"), and a resident table is copied at each build.
+    handed out again. That is what the passes need, and it is why the source must live for the whole
+    stream (§5.10): a published output is taken from `PublishedOutputs` once
+    (`published_outputs.mojo:89-100`, a second take raises "was taken"), and a resident table is copied
+    at each build.
 - **A source whose cut refuses a column type.** The in-memory cut refuses list, map, struct, union, large
-  string and large binary columns (§5.3). A last stage that would cut such a column fails today in a
+  string and large binary columns (§5.3). A last pipeline that would cut such a column fails today in a
   materialised run too. A root breaker's output is not cut today, because it is the answer, and so a
   stream hands it out uncut (§5.6).
 
-The ordered hand-out then needs no window beyond the round. The cost is one cursor move per claim instead
+The ordered hand-out then needs no window beyond the pass. The cost is one cursor move per claim instead
 of the adaptive stride of up to 32 claims per move (`parquet_source_options.mojo`, `adaptive_stride`).
 The throughput check (§5.3) measures that cost.
 
@@ -781,8 +803,8 @@ The throughput check (§5.3) measures that cost.
 
 ### 5.5 LIMIT
 
-Today a `LIMIT` without `ORDER BY` is exact in count, but not in which rows survive. With several workers,
-whichever worker reached the shared budget first keeps its rows (`op_limit.mojo`), and the other
+Today a `LIMIT` without `ORDER BY` is exact in count, but not in which rows survive. With several
+workers, whichever worker reached the shared budget first keeps its rows (`op_limit.mojo`), and the other
 workers' scans keep running after the budget is spent (`src/pipeline_exec/README.md`, Known limits). A
 limit that is not over a sort is lowered into the pipeline as an `OP_LIMIT` (`cut_limit.mojo`). Its row
 budget is a `LimitBudget` made in `LimitShared` when the operator's shared parts are made, and
@@ -791,39 +813,51 @@ spends a fresh limit each time" (`real_builder.mojo` header).
 
 In a streamed run:
 
-- **A limit that is the last operator of the root pipeline, in a run decided to stream,** is left out
-  of the root segment's operators when the last stage is built: `open_sql` records an operator count one
-  less than the plan's, and the limit's count, which the result sink takes (§5.2). The lowered plan itself
-  is not changed. The lowering, the lowered plan's rendering and its goldens, and the plan wire
-  do not change.
+- **A limit that is the last operator of the root pipeline, in a run decided to stream,** is left out of
+  the root segment's operators when the last pipeline is built: `open_sql` records an operator count one
+  less than the plan's, and the limit's count, which the result sink takes (§5.2). The lowered plan
+  itself is not changed. The lowering, the lowered plan's rendering and its goldens, and the plan wire do
+  not change.
   - The result sink counts the rows it hands out in position order, and cuts the batch that crosses the
     count with the same function the limit operator cuts with today (`_slice_batch_first_n`,
     `src/column_kernels/batch_slice.mojo:28`, called at `op_limit.mojo:115`). That function copies the
-    first rows of string, binary, large string, large binary, dictionary, boolean and fixed-width columns,
-    and writes each at offset 0. It raises for list, struct, map, union and fixed-size binary columns
-    (its last arm calls `element_size`, `compiler_helpers.mojo:3242-3265`). Today's limit operator meets
-    the same raise whenever a limit crosses a morsel of such a column, so a stream fails exactly where
-    today's run does.
-  - It then finishes the run: no further round runs, and the driver runs `finalize`, returns from its
-    frame and ends (§5.2, step 7). It cancels no token, so the batches already queued stay readable, and
-    the reader then gets the end. So that `LIMIT` returns the first rows in file order, which DuckDB
-    returns too, and reads no more than one round past them.
-  - `LIMIT 0` builds the last stage, takes the empty answer's schema (§6.3), takes no claim, and ends.
+    first rows of string, binary, large string, large binary, dictionary, boolean and fixed-width
+    columns, and writes each at offset 0. It raises for list, struct, map, union and fixed-size binary
+    columns (its last arm calls `element_size`, `compiler_helpers.mojo:3242-3265`). Today's limit
+    operator meets the same raise whenever a limit crosses a morsel of such a column, so a stream fails
+    exactly where today's run does.
+  - **It stops the workers inside the pass, as today's limit does.** Today the limit operator reports
+    `FINISHED` once its budget is spent, and each worker stops claiming (`op_limit.mojo:97-118`;
+    `segment_task.mojo:124-125` and `:149-150`). So a `WHERE` with a `LIMIT` whose matches sit early in
+    the file stops early. The result sink keeps the same stop: it counts, in one atomic word shared with
+    the source, the selected rows every worker has pushed into it since the run began, earlier passes
+    included, in whatever order they arrive. Once that count reaches the limit, the source's claim step
+    takes no new claim, so each worker's `next_morsel` returns `None` once it has drained the claim it
+    holds, and `_work` returns, as it does today at the end of the input. The claims already taken are
+    finished. Claims are taken in position order (§5.4), so every claim before the last one taken has
+    been taken, and the first rows in position order are among the rows of the claims taken. The cut at
+    hand-out then keeps exactly those.
+  - It then finishes the run: no further pass runs, and the stream thread runs `finalize`, returns from
+    its frame and ends (§5.2, step 7). It cancels no token, so the batches already queued stay readable,
+    and the reader then gets the end. So that `LIMIT` returns the first rows in file order, which DuckDB
+    returns too, and reads no more than the claims that were already taken when the count was reached: at
+    most one claim per worker beyond what today's run reads.
+  - `LIMIT 0` builds the last pipeline, takes the empty answer's schema (§6.3), takes no claim, and ends.
 - **A run that runs materialised keeps every limit of the plan.** It runs the plan's own lowered plan,
   whose limits are operators as today (§5.2). So `SELECT ... FROM a JOIN b ... LIMIT 10`, which runs
   materialised because its last pipeline has a probe, stops its workers early as it does today: the limit
   reports `FINISHED` and each worker stops claiming (`op_limit.mojo:97-118`,
   `segment_task.mojo:124-125`).
-- **A limit with an operator above it in the same pipeline** stays an operator. The last stage is built
-  once (§5.2), so its row budget is made once and is shared by every round: the limit counts the rows of
-  every round, and stays exact in count, as today. The rows that survive depend on the schedule, as
-  today. Today a worker that sees the limit report `FINISHED` stops claiming (`segment_task.mojo`,
-  `_push` and `_work`), but in rounds every round starts every worker again. Each would take a claim, see
+- **A limit with an operator above it in the same pipeline** stays an operator. The last pipeline is
+  built once (§5.2), so its row budget is made once and is shared by every pass: the limit counts the
+  rows of every pass, and stays exact in count, as today. The rows that survive depend on the schedule,
+  as today. Today a worker that sees the limit report `FINISHED` stops claiming (`segment_task.mojo`,
+  `_push` and `_work`), but in passes every pass starts every worker again. Each would take a claim, see
   the spent limit and return, until the source was exhausted, decoding the rest of the file for nothing.
-  So after each round the driver asks each limit's shared budget whether it is spent
-  (`LimitBudget.taken() >= limit`, `op_limit.mojo`). Once one is, the driver runs no further round: it
-  pushes the tails of the operators above, runs `finalize` and ends the stream. That check is part of the
-  rounds slice.
+  So after each pass the stream thread asks each limit's shared budget whether it is spent
+  (`LimitBudget.taken() >= limit`, `op_limit.mojo`). Once one is, the stream thread runs no further pass:
+  it pushes the tails of the operators above, runs `finalize` and ends the stream. That check is part of
+  part 2.
 - **A `LIMIT` over a sort** is the top-N breaker, as today.
 
 The lowering cuts no limit offset outside a sort (`cut_limit.mojo`), so the result sink carries a count
@@ -839,7 +873,7 @@ the stream waits for it:
   `SELECT region, sum(x) FROM t GROUP BY region`, the whole scan and aggregation happen inside the first
   `get_next`. The aggregate is the root, so its output is handed out as the one batch it is (below).
   With a filter or projection above it, as in `SELECT * FROM (... GROUP BY region) WHERE ...`, the
-  pipeline above reads the published output through the in-memory source and hands it out in rounds.
+  pipeline above reads the published output through the in-memory source and hands it out in passes.
 - **Meanwhile** `komira_run_progress(run, &done, &total)` counts segments as today, and
   `komira_run_cancel(run)` stops the run at its next check, which is the next morsel inside a breaker's
   pipeline. A breaker's `combine`, sort or merge does not check the token today, so a cancel that lands
@@ -847,15 +881,15 @@ the stream waits for it:
 - **Memory** for these queries is what §5.3's table lists for a breaker's output: the breaker's own peak
   while it runs, then its output and the output's cut into morsels, plus the bound for the batches handed
   out. The breaker's output stays uncharged, as today.
-- **A root segment that is itself a breaker** (a final `ORDER BY` or aggregate, with no pipeline above it)
-  has its output as the result today: "the root of the plan is a `SINK_COLLECT` unless its top node is
-  itself a breaker whose output is the result" ([lowering_and_pipeline.md](lowering_and_pipeline.md)). In a
-  streamed run the driver runs it as today, and passes its output, one batch, through the hand-out step
-  (§5.12) uncut. It is not put through the in-memory source, whose cut refuses some column types the
-  breaker's output can hold (§5.4), and it is already in memory whole. The lowering does not change.
+- **A root segment that is itself a breaker** (a final `ORDER BY` or aggregate, with no pipeline above
+  it) has its output as the result today: "the root of the plan is a `SINK_COLLECT` unless its top node
+  is itself a breaker whose output is the result" ([lowering_and_pipeline.md](lowering_and_pipeline.md)).
+  In a streamed run the stream thread runs it as today, and sends its output, one batch, through the
+  hand-out (§5.12) uncut. It is not put through the in-memory source, whose cut refuses some column types
+  the breaker's output can hold (§5.4), and it is already in memory whole. The lowering does not change.
 
-The Python and Node bindings pull the first batch inside `stream()` (§7.1), so for these queries `stream()`
-waits for the breakers, as it waits today.
+The Python and Node bindings pull the first batch inside `stream()` (§7.1), so for these queries
+`stream()` waits for the breakers, as it waits today.
 
 ### 5.7 Errors after the first batch
 
@@ -866,18 +900,18 @@ before. Where a claim yields several batches, the count is of claims, not batche
 
 **How.** Today a worker's error cancels the segment. `SegmentRun.fail` records the first error in time
 (`set_error_cas`) and calls `pipeline.cancel()`, which `should_stop()` reads, so the other workers drop
-their morsels mid-way (`segment_task.mojo:74-82`). A streamed round changes that:
+their morsels mid-way (`segment_task.mojo:74-82`). A streamed pass changes that:
 
 - A worker's error records the failing claim's position and the error in a slot that keeps the **lowest
-  position**, not the first in time, and refuses every further claim. It does not cancel the pipeline: `should_stop()` stays true only
-  for the stream's token.
+  position**, not the first in time, and refuses every further claim. It does not cancel the pipeline:
+  `should_stop()` stays true only for the stream's token.
 - The other workers finish the claims they hold, sub-morsels included, and take no more.
 - An error in `next_morsel` itself (a decode error) is recorded at the claim the source was producing.
 - Every claim before the failing one in position order was taken before it, because claims are monotone
-  (§5.4). So when the round ends, every one of them has finished. The result sink queues their batches,
+  (§5.4). So when the pass ends, every one of them has finished. The result sink queues their batches,
   then the error. It discards every chunk from the failing claim and later ones, including any the
   failing claim pushed before it failed.
-- When two workers fail in one round, the error at the lower position wins. That is deterministic, where
+- When two workers fail in one pass, the error at the lower position wins. That is deterministic, where
   today's first error in time is not. The error costs at most one claim per worker of extra work.
 - An error in the tails or in `finalize` comes after every claim.
 
@@ -903,40 +937,43 @@ using any of it, which is what `to_arrow()` does (§7.1).
 ### 5.8 Cancel and release
 
 - **`komira_run_cancel(run)`** works from any thread, at any time, as today.
-  - A `get_next` that is waiting for a round or a breaker returns `ECANCELED` once the workers reach their
+  - A `get_next` that is waiting for a pass or a breaker returns `ECANCELED` once the workers reach their
     next check (the next morsel, or the next chunk of an emitting operator).
   - `get_last_error` then returns
     `QUERY_CANCELLED: execute: pipeline_exec: the query was cancelled: the caller cancelled the run`,
     today's cancel text (`src/so/tests/c/abi_driver.c`).
   - A `get_next` after the cancel returns the same, without running anything.
   - A cancel after the end has been returned does nothing (§5.2).
+  - A cancel of a stream nobody is reading ends its run within one of its stream thread's 1 ms waits,
+    freeing the run state, the thread, the files and the stream's place under the cap; only the queue
+    waits for the next `get_next` or release (§5.10).
 - **`release` before the end** ends the run. Release is called by the reader, never concurrently with
-  `get_next` (the Arrow rule). Rounds run only while a `get_next` waits for them, so when release is
-  called the driver thread is parked between requests, and release never waits for a round. (With the
-  read-ahead of §5.1 a round could be running, and release would then wait for the slowest claim in
+  `get_next` (the Arrow rule). Passes run only while a `get_next` waits for them, so when release is
+  called the stream thread is parked between requests, and release never waits for a pass. (With the
+  read-ahead of §5.1 a pass could be running, and release would then wait for the slowest claim in
   flight.) Release:
   - cancels the stream's child token (§5.2), so a breaker's spill files and the like see a cancel. It
     never cancels the run handle's own token: a cancel of the control is one-way and reaches "every run
     given this control, now or later" (`src/sdk_exec/run_control.mojo:11-12`, `:54-62`). So an early
     release, or a limit's end, leaves the caller's handle, every other stream opened with it, and every
     later call given it, as they were;
-  - if the run is not yet over, tells the driver to stop. The driver returns from its frame, which frees
-    what the frame holds (§5.2, step 7): the last stage (the source with its cursor, its copies and morsels,
-    its open files and mappings, its prefetch buffers, and the operators' shared parts), the published
-    outputs not yet consumed, the builder, the footer cache, the expression pool and the lowered plan.
-    Release waits on the wake word the driver sets as it ends (the thread is detached, §5.10), so when it
-    returns the thread has ended and every one of those is freed. If the run is already over, the frame went and the thread ended then, and there is nothing to
-    stop;
+  - if the run is not yet over, tells the stream thread to stop. The stream thread returns from its
+    frame, which frees what the frame holds (§5.2, step 7): the last pipeline (the source with its
+    cursor, its copies and morsels, its open files and mappings, its prefetch buffers, and the operators'
+    shared parts), the published outputs not yet consumed, the builder, the footer cache, the expression
+    pool and the lowered plan. Release waits on the wake word the stream thread sets as it ends (the
+    thread is detached, §5.10), so when it returns the thread has ended and every one of those is freed.
+    If the run is already over, the frame went and the thread ended then, and there is nothing to stop;
   - frees the queue of batches the reader did not take, and the error or the end. After a cancel or an
     error the queue was already freed, when the cancel or the error was returned (§5.2), because no batch
     in it can be handed out any more;
-  - drops the stream's share of the run handle's control and of the engine core (§5.10).
-- **After release the source is read no more.** No round can start, and the driver has ended. The Parquet
-  source gives the operating system an advisory read-ahead hint for the next row group at the start of
-  each claim, before decoding it (`_prefetch_next` at `parquet_source.mojo:800`, before `decode_claim` at
-  `:801`; defined at `:749-763`). The hint is for the row group after the one just claimed, so the last
-  allowed claim of each worker hints one row group beyond the limit. A
-  hint asks the page cache to read ahead; the engine itself reads no byte of it.
+  - drops the stream's share of the run handle's control and of the shared engine (§5.10).
+- **After release the source is read no more.** No pass can start, and the stream thread has ended. The
+  Parquet source gives the operating system an advisory read-ahead hint for the next row group at the
+  start of each claim, before decoding it (`_prefetch_next` at `parquet_source.mojo:800`, before
+  `decode_claim` at `:801`; defined at `:749-763`). The hint is for the row group after the one just
+  claimed, so the last allowed claim of each worker hints one row group beyond the limit. A hint asks the
+  page cache to read ahead; the engine itself reads no byte of it.
 - **Arrays already handed out** stay valid after release, as today: each owns its share of the buffers.
 - **The run handle** may be freed while the stream is open, because the stream holds its own share of the
   handle's control. `komira_run_free`'s rule "only once no call given it is running" is unchanged:
@@ -949,9 +986,9 @@ Today Python holds its session lock for the run call only, and reading a `Result
 `r1 = s.sql(a); r2 = s.sql(b); r1.to_arrow()` works, and so does reading `r1` on one thread while
 `s.sql(b)` runs on another. Streamed results keep both.
 
-**PROPOSED: a dispatch lock in the engine core.** One dispatch at a time per dispatcher stays the
+**PROPOSED: a dispatch lock in the shared engine.** One dispatch at a time per dispatcher stays the
 runtime's rule. Today nothing in libkomira needs a lock for it, because Python's session lock and Node's
-session thread serialise every run. With streams, the driver threads of two streams, and a caller running
+session thread serialise every run. With streams, the stream threads of two streams, and a caller running
 a materialised query, may each want the dispatcher, so a lock serialises them.
 
 - **Where it is taken.** Every dispatch on a context's dispatcher comes from one place: `run_segment`'s
@@ -959,14 +996,15 @@ a materialised query, may each want the dispatcher, so a lock serialises them.
   `run_lowered_plan_with`'s `ctx.runtime.dispatcher()` (`src/sdk_exec/engine_execute.mojo:159`). No
   other code in `sdk_exec` or `so` takes the dispatcher. No sink is given a dispatcher: `combine` takes
   none (`morsel/morsel_sink.mojo`), and the sort sorts on the calling thread. The CSV reader and the
-  column kernels take an optional dispatcher the real builder never passes. So the lock is taken in
+  column kernels take an optional dispatcher the real builder never gives. So the lock is taken in
   exactly three places, and any later code that dispatches inside a segment runs under the same lock:
   - around each `run_segment` call of a materialised run, covering its dispatch, tails, `combine`,
     `finalize` and `take_output`;
-  - around each breaker segment and the build of the last stage of a streamed run, on its driver thread;
-  - around each round of a streamed run, and around its tails and `finalize`, on its driver thread.
-- **Who takes it.** Only driver threads and callers' threads take it, never a worker. A worker blocking on
-  its own runtime is the hazard [async_runtime.md](async_runtime.md) rules out.
+  - around each breaker segment and the build of the last pipeline of a streamed run, on its stream
+    thread;
+  - around each pass of a streamed run, and around its tails and `finalize`, on its stream thread.
+- **Who takes it.** Only stream threads and callers' threads take it, never a worker. A worker blocking
+  on its own runtime is the hazard [async_runtime.md](async_runtime.md) rules out.
 - **Waiting for it.** Today's locks block on a futex word and no cancel wakes them (`async_rt/sync`,
   `async_mutex.mojo`: "`lock()` blocks the calling thread on `wait_on_address`"), and a cancellation
   token is an atomic flag with no waker (`token.mojo:134-170`). So the dispatch lock is waited on with
@@ -974,50 +1012,58 @@ a materialised query, may each want the dispatcher, so a lock serialises them.
   slices, re-reading the stream's token between slices. That is how the dispatch barrier already waits
   (1 ms waits, [async_runtime.md](async_runtime.md)). A run waiting for the lock ends with `ECANCELED`
   within one slice of a cancel. The wait watches a cancel flag, not memory, so it is no watchdog.
+- **The lock is fair.** A stream read without pause asks for a pass as soon as its last one ends, so a
+  lock that any waiter could take on release would let it take the lock again and again ahead of a
+  `sql()` waiting on the same context. So the lock is a queue: a waiter takes a ticket, and the holder's
+  unlock hands the lock to the waiter with the next ticket, never to whoever asks first. Each waiter
+  waits on its own word in the 1 ms slices above. A waiter that is cancelled marks its ticket given up,
+  and an unlock skips given-up tickets. So a waiting `sql()` runs after the dispatch in progress and the
+  waiters that took a ticket before it, and never behind a request made later.
 - **The runtime goes inside the lock.** `dispatcher()` takes `mut self`
-  (`async_rt/runtime/runtime.mojo:887`), so the worker runtime moves into the engine core behind the
-  dispatch lock, and a run reaches the dispatcher only by taking the lock. Its one call site in the engine,
-  `run_lowered_plan_with`'s `ctx.runtime.dispatcher()` (`engine_execute.mojo:159`), changes to take the
-  lock. So do the tests that reach `EngineContext.runtime` directly; the engine-core slice's pull request
-  lists each one it changes.
-- **What a waiter waits for.** A run that wants the dispatcher waits for the round or segment in progress.
+  (`async_rt/runtime/runtime.mojo:887`), so the worker runtime moves into the shared engine behind the
+  dispatch lock, and a run reaches the dispatcher only by taking the lock. Its one call site in the
+  engine, `run_lowered_plan_with`'s `ctx.runtime.dispatcher()` (`engine_execute.mojo:159`), changes to
+  take the lock. So do the tests that reach `EngineContext.runtime` directly; part 1's pull request lists
+  each one it changes.
+- **What a waiter waits for.** A run that wants the dispatcher waits for the pass or segment in progress.
   That is engine work, never a reader.
 
 Consequences:
 
-- **Two open streams on one context** interleave by rounds. A third query, materialised, runs between
-  their rounds.
+- **Two open streams on one context** interleave by passes. A third query, materialised, runs between
+  their passes.
 - **A run reads no mutable context state after open** (§5.2). So registering a table, adding a binding or
   starting another query while a stream is open does not change what the open stream reads. It reads the
   catalog as it was when it opened.
-- **A file changed while a stream is open.** Today a run reads its files while it runs, and its answer usually no longer refers to them: the
-  collect sink concatenates its chunks into new buffers. But an answer of one chunk is moved, not copied
-  (`concat_record_batches_nway` returns a lone batch untouched, `arrow/concat.mojo:1239-1243`), so a
-  one-chunk answer whose decoded columns borrow the mapping may still refer to the file today. A stream reads its files across many rounds, while
-  the caller reads, so the window in which a file can change under it is the run's whole life. What a
-  reader would see without a rule:
+- **A file changed while a stream is open.** Today a run reads its files while it runs, and its answer
+  usually no longer refers to them: the collect sink concatenates its chunks into new buffers. But an
+  answer of one chunk is moved, not copied (`concat_record_batches_nway` returns a lone batch untouched,
+  `arrow/concat.mojo:1239-1243`), so a one-chunk answer whose decoded columns borrow the mapping may
+  still refer to the file today. A stream reads its files across many passes, while the caller reads, so
+  the window in which a file can change under it is the run's whole life. What a reader would see without
+  a rule:
   - **A local file truncated or rewritten in place.** Local scans read a private, read-only mapping of
     the file (`parquet/file_reader.mojo:375-392`, `:525-545`; `borrow_mmap_erased` hands out buffers that
     borrow it). Reading a page of a mapping past the file's new end raises `SIGBUS`, which ends the
     process: not an error, a crash. pandas' and pyarrow's `to_parquet` rewrite a file in place.
   - **A local file replaced by a rename,** as writers that write a temporary file and rename it do. The
-    source still reads the old file through the mapping it holds, so the stream answers from the old file.
-    That is safe and consistent, and today's run of the same query would finish too.
+    source still reads the old file through the mapping it holds, so the stream answers from the old
+    file. That is safe and consistent, and today's run of the same query would finish too.
   - **A remote object replaced.** Later row groups are read at the offsets of the old footer from the new
     object: wrong rows, or a decode error.
 
   The rule makes each case safe, in three parts:
-  - **Handed-out batches never refer to a mapping.** The hand-out step copies the window of any column
-    whose buffers still borrow a file mapping into heap memory before the batch is queued (§5.12, step 5).
-    A buffer can tell whether it borrows a mapping (`SharedAlignedBuffer.is_mmap_backed()`,
+  - **Handed-out batches never refer to a mapping.** The hand-out copies the window of any column whose
+    buffers still borrow a file mapping into heap memory before the batch is queued (§5.12, step 5). A
+    buffer can tell whether it borrows a mapping (`SharedAlignedBuffer.is_mmap_backed()`,
     `byte_buffer/src/byte_buffer/shared_aligned_buffer.mojo:1029`). So once a batch is in the reader's
     hands, nothing the file does can reach it. That is stricter than today, where a one-chunk answer may
     still refer to the mapping, and for such answers the copy is a new cost.
-  - **Each claim checks its local file first, by inode.** When the last stage is built, the source records
-    each local file's device, inode, size and modification time. That needs a `stat` the local file
-    system does not offer today: it has only `file_size` (`fs/local_fs.mojo:1019`), and the mapping closes
-    its descriptor once mapped (`mmap_region.mojo:327-331`). So the source limits slice adds a stat call to
-    the file system's C shim. Before it decodes a claim, the source stats the path:
+  - **Each claim checks its local file first, by inode.** When the last pipeline is built, the source
+    records each local file's device, inode, size and modification time. That needs a `stat` the local
+    file system does not offer today: it has only `file_size` (`fs/local_fs.mojo:1019`), and the mapping
+    closes its descriptor once mapped (`mmap_region.mojo:327-331`). So part 3 adds a stat call to the
+    file system's C shim. Before it decodes a claim, the source stats the path:
     - the same inode with a different size or modification time means the file was rewritten in place,
       and the stream fails by name, as an error at that claim's position
       (`STREAM_SOURCE_CHANGED: <path>`);
@@ -1026,46 +1072,71 @@ Consequences:
 
     The check is made only in a streamed run. A materialised run does not make it, so nothing changes for
     the old calls.
-  - **Each claim reads a remote object only if it is still the object whose footer was read.** Today the
-    file system's reads return only the bytes (`fs/file_system.mojo:386`, `:423`), and no store's file
-    system carries an entity tag. A session serves S3 and Azure only: its file system is `StoreFs`, which
-    holds an `S3Fs` or an `AzureFs` (`src/so/store_fs.mojo:208-224`). So the source limits slice adds two
-    defaulted methods to the `FileSystem` trait, implemented by the S3 and Azure file systems and
-    forwarded by `StoreFs`:
-    - a call that returns the object's entity tag, which the source makes once per file when it reads the
-      footer (a `HEAD` on the object);
-    - a conditional ranged read, S3's and Azure's `If-Match` on that tag, which every claim's reads use.
-      A read whose condition fails fails the stream by name at that claim (`STREAM_SOURCE_CHANGED: <url>`).
+  - **Each claim reads a remote object only if it is still the object whose footer was read.** A session
+    serves S3 and Azure only: its file system is `StoreFs`, which holds an `S3Fs` or an `AzureFs`
+    (`src/so/store_fs.mojo:208-224`). S3 already pins one version per handle: an `S3FileHandle` keeps the
+    ETag its first read answered, and every later read on it sends `If-Match` with it, so an object
+    overwritten while a handle reads it raises "changed after this handle first read it" from the store's
+    precondition error (`src/objectstore_s3/s3_fs.mojo`, header "ONE VERSION PER HANDLE", `_etag`,
+    `_changed`). The design reuses that mechanism. Three gaps keep it from covering a stream today:
+    - **The footer pins nothing.** The source reads each footer through the metadata cache by path
+      (`get_or_parse_shared_via_fs`, `parquet/runtime_footer_cache.mojo:284`), whose read is
+      `read_parquet_preamble`'s `fs.read_footer(path, window)` (`parquet/file_reader.mojo:157`, `:216`).
+      `read_footer` takes a path, not a handle, so it pins nothing (the S3 header says so). S3's own
+      footer answer carries the ETag (`_Footer.etag`), and `read_footer_of` reads a footer on a handle
+      and pins it. So part 3 makes the footer read return the tag its answer carried, beside the
+      region, and the cache keeps the tag with the footer. A footer and its tag come from one answer, so
+      a swap between them cannot happen.
+    - **Each worker pins its own version.** Each worker's reader is a clone with its own handle
+      (`clone_reader_for_worker`, `parquet_scan/parquet_reader_factory.mojo:78`), so each pins whatever
+      version its first read sees. In a streamed run the source gives every worker's handle the footer's
+      tag before its first read, through a defaulted `FileSystem` method that pins a handle to a given
+      tag (S3's handle already has the private `_pin`). So every column read of every worker sends
+      `If-Match` with the footer's tag.
+    - **Azure has no such code.** `AzureFs` gains the same: a handle that keeps a tag, `If-Match` on its
+      ranged reads, and the same error. Azure's HEAD already answers the ETag (`azure_client.mojo:262`).
 
-    A file system that implements neither, such as a plain HTTP reader, keeps the defaults: the first
-    returns no tag, and the stream then reads that file unchecked, as today's run does. The test scheme's
-    file system implements both, so the test of a replaced object can run.
-  - **What is left.** A truncation in place that lands after a claim's check, before the round's batches
+    A read whose precondition fails is mapped by the Parquet source, in a streamed run, to the stream's
+    error at that claim's position: `STREAM_SOURCE_CHANGED: <url>`. `StoreFs` forwards the new methods. A
+    file system that implements neither, such as a plain HTTP reader, keeps the defaults: the footer
+    comes with no tag and pinning does nothing, so the stream reads that file unchecked, as today's run
+    does. The test scheme's file system implements both, so the test of a replaced object can run. A
+    materialised run keeps today's pinning, one version per handle.
+  - **What is left.** A truncation in place that lands after a claim's check, before the pass's batches
     are copied at hand-out, can still fault, exactly as it can today while a materialised run reads the
-    file. The mapping-backed buffers are read by the operators and held in the result sink until the round
-    ends, so that window is one round. Today it is the whole run, and without the rule it would be the
+    file. The mapping-backed buffers are read by the operators and held in the result sink until the pass
+    ends, so that window is one pass. Today it is the whole run, and without the rule it would be the
     stream's whole life.
 
   Today the scan already reads footers again after lowering (komira-ai/komira#2024). A stream reads them
-  once, when the last stage is built, and the check above compares each claim with what that read saw.
-- **A stream fed back into the engine** (`komira_register_arrow_stream` given a komira stream, or Python's
-  `register(name, result)`) is drained whole by the registering call into the registered table, as any
-  registered stream is (`src/so/sources.mojo`). Its `get_next` calls ask its driver for rounds, and the
-  driver takes the dispatch lock per round. The registering call holds the session (Python takes its
-  session lock), but not the dispatch lock while it reads, so the two do not wait on each other.
+  once, when the last pipeline is built, and the check above compares each claim with what that read saw.
+  - **Between open and the build.** The query is bound at open against each file's schema, and the last
+    pipeline is built only at the first request, so a file can change in between. When the last pipeline
+    is built, the source compares each file's footer, as read then, with the schema the query was bound
+    against, by the same properties as the file-set comparison (§6.3). A file whose projected columns
+    differ fails the stream by name, `STREAM_SOURCE_CHANGED: <path>`, at the first `get_next`, before any
+    batch. A file that changed but kept its columns is read as it is at the build, and the checks above
+    hold from then on.
+- **A stream fed back into the engine** (`komira_register_arrow_stream` given a komira stream, or
+  Python's `register(name, result)`) is drained whole by the registering call into the registered table,
+  as any registered stream is (`src/so/sources.mojo`). Its `get_next` calls ask its stream thread for
+  passes, and the stream thread takes the dispatch lock per pass. The registering call holds the session
+  (Python takes its session lock), but not the dispatch lock while it reads, so the two do not wait on
+  each other.
 
 The cost: a long breaker in one run holds back every other run on the context for its duration. That is
 already the case today, since runs on one context are serialised.
 
 ### 5.10 What the stream owns, and why it has a thread
 
-**The engine core.** The stream must outlive the context. `komira_ctx_free` may come first today, and §5
-of [libkomira_run_abi.md](libkomira_run_abi.md) requires the stream to hold an `ArcPointer` on any state it
-needs that `komira_ctx_free` tears down. A streamed run needs the worker runtime with its dispatcher, the
-dispatch lock and the context's pool. These move into an engine core held by `ArcPointer`:
+**The shared engine.** The stream must outlive the context. `komira_ctx_free` may come first today, and
+§5 of [libkomira_run_abi.md](libkomira_run_abi.md) requires the stream to hold an `ArcPointer` on any
+state it needs that `komira_ctx_free` tears down. A streamed run needs the worker runtime with its
+dispatcher, the dispatch lock and the context's pool. These move into a shared engine held by
+`ArcPointer`:
 
 - The context holds one share, and each stream whose run is not yet over holds one, with or without a
-  driver thread (a stream that runs materialised needs the runtime and the dispatch lock for its first
+  stream thread (a stream that runs materialised needs the runtime and the dispatch lock for its first
   request). The stream drops its share when the run is over (§5.2, step 7), because a finished stream's
   queue needs no engine.
 - `komira_ctx_free` drops the context's share.
@@ -1073,9 +1144,9 @@ dispatch lock and the context's pool. These move into an engine core held by `Ar
   end of the last running stream's run, or by its release. So closing a session (`komira_ctx_free`,
   Python's `Session.close`) no longer stops the worker threads at once while a stream's run is still
   going: they stop when that run is over or released. A finished `Result` keeps no worker alive.
-- The thread that drops the last share joins the worker threads, which are idle between rounds. That
+- The thread that drops the last share joins the worker threads, which are idle between passes. That
   thread is never a worker. It may be a garbage collector's: pyarrow releases an imported stream when the
-  reader is collected, with the GIL held. No worker and no driver thread ever needs the GIL, so that join
+  reader is collected, with the GIL held. No worker and no stream thread ever needs the GIL, so that join
   cannot wait on it:
   - SQL does not call Python functions;
   - the plan door refuses a plan that carries a Python function today (`PLAN_WIRE_UDFS_DROPPED`, at
@@ -1087,78 +1158,117 @@ dispatch lock and the context's pool. These move into an engine core held by `Ar
 - **Credentials.** The session's store reads with credentials fixed when the session was given them, and
   never refreshes them (`StaticCredsSource`, `src/so/store_fs.mojo:220`). A stream whose credentials
   expire mid-read fails at the claim that meets the expiry, with the store's error, at that claim's
-  position. Today's finished answer cannot fail this way, which is one of the named cases of §6.3, and one
-  reason results read whole by default (§12, decision 29).
+  position. Today's finished answer cannot fail this way, which is one of the named cases of §6.3, and
+  one reason results read whole by default (§12, decision 29).
 
-**The driver thread.** The last stage must live for the whole stream, for two reasons the code gives:
+**The stream thread.** The last pipeline must live for the whole stream, for two reasons the code gives:
 
 - **Some sources cannot be built twice.** A breaker's published output and a `UNION ALL`'s branches are
   taken from `PublishedOutputs` once (`real_builder.mojo:541`, `:552-566`; a second take raises). A
   resident table is deep-copied and cut into morsels at every build (`real_builder.mojo:520`), and a
   Parquet file set reads every file's schema when the source is built. A limit's row budget is made when
   the parts are made, and `build_source` drops the parts of an earlier run (`real_builder.mojo:451-452`),
-  so a rebuild would give each round a fresh budget.
+  so a rebuild would give each pass a fresh budget.
 - **The builder borrows.** `RealBuilder` holds the Parquet metadata cache and the expression pool as
   pointers with the origins of the frame that made them (`Pointer[ParquetMetadataCache, cache_o]`,
   `real_builder.mojo`, field `_cache`; made in `run_lowered_plan_with`'s frame,
   `engine_execute.mojo:116-121`). The Parquet source borrows them the same way (`build_parquet_source_on`
   takes `ref [cache_o] cache` and `ref [pool_o] pool`, `src/pipeline_exec/source_parquet.mojo`).
 
-So the stream keeps one frame alive for its run's life: the frame of its driver thread. That frame holds
-the cache, the pool, the builder, the published outputs and the last stage, exactly as
+So the stream keeps one frame alive for its run's life: the frame of its stream thread. That frame holds
+the cache, the pool, the builder, the published outputs and the last pipeline, exactly as
 `run_lowered_plan_with`'s frame holds them for one call today. Nothing is rebuilt, nothing refers to
 itself, and no pointer type appears in any public signature.
 
-- **How it is made.** The driver thread is a plain operating-system thread, outside the worker runtime,
+- **How it is made.** The stream thread is a plain operating-system thread, outside the worker runtime,
   started through `async_rt`'s own thread boundary, the one that starts its worker threads
   (`async_rt/runtime/pthread_worker.mojo`), with a second entry for a thread that is not a worker. Two
   other `pthread_create` boundaries exist (`async_api/spawn_drop.mojo`, and `fork_join/_pthread.mojo`,
   which is private to `fork_join`). `fork_join`'s header warns that two bindings of the call with
-  different argument types can fail to compile, so the driver reuses `async_rt`'s binding shape rather
-  than adding a fourth. The entry carries the boundary comment that says who owns and frees each
+  different argument types can fail to compile, so the stream thread reuses `async_rt`'s binding shape
+  rather than adding a fourth. The entry carries the boundary comment that says who owns and frees each
   pointer.
-- **What it does between rounds.** It parks on a wake word, holding no lock and no dispatch. A request
-  from `get_next` or `get_schema`, or a stop from release, wakes it.
+- **Its stack.** The entry sets the thread's stack size to 8 MiB. `pthread_worker.mojo` sets no stack
+  attribute today, and its workers run only tasks, but the stream thread runs the segment driver, a
+  source's build (a CSV file decoded whole) and a sort's combine, which today run on the caller's thread.
+  The Node addon sets the same 8 MiB for the thread that runs the same calls, "the size of a main
+  thread's under the usual 8 MiB stack limit, where the calls ran before they moved to this thread"
+  (`SESSION_STACK_BYTES`, `node/komira_addon.c:90-92`, set at `:715`). A platform whose default for a
+  second thread is smaller then gives the stream thread what the caller's thread had.
+- **What it does between passes.** It parks on a wake word, holding no lock and no dispatch. A request
+  from `get_next` or `get_schema`, a stop from release, or a cancel wakes it.
+- **How it wakes.** The channel between the reader and the stream thread (§10, part 4) holds two 32-bit
+  words: a request count, which the reader increments, and an answer count, which the stream thread
+  increments. Each side stores its word, then calls `wake_one_by_address` on it
+  (`async_rt/runtime/wake_primitives.mojo:131`). Each side waits with `wait_on_address` (`:170`) given
+  the value it last saw, so the kernel puts it to sleep only if the word still holds that value: a store
+  made before the wait is never lost, and a wait never hangs on a wake that came first. The channel is
+  held by `ArcPointer` by both the stream and the stream thread, so the stream thread's last store, its
+  end word, goes to memory that outlives the thread, and the stream frees the channel when it drops its
+  share.
+- **A cancel of an idle stream.** A cancellation token has no waker (`token.mojo:134-170`), so the parked
+  stream thread waits in 1 ms slices that re-read the stream's token, as the dispatch lock's wait does
+  (§5.9). When it sees a cancel, it marks the run cancelled, returns from its frame, gives back its place
+  under the cap and ends: the run state, the thread and the files are freed within one slice of the
+  cancel, with no `get_next` or release. The queue stays until the next `get_next` (which returns
+  `ECANCELED` and frees it) or release. The cost is one wake per millisecond per parked running stream,
+  at most eight per context.
+- **After `fork`.** A child process inherits the stream's memory but not its threads, so a stream thread
+  it would wait for does not exist there. The stream records its process id at open. A `get_next` or
+  `get_schema` in another process returns `EIO` with `STREAM_USED_AFTER_FORK` without asking a stream
+  thread, and a release there frees the child's copy of the queue only, never waiting on a thread.
 - **When it ends.** When the run is over (the end queued, a limit reached, an error, a cancel, or a run
   materialised inside the stream done), it returns from its frame and ends, without waiting for release
   (§5.2, step 7). So only a stream that streams and whose run is still going has a thread; a stream
   that runs materialised has none (§5.2, step 1).
 - **Detached, so an ended thread holds nothing.** The thread is created detached, so its stack is freed
   when it ends and no one joins it. A thread that has ended but was not joined would otherwise keep its
-  stack until joined. Release of a stream whose run is still going tells the driver to stop and waits on
-  a wake word the driver sets as the last thing it does before it ends; it does not join.
+  stack until joined. Release of a stream whose run is still going tells the stream thread to stop and
+  waits on a wake word the stream thread sets as the last thing it does before it ends; it does not join.
 - **What it costs.** One parked thread per stream whose run is still going, its stack, and every file of
-  its set open and mapped: the Parquet source opens each file when it is built (`factory.open` per file in
-  `ParquetSource`'s constructor) and maps it (`parquet/file_reader.mojo:379-392`), and each worker gets its
-  own reader of each file (`clone_reader_for_worker`). None of it is charged to the pool (§5.3).
+  its set open and mapped: the Parquet source opens each file when it is built (`factory.open` per file
+  in `ParquetSource`'s constructor) and maps it (`parquet/file_reader.mojo:379-392`), and each worker
+  gets its own reader of each file (`clone_reader_for_worker`). None of it is charged to the pool (§5.3).
 
 **The cap on running streams.** Threads and mappings must be bounded by construction, as every queue is,
-so a context allows at most **eight running streams** at once. A running stream is one with a driver
+so a context allows at most **eight running streams** at once. A running stream is one with a stream
 thread: it was decided at open to stream, and its run is still going. A stream whose run is over
-(§5.2, step 7), or that runs materialised without a driver thread, holds no thread and no file, and
-does not count.
+(§5.2, step 7), or that runs materialised without a stream thread, holds no thread and no file, and does
+not count.
 
-- **What a ninth open does.** It does not wait and is not refused: it runs materialised inside its stream
-  (§5.11), today's behaviour, with no driver thread kept and no file held after its run. Waiting could
-  deadlock a caller that holds the eight others unread, and refusing would fail a query that works today.
-  When a running stream's run ends or it is released, the next open streams again.
-- **What that bounds.** Per context, at most eight parked driver threads, and at most eight file sets
+- **How it is counted.** The shared engine keeps the number of running streams in one atomic word. Open
+  takes a place with a compare-and-swap that succeeds only while the count is below eight, before the
+  stream thread is started; the stream thread gives the place back as the last thing before it sets its
+  end word (§5.10, "How it wakes"). So two opens on two threads cannot both take the eighth place.
+- **What a ninth open does.** It is refused by name: `komira_sql_open` and `komira_plan_open` return -3,
+  with `STREAM_LIMIT_REACHED: eight streams on this context are still running` in the context's last
+  error, and `*out` untouched. Python's and Node's `stream()` raise it as a `KomiraError`. Waiting for a
+  place could deadlock a caller that holds the other eight unread. Refusing fails no query that works
+  today: a stream is asked for, `sql()` takes no place, and the caller who gets the refusal can run the
+  same query whole with `sql()` and get today's answer at today's memory. `stream()`'s docstring says so.
+  A shape that runs materialised inside the stream (§5.11) takes no place when it is decided at open, and
+  is then never refused by the cap; one found when the last pipeline is built already holds its place.
+- **What that bounds.** Per context, at most eight parked stream threads, and at most eight file sets
   open and mapped. That is eight times the largest file set's files, each with one reader per worker.
   Every context also has its worker threads, as today. Several contexts each have their own cap.
 - **Why eight.** A context runs one query at a time and reads its results on few threads. Eight lets a
   caller interleave several streams, while keeping a program that holds many unread results far from the
-  thread, process and memory-mapping limits (`vm.max_map_count`). It is fixed by the engine, as the read-ahead
-  limits are (§12, decision 3).
+  thread, process and memory-mapping limits (`vm.max_map_count`). It is fixed by the engine, as the
+  read-ahead limits are (§12, decision 3).
 - **Results read whole by default** (§12, decision 29), so only the streams a caller asks for count, and
   the cap is reached only by a caller who holds eight unfinished streams at once.
-- **What it is not.** It is not a read-ahead driver: it runs a round only when a reader asks (§5.1).
+- **What eight streams hold together.** Each holds at most as many claims as the limit on claims allows.
+  Their bytes share one limit on bytes, at most half the memory budget for the context (§5.3), so eight
+  streams together hold no more than one stream may, beyond one claim each and the claims' excess.
+- **What it is not.** It is not a read-ahead driver: it runs a pass only when a reader asks (§5.1).
 
-Not chosen: owning the built last stage in the `StreamedRun` value itself, rebuilt or not. A struct that
-owned the cache and pool and also a builder borrowing them would refer to itself. That is not expressible
-with the origins the Mojo rules allow (no pointer type in a public signature, no wildcard origins). Changing
-the builder and the Parquet source to hold the cache and pool by shared ownership (`ArcPointer`) instead
-of a borrow would avoid the thread. That change is larger, across `pipeline_exec`'s and `parquet_scan`'s
-generic parameters and their tests. It stays open as later work if a thread per open stream proves costly.
+Not chosen: owning the built last pipeline in the `StreamedRun` value itself, rebuilt or not. A struct
+that owned the cache and pool and also a builder borrowing them would refer to itself. That is not
+expressible with the origins the Mojo rules allow (no pointer type in a public signature, no wildcard
+origins). Changing the builder and the Parquet source to hold the cache and pool by shared ownership
+(`ArcPointer`) instead of a borrow would avoid the thread. That change is larger, across
+`pipeline_exec`'s and `parquet_scan`'s generic parameters and their tests. It stays open as later work if
+a thread per open stream proves costly.
 
 ### 5.11 What streams, what runs materialised inside the stream, and what runs inside open
 
@@ -1182,25 +1292,28 @@ Writes are the one kind of statement whose open call does not return before the 
 
 **A query whose shape cannot stream yet is run materialised inside the stream.**
 
-- Its first request makes the driver run the plan's own lowered plan, its limits included (§5.5),
-  exactly as `run_lowered_plan_with` does today. The driver passes the batches through the same hand-out
-  step as streamed batches (§5.12), queues them, and the stream hands them out.
+- A shape decided at open (a join probe) has no stream thread. Its first `get_next`, on the reader's
+  thread, runs the plan's own lowered plan, its limits included (§5.5), exactly as
+  `run_lowered_plan_with` does today, under the dispatch lock (§5.2, `get_next`). A shape found when the
+  last pipeline is built (a file set whose files disagree) is already on its stream thread, which runs
+  the root segment whole. Either way the batches go through the same hand-out as streamed batches
+  (§5.12), are queued, and the stream hands them out.
 - Its memory is today's, and its errors come from that first call.
-- The SDK reads such a stream like any other: Python's `stream()` pulls the first batch, which runs the whole
-  query, and the rest of the `Result` reads from memory. Node does the same. So the result reaches the SDK
-  computed whole, as it does today.
+- The SDK reads such a stream like any other: Python's `stream()` pulls the first batch, which runs the
+  whole query, and the rest of the `Result` reads from memory. Node does the same. So the result reaches
+  the SDK computed whole, as it does today.
 
 **When the choice is made.** Every reason to run materialised that the plan shows is decided at open,
-before anything runs. In the first slices there are two: a join probe in the last pipeline, and the
-cap of §5.10 (the context already has eight running streams). One reason can show only when the last
-stage is built: a Parquet file set whose files disagree on a column (§6.3). A Parquet last stage has nothing below it but join builds: the optimizer turns
-subqueries into joins, an `IN` over a subquery becomes a semi-join probe, and a shared subplan cut as a
-breaker is read through `SOURCE_SINK_OUTPUT`, not Parquet. A probe is decided at open, so in that case
-nothing has run when the stage is built. The driver drops the stage, and runs the root segment whole
-through the same builder, with the plan's full operator list, as `run_segment` runs it today. The
-progress counter is started once, at the first request (`RunProgress.start`, `run_plan.mojo:64`, which
-adds to the total), and the fall-back does not start it again; it counts the root segment when it
-finishes (`:85`). The cost is the footers read twice, never the answer.
+before anything runs. In the first slices there is one: a join probe in the last pipeline. One reason can
+show only when the last pipeline is built: a Parquet file set whose files disagree on a column (§6.3). A
+Parquet last pipeline has nothing below it but join builds: the optimizer turns subqueries into joins, an
+`IN` over a subquery becomes a semi-join probe, and a shared subplan cut as a breaker is read through
+`SOURCE_SINK_OUTPUT`, not Parquet. A probe is decided at open, so in that case nothing has run when the
+last pipeline is built. The stream thread drops it, and runs the root segment whole through the same
+builder, with the plan's full operator list, as `run_segment` runs it today. The progress counter is
+started once, at the first request (`RunProgress.start`, `run_plan.mojo:64`, which adds to the total),
+and the fall-back does not start it again; it counts the root segment when it finishes (`:85`). The cost
+is the footers read twice, never the answer.
 
 **A result whose columns depend on its data** has no schema before it runs: a pivot, whose column names
 are values in the data, is one. Such a query is run in two parts. The first part's result, the values
@@ -1221,24 +1334,23 @@ promise covers"). The shapes below are the ones that do not stream fully in the 
 
 | shape | what happens | streams fully from |
 |---|---|---|
-| a CSV source in the last pipeline | the file is decoded whole when the last stage is built (§3), then handed out in rounds | the CSV slice, which claims byte ranges |
+| a CSV source in the last pipeline | the file is decoded whole when the last pipeline is built (§3), then handed out in passes | the CSV slice, which claims byte ranges |
 | a JSONL or Iceberg source in the last pipeline | the same | a later slice |
-| `UNION ALL` | each branch is its own segment, run whole and published, then concatenated into one batch when the last stage is built (`cut_union.mojo`, `real_builder.mojo:552-566`); the hand-out then runs in rounds | a later slice, when branches stream into the union |
-| a ninth stream on a context whose eight others are still running (§5.10) | runs materialised inside the stream, today's behaviour, with no driver thread | when one of the eight ends or is released |
+| `UNION ALL` | each branch is its own segment, run whole and published, then concatenated into one batch when the last pipeline is built (`cut_union.mojo`, `real_builder.mojo:552-566`); the hand-out then runs in passes | a later slice, when branches stream into the union |
 | a join probe in the last pipeline | runs materialised inside the stream, its limits kept: one claim's output is not bounded (§5.3) | a later slice |
-| a Parquet file set whose files disagree on a projected column's decimal precision or scale, timestamp unit or zone, width hint, presence, list item name, struct field order, or nested child type | runs materialised inside the stream, decided when the last stage is built (§6.3) | not planned: the files themselves disagree |
+| a Parquet file set whose files disagree on a projected column's decimal precision or scale, timestamp unit or zone, width hint, presence, list item name, struct field order, or nested child type | runs materialised inside the stream, decided when the last pipeline is built (§6.3) | not planned: the files themselves disagree |
 
 The test of each materialised row asserts that the answer equals the materialised one, and that the
 source's claims before the first batch are all of them, which is what "materialised" means. The test of
 each row that streams after a whole decode asserts that the answer equals the materialised one, and that
-the hand-out takes no more claims than the claim limit before the first batch.
+the hand-out takes no more claims than the limit on claims before the first batch.
 
-### 5.12 The hand-out step
+### 5.12 The hand-out
 
-Every batch a stream hands out passes through one step in the result sink, in this order:
+Every batch a stream hands out goes through one step in the result sink, in this order:
 
-1. **Order.** The round's chunks are sorted by position (§5.4).
-2. **Selection.** A selection mask is materialised where one is present. For a streamed round this is
+1. **Order.** The pass's chunks are sorted by position (§5.4).
+2. **Selection.** A selection mask is materialised where one is present. For a streamed pass this is
    already done: `CollectSink.consume` materialises a morsel's mask before it keeps the chunk
    (`sink_collect.mojo:100`). So the step does it only for the batches of a root breaker and of a run
    materialised inside the stream, as `arrow_result` does today.
@@ -1247,12 +1359,12 @@ Every batch a stream hands out passes through one step in the result sink, in th
    offset 0.
 4. **Schema.** The batch is checked against the stream's schema, and conformed where it can be (§6.3).
 5. **Offsets.** Which columns of a handed-out batch can start at a non-zero offset:
-   - The morsel split leaves only non-nullable fixed-width and dictionary columns at a non-zero offset, as
-     zero-copy views (`morsel.mojo:838-841`, `Column.supports_zero_copy_slice`,
+   - The morsel split leaves only non-nullable fixed-width and dictionary columns at a non-zero offset,
+     as zero-copy views (`morsel.mojo:838-841`, `Column.supports_zero_copy_slice`,
      `src/arrow/column.mojo:634-660`). It gives strings, binaries, booleans and nullable fixed-width
      columns offset 0: strings get rebased offsets (`morsel.mojo:863`), and the rest are copied (`:975`).
-   - It refuses nested, large string and large binary columns outright (§5.3), so a cut morsel never holds
-     one. Such a column reaches the hand-out only uncut:
+   - It refuses nested, large string and large binary columns outright (§5.3), so a cut morsel never
+     holds one. Such a column reaches the hand-out only uncut:
      - in a root breaker's output (§5.6);
      - in a run materialised (§5.11);
      - in a decoded Parquet row group of at most one morsel's rows, which the source hands out whole. For
@@ -1263,13 +1375,13 @@ Every batch a stream hands out passes through one step in the result sink, in th
      A larger row group is cut by `split_and_stash_first` (`parquet_source_emit.mojo:99`), which uses
      the same split and so refuses those columns today, in a materialised run as in a stream.
    - The exporter exports fixed-width and dictionary-index columns at their offset
-     (`src/arrow_ipc/c_data_stream.mojo:1448`). So a column at a non-zero offset of any other type, at any
-     depth, is not expected. Should one appear, the step copies it to offset 0 and counts the copy before
-     it is made, so the bound covers it.
+     (`src/arrow_ipc/c_data_stream.mojo:1448`). So a column at a non-zero offset of any other type, at
+     any depth, is not expected. Should one appear, the step copies it to offset 0 and counts the copy
+     before it is made, so the bound covers it.
    - **A column whose buffers borrow a file mapping has its window copied.** A local Parquet read hands
-     out buffers that borrow the file's mapping (`borrow_mmap_erased`, `parquet/file_reader.mojo:538-542`).
-     Whether a decoded column can still alias such a buffer cannot be read from the decoder's code alone.
-     So the step does not depend on the answer:
+     out buffers that borrow the file's mapping (`borrow_mmap_erased`,
+     `parquet/file_reader.mojo:538-542`). Whether a decoded column can still alias such a buffer cannot
+     be read from the decoder's code alone. So the step does not depend on the answer:
      - for each column whose data, offsets, validity or dictionary buffer borrows a mapping
        (`is_mmap_backed()`), the step copies the column's window, its `offset` to `offset + length`, into
        fresh buffers at offset 0, rebasing string offsets and validity, and recursing into children;
@@ -1278,8 +1390,8 @@ Every batch a stream hands out passes through one step in the result sink, in th
 
      A morsel's column is a slice that shares the whole buffer (`Column.slice`,
      `src/arrow/column.mojo:662-716`), so copying the buffer instead of the window would copy the whole
-     column chunk once per morsel. The copy is counted (§5.3). The file-change rule (§5.9) depends on this,
-     and `a_mapping_backed_column_has_its_window_copied_at_hand_out` (§9.2) shows the copy is made.
+     column chunk once per morsel. The copy is counted (§5.3). The file-change rule (§5.9) depends on
+     this, and `a_mapping_backed_column_has_its_window_copied_at_hand_out` (§9.2) shows the copy is made.
 6. **Export check.** The batch is checked as `check_record_batch_stream` checks every batch of a
    materialised answer today (`src/arrow_ipc/c_data_stream_check.mojo:47-110`):
    - Every array is built and released, and every dictionary column is checked against its field
@@ -1287,20 +1399,19 @@ Every batch a stream hands out passes through one step in the result sink, in th
    - That check builds each array from its column alone and compares no other type property with the
      field (`c_data_stream.mojo:1615-1700`). So it is step 4, not this step, that guards against a batch
      whose types differ from the stream's schema.
-   - The function also builds the stream's schema on every call (`:102-103`), so the rounds slice splits
+   - The function also builds the stream's schema on every call (`:102-103`), so part 2 splits
      out a per-batch check that does only the per-batch part, and the stream's schema is built once.
-   - A batch that fails is not queued, and its error becomes the stream's error at that batch (§6.3). So a
-     queued batch always exports, and `get_next` never fails while building an array.
-7. **Queue.** A batch of no rows is dropped here, never queued. The old calls' drain keeps its one batch of
-   no rows for an empty answer (§6.5).
+   - A batch that fails is not queued, and its error becomes the stream's error at that batch (§6.3). So
+     a queued batch always exports, and `get_next` never fails while building an array.
+7. **Queue.** A batch of no rows is dropped here, never queued. The old calls never go through this
+   step, and keep their one batch of no rows for an empty answer (§6.5).
 
-The step runs for every path: the batches of a streamed round, a root breaker's output, the batches of a
-run materialised inside the stream (§5.11), and, after the old calls slice, the drained batches of the old
-calls (§6.5). The one `Count` row a statement with effects answers is built by the open call itself and is
-not passed through it.
+The step runs for every path of a stream: the batches of a streamed pass, a root breaker's output, and
+the batches of a run materialised inside the stream (§5.11). The one `Count` row a statement with effects
+answers is built by the open call itself and is not sent through it.
 
 **Small batches.** A selective filter leaves small batches, one per morsel, and the step does not
-coalesce them in the first slices. The open-call slice measures batches handed out per second, and the
+coalesce them in the first slices. Part 5 measures batches handed out per second, and the
 cost of pyarrow's `to_arrow` over them, on a filter that keeps 1% of a 64-row-group file. Coalescing is
 added if that measurement shows the per-batch cost matters.
 
@@ -1311,15 +1422,15 @@ komira stream registered back into komira (`komira_register_arrow_stream`, Pytho
 foreign stream such as a pyarrow slice.
 
 The importer copies by design: it "copies all buffer bytes" (`c_data_stream.mojo:1786-1790`), taking
-`length` elements from the start of each buffer (`:2450-2470`). So the source limits slice changes the
+`length` elements from the start of each buffer (`:2450-2470`). So part 3 changes the
 copy, not the copying:
 
 - it takes an array at any offset, of every type, and copies only its window;
 - for a fixed-width or dictionary-index buffer, the window is `length` elements from
   `base + offset * width`;
-- for a variable-length array, it is the offsets from `offset` to `offset + length`, rebased to start at 0,
-  and the payload bytes they cover;
-- the validity bitmap is rebased to offset 0 in the same pass, so nulls stay at their rows;
+- for a variable-length array, it is the offsets from `offset` to `offset + length`, rebased to start at
+  0, and the payload bytes they cover;
+- the validity bitmap is rebased to offset 0 in the same copy, so nulls stay at their rows;
 - children of a nested array take their own offsets the same way.
 
 The copy is no larger than today's for an array at offset 0, and it copies the window rather than
@@ -1371,8 +1482,8 @@ binding that is already shipped:
    only by addition rules out.
 2. **The plan door has no run handle.** `komira_plan_stream` cannot be cancelled today, and a stream that
    runs after the call returns needs a cancel that does not depend on reading it.
-3. **Lifetime.** A materialised stream holds batches and nothing else. A streamed one holds a share of an
-   engine core and of a run. A caller that relied on the old calls finishing their work before they
+3. **Lifetime.** A materialised stream holds batches and nothing else. A streamed one holds a share of
+   the shared engine and of a run. A caller that relied on the old calls finishing their work before they
    returned (for example, timing a query by the call) keeps that.
 
 Not chosen: **a handle of our own** with `next`, `cancel` and `progress` calls. The run handle already is
@@ -1393,23 +1504,25 @@ The order of checks is `komira_sql_stream_run`'s:
 6. A statement with effects (`COPY ... TO`, a plan with a write target) runs to completion here, as
    `komira_sql_stream_run` runs it today (§5.11). Its refusal or failure is the call's status, and `*out`
    is untouched. On success `*out` is a stream of its one `Count` row.
-7. Any other statement is marked streamed or materialised (§5.11). A streamed one, within the cap of
-   §5.10, has its driver thread started; a materialised one starts none.
+7. Any other statement is marked streamed or materialised (§5.11). A streamed one takes a place under the
+   cap of §5.10 and has its stream thread started; with eight streams already running, the call returns
+   -3 with `STREAM_LIMIT_REACHED`, and `*out` is untouched. A materialised one takes no place and starts
+   no thread.
 8. `*out` is filled, and the call returns `KOMIRA_OK`. **For a query, no file has been opened.**
 
 Today's calls refuse, before `*out` is written, a result column whose type the exporter cannot carry,
 because they check the finished answer (`check_record_batch_stream`). An open call has no schema yet: the
-schema exists once the first batch exists, or, for an empty answer, once the last stage is built (§6.3). So that refusal moves to the first `get_schema` or
-`get_next` (§6.3).
+schema exists once the first batch exists, or, for an empty answer, once the last pipeline is built
+(§6.3). So that refusal moves to the first `get_schema` or `get_next` (§6.3).
 
 ### 6.3 The stream's callbacks, its schema, and the run's error
 
 | callback | before the first batch | while reading | after the end, an error or a cancel |
 |---|---|---|---|
-| `get_schema` | asks the driver for the first batch, as `get_next` would, and keeps that batch for the first `get_next`; returns the stream's schema (below). For a result run materialised, that runs the query (§5.11) | the same schema | the schema, if one was settled; if the first batch failed or was cancelled before a schema was settled, the same errno as `get_next` |
-| `get_next` | asks the driver for rounds until a batch, the end or an error (§5.2) | the next held batch, or more rounds | at the end: 0 and a released array, every time. After an error: `ENOMEM` or `EIO`, every time. After a cancel: `ECANCELED`, every time |
+| `get_schema` | asks the stream thread for the first batch, as `get_next` would, and keeps that batch for the first `get_next`; returns the stream's schema (below). For a result run materialised, that runs the query (§5.11) | the same schema | the schema, if one was settled; if the first batch failed or was cancelled before a schema was settled, the same errno as `get_next` |
+| `get_next` | asks the stream thread for passes until a batch, the end or an error (§5.2) | the next held batch, or more passes | at the end: 0 and a released array, every time. After an error: `ENOMEM` or `EIO`, every time. After a cancel: `ECANCELED`, every time |
 | `get_last_error` | NULL | NULL | the text of the error or cancel, valid until the next callback or `release` |
-| `release` | ends the run and waits for its driver to end, freeing everything (§5.8) | the same | frees what is left; idempotent |
+| `release` | ends the run and waits for its stream thread to end, freeing everything (§5.8) | the same | frees what is left; idempotent |
 
 For a statement with effects, the work is done by the open call, so the stream holds only its one `Count`
 row, already computed: `get_next` returns that row, then the end, and `release` frees it (§5.11).
@@ -1421,11 +1534,11 @@ lowered plan carries no schema (`src/lowering/lowered_plan.mojo`: segments, para
 segment's id). A streamed run keeps today's rule, with one change:
 
 - **It is the first batch's schema, with every field nullable.** The first `get_schema` or `get_next`
-  runs the breakers, builds the last stage, and runs rounds until the first batch exists or the end
+  runs the breakers, builds the last pipeline, and runs passes until the first batch exists or the end
   (§5.2). The stream's schema is then that batch's schema, with every field marked nullable.
   - A schema taken from the first batch cannot disagree with it. Nothing has been handed out before it is
     settled, the schema included.
-  - It costs `get_schema` the first round. Python and Node pull the first batch inside `stream()` anyway
+  - It costs `get_schema` the first pass. Python and Node pull the first batch inside `stream()` anyway
     (§7), so for them nothing changes.
   - A nested column's child types come from that batch, as today's export builds them
     (`_build_record_batch_schema(schema, batches[0])`, `c_data_stream.mojo:2880-2903`). So a result with
@@ -1446,7 +1559,7 @@ segment's id). A streamed run keeps today's rule, with one change:
   (`so/sources.mojo`, `sql_result`), which the sink builds with `empty_batch_like_schema`
   (`CollectSink.take_output`, `sink_collect.mojo:136-141`; `sink_window.mojo:252`;
   `column_kernels/compiler_helpers.mojo:1227`), and the export builds the schema from that batch as its
-  sample (`c_data_stream.mojo:2885-2903`). The stream builds the same batch of no rows and passes it to
+  sample (`c_data_stream.mojo:2885-2903`). The stream builds the same batch of no rows and gives it to
   the same schema builder, without handing it out. So an empty answer with a nested column gets whatever
   schema today's gives it, or the refusal today's gives it, and never a different one. A test runs an
   empty nested result through the old and the new path and asserts the two agree. Where today's engine
@@ -1456,63 +1569,65 @@ segment's id). A streamed run keeps today's rule, with one change:
   its schema is its one batch's, with every field nullable, or its sink's schema when it is empty.
 - **Every later batch must agree with it.** The type, the string and binary width, the decimal precision
   and scale, the timestamp unit and zone, dictionary or not, and list item names and struct field order
-  must be the same in the schema and in every later batch. The hand-out step (§5.12, step 4):
+  must be the same in the schema and in every later batch. The hand-out (§5.12, step 4):
   - converts a string or binary column whose width differs from the schema's, in either direction. A
     later batch the engine promoted to the large form, where the schema says the plain form, is narrowed
     back, and split into batches that each fit a 32-bit offset when its data does not. A plain later
     batch under a schema the first batch made large is widened. `RecordBatchBuilder.build` widens a
     schema to match a wide column and refuses the reverse (`arrow/record_batch.mojo:261-320`). So both
-    conversions, and the split, are new code, listed in the rounds slice. The copies they make are counted
+    conversions, and the split, are new code, listed in part 2. The copies they make are counted
     as the batch's bytes (§5.3);
   - needs nothing for nullability, since every field is nullable;
-  - refuses any other difference by name at that batch (`STREAM_BATCH_TYPE_DIVERGED: <column>: <what
-    differs>`, as `EIO` from that batch's `get_next`), rather than export a batch its schema misdescribes.
-    The export check does not compare types (§5.12, step 6), so this is the only guard.
+  - refuses any other difference by name at that batch
+    (`STREAM_BATCH_TYPE_DIVERGED: <column>: <what differs>`, as `EIO` from that batch's `get_next`),
+    rather than export a batch its schema misdescribes. The export check does not compare types (§5.12,
+    step 6), so this is the only guard.
 - **A file set whose files disagree.** The one known way a later batch can disagree is a Parquet file set
   whose files differ on a column. The source takes each field from the first file that holds the column
   (`parquet_source.mojo:596-628`). It checks only the Arrow type's tag across files
   (`parquet/parquet_source_helpers.mojo:279-322`), while the decimal precision and scale and the
-  timestamp zone are properties of the field (`arrow/schema.mojo:1010-1022`). It builds a missing column's
-  nulls from the tag alone (`parquet_source_helpers.mojo:388-389`, `_build_typed_all_null_column`). A
-  nested column's list item name, its struct field order and its child types are properties of the field
-  too, and files written by different writers differ on exactly these (a list's item called `item` in one
-  and `element` in another). So a batch from a later file could disagree with the schema from the first after
-  earlier batches were handed out. The source has every file's footer when the last stage is built (§5.3).
-  So the build compares each projected column's properties across all files (a column the query does not
-  read cannot reach a batch, so a difference there does not matter): decimal precision and scale, timestamp
-  unit and zone, width hint, presence, and for a nested column its item names, its field order and its
-  child types, at every depth. Any difference makes the run fall back to materialised before any claim
-  (§5.11). Today's run concatenates such files under the first file's schema, and the fall-back is that
-  run.
+  timestamp zone are properties of the field (`arrow/schema.mojo:1010-1022`). It builds a missing
+  column's nulls from the tag alone (`parquet_source_helpers.mojo:388-389`,
+  `_build_typed_all_null_column`). A nested column's list item name, its struct field order and its child
+  types are properties of the field too, and files written by different writers differ on exactly these
+  (a list's item called `item` in one and `element` in another). So a batch from a later file could
+  disagree with the schema from the first after earlier batches were handed out. The source has every
+  file's footer when the last pipeline is built (§5.3). So the build compares each projected column's
+  properties across all files (a column the query does not read cannot reach a batch, so a difference
+  there does not matter): decimal precision and scale, timestamp unit and zone, width hint, presence, and
+  for a nested column its item names, its field order and its child types, at every depth. Any difference
+  makes the run fall back to materialised before any claim (§5.11). Today's run concatenates such files
+  under the first file's schema, and the fall-back is that run.
 - **What the promise covers.** This is the one place the promise is stated; §5.11, §10 and §12 refer to
   it. A query that works today and is run as a stream fails only in these named cases, and in no other:
   - **A stream outlives its run.** A stream read after its local file was rewritten in place, or only had
     its modification time changed, or after its remote object was replaced, fails with
-    `STREAM_SOURCE_CHANGED` (§5.9). A stream read after its S3 or Azure credentials expired fails with the
-    store's refusal (the session's store never refreshes them, `src/so/store_fs.mojo:220`). Today's
+    `STREAM_SOURCE_CHANGED` (§5.9). A stream read after its S3 or Azure credentials expired fails with
+    the store's refusal (the session's store never refreshes them, `src/so/store_fs.mojo:220`). Today's
     finished answer cannot fail this way. This is why results read whole by default (§12, decision 29):
     only a caller who asked for a stream meets these cases, and `sql()` meets none.
-  - **A later batch disagrees with the first for a reason nothing above can see.** The first batch defines
-    the schema, the files are compared before any claim, and width differences are converted in both
-    directions. What is left would be an engine defect, and it fails by name at that batch.
+  - **A later batch disagrees with the first for a reason nothing above can see.** The first batch
+    defines the schema, the files are compared before any claim, and width differences are converted in
+    both directions. What is left would be an engine defect, and it fails by name at that batch.
 
-  A stream that the cap on running streams (§5.10) turns into a run materialised does not fail: it gets
-  today's behaviour.
+  A `stream()` that the cap on running streams (§5.10) refuses is not a query that works today: it is
+  refused by name at open, and `sql()` answers the same query as today.
 
-  The streamed-run slice looks for the later-batch case on real queries: a Mojo runner in `src/sdk_exec/tests` reads every case of the SQL conformance corpus
-  (`src/tests/conformance/komira_sql_conformance/cases/`). It registers each case's tables twice: from
-  Parquet files, as the corpus's existing runner does, and as resident tables in memory, so that both
-  kinds of source are swept. The corpus's tables are written as one Parquet file per table, by DuckDB's
-  `COPY` (`src/tests/conformance/komira_sql_conformance/README.md`, "The tables as Parquet"), and are
-  small, so each is one row group and one claim. Small morsels alone would give several batches from one
-  claim in one round, which never reaches a row group, or a file, decoded after another. So the runner
-  writes each case's tables again for the sweep, with row groups of 1,024 rows split across several files,
-  and forces the smallest morsel size the sizing policy allows (1,024 rows) and, through a test hook, a
-  claim limit of one. Every case with more than 1,024 rows then yields several batches from several row
-  groups and files over several rounds. It runs every query streamed and materialised, and asserts that
-  every streamed batch agrees with the stream's schema and that the two answers are equal. The existing
-  runner belongs to the TypeScript package and cannot stream before the bindings slice. A case the sweep
-  finds disagreeing is either fixed in the engine or made a reason to run materialised, before the slice
+  Part 4 looks for the later-batch case on real queries: a Mojo runner in `src/sdk_exec/tests` reads
+  every case of the SQL conformance corpus (`src/tests/conformance/komira_sql_conformance/cases/`). It
+  registers each case's tables twice: from Parquet files, as the corpus's existing runner does, and as
+  resident tables in memory, so that both kinds of source are swept. The corpus's tables are written as
+  one Parquet file per table, by DuckDB's `COPY`
+  (`src/tests/conformance/komira_sql_conformance/README.md`, "The tables as Parquet"), and are small, so
+  each is one row group and one claim. Small morsels alone would give several batches from one claim in
+  one pass, which never reaches a row group, or a file, decoded after another. So the runner writes each
+  case's tables again for the sweep, with row groups of 1,024 rows split across several files, and forces
+  the smallest morsel size the sizing policy allows (1,024 rows) and, through a test hook, a limit on
+  claims of one. Every case with more than 1,024 rows then yields several batches from several row groups
+  and files over several passes. It runs every query streamed and materialised, and asserts that every
+  streamed batch agrees with the stream's schema and that the two answers are equal. The existing runner
+  belongs to the TypeScript package and cannot stream before the Python and Node slice. A case the sweep
+  finds disagreeing is either fixed in the engine or made a reason to run materialised, before part 4
   lands.
 - **What the sweep cannot cover.** It cannot cover data the corpus does not have: file sets from several
   writers (which the build's comparison covers instead), answers of fewer than 1,024 rows (which are one
@@ -1527,15 +1642,15 @@ cannot check batches that do not exist yet. Where each refusal goes now:
 | refusal | today | streamed |
 |---|---|---|
 | a column type the exporter cannot carry (for example run-end encoded) | the call, -3 | the first `get_schema` or `get_next`, `EIO` |
-| a dictionary column with numeric values, a dictionary-encoded child of a nested column | the call, -3 | the `get_next` of the first batch that has it, `EIO`, from the hand-out step's export check (§5.12, step 6) |
+| a dictionary column with numeric values, a dictionary-encoded child of a nested column | the call, -3 | the `get_next` of the first batch that has it, `EIO`, from the hand-out's export check (§5.12, step 6) |
 | a dictionary column under a string field, or an index width that disagrees with the field | cannot happen: the field is the batch's own | cannot happen for the first batch, for the same reason; a later batch whose column differs from the first batch's is refused by the schema step as a divergence |
-| a column at a non-zero offset the exporter refuses | cannot happen (one concatenated batch) | cannot happen: the hand-out step copies it first (§5.12, step 5) |
+| a column at a non-zero offset the exporter refuses | cannot happen (one concatenated batch) | cannot happen: the hand-out copies it first (§5.12, step 5) |
 
 Every refusal in the first two rows is one today's call also makes, so none of them fails a query that
-works today.
-A query that fails today now fails at a read instead of at the call. Python and Node pull the first batch
-inside `stream()` (§7), so for them it still fails at `stream()`, unless the first such batch comes later. A
-queued batch has passed the export check, so `get_next` never fails while building an array.
+works today. A query that fails today now fails at a read instead of at the call. Python and Node pull
+the first batch inside `stream()` (§7), so for them it still fails at `stream()`, unless the first such
+batch comes later. A queued batch has met the export check, so `get_next` never fails while building an
+array.
 
 **The run's error.**
 
@@ -1549,10 +1664,10 @@ queued batch has passed the export check, so `get_next` never fails while buildi
   any thread, like `komira_run_progress`.
 - Today `RunControl` holds a cancel token, a progress counter and a claim cell, and no error
   (`src/sdk_exec/run_control.mojo:28-34`). The handle itself is an `OwnedPointer` freed by
-  `komira_run_free` (`src/so/_c_abi.mojo`). The streamed-run slice adds the code and step in a shared cell
-  (an `ArcPointer`, like the claim cell), so the stream's share of the control can set them after the
-  caller has freed the handle, and the open-call slice's two calls read it. From then on today's run calls given a handle set them as well, so one way
-  of reading a run's error serves both kinds of call.
+  `komira_run_free` (`src/so/_c_abi.mojo`). Part 4 adds the code and step in a shared cell (an
+  `ArcPointer`, like the claim cell), so the stream's share of the control can set them after the caller
+  has freed the handle, and part 5's two calls read it. From then on today's run calls given a handle set
+  them as well, so one way of reading a run's error serves both kinds of call.
 
 **Also:**
 
@@ -1567,9 +1682,9 @@ queued batch has passed the export check, so `get_next` never fails while buildi
   Arrow rule). They may be called from any thread, one after another.
 - **`komira_run_cancel`, `komira_run_progress` and the two error calls** may be called from any thread,
   at any time, also while a `get_next` is running. That was already true of the run call.
-- **`get_next` blocks** while the driver runs a round or a breaker for it. While it waits it holds no lock
-  of the context.
-- **Each running stream has one driver thread** (§5.10), parked between requests. It
+- **`get_next` blocks** while the stream thread runs a pass or a breaker for it. While it waits it holds
+  no lock of the context.
+- **Each running stream has one stream thread** (§5.10), parked between requests. It
   ends when the run is over; if the run is not, release tells it to stop and waits for it to end.
 - **The context.** `komira_ctx_free` may run before the stream is read or released (§5.10).
 - **The library stays loaded** while a stream is live, as today: the callbacks are its code.
@@ -1586,19 +1701,25 @@ queued batch has passed the export check, so `get_next` never fails while buildi
 - the schema is today's: the first batch's, in position order (`concat_record_batches_nway` takes
   `batches[0].schema`; `arrow_result.mojo:73`).
 
-In the old calls slice they are rebuilt inside libkomira as open-then-drain on the calling thread, so
-there is one run mechanism. The drain runs every round before the call returns, keeps the batches, and
-builds today's stream over them. Every drained batch has passed the hand-out step's export check before
-`*out` is written, so a refusal is still the call's status and `get_next` still cannot fail. The schema is
-the first drained batch's, as the concatenation takes it today, not the stream's every-field-nullable
-schema. An answer of no rows is still one batch of no rows, built from the schema the engine derives for
-an empty answer today (§6.3), with that schema's own nullability. For these calls the change is then
-invisible except that:
+They stay as they are, and no slice rebuilds them. `sql()` runs `komira_sql_stream_run`
+(§7.1), so `sql()`'s answer, its batches, their order and its schema stay byte for byte today's. That
+holds because no slice changes the path these calls run: `run_sql_with`, `run_lowered_plan_with`,
+`run_plan` with the root run by `run_segment` as one dispatch, `CollectSink`'s concatenation, and
+`build_record_batch_stream` over the one batch. Three changes reach a materialised run, and none of them
+changes a row, a batch or a schema:
 
-- the answer arrives as one batch per morsel, instead of one concatenated batch. That saves the
-  concatenation's copy and half of the peak (§3);
-- a final `LIMIT` returns the first rows in file order (§5.5), which matches DuckDB where today's result
-  may not.
+- part 1 draws a run's reservations from the context's one pool with a per-run tally, and
+  takes the dispatch lock around each `run_segment` call (§5.9). Today Python's session lock and Node's
+  session thread already serialise every run, so the lock changes no order;
+- part 2 splits `run_plan` and `run_segment` into calls that today's `run_segment` makes in a
+  row, in today's order (§5.2, steps 3 and 4);
+- part 3 moves a resident batch read once into its source instead of copying it (§5.3).
+  The source then reads the same buffers in the same order.
+
+The limit on claims, the stride-1 cursor, the trailing-limit cut, the file checks and the hand-out are
+made only in a streamed run. The test that holds this is `the_old_calls_answer_as_before` (§9.2): the SQL
+conformance corpus's runner, which reads through the old calls, still succeeds unchanged after every
+slice, with its batch count and schema compared as well as its rows.
 
 ### 6.6 Versions and bindings
 
@@ -1623,14 +1744,16 @@ them (§12, decision 29).
 
 - **`Session.sql(query)` is unchanged.** It runs the query whole before it returns, through
   `komira_sql_stream_run`, and its `Result` holds the whole answer, as today. Its schema is today's.
-- **`Session.stream(query)`** asks for a stream. It is a new public method, and the bindings slice's pull
-  request marks it as an interface change. It calls `komira_sql_open` when the library has it, and then
-  **pulls the first batch before it returns** (§12, decision 5).
+- **`Session.stream(query)`** asks for a stream. It is a new public method, and the Python and Node
+  slice's pull request marks it as an interface change. It calls `komira_sql_open` when the library has
+  it, and then **pulls the first batch before it returns** (§12, decision 5).
   - An error before the first batch (every parse, bind, optimise and lower refusal, every execution error
     of a breaker below, and every error of a query run materialised, §5.11) raises `KomiraError` from
     `stream()` with its code and step, as `sql()` raises it.
   - Only an error after the first batch is raised later, by whichever read reaches it.
   - A query that finds nothing returns at once.
+  - With eight streams of the session still running, `stream()` raises `KomiraError` with
+    `STREAM_LIMIT_REACHED` (§5.10). Its docstring says so, and that `sql()` answers the same query whole.
   - The batch pulled is kept and handed out first.
   - On a library without `komira_sql_open`, `stream()` runs the query whole, as `sql()` does.
   - It returns a `Result`, with the reads below.
@@ -1642,31 +1765,34 @@ them (§12, decision 29).
   `Result` exists (`_run.py:110-120`). A streamed `Result` keeps it, for Ctrl-C, for `Result.cancel()`
   (below), and for the late error's code and step.
 - **A streamed result's schema marks every field nullable** (§6.3). A Parquet file with required columns
-  answers `int64 not null` through `sql()`, and `int64` through `stream()`. The bindings slice says so in
-  its changelog entry and in `stream()`'s docstring.
-- **`Result.to_reader()`** on a streamed result returns a `pyarrow.RecordBatchReader` that streams. To keep
-  komira's error type, it is `pa.RecordBatchReader.from_batches(schema, gen)`, whose generator reads the
-  next batch on the helper thread. It turns pyarrow's exception into `KomiraError`, with the code and step
-  read from the run handle (`komira_run_error_code`, `komira_run_error_step`), never from the text.
+  answers `int64 not null` through `sql()`, and `int64` through `stream()`. The Python and Node slice
+  says so in its changelog entry and in `stream()`'s docstring.
+- **`Result.to_reader()`** on a streamed result returns a `pyarrow.RecordBatchReader` that streams. To
+  keep komira's error type, it is `pa.RecordBatchReader.from_batches(schema, gen)`, whose generator reads
+  the next batch on the helper thread. It turns pyarrow's exception into `KomiraError`, with the code and
+  step read from the run handle (`komira_run_error_code`, `komira_run_error_step`), never from the text.
   `ECANCELED` becomes the cancelled status.
 - **`to_arrow()`, `to_pandas()`, `to_polars()`** read everything and are all or nothing. A late error
   raises and returns nothing.
 - **`__arrow_c_stream__`** hands the raw stream to DuckDB, polars or pyarrow, which read it lazily on
   their own threads. Errors are then theirs to raise. Ctrl-C reaches the run only through the handle the
-  `Result` keeps, so the slice adds `Result.cancel()`, which calls `komira_run_cancel`. It is a new public
-  method too.
+  `Result` keeps, so the Python and Node slice adds `Result.cancel()`, which calls `komira_run_cancel`.
+  It is a new public method too. On a stream nobody is reading, such as one held in a notebook,
+  `cancel()` ends the run at once: its thread, files and place under the cap are freed within one of the
+  stream thread's 1 ms waits, and only the batches already queued wait for the next read or for the
+  `Result` to be dropped (§5.8).
 - **`_repr_html_`** reads only the first rows it shows (`_read_head`), so for a streamed result it reads
-  one or two rounds, not the whole answer.
+  one or two passes, not the whole answer.
 - **The pandas DataFrame path** (`DataFrame.materialize()`) and `komira.pl`'s `collect()` stay whole. The
-  plan door's stream (`komira_plan_open`, the plan-door slice) is reached through `komira.pl`'s
-  `collect_batches` below, and through a `stream` keyword of `DataFrame.materialize` if the plan-door
+  plan door's stream (`komira_plan_open`, the plan slice) is reached through `komira.pl`'s
+  `collect_batches` below, and through a `stream` keyword of `DataFrame.materialize` if the plan
   slice's pull request proposes one.
 - **GIL.** pyarrow calls `get_next` with the GIL released. Neither SQL nor the plan door runs a Python
-  function in the engine's threads (§5.10). So a round never waits on the reader's interpreter, and a
-  release under the GIL waits for a driver thread that needs nothing from Python.
+  function in the engine's threads (§5.10). So a pass never waits on the reader's interpreter, and a
+  release under the GIL waits for a stream thread that needs nothing from Python.
 
-**`read_csv(path, chunksize=n)` and `iterator=True`** are left out until streaming is done. They need a CSV
-source that streams, a later slice (§10). What a chunk is is the open decision (§11).
+**`read_csv(path, chunksize=n)` and `iterator=True`** are left out until streaming is done. They need a
+CSV source that streams, a later slice (§10). What a chunk is is the open decision (§11).
 
 **polars (`komira.pl`).**
 
@@ -1674,8 +1800,12 @@ source that streams, a later slice (§10). What a chunk is is the open decision 
   engine, and refuses `"gpu"` by name. It still returns a whole `Result`.
 - `LazyFrame.collect_batches(chunk_size=None, maintain_order=True)` returns an iterator over a streamed
   run through `komira_plan_open`, and each chunk is a `Result` over up to `chunk_size` rows, the type
-  `collect()` returns. `maintain_order=False` is refused by name (§12, decision 4). It lands with the
-  plan-door slice, and does not wait for §11, which is about `read_csv` only.
+  `collect()` returns. The engine's batches are one morsel each and are not coalesced (§12, decision 22),
+  so the binding makes the chunks: it gathers batches until it has `chunk_size` rows, slices the batch
+  that crosses the count, and concatenates the gathered rows into the chunk with pyarrow. That costs one
+  copy of each chunk's rows in Python's memory. With `chunk_size=None` each chunk is one engine batch,
+  and nothing is copied. `maintain_order=False` is refused by name (§12, decision 4). It lands with the
+  plan slice, and does not wait for §11, which is about `read_csv` only.
 - `sink_parquet`, `sink_csv` and `sink_ndjson` already write through the engine, with no row returned to
   Python. They stream their writes when §8 lands, with no change to their signatures.
 
@@ -1695,13 +1825,23 @@ draining it.
   rejects the pending `next()` with the cancelled `KomiraError`. `sql(query, { signal })` cancels the run
   call, as that design says.
 - **A collected `Result`** is released on the session's native thread (§5.10).
+- **A streamed `Result` holds the session's native thread.** Today a `Result` reads after the session is
+  closed because its answer is already drained (`node/src/result.ts`), and `freeSession` refuses new
+  calls and queues the context's destruction, while a pending call keeps a strong reference to the
+  session's external so the thread is stopped and joined only when no call is pending
+  (`node/komira_addon.c:35-70`). A streamed `Result` takes the same strong reference for as long as it
+  holds its stream. So after `session.close()`, or after the session object is collected, the session
+  refuses new queries, but its native thread runs until every streamed `Result` is read to its end or
+  released: `next()`, `return()` and the finalizer still run there. The context's own share of the shared
+  engine is dropped at close; each stream's share keeps what its run needs (§5.10).
 - **A late error.** The Node `Result` keeps the run handle the addon made for the query, beside the
   stream. When a `get_next` on the session's native thread returns `EIO`, `ENOMEM` or `ECANCELED`, the
-  addon reads `komira_run_error_code` and `komira_run_error_step` from that handle on the same thread, and
-  rejects the pending `next()` with a `KomiraError` carrying the code, the step and `get_last_error`'s text.
-- **The schema** of a streamed `Result` marks every field nullable, as in Python. A `sql()` result's schema
-  is today's, so the TypeScript package's goldens do not change (they would, if results streamed by
-  default).
+  addon reads `komira_run_error_code` and `komira_run_error_step` from that handle on the same thread,
+  and rejects the pending `next()` with a `KomiraError` carrying the code, the step and
+  `get_last_error`'s text.
+- **The schema** of a streamed `Result` marks every field nullable, as in Python. A `sql()` result's
+  schema is today's, so the TypeScript package's goldens do not change (they would, if results streamed
+  by default).
 
 ### 7.3 Mojo
 
@@ -1717,8 +1857,9 @@ struct ResultStream(Movable):
     # dropping it before the end ends the run, as release does
 ```
 
-`Session.sql_stream(query: String) raises -> ResultStream` wraps `sdk_exec.open_sql` directly, in process,
-with no C call. It lands after the first slice, in the Mojo SDK's own slice, with a README example, as every new public Mojo API has.
+`Session.sql_stream(query: String) raises -> ResultStream` wraps `sdk_exec.open_sql` directly, in
+process, with no C call. It lands after the first slice, in the Mojo SDK's own slice, with a README
+example, as every new public Mojo API has.
 
 ## 8. Writes
 
@@ -1731,9 +1872,9 @@ with no C call. It lands after the first slice, in the Mojo SDK's own slice, wit
   renamed (`src/sdk_exec/engine_write.mojo:5-12`).
 - A failure leaves the destination as it was.
 
-**PROPOSED (the writes slice).** A write is a streamed run whose reader is a writer inside the engine: the same
-`StreamedRun`, the same rounds and the same bound, without the C stream. The writer takes the earlier
-engine's streaming writer's shape (§2.1):
+**PROPOSED (the writes slice).** A write is a streamed run whose reader is a writer inside the engine:
+the same `StreamedRun`, the same passes and the same bound, without the C stream. The writer takes the
+earlier engine's streaming writer's shape (§2.1):
 
 1. It opens the temporary file first.
 2. It appends batches as they arrive, coalescing them up to a row group: Parquet row groups of
@@ -1745,7 +1886,7 @@ The guarantee "all or nothing" is unchanged. The memory is the stream's bound pl
 of the answer plus its encoded file. The rows are written in the stream's order (§5.4).
 
 So writes share the mechanism (the streamed run), not the interface (the C stream). The write's reader is
-in the engine, so the round loop runs on the thread of the call that runs the statement. For
+in the engine, so the pass loop runs on the thread of the call that runs the statement. For
 `komira_sql_open` and `komira_plan_open` that is the open call itself (§5.11). The call returns when the
 file is renamed.
 
@@ -1768,93 +1909,99 @@ Four test-only parts make the counts possible:
   scan" is 10 GiB / 1 MiB = 10,240 claims of 1 MiB from it, generated and never held.
 - **A counting file system.** The run takes an opener for remote stores (`run_sql_with`'s
   `ScanFsOpener`), but a local path never reaches it: `build_source` reads a local spec through the local
-  file system directly (`real_builder.mojo`, `spec.parquet_fs.is_local()`). So the engine tests that count
-  bytes name their files under a test scheme. The test's opener serves that scheme with a file system over
-  the scratch directory that counts every byte read, every footer read and every file opened and closed,
-  and that does not map files. The C-level tests cannot inject an opener (the session's opener is
-  `store_opener(session)`), so they count claims, not bytes.
+  file system directly (`real_builder.mojo`, `spec.parquet_fs.is_local()`). So the engine tests that
+  count bytes name their files under a test scheme. The test's opener serves that scheme with a file
+  system over the scratch directory that counts every byte read, every footer read and every file opened
+  and closed, and that does not map files. The C-level tests cannot inject an opener (the session's
+  opener is `store_opener(session)`), so they count claims, not bytes.
 - **A counting builder.** A test wrapper over `RealBuilder` counts each `build_source` and each
-  `build_op`, by segment. An operator's shared parts are made privately (`_parts_index`), and dropped only
-  by `build_source`, so "`build_source` once" is what proves "parts made once".
+  `build_op`, by segment. An operator's shared parts are made privately (`_parts_index`), and dropped
+  only by `build_source`, so "`build_source` once" is what proves "parts made once".
 - **Anonymous resident memory.** The process's peak resident memory (`Counters.now()`, `getrusage`'s
-  `ru_maxrss`, `src/engine_runtime/counters.mojo`) is no use here. It counts the pages of mapped files, and
-  the local file system maps a whole file with `MADV_WILLNEED` and keeps its touched pages
-  (`byte_buffer/src/byte_buffer/mmap_region.mojo`, `fs/local_fs.mojo`). So a streamed scan of a local file
-  would show the file's size whether it streamed or not. The tests instead sample the process's anonymous
-  resident memory after each `get_next` and take the largest sample. On Linux that is `RssAnon` from
-  `/proc/self/status`; on macOS it is the task's physical footprint *(inferred: that it counts anonymous
-  pages and not clean file pages)*. `engine_runtime` gains a small helper that reads it. Each test also
-  reads its files through the counting file system, which does not map them. Its fixture files are written
-  by a separate build step, not by the test process. Each test pairs its streamed case with a control case
-  that shows the measurement can see the memory in question.
+  `ru_maxrss`, `src/engine_runtime/counters.mojo`) is no use here. It counts the pages of mapped files,
+  and the local file system maps a whole file with `MADV_WILLNEED` and keeps its touched pages
+  (`byte_buffer/src/byte_buffer/mmap_region.mojo`, `fs/local_fs.mojo`). So a streamed scan of a local
+  file would show the file's size whether it streamed or not. The tests instead sample the process's
+  anonymous resident memory after each `get_next` and take the largest sample. On Linux that is `RssAnon`
+  from `/proc/self/status`; on macOS it is the task's physical footprint *(inferred: that it counts
+  anonymous pages and not clean file pages)*. `engine_runtime` gains a small helper that reads it. Each
+  test also reads its files through the counting file system, which does not map them. Its fixture files
+  are written by a separate build step, not by the test process. Each test pairs its streamed case with a
+  control case that shows the measurement can see the memory in question.
 
 ### 9.1 The four tests that prove the promise
 
 - `first_batch_arrives_before_the_scan_ends`. A streamed run over the 10 GiB generated source, with four
   workers. When `get_next` returns batch 1, the source has taken at most 4 claims, one per worker in the
-  first round, of the 10,240 claims there are. Its estimates are exact and its columns need no copy, so
+  first pass, of the 10,240 claims there are. Its estimates are exact and its columns need no copy, so
   there is no excess. The same over a Parquet file of 64 row groups written by a build step: at the first
-  batch the counting file system has read the footer and at most 4 row groups. Later rounds take at most
+  batch the counting file system has read the footer and at most 4 row groups. Later passes take at most
   8 claims each.
-- `a_streamed_scans_resident_memory_is_its_bound_not_its_file`. A Parquet file of 128 MiB in 64 row groups,
-  written by a build step, read to its end through a stream with a byte limit of 4 MiB (set through a test hook), one batch per
-  `get_next`, through the counting file system. The largest sample of anonymous resident memory rises by
-  under 32 MiB over the read: the bound, one decoded row group per worker, and a margin. The control,
-  reading the same file through the materialised run, rises by over 128 MiB. The stream's own counter's high-water
-  mark of outstanding bytes is checked too, and is at most 4 MiB plus one row group per worker.
+- `a_streamed_scans_resident_memory_is_its_bound_not_its_file`. A Parquet file of 128 MiB in 64 row
+  groups, written by a build step, read to its end through a stream with a limit on bytes of 4 MiB (set
+  through a test hook), one batch per `get_next`, through the counting file system. The largest sample of
+  anonymous resident memory rises by under 32 MiB over the read: the bound, one decoded row group per
+  worker, and a margin. The control, reading the same file through the materialised run, rises by over
+  128 MiB. The stream's own counter's high-water mark of outstanding bytes is checked too, and is at most
+  4 MiB plus one row group per worker.
 - `early_release_stops_reading_the_source`. Read 3 batches, record the claims and the bytes read, then
-  release. When release returns, the stream's driver thread has ended. There is no further claim and no
+  release. When release returns, the stream's own thread has ended. There is no further claim and no
   further byte read, every file the opener opened is closed, the pool's granted bytes are 0, and an array
   taken before the release still reads its values.
 - `an_error_in_the_37th_batch_arrives_on_the_37th_get_next`. The generated source (one batch per claim,
   claims numbered from 1, four workers, the real dispatcher) fails at claim 37. Calls 1 to 36 return
   batches whose first values are `0, 131072, 2 × 131072, ..., 35 × 131072`, in order. Call 37 returns
   `EIO`, with `get_last_error` exactly `GENERATED_SOURCE_FAILED: execute: claim 37`, and the run handle's
-  code `GENERATED_SOURCE_FAILED` and step `KOMIRA_STEP_EXECUTE`. Call 38 returns the same. The error is not
-  seen before call 37.
+  code `GENERATED_SOURCE_FAILED` and step `KOMIRA_STEP_EXECUTE`. Call 38 returns the same. The error is
+  not seen before call 37.
 
 ### 9.2 The rest of the contract
 
-**Rounds** (the rounds slice, with the fake dispatcher, the generated source and the counting builder):
+**Passes** (part 2, with the fake dispatcher, the generated source and the counting builder):
 
-- `the_last_stage_is_built_once_for_every_round`: a stream read over 20 rounds calls `build_source` and
+- `the_last_pipeline_is_built_once_for_every_pass`: a stream read over 20 passes calls `build_source` and
   makes each operator's shared parts once.
-- `a_claim_is_taken_only_within_the_limit`: with a claim limit of 3 and four workers, no more than three
-  claims are ever outstanding, read from the limit's counter after each round.
-- `one_claim_is_allowed_when_nothing_is_outstanding`: a byte limit below one claim's size. Every
+- `a_claim_is_taken_only_within_the_limit`: with a limit on claims of 3 and four workers, no more than
+  three claims are ever outstanding, read from the limit's counter after each pass.
+- `one_claim_is_allowed_when_nothing_is_outstanding`: a limit on bytes below one claim's size. Every
   `get_next` still returns a batch, and the high-water mark is one claim.
 - `a_claim_and_its_reservation_are_one_step`: workers race on the last claim under a limit with room for
   one. Exactly one takes it, and the limit's counter returns to its start once every batch is handed out.
-- `a_first_round_that_yields_nothing_runs_another`: a filter rejects every row of the first round's
-  claims. The first `get_next` causes a second round and returns its first batch.
+- `a_first_pass_that_yields_nothing_runs_another`: a filter rejects every row of the first pass's
+  claims. The first `get_next` causes a second pass and returns its first batch.
 - `batches_come_out_in_position_order_whatever_the_schedule`: workers finish in reverse order (fake
-  dispatcher). Every batch's positions increase, across rounds.
-- `a_lower_position_error_wins`: the source fails at claims 40 and 38 in one round, the failure at 40
+  dispatcher). Every batch's positions increase, across passes.
+- `a_lower_position_error_wins`: the source fails at claims 40 and 38 in one pass, the failure at 40
   first. The fake dispatcher (`fake_dispatch.mojo`) runs each task to the end in turn, so with one shared
-  cursor the first task would take consecutive claims and meet 38 first. In this test the generated source
-  therefore hands each worker its claims by worker id: each worker takes every claim whose number, counted
-  from its own, steps by the number of workers,
-  and so on, as a per-worker source does. Every claim of a round is still below every claim of the next.
-  The dispatcher runs the worker that holds 40 first. The stream hands out 37 batches, then claim 38's
-  error.
+  cursor the first task would take consecutive claims and meet 38 first. In this test the generated
+  source therefore hands each worker its claims by worker id: each worker takes every claim whose number,
+  counted from its own, steps by the number of workers, and so on, as a per-worker source does. Every
+  claim of a pass is still below every claim of the next. The dispatcher runs the worker that holds 40
+  first. The stream hands out 37 batches, then claim 38's error.
 - `an_error_discards_the_failing_claims_own_chunks`: a claim that yields three batches fails after its
   second. Neither of its batches is handed out, and the error follows the batches of the claims below it.
 - `cancel_from_another_thread_ends_a_waiting_get_next`: the source signals an event when a worker reaches
-  claim 5, then waits there on a second event. The reading thread's `get_next` is waiting for the round.
+  claim 5, then waits there on a second event. The reading thread's `get_next` is waiting for the pass.
   The cancelling thread waits for the first event, calls `komira_run_cancel`, then sets the second. The
   reading thread's `get_next` returns `ECANCELED`, with exactly
   `QUERY_CANCELLED: execute: pipeline_exec: the query was cancelled: the caller cancelled the run`, and
   the next call returns the same.
 - `a_trailing_limit_returns_the_first_rows_and_stops_claiming`: `LIMIT 1000` over the generated source
-  returns its first 1000 rows, in position order, and ends, with no more claims taken than the claim limit.
-- `a_limit_below_a_projection_counts_across_rounds`: `LIMIT 300000` with a projection above it, over
-  several rounds of the generated source. Exactly 300,000 rows come out in total, not 300,000 per round,
+  returns its first 1000 rows, in position order, and ends, with no more claims taken than the limit on
+  claims.
+- `a_rare_predicate_under_a_limit_stops_early`: `WHERE` with a predicate that matches one row in each of
+  the first ten claims, and `LIMIT 10`, over the generated source of 10,000 claims here, and over a
+  Parquet file of 256 row groups in the sources group (part 3). The answer is the ten rows in position
+  order. The claims taken, read from the source's claim counter, and the row groups decoded, read from
+  the counting file system, are at most the ten claims plus one per worker, not the whole input.
+- `a_limit_below_a_projection_counts_across_passes`: `LIMIT 300000` with a projection above it, over
+  several passes of the generated source. Exactly 300,000 rows come out in total, not 300,000 per pass,
   and the counting builder shows `build_source` called once.
-- `a_spent_limit_below_a_projection_ends_the_stream`: the same query over the 10 GiB generated source. The
-  stream ends in the round after the budget is spent, and the source has taken no more claims than the
-  limit's rows need plus one round.
+- `a_spent_limit_below_a_projection_ends_the_stream`: the same query over the 10 GiB generated source.
+  The stream ends in the pass after the budget is spent, and the source has taken no more claims than the
+  limit's rows need plus one pass.
 
-**The hand-out step** (the rounds slice):
+**The hand-out** (part 2):
 
 - `every_handed_out_column_follows_the_offset_rules`: a table in memory with a column of every type the
   cut serves, nullable and not (integer, float, boolean, decimal, date, timestamp, dictionary, string,
@@ -1873,12 +2020,12 @@ Four test-only parts make the counts possible:
   made, and the batch exports.
 - `a_trailing_limit_cuts_as_the_limit_operator_does`: a trailing `LIMIT` over a Parquet file with a large
   string and an integer column, in row groups of fewer than 1,024 rows (below the morsel sizing policy's
-  floor, so they reach the sink uncut on every host), and the same over a resident table with a dictionary
-  column. (A Parquet scan decodes a dictionary column to strings unless a string-keyed aggregate asks it
-  not to, `real_builder.mojo:462-465`, so the dictionary case needs a table in memory.) The batch that
-  crosses the count is cut by `_slice_batch_first_n`, every column of it starts at offset 0, it exports,
-  and the answer equals today's. The same with a list column fails with the error today's run of the same
-  query fails with.
+  floor, so they reach the sink uncut on every host), and the same over a resident table with a
+  dictionary column. (A Parquet scan decodes a dictionary column to strings unless a string-keyed
+  aggregate asks it not to, `real_builder.mojo:462-465`, so the dictionary case needs a table in memory.)
+  The batch that crosses the count is cut by `_slice_batch_first_n`, every column of it starts at offset
+  0, it exports, and the answer equals today's. The same with a list column fails with the error today's
+  run of the same query fails with.
 - `limit_zero_ends_after_the_schema`: `LIMIT 0` returns its schema and the end, and the source has taken
   no claim.
 - `a_materialised_join_with_a_limit_stops_early`: a join of two 64-row-group files with `LIMIT 10`, which
@@ -1887,10 +2034,10 @@ Four test-only parts make the counts possible:
   64.
 - `a_growing_projection_stays_within_the_bound`: a projection that casts an integer column to text over
   the generated source, so each claim's output is larger than its estimate. After every `get_next`, the
-  stream's outstanding bytes are at most the byte limit plus one claim's real output per worker, and they
-  equal what the retained-bytes function measures over the held batches.
-- `the_first_round_takes_one_claim_per_worker`: with four workers, the first round takes at most four
-  claims and every later round at most eight.
+  stream's outstanding bytes are at most the limit on bytes plus one claim's real output per worker, and
+  they equal what the retained-bytes function measures over the held batches.
+- `the_first_pass_takes_one_claim_per_worker`: with four workers, the first pass takes at most four
+  claims and every later pass at most eight.
 - `the_retained_bytes_function_counts_a_shared_buffer_once`: eight morsels cut from one decoded row group
   are counted with that row group's buffers once.
 - `a_decode_error_is_ordered_by_its_claim`: the generated source raises inside `next_morsel` while
@@ -1899,18 +2046,19 @@ Four test-only parts make the counts possible:
   returned the end, or an error, a cancel of the run handle changes nothing: the next `get_next` returns
   the same again.
 - `a_finished_stream_holds_only_its_queue`: for each way a run can be over (the end queued, a trailing
-  limit reached, an error, a cancel, and a join run materialised inside the stream), with batches still
-  queued and the stream not released. A test hook reports that the driver's frame is gone: no builder, no
-  source, no published output, no footer cache, no expression pool, no open file or mapping (the
-  counting file system's open count is 0), the driver thread has ended, and the engine core's share is
-  dropped. The anonymous resident memory, less the queued batches' bytes, is back to what it was before
-  the query, within a margin.
+  limit reached, an error, a cancel, a file set run materialised by its stream thread, and a join run
+  materialised on the reader's thread), with batches still queued and the stream not released. A test
+  hook reports that the run's frame is gone: no builder, no source, no published output, no footer cache,
+  no expression pool, no open file or mapping (the counting file system's open count is 0), no stream
+  thread (ended, or never started for the join), and the shared engine's share is dropped. The anonymous
+  resident memory, less the queued batches' bytes, is back to what it was before the query, within a
+  margin.
 - `an_export_refusal_is_the_error_of_its_batch`: a table in memory whose third morsel holds a dictionary
   column with numeric values. Batches 1 and 2 are handed out. The third `get_next` returns `EIO` with the
   exporter's message for it, and no batch with that column is ever handed out.
 
-**The sources and the importer** (the source limits slice). These run before `komira_sql_open` exists.
-They drive the rounds slice's three calls (build the segment, run a round, finish) directly from the
+**The sources and the importer** (part 3). These run before `komira_sql_open` exists.
+They drive part 2's three calls (build the segment, run a pass, finish) directly from the
 test, over real sources, so "a stream" in them means those calls:
 
 - `a_parquet_decode_error_is_ordered_by_its_claim`: a Parquet file whose row group 12 is corrupt. The
@@ -1921,52 +2069,55 @@ test, over real sources, so "a stream" in them means those calls:
   stamps maps back to the claim that produced it.
 - `a_resident_batch_read_once_is_moved_not_copied`: a plan that reads a resident table once builds its
   source without a copy, and a plan that reads it twice still copies it for each reader.
+- `a_resident_table_read_twice_is_still_copied`: a self-join of a resident table, and a `UNION ALL` of
+  the same table with itself, each copy the table for every reader, through the counting builder's copy
+  count, and answer as today's run does.
 - `a_row_group_larger_than_a_morsel_keeps_its_order`: a Parquet file whose row groups are four morsels
-  each, with a claim limit small enough that the limit refuses claims in the middle of the file. The rows
-  come out in file order, and no round ends with a worker holding a parked sub-morsel.
+  each, with a limit on claims small enough that the limit refuses claims in the middle of the file. The
+  rows come out in file order, and no pass ends with a worker holding a parked sub-morsel.
 - `the_claim_reorder_modes_are_off_in_a_streamed_run`: a streamed Parquet scan builds its source with
   stride 1, file claim order and no row-range split, and a streamed in-memory source with stride 1 and no
   stealing.
-- `a_refused_source_is_asked_again_next_round`: for the Parquet source and for `BatchMorselSource`, a claim
-  refused by the limit returns `None` with `is_exhausted()` false. The next round's claims continue from
-  the next position, and every morsel is handed out once.
+- `a_refused_source_is_asked_again_next_pass`: for the Parquet source and for `BatchMorselSource`, a
+  claim refused by the limit returns `None` with `is_exhausted()` false. The next pass's claims continue
+  from the next position, and every morsel is handed out once.
 - `a_published_output_is_taken_once_for_the_whole_stream`: a stream over an aggregate's output read over
-  10 rounds takes the output from `PublishedOutputs` once and hands out every row once.
+  10 passes takes the output from `PublishedOutputs` once and hands out every row once.
 - `a_union_all_concatenates_its_branches_once`: a stream over `UNION ALL` of two Parquet scans
-  concatenates once, takes no more claims than the claim limit from the concatenation before the first
-  batch, and answers as the materialised run does, in branch order.
-- `a_glob_reads_each_footer_once_per_stream`: a stream over a 64-file glob, read over many rounds, reads
+  concatenates once, takes no more claims than the limit on claims from the concatenation before the
+  first batch, and answers as the materialised run does, in branch order.
+- `a_glob_reads_each_footer_once_per_stream`: a stream over a 64-file glob, read over many passes, reads
   each file's footer once (counting opener).
 - `a_sliced_fixed_width_array_imports_its_window`, `a_sliced_dictionary_array_imports_its_window`,
   `a_sliced_string_array_imports_its_window`, `a_sliced_binary_array_imports_its_window`,
   `a_sliced_boolean_array_imports_its_window` (a bit offset that is not a multiple of 8) and
-  `a_sliced_list_array_imports_its_window` (a parent and a child offset): komira's importer takes an exported array at a non-zero
-  offset, copies only its window, and reads the same values. A counter in the test shows the bytes copied
-  are the window's, not the offset's prefix and the window.
+  `a_sliced_list_array_imports_its_window` (a parent and a child offset): komira's importer takes an
+  exported array at a non-zero offset, copies only its window, and reads the same values. A counter in
+  the test shows the bytes copied are the window's, not the offset's prefix and the window.
 - `a_sliced_nullable_array_imports_with_its_nulls`: a pyarrow slice of an integer column with nulls,
   registered into komira, keeps every value and every null at its row.
 
-**The schema** (the streamed-run slice, in Mojo against `StreamedRun`; each is run again through the C
-stream in the open-call slice, where `get_schema` and `get_next` exist):
+**The schema** (part 4, in Mojo against `StreamedRun`; each is run again through the C
+stream in part 5, where `get_schema` and `get_next` exist):
 
 - `get_schema_waits_for_the_first_batch`: a `get_schema` before any `get_next` returns the first batch's
-  schema with every field nullable, after at most one round of claims. The first `get_next` then returns
-  that batch without another round.
-- `every_streamed_field_is_nullable`: a Parquet file whose columns are required gives a stream schema with
-  every field nullable. The old call over the same file keeps today's schema.
-- `a_large_string_hinted_file_streams_with_todays_width`: a Parquet file pyarrow wrote with large strings,
-  in row groups of fewer than 1,024 rows, the sizing policy's floor. The stream's schema says `large_string`, as today's answer does,
-  and no batch is converted.
+  schema with every field nullable, after at most one pass of claims. The first `get_next` then returns
+  that batch without another pass.
+- `every_streamed_field_is_nullable`: a Parquet file whose columns are required gives a stream schema
+  with every field nullable. The old call over the same file keeps today's schema.
+- `a_large_string_hinted_file_streams_with_todays_width`: a Parquet file pyarrow wrote with large
+  strings, in row groups of fewer than 1,024 rows, the sizing policy's floor. The stream's schema says
+  `large_string`, as today's answer does, and no batch is converted.
 - `a_nested_result_streams`: a query whose result has a list and a struct column, over a table in memory
-  handed out through a root aggregate. The stream's schema has the child types of the first batch, and the
-  answer equals today's.
+  handed out through a root aggregate. The stream's schema has the child types of the first batch, and
+  the answer equals today's.
 - `an_empty_answers_schema_is_todays_empty_schema`: an empty answer from a collect root and from a root
   aggregate. The stream's schema is the one the engine derives for an empty answer today (the collect
   sink's, and the aggregate's declared output schema), with every field nullable.
 - `a_file_set_that_disagrees_runs_materialised`: globs whose files disagree on a decimal's scale, on a
   timestamp's zone, on the presence of a column, on the large-string hint, on a list's item name (`item`
   in one file and `element` in the other), on a struct's field order, and on a nested child's type. Each
-  runs materialised, as decided when the stage is built, before any claim, and each answer equals
+  runs materialised, as decided when the last pipeline is built, before any claim, and each answer equals
   today's.
 - `an_empty_nested_result_agrees_with_the_old_path`: a query that answers zero rows with a list and a
   struct column, through `komira_sql_stream` and through `komira_sql_open`. Both give the same schema, or
@@ -1975,15 +2126,15 @@ stream in the open-call slice, where `get_schema` and `get_next` exist):
   SQL conformance corpus, registers its tables from Parquet and again as resident tables, and runs every
   query streamed and materialised. Every streamed batch agrees with the stream's schema, and the answers
   are equal.
-- `a_large_string_batch_is_converted_to_the_schemas_width`: a test hook makes the engine promote one later
-  batch's string column to its large form. The batch is handed out at the schema's width, with the same
-  values.
+- `a_large_string_batch_is_converted_to_the_schemas_width`: a test hook makes the engine promote one
+  later batch's string column to its large form. The batch is handed out at the schema's width, with the
+  same values.
 - `a_plain_string_batch_under_a_large_string_schema_is_widened`: the first batch's string column is large
   and a later batch's is plain. The later batch is handed out widened, with the same values.
 - `a_string_batch_beyond_32_bit_offsets_is_split`: a test hook lowers the split threshold from the 32-bit
-  offset limit to 1 MiB, and one batch carries 3 MiB of string data. It is handed out as several batches at
-  the schema's width, each within the threshold, with the same rows in the same order. The threshold is the
-  only thing the hook changes, so the test holds a few MiB and stays in the pull request's set.
+  offset limit to 1 MiB, and one batch carries 3 MiB of string data. It is handed out as several batches
+  at the schema's width, each within the threshold, with the same rows in the same order. The threshold
+  is the only thing the hook changes, so the test holds a few MiB and stays in the pull request's set.
 - One test per property the schema step compares, each with a test hook that makes one later batch differ
   from the stream's schema in that property alone, and each asserting that batch's `get_next` returns
   `EIO` with the exact `STREAM_BATCH_TYPE_DIVERGED` message:
@@ -2000,8 +2151,8 @@ stream in the open-call slice, where `get_schema` and `get_next` exist):
   type the exporter refuses. The open call succeeds, and the first `get_schema` returns `EIO` naming the
   column.
 
-**The run, memory and the C interface** (the streamed-run slice in Mojo, and the open-call slice through
-the C stream; the C-interface tests are the open-call slice's alone):
+**The run, memory and the C interface** (part 4 in Mojo, and part 5 through
+the C stream; the C-interface tests are part 5's alone):
 
 - `an_integer_keyed_sorted_stream_registered_into_its_own_context` and
   `a_string_keyed_sorted_stream_registered_into_its_own_context`: `komira_register_arrow_stream` given a
@@ -2010,39 +2161,62 @@ the C stream; the C-interface tests are the open-call slice's alone):
 - `releasing_one_stream_leaves_the_handle_and_its_other_streams_alive`: two streams opened with one run
   handle. The first is released after one batch. The second reads to its end, and a later
   `komira_sql_stream_run` given the same handle succeeds. The handle's own token is not cancelled.
-- `release_waits_for_the_streams_driver_to_end` and `an_idle_open_stream_holds_one_parked_thread`: the
-  process's thread count rises by one at open, stays so between rounds, and falls back when release
+- `release_waits_for_the_streams_thread_to_end` and `an_idle_open_stream_holds_one_parked_thread`: the
+  process's thread count rises by one at open, stays so between passes, and falls back when release
   returns.
-- `a_get_next_waiting_for_the_dispatch_lock_is_cancellable`: stream 1's round is held at an event, stream
+- `a_get_next_waiting_for_the_dispatch_lock_is_cancellable`: stream 1's pass is held at an event, stream
   2's `get_next` waits for the lock, a cancel of stream 2's run makes it return `ECANCELED`, and stream 1
   then reads to its end.
-- `a_materialised_query_and_a_round_share_one_context`: a `komira_sql_stream` query on one thread while a
-  stream's round runs on another. Both answers equal their materialised answers.
+- `a_materialised_query_and_a_pass_share_one_context`: a `komira_sql_stream` query on one thread while a
+  stream's pass runs on another. Both answers equal their materialised answers.
 - `two_streams_and_a_query_share_one_context`: two open streams read alternately, and a third query runs
-  between their rounds. Each answer equals its materialised answer.
+  between their passes. Each answer equals its materialised answer.
 - `an_unread_stream_does_not_make_a_later_sort_fail`: a context whose budget fits one sort of a test
   table, and three open streams over large files, each read once and left. The sort runs and answers as
-  it does with no stream open. The pool's granted bytes, with the three streams open and between rounds,
+  it does with no stream open. The pool's granted bytes, with the three streams open and between passes,
   are 0.
-- `each_run_checks_its_own_pool_tally` (the engine-core slice): two materialised runs on one context's
+- `a_waiting_sql_runs_after_the_dispatch_in_progress` (part 1): a test dispatcher records
+  the order in which it grants the dispatch lock. One thread asks for the lock again each time it gets
+  it, as a stream read without pause does; a second thread asks once, as a `sql()` does, while the first
+  holds it. The second thread's grant is the next grant after the one in progress, and a cancelled
+  waiter's ticket is skipped.
+- `each_run_checks_its_own_pool_tally` (part 1): two materialised runs on one context's
   pool, one after the other under the dispatch lock, the first with a test sink that keeps a reservation.
-  The first run's end-of-run check fails with `EXECUTE_POOL_NOT_RELEASED`, and the second run's passes.
-  In the streamed-run slice the same test is repeated with a stream's round and a materialised query.
-- `a_file_truncated_in_place_fails_by_name`: a stream over a 64-row-group local file. The test reads until
-  the queue is empty, then truncates the file in place. The `get_next` that needs the next round returns
-  `EIO` with exactly `STREAM_SOURCE_CHANGED: <path>`, the process does not fault, and the batches already
-  taken still read their values.
+  The first run's end-of-run check fails with `EXECUTE_POOL_NOT_RELEASED`, and the second run's succeeds.
+  In part 4 the same test is repeated with a stream's pass and a materialised query.
+- `a_file_truncated_in_place_fails_by_name`: a stream over a 64-row-group local file. The test reads
+  until the queue is empty, then truncates the file in place. The `get_next` that needs the next pass
+  returns `EIO` with exactly `STREAM_SOURCE_CHANGED: <path>`, the process does not fault, and the batches
+  already taken still read their values.
 - `a_file_touched_without_a_change_fails_by_name`: the same, but only the file's modification time is
-  changed. The `get_next` that needs the next round fails with `STREAM_SOURCE_CHANGED`, as §6.3 says.
+  changed. The `get_next` that needs the next pass fails with `STREAM_SOURCE_CHANGED`, as §6.3 says.
 - `a_file_replaced_by_a_rename_is_read_as_it_was`: the same, but the file is replaced by writing another
   file and renaming it over the path. The stream reads to its end from the old file and answers as
   today's run did.
 - `a_replaced_remote_object_fails_by_name`: the same against the test scheme's store, whose object is
-  replaced with a new entity tag between rounds.
-- `a_ninth_running_stream_runs_materialised`: eight streams opened on one context and each read once, so
-  none has finished. A ninth runs materialised inside its stream and answers as today, the process's
-  thread count rose by eight and not nine, and once one of the eight is released the next open streams.
-- `an_ended_driver_thread_is_detached`: after a stream's run is over and before release, the process's
+  replaced with a new entity tag between passes.
+- `a_file_changed_between_open_and_the_first_read_fails_by_name`: a stream opened over a local file, the
+  file rewritten with a column of another type before the first `get_next`, which returns `EIO` with
+  exactly `STREAM_SOURCE_CHANGED: <path>` and no batch.
+- `every_workers_handle_reads_the_footers_version`: against the test scheme's store, with four workers,
+  the object is replaced after the footer is read and before any worker's first read. Every worker's
+  first read fails its precondition, and the stream fails with `STREAM_SOURCE_CHANGED: <url>` at the
+  first claim, before any batch.
+- `a_ninth_running_stream_is_refused_by_name`: eight streams opened on one context and each read once, so
+  none has finished. A ninth `komira_sql_open` returns -3 with exactly the `STREAM_LIMIT_REACHED` text of
+  §5.10, `*out` untouched; the process's thread count rose by eight and not nine; a join probe opened
+  then is not refused; `komira_sql_stream_run` of the same query answers as today; and once one of the
+  eight is released the next open streams.
+- `a_cancelled_idle_stream_ends_its_run`: a stream read once, then cancelled through the run handle with
+  no `get_next` after it. The test waits on the stream thread's end word (an event, not a time); then the
+  process's thread count is back where it was, the counting file system's open count is 0, a ninth stream
+  can open, and the next `get_next` returns `ECANCELED` and frees the queue.
+- `a_stream_read_in_a_forked_child_fails_by_name`: a C test opens a stream, reads one batch, and forks.
+  In the child, `get_next` returns `EIO` with exactly `STREAM_USED_AFTER_FORK` at once, and release
+  returns; in the parent the stream reads to its end.
+- `two_opens_race_for_the_eighth_place`: seven streams running, and two threads each open one more, both
+  released together by an event. Exactly one gets a stream and the other `STREAM_LIMIT_REACHED`.
+- `an_ended_stream_thread_is_detached`: after a stream's run is over and before release, the process's
   thread count is back where it was, and release returns without joining anything.
 - `a_file_system_without_entity_tags_is_read_unchecked`: a test file system that keeps the defaulted
   methods streams to its end, as today's run of it would.
@@ -2050,55 +2224,56 @@ the C stream; the C-interface tests are the open-call slice's alone):
   one running stream stops the worker threads when the running stream is released, and a finished
   `Result` keeps no worker alive.
 - `an_in_memory_roots_resident_memory_is_its_copies_plus_the_bound`: a resident table of 64 MiB with
-  nullable columns, read by one segment, streamed with a byte limit of 4 MiB (a test hook). The largest sample of
-  anonymous resident memory rises by at least the table's size, so the source's copy is seen. It rises by
-  at most the copies, the cut into morsels, the bound and a margin, as §5.3's table states (one copy once
-  the source limits slice moves a once-read batch into its source). The control reads the same table through
-  the materialised run, and rises by more, by the collect sink's copies.
-- `a_sorted_roots_resident_memory_is_the_sorts_peak_then_its_output_plus_the_bound`: an `ORDER BY` with
-  a string column over 64 MiB of Parquet, streamed with a byte limit of 4 MiB (a test hook). During the sort the largest
-  sample is the sort's own peak (its pool high-water mark plus its uncharged input). Over the read after
-  it, the samples stay at most its output plus the bound, as §5.3 and §5.6 state: the output is handed out
-  uncut through the hand-out step. The concatenated
-  batches equal the materialised answer, and every batch exports.
+  nullable columns, read by one segment, streamed with a limit on bytes of 4 MiB (a test hook). The
+  largest sample of anonymous resident memory rises by at least the table's size, so the source's copy is
+  seen. It rises by at most the copies, the cut into morsels, the bound and a margin, as §5.3's table
+  states (one copy once part 3 moves a once-read batch into its source). The control reads the same table
+  through the materialised run, and rises by more, by the collect sink's copies.
+- `a_sorted_roots_resident_memory_is_the_sorts_peak_then_its_output_plus_the_bound`: an `ORDER BY` with a
+  string column over 64 MiB of Parquet, streamed with a limit on bytes of 4 MiB (a test hook). During the
+  sort the largest sample is the sort's own peak (its pool high-water mark plus its uncharged input).
+  Over the read after it, the samples stay at most its output plus the bound, as §5.3 and §5.6 state: the
+  output is handed out uncut through the hand-out. The concatenated batches equal the materialised
+  answer, and every batch exports.
 - `a_cancel_during_a_breaker_returns_ecanceled_on_the_first_get_next`: the cancel test, with the source
   waiting below an aggregate.
 - `the_stream_outlives_its_context`: `komira_ctx_free` after open and after batch 1. The stream is then
   read to its end and released, and its arrays are read after that.
 - One test per row of §5.11:
-  - `a_csv_source_is_decoded_whole_then_handed_out_in_rounds`, and the same for JSONL and Iceberg: the
-    answer equals the materialised one, and the hand-out takes no more claims than the claim limit
+  - `a_csv_source_is_decoded_whole_then_handed_out_in_passes`, and the same for JSONL and Iceberg: the
+    answer equals the materialised one, and the hand-out takes no more claims than the limit on claims
     before the first batch;
-  - `a_root_probe_runs_materialised_inside_the_stream`: the answer equals the materialised one, the claims
-    before the first batch are all of them, and every batch passed the hand-out step (a test hook counts
-    the batches the step saw);
-  - `a_union_all_concatenates_its_branches_once` (in the source limits group above);
+  - `a_root_probe_runs_materialised_inside_the_stream`: the answer equals the materialised one, the
+    claims before the first batch are all of them, and every batch went through the hand-out (a test hook
+    counts the batches the step saw);
+  - `a_union_all_concatenates_its_branches_once` (in the sources and importer group above);
   - the file-set case, `a_file_set_that_disagrees_runs_materialised` (in the schema group above).
 - `a_copy_opened_and_never_read_writes_its_file`: `komira_sql_open` of a `COPY ... TO` returns
   `KOMIRA_OK`. The file is already complete when it returns. The stream is released at once, unread, and
   the file is still there with every row.
-- `a_cancel_during_a_copy_inside_open_returns_cancelled`: the query of a `COPY ... TO` waits on an event at
-  a chosen claim. Another thread cancels the run handle and sets the event. `komira_sql_open` returns -6,
-  and no file or temporary file is left.
+- `a_cancel_during_a_copy_inside_open_returns_cancelled`: the query of a `COPY ... TO` waits on an event
+  at a chosen claim. Another thread cancels the run handle and sets the event. `komira_sql_open` returns
+  -6, and no file or temporary file is left.
 - `a_failing_copy_fails_the_open_call`: a `COPY ... TO` whose query fails returns -3 from
-  `komira_sql_open`, with the code and step in the context's last error. No temporary file is left, and the
-  destination is as it was.
+  `komira_sql_open`, with the code and step in the context's last error. No temporary file is left, and
+  the destination is as it was.
 - `an_empty_answer_is_its_schema_then_the_end`.
-- The lifetime cases carried from the earlier engine (§2.4), run against a stream that is still producing:
-  every buffer read after release in the three release orders, and a thousand open, read and release
-  cycles with the pool back at 0 and the thread count back where it was.
+- The lifetime cases carried from the earlier engine (§2.4), run against a stream that is still
+  producing: every buffer read after release in the three release orders, and a thousand open, read and
+  release cycles with the pool back at 0 and the thread count back where it was.
 - **C interface:** the golden rows, the `gate_version` pin, the export list, the `abi_driver.c` cases for
   each status of §6.2 and for the two error calls before and after a failure, and
   `binding_falls_back_when_the_library_has_no_open_call` (a binding of this version against the stand-in
   library of the previous minor).
 
-**The old calls** (the old calls slice):
+**The old calls** (every slice):
 
-- `the_drained_old_calls_keep_todays_answer`: for every query of the SQL conformance corpus, the old calls
-  rebuilt as open-then-drain return the same statuses, the same schema (the first batch's), the
-  same rows, one batch of no rows for an empty answer, and refuse at the call what today's calls refuse.
+- `the_old_calls_answer_as_before`: for every query of the SQL conformance corpus,
+  `komira_sql_stream_run` returns the status, the schema, the number of batches and the rows that its
+  golden records, which are today's, after each slice. One batch per answer, one batch of no rows for an
+  empty answer, and every refusal at the call, as today.
 
-**The bindings** (the bindings slice):
+**The bindings** (the Python and Node slice):
 
 - **Python:**
   - `sql_is_unchanged`: every Python test of `sql()` passes unchanged, with `komira_sql_open` in the
@@ -2111,16 +2286,19 @@ the C stream; the C-interface tests are the open-call slice's alone):
   - `result_cancel_stops_a_capsule_consumer`, where DuckDB reads `__arrow_c_stream__` on its own thread;
   - `repr_reads_only_the_rows_it_shows`, by the run's claim count, read through a test hook;
   - `releasing_the_last_share_from_a_finalizer_joins_cleanly`: drop the session, then let the garbage
-    collector release the last open reader. The driver has signalled its end, the worker threads are joined, and the process's
-    thread count returns to what it was before the session;
+    collector release the last open reader. The stream thread has signalled its end, the worker threads
+    are joined, and the process's thread count returns to what it was before the session;
   - one test per row of §5.11 through `stream()`, whose answer arrives;
   - `a_copy_through_stream_writes_its_file_though_the_result_is_never_read`: `stream("COPY ... TO ...")`,
     the `Result` dropped unread, and the file complete.
 - **Node:** `breaking_out_of_the_iterator_ends_the_run`, `abort_while_reading_rejects_next`,
-  `a_collected_result_is_released_on_the_session_thread`, one test per row of §5.11 through `stream()`, whose
-  answer arrives and equals the materialised one,
-  `a_copy_through_stream_writes_its_file_though_the_result_is_never_read`, and `sql_is_unchanged`.
-- **The plan-door slice:** `a_plan_with_a_write_target_opened_and_never_read_writes_its_file`, through
+  `a_collected_result_is_released_on_the_session_thread`, one test per row of §5.11 through `stream()`,
+  whose answer arrives and equals the materialised one,
+  `a_copy_through_stream_writes_its_file_though_the_result_is_never_read`,
+  `a_streamed_result_reads_and_releases_after_session_close` (a streamed `Result` read to its end after
+  `session.close()`, and another released by `return()` after it, both on the session's native thread,
+  which then stops), and `sql_is_unchanged`.
+- **The plan slice:** `a_plan_with_a_write_target_opened_and_never_read_writes_its_file`, through
   `komira_plan_open` in the C driver and through `to_parquet` and `sink_parquet` in Python.
 
 ### 9.3 Why this list is complete
@@ -2128,27 +2306,27 @@ the C stream; the C-interface tests are the open-call slice's alone):
 Each promise of §5 and §6 has a test that fails when the promise breaks:
 
 - **The bound:**
-  - the claim count, one claim per worker in the first round, the always-allowed claim and the one-step
+  - the claim count, one claim per worker in the first pass, the always-allowed claim and the one-step
     reservation;
   - the first batch, a growing projection, and a shared buffer counted once;
   - resident memory for a scan, a table in memory and a sorted root, each with a control that shows the
     measurement sees the memory;
 - **What a stream holds:** a finished stream holding only its queue, for every way a run can be over; an
   unread stream that does not make a later sort fail; each run's own pool tally; a ninth running stream
-  that runs materialised (`a_ninth_running_stream_runs_materialised`); and a session closed with streams
+  refused by name (`a_ninth_running_stream_is_refused_by_name`); and a session closed with streams
   open.
 - **The file window:** a file truncated in place, a remote object replaced, and a mapping-backed column
   copied at hand-out.
-- **Rounds:** the last stage built once, a refused source asked again, a published output taken once, a
-  union concatenated once, footers read once, a limit counted across rounds, and a spent limit ending the
-  stream.
+- **Passes:** the last pipeline built once, a refused source asked again, a published output taken once,
+  a union concatenated once, footers read once, a limit counted across passes, and a spent limit ending
+  the stream.
 - **Limits:** the trailing cut over every column type, `LIMIT 0`, and a materialised join with a limit
   stopping early.
-- **Early stop:** release (with its driver ended, and the handle and its other streams left alive), the
-  trailing `LIMIT`, and `break`.
-- **Late errors:** the 37th call, the lower position, a decode error at its claim (generated and Parquet),
-  the failing claim's own chunks, an error that stays after a cancel, the code and step from the handle,
-  and an export refusal at its batch.
+- **Early stop:** release (with its stream thread ended, and the handle and its other streams left
+  alive), the trailing `LIMIT`, and `break`.
+- **Late errors:** the 37th call, the lower position, a decode error at its claim (generated and
+  Parquet), the failing claim's own chunks, an error that stays after a cancel, the code and step from
+  the handle, and an export refusal at its batch.
 - **Cancel:** from another thread, while waiting for the dispatch lock, during a breaker, inside a `COPY`
   in open, through Ctrl-C on each terminal, and through `Result.cancel()`. Also the end staying the end
   after a cancel.
@@ -2169,42 +2347,44 @@ Each promise of §5 and §6 has a test that fails when the promise breaks:
 - **Effects:** a `COPY` opened and never read (in C, Python and Node), a plan with a write target opened
   and never read, a `COPY` that fails at open, and a `COPY` cancelled inside open.
 - **Also:** every shape of §5.11, lifetime (against the context, against release and against a
-  finalizer), concurrency on one context, the old calls drained over the whole corpus, the empty answer,
-  both directions of version skew, and each binding's own mapping.
+  finalizer), concurrency on one context, the old calls' answers unchanged over the whole corpus, the
+  empty answer, both directions of version skew, and each binding's own mapping.
 
-The boundaries are an empty answer, `LIMIT 0`, one batch, a claim larger than the byte limit, a first round
-that yields nothing, an error in the first claim, a cancel before the first round, a cancel after the end,
-and a release before the first `get_next`.
+The boundaries are an empty answer, `LIMIT 0`, one batch, a claim larger than the limit on bytes, a first
+pass that yields nothing, an error in the first claim, a cancel before the first pass, a cancel after the
+end, and a release before the first `get_next`.
 
 ## 10. Slices
 
-The first slice is five parts, each tested alone and each leaving the tree working, in this order. The
-source limits part is itself several pull requests. Each lists every part of the mechanism it needs from the engine, and the libraries it changes.
+The first slice is five parts, each tested alone and each leaving the tree working, in this order. Part 3
+is itself several pull requests. Each lists every part of the mechanism it needs from the engine, and the
+libraries it changes.
 
-- **The engine-core slice, in `sdk_exec`, `pipeline_exec` and `async_rt`.** No streaming yet.
-  - The engine core: the worker runtime moved behind the dispatch lock, the context's one pool, and the
+- **Part 1, in `sdk_exec`, `pipeline_exec` and `async_rt`.** No streaming yet.
+  - The shared engine: the worker runtime moved behind the dispatch lock, the context's one pool, and the
     core held by `ArcPointer` (§5.9, §5.10).
   - The builder drawing its operators' reservations from the context's pool, with a per-run tally layered
     over the pool's shared counter, and the end-of-run check reading that tally (§5.3). Today
     `set_memory_budget` replaces the pool (`real_builder.mojo:351-355`).
-  - The dispatch lock taken around each `run_segment` call, waited on in 1 ms slices that re-read a token
-    (§5.9). The one call site of `ctx.runtime.dispatcher()` and the tests that reach `EngineContext.runtime`
-    change with it.
+  - The dispatch lock taken around each `run_segment` call, a queue of tickets handed on in order, waited
+    on in 1 ms slices that re-read a token (§5.9). The one call site of `ctx.runtime.dispatcher()` and
+    the tests that reach `EngineContext.runtime` change with it.
 
-  Tested by today's tests, unchanged, and `each_run_checks_its_own_pool_tally`. A user sees nothing.
-- **The rounds slice, in `pipeline_exec`, `morsel`, `arrow`, `byte_buffer`, `column_kernels` and
+  Tested by today's tests, unchanged, `a_waiting_sql_runs_after_the_dispatch_in_progress` and
+  `each_run_checks_its_own_pool_tally`. A user sees nothing.
+- **Part 2, in `pipeline_exec`, `morsel`, `arrow`, `byte_buffer`, `column_kernels` and
   `arrow_ipc`.**
-  - `run_plan` split so a driver can run everything below the root with today's plan check, ready set and
-    progress, then hold the root (§5.2). The split depends on the result segment being last, with every
-    other segment among its ancestors. The lowered plan puts dependencies before their consumers
+  - `run_plan` split so a stream thread can run everything below the root with today's plan check, ready
+    set and progress, then hold the root (§5.2). The split depends on the result segment being last, with
+    every other segment among its ancestors. The lowered plan puts dependencies before their consumers
     (`lowering/lowered_plan.mojo:159-164`), but nothing checks that the result segment is last, and an
-    independent edge (`edge_policy.mojo`) lets a consumer not wait on a dependency. So the split adds that
-    check to the plan check, and a plan that fails it runs materialised.
-  - `run_segment` split into three calls that keep today's order: build the segment, run one round, finish
-    it (tails, `combine` or `finalize`, the pool check). Today's `run_segment` becomes the three in a row.
-    The build call takes an operator count, so a trailing limit can be left out of the built operators
-    (§5.5).
-  - The result sink, with its per-round drain and its forwarder in `PipelineSink`, and its hand-out step
+    independent edge (`edge_policy.mojo`) lets a consumer not wait on a dependency. So the split adds
+    that check to the plan check, and a plan that fails it runs materialised.
+  - `run_segment` split into three calls that keep today's order: build the segment, run one pass, finish
+    it (tails, `combine` or `finalize`, the pool check). Today's `run_segment` becomes the three in a
+    row. The build call takes an operator count, so a trailing limit can be left out of the built
+    operators (§5.5).
+  - The result sink, with its per-pass drain and its forwarder in `PipelineSink`, and its hand-out
     (§5.12): position order, selection, the trailing-limit cut with `_slice_batch_first_n`, the schema
     check, the narrowing, widening and split of a string or binary column's width (new code, §6.3), the
     offset fallback, the copy of mapping-backed buffers, the dropping of empty batches, and a per-batch
@@ -2212,65 +2392,86 @@ source limits part is itself several pull requests. Each lists every part of the
   - The function in `arrow` that measures the bytes a set of batches keeps alive, each shared buffer
     counted once by its region, and the stream's own counter that the limit reads (§5.3). A buffer's
     region and its mapping's keep-alive are private fields of `SharedAlignedBuffer`
-    (`byte_buffer/src/byte_buffer/shared_aligned_buffer.mojo:183-210`), and for a mapped buffer the region
-    is an empty placeholder, so the identity is the keep-alive. Only `is_mmap_backed()` (`:1029`) and
-    `capacity()` (`:1092`) are public. So the slice adds to `byte_buffer` an accessor that returns a
+    (`byte_buffer/src/byte_buffer/shared_aligned_buffer.mojo:183-210`), and for a mapped buffer the
+    region is an empty placeholder, so the identity is the keep-alive. Only `is_mmap_backed()` (`:1029`)
+    and `capacity()` (`:1092`) are public. So part 2 adds to `byte_buffer` an accessor that returns a
     buffer's identity and its whole size.
-  - The read-ahead limit and its one-step reservation, with one claim per worker in the first round,
-    applied to the generated source.
+  - The read-ahead limits and their one-step reservation, with one claim per worker in the first pass,
+    applied to the generated source, and the stop for a trailing limit: the result sink's atomic count of
+    selected rows, which the claim step reads, so that no new claim is taken once it reaches the limit
+    (§5.5).
   - On the source trait `MorselSourceImpl` (`src/morsel/morsel_source.mojo:41`): `is_exhausted()`,
-    `claim_of(position)`, and the claim each worker is decoding, each a defaulted method, so its other
-    implementors (`morsel/streaming_source.mojo`, `morsel/vtable_source.mojo`,
-    `op_sources/cte_morsel_source.mojo`, `pipeline_exec/fake_members.mojo`, and `NoSource` in
-    `pipeline_exec/unused_members.mojo`) keep compiling unchanged. The forwarders go in `SourceVariant`,
-    `BatchSource` and `SinkOutputSource`. The generated source follows the Parquet position encoding.
-  - A place for the hand-out step's copies to move if the throughput check needs it: the mapping-window
-    copy and the schema conversion can run in the workers' `consume` instead of on the driver thread
-    between rounds (§5.3).
-  - The position of a failing claim kept across `_push`, the lowest-position error slot, and the
-    streamed variant of `SegmentRun.fail` (§5.2, §5.7); `PipelineExecution`, which that variant uses, is in
+    `claim_of(position)`, and the claim each worker is decoding, each a defaulted method, so its
+    implementors keep compiling unchanged until a later slice gives them their own: among them
+    `ParquetSource` (`parquet_scan/parquet_source.mojo`) and `BatchMorselSource`
+    (`op_sources/batch_morsel_source.mojo`), which part 3 implements, and `VTableMorselSource`
+    (`morsel/vtable_source.mojo`), `op_sources/cte_morsel_source.mojo`, `NeverMorselSource`
+    (`operator_api/morsel_sink.mojo`), `pipeline_exec/fake_members.mojo`, `NoSource` in
+    `pipeline_exec/unused_members.mojo`, and the test sources. (`morsel/streaming_source.mojo` is a
+    separate trait and does not implement it.) The forwarders go in `SourceVariant`, `BatchSource` and
+    `SinkOutputSource`. The generated source follows the Parquet position encoding.
+  - A place for the hand-out's copies to move if the throughput check needs it: the mapping-window
+    copy and the schema conversion can run in the workers' `consume` instead of on the stream thread
+    between passes (§5.3).
+  - The position of a failing claim kept across `_push`, the lowest-position error slot, and the streamed
+    variant of `SegmentRun.fail` (§5.2, §5.7); `PipelineExecution`, which that variant uses, is in
     `morsel`.
-  - An accessor for a limit's spent budget, and the check after each round that ends the run once a
+  - An accessor for a limit's spent budget, and the check after each pass that ends the run once a
     non-trailing limit's budget is spent (§5.5).
 
-  Tested with the fake dispatcher, the generated source and the counting builder (§9.2, the rounds and
+  Tested with the fake dispatcher, the generated source and the counting builder (§9.2, the passes and
   hand-out groups), with no file and no C call. A user sees nothing.
-- **The source limits slices.** The parts below are several pull requests, each tested alone, in this
-  order: the Parquet and in-memory claim limits with the per-chunk sizes and the resident move (in
+- **Part 3.** The parts below are several pull requests, each tested alone, in this
+  order: the Parquet and in-memory limit on claims with the per-chunk sizes and the resident move (in
   `parquet_scan`, `parquet`, `parquet_api`, `op_sources` and `pipeline_exec`); the file-set comparison;
-  the local file check and its stat (in `parquet_scan` and `fs`); the remote entity tag and conditional
-  read (in `fs`, the S3 and Azure file systems and `so`'s `StoreFs`, with a fake store for its tests); and
+  the local file check and its stat (in `parquet_scan` and `fs`); the remote version check (in `fs`,
+  `parquet`, the S3 and Azure file systems and `so`'s `StoreFs`, with a fake store for its tests); and
   the importer's window copy (in `arrow_ipc`).
-  - The limit at the Parquet cursor (`_claim`), with stride 1 and no row-range split for a streamed run,
-    passed through a new parameter of both `build_parquet_source` (local) and `build_parquet_source_on`.
+  - The limit at the Parquet cursor (`_claim`), and the stop once a trailing limit's row count is
+    reached, with stride 1 and no row-range split for a streamed run, given through a new parameter of
+    both `build_parquet_source` (local) and `build_parquet_source_on`.
   - The limit at `BatchMorselSource`'s slot claim, with a new stride option on `BatchMorselOptions`.
-  - For both: `None` on a refusal that leaves the source askable next round, `is_exhausted()`,
+  - For both: `None` on a refusal that leaves the source askable next pass, `is_exhausted()`,
     `claim_of(position)`, and the claim each worker is decoding.
-  - The per-chunk size accessor for a projection's column chunks, and the in-memory source's per-slot size
-    array, for the claims' estimates (§5.3).
+  - The per-chunk size accessor for a projection's column chunks, and the in-memory source's per-slot
+    size array, for the claims' estimates (§5.3).
   - The comparison of a file set's columns across files when the source is built, nested properties
     included (§6.3).
   - The check of each file before each claim, in streamed runs only: a stat call added to the file
-    system's C shim, comparing a local file's device, inode, size and modification time; and, on the
-    `FileSystem` trait as defaulted methods, a call that returns an object's entity tag and a conditional
-    ranged read, implemented by the S3 and Azure file systems and forwarded by `StoreFs` (§5.9).
+    system's C shim, comparing a local file's device, inode, size and modification time; and the remote
+    version check: the footer read returning the tag its answer carried, kept in the metadata cache with
+    the footer; a defaulted `FileSystem` method that pins a handle to a given tag, which S3's handle
+    already supports and `AzureFs` gains with its `If-Match` reads; `StoreFs` forwarding both; and the
+    precondition error mapped to `STREAM_SOURCE_CHANGED` (§5.9).
   - The builder call that counts each resident handle's readers before the first segment, and a resident
     batch read by one segment moved into its source, not copied (§5.3).
   - The importer's window copy, at any offset, with validity rebased (§5.12).
 
-  Tests: §9.2, the sources group, driven through the rounds slice's three calls. A user sees one change:
-  registering a sliced pyarrow table no longer fails.
-- **The streamed-run slice, in `sdk_exec`, `async_rt` and `engine_runtime`.**
+  Tests: §9.2, the sources group, and the file-check and remote-version cases of the run group (the
+  truncated, touched, renamed and replaced file tests, `every_workers_handle_reads_the_footers_version`
+  and `a_file_system_without_entity_tags_is_read_unchecked`), all driven through part 2's three calls. A
+  user sees one change: registering a sliced pyarrow table no longer fails.
+- **Part 4, in `sdk_exec`, `arrow_ipc`, `async_rt` and `engine_runtime`.**
+  - The channel between the stream thread and the reader: a concrete struct holding the request and
+    answer wake words, the queue of batches and the error. `sdk_exec` imports `arrow_ipc`, so `arrow_ipc`
+    cannot name a type of `sdk_exec`, and Mojo has no trait objects to hide one behind. So the channel
+    lives in `arrow_ipc`, and the stream thread in `sdk_exec` fills it. Its wake words use `async_rt`'s
+    `wait_on_address` and `wake_one_by_address` (`async_rt/runtime/wake_primitives.mojo:131`, `:170`).
+    `arrow_ipc` depends on `async_api` today but not on `async_rt`, and `async_rt` does not depend on
+    `arrow_ipc`, so part 4 adds `async_rt` to `arrow_ipc`'s `deps`, with the rest of `async_rt`'s
+    closure, and no cycle forms. The Mojo tests read batches through this channel.
   - The failed run's code and step added to `RunControl` in a shared cell (§6.3), so the stream sets them
-    and the C calls of the next slice can read them.
-  - The driver-thread entry in `async_rt`'s thread boundary (§5.10).
+    and the C calls of part 5 can read them.
+  - The stream-thread entry in `async_rt`'s thread boundary, with an 8 MiB stack (§5.10).
+  - The stream thread's park: the two wake words, the 1 ms waits that see a cancel, and the process id
+    that refuses a stream used after `fork` (§5.10).
   - `StreamedRun` and `open_sql`:
-    - the driver's frame holds the cache, the pool, the builder, the published outputs and the last stage,
-      and is dropped when the run is over (§5.2, step 7);
+    - the stream thread's frame holds the cache, the pool, the builder, the published outputs and the
+      last pipeline, and is dropped when the run is over (§5.2, step 7);
     - every reason to run materialised that the plan shows is decided at open, and the lowered plan is
       never changed;
-    - the cap of eight running streams, decided at open, a ninth running materialised with no driver
-      thread (§5.10);
+    - the cap of eight running streams, its place taken atomically at open, and a ninth refused by name
+      (§5.10);
     - a trailing `LIMIT` of a streamed run is left out through the build call's operator count, and its
       count goes to the result sink;
     - the stream's child token;
@@ -2285,14 +2486,11 @@ source limits part is itself several pull requests. Each lists every part of the
 
   Tests: §9.1, and §9.2's schema and run groups, through `open_sql` in Mojo. A user sees nothing: no C
   call exists yet.
-- **The open-call slice, in `arrow_ipc` and `so`.**
-  - The incremental exporter state in `arrow_ipc`: a `get_next` that asks a driver for batches, with its
-    error and cancel returns (§5.2). `sdk_exec` imports `arrow_ipc`, so `arrow_ipc` cannot name a type of
-    `sdk_exec`, and Mojo has no trait objects to hide one behind. So the channel between the two, a
-    concrete struct holding the request and answer wake words, the queue of batches and the error, lives
-    in `arrow_ipc`. The driver in `sdk_exec` fills it.
+- **Part 5, in `arrow_ipc` and `so`.**
+  - The incremental exporter state in `arrow_ipc`: a C stream's `get_next` that asks part 4's
+    channel for batches, with its error and cancel returns (§5.2).
   - `komira_sql_open`, `komira_run_error_code` and `komira_run_error_step` (the next minor), reading the
-    cell the streamed-run slice added.
+    cell part 4 added.
   - The throughput measurement, the slice's gate (§5.3), and the small-batch measurement (§5.12).
 
   Tests: the C-interface tests of §9.2. After it, a C caller can stream. Python and Node do not call it
@@ -2300,42 +2498,38 @@ source limits part is itself several pull requests. Each lists every part of the
 
 The slices after it:
 
-- **The bindings slice: Python and Node read streams.** `sql()` stays whole (§12, decision 29).
-  - `Session.stream(query)` in Python and `session.stream(query)` in Node, through `komira_sql_open`, with
-    the first-batch pull. `sql()` is unchanged.
-  - Every terminal of a streamed `Result` reads on the helper thread, and the `Result` keeps the run handle
-    and gains `Result.cancel()`.
+- **The Python and Node slice: Python and Node read streams.** `sql()` stays whole (§12, decision 29).
+  - `Session.stream(query)` in Python and `session.stream(query)` in Node, through `komira_sql_open`,
+    with the first-batch pull. `sql()` is unchanged.
+  - Every terminal of a streamed `Result` reads on the helper thread, and the `Result` keeps the run
+    handle and gains `Result.cancel()`.
   - It also brings `to_reader()`'s wrapper, and Node's iterator, `signal`, finalizer and late-error path
     (§7.2).
   - **What a user sees change.** Two new public methods, `stream()` and `Result.cancel()`, each marked as
     an interface change. A streamed `Result`'s schema marks every field nullable (§6.3, §7), which the
-    changelog entry and `stream()`'s docstring say. Results of `sql()` change in nothing. The docs that say
-    `to_reader()` reads only what is asked change with it.
+    changelog entry and `stream()`'s docstring say. Results of `sql()` change in nothing. The docs that
+    say `to_reader()` reads only what is asked change with it.
   - **How streaming is turned off if it misbehaves.** A caller stops calling `stream()`. `sql()` never
     streams, so it needs no switch.
-  - **Until this slice, no user of Python or Node sees streaming at all.** Only C callers can stream after
-    the open-call slice.
+  - **Until this slice, no user of Python or Node sees streaming at all.** Only C callers can stream
+    after part 5.
 
   Because §5.11 runs every statement with effects inside open, and every unstreamed shape materialised
   inside the stream, no statement is left undone after this slice, and none that works today fails,
   except in the named cases §6.3 lists. Results of `sql()` meet none of them (§12, decision 29).
-- **The plan-door slice.** `komira_plan_open` (the next minor) and `open_plan`. `komira.pl`'s
-  `collect_batches` streams. `DataFrame.materialize()`, `collect()` and `collect(engine=...)` stay whole
-  (§12, decision 29). The pandas `to_*` and
-  polars `sink_*` writers run inside open.
+- **The plan slice.** `komira_plan_open` (the next minor) and `open_plan`. `komira.pl`'s
+  `collect_batches` streams, with its chunks made to `chunk_size` rows in the binding (§7.1).
+  `DataFrame.materialize()`, `collect()` and `collect(engine=...)` stay whole (§12, decision 29). The
+  pandas `to_*` and polars `sink_*` writers run inside open.
 - **The CSV slice: a CSV source that streams.** It claims byte ranges cut at line ends, decodes one range
   per claim, and keeps the types inferred at open. Then `read_csv(chunksize=n)` and `iterator=True` once
   §11 is decided.
 - **The writes slice: streamed writes.** `COPY ... TO` and the SDK writers as a streamed run with an
   in-engine writer (§8), still run to completion inside open.
-- **The read-ahead slice, if measured.** The driver thread starts the next round by itself when half the
-  bound is free. It is built only if a later measurement (a slow reader, or a query the throughput check
-  did not cover) shows the idle time matters (§12, decision 2). If the open-call slice's own throughput
-  check needs it, it is built there instead (§5.3).
-- **The old calls slice, deferred.** The old run calls are rebuilt as open-then-drain (§6.5), checked over
-  the whole conformance corpus. `CollectSink`'s concatenation stays only where a breaker's input needs one
-  batch. It lands only after the bindings have streamed in released packages through at least one release
-  with no streaming defect open, because once it lands the old calls are no longer a way back.
+- **The slice that reads ahead, if measured.** The stream thread starts the next pass by itself when half
+  the bound is free. It is built only if a later measurement (a slow reader, or a query the throughput
+  check did not cover) shows the idle time matters (§12, decision 2). If part 5's own throughput check
+  needs it, it is built there instead (§5.3).
 - **Later slices.**
   - The keyed join probes split their output into chunks, as CROSS does, and a probe in the last pipeline
     streams.
@@ -2376,32 +2570,33 @@ slice (§10). When it comes, a chunk could be:
 
 Each is decided here so the slices can start, with its reason.
 
-1. **The model is rounds pulled by the reader** (§5.1). It fits the fork-join executor unchanged. No
+1. **The model is passes pulled by the reader** (§5.1). It fits the fork-join executor unchanged. No
    worker and no lock waits on a reader, so a stream read back into its own context cannot deadlock. A
    blocking queue would hold the context's dispatcher while a reader pauses. Pull per batch would lose
    either the parallelism or a dispatch per batch.
 2. **No read-ahead for now** (§5.1). The engine idles while the reader works. Whether that matters is
-   measured in the open-call slice. The driver thread starts rounds by itself only if a measurement shows
-   it matters, at the cost of a release that waits for the round in flight.
-3. **The bound is fixed by the engine** (§5.3). No caller sets the claim limit or the byte limit until a
-   user shows a case the default serves badly (no speculative knob). The default sizes the byte limit from
-   the scan's row groups, so that every worker can be busy.
+   measured in part 5. The stream thread starts passes by itself only if a measurement shows
+   it matters, at the cost of a release that waits for the pass in flight.
+3. **The bound is fixed by the engine** (§5.3). No caller sets the limit on claims or the limit on bytes
+   until a user shows a case the default serves badly (no speculative knob). The default sizes the limit
+   on bytes from the scan's row groups, so that every worker can be busy.
 4. **No unordered stream** (§5.4). A stream's order is the materialised order, and DuckDB's with its
-   default settings. An unordered hand-out would be faster only by the wait for a round's slowest claim,
+   default settings. An unordered hand-out would be faster only by the wait for a pass's slowest claim,
    and it would need a second hand-out path. polars' `maintain_order=False` is refused by name.
 5. **A stream returns after its first batch** (§7.1). `stream()` pulls the first batch before it returns.
    Errors before the first batch stay at the call with their code and step, so code that catches errors
-   around the call catches every error a query meets before it produces rows. The cost is that the call runs one round, or the breakers, even when nothing is
-   read. Opening without a pull would move every execution error to the reads. That results read whole by
-   default, and a stream is asked for, is decision 29.
-6. **The plan door's cancel is `komira_plan_open`** (the plan-door slice). A `komira_plan_stream_run`
-   added now would be a row that the old calls slice makes redundant.
+   around the call catches every error a query meets before it produces rows. The cost is that the call
+   runs one pass, or the breakers, even when nothing is read. Opening without a pull would move every
+   execution error to the reads. That results read whole by default, and a stream is asked for, is
+   decision 29.
+6. **The plan door's cancel is `komira_plan_open`** (the plan slice). A `komira_plan_stream_run`
+   added now would be a second plan call with a cancel beside it.
 7. **A shape that cannot stream yet runs materialised inside the stream, and a statement with effects
-   runs to completion inside open** (§5.11). Neither is refused, so the bindings need no fallback of their
-   own, and a stream breaks no statement that works today except in the named cases §6.3 lists (a held
-   stream whose file changed or whose credentials expired, and a later batch that disagrees). A statement
-   with effects must not depend on the caller reading: a C caller that opens a `COPY` and releases the
-   stream unread still has its file, and learns of a failure from the open call.
+   runs to completion inside open** (§5.11). Neither is refused, so the bindings need no fallback of
+   their own, and a stream breaks no statement that works today except in the named cases §6.3 lists (a
+   held stream whose file changed or whose credentials expired, and a later batch that disagrees). A
+   statement with effects must not depend on the caller reading: a C caller that opens a `COPY` and
+   releases the stream unread still has its file, and learns of a failure from the open call.
 8. **One operator pool per context, with a tally per run; what a stream holds for its reader is not
    charged to it** (§5.3). Two runs can now be open on one context, so their operators share the
    context's budget, and the dispatch lock keeps them from running at once, as today. Charging a stream's
@@ -2409,23 +2604,23 @@ Each is decided here so the slices can start, with its reason.
    today. So a stream's held bytes are bounded by its own limits instead, outside the pool, as today's
    answer is. There is no cap on open results, as there is none on today's. Only streams whose run is
    still going are capped, at eight (decision 26).
-9. **Each running stream has a driver thread, whose frame holds the run, and the frame goes when the run
+9. **Each running stream has a stream thread, whose frame holds the run, and the frame goes when the run
    is over** (§5.10, §5.2 step 7). Some sources can be taken or built only once, a limit's budget must
-   survive every round, and the builder borrows the cache and pool from the frame that made them. A frame
+   survive every pass, and the builder borrows the cache and pool from the frame that made them. A frame
    that lives as long as the run satisfies all three without a pointer type or a change to the builder.
    Dropping it at the run's end, not at release, means a finished `Result` holds only its queue, as
    today's holds only its answer. Holding the cache and pool by shared ownership
    instead would avoid the thread, at the cost of a larger change across two libraries' generic
    parameters, and stays open.
 10. **The stream's schema is the first batch's, as today, with every field nullable** (§6.3). The lowered
-    plan carries no schema, and a schema derived from the built stage could disagree with the first batch
-    after it had been handed out, failing a query that works today. Taken from the first batch, it cannot
-    disagree with it, and nested results stream too. The cost is that `get_schema` waits for the first
-    round. A file set whose files disagree is found when the stage is built, and runs materialised. Every
-    field nullable, because a later batch can carry a null where the first had none. The conformance
-    sweep looks for any later disagreement on real queries.
+    plan carries no schema, and a schema derived from the built last pipeline could disagree with the
+    first batch after it had been handed out, failing a query that works today. Taken from the first
+    batch, it cannot disagree with it, and nested results stream too. The cost is that `get_schema` waits
+    for the first pass. A file set whose files disagree is found when the last pipeline is built, and
+    runs materialised. Every field nullable, because a later batch can carry a null where the first had
+    none. The conformance sweep looks for any later disagreement on real queries.
 11. **A late error's code and step are on the run handle** (§6.3), read by `komira_run_error_code` and
-    `komira_run_error_step`, which the open-call slice adds, over the code and step the streamed-run slice
+    `komira_run_error_step`, which part 5 adds, over the code and step part 4
     stores in `RunControl`. A binding never parses the
     text, and the context's last error, which a stream outlives, is not overloaded. `ENOMEM` is used for
     `MEMORY_BUDGET_EXCEEDED`, so a raw consumer such as DuckDB or pyarrow sees a memory error, and `EIO`
@@ -2434,66 +2629,73 @@ Each is decided here so the slices can start, with its reason.
     and text. Arrow defines no stream that resumes.
 13. **An error's position decides, not its time** (§5.7). It makes the rule about which call returns the
     error deterministic, at the cost of letting the claims being worked on finish after an error.
-14. **The limit sits at the source's claim, and a claim and its reservation are one step** (§5.3, §5.4). A
-    claim is the unit that is either wholly in one round or wholly in a later one, which keeps order
-    across rounds without a window.
-15. **A streamed run claims one unit per cursor move** (§5.4). The claim order and stealing are not used by
-    the real builder today, so stride 1 costs only the adaptive stride of up to 32 claims per move, which
-    the throughput check measures. A window instead would cost memory the bound would have to cover.
+14. **The limit sits at the source's claim, and a claim and its reservation are one step** (§5.3, §5.4).
+    A claim is the unit that is either wholly in one pass or wholly in a later one, which keeps order
+    across passes without a window.
+15. **A streamed run claims one unit per cursor move** (§5.4). The claim order and stealing are not used
+    by the real builder today, so stride 1 costs only the adaptive stride of up to 32 claims per move,
+    which the throughput check measures. A window instead would cost memory the bound would have to
+    cover.
 16. **The importer copies the window of an array at any offset, with its validity rebased** (§5.12). The
     importer copies by design, so taking the offset costs nothing extra, and keeping it would copy each
     morsel's prefix. The hand-out does not copy the zero-copy slices, which would cost every query. It
-    copies only a column of another type left at an offset, which the morsel split does not produce. Every
-    batch passes the per-batch export check before it is queued, on every path.
+    copies only a column of another type left at an offset, which the morsel split does not produce.
+    Every batch meets the per-batch export check before it is queued, on every path.
 17. **Only a trailing root limit of a run decided to stream moves to the hand-out, and it is cut with the
     limit operator's own function** (§5.5). The lowering and the plan wire are unchanged. A run that runs
-    materialised keeps the plan's own limits, so a join with a limit stops early as today. A limit with an
-    operator above it stays an operator whose budget, made once, counts every round. The driver ends the
-    stream once that budget is spent, so later rounds do not decode the rest of the input for nothing.
-18. **A root breaker's output is handed out uncut, as one batch** (§5.6). The in-memory cut refuses nested
-    and large columns that a breaker's output can hold, so cutting it would fail queries that work today.
-    The output is in memory whole already. Handing it out in slices waits for a cut that serves every type.
-19. **A file set whose files disagree on a column runs materialised, decided when the last stage is built**
-    (§6.3, §5.11). The source has every footer by then and nothing has run, so falling back costs the
-    footers read twice. Without it, a later batch would disagree with the schema after earlier batches
-    were handed out.
+    materialised keeps the plan's own limits, so a join with a limit stops early as today. A limit with
+    an operator above it stays an operator whose budget, made once, counts every pass. The stream thread
+    ends the stream once that budget is spent, so later passes do not decode the rest of the input for
+    nothing.
+18. **A root breaker's output is handed out uncut, as one batch** (§5.6). The in-memory cut refuses
+    nested and large columns that a breaker's output can hold, so cutting it would fail queries that work
+    today. The output is in memory whole already. Handing it out in slices waits for a cut that serves
+    every type.
+19. **A file set whose files disagree on a column runs materialised, decided when the last pipeline is
+    built** (§6.3, §5.11). The source has every footer by then and nothing has run, so falling back costs
+    the footers read twice. Without it, a later batch would disagree with the schema after earlier
+    batches were handed out.
 20. **A resident batch read once is moved into its source** (§5.3). It removes one of the two copies
     today's engine makes, for materialised runs as well.
 21. **The dispatch lock is taken around each segment of a materialised run, and around each breaker,
-    build and round of a streamed run, only by driver and caller threads, and its wait is cancellable**
-    (§5.9).
+    build and pass of a streamed run, only by stream threads and caller threads, and its wait is
+    cancellable** (§5.9).
 22. **No empty batch is handed out by a stream, and batches are not coalesced** in the first slices. A
-    morsel's output is the unit. The open-call slice measures what small batches cost.
-23. **A stream cancels a child of the run handle's token, never the handle's own** (§5.2, §5.8). A cancel of
-    the handle is permanent and reaches every run given it, so an early release or a limit's end must not
-    use it.
-24. **The first round takes one claim per worker** (§5.2, §5.3). Two claims per worker would make every
-    `stream()` and every `LIMIT` decode and hold about twice the row groups today's run does before its first
-    batch.
-25. **A stream refuses a changed file by name, and hands out no batch that refers to a mapping**
-    (§5.9, §5.12). A file truncated in place under a live mapping crashes the process. The check before
-    each claim turns that into `STREAM_SOURCE_CHANGED` for the stream's life, leaving only one claim's
-    decode exposed, as a materialised run's reads are today. The copy at hand-out keeps a reader's batches
-    out of the file's reach.
-26. **A context runs at most eight running streams (each with a driver thread), and a ninth runs
-    materialised**
-    (§5.10). Threads and file mappings must be bounded by construction. Waiting for a free place could
-    deadlock a caller that holds the others unread, and refusing would fail a query that works today.
+    morsel's output is the unit. Part 5 measures what small batches cost.
+23. **A stream cancels a child of the run handle's token, never the handle's own** (§5.2, §5.8). A cancel
+    of the handle is permanent and reaches every run given it, so an early release or a limit's end must
+    not use it.
+24. **The first pass takes one claim per worker** (§5.2, §5.3). Two claims per worker would make every
+    `stream()` and every `LIMIT` decode and hold about twice the row groups today's run does before its
+    first batch.
+25. **A stream refuses a changed file by name, and hands out no batch that refers to a mapping** (§5.9,
+    §5.12). A file truncated in place under a live mapping crashes the process. The check before each
+    claim turns that into `STREAM_SOURCE_CHANGED` for the stream's life, leaving only one claim's decode
+    exposed, as a materialised run's reads are today. The copy at hand-out keeps a reader's batches out
+    of the file's reach.
+26. **A context runs at most eight running streams (each with a stream thread), and a ninth is refused by
+    name** (§5.10). Threads and file mappings must be bounded by construction. Waiting for a free place
+    could deadlock a caller that holds the others unread. A refusal fails no query that works today,
+    because a stream is asked for and `sql()` still answers the same query whole. Running the ninth whole
+    inside its stream was not chosen: the caller who asked for a stream would get today's memory without
+    being told.
 27. **A NULL run handle is allowed** in `komira_*_open`. Release still cancels the stream's own token.
-28. **The old run calls are unchanged until the old calls slice, which waits for streaming to have run
-    in released bindings** (§6.5, §10). Until then they are the way back. When it lands they change only
-    in batch count and in which rows a final `LIMIT` keeps. They keep their schema rule (the first
-    batch's), their one batch of no rows, and every refusal at the call.
+28. **The old run calls stay as they are, and no slice rebuilds them** (§6.5). `sql()` runs them, and
+    keeps today's behaviour (decision 29), so its answer, batches, order and schema stay byte for byte
+    today's. Rebuilding them over the streamed run would change the batch count and which rows a final
+    `LIMIT` keeps. They keep their schema rule (the first batch's), their one batch of no rows, and every
+    refusal at the call.
 29. **Results read whole by default; a caller who wants batches asks for them** (§7). `sql()` keeps
     today's behaviour and returns the whole answer. A stream is asked for when the query runs:
     `Session.stream(query)` in Python, `session.stream(query)` in Node, `collect_batches` in `komira.pl`,
     `komira_sql_open` and `komira_plan_open` in C. A finished answer cannot fail, but a stream's run
     outlives the call, so a stream held unread and then read can fail where today's answer cannot: its
-    local file rewritten in place or only touched, or its remote object replaced (`STREAM_SOURCE_CHANGED`,
-    §5.9), or its S3 or Azure credentials expired (the session's store never refreshes them,
-    `src/so/store_fs.mojo:220`). Each fails by name, at the read, after the batches before it. Under this
-    decision only a caller who asked for a stream meets them, so every query that works today through
-    `sql()` still works, unchanged, and the promise of §6.3 holds for the default path. Not chosen:
+    local file rewritten in place or only touched, or its remote object replaced
+    (`STREAM_SOURCE_CHANGED`, §5.9), or its S3 or Azure credentials expired (the session's store never
+    refreshes them, `src/so/store_fs.mojo:220`). Each fails by name, at the read, after the batches
+    before it. Under this decision only a caller who asked for a stream meets them, so every query that
+    works today through `sql()` still works, unchanged, and the promise of §6.3 holds for the default
+    path. Not chosen:
     - streaming by default, which gives every scan bounded memory without asking, but lets a notebook's
       held results fail as listed;
     - streaming by default with unfinished streams run to their end into memory when the session does
@@ -2510,13 +2712,18 @@ Each is decided here so the slices can start, with its reason.
 
 ## 13. Docs this design finds stale
 
-Docs describe only what the code does, so each of these is fixed by the slice that changes the behaviour, not here:
+Docs describe only what the code does, so each of these is fixed by the slice that changes the behaviour,
+not here:
 
-- `Result.to_reader()`'s docstring says it "reads its batches as they are asked for". That is true of
-  the reader, and not of the engine, which has computed them all. The bindings slice rewords it to say
-  that a `sql()` result reads an answer already computed, and that a `stream()` result reads its batches as
-  they are asked for.
+- `Result.to_reader()`'s docstring says it "reads its batches as they are asked for". That is true of the
+  reader, and not of the engine, which has computed them all. The Python and Node slice rewords it to say
+  that a `sql()` result reads an answer already computed, and that a `stream()` result reads its batches
+  as they are asked for.
+- `Session.close()`'s docstring says it "frees the context, after the call running on another thread, if
+  any, returns" (`python/komira/_session.py:434-436`). With a stream running, closing frees the context's
+  share, but the worker threads stop only when the last running stream's run is over or released (§5.10).
+  The Python and Node slice says so in the docstring.
 - [libkomira_run_abi.md](libkomira_run_abi.md) §5 ("Materialized first") and §10 (`ECANCELED` "when one
-  exists") point forward to this document once the open-call slice lands.
+  exists") point forward to this document once part 5 lands.
 - The `read_csv` task page (rank 28, "process a CSV larger than memory") says `to_reader()` reads batches
-  as they are asked for. It is fixed with the bindings slice and the CSV slice.
+  as they are asked for. It is fixed with the Python and Node slice and the CSV slice.
