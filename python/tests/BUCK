@@ -1019,9 +1019,11 @@ _FAMILY_FILES = {d: glob([d + "/test_*.py"]) for d in _FAMILIES}
     **_ON[p["suffix"]]
 ) for p in PYTHONS for f in _FAMILY_FILES["pl"]]
 
-# pl_oracle/: tests of komira.pl against polars, on the real libkomira and
-# CPython 3.13 alone (the minor with a pinned polars): the plan modules,
-# protobuf, polars and pyarrow.
+# pl_oracle/: tests of komira.pl against polars, and its edges, on the real
+# libkomira and CPython 3.13 alone (the minor with a pinned polars): the plan
+# modules, protobuf, polars and pyarrow. The programs held to polars one
+# capability at a time are the polars cells of the surface capability matrix,
+# in src/tests/e2e/polars_e2e.
 [python_binding_test(
     name = test_target_name(f),
     src = f,

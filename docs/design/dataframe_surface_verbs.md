@@ -519,11 +519,13 @@ pandas-shaped (`km`):
 
 - `df.add_prefix`
 - `df.add_suffix`
+- `df.drop(columns=[...])`
 - `df.rename(columns=...)`
 - `df[["a", "b"]]`
 
 polars-shaped (`kpl`):
 
+- `lf.drop("a")`
 - `lf.rename(...)`
 - `lf.select("a", "b")`
 - `lf.select(kpl.col("a").alias("b"))`
@@ -985,6 +987,7 @@ These verbs have no capability of their own. Each one builds the plan of the cap
 | verb | pandas-shaped | polars-shaped | capability |
 |---|---|---|---|
 | frame rename | `rename(columns=)`, `add_prefix`, `add_suffix` | `rename(mapping)` | `project` |
+| drop columns | `drop(columns=[...])`, `drop([...], axis=1)`; `errors="ignore"` skips a name the frame lacks | `drop("a", "b")`; `strict=False` skips one | `project` of the columns kept |
 | drop rows with a missing value | `dropna(subset=None, how="any")` | `drop_nulls(subset=None)` | `filter` (`drop_nulls_predicate`) |
 | find missing values | `df.isna()`, `df.notna()`, `s.isna()`, `s.notna()` (NaN missing in a float column) | `is_null()`, `is_not_null()`; `is_nan()` not built | `computed_column` |
 | fill missing values | `fillna(v)` or `fillna({col: v})` | `fill_null(v)`; `fill_nan(v)` not built | `computed_column` |

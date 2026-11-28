@@ -30,6 +30,7 @@ again. The install test runs this program on the installed wheel.
 - [Verbs](verbs.md):
   - `assign`
   - `copy`
+  - `drop` (newer than 0.1.1623)
   - `head`
   - `sort_values`
   - subscripts
