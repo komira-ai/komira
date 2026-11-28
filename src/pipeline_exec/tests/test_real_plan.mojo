@@ -377,10 +377,15 @@ def test_what_the_builder_does_not_serve_is_refused_by_name() raises:
     with assert_raises(contains="segment 0 concatenates the outputs of no segment"):
         _ = run_plan(_one(concat^), builder, dispatch, 1, CancellationToken.new())
 
-    # Every operator tag of the IR is served; a tag outside it is not.
-    var unknown_op = batch_segment(0, handle, chain(MorselOp(tag=14)))
-    with assert_raises(contains="operator tag 14 of segment 0 is not served"):
+    # A tag the builder does not serve (15, OP_UDF_FRAME) is refused by name.
+    var unknown_op = batch_segment(0, handle, chain(MorselOp(tag=15)))
+    with assert_raises(contains="operator tag 15 of segment 0 is not served"):
         _ = run_plan(_one(unknown_op^), builder, dispatch, 1, CancellationToken.new())
+
+    # An OP_UDF_APPLY (tag 14) without its call is refused, not run.
+    var bare_udf = batch_segment(0, handle, chain(MorselOp(tag=14)))
+    with assert_raises(contains="pipeline_exec: an OP_UDF_APPLY carries no UDF call"):
+        _ = run_plan(_one(bare_udf^), builder, dispatch, 1, CancellationToken.new())
 
     # A join probe whose build segment is not among its dependencies.
     var probe = batch_segment(
