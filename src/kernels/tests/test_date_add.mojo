@@ -87,8 +87,8 @@ def test_months_are_applied_before_days() raises:
 
 
 def test_months_carry_across_the_year_boundary_forwards() raises:
-    # 2024-12-15 + 2 months = 2025-02-15.
-    assert_equal(_shift_one(20072, 2, 0), 20134)
+    # 2023-12-15 + 2 months = 2024-02-15.
+    assert_equal(_shift_one(19706, 2, 0), 19768)
 
 
 def test_months_carry_across_the_year_boundary_backwards() raises:
