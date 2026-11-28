@@ -401,18 +401,18 @@ def test_strptime_family_types_as_nullable_timestamp_us() raises:
 
 
 def test_string_fn_n_output_type_is_coherent_for_every_op() raises:
-    """No op 0..15 is in more than one of int/float/timestamp; the timestamp
+    """No op 0..18 is in more than one of int/float/timestamp; the timestamp
     predicate holds for exactly the two strptime ops, each of arity 2."""
-    for op in range(16):
+    for op in range(19):
         var o = UInt8(op)
         assert_true(string_fn_n_type_is_coherent(o), String("op ") + String(op))
         var is_ts = string_fn_n_returns_timestamp(o)
-        assert_equal(is_ts, op == 14 or op == 15)
+        assert_equal(is_ts, op == 17 or op == 18)
         if is_ts:
             assert_false(string_fn_n_returns_int(o))
             assert_false(string_fn_n_returns_float(o))
-    assert_equal(Int(STRFNN_STRPTIME), 14)
-    assert_equal(Int(STRFNN_TRY_STRPTIME), 15)
+    assert_equal(Int(STRFNN_STRPTIME), 17)
+    assert_equal(Int(STRFNN_TRY_STRPTIME), 18)
     assert_equal(string_fn_n_arity(STRFNN_STRPTIME), 2)
     assert_equal(string_fn_n_arity(STRFNN_TRY_STRPTIME), 2)
     assert_equal(string_fn_n_name(STRFNN_STRPTIME), "strptime")

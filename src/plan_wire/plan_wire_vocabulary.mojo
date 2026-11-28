@@ -2328,17 +2328,17 @@ def string_fn_wire_name(wire: Int32) -> String:
 
 comptime STRING_FN_N_WIRE_MEMBERS: Int = 16
 comptime STRING_FN_N_ENGINE_MIN: UInt8 = 0
-comptime STRING_FN_N_ENGINE_MAX: UInt8 = 15
+comptime STRING_FN_N_ENGINE_MAX: UInt8 = 18
 comptime STRING_FN_N_WIRE_MIN: Int32 = 1
-comptime STRING_FN_N_WIRE_MAX: Int32 = 16
+comptime STRING_FN_N_WIRE_MAX: Int32 = 19
 
 
 def string_fn_n_is_declared(engine_tag: UInt8) -> Bool:
     """Does the engine declare this StringFnN value?
 
-    Runs: [(0, 15)]. Total, never raising.
+    Runs: [(0, 13), (17, 18)]. Total, never raising.
     """
-    return engine_tag <= 15
+    return engine_tag <= 13 or (engine_tag >= 17 and engine_tag <= 18)
 
 
 def string_fn_n_to_wire(engine_tag: UInt8) raises -> Int32:
@@ -2431,10 +2431,10 @@ def write_string_fn_n_wire_name[W: Writer](mut writer: W, wire: Int32):
     if wire == 14:
         writer.write("STRFNN_JACCARD")
         return
-    if wire == 15:
+    if wire == 18:
         writer.write("STRFNN_STRPTIME")
         return
-    if wire == 16:
+    if wire == 19:
         writer.write("STRFNN_TRY_STRPTIME")
         return
     writer.write("StringFnN#", Int(wire))
@@ -4449,7 +4449,7 @@ def plan_wire_space_engine_max(space: Int) raises -> UInt8:
     if space == 17:
         return 18
     if space == 18:
-        return 15
+        return 18
     if space == 19:
         return 2
     if space == 20:

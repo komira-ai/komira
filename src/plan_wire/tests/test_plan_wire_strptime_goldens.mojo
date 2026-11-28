@@ -4,7 +4,7 @@
 #
 # Freezes the bytes of one projection over the wide scan holding `strptime`
 # and `try_strptime` of a text column and a string literal format. These are
-# new StringFnN wire values (15 and 16); the goldens that existed before them
+# new StringFnN wire values (18 and 19); the goldens that existed before them
 # are untouched, so a reader of the earlier bytes is unaffected.
 #
 # Each case checks four things:

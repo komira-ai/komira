@@ -2395,15 +2395,18 @@ equal") accepts a call the parity target rejects.
 
 ⚠ CASE-SENSITIVE: `jaccard('ABC','abc')` = 0."""
 
-comptime STRFNN_STRPTIME: UInt8 = 14
+comptime STRFNN_STRPTIME: UInt8 = 17
 """`strptime(text, format)` — EXACTLY 2 args, Utf8 -> TIMESTAMP. The output is
 a TIMESTAMP in microseconds (Arrow TIMESTAMP_US), DuckDB's `strptime` return
 type. `args[1]` is the format and MUST be a string literal: the binder and
 the evaluator refuse a non-literal format, and this factory does not check
 (it stays non-raising like the rest of the family). A text that does not match
-the format raises; `STRFNN_TRY_STRPTIME` answers NULL there."""
+the format raises; `STRFNN_TRY_STRPTIME` answers NULL there.
 
-comptime STRFNN_TRY_STRPTIME: UInt8 = 15
+Values 14 to 16 (wire 15 to 17) are not assigned in this file: they are
+taken by the trim family, which lands separately."""
+
+comptime STRFNN_TRY_STRPTIME: UInt8 = 18
 """`try_strptime(text, format)` — the same shape as `STRFNN_STRPTIME`
 (EXACTLY 2 args, literal format, TIMESTAMP_US output), answering NULL where
 the strict form raises."""
