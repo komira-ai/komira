@@ -36,7 +36,7 @@ marked **not built** is designed, but the skin does not define it yet: calling i
 
 | capability | pandas-shaped (`km`) | polars-shaped (`kpl`) | plan | engine today |
 |---|---|---|---|---|
-| `scan_parquet` | `km.read_parquet(path)`, one local file; a glob, a directory or a list not built | `kpl.scan_parquet(path)`, the same | SCAN, `SOURCE_PARQUET`, local files (one file, a glob or a directory; Hive columns detected) | cut, for one file or several listed files, Hive columns included; a Hive scan that lists its files lazily (a directory or a partition predicate) is refused at lower (`LOWERING_SCAN_NOT_TOTAL`) |
+| `scan_parquet` | `km.read_parquet(path)`, a local file, a glob or a directory (`komira_parquet_source`), Hive columns when every file has the same keys; a list not built | `kpl.scan_parquet(path, hive_partitioning=None)`, the same, Hive columns as polars reads them (a directory by default, a glob with `True`) | SCAN, `SOURCE_PARQUET`, local files (one file, a glob or a directory; Hive columns detected) | cut, for one file or several listed files, Hive columns included; a Hive scan that lists its files lazily (a directory or a partition predicate) is refused at lower (`LOWERING_SCAN_NOT_TOTAL`) |
 | `scan_csv` | `km.read_csv(path, sep=",", header="infer")` | `kpl.scan_csv(path, separator=",", has_header=True)` | SCAN of the `komira.csv` binding, `source_kind` the binding's columnar or row layout (the hand-built `read_csv` shape of `komira_pandas_door_e2e` leaves it UNSET) | cut (`SOURCE_CSV`, one local file); a file with no header row (`header=None`, `has_header=False`) is refused at lower (`LOWERING_UNCUTTABLE_NODE`) |
 | `scan_jsonl` | `km.read_json(path, lines=True)`; `lines=False` refused | `kpl.scan_ndjson(path)` | SCAN, `SOURCE_NDJSON` | cut (`SOURCE_JSONL`, one local file) |
 | `scan_orc` | `km.read_orc(path)`, not built | `kpl.scan_orc(path)` (komira's verb; polars has none), not built | SCAN, `SOURCE_ORC` | refused at lower |
@@ -47,7 +47,7 @@ marked **not built** is designed, but the skin does not define it yet: calling i
 | `scan_gs` | a reader given a `gs://` path, not built: the readers take a local path | the same | SCAN with the `gcs` scheme | cut, and read through `GcsScanFs` only when a Mojo caller hands `run_sql_with` or `run_plan_with` the opener; not wired from libkomira: its plan entry refuses the scan as for `scan_s3`, and `komira_add_sql_binding` refuses a `gs://` location (`STORAGE_URL_REFUSED`) |
 | `scan_az` | a reader given an `az://` path, not built: the readers take a local path | the same | SCAN with the `azure` scheme | as `scan_s3`: SQL over a bound name reads through the session's `StoreScanFs`, and a Mojo caller can hand over an `AzureScanFs`; the plan entry refuses the scan |
 | `filter` | `df[pred]`, where `pred` is a boolean `Series` of `df` | `lf.filter(pred)` | FILTER | cut |
-| `project` | `df[["a", "b"]]`, `df.rename(columns=...)`, `add_prefix`, `add_suffix` | `lf.select("a", "b")`, `lf.select(kpl.col("a").alias("b"))`, `lf.rename(...)` | PROJECT of column references and aliases | cut |
+| `project` | `df[["a", "b"]]`, `df.drop(columns=[...])`, `df.rename(columns=...)`, `add_prefix`, `add_suffix` | `lf.select("a", "b")`, `lf.drop("a")`, `lf.select(kpl.col("a").alias("b"))`, `lf.rename(...)` | PROJECT of column references and aliases | cut |
 | `computed_column` | `df.assign(x=...)`, `df["x"] = ...`; operators `+ - * /`, unary `-`, comparisons, `& \| ~`; `df.fillna`; `s.isna()`, `s.notna()`, `df.isna()`, `df.notna()` (and `isnull`, `notnull`); not built: `// % **`, `abs()`, `round()` | `lf.with_columns(expr)`, `lf.select(expr)`; operators `+ - * / // %`, unary `-`, comparisons, `& \| ~`; `kpl.lit`, `abs`, `fill_null`, `is_null`, `is_not_null`; not built: `**`, `round`, `fill_nan`, `is_nan` | PROJECT of literals, binary and unary ops (`build_with_columns_plan`) | cut |
 | `cast` | `df.astype(dtype or {col: dtype})`, `s.astype(dtype)` | `expr.cast(dtype)` | `EXPR_CAST` | in its node |
 | `case_when` | `s.case_when(caselist)`, `s.where(cond, other)`, `s.mask(cond, other)`; `other` required; not built | `kpl.when(c).then(v).otherwise(w)`; `otherwise` required | `EXPR_WHEN` | in its node |
@@ -116,6 +116,7 @@ These verbs have no capability of their own. Each one builds the plan of the row
 | verb | pandas-shaped | polars-shaped | row |
 |---|---|---|---|
 | frame rename | `rename(columns=)`, `add_prefix`, `add_suffix` | `rename(mapping)` | `project` |
+| drop columns | `drop(columns=[...])`, `drop([...], axis=1)`; `errors="ignore"` skips a name the frame lacks | `drop("a", "b")`; `strict=False` skips one | `project` of the columns kept |
 | drop rows with a missing value | `dropna(subset=None, how="any")` | `drop_nulls(subset=None)` | `filter` (`drop_nulls_predicate`) |
 | find missing values | `df.isna()`, `df.notna()`, `s.isna()`, `s.notna()` (NaN missing in a float column) | `is_null()`, `is_not_null()`; `is_nan()` not built | `computed_column` |
 | fill missing values | `fillna(v)` or `fillna({col: v})` | `fill_null(v)`; `fill_nan(v)` not built | `computed_column` |

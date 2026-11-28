@@ -8,8 +8,9 @@ frame with a larger plan and runs nothing; a query runs only at the terminal
 `komira_plan_stream`. No SQL text is written or read anywhere on this path.
 
 - Readers (`read_parquet`, `read_csv`, `read_json`) read the file's schema now,
-  through libkomira, and build a scan that names the file itself; no table name
-  is registered. They take the session as a keyword and use the process's
+  through libkomira (for `read_parquet` of a glob or a directory, the files it
+  names, resolved by the engine), and build a scan that names the files
+  itself; no table name is registered. They take the session as a keyword and use the process's
   default session without one.
 - The verbs are `df["x"]` (a `Series`), `df[["a", "b"]]` (a projection),
   `df[cond]` (a filter), `assign` and `df["x"] = ...` (computed columns),
@@ -72,7 +73,7 @@ from ._errors import UnsupportedOperation
 from ._groupby import GroupBy
 from ._missing import present
 from ._series import Series, _Membership, operand
-from ._session import Result, Session, _local_path, default_session
+from ._session import _HIVE_AUTO, Result, Session, _local_path, _names_many_files, default_session
 from ._windows import Windows, merged
 
 if TYPE_CHECKING:
@@ -652,6 +653,34 @@ class DataFrame:
         plan = _ops.rename(self._plan, mapping)
         return self._ordered(plan, lambda keys: all(mapping.get(k.column, k.column) == k.column for k in keys))
 
+    def drop(
+        self,
+        labels: str | list[str] | tuple[str, ...] | None = None,
+        *,
+        axis: int | str = 0,
+        index: object = None,
+        columns: str | list[str] | tuple[str, ...] | None = None,
+        level: object = None,
+        inplace: bool = False,
+        errors: str = "raise",
+    ) -> DataFrame:
+        """A frame without the named columns, the others kept in their order:
+        `columns` is a name or a list of names, and `labels` with `axis=1` is
+        the same. A name the frame lacks is a `KeyError`, pandas' default, and
+        is skipped with `errors="ignore"`. A frame has no row labels to drop,
+        and one with no column left is refused. Builds one projection, none
+        when no column is dropped."""
+        names = _verbs.drop_names(labels, axis, index, columns, level, inplace, errors)
+        existing = self._plan.columns
+        if errors == "raise":
+            _ops.require_columns(names, existing)
+        kept = [name for name in existing if name not in names]
+        if not kept:
+            raise UnsupportedOperation(
+                "drop would leave the frame with no columns, which komira does not build: keep at least one column"
+            )
+        return self._select(kept)
+
     def add_prefix(self, prefix: str, axis: int | str | None = None) -> DataFrame:
         """A frame with `prefix` put before every column name."""
         _verbs.check_label_axis(axis, "add_prefix")
@@ -1125,13 +1154,23 @@ def _scan_frame(session: Session, path: str, fmt: str, schema: object, source: o
 
 
 def read_parquet(path: str | os.PathLike[str], *, session: Session | None = None) -> DataFrame:
-    """A frame of the local Parquet file at `path`. Its schema is read from
-    the footer now, so a missing or unreadable file raises here; the rows are
-    read when the frame runs. `session` is the session the frame runs on, the
-    process's default session when None. A relative `path` is resolved
-    against the working directory now and `~` is expanded."""
+    """A frame of the local Parquet files at `path`: one file, a glob (`*`,
+    `?`, `[...]`, `{a,b}`, `**`), whose matches are read as one frame in
+    byte-wise sorted order, or a directory, whose `.parquet` files below it
+    are (names starting with `.` skipped). The Hive `key=value` folders of a
+    glob's or a directory's files are columns after the files' own when every
+    file has the same keys, as `Session.register_parquet` reads them. The
+    schema is read from the footers now, so a missing or unreadable file, a
+    glob that matches nothing (`PARQUET_GLOB_NO_MATCH`, naming it) and files
+    whose schemas differ raise here; the rows are read when the frame runs.
+    `session` is the session the frame runs on, the process's default session
+    when None. A relative `path` is resolved against the working directory
+    now and `~` is expanded."""
     session = _session_of(session)
     path = _local_path(path)
+    if _names_many_files(path):
+        source = _encoder().parquet_files_source(session._parquet_source(path, _HIVE_AUTO))
+        return _scan_frame(session, path, "parquet", _encoder().scan_schema(source), source)
     schema_bytes = session._parquet_schema(path)
     schema = _wire().pb.WireSchema.FromString(schema_bytes)
     return _scan_frame(session, path, "parquet", schema, _encoder().parquet_source(path, schema_bytes))

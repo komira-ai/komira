@@ -158,8 +158,11 @@ build fails on:
   providers, so an alias in the surface's package standing for a test
   elsewhere is refused); a target that is no test: it has no
   `ExternalRunnerTestInfo` (what every test rule gives, `mojo_test` among
-  them) and is not a `mojo_library` whose `test_srcs` weld a test (a library
-  with no `test_srcs` is no test); a test that already fills another cell of
+  them), is not a `mojo_library` whose `test_srcs` weld a test (a library
+  with no `test_srcs` is no test), and is not a `py_test` or
+  `python_binding_test`, whose script runs as a build action and which give
+  `PythonTestInfo` (any other Python target, a `python_source_package` say,
+  is no test); a test that already fills another cell of
   the same surface, however spelt (each filled cell names a test of its
   own).
 - **A malformed ledger**: an unknown surface or capability in a row; a second
@@ -172,7 +175,7 @@ build fails on:
   `NOT_CAPABILITIES` row names, or that is declared in a form the lint
   cannot read.
 - **The floor**: fewer filled cells than `floor` (the root `BUCK`, today
-  32), so a change that empties a cell or loses its test fails. That the
+  87), so a change that empties a cell or loses its test fails. That the
   floor only rises is a **review rule**, not something the lint enforces: the
   change that fills cells raises it to the new count, and review refuses a
   change that lowers it. More filled cells than the floor is not a finding
@@ -198,7 +201,8 @@ read, naming the attribute.
    out) and checks the result against an **independent oracle**: a reference
    implementation or expected values computed outside komira, never komira's
    own output. A `mojo_test`, a `mojo_library` whose `test_srcs` hold the
-   test, or any other test rule. Its `visibility` must include
+   test, a `py_test` or `python_binding_test` (the pandas and polars
+   surfaces' tests), or any other test rule. Its `visibility` must include
    `//:surface_capability_matrix` (or be `PUBLIC`), since the lint depends on
    it, and it must be compatible with Linux x86-64, the platform the lint
    is configured for.
@@ -210,7 +214,10 @@ read, naming the attribute.
 5. Write the check set's roots again (`ci/roots/`, the command in
    [tools/build/ci/README.md](../tools/build/ci/README.md#the-aggregate-cipr)): the edge from the lint to a test it names is not counted
    (`tools/build/ci/ci_graph.bzl`, `roots`), so the test stays a root of
-   `//ci:pr`, built by it and run by `buck2 test`.
+   `//ci:pr`, built by it and run by `buck2 test`. A test of
+   `pandas_e2e` or `polars_e2e` is a file `test_<capability>.py` that the
+   package's `BUCK` finds by a glob, and the package's `:all` is its one
+   root, so a cell added there adds no root.
 
 The lint proves the target exists, lives in the surface's package and is a
 test; whether it exercises what its row claims is for review. The target's
@@ -218,25 +225,25 @@ own build (or `buck2 test`) is what runs it: the lint only analyses it.
 
 ## Census
 
-The census of 2026-11-27, written by hand from the ledger of that day and held
-by the lint: the pull request that filled the `sql` cell of `unnest` raised
-`floor` to 32, so `./buck2 build //:surface_capability_matrix` fails with fewer filled
+The census written by hand from the ledger and held by the lint: the pull
+request that filled the `sql` cell of `unnest` raised `floor` to
+87, so `./buck2 build //:surface_capability_matrix` fails with fewer filled
 cells. The lint's `[report]` and `[matrix]` are the source of truth, so
 rebuild them for today's numbers:
 `./buck2 build '//:surface_capability_matrix[report]' --show-full-output`.
 
 **Totals.** 6 surfaces x 53 capabilities = 318 cells;
-**32 filled (10.1%)**; 286 missing; floor 32. Every filled cell is a `sql`
-cell, named by its own `test_sql_<capability>` target of
-`src/tests/e2e/sql_e2e`. No `pandas_e2e` or `polars_e2e` package exists
-yet: a cell takes a test (a Python test is not one to the lint today), and
-the Python closure check admits Python in those packages only by a ruling
-([dataframe_surface.md](design/dataframe_surface.md), section 10).
+**87 filled (27.4%)**; 231 missing; floor 87. A filled `sql` cell
+is named by its own `test_sql_<capability>` target of `src/tests/e2e/sql_e2e`;
+a filled `pandas` or `polars` cell by its own `test_<capability>_equals_pandas`
+or `test_<capability>_equals_polars` target of `src/tests/e2e/pandas_e2e` or
+`polars_e2e`, a `python_binding_test` that holds komira's skin to the pinned
+library. The ledger's note of each missing cell says why it is missing.
 
 | Surface | Filled | Cells | % |
 |---|---:|---:|---:|
-| `pandas` | 0 | 53 | 0.0% |
-| `polars` | 0 | 53 | 0.0% |
+| `pandas` | 27 | 53 | 50.9% |
+| `polars` | 28 | 53 | 52.8% |
 | `sql` | 32 | 53 | 60.4% |
 | `mojo_polars` | 0 | 53 | 0.0% |
 | `ts_polars` | 0 | 53 | 0.0% |
@@ -246,9 +253,9 @@ Every cell, `yes` when filled and `-` when missing:
 
 | Capability | `pandas` | `polars` | `sql` | `mojo_polars` | `ts_polars` | `excel` |
 |---|---|---|---|---|---|---|
-| `scan_parquet` | - | - | yes | - | - | - |
-| `scan_csv` | - | - | - | - | - | - |
-| `scan_jsonl` | - | - | - | - | - | - |
+| `scan_parquet` | yes | yes | yes | - | - | - |
+| `scan_csv` | yes | yes | - | - | - | - |
+| `scan_jsonl` | yes | yes | - | - | - | - |
 | `scan_orc` | - | - | - | - | - | - |
 | `scan_avro` | - | - | - | - | - | - |
 | `scan_arrow_ipc` | - | - | - | - | - | - |
@@ -256,37 +263,37 @@ Every cell, `yes` when filled and `-` when missing:
 | `scan_s3` | - | - | - | - | - | - |
 | `scan_gs` | - | - | - | - | - | - |
 | `scan_az` | - | - | - | - | - | - |
-| `filter` | - | - | yes | - | - | - |
-| `project` | - | - | yes | - | - | - |
-| `computed_column` | - | - | yes | - | - | - |
-| `cast` | - | - | yes | - | - | - |
-| `case_when` | - | - | yes | - | - | - |
-| `in_list` | - | - | yes | - | - | - |
-| `between` | - | - | yes | - | - | - |
-| `string_functions` | - | - | yes | - | - | - |
-| `regexp` | - | - | yes | - | - | - |
-| `temporal_extract` | - | - | yes | - | - | - |
-| `math_functions` | - | - | yes | - | - | - |
+| `filter` | yes | yes | yes | - | - | - |
+| `project` | yes | yes | yes | - | - | - |
+| `computed_column` | yes | yes | yes | - | - | - |
+| `cast` | yes | yes | yes | - | - | - |
+| `case_when` | - | yes | yes | - | - | - |
+| `in_list` | yes | yes | yes | - | - | - |
+| `between` | - | yes | yes | - | - | - |
+| `string_functions` | yes | yes | yes | - | - | - |
+| `regexp` | yes | - | yes | - | - | - |
+| `temporal_extract` | yes | - | yes | - | - | - |
+| `math_functions` | - | yes | yes | - | - | - |
 | `nested_access` | - | - | - | - | - | - |
 | `json_extract` | - | - | - | - | - | - |
-| `join_inner` | - | - | yes | - | - | - |
-| `join_left` | - | - | yes | - | - | - |
-| `join_right` | - | - | yes | - | - | - |
-| `join_full` | - | - | yes | - | - | - |
-| `join_semi` | - | - | yes | - | - | - |
-| `join_anti` | - | - | yes | - | - | - |
-| `join_cross` | - | - | yes | - | - | - |
+| `join_inner` | yes | yes | yes | - | - | - |
+| `join_left` | yes | yes | yes | - | - | - |
+| `join_right` | yes | yes | yes | - | - | - |
+| `join_full` | yes | yes | yes | - | - | - |
+| `join_semi` | yes | yes | yes | - | - | - |
+| `join_anti` | yes | yes | yes | - | - | - |
+| `join_cross` | yes | yes | yes | - | - | - |
 | `join_asof` | - | - | - | - | - | - |
-| `aggregate` | - | - | yes | - | - | - |
-| `group_by` | - | - | yes | - | - | - |
-| `window` | - | - | yes | - | - | - |
-| `sort` | - | - | yes | - | - | - |
-| `topn` | - | - | yes | - | - | - |
+| `aggregate` | yes | yes | yes | - | - | - |
+| `group_by` | yes | yes | yes | - | - | - |
+| `window` | yes | yes | yes | - | - | - |
+| `sort` | yes | yes | yes | - | - | - |
+| `topn` | yes | yes | yes | - | - | - |
 | `topn_per_group` | - | - | - | - | - | - |
-| `limit` | - | - | yes | - | - | - |
+| `limit` | yes | yes | yes | - | - | - |
 | `unnest` | - | - | yes | - | - | - |
-| `distinct` | - | - | yes | - | - | - |
-| `union` | - | - | yes | - | - | - |
+| `distinct` | yes | yes | yes | - | - | - |
+| `union` | yes | yes | yes | - | - | - |
 | `subquery` | - | - | yes | - | - | - |
 | `view` | - | - | - | - | - | - |
 | `udf_map` | - | - | - | - | - | - |
@@ -295,7 +302,7 @@ Every cell, `yes` when filled and `-` when missing:
 | `write_parquet` | - | - | - | - | - | - |
 | `write_csv` | - | - | - | - | - | - |
 | `write_jsonl` | - | - | - | - | - | - |
-| `null_semantics` | - | - | yes | - | - | - |
+| `null_semantics` | yes | yes | yes | - | - | - |
 | `errors` | - | - | - | - | - | - |
 | `output_dtypes` | - | - | - | - | - | - |
 | `output_nan_null` | - | - | yes | - | - | - |
@@ -322,7 +329,11 @@ re-grounded in a constant no file declares, a family constant no capability
 names, a repeated capability, fewer filled cells than the floor, and no
 surface; five of them must yield exactly one finding. The negative
 `incompatible`, alone in its package, is built by a package pattern and must
-fail naming the incompatible test. Each of these mutants of the lint turns a
+fail naming the incompatible test. In `tests//negative/surface_capability_matrix/python`, a
+matrix whose filled cells name a `py_test` and a `python_binding_test` must
+analyse (each is counted against its floor), and one that also names a
+`python_source_package` must fail naming it as no test
+(`//tools/build/selftest:analysis_refusals_lint` runs both). Each of these mutants of the lint turns a
 test red: dropping the package check, the test check, the duplicate check,
 the unknown capability or surface check, the missing-pair check, the
 grounding check, the family check, the vocabulary duplicate check, the floor
