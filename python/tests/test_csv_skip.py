@@ -1,12 +1,12 @@
 """The CSV skip (the number of lines skipped before the header) on the
-stand-ins of ABI 1.11 and 1.10 (fake_libkomira.c):
+stand-ins of ABI 1.12 and 1.11 (fake_libkomira.c):
 
-- on 1.11, a skip above 0 reaches komira_csv_binding_with_skip and
+- on 1.12, a skip above 0 reaches komira_csv_binding_with_skip and
   komira_register_csv_with_skip with the skip as given, whether it is passed to
   `Native` or to `Session.register_csv`, and a skip of 0 reaches the calls
-  `Native` made before ABI 1.11;
-- on 1.10, a skip of 0 is served by those same calls, and a skip above 0
-  raises KomiraError naming the call and ABI 1.11 and reaches no call;
+  `Native` made before ABI 1.12;
+- on 1.11, a skip of 0 is served by those same calls, and a skip above 0
+  raises KomiraError naming the call and ABI 1.12 and reaches no call;
 - on both, a boolean, a non-integer and a negative skip are refused before
   any call, with the call log unchanged.
 
@@ -40,10 +40,10 @@ def main(args):
     version = int(arg("--version"))
     native = _native.load(directory)
     assert native.abi_version == version, native.abi_version
-    assert _native._FUNCTIONS["komira_csv_binding_with_skip"][0] == 11
-    assert _native._FUNCTIONS["komira_register_csv_with_skip"][0] == 11
-    assert native.has("komira_csv_binding_with_skip") == (version == 1011)
-    assert native.has("komira_register_csv_with_skip") == (version == 1011)
+    assert _native._FUNCTIONS["komira_csv_binding_with_skip"][0] == 12
+    assert _native._FUNCTIONS["komira_register_csv_with_skip"][0] == 12
+    assert native.has("komira_csv_binding_with_skip") == (version == 1012)
+    assert native.has("komira_register_csv_with_skip") == (version == 1012)
 
     fake = ctypes.CDLL(native.path, mode=ctypes.RTLD_LOCAL)
     fake.komira_fake_register_csv_log.restype = ctypes.c_char_p
@@ -54,7 +54,7 @@ def main(args):
     ctx = native.ctx_new()
     assert native.register_parquet(ctx, "ok", "f.parquet") is None
 
-    # A skip of 0 is the call of before ABI 1.11, whichever library this is.
+    # A skip of 0 is the call of before ABI 1.12, whichever library this is.
     got = native.csv_binding(ctx, "c.csv", delimiter=";", has_header=True, all_varchar=False)
     assert got == b"csv:c.csv:59:1:0", got
     got = native.csv_binding(ctx, "c.csv", delimiter=";", has_header=True, all_varchar=False, skip=0)
@@ -77,7 +77,7 @@ def main(args):
     refused_before_any_call(-1, ValueError, "skip must be 0 or more, and fit in 64 bits, not -1")
     refused_before_any_call(2**63, ValueError, "skip must be 0 or more, and fit in 64 bits, not {}".format(2**63))
 
-    if version == 1011:
+    if version == 1012:
         got = native.csv_binding(ctx, "c.csv", delimiter=";", has_header=True, all_varchar=False, skip=2)
         assert got == b"csv:c.csv:59:1:0:2", got
         got = native.csv_binding(ctx, "c.csv", delimiter=",", has_header=False, all_varchar=True, skip=2**63 - 1)
@@ -90,7 +90,7 @@ def main(args):
         assert log() == "csv;skip=3;skip=5;csv;", log()
     else:
         path = os.path.join(directory, _native._LIB_NAME)
-        needs = "{} needs libkomira ABI version 1.11; the library at {} is 1.10"
+        needs = "{} needs libkomira ABI version 1.12; the library at {} is 1.11"
         for name, call in (
             (
                 "komira_csv_binding_with_skip",

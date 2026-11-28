@@ -103,7 +103,7 @@ def main(args):
     # action started.
     lib_dir = os.path.abspath(args[args.index("--lib-dir") + 1])
     _native.load(os.path.join(lib_dir, "libkomira"))
-    assert komira.abi_version() >= 1011, komira.abi_version()
+    assert komira.abi_version() >= 1012, komira.abi_version()
     people = os.path.join(lib_dir, "people.csv")
     pipe = os.path.join(lib_dir, "people_pipe.csv")
     noted = os.path.join(lib_dir, "people_noted.csv")

@@ -146,7 +146,7 @@ class Session:
         is expanded. An argument of the wrong type is a `TypeError`, and an
         empty `name`, a `delimiter` that is not one ASCII character or a
         negative `skip` a `ValueError`, both raised before the library is
-        called. Needs libkomira ABI 1.5, and ABI 1.11 when `skip` is not 0.
+        called. Needs libkomira ABI 1.5, and ABI 1.12 when `skip` is not 0.
         """
         _check_name(name)
         path = _local_path(path)
@@ -337,6 +337,14 @@ class Session:
         `path`, read from its footer now (`komira_parquet_schema`)."""
         with self._held():
             return self._native.parquet_schema(self._live(), path)
+
+    def _parquet_source(self, path: str, hive_partitioning: int) -> bytes:
+        """The `WireParquetSource` bytes of the local Parquet files the
+        absolute `path` names (one file, a glob or a directory), resolved now
+        (`komira_parquet_source`, ABI 1.11), with the Hive partition columns
+        of the `KOMIRA_HIVE_*` mode `hive_partitioning`."""
+        with self._held():
+            return self._native.parquet_source(self._live(), path, hive_partitioning)
 
     def _csv_binding(self, path: str, *, delimiter: str, header: bool, skip: int = 0) -> bytes:
         """The `WireScanBinding` bytes of the local CSV file at the absolute
@@ -541,6 +549,28 @@ def _check_name(name: object) -> None:
         raise TypeError("name must be a str, not {}".format(type(name).__name__))
     if not name:
         raise ValueError("name is empty")
+
+
+# The Hive partitioning modes `Session._parquet_source` takes (the
+# KOMIRA_HIVE_* constants of komira_parquet_source).
+_HIVE_AUTO = _native.KOMIRA_HIVE_AUTO
+_HIVE_ON = _native.KOMIRA_HIVE_ON
+_HIVE_OFF = _native.KOMIRA_HIVE_OFF
+
+# The characters that make a path a glob for the engine (`has_glob`,
+# src/fs/glob.mojo): `*`, `?`, `[` and `{`.
+_GLOB_CHARACTERS = frozenset("*?[{")
+
+
+def _names_many_files(path: str) -> bool:
+    """Whether the absolute `path` is a glob or a directory, which the engine
+    resolves into the files it names (`komira_parquet_source`), rather than
+    one file. A file that exists takes the one-file route, as it did before
+    `komira_parquet_source`, even when its name holds a glob character
+    (`part[1].parquet`)."""
+    if os.path.isfile(path):
+        return False
+    return not _GLOB_CHARACTERS.isdisjoint(path) or os.path.isdir(path)
 
 
 def _local_path(path: object) -> str:

@@ -110,19 +110,19 @@ c_shared_lib(
 )
 
 c_shared_lib(
-    name = "fake_v1_10",
-    target_os = True,
-    srcs = ["fake_libkomira.c"],
-    copts = ["-DFAKE_VERSION=1010"],
-    out = "libkomira_fake_v1_10.so",
-)
-
-c_shared_lib(
     name = "fake_v1_11",
     target_os = True,
     srcs = ["fake_libkomira.c"],
     copts = ["-DFAKE_VERSION=1011"],
     out = "libkomira_fake_v1_11.so",
+)
+
+c_shared_lib(
+    name = "fake_v1_12",
+    target_os = True,
+    srcs = ["fake_libkomira.c"],
+    copts = ["-DFAKE_VERSION=1012"],
+    out = "libkomira_fake_v1_12.so",
 )
 
 c_shared_lib(
@@ -343,10 +343,10 @@ _ISA_FIXTURES = [
     **_ON[p["suffix"]]
 ) for p in PYTHONS]
 
-# The CSV skip on the stand-ins of ABI 1.11 and 1.10: a skip above 0 reaches
+# The CSV skip on the stand-ins of ABI 1.12 and 1.11: a skip above 0 reaches
 # komira_csv_binding_with_skip and komira_register_csv_with_skip with the skip
 # as given, a skip of 0 reaches the calls of 1.1 and 1.5 whichever library it
-# is, and a 1.10 library refuses a skip above 0 naming ABI 1.11 and serves a
+# is, and a 1.11 library refuses a skip above 0 naming ABI 1.12 and serves a
 # skip of 0; a boolean, a non-integer and a negative skip are refused before
 # any call.
 [python_binding_test(
@@ -361,7 +361,7 @@ _ISA_FIXTURES = [
     data = {"fake_v1_{}/libkomira.so".format(v): ":fake_v1_{}".format(v)},
     deps = ["//python:komira"],
     **_ON[p["suffix"]]
-) for p in PYTHONS for v in (10, 11)]
+) for p in PYTHONS for v in (11, 12)]
 
 # Credential objects and sealing them on a session, on the stand-in's fake
 # store: the name grammar and reserved names, each field's type, emptiness,
@@ -1075,7 +1075,8 @@ _FAMILY_FILES = {d: glob([d + "/test_*.py"]) for d in _FAMILIES}
 # DuckDB (test_frame_join_window_duckdb.py): the duckdb/ family's inputs, and
 # duckdb/test_frame_duckdb.py staged beside it, whose comparator, left file and
 # Case type it uses; each program equals DuckDB's answer to the SQL that means
-# the same over two Parquet files written in the test.
+# the same over two Parquet files written in the test. shift, diff and
+# pct_change are also held to pandas' own answer, so pandas is a dependency.
 python_binding_test(
     name = "frame_join_window_duckdb_test",
     src = "test_frame_join_window_duckdb.py",
@@ -1084,6 +1085,7 @@ python_binding_test(
     deps = [
         "//python:komira_with_plan_modules",
         "komira//third_party/python:duckdb",
+        "komira//third_party/python:pandas",
         "komira//third_party/python:protobuf",
         "komira//third_party/python:pyarrow",
     ],

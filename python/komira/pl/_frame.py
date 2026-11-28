@@ -8,7 +8,8 @@ the frame's session through the plan entry, `komira_plan_stream`, which
 answers a `Result`. No SQL text is made anywhere on this path.
 
 A reader reads its file's schema when it is called, through libkomira (the
-schema of a Parquet file, the binding of a CSV or NDJSON file), so every verb
+schema of a Parquet file or the source of the Parquet files a glob or a
+directory names, the binding of a CSV or NDJSON file), so every verb
 knows its frame's columns and their types, and a column the frame lacks is
 refused at the verb that names it.
 
@@ -16,7 +17,7 @@ Row order (rules section 7): `sort` makes a frame ordered; `filter`, a
 projection that keeps every sort key, `rename`, `head`, `limit`, `slice` and
 `tail` keep it ordered, and the plan's root stays a sort (a filter or projection goes
 below it, a limit above it; over a limit, the sort is written again on top).
-Every other verb makes the frame unordered. `tail` and `slice` with an offset
+Every other verb makes the frame unordered, `unpivot` too. `tail` and `slice` with an offset
 need an ordered frame.
 
 The sinks, `sink_csv`, `sink_parquet` and `sink_ndjson`, run the plan once with
@@ -55,7 +56,16 @@ from komira._ops import (
     sort,
     with_columns,
 )
-from komira._session import Result, Session, _local_path, default_session
+from komira._session import (
+    _HIVE_AUTO,
+    _HIVE_OFF,
+    _HIVE_ON,
+    Result,
+    Session,
+    _local_path,
+    _names_many_files,
+    default_session,
+)
 
 from . import _join, _names, _sink, _window
 from ._dt import truncate_unit
@@ -537,6 +547,73 @@ class LazyFrame:
         kept = filter_(_window.windowed(base, windows), Compare("eq", ref, Lit(1)))
         return self._with(Project(kept, tuple((c, ColRef(c)) for c in base.columns)), None)
 
+    def unpivot(
+        self,
+        on: str | list[str] | tuple[str, ...] | None = None,
+        *,
+        index: str | list[str] | tuple[str, ...] | None = None,
+        variable_name: str | None = None,
+        value_name: str | None = None,
+    ) -> LazyFrame:
+        """The frame from wide to long, as polars' `unpivot`: the `index`
+        columns, then `variable_name` ("variable" when None) holding a column
+        of `on`'s name, then `value_name` ("value" when None) holding its
+        value, the rows of each column of `on` (every column not in `index`
+        when None), nulls kept. The columns of `on` are of one type (polars
+        would cast them to a supertype). The plan is a union of one projection
+        per column of `on`, in its order (komira/_unpivot.py); the frame is
+        unordered, as polars leaves the row order unspecified.
+
+        Columns are named by str; a selector or an expression is a
+        `TypeError`. Refused by name: a column named twice, or in both `on`
+        and `index`, an `on` of no column (polars gives no rows and a value
+        column of type Null), and an output name used twice (`ValueError`)."""
+        ids = _names_of("unpivot", (index,)) if index is not None else []
+        named = None if on is None else _names_of("unpivot", (on,))
+        for label, names in (("index", ids), ("on", named or [])):
+            require_columns(names, self._plan.columns)
+            twice = sorted({n for n in names if names.count(n) > 1})
+            if twice:
+                raise UnsupportedOperation(
+                    f"unpivot: {label} names the column '{twice[0]}' twice; name each column once"
+                )
+        both = [n for n in named or [] if n in ids]
+        if both:
+            raise UnsupportedOperation(
+                f"unpivot: the column '{both[0]}' is in both on and index; a column is either "
+                "unpivoted or kept beside the values"
+            )
+        values = [c for c in self._plan.columns if c not in ids] if named is None else named
+        if not values:
+            raise UnsupportedOperation(
+                "unpivot: on names no column, and polars would give no rows and a value column of "
+                "type Null, which a komira.pl frame cannot hold; name at least one column"
+            )
+        variable = _out_name("variable_name", variable_name, "variable")
+        value = _out_name("value_name", value_name, "value")
+        out = ids + [variable, value]
+        for name in out:
+            if out.count(name) > 1:
+                raise ValueError(
+                    f"unpivot: the output name '{name}' is given to more than one column; "
+                    "pick another variable_name or value_name"
+                )
+        from komira._unpivot import unpivot_plan
+
+        from ._schema import arrow_type
+
+        plan = unpivot_plan(
+            self._plan,
+            self._wire_fields(),
+            ids,
+            values,
+            variable,
+            value,
+            verb="unpivot",
+            type_text=lambda f: str(arrow_type(f)),
+        )
+        return self._with(plan, None)
+
     def head(self, n: int = 5) -> LazyFrame:
         """The first `n` rows of an ordered frame; of an unordered one, some
         `n` rows (rules section 7)."""
@@ -736,6 +813,14 @@ def _names_of(verb: str, values: tuple) -> list[str]:
     return out
 
 
+def _out_name(what: str, value: object, default: str) -> str:
+    if value is None:
+        return default
+    if not isinstance(value, str):
+        raise TypeError(f"unpivot: {what} must be a str, not {type(value).__name__}")
+    return value
+
+
 def _per_key(verb: str, what: str, value, count: int) -> list[bool]:
     if isinstance(value, bool):
         return [value] * count
@@ -782,16 +867,46 @@ def _scan_frame(session: Session, path: str, fmt: str, source, schema) -> LazyFr
     return LazyFrame(session, scan(path, fmt, fields), {path: source}, None)
 
 
-def scan_parquet(source: str | os.PathLike[str], *, session: Session | None = None) -> LazyFrame:
-    """A frame of the local Parquet file `source`, whose schema is read now
-    (a missing or unreadable file raises here). It runs on `session`, the
-    process's default session when None."""
+def _hive_mode(hive_partitioning: object, directory: bool) -> int:
+    """The `KOMIRA_HIVE_*` mode of polars' `hive_partitioning`: None is on
+    for a directory and off otherwise, True is on (files whose keys differ
+    are refused), False is off."""
+    if hive_partitioning is None:
+        return _HIVE_AUTO if directory else _HIVE_OFF
+    if not isinstance(hive_partitioning, bool):
+        raise TypeError(f"hive_partitioning must be a bool or None, not {type(hive_partitioning).__name__}")
+    return _HIVE_ON if hive_partitioning else _HIVE_OFF
+
+
+def scan_parquet(
+    source: str | os.PathLike[str],
+    *,
+    hive_partitioning: bool | None = None,
+    session: Session | None = None,
+) -> LazyFrame:
+    """A frame of the local Parquet files `source`: one file, a glob (`*`,
+    `?`, `[...]`, `{a,b}`, `**`), whose matches are read as one frame in
+    byte-wise sorted order, or a directory, whose `.parquet` files below it
+    are (names starting with `.` skipped). The schema is read now: a missing
+    or unreadable file, a glob that matches nothing (`PARQUET_GLOB_NO_MATCH`,
+    naming it) and files whose schemas differ raise here.
+
+    `hive_partitioning`, as in polars: the `key=value` folders of the files'
+    paths are columns after the files' own. None, the default, reads them
+    for a directory when every file has the same keys, and not for a glob or
+    a file; True reads them (files whose keys differ are refused,
+    `HIVE_PARTITION_LAYOUT_MISMATCH`); False does not. The frame runs on
+    `session`, the process's default session when None."""
     s = _session_of(session)
     path = _path_of("scan_parquet", source)
+    directory = os.path.isdir(path)
+    mode = _hive_mode(hive_partitioning, directory)
     plan = _encoder()
-    data = s._parquet_schema(path)
-    src = plan.parquet_source(path, data)
-    return _scan_frame(s, path, "parquet", src, src.parquet.schema)
+    if mode == _HIVE_OFF and not _names_many_files(path):
+        src = plan.parquet_source(path, s._parquet_schema(path))
+    else:
+        src = plan.parquet_files_source(s._parquet_source(path, mode))
+    return _scan_frame(s, path, "parquet", src, plan.scan_schema(src))
 
 
 def scan_ndjson(source: str | os.PathLike[str], *, session: Session | None = None) -> LazyFrame:
@@ -858,7 +973,11 @@ def concat(items, *, how: str = "vertical", rechunk: bool = False, parallel: boo
                     f"{t} in frame 0; cast it to one type first"
                 )
         for path, src in f._sources.items():
-            sources.setdefault(path, src)
+            if sources.setdefault(path, src) != src:
+                raise UnsupportedOperation(
+                    f"concat: two frames read {path!r} in two ways (other reader options, or files that "
+                    "changed between the reads): read it once, and take both frames from that one"
+                )
     from komira._ops import concat as union
 
     return LazyFrame(first._session, union([f._plan for f in frames]), sources, None)

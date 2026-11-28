@@ -1,5 +1,5 @@
 # komira_register_csv_with_skip and komira_csv_binding_with_skip: a CSV file
-# whose first lines are not data (ABI 1.11).
+# whose first lines are not data (ABI 1.12).
 #
 # Rows: a file with a note line above the header registers with skip 1; a
 # file of no note registers with skip 0; a NULL context is -1; a NULL name or

@@ -4,7 +4,7 @@
 // answering a stand-in Arrow C stream, when it is 1.5 or later,
 // komira_register_csv and komira_register_json, when it is 1.6 or later, the
 // run handle calls and komira_sql_stream_run, and when it is 1.7 or later,
-// komira_last_error_code and komira_last_error_step, when it is 1.11 or later,
+// komira_last_error_code and komira_last_error_step, when it is 1.12 or later,
 // komira_csv_binding_with_skip and komira_register_csv_with_skip, which log
 // the skip they are given (all below). The tests load it to reach what the real
 // library never does:
@@ -598,7 +598,7 @@ EXPORT int32_t komira_last_error_step(void *ctx) {
 #endif
 
 #if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 8
-// ABI 1.8 to 1.10: the calls a loader of those minors requires, answering by
+// ABI 1.8 to 1.11: the calls a loader of those minors requires, answering by
 // the mode as the registration calls do.
 EXPORT int32_t komira_plan_stream(void *ctx, const char *plan, uint64_t plan_len, struct ArrowArrayStream *out) {
   (void)ctx;
@@ -631,7 +631,16 @@ EXPORT int32_t komira_add_sql_binding(void *ctx, const char *name, const char *s
 #endif
 
 #if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 11
-// ABI 1.11: the CSV binding and registration with a skip. The binding's
+EXPORT int32_t komira_parquet_source(void *ctx, const char *path, int32_t hive_partitioning, uint8_t *b,
+                                     uint64_t cap, uint64_t *n) {
+  (void)ctx;
+  snprintf(out, sizeof out, "parquet_source:%s:%d", path, (int)hive_partitioning);
+  return answer(out, b, cap, n);
+}
+#endif
+
+#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 12
+// ABI 1.12: the CSV binding and registration with a skip. The binding's
 // answer names the skip it was given; the registration logs it.
 EXPORT int32_t komira_csv_binding_with_skip(void *ctx, const char *path, uint8_t delimiter, int32_t has_header,
                                             int32_t all_varchar, int64_t skip, uint8_t *b, uint64_t cap,

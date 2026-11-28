@@ -4,5 +4,5 @@
   raw lines, so a quote in a skipped line opens no field; `0` and `None` skip nothing. A negative
   count raises `ValueError`, a skip that leaves no line of the file raises `KomiraError` naming
   `CSV_SKIP_PAST_END`, and a list of row numbers or a function for `skiprows` raises
-  `UnsupportedOperation`. A skip above `0` needs the library of this release (ABI 1.11); a
+  `UnsupportedOperation`. A skip above `0` needs the library of this release (ABI 1.12); a
   skip of `0` still works with an older one.
