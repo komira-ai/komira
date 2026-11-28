@@ -6,9 +6,10 @@ open pull requests are a snapshot taken while main was at that commit. Anything 
 
 A pull request that adds one member to an enum of
 [plan_vocabulary.proto](../../src/plan_proto/plan_vocabulary.proto) conflicts with every other
-pull request that does the same, even when the two touch different enums. This document decides
-how a contributor takes a wire number that no other pull request is working on, and how the
-committed generated code changes so that such pull requests stop conflicting.
+pull request that does the same, even when the two touch different enums. Two of them can also
+take the same wire number without knowing it. This document decides how a contributor takes a
+wire number that no other pull request is working on, and what has to change before such pull
+requests stop conflicting.
 
 What it does not cover:
 
@@ -18,8 +19,7 @@ What it does not cover:
   - Every member pull request edits both lines.
   - Two pull requests that each add the same number of members merge cleanly, to a wrong total.
     Two measured pairs did this. Only the welded test catches it.
-  - A separate change makes the total no longer hand-written. Until it lands, no pair of member
-    pull requests merges cleanly.
+  - A separate change makes the total no longer hand-written.
 - **Other numbers.** Field numbers and `oneof` arm numbers of `plan.proto` race the same way. One
   measured pull request adds a `WirePlan` field. The claims below cover the vocabulary enums only.
 - **Hand-written code.** Engine code, `plan_wire` code and golden fixtures that a member needs
@@ -33,64 +33,54 @@ The measurement:
   clone: six of them, adding twelve members across four enums.
 - Each of the 15 pairs was merged with `git merge-tree --write-tree --name-only`. All 15 fail.
 
-The conflicts come from three places:
+Where the conflicts are:
 
-- **The input digest.** The generator writes `# input komira/plan/v1/plan_vocabulary.proto
-  sha256:<digest>` on line 2 of every file it makes from the `.proto`
-  ([header.rs](../../tools/build/proto-codegen/src/header.rs)). The digest is taken over protoc's
-  description of the file, without comments, so any added member changes it.
-  - Seven committed files carry it: `plan_vocabulary.mojo` and its six
-    `_parts/plan_vocabulary_pNN.mojo`.
-  - All seven conflicted in all 15 pairs: 105 files, which is 15 times 7.
-  - In 99 of those 105 files, the digest line was the only conflict.
-  - Nothing reads that line back. The freshness check compares whole files
-    ([fresh.zig](../../tools/build/gen/fresh.zig)), and the coverage gate reads only line 1.
-- **The part split.** The generator splits a module over 1000 lines into parts
-  ([split.rs](../../tools/build/proto-codegen/src/split.rs)).
-  - It fills each part with declarations, in declaration order, up to 880 lines. It then halves
-    any part that still does not fit.
-  - One enum member costs 7 generated lines. Parts 4 and 5 have 4 free lines each. That figure is
-    inferred by applying the packing rule to the committed parts.
-  - So a new member in an enum of part 4 moves `RegexpOp` to part 5, and the tail of part 5 moves to
-    part 6.
-  - That accounts for the other 6 of the 105 conflicted files: part 4, in each pair where both pull
-    requests added to part 4.
+- **The committed generated code.** In all 15 pairs, all seven generated files of the vocabulary
+  conflict: `plan_vocabulary.mojo` and its six `_parts/plan_vocabulary_pNN.mojo`. That is 105
+  files. In 99 of them, the only conflict is line 2: the input's sha256, which the generator
+  ([header.rs](../../tools/build/proto-codegen/src/header.rs)) writes into every file and which
+  any added member changes. The other 6 conflict because the generator packs declarations into
+  parts by size, and an added member moves whole enums between parts.
 - **The lock.** [buildrules.mojo.lock.bzl](../../src/plan_proto/buildrules.mojo.lock.bzl) lists
-  every source of the library with its sha256, sorted by path, one line per file.
-  - It does so once for each of three platforms: 57 lines for the 19 generated files.
-  - It is written by `buildrules mojo sync`, which `regen` does not run.
-  - The lock conflicted in all 15 pairs on the generated-file lines. In 7 of the pairs it also
-    conflicted on the line of a ledger test that both pull requests edited.
-
-The `.proto` text itself conflicted in 2 of the 15 pairs. In both, the two pull requests added to
-the same enum and had taken the same numbers: 27 and 28 in `ExtractField`, and 15 and 16 in
-`StringFnN`. Each had taken "the next free number" on its own base.
+  every `.mojo` source of the package with its sha256, sorted by path, one line per file, once for
+  each of three platforms.
+  - It conflicts in all 15 pairs on the lines of the generated files.
+  - In 7 pairs it also conflicts on the line of the ledger test that both pull requests edit.
+    Five of those 7 pairs touch different enums. In those five, the ledger test itself merges
+    cleanly; only its line in the lock conflicts.
+- **The `.proto` text.** It conflicts in 2 of the 15 pairs. In both, the two pull requests added to
+  the same enum and had taken the same numbers: 27 and 28 in `ExtractField`, and 15 and 16 in
+  `StringFnN`. Each had taken "the next free number" on its own base. In the other 13 pairs the
+  `.proto` merges cleanly.
 
 So these pull requests land one at a time. After each one lands, every other one must merge main,
-run `regen` and the lock sync, push, and wait for a whole new check.
+run `regen` and the lock sync, push, and wait for a whole new check. When two of them took the same
+number, the second also renumbers its engine tag, its ledger rows, its `plan_wire` entry and its
+goldens.
 
 ## The decision
 
-1. **Open claims.** A number that someone is working on, but that is not yet declared, is a file:
-   `src/plan_proto/numbers/<Enum>/<number>`, holding the member's name.
+1. **Generated code is not committed.** This is decided; see "Generated files" below. It removes
+   every conflict of the generated files and of their lines in the lock.
+2. **Open claims for wire numbers.** A number someone is working on, but that is not yet declared,
+   is a file: `src/plan_proto/numbers/<Enum>/<number>`, holding the member's name.
    - The claim lands first, in a small pull request of its own.
-   - The member's pull request declares the value and deletes the claim.
    - The first claim to land wins. The second one to land is refused at merge, as an add/add
      conflict on the same path, and its author takes another number.
    - That refusal comes no earlier than today's `.proto` conflict or protoc's refusal of a
      duplicate number. A claim does not stop two open pull requests from choosing the same number.
      What it adds is that a claim already on main is visible to everyone who starts work after it,
      so it helps exactly when the claim lands before the work starts.
-2. **Generated files stay committed.** Two changes make each one local:
-   - the generator stops writing the input digest for inputs that are files of this repository;
-   - a module over the line limit is split into one directory per declaration, instead of being
-     packed by size.
-3. **The result.** With both changes, and with the total no longer hand-written:
-   - 13 of the 15 measured pairs, the ones on different enums, merge with no conflict in the
-     vocabulary's files. Hand-written code that two pull requests both change can still conflict
-     there, as any hand-written code can;
-   - the 2 same-enum pairs still conflict in that enum's lines. When their claims landed first,
-     their numbers differ, and the fix is to keep both sides' lines and regenerate. Nothing has to
+   - It is needed whatever happens to generated code, because the collision is in the `.proto`.
+3. **Every declared number as a file.** Once claims exist, the declared values get files too, and
+   the ledger tests read their rows from them.
+   - That removes the ledger-test edit from a member pull request, and with it the ledger test's
+     line in the lock, which conflicted in 5 of the 13 different-enum pairs.
+4. **The result.** With all three, and with the total no longer hand-written:
+   - a member pull request changes nothing in `src/plan_proto` but the `.proto` and its claim;
+   - the 13 measured pairs on different enums no longer conflict there;
+   - the 2 same-enum pairs still conflict in that enum's lines of the `.proto`. When their claims
+     landed first, their numbers differ, and the fix is to keep both sides' lines. Nothing has to
      be renumbered.
 
 ## Numbers
@@ -150,14 +140,18 @@ number. A check can only see the tree the merge queue builds, which is main plus
 
 - `src/plan_proto/numbers/<Enum>/<number>` holds one line: the member's name. `<Enum>` is the
   enum's name in the `.proto`, and `<number>` is the wire number in decimal.
-- The directory holds open claims only. A declared value has no file: its pull request deletes the
-  claim.
+- In slice 1 the directory holds open claims only, and a member's pull request deletes its claim.
+  In slice 2 every declared value keeps its file, so the claim file simply stays once the value is
+  declared.
 - The files are staged by a glob in `src/plan_proto/BUCK`, so a claim changes no BUCK line. They
   are not `.mojo`, so the lock does not list them.
-- A welded test of `plan_proto` reads the claims and the `.proto`. It refuses a claim:
-  - whose number is declared in its enum;
-  - whose name is declared under any number;
-  - that sits on a `reserved` number.
+- A welded test of `plan_proto` reads the files and the `.proto`. It refuses a file:
+  - whose name is declared under another number;
+  - that sits on a `reserved` number;
+  - in slice 1, whose number is declared at all.
+
+  From slice 2 the test also refuses a declared value that has no file, or whose file holds
+  another name.
 - **`PlanTag` and `ExprTag` stay dense.**
   - Engine code walks every tag in `[0, PLAN_TAG_COUNT)`, skipping only the two retired ids
     (`plan_tag_is_retired`).
@@ -170,8 +164,8 @@ number. A check can only see the tree the merge queue builds, which is main plus
 ### Taking a number
 
 1. Take the highest number of the enum in the `.proto` or in `numbers/<Enum>/` on main, plus one.
-   Add it as a claim file, in a pull request of its own. It touches no generated file, so it lands
-   in one check.
+   Add it as a claim file, in a pull request of its own. It changes one file, so it lands in one
+   check.
 2. Start the member's work once the claim has landed.
 3. If git reports an add/add conflict on that path, the number is someone else's. Take the next
    one.
@@ -185,206 +179,87 @@ declares it. The claim's commit names its author. This matters most in `PlanTag`
 a stale claim blocks every later member of the enum. In the other enums, a stale claim only wastes
 a number.
 
-### What guards a number after the change
+### Every declared number as a file (slice 2)
 
-Every guard in the table above stays. Two things are added:
+Seeding from main makes 367 files: every value other than the 33 `*_WIRE_UNSPECIFIED`, with
+`DTypeCode`'s real code 0 included.
 
-- A number someone is working on is on main before the work starts, so the next contributor sees
-  it.
-- The new test refuses a claim that collides with a declared or reserved value. In the two dense
-  enums, it refuses a value declared above an open claim.
+- The ledger rows of the 34 vocabulary enums are then read from these files. The byte checks
+  against the generated codec stay; only where the rows come from changes.
+- These rows stay in the ledgers: the `*_WIRE_UNSPECIFIED` rows, which never change; and the rows of
+  enums outside the vocabulary, such as `AddressingStyleWire` of `bound_source.proto` and the enums
+  of `plan.proto`.
+- `tests/test_plan_census_complete.mojo` takes the files as well as the remaining ledger rows.
 
-Moving a member that has already landed still passes, unless a golden covers it, because a build
-cannot read main's history.
+What it buys:
 
-There is a later step, which may never be needed: keep a file for every declared value, not only
-for open claims. Seeding from main would make 367 files: every value other than the 33
-`*_WIRE_UNSPECIFIED`, `DTypeCode`'s real code 0 included. The ledger rows of the 34 enums would be
-read from those files.
+- a member pull request no longer edits a ledger test, so the ledger test's line in the lock stops
+  changing;
+- the files on main are a record of every number in use, written by hand in one place.
 
-- What it buys: a record of every number on main, and one hand-written place for each number
-  instead of two.
-- What it costs: a moved number becomes an edit of a one-line file instead of a ledger row. It also
-  needs a rewrite of the two ledger tests and of the census test.
+What it costs: moving a landed number becomes an edit of a one-line file instead of a ledger row.
+Every legitimate change to `numbers/` adds or deletes a file, so a modified file stands out in
+review. No check can refuse it, because a build cannot read main's history.
 
 ## Generated files
 
-### Why they are committed
-
-[generated_sources.md](generated_sources.md) (status: decided) commits them for three reasons:
-
-- mopm's unit graph, which buildrules writes into the lock, hashes the `.mojo` files of a library
-  directory offline, so the sources must be files in the tree;
-- a change to a generator or to a pinned input should show up as reviewable code;
-- the freshness check proves that the committed files are what the generator writes today.
-
-No document gives bootstrap as a reason. The generator is Rust and needs nothing from
-`plan_proto`. Users installing from a registry get a compiled `.mojoc`, never these sources. The
-Python modules `plan_pb2` and `plan_vocabulary_pb2` are already generated at build time from the
-`.proto` ([python/BUCK](../../python/BUCK)) and are not committed.
-
-### Three ways weighed
-
-| | Keep them committed; make a change local | Stop committing them | Keep everything; the gate names the command |
-|---|---|---|---|
-| What a member pull request conflicts on | that enum's lines, only when the other pull request touches the same enum | nothing generated | the 7 files and the lock, every time |
-| Build | the costs below | one cached generation action | unchanged |
-| Package publication | unchanged: the package holds only the `.mojoc` (`:conda_holds` with `sole = True`) | `mojo_package` takes its sources only from the lock and has no input for another target's output; a lock cannot hash a file that does not exist yet. This needs a new kind of source in mopm's unit graph, plus changes in buildrules, in the `plan_proto` adopted library (its `srcs` is a glob of the directory) and in the release packaging | unchanged |
-| Review | generated changes stay in the diff, now limited to the declaration that changed | generated code is never seen | unchanged |
-| Cost of each landing | none | none | every open pull request merges main, regenerates, syncs the lock and runs a new check |
-
-**Choice: keep them committed and make a change local.**
-
-- It needs no change to any format or to any other repository.
-- Stopping the commits is the "generated-source input" option that generated_sources.md already
-  describes, and it needs its own design in mopm first.
-- Naming the command does not remove a single conflict, and the freshness check already names
-  `regen`.
-
-### The two generator changes
-
-Both apply to `mojo_proto_library` and `mojo_db_proto_library`, whose inputs are `.proto` files
-committed next to the output.
-
-**No input digest.** The header says `# input <path>`, and its last line says the inputs are named
-rather than pinned.
-
-- The text the generator writes changes, so `PLUGIN_GENERATOR_VERSION` in `header.rs` is bumped,
-  as its comment requires.
-- The tree already ties output to input: the freshness check fails on any difference, and the lock
-  pins the bytes of every output file.
-- The AWS and Google Cloud clients keep the digest. Their inputs are archives fetched at build time,
-  so the digest is the only place a reviewer sees which model the code came from. Those inputs also
-  change all at once when a pin moves, never one member at a time.
-
-**One directory per declaration.** A module over the line limit is written as:
-
-```text
-_parts/<module>/__init__.mojo
-_parts/<module>/<declaration>/__init__.mojo
-_parts/<module>/<declaration>/declaration.mojo
-```
-
-- `<declaration>` is the name in lower snake case, so `StringFnN` becomes `string_fn_n`.
-- The facade re-exports each declaration on its own line.
-- Adding a member rewrites only its own declaration's file.
-- The layout is shaped by how git merges.
-  - The lock lists paths sorted, one file per line, so the unchanging `__init__.mojo` of
-    `string_fn_n/` sits between the files of `string_fn/` and `string_fn_n/`.
-  - Without it, a change to each of those two enums would change two adjacent lock lines, and
-    adjacent lines conflict.
-  - A new enum still adds two lock lines next to its sorted neighbour, so a new-enum pull request
-    and a member pull request on that neighbour can still conflict.
-- The largest declaration in a split module of this repository is `ArrowType`, at 405 lines, so
-  every file stays under the limit. A single declaration that reached 1000 lines would be refused
-  by name.
-
-**Costs.**
-
-- The lock grows. Split modules of these rules today have this many declarations: `plan_proto` 107
-  (`plan` 73, `plan_vocabulary` 34), chat 65, managed mail 43, CRM 24, contacts 18.
-- For `plan_proto` the generated tree goes from 19 files to 222: two per declaration, two module
-  `__init__.mojo`, and the six files that are not parts (five beside `_parts`, and `_parts/__init__.mojo`). Its lock goes from 19 lines to 222 per
-  platform: about 600 more lines across the three platforms.
-- Each regeneration lands once and rebuilds every library built from the regenerated trees once.
-- Every open member pull request merges main once, into the new layout.
-- **Unproven: nested packages that import each other.** The 73 messages of `plan` import one
-  another, and the split today relies on Mojo allowing imports in a cycle between sibling modules.
-  Whether it allows them between sibling packages is not yet shown.
-  - So the first step of that slice is a build on the farm of `komira//src/plan_proto:lib` in the
-    new layout, with its compile time before and after.
-  - The fallback, if imports between packages are refused: one flat file per declaration, with the
-    lock lines kept apart another way. One way is for the lock to write each file's path and hash
-    on separate lines, which is a change in the package tool's repository.
-
-### Other generated trees of the same shape
-
-| Tree | Same shape? | Covered? |
-|---|---|---|
-| The other trees of `mojo_proto_library` and `mojo_db_proto_library`: the chat, mail, contacts, CRM, calendar, job report, supervisor and broker packages, `db_sqlite`, and the test protos of `proto_codec` and `wkt` | yes: the digest in every file, packed parts where a module is over the limit, one lock line per file | yes, by the same two generator changes; each is regenerated once |
-| The AWS and Google Cloud clients | same split and digest | no, on purpose: their inputs change in bulk |
-| The check set under `ci/roots/` | was the same problem: shard files that every pull request edited | already one file per root ([ci.md](../ci.md), "Adding a target: one file per root") |
-| Release lists (`release/darwin_libs.bzl`, `release/readme_e2e/packages.bzl`, `release/artifacts.textproto`) | no: hand-written lists with no digest and no generator | no; an entry goes on its own line in sorted position |
+Generated code will not be committed. The "generated-source input" option of
+[generated_sources.md](generated_sources.md) is now its own design in the mopm repository. That
+design covers mopm's unit graph and buildrules, and removes every committed generated Mojo tree
+from this repository, `plan_proto`'s included. Once it lands, no generated file is part of any
+pull request, so no generated file can conflict: that is all 105 generated files measured above,
+and their lines in the lock. Until then, an author regenerates after each merge of main, as today.
+This document adds nothing to the generator.
 
 ## What a pull request that adds one member looks like
 
-In `src/plan_proto` it touches four files. Engine code, `plan_wire` code, goldens and the total
-come on top:
+Once all of this has landed, in `src/plan_proto` it touches only:
 
 ```text
-src/plan_proto/plan_vocabulary.proto                                                     one new line
-src/plan_proto/numbers/StringFnN/15                                                      the claim, deleted
-src/plan_proto/generated/plan_proto/_parts/plan_vocabulary/string_fn_n/declaration.mojo  7 new lines, 1 changed
-src/plan_proto/buildrules.mojo.lock.bzl                                                  3 changed lines, one per platform
+src/plan_proto/plan_vocabulary.proto     one new line
+src/plan_proto/numbers/StringFnN/15      the claim: deleted in slice 1, kept from slice 2 on
 ```
 
-**The merge, shown with git.** A shallow clone of main got two commits:
+Engine code, `plan_wire` code and goldens come on top.
 
-- the layout above: the vocabulary's six parts rewritten into 34 declaration directories, no digest
-  in any file, and the lock's lines rewritten from the files on disk;
-- four claims landed on top of it: `StringFnN` 15 and 16, `StringFn` 20 and `AggFn` 39.
-
-Each branch was then made from those commits. A scratch script wrote each branch's generated change
-by copying the lines of the enum's last member, which follows the 7-line pattern of the committed
-code. This proves the text merge, not the generator.
+**The merge, shown with git.** A shallow clone of main got one commit with four claims:
+`StringFnN` 15 and 16, `StringFn` 20, and `AggFn` 39. Branches were made from it. Each declares a
+claimed value in the `.proto` and deletes its claim, which is the slice 1 form. The generated files
+were left out, as they will be once generated code is not committed.
 
 | Branch | Does |
 |---|---|
-| `string-fn-n-15` | declares `StringFnN` `STRFNN_EXAMPLE_A = 15` and deletes its claim |
-| `string-fn-20` | declares `StringFn` `STRFN_EXAMPLE_B = 20`: the neighbouring enum, with neighbouring lock lines |
+| `string-fn-n-15` | declares `StringFnN` `STRFNN_EXAMPLE_A = 15` |
+| `string-fn-20` | declares `StringFn` `STRFN_EXAMPLE_B = 20` |
 | `agg-fn-39` | declares `AggFn` `AGG_EXAMPLE_E = 39` |
 | `string-fn-n-16` | declares `StringFnN` `STRFNN_EXAMPLE_C = 16`: the same enum as `string-fn-n-15` |
 | `claim-17-first`, `claim-17-second` | each claims `StringFnN` 17, with different names |
-| `claim-17-same` | claims `StringFnN` 17 with the same name as `claim-17-first` |
 
 ```text
 $ git diff --stat base string-fn-n-15
- src/plan_proto/buildrules.mojo.lock.bzl                          | 6 +++---
- .../_parts/plan_vocabulary/string_fn_n/declaration.mojo          | 9 ++++++++-
- src/plan_proto/numbers/StringFnN/15                              | 1 -
- src/plan_proto/plan_vocabulary.proto                             | 1 +
- 4 files changed, 12 insertions(+), 5 deletions(-)
+ src/plan_proto/numbers/StringFnN/15  | 1 -
+ src/plan_proto/plan_vocabulary.proto | 1 +
+ 2 files changed, 1 insertion(+), 1 deletion(-)
 
 $ git merge-tree --write-tree --name-only string-fn-n-15 string-fn-20    # exit 0
 $ git merge-tree --write-tree --name-only string-fn-n-15 agg-fn-39       # exit 0
 $ git merge-tree --write-tree --name-only string-fn-20 agg-fn-39         # exit 0
 
 $ git merge-tree --write-tree --name-only string-fn-n-15 string-fn-n-16  # exit 1
-src/plan_proto/buildrules.mojo.lock.bzl
-src/plan_proto/generated/plan_proto/_parts/plan_vocabulary/string_fn_n/declaration.mojo
 src/plan_proto/plan_vocabulary.proto
 
 $ git merge-tree --write-tree --name-only claim-17-first claim-17-second  # exit 1
 src/plan_proto/numbers/StringFnN/17
 CONFLICT (add/add): Merge conflict in src/plan_proto/numbers/StringFnN/17
-
-$ git merge-tree --write-tree --name-only claim-17-first claim-17-same    # exit 0
 ```
 
-Next, `string-fn-n-15`, `string-fn-20` and `agg-fn-39` were merged into one tree.
+The six measured pull requests agree with this: their `.proto` text merged cleanly in all 13
+different-enum pairs.
 
-- Its lock equals, byte for byte, the lock rewritten from that tree's own files. So the merged lock
-  is already what `buildrules mojo sync` would write.
-- Every generated file in it is one side's file, unchanged.
-- That the merged files also equal what the generator would write is inferred: each declaration's
-  file depends only on its own declaration.
-
-Two controls show what each piece does:
-
-- Without the separator: the `__init__.mojo` lines were removed from the locks of the base,
-  `string-fn-n-15` and `string-fn-20`, leaving one flat file per declaration. `git merge-file` of
-  those locks then exits 3: one conflicting hunk per platform.
-- Today's layout: each of the six measured pull requests changes the digest line of all seven
-  files, so every pair conflicts.
-
-The same-enum pair still conflicts. The second to land takes both sides' lines in number order,
-then runs `regen` and the lock sync. Its claim gave it a different number, so nothing has to be
-renumbered.
+The same-enum pair still conflicts. The second to land takes both sides' lines in number order.
+Its claim gave it a different number, so nothing has to be renumbered.
 
 ## Order of work
-
-Pairs of member pull requests merge cleanly only when slices 2 and 3 have landed and the total is
-no longer hand-written. Slice 1 prevents number collisions; it does not change merging.
 
 1. **Open claims.** This slice changes:
    - the `numbers/` directory, which starts empty, with its glob in `src/plan_proto/BUCK`;
@@ -393,47 +268,16 @@ no longer hand-written. Slice 1 prevents number collisions; it does not change m
 
    It changes no ledger and no generated file, and waits on nothing. Had claims landed before the
    work, it would have prevented both measured number collisions.
-2. **No input digest for the two proto rules.** This slice changes:
-   - the header in `header.rs`: no digest, "inputs named above" in its last line, and a bump of
-     `PLUGIN_GENERATOR_VERSION`;
-   - the `__init__.mojo` text of the Zig rule actions, together with the other spellings that
-     `tools/build/gen:command_agreement` holds equal;
-   - the Rust tests that assert the digest;
-   - a one-time regeneration of every tree of the two rules, including the committed fixture trees
-     under `tools/build/tests`;
-   - the paragraph "What does a generated file look like?" of generated_sources.md.
+2. **Every declared number as a file.** This slice changes:
+   - the 367 seeded files;
+   - the test's slice 2 rules;
+   - the ledger tests, which read the files;
+   - `tests/test_plan_census_complete.mojo`.
 
-   Alone, it removes the digest-only conflicts inside files: 99 of the 105 measured. Every pair
-   still conflicts, though, on the lock and on the parts that shift.
-3. **One directory per declaration for the two proto rules.** It pays off only after slice 2.
-   Without it, the digest would still change every declaration's file. This slice:
-   - first builds `komira//src/plan_proto:lib` on the farm in the new layout, with its compile time
-     before and after, and takes the fallback above if that fails;
-   - changes the generator's split;
-   - changes the check of `_parts` in `tools/build/act_util` and
-     `tools/build/mojo/tools/proto_gen.zig`. Today that check refuses anything but a flat list of
-     `.mojo` files. Nested directories become allowed for these two rules only, and the AWS and
-     Google Cloud actions keep the flat check;
-   - changes the layout that `tools/build/mojo/proto.bzl` and `tools/build/tests/proto_tests.sh`
-     describe, and the facades' generated import lines, which become one per declaration;
-   - moves the generator's goldens;
-   - regenerates the trees;
-   - updates the paragraph "The line limit" of generated_sources.md.
-4. **Later, possibly never:** a file for every declared value, as described above.
-5. **A convenience, not part of the fix:** `regen` also runs the lock sync of the package it
-   rewrote. That couples `regen` to a tool from another repository.
+   It removes the ledger test's line in the lock from member pull requests.
+3. **Outside this document:**
+   - the mopm design that stops committing generated code;
+   - the change that makes the `plan_wire` total no longer hand-written.
 
-## The owner's decision
-
-Keep generated code checked in and make a pull request touch only its own declaration's file
-(recommended), or stop checking it in, which needs work in the package tool and the build rules
-first and means nobody reviews generated code. With the recommended way, 13 of the 15 measured pairs of pull requests would no longer conflict
-over the vocabulary; the other 2, which add to the same enum, would still conflict, but a number taken twice
-is refused when the second one lands.
-
-The rest is information, decided as engineering changes, not questions:
-
-- the claim files;
-- dropping the input line's hash from generated files of this repository's own `.proto` files,
-  which edits one sentence of generated_sources.md;
-- the landing order in `PlanTag` and `ExprTag`, which writes down what the engine already requires.
+Member pull requests on different enums merge cleanly in `src/plan_proto` once slices 1 and 2 and
+both outside changes have landed.
