@@ -42,6 +42,7 @@ from plan_ir.logical_plan import (
     PLAN_CSE_REF,
     PLAN_CAST_TO_VARCHAR,
     PLAN_EXCHANGE,
+    PLAN_UNNEST,
     PLAN_FILTER,
     PLAN_PROJECT,
     PLAN_AGGREGATE,
@@ -196,6 +197,8 @@ def _count_undecided_joins(p: LogicalPlan) raises -> Int:
         return _count_undecided_joins(p._cast_to_varchar.value()[].child[])
     if p.tag == PLAN_EXCHANGE:
         return _count_undecided_joins(p._exchange.value()[].child[])
+    if p.tag == PLAN_UNNEST:
+        return _count_undecided_joins(p._unnest.value()[].child[])
     if p.tag == PLAN_VIEW_REF or p.tag == PLAN_CSE_REF:
         return 0
     raise Error("_count_undecided_joins: no arm for plan tag " + String(Int(p.tag)))
@@ -699,6 +702,26 @@ def test_every_node_with_children_reaches_a_join_below_it() raises:
     )
     assert_equal(_side(x._exchange.value()[].child[]), Int(JOIN_BUILD_SIDE_LEFT))
     _assert_every_join_decided(x, "exchange")
+
+
+def test_an_unnest_reaches_the_join_below_it() raises:
+    """An Unnest over an INNER join whose cheap left side carries the list
+    recurses into the join, which gets LEFT recorded; the Unnest stays the
+    root. Catches the Unnest arm missing: the walk would refuse the plan with
+    `no arm for plan tag`, which every query holding an unnest reaches (the
+    rule is not gated on a join)."""
+    var lsb = SchemaBuilder()
+    lsb.add_field(Field("a", ArrowType.INT64, True))
+    lsb.add_field(Field.list_of("xs", ArrowType.INT64, True))
+    var rn: List[String] = ["b", "rv"]
+    var j = _join(
+        _scan_rows("l", lsb.build(), 10), _ints("r", rn, 1000), "a", "b",
+        JOIN_INNER,
+    )
+    var u = select_join_build_side(LogicalPlan.unnest(j^, String("xs"), False))
+    assert_equal(Int(u.tag), Int(PLAN_UNNEST))
+    assert_equal(_side(u._unnest.value()[].child[]), Int(JOIN_BUILD_SIDE_LEFT))
+    _assert_every_join_decided(u, "unnest")
 
 
 def test_leaves_pass_and_an_unknown_tag_is_refused() raises:
