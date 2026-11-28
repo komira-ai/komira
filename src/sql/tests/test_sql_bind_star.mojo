@@ -22,6 +22,10 @@
 #       `EXCLUDE (c.k)`, `* REPLACE (...)` and `* RENAME (...)` (also after
 #       an EXCLUDE list, and after `t.*`) are refused by name; `replace` not followed by a list,
 #       or another word followed by one, is left to the rest of the grammar.
+#   test_a_quoted_modifier_word_after_a_star_is_a_name
+#       a double-quoted "exclude", "replace" or "rename" after a star is a
+#       name, not the modifier; a quoted name in the list keeps its case and
+#       drops its column whatever the case.
 #   test_exclude_binds_as_the_kept_columns_named
 #       over one table (one name, several, any case, no parentheses), under
 #       DISTINCT and LIMIT, with an ORDER BY of a column it drops (carried
@@ -188,6 +192,27 @@ def test_a_qualified_exclude_name_and_the_other_star_modifiers_are_refused() rai
         "SELECT * other (v) FROM t",
         "SQL syntax error: expected keyword 'from'",
     )
+
+
+def test_a_quoted_modifier_word_after_a_star_is_a_name() raises:
+    # A double-quoted "exclude", "replace" or "rename" is a name, never the
+    # star modifier, so each is left to the rest of the grammar, as any other
+    # word after a star is.
+    _refused(
+        'SELECT * "exclude" (b) FROM t',
+        "SQL syntax error: expected keyword 'from'",
+    )
+    _refused(
+        'SELECT * "replace" (v + 1 AS v) FROM t',
+        "SQL syntax error: expected keyword 'from'",
+    )
+    _refused(
+        'SELECT * "rename" (v AS w) FROM t',
+        "SQL syntax error: expected keyword 'from'",
+    )
+    # A quoted name in the list is a column name, matched without case.
+    assert_equal(_excluded('SELECT * EXCLUDE ("B", v) FROM t'), "|B,v")
+    _same('SELECT * EXCLUDE ("B") FROM t', "SELECT k, v FROM t")
 
 
 def test_exclude_binds_as_the_kept_columns_named() raises:

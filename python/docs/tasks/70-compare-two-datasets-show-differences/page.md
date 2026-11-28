@@ -54,7 +54,7 @@ Output:
 
 ## Notes
 
-- The SQL form is one query: `coalesce` takes the key from whichever side has it, and `CASE` names the kind of difference. `<>` is NULL, not true, when either value is NULL, so a row whose value is NULL on one side only is not reported as changed. `IS DISTINCT FROM` is not supported.
+- The SQL form is one query: `coalesce` takes the key from whichever side has it, and `CASE` names the kind of difference. `<>` is NULL, not true, when either value is NULL, so a row whose value is NULL on one side only is not reported as changed; write `o.v IS DISTINCT FROM n.v` instead to count a NULL beside a value as a change.
 - The pandas-shaped `!=` follows SQL as well: a NULL compared with anything is not a difference, where pandas would report it.
 - `merge(how="outer")` works and takes the key of the side that has one, but `merge(indicator=True)` is refused (`UnsupportedOperation`), so the column saying which side a row came from is not available: use the SQL `CASE`, or `isin` as above.
 - `DataFrame.compare` and `DataFrame.equals` are not defined; the merge on the key and a column comparison replace them.
