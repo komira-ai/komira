@@ -12,7 +12,7 @@ stops early stops the query.
 
 It answers, in order: what the earlier engine built (§2), where komira materialises the answer today
 (§3), what the reference libraries promise (§4), the execution model (§5), the C interface (§6), the
-SDKs (§7), writes (§8), the tests (§9), the slices (§10), the two open decisions (§11) and the decisions
+SDKs (§7), writes (§8), the tests (§9), the slices (§10), the open decision (§11) and the decisions
 taken (§12). "Streaming" here means streaming the result of a bounded query. Plans over unbounded input,
 run in epochs, are a different subject ([plan_models.md](plan_models.md) §4.3), and nothing here changes
 them.
@@ -41,7 +41,7 @@ slice, the plan-door slice, the CSV slice, the writes slice, the read-ahead slic
 | item | design |
 |---|---|
 | the model | **rounds pulled by the reader** (§5). The breakers below the last pipeline run as today. The last pipeline is built once and runs in rounds, each one ordinary parallel dispatch in which workers take claims while the read-ahead limit allows. A round therefore stops by itself, and the reader's `get_next` asks for the next round when nothing is left to hand out. Each open stream has a driver thread whose frame holds the run, and which runs a round only when asked. No worker and no lock ever waits on a reader |
-| the bound | what is held for the reader: no more claims than the claim limit, taken and not yet handed out, counting the claims still being worked on. That is one claim per worker for the first round and two per worker after, so a Parquet stream holds up to twice the workers' row groups. The byte limit (at most half the memory budget, 35% of available memory by default) is checked against footer estimates, which a row group's decoded size can exceed: the claim count is a hard bound, the bytes a best-effort one, no worse than today's decode. Joins, aggregates, and file sets whose files disagree get today's memory in the first slices, since they run whole or hold their breaker's output. Besides that, a stream holds what its source holds today (a table in memory is copied and cut into morsels; a breaker's output is held whole). §5.3 gives the peak for each kind of source. A stream's held batches are not charged to the context's pool, as today's answer is not, so an unread `Result` never makes another query fail. When the run is over, the stream holds only its queue (§5.2). At most eight streams per context have a run still going, each with one driver thread and its files mapped; a ninth runs materialised inside its first `get_next` (§5.10) |
+| the bound | what is held for the reader: no more claims than the claim limit, taken and not yet handed out, counting the claims still being worked on. That is one claim per worker for the first round and two per worker after, so a Parquet stream holds up to twice the workers' row groups. The byte limit (at most half the memory budget, 35% of available memory by default) is checked against footer estimates, which a row group's decoded size can exceed: the claim count is a hard bound, the bytes a best-effort one, no worse than today's decode. Joins, aggregates, and file sets whose files disagree get today's memory in the first slices, since they run whole or hold their breaker's output. Besides that, a stream holds what its source holds today (a table in memory is copied and cut into morsels; a breaker's output is held whole). §5.3 gives the peak for each kind of source. A stream's held batches are not charged to the context's pool, as today's answer is not, so an unread `Result` never makes another query fail. When the run is over, the stream holds only its queue (§5.2). At most eight streams per context are running, each with one driver thread and its files mapped; a ninth runs materialised inside its first `get_next` (§5.10) |
 | what streams | the last pipeline over a Parquet file set, a table in memory, a breaker's output, a `UNION ALL` or a whole-decoded CSV, JSONL or Iceberg file, through filters, projections and limits. A join probe in the last pipeline, and a Parquet file set whose files disagree on a column, run as today inside the first `get_next`, their limits kept, and are handed out from memory; they work the same and only do not stream yet. A statement with effects (`COPY ... TO`, a write) runs to completion inside the open call, so it never depends on the stream being read (§5.11) |
 | order | a streamed result comes out in the order the materialised result has today: file order for a scan, the sort's order for `ORDER BY`. A final `LIMIT` without `ORDER BY` is applied as rows are handed out, so it returns the first rows in that order (§5.4, §5.5) |
 | what cannot stream | a sort, an aggregate, a window, a distinct and a join's build side finish before their output exists. The first `get_next` waits for them; progress and cancel work meanwhile (§5.6) |
@@ -50,7 +50,7 @@ slice, the plan-door slice, the CSV slice, the writes slice, the read-ahead slic
 | the C interface | the Arrow C stream stays the one result shape. `komira_sql_open` and `komira_plan_open` return it before the run, with the run handle that cancels it; `komira_run_error_code` and `komira_run_error_step` give a late error's code and step. The stream's schema is the first batch's, as today, with every field nullable (§6) |
 | the existing calls | `komira_sql_stream`, `komira_sql_stream_run` and `komira_plan_stream` keep their contract: the answer computed before the call returns, every engine error a status (§6.5) |
 | ABI version | the next minor for each call, as it lands (§6.6) |
-| SDKs | under the recommendation of §11.1, `sql()` is unchanged and a caller asks for a stream with `Session.stream(query)` (Python and Node), which pulls the first batch so an error before it still raises there; every terminal reads on the helper thread, so Ctrl-C cancels. Whether results stream by default is the first open decision (§11.1). `read_csv(chunksize=n)` waits for a CSV source that streams. The Mojo SDK gets a stream form beside its `Result` (§7) |
+| SDKs | `sql()` keeps today's behaviour and returns the whole answer. A caller who wants batches asks for them: `Session.stream(query)` in Python, `session.stream(query)` in Node, `collect_batches` in `komira.pl`. A stream pulls the first batch so an error before it still raises there; every terminal reads on the helper thread, so Ctrl-C cancels (§12, decisions 5 and 29). `read_csv(chunksize=n)` waits for a CSV source that streams. The Mojo SDK gets a stream form beside its `Result` (§7) |
 | writes | `COPY ... TO` and the SDK writers do not stream today. They move onto the same streamed run, with a writer appending to a temporary file renamed at the end (§8) |
 | first slice | five parts, the source limits part itself several pull requests, that together stream one SQL query over Parquet end to end through `komira_sql_open`, proven by the engine tests and the C driver; only C callers can stream until the bindings slice (§10) |
 
@@ -406,7 +406,8 @@ for it. It is left until a measurement shows the idle time matters (§5.3, §12,
 6. **The end.** When a round ends with the source exhausted, the driver pushes the operator tails (the
    unmatched rows of a RIGHT or FULL join, `run_segment`'s `_push_tails`). Then `finalize` runs, and the
    run checks that its share of the pool is returned (`EXECUTE_POOL_NOT_RELEASED`, as today). A round that
-   ended at the limit pushes no tails.
+   ended at a trailing limit (§5.5) pushes no tails. A round that ended because a non-trailing limit's
+   budget is spent pushes the tails of the operators above that limit, then runs `finalize`.
 7. **When the run is over, the frame goes.** The run is over when the source is exhausted and the end is
    queued, when a limit is reached, when it fails, when it is cancelled, or when a run materialised
    inside the stream has queued its whole answer. At that moment the driver returns from its frame and its
@@ -693,9 +694,9 @@ process's memory, but it counts in a container's memory limit, and release does 
 
 **The throughput check.** The open-call slice measures a streamed full scan against the materialised run
 of the same Parquet file, at 1 and at 16 workers, and reports both in its pull request. It is a
-measurement, not a test (tests never assert time), and no build fails on it. It is the reviewer's gate
-for that slice: the streamed scan must reach at least 90% of the materialised run's rows per second at
-each worker count.
+measurement, not a test (tests never assert time), and no build fails on it. It is that slice's gate:
+the streamed scan must reach at least 90% of the materialised run's rows per second at each worker
+count.
 - If it does not, the byte limit's default is doubled and the measurement repeated, up to the budget cap.
 - If it still does not reach 90%, the slice does not land until the cause is fixed within it: the
   stride-1 claims, or the idle time between rounds. If the cause is the idle time, the read-ahead of §5.1
@@ -1063,8 +1064,10 @@ of [libkomira_run_abi.md](libkomira_run_abi.md) requires the stream to hold an `
 needs that `komira_ctx_free` tears down. A streamed run needs the worker runtime with its dispatcher, the
 dispatch lock and the context's pool. These move into an engine core held by `ArcPointer`:
 
-- The context holds one share, and each stream whose run is still going holds one. The driver drops the
-  stream's share when the run is over (§5.2, step 7), because a finished stream's queue needs no engine.
+- The context holds one share, and each stream whose run is not yet over holds one, with or without a
+  driver thread (a stream that runs materialised needs the runtime and the dispatch lock for its first
+  request). The stream drops its share when the run is over (§5.2, step 7), because a finished stream's
+  queue needs no engine.
 - `komira_ctx_free` drops the context's share.
 - The core, and with it the worker threads, stops when the last share is dropped: by the context, by the
   end of the last running stream's run, or by its release. So closing a session (`komira_ctx_free`,
@@ -1084,8 +1087,8 @@ dispatch lock and the context's pool. These move into an engine core held by `Ar
 - **Credentials.** The session's store reads with credentials fixed when the session was given them, and
   never refreshes them (`StaticCredsSource`, `src/so/store_fs.mojo:220`). A stream whose credentials
   expire mid-read fails at the claim that meets the expiry, with the store's error, at that claim's
-  position. Today's finished answer cannot fail this way, which is one of the named cases of §6.3 and
-  §11.1.
+  position. Today's finished answer cannot fail this way, which is one of the named cases of §6.3, and one
+  reason results read whole by default (§12, decision 29).
 
 **The driver thread.** The last stage must live for the whole stream, for two reasons the code gives:
 
@@ -1118,7 +1121,8 @@ itself, and no pointer type appears in any public signature.
   from `get_next` or `get_schema`, or a stop from release, wakes it.
 - **When it ends.** When the run is over (the end queued, a limit reached, an error, a cancel, or a run
   materialised inside the stream done), it returns from its frame and ends, without waiting for release
-  (§5.2, step 7). So only a stream whose run is still going has a thread.
+  (§5.2, step 7). So only a stream that streams and whose run is still going has a thread; a stream
+  that runs materialised has none (§5.2, step 1).
 - **Detached, so an ended thread holds nothing.** The thread is created detached, so its stack is freed
   when it ends and no one joins it. A thread that has ended but was not joined would otherwise keep its
   stack until joined. Release of a stream whose run is still going tells the driver to stop and waits on
@@ -1129,8 +1133,10 @@ itself, and no pointer type appears in any public signature.
   own reader of each file (`clone_reader_for_worker`). None of it is charged to the pool (§5.3).
 
 **The cap on running streams.** Threads and mappings must be bounded by construction, as every queue is,
-so a context allows at most **eight streams whose run is still going** at once. A stream whose run is
-over (§5.2, step 7) holds no thread and no file, and does not count.
+so a context allows at most **eight running streams** at once. A running stream is one with a driver
+thread: it was decided at open to stream, and its run is still going. A stream whose run is over
+(§5.2, step 7), or that runs materialised without a driver thread, holds no thread and no file, and
+does not count.
 
 - **What a ninth open does.** It does not wait and is not refused: it runs materialised inside its stream
   (§5.11), today's behaviour, with no driver thread kept and no file held after its run. Waiting could
@@ -1143,8 +1149,8 @@ over (§5.2, step 7) holds no thread and no file, and does not count.
   caller interleave several streams, while keeping a program that holds many unread results far from the
   thread, process and memory-mapping limits (`vm.max_map_count`). It is fixed by the engine, as the read-ahead
   limits are (§12, decision 3).
-- **Under the recommendation of §11.1**, only the streams a caller asks for count, so the cap is reached
-  only by a caller who holds eight unfinished streams at once.
+- **Results read whole by default** (§12, decision 29), so only the streams a caller asks for count, and
+  the cap is reached only by a caller who holds eight unfinished streams at once.
 - **What it is not.** It is not a read-ahead driver: it runs a round only when a reader asks (§5.1).
 
 Not chosen: owning the built last stage in the `StreamedRun` value itself, rebuilt or not. A struct that
@@ -1186,8 +1192,8 @@ Writes are the one kind of statement whose open call does not return before the 
 
 **When the choice is made.** Every reason to run materialised that the plan shows is decided at open,
 before anything runs. In the first slices there are two: a join probe in the last pipeline, and the
-cap of §5.10 (the context already has eight streams whose run is still going). One reason can show only when the last stage is built: a Parquet file set whose files disagree
-on a column (§6.3). A Parquet last stage has nothing below it but join builds: the optimizer turns
+cap of §5.10 (the context already has eight running streams). One reason can show only when the last
+stage is built: a Parquet file set whose files disagree on a column (§6.3). A Parquet last stage has nothing below it but join builds: the optimizer turns
 subqueries into joins, an `IN` over a subquery becomes a semi-join probe, and a shared subplan cut as a
 breaker is read through `SOURCE_SINK_OUTPUT`, not Parquet. A probe is decided at open, so in that case
 nothing has run when the stage is built. The driver drops the stage, and runs the root segment whole
@@ -1273,7 +1279,7 @@ Every batch a stream hands out passes through one step in the result sink, in th
      A morsel's column is a slice that shares the whole buffer (`Column.slice`,
      `src/arrow/column.mojo:662-716`), so copying the buffer instead of the window would copy the whole
      column chunk once per morsel. The copy is counted (§5.3). The file-change rule (§5.9) depends on this,
-     and a test plants a mapping-backed column to show the copy is made.
+     and `a_mapping_backed_column_has_its_window_copied_at_hand_out` (§9.2) shows the copy is made.
 6. **Export check.** The batch is checked as `check_record_batch_stream` checks every batch of a
    materialised answer today (`src/arrow_ipc/c_data_stream_check.mojo:47-110`):
    - Every array is built and released, and every dictionary column is checked against its field
@@ -1484,14 +1490,16 @@ segment's id). A streamed run keeps today's rule, with one change:
     its modification time changed, or after its remote object was replaced, fails with
     `STREAM_SOURCE_CHANGED` (§5.9). A stream read after its S3 or Azure credentials expired fails with the
     store's refusal (the session's store never refreshes them, `src/so/store_fs.mojo:220`). Today's
-    finished answer cannot fail this way. This is why §11.1 asks whether results stream by default: under
-    the recommendation, only a caller who asked for a stream meets these cases, and `sql()` meets none.
+    finished answer cannot fail this way. This is why results read whole by default (§12, decision 29):
+    only a caller who asked for a stream meets these cases, and `sql()` meets none.
   - **A later batch disagrees with the first for a reason nothing above can see.** The first batch defines
     the schema, the files are compared before any claim, and width differences are converted in both
     directions. What is left would be an engine defect, and it fails by name at that batch.
 
   A stream that the cap on running streams (§5.10) turns into a run materialised does not fail: it gets
-  today's behaviour. The streamed-run slice looks for the second case on real queries: a Mojo runner in `src/sdk_exec/tests` reads every case of the SQL conformance corpus
+  today's behaviour.
+
+  The streamed-run slice looks for the later-batch case on real queries: a Mojo runner in `src/sdk_exec/tests` reads every case of the SQL conformance corpus
   (`src/tests/conformance/komira_sql_conformance/cases/`). It registers each case's tables twice: from
   Parquet files, as the corpus's existing runner does, and as resident tables in memory, so that both
   kinds of source are swept. The corpus's tables are written as one Parquet file per table, by DuckDB's
@@ -1541,9 +1549,9 @@ queued batch has passed the export check, so `get_next` never fails while buildi
   any thread, like `komira_run_progress`.
 - Today `RunControl` holds a cancel token, a progress counter and a claim cell, and no error
   (`src/sdk_exec/run_control.mojo:28-34`). The handle itself is an `OwnedPointer` freed by
-  `komira_run_free` (`src/so/_c_abi.mojo`). The open-call slice adds the code and step in a shared cell
+  `komira_run_free` (`src/so/_c_abi.mojo`). The streamed-run slice adds the code and step in a shared cell
   (an `ArcPointer`, like the claim cell), so the stream's share of the control can set them after the
-  caller has freed the handle. From then on today's run calls given a handle set them as well, so one way
+  caller has freed the handle, and the open-call slice's two calls read it. From then on today's run calls given a handle set them as well, so one way
   of reading a run's error serves both kinds of call.
 
 **Also:**
@@ -1561,7 +1569,7 @@ queued batch has passed the export check, so `get_next` never fails while buildi
   at any time, also while a `get_next` is running. That was already true of the run call.
 - **`get_next` blocks** while the driver runs a round or a breaker for it. While it waits it holds no lock
   of the context.
-- **Each stream whose run is still going has one driver thread** (§5.10), parked between requests. It
+- **Each running stream has one driver thread** (§5.10), parked between requests. It
   ends when the run is over; if the run is not, release tells it to stop and waits for it to end.
 - **The context.** `komira_ctx_free` may run before the stream is read or released (§5.10).
 - **The library stays loaded** while a stream is live, as today: the callbacks are its code.
@@ -1608,14 +1616,13 @@ invisible except that:
 
 ## 7. The SDKs
 
-This section is written for the recommendation of §11.1: `sql()` keeps today's behaviour, and a caller
-asks for a stream. Where the other option, streaming by default, would differ, it says so.
+`sql()` keeps today's behaviour and returns the whole answer, and a caller who wants batches asks for
+them (§12, decision 29).
 
 ### 7.1 Python
 
 - **`Session.sql(query)` is unchanged.** It runs the query whole before it returns, through
   `komira_sql_stream_run`, and its `Result` holds the whole answer, as today. Its schema is today's.
-  (If results streamed by default, `sql()` would be `Session.stream` below.)
 - **`Session.stream(query)`** asks for a stream. It is a new public method, and the bindings slice's pull
   request marks it as an interface change. It calls `komira_sql_open` when the library has it, and then
   **pulls the first batch before it returns** (§12, decision 5).
@@ -1659,15 +1666,16 @@ asks for a stream. Where the other option, streaming by default, would differ, i
   release under the GIL waits for a driver thread that needs nothing from Python.
 
 **`read_csv(path, chunksize=n)` and `iterator=True`** are left out until streaming is done. They need a CSV
-source that streams, a later slice (§10). What a chunk is is the second open decision (§11.2).
+source that streams, a later slice (§10). What a chunk is is the open decision (§11).
 
 **polars (`komira.pl`).**
 
 - `LazyFrame.collect(engine=...)` takes `"auto"`, `"streaming"` and `"in-memory"`, which all run the same
   engine, and refuses `"gpu"` by name. It still returns a whole `Result`.
 - `LazyFrame.collect_batches(chunk_size=None, maintain_order=True)` returns an iterator over a streamed
-  run through `komira_plan_open`, with chunks of the type §11.2 decides. `maintain_order=False` is refused
-  by name (§12, decision 4). It lands with the plan-door slice and that decision.
+  run through `komira_plan_open`, and each chunk is a `Result` over up to `chunk_size` rows, the type
+  `collect()` returns. `maintain_order=False` is refused by name (§12, decision 4). It lands with the
+  plan-door slice, and does not wait for §11, which is about `read_csv` only.
 - `sink_parquet`, `sink_csv` and `sink_ndjson` already write through the engine, with no row returned to
   Python. They stream their writes when §8 lands, with no change to their signatures.
 
@@ -1676,7 +1684,7 @@ source that streams, a later slice (§10). What a chunk is is the second open de
 `Result` keeps its two reads (`node/src/result.ts`). `session.sql(query)` is unchanged. The new
 `session.stream(query)` calls `komira_sql_open` and pulls the first batch on the session's native thread
 before the promise settles, for the reason given for Python. Its `Result` keeps the stream, instead of
-draining it. (If results streamed by default, `sql` would do this.)
+draining it.
 
 - **`for await (const batch of result)`** runs each `get_next` on the session's native thread, and
   settles one promise per batch.
@@ -2285,14 +2293,14 @@ source limits part is itself several pull requests. Each lists every part of the
     in `arrow_ipc`. The driver in `sdk_exec` fills it.
   - `komira_sql_open`, `komira_run_error_code` and `komira_run_error_step` (the next minor), reading the
     cell the streamed-run slice added.
-  - The throughput measurement, the reviewer's gate (§5.3), and the small-batch measurement (§5.12).
+  - The throughput measurement, the slice's gate (§5.3), and the small-batch measurement (§5.12).
 
   Tests: the C-interface tests of §9.2. After it, a C caller can stream. Python and Node do not call it
   yet.
 
 The slices after it:
 
-- **The bindings slice: Python and Node read streams.** Written for the recommendation of §11.1.
+- **The bindings slice: Python and Node read streams.** `sql()` stays whole (§12, decision 29).
   - `Session.stream(query)` in Python and `session.stream(query)` in Node, through `komira_sql_open`, with
     the first-batch pull. `sql()` is unchanged.
   - Every terminal of a streamed `Result` reads on the helper thread, and the `Result` keeps the run handle
@@ -2303,24 +2311,21 @@ The slices after it:
     an interface change. A streamed `Result`'s schema marks every field nullable (§6.3, §7), which the
     changelog entry and `stream()`'s docstring say. Results of `sql()` change in nothing. The docs that say
     `to_reader()` reads only what is asked change with it.
-  - **How streaming is turned off if it misbehaves.** A caller stops calling `stream()`. If results
-    streamed by default, there would be no switch (§12, decision 5): the way back would be a binding
-    release that calls `komira_sql_stream_run` again, which works while the old calls stay as they are,
-    until the old calls slice.
+  - **How streaming is turned off if it misbehaves.** A caller stops calling `stream()`. `sql()` never
+    streams, so it needs no switch.
   - **Until this slice, no user of Python or Node sees streaming at all.** Only C callers can stream after
     the open-call slice.
 
   Because §5.11 runs every statement with effects inside open, and every unstreamed shape materialised
   inside the stream, no statement is left undone after this slice, and none that works today fails,
-  except in the named cases §6.3 lists. Under the recommendation of §11.1, results of `sql()` meet none of
-  them.
+  except in the named cases §6.3 lists. Results of `sql()` meet none of them (§12, decision 29).
 - **The plan-door slice.** `komira_plan_open` (the next minor) and `open_plan`. `komira.pl`'s
   `collect_batches` streams. `DataFrame.materialize()`, `collect()` and `collect(engine=...)` stay whole
-  under the recommendation (they would stream if results streamed by default). The pandas `to_*` and
+  (§12, decision 29). The pandas `to_*` and
   polars `sink_*` writers run inside open.
 - **The CSV slice: a CSV source that streams.** It claims byte ranges cut at line ends, decodes one range
   per claim, and keeps the types inferred at open. Then `read_csv(chunksize=n)` and `iterator=True` once
-  §11.2 is decided.
+  §11 is decided.
 - **The writes slice: streamed writes.** `COPY ... TO` and the SDK writers as a streamed run with an
   in-engine writer (§8), still run to completion inside open.
 - **The read-ahead slice, if measured.** The driver thread starts the next round by itself when half the
@@ -2347,66 +2352,11 @@ The slices after it:
 The five parts of the first slice touch the libraries each names. This document is their design, as a
 change across several packages needs one. The CSV slice and the writes slice do not depend on each other.
 
-## 11. Open decisions
+## 11. The open decision
 
-Two decisions are left, both about what users see.
+One decision is left, about what users see.
 
-### 11.1 Does a result stream by default?
-
-**The trade-off.** A finished answer cannot fail, but a stream can. Today `sql()` computes the whole
-answer before it returns, so a `Result` held unread for an hour is read from memory, whatever has
-happened to its files since. A stream's run outlives the call, and lasts as long as its reader takes.
-So a `Result` held unread, then read, can fail where today's cannot:
-
-- its local file was rewritten in place (pandas' and pyarrow's `to_parquet` do that), or its modification
-  time changed: the stream fails with `STREAM_SOURCE_CHANGED` (§5.9);
-- its remote object was replaced: the same;
-- its S3 or Azure credentials expired: the session's store reads with credentials fixed when the session
-  was given them, and never refreshes them (`StaticCredsSource`, `src/so/store_fs.mojo:220`), so the
-  next read is refused by the store.
-
-Each of these fails by name, at the read, after the batches before it, and never crashes. But each is a
-query that works today and fails under a stream. Many held results whose runs are not over also each
-hold a thread and a file set's mappings, up to the cap of §5.10.
-
-**The options**, and what each looks like to a notebook user, to a data pipeline, and to the 100 task
-examples (`docs/tasks/`):
-
-- **Results stream by default.** `sql()` opens a stream and pulls its first batch (§7 says where it differs).
-  - A notebook user's held results can fail as listed, and the 9th held unfinished result on a session
-    runs whole (§5.10).
-  - A pipeline gets bounded memory for every scan without asking.
-  - The examples print the same rows. An example that prints a schema prints every field nullable.
-- **Results read whole by default; a caller asks for a stream.** `sql()` is exactly today's call: the
-  whole answer before it returns. A caller who wants batches asks for them when it runs the query, with
-  `Session.stream(query)` in Python and Node, `komira_sql_open` in C, `collect_batches` in `komira.pl`.
-  - A notebook user sees exactly today's behaviour.
-  - A pipeline that reads larger than memory asks for a stream, and accepts the failures listed above for
-    the stream it asked for.
-  - The examples are unchanged. The one task that reads more than memory (rank 28, "process a CSV larger
-    than memory") uses `Session.stream` once a CSV source streams.
-  - The cost is a second way to run a query, which decision 5 in §12 calls a cost, and fewer users get
-    streaming without knowing to ask.
-- **Results stream by default, and an unfinished stream finishes itself into memory when its session
-  does something else.** When the session starts another query, registers a table, or is closed, every
-  unfinished stream of that session whose reader was not taken runs to its end into its queue first. A
-  reader is taken by `to_reader()`, iteration or `__arrow_c_stream__`. That is event-driven, with no
-  timer.
-  - A notebook user's result is safe once the next cell runs a query. It can still fail if the file is
-    rewritten by something other than this session (pandas' `to_parquet` is not a komira query), or if
-    credentials expire before the next query.
-  - The next query pays for the previous one's rest, a surprise in its latency.
-  - A pipeline that holds a reader keeps streaming.
-  - The examples are as for the first option.
-
-**Recommended: results read whole by default, and a caller asks for a stream.** It is the only option
-under which every query that works today still works, unchanged, and it makes the promise of §6.3 simply
-true for the default path. The streams a caller asks for carry the failures above, which the caller
-accepted by asking. The mechanism of §5 and §6 is the same under every option. Only the bindings slice
-(§7, §10) differs: under the recommendation it adds `Session.stream` and leaves `sql()` alone. §7 is
-written for the recommendation, and says where the first option differs.
-
-### 11.2 What a `read_csv(chunksize=n)` chunk is
+### What a `read_csv(chunksize=n)` chunk is
 
 `read_csv(chunksize=n)` is left out until streaming is done. It needs a CSV source that streams, a later
 slice (§10). When it comes, a chunk could be:
@@ -2439,13 +2389,11 @@ Each is decided here so the slices can start, with its reason.
 4. **No unordered stream** (§5.4). A stream's order is the materialised order, and DuckDB's with its
    default settings. An unordered hand-out would be faster only by the wait for a round's slowest claim,
    and it would need a second hand-out path. polars' `maintain_order=False` is refused by name.
-5. **A stream returns after its first batch** (§7.1). `stream()` (and `sql()`, if results streamed by
-   default, §11.1) pulls the first batch before it returns. Errors before the first batch stay at the call
-   with their code and step, so code that catches errors around the call catches every error a query meets
-   before it produces rows. The cost is that the call runs one round, or the breakers, even when nothing is
-   read. Opening without a pull would move every execution error to the reads. Whether streaming is the
-   default or asked for is not decided here: it is the first open decision (§11.1), because a second way to
-   run a query is a cost and streaming by default fails some held results.
+5. **A stream returns after its first batch** (§7.1). `stream()` pulls the first batch before it returns.
+   Errors before the first batch stay at the call with their code and step, so code that catches errors
+   around the call catches every error a query meets before it produces rows. The cost is that the call runs one round, or the breakers, even when nothing is
+   read. Opening without a pull would move every execution error to the reads. That results read whole by
+   default, and a stream is asked for, is decision 29.
 6. **The plan door's cancel is `komira_plan_open`** (the plan-door slice). A `komira_plan_stream_run`
    added now would be a row that the old calls slice makes redundant.
 7. **A shape that cannot stream yet runs materialised inside the stream, and a statement with effects
@@ -2477,7 +2425,8 @@ Each is decided here so the slices can start, with its reason.
     field nullable, because a later batch can carry a null where the first had none. The conformance
     sweep looks for any later disagreement on real queries.
 11. **A late error's code and step are on the run handle** (§6.3), read by `komira_run_error_code` and
-    `komira_run_error_step`, which the open-call slice adds to `RunControl`. A binding never parses the
+    `komira_run_error_step`, which the open-call slice adds, over the code and step the streamed-run slice
+    stores in `RunControl`. A binding never parses the
     text, and the context's last error, which a stream outlives, is not overloaded. `ENOMEM` is used for
     `MEMORY_BUDGET_EXCEEDED`, so a raw consumer such as DuckDB or pyarrow sees a memory error, and `EIO`
     for every other engine error.
@@ -2526,7 +2475,8 @@ Each is decided here so the slices can start, with its reason.
     each claim turns that into `STREAM_SOURCE_CHANGED` for the stream's life, leaving only one claim's
     decode exposed, as a materialised run's reads are today. The copy at hand-out keeps a reader's batches
     out of the file's reach.
-26. **A context runs at most eight streams whose run is still going, and a ninth runs materialised**
+26. **A context runs at most eight running streams (each with a driver thread), and a ninth runs
+    materialised**
     (§5.10). Threads and file mappings must be bounded by construction. Waiting for a free place could
     deadlock a caller that holds the others unread, and refusing would fail a query that works today.
 27. **A NULL run handle is allowed** in `komira_*_open`. Release still cancels the stream's own token.
@@ -2534,6 +2484,29 @@ Each is decided here so the slices can start, with its reason.
     in released bindings** (§6.5, §10). Until then they are the way back. When it lands they change only
     in batch count and in which rows a final `LIMIT` keeps. They keep their schema rule (the first
     batch's), their one batch of no rows, and every refusal at the call.
+29. **Results read whole by default; a caller who wants batches asks for them** (§7). `sql()` keeps
+    today's behaviour and returns the whole answer. A stream is asked for when the query runs:
+    `Session.stream(query)` in Python, `session.stream(query)` in Node, `collect_batches` in `komira.pl`,
+    `komira_sql_open` and `komira_plan_open` in C. A finished answer cannot fail, but a stream's run
+    outlives the call, so a stream held unread and then read can fail where today's answer cannot: its
+    local file rewritten in place or only touched, or its remote object replaced (`STREAM_SOURCE_CHANGED`,
+    §5.9), or its S3 or Azure credentials expired (the session's store never refreshes them,
+    `src/so/store_fs.mojo:220`). Each fails by name, at the read, after the batches before it. Under this
+    decision only a caller who asked for a stream meets them, so every query that works today through
+    `sql()` still works, unchanged, and the promise of §6.3 holds for the default path. Not chosen:
+    - streaming by default, which gives every scan bounded memory without asking, but lets a notebook's
+      held results fail as listed;
+    - streaming by default with unfinished streams run to their end into memory when the session does
+      something else, which still fails a result whose file something outside the session rewrites, and
+      makes the next query pay for the previous one's rest.
+
+    The cost is a second way to run a query, and that users get streaming only by asking. The examples
+    (`docs/tasks/`) are unchanged; the one task that reads more than memory (rank 28, "process a CSV
+    larger than memory") uses `Session.stream` once a CSV source streams.
+30. **The logical plan is the same for a streamed run as for a materialised one.** No plan or envelope
+    field says whether to stream. Streaming is a property of the call that runs the plan
+    (`komira_sql_open`, `komira_plan_open`), so one plan runs either way, and the plan wire, the lowering
+    and their goldens are unchanged (§5.5, decision 17).
 
 ## 13. Docs this design finds stale
 
