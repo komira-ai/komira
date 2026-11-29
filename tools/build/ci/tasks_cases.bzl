@@ -19,12 +19,23 @@ them (nothing builds them) and hold:
     one too, has its own target named after it, and `:examples` reaches it;
   - the real package: its roots are `:examples` and the targets that do not
     change with the tree (the pages check and the four refusals), and its
-    aggregate reaches every task directory's target.
+    aggregate reaches every task directory's target;
+  - the macOS twins: each tree's `:examples_macos_arm64` holds exactly one
+    twin per example and probe, the added directory's too, and no twin is a
+    check of the Linux set;
+  - what a change selects for macOS, the selector (buildrules' `select`) and
+    darwin.bzl run as pr.yml runs them over the `after` tree: a change to one
+    task directory's example selects that directory's targets alone and builds
+    exactly its twin; one to a directory with a probe builds the example's and
+    the probe's twins; a change to the wheel (the placeholder every test
+    installs) builds every twin; a change reaching no example builds none.
 """
 
+load("@buildrules//rules/affected:defs.bzl", "make_graph", "select", "without_left_out")
 load(":ci_graph.bzl", "check_nodes", "closure", "roots")
+load(":darwin.bzl", "SOME", "darwin_select", "twin_labels", "twins_of")
 load(":roots.bzl", "root_files")
-load(":rules.bzl", "AGGREGATE", "EXCLUDED")
+load(":rules.bzl", "AGGREGATE", "EXCLUDED", "twins_pattern")
 
 TASKS_PACKAGE = "komira//python/docs/tasks"
 
@@ -116,6 +127,8 @@ def task_tree_cases(ctx):
     if lost:
         out.append("tasks: {}:examples does not reach {}".format(TASKS_PACKAGE, ", ".join(lost)))
 
+    out += _twin_cases(ctx)
+
     # the comparison itself: a differing file is named, identical outputs name none
     if generated_files_differ({"a": ["x"], "b": ["y"]}, {"a": ["x"], "b": ["z"]}) != ["b"]:
         out.append("tasks: generated_files_differ must name the one file whose lines differ")
@@ -123,4 +136,51 @@ def task_tree_cases(ctx):
         out.append("tasks: generated_files_differ must name a file only one side has")
     if generated_files_differ(files_before, files_before) != []:
         out.append("tasks: generated_files_differ must find nothing between identical outputs")
+    return out
+
+# A package outside the examples, in the scope of the selection cases: a change to it reaches no
+# example (tools/build/ci/cases.bxl's fixture).
+_OTHER = "komira//tools/build/ci/fixture"
+_OTHER_PKG = "tools/build/ci/fixture/agg"
+
+def _macos_selection(ctx, g, package, changed):
+    """The twins pr.yml's macOS part builds for a change to the files `changed`, over the graph `g`:
+    the selector's targets, without the twins (the row rules.bzl EXCLUDED holds for the real
+    package), through darwin_select with no library of the macOS set."""
+    v = select(struct(widen = [], inert = []), changed, g, _OTHER_PKG)
+    kept = without_left_out(ctx, v.targets, [twins_pattern(package)])
+    twins = twins_of(twin_labels(ctx, [package + ":examples_macos_arm64"])).twins
+    return v, darwin_select(kept, [], [AGGREGATE], "komira//release:mopm_darwin_libs", twins, [package + ":examples_macos_arm64"])
+
+def _twin_cases(ctx):
+    out = []
+
+    # one twin per example and probe, the added one too, and none a check of the Linux set
+    for package, names in [(_BEFORE, _BEFORE_CHECKS), (_AFTER, _AFTER_CHECKS)]:
+        twins = twins_of(twin_labels(ctx, [package + ":examples_macos_arm64"]))
+        want = {l: l + "_macos_arm64" for l in _labels(package, [n for n in names if n != "examples"])}
+        if twins.failure or twins.twins != want:
+            out.append("tasks: the twins of {}:examples_macos_arm64 are {} ({}), wanted {}".format(package, twins.twins, twins.failure, want))
+        linux = _fixture_nodes(ctx, package)
+        leaked = sorted([l for l in linux.keys() if l.endswith("_macos_arm64")])
+        if leaked:
+            out.append("tasks: {} are checks of the Linux set".format(", ".join(leaked)))
+
+    # what a change builds for macOS
+    g = make_graph(ctx, [_AFTER + ":", _OTHER + ":leaf", _OTHER + ":leaf_src"], "komira//" + _OTHER_PKG + ":")
+    tree = _AFTER.split("//")[1] + "/"
+    for name, changed, twins in [
+        ("one example changed builds exactly its twin", [tree + "3-c/expected_output.txt"], ["3-c"]),
+        ("a directory with a probe builds its example's and its probe's twins", [tree + "2-b/expected_output.txt"], ["2-b", "2-b__probe_x"]),
+        ("a probe changed builds its directory's twins", [tree + "2-b/probe_x.py"], ["2-b", "2-b__probe_x"]),
+        ("the wheel changed builds every twin", [tree + "placeholder_wheel.txt"], ["1-a", "2-b", "2-b__probe_x", "3-c"]),
+        ("a change that reaches no example builds no twin", ["tools/build/ci/fixture/leaf.txt"], []),
+    ]:
+        v, got = _macos_selection(ctx, g, _AFTER, changed)
+        want = _labels(_AFTER, [t + "_macos_arm64" for t in twins])
+        linux = sorted([t for t in v.targets if t.startswith(_AFTER + ":") and t.split(":")[1][0].isdigit() and not t.endswith("_macos_arm64") and not t.endswith("__files")])
+        if got.targets != want or (twins and got.kind != SOME):
+            out.append("tasks: {}: the macOS part builds {} ({}: {}), wanted {}".format(name, got.targets, got.kind, got.reason, want))
+        if linux != _labels(_AFTER, twins):
+            out.append("tasks: {}: the selector reaches the examples {}, wanted {}".format(name, linux, _labels(_AFTER, twins)))
     return out

@@ -84,6 +84,11 @@ DEFAULT = "komira//ci:pr_default"
 # No row ships today: the mechanism stays, held by heavy_cases.bzl over rows written there.
 HEAVY = []
 
+def twins_pattern(package):
+    """The uquery expression of the macOS twins of the common-task examples of `package` and
+    their aggregate (python/task_examples.bzl): its targets named `<target>_macos_arm64`."""
+    return "attrregexfilter(name, '_macos_arm64$', {}:)".format(package)
+
 # The checks `//ci:pr` leaves out on purpose, each a (pattern, reason). Most are Python, and
 # Python serves only the Python SDK and its py_tests (tests/python_closure_allowlist.bzl,
 # PYTHON_SURFACE). The aggregate holds no Python rule; `python_guard.bxl:check` fails when it
@@ -98,7 +103,7 @@ EXCLUDED = [
     ("komira//python:komira_wheel_macos_arm64", "the macOS arm64 wheel: it is built for the darwin-arm64 platform on the farm's macOS workers by pypi.yml (job build-macos-arm64), and never by a pull request (the Linux wheel and the wheel rule's own cases are the aggregate's)"),
     ("komira//python:tpch_via_wheel_test", "TPC-H q1 to q22 at scale factor 1 through the installed wheel against DuckDB: 22 engine queries over staged sf1 data, a validation run and not a build-and-unit-test check (B9); it is built on request (`./buck2 build komira//python:tpch_via_wheel_test`), and the answer check it uses is held in the pull request by `//python/tests:tpch_compare_test`"),
     ("komira//python:wheel_install_test_macos_arm64", "the macOS arm64 wheel's install test: it runs on the farm's macOS workers in pypi.yml (job build-macos-arm64), and never in a pull request (the Linux install tests are the aggregate's)"),
-    ("komira//python/docs/tasks:examples_macos_arm64", "the common-task examples on the macOS arm64 wheel: built for darwin-arm64 on the farm's macOS workers by release-macos.yml (step `build the macOS Python harness tests`), never by a pull request (each example's Linux run, `komira//python/docs/tasks:<rank>-<slug>`, is the aggregate's, through `komira//python/docs/tasks:examples`)"),
+    (twins_pattern("komira//python/docs/tasks"), "the macOS twins of the common-task examples and their aggregate, `komira//python/docs/tasks:<target>_macos_arm64` (python/task_examples.bzl): each example and probe run on the macOS arm64 wheel, configured for darwin-arm64 alone, so the Linux part never builds them; pr.yml's macOS part builds the twin of each example and probe the change reaches (tools/build/ci/darwin.bzl), and release-macos.yml the aggregate (step `build the macOS Python harness tests`); each example's Linux run, `komira//python/docs/tasks:<rank>-<slug>`, is the aggregate's, through `komira//python/docs/tasks:examples`"),
     ("komira//python/docs/task_tree_fixture/...", "the two task trees of tools/build/ci/tasks_cases.bzl, configured by cases.bxl to hold that a task directory added changes no generated target list; their wheel and driver are placeholders, so they are analysed and never built (a change to them alone selects only these, so the selector answers with the whole aggregate)"),
     ("komira//python/tests:pyarrow-25.0.1-cp313-cp313-macosx_12_0_arm64.whl", "the pinned macOS arm64 pyarrow wheel, which only the macOS wheel's install test reads (komira//python:wheel_install_test_macos_arm64, above): it is compatible with darwin-arm64 alone, so a change to python/tests/BUCK that selects it by name would fail the Linux build as incompatible"),
     ("komira//python/tests:protobuf-7.36.2-cp310-abi3-macosx_10_9_universal2.whl", "the pinned macOS protobuf wheel, which only the macOS wheel's install test reads (komira//python:wheel_install_test_macos_arm64, above): it is compatible with darwin-arm64 alone, so a change to python/tests/BUCK that selects it by name would fail the Linux build as incompatible"),
