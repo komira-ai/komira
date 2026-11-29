@@ -12,6 +12,10 @@
 #   under a count one off are refused, and each count verifies its own key;
 # - only a stated count from 600000 to 10000000 is read: a correct key at
 #   1000 rounds is refused, and so are 599999 and 10000001;
+# - the count create writes is held to that range at compile time: both ends
+#   of the range pass the check and are written unchanged, and so does
+#   PBKDF2_ITERATIONS (a count outside it fails the build:
+#   tests//negative/password_iterations);
 # - upper-case hex is read as lower case;
 # - the password is its UTF-8 bytes, unnormalized: a precomposed and a
 #   decomposed accent are different passwords; the empty password is one;
@@ -37,6 +41,7 @@ from password import (
     SALT_BYTES,
     PasswordHash,
 )
+from password.password_hash import _storable_iterations
 
 
 comptime _PW = "correct horse battery staple"
@@ -161,6 +166,14 @@ def test_stored_count_range() raises:
     )
 
 
+def test_written_count_held_to_stored_range() raises:
+    # Each end of the range builds and is written as it is; a count one past
+    # either end does not build (tests//negative/password_iterations).
+    assert_equal(_storable_iterations[MIN_STORED_ITERATIONS](), MIN_STORED_ITERATIONS)
+    assert_equal(_storable_iterations[MAX_STORED_ITERATIONS](), MAX_STORED_ITERATIONS)
+    assert_equal(_storable_iterations[PBKDF2_ITERATIONS](), PBKDF2_ITERATIONS)
+
+
 def test_upper_case_hex_is_read() raises:
     assert_true(
         PasswordHash.from_encoded(
@@ -275,6 +288,7 @@ def main() raises:
     test_independent_values_verify()
     test_iteration_count_read_from_hash()
     test_stored_count_range()
+    test_written_count_held_to_stored_range()
     test_upper_case_hex_is_read()
     test_password_is_its_bytes()
     test_long_key_is_the_hmac_key()
