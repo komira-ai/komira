@@ -16,6 +16,8 @@
 .github/ci/coverage_measure.sh	coverage and mutation tooling: to port to Zig
 .github/ci/tests/coverage_ci_cases.sh	coverage and mutation tooling: to port to Zig
 buck2	a thin wrapper: runs the pinned buck2 release
+python/docs/task_tree_fixture/**/*.py	the probes of the two task trees of tools/build/ci/tasks_cases.bzl: a probe is found by its name, probe_<name>.py, so the fixture needs the file; the trees are analysed and never built, so nothing runs it
+python/docs/tasks/**/*.py	the Python examples and probes of the common tasks: each is the program a page shows, run from the installed wheel and compared with its recorded output (docs/tasks/README.md)
 python/examples/analysis_job.py	the Python package's analysis job example: run from the installed wheel and compared with DuckDB (python/examples/README.md)
 python/examples/quickstart.py	the Python package's quickstart: the example the README shows and the release smoke runs (python/examples/README.md)
 python/komira/**/*.py	the Python package and its UDF runtime: their sources are Python (docs/design/python_package.md)
@@ -26,6 +28,8 @@ src/parquet_codec/tests/fixtures/parquet/gen_pyarrow_fixtures.py	fixture provena
 src/tests/conformance/komira_datetime_conformance/regen_goldens.sh	conformance fixture generator: to port to Zig
 src/tests/e2e/komira_formats_e2e/tests/fixtures/orc/gen_pyarrow_orc_fixtures.py	fixture provenance: the pyarrow program that wrote the ORC fixtures beside it (a third-party writer is the point)
 src/tests/e2e/komira_tls_interop_e2e/cpython_peer.py	interop peer: a TLS peer on CPython's ssl module (OpenSSL), the third-party side of the test
+src/tests/e2e/pandas_e2e/**/*.py	the pandas cells of the surface capability matrix: each holds komira's pandas-shaped frame to the pinned pandas, so it is a Python test of the SDK surface (AGENTS.md T11; docs/design/dataframe_surface.md section 10)
+src/tests/e2e/polars_e2e/**/*.py	the polars cells of the surface capability matrix: each holds komira.pl to the pinned polars, so it is a Python test of the SDK surface (AGENTS.md T11; docs/design/dataframe_surface.md section 10)
 third_party/git/git_build.sh	vendored-build driver for git's own make (curl's configure, zlib's build): they run sh themselves; an exception, not to be ported
 tools/build/coverage/census.sh	coverage and mutation tooling: to port to Zig
 tools/build/examples/python_binding/hello_test.py	binding test: the Python binding of the shared library is tested in Python (ctypes, pyarrow)

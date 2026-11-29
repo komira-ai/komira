@@ -15,7 +15,7 @@ the built files; this page adds what each file contains.
 
 | file | third-party code inside | licence | required notice | `NOTICE` section |
 |---|---|---|---|---|
-| `libkomira.so` | none: komira's own Mojo, compiled by Modular's compiler | Apache-2.0 | none beyond `LICENSE` | (LICENSE) |
+| `libkomira.so` | lz4 1.10.0, the library (static, names prefixed `komira_lz4_`); otherwise komira's own Mojo, compiled by Modular's compiler | BSD-2-Clause (lz4); Apache-2.0 | lz4: copyright notice, conditions and disclaimer reproduced for binary redistribution | "Third-party code inside the native files" 7; (LICENSE) |
 | `libkomira_async_rt_native.so.1` | none: komira's C | Apache-2.0 | none | (LICENSE) |
 | `libkomira_async_api_native.so.1` | none: komira's C | Apache-2.0 | none | (LICENSE) |
 | `libkomira_fs_native.so.1` | none: komira's C | Apache-2.0 | none | (LICENSE) |
@@ -23,7 +23,7 @@ the built files; this page adds what each file contains.
 | `libkomira_metrics_native.so.1` | none: komira's C | Apache-2.0 | none | (LICENSE) |
 | `libkomira_objectstore_native.so.1` | none: komira's C | Apache-2.0 | none | (LICENSE) |
 | `libkomira_scan_source_native.so.1` | none: komira's C | Apache-2.0 | none | (LICENSE) |
-| `libkomira_compression_native.so.1` | snappy 1.3.1 (static); LLVM libc++ and libc++abi from the Zig toolchain (static, symbols local) | BSD-3-Clause; Apache-2.0 with LLVM exceptions | snappy: copyright notice, conditions and disclaimer reproduced for binary redistribution; libc++: none for object code (LLVM exception), recorded anyway | "Third-party code inside the native files" 1 and 3 |
+| `libkomira_compression_native.so.1` | snappy 1.3.1 (static); zstd 1.5.7 (static, names prefixed `komira_zstd_`); LLVM libc++ and libc++abi from the Zig toolchain (static, symbols local) | BSD-3-Clause (snappy); BSD-3-Clause, the option komira takes of zstd's BSD-3-Clause or GPL-2.0; Apache-2.0 with LLVM exceptions | snappy and zstd: copyright notice, conditions and disclaimer reproduced for binary redistribution; libc++: none for object code (LLVM exception), recorded anyway | "Third-party code inside the native files" 1, 3 and 6 |
 | `libkomira_parquet_codec_native.so.1` | Brotli decoder 1.1.0 (static, names prefixed `komira_brotli_`) | MIT | copyright notice and permission notice reproduced | same section, 2 |
 | `libkomira_crypto_native.so.1` | aws-lc 1.39.0 libcrypto (static, names prefixed `komira_awslc_`), with komira's SHA-256 C | Apache-2.0 OR ISC (AWS-LC's files); OpenSSL License and original SSLeay License, ISC, MIT, BSD-3-Clause (inherited parts, as its LICENSE states) | its NOTICE reproduced in `NOTICE`; its LICENSE (every notice, condition and disclaimer of those licences) carried unmodified as `.dist-info/licenses/AWS_LC_LICENSE` | same section, 4 |
 | `libkomira_http_core_native.so.1` | s2n-tls 1.5.6 (static, names prefixed `komira_s2n_`); `DT_NEEDED` on the crypto owner above | Apache-2.0 | its NOTICE reproduced in `NOTICE`; its LICENSE carried unmodified as `.dist-info/licenses/S2N_TLS_LICENSE` | same section, 5 |
@@ -33,8 +33,9 @@ the built files; this page adds what each file contains.
 
 Sources and pins: snappy `//third_party/snappy` (version and archive sha256
 there), Brotli `//third_party/brotli`, aws-lc `//third_party/aws-lc`, s2n-tls
-`//third_party/s2n-tls` (same). The archive's `COPYING` and
-`LICENSE` are extracted unmodified as that target's files.
+`//third_party/s2n-tls`, zstd `//third_party/zstd`, lz4 `//third_party/lz4`
+(same). The archive's `COPYING`, `LICENSE` and (lz4) `lib/LICENSE` are
+extracted unmodified as that target's files.
 
 ## What the wheel does not carry
 
@@ -47,53 +48,72 @@ there), Brotli `//third_party/brotli`, aws-lc `//third_party/aws-lc`, s2n-tls
   `libpthread.so.0`, `ld-linux-x86-64.so.2` (glibc; the wheel tag
   `manylinux_2_35` is its floor: `libAsyncRTRuntimeGlobals.so` needs
   `GLIBC_2.35`, one above the floor of komira's own files).
-- **Codec libraries opened at run time**: `libz`, `liblz4`, `libzstd`,
-  `libbz2`, `liblzma` are opened with `dlopen` by soname on first use of
-  their codec (`src/compression/src/compression/codec_libraries.mojo` and the
-  zlib and lz4 packages). They are not `DT_NEEDED`, not carried, and are
+- **Codec libraries opened at run time**: `libz`, `libbz2`, `liblzma` are
+  opened with `dlopen` by soname on first use of their codec
+  (`src/compression/src/compression/codec_libraries.mojo` and the zlib
+  package). zstd and lz4 are not among them: they are linked in (above). They are not `DT_NEEDED`, not carried, and are
   the host's own files under their own licences; komira neither copies nor
   links them, so no notice of theirs is owed by the wheel.
-  If one is absent, each call of that codec raises
-  `<package>: cannot load <soname>: <the loader's error>`; other codecs and Parquet files that do
+  If one is absent, the first call of that codec aborts with
+  `compression: cannot load <soname>`; other codecs and Parquet files that do
   not use it are unaffected.
-- **The AWS, Google and Azure clients**: not in the wheel. The Mojo closure of
-  the `so` package is `sdk_exec`'s (read from the `deps` of each `BUCK` file
-  from `so` down): it holds `http_client`, `http_core`, `net`, `objectstore`,
-  `iceberg_catalog` and `crypto`, and no `aws_*`, `gcp_*` or `azure_*`
-  package. aws-lc and s2n-tls are carried, in the crypto and http_core owner
-  libraries above (Linux; on macOS arm64 there are no owner libraries, and
-  libkomira.dylib links the same archives statically, under the same
-  notices). A
+  Each must be a library the hosts of the wheel's platform provide:
+  `komira//tools/build/package/libkomira:dist_opens` refuses, in the pull
+  request's check, a closure that opens one a platform's row of `HOST_LIBS`
+  (`tools/build/package/system_libs.bzl`) lacks. macOS provides libz, libbz2
+  and liblzma, and no libzstd or liblz4.
+- **The AWS, Google and Azure clients**: compiled into libkomira, as Mojo,
+  for the object stores a bound table reads. The Mojo closure of the `so`
+  package (read from the `deps` of each `BUCK` file from `so` down) is
+  `sdk_exec`'s, which holds `http_client`, `http_core`, `net`, `objectstore`,
+  `iceberg_catalog` and `crypto`, and the object stores of `so.store_fs`:
+  `objectstore_s3` (with `aws_core` and `aws_s3`), `azure_blob` (with
+  `azure_core`) and `objectstore_gcs` (with `gcp_core`, `gcp_storage` and
+  `grpc`). None of them owns a native library, so the native files of the
+  wheel are the same. aws-lc and s2n-tls are carried, in the crypto and
+  http_core owner libraries above (Linux; on macOS arm64 there are no owner
+  libraries, and libkomira.dylib links the same archives statically, under
+  the same notices). A
   change that adds a third-party library to the closure changes the table of
   `libkomira_elf_report` and must update this page and `NOTICE` in the same
   pull request.
-- **Generated clients** (`NOTICE`, "Generated clients"): not in libkomira's
-  closure, so no text derived from botocore or googleapis is in the wheel.
+- **Generated clients** (`NOTICE`, "Generated clients"): libkomira compiles
+  in the generated S3 client (`aws_s3`, from botocore's service model) and
+  Cloud Storage client (`gcp_storage`, from googleapis's `storage.proto`), so
+  text derived from botocore and googleapis is in the wheel in binary form,
+  under the Apache-2.0 attribution `NOTICE` gives it.
 
 ## Telemetry and network
 
 Verified by reading, not by running anything on a developer machine:
 
-- `libkomira`'s dynamic symbol table is exactly the twenty-five `komira_*` exports
+- `libkomira`'s dynamic symbol table is exactly the twenty-seven `komira_*` exports
   (`exports_exact` gate in `src/so/tests/gate/`). None takes a URL, host or
   socket: they take a local file path, a worker count and memory budget, the bytes of a plan, SQL text, or a
-  credential's kind, name and field values, a run handle, or an Arrow C stream the caller
+  credential's kind, name and field values, a run handle, the bytes of a bound source, or an Arrow C stream the caller
   produced, and return bytes,
   text, an id, a run handle, two counts, an Arrow C stream or a status.
 - The closure holds network code: `async_rt`'s reactor and socket primitives,
   `net`, `http_core` (HTTP and TLS) and `http_client`, which the engine uses
-  to read object stores and to call an Iceberg REST catalog. No export of the
-  twenty-five reaches it: `komira_ctx_new` and `komira_ctx_new_with_options`
+  to read object stores and to call an Iceberg REST catalog. Two exports of the
+  twenty-seven reach it, and only for a table the caller bound to an object store:
+  `komira_add_sql_binding`, given an `s3://`, `az://` or `gs://` location,
+  reads the objects' footers from that store (and lists it for a glob; a
+  `gs://` store over gRPC on TLS), with the endpoint the caller passed and a
+  credential the caller sealed; and `komira_sql_stream`
+  and `komira_sql_stream_run` read such a table's objects through the same
+  store (`so.store_fs`). A table bound to a local path, and every other export,
+  opens no connection: `komira_ctx_new` and `komira_ctx_new_with_options`
   start the engine's worker threads and open nothing, and `komira_register_parquet` lists and reads local files
   only (`parquet_footers` reads through `LocalFs`), as do `komira_register_csv` and
-  `komira_register_json`, which infer a local file's schema; `komira_sql_stream` and
-  `komira_sql_stream_run` run `sdk_exec.run_sql`, whose scans read the local file system only
-  (`LocalOnlyScanFs`) and whose `COPY ... TO` refuses a URL
+  `komira_register_json`, which infer a local file's schema; the `COPY ... TO` of
+  `komira_sql_stream` refuses a URL
   (`check_copy_target`); the run-handle calls (`komira_run_new`, `_free`, `_cancel`,
   `_progress`) touch only a cancel flag and two counters in memory; `komira_plan_stream` runs
   `sdk_exec.run_plan`, with the same local-only scans, and the plan decoder
-  refuses a scan of a remote file system (`PLAN_WIRE_UNSUPPORTED_REMOTE_FS`)
-  and an envelope with a write target; `komira_register_arrow_stream` reads only the memory of the stream it is given,
+  refuses a scan of a remote file system (`PLAN_WIRE_UNSUPPORTED_REMOTE_FS`);
+  an envelope with a write target is written to a local file
+  (`sdk_exec.run_plan_write`, which refuses a URL with `check_copy_target`); `komira_register_arrow_stream` reads only the memory of the stream it is given,
   through that stream's own callbacks; the other exports read a local file or
   the bytes given.
 - Nothing is sent anywhere. `docs/design/logging_and_telemetry.md` records

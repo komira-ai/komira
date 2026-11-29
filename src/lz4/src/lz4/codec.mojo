@@ -8,16 +8,16 @@
 # leaf both depend on.
 #
 # The LZ4 FRAME entries (`LZ4F_*`, the interoperable Kafka/Arrow-IPC framing)
-# are a distinct codec (frame vs raw block) and live in `frame.mojo`, which
-# shares this file's liblz4 handle.
+# are a distinct codec (frame vs raw block) and live in `frame.mojo`, over
+# the same linked library.
 #
-# # Approach: runtime dlopen via OwnedDLHandle, singleton via stdlib `_Global`
+# # Approach: lz4 linked statically
 #
-# RUNTIME dlopen via OwnedDLHandle of the system liblz4, cached in a
-# process-lifetime `_Global` runtime slot (init-once, cross-compile-unit-
-# coherent). No env var and no `unsafe_from_address`. A distinct `_Global`
-# name keeps this handle independent of other packages' liblz4 singletons;
-# `frame.mojo` uses this same handle.
+# FFI-BOUNDARY: lz4 1.10.0, statically linked from //third_party/lz4 with
+# every symbol renamed komira_lz4_* (LZ4_compress_default is
+# komira_lz4_compress_default), and declared here with `external_call`. No
+# library is opened at run time, so no host needs a liblz4. liblz4 keeps no
+# pointer to a caller buffer past a call and owns no memory a caller sees.
 #
 # # Encapsulation (FFI boundary)
 #
@@ -35,107 +35,13 @@
 # compiler does not enforce it):
 #   * `_lz4_compress_ffi` / `_lz4_decompress_ffi` take raw pointers with
 #     caller-chosen origins (NOT wildcards), cast to an untracked origin ONLY
-#     at the handle.call site; `_lz4_compress_bound_ffi`. Only the safe
+#     at the `external_call` site; `_lz4_compress_bound_ffi`. Only the safe
 #     wrappers in this file call them.
-#   * The OwnedDLHandle singleton is a stdlib `_Global` runtime slot; its
-#     `get_or_create_ptr()` returns an untracked-origin pointer into
-#     process-lifetime static storage (NO env var, NO `unsafe_from_address`).
-#   * Every `handle.call` site carries a `# SAFETY:` comment.
+#   * Every `external_call` site carries a `# SAFETY:` comment.
 # =============================================================================
 
-from std.ffi import OwnedDLHandle, _Global
+from std.ffi import external_call
 from std.memory import alloc
-from std.sys.info import CompilationTarget
-
-
-# -----------------------------------------------------------------------------
-# Per-OS soname.
-# -----------------------------------------------------------------------------
-
-comptime LIBLZ4_SONAME: StaticString = (
-    "liblz4.dylib" if CompilationTarget.is_macos() else "liblz4.so.1"
-)
-
-# -----------------------------------------------------------------------------
-# Process-lifetime OwnedDLHandle singleton via the stdlib `_Global` runtime slot.
-#
-# `_Global[name, init_fn]` provides a name-keyed, process-global, init-once,
-# cross-compile-unit-coherent slot managed by the KGEN runtime: no env var, no
-# address laundering. The distinct `_Global` name keeps this liblz4 handle
-# (raw-block and, through frame.mojo, frame entries) independent of any other
-# package's singleton.
-# -----------------------------------------------------------------------------
-
-
-struct _Lz4Library(Movable):
-    """What the handle slot holds: the library's handle, or the refusal
-    `_load_lz4_library` made when it could not be loaded (then `handle` is
-    empty)."""
-
-    var handle: Optional[OwnedDLHandle]
-    var refusal: String
-
-    def __init__(out self, var handle: OwnedDLHandle):
-        self.handle = Optional[OwnedDLHandle](handle^)
-        self.refusal = String()
-
-    def __init__(out self, *, var refusal: String):
-        self.handle = None
-        self.refusal = refusal^
-
-
-def _load_lz4_library(soname: String) -> _Lz4Library:
-    """dlopen `soname` as the slot's value: the handle, or the refusal
-    `lz4: cannot load <soname>: <the loader's error>`. A `_Global` init
-    function cannot raise, so the refusal is kept and the accessor raises it
-    at each use: a missing library is a raise at that call, never an abort."""
-    try:
-        return _Lz4Library(OwnedDLHandle(soname))
-    except e:
-        return _Lz4Library(
-            refusal="lz4: cannot load " + soname + ": " + String(e)
-        )
-
-
-def _init_lz4_codec_handle() -> _Lz4Library:
-    """`_Global` init_fn: dlopen liblz4 exactly once per process (KGEN-serialized)."""
-    return _load_lz4_library(LIBLZ4_SONAME)
-
-
-# The slot's name: one process-wide slot, in every module that spells it.
-comptime _LZ4_SLOT_NAME = "komira_lz4_codec_handle"
-
-comptime _LZ4_CODEC_GLOBAL = _Global[_LZ4_SLOT_NAME, _init_lz4_codec_handle]
-
-
-@always_inline
-def _lz4_library_handle(
-    slot: UnsafePointer[_Lz4Library, MutUntrackedOrigin]
-) raises -> UnsafePointer[OwnedDLHandle, MutUntrackedOrigin]:
-    """The handle `slot` holds; raise its refusal when it holds none.
-
-    SAFETY: FFI boundary. `slot` is a `_Global` slot's pointer, into
-    KGEN-runtime-managed static storage (process-lifetime, never freed); the
-    handle in it is never taken out or replaced, so the returned pointer stays
-    valid for the process.
-    """
-    if not slot[].handle:
-        raise Error(slot[].refusal)
-    return UnsafePointer(to=slot[].handle.value())
-
-
-@always_inline
-def _default_lz4_codec_handle() raises -> UnsafePointer[
-    OwnedDLHandle, MutUntrackedOrigin
-]:
-    """Return the process-lifetime liblz4 handle (init-once via `_Global`), or
-    raise the refusal of a library that could not be loaded.
-
-    SAFETY: FFI boundary. Targets KGEN-runtime-managed static storage
-    (process-lifetime); `MutUntrackedOrigin` is the stdlib `_Global` API's own
-    return type, confined to this FFI helper. No env var, no `unsafe_from_address`.
-    """
-    return _lz4_library_handle(_LZ4_CODEC_GLOBAL.get_or_create_ptr())
 
 
 # -----------------------------------------------------------------------------
@@ -164,12 +70,11 @@ def _lz4_decompress_ffi[
 
     SAFETY: liblz4 reads exactly `src_size` bytes from `src` and writes up to
     `dst_capacity` bytes to `dst`. Both buffers are caller-owned for the
-    synchronous call; liblz4 retains no pointer past the call. The handle is a
-    process-lifetime singleton. Origins are cast to an untracked origin ONLY at
-    the call site. The raw pointers reach only this file's safe wrappers.
+    synchronous call; liblz4 retains no pointer past the call. Origins are cast
+    to an untracked origin ONLY at the call site. The raw pointers reach only
+    this file's safe wrappers.
     """
-    var handle_ptr = _default_lz4_codec_handle()
-    var result = handle_ptr[].call["LZ4_decompress_safe", Int32](
+    var result = external_call["komira_lz4_decompress_safe", Int32](
         src.unsafe_mut_cast[True]().unsafe_origin_cast[MutUntrackedOrigin](),
         dst.unsafe_origin_cast[MutUntrackedOrigin](),
         Int32(src_size),
@@ -202,8 +107,7 @@ def _lz4_compress_ffi[
 
     SAFETY: identical contract to `_lz4_decompress_ffi`.
     """
-    var handle_ptr = _default_lz4_codec_handle()
-    var result = handle_ptr[].call["LZ4_compress_default", Int32](
+    var result = external_call["komira_lz4_compress_default", Int32](
         src.unsafe_mut_cast[True]().unsafe_origin_cast[MutUntrackedOrigin](),
         dst.unsafe_origin_cast[MutUntrackedOrigin](),
         Int32(src_size),
@@ -227,9 +131,8 @@ def _lz4_compress_bound_ffi(src_size: Int) raises -> Int:
     Pure-arithmetic on the C side (`(inputSize) + ((inputSize)/255) + 16`), but
     we keep the FFI shape for parity with the lz4 ABI's bound contract.
     """
-    var handle_ptr = _default_lz4_codec_handle()
     return Int(
-        handle_ptr[].call["LZ4_compressBound", Int32](Int32(src_size))
+        external_call["komira_lz4_compressBound", Int32](Int32(src_size))
     )
 
 
