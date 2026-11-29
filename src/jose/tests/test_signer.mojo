@@ -610,8 +610,10 @@ def test_every_constructor_derives_the_kid() raises:
         joined += c + "\n"
     assert_equal(
         joined,
-        "def __init__(out self, *, alg: String, var private_key: SecretValue) raises:\n"
-        + "def es256(var private_key: SecretValue) raises -> JwsSigner:\n"
+        "def __init__( out self, *, alg: String, var private_key: SecretValue,"
+        + " kid_form: KidForm = KidForm.rfc7638_thumbprint(), ) raises:\n"
+        + "def es256( var private_key: SecretValue, kid_form: KidForm ="
+        + " KidForm.rfc7638_thumbprint(), ) raises -> JwsSigner:\n"
         + "def eddsa(var seed: SecretValue) raises -> JwsSigner:\n"
         + "def rs256(var pkcs8_der: SecretValue) raises -> JwsSigner:\n",
     )
