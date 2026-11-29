@@ -43,7 +43,13 @@
 #      epoch), and a `now` earlier than one already seen is refused, so a
 #      clock step back cannot shorten a retirement;
 #   5. `rotate` refuses a key of another algorithm, a second staged key, and
-#      a key whose `kid` the keyring already holds.
+#      a key the keyring already holds: one with the same `kid`, or the same
+#      public key (the same RFC 7638 thumbprint) under another key id form
+#      (thumbprint.mojo), which would publish one key under two `kid`s.
+#
+# The keyring signs and publishes under each signer's own `kid`, whichever
+# key id form (`KidForm`) the signer was built with; `promote` and `retire`
+# name a key by that `kid`.
 #
 # `rotate` clears the publication record, so a staged key counts as published
 # only from a document rendered after it was staged.
@@ -65,6 +71,7 @@ from jwks import Jwk, render_jwk_set
 
 from jose.claims import JOSE_MAX_LEEWAY_S, JOSE_MAX_TTL_S, _required_int
 from jose.signer import JwsSigner
+from jose.thumbprint import jwk_thumbprint
 from jose.verifier import JWS_ALG_EDDSA, JWS_ALG_ES256, JWS_ALG_RS256
 
 
@@ -137,13 +144,20 @@ struct Keyring(Movable):
             _refuse("the keyring time went backwards")
         self._now = now
 
-    def _holds(self, kid: String) -> Bool:
+    def _holds(self, key: Jwk) raises -> Bool:
+        """Whether the signing or a retiring key has `key`'s `kid` or its
+        public key (the same RFC 7638 thumbprint)."""
         # `rotate` refuses while a key is staged, so the staged key is never
         # a candidate here.
-        if self._active and self._active.value().kid() == kid:
-            return True
+        var kid = _kid_of(key)
+        var thumb = jwk_thumbprint(key)
+        if self._active:
+            var active = self._active.value().public_jwk()
+            if _kid_of(active) == kid or jwk_thumbprint(active) == thumb:
+                return True
         for i in range(len(self._retiring)):
-            if _kid_of(self._retiring[i].jwk) == kid:
+            ref held = self._retiring[i].jwk
+            if _kid_of(held) == kid or jwk_thumbprint(held) == thumb:
                 return True
         return False
 
@@ -173,13 +187,14 @@ struct Keyring(Movable):
     def rotate(mut self, var signer: JwsSigner, now: Int64) raises:
         """Stage `signer`: it is published from the next `render_jwks` on and
         signs only after `promote`. Raises for a key of another algorithm,
-        while another key is staged, or for a `kid` the keyring holds."""
+        while another key is staged, or for a key the keyring holds (by
+        `kid`, or by public key under another key id form)."""
         self._tick(now)
         if signer.alg() != self._alg:
             _refuse("the key's algorithm is not the keyring's")
         if self._staged:
             _refuse("a staged key is waiting: promote or retire it first")
-        if self._holds(signer.kid()):
+        if self._holds(signer.public_jwk()):
             _refuse("the key is already in the keyring")
         self._staged = Optional[JwsSigner](signer^)
         self._staged_published_at = Optional[Int64]()

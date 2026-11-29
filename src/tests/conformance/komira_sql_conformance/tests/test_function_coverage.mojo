@@ -11,10 +11,26 @@
 #     the committed file. A function that starts or stops running, a row
 #     added or removed, and a case added to the corpus each change a line and
 #     fail it; the failure message holds each changed line (`- ` committed,
-#     `+ ` measured) to apply to the file.
+#     `+ ` measured) to apply to the file. Where the oracle runs
+#     (linux-x86_64) the table is held byte for byte; elsewhere both tables
+#     are first folded on the lines whose every case calls a transcendental
+#     function (fold_libm_outcomes), as libm_rule holds such an answer within
+#     4 ulp there.
+#   * test_a_libm_fold_sums_exact_and_within_4_ulps: on a listed line,
+#     `equal` and `equal_within_4_ulps` become one `equal` count in label
+#     order, mixed with `differs` and alone; `differs` alone, a probe outcome,
+#     an unlisted line, the comment lines and the trailing newline are
+#     unchanged; a count that is not a number is refused.
+#   * test_libm_lines_are_the_names_only_libm_cases_credit: a name credited
+#     by cases that each call a transcendental function is listed, one also
+#     credited by a case that calls none is not, and no case lists nothing.
 #   * test_a_changed_table_names_each_changed_line: a changed line is its
 #     committed and its measured text, an added line and a dropped line are
 #     each named, and an equal table names none.
+#   * test_make_date_last_day_make_timestamp_equal_duckdb: in the committed
+#     function_coverage.tsv the lines of make_date, last_day and
+#     make_timestamp each read equal:n, n being the number of staged cases
+#     that call the name.
 #   * test_the_ladder_reader_reads_each_row_shape: aliases share a line, a
 #     refusal row names its family, an inline reason is named, a name held in
 #     a constant is kept, and a source without the function, a row without a
@@ -37,13 +53,17 @@
 from std.collections import Dict
 from std.testing import TestSuite, assert_equal, assert_true
 
+from komira_plan_harness import is_oracle_host
 from komira_sql_conformance.function_coverage import (
     TABLE_HEADER,
+    CaseRun,
     called_names,
     case_names,
     compare_answer,
+    fold_libm_outcomes,
     ladder_rows,
-    measure_table,
+    libm_line_names,
+    measure,
     new_context,
     probe,
     run_cases,
@@ -96,15 +116,64 @@ def changed_lines(committed: String, measured: String) raises -> String:
 
 
 def test_function_table_is_what_the_engine_measures() raises:
-    var measured = measure_table(read_data("sql_fn_table.mojo"))
+    var m = measure(read_data("sql_fn_table.mojo"))
+    var measured = m.table.copy()
     var committed = read_data("function_coverage.tsv")
+    var where = String("")
+    if not is_oracle_host():
+        measured = fold_libm_outcomes(measured, m.libm_names)
+        committed = fold_libm_outcomes(committed, m.libm_names)
+        where = " (measured off the oracle host: commit a table measured on linux-x86_64)"
     if measured != committed:
         assert_true(
             False,
-            "function_coverage.tsv is not what the engine measures; the"
+            "function_coverage.tsv is not what the engine measures" + where + "; the"
             " lines that change it are\n<<<<\n"
             + changed_lines(committed, measured) + ">>>>",
         )
+
+
+def test_a_libm_fold_sums_exact_and_within_4_ulps() raises:
+    var table = (
+        "# a comment\tequal_within_4_ulps:1\n"
+        "sin\tFNK_MATH_FN\t-\tyes\t1\tequal_within_4_ulps:1\n"
+        "cos\tFNK_MATH_FN\t-\tyes\t3\tequal:1,equal_within_4_ulps:2\n"
+        "ln\tFNK_MATH_FN\t-\tyes\t3\tdiffers:1,equal:1,equal_within_4_ulps:1\n"
+        "exp\tFNK_MATH_FN\t-\tyes\t1\tdiffers:1\n"
+        "nextafter\tFNK_REFUSED\t_R_MATH2\t-\t1\tprobe:refused_bind\n"
+        "tan\tFNK_MATH_FN\t-\tyes\t1\tequal_within_4_ulps:1\n"
+    )
+    var names: List[String] = ["sin", "cos", "ln", "exp", "nextafter"]
+    assert_equal(
+        fold_libm_outcomes(table, names),
+        "# a comment\tequal_within_4_ulps:1\n"
+        "sin\tFNK_MATH_FN\t-\tyes\t1\tequal:1\n"
+        "cos\tFNK_MATH_FN\t-\tyes\t3\tequal:3\n"
+        "ln\tFNK_MATH_FN\t-\tyes\t3\tdiffers:1,equal:2\n"
+        "exp\tFNK_MATH_FN\t-\tyes\t1\tdiffers:1\n"
+        "nextafter\tFNK_REFUSED\t_R_MATH2\t-\t1\tprobe:refused_bind\n"
+        "tan\tFNK_MATH_FN\t-\tyes\t1\tequal_within_4_ulps:1\n",
+    )
+    assert_equal(fold_libm_outcomes(table, List[String]()), table)
+    var caught = False
+    try:
+        _ = fold_libm_outcomes("sin\tFNK_MATH_FN\t-\tyes\t1\tequal:x\n", names)
+    except:
+        caught = True
+    assert_true(caught, "an equal count that is not a number is refused")
+
+
+def test_libm_lines_are_the_names_only_libm_cases_credit() raises:
+    var runs = List[CaseRun]()
+    runs.append(CaseRun("sin", ["sin", "round"], True, "equal"))
+    runs.append(CaseRun("cos", ["cos"], True, "equal_within_4_ulps"))
+    runs.append(CaseRun("round", ["round"], False, "equal"))
+    runs.append(CaseRun("sin_again", ["sin"], True, "equal"))
+    var names = libm_line_names(runs)
+    assert_equal(len(names), 2)
+    assert_equal(names[0], "sin")
+    assert_equal(names[1], "cos")
+    assert_equal(len(libm_line_names(List[CaseRun]())), 0)
 
 
 def test_a_changed_table_names_each_changed_line() raises:
@@ -115,6 +184,53 @@ def test_a_changed_table_names_each_changed_line() raises:
         "- a\tFNK_X\tno_case\n+ a\tFNK_X\tequal:2\n+ d\tFNK_X\tdiffers:1\n- c\tFNK_X\tequal:1\n",
     )
     assert_equal(changed_lines(committed, committed), "")
+
+
+def _table_line(table: String, name: String) -> String:
+    """The line of `table` for `name`, or an empty string."""
+    for line in table.split("\n"):
+        if String(line).startswith(name + "\t"):
+            return String(line)
+    return String("")
+
+
+def _staged_cases_calling(name: String) raises -> Int:
+    var n = 0
+    var names = case_names()
+    for i in range(len(names)):
+        var query = String("")
+        for line in read_data("sql/" + names[i] + ".sql").split("\n"):
+            if not String(line).startswith("--"):
+                query += String(line) + "\n"
+        var calls = called_names(query)
+        for j in range(len(calls)):
+            if calls[j] == name:
+                n += 1
+                break
+    return n
+
+
+def test_make_date_last_day_make_timestamp_equal_duckdb() raises:
+    var committed = read_data("function_coverage.tsv")
+    var wanted = List[String]()
+    wanted.append("make_date")
+    wanted.append("last_day")
+    wanted.append("make_timestamp")
+    for i in range(len(wanted)):
+        var line = _table_line(committed, wanted[i])
+        var n = _staged_cases_calling(wanted[i])
+        assert_true(n > 0, wanted[i] + " has staged cases")
+        var fields = line.split("\t")
+        var outcome = String(fields[len(fields) - 1]) if len(fields) > 0 else String("")
+        if outcome != "equal:" + String(n):
+            assert_true(
+                False,
+                wanted[i]
+                + " is not equal to DuckDB over its "
+                + String(n)
+                + " staged cases in function_coverage.tsv; its line is: "
+                + line,
+            )
 
 
 def _def_source(rows: String) -> String:
