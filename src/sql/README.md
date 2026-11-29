@@ -144,23 +144,26 @@ shape the engine cannot answer exactly raises an `Error` that names it:
 input (an arity mismatch, a DECIMAL that does not fit), `SQL internal` for a
 table row the binder has no arm for.
 
-The aggregate, window and ORDER BY binders sit on top of the expression binder.
-`sql_bind_agg_expr` binds an aggregate call (`count`, `sum`, `avg`, `min`,
-`max`, `DISTINCT` forms and the statistical family) and hoists each aggregate
-inside a larger expression into a hidden output, one accumulator per distinct
-aggregate; an aggregate inside an aggregate, or in a position that cannot hold
-one, is refused. `sql_bind_aggregate` plans a `GROUP BY` and `HAVING` (keys by
-ordinal, alias or expression) and the plain projection. `sql_bind_window_order`
-binds window functions with their `PARTITION BY` and `ORDER BY` (each window
-order key may carry `NULLS FIRST` / `NULLS LAST`; an unwritten one is the
-derived default), and the statement-level `ORDER BY` (column, ordinal, output
-alias or expression, with explicit `NULLS FIRST` / `NULLS LAST`). A window is
-a SELECT item, or sits inside a SELECT or ORDER BY expression
-(`v * 100.0 / sum(v) OVER (PARTITION BY g)`), where it is computed under a
-hidden column that `sql_window_text` names and the final projection drops;
-`*` and `q.*` beside it expand to the FROM's or the relation's columns. A
-window in WHERE, a join's ON, GROUP BY, HAVING or an aggregate's argument is
-refused with DuckDB's reason.
+The aggregate, window and ORDER BY binders sit on top of the expression binder,
+one module each, in name order:
+
+- `sql_bind_agg_expr` binds an aggregate call (`count`, `sum`, `avg`, `min`,
+  `max`, `DISTINCT` forms and the statistical family) and hoists each aggregate
+  inside a larger expression into a hidden output, one accumulator per distinct
+  aggregate; an aggregate inside an aggregate, or in a position that cannot hold
+  one, is refused.
+- `sql_bind_aggregate` plans a `GROUP BY` and `HAVING` (keys by ordinal, alias
+  or expression) and the plain projection.
+- `sql_bind_window_order` binds window functions with their `PARTITION BY` and
+  `ORDER BY` (each window order key may carry `NULLS FIRST` / `NULLS LAST`; an
+  unwritten one is the derived default), and the statement-level `ORDER BY`
+  (column, ordinal, output alias or expression, with explicit `NULLS FIRST` /
+  `NULLS LAST`). A window is a SELECT item, or sits inside a SELECT or ORDER BY
+  expression (`v * 100.0 / sum(v) OVER (PARTITION BY g)`), where it is computed
+  under a hidden column that `sql_window_text` names and the final projection
+  drops; `*` and `q.*` beside it expand to the FROM's or the relation's columns.
+  A window in WHERE, a join's ON, GROUP BY, HAVING or an aggregate's argument is
+  refused with DuckDB's reason.
 
 `sql.sql_binder` turns a parsed statement into a plan:
 `bind_statement(stmt, catalog, footers)` returns a `BoundStatement` whose
