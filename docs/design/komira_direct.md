@@ -47,7 +47,8 @@ one of its slices waits for it to land.
   with its stage (`SETUP`, `PARSE`, `BIND`, `OPTIMIZE`, `PHYSICAL_PLAN`, `RUNTIME`).
 - The task pages give `komira_direct` its own tab, "Mojo direct", form key `mojo_plan`, tree
   `src/komira_direct/docs/tasks/` ([task_examples_languages.md](task_examples_languages.md),
-  sections 7 and 8). The owner ruled that the site waits for that tab.
+  sections 7 and 8). The site launches with SQL, Python, TypeScript and Mojo and does not wait for
+  that tab: Mojo direct joins once `komira_direct` exists and its examples are written.
 
 The Mojo SDK design's §5 sketched `komira_direct` with schemas as run-time values, and its §6 left
 compile-time schemas to "a later step". This design is that step, made the first release: the owner
@@ -478,9 +479,11 @@ Three checks hold it, each in the pull request check:
 - **Each tree's own run.** Each form's runner compares what the example prints with its own
   `expected_output.txt`, byte for byte (task_examples_languages.md, "One expected output per form").
 
-A task can be shown in Mojo direct only when `komira_direct` can write its plan. Its record is
-`not-shown` with a reason until then, and a task the physical plan cannot express (a write to a
-database, rank 22) is `no-tab`. That list is set when the tree lands (slice 6).
+The catalogue records Mojo direct for no task until the tree lands (slice 6), as
+task_examples_languages.md has it. From then on a task is shown in Mojo direct only when
+`komira_direct` can write its plan: its record is `not-shown` with a reason until then, and a task
+the physical plan cannot express (a write to a database, rank 22) is `no-tab`. Neither holds the
+site's launch back.
 
 ## 5. What it costs to link the engine
 

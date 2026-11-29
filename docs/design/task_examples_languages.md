@@ -1,6 +1,7 @@
 # Task examples in SQL, Python, TypeScript and Mojo
 
-Status: design, not built. The owner has answered every question it put to him. This document adds SQL,
+Status: design; slice 1 is built (section 8), the later slices are not. The owner has answered every
+question it put to him. This document adds SQL,
 TypeScript and Mojo examples to the task pages of [docs/tasks/README.md](../tasks/README.md). It
 uses the framework of [testing the code in our documents](documentation_tests.md): the same
 markers, the same checker and the same kind of targets. Where that framework already has a rule,
@@ -25,8 +26,12 @@ the examples where we can't write sql, then we don't have that as an option." So
 - every task a language **can** express is written and tested in it;
 - a task a language **cannot** express has **no tab** in that language, and that is not a gap;
 - a task a language can express but does not show yet is **not yet**, and the site does not
-  publish while any is left, in any of the five tabs: SQL, Python, TypeScript, Mojo and Mojo
-  direct. On Mojo direct he ruled: "We can wait for the direct tab."
+  publish while any is left in the four tabs it launches with: SQL, Python, TypeScript and Mojo.
+
+The site launches without the Mojo direct tab: the owner's launch rule is SQL, Python, TypeScript
+and Mojo first, and the Mojo direct tab joins later, once `komira_direct` exists and its examples
+are written. Until then the catalogue records Mojo direct for no task, and its not-yet tasks hold
+no launch back.
 
 Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
 
@@ -373,7 +378,7 @@ language would:
 |---|---|
 | SQL | what `run_sql.py` and `run_sql.ts` print, the same bytes from both: per statement, a line of column names, then a line per row, tab-separated, a null as `NULL` (section 4) |
 | Python | as today: `to_pylist()` dict reprs (`{'id': 1, 'name': 'Ana'}`), `None`, `7.0`, dtype names (`int64 float64`). Each of the 7 lines of rank 1's `expected_output.txt` (read by hand) is Python `print` output of a dict, a list or dtype names |
-| TypeScript | the values the example reads from the `Table`, with `console.log`. `Result` has no printer. `apache-arrow` gives an Int64 value as a `bigint` *[inferred, not measured here]*. Slice 1 fixes the exact form by running rank 75 |
+| TypeScript | the values the example reads from the `Table`, with `console.log`. `Result` has no printer. Slice 1 fixed the form by running rank 75: a line of column names, then a line per row, tab-separated, each value written with `String(v)` and a null as `NULL` (an Int64 value is a `bigint`, which `String` writes without its `n`), the same lines the SQL form prints; [docs/tasks/README.md](../tasks/README.md#writing-an-example-whose-output-is-stable) holds it |
 | Mojo, and Mojo direct | `print(result)`, as the Mojo SDK design (komira-ai/komira#2496) proposes: how each form's result prints is that design's (its section on `Result` for `komira`, its section 5 for `komira_direct`) |
 
 The Mojo SDK design settles the Mojo printer: `print(result)` writes the table `format_table`
@@ -643,8 +648,9 @@ has no `files` yet; its examples read files in the SQL text until it does.
   verb that is missing.
 - **The gate as a report.** The output of each `:pages` target, today `<folder> <status>` per
   folder, gains a line per entry with its form statuses. It also gains a last line per form
-  counting its `works`, `partial`, `not-shown` and `no-tab` entries. The site may publish when no form
-  has a `not-shown` entry left, Mojo direct included (The gate). Those counts are the numbers of
+  counting its `works`, `partial`, `not-shown` and `no-tab` entries. The site may publish when none
+  of the four launch forms (SQL, Python, TypeScript and Mojo) has a `not-shown` entry left (The
+  gate); Mojo direct joins later and holds no launch back. Those counts are the numbers of
   [What each form can show](#what-each-form-can-show), measured. It is a report, not a gate. It
   fails no pull request, and the site's deploy reads it.
 - **Probes** follow the form. A probe in a tree is allowed when that form's status is `partial`, and
@@ -675,7 +681,9 @@ Every profile has `expected_output.txt` (`text`), `page.md` and `probe_<name>.er
 may share a fence word; no two rows share a tree.
 
 - **The new flag.** `tasks-check` takes `--profile <name>`, and it is required. Each tree's `:pages`
-  target passes its own. `task_pages_check` and the helpers `task_dirs` and `task_probes` move to a
+  target passes its own. Its `--display` goes: the profile's tree names the files, and a profile
+  with no tree yet (`sql`, `mojo`) is a usage error, exit 2. `check` and `fill` take
+  `--kind task --profile <name>`, so each tree's pages are held to its own fence word. `task_pages_check` and the helpers `task_dirs` and `task_probes` move to a
   shared `.bzl`, with the probe extension as an argument.
 - **What stays strict, for every profile.**
   - Folder names are `<rank>-<slug>`, and the rank matches the entry.
@@ -835,24 +843,27 @@ yet, not no tab. The exact counts of "not yet" exist only once the examples are 
 `:pages` report gives them as each batch lands. Linux arm64 is a platform note, not a task with no
 tab: neither `komira` nor `komira_direct` is built there.
 
-**When the site can publish.** When every non-gap task has every tab it can express, in all five
-forms, Mojo direct included: no `not-shown` record is left. The owner ruled that the site waits for
-the Mojo direct tab. For SQL, Python, TypeScript and Mojo that waits
-on writing the examples, on credentials in TypeScript and Mojo, on a SQLite library in Mojo, and on
-the Mojo SDK design's slice 1 (the four packages, mopm's change and the install test). For Mojo
-direct it waits on `komira_direct` itself, which exists only after the engine's packages are
-published: the Mojo SDK design's slices 6 and 7, the 54 engine libraries left and `sdk_exec` among
-them, then [komira_direct.md](komira_direct.md)'s slices 2 to 5, the longest chain in either design.
+**When the site can publish.** When every non-gap task has every tab it can express in the four
+launch forms, SQL, Python, TypeScript and Mojo: no `not-shown` record of those forms is left. The
+owner's launch rule is that the site does not wait for the Mojo direct tab. For the four forms the
+launch waits on writing the examples, on credentials in TypeScript and Mojo, on a SQLite library in
+Mojo, and on the Mojo SDK design's slice 1 (the four packages, mopm's change and the install test).
 
-**What that means for the order of the work.** The site's first publish comes after the Mojo
-direct examples, and those come after the engine's packages are published and `komira_direct` is
-built (the Mojo SDK design's slices 6 and 7, then komira_direct.md's slices 2 to 5). So the publish waits on the longest chain in either
-design. Nothing else waits on it: slices 1 to 5 here, and the SQL, TypeScript and Mojo examples,
-land as soon as they are ready and are tested in every pull request meanwhile, and slice 6 here
-adds the Mojo direct examples once `komira_direct` exists.
+**Mojo direct joins later.** Its tab waits on `komira_direct` itself, which exists only after the
+engine's packages are published: the Mojo SDK design's slices 6 and 7, the 54 engine libraries left
+and `sdk_exec` among them, then [komira_direct.md](komira_direct.md)'s slices 2 to 5, the longest
+chain in either design. Slice 6 here adds its profile row,
+its records and its examples once `komira_direct` exists, and the site draws the tab from then on.
+
+**What that means for the order of the work.** The launch does not wait on the longest chain.
+Slices 1 to 5 here, and the SQL, TypeScript and Mojo examples, land as soon as they are ready and
+are tested in every pull request meanwhile; the site publishes once the four launch forms have no
+`not-shown` record left; slice 6 adds the Mojo direct examples after that, whenever `komira_direct`
+exists.
 
 ## Questions for the owner
 
 None. The owner has answered every question this document put to him: what runs a `.sql` file (no
 program; the SDKs' `sql()`), what the gate means for a task a language cannot express (no tab, not
-a gap), and whether the site waits for the Mojo direct tab (it does).
+a gap), and whether the site waits for the Mojo direct tab (it does not: the site launches with
+SQL, Python, TypeScript and Mojo, and Mojo direct joins later).
