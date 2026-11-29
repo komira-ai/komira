@@ -173,7 +173,7 @@ def _fixed(workers: Int, reverse: Bool, by_position: Bool) raises -> RecordBatch
         var w = m % workers
         if reverse:
             w = workers - 1 - w
-        sink.consume(w, Morsel(_batch(rows, start, end), m, 0))
+        sink.consume(w, Morsel(_batch(rows, start, end), m, m, 0))
         start = end
         m += 1
     var pipeline = PipelineExecution(workers, 0)
@@ -199,7 +199,7 @@ def _string(workers: Int, reverse: Bool, by_position: Bool) raises -> RecordBatc
         var w = m % workers
         if reverse:
             w = workers - 1 - w
-        sink.consume(w, Morsel(_batch(rows, start, end), m, 0))
+        sink.consume(w, Morsel(_batch(rows, start, end), m, m, 0))
         start = end
         m += 1
     var pipeline = PipelineExecution(workers, 0)

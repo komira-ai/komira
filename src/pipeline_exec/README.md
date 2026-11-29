@@ -147,7 +147,9 @@ Import each module by name; the package root exports nothing.
   answer is a DOUBLE, NULL over no value and, for the sample forms, over one
   (the population forms answer 0.0), and an answer that is not finite is
   refused by name, as DuckDB refuses it. Their last bits depend on the order
-  of the merges, as a float SUM's do.
+  of the merges, as a float SUM's do; on one worker they are DuckDB's, each
+  product of the update rounded on its own (`unfused_product`) as DuckDB's
+  build rounds it, where a fused multiply-add would round once.
   `AggSinkData.presorted` and `estimated_groups` belong to grouped sinks and
   are ignored.
 

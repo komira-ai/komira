@@ -54,6 +54,7 @@ from plan_expr.agg_expr import (
 
 from .agg_fold import (
     AggCell,
+    unfused_product,
     IN_FLOAT,
     SERVED_AGGREGATES,
     WideColumn,
@@ -283,7 +284,8 @@ def quantile_cont(var values: List[Float64], q: Float64) -> Float64:
         return lo
     var hi = _value_at(sorted, Int(crn))
     var d = rn - frn
-    return lo * (1.0 - d) + hi * d
+    # Each product rounded on its own, as DuckDB's build rounds them.
+    return unfused_product(lo, 1.0 - d) + unfused_product(hi, d)
 
 
 struct ValueMerge(Movable):

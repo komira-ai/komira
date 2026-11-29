@@ -53,9 +53,14 @@
 # integer converted, a DECIMAL128 converted and divided by 10 to its scale, a
 # FLOAT32 widened) with DuckDB's Welford update, in its order of operations
 # (`welford_step`), and `merge_cell` combines two cells with its parallel
-# update (`welford_merge`, Chan's), so one worker's answer is DuckDB's bits; a
-# merge of several workers' cells rounds in another order, and the last bits
-# can differ, as for a float SUM. A large mean and a small spread keep their
+# update (`welford_merge`, Chan's). Each product that is added is rounded on
+# its own (`unfused_product`), as DuckDB's build rounds it: a fused
+# multiply-add would round once, and over 10, 30, 40, 60 VAR_SAMP would be
+# 433.33333333333326, not DuckDB's 433.3333333333333. So one worker's answer
+# is DuckDB's bits. A merge of several workers' cells rounds in another order,
+# as for a float SUM, and the combine weights each partial mean by its count
+# before it subtracts them, so a mean near 10^9 leaves the merged variance
+# good to about 1e-8 of it. A large mean and a small spread keep their
 # variance, which `sum(x * x) / n - mean * mean` would cancel away.
 #
 # What a fold refuses, by name:
@@ -257,14 +262,24 @@ def _fstep(mut cell: AggCell, func: UInt8, v: Float64):
     cell.count += 1
 
 
+@no_inline
+def unfused_product(a: Float64, b: Float64) -> Float64:
+    """`a * b`, rounded on its own. A product added to something is one
+    rounding when the compiler fuses the two into a multiply-add, and two in
+    DuckDB's build, which does not; a product returned from a call that is
+    not inlined cannot be fused with the add that uses it, so its sum is
+    DuckDB's bits."""
+    return a * b
+
+
 @always_inline
 def welford_step(mut cell: AggCell, x: Float64):
-    """Fold the double `x` into the variance state of `cell`, with the steps
-    and the order of DuckDB's STDDEV/VAR update."""
+    """Fold the double `x` into the variance state of `cell`, with the steps,
+    the order and the roundings of DuckDB's STDDEV/VAR update."""
     cell.count += 1
     var mean_differential = (x - cell.mean) / Float64(cell.count)
     var new_mean = cell.mean + mean_differential
-    var dsquared_increment = (x - new_mean) * (x - cell.mean)
+    var dsquared_increment = unfused_product(x - new_mean, x - cell.mean)
     cell.m2 = cell.m2 + dsquared_increment
     cell.mean = new_mean
 
@@ -692,7 +707,8 @@ def welford_merge(mut into: AggCell, ref other: AggCell):
     var source_count = Float64(other.count)
     var target_count = Float64(into.count)
     var mean = (
-        source_count * other.mean + target_count * into.mean
+        unfused_product(source_count, other.mean)
+        + unfused_product(target_count, into.mean)
     ) / count
     var delta = other.mean - into.mean
     into.m2 = (

@@ -289,14 +289,14 @@ def test_with_room_for_the_tables_a_spill_directory_changes_nothing() raises:
 
 def test_output_rows_the_pool_cannot_hold_are_refused_once_tables_are_on_disk() raises:
     # Room for the two workers' first tables and, once they are on disk, for
-    # a partition's table of up to 128 groups (61,696 bytes), but not for that
-    # and the partition's output rows besides.
+    # a partition's table of up to 128 groups (86,272 bytes: 674 a group), but
+    # not for that and the partition's output rows besides.
     var dir = _dir("spill_output_refused")
-    var pool = SegmentPool(65_000)
+    var pool = SegmentPool(90_000)
     var sink = _sink(pool.share(), dir)
     _feed(sink, ROWS, 2, False)
     with assert_raises(
-        contains="for the output rows of a spill partition (budget 65000"
+        contains="for the output rows of a spill partition (budget 90000"
     ):
         _ = _combine_and_take(sink, 2)
     _ = sink^
@@ -561,9 +561,9 @@ def test_a_wrong_chunk_and_a_read_before_a_write_are_refused() raises:
     var p = spill_partition(t.hashes[0])
     var batch = partition_batch(t, p)
     var b = batch.take()
-    # Two key cells and two aggregates make 15 columns; three aggregates
-    # would make 20.
-    with assert_raises(contains="a spilled group chunk has 15 columns"):
+    # Two key cells and two aggregates make 19 columns (seven a cell); three
+    # aggregates would make 26.
+    with assert_raises(contains="a spilled group chunk has 19 columns"):
         _ = SpilledGroups(b, 2, 3)
     var spill = GroupSpill(_dir("group_spill_unread"), 2, 2)
     with assert_raises(contains="read before it wrote a chunk"):
@@ -578,6 +578,7 @@ def main() raises:
     suite.test[test_output_rows_the_pool_cannot_hold_are_refused_once_tables_are_on_disk]()
     suite.test[test_a_first_table_step_the_pool_denies_is_refused_and_writes_nothing]()
     suite.test[test_count_distinct_does_not_spill_and_the_refusal_says_why]()
+    suite.test[test_a_median_does_not_spill_and_the_refusal_says_why]()
     suite.test[test_the_group_limit_holds_in_a_worker_and_in_a_partition]()
     suite.test[test_the_partition_is_the_top_four_bits_of_the_hash]()
     suite.test[test_a_partition_batch_round_trips_every_field_of_its_groups]()
