@@ -69,13 +69,13 @@ def test_text_that_is_not_ipv6_kept_as_given() raises:
         "12345::",  # five hex digits
         "g::",  # not a hex digit
         "::g",  # not a hex digit after the gap
-        "1.2.3.4::",  # a dotted part before the gap
-        "::1.2.3.4:5",  # a dotted part not last
-        "::1.2.3",  # three dotted parts
-        "::1..3.4",  # an empty dotted part
-        "::1.2.3.1234",  # four digits
-        "::1.2.3.256",  # over 255
-        "::1.2.3.a",  # not a digit
+        "192.0.2.1::",  # a dotted part before the gap
+        "::192.0.2.1:5",  # a dotted part not last
+        "::192.0.2",  # three dotted parts
+        "::192..2.1",  # an empty dotted part
+        "::192.0.2.1234",  # four digits
+        "::192.0.2.256",  # over 255
+        "::192.0.2.a",  # not a digit
     ]:
         assert_equal(address_key(text), String(text), "kept: " + text)
 
