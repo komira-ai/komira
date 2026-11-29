@@ -1,8 +1,9 @@
 # =============================================================================
-# jose/thumbprint.mojo: the JWK thumbprint (RFC 7638) a signer uses
-#   as its `kid`.
+# jose/thumbprint.mojo: the two key ids a signer can name as its `kid`: the
+#   JWK thumbprint (RFC 7638), the default, and the EC key id.
 # =============================================================================
 #
+# THE THUMBPRINT (`jwk_thumbprint`, `KidForm.rfc7638_thumbprint()`).
 # RFC 7638 section 3: the SHA-256 of a JSON object holding only the key's
 # required public members, named in lexicographic order, with no whitespace,
 # then base64url without padding (43 characters):
@@ -15,13 +16,70 @@
 # the same thumbprint however it is published. Every value written is a
 # fixed name or base64url text: nothing needs escaping.
 #
-# ENCAPSULATION: a `Jwk` in, a `String` out. No pointer crosses this file's
-# API, and every byte it reads is public key material.
+# THE EC KEY ID (`ec_key_id`, `KidForm.ec_xy_sha256()`), for P-256 keys only:
+# the SHA-256 of the 64-byte public key `x || y` (each coordinate 32 bytes,
+# big-endian, leading zeros kept), base64url without padding, untruncated (43
+# characters). It hashes the key bytes, not a JSON text, so a key set that
+# names its keys this way and a signer that stamps the same id agree with no
+# coordination and no stored id. A key of any other length is refused: an id
+# for a key that cannot verify anything would hide the mistake.
+#
+# The two forms give different ids for one key; a `Keyring` refuses one key
+# under both (keyring.mojo).
+#
+# ENCAPSULATION: a `Jwk` or a `Span[UInt8, _]` in, a `String` out. No pointer
+# crosses this file's API, and every byte it reads is public key material.
 # =============================================================================
 
 from crypto import sha256
 from encoding import base64_url_encode_nopad
 from jwks import JWK_KTY_EC, JWK_KTY_OKP, JWK_KTY_RSA, Jwk
+
+
+# The length of a P-256 public key `x || y`, the input of `ec_key_id`.
+comptime JOSE_EC_P256_PUBLIC_KEY_BYTES: Int = 64
+comptime _KID_FORM_THUMBPRINT: Int = 1
+comptime _KID_FORM_EC_XY_SHA256: Int = 2
+
+
+struct KidForm(ImplicitlyCopyable, Movable, Equatable):
+    """Which key id a `JwsSigner` names as its `kid`: the RFC 7638
+    thumbprint (the default) or, for ES256 only, the EC key id (see the file
+    header)."""
+
+    var _code: Int
+
+    def __init__(out self, *, _code: Int):
+        self._code = _code
+
+    @staticmethod
+    def rfc7638_thumbprint() -> KidForm:
+        """The JWK thumbprint (RFC 7638), for every key type."""
+        return KidForm(_code=_KID_FORM_THUMBPRINT)
+
+    @staticmethod
+    def ec_xy_sha256() -> KidForm:
+        """`base64url(SHA-256(x || y))` of a P-256 key (`ec_key_id`)."""
+        return KidForm(_code=_KID_FORM_EC_XY_SHA256)
+
+    def __eq__(self, other: Self) -> Bool:
+        return self._code == other._code
+
+    def __ne__(self, other: Self) -> Bool:
+        return self._code != other._code
+
+
+def ec_key_id(xy: Span[UInt8, _]) raises -> String:
+    """The EC key id of the P-256 public key `xy` (`x || y`, 64 bytes):
+    `base64url(SHA-256(xy))` without padding, untruncated. Raises
+    `JoseError: ...` for any other length."""
+    if len(xy) != JOSE_EC_P256_PUBLIC_KEY_BYTES:
+        raise Error(
+            "JoseError: an EC key id is taken over a 64-byte P-256 public key"
+            " (x || y)"
+        )
+    var digest = sha256(xy)
+    return base64_url_encode_nopad(Span[UInt8, origin_of(digest)](digest))
 
 
 def _member(name: String, value: String) -> String:
