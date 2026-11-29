@@ -29,6 +29,9 @@
 #               t_float4 FLOAT4, t_bool BOOL, t_bytes BYTES, t_uuid UUID,
 #               t_ts TIMESTAMPTZ, t_jsonb JSONB, t_text_array TEXT[]
 #   conf_pairs  a TEXT, b TEXT, v INT8, with (a, b) unique
+#   conf_due    id TEXT primary key, due_at INT8 NULL (microseconds; NULL is
+#               not queued), version INT8, note TEXT NULL: the queue
+#               db's DueQueue claims from (due_checks.mojo)
 #
 # A SQL backend declares them with the column types protoc-gen-mojo-db gives
 # each logical type for its dialect (tools/build/proto-codegen,
@@ -43,6 +46,7 @@ from db import Database, SqlDatabase
 comptime ITEMS: StaticString = "conf_items"
 comptime TYPES: StaticString = "conf_types"
 comptime PAIRS: StaticString = "conf_pairs"
+comptime DUE: StaticString = "conf_due"
 
 # The tables the SQL checks create (a target on a shared server drops them in
 # `fresh()`; an in-memory target starts without them).
