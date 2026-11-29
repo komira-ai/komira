@@ -541,7 +541,7 @@ test "a changed line of the prose is a finding naming its line, and so is a file
 
 /// `text` with each of `lines` (each a whole line, in the order they appear) taken out once; fails
 /// the case when one is not a line of `text`.
-fn without(a: Allocator, text: []const u8, lines: []const []const u8) ![]const u8 {
+fn withoutLines(a: Allocator, text: []const u8, lines: []const []const u8) ![]const u8 {
     var out: []const u8 = text;
     for (lines) |l| {
         const whole = try std.mem.concat(a, u8, &.{ "\n", l, "\n" });
@@ -564,11 +564,11 @@ test "a new README adds its own lines and edits no other, so two such changes do
     // A README only a build gate runs, between kafka and notes: one row, and nothing above the table.
     const lake = Row{ .name = "lake", .gate = .library, .example = .yes };
     const with_lake = try render(a, &[_]Row{ base[0], base[1], base[2], lake, base[3] });
-    try t.expectEqualStrings(before, try without(a, with_lake, &.{"| [`lake`](../src/lake/README.md) | no | no | mojo_library | yes | build gate |"}));
+    try t.expectEqualStrings(before, try withoutLines(a, with_lake, &.{"| [`lake`](../src/lake/README.md) | no | no | mojo_library | yes | build gate |"}));
     // A README nobody runs: its line in the list of those, in name order, and its row.
     const mute = Row{ .name = "mute", .gate = .none, .example = .no };
     const with_mute = try render(a, &[_]Row{ base[0], base[1], base[2], mute, base[3] });
-    try t.expectEqualStrings(before, try without(a, with_mute, &.{ "- [`mute`](../src/mute/README.md)", "| [`mute`](../src/mute/README.md) | no | no | none | no | nobody |" }));
+    try t.expectEqualStrings(before, try withoutLines(a, with_mute, &.{ "- [`mute`](../src/mute/README.md)", "| [`mute`](../src/mute/README.md) | no | no | none | no | nobody |" }));
     try t.expect(std.mem.indexOf(u8, with_mute, "- [`kafka`](../src/kafka/README.md)\n- [`mute`](../src/mute/README.md)\n- [`notes`](../src/notes/README.md)\n") != null);
     // No line outside the rows holds a number (a word of digits only), so none counts the rows.
     var it = std.mem.splitScalar(u8, with_mute, '\n');
