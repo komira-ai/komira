@@ -133,3 +133,57 @@ except e:
     refused = String(e)
 assert_equal(refused, "JoseError: the token has expired")
 ```
+
+An app that calls another app signs its own `service` tokens with a
+refreshing source. The source reuses its token until 60 s before `exp`,
+then mints the next one, and the callee verifies the token against the
+caller's public key.
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from identity_token import (
+    IdentityTokenVerifier,
+    RefreshingIdentityTokenSource,
+    SubjectKind,
+    identity_signer,
+)
+from jwks import Jwk, parse_jwk_set, render_jwk_set
+from secret_store import SecretValue
+from uuid.uuid import from_hyphenated
+
+var d = List[UInt8](length=32, fill=UInt8(0))
+d[31] = UInt8(0x41)
+var caller = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60d4")
+var org = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60b2")
+var callee = from_hyphenated("0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60c3")
+var source = RefreshingIdentityTokenSource(
+    SecretValue(Span(d)),
+    issuer="https://caller.example.com",
+    subject=caller,
+    org=org,
+    audience=callee,
+)
+assert_true(source.subject() == caller)
+assert_true(source.audience() == callee)
+
+var now: Int64 = 1800000000
+var first = source.token_at(now)
+assert_equal(source.cached_expiry().value(), now + 300)
+assert_equal(source.token_at(now + 239), first)
+assert_equal(source.mint_count(), 1)
+var second = source.token_at(now + 240)
+assert_true(second != first)
+assert_equal(source.mint_count(), 2)
+assert_equal(source.cached_expiry().value(), now + 540)
+
+var keys = List[Jwk]()
+keys.append(identity_signer(SecretValue(Span(d))).public_jwk())
+var verifier = IdentityTokenVerifier(
+    parse_jwk_set(render_jwk_set(keys)),
+    issuer="https://caller.example.com",
+    audience=callee,
+)
+var claim = verifier.verify(second, now + 240)
+assert_true(claim.subject() == caller)
+assert_true(claim.subject_kind() == SubjectKind.service())
+```

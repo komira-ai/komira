@@ -22,9 +22,11 @@
 # Permissions are checked live on each call, so a revoked principal keeps
 # proving who it is for at most 300 s and can do nothing in that time.
 #
-# Dep closure: `jose` (the signer, the keyring and the verifier), `jwks`
-# (the key set), `json` (the payload), `secret_store` (the private key) and
-# `uuid` (the ids).
+# Imports: `jose` (the signer, the keyring and the verifier), `jwks` (the
+# key set), `json` (the payload), `secret_store` (the private key) and
+# `uuid` (the ids). The BUCK `deps` also name what those import: `crypto`
+# and `encoding` (through jose, jwks and secret_store) and `atomic_alias`,
+# `awslc` and `clock` (through uuid).
 # =============================================================================
 
 from identity_token.identity_claim import (

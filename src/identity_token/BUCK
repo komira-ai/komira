@@ -28,6 +28,11 @@ mojo_library(
     name = "identity_token",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
     deps = [
+        "//src/atomic_alias:atomic_alias",
+        "//src/awslc:awslc",
+        "//src/clock:clock",
+        "//src/crypto:crypto",
+        "//src/encoding:encoding",
         "//src/jose:jose",
         "//src/json:json",
         "//src/jwks:jwks",
@@ -43,7 +48,6 @@ mojo_library(
         "tests/test_no_product_vocabulary.mojo",
     ],
     test_deps = [
-        "//src/encoding:encoding",
         "//src/http_auth:http_auth",
         "//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary",
     ],

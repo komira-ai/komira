@@ -165,10 +165,10 @@ def test_an_empty_issuer_or_a_control_character_is_refused() raises:
     )
     # LF, TAB, the last C0 control (0x1F) and DEL.
     var bad = List[String]()
-    bad.append(String("https://a\n.example"))
-    bad.append(String("https://a\t"))
-    bad.append(String("https://a") + chr(0x1F))
-    bad.append(String("https://a") + chr(0x7F))
+    bad.append(String("https://login.example\n.com"))
+    bad.append(String("https://login.example.com\t"))
+    bad.append(String("https://login.example.com") + chr(0x1F))
+    bad.append(String("https://login.example.com") + chr(0x7F))
     for i in range(len(bad)):
         assert_equal(
             _service_err(NOW, bad[i]),
@@ -176,8 +176,8 @@ def test_an_empty_issuer_or_a_control_character_is_refused() raises:
         )
     # The neighbours of the refused bytes are taken: space (0x20) and `~`
     # (0x7E).
-    assert_equal(_user_err(NOW, "https://a b"), "")
-    assert_equal(_user_err(NOW, "https://a~"), "")
+    assert_equal(_user_err(NOW, "https://login.example.com b"), "")
+    assert_equal(_user_err(NOW, "https://login.example.com~"), "")
 
 
 def test_an_issuer_with_a_quote_is_escaped_not_broken_out_of() raises:
