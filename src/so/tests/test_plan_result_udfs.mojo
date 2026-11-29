@@ -222,10 +222,10 @@ def test_setting_a_runtime_refuses_by_name() raises:
         "UDF_RUNTIME_CONFIG_INVALID: komira_udf_runtime_set needs a library, a code root and a deadline of 0 or"
         " more milliseconds"
     )
-    for case in range(2):
+    for which in range(2):
         got = String("set")
         try:
-            if case == 0:
+            if which == 0:
                 set_udf_runtime(s, String(ECHO_LIBRARY), test_tmpdir(), -1, String(""))
             else:
                 set_udf_runtime(s, String(ECHO_LIBRARY), String(""), 0, String(""))
