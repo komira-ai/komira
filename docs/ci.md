@@ -1021,7 +1021,7 @@ last word.
 [`release/UNPUBLISHED.md`](../release/UNPUBLISHED.md) with the reason it is not published, and
 `//release:unpublished_cases` refuses a pull request that leaves a library out of both, keeps the row of a member,
 keeps a row for a deleted directory, keeps a row that names a published library as the one it waits for, or holds a
-row that does not parse, rows out of order, or counts that are not the table's. So the
+row that does not parse, rows out of order, or a line that counts the rows of a reason. So the
 pull request that publishes a library deletes its row, and the one that adds a library adds a row.
 
 **Every README says who runs its examples.** [`release/README_COVERAGE.md`](../release/README_COVERAGE.md) lists

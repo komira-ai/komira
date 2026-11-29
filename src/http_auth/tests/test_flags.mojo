@@ -309,13 +309,17 @@ def test_non_https_jwks_url_is_refused_when_a_verifier_is_built() raises:
     raise Error("a verifier was built over an http JWKS URL")
 
 
-def test_only_rs256_and_jwt_are_accepted_in_this_release() raises:
+def test_only_rs256_es256_and_jwt_are_accepted() raises:
+    # ES256 is accepted too (test_es256_anchor); every other alg, and every
+    # typ but JWT, is refused at startup in either flag form.
+    comptime ALG = "alg must be RS256 or ES256"
     var no_alg = _shorthand(String("--jwks-alg"))
     var no_typ = _shorthand(String("--accept-typ"))
-    _refused(_plus(no_alg.copy(), String("--jwks-alg=ES256")), "alg must be RS256")
-    _refused(_plus(no_alg.copy(), String("--jwks-alg=HS256")), "alg must be RS256")
+    _refused(_plus(no_alg.copy(), String("--jwks-alg=HS256")), ALG)
+    _refused(_plus(no_alg.copy(), String("--jwks-alg=EdDSA")), ALG)
+    _refused(_plus(no_alg.copy(), String("--jwks-alg=es256")), ALG)
     _refused(_plus(no_typ.copy(), String("--accept-typ=at+jwt")), "typ must be JWT")
-    _refused(_args(_anchor_flag_without(String("alg")) + String(",alg=ES256")), "alg must be RS256")
+    _refused(_args(_anchor_flag_without(String("alg")) + String(",alg=ES384")), ALG)
     _refused(_args(_anchor_flag_without(String("typ")) + String(",typ=at+jwt")), "typ must be JWT")
 
 
