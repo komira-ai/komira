@@ -1,5 +1,6 @@
 //! The process behaviour of `node_act` (tools/build/node_tools/node_act.zig):
-//! dist, npm-package, node-test, binding-test and esbuild-bundle, by exit status, message,
+//! dist, npm-package, node-test, binding-test, run-task-example (its usage refusals;
+//! npm and node run in the targets of //node/docs/tasks) and esbuild-bundle, by exit status, message,
 //! the environment the child sees and the files written. The programs it runs
 //! are one stand-in (fake.zig) under the names node, tool and esbuild.
 const std = @import("std");
@@ -483,6 +484,76 @@ test "esbuild-bundle: run from the staged directory with an empty environment, t
     try t.expectEqual(@as(u8, 4), r3.code);
     try t.expect(has(r3.stderr, "esbuild: the entry fails"));
     try t.expect(!c.exists("out/b2.js"));
+}
+
+// ---- run-task-example -----------------------------------------------------------
+
+const task_flags = [_][2][]const u8{
+    .{ "--node", "node" },       .{ "--libs", "libs" }, .{ "--npm", "npm" },         .{ "--tsc", "modules" },
+    .{ "--out", "out.pass" },    .{ "--tree", "tree" }, .{ "--display", "node/docs/tasks" }, .{ "--install", "pkg.tgz" },
+};
+
+/// The required flags of run-task-example, without the one named `skip`, then `more`.
+fn taskArgs(c: *kit.Ctx, skip: []const u8, more: []const []const u8) ![]const []const u8 {
+    var argv = std.ArrayList([]const u8).empty;
+    try argv.append(c.alloc(), "run-task-example");
+    for (task_flags) |fl| {
+        if (std.mem.eql(u8, fl[0][2..], skip)) continue;
+        try argv.append(c.alloc(), fl[0]);
+        try argv.append(c.alloc(), fl[1]);
+    }
+    try argv.appendSlice(c.alloc(), more);
+    return argv.items;
+}
+
+fn expectUsage(c: *kit.Ctx, argv: []const []const u8, want: []const u8) !void {
+    const r = try c.run(argv, &.{});
+    if (r.code != 2 or !std.mem.eql(u8, r.stderr, want)) std.debug.print("[run-task-example] code {d}: {s}\n", .{ r.code, r.stderr });
+    try t.expectEqual(@as(u8, 2), r.code);
+    try t.expectEqualStrings(want, r.stderr);
+    try t.expectEqualStrings("", r.stdout);
+}
+
+test "run-task-example: each missing flag is a usage refusal naming it, exit 2" {
+    var c = try newCtx("task_usage_needs");
+    defer c.deinit();
+    try expectUsage(&c, &.{"run-task-example"}, "node_act: run-task-example needs --node\n");
+    for (task_flags) |fl| {
+        const want = try std.fmt.allocPrint(c.alloc(), "node_act: run-task-example needs --{s}\n", .{fl[0][2..]});
+        try expectUsage(&c, try taskArgs(&c, fl[0][2..], &.{ "--task", "75-x" }), want);
+    }
+}
+
+test "run-task-example: exactly one of --task and --probe is given" {
+    var c = try newCtx("task_usage_target");
+    defer c.deinit();
+    try expectUsage(&c, try taskArgs(&c, "", &.{}), "node_act: run-task-example needs --task or --probe\n");
+    try expectUsage(&c, try taskArgs(&c, "", &.{ "--expect-failure", "x" }), "node_act: run-task-example needs --task or --probe\n");
+    try expectUsage(&c, try taskArgs(&c, "", &.{ "--task", "75-x", "--probe", "75-x/asof" }), "node_act: run-task-example takes --task or --probe, not both\n");
+}
+
+test "run-task-example: an unknown flag, a flag without its value, and a task or probe that is no folder name are refused" {
+    var c = try newCtx("task_usage_shape");
+    defer c.deinit();
+    try expectUsage(&c, try taskArgs(&c, "", &.{ "--bogus", "x" }), "node_act: run-task-example: UnknownFlag: --bogus\n");
+    try expectUsage(&c, try taskArgs(&c, "", &.{"--task"}), "node_act: run-task-example: MissingValue: --task\n");
+    try expectUsage(&c, try taskArgs(&c, "", &.{ "--task", "a/b" }), "node_act: run-task-example: --task is <rank>-<slug>, not a/b\n");
+    try expectUsage(&c, try taskArgs(&c, "", &.{ "--task", ".." }), "node_act: run-task-example: --task is <rank>-<slug>, not ..\n");
+    try expectUsage(&c, try taskArgs(&c, "", &.{ "--probe", "75-x" }), "node_act: run-task-example: --probe is <rank>-<slug>/<name>, not 75-x\n");
+    try expectUsage(&c, try taskArgs(&c, "", &.{ "--probe", "75-x/" }), "node_act: run-task-example: --probe is <rank>-<slug>/<name>, not 75-x/\n");
+}
+
+test "run-task-example: a task folder without its program or its expected file is refused by path before anything is installed" {
+    var c = try newCtx("task_usage_files");
+    defer c.deinit();
+    try c.mkdir("tree/75-x");
+    try expectUsage(&c, try taskArgs(&c, "", &.{ "--task", "75-x" }), "node_act: cannot read tree/75-x/example.ts: FileNotFound\n");
+    try c.write("tree/75-x/example.ts", "console.log(1);\n", 0o644);
+    try expectUsage(&c, try taskArgs(&c, "", &.{ "--task", "75-x" }), "node_act: cannot read tree/75-x/expected_output.txt: FileNotFound\n");
+    try expectUsage(&c, try taskArgs(&c, "", &.{ "--probe", "75-x/asof" }), "node_act: cannot read tree/75-x/probe_asof.ts: FileNotFound\n");
+    try c.write("tree/75-x/probe_asof.ts", "throw new Error('x');\n", 0o644);
+    try expectUsage(&c, try taskArgs(&c, "", &.{ "--probe", "75-x/asof" }), "node_act: cannot read tree/75-x/probe_asof.error.txt: FileNotFound\n");
+    try t.expect(!c.exists("out.pass"));
 }
 
 test "usage" {
