@@ -36,6 +36,13 @@
 //!       Passes only if npm exits 0, its package-lock.json names no package
 //!       with an install script, and `node --test` over the test files, from
 //!       the project, passes as binding-test requires.
+//!   node_act registry-install --node <dir> --libs <dir> --npm <dir> --tsc <dir>
+//!       --out <file> --tree <dir> --display <name> --package <name>
+//!       --tarball <tgz>... [--absent <name>]... [--expect-failure <line>]
+//!       Serves the tarballs from a loopback npm registry (npm_registry.zig), runs
+//!       `npm install <package>` against it in an empty folder, as a user types it,
+//!       and runs every task's example.ts of <tree> there as run-task-example does
+//!       (registry_install.zig).
 //!   node_act run-task-example --node <dir> --libs <dir> --npm <dir> --tsc <dir>
 //!       --out <file> --tree <dir> --display <name> --install <tgz>
 //!       [--tarball <tgz>]... (--task <rank>-<slug> | --probe <rank>-<slug>/<name>)
@@ -55,6 +62,8 @@
 const std = @import("std");
 const U = @import("act_util");
 const X = U.extract;
+const npm_registry = @import("npm_registry.zig");
+const registry_install = @import("registry_install.zig");
 const task_example = @import("task_example.zig");
 
 const prog = "node_act";
@@ -605,24 +614,10 @@ pub fn manifestName(a: std.mem.Allocator, text: []const u8) ![]const u8 {
 }
 
 /// The package name of the npm tarball `bytes` (gzip over tar): its top
-/// package.json's `name`. `error.NoManifest` when it has no top package.json.
-/// The stream is inflated into memory first, as extract.extractTgz does.
+/// package.json's `name`. `error.NoManifest` when it has no top package.json
+/// (npm_registry.tarballManifest).
 pub fn tarballName(a: std.mem.Allocator, bytes: []const u8) ![]const u8 {
-    var in: std.Io.Reader = .fixed(bytes);
-    var dec = std.compress.flate.Decompress.init(&in, .gzip, &.{});
-    var tar_bytes = std.Io.Writer.Allocating.init(a);
-    _ = dec.reader.streamRemaining(&tar_bytes.writer) catch |e| return if (e == error.ReadFailed) (dec.err orelse e) else e;
-    var tar: std.Io.Reader = .fixed(tar_bytes.written());
-    var name_buf: [4096]u8 = undefined;
-    var link_buf: [4096]u8 = undefined;
-    var it = std.tar.Iterator.init(&tar, .{ .file_name_buffer = &name_buf, .link_name_buffer = &link_buf });
-    while (try it.next()) |f| {
-        if (f.kind != .file or !isTopManifest(f.name)) continue;
-        var text = std.Io.Writer.Allocating.init(a);
-        try it.streamRemaining(f, &text.writer);
-        return manifestName(a, text.written());
-    }
-    return error.NoManifest;
+    return manifestName(a, try npm_registry.tarballManifest(a, bytes));
 }
 
 /// A package of a test project: its npm name and its tarball's path in the
@@ -918,7 +913,7 @@ pub fn main() void {
     var arena_state = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     const a = arena_state.allocator();
     const argv = std.process.argsAlloc(a) catch std.process.exit(2);
-    if (argv.len < 2) std.process.exit(usage("usage: node_act (dist|npm-package|node-test|binding-test|install-test|run-task-example|esbuild-bundle) ...", .{}));
+    if (argv.len < 2) std.process.exit(usage("usage: node_act (dist|npm-package|node-test|binding-test|install-test|registry-install|run-task-example|esbuild-bundle) ...", .{}));
     const plain = a.alloc([]const u8, argv.len - 2) catch std.process.exit(2);
     for (argv[2..], 0..) |s, i| plain[i] = s;
     const sub = argv[1];
@@ -932,6 +927,8 @@ pub fn main() void {
         cmdBinding(a, plain)
     else if (std.mem.eql(u8, sub, "install-test"))
         cmdInstall(a, plain)
+    else if (std.mem.eql(u8, sub, "registry-install"))
+        registry_install.cmdRegistryInstall(a, plain)
     else if (std.mem.eql(u8, sub, "run-task-example"))
         task_example.cmdRunTaskExample(a, plain)
     else if (std.mem.eql(u8, sub, "esbuild-bundle"))

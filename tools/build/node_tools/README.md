@@ -37,6 +37,7 @@ node_act npm-package --tarball <tgz> --out <dir> --name <n> --version <v> --inte
 node_act node-test --node <dir> --libs <dir> --out <file> --dir <dir> --script <path> --expect <pass|fail> --error <text> -- <args>...
 node_act binding-test --node <dir> --libs <dir> --out <file> --dir <dir> [--cover <path>]... -- <test file>...
 node_act install-test --node <dir> --libs <dir> --npm <dir> --out <file> --dir <dir> --install <tgz> [--tarball <tgz>]... -- <test file>...
+node_act registry-install --node <dir> --libs <dir> --npm <dir> --tsc <dir> --out <file> --tree <dir> --display <name> --package <name> --tarball <tgz>... [--absent <name>]... [--expect-failure <line>]
 node_act run-task-example --node <dir> --libs <dir> --npm <dir> --tsc <dir> --out <file> --tree <dir> --display <name> --install <tgz> [--tarball <tgz>]... (--task <rank>-<slug> | --probe <rank>-<slug>/<name>) [--expect-failure <line>]
 node_act esbuild-bundle --esbuild <exe> --dir <dir> --entry <path> --out <file> --format <cjs|esm>
 ```
@@ -49,6 +50,8 @@ state `<v>` (`NODE_MAJOR_VERSION`, `NODE_MINOR_VERSION` and `NODE_PATCH_VERSION`
 | file | what it holds | its tests |
 |---|---|---|
 | [`node_act.zig`](node_act.zig) | the subcommands, their messages and exit statuses (those of the scripts), the environments node is run in, the install step of a test project | [`node_act_test.zig`](node_act_test.zig) and `tests//functional/node_act:driver` (a stand-in for node, for an npm package's executable and for esbuild) |
+| [`npm_registry.zig`](npm_registry.zig) | the loopback npm registry of `registry-install`: each tarball's package read from its top `package.json`, its package document (`dist-tags.latest`, the version with `_id` and `dist`: the tarball's URL, sha512 `integrity` and sha1 `shasum`), the tarball, a name of `--absent` answered 404, and every other request answered 404 and remembered | [`registry_install_test.zig`](registry_install_test.zig): the digests, the package read from a tarball and each refusal of one, the routes, the document's exact text, and the server over 127.0.0.1 with port 0 (what it serves, what it answers 404 and what it remembers) |
+| [`registry_install.zig`](registry_install.zig) | `registry-install`: the install by name from that registry, each verdict line of the install, and the run of every task example | [`registry_install_test.zig`](registry_install_test.zig): npm's arguments, every install verdict with its exact text, the task folders, the pass text; npm and node run in `//node/docs/tasks:install_from_registry` and its `refuses_registry_*` targets |
 | [`task_example.zig`](task_example.zig) | `run-task-example`: the type check, the run, and each verdict line | [`task_example_test.zig`](task_example_test.zig): every verdict with its exact text, the stack frame of a throw, the arguments of tsc and node; the usage refusals are in the driver; npm and node run in the targets of `//node/docs/tasks` |
 | [`act_util/extract.zig`](../act_util/extract.zig) | `tar -xzf` of the entries below one top directory, kept by a predicate: the archive's modes (executable or 0644), links kept (shared with the python rule) | [`extract_test.zig`](../act_util/extract_test.zig): another top, `..`, links, modes |
 
@@ -88,5 +91,29 @@ A message of more than one line is written on one, its line feeds as `\n`. Witho
 is no refusal, and exits 1 otherwise. With `--expect-failure <line>` it exits 0 and writes `PASS (failed as expected: <line>)` only when the
 refusal is exactly that line, and otherwise exits 1 saying that it was expected to fail with that line and passed, or failed with another.
 The `refuses_*` targets of `node/task_examples.bzl` use it.
+
+`registry-install` installs the package as anyone does and runs every task example of the TypeScript tree against it. It reads each
+`--tarball` (its package's name and version, from its top `package.json`; two of one name or one file name are refused) and serves them
+from a registry of its own on 127.0.0.1, an unused port, on a thread: `GET /<name>` (`@scope%2fname`, as npm escapes it) the package
+document, `GET /-/tarballs/<file>` the tarball. In a new empty folder the pinned npm runs `npm install <--package>
+--registry=<that registry>/ --no-audit --no-fund --no-update-notifier`, the command a user types plus the registry, with its cache and both
+config files (written empty) in the scratch directory: no `--offline`, no `--ignore-scripts`, no `package.json` written first, no
+override. A name of `--absent` is answered 404, as the public registry answers a package it does not hold (on macOS, the linux-x64
+platform package, which the main package names and npm skips as another platform's). Every other request is answered 404 and
+remembered, and fails the run even when npm went on without it. Then each folder of `--tree` holding an `example.ts`, in name order, is
+run as `run-task-example` runs one: copied to `<folder>/<task>/example.ts`, type-checked there, run from a new empty folder, its output held
+to `expected_output.txt`. The refusals of the install come first, in this order:
+
+| refusal | line |
+|---|---|
+| a request outside the set | `install: the registry was asked for what the set does not hold: <METHOD target>, ...` |
+| npm failed | `install: npm install <package> exited <code>` |
+| an install script | `install: npm reports an install script in <paths>, and npm install is the only step: a package runs nothing at install` |
+| another version | `install: npm installed <package> <version>, and the registry serves <version>` (`npm installed no <package>` when node_modules holds none) |
+| no example | `<--display>: no task folder holds example.ts` |
+
+and then each example's line, as in the table above. Every failing example's detail and line are printed; the verdict, the last line, is the
+first's. `--expect-failure` and the exit statuses are those of `run-task-example`; a pass writes `PASS: npm install <package> installed
+<version>, and each example printed its expected output:` and the tasks, one per line.
 
 The `c_shared_lib` rule needs no tool of its own: it runs the pinned zig through `zig_launch`.

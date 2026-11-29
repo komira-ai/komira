@@ -182,8 +182,18 @@ wheel's closure runs every twin, and a change that reaches no example runs none.
 reads its own task directory only (`<rank>-<slug>__files`), so a change to one directory reaches no
 other. After merge, `release-macos.yml` builds every twin, as
 `//python/docs/tasks:examples_macos_arm64`, in its step `build the macOS Python harness tests`. An
-example that cannot run on macOS by design says so on its page; none does today. The TypeScript
-examples have no macOS run yet.
+example that cannot run on macOS by design says so on its page; none does today.
+
+The TypeScript examples also run against the package as anyone installs it:
+`//node/docs/tasks:install_from_registry` serves the npm tarballs from a loopback registry, runs
+`npm install @komira-ai/komira` in an empty folder, and runs every `example.ts` there, held to its
+`expected_output.txt` byte for byte ([node/README.md](../../node/README.md#installing-it-as-anyone-does)).
+The pull request's check builds it on linux-x86_64, with `refuses_registry_wrong_expected_output`,
+`refuses_registry_without_peer` and `refuses_registry_without_platform_package`, which pass only
+when the run fails with their exact line. On macOS arm64,
+`//node/docs/tasks:install_from_registry_macos_arm64` is the same on the farm's Macs, in npm.yml's
+macOS job after merge, never in a pull request; the set with the macOS package is kept, and so
+published, only when it passed.
 
 The other supported Pythons (python/pythons.bzl: CPython 3.11, 3.12 and 3.14) each have one run of
 every example and probe: on linux-x86_64, `//python/docs/tasks:examples_py311`, `:examples_py312`

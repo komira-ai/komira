@@ -254,6 +254,35 @@ and `libkomira.dylib` from the files npm wrote, which the loader refuses if it w
 invalid signature, or a quarantine Gatekeeper rejects): the load is the test of those files, not a
 read of their attributes.
 
+### Installing it as anyone does
+
+Once published, the package is installed the same way on Linux x86_64 (glibc) and on macOS arm64,
+with Node.js 22.12 or later and npm 7 or later, which installs the peer `apache-arrow` itself:
+
+```sh
+npm install @komira-ai/komira
+```
+
+npm picks the platform package by the host's `os`, `cpu` and `libc` from the main package's
+`optionalDependencies`; no other step, flag or install script is needed. Until npm.yml publishes
+the packages (`release/npm_publish.txt` says `publish: off`), the registry answers this command
+with `E404`.
+
+[`//node/docs/tasks:install_from_registry`](docs/tasks/BUCK) holds the command to what it gives a
+user: `node_act registry-install`
+([tools/build/node_tools](../tools/build/node_tools/README.md)) serves `:package`,
+`:package_linux_x64` and the pinned `apache-arrow` closure from a registry of its own on
+127.0.0.1, runs exactly `npm install @komira-ai/komira` against it in an empty folder with the
+pinned npm, and type-checks and runs every TypeScript task example of
+[`docs/tasks/`](docs/tasks/) there with the pinned Node.js 24, holding each one's output to its
+`expected_output.txt` byte for byte. Unlike `:install_test`, npm resolves every package by its
+name from a registry, as from registry.npmjs.org, and the project names nothing but what the
+command writes. A request for a package outside the set fails the run, so nothing comes from the
+network. `:install_from_registry_macos_arm64` is the same on a farm Mac, with
+`:package_with_macos_arm64` and `:package_macos_arm64`; its registry answers the linux-x64 package
+404, which npm skips as an optional dependency of another platform. npm.yml runs the first in its
+`test` job and the second in its macOS job, both with the release stamp, before the publish.
+
 | file | what it proves |
 |---|---|
 | [`install/install.test.ts`](install/install.test.ts) | npm installed the main package, of its platform packages only the host's, `komira-linux-x64-gnu` or on macOS `komira-darwin-arm64` (marked optional, with its `os`, `cpu` and `libc`), and `apache-arrow` 21.2.0 as the peer the project does not name; the package by its name is the one in `node_modules`, at its `package.json`'s version (`0.0.0` or `0.1.<N>`), as is its platform package; its public names exactly; the environment holds no Mojo, conda or `DYLD_` variable and its one library path is node's C++ runtime (`libgcc_s.so.1` and `libstdc++.so.6`, with `libatomic.so.1` on Node 26, nothing else; on macOS a directory with no library); libkomira loads (ABI major 1), and the addon, `libkomira.so` (`libkomira.dylib`) and the three Mojo runtime libraries are mapped from the installed platform package and from nowhere else (`process.report`'s shared objects); `SELECT 1 AS n` is one INT32 row, a `Table` and `RecordBatch`es of the installed `apache-arrow` (`instanceof`); a `GROUP BY` over the Parquet, CSV and NDJSON fixtures ([`install/fixtures/`](install/fixtures/), the same eight rows) answers DuckDB's rows and BIGINT columns |
