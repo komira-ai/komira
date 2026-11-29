@@ -120,6 +120,56 @@ Out of scope, each refused by name where a user can reach it:
   is the owner's ([Questions for the owner](#questions-for-the-owner)), and the first slices run in one
   process.
 
+## Where the database code lives: inside libkomira
+
+Database support is part of the engine, `libkomira.so`. Every driver (SQLite, Postgres, MySQL) and
+every read is Mojo inside that library, and a database read is carried in the logical plan as a scan
+of a database kind ([The plan](#the-plan)). The Python, TypeScript and Mojo SDKs only build the plan
+and call the C API; none of them holds database code of its own: no driver, no socket, no SQLite
+library, no row decoding.
+
+```
+Python SDK ─┐  builds the source object and the plan;      komira_credential_add/_set/_seal
+TS SDK ─────┼─ calls the C API ───────────────────────────► komira_add_sql_binding
+Mojo SDK ───┘  (no database code in any SDK)                komira_sql_stream / komira_plan_stream
+                                                                    │
+                                                 libkomira.so: binder, plan, scan kinds,
+                                                 db_sqlite (libsqlite3), db_postgres/wire,
+                                                 mysql_wire  ──► Arrow C stream back to the SDK
+```
+
+- **The Python SDK** builds the source objects and the plan, and parses a connection URI into the typed
+  source object, by the owner's ruling ([What must always hold](#what-must-always-hold)). It does
+  nothing more: it opens no connection and reads no row.
+- **The TypeScript SDK** spells the same read with the same objects, in its own casing, as the
+  credentials design's [decision 12](credentials_and_writes.md#12-every-sdk-builds-the-same-plan) does
+  for files:
+
+  ```ts
+  const crm = km.postgres("db.example.com", "crm",
+    { credential: new km.Password("crm-reader", { user: "reader", password }), tls: "verify-full" });
+  await s.addSqlBinding("crm", crm);
+  await s.addSqlBinding("shop", km.sqlite("shop.db"));
+  await s.sql("SELECT count(*) FROM crm.public.accounts WHERE region = 'eu'");
+  await s.sql("SELECT * FROM sqlite_scan('history.db', 'tier_history')");
+  ```
+
+- **The Mojo SDK** spells it the same way:
+
+  ```mojo
+  session.add_sql_binding("crm", km.postgres("db.example.com", "crm",
+      credential=km.Password("crm-reader", user="reader", password=password)))
+  session.add_sql_binding("shop", km.sqlite("shop.db"))
+  var result = session.sql("SELECT region, sum(cents) FROM shop.orders GROUP BY region")
+  ```
+
+- The TypeScript and Mojo SDKs take the source objects only, not connection URIs: the URI forms are
+  pandas' and polars' spellings, which those SDKs do not mirror *(a decision)*. Their DataFrame-style
+  readers follow when each SDK gains a frame surface; until then they read a database through `sql`.
+- One statement over the same bindings gives the same plan bytes from every SDK, because they call the
+  same library functions; the cross-SDK plan corpus gains a database case
+  ([How is it tested?](#how-is-it-tested)).
+
 ## What exists today
 
 Checked with `git ls-tree` and `git grep` on `main`.
@@ -176,6 +226,8 @@ What the existing drivers give a database source:
 ## How does each engine read?
 
 ### What is Mojo and what is foreign
+
+All three clients are linked into `libkomira.so`; no SDK carries any of them.
 
 | engine | client | foreign code | FFI boundary |
 |---|---|---|---|
@@ -552,7 +604,7 @@ The two doors can give one column two types, each its reference's answer. For a 
 
 The rest of the frame's behaviour is a file reader's. Running the frame streams its batches through `komira_plan_stream`, and `to_pandas()`,
 `to_polars()` and `to_arrow()` behave as for any frame. The Python package gains no driver and no new
-dependency.
+dependency: the read runs in `libkomira.so`.
 
 ## Column types
 
@@ -831,6 +883,8 @@ slice lands):
     new free-form string field fails the test; and the decoder refuses a `host` or `database` value
     holding `@`, `/`, `?`, `#`, `=`, a space or a scheme, and a SQLite `path` starting with `file:`, with
     the full message asserted.
+- **No SDK holds database code.** Every driver and every read is in `libkomira.so`, reached through the C
+  API. The Python SDK's one database step of its own is parsing a URI into the typed source object.
 - **No credential value reaches a plan, a message or a log** ([Redaction](#redaction)).
 - **A scan never mixes two snapshots** ([One snapshot per scan](#one-snapshot-per-scan)).
 
@@ -912,6 +966,14 @@ run in the pull request's check on the farm; the integration targets below run o
 - The rank 90 page reads its history table back with `read_sql_table`; its probe for `UPDATE` stays,
   because changing the table is komira-ai/komira#2335.
 
+### Every SDK
+
+- The cross-SDK plan corpus ([optimized_plan_sources.md](optimized_plan_sources.md) §15.9) gains a
+  database case: the same `sqlite_scan` statement and the same `komira.postgres` binding, built from
+  Python, TypeScript and Mojo, give byte-equal plans and bound-source bytes.
+- A test of each SDK's package asserts that it links or imports no database library: the read reaches
+  the database only through `libkomira.so`.
+
 ### Why this list of cases is complete
 
 It covers every branch this design names: each engine's open, authentication method and TLS mode; each
@@ -931,7 +993,7 @@ Nothing is built. The packages this design adds or changes:
 | `src/db_source` (new) | params, type-mapping refusals, the pushed-`WHERE` renderer, batch building, error codes |
 | `src/db_source_sqlite`, `src/db_source_postgres`, `src/db_source_mysql` (new) | the six scan kinds |
 | `src/sql` | `sqlite_scan`, `postgres_query`, `mysql_query`; the refused names |
-| `src/so` | `komira_add_sql_binding` for database sources; the `Password` credential rows |
+| `src/so` | `libkomira.so` links the database packages below; `komira_add_sql_binding` for database sources; the `Password` credential rows |
 | `python/komira` | `sqlite`, `postgres`, `mysql`, `Password`, the pandas readers, `komira.pl`'s two readers |
 
 ## Changes to other documents
