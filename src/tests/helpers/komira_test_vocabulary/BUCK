@@ -25,6 +25,7 @@ mojo_library(
         "//src/login_tokens:",
         "//src/oauth:",
         "//src/password:",
+        "//src/rate_limit:",
         "//src/resource_gate:",
         "//src/tests/helpers/komira_test_issuer:",
         "//src/tests/helpers/komira_test_pdp:",
