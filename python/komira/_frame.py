@@ -8,8 +8,9 @@ frame with a larger plan and runs nothing; a query runs only at the terminal
 `komira_plan_stream`. No SQL text is written or read anywhere on this path.
 
 - Readers (`read_parquet`, `read_csv`, `read_json`) read the file's schema now,
-  through libkomira, and build a scan that names the file itself; no table name
-  is registered. They take the session as a keyword and use the process's
+  through libkomira (for `read_parquet` of a glob or a directory, the files it
+  names, resolved by the engine), and build a scan that names the files
+  itself; no table name is registered. They take the session as a keyword and use the process's
   default session without one.
 - The verbs are `df["x"]` (a `Series`), `df[["a", "b"]]` (a projection),
   `df[cond]` (a filter), `assign` and `df["x"] = ...` (computed columns),
@@ -22,6 +23,8 @@ frame with a larger plan and runs nothing; a query runs only at the terminal
   row; each builds one aggregate node (komira/_groupby.py).
   `drop_duplicates` builds a distinct over every column, and over a `subset`
   of them, as `duplicated` does, a window per value (komira/_windows.py).
+  `resample(rule, on=column)` gives a `GroupBy` by the day, week or month of
+  a date column (komira/_resample.py).
 - `merge` joins two frames with one join node, and `df[df["k"].isin(o["k"])]`
   (`~` for its negation) is a semi (anti) join (komira/_merge.py).
 - A Series may read windows (`cumsum`, `rank`, `rolling`, a group's
@@ -37,16 +40,20 @@ frame with a larger plan and runs nothing; a query runs only at the terminal
   `astype` casts through
   komira/_cast.py. `tail` takes the last rows of a sorted frame as a TOPN by
   the reversed keys, sorted back. `komira.concat` is a union of frames of one
-  schema, checked in komira/_verbs.py before it is built.
-- Row order (section 7): a sort makes a frame ordered; a filter, a projection
-  that keeps the sort keys, an `assign`, `fillna`, `replace`, `astype` or
-  `rename` that changes none of them, a `dropna` and `head`
-  keep it ordered, the builder placing filters and projections under the sort
-  and a limit above it, and a sort above a limit when a verb comes after one.
-  `tail` of a sorted frame is sorted. A reduction, `isna`, `notna`,
-  `drop_duplicates`, `concat` and `merge` give an unordered frame, except that
-  `groupby(sort=True)` and `merge(sort=True)` sort by their keys; a semi or
-  anti join keeps the order, as a filter does.
+  schema, checked in komira/_verbs.py before it is built. `melt` (and
+  `komira.melt`) is a union of one projection per value column
+  (komira/_unpivot.py), its arguments checked in komira/_verbs.py.
+- Row order (section 7): a sort makes a frame ordered. A verb whose rows are
+  rows of the frame (a filter, a projection, a limit) keeps the order unless
+  it drops, renames or replaces the column of a sort key (`_ordered` asks
+  each verb that builds a filter or a projection): the builder places filters
+  and projections under the sort and a limit above it, and a sort above a
+  limit when a verb comes after one, and `tail` of a sorted frame is
+  sorted. A verb that drops, renames or replaces
+  a sort key's column, or whose rows are not the frame's rows one for one (a
+  reduction, a distinct, a union, a join), gives an unordered frame, except
+  that `groupby(sort=True)` and `merge(sort=True)` sort by their keys; a semi
+  or anti join keeps the order, as a filter does.
 - The write terminals `to_parquet`, `to_csv` and `to_json(orient="records",
   lines=True)` run the plan once and write its rows to a file through the same
   plan door, with a write target in the envelope (komira/_write.py); they
@@ -65,18 +72,29 @@ from collections.abc import Callable
 from types import ModuleType
 from typing import TYPE_CHECKING, Any
 
-from . import _display, _groupby, _merge, _ops, _refusals, _replace, _verbs, _windows, _write
+from . import (
+    _display,
+    _groupby,
+    _merge,
+    _ops,
+    _refusals,
+    _replace,
+    _resample,
+    _verbs,
+    _windows,
+    _write,
+)
 from ._errors import UnsupportedOperation
 from ._groupby import GroupBy
 from ._missing import present
 from ._series import Series, _Membership, operand
-from ._session import Result, Session, _local_path, default_session
+from ._session import _HIVE_AUTO, Result, Session, _local_path, _names_many_files, default_session
 from ._windows import Windows, merged
 
 if TYPE_CHECKING:
     from .plan.v1 import plan_pb2
 
-__all__ = ["DataFrame", "concat", "read_csv", "read_json", "read_parquet"]
+__all__ = ["DataFrame", "concat", "melt", "read_csv", "read_json", "read_parquet"]
 
 _TERMINAL = "run it with .materialize() and read the Result"
 
@@ -679,6 +697,34 @@ class DataFrame:
         plan = _ops.rename(self._plan, mapping)
         return self._ordered(plan, lambda keys: all(mapping.get(k.column, k.column) == k.column for k in keys))
 
+    def drop(
+        self,
+        labels: str | list[str] | tuple[str, ...] | None = None,
+        *,
+        axis: int | str = 0,
+        index: object = None,
+        columns: str | list[str] | tuple[str, ...] | None = None,
+        level: object = None,
+        inplace: bool = False,
+        errors: str = "raise",
+    ) -> DataFrame:
+        """A frame without the named columns, the others kept in their order:
+        `columns` is a name or a list of names, and `labels` with `axis=1` is
+        the same. A name the frame lacks is a `KeyError`, pandas' default, and
+        is skipped with `errors="ignore"`. A frame has no row labels to drop,
+        and one with no column left is refused. Builds one projection, none
+        when no column is dropped."""
+        names = _verbs.drop_names(labels, axis, index, columns, level, inplace, errors)
+        existing = self._plan.columns
+        if errors == "raise":
+            _ops.require_columns(names, existing)
+        kept = [name for name in existing if name not in names]
+        if not kept:
+            raise UnsupportedOperation(
+                "drop would leave the frame with no columns, which komira does not build: keep at least one column"
+            )
+        return self._select(kept)
+
     def add_prefix(self, prefix: str, axis: int | str | None = None) -> DataFrame:
         """A frame with `prefix` put before every column name."""
         _verbs.check_label_axis(axis, "add_prefix")
@@ -739,6 +785,27 @@ class DataFrame:
         sorts the answer by the keys, missing keys last; `dropna=True` leaves
         out the rows with a missing key, `dropna=False` keeps their group."""
         return GroupBy._new(self, by, as_index, sort, dropna)
+
+    def resample(
+        self,
+        rule: str,
+        *,
+        closed: str | None = None,
+        label: str | None = None,
+        on: str | None = None,
+        level: object = None,
+        origin: str = "start_day",
+        offset: object = None,
+    ) -> GroupBy:
+        """The rows bucketed by the date or timestamp column `on` into days
+        (`"D"`), weeks from Monday to Sunday labelled by their Sunday (`"W"`,
+        pandas' `W-SUN`), or months labelled by their first (`"MS"`) or last
+        (`"ME"`, `"M"`) day, as a `GroupBy` by the bucket, which keeps the
+        column's name (komira/_resample.py). A row with no date is left out;
+        a bucket with no rows has no row, and the answer has no row order."""
+        return _resample.resample(
+            self, rule, closed=closed, label=label, on=on, level=level, origin=origin, offset=offset
+        )
 
     def agg(self, arg: object = None, **named: object) -> DataFrame:
         """The frame reduced to one row: by named aggregates,
@@ -879,6 +946,25 @@ class DataFrame:
         return _merge.merge(
             self, right, how, on, left_on, right_on, left_index, right_index, sort, suffixes, indicator, validate
         )
+
+    def melt(
+        self,
+        id_vars: object = None,
+        value_vars: object = None,
+        var_name: str | None = None,
+        value_name: str = "value",
+        col_level: object = None,
+        ignore_index: bool = True,
+    ) -> DataFrame:
+        """The frame from wide to long, as pandas' `melt`: the `id_vars`
+        columns, then `var_name` ("variable" when None) holding a value
+        column's name, then `value_name` holding its value, one block of rows
+        per column of `value_vars` (every column not in `id_vars` when None),
+        missing values kept. The value columns are of one type. The plan is a
+        union of one projection per value column, its inputs in the order of
+        `value_vars`; the answer has no promised row order, so sort it
+        (komira/_verbs.py says what is refused)."""
+        return _verbs.melt_frame(self, id_vars, value_vars, var_name, value_name, col_level, ignore_index)
 
     def copy(self, deep: bool = True) -> DataFrame:
         """An equal frame: the same plan, on the same session. `deep` is
@@ -1025,7 +1111,7 @@ class DataFrame:
         )
 
 
-# ---- concat ---------------------------------------------------------------
+# ---- concat and melt -------------------------------------------------------
 
 
 def concat(
@@ -1064,6 +1150,19 @@ def concat(
     )
 
 
+def melt(
+    frame: DataFrame,
+    id_vars: object = None,
+    value_vars: object = None,
+    var_name: str | None = None,
+    value_name: str = "value",
+    col_level: object = None,
+    ignore_index: bool = True,
+) -> DataFrame:
+    """pandas' `melt(frame, ...)`: the same as `frame.melt(...)`."""
+    return _verbs.melt_frame(frame, id_vars, value_vars, var_name, value_name, col_level, ignore_index)
+
+
 # ---- readers -------------------------------------------------------------
 
 
@@ -1082,13 +1181,23 @@ def _scan_frame(session: Session, path: str, fmt: str, schema: object, source: o
 
 
 def read_parquet(path: str | os.PathLike[str], *, session: Session | None = None) -> DataFrame:
-    """A frame of the local Parquet file at `path`. Its schema is read from
-    the footer now, so a missing or unreadable file raises here; the rows are
-    read when the frame runs. `session` is the session the frame runs on, the
-    process's default session when None. A relative `path` is resolved
-    against the working directory now and `~` is expanded."""
+    """A frame of the local Parquet files at `path`: one file, a glob (`*`,
+    `?`, `[...]`, `{a,b}`, `**`), whose matches are read as one frame in
+    byte-wise sorted order, or a directory, whose `.parquet` files below it
+    are (names starting with `.` skipped). The Hive `key=value` folders of a
+    glob's or a directory's files are columns after the files' own when every
+    file has the same keys, as `Session.register_parquet` reads them. The
+    schema is read from the footers now, so a missing or unreadable file, a
+    glob that matches nothing (`PARQUET_GLOB_NO_MATCH`, naming it) and files
+    whose schemas differ raise here; the rows are read when the frame runs.
+    `session` is the session the frame runs on, the process's default session
+    when None. A relative `path` is resolved against the working directory
+    now and `~` is expanded."""
     session = _session_of(session)
     path = _local_path(path)
+    if _names_many_files(path):
+        source = _encoder().parquet_files_source(session._parquet_source(path, _HIVE_AUTO))
+        return _scan_frame(session, path, "parquet", _encoder().scan_schema(source), source)
     schema_bytes = session._parquet_schema(path)
     schema = _wire().pb.WireSchema.FromString(schema_bytes)
     return _scan_frame(session, path, "parquet", schema, _encoder().parquet_source(path, schema_bytes))
@@ -1099,13 +1208,23 @@ def read_csv(
     *,
     sep: str = ",",
     header: int | str | None = "infer",
+    chunksize: int | None = None,
+    iterator: bool = False,
     session: Session | None = None,
 ) -> DataFrame:
     """A frame of the local CSV file at `path`, its column names and types
     inferred by the engine now, from the start of the file. `sep` is the one
     ASCII character between fields; `header` is "infer" or 0 when the first
     line holds the column names, None when it does not. Failures, paths and
-    `session` are as for `read_parquet`."""
+    `session` are as for `read_parquet`. pandas' chunked reading,
+    `chunksize` other than None and `iterator` other than False, raises
+    `UnsupportedOperation` before the file is touched."""
+    for name, value, default in (("chunksize", chunksize, None), ("iterator", iterator, False)):
+        if value is not default:
+            raise UnsupportedOperation(
+                f"read_csv({name}={value!r}) reads the file in chunks: chunked reading waits for the engine "
+                "to hand out batches as it makes them"
+            )
     if header is None:
         has_header = False
     elif header == "infer" or (header == 0 and not isinstance(header, bool)):

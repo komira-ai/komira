@@ -333,6 +333,14 @@ class Session:
         with self._held():
             return self._native.parquet_schema(self._live(), path)
 
+    def _parquet_source(self, path: str, hive_partitioning: int) -> bytes:
+        """The `WireParquetSource` bytes of the local Parquet files the
+        absolute `path` names (one file, a glob or a directory), resolved now
+        (`komira_parquet_source`, ABI 1.11), with the Hive partition columns
+        of the `KOMIRA_HIVE_*` mode `hive_partitioning`."""
+        with self._held():
+            return self._native.parquet_source(self._live(), path, hive_partitioning)
+
     def _csv_binding(self, path: str, *, delimiter: str, header: bool) -> bytes:
         """The `WireScanBinding` bytes of the local CSV file at the absolute
         `path` (`komira_csv_binding`), its columns inferred now."""
@@ -357,8 +365,8 @@ class Session:
         with the latest value (docs/design/credentials_and_writes.md,
         decision 2). Then the source is bound through
         `komira_add_sql_binding`, which reads the footers now: a local file,
-        or the objects of an `s3://` or Azure location (a glob is listed
-        now), through the store with the sealed value. Queries read the
+        or the objects of an `s3://`, `gs://` or Azure location (a glob is
+        listed now), through the store with the sealed value. Queries read the
         objects through the same store. No secret is in what the library is
         given to bind, and the package writes none to a log or a message.
 
@@ -368,8 +376,8 @@ class Session:
         remote source with `AMBIENT` (`CREDENTIALS_NOT_FOUND`: the library does
         not resolve the process's identity yet) or a credential of another
         store (`CREDENTIAL_KIND_MISMATCH`); a location no store of the library
-        reads, `gs://` among them, is an `UnsupportedOperation`
-        (`STORAGE_URL_REFUSED`); a store that refuses the read, a missing
+        reads, `https://` among them, or a plaintext `http://` endpoint for
+        `gs://` is an `UnsupportedOperation` (`STORAGE_URL_REFUSED`); a store that refuses the read, a missing
         object or an S3 location with no `region` a `StorageError`; any other
         refusal (`BIND_SOURCE_UNSUPPORTED`, `BIND_SCOPE_NOT_A_TABLE`,
         `BIND_STORE_CONFLICT`, a missing local file) a `BindError`. A
@@ -535,6 +543,28 @@ def _check_name(name: object) -> None:
         raise TypeError("name must be a str, not {}".format(type(name).__name__))
     if not name:
         raise ValueError("name is empty")
+
+
+# The Hive partitioning modes `Session._parquet_source` takes (the
+# KOMIRA_HIVE_* constants of komira_parquet_source).
+_HIVE_AUTO = _native.KOMIRA_HIVE_AUTO
+_HIVE_ON = _native.KOMIRA_HIVE_ON
+_HIVE_OFF = _native.KOMIRA_HIVE_OFF
+
+# The characters that make a path a glob for the engine (`has_glob`,
+# src/fs/glob.mojo): `*`, `?`, `[` and `{`.
+_GLOB_CHARACTERS = frozenset("*?[{")
+
+
+def _names_many_files(path: str) -> bool:
+    """Whether the absolute `path` is a glob or a directory, which the engine
+    resolves into the files it names (`komira_parquet_source`), rather than
+    one file. A file that exists takes the one-file route, as it did before
+    `komira_parquet_source`, even when its name holds a glob character
+    (`part[1].parquet`)."""
+    if os.path.isfile(path):
+        return False
+    return not _GLOB_CHARACTERS.isdisjoint(path) or os.path.isdir(path)
 
 
 def _local_path(path: object) -> str:
