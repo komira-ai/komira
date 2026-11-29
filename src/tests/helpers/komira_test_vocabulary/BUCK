@@ -17,9 +17,12 @@ mojo_library(
     test_srcs = ["tests/test_vocabulary_scan.mojo"],
     visibility = [
         "//src/authz_api:",
+        "//src/directory:",
         "//src/http_auth:",
         "//src/http_server:",
+        "//src/identity_token:",
         "//src/jose:",
+        "//src/login_tokens:",
         "//src/oauth:",
         "//src/password:",
         "//src/resource_gate:",
