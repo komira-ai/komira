@@ -154,6 +154,7 @@ zig_exe(
 # darwin.bxl:select (darwin_targets/fixtures); welded: the tool is built only when they pass.
 _DARWIN_TARGETS_FIXTURES = [
     "darwin_targets/fixtures/select_broken.log",
+    "darwin_targets/fixtures/select_examples.log",
     "darwin_targets/fixtures/select_none.log",
     "darwin_targets/fixtures/select_some.log",
     "darwin_targets/fixtures/select_whole.log",

@@ -1,0 +1,10 @@
+[2026-11-29T13:56:57.260-06:00] Build ID: 00000000-0000-0000-0000-000000000000
+[2026-11-29T13:56:57.265-06:00] darwin: SOME: 0 of the 66 libraries of the macOS set, and the Python examples
+komira//python/docs/tasks:examples_macos_arm64
+komira//python/docs/tasks:examples_macos_arm64_py311
+komira//python/docs/tasks:examples_macos_arm64_py312
+komira//python/docs/tasks:examples_macos_arm64_py314
+komira//python/docs/tasks:refuses_example_that_raises_macos_arm64
+komira//python/docs/tasks:refuses_wrong_expected_output_macos_arm64
+[2026-11-29T13:56:57.265-06:00] Network: up 0B  down 0B
+BXL SUCCEEDED

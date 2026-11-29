@@ -119,7 +119,9 @@ library's answer). Without `runtime` on the library path, `hello` fails with
 
 The same rules run on macOS arm64, in the release workflow only
 (`.github/workflows/release-macos.yml`; the pull-request check's macOS part
-builds the libraries of the macOS set, never these harness targets). The macros choose the execution platform from the target
+builds the libraries of the macOS set, and of these harness targets only the
+common-task examples' macOS runs, `DARWIN_PYTHON_EXAMPLES` of
+release/darwin_libs.bzl). The macros choose the execution platform from the target
 platform's operating system, so a target built `--target-platforms
 komira//tools/build/platforms:darwin-arm64` runs its actions on a macOS
 worker, and a build for linux runs on linux as before:
@@ -150,7 +152,11 @@ worker, and a build for linux runs on linux as before:
   Linux 3.13; any other plain label too): the macro configures
   the target for linux x86_64 only (limit `python-linux-interpreters`), so a
   macOS build skips it as incompatible. A `select` or no `python` is not
-  marked. The farm's macOS tests run CPython 3.13 alone.
+  marked. The farm's macOS tests of these rules run CPython 3.13 alone; the
+  other macOS interpreters (`:cpython311_macos`, `:cpython312_macos`,
+  `:cpython314_macos`) are run only by the common-task examples'
+  `wheel_install_test`s (python/docs/tasks/BUCK), which name their platform
+  themselves.
 - The macOS CPython loads only the operating system's libraries, so
   `:cpython_macos` has no `native_libs` and nothing to `preload`.
 

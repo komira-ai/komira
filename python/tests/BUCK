@@ -1,4 +1,4 @@
-load("@komira//python:dependencies.bzl", "DUCKDB_WHEEL", "PROTOBUF_MACOS", "PROTOBUF_REQUIREMENT", "PYARROW_MACOS", "PYARROW_WHEELS")
+load("@komira//python:dependencies.bzl", "DUCKDB_WHEEL", "PROTOBUF_MACOS", "PROTOBUF_REQUIREMENT", "PYARROW_MACOS_WHEELS", "PYARROW_WHEELS")
 load("@komira//python:pythons.bzl", "PYTHONS")
 load("@komira//third_party/python:pins.bzl", "PROTOBUF_EDGES", "PROTOBUF_EDGES_MACOS", "WHEELS")
 load("@komira//tools/build/ci:aggregate.bzl", "ci_aggregate")
@@ -380,16 +380,18 @@ pinned_file(
     visibility = ["komira//python:"],
 )
 
-# Read only by the macOS wheel's install test, which runs from
-# the macOS jobs of pypi.yml alone, never in a pull request.
-pinned_file(
-    name = PYARROW_MACOS["file"],
-    url = PYARROW_MACOS["url"],
-    sha256 = PYARROW_MACOS["sha256"],
-    size_bytes = PYARROW_MACOS["size"],
+# The macOS arm64 pyarrow wheel of every supported minor
+# (PYARROW_MACOS_WHEELS), read by the macOS wheel's install test (the 3.13
+# one), which runs from the macOS jobs of pypi.yml alone, and by the
+# common-task examples' macOS runs, one per minor (python/docs/tasks/BUCK).
+[pinned_file(
+    name = w["file"],
+    url = w["url"],
+    sha256 = w["sha256"],
+    size_bytes = w["size"],
     target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
     visibility = ["komira//python:", "komira//python/docs/tasks:"],
-)
+) for w in PYARROW_MACOS_WHEELS.values()]
 
 [python_wheel(
     name = "pyarrow-" + PYARROW_WHEELS[p["suffix"]]["file"].split("-")[2],
@@ -678,8 +680,10 @@ _EDGE_MACOS_FILE = {v: m["url"].rsplit("/", 1)[1] for v, m in PROTOBUF_EDGES_MAC
     target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
 ) for v, m in PROTOBUF_EDGES_MACOS.items()]
 
-# Read only by the macOS wheel's install test, which runs from
-# the macOS jobs of pypi.yml alone, never in a pull request.
+# Read by the macOS wheel's install test, which runs from the macOS jobs of
+# pypi.yml alone, and by the common-task examples' macOS runs
+# (python/docs/tasks/BUCK), which the macOS part of the pull request's check
+# builds.
 pinned_file(
     name = PROTOBUF_MACOS["file"],
     url = PROTOBUF_MACOS["url"],

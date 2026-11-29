@@ -510,8 +510,13 @@ unconfigured query through the prelude's select moved there.
 `pr / check` builds the libraries of the macOS set (`//release:mopm_darwin_libs`) that the change
 reaches, for darwin-arm64, on the farm's macOS workers, after its Linux part and under the same check
 name, for a pull request and for a merge group alike. Building a library runs its package's welded tests
-on a Mac. This is the one macOS build before the merge; the release workflows below build the whole set
-and the macOS wheel after it.
+on a Mac. When the change reaches the Linux runs of the Python package's common-task examples
+(`//python/docs/tasks:examples`: a change to python/docs/tasks, to the Python package, or to anything
+its wheel is built from, the engine included), it also builds their macOS runs
+(`DARWIN_PYTHON_EXAMPLES` of [`release/darwin_libs.bzl`](../release/darwin_libs.bzl)): the macOS arm64
+wheel built and installed on a Mac, and every example and probe run on it once per supported Python
+(3.11, 3.12, 3.13, 3.14), with the two runs that must refuse a broken example. This is the one macOS
+build before the merge; the release workflows below build the whole set and the macOS wheel after it.
 
 The Linux part also links one Mach-O file: `//node:komira_addon_macho`, the Node addon linked for
 darwin-arm64 by zig on a Linux worker, in the Linux configuration, with its loader check (which symbols it
@@ -523,20 +528,23 @@ Loading the addon in `node` on a Mac stays with `npm.yml`'s macOS job after the 
   [`tools/build/ci/darwin.bxl:select`](../tools/build/ci/darwin.bxl) over the list the selector printed
   (`targets.txt`); [`darwin.bzl`](../tools/build/ci/darwin.bzl) says what it picks. When the change is
   built as the aggregate (`//ci:pr` or `//ci:pr_default`: it touches the build system, or a file the
-  selector cannot map), the whole set. Otherwise the `:lib` of each package of the set the change
-  reaches (`DARWIN_PACKAGES` of [`release/darwin_libs.bzl`](../release/darwin_libs.bzl), the list
-  `release-macos.yml` builds, so the two never disagree); the `:lib` of each package it depends on is
-  built first. A change that reaches none skips the build. A line of `targets.txt` that is not a target
-  label fails the step, so a selector whose output changed shape never reads as "nothing to build". No
-  standalone test (`mojo_test`) is run for macOS, and the macOS wheel and the Python harness tests stay in
-  their release workflows. The step `the macOS targets to build` runs
+  selector cannot map), the whole set and the examples' macOS runs. Otherwise the `:lib` of each package
+  of the set the change reaches (`DARWIN_PACKAGES` of [`release/darwin_libs.bzl`](../release/darwin_libs.bzl),
+  the list `release-macos.yml` builds, so the two never disagree); the `:lib` of each package it depends
+  on is built first; and the examples' macOS runs when `//python/docs/tasks:examples` is in the list
+  (they are the python/docs/tasks targets of `DARWIN_PYTHON_HARNESS`, which `release-macos.yml` builds,
+  and `cases.bxl` holds the two lists to each other). A change that reaches none skips the build. A line
+  of `targets.txt` that is not a target label fails the step, so a selector whose output changed shape
+  never reads as "nothing to build". No standalone test (`mojo_test`) is run for macOS, and the macOS
+  wheel's own jobs and the other Python harness tests (the binding tests) stay in their release
+  workflows. The step `the macOS targets to build` runs
   [`//tools/build/ci:darwin_targets`](../tools/build/ci/darwin_targets/darwin_targets.zig) over the
   selection's log: it writes the labels to `darwin_targets.txt` and sets the step output `any` when there
   is one, and it fails when the log holds no verdict of the selection, or a verdict that disagrees with
   the labels. The cases are in `cases.bxl` (`darwin_cases.bzl`, including what the command prints and
   whether it fails) and in `//tools/build/ci:darwin_targets_unit` and `:darwin_targets_cli_cases`, over
   recorded runs of `darwin.bxl:select`; the self-test scenario `//tools/build/selftest:darwin_select` runs
-  the command itself, as pr.yml does, over five lists, and checks its exit status, stdout and verdict.
+  the command itself, as pr.yml does, over its lists, and checks its exit status, stdout and verdict.
 - **Only that step sees the Macs.** `farm-connect` gets the macOS worker set and
   `darwin-config-file: ${{ runner.temp }}/darwin.buckconfig`: the macOS keys go to that file and not to
   the machine buckconfig, and the step `build for macOS` names it with `--config-file`. Every other step
@@ -566,6 +574,7 @@ Loading the addon in `node` on a Mac stays with `npm.yml`'s macOS job after the 
   | a comment added to `src/atomic_alias` (its library's output does not change) | 16 | `1350 (cached: 1349, remote: 1, local: 0)` | 16 s |
   | a function added to `src/encoding` (its library and the 16 that depend on it rebuild and rerun their tests) | 17 | `179 (cached: 0, remote: 179, local: 0)` | 8 min 32 s |
   | the whole set, half of it new (`release-macos.yml`, run 45247838989, step `build the macOS set`) | 66 | `1957 (cached: 936, remote: 1021, local: 0)` | 13 min 43 s |
+| the Python examples' macOS runs (`DARWIN_PYTHON_EXAMPLES`), the three new minors' interpreters and pyarrow wheels downloaded for the first time, the engine already built | 0 | `7290 (cached: 7282, remote: 8, local: 0)` | each run about 1 min, in parallel (`buck2 log what-ran`) |
 
   The load: `pr.yml` ran 587 times from 2026-11-15 to 2026-11-23, at most 13 at once and 2 to 3 at once
   in a typical minute when any ran (the runs' start and end times, from the Actions API). The limit is a
@@ -590,7 +599,7 @@ merge, only [the macOS part of the check](#the-macos-part-of-the-check) builds f
 the set the change reaches. A merge group's check builds them for the commit `main` becomes, so the build
 of the set in `release-macos.yml` finds those actions in the cache; it still builds the whole set, since a
 commit can reach `main` without a merge group (a manual run builds the chosen ref), and the Python harness
-tests, which no pull request builds. The rest of this section is about `release-macos.yml`.
+tests, of which a pull request builds only the common-task examples' macOS runs. The rest of this section is about `release-macos.yml`.
 
 - **No other macOS build in a pull request.** `coverage.yml`, the other workflow that runs on a pull
   request, passes no macOS worker set and names no darwin platform or runner, and `pr.yml` names them
@@ -613,7 +622,11 @@ tests, which no pull request builds. The rest of this section is about `release-
   `tools/build/ci/rules.bzl`, so the pull-request selector never picks it, and each has
   `target_compatible_with = DARWIN_ARM64` (limit `pypi-wheel-macos-arm64` in
   `tools/build/platforms/limits.tsv`), so it builds only with `--target-platforms
-  komira//tools/build/platforms:darwin-arm64`, which only the macOS jobs of `pypi.yml` pass. The Linux
+  komira//tools/build/platforms:darwin-arm64`, which the macOS jobs of `pypi.yml` pass, and the step
+  `build for macOS` of the check's macOS part, which builds the wheel and the pinned macOS pyarrow
+  wheels of every supported Python (`//python/tests:pyarrow-25.0.1-<abi>-<abi>-macosx_12_0_arm64.whl`,
+  each with an `EXCLUDED` row too) and the protobuf one only as what the common-task examples' macOS
+  runs install. The Linux
   wheel (`//python:komira_wheel`), the wheels derived from it and every test that installs or reads one
   are the other half: compatible with linux-x86_64 only (limit `manylinux-wheel-linux-x86-64`), so a
   darwin-arm64 build skips them.
@@ -2074,8 +2087,9 @@ PR_TITLE` and `squash_merge_commit_message: BLANK`. Why each:
   failed; `pr / check` ends at its `timeout-minutes` of 330 first, so the queue
   sees a red check, not a silence.
 - **A merge group builds for macOS too.** Its `pr / check` has the same
-  [macOS part](#the-macos-part-of-the-check): the libraries of the set the group's change reaches are
-  built for darwin-arm64 on the farm's Macs before `main` moves. The whole set builds again in
+  [macOS part](#the-macos-part-of-the-check): the libraries of the set the group's change reaches, and
+  the Python examples' macOS runs when it reaches their Linux runs, are built for darwin-arm64 on the
+  farm's Macs before `main` moves. The whole set builds again in
   `release-macos.yml` on the push to `main`
   ([The macOS build of the release](#the-macos-build-of-the-release)).
 - **`coverage` does not run on a merge group.** It reports on a pull request's

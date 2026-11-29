@@ -31,7 +31,9 @@
 #   6. the macOS part (docs/ci.md, "The macOS part of the check"): the libraries
 #      of the macOS set the list reaches (tools/build/ci/darwin.bxl, its labels
 #      read by tools/build/ci/darwin_targets), or the
-#      whole set when the list is the aggregate, built for darwin-arm64 on the
+#      whole set when the list is the aggregate, and the Python common-task
+#      examples' macOS runs when the list reaches their Linux runs or is the
+#      aggregate, built for darwin-arm64 on the
 #      farm's macOS workers, their welded tests included, bounded at 60 minutes;
 #      only this step names the file of the macOS keys, so no other step
 #      configures a macOS platform;
@@ -298,7 +300,9 @@ jobs:
       # The macOS part (docs/ci.md, "The macOS part of the check"): of the targets above,
       # the libraries of the macOS set (//release:mopm_darwin_libs) the change reaches, or
       # the whole set when the change is built as the aggregate, built for darwin-arm64 on
-      # the farm's macOS workers. Building a library runs its welded tests there. After the
+      # the farm's macOS workers, and the Python common-task examples' macOS runs
+      # (DARWIN_PYTHON_EXAMPLES of release/darwin_libs.bzl) when the change reaches their
+      # Linux runs or is built as the aggregate. Building a library runs its welded tests there. After the
       # linux part, so no step of it waits on a Mac; skipped when the linux part failed, so
       # a red check spends no Mac time.
       - name: select the macOS targets

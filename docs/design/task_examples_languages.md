@@ -406,8 +406,8 @@ every form:
 | The one target in the check's root files | `:examples` | `:examples` | `:examples` | `:examples` |
 | What the user gets | the built wheel in an empty environment of the hermetic CPython 3.13 | the packed npm package and the pinned `apache-arrow` closure, installed offline into an empty project | pull request: the `komira` package and the shared library, both as the same pull request builds them; release: the installed `.conda` | the built wheel, and the packed npm package, each as for its own form |
 | Before the run | none | `tsc --noEmit`, strict, over `example.ts` against the installed package's `.d.ts` | the compile, with the pinned Mojo | none |
-| Platforms in the pull request's check | linux-x86_64 | linux-x86_64, the pinned Node 24 | linux-x86_64 | linux-x86_64 |
-| After merge | `:examples_macos_arm64`, reporting | proposed: `:examples_macos_arm64`, in the macOS job that runs `//node:install_test_macos_arm64` today, reporting | the release's README e2e machinery, against the staged set | with its package's other macOS tests |
+| Platforms in the pull request's check | linux-x86_64 and macOS arm64, CPython 3.11 to 3.14 on each ([docs/tasks](../tasks/README.md)) | linux-x86_64, the pinned Node 24 | linux-x86_64 | linux-x86_64 |
+| After merge | `:examples_macos_arm64` and its per-minor twins, reporting | proposed: `:examples_macos_arm64`, in the macOS job that runs `//node:install_test_macos_arm64` today, reporting | the release's README e2e machinery, against the staged set | with its package's other macOS tests |
 
 **TypeScript.** `node_act` gets a verb `run-task-example`, written in Zig like the rest of the tool.
 It does the install step of `install-test`: an empty project, the package tarball, the pinned

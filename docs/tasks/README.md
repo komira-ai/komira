@@ -102,12 +102,18 @@ These targets in `python/docs/tasks/BUCK` are all in the pull request's check:
   - `refuses_probe_that_runs`: a probe that runs to the end;
   - `refuses_probe_with_another_error`: a probe that raises another line.
 
-**Platforms.** The pull request's check runs every example on linux-x86_64. macOS arm64 is not in
-the pull request's check: a pull request builds no macOS wheel and runs no macOS test (rule B9; the
-one exception, the macOS part of the check, builds the libraries of the macOS set only). Every
-example runs on the macOS arm64 wheel after merge, as `//python/docs/tasks:examples_macos_arm64`,
-in the step `build the macOS Python harness tests` of `release-macos.yml` on the farm's Macs, which
-reports and does not block.
+**Platforms.** The pull request's check runs every example and probe on linux-x86_64 on every
+supported Python: one target per directory on CPython 3.13, and one run of them all per other
+minor, `//python/docs/tasks:examples_py311`, `:examples_py312` and `:examples_py314`, which
+`:examples` builds too. It runs them on macOS arm64 as well, on the farm's Macs, whenever the change
+reaches `:examples` (a change to python/docs/tasks, to the Python package, or to anything the wheel
+is built from): the macOS part of the check ([docs/ci.md](../ci.md#the-macos-part-of-the-check))
+builds the macOS arm64 wheel and runs every example and probe on it once per supported minor,
+`:examples_macos_arm64` (CPython 3.13), `:examples_macos_arm64_py311`, `:examples_macos_arm64_py312`
+and `:examples_macos_arm64_py314`, with `:refuses_wrong_expected_output_macos_arm64` and
+`:refuses_example_that_raises_macos_arm64`, the two refusals above on a Mac. A run that fails names
+the task or probe. After merge, the same targets run again in the step `build the macOS Python
+harness tests` of `release-macos.yml`.
 
 ## Writing an example whose output is stable
 

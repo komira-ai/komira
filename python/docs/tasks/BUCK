@@ -1,4 +1,5 @@
-load("@komira//python:dependencies.bzl", "PROTOBUF_MACOS", "PROTOBUF_WHEEL", "PYARROW_MACOS", "PYARROW_WHEELS")
+load("@komira//python:dependencies.bzl", "PROTOBUF_MACOS", "PROTOBUF_WHEEL", "PYARROW_MACOS_WHEELS", "PYARROW_WHEELS")
+load("@komira//python:pythons.bzl", "PYTHONS")
 load("@komira//python:install_test.bzl", "wheel_install_test")
 load("@komira//python:task_examples.bzl", "task_dirs", "task_examples", "task_pages_check", "task_probes")
 load("@komira//tools/build/platforms:defs.bzl", "DARWIN_ARM64")
@@ -35,13 +36,29 @@ task_pages_check(
     display = "python/docs/tasks",
 )
 
-_WHEELS = [
-    "komira//python:komira_wheel",
-    "komira//python/tests:" + PYARROW_WHEELS[""]["file"],
-    "komira//python/tests:" + PROTOBUF_WHEEL["file"],
-]
-
 _DRIVER = "komira//python/tests:run_task_example.py"
+
+# The installed wheels of each supported minor (python/pythons.bzl, by
+# `suffix`) on Linux x86_64 and on macOS arm64: the komira wheel and its two
+# requirements, pyarrow of that minor and protobuf (abi3, one file for every
+# minor).
+_LINUX_WHEELS = {p["suffix"]: [
+    "komira//python:komira_wheel",
+    "komira//python/tests:" + PYARROW_WHEELS[p["suffix"]]["file"],
+    "komira//python/tests:" + PROTOBUF_WHEEL["file"],
+] for p in PYTHONS}
+
+_MACOS_WHEELS = {p["suffix"]: [
+    "komira//python:komira_wheel_macos_arm64",
+    "komira//python/tests:" + PYARROW_MACOS_WHEELS[p["suffix"]]["file"],
+    "komira//python/tests:" + PROTOBUF_MACOS["file"],
+] for p in PYTHONS}
+
+_WHEELS = _LINUX_WHEELS[""]
+
+# Every task and every probe of the tree, as the driver's arguments: one run
+# of them all.
+_ALL = [a for t in _TASKS for a in ["--task", t]] + [a for p in _PROBES for a in ["--probe", p]]
 
 # Each task's example, one target per directory, named as the directory:
 # the wheel installed into an empty environment of the hermetic CPython 3.13
@@ -56,7 +73,10 @@ _DRIVER = "komira//python/tests:run_task_example.py"
 # one root of the check set (its file, ci/roots/komira/python/docs/tasks:examples) for them, so a
 # task directory added or removed changes no file outside its own. Building
 # it, on linux-x86_64 in the pull request's check, builds every example and
-# probe, and one that fails is named by its own label.
+# probe, and one that fails is named by its own label. It also builds, for
+# each other supported minor (python/pythons.bzl: 3.11, 3.12, 3.14), one run
+# of every example and probe on that minor's interpreter, `:examples_py311`
+# and so on, which names the task or probe that failed.
 task_examples(
     name = "examples",
     files = _FILES,
@@ -64,7 +84,17 @@ task_examples(
     python = "komira//third_party/python:cpython",
     wheels = _WHEELS,
     script = _DRIVER,
+    others = [":examples" + p["suffix"] for p in PYTHONS if p["suffix"]],
 )
+
+[wheel_install_test(
+    name = "examples" + p["suffix"],
+    python = p["python"],
+    wheels = _LINUX_WHEELS[p["suffix"]],
+    script = _DRIVER,
+    args = _ALL,
+    files = {"--tasks-dir": ":tree"},
+) for p in PYTHONS if p["suffix"]]
 
 # The same run on rank 1's example held to an expected output that differs in
 # its second line: it must fail, naming the task and that line.
@@ -141,22 +171,50 @@ wheel_install_test(
                      "expected 'ValueError: another refusal', raised 'ValueError: komira cannot do this yet'",
 )
 
-# Every example on the macOS arm64 wheel, one run on the farm's macOS
-# workers: built by release-macos.yml's step `build the macOS Python harness
-# tests` (DARWIN_PYTHON_HARNESS, release/darwin_libs.bzl), never by a pull
-# request (tools/build/ci/rules.bzl, EXCLUDED). CPython 3.13 is the one macOS
-# interpreter pinned.
-wheel_install_test(
-    name = "examples_macos_arm64",
-    python = "komira//third_party/python:cpython_macos",
-    wheels = [
-        "komira//python:komira_wheel_macos_arm64",
-        "komira//python/tests:" + PYARROW_MACOS["file"],
-        "komira//python/tests:" + PROTOBUF_MACOS["file"],
-    ],
+# Every example and probe on the macOS arm64 wheel, one run per supported
+# minor (python/pythons.bzl) on the farm's macOS workers, on that minor's
+# macOS interpreter: `:examples_macos_arm64` on CPython 3.13, and
+# `:examples_macos_arm64_py311`, `_py312` and `_py314`. They are
+# DARWIN_PYTHON_EXAMPLES (release/darwin_libs.bzl): built by release-macos.yml's
+# step `build the macOS Python harness tests`, and by the macOS part of the
+# pull request's check whenever the change reaches `:examples`, the Linux runs
+# (tools/build/ci/darwin.bzl); never by its Linux part (tools/build/ci/rules.bzl,
+# EXCLUDED).
+[wheel_install_test(
+    name = "examples_macos_arm64" + p["suffix"],
+    python = p["macos_python"],
+    wheels = _MACOS_WHEELS[p["suffix"]],
     script = _DRIVER,
-    args = [a for t in _TASKS for a in ["--task", t]] + [a for p in _PROBES for a in ["--probe", p]],
+    args = _ALL,
     files = {"--tasks-dir": ":tree"},
+    exec_compatible_with = DARWIN_ARM64,
+    target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
+) for p in PYTHONS]
+
+# The two refusals above on the macOS arm64 wheel: an expected output that
+# differs, and an example that raises, each must fail on a Mac the way it
+# fails on Linux. Built with the runs above.
+wheel_install_test(
+    name = "refuses_wrong_expected_output_macos_arm64",
+    python = "komira//third_party/python:cpython_macos",
+    wheels = _MACOS_WHEELS[""],
+    script = _DRIVER,
+    args = ["--task", "1-read-csv-file"],
+    files = {"--tasks-dir": ":tree_wrong_expected_output"},
+    expect_failure = "AssertionError: python/docs/tasks/1-read-csv-file/expected_output.txt:2: expected " +
+                     "\"{'id': 2, 'name': 'Bo', 'city': 'Lima', 'score': 7.5}\", printed \"{'id': 2, 'name': 'Bo', 'city': 'Lima', 'score': 7.0}\"",
+    exec_compatible_with = DARWIN_ARM64,
+    target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
+)
+
+wheel_install_test(
+    name = "refuses_example_that_raises_macos_arm64",
+    python = "komira//third_party/python:cpython_macos",
+    wheels = _MACOS_WHEELS[""],
+    script = _DRIVER,
+    args = ["--task", "1-read-csv-file"],
+    files = {"--tasks-dir": ":tree_example_raises"},
+    expect_failure = "AssertionError: python/docs/tasks/1-read-csv-file/example.py:4: raised ValueError: the input has no column amount",
     exec_compatible_with = DARWIN_ARM64,
     target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
 )

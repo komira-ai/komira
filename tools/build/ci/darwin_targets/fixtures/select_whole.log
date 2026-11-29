@@ -1,8 +1,15 @@
-[2026-11-23T16:13:46.496-06:00] Build ID: 00000000-0000-0000-0000-000000000000
-[2026-11-23T16:13:46.497-06:00] File changed: komira//src/encoding/buildrules.mojo.lock.bzl
-[2026-11-23T16:13:46.497-06:00] File changed: komira//src/encoding/src/encoding/hex.mojo
-[2026-11-23T16:13:46.497-06:00] Directory changed: komira//tools/build/ci/darwin_targets
-[2026-11-23T16:13:46.509-06:00] darwin: WHOLE: the change is built as komira//ci:pr, so the whole macOS set is
+[2026-11-29T13:56:57.078-06:00] Build ID: 00000000-0000-0000-0000-000000000000
+[2026-11-29T13:56:57.078-06:00] File changed: komira//python/BUCK
+[2026-11-29T13:56:57.078-06:00] File changed: komira//tools/build/ci/rules.bzl
+[2026-11-29T13:56:57.078-06:00] File changed: komira//docs/design/python_package.md
+[2026-11-29T13:56:57.078-06:00] 8 additional file change events
+[2026-11-29T13:56:57.098-06:00] darwin: WHOLE: the change is built as komira//ci:pr, so the whole macOS set and the Python examples are
 komira//release:mopm_darwin_libs
-[2026-11-23T16:13:46.510-06:00] Network: up 0B  down 0B
+komira//python/docs/tasks:examples_macos_arm64
+komira//python/docs/tasks:examples_macos_arm64_py311
+komira//python/docs/tasks:examples_macos_arm64_py312
+komira//python/docs/tasks:examples_macos_arm64_py314
+komira//python/docs/tasks:refuses_example_that_raises_macos_arm64
+komira//python/docs/tasks:refuses_wrong_expected_output_macos_arm64
+[2026-11-29T13:56:57.100-06:00] Network: up 0B  down 0B
 BXL SUCCEEDED

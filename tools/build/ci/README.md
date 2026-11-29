@@ -68,7 +68,7 @@ and the number of files. `pr.yml` reads the labels, the default.
 [`darwin.bzl`](darwin.bzl) is the rule and `darwin_cases.bzl` its cases (run by `cases.bxl`):
 `darwin_answer` is everything the command prints and its failure, and its cases hold those lines for
 the lists of the recorded runs in `darwin_targets/fixtures`. The self-test scenario
-[`darwin_select`](../selftest/darwin_select.zig) runs the command itself over five lists and checks
+[`darwin_select`](../selftest/darwin_select.zig) runs the command itself over its lists and checks
 its exit status, stdout and verdict line. The step after it, `the macOS targets to
 build`, runs `//tools/build/ci:darwin_targets` over the run's log
 ([`darwin_targets.zig`](darwin_targets/darwin_targets.zig)): the labels go to `darwin_targets.txt`,

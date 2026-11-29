@@ -14,12 +14,14 @@ The output, `<name>.txt`, is the tool's report: `<directory> <status>` per task
 directory. What each example prints, or each probe fails with, is held by its wheel
 test, not here.
 
-`task_examples(name, files, tree, python, wheels, script)` declares those
+`task_examples(name, files, tree, python, wheels, script, others)` declares those
 wheel tests: one `wheel_install_test` per task directory of `files` (the
 package's `glob(["*/**"])`), named as the directory, and one per probe,
 `<task>__probe_<name>`, each running `script` with `--task <task>` or
 `--probe <task>/<name>` over `tree`. It also declares `name`, a
-`ci_aggregate` (tools/build/ci/aggregate.bzl) of every one of them. Each wheel
+`ci_aggregate` (tools/build/ci/aggregate.bzl) of every one of them and of the
+targets `others` (python/docs/tasks/BUCK: the runs of all the examples on the
+other supported minors). Each wheel
 test is a dependency of `name`, so none is a root of the check set: the
 check set's root files (ci/roots/, tools/build/ci/roots.bzl) hold `name` alone, and
 adding or removing a task directory adds or deletes none. Building `name` builds every
@@ -91,9 +93,9 @@ def probe_target(probe):
     """The wheel test's name of the probe `<task>/<name>`: `<task>__probe_<name>`."""
     return probe.replace("/", "__probe_")
 
-def task_examples(name, files, tree, python, wheels, script):
+def task_examples(name, files, tree, python, wheels, script, others = []):
     """One wheel test per task directory and per probe of `files`, and `name`,
-    the aggregate of them all (see the module's doc)."""
+    the aggregate of them all and of `others` (see the module's doc)."""
     tests = []
     for t in task_dirs(files):
         wheel_install_test(
@@ -115,4 +117,4 @@ def task_examples(name, files, tree, python, wheels, script):
             files = {"--tasks-dir": tree},
         )
         tests.append(":" + probe_target(p))
-    ci_aggregate(name = name, deps = tests)
+    ci_aggregate(name = name, deps = tests + others)
