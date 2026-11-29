@@ -2,9 +2,9 @@
 
 The canonical docs: each row names what one doc is the authority FOR. When a doc and the code
 disagree, the code is what runs; when two docs disagree, the one listed here wins for its row.
-The rows are in byte order of their lines (`LC_ALL=C sort`), here and in the table of design docs
-below, so a new doc's row goes in its sorted place and two changes that each add a doc edit
-different lines.
+The rows are in the order `LC_ALL=C sort -f` gives their lines (byte order, case folded), here
+and in the table of design docs below, so a new doc's row goes in its sorted place and two changes
+that each add a doc edit different lines.
 
 | Authority for | Doc |
 |---|---|
@@ -19,9 +19,9 @@ different lines.
 | Developer setup: buck2, the build farm, running the tests | [DEVELOPMENT.md](../DEVELOPMENT.md) |
 | Every native file the Python wheel carries (the Mojo runtime libraries included) with the third-party code inside it, its licence and where NOTICE reproduces the notice; what the wheel does not carry; telemetry and network behaviour | [design/wheel_licence_audit.md](design/wheel_licence_audit.md) |
 | Generated sources: why the output of the AWS, Google Cloud and proto generators is committed and checked for freshness (options weighed, the single-path rule, the line limit, the coverage exclusion, the transition ledger, when to reconsider) | [design/generated_sources.md](design/generated_sources.md) |
+| How the stores stack (design, not built): one commit layer, a shared table layer with row ids and two delete forms, derived indexes bound to a snapshot, topics and the table store as a tail plus a base, six named compaction operations, Iceberg as an export | [design/storage_stack.md](design/storage_stack.md) |
 | HTTP authentication and authorization: bearer-JWT verification and trust anchors, JWK Set fetching, the `Principal`, client credentials, the remote decision point (AuthZEN) contract and its safety conditions, the decision cache, the flags and the 401/403/503 failure modes | [design/http_auth.md](design/http_auth.md) |
 | HTTP: the HTTP/1.1 and HTTP/2 client and server on one reactor, request parsing and response framing, middleware and routing, gRPC serving, connection pooling and reuse, outbound time budgets, and TLS over s2n-tls | [design/http.md](design/http.md) |
-| How the stores stack (design, not built): one commit layer, a shared table layer with row ids and two delete forms, derived indexes bound to a snapshot, topics and the table store as a tail plus a base, six named compaction operations, Iceberg as an export | [design/storage_stack.md](design/storage_stack.md) |
 | Iceberg tables in the user's catalog (design, not built): the REST create and commit requests, one commit step by step (requirements, 409 retries, unknown outcomes, cleanup, idempotency), what komira writes (paths, field ids, types, transforms, metrics), pruning by partition and bounds, the Iceberg arm of the write target and who commits, the SQL and Python surface, the error tokens and the order of work | [design/iceberg_tables.md](design/iceberg_tables.md) |
 | Installing the Python package from PyPI: the platforms and what it needs, the first program and what it prints, what does not work yet, troubleshooting | [install.md](install.md) |
 | Logging, spans and metrics: record rings and drains, log levels, sinks, EXPLAIN ANALYZE and series metrics, and the access-gated log and metrics read routes | [design/logging_and_telemetry.md](design/logging_and_telemetry.md) |
@@ -40,13 +40,6 @@ different lines.
 | Sources, credentials and writes (design, not built): one binding model for every SDK: sources as objects (`komira.files`, `komira.iceberg`, frames), named credentials, a SQL name bound on the session with `add_sql_binding` or for one `sql()` call, the binder over a statement and its bindings, the plan carrying a location and a credential name and never a value (one named exception: a presigned URL's query string, in a plan that stays in the process), who binds credential names locally and on a job manager, cache identity, the libkomira calls, `https://` reads, `COPY ... TO` and catalog writes, and the error codes | [design/credentials_and_writes.md](design/credentials_and_writes.md) |
 | Storing a graph over data (proposed, not built): Iceberg tables with a delta tail and derived CSR, text and vector indexes, the earlier comparison with search splits, and how other systems store knowledge graphs | [design/data_graph_storage.md](design/data_graph_storage.md) |
 | Text and row formats: reading and writing CSV, Avro and ORC files (CSV dialects and schema inference, parallel decode, per-format compression framing, ORC skipping) and the XML codec | [design/text_and_row_formats.md](design/text_and_row_formats.md), [schemas, codecs and skipping](design/text_and_row_formats/schemas_codecs_and_skipping.md) |
-| The Mojo rules | [tools/build/mojo/README.md](../tools/build/mojo/README.md) |
-| The Mojo runtime libraries from PyPI's `mojo-compiler` 1.0.0 wheels against the pinned conda package: layout, per-library hashes, what differs, why the Python wheel carries the pinned libraries itself, what happens with two Mojo runtimes in one process (four load orders, build ids), and the licence of the three files | [design/mojo_runtime_pypi_vs_conda.md](design/mojo_runtime_pypi_vs_conda.md) |
-| The Python DataFrame surface (design, partly built: the private plan builder and encoder exist, and so do the first part of the pandas-shaped `DataFrame` and the core of the polars-shaped `komira.pl`): two skins, pandas-shaped at `komira` and polars-shaped at `komira.pl`, over one plan builder; every frame lazy; attributes that never fall through to columns; the refusal policy; where pandas, polars and the plan differ; each verb mapped to its row of the surface capability matrix | [design/dataframe_surface.md](design/dataframe_surface.md), [design/dataframe_surface_verbs.md](design/dataframe_surface_verbs.md) (its verbs and refusal tables) |
-| The Python package (design, partly built: the SQL-first release under `python/` exists): where `python/` lives, its module names, the first release's SQL-first API (`Session`, `sql`, `Result`), what is carried from the earlier SDK and what is dropped (the SQL-text route, the route switch, environment-variable lookups), `py.typed` and the PEP 639 metadata | [design/python_package.md](design/python_package.md) |
-| The TypeScript package (design, not built): the first release's SQL-first surface over the Node addon (`Session`, `sql`, `Result`), the Arrow C stream read in the addon and handed to `apache-arrow` without a copy, errors and cancellation, the npm packages per platform, which carry `libkomira` and the Mojo runtime in the same self-contained directory as the wheel, the release set and `npm.yml` with trusted publishing, the tests from the installed package and the reuse of the SQL conformance cases, where the Excel SDK port differs, and the decisions for the owner | [design/typescript_package.md](design/typescript_package.md) |
-| The Zig compile wrapper (design, not built): one Zig program replacing both `mojo_wrapper.sh` copies, the behaviours it keeps (hermetic environment, the `cc` shim, the CPU-time watchdog and its exit 124, the output checks), the cache impact, the tests and planted mutants, and the Linux-then-macOS rollout | [design/zig_compile_wrapper.md](design/zig_compile_wrapper.md) |
-| The Zig gate runner (design, not built): one tool that replaces the gate runners of Mojo and Rust tests, the memory cap, the time limit of a `mojo_test` and the time bounds of coverage and mutation runs; every behaviour to keep, the rule changes, the one cache invalidation, the tests and planted mutants, the rollout | [design/zig_gate_runner.md](design/zig_gate_runner.md) |
 | The async runtime: the reactor, per-worker event loops and wakes, fork-join dispatch, spawned tasks and join handles, waiting on I/O as explicit state machines, cooperative cancellation, and the Runtime trait and its conformers | [design/async_runtime.md](design/async_runtime.md) |
 | The build tooling, and using komira from another repository | [tools/build/README.md](../tools/build/README.md) |
 | The cryptographic primitives over AWS-LC, and certificate chain validation | [design/crypto_and_tls.md](design/crypto_and_tls.md) |
@@ -55,8 +48,15 @@ different lines.
 | The knowledge graph port (design, not built): the packages that bring the data-graph store, ingest and read path into komira, the seams, the engine dependencies of each and the order of the pull requests | [design/knowledge_graph_port.md](design/knowledge_graph_port.md) |
 | The knowledge graph: not here yet, and what replaces it until then | [knowledge_graph.md](knowledge_graph.md) |
 | The libkomira calls that run a query (port; the two calls are built, the abort containment is not): `komira_sql_stream` (ABI 1.3) and `komira_plan_stream` (ABI 1.8) ported from the earlier SDK, the result as a caller-allocated Arrow C stream that outlives its context, in-process optimize of an authored plan, which SDK surface calls which entry, abort containment at the boundary, the earlier calls not carried, and what is new relative to the earlier ABI | [design/libkomira_run_abi.md](design/libkomira_run_abi.md) |
+| The Mojo rules | [tools/build/mojo/README.md](../tools/build/mojo/README.md) |
+| The Mojo runtime libraries from PyPI's `mojo-compiler` 1.0.0 wheels against the pinned conda package: layout, per-library hashes, what differs, why the Python wheel carries the pinned libraries itself, what happens with two Mojo runtimes in one process (four load orders, build ids), and the licence of the three files | [design/mojo_runtime_pypi_vs_conda.md](design/mojo_runtime_pypi_vs_conda.md) |
 | The optimized plan (design, not built): `OptimizedPlan`, the serializable optimized logical plan a client submits, its recorded optimizer decisions, snapshot pins, digest and admission refusals, streaming selected by an `UNBOUNDED` scan, `OptimizedSegment` after a cross-host cut, and its versioning: backward compatibility with no window, checked by a golden corpus; user code in plans (Python and TypeScript UDFs with explicit return types, aggregate UDFs, the environment image); sources, index access paths and graph operators (Iceberg, Delta, topic and row-store pins, text and vector search, index lookup, graph traversal) | [design/optimized_plan.md](design/optimized_plan.md), [design/optimized_plan_udfs.md](design/optimized_plan_udfs.md), [design/optimized_plan_udf_runtime.md](design/optimized_plan_udf_runtime.md), [design/optimized_plan_sources.md](design/optimized_plan_sources.md), [design/optimized_plan_decisions.md](design/optimized_plan_decisions.md) |
+| The Python DataFrame surface (design, partly built: the private plan builder and encoder exist, and so do the first part of the pandas-shaped `DataFrame` and the core of the polars-shaped `komira.pl`): two skins, pandas-shaped at `komira` and polars-shaped at `komira.pl`, over one plan builder; every frame lazy; attributes that never fall through to columns; the refusal policy; where pandas, polars and the plan differ; each verb mapped to its row of the surface capability matrix | [design/dataframe_surface.md](design/dataframe_surface.md), [design/dataframe_surface_verbs.md](design/dataframe_surface_verbs.md) (its verbs and refusal tables) |
+| The Python package (design, partly built: the SQL-first release under `python/` exists): where `python/` lives, its module names, the first release's SQL-first API (`Session`, `sql`, `Result`), what is carried from the earlier SDK and what is dropped (the SQL-text route, the route switch, environment-variable lookups), `py.typed` and the PEP 639 metadata | [design/python_package.md](design/python_package.md) |
 | The search index format and the changes a graph store needs (proposed, not built): several fields per document, per-document deletes and compaction, a vector region, adjacency | [design/search_index_format.md](design/search_index_format.md) |
+| The TypeScript package (design, not built): the first release's SQL-first surface over the Node addon (`Session`, `sql`, `Result`), the Arrow C stream read in the addon and handed to `apache-arrow` without a copy, errors and cancellation, the npm packages per platform, which carry `libkomira` and the Mojo runtime in the same self-contained directory as the wheel, the release set and `npm.yml` with trusted publishing, the tests from the installed package and the reuse of the SQL conformance cases, where the Excel SDK port differs, and the decisions for the owner | [design/typescript_package.md](design/typescript_package.md) |
+| The Zig compile wrapper (design, not built): one Zig program replacing both `mojo_wrapper.sh` copies, the behaviours it keeps (hermetic environment, the `cc` shim, the CPU-time watchdog and its exit 124, the output checks), the cache impact, the tests and planted mutants, and the Linux-then-macOS rollout | [design/zig_compile_wrapper.md](design/zig_compile_wrapper.md) |
+| The Zig gate runner (design, not built): one tool that replaces the gate runners of Mojo and Rust tests, the memory cap, the time limit of a `mojo_test` and the time bounds of coverage and mutation runs; every behaviour to keep, the rule changes, the one cache invalidation, the tests and planted mutants, the rollout | [design/zig_gate_runner.md](design/zig_gate_runner.md) |
 | UDF runtimes (design, not built): one interface every language implements to run user-defined functions, the language-neutral UDF reference in the plan, the C ABI over the Arrow C Data Interface, capabilities and statuses, versioning and the conformance corpus | [design/udf_runtime_interface.md](design/udf_runtime_interface.md), [design/udf_runtime_conformance.md](design/udf_runtime_conformance.md) (its conformance corpus), [design/udf_python_worker.md](design/udf_python_worker.md) (the `komira/python` runtime: zygote, workers, supervision, descriptor) |
 | What each release of the Python package added or changed: the sections it keeps, and the entries (one file each) no section holds yet | [python/CHANGELOG.md](../python/CHANGELOG.md), [python/changelog.d/](../python/changelog.d/) |
 | What komira can do for each of the 100 most common data-analysis tasks, ranked, with the issues that block the rest, and a runnable example with its output per task that has one | [tasks/README.md](tasks/README.md); adding SQL, TypeScript and Mojo examples (design, not built): [design/task_examples_languages.md](design/task_examples_languages.md) |
@@ -76,15 +76,6 @@ Each row is one doc of a family, or one subsystem that has none yet.
 
 | Family | Doc |
 |---|---|
-| SDK and SQL | UDFs, the SQL lexer, parser, syntax tree and binder (`sql`): no design doc yet |
-| SDK and SQL | [per-ISA variants of libkomira](design/isa_variants.md) (design, not built) |
-| SDK and SQL | [sources, credentials and writes](design/credentials_and_writes.md) (design, not built) |
-| SDK and SQL | [the Python DataFrame surface](design/dataframe_surface.md) (design, not built) |
-| SDK and SQL | [the Python package](design/python_package.md) (design, not built) |
-| SDK and SQL | [the TypeScript package](design/typescript_package.md) (design, not built) |
-| SDK and SQL | [the libkomira calls that run a query](design/libkomira_run_abi.md) (port, not built) |
-| SDK and SQL | [where a change to the Python package writes](design/python_sdk_change_layout.md) (built) |
-| SDK and SQL | the plan-carrier surface: coming with `sdk` |
 | agents | MCP and local models: coming with `mcp_server` and `komira_localmodel` |
 | applications | [contacts and CRM](design/contacts_and_crm.md) (design, not built) |
 | applications | [the knowledge graph port](design/knowledge_graph_port.md) (design, not built) |
@@ -97,29 +88,38 @@ Each row is one doc of a family, or one subsystem that has none yet.
 | build | [the Zig gate runner](design/zig_gate_runner.md) (design, not built) |
 | cloud | deploy marks: coming with the cloud SDK libraries |
 | cloud | the AWS, GCP and Azure clients and their credentials and secrets: no design doc yet |
-| connectors | [HTTP authentication and authorization](design/http_auth.md) |
-| connectors | [HTTP](design/http.md) |
+| connectors | file-system discovery: no design doc yet |
 | connectors | [crypto](design/crypto_and_tls.md) |
 | connectors | [databases](design/databases.md) |
+| connectors | [HTTP authentication and authorization](design/http_auth.md) |
+| connectors | [HTTP](design/http.md) |
 | connectors | [object stores](design/object_store.md) |
 | connectors | [protobuf, gRPC and code generation](design/protobuf_grpc_and_codegen.md) |
-| connectors | file-system discovery: no design doc yet |
 | core | [columnar memory and Arrow](design/columnar_memory_and_arrow.md) |
 | cross-cutting | [Mojo safety and idioms](design/mojo_safety_and_idioms.md) |
-| execution and operators | [lowering and running a bound plan](design/lowering_and_pipeline.md) (design, not built) |
-| execution and operators | [shuffle through an object store](design/shuffle.md) |
 | execution and operators | pipelines and morsel dispatch, aggregation, joins, top-N and the kernels: no design doc yet |
 | execution and operators | sort and window: coming with the engine libraries |
+| execution and operators | [lowering and running a bound plan](design/lowering_and_pipeline.md) (design, not built) |
+| execution and operators | [shuffle through an object store](design/shuffle.md) |
 | observability | [logging and telemetry](design/logging_and_telemetry.md) |
-| plan and optimizer | [query semantics](design/query_semantics.md) |
-| plan and optimizer | [the optimized plan an SDK submits](design/optimized_plan.md) (design, not built) |
 | plan and optimizer | logical plans and expressions, physical planning, the plan wire format: no design doc yet |
 | plan and optimizer | the query optimizer: coming with `optimizer` |
-| runtime | [the async runtime](design/async_runtime.md) |
+| plan and optimizer | [query semantics](design/query_semantics.md) |
+| plan and optimizer | [the optimized plan an SDK submits](design/optimized_plan.md) (design, not built) |
 | runtime | the job supervisor and its job report wire: no design doc yet |
+| runtime | [the async runtime](design/async_runtime.md) |
+| SDK and SQL | the plan-carrier surface: coming with `sdk` |
+| SDK and SQL | UDFs, the SQL lexer, parser, syntax tree and binder (`sql`): no design doc yet |
+| SDK and SQL | [per-ISA variants of libkomira](design/isa_variants.md) (design, not built) |
+| SDK and SQL | [sources, credentials and writes](design/credentials_and_writes.md) (design, not built) |
+| SDK and SQL | [the libkomira calls that run a query](design/libkomira_run_abi.md) (port, not built) |
+| SDK and SQL | [the Python DataFrame surface](design/dataframe_surface.md) (design, not built) |
+| SDK and SQL | [the Python package](design/python_package.md) (design, not built) |
+| SDK and SQL | [the TypeScript package](design/typescript_package.md) (design, not built) |
+| SDK and SQL | [where a change to the Python package writes](design/python_sdk_change_layout.md) (built) |
 | search | [storing a graph over data](design/data_graph_storage.md) (proposed, not built) |
 | search | [the search index format](design/search_index_format.md) (the format today, and proposed changes; not built) |
 | storage | CDC: coming with its library |
+| storage | the file-based Iceberg writer and the catalog client as built, compression codecs, Parquet, an MVCC table store: no design doc yet |
 | storage | [Iceberg tables in the user's catalog](design/iceberg_tables.md) (the catalog write path and the pruned scan; design, not built) |
 | storage | [text and row formats](design/text_and_row_formats.md) (CSV, Avro, ORC, XML) |
-| storage | the file-based Iceberg writer and the catalog client as built, compression codecs, Parquet, an MVCC table store: no design doc yet |

@@ -253,8 +253,8 @@ holds M1 and M4 to M8.
     copy the lines the check prints.
   - `docs/architecture.md`: in each section's table the rows are in name order; `//:src_layout`
     refuses a row that follows one that sorts after it.
-  - `docs/index.md`: both tables are in byte order of their lines (`LC_ALL=C sort`), one design doc
-    per row.
+  - `docs/index.md`: both tables are in the order `LC_ALL=C sort -f` gives their lines, one design
+    doc per row.
 
 ## Keeping the shared core
 
