@@ -164,7 +164,10 @@ def _column_type(name: String) -> ArrowType:
         or name == "cnt" or name == "cnv" or name == "sv" or name == "mnv"
         or name == "mxv" or name == "si" or name == "lv1" or name == "ld2" or name == "lv0"
         or name == "ld3" or name == "fv" or name == "lastv" or name == "nthv"
-        or name == "spread" or name == "first_v" or name == "jump" or name == "tot"
+        or name == "first_v"
+        or name == "jump"
+        or name == "spread"
+        or name == "tot"
     ):
         return ArrowType.INT64
     # min and max of an INTEGER stay INTEGER.
@@ -173,7 +176,8 @@ def _column_type(name: String) -> ArrowType:
     # percent_rank, cume_dist, avg, and a sum, min, max, lag of a DOUBLE.
     if (
         name == "pr" or name == "cd" or name == "av" or name == "ai" or name == "sf"
-        or name == "mnf" or name == "mxf" or name == "lf" or name == "f"
+        or name == "mnf" or name == "mxf" or name == "lf"
+        or name == "f"
         or name == "pct"
     ):
         return ArrowType.FLOAT64
@@ -299,19 +303,19 @@ def _shapes() -> List[String]:
 
 def _ordered() -> List[String]:
     var out = List[String]()
-    out.append("ordered_output")
     out.append("expr_order_by_window")
+    out.append("ordered_output")
     return out^
 
 
 def _in_expressions() -> List[String]:
     var out = List[String]()
     out.append("expr_percent_of_total")
+    out.append("expr_qualified_star_and_window")
+    out.append("expr_star_and_window")
     out.append("expr_two_windows")
     out.append("expr_window_in_case")
     out.append("expr_window_in_function")
-    out.append("expr_star_and_window")
-    out.append("expr_qualified_star_and_window")
     return out^
 
 
