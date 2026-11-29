@@ -60,8 +60,21 @@ that an organization with an admin keeps one, and invites bound to one email.
   membership in one, and a rollback leaves the invite pending.
 - `revoke_invite(org, id)` revokes a pending invite of that organization and
   answers whether it did; another organization's invite, an unknown id or an
-  ended invite answers `False` and changes nothing. Who may issue or revoke
-  is the caller's check.
+  ended invite answers `False` and changes nothing.
+- What the store does not check, and the caller must:
+  - At issue, that the inviter is a member of the organization (an admin
+    where the caller's rules say so) and that the invited role is no higher
+    than the inviter's. At redeem, the same again, since the inviter's
+    membership may have changed since.
+  - That the email given to `redeem_invite` is one the invitee has verified.
+    The store compares it with the invite's and nothing more.
+  - That the invitee is not already a member. A redeem uses the invite up
+    even then, and `add_member` afterwards answers `False` and leaves the
+    existing role. To leave the invite usable in that case, check the
+    membership first, or redeem and add the member in one transaction and
+    roll back when `add_member` answers `False`.
+  - Removing old invites. Redeemed, revoked and expired rows are kept;
+    nothing in this package deletes them.
 - `normalize_email`: trim ASCII whitespace (space, tab, line feed, carriage
   return) and fold `A`-`Z` to `a`-`z`, every other byte kept. It is the key for
   email codes, invites, the verification marker and rate limits, not for user
