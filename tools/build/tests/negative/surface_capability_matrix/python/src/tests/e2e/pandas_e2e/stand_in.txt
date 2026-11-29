@@ -1,0 +1,1 @@
+A stand-in script: the matrix only analyses the targets that name it, and nothing builds or runs them.

@@ -15,27 +15,18 @@ changes its row in the same change. Do not edit it by hand: copy the lines the c
 | example | `yes` when the README holds at least one example (a `mojo` or `mojo module` fenced block, as the README examples tool reads it), `no` when it holds none, `refused` when that tool refuses the README | the README |
 | run by | who runs the examples: `release e2e` (e2e and example are yes), `build gate` (a gate, and example is yes), both, or `nobody` | the columns before it |
 
-## Counts
-
-| READMEs | Count |
-|---|---|
-| every `src/<name>/README.md` | 265 |
-| with a `mopm.toml` | 66 |
-| with a README e2e target | 66 |
-| with a `mojo_adopted_library` gate | 66 |
-| with a `mojo_library` gate | 197 |
-| with no gate | 2 |
-| with at least one example | 263 |
-| refused by the README examples tool | 0 |
-| run by the release e2e | 66 |
-| run by a build gate | 263 |
-| run by nobody | 2 |
+The text holds no count of its rows: each change that adds a README would edit that line, and two
+such changes would conflict. `grep -c '| build gate |$' release/README_COVERAGE.md` counts the
+READMEs that only a build gate runs; the same with another `run by` value counts that one.
 
 ## Left out
 
-Run by a build gate and not by the release e2e: 197 READMEs. Their packages have no `mopm.toml`, so the release does not publish them; [UNPUBLISHED.md](UNPUBLISHED.md) says why for each library.
+Run by a build gate and not by the release e2e: the rows whose `run by` is `build gate`. Their packages have no `mopm.toml`, so the release does not publish them; [UNPUBLISHED.md](UNPUBLISHED.md) says why for each library.
 
-Run by nobody (2): [`udf_abi`](../src/udf_abi/README.md), [`udf_python`](../src/udf_python/README.md).
+Run by nobody:
+
+- [`udf_abi`](../src/udf_abi/README.md)
+- [`udf_python`](../src/udf_python/README.md)
 
 ## The READMEs
 
@@ -206,6 +197,7 @@ Run by nobody (2): [`udf_abi`](../src/udf_abi/README.md), [`udf_python`](../src/
 | [`morsel`](../src/morsel/README.md) | no | no | mojo_library | yes | build gate |
 | [`name_registry`](../src/name_registry/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`net`](../src/net/README.md) | no | no | mojo_library | yes | build gate |
+| [`notify_client`](../src/notify_client/README.md) | no | no | mojo_library | yes | build gate |
 | [`oauth`](../src/oauth/README.md) | no | no | mojo_library | yes | build gate |
 | [`objectstore`](../src/objectstore/README.md) | no | no | mojo_library | yes | build gate |
 | [`objectstore_gcs`](../src/objectstore_gcs/README.md) | no | no | mojo_library | yes | build gate |
