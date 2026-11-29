@@ -52,6 +52,8 @@ zig_test(
     imports = [
         "fixtures/buck2_action_failed.log",
         "fixtures/buck2_failure/analysis_failed.log",
+        "fixtures/buck2_failure/harness_test_failed.log",
+        "fixtures/buck2_failure/harness_timed_out.log",
     ],
     busybox = "komira//tools/build/toolchains:busybox",
     zig = "komira//tools/build/toolchains:zig_next",
