@@ -85,7 +85,7 @@ comptime _RAD_TO_DEG: Float64 = 180.0 / pi
 #
 # `atan2` is the same case: `std.math.atan2` called libm up to Mojo 1.1.0 and
 # is a Mojo implementation from 1.2.0 that may differ from libm in the last ulp,
-# so it goes through `libm_atan2` below and both compilers give the same bits.
+# so it goes through `libm_atan2` below and every compiler version gives the same bits.
 #
 # "The same libm" holds where the oracle runs: the pinned DuckDB is built for
 # linux-x86_64 only, so its answers are glibc's. On macOS this file calls

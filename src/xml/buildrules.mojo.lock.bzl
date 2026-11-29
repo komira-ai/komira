@@ -2,363 +2,14 @@
 # The unit graph of this package for the Mojo version of mopm-toolchain.toml: mopm's own output (docs/contract.md, section 12).
 SCHEMA = 1
 MOPM = {"version": "0.0.138", "origin": "builtin", "workspace_root": True}
-MOJO = "1.1.0"
-CLOSURE_SHA256 = "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6"
+MOJO = "1.2.0"
+CLOSURE_SHA256 = "67e41f2db7895607f242b096a49154945287105d70edb7ace34e92e334ab8e58"
 MANIFEST_SHA256 = {
-    "mopm-toolchain.toml": "6ce400c706ab5b64376ca561ee1f1eaf1edcea19279cce60fe7510fc218d7249",
-    "mopm.lock": "070cf6e0421b391006b44de87c9af46fd75bb78944aa38770e9a7f4794c853b9",
-    "mopm.toml": "892010a59ac9abf140510857a3caa17eafad67de8d41aace0f16d6e211ecb1ab",
+    "mopm-toolchain.toml": "5fa7bb45f6f79e08e26142ef30875f8c0a63b164d6f815741e57c6d0a1d0fbd4",
+    "mopm.lock": "138f24d3538504d2fe52d17c04225834a246b848118df366eb624f87ca167c2f",
+    "mopm.toml": "ec752e22f64c7966588e0b93ead952e5dc3dda9a128b7dcfb6a4ea8e8f57d9d4",
 }
 GRAPH_JSON = r'''{
-  "unit_graph": 6,
-  "package": "komira-ai/xml@0.1.0",
-  "mojo": "1.1.0",
-  "toolchain": {
-    "mojo": "1.1.0",
-    "subdir": "linux-64",
-    "cc_target": "x86_64-linux-gnu.2.34",
-    "closure_sha256": "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6",
-    "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-x86_64-0.12.0.tar.xz", "sha256": "c7ae866b8a76a568e2d5cfd31fe89cdb629bdd161fdd5018b29a4a0a17045cad", "size": 45480516},
-    "components": [
-      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_7.conda", "sha256": "e031634c3a928f9594eba868bc46ef5230d6571a364a0c63215b06c4563bfcea", "size": 1058444},
-      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_7.conda", "sha256": "fa7018298629fc429971fffd6ecba3d27a7b02e4e890d6a93ea01ffebe8cb745", "size": 6615436},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.1.0-release.conda", "sha256": "1ff52b39a0d2a1bedb8c4705aadc460205ca62fc19f63426bc545e4b60a31aa0", "size": 69781261}
-    ]
-  },
-  "units": [
-    {
-      "id": "komira-ai/xml@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/xml",
-      "import": "xml",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/xml/src/xml",
-      "srcs": [
-        {"path": "src/xml/src/xml/__init__.mojo", "sha256": "3a6e0e48e832dfb0c6572b8ffbf9000b0e3f77fffe161dc79405096f9c3ae181"},
-        {"path": "src/xml/src/xml/xml_escape.mojo", "sha256": "f3c18cf3a7ae771638f0a77aee8d2e2730aa2765e92d7820ad3a6f465c41e76f"},
-        {"path": "src/xml/src/xml/xml_reader.mojo", "sha256": "a1cf8f0956384f72b37c6f40f3df70bb90d8de39a76410af9b6c5f4491f61afe"},
-        {"path": "src/xml/src/xml/xml_tree.mojo", "sha256": "e70215e32ea68b100c731f736cba83c79d5acd5cf9f9b46ea33c1844b3c67a89"},
-        {"path": "src/xml/src/xml/xml_writer.mojo", "sha256": "bc30f6d5251d5efbbe97e3d0f5207abb36664d3c9a5c876a315fb0aab84c14cc"}
-      ],
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["xml.mojoc"],
-      "key": "fee4d2ad510b1da75532e0163b5d507dd15eb395a16d42006ac20801a9c6e1ed"
-    },
-    {
-      "id": "komira-ai/xml@0.1.0#mojo1.1.0/test:src/xml/tests/test_xml_accessors.mojo",
-      "package": "komira-ai/xml",
-      "import": "xml",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/xml/tests/test_xml_accessors.mojo", "sha256": "1ac80b9e188fe490f8a5e53c2c98e25c6efafba5af2b80a6fd31dc7c00aba145"}
-      ],
-      "deps": ["komira-ai/xml@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_xml_accessors.pass"],
-      "key": "879f6de64a46223194878cef151f5d8e7546b0dbc0501e8a7bbf21fafb6111ca"
-    },
-    {
-      "id": "komira-ai/xml@0.1.0#mojo1.1.0/test:src/xml/tests/test_xml_codec.mojo",
-      "package": "komira-ai/xml",
-      "import": "xml",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/xml/tests/test_xml_codec.mojo", "sha256": "a03facc925cb9e7634e5af5f84da58cd7a791c78785d9a84898a2c03532f618f"}
-      ],
-      "deps": ["komira-ai/xml@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_xml_codec.pass"],
-      "key": "c4bff2f0fc22d2ab2d7544d96ea872072a0fa71a792183e0418a24dd0810b98c"
-    },
-    {
-      "id": "komira-ai/xml@0.1.0#mojo1.1.0/test:src/xml/tests/test_xml_copy.mojo",
-      "package": "komira-ai/xml",
-      "import": "xml",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/xml/tests/test_xml_copy.mojo", "sha256": "54fee3e55b264a4ede4e6ddd2a531db8d5e6211ac2c1b0a9bf9950c0be7594da"}
-      ],
-      "deps": ["komira-ai/xml@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_xml_copy.pass"],
-      "key": "94d756e15118bba5e994b1e5f6a2adbcb6c7fced196140a884da86289ecc3d85"
-    },
-    {
-      "id": "komira-ai/xml@0.1.0#mojo1.1.0/test:src/xml/tests/test_xml_edges.mojo",
-      "package": "komira-ai/xml",
-      "import": "xml",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/xml/tests/test_xml_edges.mojo", "sha256": "edfe5b49c06e94da258268a6c5c12699d8d9e3f7b1d9453279b8023fad2e5bb1"}
-      ],
-      "deps": ["komira-ai/xml@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_xml_edges.pass"],
-      "key": "f43a18d8f0ba99433d006df208c1f9a063f6c0d43613c408ed269c9fbf912d12"
-    },
-    {
-      "id": "komira-ai/xml@0.1.0#mojo1.1.0/test:src/xml/tests/test_xml_strict.mojo",
-      "package": "komira-ai/xml",
-      "import": "xml",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/xml/tests/test_xml_strict.mojo", "sha256": "5dd40ed42c5d9784e0a06e5397e7ae985f81fbf19f7908168af5493fa88d9cbb"}
-      ],
-      "deps": ["komira-ai/xml@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_xml_strict.pass"],
-      "key": "d9c0b4bbe764b4198fc5a4f1d7c97610fc21dfdec89f874ecb579977c83c3c95"
-    }
-  ]
-}
-'''
-GRAPH = json.decode(GRAPH_JSON)
-GRAPH_JSON_LINUX_AARCH64 = r'''{
-  "unit_graph": 6,
-  "package": "komira-ai/xml@0.1.0",
-  "mojo": "1.1.0",
-  "toolchain": {
-    "mojo": "1.1.0",
-    "subdir": "linux-aarch64",
-    "cc_target": "aarch64-linux-gnu.2.34",
-    "closure_sha256": "9178cc89625b91870bf333edfd63d3c363e1c1504abb62e69c9a4bcf71f7263a",
-    "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-aarch64-0.12.0.tar.xz", "sha256": "754f1029484079b7e0ca3b913a0a2f2a6afd5a28990cb224fe8845e72f09de63", "size": 41849060},
-    "components": [
-      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-16.2.0-h205dda4_7.conda", "sha256": "eae7a3449d5a3b5351c5427137c076cc3fc826645c7bfc42dc10772b783826f1", "size": 627793},
-      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libstdcxx-16.2.0-hef695bb_7.conda", "sha256": "b241a3acfa9cdb1359112864a1241225533c92642de3000d52ae65ef5d3a9786", "size": 6236630},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.1.0-release.conda", "sha256": "6d764a80411401b0e04ef4c8e779d7b09564cb0011d382986aefe189378451d1", "size": 67816551}
-    ]
-  },
-  "units": [
-    {
-      "id": "komira-ai/xml@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/xml",
-      "import": "xml",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/xml/src/xml",
-      "srcs": [
-        {"path": "src/xml/src/xml/__init__.mojo", "sha256": "3a6e0e48e832dfb0c6572b8ffbf9000b0e3f77fffe161dc79405096f9c3ae181"},
-        {"path": "src/xml/src/xml/xml_escape.mojo", "sha256": "f3c18cf3a7ae771638f0a77aee8d2e2730aa2765e92d7820ad3a6f465c41e76f"},
-        {"path": "src/xml/src/xml/xml_reader.mojo", "sha256": "a1cf8f0956384f72b37c6f40f3df70bb90d8de39a76410af9b6c5f4491f61afe"},
-        {"path": "src/xml/src/xml/xml_tree.mojo", "sha256": "e70215e32ea68b100c731f736cba83c79d5acd5cf9f9b46ea33c1844b3c67a89"},
-        {"path": "src/xml/src/xml/xml_writer.mojo", "sha256": "bc30f6d5251d5efbbe97e3d0f5207abb36664d3c9a5c876a315fb0aab84c14cc"}
-      ],
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["xml.mojoc"],
-      "key": "b4443f4550afb87c1729252e5c1fce2725878a6ca3a2172a740900362f2eb494"
-    },
-    {
-      "id": "komira-ai/xml@0.1.0#mojo1.1.0/test:src/xml/tests/test_xml_accessors.mojo",
-      "package": "komira-ai/xml",
-      "import": "xml",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/xml/tests/test_xml_accessors.mojo", "sha256": "1ac80b9e188fe490f8a5e53c2c98e25c6efafba5af2b80a6fd31dc7c00aba145"}
-      ],
-      "deps": ["komira-ai/xml@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_xml_accessors.pass"],
-      "key": "ed025d7a7d61ed3c914b5e2b23f254580380cda06add78d86e171186eb708f2a"
-    },
-    {
-      "id": "komira-ai/xml@0.1.0#mojo1.1.0/test:src/xml/tests/test_xml_codec.mojo",
-      "package": "komira-ai/xml",
-      "import": "xml",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/xml/tests/test_xml_codec.mojo", "sha256": "a03facc925cb9e7634e5af5f84da58cd7a791c78785d9a84898a2c03532f618f"}
-      ],
-      "deps": ["komira-ai/xml@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_xml_codec.pass"],
-      "key": "61ed465f365e81e25406e923784d6a09f0f46460d0195a2709b4ebaf4cb43e93"
-    },
-    {
-      "id": "komira-ai/xml@0.1.0#mojo1.1.0/test:src/xml/tests/test_xml_copy.mojo",
-      "package": "komira-ai/xml",
-      "import": "xml",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/xml/tests/test_xml_copy.mojo", "sha256": "54fee3e55b264a4ede4e6ddd2a531db8d5e6211ac2c1b0a9bf9950c0be7594da"}
-      ],
-      "deps": ["komira-ai/xml@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_xml_copy.pass"],
-      "key": "ca32557b0f1a32fb2b109ca5e1971af7864ffafd1833da496a5b21d5ffb2819d"
-    },
-    {
-      "id": "komira-ai/xml@0.1.0#mojo1.1.0/test:src/xml/tests/test_xml_edges.mojo",
-      "package": "komira-ai/xml",
-      "import": "xml",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/xml/tests/test_xml_edges.mojo", "sha256": "edfe5b49c06e94da258268a6c5c12699d8d9e3f7b1d9453279b8023fad2e5bb1"}
-      ],
-      "deps": ["komira-ai/xml@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_xml_edges.pass"],
-      "key": "87abe2b8f40a85a66c1ea92b144236c612a249987e2766b828a635157c44d684"
-    },
-    {
-      "id": "komira-ai/xml@0.1.0#mojo1.1.0/test:src/xml/tests/test_xml_strict.mojo",
-      "package": "komira-ai/xml",
-      "import": "xml",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/xml/tests/test_xml_strict.mojo", "sha256": "5dd40ed42c5d9784e0a06e5397e7ae985f81fbf19f7908168af5493fa88d9cbb"}
-      ],
-      "deps": ["komira-ai/xml@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_xml_strict.pass"],
-      "key": "d764bf8d4cca198abdd770fbeab6a837b890e1aae06b79a3dbce83ab76d8626a"
-    }
-  ]
-}
-'''
-GRAPH_JSON_OSX_ARM64 = r'''{
-  "unit_graph": 6,
-  "package": "komira-ai/xml@0.1.0",
-  "mojo": "1.1.0",
-  "toolchain": {
-    "mojo": "1.1.0",
-    "subdir": "osx-arm64",
-    "cc_target": "aarch64-macos.11.0",
-    "closure_sha256": "be2708aa44a3f2af7a3baac8b5c0aa9b71c35c54d41c198327af54095a09871c",
-    "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-macos-aarch64-0.12.0.tar.xz", "sha256": "294e224c14fd0822cfb15a35cf39aa14bd9967867999bf8bdfe3db7ddec2a27f", "size": 43447724},
-    "components": [
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.1.0-release.conda", "sha256": "6b0bac64c58040eed477c77a998ee685168b52f34256397867e85e1024d7f0a9", "size": 62368467}
-    ]
-  },
-  "units": [
-    {
-      "id": "komira-ai/xml@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/xml",
-      "import": "xml",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/xml/src/xml",
-      "srcs": [
-        {"path": "src/xml/src/xml/__init__.mojo", "sha256": "3a6e0e48e832dfb0c6572b8ffbf9000b0e3f77fffe161dc79405096f9c3ae181"},
-        {"path": "src/xml/src/xml/xml_escape.mojo", "sha256": "f3c18cf3a7ae771638f0a77aee8d2e2730aa2765e92d7820ad3a6f465c41e76f"},
-        {"path": "src/xml/src/xml/xml_reader.mojo", "sha256": "a1cf8f0956384f72b37c6f40f3df70bb90d8de39a76410af9b6c5f4491f61afe"},
-        {"path": "src/xml/src/xml/xml_tree.mojo", "sha256": "e70215e32ea68b100c731f736cba83c79d5acd5cf9f9b46ea33c1844b3c67a89"},
-        {"path": "src/xml/src/xml/xml_writer.mojo", "sha256": "bc30f6d5251d5efbbe97e3d0f5207abb36664d3c9a5c876a315fb0aab84c14cc"}
-      ],
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["xml.mojoc"],
-      "key": "25ddfeaab13e042889feda2bc5fc0ecc7ac4eef808ed15b28fc42634f5fca53f"
-    },
-    {
-      "id": "komira-ai/xml@0.1.0#mojo1.1.0/test:src/xml/tests/test_xml_accessors.mojo",
-      "package": "komira-ai/xml",
-      "import": "xml",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/xml/tests/test_xml_accessors.mojo", "sha256": "1ac80b9e188fe490f8a5e53c2c98e25c6efafba5af2b80a6fd31dc7c00aba145"}
-      ],
-      "deps": ["komira-ai/xml@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_xml_accessors.pass"],
-      "key": "919efac623b6a8b0e32a1865b829b804ddb47983a9a9f3e309e3a2969ab39a76"
-    },
-    {
-      "id": "komira-ai/xml@0.1.0#mojo1.1.0/test:src/xml/tests/test_xml_codec.mojo",
-      "package": "komira-ai/xml",
-      "import": "xml",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/xml/tests/test_xml_codec.mojo", "sha256": "a03facc925cb9e7634e5af5f84da58cd7a791c78785d9a84898a2c03532f618f"}
-      ],
-      "deps": ["komira-ai/xml@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_xml_codec.pass"],
-      "key": "66746246e0a55e8433750770f343ed6294abb5bcbd450ab956bd7f43532b1ae0"
-    },
-    {
-      "id": "komira-ai/xml@0.1.0#mojo1.1.0/test:src/xml/tests/test_xml_copy.mojo",
-      "package": "komira-ai/xml",
-      "import": "xml",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/xml/tests/test_xml_copy.mojo", "sha256": "54fee3e55b264a4ede4e6ddd2a531db8d5e6211ac2c1b0a9bf9950c0be7594da"}
-      ],
-      "deps": ["komira-ai/xml@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_xml_copy.pass"],
-      "key": "81bf4405158ce62dfd63a7914d77389484b8557fce2d2a707d89874ca1dd681b"
-    },
-    {
-      "id": "komira-ai/xml@0.1.0#mojo1.1.0/test:src/xml/tests/test_xml_edges.mojo",
-      "package": "komira-ai/xml",
-      "import": "xml",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/xml/tests/test_xml_edges.mojo", "sha256": "edfe5b49c06e94da258268a6c5c12699d8d9e3f7b1d9453279b8023fad2e5bb1"}
-      ],
-      "deps": ["komira-ai/xml@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_xml_edges.pass"],
-      "key": "c27eb48ffa5efea1844d2e98d9a7cce532405486e1d0b80cbbf611fd884acac6"
-    },
-    {
-      "id": "komira-ai/xml@0.1.0#mojo1.1.0/test:src/xml/tests/test_xml_strict.mojo",
-      "package": "komira-ai/xml",
-      "import": "xml",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/xml/tests/test_xml_strict.mojo", "sha256": "5dd40ed42c5d9784e0a06e5397e7ae985f81fbf19f7908168af5493fa88d9cbb"}
-      ],
-      "deps": ["komira-ai/xml@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_xml_strict.pass"],
-      "key": "6f9b6851088f85fdd094c1d2d8f07ceeca5b4bd592009b9899e3b96de72fcd17"
-    }
-  ]
-}
-'''
-GRAPHS = {
-    "linux-64": GRAPH,
-    "linux-aarch64": json.decode(GRAPH_JSON_LINUX_AARCH64),
-    "osx-arm64": json.decode(GRAPH_JSON_OSX_ARM64),
-}
-GRAPH_JSON_MOJO_1_2_0 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/xml@0.1.0",
   "mojo": "1.2.0",
@@ -473,7 +124,8 @@ GRAPH_JSON_MOJO_1_2_0 = r'''{
   ]
 }
 '''
-GRAPH_JSON_MOJO_1_2_0_LINUX_AARCH64 = r'''{
+GRAPH = json.decode(GRAPH_JSON)
+GRAPH_JSON_LINUX_AARCH64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/xml@0.1.0",
   "mojo": "1.2.0",
@@ -588,7 +240,7 @@ GRAPH_JSON_MOJO_1_2_0_LINUX_AARCH64 = r'''{
   ]
 }
 '''
-GRAPH_JSON_MOJO_1_2_0_OSX_ARM64 = r'''{
+GRAPH_JSON_OSX_ARM64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/xml@0.1.0",
   "mojo": "1.2.0",
@@ -701,7 +353,8 @@ GRAPH_JSON_MOJO_1_2_0_OSX_ARM64 = r'''{
   ]
 }
 '''
-MOJOS = {
-    "1.1.0": {"CLOSURE_SHA256": CLOSURE_SHA256, "GRAPHS": GRAPHS},
-    "1.2.0": {"CLOSURE_SHA256": "67e41f2db7895607f242b096a49154945287105d70edb7ace34e92e334ab8e58", "GRAPHS": {"linux-64": json.decode(GRAPH_JSON_MOJO_1_2_0), "linux-aarch64": json.decode(GRAPH_JSON_MOJO_1_2_0_LINUX_AARCH64), "osx-arm64": json.decode(GRAPH_JSON_MOJO_1_2_0_OSX_ARM64)}},
+GRAPHS = {
+    "linux-64": GRAPH,
+    "linux-aarch64": json.decode(GRAPH_JSON_LINUX_AARCH64),
+    "osx-arm64": json.decode(GRAPH_JSON_OSX_ARM64),
 }

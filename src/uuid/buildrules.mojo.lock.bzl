@@ -2,345 +2,17 @@
 # The unit graph of this package for the Mojo version of mopm-toolchain.toml: mopm's own output (docs/contract.md, section 12).
 SCHEMA = 1
 MOPM = {"version": "0.0.138", "origin": "builtin", "workspace_root": True}
-MOJO = "1.1.0"
-CLOSURE_SHA256 = "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6"
+MOJO = "1.2.0"
+CLOSURE_SHA256 = "67e41f2db7895607f242b096a49154945287105d70edb7ace34e92e334ab8e58"
 MANIFEST_SHA256 = {
-    "../atomic_alias/mopm.toml": "9238845410fd79d05a66396487bd5c884ecbf9f465bd99540c46444214d5058c",
-    "../awslc/mopm.toml": "ff704d50c7300cbb9c8958e878bb475f196543f1e8354f330c4f1c42fdc8f17e",
-    "../clock/mopm.toml": "751ae8aadcec9ed1e4f7c608fd039523e3ec8e8262bec1f5ed6e5a4ce3556d08",
-    "mopm-toolchain.toml": "6ce400c706ab5b64376ca561ee1f1eaf1edcea19279cce60fe7510fc218d7249",
-    "mopm.lock": "9c8e206b719918a0a023a830390f3cd69ec34c34355a28ceb053f533355272d9",
-    "mopm.toml": "f9ebb329c7acfb5fd7448731c2fabff74caec1adc00200ad9ef2a2550c4c42c1",
+    "../atomic_alias/mopm.toml": "152dea4363734b8b1c3fc0f8819d9bd62b2828361e75530ff751e1a533ff2697",
+    "../awslc/mopm.toml": "6791430a89fcba866c63fd68a66ba5f7042a516e5564f5e48decac918e0450bc",
+    "../clock/mopm.toml": "48e661209d6e1f8499586e464656d5aa6864ff23256a7ade6e33b3701b6f4400",
+    "mopm-toolchain.toml": "5fa7bb45f6f79e08e26142ef30875f8c0a63b164d6f815741e57c6d0a1d0fbd4",
+    "mopm.lock": "5b50ab3f163083404ac6101e8f2c2d4578b3bf194500414d390c2e71e22e50c0",
+    "mopm.toml": "0310f096185367790d3f6fe69db719b092a993dd05744e589415da3c2e635308",
 }
 GRAPH_JSON = r'''{
-  "unit_graph": 6,
-  "package": "komira-ai/uuid@0.1.0",
-  "mojo": "1.1.0",
-  "toolchain": {
-    "mojo": "1.1.0",
-    "subdir": "linux-64",
-    "cc_target": "x86_64-linux-gnu.2.34",
-    "closure_sha256": "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6",
-    "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-x86_64-0.12.0.tar.xz", "sha256": "c7ae866b8a76a568e2d5cfd31fe89cdb629bdd161fdd5018b29a4a0a17045cad", "size": 45480516},
-    "components": [
-      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_7.conda", "sha256": "e031634c3a928f9594eba868bc46ef5230d6571a364a0c63215b06c4563bfcea", "size": 1058444},
-      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_7.conda", "sha256": "fa7018298629fc429971fffd6ecba3d27a7b02e4e890d6a93ea01ffebe8cb745", "size": 6615436},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.1.0-release.conda", "sha256": "1ff52b39a0d2a1bedb8c4705aadc460205ca62fc19f63426bc545e4b60a31aa0", "size": 69781261}
-    ]
-  },
-  "units": [
-    {
-      "id": "komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/atomic_alias",
-      "import": "atomic_alias",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/atomic_alias/src/atomic_alias",
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["atomic_alias.mojoc"]
-    },
-    {
-      "id": "komira-ai/awslc@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/awslc",
-      "import": "awslc",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/awslc/src/awslc",
-      "deps": [],
-      "natives": [
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
-      ],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["awslc.mojoc"]
-    },
-    {
-      "id": "komira-ai/clock@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/clock",
-      "import": "clock",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/clock/src/clock",
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["clock.mojoc"]
-    },
-    {
-      "id": "komira-ai/uuid@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/uuid",
-      "import": "uuid",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/uuid/src/uuid",
-      "srcs": [
-        {"path": "src/uuid/src/uuid/__init__.mojo", "sha256": "10b0c178ed6fdbad397c07bfcf5042111d0a521c78b4e77f6499e32074ddf32f"},
-        {"path": "src/uuid/src/uuid/entropy.mojo", "sha256": "659efee85059b9666e5421db5d12d3e44c4d158933838b5f02d19ff247234ec3"},
-        {"path": "src/uuid/src/uuid/uuid.mojo", "sha256": "f99de8c60b4a5db33c5de5343a5b0847b0d63d7422e06c440351f9c054d24283"}
-      ],
-      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib", "komira-ai/awslc@0.1.0#mojo1.1.0/lib", "komira-ai/clock@0.1.0#mojo1.1.0/lib"],
-      "natives": [
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
-      ],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["uuid.mojoc"]
-    },
-    {
-      "id": "komira-ai/uuid@0.1.0#mojo1.1.0/test:src/uuid/tests/test_uuid_v7.mojo",
-      "package": "komira-ai/uuid",
-      "import": "uuid",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/uuid/tests/test_uuid_v7.mojo", "sha256": "5a6d49a7d16e0d9d6f410abd761fb212cc579c894acbcddf45380628cf68a14f"}
-      ],
-      "deps": ["komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
-      "natives": [
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
-      ],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_uuid_v7.pass"]
-    },
-    {
-      "id": "native:komira-ai/awslc/awslc",
-      "package": "komira-ai/awslc",
-      "import": "awslc",
-      "version": "0.1.0",
-      "kind": "native",
-      "soname": "libawslc.a",
-      "srcs": [
-        {"path": "src/awslc/native/awslc_provided.c", "sha256": "2ad7801dbb74d7ad84fa29637700da7cbf37bc12ac383d81bd7fde2a4e461a25"}
-      ],
-      "deps": [],
-      "natives": [],
-      "outputs": ["libawslc.a"],
-      "key": "3e6e244f6efde6a917585b3cfa98bc67b043740d9e61c04ae28cf860c9726178"
-    }
-  ]
-}
-'''
-GRAPH = json.decode(GRAPH_JSON)
-GRAPH_JSON_LINUX_AARCH64 = r'''{
-  "unit_graph": 6,
-  "package": "komira-ai/uuid@0.1.0",
-  "mojo": "1.1.0",
-  "toolchain": {
-    "mojo": "1.1.0",
-    "subdir": "linux-aarch64",
-    "cc_target": "aarch64-linux-gnu.2.34",
-    "closure_sha256": "9178cc89625b91870bf333edfd63d3c363e1c1504abb62e69c9a4bcf71f7263a",
-    "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-aarch64-0.12.0.tar.xz", "sha256": "754f1029484079b7e0ca3b913a0a2f2a6afd5a28990cb224fe8845e72f09de63", "size": 41849060},
-    "components": [
-      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-16.2.0-h205dda4_7.conda", "sha256": "eae7a3449d5a3b5351c5427137c076cc3fc826645c7bfc42dc10772b783826f1", "size": 627793},
-      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libstdcxx-16.2.0-hef695bb_7.conda", "sha256": "b241a3acfa9cdb1359112864a1241225533c92642de3000d52ae65ef5d3a9786", "size": 6236630},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.1.0-release.conda", "sha256": "6d764a80411401b0e04ef4c8e779d7b09564cb0011d382986aefe189378451d1", "size": 67816551}
-    ]
-  },
-  "units": [
-    {
-      "id": "komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/atomic_alias",
-      "import": "atomic_alias",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/atomic_alias/src/atomic_alias",
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["atomic_alias.mojoc"]
-    },
-    {
-      "id": "komira-ai/awslc@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/awslc",
-      "import": "awslc",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/awslc/src/awslc",
-      "deps": [],
-      "natives": [
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
-      ],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["awslc.mojoc"]
-    },
-    {
-      "id": "komira-ai/clock@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/clock",
-      "import": "clock",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/clock/src/clock",
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["clock.mojoc"]
-    },
-    {
-      "id": "komira-ai/uuid@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/uuid",
-      "import": "uuid",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/uuid/src/uuid",
-      "srcs": [
-        {"path": "src/uuid/src/uuid/__init__.mojo", "sha256": "10b0c178ed6fdbad397c07bfcf5042111d0a521c78b4e77f6499e32074ddf32f"},
-        {"path": "src/uuid/src/uuid/entropy.mojo", "sha256": "659efee85059b9666e5421db5d12d3e44c4d158933838b5f02d19ff247234ec3"},
-        {"path": "src/uuid/src/uuid/uuid.mojo", "sha256": "f99de8c60b4a5db33c5de5343a5b0847b0d63d7422e06c440351f9c054d24283"}
-      ],
-      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib", "komira-ai/awslc@0.1.0#mojo1.1.0/lib", "komira-ai/clock@0.1.0#mojo1.1.0/lib"],
-      "natives": [
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
-      ],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["uuid.mojoc"]
-    },
-    {
-      "id": "komira-ai/uuid@0.1.0#mojo1.1.0/test:src/uuid/tests/test_uuid_v7.mojo",
-      "package": "komira-ai/uuid",
-      "import": "uuid",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/uuid/tests/test_uuid_v7.mojo", "sha256": "5a6d49a7d16e0d9d6f410abd761fb212cc579c894acbcddf45380628cf68a14f"}
-      ],
-      "deps": ["komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
-      "natives": [
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
-      ],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_uuid_v7.pass"]
-    },
-    {
-      "id": "native:komira-ai/awslc/awslc",
-      "package": "komira-ai/awslc",
-      "import": "awslc",
-      "version": "0.1.0",
-      "kind": "native",
-      "soname": "libawslc.a",
-      "srcs": [
-        {"path": "src/awslc/native/awslc_provided.c", "sha256": "2ad7801dbb74d7ad84fa29637700da7cbf37bc12ac383d81bd7fde2a4e461a25"}
-      ],
-      "deps": [],
-      "natives": [],
-      "outputs": ["libawslc.a"],
-      "key": "11847e8984bf6889920381b9387ae0ab1d7cab0cf65336d62981699b7b1294b6"
-    }
-  ]
-}
-'''
-GRAPH_JSON_OSX_ARM64 = r'''{
-  "unit_graph": 6,
-  "package": "komira-ai/uuid@0.1.0",
-  "mojo": "1.1.0",
-  "toolchain": {
-    "mojo": "1.1.0",
-    "subdir": "osx-arm64",
-    "cc_target": "aarch64-macos.11.0",
-    "closure_sha256": "be2708aa44a3f2af7a3baac8b5c0aa9b71c35c54d41c198327af54095a09871c",
-    "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-macos-aarch64-0.12.0.tar.xz", "sha256": "294e224c14fd0822cfb15a35cf39aa14bd9967867999bf8bdfe3db7ddec2a27f", "size": 43447724},
-    "components": [
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.1.0-release.conda", "sha256": "6b0bac64c58040eed477c77a998ee685168b52f34256397867e85e1024d7f0a9", "size": 62368467}
-    ]
-  },
-  "units": [
-    {
-      "id": "komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/atomic_alias",
-      "import": "atomic_alias",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/atomic_alias/src/atomic_alias",
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["atomic_alias.mojoc"]
-    },
-    {
-      "id": "komira-ai/awslc@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/awslc",
-      "import": "awslc",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/awslc/src/awslc",
-      "deps": [],
-      "natives": [
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
-      ],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["awslc.mojoc"]
-    },
-    {
-      "id": "komira-ai/clock@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/clock",
-      "import": "clock",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/clock/src/clock",
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["clock.mojoc"]
-    },
-    {
-      "id": "komira-ai/uuid@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/uuid",
-      "import": "uuid",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/uuid/src/uuid",
-      "srcs": [
-        {"path": "src/uuid/src/uuid/__init__.mojo", "sha256": "10b0c178ed6fdbad397c07bfcf5042111d0a521c78b4e77f6499e32074ddf32f"},
-        {"path": "src/uuid/src/uuid/entropy.mojo", "sha256": "659efee85059b9666e5421db5d12d3e44c4d158933838b5f02d19ff247234ec3"},
-        {"path": "src/uuid/src/uuid/uuid.mojo", "sha256": "f99de8c60b4a5db33c5de5343a5b0847b0d63d7422e06c440351f9c054d24283"}
-      ],
-      "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib", "komira-ai/awslc@0.1.0#mojo1.1.0/lib", "komira-ai/clock@0.1.0#mojo1.1.0/lib"],
-      "natives": [
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
-      ],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["uuid.mojoc"]
-    },
-    {
-      "id": "komira-ai/uuid@0.1.0#mojo1.1.0/test:src/uuid/tests/test_uuid_v7.mojo",
-      "package": "komira-ai/uuid",
-      "import": "uuid",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/uuid/tests/test_uuid_v7.mojo", "sha256": "5a6d49a7d16e0d9d6f410abd761fb212cc579c894acbcddf45380628cf68a14f"}
-      ],
-      "deps": ["komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
-      "natives": [
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
-      ],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_uuid_v7.pass"]
-    },
-    {
-      "id": "native:komira-ai/awslc/awslc",
-      "package": "komira-ai/awslc",
-      "import": "awslc",
-      "version": "0.1.0",
-      "kind": "native",
-      "soname": "libawslc.a",
-      "srcs": [
-        {"path": "src/awslc/native/awslc_provided.c", "sha256": "2ad7801dbb74d7ad84fa29637700da7cbf37bc12ac383d81bd7fde2a4e461a25"}
-      ],
-      "deps": [],
-      "natives": [],
-      "outputs": ["libawslc.a"],
-      "key": "abbb3cd50ac2cdcad99abe9a44872c83c60eb5fd13b650d5b9c4b2d30845b965"
-    }
-  ]
-}
-'''
-GRAPHS = {
-    "linux-64": GRAPH,
-    "linux-aarch64": json.decode(GRAPH_JSON_LINUX_AARCH64),
-    "osx-arm64": json.decode(GRAPH_JSON_OSX_ARM64),
-}
-GRAPH_JSON_MOJO_1_2_0 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/uuid@0.1.0",
   "mojo": "1.2.0",
@@ -448,7 +120,8 @@ GRAPH_JSON_MOJO_1_2_0 = r'''{
   ]
 }
 '''
-GRAPH_JSON_MOJO_1_2_0_LINUX_AARCH64 = r'''{
+GRAPH = json.decode(GRAPH_JSON)
+GRAPH_JSON_LINUX_AARCH64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/uuid@0.1.0",
   "mojo": "1.2.0",
@@ -556,7 +229,7 @@ GRAPH_JSON_MOJO_1_2_0_LINUX_AARCH64 = r'''{
   ]
 }
 '''
-GRAPH_JSON_MOJO_1_2_0_OSX_ARM64 = r'''{
+GRAPH_JSON_OSX_ARM64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/uuid@0.1.0",
   "mojo": "1.2.0",
@@ -662,7 +335,8 @@ GRAPH_JSON_MOJO_1_2_0_OSX_ARM64 = r'''{
   ]
 }
 '''
-MOJOS = {
-    "1.1.0": {"CLOSURE_SHA256": CLOSURE_SHA256, "GRAPHS": GRAPHS},
-    "1.2.0": {"CLOSURE_SHA256": "67e41f2db7895607f242b096a49154945287105d70edb7ace34e92e334ab8e58", "GRAPHS": {"linux-64": json.decode(GRAPH_JSON_MOJO_1_2_0), "linux-aarch64": json.decode(GRAPH_JSON_MOJO_1_2_0_LINUX_AARCH64), "osx-arm64": json.decode(GRAPH_JSON_MOJO_1_2_0_OSX_ARM64)}},
+GRAPHS = {
+    "linux-64": GRAPH,
+    "linux-aarch64": json.decode(GRAPH_JSON_LINUX_AARCH64),
+    "osx-arm64": json.decode(GRAPH_JSON_OSX_ARM64),
 }

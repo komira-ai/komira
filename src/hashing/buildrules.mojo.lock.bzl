@@ -2,174 +2,14 @@
 # The unit graph of this package for the Mojo version of mopm-toolchain.toml: mopm's own output (docs/contract.md, section 12).
 SCHEMA = 1
 MOPM = {"version": "0.0.138", "origin": "builtin", "workspace_root": True}
-MOJO = "1.1.0"
-CLOSURE_SHA256 = "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6"
+MOJO = "1.2.0"
+CLOSURE_SHA256 = "67e41f2db7895607f242b096a49154945287105d70edb7ace34e92e334ab8e58"
 MANIFEST_SHA256 = {
-    "mopm-toolchain.toml": "6ce400c706ab5b64376ca561ee1f1eaf1edcea19279cce60fe7510fc218d7249",
-    "mopm.lock": "070cf6e0421b391006b44de87c9af46fd75bb78944aa38770e9a7f4794c853b9",
-    "mopm.toml": "fb71614773e25155a30c193a69b33ecf37c6e10d8c9bf733eb280664dbc7633f",
+    "mopm-toolchain.toml": "5fa7bb45f6f79e08e26142ef30875f8c0a63b164d6f815741e57c6d0a1d0fbd4",
+    "mopm.lock": "138f24d3538504d2fe52d17c04225834a246b848118df366eb624f87ca167c2f",
+    "mopm.toml": "aa3b2c6bbc5b166339e7d6028959396f7ffd58b8f1a3ece88cf4d3021bec10de",
 }
 GRAPH_JSON = r'''{
-  "unit_graph": 6,
-  "package": "komira-ai/hashing@0.1.0",
-  "mojo": "1.1.0",
-  "toolchain": {
-    "mojo": "1.1.0",
-    "subdir": "linux-64",
-    "cc_target": "x86_64-linux-gnu.2.34",
-    "closure_sha256": "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6",
-    "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-x86_64-0.12.0.tar.xz", "sha256": "c7ae866b8a76a568e2d5cfd31fe89cdb629bdd161fdd5018b29a4a0a17045cad", "size": 45480516},
-    "components": [
-      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_7.conda", "sha256": "e031634c3a928f9594eba868bc46ef5230d6571a364a0c63215b06c4563bfcea", "size": 1058444},
-      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_7.conda", "sha256": "fa7018298629fc429971fffd6ecba3d27a7b02e4e890d6a93ea01ffebe8cb745", "size": 6615436},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.1.0-release.conda", "sha256": "1ff52b39a0d2a1bedb8c4705aadc460205ca62fc19f63426bc545e4b60a31aa0", "size": 69781261}
-    ]
-  },
-  "units": [
-    {
-      "id": "komira-ai/hashing@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/hashing",
-      "import": "hashing",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/hashing/src/hashing",
-      "srcs": [
-        {"path": "src/hashing/src/hashing/__init__.mojo", "sha256": "4ecf3e1382583c08f900c8c94182c6aeb53c052ee8a806abf303a5318e12301e"},
-        {"path": "src/hashing/src/hashing/fnv1a.mojo", "sha256": "8e2781936d6c6c50a3a40e87323094b6c3c23b31a4fa90003fd019ce88d5b8e4"}
-      ],
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["hashing.mojoc"],
-      "key": "f41ca917839e3a6464b7e075221a86a1d09f5b53abfe8632d2b9e6ac1341ad87"
-    },
-    {
-      "id": "komira-ai/hashing@0.1.0#mojo1.1.0/test:src/hashing/tests/test_fnv1a.mojo",
-      "package": "komira-ai/hashing",
-      "import": "hashing",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/hashing/tests/test_fnv1a.mojo", "sha256": "bc5fa0a8f974f7526633616541dad103d8dfbab8d61413c0f42502daa2e0bd59"}
-      ],
-      "deps": ["komira-ai/hashing@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_fnv1a.pass"],
-      "key": "0b4c43fdef9440872e7d39d6312ac317c282129f015e4ec4d0206fd97a0acc43"
-    }
-  ]
-}
-'''
-GRAPH = json.decode(GRAPH_JSON)
-GRAPH_JSON_LINUX_AARCH64 = r'''{
-  "unit_graph": 6,
-  "package": "komira-ai/hashing@0.1.0",
-  "mojo": "1.1.0",
-  "toolchain": {
-    "mojo": "1.1.0",
-    "subdir": "linux-aarch64",
-    "cc_target": "aarch64-linux-gnu.2.34",
-    "closure_sha256": "9178cc89625b91870bf333edfd63d3c363e1c1504abb62e69c9a4bcf71f7263a",
-    "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-aarch64-0.12.0.tar.xz", "sha256": "754f1029484079b7e0ca3b913a0a2f2a6afd5a28990cb224fe8845e72f09de63", "size": 41849060},
-    "components": [
-      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-16.2.0-h205dda4_7.conda", "sha256": "eae7a3449d5a3b5351c5427137c076cc3fc826645c7bfc42dc10772b783826f1", "size": 627793},
-      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libstdcxx-16.2.0-hef695bb_7.conda", "sha256": "b241a3acfa9cdb1359112864a1241225533c92642de3000d52ae65ef5d3a9786", "size": 6236630},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.1.0-release.conda", "sha256": "6d764a80411401b0e04ef4c8e779d7b09564cb0011d382986aefe189378451d1", "size": 67816551}
-    ]
-  },
-  "units": [
-    {
-      "id": "komira-ai/hashing@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/hashing",
-      "import": "hashing",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/hashing/src/hashing",
-      "srcs": [
-        {"path": "src/hashing/src/hashing/__init__.mojo", "sha256": "4ecf3e1382583c08f900c8c94182c6aeb53c052ee8a806abf303a5318e12301e"},
-        {"path": "src/hashing/src/hashing/fnv1a.mojo", "sha256": "8e2781936d6c6c50a3a40e87323094b6c3c23b31a4fa90003fd019ce88d5b8e4"}
-      ],
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["hashing.mojoc"],
-      "key": "1133ad378975e1ad67022566f95f92aa9bad8ecf360e8dc08e10f0d6bf88aed8"
-    },
-    {
-      "id": "komira-ai/hashing@0.1.0#mojo1.1.0/test:src/hashing/tests/test_fnv1a.mojo",
-      "package": "komira-ai/hashing",
-      "import": "hashing",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/hashing/tests/test_fnv1a.mojo", "sha256": "bc5fa0a8f974f7526633616541dad103d8dfbab8d61413c0f42502daa2e0bd59"}
-      ],
-      "deps": ["komira-ai/hashing@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_fnv1a.pass"],
-      "key": "eb7b9221f0a54d27b5e3bdfaf531fcb9ddb13bf42cb1bb3cf53e064525e5c236"
-    }
-  ]
-}
-'''
-GRAPH_JSON_OSX_ARM64 = r'''{
-  "unit_graph": 6,
-  "package": "komira-ai/hashing@0.1.0",
-  "mojo": "1.1.0",
-  "toolchain": {
-    "mojo": "1.1.0",
-    "subdir": "osx-arm64",
-    "cc_target": "aarch64-macos.11.0",
-    "closure_sha256": "be2708aa44a3f2af7a3baac8b5c0aa9b71c35c54d41c198327af54095a09871c",
-    "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-macos-aarch64-0.12.0.tar.xz", "sha256": "294e224c14fd0822cfb15a35cf39aa14bd9967867999bf8bdfe3db7ddec2a27f", "size": 43447724},
-    "components": [
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.1.0-release.conda", "sha256": "6b0bac64c58040eed477c77a998ee685168b52f34256397867e85e1024d7f0a9", "size": 62368467}
-    ]
-  },
-  "units": [
-    {
-      "id": "komira-ai/hashing@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/hashing",
-      "import": "hashing",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/hashing/src/hashing",
-      "srcs": [
-        {"path": "src/hashing/src/hashing/__init__.mojo", "sha256": "4ecf3e1382583c08f900c8c94182c6aeb53c052ee8a806abf303a5318e12301e"},
-        {"path": "src/hashing/src/hashing/fnv1a.mojo", "sha256": "8e2781936d6c6c50a3a40e87323094b6c3c23b31a4fa90003fd019ce88d5b8e4"}
-      ],
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["hashing.mojoc"],
-      "key": "a648f2d86341224d6e966c95d1d2dc2304387e1958b0952a17ce1d32aa88746e"
-    },
-    {
-      "id": "komira-ai/hashing@0.1.0#mojo1.1.0/test:src/hashing/tests/test_fnv1a.mojo",
-      "package": "komira-ai/hashing",
-      "import": "hashing",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/hashing/tests/test_fnv1a.mojo", "sha256": "bc5fa0a8f974f7526633616541dad103d8dfbab8d61413c0f42502daa2e0bd59"}
-      ],
-      "deps": ["komira-ai/hashing@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_fnv1a.pass"],
-      "key": "1bac4e74c596db2bf35ba568b8eb72305ef0b2c90f6c47b3643386340a8fb890"
-    }
-  ]
-}
-'''
-GRAPHS = {
-    "linux-64": GRAPH,
-    "linux-aarch64": json.decode(GRAPH_JSON_LINUX_AARCH64),
-    "osx-arm64": json.decode(GRAPH_JSON_OSX_ARM64),
-}
-GRAPH_JSON_MOJO_1_2_0 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/hashing@0.1.0",
   "mojo": "1.2.0",
@@ -221,7 +61,8 @@ GRAPH_JSON_MOJO_1_2_0 = r'''{
   ]
 }
 '''
-GRAPH_JSON_MOJO_1_2_0_LINUX_AARCH64 = r'''{
+GRAPH = json.decode(GRAPH_JSON)
+GRAPH_JSON_LINUX_AARCH64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/hashing@0.1.0",
   "mojo": "1.2.0",
@@ -273,7 +114,7 @@ GRAPH_JSON_MOJO_1_2_0_LINUX_AARCH64 = r'''{
   ]
 }
 '''
-GRAPH_JSON_MOJO_1_2_0_OSX_ARM64 = r'''{
+GRAPH_JSON_OSX_ARM64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/hashing@0.1.0",
   "mojo": "1.2.0",
@@ -323,7 +164,8 @@ GRAPH_JSON_MOJO_1_2_0_OSX_ARM64 = r'''{
   ]
 }
 '''
-MOJOS = {
-    "1.1.0": {"CLOSURE_SHA256": CLOSURE_SHA256, "GRAPHS": GRAPHS},
-    "1.2.0": {"CLOSURE_SHA256": "67e41f2db7895607f242b096a49154945287105d70edb7ace34e92e334ab8e58", "GRAPHS": {"linux-64": json.decode(GRAPH_JSON_MOJO_1_2_0), "linux-aarch64": json.decode(GRAPH_JSON_MOJO_1_2_0_LINUX_AARCH64), "osx-arm64": json.decode(GRAPH_JSON_MOJO_1_2_0_OSX_ARM64)}},
+GRAPHS = {
+    "linux-64": GRAPH,
+    "linux-aarch64": json.decode(GRAPH_JSON_LINUX_AARCH64),
+    "osx-arm64": json.decode(GRAPH_JSON_OSX_ARM64),
 }

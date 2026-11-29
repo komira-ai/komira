@@ -2,174 +2,14 @@
 # The unit graph of this package for the Mojo version of mopm-toolchain.toml: mopm's own output (docs/contract.md, section 12).
 SCHEMA = 1
 MOPM = {"version": "0.0.138", "origin": "builtin", "workspace_root": True}
-MOJO = "1.1.0"
-CLOSURE_SHA256 = "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6"
+MOJO = "1.2.0"
+CLOSURE_SHA256 = "67e41f2db7895607f242b096a49154945287105d70edb7ace34e92e334ab8e58"
 MANIFEST_SHA256 = {
-    "mopm-toolchain.toml": "6ce400c706ab5b64376ca561ee1f1eaf1edcea19279cce60fe7510fc218d7249",
-    "mopm.lock": "070cf6e0421b391006b44de87c9af46fd75bb78944aa38770e9a7f4794c853b9",
-    "mopm.toml": "7884aae748a67c4152099456abbb8a1b444904b8e1fbbd27616bf04f576d6fdb",
+    "mopm-toolchain.toml": "5fa7bb45f6f79e08e26142ef30875f8c0a63b164d6f815741e57c6d0a1d0fbd4",
+    "mopm.lock": "138f24d3538504d2fe52d17c04225834a246b848118df366eb624f87ca167c2f",
+    "mopm.toml": "e7f80bbd0c4629cf78bced7a7fe5a2a5342c4a6618887ed7597a08f4e74890c2",
 }
 GRAPH_JSON = r'''{
-  "unit_graph": 6,
-  "package": "komira-ai/kg_mode@0.1.0",
-  "mojo": "1.1.0",
-  "toolchain": {
-    "mojo": "1.1.0",
-    "subdir": "linux-64",
-    "cc_target": "x86_64-linux-gnu.2.34",
-    "closure_sha256": "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6",
-    "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-x86_64-0.12.0.tar.xz", "sha256": "c7ae866b8a76a568e2d5cfd31fe89cdb629bdd161fdd5018b29a4a0a17045cad", "size": 45480516},
-    "components": [
-      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_7.conda", "sha256": "e031634c3a928f9594eba868bc46ef5230d6571a364a0c63215b06c4563bfcea", "size": 1058444},
-      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_7.conda", "sha256": "fa7018298629fc429971fffd6ecba3d27a7b02e4e890d6a93ea01ffebe8cb745", "size": 6615436},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.1.0-release.conda", "sha256": "1ff52b39a0d2a1bedb8c4705aadc460205ca62fc19f63426bc545e4b60a31aa0", "size": 69781261}
-    ]
-  },
-  "units": [
-    {
-      "id": "komira-ai/kg_mode@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/kg_mode",
-      "import": "kg_mode",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/kg_mode/src/kg_mode",
-      "srcs": [
-        {"path": "src/kg_mode/src/kg_mode/__init__.mojo", "sha256": "3acd1f90643d3447b53c1c760104bfc838e57769821390db85359b5fca9785ca"},
-        {"path": "src/kg_mode/src/kg_mode/extract_mode_vocab.mojo", "sha256": "f60a4202f51420e5806170e09a1f9ec6455dfa800f9f79e44bb480dee3091d0e"}
-      ],
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["kg_mode.mojoc"],
-      "key": "652663388958d57b28ddd06b3dd15631d9691f146243f7dc5106914aa606ed65"
-    },
-    {
-      "id": "komira-ai/kg_mode@0.1.0#mojo1.1.0/test:src/kg_mode/tests/test_extract_mode_vocab.mojo",
-      "package": "komira-ai/kg_mode",
-      "import": "kg_mode",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/kg_mode/tests/test_extract_mode_vocab.mojo", "sha256": "678a93fed710eff08fca3354eaee3f22986c7c49d4328963688dbbdea334fce2"}
-      ],
-      "deps": ["komira-ai/kg_mode@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_extract_mode_vocab.pass"],
-      "key": "3387fb13671c05a1e5691708c25d0f125d683e70e6c16f1eb895d40f480688d0"
-    }
-  ]
-}
-'''
-GRAPH = json.decode(GRAPH_JSON)
-GRAPH_JSON_LINUX_AARCH64 = r'''{
-  "unit_graph": 6,
-  "package": "komira-ai/kg_mode@0.1.0",
-  "mojo": "1.1.0",
-  "toolchain": {
-    "mojo": "1.1.0",
-    "subdir": "linux-aarch64",
-    "cc_target": "aarch64-linux-gnu.2.34",
-    "closure_sha256": "9178cc89625b91870bf333edfd63d3c363e1c1504abb62e69c9a4bcf71f7263a",
-    "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-aarch64-0.12.0.tar.xz", "sha256": "754f1029484079b7e0ca3b913a0a2f2a6afd5a28990cb224fe8845e72f09de63", "size": 41849060},
-    "components": [
-      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-16.2.0-h205dda4_7.conda", "sha256": "eae7a3449d5a3b5351c5427137c076cc3fc826645c7bfc42dc10772b783826f1", "size": 627793},
-      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libstdcxx-16.2.0-hef695bb_7.conda", "sha256": "b241a3acfa9cdb1359112864a1241225533c92642de3000d52ae65ef5d3a9786", "size": 6236630},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.1.0-release.conda", "sha256": "6d764a80411401b0e04ef4c8e779d7b09564cb0011d382986aefe189378451d1", "size": 67816551}
-    ]
-  },
-  "units": [
-    {
-      "id": "komira-ai/kg_mode@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/kg_mode",
-      "import": "kg_mode",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/kg_mode/src/kg_mode",
-      "srcs": [
-        {"path": "src/kg_mode/src/kg_mode/__init__.mojo", "sha256": "3acd1f90643d3447b53c1c760104bfc838e57769821390db85359b5fca9785ca"},
-        {"path": "src/kg_mode/src/kg_mode/extract_mode_vocab.mojo", "sha256": "f60a4202f51420e5806170e09a1f9ec6455dfa800f9f79e44bb480dee3091d0e"}
-      ],
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["kg_mode.mojoc"],
-      "key": "cfbad49be35e0e9215c5cd3f172b1511e48b565728ed68152008145f4778523c"
-    },
-    {
-      "id": "komira-ai/kg_mode@0.1.0#mojo1.1.0/test:src/kg_mode/tests/test_extract_mode_vocab.mojo",
-      "package": "komira-ai/kg_mode",
-      "import": "kg_mode",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/kg_mode/tests/test_extract_mode_vocab.mojo", "sha256": "678a93fed710eff08fca3354eaee3f22986c7c49d4328963688dbbdea334fce2"}
-      ],
-      "deps": ["komira-ai/kg_mode@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_extract_mode_vocab.pass"],
-      "key": "404b40be6063ef6f7de126cbbc140b134588f5f79530be4691c061a2e01265ec"
-    }
-  ]
-}
-'''
-GRAPH_JSON_OSX_ARM64 = r'''{
-  "unit_graph": 6,
-  "package": "komira-ai/kg_mode@0.1.0",
-  "mojo": "1.1.0",
-  "toolchain": {
-    "mojo": "1.1.0",
-    "subdir": "osx-arm64",
-    "cc_target": "aarch64-macos.11.0",
-    "closure_sha256": "be2708aa44a3f2af7a3baac8b5c0aa9b71c35c54d41c198327af54095a09871c",
-    "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-macos-aarch64-0.12.0.tar.xz", "sha256": "294e224c14fd0822cfb15a35cf39aa14bd9967867999bf8bdfe3db7ddec2a27f", "size": 43447724},
-    "components": [
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.1.0-release.conda", "sha256": "6b0bac64c58040eed477c77a998ee685168b52f34256397867e85e1024d7f0a9", "size": 62368467}
-    ]
-  },
-  "units": [
-    {
-      "id": "komira-ai/kg_mode@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/kg_mode",
-      "import": "kg_mode",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/kg_mode/src/kg_mode",
-      "srcs": [
-        {"path": "src/kg_mode/src/kg_mode/__init__.mojo", "sha256": "3acd1f90643d3447b53c1c760104bfc838e57769821390db85359b5fca9785ca"},
-        {"path": "src/kg_mode/src/kg_mode/extract_mode_vocab.mojo", "sha256": "f60a4202f51420e5806170e09a1f9ec6455dfa800f9f79e44bb480dee3091d0e"}
-      ],
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["kg_mode.mojoc"],
-      "key": "5fe0841fd77aa8b9c3b149888d7fb373e500c148939364830535ea47ec76ed00"
-    },
-    {
-      "id": "komira-ai/kg_mode@0.1.0#mojo1.1.0/test:src/kg_mode/tests/test_extract_mode_vocab.mojo",
-      "package": "komira-ai/kg_mode",
-      "import": "kg_mode",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/kg_mode/tests/test_extract_mode_vocab.mojo", "sha256": "678a93fed710eff08fca3354eaee3f22986c7c49d4328963688dbbdea334fce2"}
-      ],
-      "deps": ["komira-ai/kg_mode@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_extract_mode_vocab.pass"],
-      "key": "a383c4e21ebc0959981471a6d7a1367fb18cd1455fc86d8d67e240518d8faef8"
-    }
-  ]
-}
-'''
-GRAPHS = {
-    "linux-64": GRAPH,
-    "linux-aarch64": json.decode(GRAPH_JSON_LINUX_AARCH64),
-    "osx-arm64": json.decode(GRAPH_JSON_OSX_ARM64),
-}
-GRAPH_JSON_MOJO_1_2_0 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/kg_mode@0.1.0",
   "mojo": "1.2.0",
@@ -221,7 +61,8 @@ GRAPH_JSON_MOJO_1_2_0 = r'''{
   ]
 }
 '''
-GRAPH_JSON_MOJO_1_2_0_LINUX_AARCH64 = r'''{
+GRAPH = json.decode(GRAPH_JSON)
+GRAPH_JSON_LINUX_AARCH64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/kg_mode@0.1.0",
   "mojo": "1.2.0",
@@ -273,7 +114,7 @@ GRAPH_JSON_MOJO_1_2_0_LINUX_AARCH64 = r'''{
   ]
 }
 '''
-GRAPH_JSON_MOJO_1_2_0_OSX_ARM64 = r'''{
+GRAPH_JSON_OSX_ARM64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/kg_mode@0.1.0",
   "mojo": "1.2.0",
@@ -323,7 +164,8 @@ GRAPH_JSON_MOJO_1_2_0_OSX_ARM64 = r'''{
   ]
 }
 '''
-MOJOS = {
-    "1.1.0": {"CLOSURE_SHA256": CLOSURE_SHA256, "GRAPHS": GRAPHS},
-    "1.2.0": {"CLOSURE_SHA256": "67e41f2db7895607f242b096a49154945287105d70edb7ace34e92e334ab8e58", "GRAPHS": {"linux-64": json.decode(GRAPH_JSON_MOJO_1_2_0), "linux-aarch64": json.decode(GRAPH_JSON_MOJO_1_2_0_LINUX_AARCH64), "osx-arm64": json.decode(GRAPH_JSON_MOJO_1_2_0_OSX_ARM64)}},
+GRAPHS = {
+    "linux-64": GRAPH,
+    "linux-aarch64": json.decode(GRAPH_JSON_LINUX_AARCH64),
+    "osx-arm64": json.decode(GRAPH_JSON_OSX_ARM64),
 }

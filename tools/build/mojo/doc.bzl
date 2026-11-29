@@ -16,7 +16,7 @@ output is the checked copy:
   `@MOJO_VERSION@` in it stands for the version of the compiler the target
   platform builds with (`compiler_version`, by default mojo_version() of
   tools/build/toolchains/mojo_versions.bzl): `mojo doc` writes that version
-  as the JSON's top-level `version`, so one golden holds for both compilers.
+  as the JSON's top-level `version`, so one golden holds across compiler versions.
 - `symbols`: each entry, a dotted path inside the package
   (`<module>.<name>`, `<module>.<struct>.<method>`, a subpackage's name
   first), must name a declaration of the JSON. The JSON is read by

@@ -2,174 +2,14 @@
 # The unit graph of this package for the Mojo version of mopm-toolchain.toml: mopm's own output (docs/contract.md, section 12).
 SCHEMA = 1
 MOPM = {"version": "0.0.138", "origin": "builtin", "workspace_root": True}
-MOJO = "1.1.0"
-CLOSURE_SHA256 = "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6"
+MOJO = "1.2.0"
+CLOSURE_SHA256 = "67e41f2db7895607f242b096a49154945287105d70edb7ace34e92e334ab8e58"
 MANIFEST_SHA256 = {
-    "mopm-toolchain.toml": "6ce400c706ab5b64376ca561ee1f1eaf1edcea19279cce60fe7510fc218d7249",
-    "mopm.lock": "070cf6e0421b391006b44de87c9af46fd75bb78944aa38770e9a7f4794c853b9",
-    "mopm.toml": "bb929dba18f0ecd3d7db822fefe63c0f5b8b14234ec0d2a342af37eae19cb288",
+    "mopm-toolchain.toml": "5fa7bb45f6f79e08e26142ef30875f8c0a63b164d6f815741e57c6d0a1d0fbd4",
+    "mopm.lock": "138f24d3538504d2fe52d17c04225834a246b848118df366eb624f87ca167c2f",
+    "mopm.toml": "6c31fda6b61e01b065ccfa1376f9de5a4c4b0a0b5a2ed6ed4f3457042118ca44",
 }
 GRAPH_JSON = r'''{
-  "unit_graph": 6,
-  "package": "komira-ai/rowcell@0.1.0",
-  "mojo": "1.1.0",
-  "toolchain": {
-    "mojo": "1.1.0",
-    "subdir": "linux-64",
-    "cc_target": "x86_64-linux-gnu.2.34",
-    "closure_sha256": "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6",
-    "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-x86_64-0.12.0.tar.xz", "sha256": "c7ae866b8a76a568e2d5cfd31fe89cdb629bdd161fdd5018b29a4a0a17045cad", "size": 45480516},
-    "components": [
-      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_7.conda", "sha256": "e031634c3a928f9594eba868bc46ef5230d6571a364a0c63215b06c4563bfcea", "size": 1058444},
-      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_7.conda", "sha256": "fa7018298629fc429971fffd6ecba3d27a7b02e4e890d6a93ea01ffebe8cb745", "size": 6615436},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.1.0-release.conda", "sha256": "1ff52b39a0d2a1bedb8c4705aadc460205ca62fc19f63426bc545e4b60a31aa0", "size": 69781261}
-    ]
-  },
-  "units": [
-    {
-      "id": "komira-ai/rowcell@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/rowcell",
-      "import": "rowcell",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/rowcell/src/rowcell",
-      "srcs": [
-        {"path": "src/rowcell/src/rowcell/__init__.mojo", "sha256": "880c30df0fae4cf50117830c2971ef5399767948362a1f66712aa578c70741f5"},
-        {"path": "src/rowcell/src/rowcell/row_cell.mojo", "sha256": "23dca62c693eb2587e033ca8c56e621595041a52c70f1fc0ee265a82aca0f9a9"}
-      ],
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["rowcell.mojoc"],
-      "key": "968c10491d26e80d45120715041787500640fdd3de21cde312ac64744d3d94e3"
-    },
-    {
-      "id": "komira-ai/rowcell@0.1.0#mojo1.1.0/test:src/rowcell/tests/test_row_cell.mojo",
-      "package": "komira-ai/rowcell",
-      "import": "rowcell",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/rowcell/tests/test_row_cell.mojo", "sha256": "30bd3967ac11e547538f27d60f94434d395576def36c998438c5d9090e691a9a"}
-      ],
-      "deps": ["komira-ai/rowcell@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_row_cell.pass"],
-      "key": "741e5d2873477688695325f63332fb27eeaff65690d54a9252412de54ec16182"
-    }
-  ]
-}
-'''
-GRAPH = json.decode(GRAPH_JSON)
-GRAPH_JSON_LINUX_AARCH64 = r'''{
-  "unit_graph": 6,
-  "package": "komira-ai/rowcell@0.1.0",
-  "mojo": "1.1.0",
-  "toolchain": {
-    "mojo": "1.1.0",
-    "subdir": "linux-aarch64",
-    "cc_target": "aarch64-linux-gnu.2.34",
-    "closure_sha256": "9178cc89625b91870bf333edfd63d3c363e1c1504abb62e69c9a4bcf71f7263a",
-    "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-aarch64-0.12.0.tar.xz", "sha256": "754f1029484079b7e0ca3b913a0a2f2a6afd5a28990cb224fe8845e72f09de63", "size": 41849060},
-    "components": [
-      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-16.2.0-h205dda4_7.conda", "sha256": "eae7a3449d5a3b5351c5427137c076cc3fc826645c7bfc42dc10772b783826f1", "size": 627793},
-      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libstdcxx-16.2.0-hef695bb_7.conda", "sha256": "b241a3acfa9cdb1359112864a1241225533c92642de3000d52ae65ef5d3a9786", "size": 6236630},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.1.0-release.conda", "sha256": "6d764a80411401b0e04ef4c8e779d7b09564cb0011d382986aefe189378451d1", "size": 67816551}
-    ]
-  },
-  "units": [
-    {
-      "id": "komira-ai/rowcell@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/rowcell",
-      "import": "rowcell",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/rowcell/src/rowcell",
-      "srcs": [
-        {"path": "src/rowcell/src/rowcell/__init__.mojo", "sha256": "880c30df0fae4cf50117830c2971ef5399767948362a1f66712aa578c70741f5"},
-        {"path": "src/rowcell/src/rowcell/row_cell.mojo", "sha256": "23dca62c693eb2587e033ca8c56e621595041a52c70f1fc0ee265a82aca0f9a9"}
-      ],
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["rowcell.mojoc"],
-      "key": "2d20c7de5a8a55e521877b7e79d09a27d168154792b064a733c44d04f28716e4"
-    },
-    {
-      "id": "komira-ai/rowcell@0.1.0#mojo1.1.0/test:src/rowcell/tests/test_row_cell.mojo",
-      "package": "komira-ai/rowcell",
-      "import": "rowcell",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/rowcell/tests/test_row_cell.mojo", "sha256": "30bd3967ac11e547538f27d60f94434d395576def36c998438c5d9090e691a9a"}
-      ],
-      "deps": ["komira-ai/rowcell@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_row_cell.pass"],
-      "key": "0dab7ba39dd1d147ffa3a94e432e559fa917d8a823e54df6972f8a4301cdfb31"
-    }
-  ]
-}
-'''
-GRAPH_JSON_OSX_ARM64 = r'''{
-  "unit_graph": 6,
-  "package": "komira-ai/rowcell@0.1.0",
-  "mojo": "1.1.0",
-  "toolchain": {
-    "mojo": "1.1.0",
-    "subdir": "osx-arm64",
-    "cc_target": "aarch64-macos.11.0",
-    "closure_sha256": "be2708aa44a3f2af7a3baac8b5c0aa9b71c35c54d41c198327af54095a09871c",
-    "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-macos-aarch64-0.12.0.tar.xz", "sha256": "294e224c14fd0822cfb15a35cf39aa14bd9967867999bf8bdfe3db7ddec2a27f", "size": 43447724},
-    "components": [
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.1.0-release.conda", "sha256": "6b0bac64c58040eed477c77a998ee685168b52f34256397867e85e1024d7f0a9", "size": 62368467}
-    ]
-  },
-  "units": [
-    {
-      "id": "komira-ai/rowcell@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/rowcell",
-      "import": "rowcell",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/rowcell/src/rowcell",
-      "srcs": [
-        {"path": "src/rowcell/src/rowcell/__init__.mojo", "sha256": "880c30df0fae4cf50117830c2971ef5399767948362a1f66712aa578c70741f5"},
-        {"path": "src/rowcell/src/rowcell/row_cell.mojo", "sha256": "23dca62c693eb2587e033ca8c56e621595041a52c70f1fc0ee265a82aca0f9a9"}
-      ],
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["rowcell.mojoc"],
-      "key": "6fec08b838c1dcc089b4049ac9bd404acf3c4f92e20963fac781203ebbc4a176"
-    },
-    {
-      "id": "komira-ai/rowcell@0.1.0#mojo1.1.0/test:src/rowcell/tests/test_row_cell.mojo",
-      "package": "komira-ai/rowcell",
-      "import": "rowcell",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/rowcell/tests/test_row_cell.mojo", "sha256": "30bd3967ac11e547538f27d60f94434d395576def36c998438c5d9090e691a9a"}
-      ],
-      "deps": ["komira-ai/rowcell@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_row_cell.pass"],
-      "key": "f8b7149fd385ee2f3b3670e99ee8020328ea92d153c004f512ee0b6d60da506a"
-    }
-  ]
-}
-'''
-GRAPHS = {
-    "linux-64": GRAPH,
-    "linux-aarch64": json.decode(GRAPH_JSON_LINUX_AARCH64),
-    "osx-arm64": json.decode(GRAPH_JSON_OSX_ARM64),
-}
-GRAPH_JSON_MOJO_1_2_0 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/rowcell@0.1.0",
   "mojo": "1.2.0",
@@ -221,7 +61,8 @@ GRAPH_JSON_MOJO_1_2_0 = r'''{
   ]
 }
 '''
-GRAPH_JSON_MOJO_1_2_0_LINUX_AARCH64 = r'''{
+GRAPH = json.decode(GRAPH_JSON)
+GRAPH_JSON_LINUX_AARCH64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/rowcell@0.1.0",
   "mojo": "1.2.0",
@@ -273,7 +114,7 @@ GRAPH_JSON_MOJO_1_2_0_LINUX_AARCH64 = r'''{
   ]
 }
 '''
-GRAPH_JSON_MOJO_1_2_0_OSX_ARM64 = r'''{
+GRAPH_JSON_OSX_ARM64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/rowcell@0.1.0",
   "mojo": "1.2.0",
@@ -323,7 +164,8 @@ GRAPH_JSON_MOJO_1_2_0_OSX_ARM64 = r'''{
   ]
 }
 '''
-MOJOS = {
-    "1.1.0": {"CLOSURE_SHA256": CLOSURE_SHA256, "GRAPHS": GRAPHS},
-    "1.2.0": {"CLOSURE_SHA256": "67e41f2db7895607f242b096a49154945287105d70edb7ace34e92e334ab8e58", "GRAPHS": {"linux-64": json.decode(GRAPH_JSON_MOJO_1_2_0), "linux-aarch64": json.decode(GRAPH_JSON_MOJO_1_2_0_LINUX_AARCH64), "osx-arm64": json.decode(GRAPH_JSON_MOJO_1_2_0_OSX_ARM64)}},
+GRAPHS = {
+    "linux-64": GRAPH,
+    "linux-aarch64": json.decode(GRAPH_JSON_LINUX_AARCH64),
+    "osx-arm64": json.decode(GRAPH_JSON_OSX_ARM64),
 }

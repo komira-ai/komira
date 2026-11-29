@@ -2,219 +2,14 @@
 # The unit graph of this package for the Mojo version of mopm-toolchain.toml: mopm's own output (docs/contract.md, section 12).
 SCHEMA = 1
 MOPM = {"version": "0.0.138", "origin": "builtin", "workspace_root": True}
-MOJO = "1.1.0"
-CLOSURE_SHA256 = "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6"
+MOJO = "1.2.0"
+CLOSURE_SHA256 = "67e41f2db7895607f242b096a49154945287105d70edb7ace34e92e334ab8e58"
 MANIFEST_SHA256 = {
-    "mopm-toolchain.toml": "6ce400c706ab5b64376ca561ee1f1eaf1edcea19279cce60fe7510fc218d7249",
-    "mopm.lock": "070cf6e0421b391006b44de87c9af46fd75bb78944aa38770e9a7f4794c853b9",
-    "mopm.toml": "a9110aeed99bac9994c7f9abe18f272c15e0a88d815cf8fe60b5f38e27bc9040",
+    "mopm-toolchain.toml": "5fa7bb45f6f79e08e26142ef30875f8c0a63b164d6f815741e57c6d0a1d0fbd4",
+    "mopm.lock": "138f24d3538504d2fe52d17c04225834a246b848118df366eb624f87ca167c2f",
+    "mopm.toml": "b403f19f875dd79f3a614c40f07de2fd55596f64c5fcb32f4c313c09068e2a7e",
 }
 GRAPH_JSON = r'''{
-  "unit_graph": 6,
-  "package": "komira-ai/codeworks_api@0.1.0",
-  "mojo": "1.1.0",
-  "toolchain": {
-    "mojo": "1.1.0",
-    "subdir": "linux-64",
-    "cc_target": "x86_64-linux-gnu.2.34",
-    "closure_sha256": "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6",
-    "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-x86_64-0.12.0.tar.xz", "sha256": "c7ae866b8a76a568e2d5cfd31fe89cdb629bdd161fdd5018b29a4a0a17045cad", "size": 45480516},
-    "components": [
-      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_7.conda", "sha256": "e031634c3a928f9594eba868bc46ef5230d6571a364a0c63215b06c4563bfcea", "size": 1058444},
-      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_7.conda", "sha256": "fa7018298629fc429971fffd6ecba3d27a7b02e4e890d6a93ea01ffebe8cb745", "size": 6615436},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.1.0-release.conda", "sha256": "1ff52b39a0d2a1bedb8c4705aadc460205ca62fc19f63426bc545e4b60a31aa0", "size": 69781261}
-    ]
-  },
-  "units": [
-    {
-      "id": "komira-ai/codeworks_api@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/codeworks_api",
-      "import": "codeworks_api",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/codeworks_api/src/codeworks_api",
-      "srcs": [
-        {"path": "src/codeworks_api/src/codeworks_api/__init__.mojo", "sha256": "d04db0310716a7b248b46f91746d255815aceaf09c940223dad5fef0da001ef7"},
-        {"path": "src/codeworks_api/src/codeworks_api/surface.mojo", "sha256": "63e68f3f46d8b46244917a985e84b6cbfe839ddf74df1c2d8cc44c568bbd3a2d"}
-      ],
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["codeworks_api.mojoc"],
-      "key": "c9785eea0a78d45052e9bee6bf662fcba387ecf85268ad8f0a54c4969e94f348"
-    },
-    {
-      "id": "komira-ai/codeworks_api@0.1.0#mojo1.1.0/test:src/codeworks_api/tests/test_repo_name_and_constants.mojo",
-      "package": "komira-ai/codeworks_api",
-      "import": "codeworks_api",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/codeworks_api/tests/test_repo_name_and_constants.mojo", "sha256": "1ec1ee304fd199bcf2af6ed5ba4cca6b7395460d528829df8c00c7e1c3ad3e0d"}
-      ],
-      "deps": ["komira-ai/codeworks_api@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_repo_name_and_constants.pass"],
-      "key": "2a5a0d3d2c3d7db0b11f6a71d1f29b6d1f7f2bb9d18651bff7f85c9f4370231c"
-    },
-    {
-      "id": "komira-ai/codeworks_api@0.1.0#mojo1.1.0/test:src/codeworks_api/tests/test_surface.mojo",
-      "package": "komira-ai/codeworks_api",
-      "import": "codeworks_api",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/codeworks_api/tests/test_surface.mojo", "sha256": "836790b77c5c9021134c190f6447fd0528840561fa3f6246749fedb140b23507"}
-      ],
-      "deps": ["komira-ai/codeworks_api@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_surface.pass"],
-      "key": "f906fa95fde0c48307028971321cd39bb1a8ff4dc2091182cc1b57f621e66a41"
-    }
-  ]
-}
-'''
-GRAPH = json.decode(GRAPH_JSON)
-GRAPH_JSON_LINUX_AARCH64 = r'''{
-  "unit_graph": 6,
-  "package": "komira-ai/codeworks_api@0.1.0",
-  "mojo": "1.1.0",
-  "toolchain": {
-    "mojo": "1.1.0",
-    "subdir": "linux-aarch64",
-    "cc_target": "aarch64-linux-gnu.2.34",
-    "closure_sha256": "9178cc89625b91870bf333edfd63d3c363e1c1504abb62e69c9a4bcf71f7263a",
-    "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-aarch64-0.12.0.tar.xz", "sha256": "754f1029484079b7e0ca3b913a0a2f2a6afd5a28990cb224fe8845e72f09de63", "size": 41849060},
-    "components": [
-      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-16.2.0-h205dda4_7.conda", "sha256": "eae7a3449d5a3b5351c5427137c076cc3fc826645c7bfc42dc10772b783826f1", "size": 627793},
-      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libstdcxx-16.2.0-hef695bb_7.conda", "sha256": "b241a3acfa9cdb1359112864a1241225533c92642de3000d52ae65ef5d3a9786", "size": 6236630},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.1.0-release.conda", "sha256": "6d764a80411401b0e04ef4c8e779d7b09564cb0011d382986aefe189378451d1", "size": 67816551}
-    ]
-  },
-  "units": [
-    {
-      "id": "komira-ai/codeworks_api@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/codeworks_api",
-      "import": "codeworks_api",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/codeworks_api/src/codeworks_api",
-      "srcs": [
-        {"path": "src/codeworks_api/src/codeworks_api/__init__.mojo", "sha256": "d04db0310716a7b248b46f91746d255815aceaf09c940223dad5fef0da001ef7"},
-        {"path": "src/codeworks_api/src/codeworks_api/surface.mojo", "sha256": "63e68f3f46d8b46244917a985e84b6cbfe839ddf74df1c2d8cc44c568bbd3a2d"}
-      ],
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["codeworks_api.mojoc"],
-      "key": "ff78fcd8806f321ce6604e7926722ec25dd4f2b4fca78bf2add407297e3fc0f0"
-    },
-    {
-      "id": "komira-ai/codeworks_api@0.1.0#mojo1.1.0/test:src/codeworks_api/tests/test_repo_name_and_constants.mojo",
-      "package": "komira-ai/codeworks_api",
-      "import": "codeworks_api",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/codeworks_api/tests/test_repo_name_and_constants.mojo", "sha256": "1ec1ee304fd199bcf2af6ed5ba4cca6b7395460d528829df8c00c7e1c3ad3e0d"}
-      ],
-      "deps": ["komira-ai/codeworks_api@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_repo_name_and_constants.pass"],
-      "key": "b57d5ff8c39bb7371886521c480adf0978189fcb1950a44592433e172d6ab95e"
-    },
-    {
-      "id": "komira-ai/codeworks_api@0.1.0#mojo1.1.0/test:src/codeworks_api/tests/test_surface.mojo",
-      "package": "komira-ai/codeworks_api",
-      "import": "codeworks_api",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/codeworks_api/tests/test_surface.mojo", "sha256": "836790b77c5c9021134c190f6447fd0528840561fa3f6246749fedb140b23507"}
-      ],
-      "deps": ["komira-ai/codeworks_api@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_surface.pass"],
-      "key": "5585f2b21eee4345eb8cbb59b282373aa17be51121ceaa57a2c204cbd733ae79"
-    }
-  ]
-}
-'''
-GRAPH_JSON_OSX_ARM64 = r'''{
-  "unit_graph": 6,
-  "package": "komira-ai/codeworks_api@0.1.0",
-  "mojo": "1.1.0",
-  "toolchain": {
-    "mojo": "1.1.0",
-    "subdir": "osx-arm64",
-    "cc_target": "aarch64-macos.11.0",
-    "closure_sha256": "be2708aa44a3f2af7a3baac8b5c0aa9b71c35c54d41c198327af54095a09871c",
-    "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-macos-aarch64-0.12.0.tar.xz", "sha256": "294e224c14fd0822cfb15a35cf39aa14bd9967867999bf8bdfe3db7ddec2a27f", "size": 43447724},
-    "components": [
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.1.0-release.conda", "sha256": "6b0bac64c58040eed477c77a998ee685168b52f34256397867e85e1024d7f0a9", "size": 62368467}
-    ]
-  },
-  "units": [
-    {
-      "id": "komira-ai/codeworks_api@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/codeworks_api",
-      "import": "codeworks_api",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/codeworks_api/src/codeworks_api",
-      "srcs": [
-        {"path": "src/codeworks_api/src/codeworks_api/__init__.mojo", "sha256": "d04db0310716a7b248b46f91746d255815aceaf09c940223dad5fef0da001ef7"},
-        {"path": "src/codeworks_api/src/codeworks_api/surface.mojo", "sha256": "63e68f3f46d8b46244917a985e84b6cbfe839ddf74df1c2d8cc44c568bbd3a2d"}
-      ],
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["codeworks_api.mojoc"],
-      "key": "a7735a994f04e532b5f4494b3e9e6d164fe643c648bcada4b873fe62d8dfac0a"
-    },
-    {
-      "id": "komira-ai/codeworks_api@0.1.0#mojo1.1.0/test:src/codeworks_api/tests/test_repo_name_and_constants.mojo",
-      "package": "komira-ai/codeworks_api",
-      "import": "codeworks_api",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/codeworks_api/tests/test_repo_name_and_constants.mojo", "sha256": "1ec1ee304fd199bcf2af6ed5ba4cca6b7395460d528829df8c00c7e1c3ad3e0d"}
-      ],
-      "deps": ["komira-ai/codeworks_api@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_repo_name_and_constants.pass"],
-      "key": "0a40b07556f6c5510f93735e5406b98dc21cb36dcb2e7857859ba2b3a642b865"
-    },
-    {
-      "id": "komira-ai/codeworks_api@0.1.0#mojo1.1.0/test:src/codeworks_api/tests/test_surface.mojo",
-      "package": "komira-ai/codeworks_api",
-      "import": "codeworks_api",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/codeworks_api/tests/test_surface.mojo", "sha256": "836790b77c5c9021134c190f6447fd0528840561fa3f6246749fedb140b23507"}
-      ],
-      "deps": ["komira-ai/codeworks_api@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_surface.pass"],
-      "key": "768a0528600c7b5a89b895c86df17375caa03bd9edfc9c3820d7654e67f155ab"
-    }
-  ]
-}
-'''
-GRAPHS = {
-    "linux-64": GRAPH,
-    "linux-aarch64": json.decode(GRAPH_JSON_LINUX_AARCH64),
-    "osx-arm64": json.decode(GRAPH_JSON_OSX_ARM64),
-}
-GRAPH_JSON_MOJO_1_2_0 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/codeworks_api@0.1.0",
   "mojo": "1.2.0",
@@ -281,7 +76,8 @@ GRAPH_JSON_MOJO_1_2_0 = r'''{
   ]
 }
 '''
-GRAPH_JSON_MOJO_1_2_0_LINUX_AARCH64 = r'''{
+GRAPH = json.decode(GRAPH_JSON)
+GRAPH_JSON_LINUX_AARCH64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/codeworks_api@0.1.0",
   "mojo": "1.2.0",
@@ -348,7 +144,7 @@ GRAPH_JSON_MOJO_1_2_0_LINUX_AARCH64 = r'''{
   ]
 }
 '''
-GRAPH_JSON_MOJO_1_2_0_OSX_ARM64 = r'''{
+GRAPH_JSON_OSX_ARM64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/codeworks_api@0.1.0",
   "mojo": "1.2.0",
@@ -413,7 +209,8 @@ GRAPH_JSON_MOJO_1_2_0_OSX_ARM64 = r'''{
   ]
 }
 '''
-MOJOS = {
-    "1.1.0": {"CLOSURE_SHA256": CLOSURE_SHA256, "GRAPHS": GRAPHS},
-    "1.2.0": {"CLOSURE_SHA256": "67e41f2db7895607f242b096a49154945287105d70edb7ace34e92e334ab8e58", "GRAPHS": {"linux-64": json.decode(GRAPH_JSON_MOJO_1_2_0), "linux-aarch64": json.decode(GRAPH_JSON_MOJO_1_2_0_LINUX_AARCH64), "osx-arm64": json.decode(GRAPH_JSON_MOJO_1_2_0_OSX_ARM64)}},
+GRAPHS = {
+    "linux-64": GRAPH,
+    "linux-aarch64": json.decode(GRAPH_JSON_LINUX_AARCH64),
+    "osx-arm64": json.decode(GRAPH_JSON_OSX_ARM64),
 }

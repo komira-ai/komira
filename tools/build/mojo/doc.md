@@ -33,7 +33,7 @@ mojo_doc_json(
   first differences. The golden pins the bytes: an output that varied by
   worker or run would differ from it whenever the action runs again. One
   exception: `mojo doc` writes the compiler's version as the JSON's top-level
-  `version`, and the tree builds with two compilers, so each `@MOJO_VERSION@`
+  `version`, so each `@MOJO_VERSION@`
   in the golden stands for the version of the compiler the target platform
   builds with (`compiler_version`, which `mojo_doc_json` sets to
   `mojo_version()` of tools/build/toolchains/mojo_versions.bzl unless given;

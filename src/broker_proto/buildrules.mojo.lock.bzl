@@ -2,319 +2,18 @@
 # The unit graph of this package for the Mojo version of mopm-toolchain.toml: mopm's own output (docs/contract.md, section 12).
 SCHEMA = 1
 MOPM = {"version": "0.0.138", "origin": "builtin", "workspace_root": True}
-MOJO = "1.1.0"
-CLOSURE_SHA256 = "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6"
+MOJO = "1.2.0"
+CLOSURE_SHA256 = "67e41f2db7895607f242b096a49154945287105d70edb7ace34e92e334ab8e58"
 MANIFEST_SHA256 = {
-    "../encoding/mopm.toml": "e1017d28d8a80d545ba93da6e0f168cff20366cdb93ff54181a80a3521e539d4",
-    "../json/mopm.toml": "22b36527f34106b572af5ad45d7bd211a9c765072d81152373a50e21a0b3cb92",
-    "../proto_codec/mopm.toml": "8eb3c529a55c1c0ed5ea246a6bd5ef1bb614570deb32f7f6a20473feab70e801",
-    "../protobuf/mopm.toml": "4ef57e63c2ae7ae9dcfdcf4e10c6e9f43e4e670a42ca1fb2883b0ab4ed30b190",
-    "mopm-toolchain.toml": "6ce400c706ab5b64376ca561ee1f1eaf1edcea19279cce60fe7510fc218d7249",
-    "mopm.lock": "dd4837db56dea65954684a4218ebac3991a4c8d196caedf66f62bd662fe94122",
-    "mopm.toml": "5d81335300933a6d6db1b97cf4777bd277a8bf1d017f179c4420203164196b89",
+    "../encoding/mopm.toml": "3d814e332d6930d3304d228724393ca1e495dd0776b0f48b3a5498e52488e995",
+    "../json/mopm.toml": "01569c82870f0ae1265aa6b8c19106805f70d5a2115b7c2208d201f6daea3482",
+    "../proto_codec/mopm.toml": "c8a14ad202e4d00b59971a492478e708b19859eccec059384c0864920a02c2d6",
+    "../protobuf/mopm.toml": "714355c6014466e7b89ddc359ab5a5beb402d10b2cf2dde3d5fcef08565911a9",
+    "mopm-toolchain.toml": "5fa7bb45f6f79e08e26142ef30875f8c0a63b164d6f815741e57c6d0a1d0fbd4",
+    "mopm.lock": "08ca7851313cbd117e54792fcf2de73c7f7decf06dc163e737d494efa3502e67",
+    "mopm.toml": "c5ed465524e3f0891f3a8eff44b443e0ad62b94e583b58801b24a5c5910b5cff",
 }
 GRAPH_JSON = r'''{
-  "unit_graph": 6,
-  "package": "komira-ai/broker_proto@0.1.0",
-  "mojo": "1.1.0",
-  "toolchain": {
-    "mojo": "1.1.0",
-    "subdir": "linux-64",
-    "cc_target": "x86_64-linux-gnu.2.34",
-    "closure_sha256": "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6",
-    "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-x86_64-0.12.0.tar.xz", "sha256": "c7ae866b8a76a568e2d5cfd31fe89cdb629bdd161fdd5018b29a4a0a17045cad", "size": 45480516},
-    "components": [
-      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_7.conda", "sha256": "e031634c3a928f9594eba868bc46ef5230d6571a364a0c63215b06c4563bfcea", "size": 1058444},
-      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_7.conda", "sha256": "fa7018298629fc429971fffd6ecba3d27a7b02e4e890d6a93ea01ffebe8cb745", "size": 6615436},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.1.0-release.conda", "sha256": "1ff52b39a0d2a1bedb8c4705aadc460205ca62fc19f63426bc545e4b60a31aa0", "size": 69781261}
-    ]
-  },
-  "units": [
-    {
-      "id": "komira-ai/broker_proto@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/broker_proto",
-      "import": "broker_proto",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/broker_proto/generated/broker_proto",
-      "srcs": [
-        {"path": "src/broker_proto/generated/broker_proto/__init__.mojo", "sha256": "dc2a80fdbf615bfea0d42c8478a647e8b14b94bce3f47f6cd28a02e1d3ff9d20"},
-        {"path": "src/broker_proto/generated/broker_proto/_parts/__init__.mojo", "sha256": "7712116c68b53f810b80a05a7b8e411633e45db849ac9d7d7df53fb250cb901c"},
-        {"path": "src/broker_proto/generated/broker_proto/broker.mojo", "sha256": "1903f899d62ad6c7c533ee63309bd83a10a786e74714fed093c720dbd776e7be"}
-      ],
-      "deps": ["komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["broker_proto.mojoc"]
-    },
-    {
-      "id": "komira-ai/broker_proto@0.1.0#mojo1.1.0/test:src/broker_proto/tests/test_broker_field_numbers.mojo",
-      "package": "komira-ai/broker_proto",
-      "import": "broker_proto",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/broker_proto/tests/test_broker_field_numbers.mojo", "sha256": "2f402bb5bfc27ea1324987d41cf67a719036ee6b71757afbd6cd713679c4bd07"}
-      ],
-      "deps": ["komira-ai/broker_proto@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_broker_field_numbers.pass"]
-    },
-    {
-      "id": "komira-ai/encoding@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/encoding",
-      "import": "encoding",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/encoding/src/encoding",
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["encoding.mojoc"]
-    },
-    {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/json",
-      "import": "json",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/json/src/json",
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["json.mojoc"]
-    },
-    {
-      "id": "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/proto_codec",
-      "import": "proto_codec",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/proto_codec/src/proto_codec",
-      "deps": ["komira-ai/encoding@0.1.0#mojo1.1.0/lib", "komira-ai/json@0.1.0#mojo1.1.0/lib", "komira-ai/protobuf@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["proto_codec.mojoc"]
-    },
-    {
-      "id": "komira-ai/protobuf@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/protobuf",
-      "import": "protobuf",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/protobuf/src/protobuf",
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["protobuf.mojoc"]
-    }
-  ]
-}
-'''
-GRAPH = json.decode(GRAPH_JSON)
-GRAPH_JSON_LINUX_AARCH64 = r'''{
-  "unit_graph": 6,
-  "package": "komira-ai/broker_proto@0.1.0",
-  "mojo": "1.1.0",
-  "toolchain": {
-    "mojo": "1.1.0",
-    "subdir": "linux-aarch64",
-    "cc_target": "aarch64-linux-gnu.2.34",
-    "closure_sha256": "9178cc89625b91870bf333edfd63d3c363e1c1504abb62e69c9a4bcf71f7263a",
-    "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-aarch64-0.12.0.tar.xz", "sha256": "754f1029484079b7e0ca3b913a0a2f2a6afd5a28990cb224fe8845e72f09de63", "size": 41849060},
-    "components": [
-      {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-16.2.0-h205dda4_7.conda", "sha256": "eae7a3449d5a3b5351c5427137c076cc3fc826645c7bfc42dc10772b783826f1", "size": 627793},
-      {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libstdcxx-16.2.0-hef695bb_7.conda", "sha256": "b241a3acfa9cdb1359112864a1241225533c92642de3000d52ae65ef5d3a9786", "size": 6236630},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.1.0-release.conda", "sha256": "6d764a80411401b0e04ef4c8e779d7b09564cb0011d382986aefe189378451d1", "size": 67816551}
-    ]
-  },
-  "units": [
-    {
-      "id": "komira-ai/broker_proto@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/broker_proto",
-      "import": "broker_proto",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/broker_proto/generated/broker_proto",
-      "srcs": [
-        {"path": "src/broker_proto/generated/broker_proto/__init__.mojo", "sha256": "dc2a80fdbf615bfea0d42c8478a647e8b14b94bce3f47f6cd28a02e1d3ff9d20"},
-        {"path": "src/broker_proto/generated/broker_proto/_parts/__init__.mojo", "sha256": "7712116c68b53f810b80a05a7b8e411633e45db849ac9d7d7df53fb250cb901c"},
-        {"path": "src/broker_proto/generated/broker_proto/broker.mojo", "sha256": "1903f899d62ad6c7c533ee63309bd83a10a786e74714fed093c720dbd776e7be"}
-      ],
-      "deps": ["komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["broker_proto.mojoc"]
-    },
-    {
-      "id": "komira-ai/broker_proto@0.1.0#mojo1.1.0/test:src/broker_proto/tests/test_broker_field_numbers.mojo",
-      "package": "komira-ai/broker_proto",
-      "import": "broker_proto",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/broker_proto/tests/test_broker_field_numbers.mojo", "sha256": "2f402bb5bfc27ea1324987d41cf67a719036ee6b71757afbd6cd713679c4bd07"}
-      ],
-      "deps": ["komira-ai/broker_proto@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_broker_field_numbers.pass"]
-    },
-    {
-      "id": "komira-ai/encoding@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/encoding",
-      "import": "encoding",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/encoding/src/encoding",
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["encoding.mojoc"]
-    },
-    {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/json",
-      "import": "json",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/json/src/json",
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["json.mojoc"]
-    },
-    {
-      "id": "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/proto_codec",
-      "import": "proto_codec",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/proto_codec/src/proto_codec",
-      "deps": ["komira-ai/encoding@0.1.0#mojo1.1.0/lib", "komira-ai/json@0.1.0#mojo1.1.0/lib", "komira-ai/protobuf@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["proto_codec.mojoc"]
-    },
-    {
-      "id": "komira-ai/protobuf@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/protobuf",
-      "import": "protobuf",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/protobuf/src/protobuf",
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["protobuf.mojoc"]
-    }
-  ]
-}
-'''
-GRAPH_JSON_OSX_ARM64 = r'''{
-  "unit_graph": 6,
-  "package": "komira-ai/broker_proto@0.1.0",
-  "mojo": "1.1.0",
-  "toolchain": {
-    "mojo": "1.1.0",
-    "subdir": "osx-arm64",
-    "cc_target": "aarch64-macos.11.0",
-    "closure_sha256": "be2708aa44a3f2af7a3baac8b5c0aa9b71c35c54d41c198327af54095a09871c",
-    "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-macos-aarch64-0.12.0.tar.xz", "sha256": "294e224c14fd0822cfb15a35cf39aa14bd9967867999bf8bdfe3db7ddec2a27f", "size": 43447724},
-    "components": [
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.1.0-release.conda", "sha256": "6b0bac64c58040eed477c77a998ee685168b52f34256397867e85e1024d7f0a9", "size": 62368467}
-    ]
-  },
-  "units": [
-    {
-      "id": "komira-ai/broker_proto@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/broker_proto",
-      "import": "broker_proto",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/broker_proto/generated/broker_proto",
-      "srcs": [
-        {"path": "src/broker_proto/generated/broker_proto/__init__.mojo", "sha256": "dc2a80fdbf615bfea0d42c8478a647e8b14b94bce3f47f6cd28a02e1d3ff9d20"},
-        {"path": "src/broker_proto/generated/broker_proto/_parts/__init__.mojo", "sha256": "7712116c68b53f810b80a05a7b8e411633e45db849ac9d7d7df53fb250cb901c"},
-        {"path": "src/broker_proto/generated/broker_proto/broker.mojo", "sha256": "1903f899d62ad6c7c533ee63309bd83a10a786e74714fed093c720dbd776e7be"}
-      ],
-      "deps": ["komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["broker_proto.mojoc"]
-    },
-    {
-      "id": "komira-ai/broker_proto@0.1.0#mojo1.1.0/test:src/broker_proto/tests/test_broker_field_numbers.mojo",
-      "package": "komira-ai/broker_proto",
-      "import": "broker_proto",
-      "version": "0.1.0",
-      "kind": "test",
-      "srcs": [
-        {"path": "src/broker_proto/tests/test_broker_field_numbers.mojo", "sha256": "2f402bb5bfc27ea1324987d41cf67a719036ee6b71757afbd6cd713679c4bd07"}
-      ],
-      "deps": ["komira-ai/broker_proto@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["test_broker_field_numbers.pass"]
-    },
-    {
-      "id": "komira-ai/encoding@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/encoding",
-      "import": "encoding",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/encoding/src/encoding",
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["encoding.mojoc"]
-    },
-    {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/json",
-      "import": "json",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/json/src/json",
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["json.mojoc"]
-    },
-    {
-      "id": "komira-ai/proto_codec@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/proto_codec",
-      "import": "proto_codec",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/proto_codec/src/proto_codec",
-      "deps": ["komira-ai/encoding@0.1.0#mojo1.1.0/lib", "komira-ai/json@0.1.0#mojo1.1.0/lib", "komira-ai/protobuf@0.1.0#mojo1.1.0/lib"],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["proto_codec.mojoc"]
-    },
-    {
-      "id": "komira-ai/protobuf@0.1.0#mojo1.1.0/lib",
-      "package": "komira-ai/protobuf",
-      "import": "protobuf",
-      "version": "0.1.0",
-      "kind": "lib",
-      "root": "src/protobuf/src/protobuf",
-      "deps": [],
-      "natives": [],
-      "profile": {"opt": 1, "assert": "all", "debug": false},
-      "outputs": ["protobuf.mojoc"]
-    }
-  ]
-}
-'''
-GRAPHS = {
-    "linux-64": GRAPH,
-    "linux-aarch64": json.decode(GRAPH_JSON_LINUX_AARCH64),
-    "osx-arm64": json.decode(GRAPH_JSON_OSX_ARM64),
-}
-GRAPH_JSON_MOJO_1_2_0 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/broker_proto@0.1.0",
   "mojo": "1.2.0",
@@ -413,7 +112,8 @@ GRAPH_JSON_MOJO_1_2_0 = r'''{
   ]
 }
 '''
-GRAPH_JSON_MOJO_1_2_0_LINUX_AARCH64 = r'''{
+GRAPH = json.decode(GRAPH_JSON)
+GRAPH_JSON_LINUX_AARCH64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/broker_proto@0.1.0",
   "mojo": "1.2.0",
@@ -512,7 +212,7 @@ GRAPH_JSON_MOJO_1_2_0_LINUX_AARCH64 = r'''{
   ]
 }
 '''
-GRAPH_JSON_MOJO_1_2_0_OSX_ARM64 = r'''{
+GRAPH_JSON_OSX_ARM64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/broker_proto@0.1.0",
   "mojo": "1.2.0",
@@ -609,7 +309,8 @@ GRAPH_JSON_MOJO_1_2_0_OSX_ARM64 = r'''{
   ]
 }
 '''
-MOJOS = {
-    "1.1.0": {"CLOSURE_SHA256": CLOSURE_SHA256, "GRAPHS": GRAPHS},
-    "1.2.0": {"CLOSURE_SHA256": "67e41f2db7895607f242b096a49154945287105d70edb7ace34e92e334ab8e58", "GRAPHS": {"linux-64": json.decode(GRAPH_JSON_MOJO_1_2_0), "linux-aarch64": json.decode(GRAPH_JSON_MOJO_1_2_0_LINUX_AARCH64), "osx-arm64": json.decode(GRAPH_JSON_MOJO_1_2_0_OSX_ARM64)}},
+GRAPHS = {
+    "linux-64": GRAPH,
+    "linux-aarch64": json.decode(GRAPH_JSON_LINUX_AARCH64),
+    "osx-arm64": json.decode(GRAPH_JSON_OSX_ARM64),
 }
