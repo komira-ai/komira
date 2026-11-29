@@ -19,6 +19,7 @@ mojo_library(
         "//src/authz_api:",
         "//src/authz_live:",
         "//src/directory:",
+        "//src/email_code:",
         "//src/http_auth:",
         "//src/http_server:",
         "//src/identity_token:",
