@@ -12,10 +12,10 @@ stops early stops the query.
 
 It answers, in order: what the earlier engine built (§2), where komira materialises the answer today
 (§3), what the reference libraries promise (§4), the execution model (§5), the C interface (§6), the SDKs
-(§7), writes (§8), the tests (§9), the pull requests (§10), the open decision (§11) and the decisions
-taken (§12). "Streaming" here means streaming the result of a bounded query. Plans over unbounded input,
-run in epochs, are a different subject ([plan_models.md](plan_models.md) §4.3), and nothing here changes
-them.
+(§7), writes (§8), the tests (§9), the pull requests (§10), the chunk of `read_csv(chunksize=n)` (§11)
+and the decisions taken (§12). "Streaming" here means streaming the result of a bounded query. Plans over
+unbounded input, run in epochs, are a different subject ([plan_models.md](plan_models.md) §4.3), and
+nothing here changes them.
 
 Some words of the engine, in plain terms. The engine cuts a query into **pipelines**: a pipeline reads a
 source, runs operators over it, and ends in a sink. An operator that must see all its input before it
@@ -43,7 +43,7 @@ requests and then later ones, all listed in §10.
 | the C interface | the Arrow C stream stays the one result shape. `komira_sql_open` and `komira_plan_open` return it before the run, with the run handle that cancels it; `komira_run_error_code` and `komira_run_error_step` give a late error's code and step. The stream's schema is the first batch's, as today, with every field nullable (§6) |
 | the existing calls | `komira_sql_stream`, `komira_sql_stream_run` and `komira_plan_stream` keep their contract: the answer computed before the call returns, every engine error a status (§6.5) |
 | ABI version | the next minor for each call, as it lands (§6.6) |
-| SDKs | `sql()` keeps today's behaviour and returns the whole answer. A caller who wants batches asks for them: `Session.stream(query)` in Python, `session.stream(query)` in Node, `collect_batches` in `komira.pl`. A stream pulls the first batch so an error before it still raises there; every terminal reads on the helper thread, so Ctrl-C cancels (§12, decisions 5 and 29). `read_csv(chunksize=n)` waits for a CSV source that streams. The Mojo SDK is left to its own design (§7.3) |
+| SDKs | `sql()` keeps today's behaviour and returns the whole answer. A caller who wants batches asks for them: `Session.stream(query)` in Python, `session.stream(query)` in Node, `collect_batches` in `komira.pl`. A stream pulls the first batch so an error before it still raises there; every terminal reads on the helper thread, so Ctrl-C cancels (§12, decisions 5 and 29). `read_csv(chunksize=n)` waits for a CSV source that streams, and its chunk is a `pyarrow.Table` of up to `n` rows (§11). The Mojo SDK is left to its own design (§7.3) |
 | writes | `COPY ... TO` and the SDK writers do not stream today. They move onto the same streamed run, with a writer appending to a temporary file renamed at the end (§8) |
 | first five pull requests | the third itself split into several, they together stream one SQL query over Parquet end to end through `komira_sql_open`, proven by the engine tests and the C driver; only C callers can stream until the Python and Node pull request (§10) |
 
@@ -1977,7 +1977,8 @@ them (§12, decision 29).
   release under the GIL waits for a thread of the stream that needs nothing from Python.
 
 **`read_csv(path, chunksize=n)` and `iterator=True`** are left out until streaming is done. They need a
-CSV source that streams, a later pull request (§10). What a chunk is is the open decision (§11).
+CSV source that streams, a later pull request (§10). Each chunk is then a `pyarrow.Table` of up to `n`
+rows, an Arrow type and not one of komira's own (§11, §12 decision 31).
 
 **polars (`komira.pl`).**
 
@@ -1989,8 +1990,7 @@ CSV source that streams, a later pull request (§10). What a chunk is is the ope
   `chunk_size` rows, slices the batch that crosses the count, and concatenates the gathered rows into the
   chunk with pyarrow. That costs one copy of each chunk's rows in Python's memory. With `chunk_size=None`
   each chunk is one engine batch, and nothing is copied. `maintain_order=False` is refused by name (§12,
-  decision 4). It lands with the plan pull request, and does not wait for §11, which is about `read_csv`
-  only.
+  decision 4). It lands with the plan pull request, and does not wait for the CSV source.
 - `sink_parquet`, `sink_csv` and `sink_ndjson` already write through the engine, with no row returned to
   Python. They stream their writes when §8 lands, with no change to their signatures.
 
@@ -2530,7 +2530,11 @@ through the C stream; the C-interface tests are the fifth pull request's alone):
 - **Python:**
   - `sql_is_unchanged`: every Python test of `sql()` passes unchanged, with `komira_sql_open` in the
     library;
-  - `stream_raises_for_an_error_before_the_first_batch`;
+    - `stream_raises_for_an_error_before_the_first_batch`;
+  - `read_csv_chunks_are_pyarrow_tables_of_up_to_n_rows` (the CSV pull request): `read_csv(path,
+    chunksize=1000)` over a CSV file of 2,500 rows yields three `pyarrow.Table`s of 1,000, 1,000 and 500
+    rows, in file order, whose concatenation equals `read_csv(path)`'s rows; `iterator=True` yields the
+    same; a chunk that spans two engine batches holds them as two chunks of the table, with no copy;
   - `to_reader_raises_komira_error_for_a_late_error`, with the exact message, and the code and step from
     the handle;
   - one Ctrl-C test per terminal (`ctrl_c_during_to_reader_cancels_the_run`, and the same for `to_arrow`,
@@ -2838,7 +2842,8 @@ The pull requests after them:
   pandas `to_*` and polars `sink_*` writers run inside open.
 - **The CSV pull request: a CSV source that streams.** It claims byte ranges cut at line ends, decodes
   one range per claim, and keeps the types inferred at open. Then `read_csv(chunksize=n)` and
-  `iterator=True` once §11 is decided.
+  `iterator=True`, each chunk a `pyarrow.Table` of up to `n` rows (§11). Tested by
+  `read_csv_chunks_are_pyarrow_tables_of_up_to_n_rows` (§9.2).
 - **The writes pull request: streamed writes.** `COPY ... TO` and the SDK writers as a streamed run with
   an in-engine writer (§8), still run to completion inside open.
 - **The read-ahead pull request, if measured.** The stream's own thread starts the next dispatch by
@@ -2861,25 +2866,26 @@ The first five pull requests touch the libraries each names. This document is th
 across several packages needs one. The CSV pull request and the writes pull request do not depend on each
 other.
 
-## 11. The open decision
+## 11. The chunk of `read_csv(chunksize=n)`
 
-One decision is left, about what users see.
+**Decided: a chunk is a `pyarrow.Table` of up to `n` rows** (§12, decision 31). `read_csv(chunksize=n)`
+and `iterator=True` are left out until streaming is done: they need a CSV source that streams, a later
+pull request (§10). When they come, each chunk is an Arrow type, not a type of komira's own:
 
-### What a `read_csv(chunksize=n)` chunk is
-
-`read_csv(chunksize=n)` is left out until streaming is done. It needs a CSV source that streams, a later
-pull request (§10). When it comes, a chunk could be:
-
-- **a pyarrow table,** which works in the examples environment, but pandas code over a chunk
-  (`chunk[chunk.x > 0]`) does not run;
-- **a komira frame over the chunk's rows,** with the same verbs as the frame `read_csv` returns, and
-  `.to_pandas()` when pandas is installed. Its cost is an in-memory scan in the plan wire, which it does
-  not have today ([dataframe_surface_verbs.md](dataframe_surface_verbs.md), `scan_in_memory` not built);
-- **a pandas frame,** exactly pandas' type, which cannot run in the examples environment (they have only
-  pyarrow and protobuf, `python/docs/tasks/BUCK`).
-
-**Recommended: a komira frame**, the only option under which the code a user writes for the frame without
-`chunksize` also runs on a chunk.
+- **Why Arrow.** The engine's answer is Arrow already, every stream's batch is a `pyarrow.RecordBatch`,
+  and pyarrow is in every environment the package runs in, the examples' included (they have only pyarrow
+  and protobuf, `python/docs/tasks/BUCK`). A chunk of komira's own would be a second result type, and it
+  would need an in-memory scan in the plan wire that does not exist today
+  ([dataframe_surface_verbs.md](dataframe_surface_verbs.md), `scan_in_memory` not built).
+- **Why a `Table`, not a `RecordBatch`.** A chunk of `n` rows can span several of the engine's batches,
+  which are one morsel each and are not coalesced (§12, decision 22). A `Table` holds those batches as
+  its chunks without a copy; only the batch that crosses the count is sliced, which is also without a
+  copy. The stream's own batches stay `pyarrow.RecordBatch`.
+- **Where it departs from pandas.** pandas' `read_csv(chunksize=n)` yields pandas `DataFrame`s, so pandas
+  code written against a chunk (`chunk[chunk.x > 0]`) does not run on a komira chunk as it is. The caller
+  writes it with pyarrow (`chunk.filter(...)`), or turns a chunk into pandas with `chunk.to_pandas()`
+  when pandas is installed. The docstring of `read_csv` and the task page for a CSV larger than memory
+  (rank 28, `docs/tasks/`) say so.
 
 ## 12. Decisions taken
 
@@ -3026,6 +3032,11 @@ Each is decided here so the pull requests can start, with its reason.
     field says whether to stream. Streaming is a property of the call that runs the plan
     (`komira_sql_open`, `komira_plan_open`), so one plan runs either way, and the plan wire, the lowering
     and their goldens are unchanged (§5.5, decision 17).
+31. **A `read_csv(chunksize=n)` chunk is a `pyarrow.Table` of up to `n` rows** (§11). An Arrow type, not
+    a type of komira's own: the answer is Arrow already and pyarrow is always installed. A `Table`
+    because one chunk can span several engine batches without a copy; the stream's own batches stay
+    `pyarrow.RecordBatch`. It departs from pandas, whose chunks are `DataFrame`s; `chunk.to_pandas()`
+    gives one.
 
 ## 13. Docs this design finds stale
 
