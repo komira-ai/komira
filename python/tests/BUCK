@@ -446,7 +446,10 @@ _PYARROW = {
 # on 127.0.0.1, port 0, which verify each request's SigV4 or Shared Key
 # signature, or its SAS): an s3:// key and glob with AwsKeys, an az:// blob
 # with AzureKey and a glob with AzureSas answer SQL, and no request carries a
-# secret; rebinding replaces a table of any kind; local files bind by path; a
+# secret; a gs:// object with GcpToken is read from the endpoint it names (a
+# loopback listener that hangs up counts the dial; the refusal names no
+# token), and an http:// endpoint, ANONYMOUS and a region on gs:// are refused
+# before any dial; rebinding replaces a table of any kind; local files bind by path; a
 # wrong secret is refused by the store and binds nothing; each named refusal
 # of the library, word for word, as the class its code picks, leaving the
 # name's table as it was; no secret in a DEBUG log record or a repr; and the
@@ -1019,9 +1022,11 @@ _FAMILY_FILES = {d: glob([d + "/test_*.py"]) for d in _FAMILIES}
     **_ON[p["suffix"]]
 ) for p in PYTHONS for f in _FAMILY_FILES["pl"]]
 
-# pl_oracle/: tests of komira.pl against polars, on the real libkomira and
-# CPython 3.13 alone (the minor with a pinned polars): the plan modules,
-# protobuf, polars and pyarrow.
+# pl_oracle/: tests of komira.pl against polars, and its edges, on the real
+# libkomira and CPython 3.13 alone (the minor with a pinned polars): the plan
+# modules, protobuf, polars and pyarrow. The programs held to polars one
+# capability at a time are the polars cells of the surface capability matrix,
+# in src/tests/e2e/polars_e2e.
 [python_binding_test(
     name = test_target_name(f),
     src = f,
@@ -1057,7 +1062,8 @@ python_binding_test(
 # DuckDB (test_frame_join_window_duckdb.py): the duckdb/ family's inputs, and
 # duckdb/test_frame_duckdb.py staged beside it, whose comparator, left file and
 # Case type it uses; each program equals DuckDB's answer to the SQL that means
-# the same over two Parquet files written in the test.
+# the same over two Parquet files written in the test. shift, diff and
+# pct_change are also held to pandas' own answer, so pandas is a dependency.
 python_binding_test(
     name = "frame_join_window_duckdb_test",
     src = "test_frame_join_window_duckdb.py",
@@ -1066,6 +1072,25 @@ python_binding_test(
     deps = [
         "//python:komira_with_plan_modules",
         "komira//third_party/python:duckdb",
+        "komira//third_party/python:pandas",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+)
+
+# DataFrame.resample (test_frame_resample_duckdb.py): the duckdb/ family's
+# inputs and the pinned pandas. Each rule over a date and a timestamp column of
+# a file written in the test, at the edges of weeks and months, equals DuckDB's
+# answer to date_trunc with pandas' label, and pandas' own resample of the same
+# file, the buckets with no rows left out.
+python_binding_test(
+    name = "frame_resample_duckdb_test",
+    src = "test_frame_resample_duckdb.py",
+    data = {"libkomira": LIBKOMIRA},
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:duckdb",
+        "komira//third_party/python:pandas",
         "komira//third_party/python:protobuf",
         "komira//third_party/python:pyarrow",
     ],
