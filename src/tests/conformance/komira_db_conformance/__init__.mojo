@@ -5,7 +5,8 @@ Two suites, generic over two target traits (targets.mojo):
 
   run_neutral_suite[T: NeutralTarget]  the backend-neutral `Database`:
       every logical type through put / get_by_key (type_checks.mojo), and
-      the transaction verbs and the structured ops (neutral_checks.mojo).
+      the transaction verbs and the structured ops (neutral_checks.mojo),
+      and db's DueQueue claim and release over them (due_checks.mojo).
   run_sql_suite[T: SqlTarget]  the `SqlDatabase` string surface: dialect
       tokens, execute / query / query_one / query_opt, parameter binding
       (never interpolated), transactions, errors (sql_checks.mojo).
@@ -22,6 +23,7 @@ Firestore itself.
 
 from komira_db_conformance.report import ConformanceReport, KnownGap
 from komira_db_conformance.targets import (
+    DUE,
     ERR_NO_TABLE,
     ERR_NOT_NULL,
     ERR_SYNTAX,
