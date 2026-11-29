@@ -2,7 +2,8 @@
 # sql/sql_window_text.mojo
 #   The printed form of a window function `f(...) OVER (...)`: the name
 #   DuckDB gives an unaliased SELECT item holding one, and the hidden column a
-#   window nested in an expression is computed under.
+#   window nested in an expression is computed under; and `contains_window`,
+#   the walk that finds a window anywhere in an expression.
 # =============================================================================
 #
 # DuckDB v1.5.5 prints a window the way it was written, lower-cased, with the
@@ -39,8 +40,43 @@ from sql.sql_ast import (
     SXWIN_AVG, SXWIN_COUNT, SXWIN_CUME_DIST, SXWIN_DENSE_RANK, SXWIN_FIRST_VALUE,
     SXWIN_LAG, SXWIN_LAST_VALUE, SXWIN_LEAD, SXWIN_MAX, SXWIN_MIN, SXWIN_NTH_VALUE,
     SXWIN_NTILE, SXWIN_PERCENT_RANK, SXWIN_RANK, SXWIN_ROW_NUMBER, SXWIN_SUM,
-    SX_DATE, SX_FLOAT, SX_STRING, SqlExpr, SqlWindowData,
+    SX_DATE, SX_FLOAT, SX_STRING, SX_WINDOW, SqlExpr, SqlWindowData,
 )
+
+
+def contains_window(sx: SqlExpr) -> Bool:
+    """True iff the expression tree `sx` holds a window function `f(...) OVER
+    (...)` anywhere: top-level, nested in arithmetic, a CASE, a call's
+    argument, or an aggregate's argument (an SX_AGG's `_agg` slot is walked
+    too, unlike `SqlExpr.contains_aggregate`). A subquery is not looked into:
+    its windows belong to its own SELECT."""
+    if sx.tag == SX_WINDOW:
+        return True
+    if sx._binary:
+        if contains_window(sx._binary.value().left[]):
+            return True
+        if contains_window(sx._binary.value().right[]):
+            return True
+    if sx._agg:
+        if contains_window(sx._agg.value().arg[]):
+            return True
+    if sx._call:
+        ref ca = sx._call.value().args
+        for i in range(len(ca)):
+            if contains_window(ca[i]):
+                return True
+    if sx._case:
+        ref cd = sx._case.value()
+        for i in range(len(cd.conds)):
+            if contains_window(cd.conds[i]):
+                return True
+        for i in range(len(cd.results)):
+            if contains_window(cd.results[i]):
+                return True
+        for i in range(len(cd.otherwise)):
+            if contains_window(cd.otherwise[i]):
+                return True
+    return False
 
 
 # The prefix of the hidden column a nested window is computed under. No

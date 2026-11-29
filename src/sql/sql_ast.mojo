@@ -1262,40 +1262,6 @@ struct SqlExpr(Movable):
                     return True
         return False
 
-    def contains_window(self) -> Bool:
-        """True iff this expression tree holds a window function `f(...) OVER
-        (...)` anywhere: top-level, nested in arithmetic, a CASE, a call's
-        argument, or an aggregate's argument (an SX_AGG's `_agg` slot is walked
-        too, unlike `contains_aggregate`). A subquery is not looked into: its
-        windows belong to its own SELECT."""
-        if self.tag == SX_WINDOW:
-            return True
-        if self._binary:
-            if self._binary.value().left[].contains_window():
-                return True
-            if self._binary.value().right[].contains_window():
-                return True
-        if self._agg:
-            if self._agg.value().arg[].contains_window():
-                return True
-        if self._call:
-            ref ca = self._call.value().args
-            for i in range(len(ca)):
-                if ca[i].contains_window():
-                    return True
-        if self._case:
-            ref cd = self._case.value()
-            for i in range(len(cd.conds)):
-                if cd.conds[i].contains_window():
-                    return True
-            for i in range(len(cd.results)):
-                if cd.results[i].contains_window():
-                    return True
-            for i in range(len(cd.otherwise)):
-                if cd.otherwise[i].contains_window():
-                    return True
-        return False
-
     @always_inline
     def agg_has_arg(self) -> Bool:
         """True iff this SX_AGG node has a real argument (False for COUNT(*))."""

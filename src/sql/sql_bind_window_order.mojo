@@ -34,7 +34,7 @@ from sql.sql_bind_scope import (
     CteScope, _date_to_days, _schema_has_col, _star_out_names, BindScope,
 )
 from sql.sql_catalog import SqlCatalog
-from sql.sql_window_text import window_hidden_name
+from sql.sql_window_text import contains_window, window_hidden_name
 
 
 # =============================================================================
@@ -317,10 +317,10 @@ def _has_window(stmt: SelectStmt) -> Bool:
     `_bind_window_projection`."""
     for i in range(len(stmt.select_items)):
         ref it = stmt.select_items[i]
-        if not it.is_star and it.expr.contains_window():
+        if not it.is_star and contains_window(it.expr):
             return True
     for i in range(len(stmt.order_by)):
-        if stmt.order_by[i].expr.contains_window():
+        if contains_window(stmt.order_by[i].expr):
             return True
     return False
 
@@ -329,9 +329,9 @@ def _aggregate_wraps_window(sx: SqlExpr) -> Bool:
     """True iff an aggregate call in `sx` has a window in its argument
     (`sum(rank() OVER (...))`)."""
     if sx.tag == SX_AGG:
-        return sx._agg.value().arg[].contains_window()
+        return contains_window(sx._agg.value().arg[])
     if sx.tag == SX_CALL and sql_call_is_aggregate(sx.text):
-        return sx.contains_window()
+        return contains_window(sx)
     if sx._binary:
         if _aggregate_wraps_window(sx._binary.value().left[]):
             return True
@@ -371,17 +371,17 @@ def _refuse_misplaced_windows(stmt: SelectStmt) raises:
       sum(rank() OVER ())   aggregate function calls cannot contain window
                             function calls
     """
-    var in_where = Bool(stmt.where_pred) and stmt.where_pred.value().contains_window()
+    var in_where = Bool(stmt.where_pred) and contains_window(stmt.where_pred.value())
     for i in range(len(stmt.joins)):
         ref jc = stmt.joins[i]
-        if Bool(jc.on_pred) and jc.on_pred.value().contains_window():
+        if Bool(jc.on_pred) and contains_window(jc.on_pred.value()):
             in_where = True
     if in_where:
         raise Error("SQL bind error: WHERE clause cannot contain window functions")
     for i in range(len(stmt.group_by)):
-        if stmt.group_by[i].contains_window():
+        if contains_window(stmt.group_by[i]):
             raise Error("SQL bind error: GROUP BY clause cannot contain window functions")
-    if Bool(stmt.having_pred) and stmt.having_pred.value().contains_window():
+    if Bool(stmt.having_pred) and contains_window(stmt.having_pred.value()):
         raise Error("SQL bind error: HAVING clause cannot contain window functions")
     var wrapped = False
     for i in range(len(stmt.select_items)):
@@ -529,7 +529,7 @@ def _bind_window_projection(stmt: SelectStmt, schema: Schema, scope: BindScope, 
             out_names.append(String(item.out_alias.value()))
         elif item.expr.tag == SX_COLUMN:
             out_names.append(String(item.expr.text))
-        elif item.expr.contains_window():
+        elif contains_window(item.expr):
             var nm = _duckdb_expr_text(item.expr)
             e = Expr.alias(e^, nm)
             out_names.append(nm^)
