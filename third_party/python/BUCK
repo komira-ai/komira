@@ -14,6 +14,11 @@ load(":pins.bzl", "MACOS_WHEELS", "PYTHON", "PYTHON_310", "PYTHON_311", "PYTHON_
 # A new consumer is a new line here.
 _TEST_ONLY = [
     "komira//src/tests/e2e/komira_tls_interop_e2e/...",
+    # The pandas and polars cells of the surface capability matrix: each runs
+    # one program through a komira skin and through the pinned library
+    # (python_binding_test).
+    "komira//src/tests/e2e/pandas_e2e:",
+    "komira//src/tests/e2e/polars_e2e:",
     # The tests of the CI scripts under release/ci (a py_test alone).
     "komira//release/ci/tests:",
     # The binding tests of the shared library (python_binding_test).
