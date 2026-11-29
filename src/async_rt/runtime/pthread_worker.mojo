@@ -11,7 +11,8 @@
 #     allowed FFI-BOUNDARY site, the pthread-launch exception). Calls
 #     `worker.run_until_shutdown()`.
 #   * `launch_worker_pthread[S]` — public helper: heap-alloc the arg,
-#     pthread_create with worker_addr, return the pthread_t handle.
+#     pthread_create with worker_addr and a `_WORKER_STACK_BYTES` stack, return
+#     the pthread_t handle.
 #
 # Each call launches ONE Worker on a pthread.
 # The runtime owns the Worker via OwnedPointer; the pthread holds an
@@ -73,6 +74,20 @@ def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
     """
     var none: Optional[UnsafePointer[T, o]] = None
     return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+
+
+# The stack every worker thread gets, whatever the platform's default. A worker
+# evaluates a plan's expressions recursively, so the deepest tree a plan holds
+# needs this much stack on whichever platform it runs. macOS gives a thread
+# 512 KiB by default and Linux 8 MiB (the usual `ulimit -s`), so a plan that ran
+# on Linux could overflow a macOS worker: make_date, make_timestamp and
+# last_day over columns build trees deep enough to. 16 MiB is twice the Linux
+# default; it is address space, and only the pages a thread touches are backed.
+comptime _WORKER_STACK_BYTES = 16 * 1024 * 1024
+
+# A buffer at least as large as `pthread_attr_t`: 56 bytes on x86-64 glibc and
+# 64 on aarch64 glibc and on macOS.
+comptime _PTHREAD_ATTR_BYTES = 64
 
 
 # Worker lane role (compute/IO split).
@@ -272,14 +287,30 @@ def launch_worker_pthread[
     # pthread_create's third arg.
     var raw_void = raw.bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
 
-    # pthread_create. Slot for pthread_t handle is the first arg.
-    var slot_addr = UnsafePointer(to=thread_id_slot)
-    var rc = external_call["pthread_create", Int32](
-        slot_addr.bitcast[UInt8](),  # pthread_t* (typically 64-bit)
-        _null_ptr[UInt8, MutUntrackedOrigin](),  # attr (NULL)
-        _worker_pthread_entry[S],   # start_routine
-        raw_void,                    # arg
+    # The thread attribute: a _WORKER_STACK_BYTES stack, not the platform's
+    # default (see _WORKER_STACK_BYTES).
+    # FFI-BOUNDARY: pthread_attr_init/setstacksize/destroy and pthread_create
+    # take a `pthread_attr_t *` into `attr`, which this function owns and frees
+    # on return; pthread_create copies what it needs before returning.
+    # A failed attribute call is returned like a failed pthread_create, so no
+    # worker ever starts on the default stack.
+    var attr = List[UInt8](length=_PTHREAD_ATTR_BYTES, fill=UInt8(0))
+    var rc = external_call["pthread_attr_init", Int32](attr.unsafe_ptr())
+    if rc != 0:
+        return rc
+    rc = external_call["pthread_attr_setstacksize", Int32](
+        attr.unsafe_ptr(), _WORKER_STACK_BYTES
     )
+    if rc == 0:
+        # pthread_create. Slot for pthread_t handle is the first arg.
+        var slot_addr = UnsafePointer(to=thread_id_slot)
+        rc = external_call["pthread_create", Int32](
+            slot_addr.bitcast[UInt8](),  # pthread_t* (typically 64-bit)
+            attr.unsafe_ptr(),           # attr (the stack size above)
+            _worker_pthread_entry[S],   # start_routine
+            raw_void,                    # arg
+        )
+    _ = external_call["pthread_attr_destroy", Int32](attr.unsafe_ptr())
     return rc
 
 
