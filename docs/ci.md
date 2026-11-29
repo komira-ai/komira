@@ -513,6 +513,12 @@ name, for a pull request and for a merge group alike. Building a library runs it
 on a Mac. This is the one macOS build before the merge; the release workflows below build the whole set
 and the macOS wheel after it.
 
+The Linux part also links one Mach-O file: `//node:komira_addon_macho`, the Node addon linked for
+darwin-arm64 by zig on a Linux worker, in the Linux configuration, with its loader check (which symbols it
+leaves to `node`). It is not a macOS target of the check: nothing in it runs on a Mac, and it is a
+committed root like any other Linux target ([Adding a target](#adding-a-target-one-file-per-root)).
+Loading the addon in `node` on a Mac stays with `npm.yml`'s macOS job after the merge.
+
 - **What it builds.** The step `select the macOS targets` runs
   [`tools/build/ci/darwin.bxl:select`](../tools/build/ci/darwin.bxl) over the list the selector printed
   (`targets.txt`); [`darwin.bzl`](../tools/build/ci/darwin.bzl) says what it picks. When the change is
@@ -600,7 +606,10 @@ tests, which no pull request builds. The rest of this section is about `release-
   `//python:wheel_libs_macos_arm64`, `//python:wheel_same_macos_arm64`,
   `//python/smoke:pypi_smoke_macos_arm64`) and the pinned macOS pyarrow and protobuf wheels its install test reads
   (`//python/tests:pyarrow-25.0.1-cp313-cp313-macosx_12_0_arm64.whl`,
-  `//python/tests:protobuf-7.36.2-cp310-abi3-macosx_10_9_universal2.whl`) stay out of the check twice: each has an `EXCLUDED` row in
+  `//python/tests:protobuf-7.36.2-cp310-abi3-macosx_10_9_universal2.whl`), and the macOS files of the two protobuf edges that
+  the CPython 3.13 edge wheels read when configured for macOS
+  (`//python/tests:protobuf-5.29.1-cp38-abi3-macosx_10_9_universal2.whl`,
+  `//python/tests:protobuf-5.28.3-cp38-abi3-macosx_10_9_universal2.whl`), stay out of the check twice: each has an `EXCLUDED` row in
   `tools/build/ci/rules.bzl`, so the pull-request selector never picks it, and each has
   `target_compatible_with = DARWIN_ARM64` (limit `pypi-wheel-macos-arm64` in
   `tools/build/platforms/limits.tsv`), so it builds only with `--target-platforms
@@ -966,7 +975,7 @@ last word.
 [`release/UNPUBLISHED.md`](../release/UNPUBLISHED.md) with the reason it is not published, and
 `//release:unpublished_cases` refuses a pull request that leaves a library out of both, keeps the row of a member,
 keeps a row for a deleted directory, keeps a row that names a published library as the one it waits for, or holds a
-row that does not parse, rows out of order, or counts that are not the table's. So the
+row that does not parse, rows out of order, or a line that counts the rows of a reason. So the
 pull request that publishes a library deletes its row, and the one that adds a library adds a row.
 
 **Every README says who runs its examples.** [`release/README_COVERAGE.md`](../release/README_COVERAGE.md) lists
@@ -1751,6 +1760,14 @@ the same Python files, METADATA (so the same Requires-Python and classifiers) an
 byte, WHEEL differing only in its Tag's platform part (both `py3-none`), and the files only one wheel has
 are its native libraries: `libkomira.dylib` and the three runtime dylibs on macOS; `libkomira.so`, the
 eleven native owner libraries and the three runtime `.so` files on Linux.
+
+**What the macOS wheel takes from the host, before the merge.** The libraries libkomira opens at run time
+with `dlopen` are in neither wheel. `//tools/build/package/libkomira:dist_opens`, a Linux target of the pull
+request's check, refuses at analysis a Mojo closure of libkomira that opens a library the hosts of a
+platform of the native directory do not provide (`HOST_LIBS` of `tools/build/package/system_libs.bzl`; macOS
+provides libz, libbz2 and liblzma). The `dlopen` declarations are the same for every platform, so the
+macOS row is judged on Linux, and a change to one of them selects the check through libkomira's closure.
+The macOS install test itself stays in this workflow, never in a pull request (B9).
 
 
 ### Which run to look at
