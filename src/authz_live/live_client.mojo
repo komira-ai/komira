@@ -28,6 +28,9 @@
 #      401, hence no write. A token whose `exp` cannot be read is not
 #      recorded: it costs a live call each time, never an allow.
 #
+# A user token that is empty or holds a byte outside 0x21 to 0x7E is
+# unavailable before step 1: it could end the header it travels in.
+#
 # `decide` never raises: every failure is an unavailable outcome, and a deny
 # and an unavailable outcome are never cached and never make an expired entry
 # servable.
@@ -140,14 +143,14 @@ struct SystemAuthzClock(AuthzClock):
 
 def _token_exp(token: String) -> Optional[Int64]:
     """The `exp` of a compact JWT's payload, without verifying anything, or
-    none when the token is not three segments, the payload is not a JSON
-    object of unique members, or `exp` is not a non-negative integer."""
+    none. `token` is printable ASCII (`decide` checks it first), so byte
+    slicing never splits a character. None when the token is not three
+    segments, the payload is not a JSON object of unique members, or `exp`
+    is not a non-negative integer."""
     var b = token.as_bytes()
     var d1 = -1
     var d2 = -1
     for i in range(len(b)):
-        if b[i] > UInt8(0x7F):
-            return Optional[Int64]()
         if b[i] == UInt8(0x2E):  # '.'
             if d1 < 0:
                 d1 = i
@@ -176,6 +179,18 @@ def _token_exp(token: String) -> Optional[Int64]:
     except:
         pass
     return Optional[Int64]()
+
+
+def _printable_token(token: String) -> Bool:
+    """True when `token` is non-empty and every byte is printable ASCII
+    without a space (0x21 to 0x7E), so it cannot end or add a header."""
+    var b = token.as_bytes()
+    if len(b) == 0:
+        return False
+    for i in range(len(b)):
+        if b[i] < UInt8(0x21) or b[i] > UInt8(0x7E):
+            return False
+    return True
 
 
 def _resource_type(kind: String) raises -> Int:
@@ -255,7 +270,12 @@ struct LiveAuthzClient[T: AuthzCheckTransport, C: AuthzClock](
     ) -> AuthzOutcome:
         """The outcome for the bearer of `user_token` asking `request` at
         `now` (seconds since the epoch): a cached allow, or one live call
-        (see the file header). Never raises."""
+        (see the file header). A `user_token` that is empty or holds a
+        byte outside 0x21 to 0x7E (a space, CR, LF, NUL, non-ASCII) is
+        unavailable without a call: it could not travel in a header
+        unchanged. Never raises."""
+        if not _printable_token(user_token):
+            return AuthzOutcome.unavailable(Optional[Int]())
         var fingerprint = credential_fingerprint(user_token)
         if self._cache.allowed_at(fingerprint, request, now):
             return AuthzOutcome.allow_from_cache()

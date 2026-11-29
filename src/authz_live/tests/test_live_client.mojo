@@ -307,7 +307,6 @@ def test_an_allow_for_a_token_whose_exp_cannot_be_read_is_not_cached() raises:
     tokens.append("not-a-jwt")
     tokens.append("one.two")
     tokens.append("a.b.c.d")
-    tokens.append(String("café.e30.c2ln"))
     tokens.append("eyJ9.!!!.c2ln")
     tokens.append(_jwt("[1900000000]"))
     tokens.append(_jwt("not json"))
@@ -333,6 +332,29 @@ def test_an_exp_read_from_a_plain_jwt_payload_bounds_the_entry() raises:
     assert_equal(c.cached_decision_count(tok, NOW), 1)
     assert_true(c.decide(tok, _q(), NOW + 49).from_cache())
     assert_false(c.decide(tok, _q(), NOW + 50).from_cache())
+
+
+def test_a_user_token_that_could_break_its_header_is_never_sent() raises:
+    # CR, LF, NUL, a space, a DEL and non-ASCII would end or add a header;
+    # an empty token is no credential. Unavailable, and nothing is sent.
+    var tokens = List[String]()
+    tokens.append("")
+    tokens.append("abc\r\nx-komira-app-credential: forged")
+    tokens.append("abc\ndef")
+    tokens.append(String("abc") + chr(0) + "def")
+    tokens.append("abc def")
+    tokens.append(String("abc") + chr(0x7F))
+    tokens.append("café")
+    var c = _client(Scripted().then(200, ALLOW))
+    for i in range(len(tokens)):
+        var o = c.decide(tokens[i], _q(), NOW)
+        assert_true(o.is_unavailable())
+        assert_false(Bool(o.status()))
+    assert_equal(c.live_call_count(), 0)
+    assert_equal(len(c.transport().bodies), 0)
+    # The printable ends, 0x21 and 0x7E, are sent.
+    assert_true(c.decide("!~", _q(), NOW).is_allowed())
+    assert_equal(c.live_call_count(), 1)
 
 
 def test_the_call_carries_the_user_token_and_a_self_asserting_app_credential() raises:
