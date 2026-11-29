@@ -4,23 +4,30 @@
 #
 # A TRUST ANCHOR answers "whose signature do we accept, for whom": one issuer,
 # one audience (ours), one JWKS URL, one `alg`, one `typ`, one longest token
-# lifetime. This slice has one anchor kind: RS256 ID tokens checked against the
-# issuer's published JWK Set (Google service-account ID tokens are the case it
-# is built for). `validate_trust_anchor` refuses anything else at startup, so
-# a misconfiguration is a startup error and never a silently weaker check.
+# lifetime. There are two anchor kinds, each checked against the issuer's
+# published JWK Set:
+#   * RS256 (`TrustAnchor.rs256`): Google service-account ID tokens are the
+#     case it is built for; leeway 30 s by default, 0..60;
+#   * ES256 (`TrustAnchor.es256`): short-lived identity tokens signed with a
+#     P-256 key, `typ` JWT, a longest lifetime of 300 s by default, and a
+#     leeway of exactly 0: a token is refused at `exp`, and its lifetime is
+#     the only bound on how long it verifies. `BearerJwtConfig` starts an
+#     ES256 anchor at leeway 0 and `validate` refuses any other leeway.
+# `validate_trust_anchor` refuses anything else at startup, so a
+# misconfiguration is a startup error and never a silently weaker check.
 #
 # One verifier per trust anchor (see jose's verifier.mojo header): an
 # anchor is never widened to accept a second issuer or a second `alg`.
 #
 # What this file refuses at startup:
 #   * a JWKS URL that is not `https://<host>/...` (no userinfo, no fragment);
-#   * an `alg` other than RS256;
+#   * an `alg` other than RS256 and ES256;
 #   * a `typ` other than JWT. The signature check pins the header's `typ` to
 #     "JWT" (jwks_cache.mojo, `verify_signature`), so no other value could
-#     ever verify in this slice; refusing it here makes that visible at
-#     startup;
+#     ever verify; refusing it here makes that visible at startup;
 #   * a max TTL outside 1..86400 seconds;
-#   * a clock leeway outside 0..60 seconds;
+#   * a clock leeway outside 0..60 seconds, or other than 0 for an ES256
+#     anchor;
 #   * a JWKS fetch timeout outside 100 ms..60 s (the fetch stalls a serving
 #     worker: jwks_fetch.mojo header; below 100 ms a TLS handshake to a
 #     distant issuer cannot finish, so every refresh would fail);
@@ -38,6 +45,7 @@ from http_client.url import Url
 
 
 comptime ALG_RS256: String = "RS256"
+comptime ALG_ES256: String = "ES256"
 
 # The claim names this package writes into `Principal.claims` itself
 # (claims.mojo, `principal_from_claims`), and the claim the subject is read
@@ -81,11 +89,16 @@ comptime TYP_JWT: String = "JWT"
 # The longest lifetime (exp - iat) a token of this anchor may claim. Google
 # service-account ID tokens are issued for one hour.
 comptime DEFAULT_MAX_TTL_S: Int64 = 3600
+# The longest lifetime `TrustAnchor.es256` accepts: the identity tokens it is
+# built for live 300 s.
+comptime DEFAULT_ES256_MAX_TTL_S: Int64 = 300
 comptime MAX_TTL_CEILING_S: Int64 = 86400
 
-# The clock skew forgiven on exp / iat / nbf, and its cap.
+# The clock skew forgiven on exp / iat / nbf, and its cap. An ES256 anchor's
+# leeway is ES256_LEEWAY_S, always.
 comptime DEFAULT_LEEWAY_S: Int64 = 30
 comptime MAX_LEEWAY_S: Int64 = 60
+comptime ES256_LEEWAY_S: Int64 = 0
 
 # JWKS cache defaults: the max-age used when the response names none, the
 # longest max-age honoured, the refetch rate-limit window, and the fetch
@@ -133,6 +146,22 @@ struct TrustAnchor(Copyable, Movable, Deinitable):
             max_ttl_s=DEFAULT_MAX_TTL_S,
         )
 
+    @staticmethod
+    def es256(
+        name: String, issuer: String, audience: String, jwks_url: String
+    ) -> TrustAnchor:
+        """An ES256 anchor with `typ` JWT and max TTL 300 s; a config built
+        on it verifies with leeway 0 (module header)."""
+        return TrustAnchor(
+            name=name,
+            issuer=issuer,
+            audience=audience,
+            jwks_url=jwks_url,
+            alg=ALG_ES256,
+            typ=TYP_JWT,
+            max_ttl_s=DEFAULT_ES256_MAX_TTL_S,
+        )
+
 
 def validate_jwks_url(url: String) raises:
     """Raises unless `url` is an absolute `https://` URL with a host and no
@@ -174,19 +203,17 @@ def validate_trust_anchor(a: TrustAnchor) raises:
             + String(" has an empty audience")
         )
     validate_jwks_url(a.jwks_url)
-    if a.alg != ALG_RS256:
+    if a.alg != ALG_RS256 and a.alg != ALG_ES256:
         raise Error(
             String("http_auth: trust anchor ")
             + a.name
-            + String(": alg must be RS256 (the only kind in this release)")
+            + String(": alg must be RS256 or ES256")
         )
     if a.typ != TYP_JWT:
         raise Error(
             String("http_auth: trust anchor ")
             + a.name
-            + String(
-                ": typ must be JWT (the RS256 verifier accepts no other typ)"
-            )
+            + String(": typ must be JWT (the verifiers accept no other typ)")
         )
     if a.max_ttl_s < Int64(1) or a.max_ttl_s > MAX_TTL_CEILING_S:
         raise Error(
@@ -201,7 +228,8 @@ struct BearerJwtConfig(Copyable, Movable, Deinitable):
     names copied into the principal, the clock leeway, and the JWKS cache
     settings. Build one with `BearerJwtConfig(anchor)` and the `with_*`
     setters, or from flags (`parse_bearer_jwt_flags`); `validate` runs when a
-    verifier is built from it."""
+    verifier is built from it. The leeway starts at 30 s, or at 0 for an
+    ES256 anchor, which accepts no other."""
 
     var anchor: TrustAnchor
     var copy_claims: List[String]
@@ -212,9 +240,10 @@ struct BearerJwtConfig(Copyable, Movable, Deinitable):
     var jwks_max_stale_s: Int64
 
     def __init__(out self, var anchor: TrustAnchor):
+        var es256 = anchor.alg == ALG_ES256
         self.anchor = anchor^
         self.copy_claims = List[String]()
-        self.leeway_s = DEFAULT_LEEWAY_S
+        self.leeway_s = ES256_LEEWAY_S if es256 else DEFAULT_LEEWAY_S
         self.jwks_default_max_age_s = DEFAULT_JWKS_MAX_AGE_S
         self.jwks_refetch_window_s = DEFAULT_JWKS_REFETCH_WINDOW_S
         self.jwks_fetch_timeout_us = DEFAULT_JWKS_FETCH_TIMEOUT_US
@@ -257,6 +286,15 @@ struct BearerJwtConfig(Copyable, Movable, Deinitable):
         if self.leeway_s < Int64(0) or self.leeway_s > MAX_LEEWAY_S:
             raise Error(
                 String("http_auth: clock leeway must be 0..60 seconds")
+            )
+        if self.anchor.alg == ALG_ES256 and self.leeway_s != ES256_LEEWAY_S:
+            raise Error(
+                String("http_auth: trust anchor ")
+                + self.anchor.name
+                + String(
+                    ": an ES256 anchor verifies with leeway 0 (a token is"
+                    " refused at exp)"
+                )
             )
         if self.jwks_refetch_window_s < Int64(1):
             raise Error(
