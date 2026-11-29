@@ -50,6 +50,16 @@ The arguments are value types from `neutral_ops.mojo`. `Pred` is one comparison 
 
 `SqlDatabase(Database)` adds what only a relational backend has. It has `execute`, `query`, `query_opt` and `query_one` over SQL text, `claim_pending`, and three static members: `dialect()`, a tag that is `"pg"` for `PgDatabase` and `"sqlite"` for `SqliteDatabase`; `placeholder(i)`, which returns `$N` or `?N`; and `now_expr()`. `Store`, `MigrationRunner` and `DbStorable.insert_sql` are bound on `SqlDatabase`. Code that needs only the ten operations binds on `Database`, so it can run on any backend that conforms.
 
+### How does a queue claim its next due row?
+
+`DueQueue` (`due_claim.mojo`) reads a table as a queue: an outbox, a retry list. Three columns carry the queue: the key, a due time in INT8 microseconds since the epoch, and an INT8 version. A row is due when its due time is at or before the caller's `now`; a NULL due time is not queued, and no claim reads it.
+
+- **`claim_next(db, reactor, now_us, lease_us)`** reads up to `DUE_CLAIM_CANDIDATES` (8) due rows, earliest due first (`query_rows`: `due <= now ORDER BY due LIMIT 8`). It tries them in that order with one `conditional_update` each, `SET due = now + lease, version = version + 1 WHERE key = k AND version = v`. The first update that changes a row wins it. An update that changes nothing lost that row to another claimant, and the claim moves to the next candidate. It answers a `DueClaim` (the key, the version it wrote, the lease end, the row as read), or None when nothing is due or other claimants won every candidate.
+- **The lease is the due column.** A claim moves the row's due time to the end of its lease, so a row under a live lease is not due. Once the lease has lapsed, the next claim takes the row again. A crashed claimant costs its row one lease, and no reaper is needed.
+- **`release(db, reactor, claim, updates, next_due_us)`** applies the caller's updates, sets the due time to `next_due_us` (a retry) or NULL (finished), and bumps the version, guarded on the claim's version. It answers False and changes nothing when the row was claimed or released again since, which is a stale claim whose lease lapsed.
+
+The claim uses only the neutral operations, so it runs on every backend. Each read is one range predicate on the due column ordered by the same column, and each guard is two equalities. Both shapes are inside what the Firestore driver evaluates without a composite index. Ties in due time are taken in the order the backend returns them. `now` is the caller's, never read from a clock, so tests pass it in.
+
 ### How does a struct become a row type?
 
 `DbStorable` (`db_storable.mojo`) is the contract a row type implements: the comptime members `TABLE` and `PK`, and `column_names()`, `column_types()`, `create_table_ddl()`, `insert_sql[D: SqlDatabase]()`, `to_row()` and `from_row(row, col_index)`. `db` declares the contract and writes none of the bodies. `DbSchema` (`db_schema.mojo`) is the smaller contract of a table that carries only DDL, in a Postgres and a SQLite spelling.
@@ -170,6 +180,7 @@ Two operations serve handlers that must not block a worker. `PgQueryOp` (`pg_que
 | `src/db/database.mojo` | the two traits | `Database`, `SqlDatabase` |
 | `src/db/db_storable.mojo`, `db_schema.mojo` | the row-type contracts and the typed store | `DbStorable`, `DbSchema`, `Store` |
 | `src/db/neutral_ops.mojo` | operation value types | `Pred`, `Filter`, `Order`, `DbColVal`, `classify_raw_expr`, `derive_pod_name` |
+| `src/db/due_claim.mojo` | the claim of the next due row under a lease, and its compare-and-set release | `DueQueue`, `DueClaim`, `DUE_CLAIM_CANDIDATES` |
 | `src/db/sql_neutral_ops.mojo`, `sql_claim_ops.mojo` | SQL rendering of the ten operations (the claim in `sql_claim_ops.mojo`, re-exported) | `sql_op_query_rows`, `sql_op_claim_rows`, `render_where` |
 | `src/db/db_value.mojo`, `db_row.mojo`, `db_uuid.mojo`, `timestamptz.mojo`, `proto_json.mojo` | values, rows and nested-field JSON | `DbValue`, `DbRow`, `DbRows`, `Uuid`, `Timestamptz`, `to_proto_json` |
 | `src/db_sqlite/sqlite_driver.mojo`, `ffi.mojo` | the SQLite driver | `SqliteDatabase` |
@@ -191,6 +202,8 @@ Each library lists its test files in `test_srcs` in its `BUCK` file, so building
 | Test | Covers |
 |---|---|
 | `src/db/tests/test_generic_pool_non_pg`, `test_h1_keepalive_pooled_conn` | `Pool` over a mock resource and over HTTP/1 keep-alive connections: eager connect, no resource held across an idle park, no reconnect on reuse, an abandoned frame returning its resource, and a dead connection discarded and redialed |
+| `src/db/tests/test_due_claim` | `DueQueue` over a recording database in the Postgres and SQLite dialects: the exact read and guarded updates, the earliest due row claimed first, a lost update moving on to the next row, a claimant that loses every row getting None, a stale release changing nothing, a release with and without a next due time, an integer key bound as an integer, and the refusals (a lease that is not positive or overflows, a NULL key or version, an update of the due or version column) |
+| `src/tests/conformance/komira_db_conformance` (`due_checks.mojo`) | `DueQueue` against a real SQLite database and the Firestore driver over its mock: claims in due order that skip a row due later and a NULL row, a live lease that is not claimable and a lapsed one that is, two claimants of one row where one wins, and a stale release that changes nothing. The Postgres target compiles these checks but does not run them without a server |
 | `src/db_postgres/tests/test_scram_and_pgwire`, `test_binary_codec`, `test_pgrow_accumulation` | the RFC 7677 SCRAM vector, PBKDF2, the CSPRNG nonce, message framing and parsing, the binary codec, row accumulation |
 | `src/db_postgres/tests/test_pg_query_op_poll`, `test_pg_tx_op_sequence`, `test_dns_resolve_pg_host` | the poll-shaped query and transaction operations, host name resolution |
 | `src/db_sqlite/tests/test_dbstorable_sqlite_crud` (a standalone `mojo_test`, `:test_dbstorable_sqlite_crud`) | a `.proto` through `mojo_db_proto_library` to a generated `DbStorable`, stored through `Store[SqliteDatabase]` on an in-memory database: the generated `column_types()`, DDL, INSERT, `to_row` and `from_row` for each column kind except float, nested message, repeated enum or message, and serial (`tests/records.proto` says why), NULL and present optional columns, a renamed column, the DEFAULT, UNIQUE, PRIMARY KEY and NOT NULL constraints, get by key, update, list and delete; and `put`, `create_if_absent`, `conditional_update`, `query_rows` and `delete_where` against SQLite. It also links the static SQLite |

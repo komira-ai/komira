@@ -11,9 +11,10 @@
 #   * three non-empty segments of the base64url alphabet, no padding
 #     (RFC 7515 section 2), the header at most 2 KiB of text;
 #   * the header is one JSON object with no repeated key (dup_keys.mojo);
-#   * `alg` is a string equal to the anchor's one alg. `none`, HS*, ES*, PS*
-#     and a missing `alg` are all refused here, by comparison with the
-#     anchor, never by a list of bad values;
+#   * `alg` is a string equal to the anchor's one alg (RS256 or ES256).
+#     `none`, HS*, PS*, every algorithm but the anchor's (ES256 for an RS256
+#     anchor, RS256 for an ES256 anchor) and a missing `alg` are all refused
+#     here, by comparison with the anchor, never by a list of bad values;
 #   * `jwk`, `jku`, `x5u`, `x5c` are refused. Each names a key or a place to
 #     get one; keys come only from the anchor's JWKS URL, so a token that
 #     offers its own is refused rather than ignored;

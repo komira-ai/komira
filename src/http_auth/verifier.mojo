@@ -6,8 +6,17 @@
 # taking the token text and returning a `VerifyOutcome` (a principal, or a
 # reason code from reasons.mojo). It never raises and never echoes the token.
 #
-# `Rs256JwksVerifier[F, C]` is the one trust-anchor kind of this release:
-# RS256 tokens checked against the anchor's JWK Set. The order is the point:
+# Two verifiers, one per trust-anchor kind, each checking tokens of its one
+# algorithm against the anchor's JWK Set:
+#
+#   * `Rs256JwksVerifier[F, C]`: an RS256 anchor (`TrustAnchor.rs256`);
+#   * `Es256JwksVerifier[F, C]`: an ES256 anchor (`TrustAnchor.es256`):
+#     `typ` JWT, leeway 0, so a token is refused at `exp`.
+#
+# Each refuses, when it is built, an anchor of the other algorithm, so the
+# algorithm a deployment accepts is fixed in its type as well as its
+# configuration. Both run the same steps (`_AnchorVerifier`); the order is
+# the point:
 #
 #   1. shape: three unpadded base64url segments (token.mojo);
 #   2. the JOSE header gate (token.mojo): alg, jwk/jku/x5u/x5c, crit, typ,
@@ -18,8 +27,10 @@
 #      refresh failing) refuses the token as REASON_KEYS_UNAVAILABLE, an
 #      outcome that is no verdict on the token (`keys_unavailable()`, with
 #      `retry_after_s`); a kid still missing is refused here;
-#   4. the signature: jose's `JwsVerifier`, pinned to RS256 over the
-#      cached RSA signing keys, with `typ` pinned to JWT and `kid` required
+#   4. the signature: jose's `JwsVerifier`, pinned to the anchor's
+#      algorithm over the cached signing keys of that algorithm (RSA keys
+#      for RS256, EC P-256 keys for ES256), with `typ` pinned to JWT and
+#      `kid` required
 #      (jwks_cache.mojo, `verify_signature`). It repeats the alg/typ/crit/kid
 #      checks over its own header gate, so a token passes only if both gates
 #      agree; any jose refusal is REASON_SIGNATURE;
@@ -41,7 +52,7 @@ from http_auth.claims import (
     principal_from_claims,
 )
 from http_auth.clock import AuthClock
-from http_auth.config import BearerJwtConfig, TrustAnchor
+from http_auth.config import ALG_ES256, ALG_RS256, BearerJwtConfig, TrustAnchor
 from http_auth.jwks_cache import JwksCache
 from http_auth.jwks_fetch import JwksFetcher
 from http_auth.reasons import (
@@ -101,11 +112,9 @@ trait BearerVerifier(Movable, Deinitable):
         ...
 
 
-struct Rs256JwksVerifier[F: JwksFetcher, C: AuthClock](
-    BearerVerifier, Movable, Deinitable
-):
-    """RS256 bearer tokens of one trust anchor, keys from its JWK Set through
-    `F`, time from `C` (module header)."""
+struct _AnchorVerifier[F: JwksFetcher, C: AuthClock](Movable, Deinitable):
+    """The steps of the module header for one trust anchor of either
+    algorithm, keys from its JWK Set through `F`, time from `C`."""
 
     var _anchor: TrustAnchor
     var _copy_claims: List[String]
@@ -116,8 +125,7 @@ struct Rs256JwksVerifier[F: JwksFetcher, C: AuthClock](
     def __init__(
         out self, config: BearerJwtConfig, var fetcher: Self.F, var clock: Self.C
     ) raises:
-        """Validates `config` (raising naming the first bad setting)."""
-        config.validate()
+        """Over a `config` the caller validated (`_require_alg`)."""
         self._anchor = config.anchor.copy()
         self._copy_claims = config.copy_claims.copy()
         self._leeway_s = config.leeway_s
@@ -130,6 +138,7 @@ struct Rs256JwksVerifier[F: JwksFetcher, C: AuthClock](
             config.jwks_refetch_window_s,
             config.jwks_default_max_age_s,
             config.jwks_max_stale_s,
+            config.anchor.alg,
         )
         self._clock = clock^
 
@@ -179,3 +188,69 @@ struct Rs256JwksVerifier[F: JwksFetcher, C: AuthClock](
         return VerifyOutcome(
             principal_from_claims(payload, self._anchor, self._copy_claims, token)
         )
+
+
+def _require_alg(config: BearerJwtConfig, alg: String, verifier: String) raises:
+    """Raises unless `config`'s anchor is of `alg`, after `validate`."""
+    config.validate()
+    if config.anchor.alg != alg:
+        raise Error(
+            String("http_auth: ")
+            + verifier
+            + String(" verifies ")
+            + alg
+            + String(" trust anchors; trust anchor ")
+            + config.anchor.name
+            + String(" is ")
+            + config.anchor.alg
+        )
+
+
+struct Rs256JwksVerifier[F: JwksFetcher, C: AuthClock](
+    BearerVerifier, Movable, Deinitable
+):
+    """RS256 bearer tokens of one trust anchor, keys from its JWK Set through
+    `F`, time from `C` (module header)."""
+
+    var _core: _AnchorVerifier[Self.F, Self.C]
+
+    def __init__(
+        out self, config: BearerJwtConfig, var fetcher: Self.F, var clock: Self.C
+    ) raises:
+        """Validates `config` (raising naming the first bad setting), and
+        raises for an anchor that is not RS256."""
+        _require_alg(config, ALG_RS256, String("Rs256JwksVerifier"))
+        self._core = _AnchorVerifier[Self.F, Self.C](config, fetcher^, clock^)
+
+    def key_count(self) -> Int:
+        """How many keys the cache holds now."""
+        return self._core.key_count()
+
+    def verify(mut self, token: String) -> VerifyOutcome:
+        return self._core.verify(token)
+
+
+struct Es256JwksVerifier[F: JwksFetcher, C: AuthClock](
+    BearerVerifier, Movable, Deinitable
+):
+    """ES256 bearer tokens of one trust anchor (`TrustAnchor.es256`: `typ`
+    JWT, leeway 0), keys from its JWK Set through `F`, time from `C` (module
+    header)."""
+
+    var _core: _AnchorVerifier[Self.F, Self.C]
+
+    def __init__(
+        out self, config: BearerJwtConfig, var fetcher: Self.F, var clock: Self.C
+    ) raises:
+        """Validates `config` (raising naming the first bad setting, a
+        leeway other than 0 included), and raises for an anchor that is not
+        ES256."""
+        _require_alg(config, ALG_ES256, String("Es256JwksVerifier"))
+        self._core = _AnchorVerifier[Self.F, Self.C](config, fetcher^, clock^)
+
+    def key_count(self) -> Int:
+        """How many keys the cache holds now."""
+        return self._core.key_count()
+
+    def verify(mut self, token: String) -> VerifyOutcome:
+        return self._core.verify(token)

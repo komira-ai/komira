@@ -26,6 +26,11 @@ database drivers compile against. It holds no driver: the SQLite driver is
   `classify_raw_expr` says what a raw expression means to a backend with no
   SQL evaluator: `<col> + 1`, `true`, `false`, `null` and a decimal integer,
   and nothing else.
+- **Queues.** `DueQueue` claims a table's next due row, earliest due time
+  first, under a lease written into the due column, and `release` ends the
+  claim by a compare-and-set on the version: a stale claim's release changes
+  nothing. It is built from `query_rows` and `conditional_update`, so it runs
+  on every backend (see `due_claim.mojo`).
 - **Typed storage.** `DbStorable` (the generated row-type contract), `Store`
   (a typed store over a `SqlDatabase`), `DbSchema`, `Migration` and
   `MigrationRunner`, `Pool` and `PooledResource`, and `to_proto_json` /
@@ -95,4 +100,25 @@ assert_equal(lit.kind, RAWEXPR_LITERAL)
 assert_equal(lit.literal.as_text(), "true")
 # A cross-column read is not in the vocabulary: the backend must refuse it.
 assert_equal(classify_raw_expr("version", "seen + 1").kind, RAWEXPR_UNEVALUABLE)
+```
+
+A queue names its table, key, due and version columns, and the further
+columns a claim hands back. `claim_next[RT](db, reactor, now_us, lease_us)`
+takes the earliest due row, and `release[RT](db, reactor, claim, updates,
+next_due_us)` ends the claim:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from db import DUE_CLAIM_CANDIDATES, DueClaim, DueQueue, DbRow, DbValue
+
+var outbox = DueQueue("mail_outbox", "id", "next_attempt_at", "version", ["purpose"])
+assert_equal(outbox.due_col, "next_attempt_at")
+# One claim reads at most this many due rows, and tries them in due order.
+assert_equal(DUE_CLAIM_CANDIDATES, 8)
+
+# What a claim of row "m1" at now = 1 s for a 60 s lease hands back: the
+# version it wrote is the token its release must carry.
+var claim = DueClaim(DbValue.text("m1"), 3, 61_000_000, DbRow.from_values([DbValue.text("m1")], ["id"]))
+assert_equal(claim.key.as_text(), "m1")
+assert_equal(claim.lease_until_us, 61_000_000)
 ```
