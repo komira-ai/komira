@@ -8,3 +8,7 @@
 # A private list of words the public boundary lint refuses (root BUCK,
 # public_boundary): kept by the repository that passes it, never here.
 /.public_boundary_deny
+
+# Python bytecode
+__pycache__/
+*.pyc
