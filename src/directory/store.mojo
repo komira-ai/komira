@@ -45,20 +45,51 @@
 # is still one atomic compare-and-set, but a second call can read the
 # memberships between the first call's steps 4 and 5. The guard holds there
 # only with one writer of an organization's memberships at a time.
+#
+# INVITES. An invite is bound to one email, lasts INVITE_TTL_US (7 days), and
+# is redeemed at most once. `issue_invite` draws an `oi_` token from the
+# caller's entropy, stores only its SHA-256 (login_tokens.hash_token) with the
+# normalized email at INVITE_PENDING, and hands the token back once.
+# `preview_invite` finds a presented token by that hash and answers None
+# unless the invite is pending and `now_us` is before `expires_at`.
+# `redeem_invite` compares the normalized email first, so a wrong email
+# answers None and leaves the invite usable, then moves the status from
+# pending to redeemed in one update guarded on the id, the pending status and
+# the version it read: of two redeems at once only one passes, and the other
+# answers None. `revoke_invite` moves a pending invite of the given
+# organization to revoked. None of them opens a transaction, so a caller that
+# redeems inside its own (creating the user and the membership with it) and
+# rolls back leaves the invite pending. Whether the inviter may issue or
+# revoke, and the membership a redeem leads to, are the caller's.
 # =============================================================================
 
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.runtime_trait import Runtime
 
 from db import Database, DbColVal, DbValue, Filter, Order, Pred, Uuid
+from login_tokens import InviteToken, TokenEntropy, hash_token
 
-from directory.errors import ERR_EMAIL_TAKEN, ERR_ORG_EXISTS, ERR_USER_EXISTS
+from directory.email import normalize_email
+from directory.errors import (
+    ERR_EMAIL_TAKEN,
+    ERR_INVITE_EMAIL_EMPTY,
+    ERR_INVITE_EXISTS,
+    ERR_ORG_EXISTS,
+    ERR_USER_EXISTS,
+)
 from directory.role import Role
 from directory.rows import (
+    INVITE_PENDING,
+    INVITE_REDEEMED,
+    INVITE_REVOKED,
+    INVITE_TTL_US,
+    Invite,
     Membership,
     Organization,
     User,
     check_tier,
+    invite_from_row,
+    invite_to_row,
     membership_from_row,
     membership_to_row,
     organization_from_row,
@@ -67,9 +98,11 @@ from directory.rows import (
     user_to_row,
 )
 from directory.schema import (
+    INVITES,
     MEMBERSHIPS,
     ORGANIZATIONS,
     USERS,
+    invite_cols,
     membership_cols,
     organization_cols,
     user_cols,
@@ -364,6 +397,131 @@ struct DirectoryStore[DB: Database](Movable):
         for i in range(rows.__len__()):
             out.append(membership_from_row(rows.row(i)))
         return out^
+
+    # ---- invites ------------------------------------------------------------
+
+    def issue_invite[
+        RT: Runtime, E: TokenEntropy
+    ](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        mut entropy: E,
+        id: Uuid,
+        org: Uuid,
+        email: String,
+        role: Role,
+        invited_by: Uuid,
+        now_us: Int64,
+    ) raises -> InviteToken:
+        """Insert a pending invite `id` to `org` for `email` (stored
+        normalized) with `role`, expiring at `now_us + INVITE_TTL_US`, and
+        return its token: the only time the plaintext is given out. Raises
+        ERR_INVITE_EMAIL_EMPTY when the normalized email is empty, and
+        ERR_INVITE_EXISTS when `id` exists; a failed entropy draw raises its
+        own error. In each case nothing is written."""
+        var bound = normalize_email(email)
+        if bound.byte_length() == 0:
+            raise Error(String(ERR_INVITE_EMAIL_EMPTY))
+        var token = InviteToken.generate(entropy)
+        var invite = Invite(
+            id=id,
+            org=org,
+            token_hash=token.hashed(),
+            role=role,
+            email=bound^,
+            status=INVITE_PENDING,
+            invited_by=invited_by,
+            expires_at=now_us + INVITE_TTL_US,
+            created_at=now_us,
+            version=Int64(1),
+        )
+        var won = self._db.create_if_absent[RT](
+            reactor, String(INVITES), String("id"), _uuid(id), invite_cols(), invite_to_row(invite)
+        )
+        if not won:
+            raise Error(String(ERR_INVITE_EXISTS))
+        return token^
+
+    def preview_invite[
+        RT: Runtime
+    ](mut self, mut reactor: Reactor[RT.Sink], token: String, now_us: Int64) raises -> Optional[Invite]:
+        """The invite `token` names, while it is pending and `now_us` is
+        before its `expires_at`; None for an unknown, redeemed, revoked or
+        expired one. Reads only. Raises ERR_UNKNOWN_INVITE_STATUS or
+        ERR_UNKNOWN_ROLE on a stored value it does not know."""
+        var got = self._db.get_by_key[RT](
+            reactor, String(INVITES), invite_cols(), String("token_hash"), DbValue.text(hash_token(token))
+        )
+        if not got:
+            return Optional[Invite]()
+        var invite = invite_from_row(got.take())
+        if not invite.is_pending() or now_us >= invite.expires_at:
+            return Optional[Invite]()
+        return Optional[Invite](invite^)
+
+    def redeem_invite[
+        RT: Runtime
+    ](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        token: String,
+        email: String,
+        now_us: Int64,
+    ) raises -> Optional[Invite]:
+        """Use the invite up: the invite as redeemed (status
+        INVITE_REDEEMED, version moved by one) when `preview_invite` finds
+        it and `normalize_email(email)` equals its email; None otherwise. A
+        wrong email writes nothing, so the invite stays usable. Of two
+        redeems at once only one wins; the other answers None."""
+        var found = self.preview_invite[RT](reactor, token, now_us)
+        if not found:
+            return Optional[Invite]()
+        var invite = found.take()
+        if normalize_email(email) != invite.email:
+            return Optional[Invite]()
+        var guard = List[Pred]()
+        guard.append(Pred.eq(String("id"), _uuid(invite.id)))
+        guard.append(Pred.eq(String("status"), DbValue.int8(Int64(INVITE_PENDING))))
+        guard.append(Pred.eq(String("version"), DbValue.int8(invite.version)))
+        var updates = List[DbColVal]()
+        updates.append(DbColVal.bind(String("status"), DbValue.int8(Int64(INVITE_REDEEMED))))
+        var n = self._db.conditional_update[RT](
+            reactor,
+            String(INVITES),
+            Filter.all_of(guard^),
+            updates^,
+            False,
+            Optional[String](String("version")),
+            List[String](),
+        )
+        if n != 1:
+            return Optional[Invite]()
+        invite.status = INVITE_REDEEMED
+        invite.version += 1
+        return Optional[Invite](invite^)
+
+    def revoke_invite[RT: Runtime](mut self, mut reactor: Reactor[RT.Sink], org: Uuid, id: Uuid) raises -> Bool:
+        """Move invite `id` of `org` from pending to revoked and its version
+        by one. False, with nothing written, when there is no pending invite
+        `id` in `org`: unknown, another organization's, redeemed or already
+        revoked. It reads no time, so an expired invite that is still
+        pending is revoked too."""
+        var guard = List[Pred]()
+        guard.append(Pred.eq(String("id"), _uuid(id)))
+        guard.append(Pred.eq(String("org"), _uuid(org)))
+        guard.append(Pred.eq(String("status"), DbValue.int8(Int64(INVITE_PENDING))))
+        var updates = List[DbColVal]()
+        updates.append(DbColVal.bind(String("status"), DbValue.int8(Int64(INVITE_REVOKED))))
+        var n = self._db.conditional_update[RT](
+            reactor,
+            String(INVITES),
+            Filter.all_of(guard^),
+            updates^,
+            False,
+            Optional[String](String("version")),
+            List[String](),
+        )
+        return n > 0
 
     # ---- the last-admin guard -----------------------------------------------
 

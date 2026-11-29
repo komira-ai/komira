@@ -185,6 +185,14 @@ other. After merge, `release-macos.yml` builds every twin, as
 example that cannot run on macOS by design says so on its page; none does today. The TypeScript
 examples have no macOS run yet.
 
+The other supported Pythons (python/pythons.bzl: CPython 3.11, 3.12 and 3.14) each have one run of
+every example and probe: on linux-x86_64, `//python/docs/tasks:examples_py311`, `:examples_py312`
+and `:examples_py314`, each a root of the check set of its own (one file under
+`ci/roots/komira/python/docs/`), so the pull request's check runs them; on macOS
+arm64, their twins `:examples_py311_macos_arm64` and so on, on the pinned macOS interpreter of that
+minor, which `release-macos.yml` builds in the same step after merge. A run that fails names the
+task or probe and its line.
+
 ## Writing an example whose output is stable
 
 The comparison is byte for byte, and there is no word to skip or normalize a line. So an example

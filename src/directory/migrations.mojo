@@ -12,6 +12,12 @@
 # The email and slug columns are UNIQUE. The store also checks the email
 # before it inserts a user, so a backend without unique constraints refuses a
 # second user with an email too.
+#
+# Steps are only ever added at the end, so a database migrated by an earlier
+# chain takes the new steps and keeps its rows. The invite table came after
+# the first four steps. Its token_hash column is UNIQUE, which also indexes
+# the lookup by hash; single use does not rest on it but on the redeem's
+# guarded update (store.mojo).
 # =============================================================================
 
 from async_rt.reactor.reactor import Reactor
@@ -65,6 +71,18 @@ def directory_migrations() -> List[Migration]:
         out,
         String("CREATE INDEX IF NOT EXISTS org_membership_user_id ON org_membership (user_id)"),
         "directory_v1_org_membership_user_id_idx",
+    )
+    _step(
+        out,
+        String(
+            "CREATE TABLE IF NOT EXISTS org_invite (id UUID PRIMARY KEY,"
+            " org UUID NOT NULL, token_hash TEXT NOT NULL UNIQUE,"
+            " role_int BIGINT NOT NULL, email TEXT NOT NULL,"
+            " status BIGINT NOT NULL, invited_by UUID NOT NULL,"
+            " expires_at BIGINT NOT NULL, created_at BIGINT NOT NULL,"
+            " version BIGINT NOT NULL)"
+        ),
+        "directory_v1_org_invite",
     )
     return out^
 

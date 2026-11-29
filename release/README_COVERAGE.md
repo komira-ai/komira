@@ -234,6 +234,7 @@ Run by nobody:
 | [`parquet_footers`](../src/parquet_footers/README.md) | no | no | mojo_library | yes | build gate |
 | [`parquet_scan`](../src/parquet_scan/README.md) | no | no | mojo_library | yes | build gate |
 | [`parquet_writer`](../src/parquet_writer/README.md) | no | no | mojo_library | yes | build gate |
+| [`password`](../src/password/README.md) | no | no | mojo_library | yes | build gate |
 | [`phase_timers`](../src/phase_timers/README.md) | no | no | mojo_library | yes | build gate |
 | [`physical_plan`](../src/physical_plan/README.md) | no | no | mojo_library | yes | build gate |
 | [`pipeline_exec`](../src/pipeline_exec/README.md) | no | no | mojo_library | yes | build gate |
