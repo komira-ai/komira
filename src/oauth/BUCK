@@ -12,16 +12,22 @@ _RSA_KEY = {
 # `ClientCredentialSource`, which fetches a token on first use, refreshes it
 # 60 s before it expires and never serves a token after a failed refresh; the
 # token endpoint's wire (form-encoded request, JSON answer and error); the
-# authorization server metadata (RFC 8414); and the client registration
-# record shaped as RFC 7591 client metadata. The token endpoint is reached
-# through a one-method transport trait, so the package holds no HTTP stack.
+# authorization server metadata (RFC 8414); the client registration record
+# shaped as RFC 7591 client metadata; and the device authorization grant's
+# answer (RFC 8628 section 3.2) and error codes (section 3.5). The token
+# endpoint is reached through a one-method transport trait, so the package
+# holds no HTTP stack.
 #
 # The welded tests:
 # - test_form: the form encoding byte for byte and every parse refusal at its
 #   boundary.
 # - test_token_wire: the exact request and answer bytes; every refusal of
 #   the request parse with its error code, and of the answer parse; the error
-#   code read from an error body, which never repeats another byte.
+#   code read from an error body, which never repeats another byte; each
+#   RFC 8628 error code written and read back, the RFC 6749 codes unchanged.
+# - test_device_authorization: the RFC 8628 section 3.2 answer's exact
+#   bytes, its round trip, the RFC's own example, the defaults of its two
+#   optional members, and each refusal at its boundary.
 # - test_metadata: the RFC 8414 well-known URL (the RFC's own example), the
 #   document's exact bytes, its round trip, and each refusal.
 # - test_client_metadata: the golden record in the RFC 7591 section 3.1
@@ -48,6 +54,7 @@ mojo_library(
     test_srcs = [
         "tests/test_client.mojo",
         "tests/test_client_metadata.mojo",
+        "tests/test_device_authorization.mojo",
         "tests/test_form.mojo",
         "tests/test_metadata.mojo",
         "tests/test_no_product_vocabulary.mojo",
