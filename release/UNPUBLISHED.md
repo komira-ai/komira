@@ -41,7 +41,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | native dependency pending | 8 |
 | renamed or superseded | 0 |
 | depends on an unpublished library | 137 |
-| none | 7 |
+| none | 8 |
 
 ## The libraries
 
@@ -240,6 +240,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`table_store`](../src/table_store/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`telemetry_read`](../src/telemetry_read/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`telemetry_store`](../src/telemetry_store/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`totp`](../src/totp/) | none | every library it imports is published, and its README.md holds 3 examples |
 | [`tpch_answers`](../src/tpch_answers/) | test-only | the reference answers komira's benchmark queries are checked against |
 | [`udf`](../src/udf/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`viewport`](../src/viewport/) | depends on an unpublished library | imports `plan_expr` |
