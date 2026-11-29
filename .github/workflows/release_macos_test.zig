@@ -973,7 +973,7 @@ test "each edit of the real release-macos.yml that breaks the macOS build's cont
     // on the farm's workers, not a hosted macOS runner
     try expectRefused(ar, try replaced(ar, text, head, "  release-macos:\n    runs-on: macos-15\n"), "does not run on ubuntu-24.04");
     try expectRefused(ar, try replaced(ar, text, head, head ++ "    runs-on: macos-15\n"), "names a hosted macOS runner");
-    try expectRefused(ar, try replaced(ar, text, "    environment: build\n    timeout-minutes: 90\n", "    timeout-minutes: 90\n"), "not in the environment build");
+    try expectRefused(ar, try replaced(ar, text, "    environment: build\n    timeout-minutes: 120\n", "    timeout-minutes: 120\n"), "not in the environment build");
 
     // it does not hold up the Linux path
     try expectRefused(ar, try intoJob(ar, text, "    needs: release"), "waits on another job");
