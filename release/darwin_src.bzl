@@ -115,7 +115,7 @@ def darwin_src_libs(name, libs, **kwargs):
 # ---- the cases of darwin_src_findings, run when release/BUCK loads (darwin_src_cases) ----------------------
 
 _LIBS = ["komira//src/a:a", "komira//src/b:lib", "komira//src/x:x"]
-_EXCL = {"komira//src/x:x": "komira-limit:x-linux: Linux only"}
+_EXCL = {"komira//src/x:x": "x is Linux only"}
 _CURRENT = ["release/darwin_src/komira/src/a:a", "release/darwin_src/komira/src/b:lib"]
 
 def _case(name, got, want):
@@ -133,7 +133,7 @@ def darwin_src_cases():
     _case("a file whose library is gone", darwin_src_findings(_LIBS, _CURRENT + ["release/darwin_src/komira/src/gone:gone"], _EXCL), pre + "1 file(s) name no library of the list (first 1), delete each: release/darwin_src/komira/src/gone:gone" + post)
     _case("a file of an excluded library", darwin_src_findings(_LIBS, _CURRENT + ["release/darwin_src/komira/src/x:x"], _EXCL), pre + "1 file(s) name no library of the list (first 1), delete each: release/darwin_src/komira/src/x:x" + post)
     _case("a file whose path names no label", darwin_src_findings(_LIBS, _CURRENT + ["release/darwin_src/komira/src/a_a"], _EXCL), pre + "1 file(s) name no library of the list (first 1), delete each: release/darwin_src/komira/src/a_a" + post)
-    _case("an excluded row that names no library", darwin_src_findings(_LIBS, _CURRENT, dict(_EXCL, **{"komira//src/gone:gone": "komira-limit:gone"})), pre + "DARWIN_SRC_EXCLUDED (release/darwin_src.bzl) names 1 target(s) that are no library of komira//src/... (delete each row): komira//src/gone:gone" + post)
+    _case("an excluded row that names no library", darwin_src_findings(_LIBS, _CURRENT, dict(_EXCL, **{"komira//src/gone:gone": "gone is Linux only"})), pre + "DARWIN_SRC_EXCLUDED (release/darwin_src.bzl) names 1 target(s) that are no library of komira//src/... (delete each row): komira//src/gone:gone" + post)
     _case("an excluded row with a blank reason", darwin_src_findings(_LIBS, _CURRENT, {"komira//src/x:x": " "}), pre + "DARWIN_SRC_EXCLUDED (release/darwin_src.bzl) gives no reason for 1 target(s) (name the limit or the issue that keeps each out): komira//src/x:x" + post)
     _case("a library and a file swapped, both named", darwin_src_findings(["komira//src/a:a"], ["release/darwin_src/komira/src/b:b"], {}), pre + "1 library target(s) of komira//src/... have no file (first 1), add each as an empty file: release/darwin_src/komira/src/a:a; 1 file(s) name no library of the list (first 1), delete each: release/darwin_src/komira/src/b:b" + post)
     many = ["komira//src/m:" + c for c in "abcdefghijkl".elems()]
