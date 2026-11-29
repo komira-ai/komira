@@ -152,6 +152,7 @@ COVERAGE_BRANCH_GATE = {
     "komira//src/libc:libc": "its eight tests' branches all classify (94 arms of 5 files)",
     "komira//src/lz4:lz4": "its three tests' branches all classify (76 arms of 2 files, 16 of them `try` arms)",
     "komira//src/name_registry:name_registry": "its test's branches all classify (32 arms of 1 file)",
+    "komira//src/optimized_plan:optimized_plan": "its six tests' branches all classify (114 arms of 4 files)",
     # parquet left the list: ten of its tests' branches do not all
     # classify at this head, without the `try` rule as with it. An `or` and
     # an `and` whose result is returned (decode_helpers.mojo 210:9,
@@ -163,6 +164,7 @@ COVERAGE_BRANCH_GATE = {
     # call's compiler-made branch before, refused in a `try:` body by it.
     "komira//src/parquet_api:parquet_api": "its four tests' branches all classify (124 arms of 2 files)",
     "komira//src/parquet_codec:parquet_codec": "its 16 tests' branches all classify (416 arms of 8 files, 14 of them `try` arms)",
+    "komira//src/password:password": "its tests' branches all classify",
     "komira//src/physical_plan:physical_plan": "its two tests' branches all classify (148 arms of 2 files)",
     "komira//src/plan_ir:plan_ir": "its 25 tests' branches all classify (1514 arms of 10 files)",
     "komira//src/plan_stats:plan_stats": "its test's branches all classify (116 arms of 2 files)",

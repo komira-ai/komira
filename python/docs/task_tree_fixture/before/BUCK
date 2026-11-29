@@ -1,0 +1,22 @@
+# A fixture of tools/build/ci/tasks_cases.bzl: two task directories, 1-a and 2-b (with the probe 2-b/probe_x.py),
+# declared by task_examples (python/task_examples.bzl) as python/docs/tasks/BUCK
+# declares the real tree. The cases configure it and ask which of its targets
+# are roots of the check set, and which examples' macOS twins a change to one
+# of its files selects; nothing builds it (its wheels and driver are
+# placeholders), and the aggregate leaves it out (EXCLUDED of
+# tools/build/ci/rules.bzl).
+load("@komira//python:task_examples.bzl", "task_examples")
+
+_FILES = glob(["*/**"])
+
+task_examples(
+    name = "examples",
+    files = _FILES,
+    python = "komira//third_party/python:cpython",
+    wheels = ["placeholder_wheel.txt"],
+    script = "placeholder_driver.txt",
+    macos = struct(
+        python = "komira//third_party/python:cpython_macos",
+        wheels = ["placeholder_wheel.txt"],
+    ),
+)
