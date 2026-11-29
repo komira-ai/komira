@@ -4,9 +4,11 @@ Status: design. Nothing here is built in komira yet. This is the plan for portin
 system into komira and komira-work. An earlier draft of this document specified an OpenID Connect issuer instead
 (`docs/design/oidc_issuer.md` in this file's history). Where that draft and the earlier system disagree, **the
 earlier system's rule holds**. [Where the earlier rules replace the issuer draft](#where-the-earlier-rules-replace-the-issuer-draft)
-lists each difference and the edge case behind it. The OpenID Connect parts the earlier system never had are listed
-in [Not built in the earlier system](#not-built-in-the-earlier-system) and left out for now. The document ends with
-the [slices](#slices-one-pull-request-each-in-dependency-order), one pull request each, in dependency order.
+lists each difference and the edge case behind it. Identity tokens say only who the caller is and every permission
+is checked on each call; that is decided. The OpenID Connect parts the earlier system never had are listed in
+[Not built in the earlier implementation](#not-built-in-the-earlier-implementation-left-out-for-now). The document
+ends with the [slices](#slices-one-pull-request-each-in-dependency-order), one pull request each, in dependency
+order.
 
 ## What it is
 
@@ -422,7 +424,7 @@ The issuer draft is this document's predecessor, `docs/design/oidc_issuer.md` in
 
 | topic | issuer draft | ported rule | edge case behind the earlier rule |
 |---|---|---|---|
-| what a token says | left open; one option put a roles map in a 15-minute token | identity only, 300 s, checked live | a stamped permission outlives its revocation silently |
+| what a token says | a roles map was one option | identity only, 300 s, checked on each call; the roles option and the removal notices it needed are dropped | a stamped permission outlives its revocation silently |
 | token claims | `client_id`, `jti`, `scope`, `auth_time`, `sid`, profile claims; `sub` was `u-` plus base32 | `iss`, `sub`, `sub_kind`, `aud`, `org`, `iat`, `exp`; UUIDs | nothing a gate could read; `sub_kind` tells the person mint from the service mint |
 | `typ` | `at+jwt` | `JWT` | gateways that verify JWTs reject less common types |
 | leeway | 30 s | 0 | the 300 s lifetime is the bound; a leeway would widen it |
@@ -442,7 +444,7 @@ The issuer draft is this document's predecessor, `docs/design/oidc_issuer.md` in
 | device codes | 10 min, 20 consonants, normalized input | 300 s, `XXXX-XXXX` alphabet, exact match | kept as the earlier client expects them |
 | device approval | a page served by the issuer, with CSRF, an org choice and guessing limits | an authenticated `POST /device/approve` | approval comes from the signed-in app, not a page of the login service |
 
-## Not built in the earlier system
+## Not built in the earlier implementation, left out for now
 
 The earlier system never had an OpenID Connect issuer, so none of these is ported and all are left out for now:
 - discovery documents;
