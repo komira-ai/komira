@@ -1,9 +1,10 @@
 # =============================================================================
-# test_fixed_window.mojo — the fixed-window budget and the per-key limiter.
+# test_fixed_window.mojo — the fixed-window budget and the bounded per-key
+#   limiter.
 # =============================================================================
 #
 # Every test passes the time itself; none reads a clock. `_T0` is an
-# arbitrary instant in microseconds.
+# arbitrary instant of a monotonic clock, in microseconds.
 # =============================================================================
 
 from std.testing import assert_equal, assert_false, assert_true
@@ -16,16 +17,28 @@ comptime _S: Int64 = 1_000_000
 
 
 def _limiter(limit: Int, window_us: Int64) raises -> FixedWindowLimiter:
-    return FixedWindowLimiter(FixedWindow(limit, window_us))
+    return FixedWindowLimiter(FixedWindow(limit, window_us), 1000, 64)
+
+
+def _refusal(limit: Int, window_us: Int64, max_keys: Int, max_key_bytes: Int) -> String:
+    """The text the constructors raise, or "" when they build."""
+    try:
+        _ = FixedWindowLimiter(FixedWindow(limit, window_us), max_keys, max_key_bytes)
+    except e:
+        return String(e)
+    return String("")
 
 
 def test_budget_reports_what_it_was_built_with() raises:
     var w = FixedWindow(3, 10 * _S)
     assert_equal(w.limit(), 3)
     assert_equal(w.window_us(), 10 * _S)
-    var limiter = FixedWindowLimiter(w)
+    var limiter = FixedWindowLimiter(w, 7, 9)
     assert_equal(limiter.window().limit(), 3)
     assert_equal(limiter.window().window_us(), 10 * _S)
+    assert_equal(limiter.max_keys(), 7)
+    assert_equal(limiter.max_key_bytes(), 9)
+    assert_equal(limiter.held_keys(), 0)
 
 
 def test_smallest_budget_is_one_request_per_microsecond() raises:
@@ -36,28 +49,26 @@ def test_smallest_budget_is_one_request_per_microsecond() raises:
 
 
 def test_limit_below_one_refused() raises:
-    for limit in [0, -1]:
-        var refused = False
-        try:
-            _ = FixedWindow(limit, 10 * _S)
-        except e:
-            refused = True
-            assert_equal(String(e), "RateLimitError: the limit must be at least 1")
-        assert_true(refused, "a limit of " + String(limit) + " is refused")
+    var text = "RateLimitError: the limit must be at least 1"
+    assert_equal(_refusal(0, 10 * _S, 1, 1), text)
+    assert_equal(_refusal(-1, 10 * _S, 1, 1), text)
 
 
 def test_window_below_one_microsecond_refused() raises:
-    for window in [Int64(0), Int64(-1)]:
-        var refused = False
-        try:
-            _ = FixedWindow(3, window)
-        except e:
-            refused = True
-            assert_equal(
-                String(e),
-                "RateLimitError: the window must be at least 1 microsecond",
-            )
-        assert_true(refused, "a window of " + String(window) + " is refused")
+    var text = "RateLimitError: the window must be at least 1 microsecond"
+    assert_equal(_refusal(3, 0, 1, 1), text)
+    assert_equal(_refusal(3, -1, 1, 1), text)
+
+
+def test_bounds_below_one_refused() raises:
+    assert_equal(
+        _refusal(3, 10 * _S, 0, 1), "RateLimitError: max_keys must be at least 1"
+    )
+    assert_equal(
+        _refusal(3, 10 * _S, 1, 0),
+        "RateLimitError: max_key_bytes must be at least 1",
+    )
+    assert_equal(_refusal(1, 1, 1, 1), "", "the smallest bounds build")
 
 
 def test_requests_past_the_limit_refused() raises:
@@ -134,14 +145,71 @@ def test_full_budget_again_after_the_window() raises:
     assert_false(limiter.allow("k", _T0 + 11 * _S), "window 2 is spent")
 
 
-def test_time_before_the_window_start_is_inside_the_window() raises:
+def test_time_never_runs_backwards() raises:
     var limiter = _limiter(1, 10 * _S)
     assert_true(limiter.allow("k", _T0), "opens the window at _T0")
+    assert_false(limiter.allow("k", _T0 + 9 * _S), "inside the window")
+    # An earlier instant counts as the latest one seen (_T0 + 9 s): it neither
+    # reopens the window nor holds it open past its end.
+    assert_false(limiter.allow("k", _T0 - 3600 * _S), "an earlier instant")
+    assert_true(limiter.allow("other", _T0 - 3600 * _S), "a new key opens at _T0 + 9 s")
+    assert_true(limiter.allow("k", _T0 + 10 * _S), "k's window ends on time")
     assert_false(
-        limiter.allow("k", _T0 - 3600 * _S),
-        "a clock stepped back an hour stays in the open window",
+        limiter.allow("other", _T0 + 18 * _S),
+        "other's window opened at _T0 + 9 s, the latest instant, not earlier",
     )
-    assert_true(limiter.allow("k", _T0 + 10 * _S), "which ends on time")
+    assert_true(limiter.allow("other", _T0 + 19 * _S), "and ends 10 s after it")
+
+
+def test_key_longer_than_the_bound_refused_and_not_held() raises:
+    var limiter = FixedWindowLimiter(FixedWindow(5, 10 * _S), 10, 4)
+    assert_true(limiter.allow("abcd", _T0), "a key of exactly max_key_bytes")
+    assert_false(limiter.allow("abcde", _T0), "one byte longer is refused")
+    assert_false(limiter.allow("abcde", _T0), "every time")
+    assert_false(limiter.allow("ééé", _T0), "the bound counts bytes, not letters")
+    assert_equal(limiter.held_keys(), 1, "only the key that fits is held")
+
+
+def test_ended_windows_are_dropped() raises:
+    var limiter = _limiter(1, 10 * _S)
+    for i in range(5):
+        assert_true(limiter.allow("k" + String(i), _T0 + Int64(i) * _S), "opens")
+    assert_equal(limiter.held_keys(), 5)
+    assert_true(limiter.allow("late", _T0 + 12 * _S), "a request at _T0 + 12 s")
+    # k0, k1 and k2 opened at or before _T0 + 2 s, so their windows ended.
+    assert_equal(limiter.held_keys(), 3, "k3, k4 and late are left")
+    assert_true(limiter.allow("other", _T0 + 30 * _S), "a request at _T0 + 30 s")
+    assert_equal(limiter.held_keys(), 1, "only the new key is left")
+
+
+def test_full_table_drops_the_earliest_window_for_a_new_key() raises:
+    var limiter = FixedWindowLimiter(FixedWindow(1, 60 * _S), 3, 64)
+    assert_true(limiter.allow("a", _T0), "a opens at _T0")
+    assert_true(limiter.allow("b", _T0 + 1 * _S), "b opens at _T0 + 1 s")
+    assert_true(limiter.allow("c", _T0 + 2 * _S), "c opens at _T0 + 2 s")
+    assert_false(limiter.allow("a", _T0 + 3 * _S), "a is spent")
+    # The table is full: d takes the place of a, whose window opened first.
+    assert_true(limiter.allow("d", _T0 + 3 * _S), "a new key when full")
+    assert_equal(limiter.held_keys(), 3, "never more than max_keys")
+    assert_false(limiter.allow("b", _T0 + 4 * _S), "b is still counted")
+    assert_false(limiter.allow("c", _T0 + 4 * _S), "c is still counted")
+    assert_false(limiter.allow("d", _T0 + 4 * _S), "d is counted")
+    # a was dropped, so it comes back with a whole budget (and drops b).
+    assert_true(limiter.allow("a", _T0 + 4 * _S), "a starts over")
+    assert_true(limiter.allow("b", _T0 + 5 * _S), "b was dropped for a")
+    assert_equal(limiter.held_keys(), 3)
+
+
+def test_many_keys_stay_within_the_bound() raises:
+    var limiter = FixedWindowLimiter(FixedWindow(2, 60 * _S), 4, 64)
+    # A thousand distinct keys inside one window: the table never grows past
+    # four, and the four latest keys are the ones still counted.
+    for i in range(1000):
+        assert_true(limiter.allow("k" + String(i), _T0), "each new key is allowed")
+        assert_true(limiter.held_keys() <= 4, "held keys stay within max_keys")
+    for i in range(996, 1000):
+        assert_true(limiter.allow("k" + String(i), _T0), "second request")
+        assert_false(limiter.allow("k" + String(i), _T0), "third is over 2")
 
 
 def main() raises:
@@ -149,6 +217,7 @@ def main() raises:
     test_smallest_budget_is_one_request_per_microsecond()
     test_limit_below_one_refused()
     test_window_below_one_microsecond_refused()
+    test_bounds_below_one_refused()
     test_requests_past_the_limit_refused()
     test_each_key_has_its_own_budget()
     test_keys_are_compared_byte_for_byte()
@@ -156,5 +225,9 @@ def main() raises:
     test_refused_requests_do_not_extend_the_window()
     test_new_window_begins_at_the_request_that_opens_it()
     test_full_budget_again_after_the_window()
-    test_time_before_the_window_start_is_inside_the_window()
+    test_time_never_runs_backwards()
+    test_key_longer_than_the_bound_refused_and_not_held()
+    test_ended_windows_are_dropped()
+    test_full_table_drops_the_earliest_window_for_a_new_key()
+    test_many_keys_stay_within_the_bound()
     print("PASS rate_limit test_fixed_window")

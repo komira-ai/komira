@@ -1,16 +1,19 @@
 # rate_limit
 
-In-memory fixed-window rate limiting, one limiter per process. The caller passes the time in microseconds, so
-nothing reads a clock and a test drives the windows directly.
+Bounded in-memory fixed-window rate limiting. The caller passes the time in microseconds of a monotonic clock
+(for example `clock.now_ns() // 1000`), so nothing reads a clock and a test drives the windows directly.
 
 - `FixedWindow(limit, window_us)` is a budget: at most `limit` requests per `window_us` microseconds. It raises
   `RateLimitError: the limit must be at least 1` or `RateLimitError: the window must be at least 1 microsecond`,
   so a budget that refuses everything or allows everything cannot be built.
-- `FixedWindowLimiter(window)` keeps a counter per key. `allow(key, now_us)` returns `True` and counts the request
-  when it is inside the key's budget, and `False` otherwise. Keys are compared byte for byte.
-- `RateLimiter(config)` holds the two budgets of a sign-in service. `allow_address(address, now_us)` counts per
-  client address; `allow_email(email, now_us)` counts per email. `RateLimitConfig.defaults()` is 30 requests per
-  60 seconds per address and 8 per 60 seconds per email.
+- `FixedWindowLimiter(window, max_keys, max_key_bytes)` keeps a counter per key. `allow(key, now_us)` returns
+  `True` and counts the request when it is inside the key's budget, and `False` otherwise. Keys are compared byte
+  for byte.
+- `ClientAddress(trusted_proxies)` says where a request's client address comes from, and `address_key(address)`
+  is the key it is counted under.
+- `RateLimiter(config)` holds the budgets of a sign-in service: `allow_address(address, now_us)` per client
+  address, and `allow_address_email(address, email, now_us)` per address and email. `RateLimitConfig.defaults()`
+  is 30 requests per 60 seconds per address and 8 per 60 seconds per address and email.
 
 ## The window
 
@@ -21,57 +24,99 @@ that refused it ends.
 
 ```mojo
 from rate_limit import FixedWindow, FixedWindowLimiter
-from std.testing import assert_false, assert_true
+from std.testing import assert_equal, assert_false, assert_true
 
 var S = Int64(1_000_000)
-var t0 = Int64(1_800_000_000) * S
-var limiter = FixedWindowLimiter(FixedWindow(2, 10 * S))
+var t0 = Int64(5_000) * S  # a monotonic clock's microseconds
+var limiter = FixedWindowLimiter(FixedWindow(2, 10 * S), max_keys=1000, max_key_bytes=64)
 assert_true(limiter.allow("k", t0))
 assert_true(limiter.allow("k", t0 + 1 * S))
 assert_false(limiter.allow("k", t0 + 2 * S))  # over the limit
 assert_false(limiter.allow("k", t0 + 10 * S - 1))  # refused requests did not extend the window
 assert_true(limiter.allow("k", t0 + 10 * S))  # a new window, with its whole budget
-assert_true(limiter.allow("other", t0))  # every key has its own budget
+assert_true(limiter.allow("other", t0 + 10 * S))  # every key has its own budget
+assert_equal(limiter.held_keys(), 2)
 ```
 
-A time before the window's start (a wall clock stepped back) counts inside the open window. The limiter keeps
-one counter per key it has seen and drops none, and limiters in two processes count apart.
+A fixed window counts each window apart, so a caller can send `limit` requests at the end of one window and
+`limit` more at the start of the next: up to twice the limit inside one `window_us` that spans a boundary.
 
-## Per address and per email
+The limiter uses the latest instant it has been given. An earlier `now_us` counts as that latest instant, so time
+never runs backwards inside the limiter; with a wall clock, a step back would hold windows open until the clock
+caught up, which is why the time must come from a monotonic clock.
 
-The client address is the caller's to find, for example the first hop of `X-Forwarded-For`. It is the key as
-given; a request without an address passes the empty string, so all such requests share one budget.
+## Bounded memory
 
-The per-email key is the email with leading and trailing spaces and tabs removed and `A`-`Z` folded to `a`-`z`,
-so casing and padding do not buy a second budget. Nothing else changes: other whitespace stays, and letters
-outside ASCII are not folded. The key is only a counter key, never the stored identity. The two budgets are
-counted apart: a request charged to both counts once in each.
+Keys are chosen by whoever sends the requests, so the table is bounded:
+
+- a key longer than `max_key_bytes` is refused and never stored;
+- a key whose window has ended is dropped before the next request is charged;
+- at most `max_keys` keys are held. A new key that finds the table full first drops the key whose window opened
+  earliest; that key's counter is lost, and it starts from a whole budget when it comes back. Dropping a key only
+  gives that key a fresh budget, and filling the table takes `max_keys` requests from distinct keys in one window.
+
+Each drop is O(1) amortized: windows all have the same length, so they end in the order they opened in.
+
+## The client address
+
+The per-address key must be an address the client cannot choose. Every `X-Forwarded-For` hop the client sends is
+its own text; a proxy appends the address it received the request from at the right-hand end. `ClientAddress(0)`
+answers the transport's peer address and never reads the header. `ClientAddress(n)`, behind `n` proxies the
+operator runs, answers the `n`-th hop from the right, the one the outermost of them appended; a header with fewer
+hops answers the peer. Several `X-Forwarded-For` lines are passed joined by commas, in the order received.
+
+## Per address, and per address and email
+
+`allow_address` is charged for every public request. `allow_address_email` is the stricter budget for the
+requests that name an email, charged after `allow_address` allowed the request. Keying it by the pair means that
+failures from other addresses never spend it, so nobody can lock a person out by failing from elsewhere; the
+per-address budget bounds how many emails one address can try.
+
+The address is at most 64 bytes and is counted under `address_key(address)`. One client holds many text forms of
+addresses: an IPv6 network gives each subscriber at least a /64 to rotate through, and an IPv4 address can be
+written as an IPv4-mapped IPv6 one. So an IPv6 address (a `%zone` suffix dropped) is counted by its /64, written
+`2001:db8:0:1::/64`; an IPv4-mapped one by its IPv4 form; and anything else (an IPv4 address, text that is not
+IPv6) as given. A request without an address passes the empty string, so all such requests share one budget.
+The email is keyed with leading and trailing ASCII whitespace and no-break spaces
+(U+00A0) removed and `A`-`Z` folded to `a`-`z`, at most 254 bytes. Letters outside ASCII are not folded and no
+Unicode normalization is applied. A longer address or email key is refused. The key is only a counter key, never
+the stored identity. The budgets are counted apart: a request charged to both counts once in each.
 
 ```mojo
-from rate_limit import FixedWindow, RateLimitConfig, RateLimiter
+from rate_limit import ClientAddress, FixedWindow, RateLimitConfig, RateLimiter, address_key
 from std.testing import assert_equal, assert_false, assert_true
 
-var now = Int64(1_800_000_000_000_000)
+var now = Int64(5_000_000_000)
+var source = ClientAddress(1)  # one proxy the operator runs
 var limiter = RateLimiter(RateLimitConfig.defaults())
 assert_equal(limiter.config().address.limit(), 30)
-assert_equal(limiter.config().email.limit(), 8)
+assert_equal(limiter.config().address_email.limit(), 8)
 
-for _ in range(30):
-    assert_true(limiter.allow_address("192.0.2.10", now))
-assert_false(limiter.allow_address("192.0.2.10", now))  # the 31st
-assert_true(limiter.allow_address("", now))  # no address: one shared budget
+for i in range(30):
+    var header = "198.51.100." + String(i) + ", 192.0.2.10"  # the client wrote the first hop
+    assert_true(limiter.allow_address(source.of("203.0.113.5", header), now))
+assert_false(limiter.allow_address(source.of("203.0.113.5", "203.0.113.99, 192.0.2.10"), now))
 
 for _ in range(8):
-    assert_true(limiter.allow_email("Person@Mail.example", now))
-assert_false(limiter.allow_email(" person@mail.example\t", now))  # the same budget
+    assert_true(limiter.allow_address_email("198.51.100.7", "Person@Mail.example", now))
+assert_false(limiter.allow_address_email("198.51.100.7", " person@mail.example\t", now))
+assert_true(limiter.allow_address_email("198.51.100.8", "person@mail.example", now))  # another address
+
+assert_equal(address_key("2001:DB8:0:1::7"), "2001:db8:0:1::/64")  # one key for the whole /64
+assert_equal(address_key("::ffff:192.0.2.10"), "192.0.2.10")
 
 var strict = RateLimiter(
     RateLimitConfig(
-        address=FixedWindow(100, 60_000_000), email=FixedWindow(3, 60_000_000)
+        address=FixedWindow(100, 60_000_000),
+        address_email=FixedWindow(3, 60_000_000),
+        max_keys=10_000,
     )
 )
-assert_equal(strict.config().email.limit(), 3)
+assert_equal(strict.config().max_keys, 10_000)
 ```
 
-The limiter has no lock: the owner serializes its calls, for example one limiter per serving thread. `allow`,
-`allow_address` and `allow_email` cannot fail.
+## Each process counts apart
+
+The state is in memory and per instance: two processes, or two limiters, each give a client its own budget. The
+limiter has no lock; the owner serializes its calls, for example one limiter per serving thread. `allow`,
+`allow_address` and `allow_address_email` cannot fail.

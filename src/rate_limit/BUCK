@@ -1,26 +1,41 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
-# In-memory fixed-window rate limiting: `FixedWindow`, a budget of `limit`
-# requests per `window_us` microseconds, refused when built if either is below
-# 1; `FixedWindowLimiter`, a counter per key against one budget, where a
-# refused request is not counted and does not extend the window; and
-# `RateLimiter`, a sign-in service's two budgets, per client address (the key
-# as given, the empty string for a request without one) and per email
-# (trimmed of spaces and tabs, `A`-`Z` folded), at 30 and 8 requests per 60 s
-# by default. The caller passes the time. No deps beyond the standard library.
+# Bounded in-memory fixed-window rate limiting: `FixedWindow`, a budget of
+# `limit` requests per `window_us` microseconds, refused when built if either
+# is below 1; `FixedWindowLimiter`, a counter per key against one budget, where
+# a refused request is not counted and does not extend the window, ended
+# windows are dropped, at most `max_keys` keys are held (the earliest-opened
+# window goes first) and a key longer than `max_key_bytes` is refused;
+# `address_key`, an IPv6 address counted by its /64 and an IPv4-mapped one by
+# its IPv4 form; `ClientAddress`, the transport's peer or the `X-Forwarded-For` hop the
+# outermost operator-run proxy appended; and `RateLimiter`, a sign-in
+# service's budgets per client address and per address and email (trimmed of
+# ASCII whitespace and U+00A0, `A`-`Z` folded), at 30 and 8 requests per 60 s
+# by default. The caller passes a monotonic clock's time. No deps beyond the
+# standard library.
 #
 # The welded tests:
-# - test_fixed_window: the budget's refusals with their exact text; the
-#   requests past the limit refused; keys apart and compared byte for byte;
-#   the window's end to the microsecond; refused requests neither counted nor
-#   extending the window; a window opened by the request that finds none; a
-#   time before the window's start inside the window.
+# - test_address_key: IPv4 and other text kept; IPv6 counted by its /64 in
+#   one spelling; the zone dropped; IPv4-mapped counted as IPv4; malformed
+#   IPv6 kept as given; two addresses of one /64, and a mapped and a plain
+#   IPv4, share one budget.
+# - test_fixed_window: the budget's and the bounds' refusals with their exact
+#   text; the requests past the limit refused; keys apart and compared byte
+#   for byte; the window's end to the microsecond; refused requests neither
+#   counted nor extending the window; a window opened by the request that
+#   finds none; time never running backwards; a key over the byte bound
+#   refused and not held; ended windows dropped; a full table dropping the
+#   earliest window; a thousand keys held to the bound.
+# - test_client_address: the peer with no proxy; the right-most hop behind
+#   one proxy, the outer proxy's hop behind two; the peer when hops are
+#   missing; hops trimmed; rotating spoofed hops get no fresh budget.
 # - test_rate_limiter: the defaults; the 31st request per address refused; a
 #   refused request does not extend the window; the window resets; requests
-#   without an address share one bucket; the address not normalized; the 9th
-#   request per email refused; email casing and padding share one budget,
-#   other whitespace and letters outside ASCII do not; the two budgets
-#   counted apart.
+#   without an address share one bucket; text that is not IPv6 kept and
+#   bounded; the 9th request per address and email refused; failures from
+#   other addresses do not lock an email out; email casing, ASCII whitespace
+#   and U+00A0 share one budget, other bytes and letters outside ASCII do
+#   not; the email key bounded; the two budgets counted apart.
 # - test_no_product_vocabulary: the sources name no product concept and hold
 #   no early date (komira_test_vocabulary).
 mojo_library(
@@ -28,6 +43,8 @@ mojo_library(
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
     deps = [],
     test_srcs = [
+        "tests/test_address_key.mojo",
+        "tests/test_client_address.mojo",
         "tests/test_fixed_window.mojo",
         "tests/test_no_product_vocabulary.mojo",
         "tests/test_rate_limiter.mojo",
