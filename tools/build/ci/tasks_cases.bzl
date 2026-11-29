@@ -51,6 +51,9 @@ _AFTER_CHECKS = ["1-a", "2-b", "2-b__probe_x", "3-c", "examples"]
 # The roots of the real package that do not change with its tree (python/docs/tasks/BUCK).
 _REAL_ROOTS = [
     "examples",
+    "examples_py311",
+    "examples_py312",
+    "examples_py314",
     "pages",
     "refuses_example_that_raises",
     "refuses_probe_that_runs",

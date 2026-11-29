@@ -150,7 +150,11 @@ worker, and a build for linux runs on linux as before:
   Linux 3.13; any other plain label too): the macro configures
   the target for linux x86_64 only (limit `python-linux-interpreters`), so a
   macOS build skips it as incompatible. A `select` or no `python` is not
-  marked. The farm's macOS tests run CPython 3.13 alone.
+  marked. The farm's macOS tests of these rules run CPython 3.13 alone; the
+  other macOS interpreters (`:cpython311_macos`, `:cpython312_macos`,
+  `:cpython314_macos`) are run only by the common-task examples'
+  `wheel_install_test`s (python/docs/tasks/BUCK), which name their platform
+  themselves.
 - The macOS CPython loads only the operating system's libraries, so
   `:cpython_macos` has no `native_libs` and nothing to `preload`.
 

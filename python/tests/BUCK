@@ -1,4 +1,4 @@
-load("@komira//python:dependencies.bzl", "DUCKDB_WHEEL", "PROTOBUF_MACOS", "PROTOBUF_REQUIREMENT", "PYARROW_MACOS", "PYARROW_WHEELS")
+load("@komira//python:dependencies.bzl", "DUCKDB_WHEEL", "PROTOBUF_MACOS", "PROTOBUF_REQUIREMENT", "PYARROW_MACOS", "PYARROW_MACOS_OTHER_WHEELS", "PYARROW_WHEELS")
 load("@komira//python:pythons.bzl", "PYTHONS")
 load("@komira//third_party/python:pins.bzl", "PROTOBUF_EDGES", "PROTOBUF_EDGES_MACOS", "WHEELS")
 load("@komira//tools/build/ci:aggregate.bzl", "ci_aggregate")
@@ -392,6 +392,19 @@ pinned_file(
     target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
     visibility = ["komira//python:", "komira//python/docs/tasks:"],
 )
+
+# The macOS arm64 pyarrow wheels of the other supported minors
+# (PYARROW_MACOS_OTHER_WHEELS: CPython 3.11, 3.12 and 3.14), read only by the
+# common-task examples' macOS runs on those minors (python/docs/tasks/BUCK,
+# `:examples_macos_arm64_py311` and so on), which release-macos.yml builds.
+[pinned_file(
+    name = w["file"],
+    url = w["url"],
+    sha256 = w["sha256"],
+    size_bytes = w["size"],
+    target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
+    visibility = ["komira//python/docs/tasks:"],
+) for w in PYARROW_MACOS_OTHER_WHEELS.values()]
 
 [python_wheel(
     name = "pyarrow-" + PYARROW_WHEELS[p["suffix"]]["file"].split("-")[2],
