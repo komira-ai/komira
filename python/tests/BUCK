@@ -380,8 +380,10 @@ pinned_file(
     visibility = ["komira//python:"],
 )
 
-# Read only by the macOS wheel's install test, which runs from
-# the macOS jobs of pypi.yml alone, never in a pull request.
+# Read by the macOS wheel's install test, which runs from the macOS jobs of
+# pypi.yml alone, and by the macOS twins of the common-task examples
+# (python/docs/tasks/BUCK), which pr.yml's macOS part builds for the examples a
+# change reaches.
 pinned_file(
     name = PYARROW_MACOS["file"],
     url = PYARROW_MACOS["url"],
@@ -678,8 +680,10 @@ _EDGE_MACOS_FILE = {v: m["url"].rsplit("/", 1)[1] for v, m in PROTOBUF_EDGES_MAC
     target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
 ) for v, m in PROTOBUF_EDGES_MACOS.items()]
 
-# Read only by the macOS wheel's install test, which runs from
-# the macOS jobs of pypi.yml alone, never in a pull request.
+# Read by the macOS wheel's install test, which runs from the macOS jobs of
+# pypi.yml alone, and by the macOS twins of the common-task examples
+# (python/docs/tasks/BUCK), which pr.yml's macOS part builds for the examples a
+# change reaches.
 pinned_file(
     name = PROTOBUF_MACOS["file"],
     url = PROTOBUF_MACOS["url"],
