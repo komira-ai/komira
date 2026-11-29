@@ -23,6 +23,11 @@ _SRCS = [
 
 _SUPPORT = ["tartest.zig"]
 
+# The files of node_act: the verbs, and the run-task-example verb that imports
+# them back; and the modules they import by name.
+_ACT_SRCS = ["node_act.zig", "task_example.zig"]
+_ACT_DEPS = ["//tools/build/act_util:act_util", "//tools/build/readme_examples:output"]
+
 [
     zig_test(
         name = name + "_unit",
@@ -65,13 +70,26 @@ zig_exe(
 # npm package, the node test and the esbuild bundle. Built behind its unit
 # tests; its process cases are tests//functional/node_act. tartest.zig is also
 # a module, so the tar extraction tests (act_util) and that driver test can
-# build archives.
+# build archives. node_act.zig and task_example.zig (the run-task-example verb)
+# import each other, so every compile of one is given both; the verb holds an
+# example's output to its file with the compare of the examples checker
+# (tools/build/readme_examples:output).
 zig_test(
     name = "node_act_unit",
     exec_compatible_with = LINUX_X86_64,
     src = "node_act_test.zig",
-    imports = ["node_act.zig"],
-    deps = ["//tools/build/act_util:act_util", ":node_tartest"],
+    imports = _ACT_SRCS,
+    deps = _ACT_DEPS + [":node_tartest"],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+)
+
+zig_test(
+    name = "task_example_unit",
+    exec_compatible_with = LINUX_X86_64,
+    src = "task_example_test.zig",
+    imports = _ACT_SRCS,
+    deps = _ACT_DEPS,
     busybox = "komira//tools/build/toolchains:busybox",
     zig = "komira//tools/build/toolchains:zig_next",
 )
@@ -80,8 +98,9 @@ zig_exe(
     name = "node_act",
     exec_compatible_with = LINUX_X86_64,
     src = "node_act.zig",
-    deps = ["//tools/build/act_util:act_util"],
-    unit_tests = [":node_act_unit", "komira//tools/build/toolchains:zig_next_version"],
+    imports = ["task_example.zig"],
+    deps = _ACT_DEPS,
+    unit_tests = [":node_act_unit", ":task_example_unit", "komira//tools/build/toolchains:zig_next_version"],
     busybox = "komira//tools/build/toolchains:busybox",
     zig = "komira//tools/build/toolchains:zig_next",
     visibility = ["PUBLIC"],
@@ -96,8 +115,9 @@ zig_exe(
     exec_compatible_with = TOOL_EXEC,
     target_compatible_with = DARWIN_ARM64,  # komira-limit:darwin-node
     src = "node_act.zig",
-    deps = ["//tools/build/act_util:act_util"],
-    unit_tests = [":node_act_unit", "komira//tools/build/toolchains:zig_next_version"],
+    imports = ["task_example.zig"],
+    deps = _ACT_DEPS,
+    unit_tests = [":node_act_unit", ":task_example_unit", "komira//tools/build/toolchains:zig_next_version"],
     target = row("darwin-arm64")["zig_triple"],
     busybox = "komira//tools/build/toolchains:busybox",
     zig = "komira//tools/build/toolchains:zig_next",
