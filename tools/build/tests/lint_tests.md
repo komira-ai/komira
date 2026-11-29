@@ -150,7 +150,8 @@ exactly (`src/tests/e2e/<surface>_e2e`, read from where Buck2 puts the
 target, not from the label's text: not a subpackage, not a longer name), a
 target whose default outputs another package's target made (an alias of a
 test elsewhere), a target that is no test (no `ExternalRunnerTestInfo`, no
-welded `test_srcs`), one test filling two cells of a surface, and a target
+welded `test_srcs`, not a `py_test` or `python_binding_test`, which give
+`PythonTestInfo`), one test filling two cells of a surface, and a target
 that does not exist (the macro makes every named target a dependency, so
 Buck2 refuses the graph; a target incompatible with the lint's platform fails
 it too, even under a pattern). It also fails when the vocabulary is not
@@ -186,11 +187,18 @@ names and which is built by its package pattern. That file and
 naming a target that does not exist) are no BUCK files: either, loadable,
 fails every cquery over `tests//...`, so the scenario
 [`analysis_refusals_lint`](../selftest/analysis_refusals_lint.zig) copies
-each into its directory of a scratch tree and analyses it there. The lint only analyses the
+each into its directory of a scratch tree and analyses it there. The same
+scenario analyses the two matrices of
+[`negative/surface_capability_matrix/python`](negative/surface_capability_matrix/python/BUCK),
+over a planted `pandas_e2e` package of a `py_test`, a `python_binding_test`
+and a `python_source_package` (stand-in interpreter and script, no Python
+file): `counted`, whose two filled cells name the two tests against a floor
+of 2, must analyse, and `python_not_test`, which also names the source
+package, must fail naming it as no test. The lint only analyses the
 e2e targets; `tests//functional/...` builds them.
 
 ```sh
 ./buck2 build //:surface_capability_matrix tests//functional/surface_capability_matrix:ok
 ./buck2 build tests//negative/surface_capability_matrix:alias           # must fail: ... stands for a target of tests//functional/surface_capability_matrix
-./buck2 test //tools/build/selftest:analysis_refusals_lint            # dangling and incompatible, in a scratch tree
+./buck2 test //tools/build/selftest:analysis_refusals_lint            # dangling and incompatible, in a scratch tree; the Python tests counted
 ```
