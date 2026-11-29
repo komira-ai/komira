@@ -184,6 +184,7 @@ Run by nobody:
 | [`log`](../src/log/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`log_index`](../src/log_index/README.md) | no | no | mojo_library | yes | build gate |
 | [`log_query`](../src/log_query/README.md) | no | no | mojo_library | yes | build gate |
+| [`login_tokens`](../src/login_tokens/README.md) | no | no | mojo_library | yes | build gate |
 | [`lowering`](../src/lowering/README.md) | no | no | mojo_library | yes | build gate |
 | [`lowering_rules`](../src/lowering_rules/README.md) | no | no | mojo_library | yes | build gate |
 | [`lz4`](../src/lz4/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
