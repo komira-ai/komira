@@ -180,6 +180,7 @@ mojo_library(
         "tests/test_worker_observability_integration.mojo",
         "tests/test_worker_shutdown_park_race.mojo",
         "tests/test_worker_spin_kevent_frequency.mojo",
+        "tests/test_worker_stack_depth.mojo",
     ],
     visibility = ["PUBLIC"],
 )
