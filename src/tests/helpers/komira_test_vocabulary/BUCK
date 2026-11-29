@@ -20,6 +20,7 @@ mojo_library(
         "//src/http_auth:",
         "//src/http_server:",
         "//src/jose:",
+        "//src/login_tokens:",
         "//src/oauth:",
         "//src/resource_gate:",
         "//src/tests/helpers/komira_test_issuer:",
