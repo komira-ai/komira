@@ -1,0 +1,45 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# In-memory fixed-window rate limiting: `FixedWindow`, a budget of `limit`
+# requests per `window_us` microseconds, refused when built if either is below
+# 1; `FixedWindowLimiter`, a counter per key against one budget, where a
+# refused request is not counted and does not extend the window; and
+# `RateLimiter`, a sign-in service's two budgets, per client address (the key
+# as given, the empty string for a request without one) and per email
+# (trimmed of spaces and tabs, `A`-`Z` folded), at 30 and 8 requests per 60 s
+# by default. The caller passes the time. No deps beyond the standard library.
+#
+# The welded tests:
+# - test_fixed_window: the budget's refusals with their exact text; the
+#   requests past the limit refused; keys apart and compared byte for byte;
+#   the window's end to the microsecond; refused requests neither counted nor
+#   extending the window; a window opened by the request that finds none; a
+#   time before the window's start inside the window.
+# - test_rate_limiter: the defaults; the 31st request per address refused; a
+#   refused request does not extend the window; the window resets; requests
+#   without an address share one bucket; the address not normalized; the 9th
+#   request per email refused; email casing and padding share one budget,
+#   other whitespace and letters outside ASCII do not; the two budgets
+#   counted apart.
+# - test_no_product_vocabulary: the sources name no product concept and hold
+#   no early date (komira_test_vocabulary).
+mojo_library(
+    name = "rate_limit",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    deps = [],
+    test_srcs = [
+        "tests/test_fixed_window.mojo",
+        "tests/test_no_product_vocabulary.mojo",
+        "tests/test_rate_limiter.mojo",
+    ],
+    test_deps = ["//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary"],
+    test_data = {
+        # The vocabulary test reads the library's own sources, staged at their
+        # repository paths.
+        "tests/test_no_product_vocabulary.mojo": glob(
+            ["**/*.mojo"],
+            exclude = ["tests/**/*.mojo"],
+        ),
+    },
+    visibility = ["PUBLIC"],
+)
