@@ -41,6 +41,7 @@ Run by nobody:
 | [`async_rt`](../src/async_rt/README.md) | no | no | mojo_library | yes | build gate |
 | [`atomic_alias`](../src/atomic_alias/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`authz_api`](../src/authz_api/README.md) | no | no | mojo_library | yes | build gate |
+| [`authz_live`](../src/authz_live/README.md) | no | no | mojo_library | yes | build gate |
 | [`avro`](../src/avro/README.md) | no | no | mojo_library | yes | build gate |
 | [`aws_apigatewayv2`](../src/aws_apigatewayv2/README.md) | no | no | mojo_library | yes | build gate |
 | [`aws_core`](../src/aws_core/README.md) | no | no | mojo_library | yes | build gate |
