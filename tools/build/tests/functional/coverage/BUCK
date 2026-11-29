@@ -543,8 +543,9 @@ cov_debug_check(
 # source decision (`if`, `elif`, `or`, `and`) and whose test takes some of
 # its arms, never the first (and a String destroyed at an `if`, loops over
 # collections, a Dict subscript, user masks, raising calls in `try:`
-# bodies, `and`/`or` whose result is returned, stored or passed on, a
-# function only a folded-away assert failure calls): with
+# bodies, `and`/`or` whose result is returned, stored or passed on, an
+# `if`/`elif` in a `comptime for`, a function only a folded-away assert
+# failure calls): with
 # coverage (forced here, as for covlib_forced) it has [coverage][bc],
 # [coverage][pgo_bin] and [coverage][branch].
 mojo_library(
@@ -558,6 +559,7 @@ mojo_library(
         "branchlib/shapes.mojo",
         "branchlib/strings.mojo",
         "branchlib/trial.mojo",
+        "branchlib/unrolled.mojo",
         "branchlib/unrun.mojo",
         "branchlib/values.mojo",
     ],
@@ -618,15 +620,17 @@ mojo_library(
 
 # Test 47: the counters of `quarter` after test_threads's run are exact:
 # 8 threads x 1000000 calls, 2000000 returning 2 (i % 4 == 0), 2000000
-# returning 1, and 6000000 on the path where `r != 0`; 0 is a
-# counter Mojo's lowering of `%` adds for a negative `i`, which the test
-# never passes. The link asks for atomic counter updates
+# returning 1 and 4000000 returning 0: with Mojo 1.2.0 the counters of the
+# spanning tree's edges are the three arms, and none is on the edge where
+# `r != 0`. 0 is a counter Mojo's lowering of `%` adds for a negative `i`,
+# which the test never passes. The link asks for atomic counter updates
 # (tools/build/coverage/branch/README.md, "Atomic counters"); without them
 # the threads lose increments to each other, and the sorted counts read like
-# 0,268986,270087,801750 (tests//negative/coverage:branchnonatomic).
+# 0,268986,270087,801750 (measured with Mojo 1.1.0, whose largest counter was
+# the 6000000 calls with `r != 0`; tests//negative/coverage:branchnonatomic).
 cov_branch_check(
     name = "branch_counts_threads",
-    counts = [0, 2000000, 2000000, 6000000],
+    counts = [0, 2000000, 2000000, 4000000],
     exec_compatible_with = LINUX_X86_64,
     function = "quarter",
     profdata = ":branchmt[coverage][branch][test_threads]",
@@ -651,10 +655,10 @@ cov_branch_check(
 
 # Test 47: the branch records of test_score_arms's run
 # ([coverage][branch_info], cov_branch_classify) are its golden file byte for
-# byte. classify_score's `if` and both `elif`s are three branches Mojo puts
-# on the `if`'s line and column (4,5): 0/3 is the `if` (0 taken: the test
-# never asks for "invalid"), 1/3 the first `elif` (1 of 4), 2/3 the second
-# (1 of 3). The `or` (4,18) is a select whose right operand never decides
+# byte. classify_score's `if` and both `elif`s are three branches, each of
+# which Mojo 1.2.0 puts on its own line and column: the `if` (4,5: 0 taken,
+# the test never asks for "invalid"), the first `elif` (6,5: 1 of 4) and the
+# second (8,5: 1 of 3). The `or` (4,18) is a select whose right operand never decides
 # true (rhs 0,4), and the `and` (6,22) one whose right operand, `bonus`,
 # decides both ways once (rhs 1,1). shapes.mojo: the plain @always_inline
 # `pick`'s `if` is a select at its own line (9,5: 1,1), not at its call;
@@ -663,9 +667,8 @@ cov_branch_check(
 # 0,1: `b` never decides true) and the second's from the `if`'s branch
 # (rhs 1,0); the `while` (23,5: 3,2); the `range(` loop's two branches on
 # one value, one record (25,19: arm 0 the loop's end, 2, arm 1 an
-# iteration, 3); the ternary (27,15: 1,1). A classifier summing the three
-# branches at 4,5 into one record would give 2,9 here; one losing a
-# derivation, no rhs; one writing a decision tested twice, 25,19 twice.
+# iteration, 3); the ternary (27,15: 1,1). A classifier losing a
+# derivation gives no rhs; one writing a decision tested twice, 25,19 twice.
 # strings.mojo: `first` owns a String destroyed on its `if`'s return path,
 # so the IR holds five branches at the `if` (8,5): the `if` and the String
 # destructor's four, one record (1,1); a classifier reading the String's
@@ -719,6 +722,14 @@ cov_branch_check(
 # untested and/or (as it first did: `return a or b` refused) fails here; one
 # dropping its record loses 31,14 to 52,18; one deriving a right operand
 # from a test of other counts writes 80,29:rhs and 61,18:rhs.
+# unrolled.mojo: several decisions at one location. `lanes` has an `if` and
+# an `elif` in the body of a `comptime for` of three iterations, which the
+# compiler unrolls into three copies at the body's lines and columns. An
+# `if` with an `elif` keeps one record per copy, in IR order: the `if`
+# (10,9: 0/3, 1/3, 2/3, each 1,3) and the `elif` (12,9: 0/3 3,0, 1/3 2,1,
+# 2/3 1,2), for x = 0, 1, 2 and 5. A classifier summing the decisions of
+# one location into one record gives 10,9 3,9 and 12,9 6,3, both arms of
+# the `elif` covered although its first copy was never false.
 # test_gate_env calls none of branchlib: its record file is empty.
 # test_unrun asserts two known equal Tags equal: assert_equal's failure path,
 # which writes them (unrun.mojo's Tag.write_to), is a branch Mojo folds to

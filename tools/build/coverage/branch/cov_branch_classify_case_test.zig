@@ -39,7 +39,8 @@ const golden_summary = "3 measured file(s): 23 source decision(s) (if 13, elif 1
 // c.mojo 3,17:rhs = 3-1, 3; 7,14:rhs = 3, 4-3) and of an `or` under `not`
 // (11,15:rhs through `xor ..., true`: the branch's arms swapped, 5-3, 2);
 // two distinct branches of one function at one location (b.mojo 3,5:br:0/2 =
-// 1,4 and 1/2 = 1,3, as Mojo gives an `elif` its `if`'s location) summed
+// 1,4 and 1/2 = 1,3, as the copies of an `if` with an `elif` in a `comptime
+// for` body share their location) summed
 // into one; one decision tested twice (a.mojo 11,19's two branches on one
 // value with one weights node, as a `range(` loop has; c.mojo 3,5's select
 // and branch on the phi) written twice; a switch's three arms; files and
