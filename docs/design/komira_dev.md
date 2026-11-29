@@ -123,8 +123,8 @@ file, `site/install.tsv`. Its status column is about the install, not about task
 | Category: [all] Read  Transform  Aggregate  Clean  Join  Write  Databases  ...       |
 | Status:   [works] [partial] [specified]                                              |
 +--------------------------------------------------------------------------------------+
-|  1  How do I read a CSV file in Python?                          Read       works    |
-|  2  How do I select columns and filter rows in Python?           Transform  works    |
+|  1  How do I read a CSV file?                                    Read       works    |
+|  2  How do I select columns and filter rows?                     Read       works    |
 |  4  How do I group by a column and sum another column?           Aggregate  works    |
 | 11  How do I write a table to a CSV file?                        Write      partial  |
 | 20  How do I load a database query result into a DataFrame?      Databases  specified|
@@ -132,16 +132,12 @@ file, `site/install.tsv`. Its status column is about the install, not about task
 +--------------------------------------------------------------------------------------+
 ```
 
-Ordered by rank, most asked first. The category chips are the distinct values of the category
-column of `docs/tasks/tasks.tsv`; the text box matches the questions and their "Also asked as"
-lines. The filters are a few lines of script over the list; without a script the page shows the
-whole list grouped by category. The page lists only tasks that have a directory.
-
-The ranking comes from public signals: how often pandas calls appear in published notebooks, the
-canonical Stack Overflow questions, and the guides of DuckDB and polars. Many ranks have no count
-behind them, so `tasks.tsv` records for each task how firm its rank is (`measured`, `sourced` or
-`estimate`), and a later count can move a task without anyone mistaking a guess for a measurement.
-The first tasks and their rows land with the examples, not with this design.
+The list is [docs/tasks/catalogue.json](../tasks/catalogue.json), in its order: rank 1 is the
+most asked. [docs/tasks/README.md](../tasks/README.md) says what an entry holds and where the
+ranking comes from. The category chips are the catalogue's categories, and the text box matches the
+questions. The filters are a few lines of script over the list; without a script the page shows
+the whole list grouped by category. A catalogue entry whose status is `gap` is shown as
+`specified`, the word B24 gives a feature not built yet; the catalogue keeps the word `gap`.
 
 ### A task page: `/tasks/<slug>/`
 
@@ -149,87 +145,81 @@ The first tasks and their rows land with the examples, not with this design.
 +--------------------------------------------------------------------------------------+
 | Common tasks > Aggregate                                       [Copy page as MD]     |
 | # How do I group by a column and sum another column?                                 |
-| GROUP BY the key and aggregate: SELECT region, sum(amount) ... GROUP BY region,      |
-| or df.groupby("region").agg(...).                                                    |
+| Group by the column in SQL with GROUP BY and sum(), or call                          |
+| df.groupby("region")["amount"].sum() on a pandas-shaped frame, or ...                |
 |                                                                                      |
+| [SQL] [Python] [TypeScript: not published yet] [Mojo: not yet]                       |
 | [pip] [uv] ...   $ pip install komira                                                |
 | +----------------------------------------------------------------------------------+ |
 | | example.py: a whole program; it writes the orders.csv it reads                   | |
 | +----------------------------------------------------------------------------------+ |
 | Output                                                                               |
 | +----------------------------------------------------------------------------------+ |
-| | example.expected, with the tested version in place of <version>                  | |
+| | expected_output.txt: what the program printed, byte for byte                     | |
 | +----------------------------------------------------------------------------------+ |
 | Tested on komira 0.1.<n>                                                             |
-| Notes: an integer SUM is DECIMAL(38, 0) ...       Also asked as: pandas groupby sum  |
+| Notes: ...                                                                           |
 | Related: several aggregates at once; count rows per group; value counts              |
 +--------------------------------------------------------------------------------------+
 ```
 
-From top to bottom: the question as the H1, a one-sentence answer, the install line, the program,
-its output, the notes, "Also asked as" (the keyword forms people type), and related tasks. A
-`partial` page puts the part that works first and then says what does not work yet. A `specified`
-page has no program: it says what komira lacks for the task and links the issue that tracks it
-(B24).
+The page of one form is that form's `page.md`, as the task tree holds it: the question as the H1,
+a one-line answer, the program, its output, notes and related tasks. The site joins a task's forms
+into one page with a tab per form; the install tabs under them are the ones of the form shown. A
+`partial` page says on the page which part works. A `specified` task has no page in any tree, so
+the site writes a short one from its catalogue entry: the question, the words "komira cannot do
+this yet", and the issues the entry names (B24).
 
-## Where a task lives: `docs/tasks/<rank>-<slug>/`
+## Where a task lives
+
+The tasks are built, and the site reads them as they are. A task is one entry of
+[docs/tasks/catalogue.json](../tasks/catalogue.json) (`rank`, `slug`, `category`, `question`,
+`status`, `issues`). Each form (a language, and the part of komira it uses) keeps its examples in a
+tree of its own, one folder per task named `<rank>-<slug>`:
 
 ```text
-docs/tasks/
-  tasks.tsv                                  one row per task: directory, category, rank evidence
-  004-group-by-a-column-and-sum-another-column/
-    README.md                                the page: H1, answer, notes, related
-    example.py                               a whole program, run from the installed wheel
-    example.expected                         what it prints, compared line by line
+docs/tasks/catalogue.json                     the one catalogue
+python/docs/tasks/4-group-by-column-and-sum/  the Python form of rank 4
+    page.md                                   the page; it includes the two files below
+    example.py                                a whole program, run from the built wheel
+    expected_output.txt                       what it prints, compared byte for byte
 ```
 
-- **`README.md`** is the page's text. Its H1 is the question, ending in `?`, and its first paragraph
-  is the answer. It may have the sections `## Notes`, `## Also asked as`, `## What does not work
-  yet` and `## Related tasks`. Related tasks are relative links to sibling directories, so the
-  repository's link check (`//:docs`) already holds them, and GitHub shows the directory as a
-  readable page too.
-- **`example.py`** is a whole program: imports, the sample data it writes itself, the operation and
-  what it prints. **`example.expected`** is its output, with `<version>` and `<cwd>` standing for
-  the installed version and the run directory, as in `quickstart.expected`. The page shows the
-  tested version in place of `<version>`.
-- **The status follows from the files.** An example and no "What does not work yet" section:
-  `works`. Both: `partial`. No example: `specified`.
-- **The rank is a sort key.** Gaps between ranks are allowed, so a new task takes a free number and
-  no other directory is renamed.
-- **The slug is fixed when the task is created.** The generator reads it from the directory name,
-  never from the H1, so rewording a question does not move its page.
+[docs/tasks/README.md](../tasks/README.md) gives the rules and the checks that hold them:
+`//python/docs/tasks:pages` holds the catalogue to the tree and every page's includes to their
+files, and `//python/docs/tasks:<rank>-<slug>` runs each program from the built wheel in an empty
+directory. [task_examples_languages.md](task_examples_languages.md) adds the SQL, TypeScript and
+Mojo forms the same way, each in its own tree with its own runner, and gives each non-gap entry a
+`forms` record: `works`, `partial`, `not-shown` (not yet, with a reason) or `no-tab` (the form
+cannot express the task). This design adds nothing to those files; it only reads them:
 
-Every `docs/tasks/*/example.py` runs in an empty directory from the wheel installed into an empty
-environment, and its output must equal `example.expected` line for line, the way
-`//python:wheel_install_test` runs the quickstart. The examples harness builds that test outside
-this design; this design depends on its contract: it finds the programs by that glob, so no list
-of them can go stale, and it fails on any changed line. A change in behaviour updates
-`example.expected` in the same pull request (T19).
-
-**TypeScript and Mojo join a page by adding files.** `example.ts` with `example.ts.expected`, and
-`example.mojo` with `example.mojo.expected`, sit beside `example.py`, and the page's program gains
-a language tab. The TypeScript test runs the program from the packed npm package, as
-`//node:package_test` runs the addon. The Mojo test installs the `komira-ai/<name>` libraries the
-program imports, as the README end-to-end check does, so a Mojo tab appears only on tasks the
-published libraries can do. A TypeScript tab is shown once the npm row of `install.tsv` is no
-longer `not yet`; before that, the example is tested but not shown. The status stays the Python
-program's; another language adds a tab, nothing more.
+- **A tab per form**, for every form whose record is `works`, `partial` or `not-shown`; a
+  `not-shown` tab shows its reason, and a `no-tab` form has no tab. A form's tab shows its example
+  only once the package that runs it is published, which the install table records (the npm row
+  for TypeScript, the mopm row for Mojo); until then it shows "not published yet". Its examples are
+  tested in every pull request all the same.
+- **The slug is fixed when a task is created.** The URL is `/tasks/<slug>/`, with no rank, so
+  re-ranking a task, which renames its folders, does not move its page, and neither does rewording
+  its question.
 
 ## Built by the generator
 
 `./buck2 build //site:dist` writes the whole site as a directory. The generator,
-`//tools/build/site:generate`, is a Zig program with one Zig test target per scenario (B7). It reads
-Markdown with the reader the README examples tool already uses
+`//tools/build/site:generate`, is a Zig program with one Zig test target per scenario (B7). It is
+the site step of [documentation_tests.md](documentation_tests.md), from its second
+tier. It reads Markdown with the shared module the task checker already uses
 ([tools/build/markdown](../../tools/build/markdown/BUCK)) and adds an HTML writer for a small subset:
-headings, paragraphs, lists, tables, code blocks, code spans, emphasis and links. A page that uses
-anything else, raw HTML included, is refused with its file and line, so the HTML and the Markdown
-twin cannot say different things.
+headings, paragraphs, lists, tables, code blocks, code spans, emphasis and links. The `include` and
+`not-tested` markers are read and left out of the HTML. A page that uses anything else, other raw
+HTML included, is refused with its file and line, so the HTML and the Markdown twin cannot say
+different things.
 
 | Input | Becomes |
 |---|---|
 | `site/home.md`, `site/install.tsv` | the home page and the install tabs |
-| `docs/tasks/**` | `/tasks/` (and its twin, the ranked list as a Markdown table), one page per task, and the task part of `llms.txt` |
-| [python/docs/](../../python/docs/dataframe/overview.md) | `/guides/python/...`, unchanged in content |
+| [docs/tasks/catalogue.json](../tasks/catalogue.json) and the form trees | `/tasks/` (and its twin, the ranked list as a Markdown table), one page per task, and the task part of `llms.txt` |
+| the result of each task's run | which tabs a page draws, and the "needs the next release" banner |
+| [python/docs/dataframe/](../../python/docs/dataframe/overview.md) and [python/docs/pl/](../../python/docs/pl/frames.md) | `/guides/python/...`, unchanged in content |
 | [python/CHANGELOG.md](../../python/CHANGELOG.md) | `/releases/` |
 
 Every page, the home page and the catalogue included, is written as `index.html` and `index.md` in
@@ -238,20 +228,19 @@ catalogue filters, Copy page as Markdown) is TypeScript with no runtime dependen
 existing `tsc_build` rule from its own `tsconfig` with the DOM library, and tested on the pinned
 Node at the 99% floor (T1).
 
-All of these are declared inputs of `//site:dist`, so `pr / check` builds it whenever a change
-reaches one: a task, a page, the generator. This adds no job (B9) and no preview deploy.
+All of these are declared inputs of `//site:dist`. Following decision 3 of
+[documentation_tests.md](documentation_tests.md), a red task run fails the site build, which runs
+after merge, and never holds a fix to the engine. The pull request's check builds the generator and
+its tests, and adds no job (B9) and no preview deploy.
 
 ### What the generator refuses
 
-Each refusal is a Zig test with a negative case (T15):
+Each refusal is a Zig test with a negative case (T15). What the task checker already holds (folder
+names, the three files, includes equal to their files, a gap's issues) is not checked twice.
 
-- a task directory with no row in `tasks.tsv`, or a row with no directory;
-- a directory name that is not `<three-digit rank>-<slug>`, or two directories with one rank or
-  one slug;
-- an H1 that is not a question, or a README with no answer paragraph;
-- `example.py` without `example.expected`, or the reverse;
-- a `What does not work yet` section that is empty;
-- a `specified` README that links no issue;
+- a task whose tabs differ from what its `forms` record gives, so a tab can be neither dropped nor
+  added outside the catalogue;
+- a task with a red run: a page never shows output its program did not print;
 - a `tested` install row whose Buck2 target or workflow job does not exist;
 - a page whose Markdown twin and HTML differ in any code block, by even one byte;
 - a page using Markdown outside the subset.
@@ -259,21 +248,22 @@ Each refusal is a Zig test with a negative case (T15):
 ## For machines: Markdown, `llms.txt`, stable URLs
 
 - **Every page has a Markdown twin**, `index.md` beside its `index.html`, generated from the same
-  source. Tabs become headed sections one level below the section that holds them (`### pip`,
-  `### uv`), so the twin holds every variant. The HTML head names it with
+  source. Tabs become headed sections one level below the section that holds them (`### SQL`,
+  `### Python`; `### pip`, `### uv`), so the twin holds every variant. The HTML head names it with
   `<link rel="alternate" type="text/markdown">`. **Copy page as Markdown** copies the twin; without
   a script it is a link to it.
 - **`/llms.txt`** follows the llmstxt.org layout: an H1 `komira`, a one-paragraph summary with the
   install line, a line telling assistants to check PyPI for the current version, then the sections
   `Install`, `Common tasks` (one line per task in rank order: the question, the answer, the link to
-  its `index.md`), `Guides` and `Optional`. A `partial` task is marked "(partial)" and a `specified`
-  one "(specified)", so an assistant does not recommend what does not run. **`/llms-full.txt`** is
-  every task page's Markdown in rank order.
+  its `index.md`), `Guides` and `Optional`. A `partial` task is marked "(partial)", a `specified`
+  one "(specified)", and a page that needs the next release "(needs the next release)", so an
+  assistant does not recommend what does not run. **`/llms-full.txt`** is every task page's
+  Markdown in rank order.
 - **The question is the title**, in the words people use, not komira's: "How do I read a JSON file
-  into a table?". The slug is the question's words when the task is created.
-- **Stable URLs.** `/tasks/<slug>/` carries no rank, and a slug never changes, so re-ranking or
-  rewording a task never breaks a link. If a slug ever must change, that pull request adds the
-  first redirect, served as a real 301, never as a page that redirects by script.
+  into a table?".
+- **Stable URLs.** `/tasks/<slug>/` carries no rank, and a slug never changes. If one ever must,
+  that pull request adds the first redirect, served as a real 301, never as a page that redirects
+  by script.
 - **`sitemap.xml`** lists every page, and **`robots.txt`** admits every crawler.
 - **Whether this works is measured, not assumed.** Little evidence shows that `llms.txt` changes
   what assistants recommend. A fixed set of task questions, asked of the main assistants after each
@@ -286,21 +276,26 @@ The site is static files: no server code and no database. It is served from an o
 behind a CDN. Which provider is the owner's choice; the repository holds no account, bucket, role or
 endpoint (S1), only the deploy environment does.
 
-- **What is deployed.** The deploy names a PyPI version, `0.1.<n>`, and a commit to build the pages
-  from. It downloads that version's Linux wheel from PyPI, checks it against the SHA-256 PyPI
-  lists, and runs every task program on it with the harness. A task whose program fails on that
-  wheel (a feature on `main` that is not released yet) is left out of this deploy and listed in the
-  dry run, so the site shows only what `pip install komira` gives today, and each page says
-  "Tested on komira 0.1.<n>". There is one site, for one release; older versions and a site of
-  `main` are left out until a reader needs them.
+- **When it may first publish.** [task_examples_languages.md](task_examples_languages.md#the-gate)
+  holds the owner's gate: the site publishes once no form has a `not-shown` record left, Mojo
+  direct included. The `:pages` report counts them; the dry run prints the counts and `apply`
+  refuses while any is above zero.
+- **What is deployed.** The deploy names a commit and each form's released package (the PyPI wheel
+  `0.1.<n>`, and later the npm package and the Mojo packages). It downloads them, checks each
+  against the SHA-256 its registry lists, and runs every task program on them. A program that
+  passes at the commit and fails on the released package keeps its page, with the banner "needs
+  the next release" (decision 4 of [documentation_tests.md](documentation_tests.md)); the dry run
+  lists those pages. Every other page says "Tested on komira 0.1.<n>". There is one site, for one
+  release; older versions and a site of `main` are left out until a reader needs them.
 - **A deploy waits for the owner** (S3). `.github/workflows/site.yml` runs only on
-  `workflow_dispatch`, with the inputs `version`, `commit` and `apply` (default `false`). Without
-  `apply` it builds `//site:dist` on the farm and prints the tasks left out and the files it would
-  add, change and remove, then stops. With `apply` it runs in an environment whose required reviewer
-  is the owner, and uploads with short-lived credentials from the workflow's identity token. Every
-  step is one named command or target (B4), on a hosted runner, with pinned actions and
-  `permissions: {}` at the top (B10). Unlike the packages, the site does not publish itself from
-  `main` (B12); deploying on each release would be the owner's ruling to make.
+  `workflow_dispatch`, with the inputs `commit`, the released versions and `apply` (default
+  `false`). Without `apply` it builds `//site:dist` on the farm and prints the gate's counts, the
+  pages with the banner and the files it would add, change and remove, then stops. With `apply` it
+  runs in an environment whose required reviewer is the owner, and uploads with short-lived
+  credentials from the workflow's identity token. Every step is one named command or target (B4),
+  on a hosted runner, with pinned actions and `permissions: {}` at the top (B10). Unlike the
+  packages, the site does not publish itself from `main` (B12); deploying on each release would be
+  the owner's ruling to make.
 - **The first setup is the owner's alone**: the komira.dev domain and its DNS, the certificate, the
   bucket, the CDN and the deploy role. Until they exist, the dry run works and `apply` refuses,
   naming the missing setting.
@@ -309,11 +304,11 @@ endpoint (S1), only the deploy environment does.
 
 | Path | What |
 |---|---|
-| `docs/tasks/` | new: one directory per task, written with the examples |
 | `site/` | new: `home.md`, `install.tsv`, the browser script, `BUCK` with `//site:dist` |
 | `tools/build/site/` | new: the generator and its Zig tests |
 | `.github/workflows/site.yml` | new: the dispatch-only deploy |
 | [tests/public_boundary_hosts.tsv](../../tests/public_boundary_hosts.tsv) | a `komira.dev` row, landing with the first URL that names the host (the public-boundary check refuses a URL host not listed there, and a row no URL uses) |
+| [docs/tasks/](../tasks/README.md) and the form trees | unchanged: the site reads them |
 | [docs/install.md](../install.md) | unchanged: it stays the authority for the Python install, and the site links to it |
 
 ## What this design leaves out
@@ -327,12 +322,14 @@ filter; comparison pages; translations; and a sandbox that runs a reader's code.
 1. **The first query is an excerpt of the tested quickstart**, with its real printed rows. A
    shorter program written for the home page would be one more file to test, and the earlier draft
    of one had output worked out by hand.
-2. **A task's status follows from its files.** A list of statuses kept by hand would drift from
-   what the tests run.
-3. **`specified` pages are published, with no code.** An assistant is asked those questions anyway,
-   and "komira cannot do this yet" is a true answer. Code from another library on komira's site
-   would be code komira does not test.
-4. **The site shows only what the released wheel runs.** Examples on `main` may use features PyPI
-   does not have yet; running them on the PyPI wheel at deploy time keeps "Tested on komira 0.1.<n>"
-   true without rebuilding the wheel.
+2. **The site reads the task trees and the catalogue as they are.** Their layout, words and checks
+   belong to [docs/tasks/README.md](../tasks/README.md) and
+   [task_examples_languages.md](task_examples_languages.md); the generator adds only what a site
+   needs, so there is one source for each fact.
+3. **A gap is shown as `specified`, on a short page written from its catalogue entry, with no
+   code.** An assistant is asked those questions anyway, and "komira cannot do this yet" is a true
+   answer. Code from another library on komira's site would be code komira does not test.
+4. **A page that runs at the commit and not on the released package is shown with "needs the next
+   release"**, as decision 4 of [documentation_tests.md](documentation_tests.md) took it, rather
+   than hidden.
 5. **Every deploy waits for the owner, starting from a dry run.** A deploy is a cloud write (S3).

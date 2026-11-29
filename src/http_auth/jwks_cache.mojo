@@ -15,37 +15,48 @@
 # A stale set stays in use while refreshes fail, up to the max-stale bound
 # below.
 #
+# THE ANCHOR'S ALGORITHM. A cache is built for one algorithm, its anchor's,
+# and keeps only that algorithm's SIGNING ENTRIES:
+#   * RS256: kty "RSA", alg absent or "RS256", use absent or "sig";
+#   * ES256: kty "EC", crv "P-256", alg absent or "ES256", use absent or
+#     "sig". An EC entry on another curve (P-384, say) is not an ES256 key
+#     and is left out like any other entry; an EC entry whose `crv` is
+#     missing or not a string cannot be classified (check 4).
+#
 # WHAT MAY REPLACE THE SET. A fetched document replaces the current keys only
 # if ALL of these hold; otherwise the current set is kept, unchanged:
 #   1. HTTP 200 and a body of 1..256 KiB (jwks' JWKS_MAX_DOCUMENT_BYTES);
 #   2. the body is strict JSON (json, which also refuses ill-formed
 #      UTF-8) with no repeated object key at any depth;
 #   3. it is an object whose `keys` is an array of 1..64 objects;
-#   4. every RSA entry is one this package can classify: an RSA entry whose
-#      `alg` or `use` is present but not a string is refused, and every RSA
-#      signing entry (kty "RSA", alg absent or "RS256", use absent or "sig")
-#      has a `kid` of printable ASCII (the header gate, token.mojo, accepts
-#      no other kid, so a key under any other kid could never be selected);
-#   5. no two RSA signing entries share a `kid`. Two keys under one kid make
+#   4. every entry of the anchor's key type (RSA for RS256, EC for ES256) is
+#      one this package can classify: such an entry whose `alg` or `use` (or,
+#      for EC, `crv`) is missing where required or not a string is refused,
+#      and every signing entry has a `kid` of printable ASCII (the header
+#      gate, token.mojo, accepts no other kid, so a key under any other kid
+#      could never be selected);
+#   5. no two signing entries share a `kid`. Two keys under one kid make
 #      every token with that kid unverifiable (jose refuses the
 #      ambiguity), and because the kid is "known" no refetch would ever fix
 #      it; so such a document never replaces a working set;
-#   6. jwks' `parse_jwk_set` accepts the document, and the RSA signing
-#      keys it lifts carry EXACTLY the kids of those entries, in document
-#      order, and at least one;
-#   7. jose accepts the lifted keys as an RS256 key set (at least one
-#      of them suits RS256: `JwsVerifier`).
+#   6. jwks' `parse_jwk_set` accepts the document, and the signing keys
+#      it lifts carry EXACTLY the kids of those entries, in document order,
+#      and at least one;
+#   7. jose accepts the lifted keys as a key set of the anchor's algorithm
+#      (at least one of them suits it: `JwsVerifier`).
 # Check 6 is what catches a key the parser skipped: `parse_jwk_set` leaves out
-# a key it cannot use (a modulus outside 2048..4096 bits, a member that is not
-# base64url without padding, a `key_ops` that is not an array of strings) and
-# only records why, so its key list alone cannot tell a whole set from a
-# partial one. It compares kids, not counts, so two readers that each drop a
-# different entry cannot agree by accident. One unreadable RSA signing entry
-# therefore refuses the whole document; the last good set stays.
+# a key it cannot use (a modulus outside 2048..4096 bits, an EC coordinate
+# that is not 32 bytes, a member that is not base64url without padding, a
+# `key_ops` that is not an array of strings) and only records why, so its key
+# list alone cannot tell a whole set from a partial one. It compares kids, not
+# counts, so two readers that each drop a different entry cannot agree by
+# accident. One unreadable signing entry therefore refuses the whole
+# document; the last good set stays.
 #
-# THE SET HELD is the lifted RSA signing keys only. A kid that names a key of
-# another type or algorithm is unknown here, so it is refused as an unknown
-# kid (and may cause a refetch), never handed to the signature check.
+# THE SET HELD is the lifted signing keys of the anchor's algorithm only. A
+# kid that names a key of another type or algorithm is unknown here, so it is
+# refused as an unknown kid (and may cause a refetch), never handed to the
+# signature check.
 #
 # STALE KEYS. A failed refresh keeps the last good set, but only for a
 # bounded time: `keys_usable(now)` is true while `now` is at most the set's
@@ -65,9 +76,11 @@
 # Each verifier owns its cache; N serving workers make N fetches.
 # =============================================================================
 
-from jose import JWS_ALG_RS256, JwsVerifier, VerifiedJws
+from jose import JWS_ALG_ES256, JWS_ALG_RS256, JwsVerifier, VerifiedJws
 from json import JsonValue, parse_json_bytes
 from jwks import (
+    JWK_CRV_P256,
+    JWK_KTY_EC,
     JWK_KTY_RSA,
     JWKS_MAX_DOCUMENT_BYTES,
     JWKS_MAX_KEYS,
@@ -128,39 +141,59 @@ def parse_cache_max_age(header: Optional[String], default_s: Int64) -> Int64:
     return best
 
 
-def _rsa_signing_kid(e: JsonValue) raises -> Optional[String]:
-    """The kid of `e` when it is an RSA signing entry (check 4 of the module
-    header); None for an entry that is not one (not RSA, or labelled for
-    another alg or use). Raises on an RSA entry this reader cannot
-    classify."""
+def _key_type(alg: String) -> String:
+    """The JWK `kty` of `alg`'s keys: EC for ES256, else RSA."""
+    if alg == JWS_ALG_ES256:
+        return String(JWK_KTY_EC)
+    return String(JWK_KTY_RSA)
+
+
+def _signing_kid(e: JsonValue, alg: String) raises -> Optional[String]:
+    """The kid of `e` when it is a signing entry for `alg` (THE ANCHOR'S
+    ALGORITHM and check 4 of the module header); None for an entry that is
+    not one (another key type, another curve, or labelled for another alg
+    or use). Raises on an entry of `alg`'s key type this reader cannot
+    classify. `alg` is RS256 or ES256."""
+    var want = _key_type(alg)
     var kty = string_member(e, String("kty"))
-    if not kty or kty.value() != String("RSA"):
+    if not kty or kty.value() != want:
         return Optional[String]()
+    if want == JWK_KTY_EC:
+        var crv = string_member(e, String("crv"))
+        if not crv:
+            raise Error(String("http_auth: JWKS EC crv is not a string"))
+        if crv.value() != JWK_CRV_P256:
+            return Optional[String]()
     if e.has(String("alg")):
-        var alg = string_member(e, String("alg"))
-        if not alg:
-            raise Error(String("http_auth: JWKS RSA alg is not a string"))
-        if alg.value() != String("RS256"):
+        var named = string_member(e, String("alg"))
+        if not named:
+            raise Error(
+                String("http_auth: JWKS ") + want + String(" alg is not a string")
+            )
+        if named.value() != alg:
             return Optional[String]()
     if e.has(String("use")):
         var use = string_member(e, String("use"))
         if not use:
-            raise Error(String("http_auth: JWKS RSA use is not a string"))
+            raise Error(
+                String("http_auth: JWKS ") + want + String(" use is not a string")
+            )
         if use.value() != String("sig"):
             return Optional[String]()
     var kid = string_member(e, String("kid"))
     if not kid or not is_printable_ascii(kid.value()):
-        raise Error(String("http_auth: JWKS RSA kid is not usable"))
+        raise Error(String("http_auth: JWKS ") + want + String(" kid is not usable"))
     return kid^
 
 
-def _is_rsa_signing_key(k: Jwk) -> Bool:
-    """Whether jwks' `k` is an RSA signing key: the same test as
-    `_rsa_signing_kid`, over the parsed key."""
-    if k.kty() != JWK_KTY_RSA:
+def _is_signing_key(k: Jwk, alg: String) -> Bool:
+    """Whether jwks' `k` is a signing key for `alg`: the same test as
+    `_signing_kid`, over the parsed key. jwks lifts an EC key only on
+    P-256 (jwk_set.mojo), so the curve needs no second look here."""
+    if k.kty() != _key_type(alg):
         return False
-    var alg = k.alg()
-    if alg and alg.value() != JWS_ALG_RS256:
+    var named = k.alg()
+    if named and named.value() != alg:
         return False
     var use = k.key_use()
     if use and use.value() != String("sig"):
@@ -169,10 +202,16 @@ def _is_rsa_signing_key(k: Jwk) -> Bool:
 
 
 def parse_complete_rsa_jwks(body: List[UInt8]) raises -> JwkSet:
-    """The RSA signing keys of a JWK Set document, only if the WHOLE document
-    passes checks 1..6 of the module header (status aside; check 7 is
-    `ensure`'s); raises
-    otherwise."""
+    """`parse_complete_jwks(body, "RS256")`: the RSA signing keys."""
+    return parse_complete_jwks(body, JWS_ALG_RS256)
+
+
+def parse_complete_jwks(body: List[UInt8], alg: String) raises -> JwkSet:
+    """The signing keys for `alg` (RS256 or ES256) of a JWK Set document,
+    only if the WHOLE document passes checks 1..6 of the module header
+    (status aside; check 7 is `ensure`'s); raises otherwise."""
+    if alg != JWS_ALG_RS256 and alg != JWS_ALG_ES256:
+        raise Error(String("http_auth: JWKS algorithm is not RS256 or ES256"))
     if len(body) == 0 or len(body) > JWKS_MAX_DOCUMENT_BYTES:
         raise Error(String("http_auth: JWKS size out of range"))
     var v = parse_json_bytes(body, _JWKS_MAX_DEPTH)
@@ -190,7 +229,7 @@ def parse_complete_rsa_jwks(body: List[UInt8]) raises -> JwkSet:
         var e = keys.element_at(i)
         if not e.is_object():
             raise Error(String("http_auth: JWKS entry is not an object"))
-        var kid = _rsa_signing_kid(e)
+        var kid = _signing_kid(e, alg)
         if not kid:
             continue
         for j in range(len(expected)):
@@ -202,7 +241,7 @@ def parse_complete_rsa_jwks(body: List[UInt8]) raises -> JwkSet:
     var parsed = parse_jwk_set(doc)
     var lifted = List[Jwk]()
     for i in range(len(parsed.keys)):
-        if _is_rsa_signing_key(parsed.keys[i]):
+        if _is_signing_key(parsed.keys[i], alg):
             lifted.append(parsed.keys[i].copy())
     if len(expected) == 0 or len(lifted) != len(expected):
         raise Error(String("http_auth: JWKS parsed partially"))
@@ -215,10 +254,11 @@ def parse_complete_rsa_jwks(body: List[UInt8]) raises -> JwkSet:
 
 struct JwksCache[F: JwksFetcher](Movable, Deinitable):
     """The current key set for one JWKS URL, refreshed through `F` (module
-    header), and the RS256 verifier built over it."""
+    header), and the verifier for the anchor's algorithm built over it."""
 
     var _fetcher: Self.F
     var _url: String
+    var _alg: String
     var _keys: JwkSet
     var _jws: Optional[JwsVerifier]
     var _expires_at_s: Int64
@@ -235,9 +275,13 @@ struct JwksCache[F: JwksFetcher](Movable, Deinitable):
         refetch_window_s: Int64,
         default_max_age_s: Int64,
         max_stale_s: Int64,
+        alg: String = JWS_ALG_RS256,
     ):
+        """A cache with no keys yet, keeping `alg`'s signing keys (RS256 or
+        ES256; the anchor's, which `validate_trust_anchor` checked)."""
         self._fetcher = fetcher^
         self._url = url
+        self._alg = alg
         self._keys = JwkSet(List[Jwk](), List[String]())
         self._jws = Optional[JwsVerifier]()
         self._expires_at_s = Int64(0)
@@ -254,13 +298,13 @@ struct JwksCache[F: JwksFetcher](Movable, Deinitable):
         return len(self._keys.keys)
 
     def key_set(ref self) -> ref [self._keys] JwkSet:
-        """The current RSA signing keys (possibly none)."""
+        """The current signing keys (possibly none)."""
         return self._keys
 
     def verify_signature(self, token: String) raises -> VerifiedJws:
-        """`token` checked by jose's `JwsVerifier` pinned to RS256 over
-        the current set, with the header `typ` pinned to JWT and a `kid`
-        required. Raises jose's `JoseError: ...` text on any refusal,
+        """`token` checked by jose's `JwsVerifier` pinned to the cache's
+        algorithm over the current set, with the header `typ` pinned to JWT
+        and a `kid` required. Raises jose's `JoseError: ...` text on any refusal,
         and when there is no set."""
         if not self._jws:
             raise Error(String("http_auth: no key set"))
@@ -310,9 +354,9 @@ struct JwksCache[F: JwksFetcher](Movable, Deinitable):
             var r = self._fetcher.fetch(self._url)
             if r.status != 200:
                 return
-            var keys = parse_complete_rsa_jwks(r.body)
-            # Check 7: raises when no lifted key suits RS256.
-            var jws = JwsVerifier(JWS_ALG_RS256, keys)
+            var keys = parse_complete_jwks(r.body, self._alg)
+            # Check 7: raises when no lifted key suits the algorithm.
+            var jws = JwsVerifier(self._alg, keys)
             self._keys = keys^
             self._jws = Optional[JwsVerifier](jws^)
             self._expires_at_s = now_s + parse_cache_max_age(
