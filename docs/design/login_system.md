@@ -279,8 +279,8 @@ extend its own window. Over budget answers `429`. The limiter fails open on an i
 
   *Edge case:* gateways that verify JWTs do not know private `typ` values and do not support EdDSA, so the token
   uses `JWT` and ES256.
-- **Key id.** `base64url(SHA-256(x || y))` over the 64-byte public key, untruncated. komira's `jose` derives the RFC
-  7638 thumbprint today and gains this form as an option (slice K1).
+- **Key id.** `base64url(SHA-256(x || y))` over the 64-byte public key, untruncated. `jose` signs with it through
+  `KidForm.ec_xy_sha256()` (komira-ai/komira#2526, slice K1).
 - **Key set.** `GET /.well-known/identity-jwks.json` serves public EC keys only, with `Cache-Control: public,
   max-age=300`. With no signing key configured it answers `503`, never an empty `200` set. *Edge case:* an empty set
   is read as "trust no key", and every token then fails with no named cause.
@@ -499,7 +499,7 @@ brings a migration test: the chain applies on an empty `db_sqlite`, and a second
 
 | # | repo | slice | ports | tests bring | needs |
 |---|---|---|---|---|---|
-| K1 | komira | `jose`: the EC key id `base64url(SHA-256(x \|\| y))` as a signer option; `http_auth`: an ES256 anchor with `typ` `JWT` and leeway 0; the `http_auth.md` text for both | the EC key-id function | the key id of a known key; a 63-byte key refused; `Keyring` publishes the chosen key id; the anchor accepts a hand-built ES256 `JWT` and refuses one at `exp` | — |
+| K1 | komira | **landed in komira-ai/komira#2526.** `jose`: the EC key id `base64url(SHA-256(x \|\| y))` as a signer option; `http_auth`: an ES256 anchor with `typ` `JWT` and leeway 0; the `http_auth.md` text for both | the EC key-id function | the key id of a known key; a 63-byte key refused; `Keyring` publishes the chosen key id; the anchor accepts a hand-built ES256 `JWT` and refuses one at `exp` | — |
 | K2 | komira | `oauth`: the RFC 8628 error codes and the device authorization reply, additively | — | each new code renders and parses; an unknown code is still refused; existing codes unchanged | — |
 | K3 | komira | `login_tokens`: session, API key and invite tokens (generation and one SHA-256 hash), email codes without modulo bias | the session and API key token modules; the invite token; the email code generator | the hash is never the plaintext; prefixes keep the hash spaces apart; every digit value is reachable | — |
 | K4 | komira | `password`: PBKDF2 hash and the password policy | the password hash and policy modules | create and verify; distinct salts; a malformed hash fails sign-in; the iteration count read from the hash; code-point length; each of the 20 refused | — |
@@ -532,4 +532,4 @@ brings a migration test: the chain applies on an empty `db_sqlite`, and a second
 | U2 | komira-work | team, invite and people screens | — | — | W5, Mojo UI |
 | U3 | komira-work | device approval screen | — | — | W13, Mojo UI |
 
-K1 to K7 and W0 can start at once. The order above is one valid sequence.
+K1 has landed (komira-ai/komira#2526). K2 to K7 and W0 can start at once. The order above is one valid sequence.
