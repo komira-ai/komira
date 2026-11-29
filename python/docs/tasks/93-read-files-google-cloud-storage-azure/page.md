@@ -1,6 +1,6 @@
 # How do I read files from Google Cloud Storage or Azure Blob?
 
-For Azure Blob, bind a SQL name to the blobs with `Session.add_sql_binding(name, komira.files("az://container/blob-or-glob", credential=komira.AzureSas(...)))` (or `komira.AzureKey`) and query the name with `Session.sql`; Google Cloud Storage (`gs://`) is not read yet.
+For Azure Blob, bind a SQL name to the blobs with `Session.add_sql_binding(name, komira.files("az://container/blob-or-glob", credential=komira.AzureSas(...)))` (or `komira.AzureKey`) and query the name with `Session.sql`. For Google Cloud Storage, bind `komira.files("gs://bucket/object-or-glob", credential=komira.GcpToken(name, token=...))` the same way.
 
 <!-- include example.py -->
 ```python
@@ -86,8 +86,8 @@ with komira.Session() as s:
     for row in totals.to_arrow().to_pylist():
         print(row)
 
-    # Google Cloud Storage is not read yet: binding a gs:// location is
-    # refused by name.
+    # Google Cloud Storage is read with komira.GcpToken, an OAuth access
+    # token; an unsigned read of a gs:// location is refused by name.
     try:
         s.add_sql_binding("events", komira.files("gs://events/2026/*.parquet", credential=komira.ANONYMOUS))
     except komira.KomiraError as e:
@@ -103,7 +103,7 @@ Output:
 AzureSas('reports-reader', account='salesacct', sas=<set>)
 {'product': 'cake', 'units': Decimal('21')}
 {'product': 'tea', 'units': Decimal('71')}
-UnsupportedOperation STORAGE_URL_REFUSED
+BindError BIND_SOURCE_UNSUPPORTED
 ```
 
 ## Notes
@@ -112,7 +112,8 @@ UnsupportedOperation STORAGE_URL_REFUSED
 - The credential's name is yours to choose. Binding seals its value on the session under that name and gives the engine the name only, so no secret is in a log record, an error message or a `repr` (`print(sas)` shows `<set>`). Read the values from where you keep secrets, never from the program text.
 - `endpoint=` reaches a service that is not Azure's own, addressed by path as here; `http://` is plaintext. An `az://` source takes no `region=`.
 - The program above runs a stand-in for Azure Blob on this machine so that it needs no account; against Azure, leave the stand-in and `endpoint=` out.
-- Google Cloud Storage is the gap: a `gs://` location is refused by name (`STORAGE_URL_REFUSED`, the last line of the output), with any credential. So are CSV and JSON blobs, a URL written in the SQL text (`FROM 'az://...'`), and the DataFrame readers on a URL. komira-ai/komira#2337 tracks them.
+- `gs://bucket/object` (`gcs://` too) names the bucket and the object, which may be a glob. `komira.GcpToken(name, token=...)` holds an OAuth access token, which is sent over gRPC on TLS to `storage.googleapis.com`, or to the `https://host[:port]` given as `endpoint=`; there is no plaintext route, so an `http://` endpoint is refused by name. A `gs://` source takes no `region=` or `url_style=`. An unsigned read (`komira.ANONYMOUS`, the last line of the output) and `komira.GcpServiceAccount` are refused by name (`BIND_SOURCE_UNSUPPORTED`). The program reads Azure only: this page has no stand-in for Cloud Storage's gRPC service.
+- Not read yet, each refused by name: CSV and JSON blobs, a URL written in the SQL text (`FROM 'az://...'`), and the DataFrame readers on a URL. komira-ai/komira#2337 tracks them.
 - `Session.add_sql_binding`, `komira.files` and the credential classes are newer than the PyPI release 0.1.1623.
 
 ## Related

@@ -785,8 +785,9 @@ and copies none of them.
   negative case of rule T15.
 - **The matrix.** The `sql` cells of `tests/surface_capability_matrix.bzl` are filled by the
   per-capability tests of `src/tests/e2e/sql_e2e`, which run each case through `so.sql_result`, the
-  call libkomira's `komira_sql_stream` wraps. The Python runner's targets can fill a cell once the
-  matrix lint counts a Python test as a test. The Node runner checks the binding, not a new surface: SQL is one surface,
+  call libkomira's `komira_sql_stream` wraps. The matrix lint counts a `py_test` or
+  `python_binding_test` as a test, as the pandas and polars cells' tests (`src/tests/e2e/pandas_e2e`,
+  `polars_e2e`) are. The Node runner checks the binding, not a new surface: SQL is one surface,
   however it is reached. The `ts_polars` and `excel` cells are filled by those SDKs.
 
 ## 6. The Excel SDK

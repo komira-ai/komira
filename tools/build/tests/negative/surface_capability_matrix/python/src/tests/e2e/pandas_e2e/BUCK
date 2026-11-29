@@ -1,0 +1,52 @@
+load("@komira//tools/build/python:defs.bzl", "py_test", "python_binding_test", "python_dist", "python_source_package")
+load("//negative/python_oracle:stand_in.bzl", "stand_in_tzdata")
+
+# Test 53 (the surface capability matrix), its Python tests: the planted
+# pandas surface e2e package of ../../../../BUCK. The matrix only analyses
+# these targets; nothing builds or runs them, and the package is outside the
+# pull request check's query universe (and so outside the Python closure
+# check's). The real interpreters and tzdata are visible only to the test-only
+# packages, so the ones here are stand-ins (as in negative/python_platform),
+# over stand_in.txt, which is also each test's script: no Python file is in
+# the tests cell for these fixtures.
+#   test_py       a py_test (PythonTestInfo), so a row may name it
+#   test_binding  a python_binding_test (PythonTestInfo), so a row may name it
+#   package       a python_source_package: Python, but no test
+
+export_file(
+    name = "not_an_archive",
+    src = "stand_in.txt",
+)
+
+stand_in_tzdata(
+    name = "tzdata",
+    site = "stand_in.txt",
+)
+
+python_dist(
+    name = "cpython",
+    archive = ":not_an_archive",
+    version = "3.13.0",
+)
+
+py_test(
+    name = "test_py",
+    src = "stand_in.txt",
+    python = ":cpython",
+    tzdata = ":tzdata",
+    visibility = ["PUBLIC"],
+)
+
+python_binding_test(
+    name = "test_binding",
+    src = "stand_in.txt",
+    python = ":cpython",
+    tzdata = ":tzdata",
+    visibility = ["PUBLIC"],
+)
+
+python_source_package(
+    name = "package",
+    srcs = ["stand_in.txt"],
+    visibility = ["PUBLIC"],
+)
