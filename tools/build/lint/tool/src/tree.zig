@@ -116,7 +116,10 @@ fn mapRow(line: []const u8) ?Row {
 /// "| [`<name>`](<link>) |", and a row whose <link>, less its leading `../`s
 /// and trailing `/`, is a path under <root> names that path. Each <package>
 /// under <root> has exactly one row; no row names a path that is not a
-/// <package>; a row's <name> is its path's last component.
+/// <package>; a row's <name> is its path's last component. The rows of one
+/// table (rows on consecutive lines) are in name order, byte by byte, so
+/// two changes that each add a package add lines at different places
+/// instead of both appending to a table's last line.
 pub fn srcLayout(c: *Ctx, args: []const []const u8) !void {
     if (args.len < 4) return error.Usage;
     const root = args[0];
@@ -168,8 +171,18 @@ pub fn srcLayout(c: *Ctx, args: []const []const u8) !void {
     const w = found.writer(c.alloc);
     var row = std.StringHashMap(usize).init(c.alloc);
     var lines = lint.Lines.init(try lint.readFile(c.alloc, map));
+    // The name of the row on the line before, while the table goes on.
+    var prev: ?[]const u8 = null;
     while (lines.next()) |line| {
-        const r = mapRow(line) orelse continue;
+        const r = mapRow(line) orelse {
+            prev = null;
+            continue;
+        };
+        if (prev) |p| {
+            if (std.mem.order(u8, p, r.name) == .gt)
+                try w.print("{s}:{d}: the row of {s} follows {s}; the rows of a table are in name order, so put it before that row\n", .{ map, lines.n, r.name, p });
+        }
+        prev = r.name;
         var path = r.link;
         while (std.mem.startsWith(u8, path, "../")) path = path[3..];
         if (std.mem.endsWith(u8, path, "/")) path = path[0 .. path.len - 1];
