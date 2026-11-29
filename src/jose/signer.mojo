@@ -7,8 +7,11 @@
 # A `JwsSigner` owns one private key, moved in as a zeroizing `SecretValue`
 # (secret_store), and its public half as a `Jwk` that carries
 #
-#   * `kid`: the RFC 7638 thumbprint of the public key (thumbprint.mojo), so
-#     the `kid` a token names is a function of the key it was signed with;
+#   * `kid`: a function of the public key, so the `kid` a token names is
+#     always the key it was signed with. By default it is the key's RFC 7638
+#     thumbprint; an ES256 signer built with `KidForm.ec_xy_sha256()` names
+#     the EC key id `base64url(SHA-256(x || y))` instead (thumbprint.mojo).
+#     Any other algorithm with that form is refused;
 #   * `alg`: the signer's one algorithm, and `use`: `sig`.
 #
 # The private key forms:
@@ -26,9 +29,9 @@
 #     2041- to 2047-bit modulus is refused), and AWS-LC must sign with it
 #     when the signer is built.
 #
-# Every constructor (`JwsSigner(alg=, private_key=)` and `es256`, `eddsa`,
-# `rs256`, which fix the algorithm) derives the public key from the private
-# key, so a signer's `kid` is always its own key's thumbprint and a
+# Every constructor (`JwsSigner(alg=, private_key=, kid_form=)` and `es256`,
+# `eddsa`, `rs256`, which fix the algorithm) derives the public key from the
+# private key, so a signer's `kid` is always its own key's id and a
 # `Keyring` cannot be handed a signer that names another key.
 #
 # `sign(payload, typ)` writes the protected header `{"alg":..,"kid":..}`, with
@@ -60,7 +63,7 @@ from jwks import Jwk
 from secret_store import SecretValue
 
 from jose.header import is_printable_ascii
-from jose.thumbprint import jwk_thumbprint
+from jose.thumbprint import KidForm, ec_key_id, jwk_thumbprint
 from jose.verifier import JWS_ALG_EDDSA, JWS_ALG_ES256, JWS_ALG_RS256
 
 
@@ -72,12 +75,17 @@ def _refuse(reason: String) raises:
     raise Error(String("JoseError: ") + reason)
 
 
-def _published(var bare: Jwk, alg: String) raises -> Jwk:
-    """`bare` with its thumbprint as `kid`, `alg` and `use` `sig`."""
+def _published(var bare: Jwk, alg: String, kid_form: KidForm) raises -> Jwk:
+    """`bare` with its `kid_form` key id as `kid`, `alg` and `use` `sig`.
+    The constructor refused the EC form for any algorithm but ES256."""
     var kid = jwk_thumbprint(bare)
     if alg == JWS_ALG_ES256:
         var x = bare.x()
         var y = bare.y()
+        if kid_form == KidForm.ec_xy_sha256():
+            var xy = x.copy()
+            xy.extend(Span(y))
+            kid = ec_key_id(Span(xy))
         return Jwk.ec_p256(
             Span(x), Span(y), kid=kid, alg=alg, key_use=String("sig")
         )
@@ -158,7 +166,7 @@ def _rsa_public_parts(der: Span[UInt8, _]) raises -> Tuple[List[UInt8], List[UIn
     )
 
 
-def _es256_public(private_key: SecretValue) raises -> Jwk:
+def _es256_public(private_key: SecretValue, kid_form: KidForm) raises -> Jwk:
     """The published key of an ES256 signer, derived from its scalar."""
     if private_key.len() != 32:
         _refuse("an ES256 private key is 32 bytes")
@@ -178,7 +186,7 @@ def _es256_public(private_key: SecretValue) raises -> Jwk:
     for i in range(32):
         x.append(xy[i])
         y.append(xy[32 + i])
-    return _published(Jwk.ec_p256(Span(x), Span(y)), JWS_ALG_ES256)
+    return _published(Jwk.ec_p256(Span(x), Span(y)), JWS_ALG_ES256, kid_form)
 
 
 def _eddsa_public(seed: SecretValue) raises -> Jwk:
@@ -192,7 +200,9 @@ def _eddsa_public(seed: SecretValue) raises -> Jwk:
             pk.append(derived[i])
     except:
         raise Error("JoseError: AWS-LC derived no public key for the Ed25519 seed")
-    return _published(Jwk.ed25519(Span(pk)), JWS_ALG_EDDSA)
+    return _published(
+        Jwk.ed25519(Span(pk)), JWS_ALG_EDDSA, KidForm.rfc7638_thumbprint()
+    )
 
 
 def _modulus_bits(n: List[UInt8]) -> Int:
@@ -233,7 +243,7 @@ def _rs256_public(pkcs8_der: SecretValue) raises -> Jwk:
         _ = rsa_sha256_sign(pkcs8_der.revealed_bytes(), probe.as_bytes())
     except:
         raise Error("JoseError: AWS-LC does not sign with the RSA key")
-    return _published(bare^, JWS_ALG_RS256)
+    return _published(bare^, JWS_ALG_RS256, KidForm.rfc7638_thumbprint())
 
 
 def _signature(
@@ -260,22 +270,32 @@ def _signature(
 
 struct JwsSigner(Movable):
     """One private key and its algorithm: signs compact JWS tokens whose
-    header names the key's RFC 7638 thumbprint as `kid` (see the file
-    header). Every constructor derives the public key, and so the `kid`,
-    from the private key: no signer names a `kid` its key does not have."""
+    header names the key's id as `kid`: its RFC 7638 thumbprint, or for
+    ES256 the EC key id when asked for (see the file header). Every
+    constructor derives the public key, and so the `kid`, from the private
+    key: no signer names a `kid` its key does not have."""
 
     var _alg: String
     var _secret: SecretValue
     var _public: Jwk
 
-    def __init__(out self, *, alg: String, var private_key: SecretValue) raises:
+    def __init__(
+        out self,
+        *,
+        alg: String,
+        var private_key: SecretValue,
+        kid_form: KidForm = KidForm.rfc7638_thumbprint(),
+    ) raises:
         """A signer for `alg` from its private key form (see the file
-        header); `es256`, `eddsa` and `rs256` are this with the algorithm
-        fixed. Raises `JoseError: ...` for an algorithm other than ES256,
-        EdDSA and RS256, and as those three do."""
+        header), naming the `kid_form` key id; `es256`, `eddsa` and `rs256`
+        are this with the algorithm fixed. Raises `JoseError: ...` for an
+        algorithm other than ES256, EdDSA and RS256, for the EC key id form
+        with any algorithm but ES256, and as those three do."""
+        if kid_form == KidForm.ec_xy_sha256() and alg != JWS_ALG_ES256:
+            _refuse("the EC key id form is for ES256 signers only")
         var public: Jwk
         if alg == JWS_ALG_ES256:
-            public = _es256_public(private_key)
+            public = _es256_public(private_key, kid_form)
         elif alg == JWS_ALG_EDDSA:
             public = _eddsa_public(private_key)
         elif alg == JWS_ALG_RS256:
@@ -289,10 +309,17 @@ struct JwsSigner(Movable):
         self._public = public^
 
     @staticmethod
-    def es256(var private_key: SecretValue) raises -> JwsSigner:
-        """An ES256 signer from the 32-byte big-endian P-256 scalar. Raises
-        `JoseError: ...` for another length or a scalar outside 1 to n - 1."""
-        return JwsSigner(alg=JWS_ALG_ES256, private_key=private_key^)
+    def es256(
+        var private_key: SecretValue,
+        kid_form: KidForm = KidForm.rfc7638_thumbprint(),
+    ) raises -> JwsSigner:
+        """An ES256 signer from the 32-byte big-endian P-256 scalar, naming
+        the `kid_form` key id (the RFC 7638 thumbprint unless
+        `KidForm.ec_xy_sha256()` is given). Raises `JoseError: ...` for
+        another length or a scalar outside 1 to n - 1."""
+        return JwsSigner(
+            alg=JWS_ALG_ES256, private_key=private_key^, kid_form=kid_form
+        )
 
     @staticmethod
     def eddsa(var seed: SecretValue) raises -> JwsSigner:
@@ -312,7 +339,8 @@ struct JwsSigner(Movable):
         return self._alg.copy()
 
     def kid(self) -> String:
-        """The RFC 7638 thumbprint every token from this signer names."""
+        """The key id every token from this signer names (the RFC 7638
+        thumbprint, or the EC key id when the signer was built with it)."""
         return self._public.kid().value()
 
     def public_jwk(self) -> Jwk:
