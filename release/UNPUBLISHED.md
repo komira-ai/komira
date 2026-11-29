@@ -49,6 +49,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`arrow_ipc`](../src/arrow_ipc/) | depends on an unpublished library | imports `arrow` |
 | [`async_rt`](../src/async_rt/) | native dependency pending | owns C (reactor/_posix_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
 | [`authz_api`](../src/authz_api/) | depends on an unpublished library | imports `async_rt`, `http_server` |
+| [`authz_live`](../src/authz_live/) | depends on an unpublished library | imports `async_rt`, `authz_api`, `http_server`, `identity_token` |
 | [`avro`](../src/avro/) | depends on an unpublished library | imports `arrow`, `async_rt`, `fs`, `row_format` |
 | [`aws_apigatewayv2`](../src/aws_apigatewayv2/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
 | [`aws_core`](../src/aws_core/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core` |
