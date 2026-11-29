@@ -427,8 +427,8 @@ wheel_install_test(
 
 # The same test on the macOS wheel, on the farm's macOS workers: run from
 # pypi.yml's job build-macos-arm64 only, never in a pull request
-# (tools/build/ci/rules.bzl, EXCLUDED). CPython 3.13 is the one macOS
-# interpreter pinned (third_party/python, cpython_macos).
+# (tools/build/ci/rules.bzl, EXCLUDED). It runs on CPython 3.13
+# (third_party/python, cpython_macos).
 wheel_install_test(
     name = "wheel_install_test_macos_arm64",
     python = "komira//third_party/python:cpython_macos",
