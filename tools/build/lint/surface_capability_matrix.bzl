@@ -20,8 +20,9 @@ Two halves. The analysis checks everything the build graph and the
 attributes hold, and fails (`fail()`, every finding at once) before any
 action runs. It resolves each named target: the package Buck2 puts it in,
 and whether it is a test (it carries ExternalRunnerTestInfo, as every test
-rule does, or the WeldedTestsInfo of a mojo_library whose test_srcs run as
-build actions). Then a validation, like the lints in defs.bzl, runs the Zig
+rule does, the WeldedTestsInfo of a mojo_library whose test_srcs run as
+build actions, or the PythonTestInfo of a `py_test` or `python_binding_test`,
+whose script runs as a build action). Then a validation, like the lints in defs.bzl, runs the Zig
 tool //tools/build/lint/surface_grounding over the grounding files, which
 only an action can read. Between them they find:
 
@@ -60,6 +61,7 @@ a fixture, from `files` ({path in the tree: source}), never both.
 
 load("@komira//tools/build/mojo:providers.bzl", "WeldedTestsInfo")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
+load("@komira//tools/build/python:providers.bzl", "PythonTestInfo")
 load(":doc_tree.bzl", "DocTreeInfo", "declares_docs")
 
 def _name_of(ctx, f):
@@ -70,7 +72,7 @@ def _name_of(ctx, f):
     return package + f.short_path
 
 def _is_test(dep):
-    if ExternalRunnerTestInfo in dep:
+    if ExternalRunnerTestInfo in dep or PythonTestInfo in dep:
         return True
     return WeldedTestsInfo in dep and len(dep[WeldedTestsInfo].srcs) > 0
 
@@ -259,7 +261,7 @@ def _surface_capability_matrix_impl(ctx):
                     if mk != want:
                         bad.append("{}: {} stands for a target of {} (its outputs are made there, as an alias's are), not of {}".format(where, t, mk, want))
             if not _is_test(dep):
-                bad.append("{}: {} is no test (it has no ExternalRunnerTestInfo and welds no test_srcs)".format(where, t))
+                bad.append("{}: {} is no test (it has no ExternalRunnerTestInfo, welds no test_srcs and is no py_test or python_binding_test)".format(where, t))
 
             # The test a row names, however it is spelt: the targets that
             # made its outputs, else its own label.
