@@ -65,6 +65,11 @@ struct SqliteNeutral(NeutralTarget):
             "CREATE TABLE conf_pairs (a TEXT NOT NULL, b TEXT NOT NULL,"
             " v INTEGER, UNIQUE (a, b))",
         )
+        _ddl(
+            db,
+            "CREATE TABLE conf_due (id TEXT PRIMARY KEY, due_at INTEGER,"
+            " version INTEGER NOT NULL, note TEXT)",
+        )
         return db^
 
 

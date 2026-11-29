@@ -192,7 +192,7 @@ Fixed before this design, and not reopened here:
 
 ### The library under it
 
-- **EXISTS** `libkomira` is at ABI 1.10, with twenty-six exports
+- **EXISTS** `libkomira` is at ABI 1.11, with twenty-seven exports
   ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)).
   - `komira_sql_stream` (1.3) runs SQL text and answers an Arrow C stream.
     `komira_sql_stream_run` (1.6) runs it under a run handle that another thread cancels
@@ -208,6 +208,8 @@ Fixed before this design, and not reopened here:
     memory and registers it by name, replacing a table of that name; it releases the stream.
   - `komira_add_sql_binding` (1.10) binds a table name to the protobuf bytes of a
     `WireBoundSource` (a Parquet location), replacing a table of that name.
+  - `komira_parquet_source` (1.11) answers the `WireParquetSource` of the Parquet files a glob or
+    a directory names: the sorted files, their schema and their Hive partition columns.
   - On linux-x86_64 it is 3.8 MB, with run path `$ORIGIN/lib:$ORIGIN`, and its eleven native owners
     sit in `lib/` beside it ([src/so/README.md](../../src/so/README.md)).
   - It needs the three Mojo runtime libraries at load time: `libKGENCompilerRTShared`,
@@ -783,8 +785,9 @@ and copies none of them.
   negative case of rule T15.
 - **The matrix.** The `sql` cells of `tests/surface_capability_matrix.bzl` are filled by the
   per-capability tests of `src/tests/e2e/sql_e2e`, which run each case through `so.sql_result`, the
-  call libkomira's `komira_sql_stream` wraps. The Python runner's targets can fill a cell once the
-  matrix lint counts a Python test as a test. The Node runner checks the binding, not a new surface: SQL is one surface,
+  call libkomira's `komira_sql_stream` wraps. The matrix lint counts a `py_test` or
+  `python_binding_test` as a test, as the pandas and polars cells' tests (`src/tests/e2e/pandas_e2e`,
+  `polars_e2e`) are. The Node runner checks the binding, not a new surface: SQL is one surface,
   however it is reached. The `ts_polars` and `excel` cells are filled by those SDKs.
 
 ## 6. The Excel SDK

@@ -1,6 +1,7 @@
 """`Session.add_sql_binding` and `komira.files` on the real libkomira (ABI
 1.10), against the loopback stand-ins of S3 and Azure Blob
-(objectstore_fakes.py), which check every request's signature or SAS:
+(objectstore_fakes.py), which check every request's signature or SAS, and a
+loopback listener that hangs up for GCS:
 
 - an `s3://` key and an `s3://` glob, bound with `AwsKeys`, a region and the
   fake's endpoint, answer SQL with the rows of their Parquet objects; every
@@ -19,12 +20,20 @@
   step "bind", the class `_errors` picks from its code, and the name's earlier
   table kept: `AMBIENT` on S3 (`CredentialsError`, `CREDENTIALS_NOT_FOUND`),
   no region (`StorageError`, `STORAGE_REGION_UNKNOWN`, the no-leak case: the
-  sealed secret is not in it), `gs://` (`UnsupportedOperation`,
-  `STORAGE_URL_REFUSED`), an endpoint with a query (`STORAGE_URL_REFUSED`),
+  sealed secret is not in it), an `https://` location
+  (`UnsupportedOperation`, `STORAGE_URL_REFUSED`, naming the three stores
+  read), an endpoint with a query (`STORAGE_URL_REFUSED`),
   `ANONYMOUS` and an `AwsProfile` on S3, a region on Azure, a scope as a
   table, a bucket another table reads with another region (`BindError`, the
   `BIND_*` codes), a glob that matches nothing (`PARQUET_GLOB_NO_MATCH`) and
   a missing object;
+- a `gs://` object bound with `GcpToken` and an `https://` endpoint of the
+  source's own is read from that endpoint: the library dials it (the
+  listener counts the connection), and the failed read is refused at bind
+  naming no token, binding nothing; a plaintext `http://` endpoint
+  (`UnsupportedOperation`, `STORAGE_URL_REFUSED`), `ANONYMOUS` and a region
+  (`BindError`, `BIND_SOURCE_UNSUPPORTED`) are refused by their exact
+  messages before anything is dialed;
 - the logger "komira" at DEBUG records nothing that holds a secret while a
   source is bound and queried, and `repr` of a source shows each secret as
   `<set>`, by exact equality;
@@ -44,12 +53,13 @@ import logging
 import os
 import pathlib
 import pickle
+import re
 import sys
 import tempfile
 
 import pyarrow as pa
 import pyarrow.parquet as pq
-from objectstore_fakes import FakeAzure, FakeS3
+from objectstore_fakes import FakeAzure, FakeS3, Hangup
 
 import komira
 from komira import (
@@ -75,7 +85,8 @@ WRONG = "not-the-secret-0123456789"
 REGION = "eu-west-1"
 AZURE_KEY = "a29taXJhLWZha2UtYXp1cmUta2V5LWJ5dGVz"
 SAS = "sv=2024-08-04&sr=c&sp=rl&sig=c2lnbmF0dXJl"
-SECRETS = (SECRET, WRONG, AZURE_KEY, "c2lnbmF0dXJl")
+GCP_TOKEN = "ya29.a0-komira-test-token"
+SECRETS = (SECRET, WRONG, AZURE_KEY, "c2lnbmF0dXJl", GCP_TOKEN)
 
 
 def parquet(rows):
@@ -262,11 +273,11 @@ def test_named_refusals():
             " give the source its region",
         )
         refused(
-            bind(files("gs://lake/orders/part-0.parquet", credential=GcpToken("g", token="ya29.a0"))),
+            bind(files("https://example.com/orders/part-0.parquet", credential=keys)),
             UnsupportedOperation,
             "STORAGE_URL_REFUSED",
-            "STORAGE_URL_REFUSED: add_sql_binding name=t: no store of this library reads 'gs://' locations;"
-            " s3:// and az:// (abfs://, abfss://) are read",
+            "STORAGE_URL_REFUSED: add_sql_binding name=t: no store of this library reads 'https://' locations;"
+            " s3://, gs:// and az:// (abfs://, abfss://) are read",
         )
         refused(
             bind(s3(fake, "s3://lake/orders/part-0.parquet", endpoint=fake.endpoint + "/?a=b")),
@@ -327,6 +338,52 @@ def test_named_refusals():
         assert rows(s, "SELECT count(*) AS n FROM t") == [{"n": 2}]
         assert type(raised(lambda: s.sql("SELECT * FROM other"))) is BindError
         assert fake.refusals == [], fake.refusals
+
+
+def test_gcs():
+    token = GcpToken("g", token=GCP_TOKEN)
+    with Hangup() as hangup, komira.Session() as s:
+
+        def bind(location="gs://lake/orders/part-0.parquet", **settings):
+            settings.setdefault("credential", token)
+            return lambda: s.add_sql_binding("g", files(location, **settings))
+
+        refused(
+            bind(endpoint="http://127.0.0.1:1"),
+            UnsupportedOperation,
+            "STORAGE_URL_REFUSED",
+            "STORAGE_URL_REFUSED: add_sql_binding name=g: a gs:// endpoint must start with https://: Cloud Storage"
+            " is read over gRPC on TLS, with no plaintext route",
+        )
+        refused(
+            bind(credential=ANONYMOUS, endpoint=hangup.endpoint),
+            BindError,
+            "BIND_SOURCE_UNSUPPORTED",
+            "BIND_SOURCE_UNSUPPORTED: add_sql_binding name=g: credential=anonymous: unsigned gs:// reads are not"
+            " served",
+        )
+        refused(
+            bind(endpoint=hangup.endpoint, region=REGION),
+            BindError,
+            "BIND_SOURCE_UNSUPPORTED",
+            "BIND_SOURCE_UNSUPPORTED: add_sql_binding name=g: a gs:// source takes no region",
+        )
+        assert hangup.connections == 0, hangup.connections
+
+        # A GcpToken source is read from the endpoint it names: the library
+        # dials it, and the listener's hang-up is a refusal at bind.
+        # The byte count is the TLS error's, which names the listener's port.
+        e = raised(bind(endpoint=hangup.endpoint))
+        assert type(e) is BindError and e.status == -3 and e.step == "bind", repr(e)
+        assert re.fullmatch(
+            r"StoreError\[TRANSPORT\] GetObject gs://lake/orders/part-0\.parquet status=500"
+            r" detail=TlsConnector\.connect, error text \d+ bytes",
+            str(e),
+        ), str(e)
+        for secret in SECRETS:
+            assert secret not in str(e), str(e)
+        assert hangup.connections >= 1, hangup.connections
+        assert type(raised(lambda: s.sql("SELECT * FROM g"))) is BindError
 
 
 class Records(logging.Handler):
