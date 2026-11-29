@@ -4,9 +4,11 @@
 #
 # `PLAN_UNNEST` turns one LIST column of its child into one row per element:
 # SQL `unnest(list)` and DataFrame `explode(column)` are both this node, and
-# they differ in `keep_empty` alone. A row whose list is empty or NULL gives
-# no row when `keep_empty` is False, and one row whose element is NULL when it
-# is True.
+# they differ in two flags. A row whose list is EMPTY gives no row, or one row
+# whose element is NULL when `keep_empty` is set; a row whose list is NULL
+# gives no row, or one such row when `keep_null` is set. SQL `unnest` sets
+# neither (DuckDB), pandas `explode` both, polars `explode` each from its
+# `empty_as_null` and `keep_nulls`.
 #
 # The output schema is the child's, with the field `column` replaced in place
 # (same position, same name) by the list's element type. `unnest_output_schema`
@@ -32,24 +34,34 @@ struct UnnestData(Movable):
     Fields:
         child: the input.
         column: the name of the LIST column of `child` that is unnested.
-        keep_empty: when True a row whose list is empty or NULL yields one row
-            with a NULL element; when False it yields no row.
+        keep_empty: when True a row whose list is empty yields one row with a
+            NULL element; when False it yields no row.
+        keep_null: when True a row whose list is NULL yields one row with a
+            NULL element; when False it yields no row.
     """
 
     var child: OwnedPointer[LogicalPlan]
     var column: String
     var keep_empty: Bool
+    var keep_null: Bool
 
     def __init__(
-        out self, var child: LogicalPlan, column: String, keep_empty: Bool
+        out self,
+        var child: LogicalPlan,
+        column: String,
+        keep_empty: Bool,
+        keep_null: Bool,
     ):
         self.child = OwnedPointer(child^)
         self.column = column
         self.keep_empty = keep_empty
+        self.keep_null = keep_null
 
     def copy(self) -> Self:
         """Deep-clone (recurses into the child plan)."""
-        return Self(self.child[].copy(), self.column, self.keep_empty)
+        return Self(
+            self.child[].copy(), self.column, self.keep_empty, self.keep_null
+        )
 
     # PORT(1.0.0): explicit destructor breaks the non-co-inductive
     # Deinitable check on this struct's recursive self-reference.
@@ -58,11 +70,12 @@ struct UnnestData(Movable):
 
 
 def unnest_output_schema(
-    child_schema: Schema, column: String, keep_empty: Bool
+    child_schema: Schema, column: String, keep_empty: Bool, keep_null: Bool
 ) raises -> Schema:
-    """The output schema of `Unnest(child, column, keep_empty)`: `child_schema`
-    with the field `column` replaced in place by `Field(column, element type,
-    element nullable or keep_empty)`; every other field is copied unchanged.
+    """The output schema of `Unnest(child, column, keep_empty, keep_null)`:
+    `child_schema` with the field `column` replaced in place by
+    `Field(column, element type, element nullable or keep_empty or
+    keep_null)`; every other field is copied unchanged.
 
     RAISES, naming the column, when `child_schema` has no field `column`
     ("unnest: no column '<c>' in its input"), when that field is not a LIST
@@ -107,7 +120,7 @@ def unnest_output_schema(
                 Field(
                     column,
                     list_field.child_arrow_type(0),
-                    list_field.child_nullable(0) or keep_empty,
+                    list_field.child_nullable(0) or keep_empty or keep_null,
                 )
             )
         else:

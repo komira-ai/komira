@@ -320,7 +320,7 @@ def _wrap(kind: Int, var child: LogicalPlan) raises -> LogicalPlan:
             )
         )
         return LogicalPlan.unnest(
-            LogicalPlan.project(exprs^, child^), String("l"), False
+            LogicalPlan.project(exprs^, child^), String("l"), False, False
         )
     raise Error("test: unknown wrapper kind " + String(kind))
 

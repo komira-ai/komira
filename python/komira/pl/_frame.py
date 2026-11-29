@@ -29,6 +29,7 @@ comes back into Python.
 from __future__ import annotations
 
 import os
+import warnings
 
 from komira import _write
 from komira._errors import UnsupportedOperation
@@ -75,6 +76,17 @@ from ._group import LazyGroupBy, group_keys
 from ._scope import Broadcast, Scope, Windows
 
 __all__ = ["LazyFrame", "LazyGroupBy", "concat", "scan_csv", "scan_ndjson", "scan_parquet"]
+
+_OMITTED = object()
+"""`explode`'s default for `empty_as_null`, told apart from an explicit value
+as polars tells its own `_Omitted`."""
+
+_EMPTY_AS_NULL_DEFAULT = (
+    "In Polars 2.0, the default behavior for `empty_as_null` will change to `False`. "
+    "To keep the current behavior, explicitly set `empty_as_null=True`."
+)
+"""polars 1.44.2's DeprecationWarning when `explode` is called without
+`empty_as_null`, word for word."""
 
 
 def _encoder():
@@ -548,19 +560,30 @@ class LazyFrame:
         kept = filter_(_window.windowed(base, windows), Compare("eq", ref, Lit(1)))
         return self._with(Project(kept, tuple((c, ColRef(c)) for c in base.columns)), None)
 
-    def explode(self, columns, *more_columns) -> LazyFrame:
+    def explode(
+        self, columns, *more_columns, empty_as_null: bool = _OMITTED, keep_nulls: bool = True
+    ) -> LazyFrame:
         """The frame with the list column `columns` (a name) replaced by one
-        row per element, the other columns repeated. A row whose list is empty
-        or NULL gives one row holding NULL, as polars does. One column only;
-        a column that is not a list is refused. The frame keeps its row order
-        unless it is sorted by the exploded column."""
+        row per element, the other columns repeated, as polars 1.44.2's
+        `LazyFrame.explode`: an empty list gives one row holding NULL when
+        `empty_as_null` is true and no row when it is false; a NULL list
+        likewise with `keep_nulls`. Omitted, `empty_as_null` is true and
+        raises polars' own DeprecationWarning that polars 2.0 makes it false.
+        One column only; a column that is not a list is refused. The frame
+        keeps its row order unless it is sorted by the exploded column."""
         if more_columns or not isinstance(columns, str):
             raise UnsupportedOperation(
                 "explode: only one column, given by its name, is supported; "
                 "explode the columns one after another"
             )
+        if empty_as_null is _OMITTED:
+            warnings.warn(_EMPTY_AS_NULL_DEFAULT, DeprecationWarning, stacklevel=2)
+            empty_as_null = True
+        for name, flag in (("empty_as_null", empty_as_null), ("keep_nulls", keep_nulls)):
+            if not isinstance(flag, bool):
+                raise TypeError(f"explode: {name} must be a bool, not {type(flag).__name__}")
         require_columns((columns,), self._plan.columns)
-        plan = unnest(self._plan, columns, True)
+        plan = unnest(self._plan, columns, empty_as_null, keep_nulls)
         order = self._order
         if order is not None and any(k.column == columns for k in order):
             order = None

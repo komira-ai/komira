@@ -862,12 +862,13 @@ def _write_plan_node[
         writer.write("])\n")
 
     elif plan.tag == PLAN_UNNEST:
-        # Both fields are emitted: this render is the structural hash, and
-        # `keep_empty` changes which rows the node returns.
+        # Every field is emitted: this render is the structural hash, and
+        # each flag changes which rows the node returns.
         ref un = plan._unnest.value()[]
         writer.write(
             "Unnest(column=", un.column, ", keep_empty=",
-            "true" if un.keep_empty else "false", ")\n",
+            "true" if un.keep_empty else "false", ", keep_null=",
+            "true" if un.keep_null else "false", ")\n",
         )
         _write_plan_node(writer, un.child[], indent + 1, placeholder_inmem_id)
 

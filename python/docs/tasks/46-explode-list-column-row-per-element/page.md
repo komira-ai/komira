@@ -46,7 +46,7 @@ Output:
 
 ## Notes
 
-- An empty or NULL list is where the two forms differ, and each follows its own model. SQL `unnest` follows DuckDB: such a row gives no row. `explode` follows pandas and polars: such a row gives one row whose element is NULL (pandas shows it as NaN). Both lower to the same plan node, which carries that choice as a flag.
+- An empty or NULL list is where the two forms differ, and each follows its own model. SQL `unnest` follows DuckDB: such a row gives no row. `explode` follows pandas: such a row gives one row whose element is NULL (pandas shows it as NaN). `LazyFrame.explode` follows polars 1.44.2 and takes its `empty_as_null` and `keep_nulls`: by default both kinds of row give a NULL row, `empty_as_null=False` drops the empty list's row and `keep_nulls=False` the NULL list's. All of them lower to the same plan node, which carries the choice as two flags.
 - `unnest` is served as a whole SELECT item, with or without `AS name`; unaliased, the column is named `unnest(<argument>)` as in DuckDB. Two `unnest` items in one SELECT, `unnest` inside an expression or outside the SELECT list, and `unnest` beside an aggregate, `GROUP BY`, a window function or `*` are refused with a message saying so.
 - `explode` takes one column, by name. A list of columns is refused (explode them one after another), and so is a column that is not a list. The exploded column has the list's element type, where pandas gives an `object` column. `ignore_index` is accepted and changes nothing, since a komira frame has no index.
 - The list column here comes from SQL `string_split`, written to Parquet with pyarrow. List columns cannot be read from JSON yet (rank 45, komira-ai/komira#2338).

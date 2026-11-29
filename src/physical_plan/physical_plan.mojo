@@ -295,8 +295,9 @@ struct MorselOp(Movable):
         OP_JOIN_PROBE: Probe a hash table built by a completed build segment.
         OP_UDF_APPLY, OP_UDF_FRAME: A user-function call, `udf`.
         OP_UNNEST: One output row per element of the LIST column
-            `unnest_column`; `unnest_keep_empty` also keeps an empty or NULL
-            list as one row with a NULL element.
+            `unnest_column`; `unnest_keep_empty` also keeps an empty list,
+            and `unnest_keep_null` a NULL list, as one row with a NULL
+            element.
 
     Late-materialization fields (OP_JOIN_PROBE only):
         probe_output_cols: Optional list of join-output column names to keep.
@@ -344,7 +345,8 @@ struct MorselOp(Movable):
     var probe_residual: Optional[Expr]
     var udf: Optional[UdfCallSpec]  # OP_UDF_APPLY / OP_UDF_FRAME (`udf_call_spec`)
     var unnest_column: String       # OP_UNNEST: the LIST column to unnest; "" when unused
-    var unnest_keep_empty: Bool     # OP_UNNEST: keep an empty / NULL list as one NULL row
+    var unnest_keep_empty: Bool     # OP_UNNEST: keep an empty list as one NULL row
+    var unnest_keep_null: Bool      # OP_UNNEST: keep a NULL list as one NULL row
 
     @staticmethod
     def udf_call(tag: UInt8, var spec: UdfCallSpec) -> MorselOp:
@@ -354,11 +356,14 @@ struct MorselOp(Movable):
         return op^
 
     @staticmethod
-    def unnest(var column: String, keep_empty: Bool) -> MorselOp:
+    def unnest(
+        var column: String, keep_empty: Bool, keep_null: Bool
+    ) -> MorselOp:
         """Create an OP_UNNEST operator over the LIST column `column`."""
         var op = MorselOp(tag=OP_UNNEST)
         op.unnest_column = column^
         op.unnest_keep_empty = keep_empty
+        op.unnest_keep_null = keep_null
         return op^
 
     @staticmethod
@@ -496,6 +501,7 @@ struct MorselOp(Movable):
         self.udf = None
         self.unnest_column = String()
         self.unnest_keep_empty = False
+        self.unnest_keep_null = False
 
 # =============================================================================
 # The descriptor contract — SegmentDescPod + SourceSpecPod (inert POD)

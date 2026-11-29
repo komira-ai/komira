@@ -9,7 +9,8 @@
 #       collect sink, and no row estimate past the unnest (the scan alone
 #       keeps its estimate).
 #   test_keep_empty_reaches_the_operator
-#       the flag of the node is the flag of the operator, both ways.
+#       each flag of the node is the same flag of the operator, both ways, and
+#       either alone.
 #   test_a_projection_above_an_unnest_is_fused_after_it
 #       Project(Unnest(scan)), the shape SQL binds, is one segment whose
 #       OP_UNNEST comes before its OP_PROJECT.
@@ -62,7 +63,7 @@ def _scan() -> LogicalPlan:
 
 
 def _unnest(var child: LogicalPlan, keep_empty: Bool = False) raises -> LogicalPlan:
-    return LogicalPlan.unnest(child^, String("tags"), keep_empty)
+    return LogicalPlan.unnest(child^, String("tags"), keep_empty, keep_empty)
 
 
 def _inputs(scans: Int = 1) -> LoweringInputs:
@@ -105,7 +106,7 @@ def test_an_unnest_is_one_unnest_op_on_its_scan_s_pipeline() raises:
     var expected = String("ir_version ") + String(PHYSICAL_PLAN_IR_VERSION) + "\n"
     expected += "segment 0\n"
     expected += "  source: SOURCE_PARQUET path=t.parquet total=True\n"
-    expected += "  op 0: UNNEST tags keep_empty=false\n"
+    expected += "  op 0: UNNEST tags keep_empty=false keep_null=false\n"
     expected += "  sink: (SINK_COLLECT, NONE, COLUMNAR) param=-1 state=0\n"
     expected += "  deps: none\n"
     expected += "  order: ORDER_NONE partitions=1\n"
@@ -126,9 +127,21 @@ def test_keep_empty_reaches_the_operator() raises:
     var dropped = _lowered(_unnest(_scan(), False), _inputs())
     var kept = _lowered(_unnest(_scan(), True), _inputs())
     assert_true(not dropped.segments[0].ops[0].unnest_keep_empty)
+    assert_true(not dropped.segments[0].ops[0].unnest_keep_null)
     assert_true(kept.segments[0].ops[0].unnest_keep_empty)
+    assert_true(kept.segments[0].ops[0].unnest_keep_null)
     assert_true(
-        "UNNEST tags keep_empty=true" in render_lowered_plan(kept)
+        "UNNEST tags keep_empty=true keep_null=true" in render_lowered_plan(kept)
+    )
+    # Each flag reaches the operator on its own.
+    var null_only = _lowered(
+        LogicalPlan.unnest(_scan(), String("tags"), False, True), _inputs()
+    )
+    assert_true(not null_only.segments[0].ops[0].unnest_keep_empty)
+    assert_true(null_only.segments[0].ops[0].unnest_keep_null)
+    assert_true(
+        "UNNEST tags keep_empty=false keep_null=true"
+        in render_lowered_plan(null_only)
     )
 
 

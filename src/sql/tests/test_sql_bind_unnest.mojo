@@ -8,7 +8,7 @@
 #   test_unnest_of_a_column_binds_project_unnest_project
 #       `SELECT id, unnest(tags) FROM t` binds as the list projected into
 #       `__unnest` beside every input column, an Unnest of it that drops empty
-#       and NULL lists (keep_empty=false), and a Project naming the item
+#       and NULL lists (keep_empty=false, keep_null=false), and a Project naming the item
 #       `unnest(tags)` as DuckDB does.
 #   test_an_alias_names_the_unnested_column
 #       `unnest(nums) AS n` is named `n`, and its element type is the list's
@@ -96,7 +96,7 @@ def test_unnest_of_a_column_binds_project_unnest_project() raises:
     assert_equal(
         _plan("SELECT id, unnest(tags) FROM t"),
         String("Project(exprs=[ColRef(id), Alias(ColRef(__unnest), \"unnest(tags)\")])\n")
-        + "  Unnest(column=__unnest, keep_empty=false)\n"
+        + "  Unnest(column=__unnest, keep_empty=false, keep_null=false)\n"
         + "    " + _BELOW + " Alias(ColRef(tags), \"__unnest\")])\n"
         + "      " + _SCAN,
     )
@@ -122,7 +122,7 @@ def test_unnest_of_an_expression_binds_the_expression_below() raises:
         String(lines[0]),
         "Project(exprs=[ColRef(id), Alias(ColRef(__unnest), \"part\")])",
     )
-    assert_equal(String(lines[1]), "  Unnest(column=__unnest, keep_empty=false)")
+    assert_equal(String(lines[1]), "  Unnest(column=__unnest, keep_empty=false, keep_null=false)")
     assert_equal(String(lines[3]) + "\n", "      " + _SCAN)
     var below = String(lines[2])
     assert_true(below.startswith("    " + _BELOW), below)
@@ -145,7 +145,7 @@ def test_where_and_order_by_bind_around_the_unnest() raises:
         "  Project(exprs=[ColRef(id), Alias(ColRef(__unnest), \"tag\")])",
         got,
     )
-    assert_equal(String(lines[2]), "    Unnest(column=__unnest, keep_empty=false)")
+    assert_equal(String(lines[2]), "    Unnest(column=__unnest, keep_empty=false, keep_null=false)")
     assert_true(String(lines[4]).startswith("        Filter("), got)
     # A column the items do not produce is carried to the sort and pruned.
     assert_equal(

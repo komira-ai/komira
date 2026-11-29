@@ -213,7 +213,7 @@ def _kind(i: Int) raises -> LogicalPlan:
         var args = List[ScalarValue]()
         args.append(ScalarValue.from_int(3))
         return LogicalPlan.step(2, args^, _schema("k", "v"))
-    return LogicalPlan.unnest(_list_scan(), "tags", True)
+    return LogicalPlan.unnest(_list_scan(), "tags", True, True)
 
 
 def _tags() -> List[UInt8]:

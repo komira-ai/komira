@@ -212,6 +212,8 @@ def _op_line(op: MorselOp) -> String:
             + op.unnest_column
             + " keep_empty="
             + ("true" if op.unnest_keep_empty else "false")
+            + " keep_null="
+            + ("true" if op.unnest_keep_null else "false")
         )
     return "OP_" + String(Int(op.tag))
 

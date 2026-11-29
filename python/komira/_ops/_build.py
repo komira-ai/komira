@@ -283,6 +283,6 @@ def map_batches(plan: Plan, udf: UdfSpec) -> MapBatches:
     return MapBatches(_plan(plan, "map_batches plan"), udf)
 
 
-def unnest(plan: Plan, column: str, keep_empty: bool) -> Unnest:
+def unnest(plan: Plan, column: str, keep_empty: bool, keep_null: bool) -> Unnest:
     """An `Unnest` of the plan's list column, one row per element."""
-    return Unnest(_plan(plan, "unnest plan"), column, keep_empty)
+    return Unnest(_plan(plan, "unnest plan"), column, keep_empty, keep_null)

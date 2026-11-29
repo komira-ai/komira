@@ -476,7 +476,7 @@ def test_plan_nodes_lists_every_relational_class_once():
         Union((people(), people())),
         Write(people(), WriteTarget("o", "csv")),
         MapBatches(people(), FRAME_SPEC),
-        Unnest(people(), "id", True),
+        Unnest(people(), "id", True, True),
     ):
         assert isinstance(node, PLAN_NODES), type(node).__name__
         assert isinstance(node.columns, tuple), type(node).__name__

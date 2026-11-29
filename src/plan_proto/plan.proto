@@ -1609,13 +1609,16 @@ message WireStepNode {
 // `UnnestData` — `PLAN_UNNEST` (engine tag 21): one row per element of the
 // list column `column` of its child. The node's output schema is the child's
 // with `column` replaced in place, under the same name, by the list's element
-// type (nullable when the element is nullable or `keep_empty` is set). A row
-// whose list is empty or NULL gives no row (SQL `unnest`), or, when
-// `keep_empty` is set, one row whose element is NULL (DataFrame `explode`).
+// type (nullable when the element is nullable or either flag is set). A row
+// whose list is EMPTY gives no row, or one row whose element is NULL when
+// `keep_empty` is set; a row whose list is NULL gives no row, or one such row
+// when `keep_null` is set. SQL `unnest` sets neither, pandas `explode` both,
+// and polars `explode` sets them from `empty_as_null` and `keep_nulls`.
 message WireUnnestNode {
   WirePlan child = 1;
   string column = 2;
   bool keep_empty = 3;
+  bool keep_null = 4;
 }
 
 // ⚠ THE NODE KIND IS STATED ONCE: field 1 (`PlanTag tag`) is RESERVED. Read

@@ -6,7 +6,8 @@
 # row whose list is empty or NULL gives no row. It binds as three nodes:
 #
 #   Project(<every input column>, __unnest := x)   the list as a column
-#   Unnest(__unnest, keep_empty = False)            one row per element
+#   Unnest(__unnest, keep_empty = False,            one row per element
+#          keep_null = False)
 #   Project(<the SELECT items>)                     the unnest item is
 #                                                   ColRef(__unnest), named by
 #                                                   its alias or `unnest(x)`
@@ -124,7 +125,9 @@ def _bind_unnest_projection(
             + "` is "
             + String(list_type)
         )
-    var plan = LogicalPlan.unnest(listed^, String(UNNEST_COLUMN), False)
+    var plan = LogicalPlan.unnest(
+        listed^, String(UNNEST_COLUMN), False, False
+    )
     var proj = ExprArray()
     var out_names = List[String]()
     for i in range(len(stmt.select_items)):

@@ -796,24 +796,26 @@ def test_distinct_refuses_bad_subsets():
 
 def test_unnest_keeps_the_childs_columns_and_walks_to_its_child():
     base = people()
-    node = Unnest(base, "name", True)
+    node = Unnest(base, "name", True, True)
     assert node.columns == ("id", "name", "score"), node.columns
     assert node.child is base and node.column == "name" and node.keep_empty is True
-    assert node == Unnest(people(), "name", True) and hash(node) == hash(Unnest(people(), "name", True))
-    assert node != Unnest(people(), "name", False)
-    assert node != Unnest(people(), "id", True)
-    assert unnest(base, "name", False) == Unnest(base, "name", False)
+    assert node == Unnest(people(), "name", True, True) and hash(node) == hash(Unnest(people(), "name", True, True))
+    assert node != Unnest(people(), "name", False, False)
+    assert node != Unnest(people(), "id", True, True)
+    assert Unnest(people(), "name", True, False) != Unnest(people(), "name", False, True)
+    assert unnest(base, "name", False, False) == Unnest(base, "name", False, False)
     assert list(walk_plan(node)) == [node, base]
 
 
 def test_unnest_refuses_bad_arguments():
-    refused(lambda: Unnest(people(), "zzz", True), KeyError, missing("zzz"))
-    refused(lambda: Unnest(people(), "nam", True), KeyError, missing("nam", "name"))
-    refused(lambda: Unnest(people(), 3, True), TypeError, "Unnest.column must be a str, not int")
-    refused(lambda: Unnest(people(), "", True), ValueError, "Unnest.column must not be empty")
-    refused(lambda: Unnest(people(), "name", 1), TypeError, "Unnest.keep_empty must be a bool, not int")
-    refused(lambda: Unnest("people", "name", True), TypeError, "Unnest.child must be a plan node, not str")
-    refused(lambda: unnest("people", "name", True), TypeError, "unnest plan must be a plan node, not str")
+    refused(lambda: Unnest(people(), "zzz", True, True), KeyError, missing("zzz"))
+    refused(lambda: Unnest(people(), "nam", True, True), KeyError, missing("nam", "name"))
+    refused(lambda: Unnest(people(), 3, True, True), TypeError, "Unnest.column must be a str, not int")
+    refused(lambda: Unnest(people(), "", True, True), ValueError, "Unnest.column must not be empty")
+    refused(lambda: Unnest(people(), "name", 1, True), TypeError, "Unnest.keep_empty must be a bool, not int")
+    refused(lambda: Unnest(people(), "name", True, "x"), TypeError, "Unnest.keep_null must be a bool, not str")
+    refused(lambda: Unnest("people", "name", True, True), TypeError, "Unnest.child must be a plan node, not str")
+    refused(lambda: unnest("people", "name", True, True), TypeError, "unnest plan must be a plan node, not str")
 
 
 def main():

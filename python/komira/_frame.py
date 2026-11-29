@@ -887,7 +887,7 @@ class DataFrame:
             )
         _groupby._check_bool(ignore_index, "ignore_index", "explode")
         _ops.require_columns((column,), self._plan.columns)
-        plan = _ops.unnest(self._plan, column, True)
+        plan = _ops.unnest(self._plan, column, True, True)
         return self._ordered(plan, lambda keys: not any(k.column == column for k in keys))
 
     # ---- joins (komira/_merge.py) ------------------------------------------

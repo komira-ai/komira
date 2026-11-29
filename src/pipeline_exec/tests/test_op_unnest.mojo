@@ -9,12 +9,14 @@
 #     rows of lists of different lengths come out in input order and then list
 #     order.
 #   * An empty list and a NULL list (whose offsets span elements the list does
-#     not own) give no row, or with keep_empty one row whose element is NULL.
+#     not own) give no row, or with both flags one row whose element is NULL;
+#     keep_empty alone keeps the empty list's row only, keep_null alone the
+#     NULL list's row only.
 #   * STRING and INT64 elements; a NULL element inside a list stays NULL.
 #   * Columns before and after the list column keep their order, names and
 #     values; the list column is replaced in place by the element column.
 #   * The output schema holds the element type, nullable when the list's child
-#     is nullable or keep_empty is set, and the other fields unchanged.
+#     is nullable or either flag is set, and the other fields unchanged.
 #   * A selection-masked input unnests only its selected rows.
 #   * A batch whose output passes the chunk budget is emitted in chunks that
 #     resume across HAVE_MORE_OUTPUT and hold every row once, in order.
@@ -119,7 +121,31 @@ def _valid(n: Int) -> List[Bool]:
 
 
 def _op(keep_empty: Bool) raises -> UnnestOp:
-    return UnnestShared(MorselOp.unnest("xs", keep_empty)).make()
+    """An unnest with both flags `keep_empty` (pandas when True, SQL when
+    False)."""
+    return UnnestShared(MorselOp.unnest("xs", keep_empty, keep_empty)).make()
+
+
+def _run_flags(
+    var batch: RecordBatch, keep_empty: Bool, keep_null: Bool
+) raises -> Morsel:
+    var op = UnnestShared(MorselOp.unnest("xs", keep_empty, keep_null)).make()
+    var m = Morsel(batch^, 0, 0)
+    var rc = op.execute(m)
+    assert_true(rc.is_need_more_input())
+    return m^
+
+
+def _one_empty_one_null() raises -> RecordBatch:
+    """Rows [1], [], NULL (whose offsets span [7, 8, 9]), [2]."""
+    var lists = List[List[Int]]()
+    lists.append([1])
+    lists.append(List[Int]())
+    lists.append([7, 8, 9])
+    lists.append([2])
+    var valid = _valid(4)
+    valid[2] = False
+    return _int_batch(lists, valid)
 
 
 def _expect(got: List[Int], want: List[Int]) raises:
@@ -170,6 +196,32 @@ def test_an_empty_or_null_list_gives_no_row_without_keep_empty() raises:
     _expect(int64_column(m.batch, 0), [0, 3])
     _expect(int64_column(m.batch, 1), [1, 2])
     assert_false(m.batch.column_at(1).is_null_at(0))
+
+
+def test_keep_empty_alone_keeps_the_empty_list_and_drops_the_null_list() raises:
+    """polars `explode(empty_as_null=True, keep_nulls=False)`."""
+    var m = _run_flags(_one_empty_one_null(), True, False)
+    _expect(int64_column(m.batch, 0), [0, 1, 3])
+    var nulls = null_column(m.batch, 1)
+    assert_false(nulls[0])
+    assert_true(nulls[1])
+    assert_false(nulls[2])
+    assert_true(m.batch.schema.field_nullable(1))
+
+
+def test_keep_null_alone_keeps_the_null_list_and_drops_the_empty_list() raises:
+    """polars `explode(empty_as_null=False, keep_nulls=True)`, the default
+    of polars 2."""
+    var m = _run_flags(_one_empty_one_null(), False, True)
+    _expect(int64_column(m.batch, 0), [0, 2, 3])
+    var nulls = null_column(m.batch, 1)
+    assert_false(nulls[0])
+    assert_true(nulls[1])
+    assert_false(nulls[2])
+    var xs = int64_column(m.batch, 1)
+    assert_equal(xs[0], 1)
+    assert_equal(xs[2], 2)
+    assert_true(m.batch.schema.field_nullable(1))
 
 
 def test_an_empty_or_null_list_gives_one_null_row_with_keep_empty() raises:
@@ -267,11 +319,11 @@ def test_the_list_column_is_replaced_in_place_and_the_others_repeat() raises:
     assert_true(m.batch.schema.field_arrow_type(2) == ArrowType.STRING)
 
 
-def test_the_output_field_is_the_element_type_nullable_by_child_or_keep_empty() raises:
+def test_the_output_field_is_the_element_type_nullable_by_child_or_either_flag() raises:
     var lists = List[List[Int]]()
     lists.append([1])
     var batch = _int_batch(lists, _valid(1))
-    var plain = UnnestShared(MorselOp.unnest("xs", False)).output_schema(
+    var plain = UnnestShared(MorselOp.unnest("xs", False, False)).output_schema(
         batch.schema
     )
     assert_true(plain.field_arrow_type(1) == ArrowType.INT64)
@@ -281,15 +333,25 @@ def test_the_output_field_is_the_element_type_nullable_by_child_or_keep_empty() 
 
     var xs = Column.from_list(ListArray.from_int_lists(lists))
     var strict = _assemble(_ids(1), xs^, _names_of(1), child_nullable=False)
-    var no_null = UnnestShared(MorselOp.unnest("xs", False)).output_schema(
+    var no_null = UnnestShared(MorselOp.unnest("xs", False, False)).output_schema(
         strict.schema
     )
     assert_false(no_null.field_nullable(1))
-    var kept = UnnestShared(MorselOp.unnest("xs", True)).output_schema(
+    var kept = UnnestShared(MorselOp.unnest("xs", True, True)).output_schema(
         strict.schema
     )
     assert_true(kept.field_nullable(1))
     assert_false(kept.field_nullable(2))
+    # Over an element that is never NULL, each flag alone is what makes the
+    # field nullable.
+    var empty_only = UnnestShared(MorselOp.unnest("xs", True, False)).output_schema(
+        strict.schema
+    )
+    assert_true(empty_only.field_nullable(1))
+    var null_only = UnnestShared(MorselOp.unnest("xs", False, True)).output_schema(
+        strict.schema
+    )
+    assert_true(null_only.field_nullable(1))
 
 
 def test_a_selection_mask_limits_the_unnest_to_the_selected_rows() raises:
@@ -393,18 +455,18 @@ def test_a_morsel_with_no_row_is_dropped() raises:
 def test_an_unknown_column_and_a_non_list_column_are_refused_by_name() raises:
     var lists = List[List[Int]]()
     lists.append([1])
-    var missing = UnnestShared(MorselOp.unnest("nope", False)).make()
+    var missing = UnnestShared(MorselOp.unnest("nope", False, False)).make()
     var m = Morsel(_int_batch(lists, _valid(1)), 0, 0)
     with assert_raises(contains="unnest: no column 'nope' in its input"):
         _ = missing.execute(m)
-    var plain = UnnestShared(MorselOp.unnest("id", False)).make()
+    var plain = UnnestShared(MorselOp.unnest("id", False, False)).make()
     var m2 = Morsel(_int_batch(lists, _valid(1)), 0, 0)
     with assert_raises(contains="unnest: column 'id' is not a list"):
         _ = plain.execute(m2)
     # `execute` took m2's batch before it raised: read a fresh one's schema.
     var fresh = _int_batch(lists, _valid(1))
     with assert_raises(contains="unnest: column 'name' is not a list"):
-        _ = UnnestShared(MorselOp.unnest("name", True)).output_schema(
+        _ = UnnestShared(MorselOp.unnest("name", True, True)).output_schema(
             fresh.schema
         )
 
@@ -413,7 +475,7 @@ def test_a_spec_that_is_not_an_unnest_or_names_no_column_is_refused() raises:
     with assert_raises(contains="an OP_UNNEST spec is expected"):
         _ = UnnestShared(MorselOp.limit(3))
     with assert_raises(contains="an OP_UNNEST names no column"):
-        _ = UnnestShared(MorselOp.unnest("", False))
+        _ = UnnestShared(MorselOp.unnest("", False, False))
 
 
 def test_the_real_builder_serves_unnest_over_a_resident_batch() raises:
@@ -430,7 +492,7 @@ def test_the_real_builder_serves_unnest_over_a_resident_batch() raises:
     var handle = builder.add_resident(_int_batch(lists, _valid(3)))
     var descs = List[SegmentDescPod]()
     descs.append(
-        batch_segment(0, handle, chain(MorselOp.unnest("xs", True)), 2)
+        batch_segment(0, handle, chain(MorselOp.unnest("xs", True, True)), 2)
     )
     var dispatch = InlineDispatch()
     var out = run_plan(descs, builder, dispatch, 1, CancellationToken.new())
@@ -449,7 +511,7 @@ def test_the_real_builder_serves_unnest_over_a_resident_batch() raises:
         batch_segment(
             0,
             builder.add_resident(_int_batch(List[List[Int]](), _valid(0))),
-            chain(MorselOp.unnest("xs", False)),
+            chain(MorselOp.unnest("xs", False, False)),
             2,
         )
     )

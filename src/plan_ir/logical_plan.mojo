@@ -174,7 +174,7 @@ comptime PLAN_MAP_BATCHES: UInt8 = 19
 # the plan-wire decoder; nothing in this tree lowers or runs it yet.
 comptime PLAN_STEP: UInt8 = 20
 # unnest: one row per element of a LIST column of the child (SQL `unnest`,
-# DataFrame `explode`; they differ only in `keep_empty`). Payload:
+# DataFrame `explode`; they differ only in `keep_empty` and `keep_null`). Payload:
 # `UnnestData` (`logical_plan_unnest.mojo`). Its output schema is the child's
 # with the list column replaced in place by its element type.
 comptime PLAN_UNNEST: UInt8 = 21
@@ -1293,21 +1293,28 @@ struct LogicalPlan(Movable, Writable, BoxablePlan):
 
     @staticmethod
     def unnest(
-        var child: LogicalPlan, column: String, keep_empty: Bool
+        var child: LogicalPlan,
+        column: String,
+        keep_empty: Bool,
+        keep_null: Bool,
     ) raises -> LogicalPlan:
         """Create an Unnest node: one row per element of the LIST column
         `column` of `child`. The output schema is the child's with `column`
         replaced in place by its element type (`unnest_output_schema`).
 
         RAISES, naming the column, when `child` has no such column or it is
-        not a LIST. `keep_empty` False drops a row whose list is empty or
-        NULL (SQL `unnest`); True keeps it as one row with a NULL element
-        (DataFrame `explode`)."""
+        not a LIST. `keep_empty` keeps a row whose list is empty, and
+        `keep_null` one whose list is NULL, as one row with a NULL element;
+        each False drops that row. SQL `unnest` sets neither, pandas
+        `explode` both, polars `explode` its `empty_as_null` and
+        `keep_nulls`."""
         var out_schema = unnest_output_schema(
-            child.output_schema, column, keep_empty
+            child.output_schema, column, keep_empty, keep_null
         )
         var plan = LogicalPlan(PLAN_UNNEST, out_schema^)
-        plan._unnest = OwnedPointer(UnnestData(child^, column, keep_empty))
+        plan._unnest = OwnedPointer(
+            UnnestData(child^, column, keep_empty, keep_null)
+        )
         return plan^
 
     @staticmethod

@@ -23,7 +23,7 @@ derived by the engine's own factory for the node (src/plan_ir/logical_plan.mojo)
                have, the same names, types and nullability
     Unnest     unnest: the child's fields, the list column replaced in place by
                a field of its element type, nullable when the element is or
-               when the node keeps empty and NULL lists as a NULL row
+               when the node keeps empty or NULL lists as a NULL row
     MapBatches map_batches: the `UdfRef` of its function (komira/_plan/_udf.py)
                by index; its fields are the children of the `UdfRef`'s return
                type
@@ -200,11 +200,12 @@ def _unnest(node: Unnest, child: pb.WirePlan) -> pb.WirePlan:
                 f"explode: column '{node.column}' is {arrow_name(f.arrow_type_id)}, not a list"
             )
         out.output_schema.fields.append(
-            field(f.name, f.child_type_ids[0], f.child_nullables[0] or node.keep_empty)
+            field(f.name, f.child_type_ids[0], f.child_nullables[0] or node.keep_empty or node.keep_null)
         )
     out.unnest.child.CopyFrom(child)
     out.unnest.column = node.column
     out.unnest.keep_empty = node.keep_empty
+    out.unnest.keep_null = node.keep_null
     return out
 
 

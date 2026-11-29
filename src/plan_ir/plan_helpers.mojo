@@ -1712,7 +1712,9 @@ def _explain_node(plan: LogicalPlan, indent: Int, mut out: String):
         out += (
             prefix + plan_tag_name(plan.tag) + " [column="
             + plan._unnest.value()[].column + ", keep_empty="
-            + ("true" if plan._unnest.value()[].keep_empty else "false") + "]\n"
+            + ("true" if plan._unnest.value()[].keep_empty else "false")
+            + ", keep_null="
+            + ("true" if plan._unnest.value()[].keep_null else "false") + "]\n"
         )
         _explain_node(plan._unnest.value()[].child[], indent + 1, out)
 

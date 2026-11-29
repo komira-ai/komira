@@ -174,7 +174,7 @@ PLAN_INSTANCES = [
     Union((LEFT, LEFT)),
     Write(LEFT, WriteTarget("out.parquet", "parquet")),
     MapBatches(LEFT, FRAME),
-    Unnest(LEFT, "a", True),
+    Unnest(LEFT, "a", True, True),
 ]
 
 SUPPORT_INSTANCES = [

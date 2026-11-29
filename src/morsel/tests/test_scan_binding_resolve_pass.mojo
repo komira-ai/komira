@@ -1835,6 +1835,7 @@ def test_every_child_bearing_plan_arm_descends_to_an_open_leaf() raises:
             LogicalPlan.project(un_exprs^, _leaf(set, String("t"))),
             String("l"),
             False,
+            False,
         ),
         set,
         "UNNEST.child",

@@ -44,7 +44,7 @@ def test_the_unnest_tag_is_new_and_reuses_no_retired_or_live_tag() raises:
 
 
 def test_unnest_records_its_column_and_flag_and_no_other_arm() raises:
-    var op = MorselOp.unnest("tags", True)
+    var op = MorselOp.unnest("tags", True, True)
     assert_equal(Int(op.tag), Int(OP_UNNEST))
     assert_equal(op.unnest_column, "tags")
     assert_true(op.unnest_keep_empty)
@@ -55,14 +55,22 @@ def test_unnest_records_its_column_and_flag_and_no_other_arm() raises:
     assert_equal(op.probe_build_seg, -1)
     assert_equal(len(op.probe_left_keys), 0)
     assert_false(Bool(op.udf))
-    var plain = MorselOp.unnest("xs", False)
+    var plain = MorselOp.unnest("xs", False, False)
     assert_false(plain.unnest_keep_empty)
+    assert_false(plain.unnest_keep_null)
+    var empty_only = MorselOp.unnest("xs", True, False)
+    assert_true(empty_only.unnest_keep_empty)
+    assert_false(empty_only.unnest_keep_null)
+    var null_only = MorselOp.unnest("xs", False, True)
+    assert_false(null_only.unnest_keep_empty)
+    assert_true(null_only.unnest_keep_null)
 
 
 def test_every_other_op_carries_the_unnest_defaults() raises:
     var lim = MorselOp.limit(3)
     assert_equal(lim.unnest_column, "")
     assert_false(lim.unnest_keep_empty)
+    assert_false(lim.unnest_keep_null)
 
 
 def main() raises:

@@ -3483,7 +3483,9 @@ def _plan_to_wire(p: LogicalPlan, optimized: Bool) raises -> WirePlan:
         ref d = p.unnest_data_ref()
         var kid = List[WirePlan]()
         kid.append(_plan_to_wire(d.child[], optimized))
-        unnest.append(WireUnnestNode(kid^, d.column.copy(), d.keep_empty))
+        unnest.append(
+            WireUnnestNode(kid^, d.column.copy(), d.keep_empty, d.keep_null)
+        )
     else:
         # ⚠ REACHABLE ONLY THROUGH THE BARE `LogicalPlan(tag, schema)` CTOR.
         # Every materializable tag now has an arm; the two that do not —
@@ -4260,6 +4262,7 @@ def _plan_from_wire(w: WirePlan, ctx: _DecodeCtx) raises -> LogicalPlan:
             _one_child(d.child, "WireUnnestNode.child", ctx),
             d.column.copy(),
             d.keep_empty,
+            d.keep_null,
         )
     else:
         # UNREACHABLE BY CONSTRUCTION — `_plan_tag_of_arm` returns only the 16

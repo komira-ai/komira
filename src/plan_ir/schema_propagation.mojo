@@ -142,7 +142,7 @@ def infer_schema(plan: LogicalPlan) raises -> Schema:
         # column of that name.
         ref un = plan.unnest_data_ref()
         return unnest_output_schema(
-            un.child[].output_schema, un.column, un.keep_empty
+            un.child[].output_schema, un.column, un.keep_empty, un.keep_null
         )
     else:
         raise Error("infer_schema: unknown plan tag " + String(Int(plan.tag)))

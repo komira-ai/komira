@@ -718,7 +718,7 @@ def test_an_unnest_reaches_the_join_below_it() raises:
         _scan_rows("l", lsb.build(), 10), _ints("r", rn, 1000), "a", "b",
         JOIN_INNER,
     )
-    var u = select_join_build_side(LogicalPlan.unnest(j^, String("xs"), False))
+    var u = select_join_build_side(LogicalPlan.unnest(j^, String("xs"), False, False))
     assert_equal(Int(u.tag), Int(PLAN_UNNEST))
     assert_equal(_side(u._unnest.value()[].child[]), Int(JOIN_BUILD_SIDE_LEFT))
     _assert_every_join_decided(u, "unnest")

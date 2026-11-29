@@ -3,7 +3,7 @@
 # =============================================================================
 #
 # `WireUnnestNode` (plan.proto field 23, arm 19) carries the child, the list
-# column's name and `keep_empty`. The decoder rebuilds the node through
+# column's name, `keep_empty` (field 3) and `keep_null` (field 4). The decoder rebuilds the node through
 # `LogicalPlan.unnest`, so the column is resolved against the decoded child,
 # and the output schema the wire carries is held to the one that derives.
 #
@@ -49,35 +49,47 @@ def _refusal(var env: WirePlanEnvelope) -> String:
     return String("")
 
 
-def _round_trips(keep_empty: Bool) raises:
-    var p = LogicalPlan.unnest(_scan(), "tags", keep_empty)
+def _round_trips(keep_empty: Bool, keep_null: Bool) raises:
+    var p = LogicalPlan.unnest(_scan(), "tags", keep_empty, keep_null)
     var back = plan_from_bytes(plan_to_bytes(p))
     assert_equal(Int(back.tag), Int(PLAN_UNNEST))
     assert_equal(back.structural_hash(), p.structural_hash())
     assert_equal(String(back), String(p))
     assert_equal(back.unnest_data_ref().column, "tags")
     assert_equal(back.unnest_data_ref().keep_empty, keep_empty)
+    assert_equal(back.unnest_data_ref().keep_null, keep_null)
     assert_equal(back.output_schema.num_columns(), 3)
     assert_true(back.output_schema.field_arrow_type(1) == ArrowType.STRING)
-    assert_equal(back.output_schema.field_nullable(1), keep_empty)
+    assert_equal(back.output_schema.field_nullable(1), keep_empty or keep_null)
 
 
-def test_an_unnest_plan_round_trips_with_keep_empty_false() raises:
-    _round_trips(False)
+def test_an_unnest_plan_round_trips_with_neither_flag() raises:
+    _round_trips(False, False)
 
 
-def test_an_unnest_plan_round_trips_with_keep_empty_true() raises:
-    _round_trips(True)
+def test_an_unnest_plan_round_trips_with_both_flags() raises:
+    _round_trips(True, True)
 
 
-def test_the_two_keep_empty_values_encode_to_different_bytes() raises:
-    var drop = plan_to_bytes(LogicalPlan.unnest(_scan(), "tags", False))
-    var keep = plan_to_bytes(LogicalPlan.unnest(_scan(), "tags", True))
+def test_an_unnest_plan_round_trips_with_each_flag_alone() raises:
+    """The flags are two fields: each survives the wire without the other."""
+    _round_trips(True, False)
+    _round_trips(False, True)
+
+
+def test_the_four_flag_pairs_encode_to_four_byte_strings() raises:
+    var drop = plan_to_bytes(LogicalPlan.unnest(_scan(), "tags", False, False))
+    var keep = plan_to_bytes(LogicalPlan.unnest(_scan(), "tags", True, True))
+    var empty_only = plan_to_bytes(LogicalPlan.unnest(_scan(), "tags", True, False))
+    var null_only = plan_to_bytes(LogicalPlan.unnest(_scan(), "tags", False, True))
     assert_true(drop != keep)
+    assert_true(empty_only != null_only)
+    assert_true(empty_only != keep and empty_only != drop)
+    assert_true(null_only != keep and null_only != drop)
 
 
 def test_the_node_is_arm_19_and_wire_tag_22() raises:
-    var env = _env(LogicalPlan.unnest(_scan(), "tags", True))
+    var env = _env(LogicalPlan.unnest(_scan(), "tags", True, True))
     var w = env.plan.value().copy()
     assert_equal(w._oneof0_case, 19)
     assert_equal(len(w.unnest), 1)
@@ -88,7 +100,7 @@ def test_the_node_is_arm_19_and_wire_tag_22() raises:
 
 
 def test_a_non_list_column_on_the_wire_is_refused_by_name() raises:
-    var env = _env(LogicalPlan.unnest(_scan(), "tags", False))
+    var env = _env(LogicalPlan.unnest(_scan(), "tags", False, False))
     var w = env.plan.value().copy()
     w.unnest[0].column = "id"
     env.plan = Optional(w^)
@@ -100,7 +112,7 @@ def test_a_non_list_column_on_the_wire_is_refused_by_name() raises:
 
 
 def test_an_unknown_column_on_the_wire_is_refused_by_name() raises:
-    var env = _env(LogicalPlan.unnest(_scan(), "tags", False))
+    var env = _env(LogicalPlan.unnest(_scan(), "tags", False, False))
     var w = env.plan.value().copy()
     w.unnest[0].column = "nope"
     env.plan = Optional(w^)
@@ -109,7 +121,7 @@ def test_an_unknown_column_on_the_wire_is_refused_by_name() raises:
 
 
 def test_an_unnest_with_no_child_is_refused() raises:
-    var env = _env(LogicalPlan.unnest(_scan(), "tags", False))
+    var env = _env(LogicalPlan.unnest(_scan(), "tags", False, False))
     var w = env.plan.value().copy()
     w.unnest[0].child = List[WirePlan]()
     env.plan = Optional(w^)
@@ -118,7 +130,7 @@ def test_an_unnest_with_no_child_is_refused() raises:
 
 
 def test_an_output_schema_that_is_not_the_derived_one_is_refused() raises:
-    var env = _env(LogicalPlan.unnest(_scan(), "tags", False))
+    var env = _env(LogicalPlan.unnest(_scan(), "tags", False, False))
     var w = env.plan.value().copy()
     var sch = w.output_schema.value().copy()
     # The element column is not nullable when keep_empty is False; the wire

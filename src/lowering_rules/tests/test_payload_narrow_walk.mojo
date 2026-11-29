@@ -374,7 +374,7 @@ def test_the_walk_finds_a_join_under_an_unnest() raises:
         )
     )
     var plan = LogicalPlan.unnest(
-        LogicalPlan.project(pe^, _hc4()), String("l"), False
+        LogicalPlan.project(pe^, _hc4()), String("l"), False, False
     )
     assert_true(plan.tag == PLAN_UNNEST)
     var f = Footers()

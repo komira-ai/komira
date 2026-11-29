@@ -512,11 +512,24 @@ def test_unnest_node(mut L: _Ledger) raises:
     _m(L, u, "WireUnnestNode.child", _plan(L, 31))
     _s(L, u, "WireUnnestNode.column", "tags")
     _u(L, u, "WireUnnestNode.keep_empty", 1)
+    _u(L, u, "WireUnnestNode.keep_null", 1)
     var un = decode_proto[WireUnnestNode](u.copy())
     assert_equal(_hash(un.child[0]), 31, "WireUnnestNode: _hash(un.child[0])")
     assert_equal(un.column, "tags", "WireUnnestNode: un.column")
     assert_true(un.keep_empty, "WireUnnestNode: un.keep_empty")
+    assert_true(un.keep_null, "WireUnnestNode: un.keep_null")
     _same(encode_proto(un), u, "WireUnnestNode")
+    var bools = _one_hot_row("WireUnnestNode")
+    for k in range(len(bools)):
+        var q = "WireUnnestNode." + bools[k]
+        var h = List[UInt8]()
+        _u(L, h, q, 1)
+        var g = decode_proto[WireUnnestNode](h.copy())
+        var got = List[Bool]()
+        got.append(g.keep_empty)
+        got.append(g.keep_null)
+        _one_hot(got, bools, k, q)
+        _same(encode_proto(g), h, q)
 
 
 def test_join_and_union(mut L: _Ledger) raises:
@@ -892,6 +905,7 @@ WireLimitNode.child 3
 WireUnnestNode.child 1
 WireUnnestNode.column 2
 WireUnnestNode.keep_empty 3
+WireUnnestNode.keep_null 4
 WireDistinctNode.has_columns 1
 WireDistinctNode.columns 2
 WireDistinctNode.child 3
@@ -983,4 +997,5 @@ comptime ONE_HOT = """
 WireProjectNode is_cse_introduced has_udf
 WireAggregateNode has_estimated_groups has_udf
 WireDistinctNode has_columns has_estimated_groups
+WireUnnestNode keep_empty keep_null
 """

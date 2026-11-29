@@ -416,12 +416,13 @@ Import each module by name; the package root exports nothing.
   footer cache keyed per file system.
 - `op_unnest`: `UnnestShared` and `UnnestOp`, OP_UNNEST. The operator finds the
   LIST column of its spec by name in each morsel, replaces it in place by the
-  element column and repeats every other column once per element. An empty or
-  NULL list gives no row, or with `keep_empty` one row whose element is NULL.
+  element column and repeats every other column once per element. An empty
+  list gives no row, or with `keep_empty` one row whose element is NULL; a
+  NULL list likewise with `keep_null`.
   A morsel with a selection mask is gathered first; the output is emitted in
   chunks of whole input rows (about `UNNEST_CHUNK_ROWS` output rows) across
   HAVE_MORE_OUTPUT. `unnest_output_schema` gives the output schema (the element
-  field is nullable when the list's child is or `keep_empty` is set); the real
+  field is nullable when the list's child is or either flag is set); the real
   builder uses it for the schema of a segment with no row.
 - `op_hash_probe`: `HashProbeShared` and `HashProbeOp`, OP_JOIN_PROBE for
   INNER, LEFT, RIGHT, FULL, SEMI, ANTI and CROSS joins, the join type being the
