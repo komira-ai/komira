@@ -626,7 +626,9 @@ tests, which no pull request builds. The rest of this section is about `release-
   (`DARWIN_PYTHON_HARNESS` of `release/darwin_libs.bzl`, the targets of the workflow's second build
   step) for darwin-arm64 and analyses them, with their whole closure, as the release's build would,
   and so the macOS npm targets of `npm.yml`'s macOS job (`DARWIN_NPM`, the macOS package and its install
-  test, and `//release:npm_packages_macos_arm64`, for Linux, whose transition configures the macOS package).
+  test, and `//release:npm_packages_macos_arm64`, for Linux, whose transition configures the macOS package),
+  and `//release:darwin_src_libs`, every library of `//src`, after holding its committed files to the
+  graph ([below](#the-macos-build-of-every-src-library)).
   It also refuses a Zig tool that an action of the closure runs and that is built for another
   platform than the one the action runs on (`release/exec_tools.bzl`): a Linux tool configured for
   the macOS execution platform analyses fine and fails only on the worker, with "cannot execute
@@ -667,9 +669,9 @@ tests, which no pull request builds. The rest of this section is about `release-
   needs no ordering with the release (nothing waits on it), and `workflow_run` would
   start it only after the whole release finished, build the default branch's head
   instead of the pushed commit, and run for a pull request's `release.yml` run too if
-  that ever changed. `timeout-minutes: 90` still bounds a stalled build, and the steps that
+  that ever changed. `timeout-minutes: 120` still bounds a stalled build, and the steps that
   wait on the farm have bounds of their own inside it (farm-connect 5 minutes, the macOS set
-  65, the Python harness tests 10):
+  65, the Python harness tests 10, every `//src` library 39):
   a step past its bound fails, so the run ends failed, where a job past its `timeout-minutes`
   is cancelled and GitHub ends its run cancelled.
 - **Reported, not blocking (for now).** A red macOS build is a failed run of
@@ -685,7 +687,7 @@ tests, which no pull request builds. The rest of this section is about `release-
   their own bounds). Only when the run itself was cancelled (a newer push, or by hand) does
   `release-macos-result` not run: the run ends cancelled and the newer run builds.
   Its message says what happened rather than guessing: when a buck2 step failed (the build
-  of the set, or of the Python harness tests), `//release/ci:buck2_failure` (built before them)
+  of the set, of the Python harness tests, or of every `//src` library), `//release/ci:buck2_failure` (built before them)
   reads that step's buck2 output and the message is buck2's own lines after `BUILD FAILED`
   (also written to the run's summary);
   when an earlier step failed, the message names it. The farm connection refuses when a
@@ -700,10 +702,81 @@ tests, which no pull request builds. The rest of this section is about `release-
   and its own red run says which step failed. The cost is the one the separate workflow avoided: a
   stalled Mac build now holds the release, bounded by `mopm-stage`'s `timeout-minutes: 120`.
 
-### Proposed: the macOS build of every `//src` library
+### The macOS build of every `//src` library
 
-Not built yet. `//release:mopm_darwin_libs` covers the mopm packages only. Most of `//src` is
-not a mopm package, so a change that breaks one of those libraries on macOS is seen by nobody.
+`//release:mopm_darwin_libs` covers the mopm packages only, and most of `//src` is not a mopm package.
+`release-macos.yml`'s last build step, `build every //src library for macOS`, builds the rest the same
+way: `build --target-platforms komira//tools/build/platforms:darwin-arm64 --keep-going
+//release:darwin_src_libs`, through the `buck2-farm` action and its assertion (so the summary reads
+`local: 0`), in the same job, with the same triggers, concurrency group and `farm-qos: batch`. Building
+a library runs its welded tests on the macOS workers. No pull request builds it.
+
+- **One named target, from a committed list.** `//release:darwin_src_libs`
+  ([`release/darwin_src.bzl`](../release/darwin_src.bzl)) is every library target of `//src`: the
+  answer of `kind("mojo_library|gated|shared|system|native|cxx_library", //src/...)` (Mojo libraries,
+  gated, shared and system libraries, native archives and libraries, and `cxx_library`), less the
+  `DARWIN_SRC_EXCLUDED` table. A rule cannot query the graph, so the list is committed the way the
+  roots of `ci/` are: one empty file per target, `release/darwin_src/<cell>/<package>:<name>`, which
+  `release/BUCK` globs. Two pull requests that add libraries add different files. A library whose
+  visibility is its own names `//release:` (and `src/PACKAGE` gives it to every `//src` target that
+  names none), since the target depends on each.
+- **Kept current in the pull request.** `pr.yml`'s analysis step (`darwin_analysis.bxl`, below) fails
+  when the files are not the query's answer less the table, naming each file to add or delete and the
+  command that writes them all from the graph:
+
+  ```
+  out=$(./buck2 bxl komira//release/darwin_src.bxl:generate) && [ -d "$out" ] && [ "$out" != / ] && git rm -rqf --ignore-unmatch release/darwin_src && git clean -fdq -- release/darwin_src && cp -rL --no-preserve=mode "$out"/. release/ && git add release/darwin_src
+  ```
+
+  So a library added under `//src` joins the macOS build in its own pull request, with no other edit.
+  The same step then configures `//release:darwin_src_libs` for darwin-arm64 and analyses it with the
+  mopm set, so a library that is incompatible with darwin-arm64, or fails analysis there, fails the pull
+  request that makes it so. What only a build shows (a compile, a welded test) is seen by this step
+  after the merge, and so are the changes no selection reaches: a toolchain change, a change to the Mac
+  hosts, a change outside `src` that breaks a library no pull request touched.
+- **The table.** `DARWIN_SRC_EXCLUDED` maps a label to the limit (`tools/build/platforms/limits.tsv`) or
+  the issue that keeps it out. A row is deleted in the change that lifts its limit or closes its issue,
+  and a row that names no library of the query fails the guard. Today it holds the seven targets that
+  are incompatible with darwin-arm64: the two per-CPU-level links of `libkomira`
+  (`isa-variants-linux-x86-64`), the connect, git pack, git protocol and HTTP conformance suites
+  (`connect-conformance-linux-x86-64`, `git-oracle-linux-x86-64`, `h2spec-linux-x86-64`) and
+  `komira_test_s3_adapter` (`s3-adapter-runner-linux`).
+- **Last, reported, not blocking.** The step comes after the mopm set and the Python harness tests, so a
+  red `//src` library skips neither. It has its own bound, and `release-macos-result` names it when it
+  failed, with buck2's own lines (`//release/ci:buck2_failure`). Nothing in `release.yml` waits on it.
+  `//ci:pr` leaves the target out (`EXCLUDED` of `tools/build/ci/rules.bzl`), as it does
+  `mopm_darwin_libs`.
+
+Measured on the farm's Macs from a checkout of `main` on 2026-11-28, building the 415 targets of
+the list (the query lists 422 there, of which `DARWIN_SRC_EXCLUDED` holds 7; the sweeps below counted
+427 and 425 on the `main` of their day), `./buck2 build --target-platforms komira//tools/build/platforms:darwin-arm64 --keep-going`,
+with the build report's per-target results:
+
+| run | Commands | wall time | built | stopped |
+| --- | --- | --- | --- | --- |
+| the first build of the list, with the farm's cache as `main`'s builds left it | `19662 (cached: 16499, remote: 3163, local: 0)` | 36 min 51 s | 404 | 11 |
+| the same again, a new daemon (warm) | `19659 (cached: 19658, remote: 1, local: 0)` | 16 s | 404 | 11 |
+| a build with no remote cache (`--no-remote-cache`, a new daemon): every action run again on the Macs | `8026 (cached: 0, remote: 8026, local: 0)` before the farm cut it off | stopped at 5 h 44 min | 193 | 222, every one on the farm's errors, none on a test |
+
+The 11 stopped targets stop on one action, `//src/sdk_exec:sdk_exec`'s welded test
+`test_run_sql_make_date` (exit 132 on macOS, komira-ai/komira#2531): `sdk_exec` and the ten libraries that depend on it
+(`//src/so:so`, `//src/so:libkomira`, `bench_runner`, `bench_q6_phases`, `sql_e2e` and the decimal
+compare, Iceberg scan, multifile scan, `read_json` and SQL conformance suites), whose own tests did not
+run. The one remote action of the warm run is that test again: a failed action is not cached.
+
+The build with no remote cache did not finish: after 2 h 53 min of actions the farm answered
+`the job failed to start: input-unavailable` for some of them, and 50 minutes later its connection
+broke (`h2 protocol error: error reading a body from connection ... broken pipe`); the 222 targets it
+did not build name those errors, not a test. It still bounds the step: building every `//src` library
+from nothing takes hours, so the step's 39 minutes is set from the builds that start from `main`'s
+cache (the first build above, 37 minutes, built what `main` had changed in the days since the sweeps;
+39 is the most the steps' bounds leave under the job's 120), and a run
+that has to build much more (a new Mojo toolchain) ends at the bound, failed, and the run after it goes
+on from what that one cached.
+
+#### How the `//src` libraries came to build on macOS
+
+The sweeps before the list existed built the same query's answer by hand.
 Measured: a `uquery` of `kind(...)` for the library rules (`mojo_library`, gated, shared,
 system, native and `cxx_library`) over the `src` directory lists 427 targets. One `build --target-platforms komira//tools/build/platforms:darwin-arm64
 --keep-going --skip-incompatible-targets` of that list on the farm builds 416, skips 7 as
@@ -771,7 +844,8 @@ merged and closed with the change that fixed it:
 | komira-ai/komira#2289 | `mojo_shared_lib` refused `native_owners` on darwin-arm64 | komira-ai/komira#2298 |
 | komira-ai/komira#2002 | `elfsyms` read no Mach-O archive, so snappy's prefix header failed | komira-ai/komira#2158 |
 
-What is left, none of it a `//src` library that fails to build for darwin-arm64:
+What those sweeps left, none of it a `//src` library that failed to build for darwin-arm64 then (the
+one that fails now, `sdk_exec`'s `test_run_sql_make_date`, is in the table above, komira-ai/komira#2531):
 
 - `//third_party/aws-lc`'s libssl and `bssl` stay linux-x86_64 only (limit `aws-lc-x86-64-linux`).
   No library depends on them: only the `mojo_test`s of `//src/tests/e2e/komira_tls_interop_e2e`,
@@ -780,34 +854,6 @@ What is left, none of it a `//src` library that fails to build for darwin-arm64:
   streaming on Linux, which has no resident-set probe in it (komira-ai/komira#2446).
 - The darwin busybox shim is still a shell script with its rows in `no_shell_list.tsv`
   (komira-ai/komira#2023). The darwin actions that use it build.
-
-The proposal keeps this set built, in the same way as the mopm set:
-
-- **One named target, generated.** `//release:darwin_src_libs` is a generated list, like the
-  root files of `ci/`, with a guard that fails when the list is stale. It holds every
-  library target of `//src` except a `DARWIN_SRC_EXCLUDED` table. Each row of that table names
-  a target and the issue above that keeps it out. A row is deleted in the pull request that
-  closes its issue. When a new library is added under `//src`, it joins the set when the list
-  is regenerated, with no second edit. No step names a pattern target. `//ci:pr`
-  leaves the target out (`EXCLUDED` of `tools/build/ci/rules.bzl`), as it does
-  `mopm_darwin_libs`.
-- **After merge, on main, through the farm.** A second build step in `release-macos.yml`,
-  after the mopm set:
-  `build --target-platforms komira//tools/build/platforms:darwin-arm64 --keep-going //release:darwin_src_libs`.
-  It runs through the `buck2-farm` action and its assertion, so the summary reads `local: 0`.
-  It has the same triggers, concurrency group and `farm-qos: batch` as the job above. It is
-  never in a pull request.
-- **Reported, not blocking.** `release-macos-result` reports it the way it reports the mopm
-  set, and nothing in `release.yml` waits on it. It becomes blocking with the mopm set, once
-  it has been green over several runs.
-
-How it fits with the pull request side. No macOS build runs in a pull request. In a pull
-request, macOS is only analysed, by the `darwin_analysis.bxl` step above, which builds nothing.
-That step can analyse `//release:darwin_src_libs` as well as the mopm set, so a dependency that
-is incompatible with darwin-arm64 is caught in the pull request that adds it, under the same
-exclusion table. What only a build shows (a compile, a welded test) is caught by this job after
-merge. So are the changes no selection reaches: a toolchain change, a change to the Mac hosts,
-or a change outside `src` that breaks a library no pull request touched.
 
 ## release.yml: the release
 

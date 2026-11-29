@@ -16,6 +16,7 @@ mojo_library(
     deps = [],
     test_srcs = ["tests/test_vocabulary_scan.mojo"],
     visibility = [
+        "//release:",
         "//src/authz_api:",
         "//src/http_auth:",
         "//src/http_server:",
