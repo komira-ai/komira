@@ -32,7 +32,7 @@ import { writeFileSync } from "node:fs";
 import * as km from "@komira-ai/komira";
 
 console.log(km.version); // the installed version
-console.log(km.abiVersion()); // the engine's C ABI version: 1009 is 1.9
+console.log(km.abiVersion()); // the engine's C ABI version: 1011 is 1.11
 
 // Six days of weather in three cities, as a CSV file.
 writeFileSync(
@@ -95,7 +95,7 @@ It prints:
 
 ```text
 <version>
-1009
+1011
 [ { Count: 6n } ]
 [ { days: 6n, rain: 9.5 } ]
 city: Utf8
