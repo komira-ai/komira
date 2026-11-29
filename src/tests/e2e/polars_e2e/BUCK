@@ -1,0 +1,34 @@
+load("@komira//tools/build/ci:aggregate.bzl", "ci_aggregate")
+load("@komira//tools/build/python:defs.bzl", "python_binding_test")
+
+# The polars cells of the surface capability matrix
+# (tests/surface_capability_matrix.bzl): one test per cell, `test_<capability>.py`,
+# each target named `test_<capability>_equals_polars` for what it proves: the
+# cell's programs, run through komira.pl on the real libkomira and through the
+# pinned polars, give the same frames. polars_oracle.py, staged beside each
+# test, holds the files, the comparison and the main loop. CPython 3.13 alone,
+# the minor with a pinned polars (1.44.2).
+_TESTS = {f[len("test_"):-len(".py")]: f for f in glob(["test_*.py"])}
+
+[python_binding_test(
+    name = "test_{}_equals_polars".format(capability),
+    src = src,
+    srcs = ["polars_oracle.py"],
+    data = {"libkomira": "komira//src/so:libkomira[runnable]"},
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:polars",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+    # The matrix lint names each test in its cell's row.
+    visibility = ["komira//:surface_capability_matrix"],
+) for capability, src in sorted(_TESTS.items())]
+
+# `:all` builds, and so runs, every test of the package, and is its one row of
+# the check set (ci/roots/komira/src/tests/e2e/polars_e2e:all): a cell's test
+# added as a file joins it without adding a root.
+ci_aggregate(
+    name = "all",
+    deps = [":test_{}_equals_polars".format(capability) for capability in sorted(_TESTS.keys())],
+)

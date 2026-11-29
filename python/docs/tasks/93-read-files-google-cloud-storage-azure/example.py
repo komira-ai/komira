@@ -80,8 +80,8 @@ with komira.Session() as s:
     for row in totals.to_arrow().to_pylist():
         print(row)
 
-    # Google Cloud Storage is not read yet: binding a gs:// location is
-    # refused by name.
+    # Google Cloud Storage is read with komira.GcpToken, an OAuth access
+    # token; an unsigned read of a gs:// location is refused by name.
     try:
         s.add_sql_binding("events", komira.files("gs://events/2026/*.parquet", credential=komira.ANONYMOUS))
     except komira.KomiraError as e:

@@ -5,7 +5,10 @@
 `node_dist` unpacks a sha256-pinned Node.js release archive (linux-x64, or
 darwin-arm64 run by the macOS `act`) into a directory holding `bin/node`,
 `include/node` (the Node-API headers) and the licence, and fails unless that
-`node` runs and reports the pinned version.
+`node` runs and reports the pinned version. With `foreign` (an archive for
+another platform, which no action here can run) it does not run `node`: it
+fails unless `bin/node` is an executable of that format and
+`include/node/node_version.h` states the pinned version.
 `npm_package` unpacks one sha256-pinned npm tarball after checking its
 registry integrity (`sha512-<base64>`) and the top-level `name` and `version`
 of its `package.json`, which the pinned `node` parses. `node_test` runs one script with the pinned `node` as a build
@@ -16,7 +19,9 @@ and runs `node --test` there, once per pinned Node.js line. `esbuild_bundle` bun
 sources and npm packages into one file with the pinned esbuild.
 `c_shared_lib` builds C sources into a shared library with the pinned zig:
 symbols it does not define (a Node-API addon's `napi_*`) stay undefined, and
-the program that loads it resolves them. It links for the linux x86_64 row,
+the program that loads it resolves them; its loader check fails the build
+when a symbol other than a Node-API addon's `napi_*` and `node_api_*` is
+left so. It links for the linux x86_64 row,
 or with `target_os = True` for the target platform's OS (Mach-O on macOS; a
 Node addon's `.node` keeps its name there).
 
@@ -31,7 +36,7 @@ Every action runs on the linux x86_64 execution platform (the macros set
 `npm_install_test`, which name the darwin-arm64 one and the macOS build of
 `node_act` (`act`), since they run the macOS `node`; none runs a shell: the actions are `node_act`
 (tools/build/node_tools) and, for `c_shared_lib`, the pinned zig through
-`zig_launch`. Sources an action reads are
+`zig_launch` and `native_so` (tools/build/native). Sources an action reads are
 copied under buck-out first: a source file's path differs between a standalone
 checkout and a repository mounting komira as a cell, and so would the action's
 digest.
@@ -49,7 +54,8 @@ NodeDistInfo = provider(
         "root": provider_field(Artifact),
         "version": provider_field(str),
         # A directory whose `lib/` holds libstdc++.so.6 and libgcc_s.so.1 (none
-        # for a macOS node, which links only the system's libraries).
+        # for a macOS node, which links only the system's libraries); an empty
+        # directory for a dist of another platform (`foreign`).
         "native_libs": provider_field(Artifact),
     },
 )
@@ -82,33 +88,45 @@ def _closure(where, deps):
 # `node_act dist` keeps bin/node, include/node and LICENSE of the archive's top
 # directory (npm, npx, corepack and their lib/node_modules are left out: no
 # action installs with them), then runs that node, which must print v<version>.
+# With `foreign` it runs nothing: it reads bin/node's executable header and the
+# version include/node/node_version.h states.
+
+# The default `act`: the linux node_act, whose dist needs `native_libs`.
+_LINUX_ACT = "komira//tools/build/node_tools:node_act"
 
 def _node_dist_impl(ctx):
+    where = str(ctx.label.raw_target())
+    foreign = ctx.attrs.foreign
+    if foreign and ctx.attrs.native_libs:
+        fail("{}: native_libs is for the node that runs here; a foreign dist is not run and has none".format(where))
+    if not foreign and not ctx.attrs.native_libs and str(ctx.attrs.act.label.raw_target()) == _LINUX_ACT:
+        fail("{}: native_libs is empty: name the directory whose lib/ holds the libraries node links, or set foreign".format(where))
     out = ctx.actions.declare_output("node", dir = True)
-    if ctx.attrs.native_libs != None:
-        libs = _out(ctx.attrs.native_libs)
-    else:
-        # The actions name a library directory all the same: one whose lib/
-        # holds no library.
-        none = ctx.actions.write("no_native_libs.txt", "this node links only the system's libraries\n")
-        libs = ctx.actions.copied_dir("no_native_libs", {"lib/README": none})
-    ctx.actions.run(
-        cmd_args(
-            ctx.attrs.act[RunInfo],
-            "dist",
-            "--archive",
-            _out(ctx.attrs.archive),
-            "--out",
-            out.as_output(),
-            "--top",
-            ctx.attrs.top,
-            "--version",
-            ctx.attrs.version,
-            "--libs",
-            libs,
-        ),
-        category = "node_dist",
+    cmd = cmd_args(
+        ctx.attrs.act[RunInfo],
+        "dist",
+        "--archive",
+        _out(ctx.attrs.archive),
+        "--out",
+        out.as_output(),
+        "--top",
+        ctx.attrs.top,
+        "--version",
+        ctx.attrs.version,
     )
+    if foreign:
+        cmd.add("--foreign", foreign)
+        libs = ctx.actions.copied_dir("native_libs", {})
+    else:
+        if ctx.attrs.native_libs != None:
+            libs = _out(ctx.attrs.native_libs)
+        else:
+            # A macOS node run by the macOS act: the action names a library
+            # directory all the same, one whose lib/ holds no library.
+            none = ctx.actions.write("no_native_libs.txt", "this node links only the system's libraries\n")
+            libs = ctx.actions.copied_dir("no_native_libs", {"lib/README": none})
+        cmd.add("--libs", libs)
+    ctx.actions.run(cmd, category = "node_dist")
     return [
         DefaultInfo(
             default_output = out,
@@ -119,14 +137,18 @@ def _node_dist_impl(ctx):
 
 _node_dist = rule(
     impl = _node_dist_impl,
-    doc = "A Node.js release archive (`.tar.gz`, linux-x64 or darwin-arm64) reduced to `bin/node`, `include/node` and `LICENSE`; fails unless that `node` runs and prints `v<version>`. The sub-target `[include]` is the Node-API header directory. A macOS archive names the darwin-arm64 execution platform and `act` the macOS build of node_act, and has no `native_libs`.",
+    doc = "A Node.js release archive (`.tar.gz`, linux-x64 or darwin-arm64) reduced to `bin/node`, `include/node` and `LICENSE`; fails unless that `node` runs and prints `v<version>`. The sub-target `[include]` is the Node-API header directory. A macOS archive run on macOS names the darwin-arm64 execution platform and `act` the macOS build of node_act, and has no `native_libs`. With `foreign = \"macho-arm64\"` (a darwin-arm64 archive unpacked on linux, where no action runs it) it takes no `native_libs`, runs nothing, and fails unless `bin/node` is a Mach-O 64-bit arm64 executable and `include/node/node_version.h` states `version`.",
     attrs = {
         # node_act built for the execution platform: the macOS build for a macOS archive.
         "act": attrs.exec_dep(default = "komira//tools/build/node_tools:node_act", providers = [RunInfo]),
         # A pinned_file holding the `.tar.gz`.
         "archive": attrs.dep(),
+        # The executable format of an archive built for another platform
+        # (`macho-arm64`); the dist is checked, not run.
+        "foreign": attrs.option(attrs.enum(["macho-arm64"]), default = None),
         # A directory whose lib/ holds the libraries node links beyond glibc;
-        # none for a node that links only the system's (macOS).
+        # required unless `foreign` is set or `act` is not the linux node_act
+        # (a macOS node links only the system's).
         "native_libs": attrs.option(attrs.dep(), default = None),
         # The archive's single top directory.
         "top": attrs.string(),
@@ -479,10 +501,19 @@ _esbuild_bundle = rule(
 _MACOS = "prelude//os/constraints:macos"
 
 def _macho(zig_triple):
-    return zig_triple.split("-")[1] == "macos"
+    """Whether `zig_triple` links Mach-O: its OS part, before any `.<os floor>` (`aarch64-macos.11.0`), is `macos`."""
+    return zig_triple.split("-")[1].split(".")[0] == "macos"
 
 def _undefs(zig_triple, basename):
-    """The link flags that leave a symbol the sources do not define for the loading program: `-z undefs` for ELF; for Mach-O, `-undefined dynamic_lookup`, and an install name that holds no build path."""
+    """The link flags that leave a symbol the sources do not define for the loading program: `-z undefs` for ELF; for Mach-O, `-undefined dynamic_lookup`, and an install name that holds no build path.
+
+    Mach-O allows no undefined symbol unless the link says so, and the pinned
+    zig (0.12.0) has one way to say it: `-undefined dynamic_lookup`, which
+    binds every symbol no loaded dylib defines to flat lookup. It takes no
+    per-symbol `-U` and no `-bundle_loader`, and ignores `-z undefs` for
+    Mach-O. node-gyp (addon.gypi) and cmake-js (lib/toolset.js) link a macOS
+    addon with the same flag. Which names may be left so is held after the
+    link by the loader check (`_loader_check`)."""
     if _macho(zig_triple):
         return ["-Wl,-undefined,dynamic_lookup", "-Wl,-install_name,@rpath/" + basename]
     return ["-Wl,-z,undefs"]
@@ -506,6 +537,37 @@ def _triple_and_out(ctx):
         return row("darwin-arm64")["zig_triple"], (out[:-len(".so")] + ".dylib" if out.endswith(".so") else out)
     return row("linux-x86_64")["zig_triple"], out
 
+# The names a Node-API addon leaves to `node`, which loads it and defines
+# them (Node-API's functions are all `napi_*` or `node_api_*`), and the one it
+# exports for `node` to call (NAPI_MODULE_INIT defines it).
+_NODE_API_LEFT = ["napi_", "node_api_"]
+_NODE_API_EXPORTS = ["napi_register_module_v1"]
+
+def _loader_check(ctx, lib):
+    """The loader check of `lib` (native_so loader, tools/build/native): every
+    strong undefined symbol is bound to a library it loads (glibc's versioned
+    names; on Mach-O a loaded dylib's ordinal), or, for a Node-API addon,
+    starts with `napi_` or `node_api_`; and an addon exports
+    `napi_register_module_v1`. Its result is a validation, so building the
+    library fails when the check is red."""
+    result = ctx.actions.declare_output(ctx.label.name + ".loader.json")
+    leave = _NODE_API_LEFT if ctx.attrs.node_api else []
+    exports = _NODE_API_EXPORTS if ctx.attrs.node_api else []
+    ctx.actions.run(
+        cmd_args(
+            ctx.attrs._native_so[RunInfo],
+            "loader",
+            "--result",
+            result.as_output(),
+            "--so",
+            lib,
+            [["--leave", p] for p in leave],
+            [["--export", e] for e in exports],
+        ),
+        category = "c_shared_lib_loader",
+    )
+    return result
+
 def _c_shared_lib_impl(ctx):
     staged = ctx.actions.copied_dir(ctx.label.name + ".srcs", {s.short_path: s for s in ctx.attrs.srcs + ctx.attrs.headers})
     zig_triple, out_name = _triple_and_out(ctx)
@@ -516,6 +578,7 @@ def _c_shared_lib_impl(ctx):
     args.extend(ctx.attrs.copts)
     for s in ctx.attrs.srcs:
         args.append(staged.project(s.short_path))
+
     # zig_launch (no shell) gives zig a scratch directory for its caches and
     # HOME, and the busybox applets as PATH.
     ctx.actions.run(
@@ -543,21 +606,27 @@ def _c_shared_lib_impl(ctx):
         ),
         category = "c_shared_lib",
     )
-    return [DefaultInfo(default_output = out)]
+    loader = _loader_check(ctx, out)
+    return [
+        DefaultInfo(default_output = out, sub_targets = {"loader": [DefaultInfo(default_output = loader)]}),
+        ValidationInfo(validations = [ValidationSpec(name = "loader", validation_result = loader)]),
+    ]
 
 _c_shared_lib = rule(
     impl = _c_shared_lib_impl,
-    doc = "C `srcs` compiled and linked by the pinned zig (`zig cc -shared -fPIC -O2 -fvisibility=hidden -Wall -Werror`) for `zig_triple` (default the linux x86_64 row's) into one shared library (`out`, default `lib<name>.so`). With `target_os`, for the target platform's OS instead: on a macOS target the darwin-arm64 row's triple and `out` with `.dylib` for its `.so` (a Node addon's `.node` keeps its name); analysis refuses `target_os` with a `zig_triple`, or with an `out` that is neither a `.so` nor a `.node` name. Symbols it does not define stay undefined (`-z undefs`; for a macOS triple `-undefined dynamic_lookup`, with the install name `@rpath/<out>`) for the loading program to resolve; only symbols marked with default visibility are exported. `headers` are staged with the sources (`-I` their directory); each of `include_dirs` (a directory output) is an `-I`.",
+    doc = "C `srcs` compiled and linked by the pinned zig (`zig cc -shared -fPIC -O2 -fvisibility=hidden -Wall -Werror`) for `zig_triple` (default the linux x86_64 row's) into one shared library (`out`, default `lib<name>.so`). With `target_os`, for the target platform's OS instead: on a macOS target the darwin-arm64 row's triple and `out` with `.dylib` for its `.so` (a Node addon's `.node` keeps its name); analysis refuses `target_os` with a `zig_triple`, or with an `out` that is neither a `.so` nor a `.node` name. Symbols it does not define stay undefined (`-z undefs`; for a macOS triple `-undefined dynamic_lookup`, with the install name `@rpath/<out>`) for the loading program to resolve; only symbols marked with default visibility are exported. The loader check (`native_so loader`, a validation, `[loader]`) fails the build when a strong undefined symbol is bound to no library the library loads, unless `node_api` is set (node_addon sets it) and the name starts with `napi_` or `node_api_`; with `node_api` the library must also export `napi_register_module_v1`. `headers` are staged with the sources (`-I` their directory); each of `include_dirs` (a directory output) is an `-I`.",
     attrs = {
         "copts": attrs.list(attrs.string(), default = []),
         "headers": attrs.list(attrs.source(), default = []),
         "include_dirs": attrs.list(attrs.dep(), default = []),
+        "node_api": attrs.bool(default = False),
         "out": attrs.option(attrs.string(), default = None),
         "srcs": attrs.list(attrs.source()),
         "target_os": attrs.bool(default = False),
         "zig_triple": attrs.option(attrs.string(), default = None),
         "_on_macos": attrs.bool(default = select({_MACOS: True, "DEFAULT": False})),
         "_busybox": attrs.exec_dep(default = "komira//tools/build/toolchains:busybox"),
+        "_native_so": attrs.exec_dep(default = "komira//tools/build/native:native_so", providers = [RunInfo]),
         "_zig": attrs.exec_dep(default = "komira//tools/build/toolchains:zig"),
         "_zig_launch": attrs.exec_dep(default = "komira//tools/build/mojo:zig_launch", providers = [RunInfo]),
     },
@@ -600,6 +669,7 @@ def _addon_macro(**kwargs):
     if "include_dirs" in kwargs:
         fail("{}: node_addon takes node_include, not include_dirs".format(kwargs["name"]))
     kwargs["include_dirs"] = [include]
+    kwargs["node_api"] = True
     if "out" not in kwargs:
         kwargs["out"] = kwargs["name"] + ".node"
     _shared_macro(**kwargs)

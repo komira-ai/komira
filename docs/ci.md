@@ -13,7 +13,7 @@ Nothing is compiled on the runner.
 | event | runs |
 |---|---|
 | push to `main` | [`release.yml`](#releaseyml-the-release): builds the release set and publishes the mopm packages to the prod registry, on every push (no schedule, no switch); when that run ends, [`main_red.yml`](#main_redyml-the-main-red-alert). And, when the push changes more than documentation, the TestPyPI half of [`pypi.yml`](#pypiyml-publishing-the-python-package): builds the `komira` wheel on the farm, installs the wheel file on a fresh runner per supported Python, uploads it to TestPyPI, installs it from there per supported Python and runs the quickstart, and records the version when all of that passed. And, on the same pushes, [the macOS arm64 wheel in `pypi.yml`](#the-macos-arm64-wheel-in-pypiyml): the same for the macOS arm64 wheel of the same version, in jobs of the same run. And, on the same pushes, [`npm.yml`](#npmyml-publishing-the-npm-packages): builds the npm packages on the farm and runs their install test on each pinned Node.js, the macOS arm64 package's on the farm's macOS workers ([the macOS package in `npm.yml`](#the-macos-package-in-npmyml)); it publishes them only once `release/npm_publish.txt` says `publish: on`, which it does not yet |
-| pull request from a branch of this repository | `pr / check`, whose [macOS part](#the-macos-part-of-the-check) builds the libraries of the macOS set the change reaches on the farm's Macs; and `coverage`, informational, not required ([below](#coverageyml-the-pull-requests-coverage-not-a-gate)) |
+| pull request from a branch of this repository | `pr / check`, whose [macOS part](#the-macos-part-of-the-check) builds the libraries of the macOS set and the macOS twins of the common-task examples the change reaches on the farm's Macs; and `coverage`, informational, not required ([below](#coverageyml-the-pull-requests-coverage-not-a-gate)) |
 | merge group of the [merge queue](#the-merge-queue) (`merge_group`) | `pr / check` on the group's head commit, which is what `main` becomes; `coverage` does not run |
 | pull request from a fork | nothing: no farm job runs ([below](#pull-requests-from-forks)) |
 | manual (`workflow_dispatch`) | [`release.yml`](#releaseyml-the-release), on the chosen ref, with a reason |
@@ -507,30 +507,44 @@ unconfigured query through the prelude's select moved there.
 
 ## The macOS part of the check
 
-`pr / check` builds the libraries of the macOS set (`//release:mopm_darwin_libs`) that the change
-reaches, for darwin-arm64, on the farm's macOS workers, after its Linux part and under the same check
-name, for a pull request and for a merge group alike. Building a library runs its package's welded tests
-on a Mac. This is the one macOS build before the merge; the release workflows below build the whole set
-and the macOS wheel after it.
+`pr / check` builds the libraries of the macOS set (`//release:mopm_darwin_libs`) and the macOS twins of
+the common-task examples that the change reaches, for darwin-arm64, on the farm's macOS workers, after
+its Linux part and under the same check name, for a pull request and for a merge group alike. Building a
+library runs its package's welded tests on a Mac; building a twin builds the macOS arm64 wheel there
+and runs the example on it ([docs/tasks/README.md](tasks/README.md), "Platforms"). This is the one
+macOS build before the merge; the release workflows below build the whole set, every twin and the
+macOS wheel after it.
+
+The Linux part also links one Mach-O file: `//node:komira_addon_macho`, the Node addon linked for
+darwin-arm64 by zig on a Linux worker, in the Linux configuration, with its loader check (which symbols it
+leaves to `node`). It is not a macOS target of the check: nothing in it runs on a Mac, and it is a
+committed root like any other Linux target ([Adding a target](#adding-a-target-one-file-per-root)).
+Loading the addon in `node` on a Mac stays with `npm.yml`'s macOS job after the merge.
 
 - **What it builds.** The step `select the macOS targets` runs
   [`tools/build/ci/darwin.bxl:select`](../tools/build/ci/darwin.bxl) over the list the selector printed
   (`targets.txt`); [`darwin.bzl`](../tools/build/ci/darwin.bzl) says what it picks. When the change is
   built as the aggregate (`//ci:pr` or `//ci:pr_default`: it touches the build system, or a file the
-  selector cannot map), the whole set. Otherwise the `:lib` of each package of the set the change
-  reaches (`DARWIN_PACKAGES` of [`release/darwin_libs.bzl`](../release/darwin_libs.bzl), the list
-  `release-macos.yml` builds, so the two never disagree); the `:lib` of each package it depends on is
-  built first. A change that reaches none skips the build. A line of `targets.txt` that is not a target
-  label fails the step, so a selector whose output changed shape never reads as "nothing to build". No
-  standalone test (`mojo_test`) is run for macOS, and the macOS wheel and the Python harness tests stay in
-  their release workflows. The step `the macOS targets to build` runs
+  selector cannot map), the whole set and every twin (`//python/docs/tasks:examples_macos_arm64`).
+  Otherwise the `:lib` of each package of the set the change reaches (`DARWIN_PACKAGES` of
+  [`release/darwin_libs.bzl`](../release/darwin_libs.bzl), the list `release-macos.yml` builds, so the
+  two never disagree); the `:lib` of each package it depends on is built first. Then the twin of each
+  common-task example and probe the change reaches: `//python/docs/tasks:<rank>-<slug>_macos_arm64`
+  for `//python/docs/tasks:<rank>-<slug>`, read off the `deps` of `DARWIN_TWIN_SETS` of `darwin.bzl`,
+  so a task directory added has its twin. Each example reads only its own task directory, so a change
+  to one directory reaches that directory's example and probes alone; a change to the wheel's closure
+  reaches every example, so it builds every twin. A change that reaches none of these skips the build.
+  A line of `targets.txt` that is not a target label, or a dep of a twin set that is no twin, fails the
+  step, so a selector whose output changed shape never reads as "nothing to build". No standalone test
+  (`mojo_test`) is run for macOS, and the macOS wheel's install test and the Python binding examples
+  stay in their release workflows. The step `the macOS targets to build` runs
   [`//tools/build/ci:darwin_targets`](../tools/build/ci/darwin_targets/darwin_targets.zig) over the
   selection's log: it writes the labels to `darwin_targets.txt` and sets the step output `any` when there
   is one, and it fails when the log holds no verdict of the selection, or a verdict that disagrees with
   the labels. The cases are in `cases.bxl` (`darwin_cases.bzl`, including what the command prints and
   whether it fails) and in `//tools/build/ci:darwin_targets_unit` and `:darwin_targets_cli_cases`, over
   recorded runs of `darwin.bxl:select`; the self-test scenario `//tools/build/selftest:darwin_select` runs
-  the command itself, as pr.yml does, over five lists, and checks its exit status, stdout and verdict.
+  the command itself, as pr.yml does, over lists of each kind, and checks its exit status, stdout and verdict.
 - **Only that step sees the Macs.** `farm-connect` gets the macOS worker set and
   `darwin-config-file: ${{ runner.temp }}/darwin.buckconfig`: the macOS keys go to that file and not to
   the machine buckconfig, and the step `build for macOS` names it with `--config-file`. Every other step
@@ -560,6 +574,17 @@ and the macOS wheel after it.
   | a comment added to `src/atomic_alias` (its library's output does not change) | 16 | `1350 (cached: 1349, remote: 1, local: 0)` | 16 s |
   | a function added to `src/encoding` (its library and the 16 that depend on it rebuild and rerun their tests) | 17 | `179 (cached: 0, remote: 179, local: 0)` | 8 min 32 s |
   | the whole set, half of it new (`release-macos.yml`, run 45247838989, step `build the macOS set`) | 66 | `1957 (cached: 936, remote: 1021, local: 0)` | 13 min 43 s |
+  | the Python harness tests' targets (`DARWIN_PYTHON_HARNESS`), a function added to `src/arrow` (Linux and Mac both cold, priority `batch`; the build's own Commands line and wall time) | `//src/so:libkomira`'s closure | `11179 (cached: 8207, remote: 2972, local: 0)` | 6 h 19 min |
+
+  The last row is the cold build of the closure a change under `src/arrow` reaches through the macOS
+  wheel, which every example's twin builds. Of its remote
+  actions, 2333 ran on a Mac (1697 action-minutes) and 634 on Linux (9713 action-minutes), measured:
+  the remote rows of `./buck2 log what-ran --format json`, counted and their durations summed by
+  configuration; its critical path (`./buck2 log critical-path`, measured) was Linux `mojo_precompile` and welded-test actions queued
+  behind other `batch` work. Linux actions in that configuration are the ones the Linux part of the
+  check builds first, so in the check the macOS step builds only the Mac half. The console shows Mac
+  actions at the head of the build for about 27 minutes of its wall time (inferred from the progress
+  lines, not measured as a separate build).
 
   The load: `pr.yml` ran 587 times from 2026-11-15 to 2026-11-23, at most 13 at once and 2 to 3 at once
   in a typical minute when any ran (the runs' start and end times, from the Actions API). The limit is a
@@ -584,7 +609,7 @@ merge, only [the macOS part of the check](#the-macos-part-of-the-check) builds f
 the set the change reaches. A merge group's check builds them for the commit `main` becomes, so the build
 of the set in `release-macos.yml` finds those actions in the cache; it still builds the whole set, since a
 commit can reach `main` without a merge group (a manual run builds the chosen ref), and the Python harness
-tests, which no pull request builds. The rest of this section is about `release-macos.yml`.
+tests, of which a pull request builds only the examples' twins the change reaches. The rest of this section is about `release-macos.yml`.
 
 - **No other macOS build in a pull request.** `coverage.yml`, the other workflow that runs on a pull
   request, passes no macOS worker set and names no darwin platform or runner, and `pr.yml` names them
@@ -600,11 +625,17 @@ tests, which no pull request builds. The rest of this section is about `release-
   `//python:wheel_libs_macos_arm64`, `//python:wheel_same_macos_arm64`,
   `//python/smoke:pypi_smoke_macos_arm64`) and the pinned macOS pyarrow and protobuf wheels its install test reads
   (`//python/tests:pyarrow-25.0.1-cp313-cp313-macosx_12_0_arm64.whl`,
-  `//python/tests:protobuf-7.36.2-cp310-abi3-macosx_10_9_universal2.whl`) stay out of the check twice: each has an `EXCLUDED` row in
+  `//python/tests:protobuf-7.36.2-cp310-abi3-macosx_10_9_universal2.whl`), and the macOS files of the two protobuf edges that
+  the CPython 3.13 edge wheels read when configured for macOS
+  (`//python/tests:protobuf-5.29.1-cp38-abi3-macosx_10_9_universal2.whl`,
+  `//python/tests:protobuf-5.28.3-cp38-abi3-macosx_10_9_universal2.whl`), stay out of the check twice: each has an `EXCLUDED` row in
   `tools/build/ci/rules.bzl`, so the pull-request selector never picks it, and each has
   `target_compatible_with = DARWIN_ARM64` (limit `pypi-wheel-macos-arm64` in
   `tools/build/platforms/limits.tsv`), so it builds only with `--target-platforms
-  komira//tools/build/platforms:darwin-arm64`, which only the macOS jobs of `pypi.yml` pass.
+  komira//tools/build/platforms:darwin-arm64`, which only the macOS jobs of `pypi.yml` pass. The Linux
+  wheel (`//python:komira_wheel`), the wheels derived from it and every test that installs or reads one
+  are the other half: compatible with linux-x86_64 only (limit `manylinux-wheel-linux-x86-64`), so a
+  darwin-arm64 build skips them.
 - **Analysed in every pull request.** What fails before anything is built
   (a target of the set's closure incompatible with darwin-arm64, a toolchain with no
   execution platform, a rule that fails at analysis) is found in the pull request that
@@ -655,9 +686,12 @@ tests, which no pull request builds. The rest of this section is about `release-
   needs no ordering with the release (nothing waits on it), and `workflow_run` would
   start it only after the whole release finished, build the default branch's head
   instead of the pushed commit, and run for a pull request's `release.yml` run too if
-  that ever changed. `timeout-minutes: 90` still bounds a stalled build, and the steps that
+  that ever changed. `timeout-minutes: 120` still bounds a stalled build, and the steps that
   wait on the farm have bounds of their own inside it (farm-connect 5 minutes, the macOS set
-  65, the Python harness tests 10):
+  65, the Python harness tests 45, the most the job's bound leaves: a cold build of the
+  harness tests' closure can take hours (the cold row of the cost table above), longer than
+  any bound, so the step relies on the check's macOS twins having built the wheel and its
+  closure):
   a step past its bound fails, so the run ends failed, where a job past its `timeout-minutes`
   is cancelled and GitHub ends its run cancelled.
 - **Reported, not blocking (for now).** A red macOS build is a failed run of
@@ -674,8 +708,10 @@ tests, which no pull request builds. The rest of this section is about `release-
   `release-macos-result` not run: the run ends cancelled and the newer run builds.
   Its message says what happened rather than guessing: when a buck2 step failed (the build
   of the set, or of the Python harness tests), `//release/ci:buck2_failure` (built before them)
-  reads that step's buck2 output and the message is buck2's own lines after `BUILD FAILED`
-  (also written to the run's summary);
+  reads that step's buck2 output and the message names the targets that failed (the
+  `Failed to build` lines after the last `BUILD FAILED`) or, for a step stopped at its bound with
+  no result line, the targets of buck2's last `Waiting on` lines, and then gives buck2's own lines
+  after `BUILD FAILED` (also written to the run's summary);
   when an earlier step failed, the message names it. The farm connection refuses when a
   repository variable is empty (for the macOS set, `FARM_DARWIN_ARM64_PROPERTIES` and
   `FARM_DARWIN_MACOS_HOSTS` go together), and that is a failed run too.
@@ -693,14 +729,15 @@ tests, which no pull request builds. The rest of this section is about `release-
 Not built yet. `//release:mopm_darwin_libs` covers the mopm packages only. Most of `//src` is
 not a mopm package, so a change that breaks one of those libraries on macOS is seen by nobody.
 Measured: a `uquery` of `kind(...)` for the library rules (`mojo_library`, gated, shared,
-system, native and `cxx_library`) over the `src` directory lists 425 targets. One `build --target-platforms komira//tools/build/platforms:darwin-arm64
---keep-going --skip-incompatible-targets` of that list on the farm, on main after the `http_core`
-macOS test fixes and the Mach-O native shared library (`Commands: 18849 (cached: 16445, remote:
-2404, local: 0)`), built 405, skipped 4 as incompatible (the connect, git pack, git protocol and
-HTTP conformance suites) and stopped on 16. With the fixes below the same build builds 415, skips
-7 and stops on 3. A target is counted under the first failing action its build report names:
+system, native and `cxx_library`) over the `src` directory lists 427 targets. One `build --target-platforms komira//tools/build/platforms:darwin-arm64
+--keep-going --skip-incompatible-targets` of that list on the farm builds 416, skips 7 as
+incompatible and stops on 4 on main (`Commands: 5685 (cached: 4366, remote: 1319, local: 0)`), and
+builds 420, skips 7 and stops on none with the last two rows below fixed (`Commands: 19147 (cached:
+19128, remote: 19, local: 0)`). The sweep before this one counted 425 targets: 405 built, 4 skipped
+and 16 stopped before its fixes, 415, 7 and 3 after them. A target is counted under the first
+failing action its build report names:
 
-| Cause | Targets on main | After the fixes | Issue |
+| Cause | Targets stopped before the fix | After the fix | Issue |
 | --- | --- | --- | --- |
 | the mail servers' serve-loop tests moved the clock before the peer's bytes had reached the server, and stepped a fixed number of times; macOS loopback can deliver after the send returns. Fixed: they wait, with `poll`, for the bytes to arrive | 3 (`smtp_server`, `imap_server`, `smtp_client`) | 0 | |
 | `db_postgres`'s TLS handshake test alternated 256 busy rounds over TCP loopback. Fixed: a side blocked on read waits in `poll` | 2 (`db_postgres`, `komira_db_conformance`) | 0 | |
@@ -709,8 +746,28 @@ HTTP conformance suites) and stopped on 16. With the fixes below the same build 
 | the per-CPU-level links of `libkomira` failed analysis instead of being skipped. Fixed: they are linux-x86_64 only (`komira-limit:isa-variants-linux-x86-64`) | 2 | 0 (skipped) | |
 | `phase_timers` counted a usage sample that macOS cannot take (no per-thread `getrusage`) as a dropped record | 1 (`bench_q6_phases`) | 0 | |
 | `komira_test_s3_adapter`'s runner starts MinIO through setpriv and `PR_SET_PDEATHSIG` and refuses every start elsewhere. It is Linux only, with its two end-to-end binaries (`komira-limit:s3-adapter-runner-linux`) | 1 | 0 (skipped) | |
-| `cbrt` answers one ulp from the expected ones, which come from the Linux DuckDB (`decimal_compare` conformance) | 1 | 1 | komira-ai/komira#2233 |
-| the UDF spike helpers' welded tests: the native runtime has no macOS rule for loading a verified library, and the node worker's tests need a darwin-arm64 `node` | 2 (`komira_udf_spike_native`, `komira_udf_spike_node_worker`) | 2 | komira-ai/komira#2199 |
+| a transcendental function's answer (`cbrt` first) is one ulp from the expected one, which comes from the Linux DuckDB on glibc's libm. Fixed: the conformance suites hold such an answer bit for bit on Linux and within 4 ulp elsewhere (`komira_plan_harness.libm_rule`, which names every function it covers) | 2 (`komira_decimal_compare_conformance`, `komira_sql_conformance`) | 0 | komira-ai/komira#2233 |
+| the UDF spike helpers' welded tests: the native runtime had no macOS rule for loading a verified library, and the node worker's tests needed a darwin-arm64 `node`. Fixed: the library is loaded from a private copy, and `//third_party/node` stages darwin-arm64's `node` | 2 (`komira_udf_spike_native`, `komira_udf_spike_node_worker`) | 0 | komira-ai/komira#2199 |
+
+The same build of every other target of the repository (a `uquery` of the repository less the `src`
+directory: `//tools`, with the examples and `//tools/build/package`, `//python`, `//node`,
+`//packaging`, `//release`, `//third_party`, `//ci` and the root package) lists 1836 targets on
+main and 1842 with the fixes, which add darwin-arm64's `node` and the macOS protobuf edge wheels.
+On main it builds 1331, skips 34 and stops on 471 (`Commands: 786 (cached: 533, remote: 253,
+local: 0)`). Most of the 471 are Linux-only by design but were not marked: the Linux interpreters
+and their wheels, the manylinux wheel and its read-backs, the README e2e, the release set, OCI
+images, the Rust toolchain, kcov and the ELF checks of `libkomira`. Each is now marked with its
+limit (`tools/build/platforms/limits.tsv`), and what should build on macOS (the C shim and shared
+library examples, `node`'s tests) is fixed. With the fixes it builds 1385, skips 445 and stops on 12
+(`Commands: 1897 (cached: 1776, remote: 121, local: 0)`). `//tools/build/examples:hello` builds a
+Mach-O `hello`. The 12, each a port with its issue, are both fixed on main since that measurement
+(by komira-ai/komira#2299 and komira-ai/komira#2298; inferred from those pull requests, not re-measured
+by this sweep):
+
+| Cause | Targets | Issue |
+| --- | --- | --- |
+| the Python UDF runtime library (`//src/udf_python:komira_udf_python`) was ELF whatever the target, and signalled its workers through pidfds and a `memfd_create` cancel word, which macOS does not have. Fixed: it builds as Mach-O on macOS (`c_shared_lib`'s `target_os`) and signals its workers without either | 11 (`//python/tests:udf_*_test`) | komira-ai/komira#2288 |
+| `mojo_shared_lib` refused `native_owners` for darwin-arm64 at analysis, by name: it neither linked nor staged an owner's Mach-O library. Fixed: it links each owner by its install name and stages it in `lib/` | 1 (`//tools/build/examples/shared_lib_native:spike_native`) | komira-ai/komira#2289 |
 
 Fixed by the sweeps before this one: tests that assumed Linux's `PATH_MAX`, a `SIGPIPE` that macOS
 raises for the whole process, BSD `yes`, the epoll backend, the `libc.so.6` name, a temporary-file
@@ -719,6 +776,34 @@ as the same file as its NFC form, `bench_data`'s Snappy digests (komira-ai/komir
 `phase_timers`' fork stamp (komira-ai/komira#2200), `http_core`'s s2n shim reset and partial-send
 tests (komira-ai/komira#2206, komira-ai/komira#2207), the ELF-only native shared library
 (komira-ai/komira#2197) and the UDF spike helpers' C (`probe.c`, `channel.c`, `engine_loop.c`).
+
+Each `macOS build:` issue these sweeps filed was checked against the code on main after the last one
+merged and closed with the change that fixed it:
+
+| Issue | What stopped the macOS build | Fixed by |
+| --- | --- | --- |
+| komira-ai/komira#2196 | aws-lc and s2n-tls had no darwin-arm64 build (133 libraries) | komira-ai/komira#2203, komira-ai/komira#2248 |
+| komira-ai/komira#2197 | a library's native shared library was ELF only | komira-ai/komira#2228 |
+| komira-ai/komira#2198 | `mojo_shared_lib_exports` ran the Linux `so_exports` on a Mac | komira-ai/komira#2193 |
+| komira-ai/komira#2199 | the UDF spike helpers' C and welded tests were Linux-only | komira-ai/komira#2224, komira-ai/komira#2295 |
+| komira-ai/komira#2200 | `phase_timers` dropped a join tail stamped on the fork's tick | komira-ai/komira#2220 |
+| komira-ai/komira#2201 | `http_core` and `host_probe` tests read `/proc/self/status` | komira-ai/komira#2210 |
+| komira-ai/komira#2207 | `http_core`'s partial-send test saw no partial send on macOS | komira-ai/komira#2227 |
+| komira-ai/komira#2208 | `bench_data`'s join digests (Snappy hashes differently on arm64) | komira-ai/komira#2220 |
+| komira-ai/komira#2233 | `cbrt` one ulp from the Linux DuckDB oracle | komira-ai/komira#2295 (the libm rule) |
+| komira-ai/komira#2288 | the Python UDF runtime library was ELF only and used `memfd_create` | komira-ai/komira#2299 |
+| komira-ai/komira#2289 | `mojo_shared_lib` refused `native_owners` on darwin-arm64 | komira-ai/komira#2298 |
+| komira-ai/komira#2002 | `elfsyms` read no Mach-O archive, so snappy's prefix header failed | komira-ai/komira#2158 |
+
+What is left, none of it a `//src` library that fails to build for darwin-arm64:
+
+- `//third_party/aws-lc`'s libssl and `bssl` stay linux-x86_64 only (limit `aws-lc-x86-64-linux`).
+  No library depends on them: only the `mojo_test`s of `//src/tests/e2e/komira_tls_interop_e2e`,
+  which run `bssl` as a TLS peer, name it.
+- `//src/http_client`'s `test_rss_gate` checks its flat-RSS bound on macOS only, and returns before
+  streaming on Linux, which has no resident-set probe in it (komira-ai/komira#2446).
+- The darwin busybox shim is still a shell script with its rows in `no_shell_list.tsv`
+  (komira-ai/komira#2023). The darwin actions that use it build.
 
 The proposal keeps this set built, in the same way as the mopm set:
 
@@ -914,7 +999,7 @@ last word.
 [`release/UNPUBLISHED.md`](../release/UNPUBLISHED.md) with the reason it is not published, and
 `//release:unpublished_cases` refuses a pull request that leaves a library out of both, keeps the row of a member,
 keeps a row for a deleted directory, keeps a row that names a published library as the one it waits for, or holds a
-row that does not parse, rows out of order, or counts that are not the table's. So the
+row that does not parse, rows out of order, or a line that counts the rows of a reason. So the
 pull request that publishes a library deletes its row, and the one that adds a library adds a row.
 
 **Every README says who runs its examples.** [`release/README_COVERAGE.md`](../release/README_COVERAGE.md) lists
@@ -1700,6 +1785,14 @@ byte, WHEEL differing only in its Tag's platform part (both `py3-none`), and the
 are its native libraries: `libkomira.dylib` and the three runtime dylibs on macOS; `libkomira.so`, the
 eleven native owner libraries and the three runtime `.so` files on Linux.
 
+**What the macOS wheel takes from the host, before the merge.** The libraries libkomira opens at run time
+with `dlopen` are in neither wheel. `//tools/build/package/libkomira:dist_opens`, a Linux target of the pull
+request's check, refuses at analysis a Mojo closure of libkomira that opens a library the hosts of a
+platform of the native directory do not provide (`HOST_LIBS` of `tools/build/package/system_libs.bzl`; macOS
+provides libz, libbz2 and liblzma). The `dlopen` declarations are the same for every platform, so the
+macOS row is judged on Linux, and a change to one of them selects the check through libkomira's closure.
+The macOS install test itself stays in this workflow, never in a pull request (B9).
+
 
 ### Which run to look at
 
@@ -2005,8 +2098,8 @@ PR_TITLE` and `squash_merge_commit_message: BLANK`. Why each:
   failed; `pr / check` ends at its `timeout-minutes` of 330 first, so the queue
   sees a red check, not a silence.
 - **A merge group builds for macOS too.** Its `pr / check` has the same
-  [macOS part](#the-macos-part-of-the-check): the libraries of the set the group's change reaches are
-  built for darwin-arm64 on the farm's Macs before `main` moves. The whole set builds again in
+  [macOS part](#the-macos-part-of-the-check): the libraries of the set and of the Python harness tests
+  the group's change reaches are built for darwin-arm64 on the farm's Macs before `main` moves. The whole set builds again in
   `release-macos.yml` on the push to `main`
   ([The macOS build of the release](#the-macos-build-of-the-release)).
 - **`coverage` does not run on a merge group.** It reports on a pull request's

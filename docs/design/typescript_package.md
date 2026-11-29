@@ -146,10 +146,12 @@ Fixed before this design, and not reopened here:
 
 ### Toolchain
 
-- **EXISTS** One Node pin for every node rule: 24.21.0 on linux-x64 (`third_party/node/pins.bzl`).
+- **EXISTS** Node 24.21.0 pinned for every node rule on linux-x64 (`third_party/node/pins.bzl`).
   The install test of §5 also has 22.23.5 and 26.13.1 (`:node_22`, `:node_26`), and npm 11.20.0
   (`:npm`), visible to `//node` alone; the macOS install test has the same three lines' darwin-arm64
   archives (`NODE_MACOS`: `:node_22_macos_arm64`, `:node_macos_arm64`, `:node_26_macos_arm64`).
+  The 24.21.0 one is also `NODE_DARWIN_ARM64`, which `//third_party/node:node_runtime` stages beside
+  a macOS test, checked on linux and run by no action.
   - The addon is compiled by `c_shared_lib` with
     `zig cc -target x86_64-linux-gnu.2.34 -shared -Wl,-z,undefs`, so the `napi_*` symbols resolve
     against `node` at load.
@@ -159,7 +161,9 @@ Fixed before this design, and not reopened here:
     (`:node_macos_arm64`, `:node_22_macos_arm64`, `:node_26_macos_arm64`), unpacked and run by the
     macOS build of `node_act` on a macOS worker, for the macOS install test alone, and the addon
     linked for the target platform's OS (`target_os`: Mach-O with `-undefined dynamic_lookup` on
-    macOS). linux-arm64 has neither a
+    macOS). On both, the loader check of `c_shared_lib` fails the build when the addon leaves a
+    name other than `napi_*` or `node_api_*` for `node` to define, and `//node:komira_addon_macho`
+    links the macOS addon in the Linux part of the pull request check. linux-arm64 has neither a
     Node pin nor a registered build platform (`tools/build/platforms/table.bzl`,
     `komira-limit:linux-arm64-unregistered`).
 - **EXISTS** The Node rules also hold `npm_modules` (an offline `npm ci --ignore-scripts` from a
@@ -188,7 +192,7 @@ Fixed before this design, and not reopened here:
 
 ### The library under it
 
-- **EXISTS** `libkomira` is at ABI 1.10, with twenty-six exports
+- **EXISTS** `libkomira` is at ABI 1.11, with twenty-seven exports
   ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)).
   - `komira_sql_stream` (1.3) runs SQL text and answers an Arrow C stream.
     `komira_sql_stream_run` (1.6) runs it under a run handle that another thread cancels
@@ -204,6 +208,8 @@ Fixed before this design, and not reopened here:
     memory and registers it by name, replacing a table of that name; it releases the stream.
   - `komira_add_sql_binding` (1.10) binds a table name to the protobuf bytes of a
     `WireBoundSource` (a Parquet location), replacing a table of that name.
+  - `komira_parquet_source` (1.11) answers the `WireParquetSource` of the Parquet files a glob or
+    a directory names: the sorted files, their schema and their Hive partition columns.
   - On linux-x86_64 it is 3.8 MB, with run path `$ORIGIN/lib:$ORIGIN`, and its eleven native owners
     sit in `lib/` beside it ([src/so/README.md](../../src/so/README.md)).
   - It needs the three Mojo runtime libraries at load time: `libKGENCompilerRTShared`,
@@ -779,8 +785,9 @@ and copies none of them.
   negative case of rule T15.
 - **The matrix.** The `sql` cells of `tests/surface_capability_matrix.bzl` are filled by the
   per-capability tests of `src/tests/e2e/sql_e2e`, which run each case through `so.sql_result`, the
-  call libkomira's `komira_sql_stream` wraps. The Python runner's targets can fill a cell once the
-  matrix lint counts a Python test as a test. The Node runner checks the binding, not a new surface: SQL is one surface,
+  call libkomira's `komira_sql_stream` wraps. The matrix lint counts a `py_test` or
+  `python_binding_test` as a test, as the pandas and polars cells' tests (`src/tests/e2e/pandas_e2e`,
+  `polars_e2e`) are. The Node runner checks the binding, not a new surface: SQL is one surface,
   however it is reached. The `ts_polars` and `excel` cells are filled by those SDKs.
 
 ## 6. The Excel SDK
