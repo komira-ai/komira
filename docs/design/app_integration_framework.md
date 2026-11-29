@@ -230,7 +230,8 @@ something that does not sign people in through the issuer (a static docs site, a
 
 ### The JSON schema
 
-The schema is JSON Schema 2020-12 and holds the rules a schema can say. The rest are checked after it, in the order
+The schema is JSON Schema 2020-12 (a validator reads it in that dialect; the block leaves out `$schema` so the
+document names no outside host) and holds the rules a schema can say. The rest are checked after it, in the order
 of [Validation order](#validation-order): the secret-looking checks, uniqueness of names within the role, kind and
 setting arrays, reserved names, `secret_setting_not_ref`, `pointer_only_field`, `environment_id` against the
 registry, and the [Text](#text) rules beyond length. How a schema failure becomes an error code is in
@@ -238,7 +239,6 @@ registry, and the [Text](#text) rules beyond length. How a schema failure become
 
 ```json
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "app_integration_framework/v1/record.schema.json",
   "title": "App registration record, v1",
   "type": "object",
