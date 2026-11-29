@@ -230,6 +230,7 @@ built is in [Layers still to come](#layers-still-to-come).
 
 | module | what it is |
 |---|---|
+| [`auth_store`](../src/auth_store/) | the sessions and password credentials of a login service over the backend-neutral `db` `Database`: a session bearer kept only as its SHA-256 and resolved to valid, invalid (unknown or revoked) or expired (`expires_at <= now`), a touch that sets `last_seen_at`, an idempotent revoke and a revoke of every session of a user; one PBKDF2 credential per user with an email unique as stored, a password change, and a sign-in that verifies against a fixed full-cost dummy hash when the email is unknown; and the SQL migration chain. The stores read no clock. |
 | [`authz_api`](../src/authz_api/) | the neutral authorization interface, `AuthzPort` with the plain `AuthzAction` and `AuthzResource` (kind, opaque id, attributes) values, and two store-free reference conformers. |
 | [`awslc`](../src/awslc/) | aws-lc 1.39.0's `libcrypto` as a static archive (linux x86_64 and macOS arm64) built from a sha256-pinned source archive, every global symbol renamed `komira_awslc_X`. No Mojo code beyond a self test; `crypto` and `uuid` link it. |
 | [`crypto`](../src/crypto/) | cryptographic primitives: hashes, MACs, KDFs, AEADs, key agreement, signatures, an entropy source and DRBG, hex / base64 / base32 codecs, and X.509 chain validation. The heavy primitives call AWS-LC's `libcrypto`; the traits, codecs and DER / X.509 layer are Mojo. Design: [crypto and TLS](design/crypto_and_tls.md). |
