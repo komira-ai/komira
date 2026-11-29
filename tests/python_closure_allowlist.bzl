@@ -8,7 +8,9 @@ only through those tests, in the pull-request sets.
 PYTHON_SURFACE: paths of the cell where Python is allowed: a finding of a
 target whose package is the path or under it, or of a file under it. Adding
 one is a ruling, not a review; the shared library's bindings are one, and the
-Python package (python/, docs/design/python_package.md) is another.
+Python package (python/, docs/design/python_package.md) is another, and the
+pandas and polars surfaces' end-to-end tests (src/tests/e2e/pandas_e2e and
+polars_e2e, docs/design/dataframe_surface.md section 10) are two more.
 
 PYTHON_CEILING: the findings allowed today, exactly as the check spells them
 (`target <label>`, `file <path>`, `exec <path>`). It only shrinks: the check
@@ -23,6 +25,11 @@ PYTHON_SURFACE = [
     # The Python package (pip install komira, import komira) and its tests
     # (docs/design/python_package.md).
     "python",
+    # The end-to-end tests of the pandas and polars surfaces, which fill those
+    # surfaces' cells of the surface capability matrix
+    # (docs/design/dataframe_surface.md, section 10).
+    "src/tests/e2e/pandas_e2e",
+    "src/tests/e2e/polars_e2e",
     # The Python package's publish workflow: its user-test jobs set up the Python
     # a user has (actions/setup-python) and pip-install the wheel: from the file
     # and from TestPyPI on every push to main that changes code, and from PyPI
