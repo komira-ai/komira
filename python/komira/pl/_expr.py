@@ -43,6 +43,7 @@ from komira._ops import (
     is_in,
     is_predicate,
 )
+from komira._text_numbers import polars_cast
 
 from . import _names, _types
 
@@ -369,7 +370,10 @@ class Expr:
         """The value as `dtype` (a dtype name or a `pyarrow.DataType`). With
         `strict=False` a value that does not convert is null; with the default
         it fails the query. A float becomes an integer by truncation, as in
-        polars. The casts supported are among int32, int64, float32, float64
+        polars, and text becomes a number only where polars reads one: ASCII
+        digits with a sign, and for a float a `.`, an exponent, `inf` and `nan`
+        (`komira/_text_numbers.py`); `' 12 '`, `'1_000'` and `'2.5'` as an
+        integer do not convert. The casts supported are among int32, int64, float32, float64
         and string, and from a narrower integer to one of those numbers; any
         other is refused at the verb."""
         if not isinstance(strict, bool):
@@ -786,7 +790,9 @@ def _checked_cast(node: Node, scope, target: str, try_cast: bool) -> Node:
         source == "uint32" and target == "int32"
     ):
         return _cast(node, target, try_cast)
-    if (source in numbers and target == "string") or (source in _types.STRINGS and target in numbers):
+    if source in _types.STRINGS and target in numbers:
+        return polars_cast(node, target, try_cast)
+    if source in numbers and target == "string":
         return _cast(node, target, try_cast)
     raise UnsupportedOperation(f"cast: a cast from {source} to {target} is not supported yet")
 

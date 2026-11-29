@@ -63,7 +63,7 @@ int64
 ## Notes
 
 - `astype` takes a pyarrow type, a komira name (`"int64"`, `"float64"`, `"string"`), a pandas spelling (`"Int64"`, `"str"`) or `int`, `float` and `str`. `dtypes` shows the result.
-- Text to a number works in `astype`, in polars `cast` (the example does it) and in SQL `CAST`, and reads as DuckDB reads it (`'2.5'` is 3 as an integer); SQL `TRY_CAST` makes text that is not a number NULL.
+- Text to a number works in `astype`, in polars `cast` (the example does it) and in SQL `CAST`, and each reads text as its own library does: `astype` as pandas (Python's `int()` and `float()`: spaces and `_` between digits are allowed, `'2.5'` is no integer), polars `cast` as polars (ASCII digits and a sign, no spaces), and SQL as DuckDB (`'2.5'` is 3 as an integer, `'1e3'` and `'0x1F'` are numbers). SQL `TRY_CAST` makes text that is not a number NULL.
 - Number to number, and integer to text, work in all three. A float to an integer rounds half to even (2.5 becomes 2) in SQL `CAST`, as DuckDB does, and in `astype`, where pandas truncates toward zero (komira-ai/komira#2376); polars `cast` truncates, as polars does. Check a float column before casting it down.
 - SQL `CAST` reaches `INTEGER`, `BIGINT`, `REAL`, `DOUBLE` and, from an integer, `VARCHAR`; `TRY_CAST` reaches the four numbers from text, a number or a boolean. Other targets (`DATE`, `TIMESTAMP`, `SMALLINT`, `BOOLEAN`, `DECIMAL` over a column), and `TRY_CAST` to `VARCHAR` or from a `DECIMAL`, are refused by name.
 - Parsing text into a date is a task of its own: it is not done by `astype("date32")` or `cast`, which refuse or fail on text (rank 23).

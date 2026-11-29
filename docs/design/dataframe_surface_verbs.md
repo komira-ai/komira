@@ -142,6 +142,16 @@ integer and float names (`"UInt8"`, `"Float64"`, ...), `"boolean"`, and `"str"`,
 `str` (string). `"object"` and `"category"` are refused by name, because neither
 names one Arrow type.
 
+A cast from a string to `int32`, `int64`, `float32` or `float64` reads the text as the skin's
+library reads it, not as SQL `CAST` does (`python/komira/_text_numbers.py`). `astype` reads it with
+Python's `int()` and `float()`, as pandas does: spaces around the number (ASCII and Unicode), `_`
+between digits, and for a float a `.`, an exponent, `inf`, `infinity` and `nan`; a `float32` is the
+`float64` rounded again, as numpy rounds it. polars `cast` reads ASCII only: a sign and digits, and
+for a float a `.`, an exponent, `inf`, `infinity` and `nan`; a `float32` is rounded once. Text the
+library does not read fails the query, naming the text, or is null under `strict=False`. The one
+departure: Python reads the decimal digits of every script (`'٣'` is 3), and `astype` reads `0`-`9`
+only: a text that fails and holds a character outside ASCII says so in its message.
+
 ## The refusal tables
 
 Each entry is a name that a skin does not define, together with the text of the `AttributeError` it

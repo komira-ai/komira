@@ -58,3 +58,18 @@ with komira.Session() as s:
         s.sql("SELECT CAST(reading AS BIGINT) AS n FROM raw").to_arrow()
     except komira.KomiraError:
         print("CAST failed")
+
+# polars-shaped, over the same file: the cast reads text as polars does, so
+# '2.5' and '1e3' are no int64 (null), while as a float64 both are numbers.
+print(
+    pl.scan_csv("raw.csv")
+    .select(
+        "sensor",
+        pl.col("reading").cast("int64", strict=False).alias("n"),
+        pl.col("reading").cast("float64", strict=False).alias("x"),
+    )
+    .sort("sensor")
+    .collect()
+    .to_arrow()
+    .to_pylist()
+)
