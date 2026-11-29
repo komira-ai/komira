@@ -20,6 +20,18 @@ answer ([Order of work](#order-of-work)).
 
 **Ruled.**
 
+- **Database support lives in `komira.so`.** In the owner's words: "we need to add database support
+  inside komira.so. The mojo libraries need to support all these db connections and reading /
+  writing db in the logical plan, and then sdk's call into that via the C API."
+  - Every driver (SQLite, Postgres, MySQL) and every read and write is Mojo inside the one native
+    library, `libkomira` (`//src/so:libkomira`, the `komira.so` the SDKs load).
+  - Each is carried in the logical plan: a write is the plan's `database` write target
+    ([The plan](#7-the-plan-and-the-engine)).
+  - The Python, TypeScript and Mojo SDKs only build the plan or the SQL statement and call the C
+    API (`komira_sql_stream`, `komira_plan_stream`, `komira_add_sql_binding` and the credential
+    calls). No SDK holds database code of its own: no driver, no wire protocol, no SQL rendering for
+    a target. The Python SDK's one extra step is parsing a URI into the typed source object (the next
+    ruling), and nothing more.
 - **Connection strings are accepted in Python, parsed by the Python SDK.** In the owner's words:
   "the parsing has to be done in the Python SDK. The logical plan shouldn't support this kind of
   arbirary strings." The SDK parses the URI and builds the source object. The plan carries only the
@@ -229,7 +241,8 @@ No document in the tree states a "Mojo-only" rule in those words. The practice i
 *(read from [mojo_rules_and_toolchain.md](mojo_rules_and_toolchain.md),
 [native_packaging.md](native_packaging.md) and [crypto_and_tls.md](crypto_and_tls.md))*:
 
-- The engine and its connectors are Mojo.
+- The engine and its connectors are Mojo, linked into `libkomira` (`komira.so`). The SDKs reach
+  them only through the C API.
 - A mature C or C++ library may sit underneath. It is vendored from a sha256-pinned archive, built
   with zig's clang, every global symbol is prefixed, it is owned by exactly one `src/` library, it is
   called through `external_call` behind one safe, pointer-free module (rules M1 and M9), and it ships
@@ -459,6 +472,42 @@ before naming the method *(to confirm)*.
 
 `Session.sql` runs the write statements, and returns the `Count` result like
 any query. A `Result` has no write method, which is unchanged.
+
+`to_sql` builds the plan, seals the credential through the C API, and calls `komira_plan_stream`.
+It holds no database code. The connection, the type checks, the transaction and every row written
+happen inside `komira.so`.
+
+### TypeScript and Mojo
+
+The same write in the other two SDKs uses the same library calls and builds the same plan bytes, as
+the credentials design's decision 12 requires of every SDK. Each SDK has the same source and credential
+objects, in its own casing, and holds no database code.
+
+TypeScript, in the credentials design's spelling (`km.files`, `new km.AwsKeys(...)`):
+
+```ts
+await s.addSqlBinding("shop", km.sqlite("shop.db"));
+await s.sql("INSERT INTO shop.orders SELECT * FROM 'orders_new.parquet'");
+await s.addSqlBinding("crm", km.postgres("db.example.com", "crm",
+  { credential: new km.Password("crm-writer", { user: "etl", password }) }));
+await s.sql("INSERT INTO crm.public.accounts SELECT * FROM 'accounts.parquet'");
+```
+
+Mojo:
+
+```mojo
+session.add_sql_binding("shop", km.sqlite("shop.db"))
+var result = session.sql("INSERT INTO shop.orders SELECT * FROM 'orders_new.parquet'")
+session.add_sql_binding("crm", km.postgres("db.example.com", "crm",
+    credential=km.Password("crm-writer", user="etl", password=password)))
+```
+
+- **The SQL door is the write in both.** Neither SDK has a frame write terminal today. TypeScript's
+  frame builder is later work ([typescript_package.md](typescript_package.md), "Explicitly later"),
+  and its write would be polars' `write_database`, which is out of scope here. The Mojo frame builders
+  (`src/sdk/dataframe_*.mojo`) have no write verb.
+- **Neither SDK parses a URI.** A URI string is the Python surface's pandas and polars spelling (the
+  owner's ruling). TypeScript and Mojo take only the source objects.
 
 ## 5. Type mapping
 
@@ -702,6 +751,8 @@ The tests, by slice, with what each proves. Names are the planned test names.
 | `test_mysql_ctas_stages_and_renames` (MySQL slice) | the fake records `CREATE TABLE _komira_... ENGINE=InnoDB`, the fill, and one `RENAME TABLE`. A drop before the rename leaves only the `_komira_` table and the target untouched |
 | `test_mysql_upsert_needs_a_single_unique_key` | a table with two unique keys refuses `ON CONFLICT` with `DATABASE_CONFLICT_TARGET_INVALID`, and `NaN` into a `DOUBLE` gives `DATABASE_VALUE_UNREPRESENTABLE` |
 | `test_mysql_refuses_non_innodb_tables` | an `INSERT` into a MyISAM table gives `DATABASE_TABLE_NOT_TRANSACTIONAL` before any row is sent |
+| `test_sdk_packages_depend_on_no_database_library` (a query over the SDK targets' dependency closure) | no target under `python/`, `node/` or `src/sdk/` reaches `db`, `db_sqlite`, `db_postgres`, `db_write` or the MySQL client; a fixture SDK target that names `db_sqlite` makes it fail |
+| `test_sdk_writes_give_equal_plan_bytes` (the cross-SDK plan corpus) | the same `INSERT INTO shop.orders` over a `sqlite` binding, and over a `postgres` binding with a `Password`, gives byte-equal plans from Python, TypeScript and Mojo, as the corpus asserts for every bound source |
 | `test_plan_wire_database_target_version` | a plan with a `database` target declares the new `format_version`, the previous version's decoder refuses it by version, and this build decodes the previous release's plans |
 
 **Why the failure and boundary list is complete.** It is enumerated from the write's path: bind
@@ -740,6 +791,13 @@ RSA key exchange and `mysql_native_password`; a statement cache shared across st
   byte-identical to the plan built from the constructor, and by
   `test_no_wire_field_takes_a_connection_string`, which checks that no field of `WireDatabaseTable`,
   the bound source or the ABI's credential rows accepts a free-form connection string.
+- **No SDK holds database code.** Every driver, read and write is Mojo inside `komira.so`, carried
+  in the plan. The Python, TypeScript and Mojo SDKs build the plan, seal credentials and call the C
+  API; the Python SDK also parses a URI into the typed source. A planned check,
+  `test_sdk_packages_depend_on_no_database_library` (**PROPOSED**), fails the build when `python/`,
+  `node/` or `src/sdk/` depends on a database library (`db`, `db_sqlite`, `db_postgres`, `db_write`,
+  the MySQL client). `test_sdk_writes_give_equal_plan_bytes` checks that the three SDKs give equal bytes for one
+  write.
 - **No credential value is in a plan, a message or a `repr`.** Enforced by
   `test_pg_password_never_leaves_the_reveal`.
 - **A write is complete at its target, or absent from it.** Enforced by the rollback tests
