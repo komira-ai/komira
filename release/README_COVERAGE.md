@@ -15,27 +15,18 @@ changes its row in the same change. Do not edit it by hand: copy the lines the c
 | example | `yes` when the README holds at least one example (a `mojo` or `mojo module` fenced block, as the README examples tool reads it), `no` when it holds none, `refused` when that tool refuses the README | the README |
 | run by | who runs the examples: `release e2e` (e2e and example are yes), `build gate` (a gate, and example is yes), both, or `nobody` | the columns before it |
 
-## Counts
-
-| READMEs | Count |
-|---|---|
-| every `src/<name>/README.md` | 265 |
-| with a `mopm.toml` | 66 |
-| with a README e2e target | 66 |
-| with a `mojo_adopted_library` gate | 66 |
-| with a `mojo_library` gate | 197 |
-| with no gate | 2 |
-| with at least one example | 263 |
-| refused by the README examples tool | 0 |
-| run by the release e2e | 66 |
-| run by a build gate | 263 |
-| run by nobody | 2 |
+The text holds no count of its rows: each change that adds a README would edit that line, and two
+such changes would conflict. `grep -c '| build gate |$' release/README_COVERAGE.md` counts the
+READMEs that only a build gate runs; the same with another `run by` value counts that one.
 
 ## Left out
 
-Run by a build gate and not by the release e2e: 197 READMEs. Their packages have no `mopm.toml`, so the release does not publish them; [UNPUBLISHED.md](UNPUBLISHED.md) says why for each library.
+Run by a build gate and not by the release e2e: the rows whose `run by` is `build gate`. Their packages have no `mopm.toml`, so the release does not publish them; [UNPUBLISHED.md](UNPUBLISHED.md) says why for each library.
 
-Run by nobody (2): [`udf_abi`](../src/udf_abi/README.md), [`udf_python`](../src/udf_python/README.md).
+Run by nobody:
+
+- [`udf_abi`](../src/udf_abi/README.md)
+- [`udf_python`](../src/udf_python/README.md)
 
 ## The READMEs
 
@@ -50,6 +41,7 @@ Run by nobody (2): [`udf_abi`](../src/udf_abi/README.md), [`udf_python`](../src/
 | [`async_rt`](../src/async_rt/README.md) | no | no | mojo_library | yes | build gate |
 | [`atomic_alias`](../src/atomic_alias/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`authz_api`](../src/authz_api/README.md) | no | no | mojo_library | yes | build gate |
+| [`authz_live`](../src/authz_live/README.md) | no | no | mojo_library | yes | build gate |
 | [`avro`](../src/avro/README.md) | no | no | mojo_library | yes | build gate |
 | [`aws_apigatewayv2`](../src/aws_apigatewayv2/README.md) | no | no | mojo_library | yes | build gate |
 | [`aws_core`](../src/aws_core/README.md) | no | no | mojo_library | yes | build gate |
@@ -118,6 +110,7 @@ Run by nobody (2): [`udf_abi`](../src/udf_abi/README.md), [`udf_python`](../src/
 | [`db_postgres`](../src/db_postgres/README.md) | no | no | mojo_library | yes | build gate |
 | [`db_sqlite`](../src/db_sqlite/README.md) | no | no | mojo_library | yes | build gate |
 | [`decimal_literal`](../src/decimal_literal/README.md) | no | no | mojo_library | yes | build gate |
+| [`directory`](../src/directory/README.md) | no | no | mojo_library | yes | build gate |
 | [`dispatch_agg_exec`](../src/dispatch_agg_exec/README.md) | no | no | mojo_library | yes | build gate |
 | [`dispatch_agg_folds`](../src/dispatch_agg_folds/README.md) | no | no | mojo_library | yes | build gate |
 | [`dispatch_join_kernels`](../src/dispatch_join_kernels/README.md) | no | no | mojo_library | yes | build gate |
@@ -166,6 +159,7 @@ Run by nobody (2): [`udf_abi`](../src/udf_abi/README.md), [`udf_python`](../src/
 | [`iceberg`](../src/iceberg/README.md) | no | no | mojo_library | yes | build gate |
 | [`iceberg_catalog`](../src/iceberg_catalog/README.md) | no | no | mojo_library | yes | build gate |
 | [`iceberg_scan`](../src/iceberg_scan/README.md) | no | no | mojo_library | yes | build gate |
+| [`identity_token`](../src/identity_token/README.md) | no | no | mojo_library | yes | build gate |
 | [`imap_server`](../src/imap_server/README.md) | no | no | mojo_library | yes | build gate |
 | [`job_report_proto`](../src/job_report_proto/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`job_supervisor`](../src/job_supervisor/README.md) | no | no | mojo_library | yes | build gate |
@@ -191,6 +185,7 @@ Run by nobody (2): [`udf_abi`](../src/udf_abi/README.md), [`udf_python`](../src/
 | [`log`](../src/log/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`log_index`](../src/log_index/README.md) | no | no | mojo_library | yes | build gate |
 | [`log_query`](../src/log_query/README.md) | no | no | mojo_library | yes | build gate |
+| [`login_tokens`](../src/login_tokens/README.md) | no | no | mojo_library | yes | build gate |
 | [`lowering`](../src/lowering/README.md) | no | no | mojo_library | yes | build gate |
 | [`lowering_rules`](../src/lowering_rules/README.md) | no | no | mojo_library | yes | build gate |
 | [`lz4`](../src/lz4/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
@@ -206,6 +201,7 @@ Run by nobody (2): [`udf_abi`](../src/udf_abi/README.md), [`udf_python`](../src/
 | [`morsel`](../src/morsel/README.md) | no | no | mojo_library | yes | build gate |
 | [`name_registry`](../src/name_registry/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`net`](../src/net/README.md) | no | no | mojo_library | yes | build gate |
+| [`notify_client`](../src/notify_client/README.md) | no | no | mojo_library | yes | build gate |
 | [`oauth`](../src/oauth/README.md) | no | no | mojo_library | yes | build gate |
 | [`objectstore`](../src/objectstore/README.md) | no | no | mojo_library | yes | build gate |
 | [`objectstore_gcs`](../src/objectstore_gcs/README.md) | no | no | mojo_library | yes | build gate |
@@ -239,6 +235,7 @@ Run by nobody (2): [`udf_abi`](../src/udf_abi/README.md), [`udf_python`](../src/
 | [`parquet_footers`](../src/parquet_footers/README.md) | no | no | mojo_library | yes | build gate |
 | [`parquet_scan`](../src/parquet_scan/README.md) | no | no | mojo_library | yes | build gate |
 | [`parquet_writer`](../src/parquet_writer/README.md) | no | no | mojo_library | yes | build gate |
+| [`password`](../src/password/README.md) | no | no | mojo_library | yes | build gate |
 | [`phase_timers`](../src/phase_timers/README.md) | no | no | mojo_library | yes | build gate |
 | [`physical_plan`](../src/physical_plan/README.md) | no | no | mojo_library | yes | build gate |
 | [`pipeline_exec`](../src/pipeline_exec/README.md) | no | no | mojo_library | yes | build gate |
@@ -250,6 +247,7 @@ Run by nobody (2): [`udf_abi`](../src/udf_abi/README.md), [`udf_python`](../src/
 | [`pplan_wire`](../src/pplan_wire/README.md) | no | no | mojo_library | yes | build gate |
 | [`proto_codec`](../src/proto_codec/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`protobuf`](../src/protobuf/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
+| [`rate_limit`](../src/rate_limit/README.md) | no | no | mojo_library | yes | build gate |
 | [`resource_gate`](../src/resource_gate/README.md) | no | no | mojo_library | yes | build gate |
 | [`resources`](../src/resources/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`retry`](../src/retry/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |

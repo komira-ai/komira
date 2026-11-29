@@ -279,7 +279,7 @@ npm_tarball(
     license = "Apache-2.0",
     files = _MAIN_FILES,
     optional_dependencies = [_LINUX_X64],
-    visibility = ["komira//ci:", "komira//release:"] + _NEGATIVE,
+    visibility = ["komira//ci:", "komira//node/docs/tasks:", "komira//release:"] + _NEGATIVE,
 )
 
 # @komira-ai/komira naming the linux-x64 and the darwin-arm64 packages, the
@@ -310,7 +310,7 @@ npm_tarball(
         "komira_addon.node": ":komira_addon",
         "native": "komira//src/so:libkomira[dist]",
     } | DIST_LICENSE_FILES,
-    visibility = ["komira//ci:", "komira//release:"] + _NEGATIVE,
+    visibility = ["komira//ci:", "komira//node/docs/tasks:", "komira//release:"] + _NEGATIVE,
     **DIST_NATIVE_NEEDS["linux-x86_64"]
 )
 
@@ -336,6 +336,26 @@ npm_tarball(
     visibility = ["komira//ci:", "komira//release:"],
     **DIST_NATIVE_NEEDS["darwin-arm64"]
 )
+
+# The fixtures of the failing cases of the TypeScript common-task examples
+# (node/docs/tasks/BUCK): the wrong expected output they hold rank 75's example
+# to, an example that throws, one that does not type-check, and probes that run
+# to the end, throw another line than their recorded one, or throw a
+# SyntaxError.
+[export_file(
+    name = "tests/fixtures/" + f,
+    src = "tests/fixtures/" + f,
+    visibility = ["komira//node/docs/tasks:"],
+) for f in [
+    "task_example_throws.ts",
+    "task_example_type_error.ts",
+    "task_probe_other_error.txt",
+    "task_probe_raises.ts",
+    "task_probe_runs.ts",
+    "task_probe_syntax_error.ts",
+    "task_probe_syntax_error.txt",
+    "task_wrong_expected_output.txt",
+]]
 
 # ---- From the installed package (docs/design/typescript_package.md, section 5)
 #
