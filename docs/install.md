@@ -50,7 +50,7 @@ import pyarrow.parquet as pq
 import komira
 
 print(komira.__version__)     # the installed version
-print(komira.abi_version())   # the engine's C ABI version: 1010 is 1.10
+print(komira.abi_version())   # the engine's C ABI version: 1011 is 1.11
 
 # A small Parquet file to query: six days of weather in three cities.
 weather = pa.table({
@@ -98,7 +98,7 @@ pyarrow, which `pip install komira` installed. Then `python quickstart.py` print
 
 ```text
 0.1.1623
-1010
+1011
 [{'days': 6, 'rain': 9.5}]
 city: string
 days: int64 not null
@@ -165,7 +165,7 @@ The package's [README](../python/README.md), which is also its PyPI description,
 - **The DataFrame verbs not built yet**, of the pandas-shaped and the polars-shaped frames: the
   [capability table](design/dataframe_surface_verbs.md) marks each one "not built", and gives what the
   engine does with each capability's plan. Among them: the ORC, Avro and Arrow IPC readers, the
-  readers on an object-store URL (`s3://`, `gs://`, `az://`; SQL reads `s3://` and `az://` Parquet
+  readers on an object-store URL (`s3://`, `gs://`, `az://`; SQL reads `s3://`, `gs://` and `az://` Parquet
   through `Session.add_sql_binding`), and frames made from Arrow data (SQL reads Arrow data through `Session.register`). Both frames write a local
   file: the pandas-shaped one with `to_parquet`, `to_csv` and `to_json`, the polars-shaped one with
   `sink_parquet`, `sink_csv` and `sink_ndjson`.
