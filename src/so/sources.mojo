@@ -18,6 +18,10 @@ error. Nothing here holds a pointer.
   drains the stream.
 - `parquet_schema_bytes`: a Parquet file's schema as `komira.plan.v1`
   `WireSchema` bytes.
+- `parquet_source_bytes`: the Parquet files a path names (one file, a glob or
+  a directory), resolved as `register_parquet` resolves them, as
+  `WireParquetSource` bytes: the sorted files, their schema and the Hive
+  partition columns a `KOMIRA_HIVE_*` mode asks for.
 - `csv_binding_bytes`, `json_binding_bytes`: the whole `WireScanBinding` of a
   CSV or newline-delimited JSON file, schema inferred from a bounded prefix.
 - `plan_render_text`: a serialized plan decoded and printed, not run.
@@ -28,36 +32,57 @@ error. Nothing here holds a pointer.
   recorded on the session as its last error, with the step and the code.
 - `plan_result`: a serialized plan (a `WirePlanEnvelope`) decoded and run on
   a session's engine, with no SQL text anywhere on the way, its answer as
-  `sql_result`'s is.
+  `sql_result`'s is; an envelope that carries a write target writes its
+  answer to that file and answers the rows written.
 
 Every operation but `plan_render_text` and `register_arrow` (which read no
-file) first calls `probe_codec_libraries` (libzstd, libz, liblz4), so a codec
-library missing from the host is a raise
+file) first calls `probe_codec_libraries` (libz; zstd and lz4 are linked in),
+so a codec library missing from the host is a raise
 `compression: cannot load <soname>: <loader error>` before anything is read,
 and not an abort of the process when a codec first opens it.
 """
 
 from arrow.arrow_types import ArrowType
+from aws_core import AwsClock
 from arrow.table import Table
+from arrow.write_target import WriteTarget
 from byte_buffer.file_identity import FileIdentity
 from compression.codec_libraries import probe_codec_libraries
 from csv.csv_options import QUOTE_STYLE_TAG_RFC4180
+from http_core.transport.io_stream import Connector
+from objectstore_gcs import GcsStorageBackend
+from parquet_footers.parquet_files import resolve_parquet_source
 from plan_ir.logical_plan import LogicalPlan
-from plan_wire import binding_to_bytes, plan_from_bytes, schema_to_bytes
+from plan_wire import (
+    PLAN_WIRE_UDFS_DROPPED,
+    binding_to_bytes,
+    parquet_source_to_bytes,
+    plan_envelope_from_bytes,
+    plan_from_bytes,
+    schema_to_bytes,
+)
 from scan_source.csv_source import CsvSource
+from scan_source.parquet_source import ParquetSource
 from scan_source.json_source import JsonSource
 from scan_source.source_variant import SourceVariant
 from sdk.parquet_footer import read_parquet_footer
 from sdk_exec.arrow_result import ArrowResult, arrow_result
-from sdk_exec.engine_catalog import register_parquet as engine_register_parquet
-from sdk_exec.engine_plan import run_plan
+from sdk_exec.engine_plan import SqlOutcome, run_plan, run_plan_write
 from sdk_exec.engine_context import RegisteredTable
-from sdk_exec.engine_sql import STEP_EXECUTE, run_sql
+from sdk_exec.engine_sql import STEP_BIND, STEP_EXECUTE, run_sql_with
 from sdk_exec.run_control import RunControl
-from sql.sql_ast import TvfOptions
+from sql.sql_ast import (
+    HIVE_PARTITIONING_AUTO,
+    HIVE_PARTITIONING_OFF,
+    HIVE_PARTITIONING_ON,
+    TvfOptions,
+)
 from sql.sql_tvf_bind import csv_tvf_schema, json_tvf_schema
 
+from .bindings import forget_table, store_opener
 from .session import Session, step_number
+from .status import KOMIRA_HIVE_AUTO, KOMIRA_HIVE_OFF, KOMIRA_HIVE_ON
+from .store_fs import StoreConnectors, StoreScanFs, kernel_store_connectors
 
 comptime TABLE_TYPE_UNSUPPORTED = "TABLE_TYPE_UNSUPPORTED"
 """Refusal of `register_arrow`: a column of a nested type (list, large list,
@@ -67,6 +92,10 @@ as only flat Parquet files are (`register_parquet`)."""
 comptime QUERY_CANCELLED = "QUERY_CANCELLED"
 """The named error of a run its `RunControl` cancelled: `sql_result` raises
 `QUERY_CANCELLED: execute: <the engine's cancelled error>`."""
+
+comptime HIVE_PARTITIONING_UNKNOWN = "HIVE_PARTITIONING_UNKNOWN"
+"""Refusal of `parquet_source_bytes`: a Hive mode that is none of
+`KOMIRA_HIVE_AUTO`, `KOMIRA_HIVE_ON` and `KOMIRA_HIVE_OFF`."""
 
 comptime STEP_DECODE = "decode"
 """The step of `plan_result` that turns the plan's bytes into a plan; the
@@ -82,14 +111,21 @@ def register_parquet(mut session: Session, name: String, path: String) raises:
     with the reader's own message and not later as an empty result, and the
     table is in the catalog a query on the session binds against. A flat
     schema only: a nested or repeated column is refused, as are files whose
-    schemas differ and a glob that matches nothing.
+    schemas differ and a glob that matches nothing. A table already under
+    `name` (any kind, any case) is replaced, as `add_sql_binding` replaces
+    it; a refused registration leaves it as it was.
 
     Raises:
         Error `compression: cannot load <soname>: <loader error>` when a codec
         library cannot be loaded, before anything is read.
     """
     probe_codec_libraries()
-    engine_register_parquet(session.engine, name, path)
+    var source = resolve_parquet_source(
+        session.engine.footers, path, HIVE_PARTITIONING_AUTO, True
+    )
+    forget_table(session, name)
+    session.engine.catalog.add_parquet_source(name, source^)
+    session.engine.tables.append(RegisteredTable(name.lower(), path))
 
 
 def register_csv(
@@ -177,15 +213,10 @@ def register_arrow(mut session: Session, name: String, var table: Table) raises:
                 + String(t)
                 + "; only flat columns are registered"
             )
-    _ = session.engine.catalog.remove(name)
     # A Parquet table is also listed with its paths (`EngineContext.tables`),
-    # which lowering reads for every Parquet scan; a replaced one leaves it.
-    var key = name.lower()
-    var kept = List[RegisteredTable]()
-    for i in range(len(session.engine.tables)):
-        if session.engine.tables[i].name != key:
-            kept.append(session.engine.tables[i].copy())
-    session.engine.tables = kept^
+    # which lowering reads for every Parquet scan, and a table bound to an
+    # object store with its bucket; a replaced one leaves both.
+    forget_table(session, name)
     session.engine.catalog.add_in_memory(name, table^)
 
 
@@ -261,6 +292,63 @@ def parquet_schema_bytes(path: String) raises -> List[UInt8]:
     return schema_to_bytes(schema)
 
 
+def parquet_source_bytes(
+    session: Session, path: String, hive_partitioning: Int32
+) raises -> List[UInt8]:
+    """The Parquet files at `path` as `WireParquetSource` bytes.
+
+    `path` is what `register_parquet` takes: one file, a glob (every file it
+    matches, sorted byte-wise) or a directory (every `.parquet` file under
+    it). The files and their footers are read now, through the session's
+    footer reader, and every file must have the first file's schema. The
+    source's schema is the files' columns; the Hive partition columns, which
+    a scan reads after them, are those `hive_partitioning` asks for:
+    `KOMIRA_HIVE_AUTO` when every file has the same keys,
+    `KOMIRA_HIVE_ON` refusing files whose keys differ, `KOMIRA_HIVE_OFF`
+    none.
+
+    Raises:
+        `HIVE_PARTITIONING_UNKNOWN` for any other mode, before anything is
+        read; the errors of `resolve_parquet_source` (among them
+        `PARQUET_GLOB_NO_MATCH`, naming the pattern, and
+        `PARQUET_FILES_SCHEMA_MISMATCH`); an error naming a file whose footer
+        does not read; `compression: cannot load <soname>: <loader error>`
+        when a codec library cannot be loaded, before anything is read.
+    """
+    var mode: UInt8
+    if hive_partitioning == KOMIRA_HIVE_AUTO:
+        mode = HIVE_PARTITIONING_AUTO
+    elif hive_partitioning == KOMIRA_HIVE_ON:
+        mode = HIVE_PARTITIONING_ON
+    elif hive_partitioning == KOMIRA_HIVE_OFF:
+        mode = HIVE_PARTITIONING_OFF
+    else:
+        raise Error(
+            HIVE_PARTITIONING_UNKNOWN
+            + ": hive_partitioning "
+            + String(hive_partitioning)
+            + " is none of KOMIRA_HIVE_AUTO (0), KOMIRA_HIVE_ON (1) and"
+            + " KOMIRA_HIVE_OFF (2)"
+        )
+    probe_codec_libraries()
+    var resolved = resolve_parquet_source(session.engine.footers, path, mode, True)
+    # The files' schema as `parquet_schema_bytes` reads it, from the first
+    # file's footer: the footer cache's schema can carry a field whose DType
+    # the wire has no code for (a string column), and `resolve_parquet_source`
+    # has already held every file to the first one's schema.
+    var footer = read_parquet_footer(resolved.paths[0])
+    var schema = footer.take_schema()
+    if not resolved.is_multi_file() and not resolved.is_partitioned():
+        return parquet_source_to_bytes(ParquetSource(resolved.paths[0].copy(), schema^))
+    var source = ParquetSource.partitioned(
+        resolved.paths.copy(),
+        schema^,
+        resolved.partition_cols.copy(),
+        resolved.partition_values.copy(),
+    )
+    return parquet_source_to_bytes(source)
+
+
 def csv_binding_bytes(
     path: String, delimiter: UInt8, has_header: Bool, all_varchar: Bool
 ) raises -> List[UInt8]:
@@ -316,7 +404,8 @@ def sql_result(mut session: Session, sql: String) raises -> ArrowResult:
 
     The statement reads the tables registered on the session
     (`register_parquet`, `register_csv`, `register_json`,
-    `register_arrow`); it is `sdk_exec.run_sql`: a query, or a
+    `register_arrow`, `add_sql_binding`); it is `sdk_exec.run_sql_with` over
+    the session's bound object stores (`bindings.store_opener`): a query, or a
     `COPY ... TO` a local file, whose answer is one row of the BIGINT
     `Count`. An answer of no rows is one batch of no rows with the answer's
     schema. The result owns its batches and keeps no reference to the
@@ -326,7 +415,7 @@ def sql_result(mut session: Session, sql: String) raises -> ArrowResult:
         Error `compression: cannot load <soname>: <loader error>` when a codec
         library cannot be loaded, before the statement is parsed.
 
-        Error `<step>: <reason>` when `run_sql` refuses (the session records
+        Error `<step>: <reason>` when the run refuses (the session records
         it too, with its step and code: `Session.set_refusal`), where `<step>` is the
         step that refused (`parse`, `bind`, `optimize`, `lower` or
         `execute`) and `<reason>` its own message, unchanged, followed by
@@ -355,8 +444,34 @@ def sql_result(
         statement refused before its plan runs raises `<step>: <reason>` as
         without a control, and so does every other refusal.
     """
+    return sql_result_with(session, sql, control, kernel_store_connectors())
+
+
+def sql_result_with[
+    S3C: Connector,
+    AZC: Connector,
+    G: GcsStorageBackend,
+    K: AwsClock & Copyable & Deinitable,
+](
+    mut session: Session,
+    sql: String,
+    control: RunControl,
+    var connectors: StoreConnectors[S3C, AZC, G, K],
+) raises -> ArrowResult:
+    """`sql_result` under `control`, reading the session's bound object stores
+    through the connectors and clock `connectors` gives: the file systems of
+    `store_opener`, built from the credentials sealed on the session now. A
+    credential a bound table names that cannot be read refuses the statement
+    at step `bind` (`<step>: <reason>`, recorded on the session).
+    """
     probe_codec_libraries()
-    var outcome = run_sql(session.engine, sql, control)
+    var opener: StoreScanFs[S3C, AZC, G, K]
+    try:
+        opener = store_opener(session, connectors^)
+    except e:
+        session.set_refusal(String(STEP_BIND), String(e))
+        raise Error(session.last_error())
+    var outcome = run_sql_with(session.engine, sql, opener^, control)
     if outcome.refusal:
         ref refusal = outcome.refusal.value()
         if refusal.step == String(STEP_EXECUTE) and control.is_cancelled():
@@ -387,40 +502,63 @@ def plan_result(mut session: Session, var plan_bytes: List[UInt8]) raises -> Arr
     and run it on `session`'s engine, returning its answer as `sql_result`
     does: every batch checked to cross the Arrow C Stream Interface whole.
 
-    The plan is decoded with `plan_wire.plan_from_bytes` (the wire's admission,
-    value and UDF checks) and then optimized, lowered and run in-process
-    (`sdk_exec.engine_plan.run_plan`); it is never turned into SQL text, and
-    the SQL front end does not run. A scan carries its own source, so the
-    plan needs no table registered on the session. The result owns its
+    The envelope is decoded with `plan_wire.plan_envelope_from_bytes` (the
+    wire's admission, value and UDF checks) and then optimized, lowered and run
+    in-process (`sdk_exec.engine_plan.run_plan`); it is never turned into SQL
+    text, and the SQL front end does not run. A scan carries its own source, so
+    the plan needs no table registered on the session. The result owns its
     batches and keeps no reference to the session.
+
+    An envelope with a write target (`WirePlanEnvelope.write_target`) is run by
+    `sdk_exec.engine_plan.run_plan_write` instead: the plan's rows are written
+    to the destination as a local Parquet, CSV or newline-delimited JSON file,
+    all or nothing, and the answer is one row, the NOT NULL BIGINT column
+    `Count` holding the rows written. The destination is checked at `bind`
+    before the plan runs, so a refused write touches no file.
 
     Raises:
         Error `compression: cannot load <soname>: <loader error>` when a codec
         library cannot be loaded, before the plan is decoded.
 
         Error `<step>: <reason>`, where `<step>` is `decode` when the bytes are
-        not a plan this build runs (among them an envelope that carries a
-        write target, `PLAN_WIRE_WRITE_TARGET_DROPPED`, or UDFs,
-        `PLAN_WIRE_UDFS_DROPPED`), and otherwise the step of `run_plan` that
-        refused (`optimize`, `lower` or `execute`); `<reason>` is that step's
-        own message, unchanged. The session records the refusal too
-        (`Session.set_refusal`): its step is `step_number(<step>)`, which is
-        `KOMIRA_STEP_NONE` for `decode`, and its code `error_code(<reason>)`.
-        And the export check's error naming the column when a result column
-        cannot cross the stream (`arrow_result`), which the session does not
-        record.
+        not a plan this build runs (among them an envelope that carries UDFs,
+        `PLAN_WIRE_UDFS_DROPPED`: the plan door runs no user function yet),
+        `bind` when a write's destination or compression is refused
+        (`STORAGE_URL_REFUSED`, `COPY_COMPRESSION_UNSUPPORTED`), and otherwise
+        the step of `run_plan` that refused (`optimize`, `lower` or `execute`;
+        a destination that cannot be written, `STORAGE_NOT_FOUND`, is refused
+        at `execute`); `<reason>` is that step's own message, unchanged. The
+        session records the refusal too (`Session.set_refusal`): its step is
+        `step_number(<step>)`, which is `KOMIRA_STEP_NONE` for `decode`, and
+        its code `error_code(<reason>)`. And the export check's error naming
+        the column when a result column cannot cross the stream
+        (`arrow_result`), which the session does not record.
     """
     probe_codec_libraries()
     var plan: LogicalPlan
+    var target: Optional[WriteTarget]
     try:
-        plan = plan_from_bytes(plan_bytes^)
+        var decoded = plan_envelope_from_bytes(plan_bytes^)
+        if len(decoded.udfs) > 0:
+            raise Error(
+                String(PLAN_WIRE_UDFS_DROPPED)
+                + ": these bytes carry "
+                + String(len(decoded.udfs))
+                + " UdfRef entries (`WirePlanEnvelope.udfs`), and the plan"
+                " door runs no user function yet"
+            )
+        target = decoded.write_target.copy()
+        plan = decoded.take_plan()
     except e:
         # `decode` is no `KOMIRA_STEP_*` step: `step_number` gives it
-        # `KOMIRA_STEP_NONE`, and the code is the decoder's
-        # (`PLAN_WIRE_WRITE_TARGET_DROPPED`).
+        # `KOMIRA_STEP_NONE`, and the code is the decoder's.
         session.set_refusal(String(STEP_DECODE), String(e))
         raise Error(session.last_error())
-    var outcome = run_plan(session.engine, plan^)
+    var outcome: SqlOutcome
+    if target:
+        outcome = run_plan_write(session.engine, plan^, target.value())
+    else:
+        outcome = run_plan(session.engine, plan^)
     if outcome.refusal:
         ref refusal = outcome.refusal.value()
         session.set_refusal(refusal.step, refusal.reason.copy())

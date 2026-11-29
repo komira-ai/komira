@@ -39,10 +39,7 @@
     "slug": "find-fill-missing-values",
     "category": "Clean",
     "question": "How do I find and fill missing values?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2362"
-    ]
+    "status": "works"
   },
   {
     "rank": 7,
@@ -79,7 +76,6 @@
     "question": "How do I write a table to a CSV file?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2372",
       "komira-ai/komira#2374",
       "komira-ai/komira#2322"
     ]
@@ -98,7 +94,6 @@
     "question": "How do I remove duplicate rows?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2378",
       "komira-ai/komira#2380"
     ]
   },
@@ -152,8 +147,7 @@
     "question": "How do I read many files matching a pattern into one table?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2385",
-      "komira-ai/komira#2386"
+      "komira-ai/komira#2385"
     ]
   },
   {
@@ -229,10 +223,7 @@
     "slug": "write-table-parquet",
     "category": "Write",
     "question": "How do I write a table to Parquet?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2368"
-    ]
+    "status": "works"
   },
   {
     "rank": 28,
@@ -263,7 +254,7 @@
     "slug": "read-parquet-csv-files-s3",
     "category": "Cloud storage",
     "question": "How do I read Parquet or CSV files from S3?",
-    "status": "gap",
+    "status": "partial",
     "issues": [
       "komira-ai/komira#2337"
     ]
@@ -311,7 +302,7 @@
     "slug": "run-sql-csv-parquet-file",
     "category": "Performance",
     "question": "How do I run SQL on a CSV or Parquet file (or a DataFrame)?",
-    "status": "partial"
+    "status": "works"
   },
   {
     "rank": 38,
@@ -325,7 +316,10 @@
     "slug": "extract-year-month-weekday-date-column",
     "category": "Time",
     "question": "How do I extract year, month and weekday from a date column?",
-    "status": "works"
+    "status": "partial",
+    "issues": [
+      "komira-ai/komira#2393"
+    ]
   },
   {
     "rank": 40,
@@ -444,8 +438,7 @@
     "question": "How do I melt (unpivot) wide data to long?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2399",
-      "komira-ai/komira#2400"
+      "komira-ai/komira#2399"
     ]
   },
   {
@@ -643,10 +636,7 @@
     "slug": "compare-row-previous-row",
     "category": "Time",
     "question": "How do I compare each row with the previous row (lag, lead, change)?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2387"
-    ]
+    "status": "works"
   },
   {
     "rank": 78,
@@ -673,10 +663,7 @@
     "slug": "group-month-week",
     "category": "Time",
     "question": "How do I group by month or week?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2408"
-    ]
+    "status": "works"
   },
   {
     "rank": 81,
@@ -799,7 +786,7 @@
     "slug": "read-files-google-cloud-storage-azure",
     "category": "Cloud storage",
     "question": "How do I read files from Google Cloud Storage or Azure Blob?",
-    "status": "gap",
+    "status": "partial",
     "issues": [
       "komira-ai/komira#2337"
     ]

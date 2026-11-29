@@ -4,12 +4,18 @@
 
 Firebase Cloud Messaging HTTP v1 `messages:send` of a content-blind wake to
 one device: the message says which item changed (`id`), what kind of event
-it was (`kind`) and which service holds it (`source`), and nothing else. The
-device fetches the content itself, over its own authenticated channel.
+it was (`kind`) and, when the caller gives one, which service holds it
+(`source`), and nothing else. The device fetches the content itself, over its
+own authenticated channel.
 
-- The request: the JSON body (a data-only message with Android priority
-  `HIGH`) and the path `/v1/projects/<project>/messages:send`, with the
-  project id checked so that it cannot redirect the request.
+- The request: the JSON body and the path
+  `/v1/projects/<project>/messages:send`, with the project id checked so that
+  it cannot redirect the request. The body is a data-only message (no
+  `notification` block) with the stanzas that wake an app in the background
+  on each platform: Android priority `HIGH`; an APNs background push
+  (`apns-push-type: background`, `apns-priority: 5`, `content-available: 1`);
+  Web Push `Urgency: high` with a `TTL` of 3600 seconds. A wake with no
+  `source` sends no `source` key.
 - The answer, read as one of four outcomes: ACCEPTED (2xx), DEAD (HTTP 404, or
   FcmError `UNREGISTERED`: drop the token), TRANSIENT (429, 5xx, or no answer
   at all: retry, after the server's delay when it gave one) or REFUSED (any
@@ -27,7 +33,8 @@ entry reads the variables gcp_core documents.
 
 Everything is exported from `gcp_fcm`:
 
-- `FcmWake(id, kind, source)`; `fcm_message_json(device_token, wake)`, the
+- `FcmWake(id, kind, source=None)` (`source` is an `Optional[String]`);
+  `fcm_message_json(device_token, wake)`, the
   request body; `fcm_send_path(project_id)` and `check_project_id`.
 - `classify_fcm_response(http_status, retry_after_s, body)` returns an
   `FcmOutcome` (`kind`, `http_status`, `message_name`, `fcm_error`,
@@ -61,8 +68,16 @@ var wake = FcmWake(String("evt-0001"), String("job.failed"), String("jobs.exampl
 assert_equal(
     fcm_message_json(String("device-token-1"), wake),
     '{"message":{"token":"device-token-1","data":{"id":"evt-0001","kind":"job.failed",'
-    + '"source":"jobs.example.com"},"android":{"priority":"HIGH"}}}',
+    + '"source":"jobs.example.com"},"android":{"priority":"HIGH"},'
+    + '"apns":{"headers":{"apns-priority":"5","apns-push-type":"background"},'
+    + '"payload":{"aps":{"content-available":1}}},'
+    + '"webpush":{"headers":{"Urgency":"high","TTL":"3600"}}}}',
 )
+
+# A wake with no source: the data map is the id and the kind.
+var id_and_kind = fcm_message_json(String("device-token-1"), FcmWake(String("evt-0001"), String("job.failed")))
+assert_true('"data":{"id":"evt-0001","kind":"job.failed"},"android"' in id_and_kind)
+assert_false('"source"' in id_and_kind)
 assert_equal(fcm_send_path(String("demo-project")), "/v1/projects/demo-project/messages:send")
 
 def refusal(project_id: String) -> String:

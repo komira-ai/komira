@@ -6,9 +6,10 @@ tables of dataframe_surface_verbs.md), with no library and no plan modules:
 - `komira.pl.__all__` is the module's public names, `dir()` lists exactly
   them, and every one is defined;
 - for every name in each refusal table (the module, `LazyFrame`, `Expr`,
-  `LazyGroupBy`),
+  `LazyGroupBy`, `ExprDateTimeNameSpace`),
   `hasattr` is False and the `AttributeError` message equals the table's text
   word for word;
+- `unpivot` is a verb of a frame, in no table;
 - a name in no table raises Python's own message, and a name starting with
   `_` a bare `AttributeError` (so `_repr_html_` and other probes find
   nothing);
@@ -41,6 +42,7 @@ from komira.pl._group import LazyGroupBy  # noqa: E402
 
 PUBLIC = [
     "Expr",
+    "ExprDateTimeNameSpace",
     "ExprStringNameSpace",
     "LazyFrame",
     "col",
@@ -69,17 +71,16 @@ MODULE_TABLE = {
 PLAN = "a LazyFrame is a plan: run it with .collect(), then convert the Result"
 RUNS = ".{}() is not supported: komira runs a plan only at .collect()"
 FRAME_TABLE = {
+    "cache": RUNS.format("cache"),
+    "collect_async": RUNS.format("collect_async"),
+    "explode": ".explode() is not supported yet: the plan has no node for it",
+    "fetch": PLAN,
     "materialize": ".materialize() is the pandas-shaped skin's word; this frame runs at .collect()",
+    "profile": RUNS.format("profile"),
+    "to_arrow": PLAN,
     "to_pandas": PLAN,
     "to_polars": PLAN,
-    "to_arrow": PLAN,
-    "fetch": PLAN,
     "with_column": "with_column() is not a polars verb; use with_columns()",
-    "unpivot": ".unpivot() is not supported yet: the plan has no node for it",
-    "explode": ".explode() is not supported yet: the plan has no node for it",
-    "cache": RUNS.format("cache"),
-    "profile": RUNS.format("profile"),
-    "collect_async": RUNS.format("collect_async"),
 }
 
 EXPR_TABLE = {
@@ -92,6 +93,12 @@ EXPR_TABLE = {
 GROUPBY_TABLE = {
     "first": ".first() is not supported yet; use .min() or .max() of an ordered key",
     "last": ".last() is not supported yet; use .min() or .max() of an ordered key",
+}
+
+DT_TABLE = {
+    name: ".dt.{}() is not supported yet: komira.pl's dt has truncate(every); "
+    "the pandas-shaped frame's .dt has the date parts".format(name)
+    for name in ("year", "quarter", "month", "day", "weekday", "ordinal_day", "hour", "minute", "second")
 }
 
 
@@ -137,6 +144,7 @@ def test_frame_refusal_table_and_python_message():
         assert not hasattr(lf, name), name
         refused(lambda: getattr(lf, name), AttributeError, message)
     refused(lambda: lf.pivot, AttributeError, "'LazyFrame' object has no attribute 'pivot'")
+    assert callable(lf.unpivot) and "unpivot" in dir(lf)
     assert not hasattr(lf, "_repr_html_")
     refused(lambda: lf._repr_html_, AttributeError, "_repr_html_")
 
@@ -146,8 +154,18 @@ def test_expr_refusal_table_and_python_message():
     for name, message in EXPR_TABLE.items():
         assert not hasattr(e, name), name
         refused(lambda: getattr(e, name), AttributeError, message)
-    refused(lambda: e.shift, AttributeError, "'Expr' object has no attribute 'shift'")
+    refused(lambda: e.pct_change, AttributeError, "'Expr' object has no attribute 'pct_change'")
     refused(lambda: e.str.split, AttributeError, "'ExprStringNameSpace' object has no attribute 'split'")
+    for name, message in DT_TABLE.items():
+        assert not hasattr(e.dt, name), name
+        refused(lambda: getattr(e.dt, name), AttributeError, message)
+    refused(lambda: e.dt.round, AttributeError, "'ExprDateTimeNameSpace' object has no attribute 'round'")
+    refused(lambda: e.dt._unit, AttributeError, "_unit")
+    refused(
+        lambda: setattr(e.dt, "every", "1d"),
+        AttributeError,
+        "cannot set the attribute 'every' of a temporal namespace",
+    )
     refused(lambda: kpl.when(e > 1).else_, AttributeError, "'When' object has no attribute 'else_'")
     refused(lambda: kpl.when(e > 1).then(1).else_, AttributeError, "'Then' object has no attribute 'else_'")
 
