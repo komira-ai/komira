@@ -347,8 +347,6 @@ built is in [Layers still to come](#layers-still-to-come).
 
 ### Search
 
-The dependency order is the order of the rows.
-
 | module | what it is |
 |---|---|
 | [`kg`](../src/kg/) | the mutable data-graph store and its ingest, parts 1 to 3 of [the knowledge graph port](design/knowledge_graph_port.md): bi-temporal edges (`WorkingEdge`, `open_edge`, `overlapping_contradiction_candidates`, `apply_invalidation`: a replaced fact is closed with the system time it was learned and its row is kept; the caller judges contradiction), entity resolution (`normalize_name`, MinHash and banded-LSH name similarity, `dedup_resolve` to matched, new or needs-judgment, `dedup_resolve_judged` with a caller-implemented `SameEntityJudge`, and the directed union-find `AliasMap`) and the source facet (the facet an entity carries in its `attrs` JSON, and `FacetTombstoneSet` keyed by source and facet), and the model seams, each with a stub: `Embedder` (reports its dimension, no default), `Extractor` and `LlmClient` (extraction, two judgments, optional synthesis), with no model, vendor or network code. `RuleExtractor`, an `Extractor` with no model whose rule set (a type label and a word-list, verb-prefix, token-pattern, delimited, email or URL matcher per rule, the names to refuse and the co-occurrence predicate) is host data, with no rule set shipped; and `CursorStore`, the resume point of an incremental read of a source (`SurfaceCursor`: an opaque token, a watermark and the time of the last advance) kept per partition id and source key with compare-and-set on a conditional-write store, a lost race reported and a stored cursor that does not decode refused. Facets, sources, names, types and predicates are opaque strings. Depends on `kg_format`, `json` and `objectstore` and their closure; calls no model and reads no clock or environment. The working set, compaction and ingest arrive in later parts. |
@@ -370,8 +368,7 @@ The dependency order is the order of the rows.
 ### Applications
 
 The libraries of the applications komira serves over an open JSON API. An
-app's API is its `komira_<app>_proto` package, the published wire. The
-dependency order is the order of the rows.
+app's API is its `komira_<app>_proto` package, the published wire.
 
 | module | what it is |
 |---|---|
@@ -406,8 +403,7 @@ Packages the published benchmarks are made of. Datasets are never committed or s
 Libraries a test uses to run against real infrastructure and prove it
 cleaned up. Each is configured by the test's own flags, and with no flags a
 test that needs one SKIPS with a reason (exit 77) instead of passing. The
-dependency order is the order of the rows; the harnesses built on them are
-in `src/tests/helpers/` ([End-to-end tests](#end-to-end-tests)).
+harnesses built on them are in `src/tests/helpers/` ([End-to-end tests](#end-to-end-tests)).
 
 | module | what it is |
 |---|---|
