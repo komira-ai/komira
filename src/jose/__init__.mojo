@@ -21,8 +21,10 @@
 #
 #   * `JwsSigner.es256` / `.eddsa` / `.rs256` — one private key, moved in as
 #     a `SecretValue`, under one algorithm; `kid` is the key's RFC 7638
-#     thumbprint (`jwk_thumbprint`, thumbprint.mojo) and `sign(payload, typ)`
-#     writes the compact JWS (signer.mojo).
+#     thumbprint (`jwk_thumbprint`), or for ES256 with
+#     `KidForm.ec_xy_sha256()` the EC key id `base64url(SHA-256(x || y))`
+#     (`ec_key_id`, thumbprint.mojo); `sign(payload, typ)` writes the
+#     compact JWS (signer.mojo).
 #   * `Keyring` — one algorithm's keys over time: `rotate` stages a key,
 #     `render_jwks` publishes it, `promote` lets it sign only after it was
 #     published, `retire` removes a former key only after the max token TTL
@@ -60,7 +62,13 @@ from jose.claims import (
     VerifiedJwt,
     verify_jwt,
 )
-from jose.thumbprint import jwk_thumbprint, thumbprint_input
+from jose.thumbprint import (
+    JOSE_EC_P256_PUBLIC_KEY_BYTES,
+    KidForm,
+    ec_key_id,
+    jwk_thumbprint,
+    thumbprint_input,
+)
 from jose.signer import JwsSigner
 from jose.keyring import (
     JOSE_KEYRING_MAX_RETIRING,

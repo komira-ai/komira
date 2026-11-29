@@ -6,12 +6,20 @@ The release publishes a library when it is a member of `PACKAGES` in
 the release's README e2e runs against the installed copy). Every other library has a row here, with
 the reason it is not published. `//release:unpublished_cases` ([unpublished_test.zig](unpublished_test.zig))
 fails the build when a library is neither a member nor in this table, when a row names a member or a
-directory that is no library, when a row does not parse, or when the counts below are not the table's.
+directory that is no library, when a row does not parse, or when a line gives a count of a reason.
 A row whose reason is "depends on an unpublished library" names those libraries in backticks, and each
 must have a row here: when one of them is published, the check refuses the row until it says the
 reason that is left.
 
 So publishing a library deletes its row in the same change, and a new library adds one.
+
+The rows are one library per line in name order, so two changes that each add a library edit
+different lines. For the same reason no line here counts the rows of a reason; this command counts
+them (here for "none"):
+
+```sh
+grep -c '^| \[`[a-z0-9_]*`\](../src/[a-z0-9_]*/) | none |' release/UNPUBLISHED.md
+```
 
 ## The reasons
 
@@ -30,18 +38,6 @@ pending, no README example, depends on an unpublished library, none. The imports
 the library's own sources, not of its tests, docstrings or comments. "internal" and "renamed or
 superseded" are read from the code by hand, and no library has either today. In the detail of a
 "depends on an unpublished library" row, only library names are in backticks.
-
-## Counts
-
-| Reason | Libraries |
-|---|---|
-| no README example | 40 |
-| test-only | 5 |
-| internal | 0 |
-| native dependency pending | 8 |
-| renamed or superseded | 0 |
-| depends on an unpublished library | 137 |
-| none | 7 |
 
 ## The libraries
 
@@ -101,6 +97,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`db_postgres`](../src/db_postgres/) | depends on an unpublished library | imports `async_rt`, `db`, `http_core`, `net` |
 | [`db_sqlite`](../src/db_sqlite/) | native dependency pending | links SQLite, built from third_party/sqlite, through a native shared library; it is not yet the static archive a mopm package declares |
 | [`decimal_literal`](../src/decimal_literal/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`directory`](../src/directory/) | depends on an unpublished library | imports `async_rt`, `db` |
 | [`dispatch_agg_exec`](../src/dispatch_agg_exec/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`dispatch_agg_folds`](../src/dispatch_agg_folds/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`dispatch_join_kernels`](../src/dispatch_join_kernels/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
@@ -137,13 +134,14 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`group_ratchet`](../src/group_ratchet/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`grpc`](../src/grpc/) | depends on an unpublished library | imports `async_rt`, `connect`, `http_client`, `http_core` |
 | [`host_profile`](../src/host_profile/) | depends on an unpublished library | imports `arrow`, `physical_plan` |
-| [`http_auth`](../src/http_auth/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `http_server`, `jose`, `jwks` |
+| [`http_auth`](../src/http_auth/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `http_server`, `jose`, `jwks`, `secret_store` |
 | [`http_client`](../src/http_client/) | depends on an unpublished library | imports `async_rt`, `http_core`, `net` |
 | [`http_core`](../src/http_core/) | native dependency pending | links s2n-tls, built from third_party/s2n-tls, through a native shared library; it is not yet the static archive a mopm package declares |
 | [`http_server`](../src/http_server/) | depends on an unpublished library | imports `async_rt`, `http_core` |
 | [`iceberg`](../src/iceberg/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`iceberg_catalog`](../src/iceberg_catalog/) | depends on an unpublished library | imports `arrow`, `async_rt`, `fs`, `http_client`, `http_core`, `iceberg`, `objectstore` |
 | [`iceberg_scan`](../src/iceberg_scan/) | depends on an unpublished library | imports `arrow`, `async_rt`, `avro`, `column_kernels`, `fs`, `parquet`, `physical_plan`, `plan_expr`, `scan_source` |
+| [`identity_token`](../src/identity_token/) | depends on an unpublished library | imports `jose`, `jwks`, `secret_store` |
 | [`imap_server`](../src/imap_server/) | depends on an unpublished library | imports `async_rt`, `comms_index`, `mail_auth`, `mail_store`, `mail_tls`, `objectstore`, `smtp_server` |
 | [`job_supervisor`](../src/job_supervisor/) | depends on an unpublished library | imports `async_rt`, `aws_core`, `gcp_core`, `http_client`, `http_core`, `objectstore`, `objectstore_gcs`, `objectstore_s3`, `secret_env`, `secret_store`, `supervisor` |
 | [`join_assembly`](../src/join_assembly/) | depends on an unpublished library | imports `arrow`, `column_kernels`, `plan_ir` |
@@ -170,6 +168,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`metrics_reader`](../src/metrics_reader/) | depends on an unpublished library | imports `http_core` |
 | [`morsel`](../src/morsel/) | depends on an unpublished library | imports `arrow`, `column_kernels`, `exec_types`, `physical_plan`, `plan_expr`, `plan_ir`, `plan_stats`, `scan_source` |
 | [`net`](../src/net/) | depends on an unpublished library | imports `async_rt` |
+| [`notify_client`](../src/notify_client/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `oauth` |
 | [`oauth`](../src/oauth/) | depends on an unpublished library | imports `jose`, `jwks` |
 | [`objectstore`](../src/objectstore/) | native dependency pending | owns C (_objectstore_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
 | [`objectstore_gcs`](../src/objectstore_gcs/) | depends on an unpublished library | imports `async_rt`, `fs`, `gcp_core`, `gcp_storage`, `grpc`, `http_client`, `http_core`, `objectstore`, `plan_expr` |

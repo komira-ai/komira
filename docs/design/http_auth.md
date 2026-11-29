@@ -1,8 +1,8 @@
 # HTTP authentication and authorization: bearer JWTs, trust anchors and a remote decision point
 
-Status: partly built. One slice is in review: the bearer-JWT middleware with one RS256 trust anchor (#810, stacked
-on #790). The rest is design, and each section says which. Where this document says "today" it means the code on
-`main` plus #790 and #810; "target" marks what that code does not do yet, with the package that delivers it.
+Status: partly built: the bearer-JWT middleware with one trust anchor per process, RS256 or ES256. The rest is
+design, and each section says which. Where this document says "today" it means the code on `main`; "target" marks
+what that code does not do yet, with the package that delivers it.
 
 ## What is it for, and what is out of scope?
 
@@ -33,9 +33,9 @@ code with PKCE), token exchange (RFC 8693), DPoP (RFC 9449), mTLS-bound tokens (
 | `AuthzPort`, `AuthzAction`, `AuthzResource{kind, id, attributes}`, the two reference conformers | `authz_api` | #790 replaces `main`'s scope-shaped `AuthzResource` with an opaque `kind` and `id`. |
 | strict JWK and JWK Set parse and render: OKP Ed25519, EC P-256, RSA 2048 to 4096 bits | `jwks` | on `main` |
 | `json.refuse_duplicate_keys` | `json` | on `main` |
-| `BearerJwtMiddleware[V]`, `Rs256JwksVerifier`, the JWKS cache, the flags | `http_auth` | #810: one RS256 trust anchor per process; the signature checked by `jose` (#1106) |
+| `BearerJwtMiddleware[V]`, `Rs256JwksVerifier`, `Es256JwksVerifier`, the JWKS cache, the flags | `http_auth` | one RS256 or ES256 trust anchor per process; the signature checked by `jose` |
 | ES256, EdDSA and RS256 verify, one pinned algorithm per verifier, the strict JOSE header gate and the claims policy (`ClaimPolicy`) | `jose` | built; `http_auth` verifies through it |
-| signing, a key ring | `jose` | target |
+| signing, a key ring, the key id as a signer option (RFC 7638 thumbprint, or for ES256 `base64url(SHA-256(x \|\| y))`) | `jose` | built |
 | several trust anchors per process, chosen by exact `iss` | `http_auth` | target, after `jose` |
 | `client_credentials` client, RFC 8414 metadata and RFC 7591 registration codecs | `oauth` | built: `ClientCredentialSource` over a transport trait; the registration record pins the assertion algorithm (`token_endpoint_auth_signing_alg`). No transport over `http_client` yet. |
 | `RemoteAuthzPort` on AuthZEN, with the decision cache and batch `check_many` | `komira_authz_client` | target |
@@ -93,9 +93,9 @@ Header, before any key work or signature check:
 - `kid` is present and printable ASCII.
 
 Key and signature: the key whose `kid` matches, from the anchor's key set. An unknown `kid` triggers at most one
-refetch per refetch window (see the key set, below) and is then refused. The middleware checks the RS256 signature with
-`jose`'s `JwsVerifier` pinned to RS256 (typ JWT, kid required); target, every algorithm through `jose`,
-which verifies all three.
+refetch per refetch window (see the key set, below) and is then refused. The middleware checks the signature with
+`jose`'s `JwsVerifier` pinned to the anchor's algorithm, RS256 or ES256 (typ JWT, kid required); target, EdDSA
+anchors too, which `jose` already verifies.
 
 Claims, only after the signature verifies (the payload is decoded again from its signed segment, with no repeated
 member name, RFC 7519 section 4):
@@ -105,8 +105,8 @@ member name, RFC 7519 section 4):
 - `sub` is a non-empty string;
 - `exp` and `iat` are required; `nbf` is optional. Each is an integer number of seconds (no fraction, exponent,
   string or negative value);
-- with `leeway` the configured clock skew: refused when `now >= exp + leeway`, when `iat > now + leeway`, and when
-  `nbf > now + leeway`;
+- with `leeway` the configured clock skew (always 0 for an ES256 anchor): refused when `now >= exp + leeway`, when
+  `iat > now + leeway`, and when `nbf > now + leeway`;
 - `exp - iat` is positive and at most the anchor's max TTL.
 
 ### Trust anchors
@@ -116,10 +116,21 @@ one `alg`, one `typ`, one longest lifetime. An anchor never accepts a second alg
 not widened into a verifier that accepts ES256, or the reverse: an issuer that will sign an RS256 token for anyone
 (a cloud's service-account ID tokens, for example) must never reach a verifier that trusts another issuer's keys.
 
-Today a process accepts exactly one anchor, and it must be RS256 with `typ` `JWT` (the case built first: a cloud's
-service-account ID tokens). Target, in `http_auth` after `jose`:
+Today a process accepts exactly one anchor, RS256 or ES256, with `typ` `JWT`:
 
-- `alg` per anchor is one of `ES256`, `EdDSA` or `RS256`; `typ` per anchor is exactly one of `at+jwt` (RFC 9068) or
+- **RS256** (`TrustAnchor.rs256`, `Rs256JwksVerifier`), the case built first: a cloud's service-account ID tokens.
+- **ES256** (`TrustAnchor.es256`, `Es256JwksVerifier`), for short-lived identity tokens signed with a P-256 key,
+  header `{"alg":"ES256","typ":"JWT","kid":...}`: a longest lifetime of 300 s by default and a leeway of exactly 0.
+  `BearerJwtConfig` starts an ES256 anchor at leeway 0 and refuses any other value at startup, so a token is
+  refused at `exp` and the token's lifetime is the only bound on how long it verifies. Gateways that verify JWTs
+  know `JWT` and ES256, and do not know private `typ` values or EdDSA, which is why these tokens use them. The key
+  set's EC P-256 signing entries are the only keys it uses. Its issuer names each key by
+  `base64url(SHA-256(x || y))` of the 64-byte public key (`jose`'s `KidForm.ec_xy_sha256()`); the verifier takes
+  any printable `kid` and selects by it.
+
+Each verifier refuses, when it is built, an anchor of the other algorithm. Target, in `http_auth`:
+
+- `alg` per anchor is also `EdDSA`; `typ` per anchor is exactly one of `at+jwt` (RFC 9068) or
   `JWT`, a property of the issuer's token format. An issuer's own access tokens are `at+jwt`; `JWT` is for an issuer
   whose format is fixed elsewhere (a cloud's service-account ID tokens). An anchor never accepts a set of `typ`
   values: there is no allowance for an issuer moving between token types;
@@ -177,12 +188,12 @@ what a running deployment accepts.
 | `--issuer=URL` | the `iss` accepted, compared byte for byte (`https://accounts.google.com` does not accept `accounts.google.com`) |
 | `--audience=STRING` | our audience: `aud` must equal it or be an array that contains it |
 | `--jwks-url=URL` | the anchor's JWK Set: `https://<host>/...`, no userinfo, no fragment |
-| `--jwks-alg=ALG` | the one `alg` accepted. Today `RS256` only; target `ES256`, `EdDSA` or `RS256` |
+| `--jwks-alg=ALG` | the one `alg` accepted. Today `RS256` or `ES256`; target `EdDSA` too |
 | `--accept-typ=TYP` | the one header `typ` accepted. Today `JWT` only; target `at+jwt` or `JWT`, never a set |
 | `--max-ttl=SECONDS` | the longest `exp - iat` accepted, 1 to 86400. An issuer's own access tokens are typically minutes; cloud ID tokens and many identity providers issue tokens of an hour |
 | `--trust-anchor=name=N,issuer=I,audience=A,jwks_url=U,alg=ALG,typ=TYP,max_ttl=S` | the general form of the six flags above, every member required; an unknown, repeated or empty member is refused, and a value cannot hold a comma. It cannot be combined with the six flags. Today a second `--trust-anchor` is refused; target, it is repeated, one per anchor |
 | `--copy-claim=NAME` | repeated: a payload claim copied into `Principal.claims`. An empty name, a repeated name, or `sub`, `iss` or `aud` (which the principal sets itself) is refused at startup; target, `scope` and `client_id` too, once the middleware sets them |
-| `--leeway-s=SECONDS` | the clock skew forgiven on `exp`, `iat` and `nbf`: 0 to 60, default 30 |
+| `--leeway-s=SECONDS` | the clock skew forgiven on `exp`, `iat` and `nbf`: 0 to 60, default 30. An ES256 anchor's is 0, and any other value refuses startup |
 | `--jwks-max-stale=DURATION` | how long past its freshness the last good key set stays in use while every refresh fails: digits and one unit, `s`, `m` or `h` (`90s`, `30m`, `1h`), 0 s to 24 h, default `1h` |
 
 `--leeway-s` and `--max-ttl` take bare seconds; `--jwks-max-stale` takes digits and a unit. A new flag uses one of
@@ -341,8 +352,9 @@ one JSON error envelope, `{"error": {"code", "message"}}`, for every service.
 
 ## How it is tested
 
-Every test is welded into its library's build. Today (#810): the header gate, the claims, the key cache, the flags
-and the middleware each have a test file that asserts the reason code of every refusal, so a test proves which check
+Every test is welded into its library's build. Today: the header gate, the claims, the key cache, the flags,
+the middleware and the ES256 anchor (its configuration, its time checks at leeway 0 and its EC key filter) each
+have a test file that asserts the reason code of every refusal, so a test proves which check
 refused a token, not only that one did. Each package also scans its own sources for product vocabulary and early
 dates.
 
@@ -370,7 +382,7 @@ against itself.
 
 ## Limits
 
-- Today one trust anchor per process, RS256 with `typ` `JWT` only.
+- Today one trust anchor per process, RS256 or ES256, with `typ` `JWT` only.
 - HTTP/2 requests do not reach the middleware: `http_server`'s chained serving path closes HTTP/2
   connections.
 - The key-set fetch stalls a serving worker, and DNS resolution has no time bound.
