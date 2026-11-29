@@ -98,8 +98,10 @@ def test_every_digit_is_reachable_at_every_position() raises:
                 # the others get 0.
                 vals.append(240 + d if q == p else 0)
             var e = _Scripted(_bytes(vals))
-            var code = generate_email_code(e)
-            assert_equal(Int(code.as_bytes()[p]) - ord("0"), d)
+            var want = String()
+            for q in range(EMAIL_CODE_DIGITS):
+                want += String(d) if q == p else String("0")
+            assert_equal(generate_email_code(e), want)
 
 
 def test_bytes_below_250_map_25_to_each_digit() raises:

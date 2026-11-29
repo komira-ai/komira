@@ -206,6 +206,7 @@ def test_system_entropy_makes_distinct_tokens() raises:
     assert_true(_is_lower_hex(String(k.as_str()[byte=3:])))
     var i = InviteToken.generate(sys)
     assert_true(i.as_str().startswith("oi_"))
+    assert_true(_is_lower_hex(String(i.as_str()[byte=3:])))
     assert_equal(i.as_str().byte_length(), 3 + TOKEN_HEX_CHARS)
 
 

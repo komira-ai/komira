@@ -13,8 +13,10 @@
 #   * `TokenEntropy`, the source every generator draws from, and
 #     `SystemTokenEntropy`, the system CSPRNG (entropy.mojo).
 #
-# Every refusal raises `LoginTokenError: <fixed text>`. The package stores
-# nothing and reads no clock: the stores that keep the hashes are elsewhere.
+# A draw of the wrong length raises `LoginTokenError: entropy returned N bytes,
+# wanted M`; a failed draw raises the entropy source's own error. The package
+# stores nothing and reads no clock: the stores that keep the hashes are
+# elsewhere.
 #
 # Deps: `crypto` (SHA-256, hex, the system CSPRNG) and `encoding`, the rest of
 # its closure.
