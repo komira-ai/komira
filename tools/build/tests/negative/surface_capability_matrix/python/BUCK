@@ -1,0 +1,45 @@
+load("@komira//tools/build/lint:surface_capability_matrix.bzl", "surface_capability_matrix")
+load(
+    "//functional/surface_capability_matrix:fixture.bzl",
+    "SCM_CAPABILITIES",
+    "SCM_FILES",
+    "SCM_GROUNDING",
+    "SCM_NOT_CAPABILITIES",
+    "SCM_SURFACES",
+    "scm_set",
+)
+
+# Test 53 (the surface capability matrix), its Python tests: the fixture's
+# vocabulary over the planted package src/tests/e2e/pandas_e2e of this
+# directory, which holds a py_test, a python_binding_test and a
+# python_source_package. //tools/build/selftest:analysis_refusals_lint
+# analyses both targets: `counted` must analyse and `python_not_test` must be
+# refused, naming the source package.
+
+_E2E = "tests//negative/surface_capability_matrix/python/src/tests/e2e/pandas_e2e:"
+
+# Every pair of the fixture's vocabulary, none filled.
+_EMPTY = [(s, c, "-", "") for s in SCM_SURFACES for c, _, _ in SCM_CAPABILITIES]
+
+# A py_test fills (pandas, filter) and a python_binding_test (pandas,
+# join_left): both are counted, so the floor of 2 holds.
+_COUNTED = scm_set(scm_set(_EMPTY, "pandas", "filter", _E2E + "test_py"), "pandas", "join_left", _E2E + "test_binding")
+
+[
+    surface_capability_matrix(
+        name = name,
+        capabilities = SCM_CAPABILITIES,
+        files = SCM_FILES,
+        floor = 2,
+        grounding = SCM_GROUNDING,
+        not_capabilities = SCM_NOT_CAPABILITIES,
+        root = "negative/surface_capability_matrix/python/src",
+        rows = rows,
+        surfaces = SCM_SURFACES,
+    )
+    for name, rows in [
+        ("counted", _COUNTED),
+        # A Python target that is no test fills (pandas, errors): refused.
+        ("python_not_test", scm_set(_COUNTED, "pandas", "errors", _E2E + "package")),
+    ]
+]
