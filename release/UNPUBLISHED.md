@@ -41,7 +41,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | native dependency pending | 8 |
 | renamed or superseded | 0 |
 | depends on an unpublished library | 137 |
-| none | 7 |
+| none | 8 |
 
 ## The libraries
 
@@ -162,6 +162,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`kg_sources`](../src/kg_sources/) | depends on an unpublished library | imports `kg`, `kg_format`, `objectstore` |
 | [`log_index`](../src/log_index/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`log_query`](../src/log_query/) | depends on an unpublished library | imports `http_core` |
+| [`login_tokens`](../src/login_tokens/) | none | every library it imports is published, and its README.md holds 3 examples |
 | [`lowering`](../src/lowering/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`lowering_rules`](../src/lowering_rules/) | depends on an unpublished library | imports `arrow`, `plan_expr`, `plan_ir`, `plan_stats` |
 | [`mail_auth`](../src/mail_auth/) | none | every library it imports is published, and its README.md holds 3 examples |

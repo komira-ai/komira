@@ -19,21 +19,21 @@ changes its row in the same change. Do not edit it by hand: copy the lines the c
 
 | READMEs | Count |
 |---|---|
-| every `src/<name>/README.md` | 265 |
+| every `src/<name>/README.md` | 266 |
 | with a `mopm.toml` | 66 |
 | with a README e2e target | 66 |
 | with a `mojo_adopted_library` gate | 66 |
-| with a `mojo_library` gate | 197 |
+| with a `mojo_library` gate | 198 |
 | with no gate | 2 |
-| with at least one example | 263 |
+| with at least one example | 264 |
 | refused by the README examples tool | 0 |
 | run by the release e2e | 66 |
-| run by a build gate | 263 |
+| run by a build gate | 264 |
 | run by nobody | 2 |
 
 ## Left out
 
-Run by a build gate and not by the release e2e: 197 READMEs. Their packages have no `mopm.toml`, so the release does not publish them; [UNPUBLISHED.md](UNPUBLISHED.md) says why for each library.
+Run by a build gate and not by the release e2e: 198 READMEs. Their packages have no `mopm.toml`, so the release does not publish them; [UNPUBLISHED.md](UNPUBLISHED.md) says why for each library.
 
 Run by nobody (2): [`udf_abi`](../src/udf_abi/README.md), [`udf_python`](../src/udf_python/README.md).
 
@@ -191,6 +191,7 @@ Run by nobody (2): [`udf_abi`](../src/udf_abi/README.md), [`udf_python`](../src/
 | [`log`](../src/log/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`log_index`](../src/log_index/README.md) | no | no | mojo_library | yes | build gate |
 | [`log_query`](../src/log_query/README.md) | no | no | mojo_library | yes | build gate |
+| [`login_tokens`](../src/login_tokens/README.md) | no | no | mojo_library | yes | build gate |
 | [`lowering`](../src/lowering/README.md) | no | no | mojo_library | yes | build gate |
 | [`lowering_rules`](../src/lowering_rules/README.md) | no | no | mojo_library | yes | build gate |
 | [`lz4`](../src/lz4/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
