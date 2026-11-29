@@ -29,11 +29,12 @@ The owner has said what the Mojo SDKs are:
 - **Writing physical plans is a separate, Mojo-only surface.** It looks different from the untyped
   SDK, it has no counterpart in the C interface, and it is the one Mojo surface that links the
   engine's Mojo libraries.
-- **A typed SDK**, where column types are checked when the user's program is compiled, may come
-  later. It is not ruled on.
+- **The typed Mojo SDK is that surface, `komira_direct`.** Asked whether a typed SDK would exist
+  beside the two, the owner said: "the typed mojo SDK is komira_direct". So there are two Mojo
+  SDKs, not three.
 
-This document designs the first two, says what the third would rest on, and computes what must be
-published for each. It adds no code and publishes nothing.
+This document designs both and computes what must be published for each. It adds no code and
+publishes nothing.
 
 Fixed before this design, and not reopened here:
 - **One C interface.** Every language's SDK uses the same calls
@@ -84,15 +85,15 @@ Fixed before this design, and not reopened here:
 
 ## The Mojo SDKs
 
-| | Mojo: the untyped SDK, `komira` | Mojo direct, `komira_direct` | A typed SDK, possibly later |
-|---|---|---|---|
-| what the user writes | files and SQL text, and later logical plans; reads rows back | the physical plan itself: pipelines, their operators and the step that ends each, run as written | a program whose schema is a compile-time value |
-| when names and types are checked | at run time, when the library binds the plan | at run time, when the plan is submitted (§5) | when the user's program is compiled |
-| what it rests on | the shared library's C interface (§1 to §3) | the engine's Mojo libraries, linked into the user's program (§5) | the typed operator tables (§6) |
-| what installing it compiles | `komira` and the 19 libraries of its closure (§4); no engine | `komira_direct` and the 88 libraries of its closure (`sdk_exec`, its 86 and `komira_error`), the engine among them; of these, 58 packages are still to publish (§5) | not designed |
-| built | first | second | not planned; the owner has not ruled on it |
+| | Mojo: the untyped SDK, `komira` | Mojo direct, the typed SDK, `komira_direct` |
+|---|---|---|
+| what the user writes | files and SQL text, and later logical plans; reads rows back | the physical plan itself, in Mojo types (`PhysicalPlan`, `PipelineId`, its expressions and aggregates): pipelines, their operators and the step that ends each, run as written |
+| when names and types are checked | at run time, when the library binds the plan | the plan's shape when the user's program is compiled; its columns against the files' schemas when the plan is submitted (§5). Schemas as compile-time values are a later step of the same package (§6) |
+| what it rests on | the shared library's C interface (§1 to §3) | the engine's Mojo libraries, linked into the user's program (§5) |
+| what installing it compiles | `komira` and the 19 libraries of its closure (§4); no engine | `komira_direct` and the 88 libraries of its closure (`sdk_exec`, its 86 and `komira_error`), the engine among them; of these, 58 packages are still to publish (§5) |
+| built | first | second |
 
-The untyped SDK comes first because the examples gate needs it and because it needs only three
+The untyped SDK comes first because the examples gate needs it and because it needs only four
 packages and one change to mopm (§4). The physical-plan surface needs the engine's closure
 published. The order of the work is not a question for the owner.
 
@@ -188,7 +189,7 @@ both untyped and typed sdk's."
 **The package.**
 - `komira_error` is one small package (`komira-ai/komira_error`). It holds every error a Mojo komira
   package raises, each with the stage it belongs to. It imports nothing.
-- `komira` and `komira_direct` both import it, and a typed SDK, if one comes later, imports it too.
+- `komira` and `komira_direct` both import it. They are the owner's "untyped and typed sdk's".
 - So an error is one type wherever it comes from, and `komira_direct` does not depend on `komira` or
   on the shared library.
 
@@ -234,7 +235,6 @@ both untyped and typed sdk's."
 |---|---|---|---|---|---|---|
 | `komira` | yes | yes | yes | yes | yes (lowering, in the library) | yes |
 | `komira_direct` | yes (engine options) | no | no | no | yes (its checks at submit) | yes (the same executor, so the same codes) |
-| a typed SDK, later | — | — | — | — | — | — |
 
 - **Where each field comes from in `komira`.** After a status other than 0, `komira` reads the three
   last-error calls of the context before any other call on it. The message comes from
@@ -520,8 +520,11 @@ plus the mopm change of §2. Notes on them:
   67.8% line coverage of 7,042 lines and `arrow_ipc` 86.1% of 6,827. The repository holds every
   package a pull request touches to 99% line and branch coverage, so both need tests first. The pull
   request's check measures again.
-- **Names.** `arrow` and `arrow_ipc` are claimed on the prod registry already
-  (`release/prod_claimed_names.txt`). `komira` and `komira_error` are not.
+- **Names.** All four are in the registry's `komira-ai` namespace. `arrow` and `arrow_ipc` are
+  listed in `release/prod_claimed_names.txt` already, as the flat names they were claimed under. The owner has created `komira-ai/komira` and
+  `komira-ai/komira_error` on beta and on prod, so slice 1 waits on no registry step. Slice 1 adds
+  the two names to that file, each on its own line in sorted order, because its check still holds
+  every release member to it (§5, "Names").
 - **Why a binding, not `komira_register_parquet`.** The first slice binds a file through
   `komira_add_sql_binding`, with the source encoded as protobuf, although `komira_register_parquet`
   (1.1) takes a bare path. Sources are values in every SDK (credentials_and_writes.md, decision 12),
@@ -539,7 +542,7 @@ compiles every library it imports)*.
 ## 5. Mojo direct: `komira_direct`
 
 **PROPOSED.** A separate package, `komira_direct`, imported as `komira_direct`. The name is the
-owner's. The user's code
+owner's, and so is the ruling that it is the typed Mojo SDK. The user's code
 writes the physical plan: the pipelines, the operators inside each one, and the step that ends each
 pipeline. The plan goes to the executor as written. There is no binder, no optimizer and no
 lowering, so nothing reorders, pushes down, fuses or chooses a sink for the user. Schemas are
@@ -843,79 +846,78 @@ The columns:
   numbers are old. The pull request's check measures again, and the repository holds every touched
   package to 99% line and 99% branch.
 - "unpublished deps" counts the library's BUCK `deps` among the 56.
-- "work before or in its pull request" lists the work. "claim the name" means a maintainer claims
-  `komira-ai/<name>` on the prod registry first, a step outside the repository
-  (`release/prod_claimed_names.txt`). The release refuses a member whose name is not claimed.
+- "work before or in its pull request" lists the work. No row has a name to claim first: every
+  name is in the `komira-ai` namespace ("Names", below).
 
 | wave | library | reason today | coverage | unpublished deps | work before or in its pull request |
 |---|---|---|---|---|---|
 | 1 | `arrow` | none | 67.8% | 0 | tests to reach 99% line and branch |
-| 1 | `phase_timers` | no README example | not measured | 0 | write a README `mojo` example; measure coverage; reach 99% if short; claim the name |
+| 1 | `phase_timers` | no README example | not measured | 0 | write a README `mojo` example; measure coverage; reach 99% if short |
 | 1 | `secret_store` | none | 100.0% | 0 |  |
 | 2 | `arrow_ipc` | depends on an unpublished library | 86.1% | 1 | tests to reach 99% line and branch |
 | 2 | `column_format` | depends on an unpublished library | 77.6% | 1 | tests to reach 99% line and branch |
-| 2 | `exec_types` | no README example | 47.3% | 1 | write a README `mojo` example; tests to reach 99% line and branch; claim the name |
+| 2 | `exec_types` | no README example | 47.3% | 1 | write a README `mojo` example; tests to reach 99% line and branch |
 | 2 | `plan_expr` | depends on an unpublished library | 54.4% | 1 | tests to reach 99% line and branch |
 | 2 | `secret_registry` | depends on an unpublished library | 98.5% | 1 | tests to reach 99% line and branch |
 | 3 | `column_kernels` | depends on an unpublished library | 67.0% | 2 | tests to reach 99% line and branch |
-| 3 | `decimal_literal` | no README example | not measured | 1 | write a README `mojo` example; measure coverage; reach 99% if short; claim the name |
-| 3 | `json_index` | no README example | 100.0% | 2 | write a README `mojo` example; claim the name |
-| 3 | `parquet_codec` | native dependency pending | 96.0% | 2 | package the vendored Brotli decoder as a static archive with a `native_library`, as snappy is; tests to reach 99% line and branch; claim the name |
+| 3 | `decimal_literal` | no README example | not measured | 1 | write a README `mojo` example; measure coverage; reach 99% if short |
+| 3 | `json_index` | no README example | 100.0% | 2 | write a README `mojo` example |
+| 3 | `parquet_codec` | native dependency pending | 96.0% | 2 | package the vendored Brotli decoder as a static archive with a `native_library`, as snappy is; tests to reach 99% line and branch |
 | 3 | `plan_stats` | depends on an unpublished library | 57.6% | 2 | tests to reach 99% line and branch |
-| 3 | `udf` | no README example | 17.5% | 2 | write a README `mojo` example; tests to reach 99% line and branch; claim the name |
-| 4 | `agg` | no README example | 92.4% | 2 | write a README `mojo` example; tests to reach 99% line and branch; claim the name |
-| 4 | `kernels` | depends on an unpublished library | 52.7% | 4 | tests to reach 99% line and branch; claim the name |
-| 4 | `parquet_writer` | depends on an unpublished library | not measured | 3 | measure coverage; reach 99% if short; claim the name |
-| 4 | `scan_source` | native dependency pending | 63.2% | 4 | package its own C (`native/komira_scan_source_inmem_id.c`) as a static archive; tests to reach 99% line and branch; claim the name |
-| 5 | `expr` | no README example | 100.0% | 4 | write a README `mojo` example; claim the name |
-| 5 | `plan_ir` | depends on an unpublished library | 88.5% | 4 | tests to reach 99% line and branch; claim the name |
-| 5 | `row_format` | depends on an unpublished library | 96.3% | 3 | tests to reach 99% line and branch; claim the name |
-| 6 | `agg_api` | no README example | 28.7% | 4 | write a README `mojo` example; tests to reach 99% line and branch; claim the name |
-| 6 | `batch_eval` | no README example | not measured | 6 | write a README `mojo` example; measure coverage; reach 99% if short; claim the name |
-| 6 | `join_assembly` | depends on an unpublished library | 64.7% | 4 | tests to reach 99% line and branch; claim the name |
-| 6 | `physical_plan` | depends on an unpublished library | 97.2% | 5 | tests to reach 99% line and branch; claim the name |
-| 6 | `plan_wire` | depends on an unpublished library | 99.7% | 5 | claim the name |
-| 7 | `async_rt` | native dependency pending | 86.2% | 3 | package its own C (`reactor/_posix_shim.c` and the `_sched_labels.inc` it includes) as a static archive; tests to reach 99% line and branch; claim the name |
-| 7 | `host_profile` | depends on an unpublished library | not measured | 2 | measure coverage; reach 99% if short; claim the name |
-| 7 | `morsel` | depends on an unpublished library | 96.2% | 9 | tests to reach 99% line and branch; claim the name |
-| 7 | `op_agg_state` | depends on an unpublished library | 99.9% | 7 | claim the name |
-| 8 | `fs` | native dependency pending | 98.8% | 3 | package its own C (`_fs_shim.c`) as a static archive; tests to reach 99% line and branch; claim the name |
-| 8 | `jsonl` | depends on an unpublished library | 99.6% | 6 | claim the name |
-| 8 | `lowering` | no README example | not measured | 7 | write a README `mojo` example; measure coverage; reach 99% if short; claim the name |
-| 8 | `op_agg_hash` | no README example | not measured | 7 | write a README `mojo` example; measure coverage; reach 99% if short; claim the name |
-| 8 | `op_sources` | no README example | not measured | 7 | write a README `mojo` example; measure coverage; reach 99% if short; claim the name |
-| 8 | `operator_api` | no README example | not measured | 11 | write a README `mojo` example; measure coverage; reach 99% if short; claim the name |
-| 9 | `avro` | depends on an unpublished library | 99.3% | 4 | claim the name |
-| 9 | `csv` | depends on an unpublished library | 83.2% | 6 | tests to reach 99% line and branch; claim the name |
-| 9 | `objectstore` | native dependency pending | 83.6% | 2 | package its own C (`_objectstore_shim.c`) as a static archive; tests to reach 99% line and branch; claim the name |
-| 9 | `parquet` | depends on an unpublished library | 99.9% | 7 | claim the name |
-| 9 | `scan_planning` | depends on an unpublished library | 75.2% | 3 | tests to reach 99% line and branch; claim the name |
-| 10 | `iceberg_scan` | depends on an unpublished library | not measured | 16 | measure coverage; reach 99% if short; claim the name |
-| 10 | `optimizer` | no README example | 100.0% | 11 | write a README `mojo` example; claim the name |
-| 10 | `sdk` | depends on an unpublished library | 99.0% | 15 | claim the name |
-| 10 | `shuffle` | depends on an unpublished library | 85.8% | 1 | tests to reach 99% line and branch; claim the name |
-| 10 | `sql` | depends on an unpublished library | 99.9% | 18 | claim the name |
-| 11 | `engine_runtime` | no README example | not measured | 12 | write a README `mojo` example; measure coverage; reach 99% if short; claim the name |
-| 11 | `parquet_footers` | depends on an unpublished library | not measured | 23 | measure coverage; reach 99% if short; claim the name |
-| 12 | `op_join_build` | depends on an unpublished library | not measured | 6 | measure coverage; reach 99% if short; claim the name |
-| 12 | `op_sort` | depends on an unpublished library | not measured | 10 | measure coverage; reach 99% if short; claim the name |
-| 12 | `parquet_scan` | depends on an unpublished library | not measured | 15 | measure coverage; reach 99% if short; claim the name |
-| 13 | `op_fused_kernels` | depends on an unpublished library | not measured | 9 | measure coverage; reach 99% if short; claim the name |
-| 13 | `op_spill_rows` | depends on an unpublished library | not measured | 19 | measure coverage; reach 99% if short; claim the name |
-| 13 | `op_window` | no README example | not measured | 12 | write a README `mojo` example; measure coverage; reach 99% if short; claim the name |
-| 14 | `op_join_probe` | depends on an unpublished library | not measured | 16 | measure coverage; reach 99% if short; claim the name |
-| 15 | `pipeline_exec` | depends on an unpublished library | not measured | 37 | measure coverage; reach 99% if short; claim the name |
-| 16 | `sdk_exec` | depends on an unpublished library | not measured | 56 | measure coverage; reach 99% if short; claim the name |
-| 17 | `komira_direct` | new | new | 57 | the package of §5 with its README example; claim the name |
+| 3 | `udf` | no README example | 17.5% | 2 | write a README `mojo` example; tests to reach 99% line and branch |
+| 4 | `agg` | no README example | 92.4% | 2 | write a README `mojo` example; tests to reach 99% line and branch |
+| 4 | `kernels` | depends on an unpublished library | 52.7% | 4 | tests to reach 99% line and branch |
+| 4 | `parquet_writer` | depends on an unpublished library | not measured | 3 | measure coverage; reach 99% if short |
+| 4 | `scan_source` | native dependency pending | 63.2% | 4 | package its own C (`native/komira_scan_source_inmem_id.c`) as a static archive; tests to reach 99% line and branch |
+| 5 | `expr` | no README example | 100.0% | 4 | write a README `mojo` example |
+| 5 | `plan_ir` | depends on an unpublished library | 88.5% | 4 | tests to reach 99% line and branch |
+| 5 | `row_format` | depends on an unpublished library | 96.3% | 3 | tests to reach 99% line and branch |
+| 6 | `agg_api` | no README example | 28.7% | 4 | write a README `mojo` example; tests to reach 99% line and branch |
+| 6 | `batch_eval` | no README example | not measured | 6 | write a README `mojo` example; measure coverage; reach 99% if short |
+| 6 | `join_assembly` | depends on an unpublished library | 64.7% | 4 | tests to reach 99% line and branch |
+| 6 | `physical_plan` | depends on an unpublished library | 97.2% | 5 | tests to reach 99% line and branch |
+| 6 | `plan_wire` | depends on an unpublished library | 99.7% | 5 |  |
+| 7 | `async_rt` | native dependency pending | 86.2% | 3 | package its own C (`reactor/_posix_shim.c` and the `_sched_labels.inc` it includes) as a static archive; tests to reach 99% line and branch |
+| 7 | `host_profile` | depends on an unpublished library | not measured | 2 | measure coverage; reach 99% if short |
+| 7 | `morsel` | depends on an unpublished library | 96.2% | 9 | tests to reach 99% line and branch |
+| 7 | `op_agg_state` | depends on an unpublished library | 99.9% | 7 |  |
+| 8 | `fs` | native dependency pending | 98.8% | 3 | package its own C (`_fs_shim.c`) as a static archive; tests to reach 99% line and branch |
+| 8 | `jsonl` | depends on an unpublished library | 99.6% | 6 |  |
+| 8 | `lowering` | no README example | not measured | 7 | write a README `mojo` example; measure coverage; reach 99% if short |
+| 8 | `op_agg_hash` | no README example | not measured | 7 | write a README `mojo` example; measure coverage; reach 99% if short |
+| 8 | `op_sources` | no README example | not measured | 7 | write a README `mojo` example; measure coverage; reach 99% if short |
+| 8 | `operator_api` | no README example | not measured | 11 | write a README `mojo` example; measure coverage; reach 99% if short |
+| 9 | `avro` | depends on an unpublished library | 99.3% | 4 |  |
+| 9 | `csv` | depends on an unpublished library | 83.2% | 6 | tests to reach 99% line and branch |
+| 9 | `objectstore` | native dependency pending | 83.6% | 2 | package its own C (`_objectstore_shim.c`) as a static archive; tests to reach 99% line and branch |
+| 9 | `parquet` | depends on an unpublished library | 99.9% | 7 |  |
+| 9 | `scan_planning` | depends on an unpublished library | 75.2% | 3 | tests to reach 99% line and branch |
+| 10 | `iceberg_scan` | depends on an unpublished library | not measured | 16 | measure coverage; reach 99% if short |
+| 10 | `optimizer` | no README example | 100.0% | 11 | write a README `mojo` example |
+| 10 | `sdk` | depends on an unpublished library | 99.0% | 15 |  |
+| 10 | `shuffle` | depends on an unpublished library | 85.8% | 1 | tests to reach 99% line and branch |
+| 10 | `sql` | depends on an unpublished library | 99.9% | 18 |  |
+| 11 | `engine_runtime` | no README example | not measured | 12 | write a README `mojo` example; measure coverage; reach 99% if short |
+| 11 | `parquet_footers` | depends on an unpublished library | not measured | 23 | measure coverage; reach 99% if short |
+| 12 | `op_join_build` | depends on an unpublished library | not measured | 6 | measure coverage; reach 99% if short |
+| 12 | `op_sort` | depends on an unpublished library | not measured | 10 | measure coverage; reach 99% if short |
+| 12 | `parquet_scan` | depends on an unpublished library | not measured | 15 | measure coverage; reach 99% if short |
+| 13 | `op_fused_kernels` | depends on an unpublished library | not measured | 9 | measure coverage; reach 99% if short |
+| 13 | `op_spill_rows` | depends on an unpublished library | not measured | 19 | measure coverage; reach 99% if short |
+| 13 | `op_window` | no README example | not measured | 12 | write a README `mojo` example; measure coverage; reach 99% if short |
+| 14 | `op_join_probe` | depends on an unpublished library | not measured | 16 | measure coverage; reach 99% if short |
+| 15 | `pipeline_exec` | depends on an unpublished library | not measured | 37 | measure coverage; reach 99% if short |
+| 16 | `sdk_exec` | depends on an unpublished library | not measured | 56 | measure coverage; reach 99% if short |
+| 17 | `komira_direct` | new | new | 57 | the package of §5 with its README example |
 
 #### What each kind of row takes
 
 - **One pull request each, nothing before it except its wave.** These need only their place in the
-  order and a claimed name: `secret_store`, `plan_wire`, `op_agg_state`, `jsonl`, `avro`, `parquet`,
+  order: `secret_store`, `plan_wire`, `op_agg_state`, `jsonl`, `avro`, `parquet`,
   `sdk`, `sql`. The rest of a "depends" row's work is the move itself. That move is what the
   `mopm_migrate` tool does: the layout `src/<name>/src/<name>/`, then `mopm.toml`,
   `mopm-toolchain.toml`, `mopm.lock`, `buildrules.mojo.bzl` and its lock, `coverage_floor.txt`, the
-  `PACKAGES` and `mopm_native_ids.bzl` rows, the UNPUBLISHED.md row deleted with its count, and the
+  `PACKAGES` and `mopm_native_ids.bzl` rows, the UNPUBLISHED.md row deleted, and the
   dependents' rows rewritten
   ([tools/build/mopm_migrate/README.md](../../tools/build/mopm_migrate/README.md),
   [release/UNPUBLISHED.md](../../release/UNPUBLISHED.md)).
@@ -943,30 +945,49 @@ The columns:
   The last column counts the libraries whose BUCK closure holds the native library, and `sdk_exec`
   and `komira_direct` wait for all five. Each is one pull request *(inferred)*. `async_rt` is the
   largest C, and `scan_source` holds back the most libraries.
-- **Names to claim (50 of the 58).** Already claimed: `arrow`, `arrow_ipc`, `column_format`,
-  `column_kernels`, `plan_expr`, `plan_stats`, `secret_registry`, `secret_store`. The other 50,
-  `komira_direct` among them, are claimed by the owner on the registry, each before its wave's pull
-  request. Only the owner can do it, and it happens outside this repository ("Decisions for the
-  owner").
+- **Names.** No name has to be claimed first. The registry's namespace design keeps package names in namespaces
+  (komira-ai/mopm, `docs/design/namespaces.md`): komira's packages are `komira-ai/<name>`, and the
+  `komira-ai` organization namespace exists on beta and on prod. A package in it is created by the
+  registry's create call from anyone who may write the namespace, or by its first publish, since
+  `mopm publish` creates a package that does not exist yet. The earlier per-name claim and its
+  30-day expiry are gone. So each wave's pull request publishes its libraries with no step outside
+  the repository *(inferred: this needs the release's publisher to be a publisher of the
+  `komira-ai` namespace, which that design specifies; `komira` and `komira_error` were created by
+  hand, so slice 1 does not depend on it)*.
+
+  **What `//release:prod_claimed_names_cases` still means.** The check holds every release member
+  to a line of `release/prod_claimed_names.txt`, because "the registry creates a package name only
+  for its claimed owner" and a member not claimed on prod would fail `prod-stage`. Under namespaces
+  that reason is gone for a `komira-ai` name: its first publish creates it. Two parts still hold:
+  the file keeps the retired `kci_*` names, which stay flat names outside the namespace, and refuses
+  dropping one; and its format rules (sorted, no repeats, not empty). The member rule now asks for
+  a line that guards nothing. This design does not change the check. Until a pull request of its
+  own narrows it to those two parts (and rewrites its text in [docs/ci.md](../ci.md)), each pull
+  request that adds a release member adds its name to the file, on its own line in sorted order.
 
 *(inferred)* The lower bound is 15 publishing pull requests (one per wave of the 56), then
 `sdk_exec` and `komira_direct`. Five of them carry a native move. The coverage and README work
 comes before or within them. Libraries of one wave that are ready can share a pull request, and a
 library that needs tests first goes in a later one of the same wave.
 
-## 6. A typed SDK, possibly later
+## 6. Compile-time schemas: a later step of `komira_direct`
 
-A typed program has a schema that is a compile-time value: a column is named by type parameters, so
-a missing column is a compile error, and the compiler specialises each operator for the program's
-key and aggregate types ([lowering_and_pipeline.md](lowering_and_pipeline.md), §4.1). Its operator
-tables **EXISTS** (`op_agg_stage`'s `HashAggTable[KB, *Aggs]`, `op_sort`'s `Stage_Sort`,
-`op_window`'s top-n stages, `expr`'s `ExprX` traits, `plan_expr.typed_schema` and
-`sdk.auto_schema`'s `derive_schema[T]()`), but its front end does not. The port left it out on
-purpose ("Typed execution path not kept", [port_audit/sdk_group.md](port_audit/sdk_group.md)), and
-no test runs a typed program end to end. Like the physical-plan surface it would link the engine,
-and it would publish its own libraries beyond it (`eval`, `op_agg_stage` and `op_join_stage` among
-them). Whether it exists at the end is the owner's open question, and this design gives it no
-slices.
+`komira_direct` is the typed Mojo SDK (the owner's ruling), so there is no third package. What
+§5 designs is typed in its Mojo values: a plan is a `PhysicalPlan`, a pipeline a `PipelineId`, an
+expression an `Expr`, so a program that joins an expression where a pipeline belongs does not
+compile. Its schemas are run-time values, read from the files when the plan is submitted.
+
+A further step would make a schema a compile-time value: a column named by type parameters, so a
+missing column is a compile error, and each operator specialised for the program's key and
+aggregate types ([lowering_and_pipeline.md](lowering_and_pipeline.md), §4.1). Its operator tables
+**EXISTS** (`op_agg_stage`'s `HashAggTable[KB, *Aggs]`, `op_sort`'s `Stage_Sort`, `op_window`'s
+top-n stages, `expr`'s `ExprX` traits, `plan_expr.typed_schema` and `sdk.auto_schema`'s
+`derive_schema[T]()`), but a front end over them does not. The port left it out on purpose ("Typed
+execution path not kept", [port_audit/sdk_group.md](port_audit/sdk_group.md)), and no test runs
+such a program end to end. If it comes, it is more of `komira_direct`'s builder, raising the same
+`komira_error.KomiraError`, and it publishes the libraries it adds beyond the engine's closure
+(`eval`, `op_agg_stage` and `op_join_stage` among them). This design gives it no slice; it needs a
+design of its own after slice 10.
 
 ## 7. The Mojo rules, and what a user's build needs
 
@@ -1143,7 +1164,7 @@ Everything below the C interface is libkomira's, already tested by its gate driv
 
 | slice | what lands | ends with |
 |---|---|---|
-| 1 | the first query through the shared library, in this order: komira-ai/mopm gains `[native.<id>] kind = "shared"` and the mopm pin is bumped here; the install test learns to install and find a shared native, with its scenario and negative case; `arrow` (with `format_table` moved into it) and `arrow_ipc` published, tests to 99% first; a sub-target of `//src/so:libkomira` that leaves out the Mojo runtime; the standalone proof that the pinned compiler's typed raises work; then `komira_error` (`KomiraError`, `Stage` and the table from step and code to stage); then `komira`: `komira._lib` with its CPU check and its row in `tests/pointer_lint_ffi.tsv`, `Session`, `files`, `add_sql_binding`, `sql`, `Result`, `KomiraError`, its tests (§10) and its README example | **the install test**: `//release/readme_e2e/verify:komira` installs `komira-ai/komira` into an empty project and runs one SQL query over one local Parquet file through the shared library. Then `prod-add` does `mopm add komira-ai/komira` from the prod registry on the next release |
+| 1 | the first query through the shared library, in this order: komira-ai/mopm gains `[native.<id>] kind = "shared"` and the mopm pin is bumped here; the install test learns to install and find a shared native, with its scenario and negative case; `arrow` (with `format_table` moved into it) and `arrow_ipc` published, tests to 99% first; a sub-target of `//src/so:libkomira` that leaves out the Mojo runtime; the standalone proof that the pinned compiler's typed raises work; then `komira_error` (`KomiraError`, `Stage` and the table from step and code to stage); then `komira`: `komira._lib` with its CPU check and its row in `tests/pointer_lint_ffi.tsv`, `Session`, `files`, `add_sql_binding`, `sql`, `Result`, `KomiraError`, its tests (§10) and its README example; `komira` and `komira_error` added to `release/prod_claimed_names.txt` (§4, "Names") | **the install test**: `//release/readme_e2e/verify:komira` installs `komira-ai/komira` into an empty project and runs one SQL query over one local Parquet file through the shared library. Then `prod-add` does `mopm add komira-ai/komira` from the prod registry on the next release |
 | 2 | Mojo task examples in `src/komira/docs/tasks/`, form `mojo`, run by komira-ai/komira#2495's `mojo_task_examples` with its byte-for-byte compare (komira-ai/komira#2495 slice 5) | every task SQL can answer shown in Mojo; the rest `not-shown` with a reason (§9) |
 | 3 | the CPU-level variants: the `VARIANTS` selector in `komira._lib`, as in [isa_variants.md](isa_variants.md) | `komira` runs on an x86-64-v2 CPU |
 | 4 | cancel and progress (`komira_run_*`, `komira_sql_stream_run`), and credentials with remote files (`komira_credential_*`, `files("s3://...", credential=...)`) | a cancelled query refused by name; a query over a bucket through a fake object store |
@@ -1169,29 +1190,15 @@ Slice 1 uses the name `komira`, which the owner confirmed.
 - The untyped Mojo SDK is named `komira`.
 - The physical-plan package is named `komira_direct`. The name is the owner's ("I think that's a
   better name"). Its form's tab reads "Mojo direct"; its key stays `mojo_plan`.
-- Errors live in one package, `komira_error`, which `komira`, `komira_direct` and a later typed SDK
-  all import (§1, Errors).
+- `komira_direct` is the typed Mojo SDK ("the typed mojo SDK is komira_direct"). There is no third
+  Mojo SDK; compile-time schemas would be a later step of `komira_direct` (§6).
+- Errors live in one package, `komira_error`, which `komira` and `komira_direct` both import (§1,
+  Errors).
+- Names are in the registry's `komira-ai` namespace, and no name is claimed first. The
+  owner created `komira-ai/komira` and `komira-ai/komira_error` on beta and on prod ahead of
+  slice 1; every later package is created by its first publish (§5, "Names").
 
-**Still open:**
-1. **Who claims `komira` and `komira_error` on the registry, and how?** A package name is created
-   only for its claimed owner, on beta and on prod, by the maintainers' publishing account
-   ([docs/ci.md](../ci.md)). Both names must be claimed before slice 1 publishes, or the release
-   refuses them and main turns red. `arrow` and `arrow_ipc` are claimed already.
-   - *The owner claims them by hand* on each registry. Two names, two registries, done once.
-   - *The owner runs a held script* that claims them. It is prepared in slice 1's first pull
-     request, does nothing unless told to (a dry run by default), and prints each claim it would
-     make.
-   - **Recommended:** the held script. The physical-plan surface needs 50 more names later, listed
-     in §5's table (every row marked "claim the name"), and the same script claims them wave by
-     wave.
-2. **Does a typed SDK exist at the end?** It would check column types when the user's program is
-   compiled (§6), and it would import `komira_error` too.
-   - *Yes, later.* It needs a front end that the port left out and a design of its own, and it
-     links the engine like the physical-plan surface.
-   - *No.* The Mojo SDKs are then `komira` and `komira_direct`. The typed operator tables stay
-     engine internals.
-   - **Recommended:** decide later, after `komira` and `komira_direct` exist. Nothing in this design
-     depends on the answer.
+No question is open for the owner in this design.
 
 The gate question, what the gate means for a task a language cannot show, is asked once, in
 komira-ai/komira#2495, with its table of ranks per language and its recommendation. The gate counts
