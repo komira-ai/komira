@@ -25,6 +25,9 @@ mojo_library(
         "//src/uuid:uuid",
     ],
     test_srcs = [
+        # DueQueue's claim and release: the SQL each dialect runs, a lost race,
+        # a stale release, and every refusal
+        "tests/test_due_claim.mojo",
         "tests/test_generic_pool_non_pg.mojo",
         "tests/test_h1_keepalive_pooled_conn.mojo",
         "tests/test_migration.mojo",
