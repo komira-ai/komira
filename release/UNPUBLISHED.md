@@ -104,6 +104,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`dispatch_project`](../src/dispatch_project/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`dispatch_scan`](../src/dispatch_scan/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`dispatch_sources`](../src/dispatch_sources/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`email_code`](../src/email_code/) | depends on an unpublished library | imports `async_rt`, `db`, `directory`, `login_tokens` |
 | [`engine_runtime`](../src/engine_runtime/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`eval`](../src/eval/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`exec_types`](../src/exec_types/) | no README example | its README.md holds no mojo example, which the release README gate refuses |

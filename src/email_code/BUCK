@@ -1,0 +1,43 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# One-time email codes and the email verification marker for a login service:
+# `EmailCodeStore[DB]` over the backend-neutral db `Database` (6-digit codes
+# stored only as the SHA-256 of `<normalized email>|<purpose>|<code>`, for
+# verify or sign-in, redeemable for 10 minutes and used once by one
+# conditional update; and one marker row per proven email), `EmailCodePurpose`,
+# `email_code_hash`, and the SQL migration chain.
+#
+# test_purpose_and_hash needs no database. test_store_sqlite runs every store
+# call and the migration chain on SQLite, a `test_deps` package (it reaches
+# the tests only, never a consumer). test_no_product_vocabulary scans the
+# library's own sources with komira_test_vocabulary.
+mojo_library(
+    name = "email_code",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/crypto:crypto",
+        "//src/db:db",
+        "//src/directory:directory",
+        "//src/encoding:encoding",
+        "//src/login_tokens:login_tokens",
+    ],
+    test_deps = [
+        "//src/db_sqlite:db_sqlite",
+        "//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary",
+    ],
+    test_srcs = [
+        "tests/test_no_product_vocabulary.mojo",
+        "tests/test_purpose_and_hash.mojo",
+        "tests/test_store_sqlite.mojo",
+    ],
+    test_data = {
+        # The vocabulary test reads the library's own sources, staged at their
+        # repository paths.
+        "tests/test_no_product_vocabulary.mojo": glob(
+            ["**/*.mojo"],
+            exclude = ["tests/**/*.mojo"],
+        ),
+    },
+    visibility = ["PUBLIC"],
+)

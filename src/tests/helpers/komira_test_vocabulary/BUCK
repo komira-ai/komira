@@ -18,6 +18,7 @@ mojo_library(
     visibility = [
         "//src/authz_api:",
         "//src/directory:",
+        "//src/email_code:",
         "//src/http_auth:",
         "//src/http_server:",
         "//src/identity_token:",

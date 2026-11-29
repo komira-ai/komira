@@ -117,6 +117,7 @@ Run by nobody:
 | [`dispatch_scan`](../src/dispatch_scan/README.md) | no | no | mojo_library | yes | build gate |
 | [`dispatch_sources`](../src/dispatch_sources/README.md) | no | no | mojo_library | yes | build gate |
 | [`dynamic_filter`](../src/dynamic_filter/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
+| [`email_code`](../src/email_code/README.md) | no | no | mojo_library | yes | build gate |
 | [`encoding`](../src/encoding/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`engine_runtime`](../src/engine_runtime/README.md) | no | no | mojo_library | yes | build gate |
 | [`eval`](../src/eval/README.md) | no | no | mojo_library | yes | build gate |
