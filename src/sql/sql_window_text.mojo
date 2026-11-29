@@ -18,12 +18,20 @@
 #   sum(n) OVER (ORDER BY k)                 a written `RANGE BETWEEN UNBOUNDED
 #                                            PRECEDING AND CURRENT ROW`, the
 #                                            default frame, is not printed
+#   sum(n) OVER (ORDER BY k ASC NULLS FIRST, g DESC)
+#                                            a written ASC is printed
+#   lag(n, 1) OVER (ORDER BY k)              a written offset of 1 is printed,
+#   lag(n) OVER (ORDER BY k)                 an unwritten one is not
+#   lead(n, 1, NULL) OVER (ORDER BY k)       a written NULL DEFAULT is printed
+#   mean(n) OVER ()                          the name as written: `mean`, not
+#   rank_dense() OVER (ORDER BY k)           `avg`; `rank_dense`, not
+#                                            `dense_rank`
+#   lag(n) OVER (ORDER BY k)                 `lag(n RESPECT NULLS)`: RESPECT
+#                                            NULLS, the default, is not printed
 #
-# Not byte-exact with DuckDB, because the parsed window does not record the
-# spelling: a written `ASC` is not printed, a written LAG / LEAD offset of 1
-# with no DEFAULT is not printed (`lag(n, 1)` prints `lag(n)`), a NULL DEFAULT
-# is not printed, and `mean` prints `avg`. Each of these spells the same
-# window, so the name still says what the column holds.
+# The parse records each of these (`SqlWindowData.func_text`, `asc_written`,
+# `offset_written`, `null_default`). The hidden name (`exact`) ignores them:
+# each spells the same window, which is computed once.
 
 from sql.sql_ast import (
     SXFRAME_CURRENT_ROW, SXFRAME_FOLLOWING, SXFRAME_PRECEDING, SXFRAME_RANGE,
@@ -122,15 +130,26 @@ def _window_spelling(w: SqlWindowData, exact: Bool) -> String:
     """`f(args) OVER (...)`. With `exact`, every field the parse recorded is
     printed, the default frame and a LAG / LEAD offset of 1 included, so two
     windows print alike only when they are the same window."""
-    var out = _win_func_name(w.func) + "("
+    var out: String
+    if not exact and w.func_text != "":
+        out = String(w.func_text)
+    else:
+        out = _win_func_name(w.func)
+    out += "("
     var is_lag_lead = w.func == SXWIN_LAG or w.func == SXWIN_LEAD
     if w.arg_col != "":
         out += _qualified(w.arg_qual, w.arg_col)
         if is_lag_lead:
-            if exact or w.has_default or w.value_offset != 1:
+            var show_null = not exact and w.null_default
+            if (
+                exact or w.has_default or show_null or w.offset_written
+                or w.value_offset != 1
+            ):
                 out += ", " + String(w.value_offset)
             if w.has_default:
                 out += ", " + _default_text(w, exact)
+            elif show_null:
+                out += ", NULL"
         elif w.func == SXWIN_NTH_VALUE:
             out += ", " + String(w.value_offset)
     elif w.func == SXWIN_NTILE:
@@ -152,6 +171,8 @@ def _window_spelling(w: SqlWindowData, exact: Bool) -> String:
             o += _qualified(w.order_qual[i], w.order_by[i])
             if w.descending[i]:
                 o += " DESC"
+            elif not exact and i < len(w.asc_written) and w.asc_written[i]:
+                o += " ASC"
             if w.nulls_first[i]:
                 o += " NULLS FIRST" if w.nulls_first[i].value() else " NULLS LAST"
         parts.append(o^)

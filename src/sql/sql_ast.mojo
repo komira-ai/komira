@@ -857,6 +857,17 @@ struct SqlWindowData(Copyable, Movable):
     var partition_qual: List[String]  # parallel to `partition_by`
     var order_qual: List[String]  # parallel to `order_by`
     var nulls_first: List[Optional[Bool]]  # parallel to `order_by`
+    # HOW THE WINDOW WAS WRITTEN, for the name DuckDB gives an unaliased item
+    # (`sql_window_text`); none changes what the window computes. The
+    # function's source name (`mean` / `avg`, `rank_dense` / `dense_rank`;
+    # "" when built by hand), a written `ASC` per ORDER BY key (parallel to
+    # `order_by`), a written LAG / LEAD offset (`lag(x, 1)` is `lag(x)`), and
+    # a written NULL DEFAULT (`lag(x, 1, NULL)`, which leaves `has_default`
+    # False).
+    var func_text: String
+    var asc_written: List[Bool]
+    var offset_written: Bool
+    var null_default: Bool
 
     def __init__(
         out self,
@@ -878,6 +889,12 @@ struct SqlWindowData(Copyable, Movable):
         self.nulls_first = List[Optional[Bool]]()
         for _ in range(len(order_by)):
             self.nulls_first.append(Optional[Bool](None))
+        self.func_text = String("")
+        self.asc_written = List[Bool]()
+        for _ in range(len(order_by)):
+            self.asc_written.append(False)
+        self.offset_written = False
+        self.null_default = False
         self.partition_by = partition_by^
         self.order_by = order_by^
         self.descending = descending^

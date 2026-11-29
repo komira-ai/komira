@@ -16,13 +16,15 @@
 #   3. Calls: the CAST desugars print as CAST syntax, POSITION as DuckDB's
 #      internal call, aggregates by their source token (`mean`, not `avg`),
 #      `count(*)` as `count_star()`, a subquery `(SELECT ...)`.
-#   4. Windows print as DuckDB v1.5.5 prints them: each function's name and
-#      arguments (COUNT(*) as `count()`, LAG / LEAD's offset and DEFAULT of
-#      each literal kind), PARTITION BY, ORDER BY with DESC and a written
-#      NULLS placement, a frame unless it is the default RANGE one; inside an
-#      expression too. The hidden column a nested window is computed under
-#      spells every field: the default frame, an offset of 1, a string
-#      DEFAULT by its bytes.
+#   4. Windows print as DuckDB v1.5.5 prints them, as written: each
+#      function's name as spelled (`mean`, `rank_dense`; COUNT(*) as
+#      `count()`), LAG / LEAD's offset when written and its DEFAULT of each
+#      literal kind or NULL, PARTITION BY, ORDER BY with DESC, a written ASC
+#      and a written NULLS placement, a frame unless it is the default RANGE
+#      one, RESPECT NULLS not printed; inside an expression too. The hidden
+#      column a nested window is computed under spells what the window
+#      computes: the default frame, an offset of 1, a string DEFAULT by its
+#      bytes, the function's canonical name, no ASC and no NULL DEFAULT.
 
 from std.testing import TestSuite, assert_equal
 
@@ -116,7 +118,9 @@ def test_windows_print_as_duckdb() raises:
     _n("count(*) OVER ()", "count() OVER ()")
     _n("count(k) OVER ()", "count(k) OVER ()")
     _n("avg(t.n) OVER (PARTITION BY t.g)", "avg(t.n) OVER (PARTITION BY t.g)")
-    _n("mean(n) OVER ()", "avg(n) OVER ()")
+    _n("mean(n) OVER ()", "mean(n) OVER ()")
+    _n("MEAN(n) OVER (PARTITION BY g)", "mean(n) OVER (PARTITION BY g)")
+    _n("rank_dense() OVER (ORDER BY k)", "rank_dense() OVER (ORDER BY k)")
     _n(
         "min(n) OVER (ORDER BY k ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)",
         "min(n) OVER (ORDER BY k ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)",
@@ -145,11 +149,19 @@ def test_windows_print_as_duckdb() raises:
         "sum(n) OVER (ORDER BY k RANGE BETWEEN 1 PRECEDING AND CURRENT ROW)",
         "sum(n) OVER (ORDER BY k RANGE BETWEEN 1 PRECEDING AND CURRENT ROW)",
     )
-    _n("sum(n) OVER (ORDER BY k ASC)", "sum(n) OVER (ORDER BY k)")
+    _n("sum(n) OVER (ORDER BY k ASC)", "sum(n) OVER (ORDER BY k ASC)")
+    _n(
+        "sum(n) OVER (ORDER BY k ASC NULLS FIRST, g DESC)",
+        "sum(n) OVER (ORDER BY k ASC NULLS FIRST, g DESC)",
+    )
     _n("sum(n) OVER (ORDER BY k DESC NULLS FIRST, g)", "sum(n) OVER (ORDER BY k DESC NULLS FIRST, g)")
     _n("sum(n) OVER (ORDER BY k NULLS LAST)", "sum(n) OVER (ORDER BY k NULLS LAST)")
     _n("lag(n) OVER (ORDER BY k)", "lag(n) OVER (ORDER BY k)")
-    _n("lag(n, 1) OVER (ORDER BY k)", "lag(n) OVER (ORDER BY k)")
+    _n("lag(n, 1) OVER (ORDER BY k)", "lag(n, 1) OVER (ORDER BY k)")
+    _n("lead(n, 1, NULL) OVER (ORDER BY k)", "lead(n, 1, NULL) OVER (ORDER BY k)")
+    _n("lag(n, 2, NULL) OVER (ORDER BY k)", "lag(n, 2, NULL) OVER (ORDER BY k)")
+    _n("lag(n, 1, -3) OVER (ORDER BY k ASC)", "lag(n, 1, -3) OVER (ORDER BY k ASC)")
+    _n("lag(n RESPECT NULLS) OVER (ORDER BY k)", "lag(n) OVER (ORDER BY k)")
     _n("lead(n, -1) OVER (ORDER BY k)", "lead(n, -1) OVER (ORDER BY k)")
     _n("lag(n, 2, 0) OVER (ORDER BY k)", "lag(n, 2, 0) OVER (ORDER BY k)")
     _n("lag(n, 1, 2.5) OVER (ORDER BY k)", "lag(n, 1, 2.5) OVER (ORDER BY k)")
@@ -186,6 +198,11 @@ def test_hidden_window_names_spell_every_field() raises:
         "__window sum(n) OVER (PARTITION BY g)",
     )
     assert_equal(_hidden("lag(n) OVER (ORDER BY k)"), "__window lag(n, 1) OVER (ORDER BY k)")
+    # How a window was written does not change what it computes, so the
+    # spellings DuckDB keeps in a name share one hidden column.
+    assert_equal(_hidden("lag(n, 1, NULL) OVER (ORDER BY k ASC)"), "__window lag(n, 1) OVER (ORDER BY k)")
+    assert_equal(_hidden("mean(n) OVER ()"), "__window avg(n) OVER ()")
+    assert_equal(_hidden("rank_dense() OVER ()"), "__window dense_rank() OVER ()")
     assert_equal(
         _hidden("lag(s, 1, 'Ab') OVER (ORDER BY k)"),
         "__window lag(s, 1, x'4162') OVER (ORDER BY k)",
