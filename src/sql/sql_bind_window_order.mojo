@@ -31,7 +31,7 @@ from sql.sql_bind_expr import _bind_scalar
 from sql.sql_bind_names import _duckdb_expr_text, _group_has
 from sql.sql_bind_ops import _sx_is_big_int
 from sql.sql_bind_scope import (
-    CteScope, _date_to_days, _schema_has_col, BindScope,
+    CteScope, _date_to_days, _schema_has_col, _star_out_names, BindScope,
 )
 from sql.sql_catalog import SqlCatalog
 from sql.sql_window_text import window_hidden_name
@@ -451,7 +451,7 @@ def _bind_window_projection(stmt: SelectStmt, schema: Schema, scope: BindScope, 
     SELECT list, so the hidden columns go no further.
 
     `*` expands to the FROM's columns and `q.*` to the relation `q`'s
-    (`BindScope.star_out_names`), in place, so `SELECT *, sum(n) OVER (...)
+    (`_star_out_names`), in place, so `SELECT *, sum(n) OVER (...)
     AS tot` is the table's columns, then `tot`, as in DuckDB. An unaliased
     item holding a nested window is named as DuckDB names it
     (`_duckdb_expr_text`: `((n * 100.0) / sum(n) OVER (PARTITION BY g))`).
@@ -508,7 +508,7 @@ def _bind_window_projection(stmt: SelectStmt, schema: Schema, scope: BindScope, 
     for i in range(len(stmt.select_items)):
         ref item = stmt.select_items[i]
         if item.is_star:
-            var cols = scope.star_out_names(item.expr.qualifier)
+            var cols = _star_out_names(item, scope)
             for c in range(len(cols)):
                 proj.append(Expr.col_ref(cols[c]))
                 out_names.append(cols[c])
@@ -688,7 +688,7 @@ def _item_output_index(stmt: SelectStmt, item: Int, scope: BindScope) raises -> 
     for j in range(item):
         ref it = stmt.select_items[j]
         if it.is_star:
-            out += len(scope.star_out_names(it.expr.qualifier))
+            out += len(_star_out_names(it, scope))
         else:
             out += 1
     return out

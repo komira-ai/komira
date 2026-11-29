@@ -26,7 +26,7 @@ comptime SX_FLOAT: UInt8 = 2  # float literal (float_val; `text` = its digits as
 comptime SX_STRING: UInt8 = 3  # string literal (text)
 comptime SX_BINARY: UInt8 = 4  # binary op (op in `op`; children in _left/_right)
 comptime SX_AGG: UInt8 = 5  # aggregate call (func in `op`; arg in _agg_arg)
-comptime SX_STAR: UInt8 = 6  # '*' (only valid as COUNT(*) arg, SELECT * or SELECT q.*; `q` in `qualifier`)
+comptime SX_STAR: UInt8 = 6  # '*' (only valid as COUNT(*) arg or SELECT *)
 comptime SX_DATE: UInt8 = 7  # date literal `date 'YYYY-MM-DD'` (raw string in `text`)
 comptime SX_LIKE: UInt8 = 8  # `child [NOT] LIKE 'pat'` (child in _agg; pat in text; negate in like_negate)
 comptime SX_CALL: UInt8 = 9  # scalar fn call `name(args...)` (name in `text`; args in _call)
@@ -1013,12 +1013,8 @@ struct SqlExpr(Movable):
         return e^
 
     @staticmethod
-    def star(qualifier: String = String("")) -> SqlExpr:
-        """`*`, or `q.*` in a SELECT list (the relation's name or alias in
-        `qualifier`)."""
-        var e = SqlExpr(SX_STAR)
-        e.qualifier = qualifier
-        return e^
+    def star() -> SqlExpr:
+        return SqlExpr(SX_STAR)
 
     @staticmethod
     def binary(op: UInt8, var left: SqlExpr, var right: SqlExpr) -> SqlExpr:
@@ -1406,16 +1402,42 @@ struct FromRelation(Copyable, Movable):
 
 
 struct SelectItem(Movable):
-    """One item in the SELECT list: `expr [AS out_alias]`, or `*`."""
+    """One item in the SELECT list: `expr [AS out_alias]`, or a star,
+    `[q.]* [EXCLUDE (a, b, ...)]`.
+
+    A star's `star_qualifier` is the relation `q` it is limited to ("" for a
+    bare `*`), and `star_exclude` the column names its EXCLUDE list drops
+    (empty without one), both as the tokenizer spells them (lower-folded). Both are empty on an
+    item that is not a star. A star with neither is the plain `*`."""
 
     var expr: SqlExpr
     var out_alias: Optional[String]
     var is_star: Bool
+    var star_qualifier: String
+    var star_exclude: List[String]
 
-    def __init__(out self, var expr: SqlExpr, var out_alias: Optional[String], is_star: Bool):
+    def __init__(
+        out self,
+        var expr: SqlExpr,
+        var out_alias: Optional[String],
+        is_star: Bool,
+        var star_qualifier: String = String(""),
+        var star_exclude: List[String] = List[String](),
+    ):
         self.expr = expr^
         self.out_alias = out_alias^
         self.is_star = is_star
+        self.star_qualifier = star_qualifier^
+        self.star_exclude = star_exclude^
+
+    def is_plain_star(self) -> Bool:
+        """Whether this item is a bare `*` with no EXCLUDE list: every column
+        of the FROM scope, in order."""
+        return (
+            self.is_star
+            and self.star_qualifier.byte_length() == 0
+            and len(self.star_exclude) == 0
+        )
 
 
 struct OrderKey(Movable):

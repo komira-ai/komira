@@ -428,8 +428,8 @@ def test_calls_aggregates_and_columns() raises:
     var q = _e("t.a")
     _is_col(q, "a")
     assert_equal(q.qualifier, "t")
-    # `t.*` is a SELECT item (test_sql_parser_statements); inside an
-    # expression it is still no column.
+    # `t.*` is a star only as a SELECT item (test_sql_bind_star); inside an
+    # expression it is still refused.
     _refuses("1 + t.*", "expected column after '.'")
 
 

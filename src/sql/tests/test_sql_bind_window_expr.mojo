@@ -16,11 +16,12 @@
 #      function's argument, under IS NULL and under LIKE.
 #   4. An unaliased item holding a window is named as DuckDB names it.
 #   5. `*` beside a window is the table's columns in order, then the window
-#      column, or the window first when it is written first; `*` beside a
-#      plain expression expands the same way.
-#   6. `q.*` is the columns of the relation `q` names, under their own names,
-#      beside a window, alone, and under a LIMIT; an unknown or ambiguous `q`
-#      and the right side's key of a USING join are refused by name.
+#      column, or the window first when it is written first; `* EXCLUDE`
+#      beside a window keeps the columns it keeps.
+#   6. `q.*` beside a window is the columns of the relation `q` names, under
+#      their own names (the right side of a join too); a `q.*` that cannot
+#      expand is refused beside a window as it is alone
+#      (test_sql_bind_star holds those refusals).
 #   7. ORDER BY a window expression carries it as a hidden key pruned after
 #      the sort; beside a window, ORDER BY an unselected column or an
 #      expression is carried too, and an expression a SELECT item holds sorts
@@ -174,7 +175,10 @@ def test_star_beside_a_window_is_the_columns_then_the_window() raises:
         _names("SELECT *, n * 100.0 / sum(n) OVER (PARTITION BY g) AS pct FROM t"),
         "k|g|n|v|s|pct",
     )
-    assert_equal(_names("SELECT *, k + 1 AS kp FROM t"), "k|g|n|v|s|kp")
+    assert_equal(
+        _names("SELECT * EXCLUDE (v, s), rank() OVER (ORDER BY k) AS r FROM t"),
+        "k|g|n|r",
+    )
 
 
 def test_qualified_star_is_its_relations_columns() raises:
@@ -186,24 +190,19 @@ def test_qualified_star_is_its_relations_columns() raises:
         _names("SELECT x.k, T.*, rank() OVER (ORDER BY x.k) AS r FROM t, u AS x"),
         "k|k|g|n|v|s|r",
     )
-    assert_equal(_names("SELECT t.* FROM t, u"), "k|g|n|v|s")
-    assert_equal(_names("SELECT u.* FROM t, u LIMIT 2"), "k|h")
-    assert_equal(_names("SELECT t.*, u.h FROM t JOIN u USING (k)"), "k|g|n|v|s|h")
     assert_equal(
-        _err("SELECT x.* FROM t"),
-        "SQL bind error: Referenced table \"x\" not found",
+        _names("SELECT t.*, u.h, rank() OVER (ORDER BY t.k) AS r FROM t JOIN u USING (k)"),
+        "k|g|n|v|s|h|r",
     )
     assert_equal(
-        _err("SELECT z.*, rank() OVER (ORDER BY k) AS r FROM t AS z, u AS z"),
-        "SQL bind error: Ambiguous reference to table \"z\" (duplicate alias"
-        " \"z\", explicitly alias one of the tables using \"AS my_alias\")",
+        _err("SELECT x.*, rank() OVER (ORDER BY k) AS r FROM t"),
+        "SQL bind error: referenced table `x` not found (in `x.*`)",
     )
     assert_equal(
-        _err("SELECT u.* FROM t LEFT JOIN u USING (k)"),
-        "SQL not supported: `u.*` over a NATURAL / USING join: its key `k` is"
-        " the one coalesced column here, which holds the left side's value,"
-        " and DuckDB gives `u.k` this relation's own value (NULL on a row it"
-        " did not match). Name the columns, or join with ON.",
+        _err("SELECT u.*, rank() OVER (ORDER BY t.k) AS r FROM t LEFT JOIN u USING (k)"),
+        "SQL not supported: `u.*` over a relation joined by NATURAL or USING."
+        " Its key `k` is coalesced with the left's, and DuckDB answers the"
+        " relation's own key there. Select its columns by name.",
     )
 
 
@@ -235,8 +234,10 @@ def test_order_by_a_window_and_carries_beside_a_window() raises:
     assert_true(by_item.startswith("Sort(keys=[d ASC])\n"), by_item)
     # After a star, an ORDER BY expression that a later item holds sorts by
     # that item's output column, past the columns the star expands to.
-    var after_star = _plan("SELECT *, k + 1 AS kp FROM t ORDER BY k + 1")
-    assert_true(after_star.startswith("Sort(keys=[kp ASC])\n"), after_star)
+    var after_star = _plan(
+        "SELECT *, n - avg(n) OVER () AS d FROM t ORDER BY n - avg(n) OVER ()"
+    )
+    assert_true(after_star.startswith("Sort(keys=[d ASC])\n"), after_star)
     var after_qstar = _plan(
         "SELECT u.*, n - avg(n) OVER () AS d FROM t, u ORDER BY n - avg(n) OVER ()"
     )

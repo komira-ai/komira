@@ -216,11 +216,14 @@ package, and each compares what it prints with that file, every line.
   Parquet objects of an object store, one key or a glob of keys.
   - `s3://bucket/key` (`s3a://` too) is read with
     `komira.AwsKeys(name, *, key_id, secret, session_token=None)` and a
-    `region`; `az://container/blob` (`abfs://`, `abfss://`) with
-    `komira.AzureKey(name, *, account, key)` or
+    `region`; `gs://bucket/object` (`gcs://` too) with
+    `komira.GcpToken(name, *, token)`, an OAuth access token, over gRPC on
+    TLS, with no `region` or `url_style`; `az://container/blob` (`abfs://`,
+    `abfss://`) with `komira.AzureKey(name, *, account, key)` or
     `komira.AzureSas(name, *, account, sas)`. `endpoint` reaches a store
-    that is not the provider's (`http://` for an emulator, in plaintext), and
-    `url_style` is `"vhost"` or `"path"`, as DuckDB's S3 settings are named.
+    that is not the provider's (`http://` for an S3 or Azure emulator, in
+    plaintext; `https://host[:port]` only for `gs://`), and `url_style` is
+    `"vhost"` or `"path"`, as DuckDB's S3 settings are named.
   - A credential has a name of your choice. Binding seals the credential's
     value on the session under that name, then binds the source, which the
     library is given with the name only; every table bound under that name
@@ -233,10 +236,12 @@ package, and each compares what it prints with that file, every line.
     named refusal: `CredentialsError` for `AMBIENT` on an object store
     (`CREDENTIALS_NOT_FOUND`: the engine does not read the process's own
     identity yet) or a credential the engine refuses, `UnsupportedOperation`
-    for a location no store reads (`STORAGE_URL_REFUSED`: `gs://` among
-    them), `StorageError` for an S3 source with no region, `BindError` for
-    the rest (`ANONYMOUS` or `AwsProfile` on `s3://`, a location ending in
-    `/`, a bucket another table reads with other settings).
+    for a location no store reads (`STORAGE_URL_REFUSED`: `https://` among
+    them) or an `http://` endpoint for `gs://`, `StorageError` for an S3
+    source with no region, `BindError` for the rest (`ANONYMOUS` or
+    `AwsProfile` on `s3://`, `ANONYMOUS`, `GcpServiceAccount` or a region on
+    `gs://`, a location ending in `/`, a bucket another table reads with
+    other settings).
   - A credential of another store than the location's, and a setting or a
     credential other than `AMBIENT` on a local path, raise `ValueError` when
     the source is built.
@@ -377,10 +382,11 @@ by `import komira`.
   has and lacks is recorded in
   [docs/design/dataframe_surface_verbs.md](https://github.com/komira-ai/komira/blob/main/docs/design/dataframe_surface_verbs.md).
 - Iceberg tables: reading one, and writing to one by its name in a catalog.
-- Of object stores: `gs://` and `https://` locations, CSV or JSON objects,
+- Of object stores: `https://` locations, CSV or JSON objects,
   a URL written in the SQL text (`FROM 's3://...'`), the DataFrame readers
-  on a URL, `COPY ... TO` a URL, the process's own identity (`AMBIENT`), and
-  `ANONYMOUS` or `AwsProfile` on `s3://` (komira-ai/komira#2337).
+  on a URL, `COPY ... TO` a URL, the process's own identity (`AMBIENT`),
+  `ANONYMOUS` or `AwsProfile` on `s3://`, and `ANONYMOUS` or
+  `GcpServiceAccount` on `gs://` (komira-ai/komira#2337).
 - Python user functions: no verb takes one and no query runs one yet.
 
 The DataFrame verbs not built yet come in later releases of this same package.
@@ -400,7 +406,7 @@ The package's layout and API are designed in
 | `komira/_display.py` | the HTML of the notebook display (`_repr_html_`): a frame's column names over their types, and the first ten rows a result read (`python/docs/dataframe/display.md`). It reads no stream and calls no library |
 | `komira/_series.py` | `Series`: an expression node over its frame's columns and the field the engine derives for it, bound to the frame and its generation |
 | `komira/_groupby.py` | `GroupBy` and the frame's reductions: each builds one `Aggregate` node, and `drop_duplicates` a `Distinct` or an `Aggregate` (over a `subset` of fewer columns, the window of `komira/_windows.py`); it writes no SQL text |
-| `komira/_verbs.py` | the bodies of `fillna`'s fill literals, the label-axis check of `rename`, `add_prefix` and `add_suffix`, `concat` (the session, column-set, type and nullability checks, the projection that reorders a later frame's columns, and the `Union` node), and `melt`'s arguments, resolved with pandas' own errors |
+| `komira/_verbs.py` | the bodies of `fillna`'s fill literals, the label-axis check of `rename`, `add_prefix` and `add_suffix`, the arguments of `drop`, `concat` (the session, column-set, type and nullability checks, the projection that reorders a later frame's columns, and the `Union` node), and `melt`'s arguments, resolved with pandas' own errors |
 | `komira/_unpivot.py` | the plan of `melt` and of `komira.pl`'s `unpivot`: a `Union` of one `Project` per value column, the value columns checked to be of one type, and an integer, float or bool one that never holds a missing value read through a `try_cast` to its own type when another can (other types of mixed nullability refused) |
 | `komira/_missing.py` | pandas' "missing" as plan nodes: `IS NOT NULL`, and for a float column also not NaN, built from comparisons with infinity since the plan has no NaN test |
 | `komira/_cast.py` | the dtype names `astype` takes (the design's table, pandas' spellings, Python's types and pyarrow types) and the `Cast` node of each |

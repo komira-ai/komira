@@ -42,7 +42,8 @@ The evidence that the surface is missing today:
 - The plan shapes that a pandas-shaped and a polars-shaped frontend emit for seventeen programs are
   pinned, without Python, by [komira_pandas_door_e2e](../../src/tests/e2e/komira_pandas_door_e2e/).
 - The pandas and polars rows of the [surface capability matrix](../surface_capability_matrix.md) are
-  empty: no `pandas_e2e` or `polars_e2e` package exists.
+  filled, a cell at a time, by the tests of `src/tests/e2e/pandas_e2e` and `polars_e2e` (section 10);
+  the matrix's census lists the cells still empty.
 
 These are fixed before this design and not reopened here:
 
@@ -520,8 +521,10 @@ The matrix lint requires a surface's tests in `src/tests/e2e/<surface>_e2e` and 
 Python only inside its surface entries.
 
 So `src/tests/e2e/pandas_e2e` and `src/tests/e2e/polars_e2e` hold `python_binding_test` targets, and
-those two paths join the Python surface entries in the pull request that adds the first cell. That entry
-is a ruling the owner approves, as the Python package design's entry was.
+those two paths are Python surface entries (`tests/python_closure_allowlist.bzl`), by the owner's ruling,
+as the Python package design's entry was; they joined with the first cells. The matrix lint counts a
+`python_binding_test` or `py_test` as a test (both give `PythonTestInfo`), and the Python closure check
+does not walk the matrix's edges to the tests it names, since the matrix only reads their providers.
 
 The alternative was to move the Python surfaces' packages under `python/`. That would change the matrix
 lint and its tests, and would put two surfaces' tests somewhere other than the other four surfaces'.
