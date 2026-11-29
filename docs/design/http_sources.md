@@ -76,11 +76,11 @@ Checked against `main`:
   - The same four codes bound four other places: the physical-plan codec
     (`_check_fs_scheme` in `src/pplan_wire/pplan_wire_codec.mojo` checks `s <= FS_SCHEME_AZURE`),
     lowering (`_carried_fs` in `src/lowering/cut_scan.mojo`), `check_source_scheme`, and the
-    run's file system: `StoreFs` in `src/so/store_fs.mojo` holds one `S3Fs` or one `AzureFs`, and
+    run's file system: `StoreFs` in `src/so/store_fs.mojo` holds one `S3Fs`, one `AzureFs` or one `GcsFs`, and
     `StoreScanFs.open_scan_fs` refuses every other scheme with `SCAN_FS_UNSERVED`.
   - `komira_add_sql_binding` (`src/so/bindings.mojo`) refuses an `https://` location with
     `STORAGE_URL_REFUSED: add_sql_binding name=<n>: no store of this library reads 'https://'
-    locations; s3:// and az:// (abfs://, abfss://) are read`.
+    locations; s3://, gs:// and az:// (abfs://, abfss://) are read`.
 - **CSV reads only local files.**
   - `CsvSourceSpec` (`src/physical_plan/csv_source_spec.mojo`) carries a local `path` and no file
     system. The run reads it with `read_text_source_to_heap_buffer(path)`, a whole-file mmap
@@ -88,7 +88,7 @@ Checked against `main`:
   - Schema inference at bind (`csv_tvf_schema` in `src/sql/sql_tvf_bind.mojo`) also mmaps the file.
     It samples a 256 KiB prefix of an uncompressed file (`_SCHEMA_SAMPLE_PREFIX_BYTES` in
     `src/csv/reader.mojo`) and decompresses a compressed file whole.
-  - Only the Parquet arm reads through a `FileSystem`, so CSV is not read from S3 or Azure either.
+  - Only the Parquet arm reads through a `FileSystem`, so CSV is not read from S3, GCS or Azure either.
 - **Python resolves every path as local.** `_local_path` (`python/komira/_session.py`) is
   `os.path.abspath(os.path.expanduser(path))`. `register_parquet`, `register_csv`,
   `register_json` and the DataFrame readers call it, so `https://data.example.com/x.parquet` becomes
@@ -256,7 +256,7 @@ the scan's path, as an S3 key does.
 | `src/source_url/source_url.mojo` | refuses `https://` on a host that is not Azure Blob's, and every `http://` | `source_scheme_for_url` returns code 4 for those `https://` hosts, keeping the Blob host as `FS_SCHEME_AZURE`. `check_source_scheme` accepts 4. A refusal still names only the scheme or host |
 | `src/pplan_wire/pplan_wire_codec.mojo` | `_check_fs_scheme`: `s <= FS_SCHEME_AZURE` | `s <= FS_SCHEME_HTTPS`; the header comment updated |
 | `src/lowering/cut_scan.mojo` | `_carried_fs` carries local, S3, GCS and Azure, and refuses the rest with `LOWERING_SCAN_NOT_TOTAL` | carries code 4 |
-| `src/so/store_fs.mojo` | `StoreFs` holds `S3Fs` or `AzureFs`; `StoreScanFs` has `add_s3` and `add_azure` | a third arm `of_http` holding an `HttpFs`, a third `StoreFile` variant, `StoreScanFs.add_http(origin)`, and `serves` and `open_scan_fs` arms for code 4. `StoreConnectors` gains the https connector, built with the session's added roots (decision 4) |
+| `src/so/store_fs.mojo` | `StoreFs` holds `S3Fs`, `AzureFs` or `GcsFs`; `StoreScanFs` has `add_s3`, `add_azure` and `add_gcs` | a fourth arm `of_http` holding an `HttpFs`, a fourth `StoreFile` variant, `StoreScanFs.add_http(origin)`, and `serves` and `open_scan_fs` arms for code 4. `StoreConnectors` gains the https connector, built with the session's added roots (decision 4) |
 | `src/so/bindings.mojo` | the scheme switch refuses `https://` | an `https` arm; the credential rule of decision 6 of this design |
 | `src/plan_wire/plan_wire_codec.mojo` (the OptimizedPlan codec) | `_cloud_scheme_of` refuses an `s3://`, `gs://`, `gcs://`, `az://`, `abfs://` or `abfss://` path that a local descriptor carries | learns `https://` and `http://`. Without this, an `https://` path with a local descriptor would encode as `fs_is_local = true` *(inferred from the prefix list)*. Carrying a remote scan in the OptimizedPlan is decision 4 of the credentials design, not this design |
 | `src/fs/file_system.mojo` | the `SCHEME` comment lists 0 to 3 | lists 4 |
@@ -345,7 +345,7 @@ usual locations). This design adds one setting, the one decision 9 names:
 ### 5. CSV through a file system
 
 CSV is its own slice (slice 6), and it serves every store, not only `https://`. Today a CSV file on
-S3 or Azure is not read either. Rank 31's page says so.
+S3, GCS or Azure is not read either. Rank 31's page says so.
 
 What the CSV source needs:
 - **The plan names a file system.** `CsvSourceSpec` gains an `FsDescriptorPod`, and its `path`
@@ -648,7 +648,7 @@ for an issue. Each names its tests by behaviour and its effect on the catalogue.
 - Test: `test_readers_refuse_urls_by_name`.
 - Catalogue: none.
 
-**6. CSV through a file system: `register_csv` and `komira.files` read CSV from `https://`, S3 and Azure**
+**6. CSV through a file system: `register_csv` and `komira.files` read CSV from `https://`, S3, GCS and Azure**
 - Adds the `CsvSourceSpec` descriptor, the run's whole-file read through the opener, the budget
   charge, `CSV_SOURCE_OVER_BUDGET`, the bounded bind sample, `WireFileSource.format` and the CSV
   options, and the validator in `CsvSource`'s identity.

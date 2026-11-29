@@ -242,8 +242,25 @@ holds M1 and M4 to M8.
 - **B24 SHOULD.** Site pages: install first, then demo, then why; features not built yet are tagged
   "specified"; demos replay real runs, never invented numbers; competitors are described only as
   "not completely open source".
+- **P13 SHOULD.** Two pull requests that each add one entry never touch the same line. A place
+  that several changes add to (a list, a table, the keys of a dict, a block of imports or
+  declarations, a docstring's or a document's list of names) holds one entry per line in sorted
+  order, with a trailing comma where the language allows one. A new entry goes in its sorted place,
+  never at the end, and never into a sentence or a table cell that already lists others. A count
+  of things that changes add to is not written as a literal: say it without the number, or give
+  the command that counts it.
 - **T14 BLOCK.** Tests that touch a cloud clean up after themselves and tag every billable resource
   with the validation run id.
+- **Ledgers and maps.** P13 in the documents a change adds one package or one doc to, where a
+  check holds the order or writes the text:
+  - `release/UNPUBLISHED.md`: a row per library in name order; `//release:unpublished_cases` refuses
+    a row out of order and a line that counts the rows of a reason.
+  - `release/README_COVERAGE.md`: the text `//release:readme_coverage` writes, which holds no count;
+    copy the lines the check prints.
+  - `docs/architecture.md`: in each section's table the rows are in name order; `//:src_layout`
+    refuses a row that follows one that sorts after it.
+  - `docs/index.md`: both tables are in the order `LC_ALL=C sort -f` gives their lines, one design
+    doc per row (no check reads it).
 
 ## Keeping the shared core
 
