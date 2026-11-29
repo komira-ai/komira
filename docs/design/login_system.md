@@ -81,10 +81,11 @@ memory; and an identifier that spells a banned product word is renamed, with its
   with the production iteration count. An unknown email and a wrong password get the same `401` (`invalid email or
   password`). *Edge case:* skipping the work for an unknown email made the two cases distinguishable by timing.
 - **Policy.** At least 10 characters, counted in Unicode code points, not bytes. The password must also not equal,
-  ignoring ASCII case, any of these 20: `password12`, `password123`, `password1234`, `1234567890`, `12345678901`,
-  `123456789012`, `qwerty1234`, `qwertyuiop`, `1q2w3e4r5t`, `passw0rd12`, `iloveyou12`, `letmein123`, `welcome123`,
-  `admin12345`, `abc123abc1`, `password!1`, `monkey1234`, `trustno123`, `changeme12`, `0123456789`. *Edge case:*
-  counting bytes let a 5-character password in a CJK script pass a 10-character floor.
+  ignoring ASCII case, any of these 20 (written as the string constants they are): `"password12"`, `"password123"`,
+  `"password1234"`, `"1234567890"`, `"12345678901"`, `"123456789012"`, `"qwerty1234"`, `"qwertyuiop"`, `"1q2w3e4r5t"`,
+  `"passw0rd12"`, `"iloveyou12"`, `"letmein123"`, `"welcome123"`, `"admin12345"`, `"abc123abc1"`, `"password!1"`,
+  `"monkey1234"`, `"trustno123"`, `"changeme12"`, `"0123456789"`. *Edge case:* counting bytes let a 5-character
+  password in a CJK script pass a 10-character floor.
 - **Change.** `POST /users/me/password {currentPassword, newPassword}`. The email comes from the session, never the
   body. The new password must pass the policy before anything is written. A wrong current password is `403`, not
   `401`: the session is valid, only the proof failed. A successful change revokes all of the user's sessions.
