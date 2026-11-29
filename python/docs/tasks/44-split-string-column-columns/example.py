@@ -17,11 +17,10 @@ with komira.Session() as s:
     for row in s.sql(sql).to_arrow().to_pylist():
         print(row)
 
-# pandas-shaped: str.extract with expand=False gives one part per call.
+# pandas-shaped: str.split with n= gives a frame of n + 1 columns, named "0",
+# "1", ..., "n"; the last holds what follows the n-th separator. A name with no
+# second part has a missing value there, not ''.
 df = komira.read_csv("people.csv")
-name = df["full_name"].str
-df = df.assign(
-    first=name.extract(r"^(\S+)", expand=False),
-    last=name.extract(r"^\S+ ?(.*)$", expand=False),
-)
-print(df.sort_values("id").materialize().to_arrow().to_pylist())
+parts = df["full_name"].str.split(" ", n=1, expand=True)
+parts = parts.rename(columns={"0": "first", "1": "last"})
+print(parts.sort_values("first").materialize().to_arrow().to_pylist())
