@@ -2,10 +2,11 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # One-time email codes and the email verification marker for a login service:
 # `EmailCodeStore[DB]` over the backend-neutral db `Database` (6-digit codes
-# stored only as the SHA-256 of `<normalized email>|<purpose>|<code>`, for
-# verify or sign-in, redeemable for 10 minutes and used once by one
-# conditional update; and one marker row per proven email), `EmailCodePurpose`,
-# `email_code_hash`, and the SQL migration chain.
+# stored only as the HMAC-SHA-256, under a server-side key, of
+# `<normalized email>|<purpose>|<code>`, for verify or sign-in; a new code
+# voids the earlier one; redeemable for 10 minutes, used once, and void after
+# five attempts; and one marker row per proven email), `EmailCodePurpose`,
+# `CodeHashKey`, `email_code_hash`, and the SQL migration chain.
 #
 # test_purpose_and_hash needs no database. test_store_sqlite runs every store
 # call and the migration chain on SQLite, a `test_deps` package (it reaches

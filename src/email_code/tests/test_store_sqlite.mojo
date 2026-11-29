@@ -13,8 +13,9 @@
 #       and a second `migrate` keeps the rows
 #   test_issue_stores_only_the_hash
 #       an issued code is the scripted digits, leading zero kept; its row holds
-#       the pinned hash, the normalized email, the purpose, CODE_PENDING, and
-#       expires_at 10 minutes after created_at; no column holds the code
+#       the pinned keyed hash, the normalized email, the purpose,
+#       CODE_PENDING, no attempts, and expires_at 10 minutes after
+#       created_at; no column holds the code
 #   test_used_once
 #       the first redeem wins and marks the row CODE_USED; a second redeem of
 #       the same code answers False
@@ -32,23 +33,33 @@
 #       a wrong code, an empty code and an empty or all-whitespace email
 #       answer False and leave the right code usable; a redeem with nothing
 #       issued answers False
-#   test_older_code_stays_usable
-#       a second code for the same email and purpose does not replace the
-#       first: both redeem
+#   test_new_code_voids_the_earlier_one
+#       a new code voids the pending code of the same email and purpose,
+#       which is then refused, and leaves other purposes and emails alone
+#   test_attempt_limit
+#       every redeem of a live code counts one attempt: the right code
+#       redeems on the fifth; after five wrong ones it is refused, attempts
+#       stop at five, and other purposes and emails are not counted; with
+#       two pending codes, one out of attempts is refused while its sibling's
+#       attempt is claimed; an expired code takes no attempts
+#   test_hash_key_binds_the_table
+#       the same table under another hash key redeems nothing; the issuing
+#       key redeems the code
 #   test_same_digits_under_another_purpose_or_email
 #       the same digits for another purpose or another email are stored as
 #       their own rows without drawing again
 #   test_held_hash_draws_again
-#       digits whose hash an earlier code holds, used or not, are drawn again:
-#       the next digits are issued, and the earlier row is unchanged
+#       digits whose hash an earlier code holds, void or used, are drawn
+#       again: the next digits are issued
 #   test_no_free_code_after_every_draw
 #       when every one of CODE_DRAW_ATTEMPTS draws is held, issue raises
-#       ERR_NO_FREE_CODE and writes nothing
+#       ERR_NO_FREE_CODE, writes nothing and leaves the earlier code pending
 #   test_empty_email_refused
 #       an empty or all-whitespace email is refused with ERR_EMPTY_EMAIL by
 #       issue and by mark_verified, before any draw, and nothing is written
 #   test_failed_draw_writes_nothing
-#       an entropy that fails raises its own error and no row is written
+#       an entropy that fails raises its own error and no row is written; a
+#       failed second issue leaves the first code live
 #   test_marker_idempotent
 #       an email is unverified until marked; a mark under any case verifies
 #       it; a second mark is not an error, keeps one row and moves
@@ -61,7 +72,7 @@ from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue, MigrationRunner
-from db.blocking import db_blocking_query
+from db.blocking import db_blocking_execute, db_blocking_query
 from db_sqlite import SqliteDatabase
 from login_tokens import TokenEntropy
 
@@ -69,12 +80,15 @@ from email_code import (
     CODE_DRAW_ATTEMPTS,
     CODE_PENDING,
     CODE_USED,
+    CODE_VOID,
+    CodeHashKey,
     EMAIL_CODE_LIFETIME_US,
     EMAIL_CODE_MIGRATION_LEDGER,
     ERR_EMPTY_EMAIL,
     ERR_NO_FREE_CODE,
     EmailCodePurpose,
     EmailCodeStore,
+    MAX_REDEEM_ATTEMPTS,
     email_code_migrations,
     email_code_tables,
     migrate,
@@ -85,7 +99,8 @@ comptime Store = EmailCodeStore[SqliteDatabase]
 comptime OK = "ok"
 comptime T0: Int64 = 1790000000000000
 comptime T1: Int64 = 1790000000500000
-comptime ANN_VERIFY_042317 = "5ae1e19ceac7a88cf5949258e68b048c663cd7de17e8b334a1891efe5cac01b6"
+# HMAC-SHA-256 under the key 0x00..0x1f of "ann@example.com|0|042317".
+comptime ANN_VERIFY_042317 = "f6f578a23104ae141c78e55d476f2be0145ac14c34dda1f99a73f78b845b264d"
 comptime SCRIPT_EXHAUSTED = "test entropy: script exhausted"
 
 
@@ -129,10 +144,22 @@ def _rt() raises -> Rt:
     return Rt.new(NoopSink(_placeholder=UInt8(0)))
 
 
+def _key_of(first: Int) raises -> CodeHashKey:
+    """A 32-byte key holding first, first + 1, ..., first + 31."""
+    var bytes = List[UInt8]()
+    for i in range(32):
+        bytes.append(UInt8(first + i))
+    return CodeHashKey(bytes^)
+
+
+def _key() raises -> CodeHashKey:
+    return _key_of(0)
+
+
 def _store() raises -> Store:
     var rt = _rt()
     ref reactor = rt.reactor()
-    return Store(migrate[Rt, SqliteDatabase](SqliteDatabase(String(":memory:")), reactor))
+    return Store(migrate[Rt, SqliteDatabase](SqliteDatabase(String(":memory:")), reactor), _key())
 
 
 def _verify() -> EmailCodePurpose:
@@ -153,11 +180,11 @@ def _issue(
 
 def _codes(mut store: Store) raises -> String:
     """Every email_code row, one per line, by hash:
-    `hash email purpose status expires_at created_at`."""
+    `hash email purpose status attempts expires_at created_at`."""
     var rows = db_blocking_query(
         store.database(),
         String(
-            "SELECT code_hash, email, purpose, status, expires_at, created_at FROM email_code"
+            "SELECT code_hash, email, purpose, status, attempts, expires_at, created_at FROM email_code"
             " ORDER BY code_hash"
         ),
         List[DbValue](),
@@ -166,7 +193,7 @@ def _codes(mut store: Store) raises -> String:
     for i in range(rows.__len__()):
         ref r = rows.row(i)
         out += r.get_text(0) + " " + r.get_text(1)
-        for c in range(2, 6):
+        for c in range(2, 7):
             out += " " + String(r.get_int8(c))
         out += "\n"
     return out^
@@ -213,10 +240,10 @@ def test_migration_chain_applies_once() raises:
     assert_equal(created, listed, "the chain creates exactly email_code_tables()")
     # A migrated database takes a second `migrate` without error and keeps
     # its rows.
-    var store = Store(migrate[Rt, SqliteDatabase](runner^.into_db(), reactor))
+    var store = Store(migrate[Rt, SqliteDatabase](runner^.into_db(), reactor), _key())
     _ = _issue(store, reactor, "123456", "ann@example.com", _verify())
     store.mark_verified[Rt](reactor, "ann@example.com", T0)
-    var again = Store(migrate[Rt, SqliteDatabase](store^.into_database(), reactor))
+    var again = Store(migrate[Rt, SqliteDatabase](store^.into_database(), reactor), _key())
     assert_equal(_count(again, "email_code"), 1, "a re-run keeps the codes")
     assert_true(again.is_verified[Rt](reactor, "ann@example.com"), "a re-run keeps the markers")
 
@@ -233,12 +260,12 @@ def test_issue_stores_only_the_hash() raises:
         String(ANN_VERIFY_042317)
         + " ann@example.com 0 "
         + String(CODE_PENDING)
-        + " "
+        + " 0 "
         + String(T0 + 600_000_000)
         + " "
         + String(T0)
         + "\n",
-        "one row: the hash, the normalized email, verify, pending, expiry 10 minutes on",
+        "one row: the keyed hash, the normalized email, verify, pending, no attempts, expiry 10 minutes on",
     )
     assert_false("042317" in _codes(store), "no column holds the plaintext code")
 
@@ -323,14 +350,115 @@ def test_wrong_or_unknown_code_refused() raises:
     assert_true(store.redeem[Rt](reactor, "a@example.com", _verify(), code, T1), "the right code still redeems")
 
 
-def test_older_code_stays_usable() raises:
+def _statuses(mut store: Store) raises -> String:
+    """`email purpose status attempts` of every code, in insertion order."""
+    var rows = db_blocking_query(
+        store.database(),
+        String("SELECT email, purpose, status, attempts FROM email_code ORDER BY created_at, rowid"),
+        List[DbValue](),
+    )
+    var out = String()
+    for i in range(rows.__len__()):
+        ref r = rows.row(i)
+        out += r.get_text(0)
+        for c in range(1, 4):
+            out += " " + String(r.get_int8(c))
+        out += "\n"
+    return out^
+
+
+def _times(a: Int64, b: Int64) -> List[DbValue]:
+    var out = List[DbValue]()
+    out.append(DbValue.int8(a))
+    out.append(DbValue.int8(b))
+    return out^
+
+
+def test_new_code_voids_the_earlier_one() raises:
     var store = _store()
     var rt = _rt()
     ref reactor = rt.reactor()
     var first = _issue(store, reactor, "100000", "a@example.com", _sign_in())
-    var second = _issue(store, reactor, "200000", "a@example.com", _sign_in())
-    assert_true(store.redeem[Rt](reactor, "a@example.com", _sign_in(), second, T1))
-    assert_true(store.redeem[Rt](reactor, "a@example.com", _sign_in(), first, T1), "a new code does not replace it")
+    var verify = _issue(store, reactor, "300000", "a@example.com", _verify())
+    var other = _issue(store, reactor, "400000", "b@example.com", _sign_in())
+    var second = _issue(store, reactor, "200000", "A@example.com", _sign_in())
+    assert_equal(
+        _statuses(store),
+        String("a@example.com 1 ")
+        + String(CODE_VOID)
+        + " 0\na@example.com 0 0 0\nb@example.com 1 0 0\na@example.com 1 0 0\n",
+        "only the earlier code of the same email and purpose is void",
+    )
+    assert_false(store.redeem[Rt](reactor, "a@example.com", _sign_in(), first, T1), "the earlier code is void")
+    assert_true(store.redeem[Rt](reactor, "a@example.com", _sign_in(), second, T1), "the newest code redeems")
+    assert_true(store.redeem[Rt](reactor, "a@example.com", _verify(), verify, T1), "another purpose is untouched")
+    assert_true(store.redeem[Rt](reactor, "b@example.com", _sign_in(), other, T1), "another email is untouched")
+
+
+def test_attempt_limit() raises:
+    var store = _store()
+    var rt = _rt()
+    ref reactor = rt.reactor()
+    assert_equal(MAX_REDEEM_ATTEMPTS, Int64(5))
+    # Four wrong guesses, then the right code on the fifth attempt.
+    var code = _issue(store, reactor, "123456", "a@example.com", _verify())
+    for i in range(4):
+        assert_false(store.redeem[Rt](reactor, "a@example.com", _verify(), "00000" + String(i), T1))
+    assert_true(store.redeem[Rt](reactor, "a@example.com", _verify(), code, T1), "the fifth attempt is still compared")
+
+    # Five wrong guesses void the code: the right one is refused after them,
+    # and refused redeems stop counting at the limit.
+    var other = _store()
+    var live = _issue(other, reactor, "654321", "a@example.com", _verify())
+    var bystander = _issue(other, reactor, "222222", "a@example.com", _sign_in())
+    var stranger = _issue(other, reactor, "333333", "b@example.com", _verify())
+    for i in range(5):
+        assert_false(other.redeem[Rt](reactor, "a@example.com", _verify(), "00000" + String(i), T1))
+    assert_false(other.redeem[Rt](reactor, "a@example.com", _verify(), live, T1), "void after five attempts")
+    assert_false(other.redeem[Rt](reactor, "A@example.com", _verify(), live, T1))
+    assert_equal(
+        _statuses(other),
+        String("a@example.com 0 0 5\na@example.com 1 0 0\nb@example.com 0 0 0\n"),
+        "attempts stop at the limit and count only against the guessed email and purpose",
+    )
+    assert_true(other.redeem[Rt](reactor, "a@example.com", _sign_in(), bystander, T1), "another purpose is unharmed")
+    assert_true(other.redeem[Rt](reactor, "b@example.com", _verify(), stranger, T1), "another email is unharmed")
+
+    # Two pending codes (as two issues at the same moment can leave): a code
+    # out of attempts is refused even when a sibling's attempt is claimed.
+    var twin = _store()
+    var spent = _issue(twin, reactor, "818181", "d@example.com", _verify())
+    _ = db_blocking_execute(
+        twin.database(),
+        String(
+            "INSERT INTO email_code (code_hash, email, purpose, status, attempts, expires_at, created_at)"
+            " VALUES ('sibling', 'd@example.com', 0, 0, 3, ?1, ?2)"
+        ),
+        _times(T0 + EMAIL_CODE_LIFETIME_US, T0),
+    )
+    _ = db_blocking_execute(
+        twin.database(), String("UPDATE email_code SET attempts = 5 WHERE code_hash != 'sibling'"), List[DbValue]()
+    )
+    assert_false(twin.redeem[Rt](reactor, "d@example.com", _verify(), spent, T1), "its own count is checked")
+    assert_equal(_statuses(twin), String("d@example.com 0 0 5\nd@example.com 0 0 4\n"))
+
+    # An expired code takes no attempts.
+    var late = _store()
+    _ = _issue(late, reactor, "777777", "c@example.com", _verify())
+    assert_false(late.redeem[Rt](reactor, "c@example.com", _verify(), "000000", T0 + EMAIL_CODE_LIFETIME_US))
+    assert_equal(_statuses(late), String("c@example.com 0 0 0\n"))
+
+
+def test_hash_key_binds_the_table() raises:
+    var store = _store()
+    var rt = _rt()
+    ref reactor = rt.reactor()
+    var code = _issue(store, reactor, "042317", "ann@example.com", _verify())
+    # The same table under another key matches no stored code.
+    var rekeyed = Store(store^.into_database(), _key_of(100))
+    assert_false(rekeyed.redeem[Rt](reactor, "ann@example.com", _verify(), code, T1), "another key finds nothing")
+    var back = Store(rekeyed^.into_database(), _key())
+    assert_true(back.redeem[Rt](reactor, "ann@example.com", _verify(), code, T1), "the issuing key redeems it")
 
 
 def test_same_digits_under_another_purpose_or_email() raises:
@@ -352,19 +480,19 @@ def test_held_hash_draws_again() raises:
     var rt = _rt()
     ref reactor = rt.reactor()
     var first = _issue(store, reactor, "042317", "ann@example.com", _verify())
-    var before = _codes(store)
     var e = _script("042317", "900001")
     var second = store.issue[Rt](reactor, e, "Ann@example.com", _verify(), T1)
-    assert_equal(second, "900001", "the held digits are drawn again")
+    assert_equal(second, "900001", "the digits a void code holds are drawn again")
     assert_equal(e.next, 12, "two codes drawn")
-    assert_true(before in _codes(store), "the earlier row is unchanged")
     assert_equal(_count(store, "email_code"), 2)
+    assert_false(store.redeem[Rt](reactor, "ann@example.com", _verify(), first, T1), "the earlier code is void")
+    assert_true(store.redeem[Rt](reactor, "ann@example.com", _verify(), second, T1))
 
     # A used code still holds its hash.
-    assert_true(store.redeem[Rt](reactor, "ann@example.com", _verify(), first, T1))
-    var u = _script("042317", "900002")
+    var u = _script("900001", "900002")
     assert_equal(store.issue[Rt](reactor, u, "ann@example.com", _verify(), T1), "900002")
-    assert_false(store.redeem[Rt](reactor, "ann@example.com", _verify(), first, T1), "the used code stays used")
+    assert_equal(u.next, 12)
+    assert_false(store.redeem[Rt](reactor, "ann@example.com", _verify(), second, T1), "the used code stays used")
 
 
 def test_no_free_code_after_every_draw() raises:
@@ -384,6 +512,7 @@ def test_no_free_code_after_every_draw() raises:
     assert_equal(got, String(ERR_NO_FREE_CODE))
     assert_equal(e.next, 6 * CODE_DRAW_ATTEMPTS, "it drew CODE_DRAW_ATTEMPTS codes")
     assert_equal(_count(store, "email_code"), 1, "nothing new was written")
+    assert_equal(_status_of_only_row(store), CODE_PENDING, "the earlier code was not voided")
 
 
 def test_empty_email_refused() raises:
@@ -423,6 +552,18 @@ def test_failed_draw_writes_nothing() raises:
     assert_equal(got, String(SCRIPT_EXHAUSTED))
     assert_equal(_count(store, "email_code"), 0)
 
+    # A failed draw for a second code leaves the first one live.
+    var code = _issue(store, reactor, "123456", "ann@example.com", _verify())
+    var short = Scripted(_digits("12"))
+    got = String(OK)
+    try:
+        _ = store.issue[Rt](reactor, short, "ann@example.com", _verify(), T1)
+    except err:
+        got = String(err)
+    assert_equal(got, String(SCRIPT_EXHAUSTED))
+    assert_equal(_status_of_only_row(store), CODE_PENDING, "the rolled-back issue voided nothing")
+    assert_true(store.redeem[Rt](reactor, "ann@example.com", _verify(), code, T1))
+
 
 def _verified_rows(mut store: Store) raises -> String:
     var rows = db_blocking_query(
@@ -459,7 +600,9 @@ def main() raises:
     test_verify_code_refused_for_sign_in()
     test_code_bound_to_its_email()
     test_wrong_or_unknown_code_refused()
-    test_older_code_stays_usable()
+    test_new_code_voids_the_earlier_one()
+    test_attempt_limit()
+    test_hash_key_binds_the_table()
     test_same_digits_under_another_purpose_or_email()
     test_held_hash_draws_again()
     test_no_free_code_after_every_draw()

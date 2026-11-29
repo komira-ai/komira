@@ -33,7 +33,8 @@ def email_code_migrations() -> List[Migration]:
         String(
             "CREATE TABLE IF NOT EXISTS email_code (code_hash TEXT PRIMARY KEY,"
             " email TEXT NOT NULL, purpose BIGINT NOT NULL,"
-            " status BIGINT NOT NULL, expires_at BIGINT NOT NULL,"
+            " status BIGINT NOT NULL, attempts BIGINT NOT NULL,"
+            " expires_at BIGINT NOT NULL,"
             " created_at BIGINT NOT NULL)"
         ),
         "email_code_v1_email_code",
