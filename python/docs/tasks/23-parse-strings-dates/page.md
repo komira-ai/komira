@@ -90,7 +90,7 @@ timestamp[us]
 date32[day]
 [{'id': 1, 'shipped': datetime.date(2026, 9, 15)}, {'id': 2, 'shipped': None}, {'id': 3, 'shipped': datetime.date(2026, 12, 31)}]
 date32[day]
-[{'id': 1, 'shipped': datetime.date(2026, 9, 15)}, {'id': 2, 'shipped': datetime.date(2026, 10, 1)}, {'id': 3, 'shipped': datetime.date(2026, 12, 31)}]
+[{'id': '1', 'shipped': datetime.date(2026, 9, 15)}, {'id': '2', 'shipped': datetime.date(2026, 10, 1)}, {'id': '3', 'shipped': datetime.date(2026, 12, 31)}]
 date32[day]
 [{'id': 1, 'shipped': datetime.date(2026, 9, 15)}, {'id': 2, 'shipped': datetime.date(2026, 10, 1)}]
 ```
