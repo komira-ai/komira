@@ -85,7 +85,7 @@ with komira.Session() as s:
 
     # What komira does not read yet is refused by name when you bind it.
     try:
-        s.add_sql_binding("events", komira.files("gs://sales/2026/*.parquet", credential=komira.ANONYMOUS))
+        s.add_sql_binding("events", komira.files("https://example.com/sales/2026.parquet", credential=komira.ANONYMOUS))
     except komira.KomiraError as e:
         print(type(e).__name__, e.code)
 

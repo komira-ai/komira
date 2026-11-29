@@ -14,7 +14,7 @@ and no environment variable and touches no global, so equal arguments give a
   pre-order: the footers' statistics and the columns every row group stores
   dictionary encoded, and for an Iceberg table scan the files the host planned
   (`add_iceberg_scan`); and the plan's `UdfRef` list), `ParamTable` (`agg`, `sort`, `topn`, `window`, `asof`, `batches`, and the
-  `UdfRef` list whole, as `udfs`), `LoweredPlan` and the nine refusal
+  `UdfRef` list whole, as `udfs`), `LoweredPlan` and the refusal
   tokens.
 - `cut_walk`: the cutter. A scan opens a pipeline (`SOURCE_PARQUET`, whose
   spec lists the files when there are several; `SOURCE_BATCH` for an in-memory
