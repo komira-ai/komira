@@ -6,12 +6,20 @@ The release publishes a library when it is a member of `PACKAGES` in
 the release's README e2e runs against the installed copy). Every other library has a row here, with
 the reason it is not published. `//release:unpublished_cases` ([unpublished_test.zig](unpublished_test.zig))
 fails the build when a library is neither a member nor in this table, when a row names a member or a
-directory that is no library, when a row does not parse, or when the counts below are not the table's.
+directory that is no library, when a row does not parse, or when a line gives a count of a reason.
 A row whose reason is "depends on an unpublished library" names those libraries in backticks, and each
 must have a row here: when one of them is published, the check refuses the row until it says the
 reason that is left.
 
 So publishing a library deletes its row in the same change, and a new library adds one.
+
+The rows are one library per line in name order, so two changes that each add a library edit
+different lines. For the same reason no line here counts the rows of a reason; this command counts
+them (here for "none"):
+
+```sh
+grep -c '^| \[`[a-z0-9_]*`\](../src/[a-z0-9_]*/) | none |' release/UNPUBLISHED.md
+```
 
 ## The reasons
 
@@ -30,18 +38,6 @@ pending, no README example, depends on an unpublished library, none. The imports
 the library's own sources, not of its tests, docstrings or comments. "internal" and "renamed or
 superseded" are read from the code by hand, and no library has either today. In the detail of a
 "depends on an unpublished library" row, only library names are in backticks.
-
-## Counts
-
-| Reason | Libraries |
-|---|---|
-| no README example | 40 |
-| test-only | 5 |
-| internal | 0 |
-| native dependency pending | 8 |
-| renamed or superseded | 0 |
-| depends on an unpublished library | 138 |
-| none | 7 |
 
 ## The libraries
 
