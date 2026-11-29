@@ -9,7 +9,8 @@ which installed komira's wheel and its requirements into `--site` and starts
 this from an empty working directory outside the checkout. Each `--host-lib`
 is opened by path first: the C++ runtime a user's system provides, which the
 build workers do not (test_installed.py says the same). `--tasks-dir` holds
-the task directories (python/docs/tasks/BUCK, `:tree`).
+the task directories it runs (python/docs/tasks/BUCK: the task's own
+`<task>__files`, or a refusal fixture's tree).
 
 Each case, in the order given, runs in this process as `python <file>` runs
 it (`__name__` is "__main__"), from a new empty directory of its own, so the
