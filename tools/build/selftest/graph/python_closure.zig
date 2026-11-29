@@ -12,6 +12,12 @@
 //!                   (tools/build/lint/doc_tree.bzl) is not walked: its
 //!                   files are data the lints read, every file of a
 //!                   package, and the `file` findings below see its `.py`.
+//!                   Nor is the surface capability matrix
+//!                   (tools/build/lint/surface_capability_matrix.bzl): it
+//!                   depends on each test its rows name only to read the
+//!                   test's providers, and builds and runs none of them, so
+//!                   the Python tests of the pandas and polars cells are
+//!                   findings of their own packages, not of the matrix.
 //!   file <path>     a `.py` file of the repository's trees.
 //!   exec <path>     a release textproto whose `executable:` is a Python
 //!                   interpreter, or a GitHub workflow or action with a
@@ -101,6 +107,17 @@ fn under(path: []const u8, dir: []const u8) bool {
 }
 
 const PYTHON_DIRS = [_][]const u8{ "third_party/python", "tools/build/python" };
+
+/// The kinds whose dependencies are not walked: a doc_tree, whose files are
+/// data, and the surface capability matrix, which only reads the providers of
+/// the tests it names.
+const NOT_WALKED = [_][]const u8{ "doc_tree", "surface_capability_matrix" };
+
+pub fn notWalked(kind: []const u8) bool {
+    const k = kindName(kind);
+    for (NOT_WALKED) |w| if (std.mem.eql(u8, k, w)) return true;
+    return false;
+}
 
 /// Whether `word` names a Python interpreter: `python`, `python3`,
 /// `python3.12`, with any directory and quotes around it.
@@ -228,7 +245,7 @@ pub fn pythonClosure(a: std.mem.Allocator, cell: []const u8, facts: []const u8, 
         try nodes.items[from.?].deps.append(a, to.?);
     }
     for (nodes.items) |*nd| {
-        nd.data_tree = std.mem.eql(u8, kindName(nd.kind), "doc_tree");
+        nd.data_tree = notWalked(nd.kind);
         for (PYTHON_DIRS) |d| {
             if (nd.own == null and under(packageOf(nd.label), d)) nd.own = try std.fmt.allocPrint(a, "it is under {s}/", .{d});
         }
@@ -459,6 +476,34 @@ test "a doc_tree's .py files are data: neither it nor a lint reading it is a fin
     try t.expectEqual(@as(usize, 0), o.refused.len);
 }
 
+test "the surface capability matrix naming a Python test is no finding; the test outside the surface still is" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const facts =
+        "node\tkomira//:surface_capability_matrix (cfg)\tkomira//:surface_capability_matrix\tkomira//tools/build/lint/surface_capability_matrix.bzl:_surface_capability_matrix_rule\n" ++
+        "node\tkomira//src/tests/e2e/pandas_e2e:test_filter (cfg)\tkomira//src/tests/e2e/pandas_e2e:test_filter\tkomira//tools/build/python/defs.bzl:_python_binding_test\n" ++
+        "node\tkomira//src/tests/e2e/sql_e2e:test_x (cfg)\tkomira//src/tests/e2e/sql_e2e:test_x\tkomira//tools/build/python/defs.bzl:_py_test\n" ++
+        "dep\tkomira//:surface_capability_matrix (cfg)\tkomira//src/tests/e2e/pandas_e2e:test_filter (cfg)\n" ++
+        "dep\tkomira//:surface_capability_matrix (cfg)\tkomira//src/tests/e2e/sql_e2e:test_x (cfg)\n" ++
+        "surface\tsrc/tests/e2e/pandas_e2e\n";
+    const o = try run(arena.allocator(), facts, &.{});
+    try t.expectEqual(@as(usize, 1), o.refused.len);
+    try t.expectEqualStrings("target komira//src/tests/e2e/sql_e2e:test_x: it is a Python rule (py_test); Python serves only the Python surface", o.refused[0]);
+}
+
+test "a lint that is not the matrix, depending on a Python test, is a finding" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const facts =
+        "node\tkomira//:other_lint (cfg)\tkomira//:other_lint\tkomira//tools/build/lint/defs.bzl:_other_lint_rule\n" ++
+        "node\tkomira//src/tests/e2e/pandas_e2e:test_filter (cfg)\tkomira//src/tests/e2e/pandas_e2e:test_filter\tkomira//tools/build/python/defs.bzl:_python_binding_test\n" ++
+        "dep\tkomira//:other_lint (cfg)\tkomira//src/tests/e2e/pandas_e2e:test_filter (cfg)\n" ++
+        "surface\tsrc/tests/e2e/pandas_e2e\n";
+    const o = try run(arena.allocator(), facts, &.{});
+    try t.expectEqual(@as(usize, 1), o.refused.len);
+    try t.expectEqualStrings("target komira//:other_lint: its closure holds komira//src/tests/e2e/pandas_e2e:test_filter: it is a Python rule (python_binding_test); Python serves only the Python surface", o.refused[0]);
+}
+
 test "the Python rule kinds, and the kinds that are not" {
     try t.expect(isPythonKind("komira//tools/build/python/defs.bzl:_py_test"));
     try t.expect(isPythonKind("komira//tools/build/python/defs.bzl:_python_oracle"));
@@ -470,6 +515,9 @@ test "the Python rule kinds, and the kinds that are not" {
     try t.expect(!isPythonKind("komira//tools/build/selftest/defs.bzl:graph_check_rule"));
     try t.expectEqualStrings("doc_tree", kindName("komira//tools/build/lint/doc_tree.bzl:doc_tree"));
     try t.expectEqualStrings("zig_exe", kindName("komira//tools/build/mojo/toolchain.bzl:zig_exe_rule"));
+    try t.expect(notWalked("komira//tools/build/lint/doc_tree.bzl:doc_tree"));
+    try t.expect(notWalked("komira//tools/build/lint/surface_capability_matrix.bzl:_surface_capability_matrix_rule"));
+    try t.expect(!notWalked("komira//tools/build/lint/defs.bzl:_markdown_docs"));
 }
 
 test "a textproto whose executable is python3 is refused; one that only mentions it is not" {

@@ -1,13 +1,16 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # Bearer-JWT authentication for http_server: BearerJwtMiddleware[V] in
-# the server's auth slot, and Rs256JwksVerifier, which checks RS256 tokens of
-# one issuer against that issuer's JWK Set (fetched over HTTPS, cached) with
-# jose's JwsVerifier pinned to RS256. Configured by flags (flags.mojo).
+# the server's auth slot, and two verifiers that check tokens of one issuer
+# against that issuer's JWK Set (fetched over HTTPS, cached) with jose's
+# JwsVerifier pinned to one algorithm: Rs256JwksVerifier (RS256) and
+# Es256JwksVerifier (ES256, typ JWT, leeway 0). Configured by flags
+# (flags.mojo).
 #
 # The tests that sign tokens read jose's RSA test key
 # (tests/fixtures/rsa_test_key.pem there); the vocabulary test reads the
-# library's own sources.
+# library's own sources. The ES256 tests (test_es256_anchor, test_es256_jwks)
+# sign with P-256 scalars built in the test and need no data.
 
 _KEY = {
     "src/jose/tests/fixtures/rsa_test_key.pem": "//src/jose:tests/fixtures/rsa_test_key.pem",
@@ -31,6 +34,8 @@ mojo_library(
     ],
     test_srcs = [
         "tests/test_claims.mojo",
+        "tests/test_es256_anchor.mojo",
+        "tests/test_es256_jwks.mojo",
         "tests/test_flags.mojo",
         "tests/test_header_gate.mojo",
         "tests/test_https_fetcher.mojo",

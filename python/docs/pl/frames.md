@@ -21,15 +21,24 @@ A frame is a plan: no verb runs a query, and `collect()` encodes the plan and
 runs it through `komira_plan_stream`. Nothing writes SQL text and nothing
 imports polars.
 
-- **Readers.** `scan_parquet`, `scan_ndjson` and `scan_csv`.
+- **Readers.** `scan_parquet`, `scan_ndjson` and `scan_csv`. `scan_parquet`
+  also takes a glob or a folder and polars' `hive_partitioning` (None: the
+  `key=value` folders are columns for a folder, not for a glob; True: for a
+  glob too; False: never).
 - **`LazyFrame`.** `select`, `with_columns`, `filter`, `sort`, `head`,
   `limit`, `slice`, `tail`, `top_k`, `bottom_k`, `drop`, `rename`,
-  `drop_nulls`, `columns`, `schema`, `explain` and `collect`;
+  `drop_nulls`, `unpivot`, `columns`, `schema`, `explain` and `collect`;
   [`group_by`, `join` and `unique`](group_by_join_unique.md) (newer than
   0.1.1623).
+- **Writing.** [`sink_csv`, `sink_parquet` and `sink_ndjson`](writing_files.md)
+  (newer than 0.1.1623).
 - **Module functions.** `col`, `lit`, `when`, `len`, `concat`.
 - **Names it does not define** raise `AttributeError`, with the refusal
   tables' message for the names they hold.
 
-The expressions are on [their own page](expressions.md). Not built yet: the
-sinks, `from_arrow`, `shift`, `join_asof`, regular expressions and `.dt`.
+The expressions are on [their own page](expressions.md). Not built yet:
+
+- `from_arrow`
+- `join_asof`
+- in `.dt`, everything but `truncate(every)`
+- regular expressions
