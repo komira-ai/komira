@@ -6,9 +6,10 @@
 # Covers: a PLAN_ASOF_JOIN node (`LogicalPlan.asof_join`) over the plans of
 # `read_parquet(...)` and `read_csv(...)` leaves runs through run_plan
 # (optimize, lower to a right SINK_COLLECT segment and a left SINK_ASOF_JOIN
-# segment, run on the pipeline) on 1 and 3 workers, and its rows equal the
-# pinned DuckDB's answer to the same ASOF LEFT JOIN over the same files, as a
-# multiset (the node emits its left rows in its sorted order).
+# segment, run on the pipeline), Parquet on 3 workers and CSV on 1, and its
+# rows equal the pinned DuckDB's answer to the same ASOF LEFT JOIN over the
+# same files, as a multiset (the node emits its left rows in its sorted
+# order).
 #
 # The files and answers are the `:asof_oracle` action in BUCK:
 # tests/asof/data.sql writes the trades t, the quotes q (and q2, the same
@@ -137,9 +138,9 @@ def _two_keys() -> List[_Case]:
 
 
 def _ties() -> List[_Case]:
+    # The cases over q (quote 4 first) are `_keyed()`'s; these are over q2,
+    # the same rows with quote 5 first.
     var out = List[_Case]()
-    out.append(_Case("backward_keyed", "t", "q", _INT, _SYM, ASOF_BACKWARD))
-    out.append(_Case("forward_keyed", "t", "q", _INT, _SYM, ASOF_FORWARD))
     out.append(
         _Case("backward_ties_reordered", "t", "q2", _INT, _SYM, ASOF_BACKWARD)
     )
@@ -238,13 +239,21 @@ def _check(c: _Case, kind: String, workers: Int, mut problems: List[String]) rai
         problems.append(label + ": " + String(e))
 
 
+def _workers(kind: String) -> Int:
+    """Parquet runs on 3 workers (its row groups of 3 rows are several
+    morsels, so the left and right sides are collected from several workers);
+    CSV on 1. `pipeline_exec`'s test_asof_plan runs the segment on 1 to 7."""
+    if kind == "parquet":
+        return 3
+    return 1
+
+
 def _check_all(cases: List[_Case]) raises:
     var problems = List[String]()
     for i in range(len(cases)):
         var kinds = _kinds(cases[i].name)
         for k in range(len(kinds)):
-            _check(cases[i], kinds[k], 1, problems)
-            _check(cases[i], kinds[k], 3, problems)
+            _check(cases[i], kinds[k], _workers(kinds[k]), problems)
     var text = String("")
     for i in range(len(problems)):
         text += "\n  " + problems[i]
