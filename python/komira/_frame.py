@@ -41,15 +41,17 @@ frame with a larger plan and runs nothing; a query runs only at the terminal
   schema, checked in komira/_verbs.py before it is built. `melt` (and
   `komira.melt`) is a union of one projection per value column
   (komira/_unpivot.py), its arguments checked in komira/_verbs.py.
-- Row order (section 7): a sort makes a frame ordered; a filter, a projection
-  that keeps the sort keys, an `assign`, `fillna`, `astype` or `rename` that
-  changes none of them, a `dropna` and `head`
-  keep it ordered, the builder placing filters and projections under the sort
-  and a limit above it, and a sort above a limit when a verb comes after one.
-  `tail` of a sorted frame is sorted. A reduction, `isna`, `notna`,
-  `drop_duplicates`, `concat`, `melt` and `merge` give an unordered frame, except that
-  `groupby(sort=True)` and `merge(sort=True)` sort by their keys; a semi or
-  anti join keeps the order, as a filter does.
+- Row order (section 7): a sort makes a frame ordered. A verb whose rows are
+  rows of the frame (a filter, a projection, a limit) keeps the order unless
+  it drops, renames or replaces the column of a sort key (`_ordered` asks
+  each verb that builds a filter or a projection): the builder places filters
+  and projections under the sort and a limit above it, and a sort above a
+  limit when a verb comes after one, and `tail` of a sorted frame is
+  sorted. A verb that drops, renames or replaces
+  a sort key's column, or whose rows are not the frame's rows one for one (a
+  reduction, a distinct, a union, a join), gives an unordered frame, except
+  that `groupby(sort=True)` and `merge(sort=True)` sort by their keys; a semi
+  or anti join keeps the order, as a filter does.
 - The write terminals `to_parquet`, `to_csv` and `to_json(orient="records",
   lines=True)` run the plan once and write its rows to a file through the same
   plan door, with a write target in the envelope (komira/_write.py); they
@@ -68,7 +70,17 @@ from collections.abc import Callable
 from types import ModuleType
 from typing import TYPE_CHECKING, Any
 
-from . import _display, _groupby, _merge, _ops, _refusals, _resample, _verbs, _windows, _write
+from . import (
+    _display,
+    _groupby,
+    _merge,
+    _ops,
+    _refusals,
+    _resample,
+    _verbs,
+    _windows,
+    _write,
+)
 from ._errors import UnsupportedOperation
 from ._groupby import GroupBy
 from ._missing import present
@@ -652,6 +664,34 @@ class DataFrame:
             seen.add(new)
         plan = _ops.rename(self._plan, mapping)
         return self._ordered(plan, lambda keys: all(mapping.get(k.column, k.column) == k.column for k in keys))
+
+    def drop(
+        self,
+        labels: str | list[str] | tuple[str, ...] | None = None,
+        *,
+        axis: int | str = 0,
+        index: object = None,
+        columns: str | list[str] | tuple[str, ...] | None = None,
+        level: object = None,
+        inplace: bool = False,
+        errors: str = "raise",
+    ) -> DataFrame:
+        """A frame without the named columns, the others kept in their order:
+        `columns` is a name or a list of names, and `labels` with `axis=1` is
+        the same. A name the frame lacks is a `KeyError`, pandas' default, and
+        is skipped with `errors="ignore"`. A frame has no row labels to drop,
+        and one with no column left is refused. Builds one projection, none
+        when no column is dropped."""
+        names = _verbs.drop_names(labels, axis, index, columns, level, inplace, errors)
+        existing = self._plan.columns
+        if errors == "raise":
+            _ops.require_columns(names, existing)
+        kept = [name for name in existing if name not in names]
+        if not kept:
+            raise UnsupportedOperation(
+                "drop would leave the frame with no columns, which komira does not build: keep at least one column"
+            )
+        return self._select(kept)
 
     def add_prefix(self, prefix: str, axis: int | str | None = None) -> DataFrame:
         """A frame with `prefix` put before every column name."""

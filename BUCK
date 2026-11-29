@@ -354,8 +354,10 @@ no_endpoint(
 # src/), so a new one is checked with no edit here. `map` is the module map:
 # every one of those packages has exactly one row there, and no row names a
 # directory that is not a package, so a new, moved or deleted package fails
-# here until the map says so. Declared in every checkout, so a repository
-# using komira as a cell builds it by name.
+# here until the map says so. The rows of each table of the map are in name
+# order, so two changes that each add a package edit different lines.
+# Declared in every checkout, so a repository using komira as a cell builds
+# it by name.
 src_layout(
     name = "src_layout",
     map = "docs/architecture.md",
@@ -508,7 +510,7 @@ _TESTS_LINTS = [
 [surface_capability_matrix(
     name = "surface_capability_matrix",
     capabilities = CAPABILITIES,
-    floor = 31,
+    floor = 86,
     grounding = {
         "src/arrow/write_target.mojo": ["WFMT_"],
         "src/plan_expr/expr.mojo": ["EXPR_"],

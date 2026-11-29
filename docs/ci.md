@@ -975,7 +975,7 @@ last word.
 [`release/UNPUBLISHED.md`](../release/UNPUBLISHED.md) with the reason it is not published, and
 `//release:unpublished_cases` refuses a pull request that leaves a library out of both, keeps the row of a member,
 keeps a row for a deleted directory, keeps a row that names a published library as the one it waits for, or holds a
-row that does not parse, rows out of order, or counts that are not the table's. So the
+row that does not parse, rows out of order, or a line that counts the rows of a reason. So the
 pull request that publishes a library deletes its row, and the one that adds a library adds a row.
 
 **Every README says who runs its examples.** [`release/README_COVERAGE.md`](../release/README_COVERAGE.md) lists
@@ -1760,6 +1760,14 @@ the same Python files, METADATA (so the same Requires-Python and classifiers) an
 byte, WHEEL differing only in its Tag's platform part (both `py3-none`), and the files only one wheel has
 are its native libraries: `libkomira.dylib` and the three runtime dylibs on macOS; `libkomira.so`, the
 eleven native owner libraries and the three runtime `.so` files on Linux.
+
+**What the macOS wheel takes from the host, before the merge.** The libraries libkomira opens at run time
+with `dlopen` are in neither wheel. `//tools/build/package/libkomira:dist_opens`, a Linux target of the pull
+request's check, refuses at analysis a Mojo closure of libkomira that opens a library the hosts of a
+platform of the native directory do not provide (`HOST_LIBS` of `tools/build/package/system_libs.bzl`; macOS
+provides libz, libbz2 and liblzma). The `dlopen` declarations are the same for every platform, so the
+macOS row is judged on Linux, and a change to one of them selects the check through libkomira's closure.
+The macOS install test itself stays in this workflow, never in a pull request (B9).
 
 
 ### Which run to look at
