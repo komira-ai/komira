@@ -87,7 +87,7 @@ The golden (`src/so/abi/komira.tsv`) holds both.
   library (komira's Python runtime is `libkomira_udf_python.so`), opened by
   `src/udf_host` ([src/so/README.md](../../src/so/README.md)). The Python
   package sets it the first time a plan with UDFs runs on a session
-  (`python/komira/_udf_runtime.py`). The export list is then twenty-eight.
+  (`python/komira/_udf_runtime.py`). Its row in `src/so/abi/komira.tsv` is the one of version 1.12.
   Not built: the SQL call of a Python function, the `ROW` and
   `MAP_BATCHES_FRAME` kinds, grouped UDFs, memory accounting for a UDF, a host
   cancel of a running UDF call, and a bound on a runtime's start-up and
