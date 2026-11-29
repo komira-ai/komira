@@ -202,6 +202,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`parquet_footers`](../src/parquet_footers/) | depends on an unpublished library | imports `arrow`, `async_rt`, `fs`, `iceberg_scan`, `lowering`, `parquet`, `plan_expr`, `plan_stats`, `scan_source`, `sql` |
 | [`parquet_scan`](../src/parquet_scan/) | depends on an unpublished library | imports `arrow`, `async_rt`, `batch_eval`, `column_kernels`, `engine_runtime`, `exec_types`, `fs`, `host_profile`, `morsel`, `parquet`, `phase_timers`, `plan_expr`, `plan_stats`, `scan_planning`, `scan_source` |
 | [`parquet_writer`](../src/parquet_writer/) | depends on an unpublished library | imports `arrow`, `column_kernels`, `parquet_codec` |
+| [`password`](../src/password/) | none | every library it imports is published, and its README.md holds 4 examples |
 | [`phase_timers`](../src/phase_timers/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`physical_plan`](../src/physical_plan/) | depends on an unpublished library | imports `arrow`, `plan_expr`, `plan_ir` |
 | [`pipeline_exec`](../src/pipeline_exec/) | depends on an unpublished library | imports `arrow`, `async_rt`, `batch_eval`, `column_kernels`, `csv`, `engine_runtime`, `exec_types`, `fs`, `iceberg_scan`, `join_assembly`, `jsonl`, `morsel`, `op_join_probe`, `op_sort`, `op_sources`, `op_spill_rows`, `op_window`, `operator_api`, `parquet`, `parquet_codec`, `parquet_scan`, `phase_timers`, `physical_plan`, `plan_expr`, `plan_ir`, `plan_stats`, `scan_planning` |
