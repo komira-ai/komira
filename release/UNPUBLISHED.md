@@ -140,6 +140,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`iceberg`](../src/iceberg/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`iceberg_catalog`](../src/iceberg_catalog/) | depends on an unpublished library | imports `arrow`, `async_rt`, `fs`, `http_client`, `http_core`, `iceberg`, `objectstore` |
 | [`iceberg_scan`](../src/iceberg_scan/) | depends on an unpublished library | imports `arrow`, `async_rt`, `avro`, `column_kernels`, `fs`, `parquet`, `physical_plan`, `plan_expr`, `scan_source` |
+| [`identity_token`](../src/identity_token/) | depends on an unpublished library | imports `jose`, `jwks`, `secret_store` |
 | [`imap_server`](../src/imap_server/) | depends on an unpublished library | imports `async_rt`, `comms_index`, `mail_auth`, `mail_store`, `mail_tls`, `objectstore`, `smtp_server` |
 | [`job_supervisor`](../src/job_supervisor/) | depends on an unpublished library | imports `async_rt`, `aws_core`, `gcp_core`, `http_client`, `http_core`, `objectstore`, `objectstore_gcs`, `objectstore_s3`, `secret_env`, `secret_store`, `supervisor` |
 | [`join_assembly`](../src/join_assembly/) | depends on an unpublished library | imports `arrow`, `column_kernels`, `plan_ir` |

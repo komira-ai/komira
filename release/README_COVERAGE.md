@@ -157,6 +157,7 @@ Run by nobody:
 | [`iceberg`](../src/iceberg/README.md) | no | no | mojo_library | yes | build gate |
 | [`iceberg_catalog`](../src/iceberg_catalog/README.md) | no | no | mojo_library | yes | build gate |
 | [`iceberg_scan`](../src/iceberg_scan/README.md) | no | no | mojo_library | yes | build gate |
+| [`identity_token`](../src/identity_token/README.md) | no | no | mojo_library | yes | build gate |
 | [`imap_server`](../src/imap_server/README.md) | no | no | mojo_library | yes | build gate |
 | [`job_report_proto`](../src/job_report_proto/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`job_supervisor`](../src/job_supervisor/README.md) | no | no | mojo_library | yes | build gate |
