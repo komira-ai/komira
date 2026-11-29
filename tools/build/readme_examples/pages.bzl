@@ -2,11 +2,13 @@
 
 A package README (tools/build/mojo/readme.bzl, a source-first library's
 `[tests][readme]`) and the task pages of a language
-(python/task_examples.bzl, `:pages`) are held by the same two commands of
-the README examples tool (//tools/build/readme_examples:tool, include.zig):
-`check`, the freshness check, and `fill`, the patch that mends a stale page.
-The kind (`readme` or `task`) is the row of the tool's rule table that says
-where a page's files are and how each is fenced; every rule is the same.
+(tools/build/readme_examples/task_pages.bzl, `:pages`) are held by the same
+two commands of the README examples tool
+(//tools/build/readme_examples:tool, include.zig): `check`, the freshness
+check, and `fill`, the patch that mends a stale page. The kind (`readme` or
+`task`, with the profile of the language for `task`) is the row of the
+tool's rule table that says where a page's files are and how each is
+fenced; every rule is the same.
 Both callers expose the two outputs as the sub-targets `[check]` and
 `[fill]` (docs/design/documentation_tests.md, "Include, `fill` and
 freshness").
@@ -29,23 +31,27 @@ def _pages_args(pages):
             args.append(cmd_args("--example", cmd_args(path, f, delimiter = "=")))
     return args
 
-def pages_check_and_fill(ctx, tool, kind, pages, check_out, fill_out, env = {}, category = "pages"):
+def pages_check_and_fill(ctx, tool, kind, pages, check_out, fill_out, env = {}, category = "pages", profile = None):
     """Declares `check` and `fill` of `pages` (each made by `page`), of the
     kind `kind`, with the tool `tool` (a RunInfo): the check writes
     `check_out` (one line per page; a refusal fails the action, naming
     `<display>:<line>`), and `fill` writes `fill_out`, the patch `git apply`
     takes from the repository root (empty when every page is fresh).
+    `profile` names the form of the pages of the kind `task` (the tool's
+    `--profile`, tools/build/readme_examples/profiles.zig); it is None for a
+    README, which has none.
     Returns struct(check, fill), the two outputs."""
     args = _pages_args(pages)
+    kind_args = ["--kind", kind] if profile == None else ["--kind", kind, "--profile", profile]
     check = ctx.actions.declare_output(check_out)
     ctx.actions.run(
-        cmd_args(tool, "check", "--kind", kind, args, "--out", check.as_output()),
+        cmd_args(tool, "check", kind_args, args, "--out", check.as_output()),
         env = env,
         category = category + "_check",
     )
     fill = ctx.actions.declare_output(fill_out)
     ctx.actions.run(
-        cmd_args(tool, "fill", "--kind", kind, args, "--out", fill.as_output()),
+        cmd_args(tool, "fill", kind_args, args, "--out", fill.as_output()),
         env = env,
         category = category + "_fill",
     )

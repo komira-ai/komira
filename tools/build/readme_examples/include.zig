@@ -17,11 +17,17 @@
 //!     order mark, no carriage return and no line that ends in a space or a
 //!     tab.
 //!   - Every file the document must show is shown by exactly one include
-//!     (a README: each `.mojo` its library lists; a task page: `example.py`
-//!     and `expected_output.txt`), and no file is shown twice.
-//!   - A fence of the kind's code word (`mojo`, `mojo module` too, for a
-//!     README; `python` for a task page) is an include; a task page may
-//!     instead give `<!-- not-tested: <reason> -->` on the line before it.
+//!     (a README: each `.mojo` its library lists; a task page: its profile's
+//!     example, such as `example.py`, and `expected_output.txt`), and no file
+//!     is shown twice.
+//!   - A fence of one of the kind's code words (`mojo`, `mojo module` too, for
+//!     a README; the word of every profile, profiles.zig, for a task page:
+//!     `sql`, `python`, `typescript` and `mojo`) is an include; a task page
+//!     may instead give `<!-- not-tested: <reason> -->` on the line before
+//!     it.
+//!   - A task page refuses a fence that shows no file and whose first word
+//!     is a near miss of a profile's word (`SQL`, `py`, `ts`, `Mojo`), naming
+//!     the word to write. A README refuses none.
 //!   - A ```text fence directly after code (a fence whose word is not
 //!     `text`) or after an included fence, with only blank lines between,
 //!     is output no run printed unless it is itself an include, so it says
@@ -50,6 +56,7 @@
 const std = @import("std");
 const md = @import("markdown");
 const markers = @import("markers.zig");
+const profiles = @import("profiles.zig");
 const Allocator = std.mem.Allocator;
 
 /// The marker words, spelled once (markers.zig).
@@ -79,6 +86,12 @@ pub const Ext = struct {
     output_of: ?[]const u8 = null,
 };
 
+/// A fence word a kind refuses, and the word to write instead.
+pub const Near = struct {
+    miss: []const u8,
+    use: []const u8,
+};
+
 /// A kind of document that shows files: one row of the rule table
 /// (docs/design/documentation_tests.md, "Source-first for every kind that
 /// shows code"). Every rule of `check` is the same for every kind; a row
@@ -102,8 +115,11 @@ pub const Kind = struct {
     /// (and so is refused, since no include can show it): a README's list
     /// is its examples alone, a task directory's every file it holds.
     show_unknown: bool,
-    /// The fence word whose fences are code a run must back.
-    code: []const u8,
+    /// The fence words whose fences are code a run must back.
+    codes: []const []const u8,
+    /// The fence words refused by name on a fence that shows no file, each
+    /// with the word to write.
+    near: []const Near,
     /// Whether a not-tested reason may stand for an include on such a fence.
     untested_code: bool,
     /// The refusal of a code fence that shows no file, after its fence.
@@ -130,7 +146,8 @@ pub const README = Kind{
     .pattern = "examples/<name>.mojo",
     .required = &.{},
     .show_unknown = true,
-    .code = "mojo",
+    .codes = &.{"mojo"},
+    .near = &.{},
     .untested_code = false,
     .code_rule = "every example of a source-first README is a file of examples/, shown by <!-- include examples/<name>.mojo --> on the line before its fence",
     .unlisted = "no such example: the library's readme_examples (its BUCK file) lists no",
@@ -138,40 +155,83 @@ pub const README = Kind{
     .fill_hint = "build the library's [tests][readme][fill] sub-target and apply the patch it writes with git apply",
 };
 
-/// A task page (python/docs/tasks/<rank>-<slug>/page.md; tasks.zig,
-/// python/task_examples.bzl).
-pub const TASK = Kind{
-    .name = "task",
-    .doc = "a task page",
-    .dir = "",
-    .exts = &.{
-        .{ .ext = ".py", .word = "python", .shown = false },
-        .{ .ext = ".txt", .word = "text", .shown = false },
-    },
-    .pattern = "<file>",
-    .required = &.{ "example.py", "expected_output.txt" },
-    .show_unknown = false,
-    .code = "python",
-    .untested_code = true,
-    .code_rule = "put <!-- include <file> --> or <!-- not-tested: <reason> --> on the line before it",
-    .unlisted = "the task directory has no",
-    .unshown = "is a file every task page shows",
-    .fill_hint = "build the [fill] sub-target of the task pages' check (:pages of the tree's BUCK file) and apply the patch it writes with git apply",
+/// The code word of every profile: each is code on every task page, so a
+/// page of one form cannot show another form's program unchecked.
+const TASK_CODES = blk: {
+    var words: [profiles.PROFILES.len][]const u8 = undefined;
+    for (profiles.PROFILES, 0..) |p, i| words[i] = p.word;
+    break :blk words;
 };
 
-/// Every kind, the rule table.
-pub const KINDS = [_]*const Kind{ &README, &TASK };
+/// The near miss of every profile, with the word to write.
+const TASK_NEAR = blk: {
+    var near: [profiles.PROFILES.len]Near = undefined;
+    for (profiles.PROFILES, 0..) |p, i| near[i] = .{ .miss = p.near_miss, .use = p.word };
+    break :blk near;
+};
 
-/// The kind named `name`, or null.
-pub fn kindNamed(name: []const u8) ?*const Kind {
-    for (KINDS) |k| {
-        if (std.mem.eql(u8, k.name, name)) return k;
-    }
+const TASK_FILL_HINT_TEXT = "build the [fill] sub-target of the task pages' check (:pages of the tree's BUCK file) and apply the patch it writes with git apply";
+
+/// The row of a task page of the profile number `i` of PROFILES (the files
+/// are those of a task directory, named alone: the profile's example and
+/// `.txt`).
+fn TaskRow(comptime i: usize) type {
+    const p = profiles.PROFILES[i];
+    return struct {
+        const exts = [_]Ext{
+            .{ .ext = p.ext, .word = p.word, .shown = false },
+            .{ .ext = ".txt", .word = "text", .shown = false },
+        };
+        const required = [_][]const u8{ p.example, profiles.EXPECTED };
+        const kind = Kind{
+            .name = "task",
+            .doc = "a task page",
+            .dir = "",
+            .exts = &exts,
+            .pattern = "<file>",
+            .required = &required,
+            .show_unknown = false,
+            .codes = &TASK_CODES,
+            .near = &TASK_NEAR,
+            .untested_code = true,
+            .code_rule = "put <!-- include <file> --> or <!-- not-tested: <reason> --> on the line before it",
+            .unlisted = "the task directory has no",
+            .unshown = "is a file every task page shows",
+            .fill_hint = TASK_FILL_HINT_TEXT,
+        };
+    };
+}
+
+/// A task page (<tree>/<rank>-<slug>/page.md; tasks.zig,
+/// tools/build/readme_examples/task_pages.bzl): one row per profile, in the
+/// profiles' order.
+pub const TASKS = blk: {
+    var rows: [profiles.PROFILES.len]*const Kind = undefined;
+    for (0..profiles.PROFILES.len) |i| rows[i] = &TaskRow(i).kind;
+    break :blk rows;
+};
+
+/// Every kind, the rule table: the README, then a task page of each profile.
+pub const KINDS = [_]*const Kind{&README} ++ TASKS;
+
+/// The task page kind of the profile `p`.
+pub fn taskKind(p: *const profiles.Profile) *const Kind {
+    return TASKS[profiles.indexOf(p)];
+}
+
+/// The kind `check --kind` and `fill --kind` take `name` to be: `readme`
+/// (with no profile), or `task` with the profile `profile`; null otherwise.
+pub fn kindNamed(name: []const u8, profile: ?*const profiles.Profile) ?*const Kind {
+    if (std.mem.eql(u8, name, README.name)) return if (profile == null) &README else null;
+    if (std.mem.eql(u8, name, "task")) return if (profile) |p| taskKind(p) else null;
     return null;
 }
 
 /// The README kind's stale hint (the README tests name it).
 pub const FILL_HINT = README.fill_hint;
+
+/// A task page's stale hint (the task page tests name it).
+pub const TASK_FILL_HINT = TASK_FILL_HINT_TEXT;
 
 /// A file the document may show: its path as an include names it
 /// (`examples/<name>.mojo`, `example.py`) and its bytes.
@@ -571,8 +631,12 @@ pub fn check(alloc: Allocator, kind: *const Kind, text: []const u8, display: []c
         if (included[k]) continue;
         const word = firstWord(f.info);
         const reason = f.open_line > 0 and markers.marker(lines[f.open_line - 1], MARKERS.not_tested) != null;
-        if (std.mem.eql(u8, word, kind.code)) {
+        if (isCodeWord(kind, word)) {
             if (!(reason and kind.untested_code)) try c.refuse(f.open_line + 1, "a ```{s} fence that shows no file: {s}", .{ f.info, kind.code_rule });
+            continue;
+        }
+        if (nearMissOf(kind, word)) |use| {
+            try c.refuse(f.open_line + 1, "a ```{s} fence: write ```{s}", .{ word, use });
             continue;
         }
         if (!std.mem.eql(u8, word, "text")) continue;
@@ -607,6 +671,21 @@ pub fn check(alloc: Allocator, kind: *const Kind, text: []const u8, display: []c
         .fillable = fillable,
         .shown = shown,
     };
+}
+
+fn isCodeWord(kind: *const Kind, word: []const u8) bool {
+    for (kind.codes) |w| {
+        if (std.mem.eql(u8, w, word)) return true;
+    }
+    return false;
+}
+
+/// The word to write instead of `word`, when it is a near miss `kind` refuses.
+fn nearMissOf(kind: *const Kind, word: []const u8) ?[]const u8 {
+    for (kind.near) |n| {
+        if (std.mem.eql(u8, n.miss, word)) return n.use;
+    }
+    return null;
 }
 
 fn isRequired(kind: *const Kind, path: []const u8) bool {

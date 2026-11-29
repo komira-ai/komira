@@ -1,26 +1,67 @@
-//! The rule table (include.zig, KINDS): a README and a task page are held
-//! by the same rules and differ only by their row, so each test here runs
-//! one rule on both kinds, each refusal word for word.
+//! The rule table (include.zig, KINDS): a README and a task page of each
+//! profile are held by the same rules and differ only by their row, so each
+//! test here runs one rule on every kind, each refusal word for word.
 
 const std = @import("std");
 const inc = @import("include.zig");
+const profiles = @import("profiles.zig");
 const t = std.testing;
 
 const Arena = std.heap.ArenaAllocator;
 
 const MAIN = "def main():\n    print(1)\n";
 
+const TASK_CODE_RULE = "put <!-- include <file> --> or <!-- not-tested: <reason> --> on the line before it";
+
 fn refusals(a: std.mem.Allocator, kind: *const inc.Kind, text: []const u8, display: []const u8, listed: []const inc.Listed) ![]const u8 {
     const c = try inc.check(a, kind, text, display, listed);
     return std.mem.join(a, "\n", c.refusals);
 }
 
-test "the table has a row for a README and one for a task page, found by name" {
-    try t.expectEqual(@as(usize, 2), inc.KINDS.len);
-    try t.expectEqual(&inc.README, inc.kindNamed("readme").?);
-    try t.expectEqual(&inc.TASK, inc.kindNamed("task").?);
-    try t.expectEqual(@as(?*const inc.Kind, null), inc.kindNamed("Readme"));
-    try t.expectEqual(@as(?*const inc.Kind, null), inc.kindNamed(""));
+/// The task page kind of the profile `name`.
+fn task(name: []const u8) *const inc.Kind {
+    return inc.taskKind(profiles.named(name).?);
+}
+
+test "the table has a row for a README and one for a task page of each profile, found by name and profile" {
+    try t.expectEqual(1 + profiles.PROFILES.len, inc.KINDS.len);
+    try t.expectEqual(&inc.README, inc.kindNamed("readme", null).?);
+    for (0..profiles.PROFILES.len) |i| {
+        const p = &profiles.PROFILES[i];
+        const kind = inc.kindNamed("task", p).?;
+        try t.expectEqual(inc.KINDS[1 + i], kind);
+        try t.expectEqual(kind, inc.taskKind(p));
+        try t.expectEqualStrings("task", kind.name);
+        // The profile's own program and the expected output are the files every page shows.
+        try t.expectEqual(@as(usize, 2), kind.required.len);
+        try t.expectEqualStrings(p.example, kind.required[0]);
+        try t.expectEqualStrings("expected_output.txt", kind.required[1]);
+        try t.expectEqualStrings(p.ext, kind.exts[0].ext);
+        try t.expectEqualStrings(p.word, kind.exts[0].word);
+        try t.expectEqualStrings(".txt", kind.exts[1].ext);
+        try t.expectEqualStrings("text", kind.exts[1].word);
+    }
+    // A task page needs its profile, a README has none, and no other name is a kind.
+    try t.expectEqual(@as(?*const inc.Kind, null), inc.kindNamed("task", null));
+    try t.expectEqual(@as(?*const inc.Kind, null), inc.kindNamed("readme", profiles.named("python")));
+    try t.expectEqual(@as(?*const inc.Kind, null), inc.kindNamed("Readme", null));
+    try t.expectEqual(@as(?*const inc.Kind, null), inc.kindNamed("", null));
+}
+
+test "every task page lists every profile's word as code, and refuses every near miss; a README lists mojo and refuses none" {
+    try t.expectEqual(@as(usize, 1), inc.README.codes.len);
+    try t.expectEqualStrings("mojo", inc.README.codes[0]);
+    try t.expectEqual(@as(usize, 0), inc.README.near.len);
+    for (profiles.PROFILES) |p| {
+        const kind = task(p.name);
+        try t.expectEqual(profiles.PROFILES.len, kind.codes.len);
+        try t.expectEqual(profiles.PROFILES.len, kind.near.len);
+        for (profiles.PROFILES, kind.codes, kind.near) |q, w, n| {
+            try t.expectEqualStrings(q.word, w);
+            try t.expectEqualStrings(q.near_miss, n.miss);
+            try t.expectEqualStrings(q.word, n.use);
+        }
+    }
 }
 
 test "an include outside its kind's directory or extensions is refused, for each kind" {
@@ -38,11 +79,11 @@ test "an include outside its kind's directory or extensions is refused, for each
         .{ .kind = &inc.README, .path = "examples/sub/a.mojo", .want = readme_shape },
         .{ .kind = &inc.README, .path = "examples/..a.mojo", .want = readme_shape },
         // A task page names a .py or .txt of its own directory, alone.
-        .{ .kind = &inc.TASK, .path = "examples/a.py", .want = task_shape },
-        .{ .kind = &inc.TASK, .path = "a.mojo", .want = task_shape },
-        .{ .kind = &inc.TASK, .path = "a.expected_output.md", .want = task_shape },
-        .{ .kind = &inc.TASK, .path = ".py", .want = task_shape },
-        .{ .kind = &inc.TASK, .path = "../a.py", .want = task_shape },
+        .{ .kind = task("python"), .path = "examples/a.py", .want = task_shape },
+        .{ .kind = task("python"), .path = "a.mojo", .want = task_shape },
+        .{ .kind = task("python"), .path = "a.expected_output.md", .want = task_shape },
+        .{ .kind = task("python"), .path = ".py", .want = task_shape },
+        .{ .kind = task("python"), .path = "../a.py", .want = task_shape },
     };
     for (cases) |k| {
         const text = try std.fmt.allocPrint(a, "<!-- include {s} -->\n```mojo\n```\n", .{k.path});
@@ -61,8 +102,11 @@ test "the fence word is the extension's, for each kind" {
     const a = arena.allocator();
     const cases = [_]struct { kind: *const inc.Kind, path: []const u8, word: []const u8, other: []const u8, ext: []const u8 }{
         .{ .kind = &inc.README, .path = "examples/a.mojo", .word = "mojo", .other = "python", .ext = ".mojo" },
-        .{ .kind = &inc.TASK, .path = "a.py", .word = "python", .other = "py", .ext = ".py" },
-        .{ .kind = &inc.TASK, .path = "a.txt", .word = "text", .other = "output", .ext = ".txt" },
+        .{ .kind = task("python"), .path = "a.py", .word = "python", .other = "py", .ext = ".py" },
+        .{ .kind = task("python"), .path = "a.txt", .word = "text", .other = "output", .ext = ".txt" },
+        .{ .kind = task("typescript"), .path = "a.ts", .word = "typescript", .other = "ts", .ext = ".ts" },
+        .{ .kind = task("sql"), .path = "a.sql", .word = "sql", .other = "SQL", .ext = ".sql" },
+        .{ .kind = task("mojo"), .path = "a.mojo", .word = "mojo", .other = "Mojo", .ext = ".mojo" },
     };
     for (cases) |k| {
         const listed = [_]inc.Listed{.{ .path = k.path, .data = "1\n" }};
@@ -83,7 +127,8 @@ test "fill writes a stale page of either kind from its files, lengthening a fenc
     const file = "s = \"\"\"\n```\n\"\"\"\nprint(s)\n";
     const cases = [_]struct { kind: *const inc.Kind, path: []const u8, word: []const u8 }{
         .{ .kind = &inc.README, .path = "examples/a.mojo", .word = "mojo" },
-        .{ .kind = &inc.TASK, .path = "example.py", .word = "python" },
+        .{ .kind = task("python"), .path = "example.py", .word = "python" },
+        .{ .kind = task("typescript"), .path = "example.ts", .word = "typescript" },
     };
     for (cases) |k| {
         const listed = [_]inc.Listed{.{ .path = k.path, .data = file }};
@@ -149,10 +194,11 @@ test "a code fence that shows no file: a README refuses it even with a reason, a
     defer arena.deinit();
     const a = arena.allocator();
     try t.expectEqualStrings("p.md:2: a ```mojo fence that shows no file: " ++ inc.README.code_rule, try refusals(a, &inc.README, "<!-- not-tested: needs a GPU -->\n```mojo\nx\n```\n", "p.md", &.{}));
-    try t.expectEqualStrings("", try refusals(a, &inc.TASK, "<!-- not-tested: needs Postgres -->\n```python\nx\n```\n", "p.md", &.{}));
-    // Another kind's code word is not code to this one.
+    try t.expectEqualStrings("", try refusals(a, task("python"), "<!-- not-tested: needs Postgres -->\n```python\nx\n```\n", "p.md", &.{}));
+    // A README holds only mojo as code; a task page holds the word of every profile, so the page of one form cannot show another form's program unchecked.
     try t.expectEqualStrings("", try refusals(a, &inc.README, "```python\nx\n```\n", "p.md", &.{}));
-    try t.expectEqualStrings("", try refusals(a, &inc.TASK, "```mojo\nx\n```\n", "p.md", &.{}));
+    try t.expectEqualStrings("p.md:1: a ```mojo fence that shows no file: " ++ TASK_CODE_RULE, try refusals(a, task("python"), "```mojo\nx\n```\n", "p.md", &.{}));
+    try t.expectEqualStrings("p.md:1: a ```python fence that shows no file: " ++ TASK_CODE_RULE, try refusals(a, task("typescript"), "```python\nx\n```\n", "p.md", &.{}));
 }
 
 test "hidden lines and misspelt markers are refused on a task page as on a README" {
@@ -160,7 +206,7 @@ test "hidden lines and misspelt markers are refused on a task page as on a READM
     defer arena.deinit();
     const a = arena.allocator();
     try t.expectEqualStrings("p.md:1: hidden lines (`<!-- mojo-hidden`) are the inline model's: a task page shows the whole file, so the lines go in the example's file\n" ++
-        "p.md:2: `<!-- Include example.py -->` is not a marker: an include is the whole line `<!-- include <file> -->` and a reason the whole line `<!-- not-tested: <reason> -->`, each at the start of its line", try refusals(a, &inc.TASK, "<!-- mojo-hidden x = 1 -->\n<!-- Include example.py -->\n", "p.md", &.{}));
+        "p.md:2: `<!-- Include example.py -->` is not a marker: an include is the whole line `<!-- include <file> -->` and a reason the whole line `<!-- not-tested: <reason> -->`, each at the start of its line", try refusals(a, task("python"), "<!-- mojo-hidden x = 1 -->\n<!-- Include example.py -->\n", "p.md", &.{}));
 }
 
 test "a file that may not be shown is refused for each kind: empty, a byte order mark, a carriage return, no final line feed, a trailing space" {
@@ -177,7 +223,8 @@ test "a file that may not be shown is refused for each kind: empty, a byte order
     };
     const cases = [_]struct { kind: *const inc.Kind, path: []const u8, word: []const u8 }{
         .{ .kind = &inc.README, .path = "examples/a.mojo", .word = "mojo" },
-        .{ .kind = &inc.TASK, .path = "example.py", .word = "python" },
+        .{ .kind = task("python"), .path = "example.py", .word = "python" },
+        .{ .kind = task("typescript"), .path = "example.ts", .word = "typescript" },
     };
     for (cases) |k| {
         for (bad) |b| {
@@ -196,5 +243,35 @@ test "a listed file no include can show: a README refuses it, a task directory's
     defer arena.deinit();
     const a = arena.allocator();
     try t.expectEqualStrings("p.md: examples/notes.txt is listed in readme_examples and no <!-- include examples/notes.txt --> shows it", try refusals(a, &inc.README, "# p\n", "p.md", &.{.{ .path = "examples/notes.txt", .data = "n\n" }}));
-    try t.expectEqualStrings("", try refusals(a, &inc.TASK, "# p\n", "p.md", &.{ .{ .path = "data.csv", .data = "a\n" }, .{ .path = "probe_x.py", .data = "x\n" } }));
+    try t.expectEqualStrings("", try refusals(a, task("python"), "# p\n", "p.md", &.{ .{ .path = "data.csv", .data = "a\n" }, .{ .path = "probe_x.py", .data = "x\n" } }));
+}
+
+test "a near miss of a fence word is refused on a task page of every profile, and a README refuses none" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const cases = [_]struct { miss: []const u8, use: []const u8 }{
+        .{ .miss = "SQL", .use = "sql" },
+        .{ .miss = "py", .use = "python" },
+        .{ .miss = "ts", .use = "typescript" },
+        .{ .miss = "Mojo", .use = "mojo" },
+    };
+    for (cases) |k| {
+        const text = try std.fmt.allocPrint(a, "```{s}\nx\n```\n", .{k.miss});
+        const want = try std.fmt.allocPrint(a, "p.md:1: a ```{s} fence: write ```{s}", .{ k.miss, k.use });
+        for (profiles.PROFILES) |p| {
+            try t.expectEqualStrings(want, try refusals(a, task(p.name), text, "p.md", &.{}));
+            // A reason does not excuse a near miss: the word is wrong, not the file's absence.
+            const marked = try std.fmt.allocPrint(a, "<!-- not-tested: shown only -->\n{s}", .{text});
+            const want_marked = try std.fmt.allocPrint(a, "p.md:2: a ```{s} fence: write ```{s}", .{ k.miss, k.use });
+            try t.expectEqualStrings(want_marked, try refusals(a, task(p.name), marked, "p.md", &.{}));
+        }
+        try t.expectEqualStrings("", try refusals(a, &inc.README, text, "p.md", &.{}));
+    }
+    // Words that are no profile's near miss are plain fences, on both kinds.
+    for ([_][]const u8{ "Python", "typescript2", "javascript", "sh", "" }) |word| {
+        const text = try std.fmt.allocPrint(a, "```{s}\nx\n```\n", .{word});
+        try t.expectEqualStrings("", try refusals(a, &inc.README, text, "p.md", &.{}));
+        try t.expectEqualStrings("", try refusals(a, task("python"), text, "p.md", &.{}));
+    }
 }

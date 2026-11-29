@@ -5,7 +5,8 @@
 //! files, a README or a task page (include.zig), the exact output compare
 //! (output.zig), and `migrate` from the inline model (migrate.zig); the
 //! check that a fixture's run fails as it must (expect_failure.zig); and the
-//! check of the common-task pages (tasks.zig). mojo_library runs `generate`,
+//! check of the common-task pages of each form's tree (tasks.zig,
+//! profiles.zig). mojo_library runs `generate`,
 //! and for a source-first README `check` and `fill`, as actions on its
 //! package's README.md (tools/build/mojo/readme.bzl), and so do the coverage
 //! build and the README API census (tools/build/lint/readme_api_coverage.bzl).
@@ -32,6 +33,7 @@ test {
     _ = @import("link_test.zig");
     _ = @import("tasks_test.zig");
     _ = @import("task_page_test.zig");
+    _ = @import("profiles_test.zig");
     _ = @import("include_test.zig");
     _ = @import("migrate_test.zig");
     _ = @import("expect_failure_test.zig");

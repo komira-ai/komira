@@ -1,10 +1,12 @@
-//! The rules of a task page (task_page.zig, the TASK row of include.zig):
-//! includes, fences that show no file, and the title, each refusal word for
-//! word with its line.
+//! The rules of a task page (task_page.zig, the task rows of include.zig):
+//! includes, fences that show no file, near-miss fence words, and the title,
+//! each refusal word for word with its line, for the python and the
+//! typescript profile.
 
 const std = @import("std");
 const page = @import("task_page.zig");
 const include = @import("include.zig");
+const profiles = @import("profiles.zig");
 const t = std.testing;
 
 const Arena = std.heap.ArenaAllocator;
@@ -12,9 +14,16 @@ const Arena = std.heap.ArenaAllocator;
 const Q = "How do I a?";
 const EXAMPLE = "import komira\nprint(1)\n";
 const EXPECTED = "1\n";
+const TS_EXAMPLE = "import { Session } from \"@komira-ai/komira\";\nconsole.log(1);\n";
 
 const FILES = [_]page.File{
     .{ .name = "example.py", .data = EXAMPLE },
+    .{ .name = "expected_output.txt", .data = EXPECTED },
+    .{ .name = "page.md", .data = "" },
+};
+
+const TS_FILES = [_]page.File{
+    .{ .name = "example.ts", .data = TS_EXAMPLE },
     .{ .name = "expected_output.txt", .data = EXPECTED },
     .{ .name = "page.md", .data = "" },
 };
@@ -25,16 +34,27 @@ const SHOW_EXAMPLE = "<!-- include example.py -->\n```python\nimport komira\npri
 const SHOW_EXPECTED = "<!-- include expected_output.txt -->\n```text\n1\n```\n";
 const GOOD = HEAD ++ SHOW_EXAMPLE ++ "\n" ++ SHOW_EXPECTED;
 
-fn refusals(a: std.mem.Allocator, text: []const u8, files: []const page.File) ![]const []const u8 {
+const TS_SHOW_EXAMPLE = "<!-- include example.ts -->\n```typescript\nimport { Session } from \"@komira-ai/komira\";\nconsole.log(1);\n```\n";
+const TS_GOOD = HEAD ++ TS_SHOW_EXAMPLE ++ "\n" ++ SHOW_EXPECTED;
+
+fn python() *const profiles.Profile {
+    return profiles.named("python").?;
+}
+
+fn typescript() *const profiles.Profile {
+    return profiles.named("typescript").?;
+}
+
+fn refusals(a: std.mem.Allocator, profile: *const profiles.Profile, text: []const u8, files: []const page.File) ![]const []const u8 {
     var out = std.ArrayList([]const u8).empty;
-    try page.check(a, &out, "p.md", Q, text, files);
+    try page.check(a, profile, &out, "p.md", Q, text, files);
     return out.items;
 }
 
-fn expectRefusals(text: []const u8, files: []const page.File, want: []const []const u8) !void {
+fn expectRefusalsFor(profile: *const profiles.Profile, text: []const u8, files: []const page.File, want: []const []const u8) !void {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
-    const got = try refusals(arena.allocator(), text, files);
+    const got = try refusals(arena.allocator(), profile, text, files);
     if (got.len != want.len) {
         for (got) |g| std.debug.print("refusal: {s}\n", .{g});
     }
@@ -42,8 +62,16 @@ fn expectRefusals(text: []const u8, files: []const page.File, want: []const []co
     for (want, got) |w, g| try t.expectEqualStrings(w, g);
 }
 
+fn expectRefusals(text: []const u8, files: []const page.File, want: []const []const u8) !void {
+    try expectRefusalsFor(python(), text, files, want);
+}
+
 fn expectOne(text: []const u8, want: []const u8) !void {
     try expectRefusals(text, &FILES, &.{want});
+}
+
+fn expectOneTs(text: []const u8, want: []const u8) !void {
+    try expectRefusalsFor(typescript(), text, &TS_FILES, &.{want});
 }
 
 test "a page that includes both files, each in its fence, passes" {
@@ -53,9 +81,11 @@ test "a page that includes both files, each in its fence, passes" {
     try expectRefusals("# How do I a?\r\n\r\n<!-- include example.py -->\r\n```python\r\nimport komira\r\nprint(1)\r\n```\r\n<!-- include expected_output.txt -->\r\n```text\r\n1\r\n```\r\n", &FILES, &.{});
 }
 
-const HINT = "; " ++ include.TASK.fill_hint;
+const HINT = "; " ++ include.TASK_FILL_HINT;
 const NOT_A_FILE = " a task page shows <name>.py or <name>.txt, a file beside it named alone";
 const PYTHON_UNSHOWN = "a ```python fence that shows no file: put <!-- include <file> --> or <!-- not-tested: <reason> --> on the line before it";
+const TS_UNSHOWN = "a ```typescript fence that shows no file: put <!-- include <file> --> or <!-- not-tested: <reason> --> on the line before it";
+const SQL_UNSHOWN = "a ```sql fence that shows no file: put <!-- include <file> --> or <!-- not-tested: <reason> --> on the line before it";
 const TYPED = "a ```text fence right after code shows output no run printed: include its file, or put <!-- not-tested: <reason> --> on the line before it";
 
 test "a page whose first line is not the question is refused" {
@@ -157,4 +187,79 @@ test "the marker words are spelled in one place" {
     try t.expectEqualStrings("include ", page.MARKERS.include);
     try t.expectEqualStrings("not-tested: ", page.MARKERS.not_tested);
     try t.expectEqualStrings(" -->", page.MARKERS.close);
+}
+
+// ---- the typescript profile ---------------------------------------------------
+
+test "a typescript page that includes example.ts and its output, each in its fence, passes" {
+    try expectRefusalsFor(typescript(), TS_GOOD, &TS_FILES, &.{});
+    // A typescript probe of the directory may be shown, and need not be.
+    const files = TS_FILES ++ [_]page.File{ .{ .name = "probe_x.ts", .data = "export {};\n" }, .{ .name = "probe_x.error.txt", .data = "Error: no\n" } };
+    try expectRefusalsFor(typescript(), TS_GOOD, &files, &.{});
+    try expectRefusalsFor(typescript(), TS_GOOD ++ "\n<!-- include probe_x.ts -->\n```typescript\nexport {};\n```\n", &files, &.{});
+}
+
+test "a typescript page's example is held byte for byte: one changed byte is stale at its line" {
+    try expectOneTs(HEAD ++ "<!-- include example.ts -->\n```typescript\nimport { Session } from \"@komira-ai/komira\";\nconsole.log(2);\n```\n\n" ++ SHOW_EXPECTED, "p.md:8: include example.ts is stale: this line is not line 2 of example.ts" ++ HINT);
+}
+
+test "a typescript page names example.ts as the file every task page shows, and refuses an include of example.py" {
+    try expectRefusalsFor(typescript(), HEAD ++ SHOW_EXPECTED, &TS_FILES, &.{
+        "p.md: example.ts is a file every task page shows and no <!-- include example.ts --> shows it",
+    });
+    try expectRefusalsFor(typescript(), TS_GOOD ++ "\n<!-- include example.py -->\n```python\nx\n```\n", &TS_FILES, &.{
+        "p.md:16: include \"example.py\": a task page shows <name>.ts or <name>.txt, a file beside it named alone",
+    });
+    try expectOneTs(HEAD ++ "<!-- include example.ts -->\n```ts\nimport { Session } from \"@komira-ai/komira\";\nconsole.log(1);\n```\n\n" ++ SHOW_EXPECTED, "p.md:6: include example.ts is shown in a ```ts fence; a .ts file is shown in ```typescript");
+}
+
+test "an unmarked typescript fence is refused, and a not-tested reason lets it stand" {
+    try expectOneTs(TS_GOOD ++ "\n```typescript\nconst x = 1;\n```\n", "p.md:16: " ++ TS_UNSHOWN);
+    try expectRefusalsFor(typescript(), TS_GOOD ++ "\n<!-- not-tested: needs a bucket -->\n```typescript\nconst x = 1;\n```\n", &TS_FILES, &.{});
+}
+
+test "an unmarked python fence on a typescript page is refused" {
+    try expectOneTs(TS_GOOD ++ "\n```python\nimport komira\n```\n", "p.md:16: " ++ PYTHON_UNSHOWN);
+    try expectRefusalsFor(typescript(), TS_GOOD ++ "\n<!-- not-tested: the same in Python -->\n```python\nimport komira\n```\n", &TS_FILES, &.{});
+}
+
+test "an unmarked sql fence on a python page is refused, and a not-tested reason lets it stand" {
+    try expectOne(GOOD ++ "\n```sql\nSELECT 1;\n```\n", "p.md:16: " ++ SQL_UNSHOWN);
+    try expectRefusals(GOOD ++ "\n<!-- not-tested: the engine's own SQL -->\n```sql\nSELECT 1;\n```\n", &FILES, &.{});
+}
+
+test "an unmarked mojo fence is refused on a page of either profile" {
+    const mojo = "a ```mojo fence that shows no file: put <!-- include <file> --> or <!-- not-tested: <reason> --> on the line before it";
+    try expectOne(GOOD ++ "\n```mojo\ndef main():\n    pass\n```\n", "p.md:16: " ++ mojo);
+    try expectOneTs(TS_GOOD ++ "\n```mojo\ndef main():\n    pass\n```\n", "p.md:16: " ++ mojo);
+}
+
+test "a near miss of a profile's fence word is refused by name, naming the word to write, on any task page" {
+    const cases = [_]struct { word: []const u8, use: []const u8 }{
+        .{ .word = "ts", .use = "typescript" },
+        .{ .word = "SQL", .use = "sql" },
+        .{ .word = "py", .use = "python" },
+        .{ .word = "Mojo", .use = "mojo" },
+    };
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for (cases) |k| {
+        const text = try std.fmt.allocPrint(a, "{s}\n```{s}\nx\n```\n", .{ TS_GOOD, k.word });
+        const want = try std.fmt.allocPrint(a, "p.md:16: a ```{s} fence: write ```{s}", .{ k.word, k.use });
+        try expectOneTs(text, want);
+        const on_python = try std.fmt.allocPrint(a, "{s}\n```{s}\nx\n```\n", .{ GOOD, k.word });
+        try expectOne(on_python, want);
+        // The word alone is named, whatever follows it on the info line.
+        const titled = try std.fmt.allocPrint(a, "{s}\n```{s} title=\"x\"\nx\n```\n", .{ GOOD, k.word });
+        try expectOne(titled, want);
+    }
+    // The same words are no near miss when an include shows the file: the include's own rule speaks.
+    try expectOneTs(HEAD ++ "<!-- include example.ts -->\n```ts\nimport { Session } from \"@komira-ai/komira\";\nconsole.log(1);\n```\n\n" ++ SHOW_EXPECTED, "p.md:6: include example.ts is shown in a ```ts fence; a .ts file is shown in ```typescript");
+    // The exact word is the profile's own, not a near miss.
+    try expectRefusalsFor(typescript(), TS_GOOD ++ "\n<!-- not-tested: shown only -->\n```typescript\nx\n```\n", &TS_FILES, &.{});
+}
+
+test "a typescript page's text fence after code needs an include or a reason, as a python page's does" {
+    try expectOneTs(HEAD ++ TS_SHOW_EXAMPLE ++ "\n```text\n1\n```\n\n" ++ SHOW_EXPECTED, "p.md:11: " ++ TYPED);
 }

@@ -14,18 +14,20 @@
 //!         mode (examples.zig); --includes refuse (the README of a library
 //!         still on the inline model) refuses include markers. Every flag
 //!         but --includes (allow when absent) is required.
-//!     tool check --kind readme|task --out <file> (--page <page> --display <name> [--example <path>=<file>]...)...
+//!     tool check --kind readme|task [--profile <name>] --out <file> (--page <page> --display <name> [--example <path>=<file>]...)...
 //!         The freshness check of documents that show files (include.zig),
 //!         one or more pages of the kind --kind names (`readme`: a package
-//!         README; `task`: a task page), each `--page` followed by its own
-//!         --display and --examples. Each --example is a file the page may
-//!         show, <path> as an include names it (relative to the page:
-//!         `examples/<name>.mojo` from a README, `example.py` from a task
-//!         page) and <file> where it is read. Passing, writes one line per
-//!         page to --out: how many files it shows, or `NO EXAMPLE` when it
-//!         shows none (exit 0); refused, prints each refusal of every page
-//!         on its own line and writes nothing (exit 1).
-//!     tool fill --kind readme|task --out <file> (--page <page> --display <name> [--example <path>=<file>]...)...
+//!         README; `task`: a task page of the profile --profile names,
+//!         profiles.zig), each `--page` followed by its own --display and
+//!         --examples. --profile is for `task` and required there. Each
+//!         --example is a file the page may show, <path> as an include names
+//!         it (relative to the page: `examples/<name>.mojo` from a README,
+//!         `example.py` from a task page of the python profile) and <file>
+//!         where it is read. Passing, writes one line per page to --out: how
+//!         many files it shows, or `NO EXAMPLE` when it shows none (exit 0);
+//!         refused, prints each refusal of every page on its own line and
+//!         writes nothing (exit 1).
+//!     tool fill --kind readme|task [--profile <name>] --out <file> (--page <page> --display <name> [--example <path>=<file>]...)...
 //!         Writes to --out the patch that makes every page what `fill`
 //!         writes (each include's fence body rewritten from its file, nothing
 //!         else), as `git apply` takes it from the repository root (`a/` and
@@ -79,17 +81,21 @@
 //!         check), exit 0 and write the refusal to --out only when the
 //!         members are refused and the refusal contains <text>; otherwise
 //!         exit 1. --out is required, and at least one member.
-//!     tool tasks-check --catalogue <catalogue.json> --catalogue-display <name>
-//!                      --root <dir> --display <dir> --out <file>
+//!     tool tasks-check --profile <name> --catalogue <catalogue.json>
+//!                      --catalogue-display <name> --root <dir> --out <file>
 //!         The check of the common-task pages (tasks.zig): the catalogue,
-//!         and each subdirectory of --root as a task directory (files at the
-//!         top of --root are not read). Refusals name the catalogue
-//!         --catalogue-display and the task files under --display. Passing,
-//!         writes to --out `<directory> <status>` per task directory, in
-//!         name order (exit 0); refused, prints each refusal on its own line
-//!         and writes nothing (exit 1). The build runs it on
-//!         docs/tasks/catalogue.json and python/docs/tasks
-//!         (python/docs/tasks/BUCK, `:pages`).
+//!         and each subdirectory of --root as a task directory of the tree of
+//!         the profile --profile names (profiles.zig: sql, python,
+//!         typescript or mojo; files at the top of --root are not read).
+//!         Refusals name the catalogue --catalogue-display and the task files
+//!         under the profile's tree (`python/docs/tasks`). A profile with no
+//!         tree has no task directories to check: exit 2. Passing, writes to
+//!         --out the report of tasks.zig: `<directory> <form status>` per
+//!         task directory, in name order, a line per entry with its status in
+//!         each form, and a line of counts per profile (exit 0); refused,
+//!         prints each refusal on its own line and writes nothing (exit 1).
+//!         The build runs it on docs/tasks/catalogue.json and each tree
+//!         (python/docs/tasks/BUCK and node/docs/tasks/BUCK, `:pages`).
 //!
 //! A flag is `--name value` or `--name=value` (`--verify` takes no value).
 //! Everything goes to stdout.
@@ -102,6 +108,7 @@ const examples = @import("examples.zig");
 const program = @import("program.zig");
 const link = @import("link.zig");
 const tasks = @import("tasks.zig");
+const profiles = @import("profiles.zig");
 const include = @import("include.zig");
 const migrate_mod = @import("migrate.zig");
 const expect_failure = @import("expect_failure.zig");
@@ -114,8 +121,8 @@ const Allocator = std.mem.Allocator;
 pub const Outcome = struct { code: u8, stdout: []const u8 };
 
 const USAGE = "usage: tool generate --readme F --display NAME --package NAME --links allow|refuse --out-dir D --examples F [--includes allow|refuse]\n" ++
-    "       tool check --kind readme|task --out F (--page F --display NAME [--example PATH=F]...)...\n" ++
-    "       tool fill --kind readme|task --out F (--page F --display NAME [--example PATH=F]...)...\n" ++
+    "       tool check --kind readme|task [--profile NAME] --out F (--page F --display NAME [--example PATH=F]...)...\n" ++
+    "       tool fill --kind readme|task [--profile NAME] --out F (--page F --display NAME [--example PATH=F]...)...\n" ++
     "       tool compare-output --expected F --display NAME --printed F --out F\n" ++
     "       tool migrate [--verify] --readme F --display NAME (--out-dir D | --migrated D --out F)\n" ++
     "       tool expect-failure --text TEXT --out F -- COMMAND...\n" ++
@@ -123,7 +130,7 @@ const USAGE = "usage: tool generate --readme F --display NAME --package NAME --l
     "       tool link --readme F --display NAME --out F\n" ++
     "       tool link-check --readme F --display NAME --expect F --out F\n" ++
     "       tool release-check --out F [--expect-refusal TEXT] (--member NAME DISPLAY F | --no-readme NAME DISPLAY)...\n" ++
-    "       tool tasks-check --catalogue F --catalogue-display NAME --root D --display D --out F\n";
+    "       tool tasks-check --profile NAME --catalogue F --catalogue-display NAME --root D --out F\n";
 
 fn usage(alloc: Allocator, why: []const u8) Outcome {
     const text = std.mem.concat(alloc, u8, &.{ "readme-examples: ", why, "\n", USAGE }) catch oom();
@@ -426,18 +433,32 @@ fn readTasks(alloc: Allocator, dir: std.fs.Dir, root: []const u8) ![]const tasks
     return out.items;
 }
 
+/// The profile named `name`, or the usage outcome that refuses it.
+fn profileNamed(alloc: Allocator, name: []const u8) union(enum) { profile: *const profiles.Profile, refused: Outcome } {
+    if (profiles.named(name)) |p| return .{ .profile = p };
+    const names = profiles.list(alloc) catch oom();
+    return .{ .refused = usage(alloc, fmt(alloc, "--profile is {s}, not {s}", .{ names, name })) };
+}
+
 fn tasksCheck(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8) Outcome {
-    const v = switch (flags(alloc, argv, &.{ "catalogue", "catalogue-display", "root", "display", "out" })) {
+    const v = switch (flags(alloc, argv, &.{ "profile", "catalogue", "catalogue-display", "root", "out" })) {
         .values => |v| v,
         .refused => |o| return o,
     };
-    const catalogue = dir.readFileAlloc(alloc, v[0], std.math.maxInt(usize)) catch |e| {
-        return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: cannot read {s}: {s}\n", .{ v[0], @errorName(e) }) };
+    const profile = switch (profileNamed(alloc, v[0])) {
+        .profile => |p| p,
+        .refused => |o| return o,
     };
-    const found = readTasks(alloc, dir, v[2]) catch |e| {
-        return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: cannot read the task directories of {s}: {s}\n", .{ v[2], @errorName(e) }) };
+    const tree = profile.tree orelse {
+        return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: the {s} profile has no tree yet, so it has no task directories to check\n", .{profile.name}) };
     };
-    const result = tasks.check(alloc, v[3], v[1], catalogue, found) catch oom();
+    const catalogue = dir.readFileAlloc(alloc, v[1], std.math.maxInt(usize)) catch |e| {
+        return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: cannot read {s}: {s}\n", .{ v[1], @errorName(e) }) };
+    };
+    const found = readTasks(alloc, dir, v[3]) catch |e| {
+        return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: cannot read the task directories of {s}: {s}\n", .{ v[3], @errorName(e) }) };
+    };
+    const result = tasks.check(alloc, profile, tree, v[2], catalogue, found) catch oom();
     if (result.refusals.len > 0) {
         const text = std.mem.join(alloc, "\n", result.refusals) catch oom();
         return .{ .code = 1, .stdout = fmt(alloc, "{s}\n", .{text}) };
@@ -456,8 +477,9 @@ const Page = struct {
     listed: []const include.Listed,
 };
 
-/// The flags of `check` and `fill`: the kind, the output, and the pages,
-/// each `--page` starting one, its `--display` and `--example`s after it.
+/// The flags of `check` and `fill`: the kind (and, for a task page, the
+/// profile), the output, and the pages, each `--page` starting one, its
+/// `--display` and `--example`s after it.
 const Pages = struct {
     kind: *const include.Kind,
     out: []const u8,
@@ -472,6 +494,7 @@ const Group = struct {
 
 fn readPages(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8) union(enum) { pages: Pages, failed: Outcome } {
     var kind_name: ?[]const u8 = null;
+    var profile_name: ?[]const u8 = null;
     var out: ?[]const u8 = null;
     var groups = std.ArrayList(Group).empty;
     var i: usize = 2;
@@ -515,14 +538,23 @@ fn readPages(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8) union(
             g.listed.append(alloc, .{ .path = path, .data = data }) catch oom();
             continue;
         }
-        const slot = if (std.mem.eql(u8, name, "--kind")) &kind_name else if (std.mem.eql(u8, name, "--out")) &out else {
+        const slot = if (std.mem.eql(u8, name, "--kind")) &kind_name else if (std.mem.eql(u8, name, "--profile")) &profile_name else if (std.mem.eql(u8, name, "--out")) &out else {
             return .{ .failed = usage(alloc, fmt(alloc, "unknown flag {s}", .{name})) };
         };
         if (slot.* != null) return .{ .failed = usage(alloc, fmt(alloc, "{s} given twice", .{name})) };
         slot.* = value;
     }
     const kn = kind_name orelse return .{ .failed = usage(alloc, "--kind is required") };
-    const kind = include.kindNamed(kn) orelse return .{ .failed = usage(alloc, fmt(alloc, "--kind is readme or task, not {s}", .{kn})) };
+    var profile: ?*const profiles.Profile = null;
+    if (profile_name) |pn| {
+        profile = switch (profileNamed(alloc, pn)) {
+            .profile => |p| p,
+            .refused => |o| return .{ .failed = o },
+        };
+    }
+    if (std.mem.eql(u8, kn, "task") and profile == null) return .{ .failed = usage(alloc, "--kind task needs --profile") };
+    if (std.mem.eql(u8, kn, "readme") and profile != null) return .{ .failed = usage(alloc, "--profile is for --kind task") };
+    const kind = include.kindNamed(kn, profile) orelse return .{ .failed = usage(alloc, fmt(alloc, "--kind is readme or task, not {s}", .{kn})) };
     const out_path = out orelse return .{ .failed = usage(alloc, "--out is required") };
     if (groups.items.len == 0) return .{ .failed = usage(alloc, "--page is required") };
     var pages = std.ArrayList(Page).empty;

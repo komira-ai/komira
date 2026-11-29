@@ -1,7 +1,8 @@
 load("@komira//python:dependencies.bzl", "PROTOBUF_MACOS", "PROTOBUF_WHEEL", "PYARROW_MACOS", "PYARROW_WHEELS")
 load("@komira//python:install_test.bzl", "wheel_install_test")
-load("@komira//python:task_examples.bzl", "task_dirs", "task_examples", "task_pages_check", "task_probes")
+load("@komira//python:task_examples.bzl", "task_examples")
 load("@komira//tools/build/platforms:defs.bzl", "DARWIN_ARM64")
+load("@komira//tools/build/readme_examples:task_pages.bzl", "task_dirs", "task_pages_check", "task_probes")
 
 # The Python examples of the common tasks (docs/tasks/README.md): one
 # directory per task, `<rank>-<slug>/`, after an entry of
@@ -16,21 +17,23 @@ _TASKS = task_dirs(_FILES)
 
 # The probes, `<task>/probe_<name>.py`: programs that show what komira cannot
 # do yet, each failing with the line of its `probe_<name>.error.txt`.
-_PROBES = task_probes(_FILES)
+_PROBES = task_probes(_FILES, ".py")
 
 filegroup(
     name = "tree",
     srcs = _FILES,
 )
 
-# The catalogue against the directories (python/task_examples.bzl): each
-# directory is a task that is not a gap, holds exactly its three files, and
-# its page shows example.py and expected_output.txt byte for byte; every gap
-# names its issues. `:pages[check]` is the same commands' freshness check of
+# The catalogue against the directories (tools/build/readme_examples/task_pages.bzl):
+# each directory is a task whose python form works or is partial, holds exactly
+# its three files, and its page shows example.py and expected_output.txt byte
+# for byte; every such entry has its directory; every gap names its issues and
+# every other entry records each form. `:pages[check]` is the same commands' freshness check of
 # the pages that a package README has, `:pages[fill]` the patch that mends a
 # stale page (git apply it from the repository root).
 task_pages_check(
     name = "pages",
+    profile = "python",
     catalogue = "komira//docs/tasks:catalogue.json",
     catalogue_display = "docs/tasks/catalogue.json",
     srcs = _FILES,
