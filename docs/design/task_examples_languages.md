@@ -36,8 +36,8 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
   file?", with a rank and a short name (its *slug*, `read-csv-file`).
 - **Form**: one way to write a task's program, a language and the part of komira it uses. There are
   five: `sql`, `python`, `typescript`, `mojo` ("Mojo": the untyped Mojo SDK, which calls the
-  shared library as Python and TypeScript do) and `mojo_plan` ("Mojo direct": the separate,
-  Mojo-only surface, the package `komira_direct`, that writes physical plans, section 7).
+  shared library as Python and TypeScript do) and `mojo_plan` ("Mojo direct": the typed
+  Mojo SDK, the package `komira_direct`, that writes physical plans, section 7).
 - **Shared library**: libkomira, the C interface every SDK calls. It has two ways in, SQL text and
   a logical plan; SQL is turned into a logical plan inside it.
 - **Tree**: the folder that holds one form's examples, one sub-folder per task, named
@@ -166,8 +166,8 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
   - The owner's model of the Mojo SDKs: the untyped Mojo SDK is the package `komira`, a thin package
     that calls the shared library through its C interface, as the Python and TypeScript packages
     do, so installing it compiles no engine. Writing physical plans is a separate, Mojo-only
-    surface, the package `komira_direct` (the owner's name; the tab is "Mojo direct"); it is the one
-    that links the engine's Mojo libraries. The untyped package is `komira`, which the owner has
+    surface, the package `komira_direct` (the owner's name; the tab is "Mojo direct"), and it is
+    the typed Mojo SDK; it is the one that links the engine's Mojo libraries. The untyped package is `komira`, which the owner has
     confirmed. The Mojo SDK design
     (komira-ai/komira#2496) works this out.
   - `sdk_exec` runs SQL over Parquet, CSV and local Iceberg (`run_sql`, `EngineContext`) inside the
@@ -383,7 +383,7 @@ design moves `format_table` into `arrow`. The text is made when `sql` returns, s
 cannot fail. A Mojo direct example prints the same text as a Mojo example, as the Mojo SDK
 design says in its sections 5 and 9, and its `expected_output.txt` holds that text. Slice 5 builds the one Mojo
 runner, `mojo_task_examples`, for both Mojo forms; slice 6 adds the Mojo direct tree and its
-examples to it, after the Mojo SDK design's slice 9 builds `komira_direct`.
+examples to it, after `komira_direct` is published ([komira_direct.md](komira_direct.md), slice 5).
 
 One output file that every form prints byte for byte is not part of this design. It would need a
 printer on Python's and Node's `Result`, an API komira would invent, and every Python output would
@@ -731,14 +731,15 @@ may share a fence word; no two rows share a tree.
   - **Mojo**: the untyped Mojo SDK, the package `komira`, which calls the shared library. Its column
     names and types are checked when the plan is bound in the library, at run time. Form `mojo`,
     tree `src/komira/docs/tasks/`.
-  - **Mojo direct**: the separate, Mojo-only surface whose code writes physical plans. It
-    links the engine's Mojo libraries, so it needs them published. Form `mojo_plan`, tree
+  - **Mojo direct**: the typed Mojo SDK, the package `komira_direct`, whose code writes physical
+    plans. Its column names and types are checked when the user's program is compiled, against
+    schemas declared as Mojo structs ([komira_direct.md](komira_direct.md)). It links the engine's
+    Mojo libraries, so it needs them published. Form `mojo_plan`, tree
     `src/komira_direct/docs/tasks/`, with the same Mojo runner, once it exists.
 
-  A typed Mojo SDK, whose column types are checked when the user's program is compiled, may come
-  later; the owner has not ruled on it. It has no form here; its own design would add one, as a
-  new profile row, tree and catalogue key. The keys and trees above follow the Mojo SDK design and
-  change with it.
+  The owner ruled that `komira_direct` is the typed Mojo SDK and that there is no third one, so no
+  other Mojo form is planned. The keys and trees above follow the Mojo SDK design and change with
+  it.
 
 | | SQL only | Frame APIs too |
 |---|---|---|
@@ -791,10 +792,10 @@ would pass the pull request's check and fail for every reader.
    targets, the compare phase in the release's
    README e2e, the byte-for-byte compare of each output with its `expected_output.txt`, and the
    Mojo examples of the tasks it can show, rank 75 among them.
-6. **The Mojo direct tree** (`mojo_plan`), after the Mojo SDK design's slice 9 builds
-   `komira_direct`: its profile row, tree, records and examples, run by the runner of slice 5. Its examples link the engine's
+6. **The Mojo direct tree** (`mojo_plan`), after `komira_direct` is published
+   ([komira_direct.md](komira_direct.md), slice 5): its profile row, tree, records and examples, run by the runner of slice 5. Its examples link the engine's
    Mojo libraries, so each pays the engine's compile, which the `mojo` examples do not; that
-   surface's design gives the cost.
+   surface's design gives the cost ([komira_direct.md](komira_direct.md), section 5).
 
 ## What each check proves
 
@@ -840,12 +841,12 @@ the Mojo direct tab. For SQL, Python, TypeScript and Mojo that waits
 on writing the examples, on credentials in TypeScript and Mojo, on a SQLite library in Mojo, and on
 the Mojo SDK design's slice 1 (the four packages, mopm's change and the install test). For Mojo
 direct it waits on `komira_direct` itself, which exists only after the engine's packages are
-published: the Mojo SDK design's slices 6 to 9, the 54 engine libraries left and `sdk_exec` among
-them, the longest chain in either design.
+published: the Mojo SDK design's slices 6 and 7, the 54 engine libraries left and `sdk_exec` among
+them, then [komira_direct.md](komira_direct.md)'s slices 2 to 5, the longest chain in either design.
 
 **What that means for the order of the work.** The site's first publish comes after the Mojo
 direct examples, and those come after the engine's packages are published and `komira_direct` is
-built (the Mojo SDK design's slices 6 to 9). So the publish waits on the longest chain in either
+built (the Mojo SDK design's slices 6 and 7, then komira_direct.md's slices 2 to 5). So the publish waits on the longest chain in either
 design. Nothing else waits on it: slices 1 to 5 here, and the SQL, TypeScript and Mojo examples,
 land as soon as they are ready and are tested in every pull request meanwhile, and slice 6 here
 adds the Mojo direct examples once `komira_direct` exists.
