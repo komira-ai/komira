@@ -235,7 +235,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 #                                 last, ties in input order, four workers' partials,
 #                                 refusals by name, the pool's charge and return.
 # test_sort_keys                  float NaN/inf/zeros, the empty string, an unsorted
-#                                 dictionary, unsortable key types refused by name.
+#                                 dictionary, a DATE32 key with NULLs (sort and
+#                                 top-N, its type kept), unsortable key types
+#                                 refused by name.
 # test_sort_plan                  hand-built plans into SINK_SORT: a resident batch, a
 #                                 Parquet scan, a segment's output, no row, a pool
 #                                 too small.
@@ -379,6 +381,7 @@ mojo_library(
         "tests/test_op_filter.mojo",
         "tests/test_op_limit_concurrent.mojo",
         "tests/test_op_project_limit.mojo",
+        "tests/test_partition_topn_plan.mojo",
         "tests/test_real_concat.mojo",
         "tests/test_real_plan.mojo",
         "tests/test_real_plan_concurrent.mojo",
@@ -426,7 +429,6 @@ mojo_library(
         "tests/test_tpch_q6_concurrent.mojo",
         "tests/test_variants.mojo",
         "tests/test_window_plan.mojo",
-        "tests/test_partition_topn_plan.mojo",
     ],
     # Declared data is staged at the path given, and the test opens it by that
     # path: DuckDB's answer to each case of the agg_float_ungrouped corpus.
