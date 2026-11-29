@@ -183,6 +183,7 @@ from plan_expr.expr import (
     STRFNN_LEVENSHTEIN, STRFNN_DAMERAU_LEVENSHTEIN, STRFNN_HAMMING,
     STRFNN_TRANSLATE,
     STRFNN_JARO, STRFNN_JARO_WINKLER, STRFNN_JACCARD,
+    STRFNN_STRPTIME, STRFNN_TRY_STRPTIME,
     string_fn_n_arity,
     REGEXP_LIKE, REGEXP_MATCH, REGEXP_REPLACE, REGEXP_EXTRACT,
     EXTRACT_DAYOFWEEK, EXTRACT_ISODOW, EXTRACT_DAYOFYEAR,
@@ -2500,23 +2501,24 @@ def test_every_string_fn_n_member_round_trips() raises:
         STRFNN_LEVENSHTEIN, STRFNN_DAMERAU_LEVENSHTEIN, STRFNN_HAMMING,
         STRFNN_TRANSLATE,
         STRFNN_JARO, STRFNN_JARO_WINKLER, STRFNN_JACCARD,
+        STRFNN_STRPTIME, STRFNN_TRY_STRPTIME,
     ]
     assert_equal(
-        len(sfnn_ops), 14,
-        "the corpus does not carry fourteen StringFnN members; a short list"
+        len(sfnn_ops), 16,
+        "the corpus does not carry sixteen StringFnN members; a short list"
         + " silently stops testing the members it omits.",
     )
     assert_equal(
-        STRING_FN_N_WIRE_MEMBERS, 14,
-        "the DERIVED StringFnN vocabulary no longer has fourteen members and"
-        + " this corpus still enumerates fourteen. Add the new STRFNN_* to"
+        STRING_FN_N_WIRE_MEMBERS, 16,
+        "the DERIVED StringFnN vocabulary no longer has sixteen members and"
+        + " this corpus still enumerates sixteen. Add the new STRFNN_* to"
         + " `sfnn_ops` above and bump both numbers together.",
     )
     # ⭐ THE TWO NUMBERS MUST AGREE, NOT ONLY EACH MATCH A LITERAL. Two
     # independent literal pins pass when the corpus enumerates fewer members
     # than the vocabulary (say ten against eleven), and the missing member
-    # round-trips through nothing with a green test naming it. The `== i`
-    # assertion below cannot see the gap either: it checks the members the
+    # round-trips through nothing with a green test naming it. The
+    # per-member pin below cannot see that either: it checks the members the
     # list HAS.
     assert_equal(
         len(sfnn_ops), STRING_FN_N_WIRE_MEMBERS,
@@ -2540,12 +2542,19 @@ def test_every_string_fn_n_member_round_trips() raises:
     var arg_names: List[String] = [
         String("a"), String("b"), String("s"), String("ts"),
     ]
+    # The engine values, pinned in declaration order. 14 to 16 are not
+    # assigned on this branch (the trim family takes them), so the list is
+    # not 0..N: each member is held to its own number.
+    var want_engine: List[Int] = [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 17, 18,
+    ]
+    assert_equal(len(want_engine), len(sfnn_ops), "one pinned value per member")
     for i in range(len(sfnn_ops)):
         assert_equal(
-            Int(sfnn_ops[i]), i,
-            "StringFnN engine values are not 0..N in declaration order. The"
-            + " wire number is engine+1, so a renumbering silently re-points"
-            + " every encoded call at a different function.",
+            Int(sfnn_ops[i]), want_engine[i],
+            "a StringFnN engine value moved. The wire number is engine+1, so"
+            + " a renumbering silently re-points every encoded call at a"
+            + " different function.",
         )
         # ⚠ THE ARITY COMES FROM THE ENGINE'S OWN TABLE, never from a number
         # written here — and a VARIADIC member is built at its floor PLUS ONE,
