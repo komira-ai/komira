@@ -5,7 +5,7 @@
 //! definition (darwin_libs.bzl).
 //!
 //! The decision these hold: before the merge, macOS is built only by pr.yml's macOS part (the libraries of
-//! the macOS set a change reaches, on the farm's Macs, through a config file no other step names, bounded),
+//! the macOS set and the common-task examples' twins a change reaches, on the farm's Macs, through a config file no other step names, bounded),
 //! and the release workflows build it after the merge:
 //! release-macos.yml once per release (a push to main, a manual run), in a concurrency group of its own
 //! so that a stalled Mac build never holds the next release, and pypi.yml's build-macos-arm64 on

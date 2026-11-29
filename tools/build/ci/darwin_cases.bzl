@@ -3,26 +3,32 @@
 Table cases: darwin_select over lists written out here, every shape the selector can print (an
 aggregate, the default aggregate, the `:lib` of a set package, the other targets of a set package,
 a package outside the set, a sub-package, the tests cell, a bare `//` label, blank and padded
-lines, a line that is not a label, nothing), and with harness libraries (one reached alone, after
-the set's libraries, once each, a bare label, none reached, the aggregate adding all of them, and
-which of a closure's libraries are left uncovered). Answer cases: what darwin.bxl:select prints and
-whether it fails, line for line, for the lists the recorded runs (tools/build/ci/darwin_targets/
-fixtures) were given and more, with the shipped list, set and harness libraries. Real cases: the shipped list and the
-shipped set agree, so what the pull request builds for macOS is a part of what release-macos.yml
-builds; and every Mojo library of the macOS Python harness tests' closure is in the closure of the
-shipped harness libraries or of the set, each harness library being in that closure, so the pull
-request's macOS part leaves release-macos.yml none of them to build cold.
+lines, a line that is not a label, nothing), and the examples' twins: one example changed builds
+exactly its twin, a probe its probe's twin, the other targets of the examples' package (the pages
+check, the aggregate, a task's files, a refusal fixture) and a same-named label of another
+package build none, libraries and twins together, an aggregate builds every twin set. twins_of
+over twin lists: each twin maps to the label without the suffix, a dep without it is refused.
+Answer cases: what darwin.bxl:select prints and whether it fails, line for line, for the lists of
+its recorded runs (tools/build/ci/darwin_targets/fixtures), with the shipped list and set. Real
+cases: the shipped list and the shipped set agree, so what the pull request builds for macOS is a
+part of what release-macos.yml builds; and every example and probe of the shipped aggregate has
+exactly one twin in the shipped twin set, and no twin is of anything else.
 """
 
-load(":darwin.bzl", "BROKEN", "NONE", "SOME", "WHOLE", "darwin_answer", "darwin_select", "harness_uncovered")
+load(":darwin.bzl", "BROKEN", "NONE", "SOME", "WHOLE", "darwin_answer", "darwin_select", "twin_labels", "twins_of")
 
 _SET = "komira//release:mopm_darwin_libs"
 _AGGREGATES = ["komira//ci:pr", "komira//ci:pr_default"]
 _PACKAGES = ["a", "b", "c"]
-_HARNESS = ["komira//src/so:libkomira", "komira//x/shared_lib:plain"]
+_TWIN_SETS = ["komira//t:examples_macos_arm64"]
+_TWINS = {
+    "komira//t:1-x": "komira//t:1-x_macos_arm64",
+    "komira//t:2-y": "komira//t:2-y_macos_arm64",
+    "komira//t:2-y__probe_p": "komira//t:2-y__probe_p_macos_arm64",
+}
 
-def _case(name, affected, kind, targets = None, reason = None, harness_libs = []):
-    got = darwin_select(affected, _PACKAGES, _AGGREGATES, _SET, harness_libs)
+def _case(name, affected, kind, targets = None, reason = None):
+    got = darwin_select(affected, _PACKAGES, _AGGREGATES, _SET, _TWINS, _TWIN_SETS)
     out = []
     if got.kind != kind:
         out.append("darwin {}: kind {} ({}), wanted {}".format(name, got.kind, got.reason, kind))
@@ -34,9 +40,9 @@ def _case(name, affected, kind, targets = None, reason = None, harness_libs = []
 
 def darwin_table_cases():
     out = []
-    out += _case("the aggregate builds the whole set", ["komira//ci:pr"], WHOLE, [_SET], "komira//ci:pr")
-    out += _case("the default aggregate builds the whole set", ["komira//ci:pr_default"], WHOLE, [_SET], "komira//ci:pr_default")
-    out += _case("an aggregate wins over the libraries beside it", ["komira//src/a:lib", "komira//ci:pr_default"], WHOLE, [_SET])
+    out += _case("the aggregate builds the whole set and every twin", ["komira//ci:pr"], WHOLE, [_SET] + _TWIN_SETS, "komira//ci:pr")
+    out += _case("the default aggregate builds the whole set and every twin", ["komira//ci:pr_default"], WHOLE, [_SET] + _TWIN_SETS, "komira//ci:pr_default")
+    out += _case("an aggregate wins over the libraries and examples beside it", ["komira//src/a:lib", "komira//t:1-x", "komira//ci:pr_default"], WHOLE, [_SET] + _TWIN_SETS)
     out += _case(
         "the libraries reached, in the set's order, once each",
         ["komira//src/c:lib", "komira//src/a:lib", "komira//src/c:lib", "komira//src/a:ci"],
@@ -53,63 +59,81 @@ def darwin_table_cases():
     out += _case("nothing affected builds nothing", [], NONE, [], "no library")
     out += _case("a line that is not a label is refused", ["komira//src/a:lib", "affected: AFFECTED: 1 file(s)"], BROKEN, [], "not a target label")
     out += _case("a label with no target name is refused", ["komira//src/a"], BROKEN, [])
-
-    # harness libraries
-    h = _HARNESS
-    out += _case("a harness library reached alone", ["komira//src/so:libkomira", "komira//src/so:so"], SOME, ["komira//src/so:libkomira"], "0 of the 3 libraries of the macOS set, and 1 of the 2 libraries of the macOS Python harness tests", harness_libs = h)
     out += _case(
-        "harness libraries come after the set's, in their order, once each",
-        ["komira//x/shared_lib:plain", "komira//src/b:lib", "komira//src/so:libkomira", "//x/shared_lib:plain"],
+        "one example changed builds exactly its twin",
+        ["komira//t:1-x__files", "komira//t:1-x", "komira//t:examples", "komira//t:pages"],
         SOME,
-        ["komira//src/b:lib", "komira//src/so:libkomira", "komira//x/shared_lib:plain"],
-        "1 of the 3 libraries of the macOS set, and 2 of the 2 libraries of the macOS Python harness tests",
-        harness_libs = h,
+        ["komira//t:1-x_macos_arm64"],
+        "1 of the 3 examples' macOS twins",
     )
-    out += _case("a set library with no harness library reached", ["komira//src/a:lib"], SOME, ["komira//src/a:lib"], "1 of the 3 libraries of the macOS set, and 0 of the 2", harness_libs = h)
-    out += _case("other targets of a harness library's package build nothing", ["komira//src/so:so", "komira//src/so:libkomira_x86_64_v2"], NONE, [], "no library of the macOS set or of the macOS Python harness tests", harness_libs = h)
-    out += _case("the aggregate builds the set and every harness library", ["komira//src/so:libkomira", "komira//ci:pr"], WHOLE, [_SET] + h, "so the whole macOS set is, and every library of the macOS Python harness tests", harness_libs = h)
-    out += _case("a line that is not a label is refused before a harness library is picked", ["komira//src/so:libkomira", "nope"], BROKEN, [], harness_libs = h)
-
-    # the closure's libraries a pull request would leave uncovered
-    if harness_uncovered(["komira//src/a:a", "//src/b:b"], ["komira//src/b:b", "komira//src/a:a"]) != []:
-        out.append("darwin harness_uncovered: a covered closure must leave nothing uncovered")
-    got = harness_uncovered(["komira//src/z:z", "komira//src/a:a", "//src/y:y"], ["komira//src/a:a"])
-    if got != ["komira//src/y:y", "komira//src/z:z"]:
-        out.append("darwin harness_uncovered: the uncovered libraries, sorted and cell-qualified, are {}, wanted [komira//src/y:y, komira//src/z:z]".format(got))
-    if harness_uncovered([], ["komira//src/a:a"]) != []:
-        out.append("darwin harness_uncovered: no library leaves nothing uncovered")
+    out += _case("a probe builds its own twin", ["komira//t:2-y__probe_p"], SOME, ["komira//t:2-y__probe_p_macos_arm64"])
+    out += _case(
+        "every example reached (the wheel changed) builds every twin, in label order, once each",
+        ["komira//t:2-y__probe_p", "komira//t:2-y", "komira//t:1-x", "komira//t:2-y"],
+        SOME,
+        ["komira//t:1-x_macos_arm64", "komira//t:2-y_macos_arm64", "komira//t:2-y__probe_p_macos_arm64"],
+        "3 of the 3 examples' macOS twins",
+    )
+    out += _case(
+        "the examples' package's other targets build nothing for macOS",
+        ["komira//t:examples", "komira//t:pages", "komira//t:1-x__files", "komira//t:refuses_wrong_expected_output"],
+        NONE,
+        [],
+        "no library of the macOS set and no example",
+    )
+    out += _case("a same-named target of another package is no example", ["komira//u:1-x", "tests//t:1-x"], NONE, [])
+    out += _case("a twin printed by the selector is not built twice over", ["komira//t:1-x_macos_arm64"], NONE, [])
+    out += _case(
+        "libraries first, then twins",
+        ["komira//t:2-y", "komira//src/b:lib"],
+        SOME,
+        ["komira//src/b:lib", "komira//t:2-y_macos_arm64"],
+        "1 of the 3 libraries of the macOS set and 1 of the 3 examples' macOS twins",
+    )
+    out += _case("a bare example label is the komira cell's", ["//t:1-x"], SOME, ["komira//t:1-x_macos_arm64"])
+    out += _twins_case("twins map to the labels they are twins of", ["komira//t:1-x_macos_arm64", "//t:2-y__probe_p_macos_arm64"], {"komira//t:1-x": "komira//t:1-x_macos_arm64", "komira//t:2-y__probe_p": "komira//t:2-y__probe_p_macos_arm64"}, None)
+    out += _twins_case("no twin, no map", [], {}, None)
+    out += _twins_case(
+        "a twin set's dep that is no twin is refused",
+        ["komira//t:1-x_macos_arm64", "komira//t:1-x"],
+        {},
+        "darwin: BROKEN: \"komira//t:1-x\" is not a macOS twin: its name does not end in _macos_arm64",
+    )
     return out
 
-# The rule kinds of a Mojo library: what building a harness library builds, with its welded tests.
-_MOJO_LIBRARY_KINDS = "^(mojo_library_rule|mojo_gated_lib_rule|mojo_shared_lib_rule|mojo_system_lib_rule)$"
+def _twins_case(name, labels, twins, failure):
+    got = twins_of(labels)
+    out = []
+    if got.twins != twins:
+        out.append("darwin twins {}: {}, wanted {}".format(name, got.twins, twins))
+    if got.failure != failure:
+        out.append("darwin twins {}: fails with {}, wanted {}".format(name, repr(got.failure), repr(failure)))
+    return out
 
-def darwin_real_cases(ctx, packages, darwin_set, harness = [], harness_libs = []):
+def darwin_real_cases(ctx, packages, darwin_set, twin_sets, examples):
     """The shipped list `packages` (DARWIN_PACKAGES) names exactly the libraries `darwin_set` builds,
     and the whole list selected is the whole set: a package added to one and not the other fails.
-    Every Mojo library of the closure of `harness` (DARWIN_PYTHON_HARNESS) is in the closure of
-    `harness_libs` (DARWIN_HARNESS_LIBS) or of the set, and each of `harness_libs` is in the closure
-    of `harness`: a harness test that comes to load another library, or a harness library it stops
-    loading, fails."""
+    The twins of `twin_sets` (DARWIN_TWIN_SETS) are exactly one per dep of the aggregates `examples`
+    (the Linux examples and probes), and selecting every one of those builds every twin."""
     out = []
     node = ctx.uquery().eval(darwin_set)
     libs = sorted([str(t) for t in list(node)[0].get_attr("libs")]) if node else []
-    selected = darwin_select(["komira//src/{}:lib".format(p) for p in packages], packages, _AGGREGATES, darwin_set)
+    selected = darwin_select(["komira//src/{}:lib".format(p) for p in packages], packages, _AGGREGATES, darwin_set, {}, twin_sets)
     if not libs:
         out.append("darwin real: {} has no `libs`: the set changed shape".format(darwin_set))
     if selected.kind != SOME or sorted(selected.targets) != libs:
         out.append("darwin real: selecting every package of DARWIN_PACKAGES gives {} ({}), but {} builds {}".format(selected.targets, selected.kind, darwin_set, libs))
-    if harness:
-        q = ctx.uquery()
-        closure = q.deps(q.eval("set({})".format(" ".join(harness))))
-        libraries = [str(t.label) for t in q.kind(_MOJO_LIBRARY_KINDS, closure)]
-        covered = [str(t.label) for t in q.deps(q.eval("set({})".format(" ".join(list(harness_libs) + [darwin_set]))))]
-        missing = harness_uncovered(libraries, covered)
-        if missing:
-            out.append("darwin real: the Mojo libraries {} of DARWIN_PYTHON_HARNESS's closure are in the closure of neither DARWIN_HARNESS_LIBS nor {}: add the library that links them to DARWIN_HARNESS_LIBS (release/darwin_libs.bzl), or pr.yml's macOS part leaves release-macos.yml to build them cold".format(missing, darwin_set))
-        in_closure = {str(t.label): True for t in closure}
-        for lib in harness_libs:
-            if lib not in in_closure:
-                out.append("darwin real: DARWIN_HARNESS_LIBS names {}, which DARWIN_PYTHON_HARNESS's closure does not hold".format(lib))
+    twins = twins_of(twin_labels(ctx, twin_sets))
+    linux = sorted(twin_labels(ctx, examples))
+    if twins.failure:
+        out.append("darwin real: " + twins.failure)
+    if not linux:
+        out.append("darwin real: {} have no `deps`: the examples changed shape".format(examples))
+    if sorted(twins.twins.keys()) != linux:
+        out.append("darwin real: the twins of {} are of {}, but {} hold {}".format(twin_sets, sorted(twins.twins.keys()), examples, linux))
+    every = darwin_select(linux, packages, _AGGREGATES, darwin_set, twins.twins, twin_sets)
+    if every.kind != SOME or sorted(every.targets) != sorted(twins.twins.values()):
+        out.append("darwin real: selecting every example of {} gives {} ({}), not every twin".format(examples, every.targets, every.kind))
     return out
 
 def _answer_case(name, got, failure, log, stdout):
@@ -122,38 +146,33 @@ def _answer_case(name, got, failure, log, stdout):
         out.append("darwin answer {}: prints {}, wanted {}".format(name, got.stdout, stdout))
     return out
 
-def darwin_answer_cases(packages, darwin_set, harness_libs = []):
+def darwin_answer_cases(ctx, packages, darwin_set, twin_sets):
     """What darwin.bxl:select prints, and whether it fails, with the shipped list `packages`, the
-    shipped set and the shipped harness libraries: the lists the recorded runs of the command were
-    given, and more."""
+    shipped set and the twins of the shipped twin sets: each case's list is the one a recorded run
+    of the command was given."""
     aggregates = _AGGREGATES
+    twins = twins_of(twin_labels(ctx, twin_sets)).twins
 
     def answer(affected):
-        return darwin_answer(affected, packages, aggregates, darwin_set, harness_libs)
-
-    whole = ", and every library of the macOS Python harness tests" if harness_libs else ""
-    none = " or of the macOS Python harness tests" if harness_libs else ""
-
-    def harness_part(n):
-        return ", and {} of the {} libraries of the macOS Python harness tests".format(n, len(harness_libs)) if harness_libs else ""
+        return darwin_answer(affected, packages, aggregates, darwin_set, twins, twin_sets)
 
     out = []
     out += _answer_case(
-        "the whole set",
+        "the whole set (select_whole.log)",
         answer(["komira//ci:pr"]),
         None,
-        "darwin: WHOLE: the change is built as komira//ci:pr, so the whole macOS set is" + whole,
-        [darwin_set] + list(harness_libs),
+        "darwin: WHOLE: the change is built as komira//ci:pr, so the whole macOS set and every example's macOS twin are",
+        [darwin_set] + twin_sets,
     )
     out += _answer_case(
-        "none",
+        "none (select_none.log)",
         answer(["komira//tools/build/ci:change", "komira//src/encoding:test_hex"]),
         None,
-        "darwin: NONE: the change reaches no library of the macOS set" + none,
+        "darwin: NONE: the change reaches no library of the macOS set and no example",
         [],
     )
     out += _answer_case(
-        "refused",
+        "refused (select_broken.log)",
         answer(["komira//src/encoding:lib", "not a label"]),
         "darwin: BROKEN: \"not a label\" is not a target label: the selector's output changed shape",
         None,
@@ -163,15 +182,19 @@ def darwin_answer_cases(packages, darwin_set, harness_libs = []):
         "some, in the shipped list's order",
         answer(["komira//src/wkt:lib", "komira//src/encoding:lib"]),
         None,
-        "darwin: SOME: 2 of the {} libraries of the macOS set{}".format(len(packages), harness_part(0)),
+        "darwin: SOME: 2 of the {} libraries of the macOS set".format(len(packages)),
         ["komira//src/encoding:lib", "komira//src/wkt:lib"],
     )
-    if harness_libs:
-        out += _answer_case(
-            "some, a harness library after the set's",
-            answer([harness_libs[0], "komira//src/encoding:lib"]),
-            None,
-            "darwin: SOME: 1 of the {} libraries of the macOS set{}".format(len(packages), harness_part(1)),
-            ["komira//src/encoding:lib", harness_libs[0]],
-        )
+    out += _answer_case(
+        "one example (select_example.log)",
+        answer([
+            "komira//python/docs/tasks:1-read-csv-file",
+            "komira//python/docs/tasks:1-read-csv-file__files",
+            "komira//python/docs/tasks:examples",
+            "komira//python/docs/tasks:pages",
+        ]),
+        None,
+        "darwin: SOME: 1 of the {} examples' macOS twins".format(len(twins)),
+        ["komira//python/docs/tasks:1-read-csv-file_macos_arm64"],
+    )
     return out

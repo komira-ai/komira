@@ -219,14 +219,14 @@ holds M1 and M4 to M8.
 - **The macOS part of the pull request check.** In this repository the macOS clause of B9 has one
   exception:
   `pr / check` builds, for darwin-arm64 on the build farm's Macs, the libraries of the macOS set
-  (`//release:mopm_darwin_libs`) and the Mojo libraries the macOS Python harness tests load
-  (`DARWIN_HARNESS_LIBS` of `release/darwin_libs.bzl`) that the change reaches, or all of them
-  when the change is built as the aggregate. It is a step of the one job `check`, never a job of
-  its own and never a hosted macOS runner. It runs after the Linux part, which never waits on it,
-  and it is bounded at 60 minutes ([docs/ci.md](docs/ci.md#the-macos-part-of-the-check)). The
-  tests it runs are the welded tests of those libraries, the ones the Linux part runs, so it adds
-  no slow test; the macOS wheel and the Python harness tests themselves run on a Mac only after
-  the merge. Every other per-pull-request macOS job or target stays refused by B9.
+  (`//release:mopm_darwin_libs`) and the macOS twins of the common-task examples
+  (`//python/docs/tasks:<example>_macos_arm64`) that the change reaches, or the whole set and every
+  twin when the change is built as the aggregate. It is a step of the one job `check`, never a job of
+  its own and never a hosted macOS runner. It runs after the Linux part, which never waits on it, and
+  it is bounded at 60 minutes ([docs/ci.md](docs/ci.md#the-macos-part-of-the-check)). The tests it
+  runs are the welded tests of those libraries and the examples' runs on the macOS wheel, the ones
+  the Linux part runs on Linux, so it adds no slow test. Every other per-pull-request macOS job or
+  target stays refused by B9.
 - **B21 BLOCK.** Product constraints:
   - Query results equal DuckDB's for the same SQL. Departures only for Arrow representation limits
     (128-bit ints, infinite dates, uint64 mixed with signed), and they fail with a named error.
@@ -244,8 +244,25 @@ holds M1 and M4 to M8.
 - **B24 SHOULD.** Site pages: install first, then demo, then why; features not built yet are tagged
   "specified"; demos replay real runs, never invented numbers; competitors are described only as
   "not completely open source".
+- **P13 SHOULD.** Two pull requests that each add one entry never touch the same line. A place
+  that several changes add to (a list, a table, the keys of a dict, a block of imports or
+  declarations, a docstring's or a document's list of names) holds one entry per line in sorted
+  order, with a trailing comma where the language allows one. A new entry goes in its sorted place,
+  never at the end, and never into a sentence or a table cell that already lists others. A count
+  of things that changes add to is not written as a literal: say it without the number, or give
+  the command that counts it.
 - **T14 BLOCK.** Tests that touch a cloud clean up after themselves and tag every billable resource
   with the validation run id.
+- **Ledgers and maps.** P13 in the documents a change adds one package or one doc to, where a
+  check holds the order or writes the text:
+  - `release/UNPUBLISHED.md`: a row per library in name order; `//release:unpublished_cases` refuses
+    a row out of order and a line that counts the rows of a reason.
+  - `release/README_COVERAGE.md`: the text `//release:readme_coverage` writes, which holds no count;
+    copy the lines the check prints.
+  - `docs/architecture.md`: in each section's table the rows are in name order; `//:src_layout`
+    refuses a row that follows one that sorts after it.
+  - `docs/index.md`: both tables are in the order `LC_ALL=C sort -f` gives their lines, one design
+    doc per row (no check reads it).
 
 ## Keeping the shared core
 

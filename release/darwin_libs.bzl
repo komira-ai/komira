@@ -28,8 +28,7 @@ whose closure reaches one is added here with that reason, which is the answer of
     ./buck2 uquery 'rdeps(<every :lib of packages.bzl>, <the third_party archives>)'
 
 so such a package fails the macOS part of the pull request check that reaches it (pr.yml builds the
-`:lib` of each package of this list the change reaches, and each library of DARWIN_HARNESS_LIBS it
-reaches, tools/build/ci/darwin.bzl), and the
+`:lib` of each package of this list the change reaches, tools/build/ci/darwin.bzl), and the
 `release-macos` job, until it is added here. A package whose closure says so at configuration or
 analysis (a target or toolchain incompatible with darwin-arm64) fails in the pull request that adds it
 too: pr.yml configures and analyses this whole set for darwin-arm64 (release/darwin_analysis.bxl),
@@ -56,25 +55,14 @@ DARWIN_PACKAGES = darwin_packages()
 # builds exactly these, after the set, for darwin-arm64 (//:release_macos_cases holds the step's
 # args to this list), and pr.yml's analysis of the set analyses them too (release/darwin_analysis.bxl),
 # so a target of their closure that cannot run on a macOS worker fails in its pull request. The
-# last is every common-task example on the macOS arm64 wheel (python/docs/tasks/BUCK).
+# last is the aggregate of the common-task examples' macOS twins, every example and probe on the
+# macOS arm64 wheel (python/docs/tasks/BUCK).
 DARWIN_PYTHON_HARNESS = [
     "komira//tools/build/examples/python_binding:hello",
     "komira//tools/build/examples/python_binding:refuses_missing_lib",
     "komira//tools/build/examples/python_binding:refuses_wrong_add",
     "komira//tools/build/examples/python_binding:refuses_wrong_sum",
     "komira//python/docs/tasks:examples_macos_arm64",
-]
-
-# The Mojo libraries the macOS Python harness tests load: the wheel's native library, which links every Mojo
-# library of the engine, and the shared library the hello binding test opens by path. Every Mojo library
-# of DARWIN_PYTHON_HARNESS's closure that is not one of the macOS set's is in the closure of one of these
-# (cases.bxl, darwin_cases.bzl's darwin_real_cases, holds it to the graph). pr.yml's macOS part builds
-# each of them the change reaches for darwin-arm64 (tools/build/ci/darwin.bzl), its libraries' welded
-# tests with it, so release-macos.yml's step `build the macOS Python harness tests` finds them in the
-# cache and builds the wheel and runs the Python tests; the Python tests run on a Mac only there.
-DARWIN_HARNESS_LIBS = [
-    "komira//src/so:libkomira",
-    "komira//tools/build/examples/shared_lib:plain",
 ]
 
 # The macOS npm targets: .github/workflows/npm.yml's macOS job (build-macos-arm64) builds the platform
