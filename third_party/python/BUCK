@@ -3,7 +3,7 @@ load("@komira//tools/build/mojo:toolchain.bzl", "conda_libs")
 load("@komira//tools/build/platforms:defs.bzl", "DARWIN_ARM64", "LINUX_X86_64")
 load("@komira//tools/build/platforms:table.bzl", "pinned_kwargs")
 load("@komira//tools/build/python:defs.bzl", "python_dist", "python_wheel")
-load(":pins.bzl", "MACOS_WHEELS", "PYTHON", "PYTHON_310", "PYTHON_311", "PYTHON_312", "PYTHON_314", "PYTHON_314T", "PYTHON_MACOS", "WHEELS", "WHEELS_314")
+load(":pins.bzl", "MACOS_WHEELS", "PYTHON", "PYTHON_310", "PYTHON_311", "PYTHON_312", "PYTHON_314", "PYTHON_314T", "PYTHON_MACOS", "PYTHONS_MACOS_OTHER", "WHEELS", "WHEELS_314")
 
 # The hermetic Python of the tests (README.md): CPython from a
 # python-build-standalone archive and a closure of binary wheels, every file
@@ -92,6 +92,26 @@ python_dist(
     version = PYTHON_MACOS["version"],
     visibility = _TEST_ONLY,
 )
+
+# CPython 3.11, 3.12 and 3.14 for macOS arm64 (PYTHONS_MACOS_OTHER), each
+# `:<name>` of its pin, built like `:cpython_macos`: the interpreters of the
+# common-task examples' macOS runs on those minors (python/docs/tasks/BUCK).
+[pinned_file(
+    name = p["archive"],
+    url = p["url"],
+    sha256 = p["sha256"],
+    size_bytes = p["size"],
+) for p in PYTHONS_MACOS_OTHER.values()]
+
+[python_dist(
+    name = p["name"],
+    act = "komira//tools/build/python_act:python_act_darwin",
+    archive = ":" + p["archive"],
+    exec_compatible_with = DARWIN_ARM64,
+    target_compatible_with = DARWIN_ARM64,  # komira-limit:darwin-python-dist
+    version = p["version"],
+    visibility = _TEST_ONLY,
+) for p in PYTHONS_MACOS_OTHER.values()]
 
 [pinned_file(
     name = w["file"],
