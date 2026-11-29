@@ -13,13 +13,15 @@
 #     IPv4-mapped one by its IPv4 address, anything else as given. A request
 #     with no address passes the empty string, so every such request shares
 #     one budget. An address longer than 64 bytes is refused.
-#   * per address and email — `allow_address_email(address, email, now_us)`,
-#     the stricter budget for the routes that name an email. Keying it by the
-#     pair means requests from other addresses never spend it, so nobody can
-#     lock a person out of their account by failing from elsewhere; the
-#     per-address budget bounds how many emails one address can try. The email
-#     is keyed trimmed and with `A`-`Z` folded to `a`-`z` (`_email_key`), and
-#     an email key longer than 254 bytes (RFC 5321's longest path) is refused.
+#   * per address and email — `allow_address_email(address, email_key,
+#     now_us)`, the stricter budget for the routes that name an email. Keying
+#     it by the pair means requests from other addresses never spend it, so
+#     nobody can lock a person out of their account by failing from elsewhere;
+#     the per-address budget bounds how many emails one address can try. The
+#     email key is the email as `directory`'s `normalize_email` gives it, the
+#     one normalizer of the login packages, and is used byte for byte: this
+#     package defines no email normalization of its own. A key longer than 254
+#     bytes (RFC 5321's longest path) is refused.
 #
 # A caller charges `allow_address` first and the pair only when the address
 # was allowed. `RateLimitConfig.defaults()` is 30 requests per 60 s per
@@ -102,19 +104,19 @@ struct RateLimiter(Movable):
         return self._address.allow(address_key(address), now_us)
 
     def allow_address_email(
-        mut self, address: String, email: String, now_us: Int64
+        mut self, address: String, email_key: String, now_us: Int64
     ) -> Bool:
-        """Charge one request from `address` naming `email` at `now_us`, keyed
-        by `address_key(address)` and the trimmed, ASCII-lowercased email. False when that
-        pair is over its budget, or the address is longer than 64 bytes or the
-        email key longer than 254; a refused request is not counted."""
+        """Charge one request from `address` naming the email whose key is
+        `email_key` (`directory`'s `normalize_email` of it) at `now_us`, keyed
+        by `address_key(address)` and `email_key` byte for byte. False when
+        that pair is over its budget, or the address is longer than 64 bytes or
+        the email key longer than 254; a refused request is not counted."""
         if len(address.as_bytes()) > _MAX_ADDRESS_BYTES:
             return False
-        var key = _email_key(email)
-        if len(key.as_bytes()) > _MAX_EMAIL_BYTES:
+        if len(email_key.as_bytes()) > _MAX_EMAIL_BYTES:
             return False
         return self._address_email.allow(
-            _pair_key(address_key(address), key), now_us
+            _pair_key(address_key(address), email_key), now_us
         )
 
 
@@ -123,42 +125,3 @@ def _pair_key(address: String, email_key: String) -> String:
     length keeps two different pairs from joining into one string."""
     return String(len(address.as_bytes())) + ":" + address + email_key
 
-
-def _is_space(b: UInt8) -> Bool:
-    # ASCII whitespace: space, tab, line feed, vertical tab, form feed,
-    # carriage return.
-    return b == UInt8(32) or (b >= UInt8(9) and b <= UInt8(13))
-
-
-def _email_key(email: String) -> String:
-    """`email` without leading and trailing ASCII whitespace and no-break
-    spaces (U+00A0), with `A`-`Z` folded to `a`-`z`. Nothing else changes:
-    letters outside ASCII are not folded and no Unicode normalization is
-    applied."""
-    var b = email.as_bytes()
-    var lo = 0
-    var hi = len(b)
-    while True:
-        if lo < hi and _is_space(b[lo]):
-            lo += 1
-        elif lo + 1 < hi and b[lo] == UInt8(0xC2) and b[lo + 1] == UInt8(0xA0):
-            lo += 2
-        else:
-            break
-    while True:
-        if hi > lo and _is_space(b[hi - 1]):
-            hi -= 1
-        elif hi - 1 > lo and b[hi - 2] == UInt8(0xC2) and b[hi - 1] == UInt8(0xA0):
-            hi -= 2
-        else:
-            break
-    var out = List[UInt8](capacity=hi - lo)
-    for i in range(lo, hi):
-        var c = b[i]
-        if c >= UInt8(65) and c <= UInt8(90):
-            c += UInt8(32)
-        out.append(c)
-    # `out` is valid UTF-8: it is `email` (a String, so valid UTF-8) cut at
-    # ASCII bytes or around a whole two-byte U+00A0, with ASCII letters
-    # replaced by ASCII letters.
-    return String(unsafe_from_utf8=out^)

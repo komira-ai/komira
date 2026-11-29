@@ -12,7 +12,7 @@ Bounded in-memory fixed-window rate limiting. The caller passes the time in micr
 - `ClientAddress(trusted_proxies)` says where a request's client address comes from, and `address_key(address)`
   is the key it is counted under.
 - `RateLimiter(config)` holds the budgets of a sign-in service: `allow_address(address, now_us)` per client
-  address, and `allow_address_email(address, email, now_us)` per address and email. `RateLimitConfig.defaults()`
+  address, and `allow_address_email(address, email_key, now_us)` per address and email. `RateLimitConfig.defaults()`
   is 30 requests per 60 seconds per address and 8 per 60 seconds per address and email.
 
 ## The window
@@ -77,9 +77,10 @@ addresses: an IPv6 network gives each subscriber at least a /64 to rotate throug
 written as an IPv4-mapped IPv6 one. So an IPv6 address (a `%zone` suffix dropped) is counted by its /64, written
 `2001:db8:0:1::/64`; an IPv4-mapped one by its IPv4 form; and anything else (an IPv4 address, text that is not
 IPv6) as given. A request without an address passes the empty string, so all such requests share one budget.
-The email is keyed with leading and trailing ASCII whitespace and no-break spaces
-(U+00A0) removed and `A`-`Z` folded to `a`-`z`, at most 254 bytes. Letters outside ASCII are not folded and no
-Unicode normalization is applied. A longer address or email key is refused. The key is only a counter key, never
+The email key is the email as `directory`'s `normalize_email` gives it (ASCII whitespace trimmed, `A`-`Z` folded
+to `a`-`z`), the one email normalizer of the login packages; the limiter uses it byte for byte and defines no
+normalization of its own, so a caller that passes an email unnormalized gets a budget per spelling. An email key
+is at most 254 bytes. A longer address or email key is refused. The key is only a counter key, never
 the stored identity. The budgets are counted apart: a request charged to both counts once in each.
 
 ```mojo
@@ -98,8 +99,8 @@ for i in range(30):
 assert_false(limiter.allow_address(source.of("203.0.113.5", "203.0.113.99, 192.0.2.10"), now))
 
 for _ in range(8):
-    assert_true(limiter.allow_address_email("198.51.100.7", "Person@Mail.example", now))
-assert_false(limiter.allow_address_email("198.51.100.7", " person@mail.example\t", now))
+    assert_true(limiter.allow_address_email("198.51.100.7", "person@mail.example", now))
+assert_false(limiter.allow_address_email("198.51.100.7", "person@mail.example", now))  # the 9th
 assert_true(limiter.allow_address_email("198.51.100.8", "person@mail.example", now))  # another address
 
 assert_equal(address_key("2001:DB8:0:1::7"), "2001:db8:0:1::/64")  # one key for the whole /64

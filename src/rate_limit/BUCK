@@ -9,8 +9,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # `address_key`, an IPv6 address counted by its /64 and an IPv4-mapped one by
 # its IPv4 form; `ClientAddress`, the transport's peer or the `X-Forwarded-For` hop the
 # outermost operator-run proxy appended; and `RateLimiter`, a sign-in
-# service's budgets per client address and per address and email (trimmed of
-# ASCII whitespace and U+00A0, `A`-`Z` folded), at 30 and 8 requests per 60 s
+# service's budgets per client address and per address and email (the key
+# `directory`'s `normalize_email` gives), at 30 and 8 requests per 60 s
 # by default. The caller passes a monotonic clock's time. No deps beyond the
 # standard library.
 #
@@ -33,9 +33,10 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #   refused request does not extend the window; the window resets; requests
 #   without an address share one bucket; text that is not IPv6 kept and
 #   bounded; the 9th request per address and email refused; failures from
-#   other addresses do not lock an email out; email casing, ASCII whitespace
-#   and U+00A0 share one budget, other bytes and letters outside ASCII do
-#   not; the email key bounded; the two budgets counted apart.
+#   other addresses do not lock an email out; through `normalize_email`,
+#   casing and whitespace share one budget and letters outside ASCII do not;
+#   the email key used byte for byte and bounded; the two budgets counted
+#   apart.
 # - test_no_product_vocabulary: the sources name no product concept and hold
 #   no early date (komira_test_vocabulary).
 mojo_library(
@@ -49,7 +50,12 @@ mojo_library(
         "tests/test_no_product_vocabulary.mojo",
         "tests/test_rate_limiter.mojo",
     ],
-    test_deps = ["//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary"],
+    # directory gives the tests the email normalizer callers key the pair
+    # budget with; the library itself does not import it.
+    test_deps = [
+        "//src/directory:directory",
+        "//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary",
+    ],
     test_data = {
         # The vocabulary test reads the library's own sources, staged at their
         # repository paths.

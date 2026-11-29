@@ -20,7 +20,7 @@
 #   * `RateLimitConfig` and `RateLimiter` — a sign-in service's budgets per
 #     client address (an IPv6 address counted by its /64, an IPv4-mapped one
 #     by its IPv4 address; address_key.mojo) and per address and email
-#     (trimmed of ASCII whitespace and U+00A0, `A`-`Z` folded), with
+#     (the email key `directory`'s `normalize_email` gives), with
 #     `RateLimitConfig.defaults()` at 30 and 8 requests per 60 s
 #     (limiter.mojo).
 #

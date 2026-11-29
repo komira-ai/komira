@@ -10,6 +10,7 @@
 
 from std.testing import assert_equal, assert_false, assert_true
 
+from directory import normalize_email
 from rate_limit import FixedWindow, RateLimitConfig, RateLimiter
 
 
@@ -212,82 +213,79 @@ def test_email_casing_shares_one_budget() raises:
     ]
     for i in range(8):
         assert_true(
-            limiter.allow_address_email("192.0.2.10", spellings[i % 4], _T0),
+            limiter.allow_address_email(
+                "192.0.2.10", normalize_email(spellings[i % 4]), _T0
+            ),
             "attempt " + String(i + 1) + " of 8 across spellings",
         )
     for s in spellings:
         assert_false(
-            limiter.allow_address_email("192.0.2.10", s, _T0),
+            limiter.allow_address_email("192.0.2.10", normalize_email(s), _T0),
             "every casing is spent: " + s,
         )
 
 
-def test_email_whitespace_and_no_break_spaces_trimmed() raises:
+def test_email_whitespace_trimmed_by_the_shared_normalizer() raises:
     var limiter = _one_each()
     var a = "192.0.2.10"
-    assert_true(limiter.allow_address_email(a, "person@mail.example", _T0), "bare")
-    var nbsp = chr(0xA0)  # U+00A0, two bytes in UTF-8
+    assert_true(
+        limiter.allow_address_email(a, normalize_email("person@mail.example"), _T0),
+        "bare",
+    )
     for padded in [
         String(" \tPerson@mail.example\t "),
         "person@mail.example" + chr(13) + chr(10),
-        chr(10) + chr(11) + chr(12) + "person@mail.example",
-        nbsp + "person@mail.example" + nbsp,
-        " " + nbsp + " person@mail.example " + nbsp + chr(13),
+        chr(10) + "person@mail.example",
     ]:
         assert_false(
-            limiter.allow_address_email(a, padded, _T0),
+            limiter.allow_address_email(a, normalize_email(padded), _T0),
             "padding shares the bare email's budget",
         )
     assert_true(
-        limiter.allow_address_email(a, "person @mail.example", _T0),
+        limiter.allow_address_email(a, normalize_email("person @mail.example"), _T0),
         "a space inside the email is kept",
     )
 
 
-def test_email_other_bytes_at_the_ends_kept() raises:
+def test_email_key_is_used_byte_for_byte() raises:
     var limiter = _one_each()
     var a = "192.0.2.10"
-    assert_true(limiter.allow_address_email(a, "person@mail.example", _T0), "bare")
+    assert_true(limiter.allow_address_email(a, "person@mail.example", _T0), "key")
     assert_true(
-        limiter.allow_address_email(a, chr(0xA9) + "person@mail.example", _T0),
-        "a leading two-byte letter that is not U+00A0 is kept",
-    )
-    assert_true(
-        limiter.allow_address_email(a, "person@mail.example" + chr(0xA9), _T0),
-        "so is a trailing one",
+        limiter.allow_address_email(a, "Person@mail.example", _T0),
+        "the limiter does not normalize: an unnormalized key is another key",
     )
     assert_true(
-        limiter.allow_address_email(a, chr(0xA9), _T0),
-        "a lone two-byte character that is not U+00A0 is kept",
+        limiter.allow_address_email(a, " person@mail.example", _T0),
+        "nor does it trim",
     )
-    assert_false(
-        limiter.allow_address_email(a, " " + chr(0xA9) + " ", _T0),
-        "and shares its budget once trimmed",
-    )
-    assert_true(limiter.allow_address_email(a, "X", _T0), "a one-byte email")
-    assert_false(limiter.allow_address_email(a, "x", _T0), "folds onto X")
 
 
 def test_email_letters_outside_ascii_not_folded() raises:
     var limiter = _one_each()
     var a = "192.0.2.10"
-    assert_true(limiter.allow_address_email(a, "Élise@mail.example", _T0), "É")
     assert_true(
-        limiter.allow_address_email(a, "élise@mail.example", _T0),
-        "only A-Z fold: é is another key than É",
+        limiter.allow_address_email(a, normalize_email("Élise@mail.example"), _T0),
+        "É",
+    )
+    assert_true(
+        limiter.allow_address_email(a, normalize_email("élise@mail.example"), _T0),
+        "the shared normalizer folds only A-Z: é is another key than É",
     )
     assert_false(
-        limiter.allow_address_email(a, "Élise@MAIL.example", _T0),
+        limiter.allow_address_email(a, normalize_email("Élise@MAIL.example"), _T0),
         "the ASCII letters around É still fold onto the first key",
     )
 
 
 def test_blank_emails_share_one_bucket() raises:
     var limiter = _one_each()
-    assert_true(limiter.allow_address_email("192.0.2.10", "", _T0), "empty")
+    assert_true(
+        limiter.allow_address_email("192.0.2.10", normalize_email(""), _T0), "empty"
+    )
     assert_false(
-        limiter.allow_address_email("192.0.2.10", " \t" + chr(0xA0) + " ", _T0),
-        "an email of whitespace trims to the same empty key",
+        limiter.allow_address_email("192.0.2.10", normalize_email(" \t "), _T0),
+        "an email of whitespace normalizes to the same empty key",
     )
 
 
@@ -297,8 +295,10 @@ def test_email_key_longer_than_254_bytes_refused() raises:
     var email = local + "@mail.example"  # 254 bytes
     assert_true(limiter.allow_address_email("192.0.2.10", email, _T0), "254 bytes")
     assert_true(
-        limiter.allow_address_email("192.0.2.10", "  " + email + "  ", _T0),
-        "the length is the trimmed key's",
+        limiter.allow_address_email(
+            "192.0.2.10", normalize_email("  " + email + "  "), _T0
+        ),
+        "the bound is on the normalized key",
     )
     assert_false(
         limiter.allow_address_email("192.0.2.10", "a" + email, _T0), "255 bytes"
@@ -361,8 +361,8 @@ def main() raises:
     test_9th_request_per_address_and_email_refused()
     test_failures_from_other_addresses_do_not_lock_the_email_out()
     test_email_casing_shares_one_budget()
-    test_email_whitespace_and_no_break_spaces_trimmed()
-    test_email_other_bytes_at_the_ends_kept()
+    test_email_whitespace_trimmed_by_the_shared_normalizer()
+    test_email_key_is_used_byte_for_byte()
     test_email_letters_outside_ascii_not_folded()
     test_blank_emails_share_one_bucket()
     test_email_key_longer_than_254_bytes_refused()
