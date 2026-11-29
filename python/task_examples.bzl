@@ -144,10 +144,10 @@ def task_examples(name, files, python, wheels, script, macos = None):
             args = r.args,
             files = {"--tasks-dir": r.files},
             exec_compatible_with = DARWIN_ARM64,
-            target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
+            target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64-examples
         )
     ci_aggregate(
         name = macos_twin(name),
         deps = [":" + macos_twin(r.name) for r in runs],
-        target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
+        target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64-examples
     )

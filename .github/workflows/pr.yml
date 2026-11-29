@@ -301,9 +301,8 @@ jobs:
       # the common-task examples the change reaches, or the whole set and every twin when
       # the change is built as the aggregate, built for darwin-arm64 on the farm's macOS
       # workers. Building a library runs its welded tests there, and building a twin runs
-      # its example on the macOS wheel. After the
-      # linux part, so no step of it waits on a Mac; skipped when the linux part failed, so
-      # a red check spends no Mac time.
+      # its example on the macOS wheel. After the linux part, so no step of it waits on a
+      # Mac; skipped when the linux part failed, so a red check spends no Mac time.
       - name: select the macOS targets
         uses: ./.github/actions/buck2-farm
         with:

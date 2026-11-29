@@ -19,7 +19,10 @@ The answer, built by pr.yml's step `build for macOS` on the farm's macOS workers
            exists only once the package's welded tests passed, so building it runs those tests on a
            Mac; the `:lib` of every package it depends on is built first. A twin is a test: building
            it installs the macOS wheel (built first, on the Macs) and runs the example there. A change
-           to the wheel's closure reaches every example, so it builds every twin.
+           to the wheel's closure reaches every example, so it builds every twin. A change
+           that reaches only macOS-only targets (the macOS wheel, its pinned pyarrow, protobuf
+           and CPython), all left out of the check set, is widened by the selector to the
+           aggregate, so it is WHOLE.
   NONE     the change reaches no package of the set and no example: no macOS build.
   BROKEN   a line of `affected` is not a target label: the selector's output changed shape, and
            reading it as NONE would pass a change no Mac built. darwin.bxl fails on it.
@@ -54,12 +57,12 @@ DARWIN_TWIN_SETS = ["komira//python/docs/tasks:examples_macos_arm64"]
 # The suffix of a twin's name (MACOS_TWIN_SUFFIX of python/task_examples.bzl).
 TWIN_SUFFIX = "_macos_arm64"
 
-def twins_of(twin_labels):
-    """struct(twins, failure): `twins` maps the label each twin of `twin_labels` is the twin of (its
+def twins_of(labels):
+    """struct(twins, failure): `twins` maps the label each twin of `labels` is the twin of (its
     own label without TWIN_SUFFIX) to the twin's label; `failure` names a label without the suffix,
     else None. A twin set whose deps changed shape fails darwin.bxl, never reads as no twin."""
     twins = {}
-    for twin in twin_labels:
+    for twin in labels:
         label = _normal(twin)
         if not label.endswith(TWIN_SUFFIX):
             return struct(twins = {}, failure = "darwin: BROKEN: {} is not a macOS twin: its name does not end in {}".format(repr(twin), TWIN_SUFFIX))

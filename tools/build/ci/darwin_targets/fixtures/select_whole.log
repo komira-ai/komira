@@ -1,4 +1,7 @@
 [2026-11-28T23:14:18.763-06:00] Build ID: 00000000-0000-0000-0000-000000000000
+[2026-11-28T23:14:18.763-06:00] File changed: komira//python/docs/tasks/BUCK
+[2026-11-28T23:14:18.763-06:00] File changed: komira//tools/build/ci/darwin.bzl
+[2026-11-28T23:14:18.763-06:00] Directory changed: komira//tools/build/ci/darwin_targets
 [2026-11-28T23:14:18.788-06:00] darwin: WHOLE: the change is built as komira//ci:pr, so the whole macOS set and every example's macOS twin are
 komira//release:mopm_darwin_libs
 komira//python/docs/tasks:examples_macos_arm64
