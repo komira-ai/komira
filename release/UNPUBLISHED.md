@@ -97,7 +97,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`db_postgres`](../src/db_postgres/) | depends on an unpublished library | imports `async_rt`, `db`, `http_core`, `net` |
 | [`db_sqlite`](../src/db_sqlite/) | native dependency pending | links SQLite, built from third_party/sqlite, through a native shared library; it is not yet the static archive a mopm package declares |
 | [`decimal_literal`](../src/decimal_literal/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
-| [`directory`](../src/directory/) | depends on an unpublished library | imports `async_rt`, `db` |
+| [`directory`](../src/directory/) | depends on an unpublished library | imports `async_rt`, `db`, `login_tokens` |
 | [`dispatch_agg_exec`](../src/dispatch_agg_exec/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`dispatch_agg_folds`](../src/dispatch_agg_folds/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`dispatch_join_kernels`](../src/dispatch_join_kernels/) | no README example | its README.md holds no mojo example, which the release README gate refuses |

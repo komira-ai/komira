@@ -1,15 +1,22 @@
 # =============================================================================
-# directory/rows.mojo -- a user, an organization and a membership, as stored.
+# directory/rows.mojo -- a user, an organization, a membership and an invite,
+#   as stored.
 # =============================================================================
 #
 # Plain values with the columns of schema.mojo, in the same order. Times are
 # microseconds since the epoch, given by the caller; the store reads no clock.
 # A user's credential is not here: it belongs to the credential store.
+#
+# An invite holds the SHA-256 of its `oi_` token (login_tokens.hash_token),
+# never the token. Its status is INVITE_PENDING until one redeem moves it to
+# INVITE_REDEEMED or a revoke to INVITE_REVOKED; neither leaves again. A stored
+# status or role this package does not know raises on read; it is never
+# coerced to one it knows.
 # =============================================================================
 
 from db import DbRow, DbValue, LOGICAL_UUID, Uuid
 
-from directory.errors import ERR_UNKNOWN_TIER
+from directory.errors import ERR_UNKNOWN_INVITE_STATUS, ERR_UNKNOWN_TIER
 from directory.role import Role
 
 # The organization tiers, as stored.
@@ -17,11 +24,27 @@ comptime TIER_INDIVIDUAL: Int = 0
 comptime TIER_TEAM: Int = 1
 comptime TIER_ENTERPRISE: Int = 2
 
+# The invite statuses, as stored.
+comptime INVITE_PENDING: Int = 0
+comptime INVITE_REDEEMED: Int = 1
+comptime INVITE_REVOKED: Int = 2
+
+# How long an invite can be redeemed: 7 days, in microseconds. An invite
+# issued at `t` is refused from `t + INVITE_TTL_US` on.
+comptime INVITE_TTL_US: Int64 = 7 * 24 * 3600 * 1_000_000
+
 
 def check_tier(tier: Int) raises:
     """Raise `ERR_UNKNOWN_TIER` followed by `tier` unless it is a TIER_*."""
     if tier != TIER_INDIVIDUAL and tier != TIER_TEAM and tier != TIER_ENTERPRISE:
         raise Error(String(ERR_UNKNOWN_TIER) + String(tier))
+
+
+def check_invite_status(status: Int) raises:
+    """Raise `ERR_UNKNOWN_INVITE_STATUS` followed by `status` unless it is an
+    INVITE_*."""
+    if status != INVITE_PENDING and status != INVITE_REDEEMED and status != INVITE_REVOKED:
+        raise Error(String(ERR_UNKNOWN_INVITE_STATUS) + String(status))
 
 
 @fieldwise_init
@@ -61,6 +84,30 @@ struct Membership(Copyable, Movable):
     var role: Role
     var created_at: Int64
     var updated_at: Int64
+
+
+@fieldwise_init
+struct Invite(Copyable, Movable):
+    """An invite to one organization, bound to one email. `token_hash` is
+    the SHA-256 of the `oi_` token; `email` is normalized (normalize_email);
+    `role` is what a redeem makes the invitee; `invited_by` is the user who
+    issued it."""
+
+    var id: Uuid
+    var org: Uuid
+    var token_hash: String
+    var role: Role
+    var email: String
+    var status: Int
+    var invited_by: Uuid
+    var expires_at: Int64
+    var created_at: Int64
+    var version: Int64
+
+    def is_pending(self) -> Bool:
+        """True while neither a redeem nor a revoke has ended the invite.
+        Expiry is a separate check, against `expires_at`."""
+        return self.status == INVITE_PENDING
 
 
 def _uuid(id: Uuid) -> DbValue:
@@ -144,4 +191,36 @@ def membership_from_row(r: DbRow) raises -> Membership:
         role=Role.from_int(Int(r.get_int8(2))),
         created_at=r.get_int8(3),
         updated_at=r.get_int8(4),
+    )
+
+
+def invite_to_row(i: Invite) -> List[DbValue]:
+    var out = List[DbValue]()
+    out.append(_uuid(i.id))
+    out.append(_uuid(i.org))
+    out.append(DbValue.text(String(i.token_hash)))
+    out.append(_i64(Int64(i.role.to_int())))
+    out.append(DbValue.text(String(i.email)))
+    out.append(_i64(Int64(i.status)))
+    out.append(_uuid(i.invited_by))
+    out.append(_i64(i.expires_at))
+    out.append(_i64(i.created_at))
+    out.append(_i64(i.version))
+    return out^
+
+
+def invite_from_row(r: DbRow) raises -> Invite:
+    var status = Int(r.get_int8(5))
+    check_invite_status(status)
+    return Invite(
+        id=Uuid(r.get_uuid(0)),
+        org=Uuid(r.get_uuid(1)),
+        token_hash=r.get_text(2),
+        role=Role.from_int(Int(r.get_int8(3))),
+        email=r.get_text(4),
+        status=status,
+        invited_by=Uuid(r.get_uuid(6)),
+        expires_at=r.get_int8(7),
+        created_at=r.get_int8(8),
+        version=r.get_int8(9),
     )
