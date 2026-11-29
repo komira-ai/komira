@@ -1,0 +1,44 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Passwords: the stored PBKDF2-HMAC-SHA256 hash
+# (`pbkdf2_sha256$<iterations>$<salt hex>$<key hex>`, 600,000 rounds, a 16-byte
+# salt, a constant-time verify that answers False for a value that does not
+# parse, and the fixed value an unknown email is checked against) and the
+# policy a new password must meet (10 code points, not one of twenty common
+# passwords in any ASCII case). Pure but for the salt, which comes from the
+# system entropy source. See __init__.mojo.
+#
+# The welded tests (each file's header says what each case holds):
+# - test_password_hash: create and verify, distinct salts, independent
+#   PBKDF2 values, the iteration count read from the stored value, the
+#   password as its unnormalized bytes, every malformed value refused, the
+#   dummy value.
+# - test_password_policy: the length floor in code points, each of the twenty
+#   refused in any ASCII case, only equality refused, ASCII-only case folding,
+#   the length checked first.
+# - test_no_product_vocabulary: the sources name no product concept and hold
+#   no early date (komira_test_vocabulary).
+mojo_library(
+    name = "password",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The full transitive closure of the Mojo libraries this package builds on.
+    deps = [
+        "//src/crypto:crypto",
+        "//src/encoding:encoding",
+    ],
+    test_srcs = [
+        "tests/test_no_product_vocabulary.mojo",
+        "tests/test_password_hash.mojo",
+        "tests/test_password_policy.mojo",
+    ],
+    test_deps = ["//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary"],
+    test_data = {
+        # The vocabulary test reads the library's own sources, staged at their
+        # repository paths.
+        "tests/test_no_product_vocabulary.mojo": glob(
+            ["**/*.mojo"],
+            exclude = ["tests/**/*.mojo"],
+        ),
+    },
+    visibility = ["PUBLIC"],
+)

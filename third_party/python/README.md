@@ -18,6 +18,7 @@ this page says about the pins.
 |---|---|
 | `:cpython` | CPython 3.13.16, python-build-standalone release 20261003, `x86_64-unknown-linux-gnu-install_only_stripped` |
 | `:cpython_macos` | CPython 3.13.16, the same release, `aarch64-apple-darwin-install_only_stripped`, for a target configured for macOS ([macOS arm64](#macos-arm64)) |
+| `:cpython311_macos`, `:cpython312_macos`, `:cpython314_macos` | CPython 3.11.17, 3.12.15 and 3.14.8 (with the GIL), the same release, `aarch64-apple-darwin-install_only_stripped`, on which the common-task examples run on the macOS arm64 wheel ([macOS arm64](#macos-arm64)) |
 | `:native_libs` | `libgcc_s.so.1`, `libstdc++.so.6` (GCC 15.3) and `libz.so.1` (zlib 1.3.1), unpacked from the conda-forge packages the [platform table](../../tools/build/platforms/table.bzl) pins for the toolchains; `py_test` loads them before a script runs |
 | `:<distribution>` | one wheel installed, e.g. `:pyarrow`; its `deps` are the distributions it requires on linux |
 | `:cpython311`, `:cpython312` | CPython 3.11.17 and 3.12.15 from the same release (`install_only_stripped`), the Python package's oldest supported minors ([CPython 3.10, 3.11 and 3.12](#cpython-310-311-and-312)) |
@@ -73,9 +74,22 @@ interpreters (3.10, 3.11, 3.12, 3.14 and free-threaded 3.14), are linux-only, an
 the `py_test`s, wheels and tests that name one are configured for linux x86_64
 only (limit `python-linux-interpreters`), so a macOS build skips them. The
 protobuf edges for 3.13 have a macOS file too (`PROTOBUF_EDGES_MACOS`, see
-[protobuf](#protobuf)). Nothing here is built in a pull request; the macOS
-harness is built by the release workflow
-([tools/build/python](../../tools/build/python/README.md#macos-arm64)).
+[protobuf](#protobuf)).
+
+`PYTHONS_MACOS_OTHER` pins the macOS arm64 builds of CPython 3.11.17, 3.12.15
+and 3.14.8 (with the GIL), `:cpython311_macos`, `:cpython312_macos` and
+`:cpython314_macos`, with no closure: the one wheel installed with them is
+pyarrow 25.0.1 (`PYARROW_MACOS_OTHER`, downloaded by python/tests/BUCK), and
+the one test that runs on them is the common-task examples' run on the macOS
+arm64 wheel, one per minor (python/docs/tasks/BUCK, `:examples_py311_macos_arm64`
+and so on), which installs the wheel
+and its two requirements and nothing else.
+
+The macOS harness is built by the release workflow
+([tools/build/python](../../tools/build/python/README.md#macos-arm64)); of it,
+a pull request builds the macOS twins (on `:cpython_macos`) of the common-task
+examples it reaches ([docs/ci.md](../../docs/ci.md#the-macos-part-of-the-check)),
+never the runs on the other macOS interpreters, which release-macos.yml builds.
 
 ## protobuf
 
