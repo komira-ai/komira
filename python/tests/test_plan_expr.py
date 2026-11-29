@@ -21,6 +21,7 @@ from komira._ops import (
     ColRef,
     Compare,
     Extract,
+    ListGet,
     Lit,
     StringFnN,
     StructField,
@@ -300,6 +301,45 @@ def test_a_schema_holds_wire_fields_and_a_node_is_an_expression():
     refuses(lambda: expr_field(A, [None]), TypeError, "a schema holds WireField values, not NoneType")
     refuses(lambda: encode_expr(3, SCHEMA), TypeError, "not an expression node: int")
     refuses(lambda: expr_field("a", SCHEMA), TypeError, "not an expression node: str")
+
+
+LIST_SCHEMA = SCHEMA + [
+    column("ls", "LIST", child_names=["item"], child_type_ids=[type_id("STRING")], child_nullables=[True]),
+    column("li", "LIST", child_names=["item"], child_type_ids=[type_id("INT64")], child_nullables=[False]),
+]
+LS, LI = ColRef("ls"), ColRef("li")
+
+
+def test_a_list_get_encodes_the_list_then_the_index_in_the_list_get_arm():
+    want = pb.WireExpr()
+    want.list_get.parent.CopyFrom(encode_expr(LS, LIST_SCHEMA))
+    want.list_get.index.CopyFrom(encode_expr(Lit(2), LIST_SCHEMA))
+    got = encode_expr(ListGet(LS, Lit(2)), LIST_SCHEMA)
+    assert got == want, got
+    assert got.WhichOneof("node") == "list_get"
+    swapped = encode_expr(ListGet(LS, B), LIST_SCHEMA)
+    assert swapped.list_get.parent == encode_expr(LS, LIST_SCHEMA)
+    assert swapped.list_get.index == encode_expr(B, LIST_SCHEMA)
+
+
+def test_a_list_get_is_the_lists_element_type_always_nullable_named_list_get():
+    for node, arrow in ((ListGet(LS, Lit(1)), "STRING"), (ListGet(LI, Lit(-1)), "INT64"), (ListGet(LS, A), "STRING")):
+        f = expr_field(node, LIST_SCHEMA)
+        assert (f.name, arrow_of_in(node, LIST_SCHEMA), f.nullable) == ("list_get", arrow, True), (node, f)
+
+
+def arrow_of_in(node, schema):
+    f = expr_field(node, schema)
+    return vocab.ArrowType.Name(f.arrow_type_id + 1).removeprefix("ARROW_TYPE_")
+
+
+def test_a_list_get_of_something_that_is_not_a_list_is_refused_by_name():
+    for call in (encode_expr, expr_field):
+        refuses(
+            lambda: call(ListGet(A, Lit(1)), LIST_SCHEMA),
+            TypeError,
+            "ListGet reads an element of a value of Arrow type id 5, and only a list (id 20) has elements",
+        )
 
 
 def test_a_struct_field_of_something_else_or_of_a_missing_name_is_refused():

@@ -1077,6 +1077,22 @@ python_binding_test(
     ],
 )
 
+# Series.str.split and Series.str.get of the pandas-shaped frame
+# (test_str_split_pandas.py): over a Parquet file written in the test, each
+# split into lists, split into columns (the last column the rest after the n-th
+# separator) and get equals the pinned pandas' own answer.
+python_binding_test(
+    name = "str_split_pandas_test",
+    src = "test_str_split_pandas.py",
+    data = {"libkomira": LIBKOMIRA},
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:pandas",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+)
+
 # One pandas session over TPC-H scale factor 1 lineitem and orders
 # (test_pandas_session_tpch.py): a date cut, a two-key group by, the decimal sums,
 # means, least and greatest of TPC-H q1, a computed decimal column, a sorted first
