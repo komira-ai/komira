@@ -2,6 +2,9 @@
 # passwords. What each case holds:
 # - 9 ASCII characters are refused with the too-short message and 10 pass;
 #   the empty password is too short;
+# - 256 characters pass and 257 are refused with the too-long message; 256
+#   four-byte characters (1024 bytes) pass, so every accepted password fits
+#   the hash's byte cap;
 # - the length is code points, not UTF-8 bytes: 5 CJK characters (15 bytes),
 #   3 emoji (12 bytes) and 9 accented Latin letters (18 bytes) are refused, 10
 #   CJK characters pass, and a combining mark counts as one code point;
@@ -16,10 +19,17 @@
 
 from std.testing import assert_equal, assert_false, assert_true
 
-from password import MIN_PASSWORD_LEN, PasswordCheck, check_password
+from password import (
+    MAX_PASSWORD_BYTES,
+    MAX_PASSWORD_LEN,
+    MIN_PASSWORD_LEN,
+    PasswordCheck,
+    check_password,
+)
 
 
 comptime _TOO_SHORT = "password must be at least 10 characters"
+comptime _TOO_LONG = "password must be at most 256 characters"
 comptime _TOO_COMMON = "password is too common — choose a less-guessable password"
 
 
@@ -86,6 +96,17 @@ def test_ascii_length_floor() raises:
     _passes(check_password("abcdefgh123"), "11 characters")
 
 
+def test_length_ceiling() raises:
+    assert_equal(MAX_PASSWORD_LEN, 256)
+    _passes(check_password(_repeat("a", 256)), "256 characters")
+    _refused(check_password(_repeat("a", 257)), _TOO_LONG, "257 characters")
+    _refused(check_password(_repeat("a", 4096)), _TOO_LONG, "4096 characters")
+    var widest = _repeat("🔒", 256)
+    assert_equal(widest.byte_length(), MAX_PASSWORD_BYTES)
+    _passes(check_password(widest), "256 four-byte characters fit the hash cap")
+    _refused(check_password(_repeat("🔒", 257)), _TOO_LONG, "257 four-byte characters")
+
+
 def test_length_counts_code_points() raises:
     var five_cjk = _repeat("字", 5)
     assert_equal(five_cjk.byte_length(), 15)
@@ -136,6 +157,7 @@ def test_length_checked_first() raises:
 
 def main() raises:
     test_ascii_length_floor()
+    test_length_ceiling()
     test_length_counts_code_points()
     test_each_common_password_refused()
     test_only_equality_is_refused()

@@ -3,11 +3,14 @@
 # =============================================================================
 #
 # A new password (at sign-up, at accepting an invite, at a password change)
-# must be at least MIN_PASSWORD_LEN characters, counted in Unicode code
-# points, and must not equal, ignoring ASCII case, one of twenty common
-# passwords that would pass the length floor. The length is counted in code
-# points because the refusal says "characters": a count of UTF-8 bytes would
-# let five CJK characters (15 bytes) through a 10-character floor.
+# must be at least MIN_PASSWORD_LEN and at most MAX_PASSWORD_LEN characters,
+# counted in Unicode code points, and must not equal, ignoring ASCII case, one
+# of twenty common passwords that would pass the length floor. The length is
+# counted in code points because the refusal says "characters": a count of
+# UTF-8 bytes would let five CJK characters (15 bytes) through a 10-character
+# floor. The ceiling bounds the work of hashing a password: MAX_PASSWORD_LEN
+# code points are at most 4 bytes each, so every password this policy accepts
+# is within the hash's MAX_PASSWORD_BYTES.
 #
 # Pure: no I/O. `String` in, a `PasswordCheck` value out.
 # =============================================================================
@@ -15,6 +18,9 @@
 
 comptime MIN_PASSWORD_LEN: Int = 10
 """The fewest Unicode code points a password may have."""
+
+comptime MAX_PASSWORD_LEN: Int = 256
+"""The most Unicode code points a password may have."""
 
 comptime _ASCII_UPPER_A: UInt8 = 0x41
 comptime _ASCII_UPPER_Z: UInt8 = 0x5A
@@ -45,6 +51,13 @@ struct PasswordCheck(Copyable, Movable):
         )
 
     @staticmethod
+    def too_long() -> PasswordCheck:
+        """More than MAX_PASSWORD_LEN code points."""
+        return PasswordCheck(
+            False, String("password must be at most 256 characters")
+        )
+
+    @staticmethod
     def too_common() -> PasswordCheck:
         """One of the common passwords, in any ASCII case."""
         return PasswordCheck(
@@ -56,8 +69,11 @@ struct PasswordCheck(Copyable, Movable):
 def check_password(password: String) -> PasswordCheck:
     """Check a new password: the length first, then the common list. The
     password is taken as given: nothing is trimmed or normalized."""
-    if password.count_codepoints() < MIN_PASSWORD_LEN:
+    var length = password.count_codepoints()
+    if length < MIN_PASSWORD_LEN:
         return PasswordCheck.too_short()
+    if length > MAX_PASSWORD_LEN:
+        return PasswordCheck.too_long()
     if _is_common(password):
         return PasswordCheck.too_common()
     return PasswordCheck.pass_()

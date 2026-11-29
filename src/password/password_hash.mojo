@@ -8,7 +8,15 @@
 # 32-byte derived key (RFC 8018 section 5.2, dkLen 32). The plaintext is never
 # stored. Because the count is read from the stored value, raising
 # PBKDF2_ITERATIONS later still verifies a hash written at the old count, at
-# the old cost.
+# the old cost. A stored count outside MIN_STORED_ITERATIONS to
+# MAX_STORED_ITERATIONS is refused, so a row can neither make a check nearly
+# free nor make it cost more than the range allows.
+#
+# A password longer than MAX_PASSWORD_BYTES is refused before any
+# derivation, so no request can choose the cost of a check. A password longer
+# than one SHA-256 block (64 bytes) is hashed once before the derivation: HMAC
+# hashes such a key itself (RFC 2104 section 2), so the derived key is the
+# same, and the hashing is done once instead of on every round.
 #
 # `verify` compares the derived keys in constant time, and a stored value
 # that does not parse is a failed check (False), never an error: a corrupt
@@ -17,12 +25,26 @@
 # The surface is `String` and `Bool` in and out; no pointer crosses it.
 # =============================================================================
 
-from crypto import constant_time_eq_32, pbkdf2_hmac_sha256_32, system_entropy
+from crypto import (
+    constant_time_eq_32,
+    pbkdf2_hmac_sha256_32,
+    sha256,
+    system_entropy,
+)
 from encoding import hex_decode, hex_encode
 
 
 comptime PBKDF2_ITERATIONS: Int = 600_000
 """The iteration count `PasswordHash.create` writes."""
+
+comptime MIN_STORED_ITERATIONS: Int = 600_000
+"""The lowest iteration count a stored value may state."""
+
+comptime MAX_STORED_ITERATIONS: Int = 10_000_000
+"""The highest iteration count a stored value may state."""
+
+comptime MAX_PASSWORD_BYTES: Int = 1024
+"""The longest password, in UTF-8 bytes, that is hashed or checked."""
 
 comptime SALT_BYTES: Int = 16
 """The salt width: 16 random bytes per hash."""
@@ -35,6 +57,9 @@ comptime _SCHEME: StaticString = "pbkdf2_sha256"
 # The longest iteration field read: 18 decimal digits always fit an Int, so a
 # longer field is malformed rather than a number that wrapped.
 comptime _MAX_ITERATION_DIGITS: Int = 18
+
+# HMAC-SHA256's block: a longer key is hashed to 32 bytes first.
+comptime _HMAC_BLOCK_BYTES: Int = 64
 
 comptime _DOLLAR: UInt8 = 0x24
 comptime _DIGIT_0: UInt8 = 0x30
@@ -62,12 +87,17 @@ struct PasswordHash(Copyable, Movable):
     def create(plaintext: String) raises -> PasswordHash:
         """Hash `plaintext` (its UTF-8 bytes, as given: no normalization) with
         a fresh salt from the system entropy source at PBKDF2_ITERATIONS.
-        Raises only when the entropy source fails."""
+        Raises when `plaintext` is longer than MAX_PASSWORD_BYTES, before any
+        work, and when the entropy source fails."""
+        if plaintext.byte_length() > MAX_PASSWORD_BYTES:
+            raise Error(
+                "PasswordHash.create: the password is longer than "
+                + String(MAX_PASSWORD_BYTES)
+                + " bytes"
+            )
         var salt = Array[UInt8, SALT_BYTES](fill=UInt8(0))
         system_entropy(Span[UInt8](salt))
-        var key = pbkdf2_hmac_sha256_32(
-            plaintext.as_bytes(), Span[UInt8](salt), PBKDF2_ITERATIONS
-        )
+        var key = _derive(plaintext, Span[UInt8](salt), PBKDF2_ITERATIONS)
         return PasswordHash(
             encoded=_encode(PBKDF2_ITERATIONS, Span[UInt8](salt), key)
         )
@@ -92,15 +122,16 @@ struct PasswordHash(Copyable, Movable):
 
     def verify(self, plaintext: String) -> Bool:
         """True iff `plaintext` derives this value's key at this value's salt
-        and iteration count. The keys are compared in constant time. A value
-        that does not parse answers False without deriving anything."""
+        and iteration count. The keys are compared in constant time. A
+        password longer than MAX_PASSWORD_BYTES, and a value that does not
+        parse, answer False without deriving anything."""
+        if plaintext.byte_length() > MAX_PASSWORD_BYTES:
+            return False
         var parsed = _parse(self._encoded)
         if not parsed:
             return False
         ref p = parsed.value()
-        var computed = pbkdf2_hmac_sha256_32(
-            plaintext.as_bytes(), Span[UInt8](p.salt), p.iterations
-        )
+        var computed = _derive(plaintext, Span[UInt8](p.salt), p.iterations)
         return constant_time_eq_32(p.key, computed)
 
     def as_str(self) -> String:
@@ -124,6 +155,18 @@ struct _Parsed(Copyable, Movable):
         self.key = key.copy()
 
 
+def _derive(
+    plaintext: String, salt: Span[UInt8, _], iterations: Int
+) -> Array[UInt8, DERIVED_KEY_BYTES]:
+    """PBKDF2-HMAC-SHA256 of `plaintext`, with a key longer than the HMAC
+    block hashed once here rather than by HMAC on every round."""
+    var bytes = plaintext.as_bytes()
+    if len(bytes) > _HMAC_BLOCK_BYTES:
+        var key = sha256(bytes)
+        return pbkdf2_hmac_sha256_32(Span[UInt8](key), salt, iterations)
+    return pbkdf2_hmac_sha256_32(bytes, salt, iterations)
+
+
 def _encode(
     iterations: Int,
     salt: Span[UInt8, _],
@@ -141,7 +184,8 @@ def _encode(
 
 def _parse(encoded: String) -> Optional[_Parsed]:
     """The parts of `encoded`, or None when it is not exactly the scheme, a
-    positive decimal iteration count, SALT_BYTES of hex and
+    decimal iteration count from MIN_STORED_ITERATIONS to
+    MAX_STORED_ITERATIONS, SALT_BYTES of hex and
     DERIVED_KEY_BYTES of hex (either case), separated by `$`."""
     var b = encoded.as_bytes()
     var n = len(b)
@@ -155,7 +199,9 @@ def _parse(encoded: String) -> Optional[_Parsed]:
     if not _bytes_equal(b[0 : cuts[0]], _SCHEME.as_bytes()):
         return None
     var iterations = _parse_iterations(b[cuts[0] + 1 : cuts[1]])
-    if iterations < 1:
+    if iterations < MIN_STORED_ITERATIONS:
+        return None
+    if iterations > MAX_STORED_ITERATIONS:
         return None
     var salt = _decode_hex(b[cuts[1] + 1 : cuts[2]], SALT_BYTES)
     if not salt:
