@@ -33,12 +33,12 @@ def test_normalize_email_trims_and_folds_ascii() raises:
     assert_equal(normalize_email(" \t\r\nBob.Smith@Example.COM\n\r\t "), "bob.smith@example.com")
     assert_equal(normalize_email("ABCDEFGHIJKLMNOPQRSTUVWXYZ@Z"), "abcdefghijklmnopqrstuvwxyz@z")
     assert_equal(normalize_email("a b@x"), "a b@x", "an inner space is kept")
-    assert_equal(normalize_email("already@lower.case"), "already@lower.case")
+    assert_equal(normalize_email("already@lower.example"), "already@lower.example")
     assert_equal(normalize_email("@[]^_`{"), "@[]^_`{", "the bytes beside A-Z are not folded")
 
 
 def test_normalize_email_keeps_other_bytes() raises:
-    assert_equal(normalize_email("  Ünïcode@Ex.com "), "Ünïcode@ex.com")
+    assert_equal(normalize_email("  Ünïcode@Ex.test "), "Ünïcode@ex.test")
     assert_equal(normalize_email("𝔘ser@X"), "𝔘ser@x")
     assert_equal(normalize_email("\x0bA@b\x0c"), "\x0ba@b\x0c", "vertical tab and form feed are not trimmed")
     assert_equal(normalize_email(" \t\n\r "), "")
