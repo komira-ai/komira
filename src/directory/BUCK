@@ -1,0 +1,41 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Users, organizations and memberships for a login service:
+# `DirectoryStore[DB]` over the backend-neutral db `Database` (users with a
+# unique email matched as stored, organizations with a tier and an optional
+# owner, one role per membership, and the last-admin guard on every role
+# change and removal), `Role`, `normalize_email`, and the SQL migration chain.
+#
+# test_email_and_role needs no database. test_store_sqlite runs every store
+# call and the migration chain on SQLite, a `test_deps` package (it reaches
+# the tests only, never a consumer). test_guard_races plays another call that
+# commits between the store's count and its write (the paths one SQLite
+# connection never reaches). test_no_product_vocabulary scans the library's
+# own sources with komira_test_vocabulary.
+mojo_library(
+    name = "directory",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/db:db",
+    ],
+    test_deps = [
+        "//src/db_sqlite:db_sqlite",
+        "//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary",
+    ],
+    test_srcs = [
+        "tests/test_email_and_role.mojo",
+        "tests/test_guard_races.mojo",
+        "tests/test_no_product_vocabulary.mojo",
+        "tests/test_store_sqlite.mojo",
+    ],
+    test_data = {
+        # The vocabulary test reads the library's own sources, staged at their
+        # repository paths.
+        "tests/test_no_product_vocabulary.mojo": glob(
+            ["**/*.mojo"],
+            exclude = ["tests/**/*.mojo"],
+        ),
+    },
+    visibility = ["PUBLIC"],
+)
