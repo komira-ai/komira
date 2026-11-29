@@ -1,5 +1,5 @@
 //! red_builds_password_iterations: the iteration count PasswordHash.create
-//! writes is held at compile time to the range verify reads back
+//! and dummy write is held at compile time to the range verify reads back
 //! (`_storable_iterations`, src/password/password_hash.mojo). Each row's
 //! program asks for a count one past an end of that range
 //! (tests//negative/password_iterations) and must fail to compile on the farm

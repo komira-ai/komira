@@ -13,7 +13,7 @@
 # - only a stated count from 600000 to 10000000 is read: a correct key at
 #   1000 rounds is refused, and so are 599999 and 10000001;
 # - the count create writes is held to that range at compile time: both ends
-#   of the range pass the check and are written unchanged, and so does
+#   of the range pass the check and are returned unchanged, and so does
 #   PBKDF2_ITERATIONS (a count outside it fails the build:
 #   tests//negative/password_iterations);
 # - upper-case hex is read as lower case;
@@ -167,7 +167,7 @@ def test_stored_count_range() raises:
 
 
 def test_written_count_held_to_stored_range() raises:
-    # Each end of the range builds and is written as it is; a count one past
+    # Each end of the range builds and is returned as it is; a count one past
     # either end does not build (tests//negative/password_iterations).
     assert_equal(_storable_iterations[MIN_STORED_ITERATIONS](), MIN_STORED_ITERATIONS)
     assert_equal(_storable_iterations[MAX_STORED_ITERATIONS](), MAX_STORED_ITERATIONS)
