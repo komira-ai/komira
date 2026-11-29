@@ -288,10 +288,15 @@ const HEAD =
     \\| example | `yes` when the README holds at least one example (a `mojo` or `mojo module` fenced block, as the README examples tool reads it), `no` when it holds none, `refused` when that tool refuses the README | the README |
     \\| run by | who runs the examples: `release e2e` (e2e and example are yes), `build gate` (a gate, and example is yes), both, or `nobody` | the columns before it |
     \\
-    \\## Counts
+    \\The text holds no count of its rows: each change that adds a README would edit that line, and two
+    \\such changes would conflict. `grep -c '| build gate |$' release/README_COVERAGE.md` counts the
+    \\READMEs that only a build gate runs; the same with another `run by` value counts that one.
     \\
-    \\| READMEs | Count |
-    \\|---|---|
+    \\## Left out
+    \\
+    \\Run by a build gate and not by the release e2e: the rows whose `run by` is `build gate`. Their packages have no `mopm.toml`, so the release does not publish them; [UNPUBLISHED.md](UNPUBLISHED.md) says why for each library.
+    \\
+    \\Run by nobody:
     \\
 ;
 
@@ -310,47 +315,17 @@ fn print(out: *std.ArrayList(u8), a: Allocator, comptime f: []const u8, args: an
 
 /// The ledger's text for `rows` (sorted by name).
 pub fn render(a: Allocator, rows: []const Row) ![]const u8 {
-    var c = struct { mopm: usize = 0, e2e: usize = 0, adopted: usize = 0, library: usize = 0, none: usize = 0, yes: usize = 0, refused: usize = 0, by_e2e: usize = 0, by_gate: usize = 0, nobody: usize = 0, gate_only: usize = 0 }{};
-    var nobody = std.ArrayList(u8).empty;
-    for (rows) |r| {
-        if (r.mopm) c.mopm += 1;
-        if (r.e2e) c.e2e += 1;
-        switch (r.gate) {
-            .adopted => c.adopted += 1,
-            .library => c.library += 1,
-            .none => c.none += 1,
-        }
-        if (r.example == .yes) c.yes += 1;
-        if (r.example == .refused) c.refused += 1;
-        if (r.byE2e()) c.by_e2e += 1;
-        if (r.byGate()) c.by_gate += 1;
-        if (r.byGate() and !r.byE2e()) c.gate_only += 1;
-        if (!r.byE2e() and !r.byGate()) {
-            c.nobody += 1;
-            const sep: []const u8 = if (nobody.items.len == 0) "" else ", ";
-            try print(&nobody, a, "{s}[`{s}`](../src/{s}/README.md)", .{ sep, r.name, r.name });
-        }
-    }
     var out = std.ArrayList(u8).empty;
     try out.appendSlice(a, HEAD);
-    try print(&out, a, "| every `src/<name>/README.md` | {d} |\n", .{rows.len});
-    try print(&out, a, "| with a `mopm.toml` | {d} |\n", .{c.mopm});
-    try print(&out, a, "| with a README e2e target | {d} |\n", .{c.e2e});
-    try print(&out, a, "| with a `mojo_adopted_library` gate | {d} |\n", .{c.adopted});
-    try print(&out, a, "| with a `mojo_library` gate | {d} |\n", .{c.library});
-    try print(&out, a, "| with no gate | {d} |\n", .{c.none});
-    try print(&out, a, "| with at least one example | {d} |\n", .{c.yes});
-    try print(&out, a, "| refused by the README examples tool | {d} |\n", .{c.refused});
-    try print(&out, a, "| run by the release e2e | {d} |\n", .{c.by_e2e});
-    try print(&out, a, "| run by a build gate | {d} |\n", .{c.by_gate});
-    try print(&out, a, "| run by nobody | {d} |\n", .{c.nobody});
-    try out.appendSlice(a, "\n## Left out\n\n");
-    try print(&out, a, "Run by a build gate and not by the release e2e: {d} READMEs. Their packages have no `mopm.toml`, so the release does not publish them; [UNPUBLISHED.md](UNPUBLISHED.md) says why for each library.\n\n", .{c.gate_only});
-    if (nobody.items.len == 0) {
-        try out.appendSlice(a, "Run by nobody: none.\n");
-    } else {
-        try print(&out, a, "Run by nobody ({d}): {s}.\n", .{ c.nobody, nobody.items });
+    // One line per README that nobody runs, in name order, so two changes that each add one edit
+    // different lines.
+    var any = false;
+    for (rows) |r| {
+        if (r.byE2e() or r.byGate()) continue;
+        any = true;
+        try print(&out, a, "- [`{s}`](../src/{s}/README.md)\n", .{ r.name, r.name });
     }
+    if (!any) try out.appendSlice(a, "- none\n");
     try out.appendSlice(a, TABLE_HEAD);
     for (rows) |r| {
         try print(&out, a, "| [`{s}`](../src/{s}/README.md) | {s} | {s} | {s} | {s} | {s} |\n", .{ r.name, r.name, yesNo(r.mopm), yesNo(r.e2e), gateWord(r.gate), @tagName(r.example), runBy(r) });
@@ -492,9 +467,8 @@ test "a ledger that is the generated text holds, and each column reads its fact"
     try t.expectEqualStrings("| [`kafka`](../src/kafka/README.md) | no | no | mojo_library | no | nobody |", try renderedRow(a, rows, "kafka"));
     try t.expectEqualStrings("| [`notes`](../src/notes/README.md) | no | no | none | yes | nobody |", try renderedRow(a, rows, "notes"));
     const text = try render(a, rows);
-    try t.expect(std.mem.indexOf(u8, text, "| run by nobody | 2 |\n") != null);
-    try t.expect(std.mem.indexOf(u8, text, "Run by nobody (2): [`kafka`](../src/kafka/README.md), [`notes`](../src/notes/README.md).\n") != null);
-    try t.expect(std.mem.indexOf(u8, text, "Run by a build gate and not by the release e2e: 1 READMEs.") != null);
+    try t.expect(std.mem.indexOf(u8, text, "Run by nobody:\n\n- [`kafka`](../src/kafka/README.md)\n- [`notes`](../src/notes/README.md)\n\n## The READMEs\n") != null);
+    try t.expect(std.mem.indexOf(u8, text, "Run by a build gate and not by the release e2e: the rows whose `run by` is `build gate`.") != null);
     m = try fixtureTexts(a, text);
     const o = try check(a, FACTS, &m);
     try t.expectEqual(@as(usize, 4), o.readmes);
@@ -533,11 +507,8 @@ test "a row whose e2e column is stale is a finding that gives the row" {
     // The facts lose json's e2e target: the committed row still says yes.
     const no_e2e = try std.mem.replaceOwned(u8, a, FACTS, "e2e\tkomira//release/readme_e2e/verify:json\tkomira-ai/json\n", "");
     m = try fixtureTexts(a, text);
-    const o = try check(a, no_e2e, &m);
-    try t.expectEqual(@as(usize, 2), o.findings.len);
-    try t.expectEqualStrings("release/README_COVERAGE.md: the row of `json` is out of date; it must be:\n| [`json`](../src/json/README.md) | yes | no | mojo_adopted_library | yes | build gate |", o.findings[0]);
-    // The count above the table moved too: the first line that differs is named.
-    try t.expect(std.mem.startsWith(u8, o.findings[1], "release/README_COVERAGE.md:24: the line `| with a README e2e target | 1 |` must be:\n| with a README e2e target | 0 |"));
+    // No count above the table moves with it: the row is the one finding.
+    try expectOne((try check(a, no_e2e, &m)).findings, "release/README_COVERAGE.md: the row of `json` is out of date; it must be:\n| [`json`](../src/json/README.md) | yes | no | mojo_adopted_library | yes | build gate |");
 }
 
 test "a row given twice, and rows out of order, are findings" {
@@ -565,6 +536,72 @@ test "a changed line of the prose is a finding naming its line, and so is a file
     try expectOne((try check(a, FACTS, &m)).findings, "release/README_COVERAGE.md:1: the line `# Which READMEs run` must be:\n# Which READMEs the release runs");
     m = try fixtureTexts(a, text[0 .. text.len - 1]);
     try expectOne((try check(a, FACTS, &m)).findings, "release/README_COVERAGE.md: the file ends early; the line after its last must be:\n");
+}
+
+/// `text` with each of `lines` (each a whole line, in the order they appear) taken out once; fails
+/// the case when one is not a line of `text`.
+fn without(a: Allocator, text: []const u8, lines: []const []const u8) ![]const u8 {
+    var out: []const u8 = text;
+    for (lines) |l| {
+        const whole = try std.mem.concat(a, u8, &.{ "\n", l, "\n" });
+        const at = std.mem.indexOf(u8, out, whole) orelse {
+            std.debug.print("not a line of the text: {s}\n", .{l});
+            return error.NoLine;
+        };
+        out = try std.mem.concat(a, u8, &.{ out[0 .. at + 1], out[at + whole.len ..] });
+    }
+    return out;
+}
+
+test "a new README adds its own lines and edits no other, so two such changes do not conflict" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var m = try fixtureTexts(a, "");
+    const base = try rowsOf(a, FACTS, &m);
+    const before = try render(a, base);
+    // A README only a build gate runs, between kafka and notes: one row, and nothing above the table.
+    const lake = Row{ .name = "lake", .gate = .library, .example = .yes };
+    const with_lake = try render(a, &[_]Row{ base[0], base[1], base[2], lake, base[3] });
+    try t.expectEqualStrings(before, try without(a, with_lake, &.{"| [`lake`](../src/lake/README.md) | no | no | mojo_library | yes | build gate |"}));
+    // A README nobody runs: its line in the list of those, in name order, and its row.
+    const mute = Row{ .name = "mute", .gate = .none, .example = .no };
+    const with_mute = try render(a, &[_]Row{ base[0], base[1], base[2], mute, base[3] });
+    try t.expectEqualStrings(before, try without(a, with_mute, &.{ "- [`mute`](../src/mute/README.md)", "| [`mute`](../src/mute/README.md) | no | no | none | no | nobody |" }));
+    try t.expect(std.mem.indexOf(u8, with_mute, "- [`kafka`](../src/kafka/README.md)\n- [`mute`](../src/mute/README.md)\n- [`notes`](../src/notes/README.md)\n") != null);
+    // No line outside the rows holds a number (a word of digits only), so none counts the rows.
+    var it = std.mem.splitScalar(u8, with_mute, '\n');
+    while (it.next()) |line| {
+        if (rowName(line) != null) continue;
+        var word: usize = 0;
+        var digits = true;
+        for (0..line.len + 1) |i| {
+            const ch: u8 = if (i < line.len) line[i] else ' ';
+            if (std.ascii.isAlphanumeric(ch)) {
+                word += 1;
+                digits = digits and std.ascii.isDigit(ch);
+                continue;
+            }
+            if (word > 0 and digits) {
+                std.debug.print("a line outside the rows holds a number: {s}\n", .{line});
+                return error.CountInText;
+            }
+            word = 0;
+            digits = true;
+        }
+    }
+}
+
+test "a ledger with a count put back above the table is a finding naming the line" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var m = try fixtureTexts(a, "");
+    const text = try render(a, try rowsOf(a, FACTS, &m));
+    const at = std.mem.indexOf(u8, text, "## Left out\n").?;
+    const counted = try std.mem.concat(a, u8, &.{ text[0..at], "## Counts\n\n| READMEs | Count |\n|---|---|\n| run by nobody | 2 |\n\n", text[at..] });
+    m = try fixtureTexts(a, counted);
+    try expectOne((try check(a, FACTS, &m)).findings, try std.fmt.allocPrint(a, "release/README_COVERAGE.md:{d}: the line `## Counts` must be:\n## Left out", .{std.mem.count(u8, text[0..at], "\n") + 1}));
 }
 
 test "an e2e target that installs another package, and one with no README, are findings" {
@@ -725,8 +762,7 @@ test "every README run renders `none` left out, and a ledger longer than the tex
     const a = arena.allocator();
     const rows = [_]Row{.{ .name = "json", .mopm = true, .e2e = true, .gate = .adopted, .example = .yes }};
     const text = try render(a, &rows);
-    try t.expect(std.mem.indexOf(u8, text, "Run by nobody: none.\n") != null);
-    try t.expect(std.mem.indexOf(u8, text, "| run by nobody | 0 |\n") != null);
+    try t.expect(std.mem.indexOf(u8, text, "Run by nobody:\n\n- none\n\n## The READMEs\n") != null);
     var findings = std.ArrayList([]const u8).empty;
     // The text ends in a newline, so "\ntrailing" adds an empty line (as the text's last) and then one more.
     try compare(a, text, try std.mem.concat(a, u8, &.{ text, "\ntrailing" }), &findings);

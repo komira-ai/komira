@@ -244,6 +244,17 @@ holds M1 and M4 to M8.
   "not completely open source".
 - **T14 BLOCK.** Tests that touch a cloud clean up after themselves and tag every billable resource
   with the validation run id.
+- **Ledgers and maps.** The documents a change adds one package or one doc to hold one entry per
+  line in sorted order and no count of their entries, so two such changes edit different lines. A
+  new entry goes in its sorted place, never at a table's end, and no change writes or bumps a total:
+  - `release/UNPUBLISHED.md`: a row per library in name order; `//release:unpublished_cases` refuses
+    a row out of order and a line that counts the rows of a reason.
+  - `release/README_COVERAGE.md`: the text `//release:readme_coverage` writes, which holds no count;
+    copy the lines the check prints.
+  - `docs/architecture.md`: in each section's table the rows are in name order; `//:src_layout`
+    refuses a row that follows one that sorts after it.
+  - `docs/index.md`: both tables are in byte order of their lines (`LC_ALL=C sort`), one design doc
+    per row.
 
 ## Keeping the shared core
 
