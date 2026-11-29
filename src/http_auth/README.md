@@ -121,6 +121,33 @@ service-account ID tokens. It checks each token in this order:
   - `exp - iat` must be at most the anchor's max TTL (`--max-ttl`, which has
     no default).
 
+## The ES256 trust anchor
+
+`Es256JwksVerifier` accepts ES256 tokens from one issuer: short-lived identity
+tokens signed with a P-256 key, with the header
+`{"alg":"ES256","typ":"JWT","kid":...}`. `TrustAnchor.es256(name, issuer,
+audience, jwks_url)` pins `alg` ES256, `typ` `JWT` and a longest lifetime of
+300 s. It runs the same steps as the RS256 anchor, with these differences:
+
+- **Leeway 0, always.** `BearerJwtConfig` starts an ES256 anchor at leeway 0,
+  and `validate` refuses any other value (`--leeway-s=5` fails startup, naming
+  the anchor). So a token is refused at `exp`, and an `iat` or `nbf` one
+  second ahead of the verifier's clock is refused too: the token's lifetime is
+  the only bound on how long it verifies.
+- **Keys.** Only the set's EC signing entries count: `kty` `EC`, `crv`
+  `P-256`, `alg` absent or `ES256`, `use` absent or `sig`. A key on another
+  curve or of another type is left out, so a `kid` naming it is unknown. An EC
+  entry whose `crv`, `alg` or `use` is not a string, or whose `kid` is missing
+  or not printable ASCII, refuses the whole document. The `kid` may be any
+  printable text; `jose`'s `JwsSigner` with `KidForm.ec_xy_sha256()` names
+  `base64url(SHA-256(x || y))`, and its `Keyring` publishes the same.
+- **Signature**, checked by `jose`'s `JwsVerifier` pinned to ES256 (raw
+  64-byte `r || s`).
+
+Each verifier refuses, when it is built, an anchor of the other algorithm:
+`Rs256JwksVerifier` takes RS256 anchors only and `Es256JwksVerifier` ES256
+anchors only.
+
 There is one verifier per trust anchor. In this release a process accepts one
 anchor. A second `--trust-anchor` is refused; choosing an anchor per token is
 planned for a later release.
@@ -130,7 +157,8 @@ planned for a later release.
 All flags use the form `--name=value`. A trust anchor has no defaults: the
 six single-anchor flags, or all seven members of `--trust-anchor`, are
 required, so a later release cannot change what a running deployment
-accepts. `TrustAnchor.rs256(...)` is the code-level shorthand. The JWKS
+accepts. `TrustAnchor.rs256(...)` and `TrustAnchor.es256(...)` are the
+code-level shorthands. The JWKS
 refetch window, default
 max-age and fetch timeout have no flags: set them with `BearerJwtConfig`'s
 `with_*` methods. No setting of this package is read from
@@ -142,12 +170,12 @@ fetch, does honour `SSL_CERT_FILE` and `SSL_CERT_DIR`.
 | `--issuer` | the exact `iss` accepted |
 | `--audience` | our audience |
 | `--jwks-url` | the issuer's JWK Set; must be `https://` |
-| `--jwks-alg` | required; `RS256`, the only value accepted in this release |
-| `--accept-typ` | required; `JWT`, the only value accepted in this release |
+| `--jwks-alg` | required; `RS256` or `ES256` |
+| `--accept-typ` | required; `JWT`, the only value accepted |
 | `--max-ttl` | required; the longest `exp - iat` accepted, in seconds (1 to 86400; Google ID tokens live 3600) |
 | `--copy-claim` | a claim copied into the principal (may be repeated); a reserved name is refused at startup (below) |
 | `--trust-anchor` | `name=,issuer=,audience=,jwks_url=,alg=,typ=,max_ttl=`, all seven required: the general form of the first six flags, and cannot be combined with them |
-| `--leeway-s` | the clock skew forgiven on `exp`, `iat` and `nbf`, 0 to 60 seconds (default 30); `BearerJwtConfig.with_leeway_s` in code |
+| `--leeway-s` | the clock skew forgiven on `exp`, `iat` and `nbf`, 0 to 60 seconds (default 30); an ES256 anchor's is 0 and any other is refused; `BearerJwtConfig.with_leeway_s` in code |
 | `--jwks-max-stale` | how long past its freshness the last good key set stays in use while every refresh fails: digits and one unit `s`, `m` or `h` (`90s`, `30m`, `1h`), 0s to 24h (default `1h`); `BearerJwtConfig.with_jwks_max_stale_s` in code |
 
 ## Example
@@ -194,4 +222,37 @@ var refused = auth.before(req, ctx)
 assert_equal(Int(refused.value().status), 401)
 assert_equal(refused.value().headers["www-authenticate"], WWW_AUTHENTICATE_BEARER)
 assert_false(Bool(ctx.principal))
+```
+
+An ES256 anchor for identity tokens: leeway 0, a 300 s lifetime, and only an
+ES256 verifier takes it.
+
+```mojo
+from std.testing import assert_equal
+from http_auth import BearerJwtConfig, Es256JwksVerifier, TrustAnchor
+from http_auth import FixedAuthClock, ScriptedJwksFetcher
+
+var anchor = TrustAnchor.es256(
+    "login", "https://login.example.com", "service-a",
+    "https://login.example.com/.well-known/identity-jwks.json",
+)
+var config = BearerJwtConfig(anchor^)
+assert_equal(config.leeway_s, Int64(0))
+assert_equal(config.anchor.max_ttl_s, Int64(300))
+var es256 = Es256JwksVerifier[ScriptedJwksFetcher, FixedAuthClock](
+    config, ScriptedJwksFetcher(), FixedAuthClock(1800000000)
+)
+assert_equal(es256.key_count(), 0)
+
+var refused = String("")
+try:
+    _ = Es256JwksVerifier[ScriptedJwksFetcher, FixedAuthClock](
+        config.copy().with_leeway_s(30), ScriptedJwksFetcher(), FixedAuthClock(1800000000)
+    )
+except e:
+    refused = String(e)
+assert_equal(
+    refused,
+    "http_auth: trust anchor login: an ES256 anchor verifies with leeway 0 (a token is refused at exp)",
+)
 ```
