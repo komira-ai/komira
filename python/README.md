@@ -658,10 +658,8 @@ which is `libkomira.dylib` and, in `lib/`, the three Mojo runtime libraries
 (`libAsyncRTRuntimeGlobals.dylib`, `libKGENCompilerRTShared.dylib`,
 `libMSupportGlobals.dylib`) and no native owner libraries. It is tagged
 `py3-none-macosx_11_0_arm64`. It is
-built and tested in the macOS jobs of `.github/workflows/pypi.yml`; a pull
-request builds it only as the wheel the common-task examples' macOS runs
-install ([docs/tasks](docs/tasks/BUCK), on the farm's macOS workers), and a
-run publishes it only from main. After the upload, a GitHub-hosted macOS runner installs it from the
+built and tested only in the macOS jobs of `.github/workflows/pypi.yml`,
+never in a pull request, and a run publishes it only from main. After the upload, a GitHub-hosted macOS runner installs it from the
 index and runs the smoke test.
 
 `./buck2 build //python:wheel_install_test` (CPython 3.13; `:wheel_install_test_py311`,

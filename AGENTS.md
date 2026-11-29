@@ -219,15 +219,14 @@ holds M1 and M4 to M8.
 - **The macOS part of the pull request check.** In this repository the macOS clause of B9 has one
   exception:
   `pr / check` builds, for darwin-arm64 on the build farm's Macs, the libraries of the macOS set
-  (`//release:mopm_darwin_libs`) that the change reaches, or the whole set when the change is built as
-  the aggregate, and the macOS runs of the Python package's common-task examples
-  (`DARWIN_PYTHON_EXAMPLES` of `release/darwin_libs.bzl`) when the change reaches their Linux runs
-  (`//python/docs/tasks:examples`) or is built as the aggregate. It is a step of the one job `check`,
-  never a job of its own and never a hosted macOS runner. It runs after the Linux part, which never
-  waits on it, and it is bounded at 60 minutes
-  ([docs/ci.md](docs/ci.md#the-macos-part-of-the-check)). The tests it runs are the welded tests of
-  those libraries and the example runs, the ones the Linux part runs, so it adds no slow test. Every
-  other per-pull-request macOS job or target stays refused by B9.
+  (`//release:mopm_darwin_libs`) and the macOS twins of the common-task examples
+  (`//python/docs/tasks:<example>_macos_arm64`) that the change reaches, or the whole set and every
+  twin when the change is built as the aggregate. It is a step of the one job `check`, never a job of
+  its own and never a hosted macOS runner. It runs after the Linux part, which never waits on it, and
+  it is bounded at 60 minutes ([docs/ci.md](docs/ci.md#the-macos-part-of-the-check)). The tests it
+  runs are the welded tests of those libraries and the examples' runs on the macOS wheel, the ones
+  the Linux part runs on Linux, so it adds no slow test. Every other per-pull-request macOS job or
+  target stays refused by B9.
 - **B21 BLOCK.** Product constraints:
   - Query results equal DuckDB's for the same SQL. Departures only for Arrow representation limits
     (128-bit ints, infinite dates, uint64 mixed with signed), and they fail with a named error.

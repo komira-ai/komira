@@ -134,10 +134,8 @@ changelog_file(
 # py3-none-macosx_11_0_arm64) is the same package: its `[dist]` is
 # libkomira.dylib and lib/ with the three runtime .dylib, and it holds no
 # native owner library (they are linked into libkomira.dylib). It is built and
-# tested by the macOS jobs of pypi.yml, on the farm's macOS workers; a pull
-# request builds it only as the wheel the common-task examples' macOS runs
-# install, in its check's macOS part (python/docs/tasks/BUCK, docs/ci.md), and
-# never in its Linux part (tools/build/ci/rules.bzl, EXCLUDED); its targets name
+# tested only by the macOS jobs of pypi.yml, on the farm's macOS workers, never in a
+# pull request (tools/build/ci/rules.bzl, EXCLUDED); its targets name
 # `--target-platforms komira//tools/build/platforms:darwin-arm64`. On macOS the
 # wheel rule refuses a Mach-O member that needs a newer macOS than the tag's,
 # and one whose code signature is missing or does not match it; "The macOS

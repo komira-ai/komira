@@ -81,13 +81,15 @@ and 3.14.8 (with the GIL), `:cpython311_macos`, `:cpython312_macos` and
 `:cpython314_macos`, with no closure: the one wheel installed with them is
 pyarrow 25.0.1 (`PYARROW_MACOS_OTHER`, downloaded by python/tests/BUCK), and
 the one test that runs on them is the common-task examples' run on the macOS
-arm64 wheel, one per minor (python/docs/tasks/BUCK), which installs the wheel
+arm64 wheel, one per minor (python/docs/tasks/BUCK, `:examples_py311_macos_arm64`
+and so on), which installs the wheel
 and its two requirements and nothing else.
 
 The macOS harness is built by the release workflow
 ([tools/build/python](../../tools/build/python/README.md#macos-arm64)); of it,
-a pull request builds the common-task examples' macOS runs when it reaches
-their Linux runs ([docs/ci.md](../../docs/ci.md#the-macos-part-of-the-check)).
+a pull request builds the macOS twins (on `:cpython_macos`) of the common-task
+examples it reaches ([docs/ci.md](../../docs/ci.md#the-macos-part-of-the-check)),
+never the runs on the other macOS interpreters, which release-macos.yml builds.
 
 ## protobuf
 

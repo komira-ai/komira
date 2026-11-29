@@ -54,30 +54,20 @@ DARWIN_PACKAGES = darwin_packages()
 # The macOS Python harness tests: release-macos.yml's step `build the macOS Python harness tests`
 # builds exactly these, after the set, for darwin-arm64 (//:release_macos_cases holds the step's
 # args to this list), and pr.yml's analysis of the set analyses them too (release/darwin_analysis.bxl),
-# so a target of their closure that cannot run on a macOS worker fails in its pull request. The
-# python/docs/tasks targets after the binding tests are DARWIN_PYTHON_EXAMPLES, below.
+# so a target of their closure that cannot run on a macOS worker fails in its pull request. Then
+# the aggregate of the common-task examples' macOS twins, every example and probe on the macOS
+# arm64 wheel on CPython 3.13, and one run of them all on each other supported minor
+# (python/docs/tasks/BUCK).
 DARWIN_PYTHON_HARNESS = [
     "komira//tools/build/examples/python_binding:hello",
     "komira//tools/build/examples/python_binding:refuses_missing_lib",
     "komira//tools/build/examples/python_binding:refuses_wrong_add",
     "komira//tools/build/examples/python_binding:refuses_wrong_sum",
     "komira//python/docs/tasks:examples_macos_arm64",
-    "komira//python/docs/tasks:examples_macos_arm64_py311",
-    "komira//python/docs/tasks:examples_macos_arm64_py312",
-    "komira//python/docs/tasks:examples_macos_arm64_py314",
-    "komira//python/docs/tasks:refuses_example_that_raises_macos_arm64",
-    "komira//python/docs/tasks:refuses_wrong_expected_output_macos_arm64",
+    "komira//python/docs/tasks:examples_py311_macos_arm64",
+    "komira//python/docs/tasks:examples_py312_macos_arm64",
+    "komira//python/docs/tasks:examples_py314_macos_arm64",
 ]
-
-# The common-task examples on the macOS arm64 wheel (python/docs/tasks/BUCK): every example and
-# probe run on each supported minor's macOS interpreter, and the two runs that must refuse a broken
-# example on a Mac. The macOS part of the pull request's check builds them whenever the change
-# reaches DARWIN_PYTHON_EXAMPLES_TRIGGER, their Linux runs (tools/build/ci/darwin.bzl); they are the
-# harness tests of the list above whose package is python/docs/tasks, which
-# tools/build/ci/darwin_cases.bzl holds.
-DARWIN_PYTHON_EXAMPLES = [t for t in DARWIN_PYTHON_HARNESS if t.startswith("komira//python/docs/tasks:")]
-
-DARWIN_PYTHON_EXAMPLES_TRIGGER = "komira//python/docs/tasks:examples"
 
 # The macOS npm targets: .github/workflows/npm.yml's macOS job (build-macos-arm64) builds the platform
 # package and runs its install test, for darwin-arm64, then builds the npm set with the macOS package

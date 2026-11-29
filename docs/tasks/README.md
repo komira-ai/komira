@@ -102,18 +102,25 @@ These targets in `python/docs/tasks/BUCK` are all in the pull request's check:
   - `refuses_probe_that_runs`: a probe that runs to the end;
   - `refuses_probe_with_another_error`: a probe that raises another line.
 
-**Platforms.** The pull request's check runs every example and probe on linux-x86_64 on every
-supported Python: one target per directory on CPython 3.13, and one run of them all per other
-minor, `//python/docs/tasks:examples_py311`, `:examples_py312` and `:examples_py314`, which
-`:examples` builds too. It runs them on macOS arm64 as well, on the farm's Macs, whenever the change
-reaches `:examples` (a change to python/docs/tasks, to the Python package, or to anything the wheel
-is built from): the macOS part of the check ([docs/ci.md](../ci.md#the-macos-part-of-the-check))
-builds the macOS arm64 wheel and runs every example and probe on it once per supported minor,
-`:examples_macos_arm64` (CPython 3.13), `:examples_macos_arm64_py311`, `:examples_macos_arm64_py312`
-and `:examples_macos_arm64_py314`, with `:refuses_wrong_expected_output_macos_arm64` and
-`:refuses_example_that_raises_macos_arm64`, the two refusals above on a Mac. A run that fails names
-the task or probe. After merge, the same targets run again in the step `build the macOS Python
-harness tests` of `release-macos.yml`.
+**Platforms.** The pull request's check runs every example on linux-x86_64, and on macOS arm64
+the examples the change reaches. Each example and probe has a macOS twin,
+`//python/docs/tasks:<rank>-<slug>_macos_arm64` (and `<rank>-<slug>__probe_<name>_macos_arm64`):
+the same run on the macOS arm64 wheel, in the pinned macOS CPython 3.13, on the farm's Macs. The
+macOS part of the check ([docs/ci.md](../ci.md#the-macos-part-of-the-check)) builds the twin of
+each example and probe the change reaches: a change to one task directory runs that directory's
+twins, a change to the wheel's closure runs every twin, and a change that reaches no example runs
+none. Each target reads its own task directory only (`<rank>-<slug>__files`), so a change to one
+directory reaches no other. After merge, `release-macos.yml` builds every twin, as
+`//python/docs/tasks:examples_macos_arm64`, in its step `build the macOS Python harness tests`. An
+example that cannot run on macOS by design says so on its page; none does today.
+
+The other supported Pythons (python/pythons.bzl: CPython 3.11, 3.12 and 3.14) each have one run of
+every example and probe: on linux-x86_64, `//python/docs/tasks:examples_py311`, `:examples_py312`
+and `:examples_py314`, each a root of the check set of its own (one file under
+`ci/roots/komira/python/docs/`), so the pull request's check runs them; on macOS
+arm64, their twins `:examples_py311_macos_arm64` and so on, on the pinned macOS interpreter of that
+minor, which `release-macos.yml` builds in the same step after merge. A run that fails names the
+task or probe and its line.
 
 ## Writing an example whose output is stable
 

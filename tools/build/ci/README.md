@@ -68,7 +68,7 @@ and the number of files. `pr.yml` reads the labels, the default.
 [`darwin.bzl`](darwin.bzl) is the rule and `darwin_cases.bzl` its cases (run by `cases.bxl`):
 `darwin_answer` is everything the command prints and its failure, and its cases hold those lines for
 the lists of the recorded runs in `darwin_targets/fixtures`. The self-test scenario
-[`darwin_select`](../selftest/darwin_select.zig) runs the command itself over its lists and checks
+[`darwin_select`](../selftest/darwin_select.zig) runs the command itself over lists of each kind and checks
 its exit status, stdout and verdict line. The step after it, `the macOS targets to
 build`, runs `//tools/build/ci:darwin_targets` over the run's log
 ([`darwin_targets.zig`](darwin_targets/darwin_targets.zig)): the labels go to `darwin_targets.txt`,
@@ -77,9 +77,10 @@ disagrees with the labels fails the step.
 
 | The selector's answer | The macOS targets |
 |---|---|
-| `komira//ci:pr` or `komira//ci:pr_default` | `komira//release:mopm_darwin_libs`, the whole macOS set |
+| `komira//ci:pr` or `komira//ci:pr_default` | `komira//release:mopm_darwin_libs`, the whole macOS set, and `komira//python/docs/tasks:examples_macos_arm64`, every example's macOS twin (`DARWIN_TWIN_SETS` of `darwin.bzl`) |
 | labels that hold the `:lib` of packages of the set (`DARWIN_PACKAGES` of `release/darwin_libs.bzl`) | those `:lib`s, in the order of the list |
-| labels that hold no such `:lib` (another target of a set package, a package outside the set, the tests cell) | nothing: the build step is skipped |
+| labels that hold common-task examples or probes (`komira//python/docs/tasks:<rank>-<slug>`, `<rank>-<slug>__probe_<name>`) | the macOS twin of each, `<label>_macos_arm64`, after the `:lib`s, in label order; the twins are read off the `deps` of `DARWIN_TWIN_SETS` |
+| labels that hold neither (another target of a set package or of the examples' package, a package outside the set, the tests cell) | nothing: the build step is skipped |
 | a line that is not a target label | fails: `BROKEN` |
 
 ## The aggregate: `//ci:pr`

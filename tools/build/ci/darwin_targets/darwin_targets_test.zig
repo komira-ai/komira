@@ -3,8 +3,8 @@
 //! `./buck2 bxl komira//tools/build/ci/darwin.bxl:select @tools/build/ci/darwin_affected.args @<list>`
 //! on the farm, stdout and stderr together as the buck2-farm action logs them (the build id zeroed):
 //! the whole set (a list holding `komira//ci:pr`), some libraries (the list of a change to
-//! src/encoding), the Python examples alone (a list holding `komira//python/docs/tasks:examples`),
-//! none (a list with no library of the set), and a refused list (a line that is not a label, so
+//! src/encoding), one example (the list of a change to one common-task example), none (a list with
+//! no library of the set and no example), and a refused list (a line that is not a label, so
 //! darwin.bxl failed). The other cases are those logs with a line added or changed.
 //! What the cases catch:
 //!  - each verdict of the real selection gives exactly its targets, in its order, and nothing of
@@ -20,8 +20,8 @@ const t = std.testing;
 
 const whole = @embedFile("fixtures/select_whole.log");
 const some = @embedFile("fixtures/select_some.log");
-const examples = @embedFile("fixtures/select_examples.log");
 const none = @embedFile("fixtures/select_none.log");
+const example = @embedFile("fixtures/select_example.log");
 const broken = @embedFile("fixtures/select_broken.log");
 
 const SOME_TARGETS = [_][]const u8{
@@ -44,34 +44,25 @@ const SOME_TARGETS = [_][]const u8{
     "komira//src/wkt:lib",
 };
 
-const EXAMPLES = [_][]const u8{
-    "komira//python/docs/tasks:examples_macos_arm64",
-    "komira//python/docs/tasks:examples_macos_arm64_py311",
-    "komira//python/docs/tasks:examples_macos_arm64_py312",
-    "komira//python/docs/tasks:examples_macos_arm64_py314",
-    "komira//python/docs/tasks:refuses_example_that_raises_macos_arm64",
-    "komira//python/docs/tasks:refuses_wrong_expected_output_macos_arm64",
-};
-
 fn expectTargets(want: []const []const u8, got: []const []const u8) !void {
     try t.expectEqual(want.len, got.len);
     for (want, got) |w, g| try t.expectEqualStrings(w, g);
 }
 
-test "the whole set's log gives the set, then the Python examples' macOS runs" {
+test "the whole set's log gives the set and the examples' twin set" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const r = try d.read(arena.allocator(), whole);
     try t.expectEqual(d.Kind.WHOLE, r.kind);
-    try expectTargets(&([_][]const u8{"komira//release:mopm_darwin_libs"} ++ EXAMPLES), r.targets);
+    try expectTargets(&.{ "komira//release:mopm_darwin_libs", "komira//python/docs/tasks:examples_macos_arm64" }, r.targets);
 }
 
-test "the Python examples' log gives their macOS runs alone, in the selection's order" {
+test "one example's log gives that example's macOS twin alone" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
-    const r = try d.read(arena.allocator(), examples);
+    const r = try d.read(arena.allocator(), example);
     try t.expectEqual(d.Kind.SOME, r.kind);
-    try expectTargets(&EXAMPLES, r.targets);
+    try expectTargets(&.{"komira//python/docs/tasks:1-read-csv-file_macos_arm64"}, r.targets);
 }
 
 test "some libraries' log gives each library, in the selection's order" {
