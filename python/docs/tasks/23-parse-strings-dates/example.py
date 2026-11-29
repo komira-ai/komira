@@ -62,12 +62,12 @@ with komira.Session() as s:
     print(result.schema.field("shipped").type)
     print(result.to_pylist())
 
-# pandas-shaped: astype("date32") on a string column parses it like CAST.
+# pandas-shaped: astype("date32[pyarrow]") reads YYYY-MM-DD text, as pandas does.
 pq.write_table(
     pa.table({"id": [1, 2], "shipped": ["2026-09-15", "2026-10-01"]}),
     "strings.parquet",
 )
 df = komira.read_parquet("strings.parquet")
-typed = df.astype({"shipped": "date32"}).sort_values("id").materialize().to_arrow()
+typed = df.astype({"shipped": "date32[pyarrow]"}).sort_values("id").materialize().to_arrow()
 print(typed.schema.field("shipped").type)
 print(typed.to_pylist())

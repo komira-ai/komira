@@ -137,10 +137,14 @@ the same name:
 - `uint8`, `uint16`, `uint32`, `uint64`
 - `float32`, `float64`
 - `string`, `binary`
-- `date32`
 
-`astype("date32")` on a string column parses the text as `CAST(... AS DATE)` does: ISO `YYYY-MM-DD` and the other
-forms DuckDB accepts, and a value that does not parse fails the query. It is not `to_datetime`, which stays refused.
+The Arrow date is pandas' spelling, `"date32[pyarrow]"` (or `"date32[day][pyarrow]"`, or
+`pd.ArrowDtype(pa.date32())`). On a string column it reads text as pandas does, which casts through pyarrow:
+exactly `YYYY-MM-DD`, a missing value stays missing, and any other text fails the query. A bare `"date32"` and
+`pa.date32()` are `TypeError`s, as they are in pandas 3.0.6. The plan carries that grammar with the engine's own
+operators: text that is not ten characters of `YYYY-MM-DD` is prefixed with words the date cast cannot read, so the
+query fails naming it, and text of that shape takes the date cast, where DuckDB's grammar and pyarrow's agree. It is
+not `to_datetime`, which stays refused.
 
 The pandas-shaped skin also takes pandas' spellings of those: `"Int64"` and the other capitalised
 integer and float names (`"UInt8"`, `"Float64"`, ...), `"boolean"`, and `"str"`, and Python's types `bool`, `int` (int64), `float` (float64) and

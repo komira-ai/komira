@@ -31,7 +31,7 @@ from komira import _cast, _ops, _refusals
 from komira._accessors import DatetimeMethods, StringMethods
 from komira._errors import UnsupportedOperation
 from komira._frame import DataFrame
-from komira._ops import Arith, Cast, ColRef, Compare, Extract, Field, Lit, Regexp, StringFn, StringFnN, StringOp, Substring, When
+from komira._ops import Arith, BoolOp, Cast, ColRef, Compare, Extract, Field, Lit, Regexp, StringFn, StringFnN, StringOp, Substring, Unary, When
 from komira._plan import encode_plan, parquet_source
 from komira._plan._wire import arrow_id, field, pb
 
@@ -47,7 +47,8 @@ FIELDS = (
     ("ok", "bool"),
 )
 SCAN = _ops.scan(PATH, "parquet", tuple(Field(name, dtype) for name, dtype in FIELDS))
-LISTED = "bool, int8, int16, int32, int64, uint8, uint16, uint32, uint64, float32, float64, string, binary, date32"
+NAMES = "bool, int8, int16, int32, int64, uint8, uint16, uint32, uint64, float32, float64, string, binary"
+LISTED = NAMES + ", date32[pyarrow]"
 S, T, D = ColRef("s"), ColRef("t"), ColRef("d")
 
 
@@ -88,11 +89,35 @@ class FakeArrowType:
         return self.text
 
 
+class FakePandasArrowDtype:
+    """What the parser sees of `pd.ArrowDtype(pa.date32())`: a class of a pandas
+    module, and the dtype's text."""
+
+    __module__ = "pandas.core.dtypes.dtypes"
+
+    def __init__(self, text):
+        self.text = text
+
+    def __str__(self):
+        return self.text
+
+
 class NotArrow:
     """A class of another module whose text looks like an Arrow type."""
 
     def __str__(self):
         return "int64"
+
+
+NOT_ISO_DATE = "date32[pyarrow] reads text as YYYY-MM-DD only, as pandas does, and this value is not: "
+
+
+def iso_date_cast(node):
+    """The cast of text to date32 that pandas' date32[pyarrow] means: a value
+    that is not ten characters of YYYY-MM-DD gets a prefix the engine's date
+    cast cannot read, so the query fails naming it; NULL stays NULL."""
+    not_iso = BoolOp("and", Unary("is_not_null", node), Unary("not", Regexp("full_match", node, "[0-9]{4}-[0-9]{2}-[0-9]{2}")))
+    return Cast(When(((not_iso, StringFnN("concat", (Lit(NOT_ISO_DATE), node))),), node), None, arrow="date32")
 
 
 def raised(call):
@@ -123,7 +148,9 @@ def check(result, node, dtype):
 
 def test_every_accepted_dtype_spelling_names_its_arrow_type():
     accepted = {
-        **{n: n for n in LISTED.split(", ")},
+        **{n: n for n in NAMES.split(", ")},
+        "date32[pyarrow]": "date32",
+        "date32[day][pyarrow]": "date32",
         **{f"Int{b}": f"int{b}" for b in (8, 16, 32, 64)},
         **{f"UInt{b}": f"uint{b}" for b in (8, 16, 32, 64)},
         "Float32": "float32",
@@ -152,10 +179,33 @@ def test_every_accepted_dtype_spelling_names_its_arrow_type():
         "string": "string",
         "utf8": "string",
         "binary": "binary",
-        "date32[day]": "date32",
     }
     for text, name in arrow.items():
         assert _cast.parse_dtype(FakeArrowType(text), "astype") == name, text
+    assert _cast.parse_dtype(FakePandasArrowDtype("date32[day][pyarrow]"), "astype") == "date32"
+
+
+def test_a_bare_date32_and_pa_date32_are_pandas_type_errors_and_another_pandas_arrow_dtype_is_not_taken():
+    """pandas 3.0.6 understands neither a bare 'date32' nor pa.date32(); komira
+    says the same and names pandas' spelling. A pd.ArrowDtype other than the
+    date is not one of the spellings."""
+    refuses(
+        lambda: _cast.parse_dtype("date32", "astype"),
+        TypeError,
+        "data type 'date32' not understood: pandas names the Arrow date "
+        "'date32[pyarrow]' or pd.ArrowDtype(pa.date32())",
+    )
+    refuses(
+        lambda: _cast.parse_dtype(FakeArrowType("date32[day]"), "astype"),
+        TypeError,
+        "Cannot interpret 'DataType(date32[day])' as a data type: pandas names the Arrow date "
+        "'date32[pyarrow]' or pd.ArrowDtype(pa.date32())",
+    )
+    refuses(
+        lambda: _cast.parse_dtype(FakePandasArrowDtype("int64[pyarrow]"), "astype"),
+        TypeError,
+        f"astype() takes a dtype name or a pyarrow type, not a FakePandasArrowDtype: it casts to {LISTED}",
+    )
 
 
 def test_object_and_category_name_no_one_arrow_type():
@@ -190,7 +240,10 @@ def test_a_cast_node_is_a_primitive_cast_or_an_arrow_cast_and_none_for_the_same_
     assert _cast.cast_node(node, "int64", "uint8", "astype") == Cast(node, "uint8")
     assert _cast.cast_node(node, "int64", "string", "astype") == Cast(node, None, arrow="string")
     assert _cast.cast_node(node, "int64", "binary", "astype") == Cast(node, None, arrow="binary")
-    assert _cast.cast_node(node, "string", "date32", "astype") == Cast(node, None, arrow="date32")
+    assert _cast.cast_node(node, "string", "date32[pyarrow]", "astype") == iso_date_cast(node)
+    assert _cast.cast_node(node, "large_string", "date32[pyarrow]", "astype") == iso_date_cast(node)
+    assert _cast.cast_node(node, "timestamp_us", "date32[pyarrow]", "astype") == Cast(node, None, arrow="date32")
+    assert _cast.cast_node(node, "date32", "date32[pyarrow]", "astype") is None
     assert _cast.cast_node(node, "int64", "Int64", "astype") is None
     assert _cast.cast_node(node, "string", str, "astype") is None
     assert _cast.cast_node(node, "large_string", "string", "astype") == Cast(node, None, arrow="string")
@@ -207,7 +260,8 @@ def test_astype_builds_a_cast_with_the_type_of_the_target():
     check(df["a"].astype(float), Cast(ColRef("a"), "float64"), "float64")
     check(df["f"].astype("Float64"), Cast(ColRef("f"), "float64"), "float64")
     check(df["a"].astype(str), Cast(ColRef("a"), None, arrow="string"), "string")
-    check(df["s"].astype("date32"), Cast(S, None, arrow="date32"), "date32")
+    check(df["s"].astype("date32[pyarrow]"), iso_date_cast(S), "date32")
+    check(df["s"].astype(FakePandasArrowDtype("date32[day][pyarrow]")), iso_date_cast(S), "date32")
     check(df["a"].astype(FakeArrowType("double")), Cast(ColRef("a"), "float64"), "float64")
 
 
