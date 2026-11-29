@@ -166,6 +166,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`metrics_reader`](../src/metrics_reader/) | depends on an unpublished library | imports `http_core` |
 | [`morsel`](../src/morsel/) | depends on an unpublished library | imports `arrow`, `column_kernels`, `exec_types`, `physical_plan`, `plan_expr`, `plan_ir`, `plan_stats`, `scan_source` |
 | [`net`](../src/net/) | depends on an unpublished library | imports `async_rt` |
+| [`notify_client`](../src/notify_client/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `oauth` |
 | [`oauth`](../src/oauth/) | depends on an unpublished library | imports `jose`, `jwks` |
 | [`objectstore`](../src/objectstore/) | native dependency pending | owns C (_objectstore_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
 | [`objectstore_gcs`](../src/objectstore_gcs/) | depends on an unpublished library | imports `async_rt`, `fs`, `gcp_core`, `gcp_storage`, `grpc`, `http_client`, `http_core`, `objectstore`, `plan_expr` |
