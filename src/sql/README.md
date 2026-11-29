@@ -48,6 +48,16 @@ the same FROM is therefore refused by name (`INNER_ON_BEFORE_OUTER_REFUSAL`),
 because the folded predicate would drop the rows that join pads with NULL. A
 LEFT, SEMI or ANTI join after it keeps the same answer and is parsed.
 
+A SELECT list may be one star: `*`, a table-qualified `q.*`, either with an
+EXCLUDE list (`* EXCLUDE (a, b)`, or `* EXCLUDE a`), as DuckDB reads them
+(`sql.sql_parse_star`). The binder expands it over the FROM scope
+(`_star_out_names` in `sql.sql_bind_scope`): the excluded names match each
+column's source name in any case, so over a join `* EXCLUDE (k)` drops both
+sides' `k`; a name the star does not have, a list that leaves no column, a
+qualifier no relation (or more than one) answers to, and `q.*` of a relation
+joined by NATURAL or USING are refused by name, and so are a qualified name in
+the list and DuckDB's `* REPLACE (...)` and `* RENAME (...)`.
+
 `SUBSTRING(s FROM start [FOR length])`, the standard form TPC-H Q22 writes,
 parses as the call `substring(s, start[, length])`, as DuckDB reads it.
 
@@ -90,15 +100,45 @@ returns a lazy row-oriented scan whose source carries the dialect and the
 file's mtime, so two dialects of one file are two different sources.
 
 The expression binder (`sql_bind_expr`, `sql_bind_call`, `sql_bind_cast`,
-`sql_bind_fn_args`, `sql_bind_fn_nested`, `sql_bind_timestamp`) lowers one
-`SqlExpr` to a plan `Expr` against a schema and a `BindScope`. `sql_bind_expr`
-binds literals, columns, operators, `CASE` and a scalar subquery by index into
-the bodies the caller bound first; `sql_bind_call` resolves a function call
-through `sql_fn_table` (a declared UDF fills in for a name no row lowers) and
-enforces the arity of each row that does not check its own; the other four hold the desugars: `CAST` and
+`sql_bind_fn_args`, `sql_bind_fn_nested`, `sql_bind_timestamp`,
+`sql_bind_civil`) lowers one `SqlExpr` to a plan `Expr` against a schema and a
+`BindScope`. `sql_bind_expr` binds literals, columns, operators, `CASE` and a
+scalar subquery by index into the bodies the caller bound first;
+`sql_bind_call` resolves a function call through `sql_fn_table` (a declared
+UDF fills in for a name no row lowers) and enforces the arity of each row that
+does not check its own; the other five hold the desugars: `CAST` and
 `DECIMAL` literals, the argument-shape functions (`greatest`, `coalesce`,
 `date_part`, `left`, `substring` and the like), the nested-value and
-date-arithmetic functions, and `TIMESTAMP` literals and `make_timestamp`. A
+date-arithmetic functions, `TIMESTAMP` literals and `make_timestamp`, and the
+calendar-parts functions.
+
+`sql_bind_civil` serves `make_date(y, m, d)`, `last_day(x)` and the
+six-argument `make_timestamp(y, m, d, h, mi, s)` as DuckDB answers them,
+from a day count of the parts (Hinnant's days-from-civil on INT64, with the
+year shifted so every division is a floor) and DuckDB's own validity rules.
+When every argument is a number literal the call folds at bind to a DATE or
+TIMESTAMP literal, and an invalid one is refused at bind with DuckDB's message
+(`Conversion Error: Date out of range: 2024-13-1`). Over columns, a row whose
+arguments are invalid fails the query at execution with
+`i64_from_str: no digits in 'make_date: Date out of range'` (or the
+`last_day` / `make_timestamp` equivalent: `Date out of range`, `Time out of
+range`, `Date and time not in timestamp range`): the error names the function
+and what was out of range but not the values, where DuckDB's message carries
+the values. A row with a NULL argument is NULL and never fails. `last_day` of
+DuckDB's infinite DATE or TIMESTAMP is NULL, as in DuckDB. Refused by name:
+`make_date`'s one-argument overloads, a DOUBLE or DECIMAL `make_date` argument
+(DuckDB refuses those too), a VARCHAR argument (DuckDB casts a string
+literal), and `last_day` of a TIMESTAMP WITH TIME ZONE. A call over columns is
+a tree of `CASE` nodes, and a `WHERE` filter refuses at execution a predicate
+that holds one, with a message naming the `CASE` node, not the function
+(`batch_eval/predicate_null_scope.mojo`); a call of constants is a literal and
+filters. Two departures from DuckDB follow from raising outside a `CASE` arm
+and from folding at bind, and both fail the query rather than answer a wrong
+value: invalid constant arguments are refused at bind even where the call sits
+in a branch or a filter that DuckDB would not evaluate, and a call over columns
+inside a user's `CASE`, `COALESCE` or `IF` fails on an invalid row even when
+that row takes another branch (a `CASE` arm is evaluated over every row of the
+batch). A
 shape the engine cannot answer exactly raises an `Error` that names it:
 `SQL not supported` for an unsupported shape, `SQL bind error` for malformed
 input (an arity mismatch, a DECIMAL that does not fit), `SQL internal` for a
@@ -355,6 +395,25 @@ assert_equal(st.query.from_tables[0].rel_alias, "o")
 assert_equal(Int(st.query.joins[0].kind), Int(JK_LEFT))
 assert_true(Bool(st.query.joins[0].on_pred))
 assert_equal(st.query.limit.value(), 10)
+```
+
+A star with an EXCLUDE list, and a table-qualified one:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true, assert_false -->
+```mojo
+from sql.sql_token import tokenize
+from sql.sql_parser import parse_sql
+
+var st = parse_sql(tokenize("SELECT * EXCLUDE (Region, note) FROM orders"))
+assert_true(st.query.select_items[0].is_star)
+assert_false(st.query.select_items[0].is_plain_star())
+assert_equal(st.query.select_items[0].star_qualifier, "")
+assert_equal(st.query.select_items[0].star_exclude[0], "region")  # lower-folded
+assert_equal(st.query.select_items[0].star_exclude[1], "note")
+var q = parse_sql(tokenize("SELECT o.* FROM orders AS o"))
+assert_equal(q.query.select_items[0].star_qualifier, "o")
+var plain = parse_sql(tokenize("SELECT * FROM orders"))
+assert_true(plain.query.select_items[0].is_plain_star())
 ```
 
 Registering a table and resolving it:

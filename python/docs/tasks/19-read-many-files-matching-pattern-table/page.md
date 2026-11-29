@@ -94,7 +94,7 @@ Output:
 - `komira.read_parquet` and `komira.pl.scan_parquet` take the same patterns and folders as `register_parquet`. `pl.scan_parquet` mirrors polars: `hive_partitioning=None` reads the keys of a folder and not of a pattern, `True` reads them for a pattern as well, `False` never. `komira.read_parquet` mirrors pandas reading a folder (keys as columns) and also takes a pattern, which pandas leaves to `pd.concat` over `glob`; it reads the keys whenever every file has the same ones. Key columns follow the files' columns, ordered by key name, and are typed as `register_parquet` types them (`month=jan` is a string, `year=2026` a BIGINT).
 - The pandas-shaped `komira.read_csv` and the polars-shaped `scan_csv` and `scan_ndjson` still read one file: komira-ai/komira#2386. The rows of a `concat` have no promised order, so sort before printing.
 - A list of paths, `read_csv(['a.csv', 'b.csv'])`, is refused and names the pattern form. A column holding the name of the file each row came from (DuckDB's `filename=true`) and `union_by_name=true` are refused by name.
-- A pattern over the Parquet objects of an `s3://` or `az://` location is bound with `Session.add_sql_binding` and `komira.files` ([rank 31](../31-read-parquet-csv-files-s3/page.md)); `gs://`, and a pattern written in the SQL text, are tracked by komira-ai/komira#2337.
+- A pattern over the Parquet objects of an `s3://`, `gs://` or `az://` location is bound with `Session.add_sql_binding` and `komira.files` ([rank 31](../31-read-parquet-csv-files-s3/page.md)); a pattern written in the SQL text is tracked by komira-ai/komira#2337.
 - `komira.concat` is newer than the PyPI release 0.1.1623.
 
 ## Related

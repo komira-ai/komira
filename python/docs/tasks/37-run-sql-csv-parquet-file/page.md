@@ -73,7 +73,7 @@ Output:
 - The rows are copied when the call is made, and every query reads the copy: a change to the frame afterwards is not seen until it is registered again. A `pyarrow.RecordBatchReader` is read then, once, and its table answers every query; giving the same reader to `register` again is refused by name.
 - Registering a name again replaces its table, of any kind, as DuckDB's `register` does. A column of a nested type (a list, a struct, a map) is refused by name: `UnsupportedOperation` with the code `TABLE_TYPE_UNSUPPORTED`.
 - DuckDB also finds a frame by its Python variable name (`SELECT * FROM df` with no `register`); komira does not, and that query fails as an unknown table: register the frame first. komira-ai/komira#2391 tracks it.
-- Parquet objects on `s3://` and Azure Blob are bound to a name with `Session.add_sql_binding` and `komira.files` ([rank 31](../31-read-parquet-csv-files-s3/page.md)); a URL written in the SQL text, `gs://` and `https://` are not read yet: komira-ai/komira#2337 and komira-ai/komira#2345.
+- Parquet objects on `s3://`, Google Cloud Storage and Azure Blob are bound to a name with `Session.add_sql_binding` and `komira.files` ([rank 31](../31-read-parquet-csv-files-s3/page.md)); a URL written in the SQL text and `https://` are not read yet: komira-ai/komira#2337 and komira-ai/komira#2345.
 
 ## Related
 
