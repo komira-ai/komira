@@ -40,7 +40,8 @@ mojo_watchdog_cases(
 # environment, the host-identity, shared-lib and modular.cfg refusals. Only
 # for `--target-platforms komira//tools/build/platforms:darwin-arm64`; the
 # pull-request check builds for macOS only the libraries of the macOS set
-# (docs/ci.md, "The macOS part of the check"), not this target, so a macOS
+# and of the macOS Python harness tests (docs/ci.md, "The macOS part of the
+# check"), not this target, so a macOS
 # change carries this target's farm build as its proof.
 zig_exe(
     name = "standin_darwin",
