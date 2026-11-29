@@ -223,20 +223,20 @@ _EXPR_BESIDE_AGG_TEST_DATA.update({c + ".tsv": ":expr_beside_agg_oracle[" + c + 
 # line of tests/date_shift/cases.sql shifts a DATE column by an INTERVAL or by
 # an integer and writes DuckDB's answer.
 _DATE_SHIFT_CASES = [
-    "plus_days_interval",
-    "plus_month_clamps",
-    "minus_year_clamps",
-    "minus_month_interval",
-    "interval_on_left",
     "date_add_form",
-    "negative_count_interval",
-    "interval_chain",
-    "plus_integer",
-    "minus_integer",
-    "integer_on_left",
-    "negative_integer",
-    "probe_ship_after_a_week",
     "filter_on_integer_shift",
+    "integer_on_left",
+    "interval_chain",
+    "interval_on_left",
+    "minus_integer",
+    "minus_month_interval",
+    "minus_year_clamps",
+    "negative_count_interval",
+    "negative_integer",
+    "plus_days_interval",
+    "plus_integer",
+    "plus_month_clamps",
+    "probe_ship_after_a_week",
 ]
 
 sql_oracle(

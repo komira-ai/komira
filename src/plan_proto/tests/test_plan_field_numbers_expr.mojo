@@ -3,7 +3,7 @@
 # =============================================================================
 #
 # THE FIELD-NUMBER CENSUS of `komira.plan.v1`, part 2 of 3: the expression
-# messages (WireColRef to WireWindowFn, WireExpr and its 27 arms, and
+# messages (WireColRef to WireWindowFn, WireExpr and its arms, and
 # WireAggExpr). How a message is pinned, and why, is in the header of
 # test_plan_field_numbers_scan.mojo (part 1); the same helpers are restated
 # here, since a welded test is one source file.
@@ -26,8 +26,8 @@ from plan_proto.plan import (
     WireColIdx,
     WireColRef,
     WireCorrelatedSubquery,
-    WireExpr,
     WireDateAdd,
+    WireExpr,
     WireExtract,
     WireFrame,
     WireInList,
