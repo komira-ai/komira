@@ -1,6 +1,11 @@
 # The catalogue of common data-analysis tasks (README.md): read by the check
-# of each language's task pages, python/docs/tasks/BUCK's `:pages` today.
+# of each language's task pages, python/docs/tasks/BUCK's `:pages` today, and
+# by the tests of the benchmark of the tasks (python/bench/BUCK), which hold
+# each benchmark task to a catalogue entry.
 export_file(
     name = "catalogue.json",
-    visibility = ["komira//python/docs/tasks:"],
+    visibility = [
+        "komira//python/bench:",
+        "komira//python/docs/tasks:",
+    ],
 )

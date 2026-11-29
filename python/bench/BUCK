@@ -1,0 +1,79 @@
+load("@komira//python:install_test.bzl", "wheel_install_test")
+load("@komira//tools/build/mojo:download.bzl", "pinned_file")
+load(":defs.bzl", "KOMIRA_WHEEL", "PINS", "RUNS", "SEED", "SIZES", "TASKS", "WHEEL_FILES")
+
+# The benchmark of komira against pandas and polars on common tasks
+# (README.md): the harness (framebench/, bench_main.py), the pinned wheels it
+# runs with, and its tests. The run itself is the package run/, built on
+# request and never by the pull request's check.
+
+# The published komira wheel, and pandas, polars and the rest of the closure
+# (defs.bzl, KOMIRA_WHEEL and PINS).
+[pinned_file(
+    name = w["file"],
+    url = w["url"],
+    sha256 = w["sha256"],
+    size_bytes = w["size"],
+    visibility = ["komira//python/bench/..."],
+) for w in [KOMIRA_WHEEL] + PINS]
+
+# The harness: the framebench package, as one directory, and its entry.
+filegroup(
+    name = "lib",
+    srcs = glob(["framebench/*.py"]),
+    visibility = ["komira//python/bench/..."],
+)
+
+export_file(
+    name = "bench_main.py",
+    visibility = ["komira//python/bench/..."],
+)
+
+_ARGS = [
+    "--runs",
+    str(RUNS),
+    "--seed",
+    str(SEED),
+    "--sizes",
+    ",".join([str(r) for r in SIZES.values()]),
+    "--tasks",
+    ",".join(TASKS),
+]
+
+# The harness's unit tests (tests/test_framebench.py), in the benchmark's own
+# environment and with no child process: the data, the answer check, the
+# machine probe over a directory of its own, a library's runs with a clock
+# and a memory reader of the test's, a part with children of the test's, the
+# results document, the task list against defs.bzl and the catalogue, and
+# the committed results.json against the harness that made it.
+wheel_install_test(
+    name = "framebench_test",
+    python = "komira//third_party/python:cpython",
+    wheels = WHEEL_FILES,
+    script = "tests/test_framebench.py",
+    skip_requirements = True,
+    args = _ARGS,
+    files = {
+        "--catalogue": "komira//docs/tasks:catalogue.json",
+        "--lib": ":lib",
+        "--main": "bench_main.py",
+        "--results": "results.json",
+    },
+)
+
+# A whole part of every task at a small row count, through bench_main.py and
+# real child processes of each library (tests/test_framebench_integration.py):
+# every library answers every task and the answers agree, and a child that
+# raises, ends on a signal or outlives its limit is recorded as such.
+wheel_install_test(
+    name = "framebench_integration",
+    python = "komira//third_party/python:cpython",
+    wheels = WHEEL_FILES,
+    script = "tests/test_framebench_integration.py",
+    skip_requirements = True,
+    args = ["--tasks", ",".join(TASKS)],
+    files = {
+        "--lib": ":lib",
+        "--main": "bench_main.py",
+    },
+)

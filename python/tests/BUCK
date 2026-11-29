@@ -1213,12 +1213,17 @@ python_binding_test(
     "fixtures/previous_release_only.txt",
 ]]
 
-# The install driver, which every wheel_install_test runs, here and in
-# python/docs/tasks.
+# The install driver, which every wheel_install_test runs, here, in
+# python/docs/tasks and in python/bench (whose benchmark actions run it too).
 export_file(
     name = "wheel_install_run.py",
     # The fixture trees of tools/build/ci/tasks_cases.bzl configure it, never run it.
-    visibility = ["komira//python:", "komira//python/docs/task_tree_fixture/...", "komira//python/docs/tasks:"],
+    visibility = [
+        "komira//python:",
+        "komira//python/bench/...",
+        "komira//python/docs/task_tree_fixture/...",
+        "komira//python/docs/tasks:",
+    ],
 )
 
 # The driver of the common-task examples (run_task_example.py), and the
