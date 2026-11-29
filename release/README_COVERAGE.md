@@ -111,6 +111,7 @@ Run by nobody:
 | [`db_postgres`](../src/db_postgres/README.md) | no | no | mojo_library | yes | build gate |
 | [`db_sqlite`](../src/db_sqlite/README.md) | no | no | mojo_library | yes | build gate |
 | [`decimal_literal`](../src/decimal_literal/README.md) | no | no | mojo_library | yes | build gate |
+| [`device_login`](../src/device_login/README.md) | no | no | mojo_library | yes | build gate |
 | [`directory`](../src/directory/README.md) | no | no | mojo_library | yes | build gate |
 | [`dispatch_agg_exec`](../src/dispatch_agg_exec/README.md) | no | no | mojo_library | yes | build gate |
 | [`dispatch_agg_folds`](../src/dispatch_agg_folds/README.md) | no | no | mojo_library | yes | build gate |
