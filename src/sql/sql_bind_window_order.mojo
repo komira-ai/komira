@@ -34,7 +34,7 @@ from sql.sql_bind_qualify import (
 from sql.sql_bind_names import _duckdb_expr_text
 from sql.sql_bind_ops import _sx_is_big_int
 from sql.sql_bind_scope import (
-    CteScope, _date_to_days, _schema_has_col, BindScope,
+    CteScope, _date_to_days, _schema_has_col, _star_out_names, BindScope,
 )
 from sql.sql_catalog import SqlCatalog
 
@@ -324,7 +324,8 @@ def _bind_window_projection(stmt: SelectStmt, schema: Schema, scope: BindScope, 
     column is named by the item's alias (or a synthesized `_w<n>`); the item
     projects a col_ref to that output. Non-window items bind as ordinary
     scalars over the input schema (they pass through the row-preserving
-    window nodes). A `*` projects every input column, in the input's order.
+    window nodes). A star projects the columns it expands to
+    (`_star_out_names`: `*`, `q.*`, an EXCLUDE list), in the scope's order.
     A QUALIFY predicate filters between the window nodes and the Project
     (`_bind_qualify_filter`). The final Project emits the SELECT columns in
     order. The caller refuses window functions beside GROUP BY / aggregation."""
@@ -335,8 +336,11 @@ def _bind_window_projection(stmt: SelectStmt, schema: Schema, scope: BindScope, 
     for i in range(len(stmt.select_items)):
         ref item = stmt.select_items[i]
         if item.is_star:
-            for c in range(in_width):
-                proj.append(Expr.col_ref(plan.output_schema.field_name(c)))
+            # `*`, `q.*` and an EXCLUDE list expand as in the plain
+            # projection: the scope's output names of the star's columns.
+            var star_names = _star_out_names(item, scope)
+            for c in range(len(star_names)):
+                proj.append(Expr.col_ref(star_names[c]))
             continue
         if item.expr.tag == SX_WINDOW:
             var out_name: String

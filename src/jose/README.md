@@ -46,15 +46,25 @@ trusts two issuers with different algorithms builds two verifiers.
   PKCS#8 DER key of 2048 to 4096 bits, counted in bits (as `crypto`'s
   `rsa_pkcs8_der_from_pem` returns it). `JwsSigner(alg=, private_key=)` is the
   same with the algorithm named. Every constructor derives the public key from
-  the private key, so the `kid` is always the RFC 7638 thumbprint of the
-  signer's own key (`jwk_thumbprint`); `public_jwk()` is the key to publish,
-  with `kid`, `alg` and `use` `sig`. A `crypto` failure is raised as a
-  `JoseError` too.
+  the private key, so the `kid` is always a function of the signer's own key:
+  by default its RFC 7638 thumbprint (`jwk_thumbprint`). `public_jwk()` is the
+  key to publish, with `kid`, `alg` and `use` `sig`. A `crypto` failure is
+  raised as a `JoseError` too.
+- The key id is a signer option, `kid_form`: `KidForm.rfc7638_thumbprint()`
+  (the default, for every algorithm) or `KidForm.ec_xy_sha256()`, ES256 only,
+  which names the EC key id `ec_key_id(x || y)`: `base64url(SHA-256(x || y))`
+  over the 64-byte P-256 public key, untruncated (43 characters). It hashes the
+  key bytes, not a JSON text, so a key set that names keys this way matches the
+  signer with no stored id. `ec_key_id` refuses any key that is not 64 bytes,
+  and `JwsSigner(alg=, private_key=, kid_form=)` refuses the EC form for EdDSA
+  and RS256.
 - `signer.sign(payload, typ)` returns `b64url(header).b64url(payload).b64url(sig)`
   with the header `{"alg":..,"kid":..,"typ":..}` (no `typ` when none is given).
   ES256 uses RFC 6979 deterministic nonces.
 - `Keyring(alg=, max_token_ttl_s=, publish_lead_s=, now=)` holds one
-  algorithm's keys over time. `rotate(signer, now)` stages a key;
+  algorithm's keys over time, each under its signer's own `kid`, whichever
+  form it names. `rotate(signer, now)` stages a key, and refuses a key the
+  ring already holds, by `kid` or by public key under the other form;
   `render_jwks(now)` returns the JWK Set to publish (signing key, staged key,
   retiring keys) and records the staged key's first publication;
   `promote(kid, now)` lets the staged key sign only once it has been in a
@@ -113,6 +123,23 @@ try:
 except e:
     refused = String(e)
 assert_equal(refused, "JoseError: alg is not the pinned algorithm")
+```
+
+An ES256 signer that names the EC key id: the `kid` in its header and in the
+key set it publishes is `base64url(SHA-256(x || y))` of its public key.
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from encoding import base64_url_decode_nopad
+from jose import JwsSigner, KidForm, ec_key_id
+from secret_store import SecretValue
+
+var d = base64_url_decode_nopad("jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI")
+var signer = JwsSigner.es256(SecretValue(Span(d)), KidForm.ec_xy_sha256())
+var xy = signer.public_jwk().x()
+xy.extend(Span(signer.public_jwk().y()))
+assert_equal(signer.kid(), ec_key_id(Span(xy)))
+assert_equal(signer.kid(), "pRD7od25kQCmDC6-0HAhCLP-s9qQtAc-OTDkqaCwIYs")
 ```
 
 A signer's token, verified through the key set it publishes:
