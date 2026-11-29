@@ -20,8 +20,9 @@
 #   * test_escaped_null_and_empty_values: a value with `/`, one with a space
 #     and a multi-byte character are URL-escaped, the empty string is the
 #     directory `k=` and NULL is `k=__HIVE_DEFAULT_PARTITION__`; komira reads
-#     an escaped directory back as its value; the tree with a NULL directory
-#     is refused by komira's reader, which does not read a NULL partition yet.
+#     an escaped directory back as its value; komira's reader refuses the
+#     NULL directory and the empty one, each by name with its whole message
+#     (it does not read either yet).
 #   * test_an_empty_result_makes_an_empty_directory: no row makes the target
 #     directory and nothing in it, and answers 0.
 #   * test_refusals_touch_nothing: a target directory holding a file, a
@@ -256,13 +257,31 @@ def test_escaped_null_and_empty_values() raises:
         ),
         _rows(ctx, "SELECT 'a/b' AS k"),
     )
-    var back = run_sql(
+    # komira's reader does not read a NULL or an empty partition yet: each is
+    # refused by name, with the file it was found in.
+    var null_dir = out + "/k=__HIVE_DEFAULT_PARTITION__"
+    var null_back = run_sql(
         ctx,
-        "SELECT * FROM read_parquet('" + out + "/**/*.parquet', hive_partitioning = true)",
+        "SELECT * FROM read_parquet('" + null_dir
+        + "/*.parquet', hive_partitioning = true)",
     )
-    assert_true(Bool(back.refusal), "a NULL partition was read")
-    assert_true(
-        "NULL" in back.refusal.value().reason, back.refusal.value().reason
+    assert_true(Bool(null_back.refusal), "a NULL partition was read")
+    assert_equal(
+        null_back.refusal.value().reason,
+        "HIVE_PARTITION_VALUE_UNSUPPORTED: the value of 'k' in '" + null_dir
+        + "/data_0.parquet' is a NULL partition, which is not read yet",
+    )
+    var empty_dir = out + "/k="
+    var empty_back = run_sql(
+        ctx,
+        "SELECT * FROM read_parquet('" + empty_dir
+        + "/*.parquet', hive_partitioning = true)",
+    )
+    assert_true(Bool(empty_back.refusal), "an empty partition was read")
+    assert_equal(
+        empty_back.refusal.value().reason,
+        "HIVE_PARTITION_VALUE_UNSUPPORTED: the value of 'k' in '" + empty_dir
+        + "/data_0.parquet' is empty",
     )
 
 
