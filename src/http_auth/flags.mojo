@@ -10,12 +10,13 @@
 #   --issuer=URL          the exact `iss` accepted
 #   --audience=STRING     our audience: `aud` must be it or contain it
 #   --jwks-url=URL        the issuer's JWK Set (https only)
-#   --jwks-alg=RS256      the one `alg` accepted (RS256 only; required)
+#   --jwks-alg=ALG        the one `alg` accepted, RS256 or ES256 (required)
 #   --accept-typ=JWT      the one header `typ` accepted (JWT only; required)
 #   --max-ttl=SECONDS     the longest `exp - iat` accepted (required)
 #   --copy-claim=NAME     a payload claim copied into the principal (repeated)
-#   --trust-anchor='name=N,issuer=I,audience=A,jwks_url=U,alg=RS256,typ=JWT,max_ttl=S'
-#   --leeway-s=SECONDS    clock skew forgiven on exp/iat/nbf, 0..60 (default 30)
+#   --trust-anchor='name=N,issuer=I,audience=A,jwks_url=U,alg=ALG,typ=JWT,max_ttl=S'
+#   --leeway-s=SECONDS    clock skew forgiven on exp/iat/nbf, 0..60 (default
+#                         30); an ES256 anchor's is 0 and takes no other
 #   --jwks-max-stale=DURATION
 #                         how long past its freshness the last good key set
 #                         stays in use while every refresh fails: digits and
