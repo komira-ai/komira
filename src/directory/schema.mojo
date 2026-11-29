@@ -12,6 +12,11 @@
 #                    TEXT, created_at and updated_at BIGINT, version BIGINT
 #   org_membership   (org, user_id) key, role_int BIGINT (the Role ordinal),
 #                    created_at and updated_at BIGINT
+#   org_invite       id UUID key, org UUID, token_hash TEXT (unique: the
+#                    SHA-256 of the `oi_` token, never the token), role_int
+#                    BIGINT (the role a redeem gives), email TEXT (normalized),
+#                    status BIGINT (INVITE_*), invited_by UUID, expires_at and
+#                    created_at BIGINT (microseconds), version BIGINT
 #
 # The organization's `version` is the last-admin guard's: every role change
 # and every removal that writes moves it by one in the same transaction as its
@@ -22,6 +27,7 @@
 comptime ORGANIZATIONS: StaticString = "organization"
 comptime USERS: StaticString = "user_account"
 comptime MEMBERSHIPS: StaticString = "org_membership"
+comptime INVITES: StaticString = "org_invite"
 
 
 def _strs(*items: StaticString) -> List[String]:
@@ -43,6 +49,26 @@ def membership_cols() -> List[String]:
     return _strs("org", "user_id", "role_int", "created_at", "updated_at")
 
 
+def invite_cols() -> List[String]:
+    return _strs(
+        "id",
+        "org",
+        "token_hash",
+        "role_int",
+        "email",
+        "status",
+        "invited_by",
+        "expires_at",
+        "created_at",
+        "version",
+    )
+
+
 def directory_tables() -> List[String]:
     """The tables the migration chain creates, sorted by name."""
-    return _strs(MEMBERSHIPS, ORGANIZATIONS, USERS)
+    return _strs(
+        INVITES,
+        MEMBERSHIPS,
+        ORGANIZATIONS,
+        USERS,
+    )

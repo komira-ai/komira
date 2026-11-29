@@ -106,7 +106,7 @@ const PACKAGES_BUILD = "          args: build --config-file ${{ runner.temp }}/d
 /// packages, the one step that names that file.
 const MOPM_STAGE = "mopm-stage";
 const MOPM_STAGE_MACOS = [_][]const u8{ DARWIN_PROPS, DARWIN_HOSTS, MACOS_LIBS, MAC_CONFIG_INPUT, PACKAGES_BUILD };
-const BOUND = "    timeout-minutes: 90";
+const BOUND = "    timeout-minutes: 120";
 const CONTINUE_ON_ERROR = "    continue-on-error: true";
 const RESULT_JOB = "release-macos-result";
 const RESULT_REASON = "the macOS build did not run";
@@ -302,7 +302,7 @@ fn checkMacos(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
         if (std.mem.startsWith(u8, l, "    timeout-minutes: ")) break std.fmt.parseInt(u32, std.mem.trim(u8, l["    timeout-minutes: ".len..], " "), 10) catch return "release-macos: timeout-minutes is not a number";
     } else return "release-macos has no timeout-minutes (a stalled macOS build would hold the next release)");
     if (bound == 0 or bound > MAX_MINUTES) return "release-macos: timeout-minutes is not bounded at 120 or less";
-    if (!has(job, BOUND)) return "release-macos: timeout-minutes is not the 90 the comment and docs/ci.md state";
+    if (!has(job, BOUND)) return "release-macos: timeout-minutes is not the 120 the comment and docs/ci.md state";
     // a stalled farm step fails (its own bound), before the job's bound cancels it and the run ends cancelled
     for (BOUNDED_STEPS) |step| {
         const at = lineAt(job, step) orelse continue;
@@ -973,7 +973,7 @@ test "each edit of the real release-macos.yml that breaks the macOS build's cont
     // on the farm's workers, not a hosted macOS runner
     try expectRefused(ar, try replaced(ar, text, head, "  release-macos:\n    runs-on: macos-15\n"), "does not run on ubuntu-24.04");
     try expectRefused(ar, try replaced(ar, text, head, head ++ "    runs-on: macos-15\n"), "names a hosted macOS runner");
-    try expectRefused(ar, try replaced(ar, text, "    environment: build\n    timeout-minutes: 90\n", "    timeout-minutes: 90\n"), "not in the environment build");
+    try expectRefused(ar, try replaced(ar, text, "    environment: build\n    timeout-minutes: 120\n", "    timeout-minutes: 120\n"), "not in the environment build");
 
     // it does not hold up the Linux path
     try expectRefused(ar, try intoJob(ar, text, "    needs: release"), "waits on another job");
@@ -983,12 +983,12 @@ test "each edit of the real release-macos.yml that breaks the macOS build's cont
     try expectRefused(ar, try replaced(ar, text, BOUND ++ "\n", ""), "no timeout-minutes");
     try expectRefused(ar, try replaced(ar, text, BOUND ++ "\n", "    timeout-minutes: 360\n"), "not bounded at 120");
     try expectRefused(ar, try replaced(ar, text, BOUND ++ "\n", "    timeout-minutes: 0\n"), "not bounded at 120");
-    try expectRefused(ar, try replaced(ar, text, BOUND ++ "\n", "    timeout-minutes: 100\n"), "not the 90");
+    try expectRefused(ar, try replaced(ar, text, BOUND ++ "\n", "    timeout-minutes: 100\n"), "not the 120");
     // each farm step carries its own bound, and the bounds fit inside the job's
     try expectRefused(ar, try replaced(ar, text, FARM_CONNECT ++ "\n        timeout-minutes: 5\n", FARM_CONNECT ++ "\n"), "no timeout-minutes of its own");
     try expectRefused(ar, try replaced(ar, text, "        id: build\n        timeout-minutes: 65\n", "        id: build\n"), "no timeout-minutes of its own");
-    try expectRefused(ar, try replaced(ar, text, "        id: python\n        timeout-minutes: 10\n", "        id: python\n"), "no timeout-minutes of its own");
-    try expectRefused(ar, try replaced(ar, text, "        id: build\n        timeout-minutes: 65\n", "        id: build\n        timeout-minutes: 75\n"), "add up to the job's or more");
+    try expectRefused(ar, try replaced(ar, text, "        id: python\n        timeout-minutes: 45\n", "        id: python\n"), "no timeout-minutes of its own");
+    try expectRefused(ar, try replaced(ar, text, "        id: build\n        timeout-minutes: 65\n", "        id: build\n        timeout-minutes: 70\n"), "add up to the job's or more");
     try expectRefused(ar, try replaced(ar, text, "        id: build\n        timeout-minutes: 65\n", "        id: build\n        timeout-minutes: sixty\n"), "is not a number");
 
     // the farm connection and its priority

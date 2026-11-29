@@ -574,6 +574,17 @@ Loading the addon in `node` on a Mac stays with `npm.yml`'s macOS job after the 
   | a comment added to `src/atomic_alias` (its library's output does not change) | 16 | `1350 (cached: 1349, remote: 1, local: 0)` | 16 s |
   | a function added to `src/encoding` (its library and the 16 that depend on it rebuild and rerun their tests) | 17 | `179 (cached: 0, remote: 179, local: 0)` | 8 min 32 s |
   | the whole set, half of it new (`release-macos.yml`, run 45247838989, step `build the macOS set`) | 66 | `1957 (cached: 936, remote: 1021, local: 0)` | 13 min 43 s |
+  | the Python harness tests' targets (`DARWIN_PYTHON_HARNESS`), a function added to `src/arrow` (Linux and Mac both cold, priority `batch`; the build's own Commands line and wall time) | `//src/so:libkomira`'s closure | `11179 (cached: 8207, remote: 2972, local: 0)` | 6 h 19 min |
+
+  The last row is the cold build of the closure a change under `src/arrow` reaches through the macOS
+  wheel, which every example's twin builds. Of its remote
+  actions, 2333 ran on a Mac (1697 action-minutes) and 634 on Linux (9713 action-minutes), measured:
+  the remote rows of `./buck2 log what-ran --format json`, counted and their durations summed by
+  configuration; its critical path (`./buck2 log critical-path`, measured) was Linux `mojo_precompile` and welded-test actions queued
+  behind other `batch` work. Linux actions in that configuration are the ones the Linux part of the
+  check builds first, so in the check the macOS step builds only the Mac half. The console shows Mac
+  actions at the head of the build for about 27 minutes of its wall time (inferred from the progress
+  lines, not measured as a separate build).
 
   The load: `pr.yml` ran 587 times from 2026-11-15 to 2026-11-23, at most 13 at once and 2 to 3 at once
   in a typical minute when any ran (the runs' start and end times, from the Actions API). The limit is a
@@ -675,9 +686,12 @@ tests, of which a pull request builds only the examples' twins the change reache
   needs no ordering with the release (nothing waits on it), and `workflow_run` would
   start it only after the whole release finished, build the default branch's head
   instead of the pushed commit, and run for a pull request's `release.yml` run too if
-  that ever changed. `timeout-minutes: 90` still bounds a stalled build, and the steps that
+  that ever changed. `timeout-minutes: 120` still bounds a stalled build, and the steps that
   wait on the farm have bounds of their own inside it (farm-connect 5 minutes, the macOS set
-  65, the Python harness tests 10):
+  65, the Python harness tests 45, the most the job's bound leaves: a cold build of the
+  harness tests' closure can take hours (the cold row of the cost table above), longer than
+  any bound, so the step relies on the check's macOS twins having built the wheel and its
+  closure):
   a step past its bound fails, so the run ends failed, where a job past its `timeout-minutes`
   is cancelled and GitHub ends its run cancelled.
 - **Reported, not blocking (for now).** A red macOS build is a failed run of
@@ -694,8 +708,10 @@ tests, of which a pull request builds only the examples' twins the change reache
   `release-macos-result` not run: the run ends cancelled and the newer run builds.
   Its message says what happened rather than guessing: when a buck2 step failed (the build
   of the set, or of the Python harness tests), `//release/ci:buck2_failure` (built before them)
-  reads that step's buck2 output and the message is buck2's own lines after `BUILD FAILED`
-  (also written to the run's summary);
+  reads that step's buck2 output and the message names the targets that failed (the
+  `Failed to build` lines after the last `BUILD FAILED`) or, for a step stopped at its bound with
+  no result line, the targets of buck2's last `Waiting on` lines, and then gives buck2's own lines
+  after `BUILD FAILED` (also written to the run's summary);
   when an earlier step failed, the message names it. The farm connection refuses when a
   repository variable is empty (for the macOS set, `FARM_DARWIN_ARM64_PROPERTIES` and
   `FARM_DARWIN_MACOS_HOSTS` go together), and that is a failed run too.
@@ -2082,8 +2098,8 @@ PR_TITLE` and `squash_merge_commit_message: BLANK`. Why each:
   failed; `pr / check` ends at its `timeout-minutes` of 330 first, so the queue
   sees a red check, not a silence.
 - **A merge group builds for macOS too.** Its `pr / check` has the same
-  [macOS part](#the-macos-part-of-the-check): the libraries of the set the group's change reaches are
-  built for darwin-arm64 on the farm's Macs before `main` moves. The whole set builds again in
+  [macOS part](#the-macos-part-of-the-check): the libraries of the set and of the Python harness tests
+  the group's change reaches are built for darwin-arm64 on the farm's Macs before `main` moves. The whole set builds again in
   `release-macos.yml` on the push to `main`
   ([The macOS build of the release](#the-macos-build-of-the-release)).
 - **`coverage` does not run on a merge group.** It reports on a pull request's

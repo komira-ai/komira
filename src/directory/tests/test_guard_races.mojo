@@ -1,14 +1,15 @@
 # =============================================================================
-# test_guard_races.mojo -- the last-admin guard and the email check when
-#   another call commits in the middle of one.
+# test_guard_races.mojo -- the last-admin guard, the email check and the
+#   invite redeem when another call commits in the middle of one.
 # =============================================================================
 #
 # One store on one SQLite connection never interleaves, so `RacingDb` plays
 # the other call. It delegates every operation to a SqliteDatabase and, when
 # armed, runs the other call's writes at a chosen point of the store's call:
 # just before the store moves the organization's version (after the store
-# counted the admins), just before its membership write, or just before it
-# inserts a user. They run on the same connection, inside the store's open
+# counted the admins), just before its membership write, just before it
+# inserts a user, or just before it marks an invite redeemed (after it read
+# the invite pending). They run on the same connection, inside the store's open
 # transaction; to model a transaction of another connection that has already
 # committed, RacingDb applies them again after the store rolls back.
 #
@@ -37,6 +38,12 @@
 #   test_two_sign_ups_with_one_email
 #       another user with the same email is inserted after the store's email
 #       check: the UNIQUE column refuses the store's insert, one user remains
+#   test_two_redeems_of_one_invite_at_once
+#       another redeem commits after the store read the invite pending: the
+#       store's redeem answers None, and the invite was redeemed once
+#   test_revoke_lands_before_the_redeem
+#       a revoke commits after the store read the invite pending: the redeem
+#       answers None and the invite stays revoked
 # =============================================================================
 
 from std.testing import assert_equal, assert_false, assert_true
@@ -57,10 +64,15 @@ from db import (
     Uuid,
     from_hyphenated,
 )
+from db.blocking import db_blocking_query
 from db_sqlite import SqliteDatabase
+from login_tokens import TokenEntropy
 
 from directory import (
     GUARD_ATTEMPTS,
+    INVITE_REDEEMED,
+    INVITE_REVOKED,
+    INVITES,
     DirectoryStore,
     MEMBERSHIPS,
     MemberChange,
@@ -492,6 +504,67 @@ def test_two_sign_ups_with_one_email() raises:
     assert_equal(store.get_user_by_email[Rt](reactor, "same@example.com").value().display_name, "First")
 
 
+struct Counting(TokenEntropy):
+    """Bytes 0, 1, 2, ... on every draw."""
+
+    def __init__(out self):
+        pass
+
+    def draw(mut self, count: Int) raises -> List[UInt8]:
+        var out = List[UInt8]()
+        for i in range(count):
+            out.append(UInt8(i % 256))
+        return out^
+
+
+def _invite_state(mut store: Store) raises -> String:
+    """`<status>@<version>` of the invite D."""
+    var p = List[DbValue]()
+    p.append(_uuid(D))
+    var rows = db_blocking_query(
+        store.database().inner, String("SELECT status, version FROM org_invite WHERE id = ?1"), p^
+    )
+    return String(rows.row(0).get_int8(0)) + "@" + String(rows.row(0).get_int8(1))
+
+
+def _race_redeem(status: Int) raises -> String:
+    """Invite D to ORG for A, redeemed by the store while another call moves
+    it to `status` and its version by one: what the store's redeem answered
+    (`won` or `none`), then the invite's state."""
+    var store = _store(_ids(B), List[String]())
+    var rt = _rt()
+    ref reactor = rt.reactor()
+    var entropy = Counting()
+    var token = store.issue_invite[Rt](
+        reactor, entropy, _u(D), _u(ORG), "a@example.com", Role.developer(), _u(B), T0
+    ).as_str()
+    var p = List[DbValue]()
+    p.append(DbValue.int8(Int64(status)))
+    p.append(_uuid(D))
+    var other = List[Stmt]()
+    other.append(Stmt(String("UPDATE org_invite SET status = ?1, version = version + 1 WHERE id = ?2"), p^))
+    store.database().arm(INVITES, 1, other^)
+    var got = store.redeem_invite[Rt](reactor, token, "a@example.com", T1)
+    var answer = String("won") if got else String("none")
+    return answer + " " + _invite_state(store)
+
+
+def test_two_redeems_of_one_invite_at_once() raises:
+    assert_equal(
+        _race_redeem(INVITE_REDEEMED),
+        "none " + String(INVITE_REDEEMED) + "@2",
+        "the redeem that lost answers None; the invite was redeemed once",
+    )
+
+
+def test_revoke_lands_before_the_redeem() raises:
+    assert_equal(
+        _race_redeem(INVITE_REVOKED),
+        "none " + String(INVITE_REVOKED) + "@2",
+        "a redeem after a revoke answers None; the invite stays revoked",
+    )
+
+
 def main() raises:
     test_two_admins_demote_each_other_at_once()
     test_two_admins_leave_at_once()
@@ -501,4 +574,6 @@ def main() raises:
     test_membership_removed_between_count_and_write()
     test_failed_write_rolls_back()
     test_two_sign_ups_with_one_email()
+    test_two_redeems_of_one_invite_at_once()
+    test_revoke_lands_before_the_redeem()
     print("PASS directory test_guard_races")

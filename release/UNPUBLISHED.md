@@ -98,7 +98,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`db_sqlite`](../src/db_sqlite/) | native dependency pending | links SQLite, built from third_party/sqlite, through a native shared library; it is not yet the static archive a mopm package declares |
 | [`decimal_literal`](../src/decimal_literal/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`device_login`](../src/device_login/) | depends on an unpublished library | imports `async_rt`, `db`, `login_tokens`, `oauth` |
-| [`directory`](../src/directory/) | depends on an unpublished library | imports `async_rt`, `db` |
+| [`directory`](../src/directory/) | depends on an unpublished library | imports `async_rt`, `db`, `login_tokens` |
 | [`dispatch_agg_exec`](../src/dispatch_agg_exec/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`dispatch_agg_folds`](../src/dispatch_agg_folds/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`dispatch_join_kernels`](../src/dispatch_join_kernels/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
@@ -203,6 +203,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`parquet_footers`](../src/parquet_footers/) | depends on an unpublished library | imports `arrow`, `async_rt`, `fs`, `iceberg_scan`, `lowering`, `parquet`, `plan_expr`, `plan_stats`, `scan_source`, `sql` |
 | [`parquet_scan`](../src/parquet_scan/) | depends on an unpublished library | imports `arrow`, `async_rt`, `batch_eval`, `column_kernels`, `engine_runtime`, `exec_types`, `fs`, `host_profile`, `morsel`, `parquet`, `phase_timers`, `plan_expr`, `plan_stats`, `scan_planning`, `scan_source` |
 | [`parquet_writer`](../src/parquet_writer/) | depends on an unpublished library | imports `arrow`, `column_kernels`, `parquet_codec` |
+| [`password`](../src/password/) | none | every library it imports is published, and its README.md holds 4 examples |
 | [`phase_timers`](../src/phase_timers/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`physical_plan`](../src/physical_plan/) | depends on an unpublished library | imports `arrow`, `plan_expr`, `plan_ir` |
 | [`pipeline_exec`](../src/pipeline_exec/) | depends on an unpublished library | imports `arrow`, `async_rt`, `batch_eval`, `column_kernels`, `csv`, `engine_runtime`, `exec_types`, `fs`, `iceberg_scan`, `join_assembly`, `jsonl`, `morsel`, `op_join_probe`, `op_sort`, `op_sources`, `op_spill_rows`, `op_window`, `operator_api`, `parquet`, `parquet_codec`, `parquet_scan`, `phase_timers`, `physical_plan`, `plan_expr`, `plan_ir`, `plan_stats`, `scan_planning` |
@@ -211,6 +212,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`plan_stats`](../src/plan_stats/) | depends on an unpublished library | imports `arrow`, `plan_expr` |
 | [`plan_wire`](../src/plan_wire/) | depends on an unpublished library | imports `arrow`, `plan_expr`, `plan_ir`, `scan_source` |
 | [`pplan_wire`](../src/pplan_wire/) | depends on an unpublished library | imports `arrow`, `physical_plan`, `plan_expr`, `plan_ir` |
+| [`rate_limit`](../src/rate_limit/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`resource_gate`](../src/resource_gate/) | depends on an unpublished library | imports `async_rt`, `authz_api`, `http_core`, `http_server` |
 | [`row_format`](../src/row_format/) | depends on an unpublished library | imports `arrow`, `scan_source`, `udf` |
 | [`scan_planning`](../src/scan_planning/) | depends on an unpublished library | imports `arrow`, `fs`, `plan_expr` |
