@@ -42,6 +42,11 @@ one of its slices waits for it to land.
   didn't make sense for the untyped path to do that".
 - `komira_direct` is the typed Mojo SDK ("the typed mojo SDK is komira_direct"). It is the one
   surface that links the engine's Mojo libraries, and the one for writing physical plans.
+- The two look nothing alike, on purpose. The untyped `komira` is the frame-and-SQL surface the
+  other languages have, the polars-like one: a session, SQL text, and later a logical-plan frame
+  API (the Mojo SDK design's slice 5). `komira_direct` is a completely different, typed surface:
+  the user writes the physical plan itself (pipelines, operators, sinks) and has no frame verbs, no
+  SQL text and no optimizer. Nothing in this design gives `komira_direct` a polars-shaped name.
 - There is no third Mojo SDK.
 - Both import `komira_error`, the one package of the errors every Mojo komira package raises, each
   with its stage (`SETUP`, `PARSE`, `BIND`, `OPTIMIZE`, `PHYSICAL_PLAN`, `RUNTIME`).
@@ -50,14 +55,25 @@ one of its slices waits for it to land.
   sections 7 and 8). The site launches with SQL, Python, TypeScript and Mojo and does not wait for
   that tab: Mojo direct joins once `komira_direct` exists and its examples are written.
 
-The Mojo SDK design's §5 sketched `komira_direct` with schemas as run-time values, and its §6 left
-compile-time schemas to "a later step". This design is that step, made the first release: the owner
-ruled that `komira_direct` *is* the typed SDK, so its types are checked when the user's program is
-compiled from the first slice. Where the two documents differ on `komira_direct`, this one is its
-design. What it keeps from that design: the package boundary (`komira_direct` depends on
-`komira_error` and the engine, never on `komira` or the shared library), the engine closure to
-publish and its order (that design's §5, slices 6 and 7), the executor's own checks (its slice 8),
-and the printed result (`format_table`'s text, as `komira` prints it).
+This document is the follow-up that design names. Its §5 is the physical-plan builder that
+`komira_direct` is, and this design keeps it: the vocabulary (`Engine`, `PhysicalPlan`, `parquet`,
+`filter`, `project`, `limit`, `hash_aggregate`, `sort`, `top_n`, `hash_join`, `count_rows`,
+`sum_of`), the IR kept behind the builder's words, the invariants lowering keeps and the builder
+checks instead, the package boundary (`komira_direct` depends on `komira_error` and the engine,
+never on `komira` or the shared library), the engine closure to publish and its order (its slices 6
+and 7), the executor's own checks (its slice 8), and the printed result (`format_table`'s text, as
+`komira` prints it). Its §6 leaves compile-time schemas to "a later step" that "needs a design of
+its own". This design is that step, made the first release, because the owner ruled that
+`komira_direct` *is* the typed SDK. What it changes in §5's sketch:
+- schemas are Mojo structs, known when the program is compiled, where §5 reads them from the files
+  when the plan is submitted;
+- a column is `p.col["fare", Float64]()` on a typed pipeline, where §5 writes `col("fare")`, and
+  `PipelineId` becomes `Pipeline[S]`, which carries its schema;
+- every aggregate, projection and join names its output struct (`hash_aggregate[Totals]`);
+- a sink's output is read through the handle the sink returns (§1, "Handles"), where §5 writes
+  `output_of(p)`.
+
+Where the two documents differ on `komira_direct`, this one is its design.
 
 ## Words this document uses
 
@@ -90,7 +106,7 @@ program writes its own input first, as every task example does, and prints its r
 The SQL is `SELECT region, sum(amount) AS total FROM orders GROUP BY region ORDER BY region`.
 
 ```mojo
-from komira_direct import Engine, Plan, asc, csv, keys, aggs, sum_of
+from komira_direct import Engine, PhysicalPlan, asc, csv, keys, aggs, sum_of
 
 
 @fieldwise_init
@@ -111,7 +127,7 @@ def main() raises:
         f.write("order_id,region,amount\n1,east,120.5\n2,west,80.0\n")
         f.write("3,east,45.25\n4,north,200.0\n5,west,150.5\n")
 
-    var plan = Plan()
+    var plan = PhysicalPlan()
     # Pipeline 0: scan the file and end in a hash aggregate on region.
     var orders = plan.scan(csv[Orders]("orders.csv"))
     var totals = plan.hash_aggregate[Totals](
@@ -156,7 +172,7 @@ The SQL is `SELECT o.order_id AS order_id, c.name AS name, o.amount AS amount FR
 customers AS c ON o.customer_id = c.customer_id ORDER BY order_id`.
 
 ```mojo
-from komira_direct import Engine, Plan, asc, csv
+from komira_direct import Engine, PhysicalPlan, asc, csv
 
 
 @fieldwise_init
@@ -188,12 +204,12 @@ def main() raises:
         f.write("order_id,customer_id,amount,city\n10,1,120,Oslo\n11,2,80,Bergen\n")
         f.write("12,1,45,Oslo\n13,4,200,Rome\n")
 
-    var plan = Plan()
+    var plan = PhysicalPlan()
     # Pipeline 0 builds the hash table from customers.
     var customers = plan.scan(csv[Customers]("customers.csv"))
     # Pipeline 1 scans orders and probes it; it waits for pipeline 0.
     var orders = plan.scan(csv[Orders]("orders.csv"))
-    var named = plan.inner_join[Named](
+    var named = plan.hash_join[Named](
         probe=orders,
         build=customers,
         on=(orders.col["customer_id", Int64](), customers.col["customer_id", Int64]()),
@@ -223,7 +239,7 @@ non-`Optional` build-side field is a compile refusal. That arrives with slice 4 
 The SQL is `SELECT order_id, customer, amount FROM orders WHERE amount > 100 ORDER BY order_id`.
 
 ```mojo
-from komira_direct import Engine, Plan, asc, csv, columns
+from komira_direct import Engine, PhysicalPlan, asc, csv, columns
 
 
 @fieldwise_init
@@ -246,7 +262,7 @@ def main() raises:
         f.write("order_id,customer,region,amount\n1,Ana,east,120\n2,Bo,west,80\n")
         f.write("3,Ana,east,45\n4,Cy,north,200\n5,Bo,west,150\n")
 
-    var plan = Plan()
+    var plan = PhysicalPlan()
     var orders = plan.scan(csv[Orders]("orders.csv"))
     plan.filter(orders, orders.col["amount", Int64]() > 100)
     var big = plan.project[Big](orders, columns)
@@ -269,7 +285,7 @@ def main() raises:
 | name (**PROPOSED**) | what it is | the engine's plan it emits (**EXISTS** below it) |
 |---|---|---|
 | `Engine(threads: Optional[Int] = None, memory_limit: Optional[Int] = None) raises` | one engine in the user's process; `Movable`, not `Copyable` | `sdk_exec.EngineContext(EngineOptions(worker_count, memory_budget_bytes))` |
-| `Plan()` | the plan being written; `Movable` | a list of `SegmentDescPod` and a `ParamTable`, kept private |
+| `PhysicalPlan()` | the plan being written; `Movable` | a list of `SegmentDescPod` and a `ParamTable`, kept private |
 | `csv[S](path)`, `parquet[S](path)` | a source whose rows have schema `S` | `SourceSpecPod.csv(CsvSourceSpec(path, UInt8(ord(",")), True, 0, names_of[S], types_of[S]))`; `SourceSpecPod.parquet(path, names_of[S], None, True)` |
 | `plan.scan(source) -> Pipeline[S]` | opens a pipeline | a new `SegmentDescPod` with that source, its id its position |
 | `p.col[name, T]() -> Expr[S, T]` | a column of `p`'s schema with its type | `Expr.col_ref(name)` |
@@ -279,7 +295,7 @@ def main() raises:
 | `plan.limit(p, n)` | the first `n` rows of its input | `MorselOp.limit(n)` |
 | `plan.hash_aggregate[Out](p, keys(...), aggs(...)) -> Pipeline[Out]` | ends `p` in a grouped aggregate; with `keys()` empty, one row | sink `SINK_AGG` with `AggSinkData(keys, aggs, schema_of[Out])` in `params.agg`, the key type tag and orientation as lowering chooses them (§3) |
 | `count_rows()`, `count(e)`, `sum_of(e)`, `min_of(e)`, `max_of(e)`, `mean_of(e)` | aggregates; `sum_of` and `mean_of` need a number | `AggExpr(AGG_COUNT, None, ...)`, `AggExpr(AGG_SUM, e, ...)` and the rest |
-| `plan.inner_join[Out](probe=, build=, on=(k1, k2)) -> Pipeline[Out]` | ends `build` in a hash table and probes it from `probe`'s pipeline | `build` ends in `SINK_HASH_BUILD`; `MorselOp.join_probe(build_id, [k1], [k2], JOIN_INNER)` on `probe`, with the build pipeline in its `deps` on edge `EDGE_E3_PUBLISH_WAIT`; then a projection to `Out` |
+| `plan.hash_join[Out](probe=, build=, on=(k1, k2)) -> Pipeline[Out]` | ends `build` in a hash table and probes it from `probe`'s pipeline | `build` ends in `SINK_HASH_BUILD`; `MorselOp.join_probe(build_id, [k1], [k2], JOIN_INNER)` on `probe`, with the build pipeline in its `deps` on edge `EDGE_E3_PUBLISH_WAIT`; then a projection to `Out` |
 | `plan.sort(p, asc(e), desc(e), ...) -> Pipeline[S]` | ends `p`'s pipeline in a sort | `SINK_SORT` with `SortSinkData` in `params.sort` |
 | `plan.top_n(p, n, asc(e), ...)` | the first `n` rows in that order | `SINK_TOPN` with `TopNSinkData` |
 | `engine.run(plan^, result: Pipeline[S]) raises -> Result` | runs the plan as written and returns the rows of `result` | the submit checks (§2), then `run_lowered_plan_with(ctx, LoweredPlan(segments, params, result_id), LocalOnlyScanFs())` |
@@ -287,8 +303,8 @@ def main() raises:
 
 **Handles.** A `Pipeline[S]` is a handle: rows of schema `S` at one point of the plan.
 - A call that adds an operator and keeps the schema (`filter`, `limit`) keeps the handle.
-- A call that changes the schema (`project`, the probe side of `inner_join`) or ends a pipeline
-  (`hash_aggregate`, `sort`, `top_n`, the build side of `inner_join`) retires each handle it took and
+- A call that changes the schema (`project`, the probe side of `hash_join`) or ends a pipeline
+  (`hash_aggregate`, `sort`, `top_n`, the build side of `hash_join`) retires each handle it took and
   returns a new one.
 - A handle returned by a call that ends a pipeline stands for that sink's output. The first call
   that adds to it opens a new pipeline reading the sink (`SourceSpecPod.from_sink_output`, with the
@@ -339,7 +355,7 @@ The mechanism, all of it Mojo that **EXISTS** in the tree already:
 | a comparison of two types (`String` column `>` a `Float64`) | `__gt__` takes the same `T`: a type error | refused: `invalid call to '__gt__': value passed to 'rhs' cannot be converted from 'Expr[Orders, Float64]' to 'Expr[Orders, String]'` |
 | a literal of another type (`orders.col["region", String]() > 10.0`) | the literal overload takes `T` | refused: `no matching method in call to '__gt__'` |
 | a sum or mean over a non-number (`sum_of(orders.col["region", String]())`) | `comptime assert` that `T` is numeric | refused: `constraint failed: komira_direct: sum_of needs a numeric column` |
-| join keys of two types | `inner_join` takes `Expr[P, K]` and `Expr[B, K]` with one `K`: a type error | refused: `invalid call to 'inner_join': value passed to 'build_key' cannot be converted from 'Expr[Customers, String]' to 'Expr[Customers, Int64]'` |
+| join keys of two types | `hash_join` takes `Expr[P, K]` and `Expr[B, K]` with one `K`: a type error | refused (the probe's join is named `inner_join`): `invalid call to 'inner_join': value passed to 'build_key' cannot be converted from 'Expr[Customers, String]' to 'Expr[Customers, Int64]'` |
 | an aggregate output field of the wrong type (`Totals.total: Int64` for a `Float64` sum) | `comptime assert` field by field over `reflect[Out]` | refused: `constraint failed: komira_direct: output field 1 does not have the aggregate's type` |
 | a join output field in neither input, or of another type there | `comptime assert` over both inputs' fields | refused: `constraint failed: komira_direct: an output field is in neither input with that type` |
 | an expression of one pipeline used on another (`plan.filter(customers, orders.col[...]...)`) | `filter` takes `Pipeline[S]` and `Expr[S, Bool]` with one `S`: a type error | refused: `invalid call to 'filter': value passed to 'pred' cannot be converted from 'Expr[Orders, Bool]' to 'Expr[Customers, Bool]'` |
@@ -588,7 +604,7 @@ package's README.
 
 | package | names the user writes | public API of `komira_direct`? |
 |---|---|---|
-| `komira_direct` (**PROPOSED**) | `Engine`, `Plan`, `Pipeline`, `Expr`, `Agg`, `Result`, the sources, operators, aggregates and sort keys of §1 | yes: every name bound in its `__init__.mojo` |
+| `komira_direct` (**PROPOSED**) | `Engine`, `PhysicalPlan`, `Pipeline`, `Expr`, `Agg`, `Result`, the sources, operators, aggregates and sort keys of §1 | yes: every name bound in its `__init__.mojo` |
 | `komira_error` (**PROPOSED** in the Mojo SDK design) | `KomiraError`, `Stage` | yes, shared with `komira` |
 | `arrow` (**EXISTS**) | `RecordBatch`, `Schema`, `Field`, `ArrowType`, through `Result.batch()` and `Result.schema()` | yes, those four: a user who reads a result's cells uses them |
 | `physical_plan`, `plan_expr`, `plan_ir`, `lowering`, `pipeline_exec`, `sdk_exec`, and the rest of the closure | none: `komira_direct` holds their values privately and never returns one | no |
@@ -644,7 +660,7 @@ gets no promise.
 
 - **No pointer type in a public API (M1).** Every public name of `komira_direct` holds values:
   - `Engine` holds an `EngineContext` in a private field;
-  - `Plan` holds a `List[SegmentDescPod]` and a `ParamTable` in private fields;
+  - `PhysicalPlan` holds a `List[SegmentDescPod]` and a `ParamTable` in private fields;
   - `Pipeline[S]` holds an `Int` pipeline id;
   - `Expr[S, T]` and `Agg[S, T]` hold a `plan_expr.Expr` or `AggExpr` in a private field;
   - `Result` holds a `RecordBatch` and the formatted text, and lends the batch as
@@ -705,9 +721,9 @@ worker count).
 | slice | what lands | ends with | needs |
 |---|---|---|---|
 | 1 | `mojo_compile_refusals` in `tools/build/mojo`: a rule and a Zig tool that compile each fixture and pass when the compiler refuses it with the expected message; its Zig unit tests; its negative case (a fixture that compiles) under `tools/build/tests/negative/` with its `//tools/build/selftest` scenario | the probe of §2 run by the rule as its first fixtures: each case refused with its message | nothing |
-| 2 | `komira_direct`, unpublished: `Engine`, `Plan`, `Pipeline`, `Expr`, `Agg`, `csv`, `parquet`, `filter`, `project`, `limit`, `hash_aggregate`, the aggregates, `sort`, `top_n`, `Result`; the compile refusals of §2; the submit checks; the tests of §8 for this slice; README examples that together use every public name of the slice (T18), ranks 4 and 2 among them; its row in `release/UNPUBLISHED.md` ("depends on an unpublished library") and in `docs/architecture.md`; the build time and size of its README example, measured as in §5 | ranks 4 and 2 as typed plans give the SQL's rows | slice 1; the executor's checks (the Mojo SDK design's slice 8) for `PHYSICAL_PLAN_SINK_UNSERVED` and `PHYSICAL_PLAN_RESULT_NOT_ROOT` |
-| 3 | `inner_join`, with the README example of it | rank 10's first query as a typed plan gives the SQL's rows | 2 |
-| 4 | `left_join`, with `Optional` build-side fields | rank 10's second query and rank 36 | 3 |
+| 2 | `komira_direct`, unpublished: `Engine`, `PhysicalPlan`, `Pipeline`, `Expr`, `Agg`, `csv`, `parquet`, `filter`, `project`, `limit`, `hash_aggregate`, the aggregates, `sort`, `top_n`, `Result`; the compile refusals of §2; the submit checks; the tests of §8 for this slice; README examples that together use every public name of the slice (T18), ranks 4 and 2 among them; its row in `release/UNPUBLISHED.md` ("depends on an unpublished library") and in `docs/architecture.md`; the build time and size of its README example, measured as in §5 | ranks 4 and 2 as typed plans give the SQL's rows | slice 1; the executor's checks (the Mojo SDK design's slice 8) for `PHYSICAL_PLAN_SINK_UNSERVED` and `PHYSICAL_PLAN_RESULT_NOT_ROOT` |
+| 3 | `hash_join`, with the README example of it | rank 10's first query as a typed plan gives the SQL's rows | 2 |
+| 4 | `left_hash_join`, with `Optional` build-side fields | rank 10's second query and rank 36 | 3 |
 | 5 | `komira_direct` published | the install test (`//release/readme_e2e/verify:komira_direct`) runs its README against the installed packages | 2; `sdk_exec` published (the Mojo SDK design's slices 6 and 7) |
 | 6 | the Mojo direct tree `src/komira_direct/docs/tasks/`, form `mojo_plan`, with its profile row and catalogue records (task_examples_languages.md slice 6), and `refuses_mojo_output_that_differs` with its negative case | ranks 2, 4 and 10 shown in Mojo direct, each byte for byte equal to its Mojo page | 5, 4 (rank 10's page has its LEFT JOIN query); the Mojo tree (the Mojo SDK design's slice 2) |
 
