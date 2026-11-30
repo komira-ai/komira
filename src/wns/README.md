@@ -1,0 +1,143 @@
+# `wns`
+
+## Responsibility
+
+Windows Push Notification Services (WNS) as a `push_provider` provider: the
+wake of a Windows app's device.
+
+- A wake is a raw notification (`X-WNS-Type: wns/raw`), the WNS type that
+  shows nothing on screen: its body is `push_provider`'s `wake_data(id,
+  kind)`, exactly `{"id":..,"kind":..}`, and there is no field for content.
+  It is POSTed to the device's channel URI with `X-WNS-Cache-Policy: cache`
+  and `X-WNS-TTL: 3600`, so WNS holds it for an hour while the device is
+  offline.
+- The bearer token comes from the app's client id and client secret, with
+  oauth's `ClientSecretSource` (the `client_credentials` grant with the
+  secret in the form). A Microsoft Store app uses `WNS_LIVE_TOKEN_ENDPOINT`
+  with its Package SID and `WNS_LIVE_SCOPE`; an app registered in Microsoft
+  Entra ID uses its directory's v2.0 token endpoint with its client id and
+  `WNS_ENTRA_SCOPE`. The source serves its token until 60 seconds before it
+  expires, by the provider's clock.
+- A channel URI is a credential a device registered, and the token is sent
+  to it, so `wns_channel_refusal` passes only an `https://` URI whose host is
+  a DNS name under `.notify.windows.com`. A refused URI is DEAD at once: no
+  token is asked for and nothing is dialled.
+- The answer: 2xx ACCEPTED, 410 (the channel expired) DEAD, anything else
+  TRANSIENT, and a send that got no answer TRANSIENT too. A 401 also drops
+  the held token, so the next send fetches a new one.
+- A token that cannot be had raises `wns: no access token: <oauth's error>`
+  from `send_one`, which stops the fan-out: no send could succeed. oauth's
+  error holds no secret, token or body byte.
+
+## API
+
+Everything is exported from `wns`:
+
+- `WnsProvider[S, W, K](tokens, transport, clock)`: `S` is the token
+  source's transport (`TokenEndpointTransport`), `W` the wake's
+  (`WnsTransport`), `K` the clock (`WnsClock`). `serves(transport)` is true
+  for `wns` alone; `send_one(credential, id, kind)`; `tokens()` and
+  `transport()`.
+- `wns_channel_refusal(uri)`, "" or the reason, and `wns_outcome(status)`;
+  `WNS_CHANNEL_HOST_SUFFIX`, `WNS_STATUS_GONE` and
+  `WNS_STATUS_UNAUTHORIZED`.
+- `WnsRequest(channel_uri, access_token, body)` and `wns_raw_request(...)`;
+  `trait WnsTransport`: `post_wake(request) raises -> Int`, the status,
+  raising only when no answer came; `WNS_TYPE_RAW`, `WNS_CONTENT_TYPE`,
+  `WNS_CACHE_POLICY` and `WNS_TTL_S`.
+- `WnsHttpTransport[C](http)`: both transports over an http_client
+  `HttpClient[C]`; make one for the token source and one for the wakes. The
+  deadline of a call is the client's.
+- `trait WnsClock` (`now_unix_seconds`) and `SystemWnsClock`.
+- `WNS_LIVE_TOKEN_ENDPOINT`, `WNS_LIVE_SCOPE` and `WNS_ENTRA_SCOPE`.
+
+## Examples
+
+Every example below runs as a test when the package is built. None opens a
+connection.
+
+A provider over a token endpoint and a WNS that answer from a script: the
+first wake is accepted, an expired channel is DEAD, and a channel URI on
+another host is DEAD without the token being sent anywhere:
+
+```mojo module
+from std.testing import assert_equal
+from oauth import ClientSecretSource, TokenEndpointReply, TokenEndpointTransport, render_token_response
+from push_provider import DeviceCredential, DeviceTransport
+from secret_store import SecretValue
+from wns import WNS_LIVE_SCOPE, WNS_LIVE_TOKEN_ENDPOINT, WnsClock, WnsProvider, WnsRequest, WnsTransport
+
+
+struct OneToken(Movable, TokenEndpointTransport):
+    def __init__(out self):
+        pass
+
+    def post_form(mut self, url: String, form: String) raises -> TokenEndpointReply:
+        return TokenEndpointReply(200, render_token_response("tok-1", 86400, ""))
+
+
+struct ScriptedWns(Movable, WnsTransport):
+    """Answers 410 for the channel `.../?token=gone`, 200 otherwise, and
+    keeps every request."""
+
+    var sent: List[WnsRequest]
+
+    def __init__(out self):
+        self.sent = List[WnsRequest]()
+
+    def post_wake(mut self, request: WnsRequest) raises -> Int:
+        self.sent.append(request.copy())
+        if request.channel_uri.endswith("?token=gone"):
+            return 410
+        return 200
+
+
+struct At(Movable, WnsClock):
+    def __init__(out self):
+        pass
+
+    def now_unix_seconds(mut self) -> Int64:
+        return 1000
+
+
+def channel(uri: String) -> DeviceCredential:
+    return DeviceCredential(DeviceTransport.wns(), uri.copy(), String(""), String(""))
+
+
+def main() raises:
+    var tokens = ClientSecretSource[OneToken](
+        OneToken(),
+        SecretValue.from_string("app-secret"),
+        client_id="ms-app://s-1-15-2-1111",
+        token_endpoint=WNS_LIVE_TOKEN_ENDPOINT,
+        scope=WNS_LIVE_SCOPE,
+    )
+    var wns = WnsProvider[OneToken, ScriptedWns, At](tokens^, ScriptedWns(), At())
+
+    var ok = wns.send_one(channel("https://db5.notify.windows.com/?token=a1"), "evt-0001", "job.failed")
+    assert_equal(ok.name(), "accepted")
+    assert_equal(wns.transport().sent[0].body, '{"id":"evt-0001","kind":"job.failed"}')
+    assert_equal(wns.transport().sent[0].access_token, "tok-1")
+
+    var gone = wns.send_one(channel("https://db5.notify.windows.com/?token=gone"), "evt-0001", "job.failed")
+    assert_equal(gone.name(), "dead")
+
+    var elsewhere = wns.send_one(channel("https://collector.example/?token=a1"), "evt-0001", "job.failed")
+    assert_equal(elsewhere.name(), "dead")
+    assert_equal(len(wns.transport().sent), 2)
+```
+
+The outcome map and the channel check on their own:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from wns import wns_channel_refusal, wns_outcome
+
+assert_equal(wns_outcome(200).name(), "accepted")
+assert_equal(wns_outcome(410).name(), "dead")
+assert_equal(wns_outcome(404).name(), "transient")
+assert_equal(wns_outcome(401).name(), "transient")
+
+assert_equal(wns_channel_refusal("https://wns2-by3p.notify.windows.com/w/?token=BQYAAAA"), "")
+assert_equal(wns_channel_refusal("https://db5.notify.windows.com@collector.example/"), "has a host that is not a DNS name")
+```
