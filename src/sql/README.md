@@ -158,15 +158,19 @@ the expression binder, one module each, in name order:
   over the SELECT output, partitioned by the keys and ordered by the
   statement's `ORDER BY`, filtered on 1: the first row of each key, as in
   DuckDB.
-- `sql_bind_qualify` rewrites a `QUALIFY` predicate for the window binder: its
-  inline windows into hidden window columns and its SELECT aliases into their
-  items.
+- `sql_bind_qualify` rewrites a `QUALIFY` predicate's SELECT aliases into
+  their items for the window binder.
 - `sql_bind_window_order` binds window functions with their `PARTITION BY` and
   `ORDER BY` (each window order key may carry `NULLS FIRST` / `NULLS LAST`; an
   unwritten one is the derived default), and the statement-level `ORDER BY`
   (column, ordinal, output alias or expression, with explicit `NULLS FIRST` /
-  `NULLS LAST`), a star beside a window, and the `QUALIFY` filter between the
-  windows and the projection.
+  `NULLS LAST`). A window is a SELECT item, or sits inside a SELECT or ORDER BY
+  expression (`v * 100.0 / sum(v) OVER (PARTITION BY g)`), where it is computed
+  under a hidden column that `sql_window_text` names and the final projection
+  drops; `*` and `q.*` beside it expand to the FROM's or the relation's columns.
+  A window in WHERE, a join's ON, GROUP BY, HAVING or an aggregate's argument is
+  refused with DuckDB's reason. The `QUALIFY` filter sits between the windows and
+  the projection, its windows computed like nested ones.
 
 `sql.sql_binder` turns a parsed statement into a plan:
 `bind_statement(stmt, catalog, footers)` returns a `BoundStatement` whose

@@ -17,13 +17,14 @@
 #
 # The window binder (`_bind_window_projection`) puts the filter between the
 # last PARTITION BY node and the Project, where every input column and every
-# window output is still a column. This module rewrites the predicate for that
-# position: each inline window becomes a reference to a hidden column
-# `__qualify_w<n>` (computed by its own PARTITION BY node and never projected),
-# and each alias of a non-window item becomes the item's expression.
+# window output is still a column. An inline window is computed under its
+# hidden name like a window nested in a SELECT item (`window_hidden_name`),
+# and `_bind_scalar` reads it as that column. This module rewrites the
+# predicate's SELECT aliases: a window item's alias is its output column, any
+# other item's alias is the item's expression.
 #
-# A QUALIFY with no window function in the SELECT list or in its own
-# predicate is DuckDB's Binder Error, raised here in DuckDB's words.
+# A QUALIFY with no window function in the SELECT list, the ORDER BY or its
+# own predicate is DuckDB's Binder Error, raised here in DuckDB's words.
 
 from containers.slab import Slab
 
@@ -33,6 +34,7 @@ from sql.sql_ast import (
     SqlCaseData, SqlExpr,
 )
 from sql.sql_bind_scope import _schema_has_col
+from sql.sql_window_text import contains_window
 
 
 # DuckDB v1.5.3's Binder Error for a QUALIFY with no window function.
@@ -42,67 +44,30 @@ comptime QUALIFY_NEEDS_A_WINDOW = (
 )
 
 
-def _sx_has_window(sx: SqlExpr) -> Bool:
-    """True iff `sx` or any expression inside it is a window function."""
-    if sx.tag == SX_WINDOW:
-        return True
-    if sx._binary:
-        if _sx_has_window(sx._binary.value().left[]):
-            return True
-        return _sx_has_window(sx._binary.value().right[])
-    if sx._agg:
-        return _sx_has_window(sx._agg.value().arg[])
-    if sx._call:
-        ref cargs = sx._call.value().args
-        for i in range(len(cargs)):
-            if _sx_has_window(cargs[i]):
-                return True
-    if sx._case:
-        ref cd = sx._case.value()
-        for i in range(len(cd.conds)):
-            if _sx_has_window(cd.conds[i]) or _sx_has_window(cd.results[i]):
-                return True
-        for i in range(len(cd.otherwise)):
-            if _sx_has_window(cd.otherwise[i]):
-                return True
-    return False
-
-
 def _qualify_has_window(stmt: SelectStmt) -> Bool:
     """True iff the statement's QUALIFY predicate holds a window function."""
     if not stmt.qualify_pred:
         return False
-    return _sx_has_window(stmt.qualify_pred.value())
-
-
-def _qualify_window_name(n: Int) -> String:
-    """The hidden column of the QUALIFY predicate's `n`-th inline window."""
-    return String("__qualify_w") + String(n)
+    return contains_window(stmt.qualify_pred.value())
 
 
 def _rewrite_slab(
-    src: Slab[SqlExpr], stmt: SelectStmt, schema: Schema, mut windows: Slab[SqlExpr]
+    src: Slab[SqlExpr], stmt: SelectStmt, schema: Schema
 ) raises -> Slab[SqlExpr]:
     var out = Slab[SqlExpr]()
     for i in range(len(src)):
-        out.append(_qualify_rewrite(src[i], stmt, schema, windows))
+        out.append(_qualify_rewrite(src[i], stmt, schema))
     return out^
 
 
-def _qualify_rewrite(
-    sx: SqlExpr, stmt: SelectStmt, schema: Schema, mut windows: Slab[SqlExpr]
-) raises -> SqlExpr:
-    """`sx` with every inline window replaced by a reference to its hidden
-    column (the window itself appended to `windows`, in the order met, so the
-    `n`-th one is `_qualify_window_name(n)`) and every unqualified name that
-    is not an input column of `schema` but is a SELECT alias (matched
-    case-insensitively, as DuckDB matches names) replaced by that
-    item: a window item by its output column (named by the alias), any other
-    item by a copy of its expression."""
+def _qualify_rewrite(sx: SqlExpr, stmt: SelectStmt, schema: Schema) raises -> SqlExpr:
+    """`sx` with every unqualified name that is not an input column of
+    `schema` but is a SELECT alias (matched case-insensitively, as DuckDB
+    matches names) replaced by that item: a window item by its output column
+    (named by the alias), any other item by a copy of its expression. A
+    window is kept as written; the window binder computes it."""
     if sx.tag == SX_WINDOW:
-        var name = _qualify_window_name(len(windows))
-        windows.append(sx.copy())
-        return SqlExpr.column(name)
+        return sx.copy()
     if sx.tag == SX_COLUMN:
         if sx.qualifier == "" and not _schema_has_col(schema, sx.text):
             for j in range(len(stmt.select_items)):
@@ -118,21 +83,17 @@ def _qualify_rewrite(
     var e = sx.copy()
     if sx._binary:
         e._binary = SqlBinaryData(
-            _qualify_rewrite(sx._binary.value().left[], stmt, schema, windows),
-            _qualify_rewrite(sx._binary.value().right[], stmt, schema, windows),
+            _qualify_rewrite(sx._binary.value().left[], stmt, schema),
+            _qualify_rewrite(sx._binary.value().right[], stmt, schema),
         )
     if sx._agg:
-        e._agg = SqlAggData(
-            _qualify_rewrite(sx._agg.value().arg[], stmt, schema, windows)
-        )
+        e._agg = SqlAggData(_qualify_rewrite(sx._agg.value().arg[], stmt, schema))
     if sx._call:
-        e._call = SqlCallData(
-            _rewrite_slab(sx._call.value().args, stmt, schema, windows)
-        )
+        e._call = SqlCallData(_rewrite_slab(sx._call.value().args, stmt, schema))
     if sx._case:
         ref cd = sx._case.value()
-        var conds = _rewrite_slab(cd.conds, stmt, schema, windows)
-        var results = _rewrite_slab(cd.results, stmt, schema, windows)
-        var otherwise = _rewrite_slab(cd.otherwise, stmt, schema, windows)
+        var conds = _rewrite_slab(cd.conds, stmt, schema)
+        var results = _rewrite_slab(cd.results, stmt, schema)
+        var otherwise = _rewrite_slab(cd.otherwise, stmt, schema)
         e._case = SqlCaseData(conds^, results^, otherwise^)
     return e^

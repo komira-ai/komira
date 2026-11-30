@@ -16,9 +16,11 @@
 #      unselected input column (carried, then pruned at the root), an alias, a
 #      SELECT item's expression; a repeated key partitions once.
 #   3. DISTINCT ON refusals: a key that is no output column and cannot be
-#      carried, an ordinal out of range, two output columns of one name.
+#      carried (an expression, an ungrouped column over GROUP BY), an ordinal
+#      out of range, two output columns of one name; beside a window an
+#      unselected key is carried.
 #   4. QUALIFY filters between the window nodes and the Project: an inline
-#      window becomes a hidden PARTITION BY column, a window item's alias is
+#      window is computed under its hidden `__window ...` name, a window item's alias is
 #      its column, a non-window item's alias is its expression, an input
 #      column beats an alias of its name, an unselected input column is
 #      visible; it sits under DISTINCT, ORDER BY and LIMIT.
@@ -213,8 +215,8 @@ def test_distinct_on_after_qualify() raises:
         "    " + _KEEP1
         + "      PartitionBy(partition=[k], order=[k ASC, id ASC], funcs=[" + _RN + "])\n"
         "        Project(exprs=[ColRef(k), ColRef(id)])\n"
-        "          Filter(predicate=BinaryOp(EQ, ColRef(__qualify_w0), Literal(ScalarValue(int64, 1))))\n"
-        "            PartitionBy(partition=[name], order=[id ASC], funcs=[ROW_NUMBER(, offset=0, frame=RANGE[0:0..2:0]) AS __qualify_w0])\n"
+        "          Filter(predicate=BinaryOp(EQ, ColRef(__window row_number() OVER (PARTITION BY name ORDER BY id)), Literal(ScalarValue(int64, 1))))\n"
+        "            PartitionBy(partition=[name], order=[id ASC], funcs=[ROW_NUMBER(, offset=0, frame=RANGE[0:0..2:0]) AS __window row_number() OVER (PARTITION BY name ORDER BY id)])\n"
         "              " + _SCAN
     )
 
@@ -258,10 +260,26 @@ def test_distinct_on_refusals() raises:
     )
 
 
-def test_distinct_on_key_the_window_path_cannot_carry_is_refused() raises:
+def test_distinct_on_carries_an_unselected_key_beside_a_window() raises:
+    # The window projection carries `k` like a plain projection does.
     _check(
         "SELECT DISTINCT ON (k) id, row_number() OVER (ORDER BY id) AS rn FROM t ORDER BY id",
-        "ERR: SQL not supported: the DISTINCT ON key `k` is neither a SELECT"
+        "Project(exprs=[ColRef(id), ColRef(rn)])\n"
+        "  Sort(keys=[id ASC])\n"
+        "    Project(exprs=[ColRef(id), ColRef(rn), ColRef(k)])\n"
+        "      " + _KEEP1
+        + "        PartitionBy(partition=[k], order=[id ASC], funcs=[" + _RN + "])\n"
+        "          Project(exprs=[ColRef(id), ColRef(rn), ColRef(k)])\n"
+        "            PartitionBy(partition=[], order=[id ASC], funcs=[ROW_NUMBER(, offset=0, frame=RANGE[0:0..2:0]) AS rn])\n"
+        "              " + _SCAN
+    )
+
+
+def test_distinct_on_key_no_select_can_carry_is_refused() raises:
+    # Over GROUP BY only a group key is carried; `o` is not one.
+    _check(
+        "SELECT DISTINCT ON (o) k, count(*) AS c FROM t GROUP BY k ORDER BY k",
+        "ERR: SQL not supported: the DISTINCT ON key `o` is neither a SELECT"
         " item, an ORDER BY key nor an input column this SELECT can carry."
         " Select it or ORDER BY it."
     )
@@ -287,8 +305,8 @@ def test_qualify_inline_window_is_a_hidden_column() raises:
     _check(
         "SELECT id, name FROM t QUALIFY row_number() OVER (PARTITION BY name ORDER BY id) = 1",
         "Project(exprs=[ColRef(id), ColRef(name)])\n"
-        "  Filter(predicate=BinaryOp(EQ, ColRef(__qualify_w0), Literal(ScalarValue(int64, 1))))\n"
-        "    PartitionBy(partition=[name], order=[id ASC], funcs=[ROW_NUMBER(, offset=0, frame=RANGE[0:0..2:0]) AS __qualify_w0])\n"
+        "  Filter(predicate=BinaryOp(EQ, ColRef(__window row_number() OVER (PARTITION BY name ORDER BY id)), Literal(ScalarValue(int64, 1))))\n"
+        "    PartitionBy(partition=[name], order=[id ASC], funcs=[ROW_NUMBER(, offset=0, frame=RANGE[0:0..2:0]) AS __window row_number() OVER (PARTITION BY name ORDER BY id)])\n"
         "      " + _SCAN
     )
 
@@ -325,9 +343,9 @@ def test_qualify_names_aliases_columns_and_unselected_columns() raises:
     _check(
         "SELECT id FROM t QUALIFY CASE WHEN rank() OVER (ORDER BY o) = 1 THEN TRUE ELSE abs(lag(id) OVER (ORDER BY id)) > 2 END",
         "Project(exprs=[ColRef(id)])\n"
-        "  Filter(predicate=When(WHEN BinaryOp(EQ, ColRef(__qualify_w0), Literal(ScalarValue(int64, 1))) THEN Literal(ScalarValue(bool, true)), ELSE BinaryOp(GT, UnaryOp(ABS, ColRef(__qualify_w1)), Literal(ScalarValue(int64, 2)))))\n"
-        "    PartitionBy(partition=[], order=[id ASC], funcs=[LAG(id, offset=1, frame=RANGE[0:0..2:0]) AS __qualify_w1])\n"
-        "      PartitionBy(partition=[], order=[o ASC], funcs=[RANK(, offset=0, frame=RANGE[0:0..2:0]) AS __qualify_w0])\n"
+        "  Filter(predicate=When(WHEN BinaryOp(EQ, ColRef(__window rank() OVER (ORDER BY o)), Literal(ScalarValue(int64, 1))) THEN Literal(ScalarValue(bool, true)), ELSE BinaryOp(GT, UnaryOp(ABS, ColRef(__window lag(id, 1) OVER (ORDER BY id))), Literal(ScalarValue(int64, 2)))))\n"
+        "    PartitionBy(partition=[], order=[id ASC], funcs=[LAG(id, offset=1, frame=RANGE[0:0..2:0]) AS __window lag(id, 1) OVER (ORDER BY id)])\n"
+        "      PartitionBy(partition=[], order=[o ASC], funcs=[RANK(, offset=0, frame=RANGE[0:0..2:0]) AS __window rank() OVER (ORDER BY o)])\n"
         "        " + _SCAN
     )
 
@@ -339,8 +357,8 @@ def test_qualify_sits_under_distinct_order_by_and_limit() raises:
         "  Sort(keys=[name ASC])\n"
         "    Distinct(all)\n"
         "      Project(exprs=[ColRef(name)])\n"
-        "        Filter(predicate=BinaryOp(LE, ColRef(__qualify_w0), Literal(ScalarValue(int64, 2))))\n"
-        "          PartitionBy(partition=[name], order=[id ASC], funcs=[ROW_NUMBER(, offset=0, frame=RANGE[0:0..2:0]) AS __qualify_w0])\n"
+        "        Filter(predicate=BinaryOp(LE, ColRef(__window row_number() OVER (PARTITION BY name ORDER BY id)), Literal(ScalarValue(int64, 2))))\n"
+        "          PartitionBy(partition=[name], order=[id ASC], funcs=[ROW_NUMBER(, offset=0, frame=RANGE[0:0..2:0]) AS __window row_number() OVER (PARTITION BY name ORDER BY id)])\n"
         "            " + _SCAN
     )
 
@@ -350,15 +368,15 @@ def test_qualify_finds_windows_in_every_kind_of_operand() raises:
     _check(
         "SELECT id FROM t QUALIFY lag(id) OVER (ORDER BY id) IS NOT NULL",
         "Project(exprs=[ColRef(id)])\n"
-        "  Filter(predicate=UnaryOp(IS_NOT_NULL, ColRef(__qualify_w0)))\n"
-        "    PartitionBy(partition=[], order=[id ASC], funcs=[LAG(id, offset=1, frame=RANGE[0:0..2:0]) AS __qualify_w0])\n"
+        "  Filter(predicate=UnaryOp(IS_NOT_NULL, ColRef(__window lag(id, 1) OVER (ORDER BY id))))\n"
+        "    PartitionBy(partition=[], order=[id ASC], funcs=[LAG(id, offset=1, frame=RANGE[0:0..2:0]) AS __window lag(id, 1) OVER (ORDER BY id)])\n"
         "      " + _SCAN
     )
     _check(
         "SELECT id FROM t QUALIFY abs(id) > 0 AND CASE WHEN id > 1 THEN TRUE ELSE row_number() OVER (ORDER BY id) = 1 END",
         "Project(exprs=[ColRef(id)])\n"
-        "  Filter(predicate=BinaryOp(AND, BinaryOp(GT, UnaryOp(ABS, ColRef(id)), Literal(ScalarValue(int64, 0))), When(WHEN BinaryOp(GT, ColRef(id), Literal(ScalarValue(int64, 1))) THEN Literal(ScalarValue(bool, true)), ELSE BinaryOp(EQ, ColRef(__qualify_w0), Literal(ScalarValue(int64, 1))))))\n"
-        "    PartitionBy(partition=[], order=[id ASC], funcs=[ROW_NUMBER(, offset=0, frame=RANGE[0:0..2:0]) AS __qualify_w0])\n"
+        "  Filter(predicate=BinaryOp(AND, BinaryOp(GT, UnaryOp(ABS, ColRef(id)), Literal(ScalarValue(int64, 0))), When(WHEN BinaryOp(GT, ColRef(id), Literal(ScalarValue(int64, 1))) THEN Literal(ScalarValue(bool, true)), ELSE BinaryOp(EQ, ColRef(__window row_number() OVER (ORDER BY id)), Literal(ScalarValue(int64, 1))))))\n"
+        "    PartitionBy(partition=[], order=[id ASC], funcs=[ROW_NUMBER(, offset=0, frame=RANGE[0:0..2:0]) AS __window row_number() OVER (ORDER BY id)])\n"
         "      " + _SCAN
     )
 
@@ -441,8 +459,8 @@ def test_star_beside_a_window_projects_every_input_column() raises:
     _check(
         "SELECT * FROM t QUALIFY row_number() OVER (PARTITION BY k ORDER BY id) = 1",
         "Project(exprs=[ColRef(id), ColRef(name), ColRef(o), ColRef(k)])\n"
-        "  Filter(predicate=BinaryOp(EQ, ColRef(__qualify_w0), Literal(ScalarValue(int64, 1))))\n"
-        "    PartitionBy(partition=[k], order=[id ASC], funcs=[ROW_NUMBER(, offset=0, frame=RANGE[0:0..2:0]) AS __qualify_w0])\n"
+        "  Filter(predicate=BinaryOp(EQ, ColRef(__window row_number() OVER (PARTITION BY k ORDER BY id)), Literal(ScalarValue(int64, 1))))\n"
+        "    PartitionBy(partition=[k], order=[id ASC], funcs=[ROW_NUMBER(, offset=0, frame=RANGE[0:0..2:0]) AS __window row_number() OVER (PARTITION BY k ORDER BY id)])\n"
         "      " + _SCAN
     )
 
@@ -473,8 +491,8 @@ def test_subquery_bodies() raises:
         "SELECT d.id FROM (SELECT id FROM t QUALIFY row_number() OVER (PARTITION BY k ORDER BY id) = 1) AS d",
         "Project(exprs=[ColRef(id)])\n"
         "  Project(exprs=[ColRef(id)])\n"
-        "    Filter(predicate=BinaryOp(EQ, ColRef(__qualify_w0), Literal(ScalarValue(int64, 1))))\n"
-        "      PartitionBy(partition=[k], order=[id ASC], funcs=[ROW_NUMBER(, offset=0, frame=RANGE[0:0..2:0]) AS __qualify_w0])\n"
+        "    Filter(predicate=BinaryOp(EQ, ColRef(__window row_number() OVER (PARTITION BY k ORDER BY id)), Literal(ScalarValue(int64, 1))))\n"
+        "      PartitionBy(partition=[k], order=[id ASC], funcs=[ROW_NUMBER(, offset=0, frame=RANGE[0:0..2:0]) AS __window row_number() OVER (PARTITION BY k ORDER BY id)])\n"
         "        " + _SCAN
     )
 
@@ -509,11 +527,11 @@ def test_distinct_on_and_qualify_in_an_in_body_bind() raises:
         "SELECT id FROM t WHERE k IN (SELECT k FROM u QUALIFY row_number() OVER (PARTITION BY k ORDER BY id) = 1)"
     )
     assert_true(
-        "Filter(predicate=BinaryOp(EQ, ColRef(__qualify_w0), Literal(ScalarValue(int64, 1))))" in got,
+        "Filter(predicate=BinaryOp(EQ, ColRef(__window row_number() OVER (PARTITION BY k ORDER BY id)), Literal(ScalarValue(int64, 1))))" in got,
         got,
     )
     assert_true(
-        "PartitionBy(partition=[k], order=[id ASC], funcs=[ROW_NUMBER(, offset=0, frame=RANGE[0:0..2:0]) AS __qualify_w0])" in got,
+        "PartitionBy(partition=[k], order=[id ASC], funcs=[ROW_NUMBER(, offset=0, frame=RANGE[0:0..2:0]) AS __window row_number() OVER (PARTITION BY k ORDER BY id)])" in got,
         got,
     )
 

@@ -671,7 +671,6 @@
     "question": "How do I compute each row's percent of its group total?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2379",
       "komira-ai/komira#2381"
     ],
     "forms": {
@@ -1017,7 +1016,7 @@
     "question": "How do I join where a value falls between two bounds?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
@@ -1323,7 +1322,6 @@
     "question": "How do I read a CSV with an odd delimiter, no header or extra lines?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2364",
       "komira-ai/komira#2365"
     ],
     "forms": {
