@@ -1,6 +1,12 @@
 # The catalogue of common data-analysis tasks (README.md): read by the check
-# of each language's task pages, `:pages` of python/docs/tasks/BUCK and node/docs/tasks/BUCK.
+# of each language's task pages, `:pages` of python/docs/tasks/BUCK and node/docs/tasks/BUCK, and
+# by the Python API reference for the questions it links (python/docs/reference/BUCK).
 export_file(
     name = "catalogue.json",
-    visibility = ["komira//python/docs/sql_tasks:", "komira//python/docs/tasks:", "komira//node/docs/tasks:"],
+    visibility = [
+        "komira//node/docs/tasks:",
+        "komira//python/docs/reference:",
+        "komira//python/docs/sql_tasks:",
+        "komira//python/docs/tasks:",
+    ],
 )
