@@ -644,8 +644,8 @@ tests, of which a pull request builds only the examples' twins the change reache
   which configures `//release:mopm_darwin_libs` and the macOS Python harness tests
   (`DARWIN_PYTHON_HARNESS` of `release/darwin_libs.bzl`, the targets of the workflow's second build
   step) for darwin-arm64 and analyses them, with their whole closure, as the release's build would,
-  and so the macOS npm targets of `npm.yml`'s macOS job (`DARWIN_NPM`, the macOS package and its install
-  test, and `//release:npm_packages_macos_arm64`, for Linux, whose transition configures the macOS package).
+  and so the macOS npm targets of `npm.yml`'s macOS job (`DARWIN_NPM`, the macOS package, its install
+  test and the macOS registry install of the TypeScript examples, and `//release:npm_packages_macos_arm64`, for Linux, whose transition configures the macOS package).
   It also refuses a Zig tool that an action of the closure runs and that is built for another
   platform than the one the action runs on (`release/exec_tools.bzl`): a Linux tool configured for
   the macOS execution platform analyses fine and fails only on the worker, with "cannot execute
@@ -1933,7 +1933,9 @@ connection alone, in the environment `build`, which npm does not trust. `smoke` 
 `//:npm_workflow_cases` ([npm_workflow_test.zig](../.github/workflows/npm_workflow_test.zig) says what it
 holds) pins the trigger, the top-level `permissions: {}`, the five jobs and each one's condition, runner,
 `needs`, environment and permissions, the gate, the set `publish` and `smoke` take, the macOS job's install
-test, set and artifact in that order with no step it may skip or pass over, that only `publish` runs the
+test and its TypeScript examples installed from a registry, then its set and artifact, in that order with no
+step it may skip or pass over, that the `test` job runs the TypeScript examples installed from a registry
+from the build job's stamp, that only `publish` runs the
 publish command and that neither `publish` nor `smoke` has a checkout, the farm or buck2, and that no line
 names a token or a secret; each defect written into the real file is refused.
 

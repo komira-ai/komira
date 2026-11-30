@@ -98,7 +98,8 @@ from a registry of its own on 127.0.0.1, an unused port, on a thread: `GET /<nam
 document, `GET /-/tarballs/<file>` the tarball. In a new empty folder the pinned npm runs `npm install <--package>
 --registry=<that registry>/ --no-audit --no-fund --no-update-notifier`, the command a user types plus the registry, with its cache and both
 config files (written empty) in the scratch directory: no `--offline`, no `--ignore-scripts`, no `package.json` written first, no
-override. A name of `--absent` is answered 404, as the public registry answers a package it does not hold (on macOS, the linux-x64
+override. Then `npm pkg set type=module`, the second command a user types: the install writes a `package.json` with no `type`, under which
+tsc reads `example.ts` as CommonJS and refuses its `import`s, and the examples are ES modules with top-level `await`. A name of `--absent` is answered 404, as the public registry answers a package it does not hold (on macOS, the linux-x64
 platform package, which the main package names and npm skips as another platform's). Every other request is answered 404 and
 remembered, and fails the run even when npm went on without it. Then each folder of `--tree` holding an `example.ts`, in name order, is
 run as `run-task-example` runs one: copied to `<folder>/<task>/example.ts`, type-checked there, run from a new empty folder, its output held
@@ -106,8 +107,9 @@ to `expected_output.txt`. The refusals of the install come first, in this order:
 
 | refusal | line |
 |---|---|
-| a request outside the set | `install: the registry was asked for what the set does not hold: <METHOD target>, ...` |
+| a request outside the set | `install: the registry was asked for what the set does not hold: <METHOD target>, ...` (each once, in the order first asked: npm asks again as its retries allow) |
 | npm failed | `install: npm install <package> exited <code>` |
+| the second command failed | `install: npm pkg set type=module exited <code>` (after the other install refusals) |
 | an install script | `install: npm reports an install script in <paths>, and npm install is the only step: a package runs nothing at install` |
 | another version | `install: npm installed <package> <version>, and the registry serves <version>` (`npm installed no <package>` when node_modules holds none) |
 | no example | `<--display>: no task folder holds example.ts` |

@@ -83,6 +83,10 @@ test "percentDecode: each %XX decoded, either case; a short or non-hex escape is
     try t.expectEqual(@as(?[]const u8, null), try R.percentDecode(a, "/x%2"));
     try t.expectEqual(@as(?[]const u8, null), try R.percentDecode(a, "/x%"));
     try t.expectEqual(@as(?[]const u8, null), try R.percentDecode(a, "/x%zz"));
+    // parseInt would take a sign or an underscore; an escape is two hex digits
+    try t.expectEqual(@as(?[]const u8, null), try R.percentDecode(a, "/x%+f"));
+    try t.expectEqual(@as(?[]const u8, null), try R.percentDecode(a, "/x%-0"));
+    try t.expectEqual(@as(?[]const u8, null), try R.percentDecode(a, "/x%_1"));
 }
 
 test "route: the package document by name, the tarball by file, a name of absent, and every other request refused" {
@@ -188,6 +192,16 @@ test "installArgv: npm install <package>, the command a user types, against the 
     for (want, argv) |w, g| try t.expectEqualStrings(w, g);
 }
 
+test "moduleArgv: npm pkg set type=module, with the install's files in scratch" {
+    var ar = arena();
+    defer ar.deinit();
+    const a = ar.allocator();
+    const argv = try I.moduleArgv(a, "/n/bin/node", "/npm", "/s");
+    const want = [_][]const u8{ "/n/bin/node", "/npm/bin/npm-cli.js", "pkg", "set", "type=module", "--loglevel=warn", "--cache=/s/npm-cache", "--userconfig=/s/npmrc", "--globalconfig=/s/npmrc-global" };
+    try t.expectEqual(want.len, argv.len);
+    for (want, argv) |w, g| try t.expectEqualStrings(w, g);
+}
+
 test "installVerdict: a refused request first, then npm's exit, an install script, and the installed version" {
     var ar = arena();
     defer ar.deinit();
@@ -197,7 +211,7 @@ test "installVerdict: a refused request first, then npm's exit, an install scrip
 
     var got = ok;
     got.code = 1;
-    got.refused = &.{ "GET /@komira-ai%2fkomira-linux-x64-gnu", "GET /tslib" };
+    got.refused = &.{ "GET /@komira-ai%2fkomira-linux-x64-gnu", "GET /tslib", "GET /@komira-ai%2fkomira-linux-x64-gnu", "GET /tslib" };
     try t.expectEqualStrings("install: the registry was asked for what the set does not hold: GET /@komira-ai%2fkomira-linux-x64-gnu, GET /tslib", (try I.installVerdict(a, "@komira-ai/komira", "0.1.7", got)).?);
 
     got = ok;
@@ -216,6 +230,18 @@ test "installVerdict: a refused request first, then npm's exit, an install scrip
     got = ok;
     got.installed = "0.1.6";
     try t.expectEqualStrings("install: npm installed @komira-ai/komira 0.1.6, and the registry serves 0.1.7", (try I.installVerdict(a, "@komira-ai/komira", "0.1.7", got)).?);
+}
+
+test "distinct: each request once, in the order first asked" {
+    var ar = arena();
+    defer ar.deinit();
+    const a = ar.allocator();
+    const got = try I.distinct(a, &.{ "GET /b", "GET /a", "GET /b", "GET /b", "GET /a", "GET /c" });
+    try t.expectEqual(@as(usize, 3), got.len);
+    try t.expectEqualStrings("GET /b", got[0]);
+    try t.expectEqualStrings("GET /a", got[1]);
+    try t.expectEqualStrings("GET /c", got[2]);
+    try t.expectEqual(@as(usize, 0), (try I.distinct(a, &.{})).len);
 }
 
 test "versionIn: the set's version of a name, null for a name it lacks" {

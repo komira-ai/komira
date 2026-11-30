@@ -129,8 +129,9 @@ pub fn percentDecode(a: std.mem.Allocator, target: []const u8) !?[]const u8 {
             continue;
         }
         if (i + 3 > target.len) return null;
-        const byte = std.fmt.parseInt(u8, target[i + 1 .. i + 3], 16) catch return null;
-        try out.append(a, byte);
+        const hi = std.fmt.charToDigit(target[i + 1], 16) catch return null;
+        const lo = std.fmt.charToDigit(target[i + 2], 16) catch return null;
+        try out.append(a, hi * 16 + lo);
         i += 3;
     }
     return try out.toOwnedSlice(a);
@@ -265,7 +266,12 @@ pub const Registry = struct {
 
 fn serve(self: *Registry) void {
     while (true) {
-        const conn = self.server.accept() catch return;
+        // A failed accept (a client that reset before it was taken) is not the
+        // end of the registry: the next request is served.
+        const conn = self.server.accept() catch {
+            if (self.stopping.load(.acquire)) return;
+            continue;
+        };
         defer conn.stream.close();
         if (self.stopping.load(.acquire)) return;
         var arena = std.heap.ArenaAllocator.init(server_alloc);

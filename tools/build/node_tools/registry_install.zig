@@ -15,7 +15,10 @@
 //! public registry answers a package it does not hold. In a new empty folder
 //! the pinned npm runs `npm install <package>`, the command a user types, with
 //! `--registry` naming the loopback one and its cache and config files in the
-//! scratch directory, so no npmrc of the worker is read; it runs every script a
+//! scratch directory, so no npmrc of the worker is read, and then `npm pkg set
+//! type=module`, the second command a user types, since the examples are ES
+//! modules with top-level await and the install writes a package.json with no
+//! `type`; it runs every script a
 //! user's npm would run, and the install is refused if package-lock.json marks
 //! any package as having an install script. The registry refuses and
 //! remembers any request outside the set, so a package fetched from anywhere
@@ -29,6 +32,7 @@
 //! The verdict is a refusal line or none, as run-task-example's:
 //!
 //!   install: npm install <package> exited <code>
+//!   install: npm pkg set type=module exited <code>
 //!   install: the registry was asked for what the set does not hold: <requests>
 //!   install: npm reports an install script in <packages>, ...
 //!   install: npm installed <package> <version>, and the registry serves <version>
@@ -64,6 +68,21 @@ pub fn installArgv(a: std.mem.Allocator, node_exe: []const u8, npm_dir: []const 
     return argv.toOwnedSlice(a);
 }
 
+/// The arguments of the second command a user types: `npm pkg set
+/// type=module`, which makes the folder's package.json (written by the
+/// install, with no `type`) an ES module package, as the examples' imports and
+/// top-level await need. npm's files are those of the install.
+pub fn moduleArgv(a: std.mem.Allocator, node_exe: []const u8, npm_dir: []const u8, scratch: []const u8) ![]const []const u8 {
+    var argv = std.ArrayList([]const u8).empty;
+    try argv.append(a, node_exe);
+    try argv.append(a, try std.fs.path.join(a, &.{ npm_dir, "bin", "npm-cli.js" }));
+    try argv.appendSlice(a, &.{ "pkg", "set", "type=module", "--loglevel=warn" });
+    try argv.append(a, try std.fmt.allocPrint(a, "--cache={s}/npm-cache", .{scratch}));
+    try argv.append(a, try std.fmt.allocPrint(a, "--userconfig={s}/npmrc", .{scratch}));
+    try argv.append(a, try std.fmt.allocPrint(a, "--globalconfig={s}/npmrc-global", .{scratch}));
+    return argv.toOwnedSlice(a);
+}
+
 /// What the install left, which `installVerdict` judges.
 pub const Install = struct {
     /// npm's exit status
@@ -76,12 +95,23 @@ pub const Install = struct {
     installed: ?[]const u8,
 };
 
+/// `requests` with each repeat left out, in the order first asked: npm asks
+/// again for what it was refused, as often as its retries allow.
+pub fn distinct(a: std.mem.Allocator, requests: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
+    var out = std.ArrayList([]const u8).empty;
+    outer: for (requests) |r| {
+        for (out.items) |seen| if (std.mem.eql(u8, seen, r)) continue :outer;
+        try out.append(a, r);
+    }
+    return out.toOwnedSlice(a);
+}
+
 /// The refusal of the install of `package`, whose version in the set is
-/// `want`, or null. A refused request comes first: a package npm could not
-/// fetch is why it exited non-zero, and one it went on without is a failure
-/// too.
+/// `want`, or null. A refused request comes first, each named once: a
+/// package npm could not fetch is why it exited non-zero, and one it went on
+/// without is a failure too.
 pub fn installVerdict(a: std.mem.Allocator, package: []const u8, want: []const u8, got: Install) std.mem.Allocator.Error!?[]const u8 {
-    if (got.refused.len > 0) return try std.fmt.allocPrint(a, "install: the registry was asked for what the set does not hold: {s}", .{try std.mem.join(a, ", ", got.refused)});
+    if (got.refused.len > 0) return try std.fmt.allocPrint(a, "install: the registry was asked for what the set does not hold: {s}", .{try std.mem.join(a, ", ", try distinct(a, got.refused))});
     if (got.code != 0) return try std.fmt.allocPrint(a, "install: npm install {s} exited {d}", .{ package, got.code });
     if (got.scripts.len > 0) return try std.fmt.allocPrint(a, "install: npm reports an install script in {s}, and npm install is the only step: a package runs nothing at install", .{try std.mem.join(a, " ", got.scripts)});
     const v = got.installed orelse return try std.fmt.allocPrint(a, "install: npm installed no {s}, and the registry serves {s}", .{ package, want });
@@ -229,7 +259,10 @@ pub fn cmdRegistryInstall(a: std.mem.Allocator, args: []const []const u8) u8 {
 
     // The install, by name, from the loopback registry.
     const registry = R.Registry.start(packages.items, absent) catch |e| return N.usage("cannot start the registry: {s}", .{@errorName(e)});
-    const argv = installArgv(a, node_exe, npm_abs, scratch, registry.base, package) catch return 2;
+    const argv = installArgv(a, node_exe, npm_abs, scratch, registry.base, package) catch {
+        registry.stop();
+        return 2;
+    };
     const installed = U.runCapture(a, argv, &env, app) catch |e| {
         registry.stop();
         return N.usage("cannot run npm: {s}", .{@errorName(e)});
@@ -251,6 +284,15 @@ pub fn cmdRegistryInstall(a: std.mem.Allocator, args: []const []const u8) u8 {
     };
     const install_line = installVerdict(a, package, want, .{ .code = installed.code, .refused = refused, .scripts = scripts, .installed = version }) catch return 2;
     if (install_line) |line| return finish(a, out, expected_failure, .{ .line = line, .detail = shown }, pass_text);
+
+    // The second command: the folder an ES module package.
+    const module_argv = moduleArgv(a, node_exe, npm_abs, scratch) catch return 2;
+    const moduled = U.runCapture(a, module_argv, &env, app) catch |e| return N.usage("cannot run npm: {s}", .{@errorName(e)});
+    if (moduled.code != 0) {
+        const line = std.fmt.allocPrint(a, "install: npm pkg set type=module exited {d}", .{moduled.code}) catch return 2;
+        const detail = std.fmt.allocPrint(a, "{s}{s}", .{ moduled.stdout, moduled.stderr }) catch return 2;
+        return finish(a, out, expected_failure, .{ .line = line, .detail = detail }, pass_text);
+    }
 
     if (tasks.len == 0) {
         const line = std.fmt.allocPrint(a, "{s}: no task folder holds {s}", .{ display_tree, T.example_file }) catch return 2;

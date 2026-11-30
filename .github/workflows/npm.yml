@@ -267,7 +267,8 @@ jobs:
         run: ./buck2 kill || true
 
   # The macOS package, on the farm's macOS workers, with the build job's stamp, beside the test job (docs/ci.md,
-  # "The macOS package in npm.yml"): its install test, then the set with it, kept only when that test passed.
+  # "The macOS package in npm.yml"): its install test and the TypeScript examples against it installed from a
+  # registry, then the set with it, kept only when both passed.
   # The job holds `contents: read` and the `id-token: write` that the farm connection exchanges, in the
   # environment `build`. No npm identity. Without the macOS worker set or hosts the first darwin build fails
   # analysis, naming the `[komira_re]` key that is not set, and the publish takes the set without it.

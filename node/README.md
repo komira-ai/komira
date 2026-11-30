@@ -261,9 +261,12 @@ with Node.js 22.12 or later and npm 7 or later, which installs the peer `apache-
 
 ```sh
 npm install @komira-ai/komira
+npm pkg set type=module
 ```
 
-npm picks the platform package by the host's `os`, `cpu` and `libc` from the main package's
+The second command makes the folder an ES module package: the package is ESM only, and its
+examples ([`docs/tasks/`](docs/tasks/)) use `import` and top-level `await`, which TypeScript
+refuses in a `.ts` file of a package with no `type` (`TS1295`). npm picks the platform package by the host's `os`, `cpu` and `libc` from the main package's
 `optionalDependencies`; no other step, flag or install script is needed. Until npm.yml publishes
 the packages (`release/npm_publish.txt` says `publish: off`), the registry answers this command
 with `E404`.
@@ -272,8 +275,8 @@ with `E404`.
 user: `node_act registry-install`
 ([tools/build/node_tools](../tools/build/node_tools/README.md)) serves `:package`,
 `:package_linux_x64` and the pinned `apache-arrow` closure from a registry of its own on
-127.0.0.1, runs exactly `npm install @komira-ai/komira` against it in an empty folder with the
-pinned npm, and type-checks and runs every TypeScript task example of
+127.0.0.1, runs exactly `npm install @komira-ai/komira` and `npm pkg set type=module` in an
+empty folder with the pinned npm, and type-checks and runs every TypeScript task example of
 [`docs/tasks/`](docs/tasks/) there with the pinned Node.js 24, holding each one's output to its
 `expected_output.txt` byte for byte. Unlike `:install_test`, npm resolves every package by its
 name from a registry, as from registry.npmjs.org, and the project names nothing but what the
