@@ -252,4 +252,4 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`tpch_answers`](../src/tpch_answers/) | test-only | the reference answers komira's benchmark queries are checked against |
 | [`udf`](../src/udf/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`viewport`](../src/viewport/) | depends on an unpublished library | imports `plan_expr` |
-| [`webpush`](../src/webpush/) | none | every library it imports is published, and its README.md holds 4 examples |
+| [`webpush`](../src/webpush/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `push_provider` |
