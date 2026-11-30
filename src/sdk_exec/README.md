@@ -85,7 +85,9 @@ their types are the writer schema in the file's header, read when the query is
 bound; every codec of the `avro` package is read (null, deflate, snappy,
 bzip2, xz, zstandard). A `["null", T]` union is a nullable `T` column. The
 function takes no option: DuckDB's one option, `filename`, is refused at
-`parse` with the rest. A glob, a list of files and a URL are refused by name.
+`parse` with the rest. A glob and a URL are refused by name at `bind`; a list
+of files is refused at `parse`, where the tokenizer meets its `[`
+(`SQL syntax error: unexpected character '['`).
 A column that is an enum, a nested record, an array, a map, any other union,
 a duration, a uuid or a nanosecond timestamp is refused by name at `execute`,
 naming the column and the file (`pipeline_exec.source_avro`): DuckDB reads
