@@ -1,6 +1,6 @@
 # How do I read many files matching a pattern into one table?
 
-Put the pattern in the path: `register_parquet`, `register_csv` and `register_json` take `sales/sales_*.csv`, and so do SQL's `read_parquet`, `read_csv`, `read_json` and `FROM 'sales/sales_*.csv'`; `komira.read_parquet` and `komira.pl.scan_parquet` take a pattern or a folder of `key=value` folders too, the keys as columns. The pandas- and polars-shaped CSV readers take one file, so match those files with `pathlib` and `concat` them.
+Put the pattern in the path: `register_csv` and `register_json` take `sales/sales_*.csv`, `add_sql_binding("sales", komira.files("sales/sales_*.parquet"))` takes a Parquet pattern, and SQL's `read_parquet`, `read_csv`, `read_json` and `FROM 'sales/sales_*.csv'` take one too; `komira.read_parquet` and `komira.pl.scan_parquet` take a pattern or a folder of `key=value` folders, the keys as columns. The pandas- and polars-shaped CSV readers take one file, so match those files with `pathlib` and `concat` them.
 
 <!-- include example.py -->
 ```python
@@ -33,7 +33,7 @@ Path("sales/notes.csv").write_text("note\nskip\n")
 # SQL: the pattern goes in the path, for Parquet, CSV and JSON Lines alike,
 # and the files it matches read as one table.
 with komira.Session() as s:
-    s.register_parquet("sales", "sales/sales_*.parquet")
+    s.add_sql_binding("sales", komira.files("sales/sales_*.parquet"))
     print(s.sql("SELECT * FROM sales ORDER BY id").to_arrow().to_pylist())
     both = s.sql("SELECT count(*) AS n, sum(amt) AS total FROM read_parquet('sales/sales_*.parquet')")
     print(both.to_arrow().to_pylist())
@@ -90,7 +90,7 @@ Output:
 - A pattern takes `*` and `?` within a folder, `[...]`, `{a,b}`, and one `**` that matches the folder and every folder below it (`ds/**/*.csv`), for Parquet, CSV and JSON Lines alike. The files are listed in sorted order of their paths (the rows come in no promised order, so sort before printing), and a name starting with `.` is matched only by a pattern that spells the `.`.
 - A pattern that matches nothing is refused by name: `PARQUET_GLOB_NO_MATCH`, `CSV_GLOB_NO_MATCH` or `JSON_GLOB_NO_MATCH`, with the pattern.
 - The types are inferred from every file. CSV files must have the same columns in the same order, else `CSV_FILES_SCHEMA_MISMATCH` names the file and how it differs; a column that is BIGINT in one file and DOUBLE in another reads as DOUBLE, and any other two types read as VARCHAR. JSON Lines files may have different keys: the table has the keys of all of them, and a file without a key reads it as NULL. One key with two types other than BIGINT and DOUBLE is `JSON_FILES_SCHEMA_MISMATCH`. Parquet files must have the same schema.
-- A Parquet folder of Hive-style `key=value` directories registered by its name reads as one table with the keys as columns. A bare folder in `read_parquet(...)` in SQL is refused and names the glob to use.
+- A Parquet pattern binds as one table with `add_sql_binding` and `komira.files`. A Parquet folder of Hive-style `key=value` directories registered by its name with `register_parquet` reads as one table with the keys as columns. A bare folder in `read_parquet(...)` in SQL is refused and names the glob to use.
 - `komira.read_parquet` and `komira.pl.scan_parquet` take the same patterns and folders as `register_parquet`. `pl.scan_parquet` mirrors polars: `hive_partitioning=None` reads the keys of a folder and not of a pattern, `True` reads them for a pattern as well, `False` never. `komira.read_parquet` mirrors pandas reading a folder (keys as columns) and also takes a pattern, which pandas leaves to `pd.concat` over `glob`; it reads the keys whenever every file has the same ones. Key columns follow the files' columns, ordered by key name, and are typed as `register_parquet` types them (`month=jan` is a string, `year=2026` a BIGINT).
 - The pandas-shaped `komira.read_csv` and the polars-shaped `scan_csv` and `scan_ndjson` still read one file: komira-ai/komira#2386. The rows of a `concat` have no promised order, so sort before printing.
 - A list of paths, `read_csv(['a.csv', 'b.csv'])`, is refused and names the pattern form. A column holding the name of the file each row came from (DuckDB's `filename=true`) and `union_by_name=true` are refused by name.

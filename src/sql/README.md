@@ -68,6 +68,14 @@ Any other extension is refused with `COPY_FORMAT_NOT_INFERRED` instead of
 being written as Parquet. With no `COMPRESSION`, Parquet is snappy and CSV and
 JSON take gzip from `.gz`, zstd from `.zst`, and none otherwise.
 
+`PARTITION_BY (<columns>)` (or one bare name) in a COPY's options is read
+into `SqlStatement.partition_by` (`sql.sql_copy_partition`); the binder
+resolves each name against the query's result columns without regard to case
+and keeps the result's spelling in `BoundStatement.partition_by`. A name the
+result does not have, or a list naming every column, is a bind error; an
+empty list, a name listed twice, the option given twice and the option with
+JSON are refused at parse.
+
 The parser recurses once per nested construct on the caller's thread, so it
 refuses a statement nested deeper than `MAX_SQL_NESTING` (100) levels with
 `SQL syntax error: the statement nests deeper than 100 levels`
@@ -158,7 +166,12 @@ one module each, in name order:
   `ORDER BY` (each window order key may carry `NULLS FIRST` / `NULLS LAST`; an
   unwritten one is the derived default), and the statement-level `ORDER BY`
   (column, ordinal, output alias or expression, with explicit `NULLS FIRST` /
-  `NULLS LAST`).
+  `NULLS LAST`). A window is a SELECT item, or sits inside a SELECT or ORDER BY
+  expression (`v * 100.0 / sum(v) OVER (PARTITION BY g)`), where it is computed
+  under a hidden column that `sql_window_text` names and the final projection
+  drops; `*` and `q.*` beside it expand to the FROM's or the relation's columns.
+  A window in WHERE, a join's ON, GROUP BY, HAVING or an aggregate's argument is
+  refused with DuckDB's reason.
 
 `sql.sql_binder` turns a parsed statement into a plan:
 `bind_statement(stmt, catalog, footers)` returns a `BoundStatement` whose
@@ -279,6 +292,26 @@ max 1; EXCEPT: max 0) and a projection back to the columns. Two result columns
 of one name are refused, since the grouping names its columns, and so is a
 column named as one of the helper columns (`#set_side`, `#set_lo`, `#set_hi`),
 which only a file's column can be.
+
+`FROM t PIVOT (agg(x) [AS a] FOR c IN (v [AS n], ...))` and
+`FROM t UNPIVOT [INCLUDE | EXCLUDE NULLS] (v FOR n IN (c [AS l], ...))`
+(`sql.sql_bind_pivot`, the parsed clause in `sql.sql_pivot_spec`) are DuckDB's
+SQL-standard reshaping clauses, lowered onto nodes the engine already runs. A
+PIVOT is one aggregation grouped by every column of `t` that neither `c` nor
+the aggregate names, with one `agg(CASE WHEN c = v THEN x END)` per listed
+value, named by the value (`<value>_<a>` with an aggregate alias): a group with
+no row for a value has NULL there (count: 0), and a value the list leaves out
+adds no column. An UNPIVOT is a UNION ALL of one SELECT per listed column: the
+other columns in `t`'s order, the column's name (or its `AS` label) as `n` and
+its value as `v`, filtered on `IS NOT NULL` unless INCLUDE NULLS. Refused by
+name: a PIVOT value that is neither BIGINT nor DOUBLE (an empty cell is a NULL
+of the value's type, and the plan's typed NULLs are INT64 and FLOAT64; count is
+served over any type), an aggregate other than sum, count, min, max and avg,
+more than one aggregate or FOR column, an IN entry that is not a string or
+integer literal (PIVOT) or a column name (UNPIVOT), UNPIVOT columns of two
+types, two output columns of one name, a qualified column inside the aggregate,
+and the `PIVOT t ON c USING agg(x)` / `UNPIVOT t ON ...` statements, whose
+columns come from the data.
 
 `sql.sql_position` holds `SqlPosition`, a place in a text, and imports nothing,
 so `sdk_exec.engine_plan` carries one without the front end;

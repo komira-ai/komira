@@ -27,7 +27,7 @@ Path("sales/notes.csv").write_text("note\nskip\n")
 # SQL: the pattern goes in the path, for Parquet, CSV and JSON Lines alike,
 # and the files it matches read as one table.
 with komira.Session() as s:
-    s.register_parquet("sales", "sales/sales_*.parquet")
+    s.add_sql_binding("sales", komira.files("sales/sales_*.parquet"))
     print(s.sql("SELECT * FROM sales ORDER BY id").to_arrow().to_pylist())
     both = s.sql("SELECT count(*) AS n, sum(amt) AS total FROM read_parquet('sales/sales_*.parquet')")
     print(both.to_arrow().to_pylist())
