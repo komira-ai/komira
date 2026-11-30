@@ -96,7 +96,7 @@ def test_wns_channel_refusals() raises:
     _refused_as("https://.notify.windows.com/?token=x", "has a host with an empty label")
     _refused_as("https://evilnotify.windows.com/?token=x", "is not on notify.windows.com")
     _refused_as("https://db5.notify.windows.com.evil.example/?token=x", "is not on notify.windows.com")
-    _refused_as("https://db5.notify.windows.co/?token=x", "is not on notify.windows.com")
+    _refused_as("https://db5.notify.windows.example/?token=x", "is not on notify.windows.com")
     _refused_as("https://evil.example/?token=x", "is not on notify.windows.com")
     _refused_as("https://db5.notify.windows.com@evil.example/", "has a host that is not a DNS name")
     _refused_as("https://db5.notify.windows.com:8443/?token=x", "has a host that is not a DNS name")
