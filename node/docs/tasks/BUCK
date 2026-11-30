@@ -110,9 +110,10 @@ npm_registry_install(
 # after both passed.
 #
 # The files are not in the repository (.gitignore): in a checkout the folder is
-# empty, the registry serves no @komira-ai package, and the install fails, so
-# neither target is in the pull request's check (tools/build/ci/rules.bzl,
-# EXCLUDED); a staged-test job that downloaded nothing fails the same way.
+# empty and the run fails before any install ("registry-install: no --tarball
+# is the package @komira-ai/komira"), so neither target is in the pull
+# request's check (tools/build/ci/rules.bzl, EXCLUDED); a staged-test job that
+# downloaded nothing fails the same way.
 npm_registry_install(
     name = "install_from_npmjs",
     display = "node/docs/tasks",

@@ -1922,8 +1922,8 @@ value it starts to need turns the case red.
 ### The publish gate
 
 [`release/npm_publish.txt`](../release/npm_publish.txt) holds one line, `publish: off` or `publish: on`.
-`build` reads it (`npm_smoke gate`, the step `gate`) and hands it on as its output `publish`; `publish` and
-`smoke` run only when it is `true`. The file says `publish: on`: the owner's go (the design's D4, ruled A)
+`build` reads it (`npm_smoke gate`, the step `gate`) and hands it on as its output `publish`; `publish`,
+`smoke`, `staged-test`, `staged-test-macos-arm64` and `promote` run only when it is `true`. The file says `publish: on`: the owner's go (the design's D4, ruled A)
 was the pull request in which `sql` first worked from the installed package on Linux and on macOS, which
 changed it from `publish: off`. A change of the file is under `release/`, so it needs the release
 approver's review. `//release:npm_publish_gate_cases` refuses any other text, so a typo or a merge cannot

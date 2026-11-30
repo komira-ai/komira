@@ -225,7 +225,7 @@ stamped: unstamped, as in a pull request, it is `0.0.0` and stays private; the r
 `0.1.<N>`, the wheel's version, on the package and on every optional dependency it names.
 `package.json` lists every platform package; a main package names only those published with it
 (`optional_dependencies`): `:package` the linux-x64 one, and `:package_with_macos_arm64` (the same
-files) the linux-x64 and the darwin-arm64 ones. Nothing publishes them yet: the release sets
+files) the linux-x64 and the darwin-arm64 ones. The release sets
 `//release:npm_packages` (`:package` and `:package_linux_x64`) and
 `//release:npm_packages_macos_arm64` (`:package_with_macos_arm64`, `:package_linux_x64` and
 `:package_macos_arm64`) take them, and
