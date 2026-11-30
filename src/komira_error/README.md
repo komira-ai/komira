@@ -78,20 +78,26 @@ The library's codes keep their names. A Mojo package raises these of its own:
 | code | stage | when |
 |---|---|---|
 | `ARGUMENT_INVALID` | `SETUP` | an argument is refused before any call: an option below 1, a string holding a NUL byte, an empty location |
+| `COLUMN_NOT_FOUND` | `BIND` | a frame names a column its input does not have |
 | `CONTEXT_NOT_CREATED` | `SETUP` | the library made no context: the engine did not start |
 | `CPU_UNSUPPORTED` | `SETUP` | the CPU lacks a feature the library was built for |
+| `EXPRESSION_UNSUPPORTED` | `BIND` | a frame's expression the package builds no plan for: an operator over a column type it has no rule for, an aggregate where none may be |
 | `LIBRARY_NOT_LOADED` | `SETUP` | the library file could not be opened, or the CPU's features could not be read |
 | `LIBRARY_VERSION_UNSUPPORTED` | `SETUP` | the library reports an interface version this package cannot use, or lacks a call its version promises |
-| `RESULT_NOT_READ` | `RUNTIME` | the query ran and its answer could not be read |
+| `NAME_DUPLICATED` | `BIND` | two output columns of one frame verb have the same name |
+| `RESULT_NOT_READ` | `RUNTIME`, `BIND` | an answer of the library could not be read: a query's result (`RUNTIME`), a source's bytes (`BIND`) |
 
 ```mojo
 from komira_error import (
     ARGUMENT_INVALID,
+    COLUMN_NOT_FOUND,
     CONTEXT_NOT_CREATED,
     CPU_UNSUPPORTED,
+    EXPRESSION_UNSUPPORTED,
     KomiraError,
     LIBRARY_NOT_LOADED,
     LIBRARY_VERSION_UNSUPPORTED,
+    NAME_DUPLICATED,
     RESULT_NOT_READ,
     Stage,
 )
@@ -101,6 +107,7 @@ var e = KomiraError(Stage.SETUP, "threads must be at least 1, not 0", code=Strin
 assert_equal(e.code.value(), "ARGUMENT_INVALID")
 assert_false(Bool(e.status))
 print(CONTEXT_NOT_CREATED, CPU_UNSUPPORTED, LIBRARY_NOT_LOADED, LIBRARY_VERSION_UNSUPPORTED, RESULT_NOT_READ)
+print(COLUMN_NOT_FOUND, EXPRESSION_UNSUPPORTED, NAME_DUPLICATED)
 ```
 
 ## Build files

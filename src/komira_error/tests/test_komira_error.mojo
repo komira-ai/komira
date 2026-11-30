@@ -12,11 +12,14 @@ What it holds:
 
 from komira_error import (
     ARGUMENT_INVALID,
+    COLUMN_NOT_FOUND,
     CONTEXT_NOT_CREATED,
     CPU_UNSUPPORTED,
+    EXPRESSION_UNSUPPORTED,
     KomiraError,
     LIBRARY_NOT_LOADED,
     LIBRARY_VERSION_UNSUPPORTED,
+    NAME_DUPLICATED,
     RESULT_NOT_READ,
     Stage,
     stage_of,
@@ -71,10 +74,13 @@ def test_stages_compare_by_value() raises:
 
 def test_the_codes_are_their_own_names() raises:
     assert_equal(String(ARGUMENT_INVALID), "ARGUMENT_INVALID")
+    assert_equal(String(COLUMN_NOT_FOUND), "COLUMN_NOT_FOUND")
     assert_equal(String(CONTEXT_NOT_CREATED), "CONTEXT_NOT_CREATED")
     assert_equal(String(CPU_UNSUPPORTED), "CPU_UNSUPPORTED")
+    assert_equal(String(EXPRESSION_UNSUPPORTED), "EXPRESSION_UNSUPPORTED")
     assert_equal(String(LIBRARY_NOT_LOADED), "LIBRARY_NOT_LOADED")
     assert_equal(String(LIBRARY_VERSION_UNSUPPORTED), "LIBRARY_VERSION_UNSUPPORTED")
+    assert_equal(String(NAME_DUPLICATED), "NAME_DUPLICATED")
     assert_equal(String(RESULT_NOT_READ), "RESULT_NOT_READ")
 
 

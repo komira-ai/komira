@@ -3,9 +3,9 @@ refusal is read, against stand-in libraries built for this test.
 
 What it holds:
 - a library that cannot be opened is LIBRARY_NOT_LOADED, with the loader's own
-  message; one with no komira_abi_version, one at ABI 1.9 and one that lacks a
+  message; one with no komira_abi_version, one at ABI 1.10 and one that lacks a
   call are LIBRARY_VERSION_UNSUPPORTED, naming the version and the call; every
-  ABI version from major 1 minor 10 up is accepted, and a negative one, another
+  ABI version from major 1 minor 11 up is accepted, and a negative one, another
   major or an older minor is refused;
 - the CPU check reads the flags every processor lists, names the x86-64-v3
   flags missing in the order the Python package names them, and refuses a file
@@ -16,7 +16,14 @@ What it holds:
 - a refusal takes its message, code and step from the three last-error calls,
   and its stage from them; a text that cannot be read (either call failing, the
   length changing) or an empty one gives a message naming the call and status;
-- an answer that cannot be read is RESULT_NOT_READ at stage RUNTIME.
+- an answer that cannot be read is RESULT_NOT_READ at stage RUNTIME, for SQL
+  and for a plan;
+- a Parquet source's bytes are read by the two-call protocol (some bytes, or
+  none); its refusal at either call is the library's, and a length that changes
+  between the calls is RESULT_NOT_READ at stage BIND;
+- a frame reads its source, refusing bytes that are not a WireParquetSource
+  (RESULT_NOT_READ at stage BIND), then runs its plan, raising the plan's
+  refusal.
 
 The stand-ins are staged at `standin/<name>.lib` (the same file name on Linux
 and macOS: the loader does not read the extension).
@@ -36,11 +43,15 @@ from komira._lib import (
     missing_cpu_flags,
     new_context,
     open_library,
+    parquet_source,
     refusal,
+    run_plan,
     run_sql,
     step_name,
     x86_64_v3_flags,
 )
+from komira._plan import Verb
+from komira._run import run_frame
 from komira_error import KomiraError, Stage
 
 comptime _MODES = "standin/modes.lib"
@@ -89,7 +100,7 @@ def test_an_older_library_is_refused() raises:
     var e = _open_refusal("standin/old_abi.lib")
     assert_true(e.stage == Stage.SETUP)
     assert_equal(e.code.value(), "LIBRARY_VERSION_UNSUPPORTED")
-    assert_equal(String(e), "libkomira at standin/old_abi.lib has ABI version 1.9; this package needs 1.10 or a later 1.x")
+    assert_equal(String(e), "libkomira at standin/old_abi.lib has ABI version 1.10; this package needs 1.11 or a later 1.x")
 
 
 def test_a_library_missing_a_call_is_refused() raises:
@@ -107,11 +118,11 @@ def _version_refusal(version: Int) -> String:
 
 
 def test_the_abi_versions_accepted_and_refused() raises:
-    assert_equal(_version_refusal(1010), "accepted")
+    assert_equal(_version_refusal(1011), "accepted")
     assert_equal(_version_refusal(1999), "accepted")
-    assert_equal(_version_refusal(1009), "libkomira at lib has ABI version 1.9; this package needs 1.10 or a later 1.x")
-    assert_equal(_version_refusal(2000), "libkomira at lib has ABI version 2.0; this package needs 1.10 or a later 1.x")
-    assert_equal(_version_refusal(999), "libkomira at lib has ABI version 0.999; this package needs 1.10 or a later 1.x")
+    assert_equal(_version_refusal(1010), "libkomira at lib has ABI version 1.10; this package needs 1.11 or a later 1.x")
+    assert_equal(_version_refusal(2000), "libkomira at lib has ABI version 2.0; this package needs 1.11 or a later 1.x")
+    assert_equal(_version_refusal(999), "libkomira at lib has ABI version 0.999; this package needs 1.11 or a later 1.x")
     assert_equal(_version_refusal(-1), "libkomira at lib reports ABI version -1, which is not major * 1000 + minor")
 
 
@@ -308,6 +319,77 @@ def test_an_answer_that_cannot_be_read_is_result_not_read() raises:
     assert_equal(e.code.value(), "RESULT_NOT_READ")
     assert_equal(e.status.value(), 0)
     assert_equal(String(e), "the result could not be read: from_arrow_c_stream: stream is already released")
+
+
+def _plan_refusal(lib: Library, ctx: Int) -> KomiraError:
+    try:
+        _ = run_plan(lib, ctx, List[UInt8]())
+    except e:
+        return e^
+    return KomiraError(Stage.SETUP, "answered")
+
+
+def test_a_refused_plan_raises_its_refusal() raises:
+    var lib = open_library(_MODES)
+    var e = _plan_refusal(lib, new_context(lib, 3, 0))
+    assert_equal(String(e), "stand-in refusal")
+    assert_true(e.stage == Stage.OPTIMIZE)
+    assert_equal(e.status.value(), -3)
+    e = _plan_refusal(lib, new_context(lib, 1000, 0))
+    assert_true(e.stage == Stage.RUNTIME)
+    assert_equal(e.code.value(), "RESULT_NOT_READ")
+    assert_equal(String(e), "the result could not be read: from_arrow_c_stream: stream is already released")
+
+
+def _source_refusal(lib: Library, ctx: Int, path: String) -> KomiraError:
+    try:
+        _ = parquet_source(lib, ctx, path)
+    except e:
+        return e^
+    return KomiraError(Stage.SETUP, "answered")
+
+
+def test_a_parquet_source_is_read_by_the_two_call_protocol() raises:
+    var lib = open_library(_MODES)
+    var bytes = parquet_source(lib, new_context(lib, 10000, 0), "t.parquet")
+    assert_equal(String(from_utf8_lossy=Span(bytes)), "abc")
+    assert_equal(len(parquet_source(lib, new_context(lib, 30000, 0), "t.parquet")), 0)
+
+
+def test_a_parquet_source_refusal_is_raised() raises:
+    var lib = open_library(_MODES)
+    var e = _source_refusal(lib, new_context(lib, 2, 0), "t.parquet")
+    assert_equal(String(e), "stand-in refusal")
+    assert_true(e.stage == Stage.BIND)
+    e = _source_refusal(lib, new_context(lib, 40000 + 2, 0), "t.parquet")
+    assert_equal(String(e), "stand-in refusal")
+    assert_equal(e.status.value(), -2)
+    e = _source_refusal(lib, new_context(lib, 20000, 0), "t.parquet")
+    assert_equal(String(e), "komira_parquet_source changed its length between the two calls")
+    assert_true(e.stage == Stage.BIND)
+    assert_equal(e.code.value(), "RESULT_NOT_READ")
+    e = _source_refusal(lib, new_context(lib, 10000, 0), "t\0.parquet")
+    assert_equal(String(e), "path holds a NUL byte")
+    assert_equal(e.code.value(), "ARGUMENT_INVALID")
+
+
+def _frame_refusal(lib: Library, ctx: Int) -> KomiraError:
+    try:
+        _ = run_frame(lib, ctx, "/t.parquet", List[Verb]())
+    except e:
+        return e^
+    return KomiraError(Stage.SETUP, "answered")
+
+
+def test_a_frame_reads_its_source_then_runs_its_plan() raises:
+    var lib = open_library(_MODES)
+    var e = _frame_refusal(lib, new_context(lib, 10000, 0))
+    assert_true(e.stage == Stage.BIND)
+    assert_equal(e.code.value(), "RESULT_NOT_READ")
+    assert_true(String(e).startswith("komira_parquet_source answered bytes that are not a WireParquetSource: "), String(e))
+    e = _frame_refusal(lib, new_context(lib, 30000 + 4, 0))
+    assert_equal(String(e), "stand-in refusal")
+    assert_true(e.stage == Stage.PHYSICAL_PLAN)
 
 
 def main() raises:

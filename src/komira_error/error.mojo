@@ -24,17 +24,26 @@ two to a stage, and is the only place that does.
 # SETUP: an argument refused before any call (an option below 1, a string that
 # holds a NUL byte, an empty location).
 comptime ARGUMENT_INVALID: StaticString = "ARGUMENT_INVALID"
+# BIND: a frame names a column its input does not have.
+comptime COLUMN_NOT_FOUND: StaticString = "COLUMN_NOT_FOUND"
 # SETUP: the library answered no context (the engine did not start).
 comptime CONTEXT_NOT_CREATED: StaticString = "CONTEXT_NOT_CREATED"
 # SETUP: the CPU lacks a feature the library was built for.
 comptime CPU_UNSUPPORTED: StaticString = "CPU_UNSUPPORTED"
+# BIND: a frame's expression this package does not build a plan for (an
+# operator over a column type it has no rule for, an aggregate where none may
+# be), named with the spelling that works.
+comptime EXPRESSION_UNSUPPORTED: StaticString = "EXPRESSION_UNSUPPORTED"
 # SETUP: the library file could not be opened, or the CPU's features could not
 # be read to decide whether it can be.
 comptime LIBRARY_NOT_LOADED: StaticString = "LIBRARY_NOT_LOADED"
 # SETUP: the library reports an ABI version this package cannot use, or lacks
 # a call its version promises.
 comptime LIBRARY_VERSION_UNSUPPORTED: StaticString = "LIBRARY_VERSION_UNSUPPORTED"
-# RUNTIME: the query ran, and its answer could not be read.
+# BIND: two output columns of one frame verb have the same name.
+comptime NAME_DUPLICATED: StaticString = "NAME_DUPLICATED"
+# RUNTIME: the query ran, and its answer could not be read; BIND: a source's
+# bytes from the library could not be read.
 comptime RESULT_NOT_READ: StaticString = "RESULT_NOT_READ"
 
 

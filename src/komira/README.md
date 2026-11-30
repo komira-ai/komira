@@ -1,49 +1,151 @@
 # komira
 
-SQL over your files, from Mojo. `komira` runs each query in the komira engine,
-which comes as one shared library, `libkomira`, with a C interface: the same
-library and the same calls the Python and TypeScript packages use. Building a
-program that imports `komira` compiles this package and the few libraries it
-reads results with; it compiles no engine code.
+Polars-shaped frames and SQL over your files, from Mojo. `komira` runs each
+query in the komira engine, which comes as one shared library, `libkomira`,
+with a C interface: the same library and the same calls the Python and
+TypeScript packages use. Building a program that imports `komira` compiles this
+package and the few libraries it reads results with; it compiles no engine
+code.
 
 Every example below runs as a test when the package is built.
 
 ## One query over a Parquet file
 
-`Session()` starts an engine. `files(location)` names Parquet files: one file,
-a directory's files, or a glob. `add_sql_binding(name, source)` makes `name` a
-table of the session's queries, and `sql(query)` runs one statement and returns
-its answer, a `Result`, which prints as a table.
+`scan_parquet(path)` starts a `LazyFrame` over Parquet files: one file, a
+directory's files, or a glob. Its verbs are polars': `filter`, `select`,
+`with_columns`, `group_by(...).agg(...)`, `sort` and `head`, over expressions
+built with `col` and `lit`. Each verb returns a new frame and reads nothing;
+`collect()` runs the query and returns its answer, a `Result`, which prints as
+a table.
 
-The first statement writes the file the example reads, with SQL's `COPY`:
+The program first writes the file it reads, with SQL's `COPY`:
 
 ```mojo module
-from komira import Session, files
+from komira import Session, col, scan_parquet
 
 def main() raises:
     var session = Session()
     _ = session.sql(
-        "COPY (SELECT 'Paris' AS city UNION ALL SELECT 'Lyon' UNION ALL SELECT 'Lyon') TO 'trips.parquet'"
+        "COPY (SELECT 'Paris' AS city, CAST(8.5 AS DOUBLE) AS fare UNION ALL SELECT 'Lyon', CAST(12.0 AS DOUBLE)"
+        + " UNION ALL SELECT 'Lyon', CAST(30.25 AS DOUBLE)) TO 'trips.parquet'"
     )
-    session.add_sql_binding("trips", files("trips.parquet"))
-    print(session.sql("SELECT city, count(*) AS trips FROM trips GROUP BY city ORDER BY city"))
+    var trips = scan_parquet("trips.parquet")
+    print(
+        trips.filter(col("fare") > 5.0)
+        .group_by("city")
+        .agg(col("fare").sum().alias("total"), col("fare").count().alias("trips"))
+        .sort("city")
+        .collect()
+    )
 ```
 
 It prints:
 
 ```text
-+-------+-------+
-| city  | trips |
-| str   | i64   |
-+-------+-------+
-| Lyon  |     2 |
-| Paris |     1 |
-+-------+-------+
++-------+-------+-------+
+| city  | total | trips |
+| str   | f64   | i64   |
++-------+-------+-------+
+| Lyon  | 42.25 |     2 |
+| Paris |   8.5 |     1 |
++-------+-------+-------+
 2 rows
 ```
 
 The printed table shows at most 20 rows, then the row count, with
 `(showing 20, ... N more rows)` when there are more. A NULL prints as `NULL`.
+
+## Frames
+
+Names and behaviour follow polars, and komira's Python frames (`komira.pl`):
+
+- `col("x") > 1`, `==`, `!=`, `<`, `<=`, `>=` compare; `&`, `|` and `~`
+  combine Booleans; `+`, `-` and `*` compute over Int64 and Float64. An Int,
+  Float64, String or Bool beside an expression is a literal, as `lit(...)` is.
+- An output is named as in polars: a column keeps its name, an expression
+  takes its leftmost input's, an aggregate its input's, `len()` is `len`, and
+  `.alias(name)` sets it. Two outputs of one verb with one name are refused
+  (`NAME_DUPLICATED`).
+- `filter(a, b)` keeps the rows where every predicate is true; a NULL is not
+  true.
+- `with_columns(...)` replaces the column of each output name in place and adds
+  the others after; `select` takes expressions or column names.
+- `group_by("k").agg(...)` gives one row per group, in no order: `sum`
+  (0 over no values, as in polars), `mean`, `min` and `max` over Int64 and
+  Float64, `count` (the values that are not NULL) and `komira.len()` (the
+  rows). A `select` of aggregates
+  only gives one row.
+- `sort("k", descending=True, nulls_last=True)`: ascending and NULLs first by
+  default, as in polars. There is no row order without `sort`, so `head(n)`
+  (5 by default) on an unsorted frame keeps some `n` rows.
+
+`collect` reads the files' schema, checks every name and type, and refuses at
+stage `BIND` a column that is not there (`COLUMN_NOT_FOUND`, naming the
+columns) and an expression it builds no plan for (`EXPRESSION_UNSUPPORTED`,
+naming it): an operator over another type, or an aggregate outside `agg`.
+
+```mojo
+import komira
+from komira import col, scan_parquet
+from komira_error import Stage
+from std.testing import assert_equal, assert_true
+
+var session = komira.Session()
+_ = session.sql("COPY (SELECT CAST(3 AS BIGINT) AS n UNION ALL SELECT CAST(4 AS BIGINT)) TO 'n.parquet'")
+var frame = scan_parquet("n.parquet")
+assert_equal(frame.select(col("n").sum(), komira.len()).collect().table().value_i64(1, 0), 2)
+var stage = Stage.SETUP
+var message = String("")
+try:
+    _ = frame.select("m").collect()
+except e:
+    stage = e.stage
+    message = String(e)
+assert_true(stage == Stage.BIND)
+assert_equal(message, 'column "m" not found; the columns are: n')
+```
+
+Every verb in one frame, and the aggregates over a whole frame:
+
+```mojo
+from komira import Session, col, lit, scan_parquet
+from std.testing import assert_equal
+
+var session = Session()
+_ = session.sql(
+    "COPY (SELECT CAST(1 AS BIGINT) AS n, CAST(0.5 AS DOUBLE) AS w UNION ALL SELECT CAST(2 AS BIGINT), CAST(1.5 AS DOUBLE)"
+    + " UNION ALL SELECT CAST(3 AS BIGINT), CAST(2.5 AS DOUBLE)) TO 'nw.parquet'"
+)
+var nw = scan_parquet("nw.parquet")
+var top = (
+    nw.with_columns((col("n") * col("w")).alias("nw"), lit(True).alias("kept"))
+    .filter((col("n") > 1) & col("kept"))
+    .sort("nw", descending=True)
+    .head(1)
+    .collect()
+)
+assert_equal(top.num_rows(), 1)
+assert_equal(top.table().value_i64(0, 0), 3)
+var stats = nw.select(col("w").mean().alias("mean"), col("w").min().alias("low"), col("n").max().alias("high")).collect()
+assert_equal(stats.column_names()[2], "high")
+assert_equal(stats.table().value_i64(2, 0), 3)
+```
+
+## SQL
+
+`Session()` starts an engine. `files(location)` names Parquet files as
+`scan_parquet` does. `add_sql_binding(name, source)` makes `name` a table of the
+session's queries, and `sql(query)` runs one statement and returns its
+`Result`:
+
+```mojo
+from komira import Session, files
+
+var session = Session()
+_ = session.sql("COPY (SELECT 'Paris' AS city UNION ALL SELECT 'Lyon' UNION ALL SELECT 'Lyon') TO 'trips.parquet'")
+session.add_sql_binding("trips", files("trips.parquet"))
+print(session.sql("SELECT city, count(*) AS trips FROM trips GROUP BY city ORDER BY city"))
+```
 
 ## Sessions
 

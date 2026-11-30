@@ -17,14 +17,18 @@ context by the workers it asks for. The decimal digits of that word choose:
   4 status -2 on the second call;
 - hundreds: komira_last_error_code: 0 none; 1 `PLAN_WIRE_MALFORMED`; 2 status
   -2;
-- thousands: komira_sql_stream: 0 status -3; 1 status 0 with the stream left
-  as the caller wrote it (released).
+- thousands: komira_sql_stream and komira_plan_stream: 0 status -3; 1 status 0
+  with the stream left as the caller wrote it (released);
+- ten thousands: komira_parquet_source: 0 status -3; then, over the bytes
+  `abc`, the tens digit's meanings for komira_last_error from 1 on (1 the
+  bytes; 2 a length that changes; 3 none; 4 status -2 on the second call).
 
 komira_add_sql_binding always answers -3, and komira_ctx_free does nothing.
 """
 
 comptime _TEXT = "stand-in refusal"
 comptime _CODE = "PLAN_WIRE_MALFORMED"
+comptime _SOURCE = "abc"
 
 
 def _digit(ctx: Int, place: Int) -> Int:
@@ -118,3 +122,25 @@ def komira_sql_stream(ctx: Int, sql: Int, out_stream: Int) abi("C") -> Int32:
     if _digit(ctx, 1000) == 1:
         return 0
     return -3
+
+
+@export
+def komira_plan_stream(ctx: Int, plan: Int, plan_len: UInt64, out_stream: Int) abi("C") -> Int32:
+    if _digit(ctx, 1000) == 1:
+        return 0
+    return -3
+
+
+@export
+def komira_parquet_source(
+    ctx: Int,
+    path: Int,
+    hive: Int32,
+    buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    cap: UInt64,
+    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+) abi("C") -> Int32:
+    var mode = _digit(ctx, 10000)
+    if mode == 0:
+        return -3
+    return _answer(_SOURCE, 0 if mode == 1 else mode, buf, cap, out_len)

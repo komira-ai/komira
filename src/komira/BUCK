@@ -1,7 +1,9 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_shared_lib")
 
-# The untyped Mojo SDK: `Session`, `files` and `Result`, SQL over local and
-# remote files through libkomira's C interface (src/so/abi/komira.tsv).
+# The untyped Mojo SDK: polars-shaped frames (`scan_parquet`, `LazyFrame`,
+# `col`, `lit`, `len`) run as logical plans, and SQL (`Session`, `files`), over
+# files through libkomira's C interface (src/so/abi/komira.tsv); both answer a
+# `Result`.
 # `komira._lib` is the one module that holds a foreign pointer
 # (tests/pointer_lint_ffi.tsv); every public name holds a value. It compiles
 # no engine code: the engine is the shared library, opened by name from the
@@ -17,8 +19,11 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_shared_lib")
 # - test_display: the printer's exact text, chunks, the row limit, every type
 #   name and reader, and a Result whose cell cannot be printed.
 # - test_files: what `files` keeps, refuses and sends.
+# - test_frame: LazyFrame queries that answer, and what collect refuses,
+#   against libkomira itself.
 # - test_library: the checks before the library is used and every way a
 #   refusal is read, against the stand-in libraries below.
+# - test_plan: a frame's plan, its types and its refusals, with no library.
 # - test_refusals: each refusal of libkomira itself, with its stage, code,
 #   step and status.
 # - test_session: queries that answer, against libkomira itself.
@@ -52,7 +57,9 @@ mojo_library(
     test_srcs = [
         "tests/test_display.mojo",
         "tests/test_files.mojo",
+        "tests/test_frame.mojo",
         "tests/test_library.mojo",
+        "tests/test_plan.mojo",
         "tests/test_refusals.mojo",
         "tests/test_session.mojo",
         "tests/test_working_directory.mojo",
@@ -84,6 +91,8 @@ mojo_shared_lib(
         "komira_last_error",
         "komira_last_error_code",
         "komira_last_error_step",
+        "komira_parquet_source",
+        "komira_plan_stream",
         "komira_sql_stream",
     ],
     exports_exact = True,

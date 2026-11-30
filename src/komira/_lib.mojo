@@ -15,21 +15,26 @@
 # - The context (`void *` from komira_ctx_new or komira_ctx_new_with_options):
 #   carried as an Int word by the Session, freed once by `free_context` with
 #   komira_ctx_free when the Session is dropped. 0 is NULL and is never freed.
-# - C strings (a table name, the SQL text): `c_string` copies the Mojo String
+# - C strings (a table name, the SQL text, a Parquet path): `c_string` copies the Mojo String
 #   into a List[UInt8] with a NUL after it; the caller keeps the list alive
 #   across the one call, and drops it after. The library copies what it keeps.
-# - WireBoundSource bytes: a List[UInt8] the caller owns, borrowed for the one
-#   komira_add_sql_binding call, dropped after; the library copies them.
+# - WireBoundSource and WirePlanEnvelope bytes: a List[UInt8] the caller owns,
+#   borrowed for the one komira_add_sql_binding or komira_plan_stream call,
+#   dropped after; the library copies or decodes them before it returns.
+# - WireParquetSource bytes (the two-call protocol of komira_parquet_source):
+#   `parquet_source` asks for the length into a List[UInt64] it owns, then for
+#   the bytes into a List[UInt8] of exactly that length, which it returns.
 # - Error text and code (the two-call protocol of komira_last_error and
 #   komira_last_error_code): `_two_call` asks for the length into a List[UInt64]
 #   it owns, then for the bytes into a List[UInt8] of exactly that length, and
 #   copies them into a String. Both lists are dropped when it returns.
-# - The ArrowArrayStream: `run_sql` allocates one heap slot (a stack slot is not
+# - The ArrowArrayStream: `_stream_box` allocates one heap slot (a stack slot is not
 #   kept alive across the callbacks, as arrow_ipc's c_data_stream.mojo records
 #   for its scratch structs) and writes a released stream into it. The library
 #   fills it only on KOMIRA_OK; arrow_ipc's drain_record_batch_stream_table then
 #   copies every buffer into a Table and calls the stream's release once, on
-#   every path. `run_sql` frees the slot on every path.
+#   every path. `_read_stream`, which `run_sql` and `run_plan` call, frees the
+#   slot on every path.
 # - getcwd's buffer: a List[UInt8] this frame owns, borrowed for the one call.
 """The calls of libkomira's C interface the package makes, behind functions that
 take and return Mojo values, and the checks made before the library is used.
@@ -38,8 +43,8 @@ The library is opened by name, `libkomira.so` on Linux and `libkomira.dylib`
 on macOS, from the loader's search path; the native libraries it needs on
 Linux are found through its own run path. Before it is opened, on Linux x86_64,
 the CPU is checked against x86-64-v3, the level the library is built for. After
-it is opened, its ABI version must be 1.10 or a later 1.x (`komira_add_sql_binding`
-is 1.10), and every call this package makes must be there.
+it is opened, its ABI version must be 1.11 or a later 1.x (`komira_parquet_source`
+is 1.11), and every call this package makes must be there.
 
 After a call returns a status other than KOMIRA_OK, `refusal` reads the three
 last-error calls of the context before any other call on it, and makes the
@@ -74,13 +79,15 @@ comptime CPUINFO: StaticString = "/proc/cpuinfo"
 """Where Linux lists the CPU's features."""
 
 comptime ABI_MAJOR = 1
-comptime ABI_MINOR = 10
-"""The oldest ABI this package can use: 1.10, the version that added
-komira_add_sql_binding."""
+comptime ABI_MINOR = 11
+"""The oldest ABI this package can use: 1.11, the version that added
+komira_parquet_source."""
 
 comptime KOMIRA_OK = 0
 comptime KOMIRA_ERR_BUFFER_TOO_SMALL = -4
 comptime KOMIRA_BIND_SESSION: Int32 = 1
+# komira_parquet_source: partition columns when every file has the same keys.
+comptime KOMIRA_HIVE_AUTO: Int32 = 0
 
 
 def calls() -> List[String]:
@@ -96,6 +103,8 @@ def calls() -> List[String]:
         "komira_last_error_step",
         "komira_add_sql_binding",
         "komira_sql_stream",
+        "komira_parquet_source",
+        "komira_plan_stream",
     ]
 
 
@@ -210,7 +219,7 @@ def check_cpu() raises KomiraError:
 
 def check_abi_version(path: String, version: Int) raises KomiraError:
     """Refuses a library whose `komira_abi_version` (major * 1000 + minor) is
-    not 1.10 or a later 1.x: LIBRARY_VERSION_UNSUPPORTED, naming both
+    not 1.11 or a later 1.x: LIBRARY_VERSION_UNSUPPORTED, naming both
     versions."""
     if version < 0:
         raise KomiraError(
@@ -453,26 +462,59 @@ def add_binding(lib: Library, ctx: Int, name: String, source: List[UInt8]) raise
         raise refusal(lib, ctx, "komira_add_sql_binding", rc)
 
 
+def _stream_box() -> UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]:
+    # SAFETY: one heap slot for the ArrowArrayStream, untracked because it is
+    # no Mojo value's storage; it is written here with a released stream
+    # (release NULL), read only through `box[]` by _read_stream, and freed by
+    # it on every path.
+    var box = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    box.unsafe_write(CArrowArrayStream())
+    return box
+
+
 def run_sql(lib: Library, ctx: Int, query: String) raises KomiraError -> Table:
     """Runs the one statement `query` in `ctx` (komira_sql_stream) and reads
     its answer into a Table, every buffer copied and the stream released. The
     library's refusal is raised as its KomiraError; an answer that cannot be
     read is RESULT_NOT_READ at stage RUNTIME."""
     var sql = c_string("query", query)
-    # SAFETY: one heap slot for the ArrowArrayStream, untracked because it is
-    # no Mojo value's storage; it is written here with a released stream
-    # (release NULL) before the call, read only through `box[]`, and freed on
-    # every path below.
-    var box = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
-    box.unsafe_write(CArrowArrayStream())
+    var box = _stream_box()
     # SAFETY: `sql` is a list this frame owns, borrowed for the call (the
     # library copies the text); its length is read after the call so it lives
     # past it. The box is ours; the library writes it only on KOMIRA_OK.
     var rc = Int(lib.handle[].call["komira_sql_stream", Int32](ctx, sql.unsafe_ptr(), box))
     _ = len(sql)
+    return _read_stream(lib, ctx, "komira_sql_stream", rc, box)
+
+
+def run_plan(lib: Library, ctx: Int, plan: List[UInt8]) raises KomiraError -> Table:
+    """Runs the WirePlanEnvelope bytes `plan` in `ctx` (komira_plan_stream) and
+    reads its answer as run_sql does."""
+    # The library refuses a NULL plan even when it is empty, and an empty list
+    # may hold no buffer: one byte is kept past the end of the bytes.
+    var bytes = plan.copy()
+    bytes.append(0)
+    var box = _stream_box()
+    # SAFETY: `bytes` is a list this frame owns, borrowed for the call (the
+    # library decodes it before it returns and keeps no pointer); its length is
+    # read after the call so it lives past it. The box is ours; the library
+    # writes it only on KOMIRA_OK.
+    var rc = Int(lib.handle[].call["komira_plan_stream", Int32](ctx, bytes.unsafe_ptr(), UInt64(len(plan)), box))
+    _ = len(bytes)
+    return _read_stream(lib, ctx, "komira_plan_stream", rc, box)
+
+
+# SAFETY: `box` is the slot `_stream_box` allocated for this one call, owned
+# by the caller until it is passed here; this function frees it exactly once,
+# on every path, and the caller never touches it again.
+def _read_stream(
+    lib: Library, ctx: Int, op: String, rc: Int, box: UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
+) raises KomiraError -> Table:
+    """The Table of the stream `op` wrote into `box` when it answered `rc`, or
+    its refusal; `box` is freed on every path."""
     if rc != KOMIRA_OK:
         box.unsafe_free()
-        raise refusal(lib, ctx, "komira_sql_stream", rc)
+        raise refusal(lib, ctx, op, rc)
     try:
         # SAFETY: on KOMIRA_OK the box holds a stream this call owns; the drain
         # copies every buffer and calls its release once, on every path.
@@ -487,6 +529,52 @@ def run_sql(lib: Library, ctx: Int, query: String) raises KomiraError -> Table:
             code=String(RESULT_NOT_READ),
             status=KOMIRA_OK,
         )
+
+
+def parquet_source(lib: Library, ctx: Int, path: String) raises KomiraError -> List[UInt8]:
+    """The WireParquetSource bytes of the Parquet file, glob or directory at
+    `path` (komira_parquet_source with Hive partitioning detected), by the
+    two-call protocol. The library's refusal is raised as its KomiraError; an
+    answer whose length changes between the calls is RESULT_NOT_READ at stage
+    BIND."""
+    var c_path = c_string("path", path)
+    var need = List[UInt64](length=1, fill=0)
+    # SAFETY: `c_path` and `need` are lists this frame owns, borrowed for the
+    # call, which reads the path, writes `need` and keeps no pointer; both are
+    # read below, so they live past it. The buffer is NULL with a capacity of 0.
+    var rc = Int(
+        lib.handle[].call["komira_parquet_source", Int32](
+            ctx, c_path.unsafe_ptr(), KOMIRA_HIVE_AUTO, Int(0), UInt64(0), need.unsafe_ptr()
+        )
+    )
+    _ = len(c_path)
+    _ = len(need)
+    if rc == KOMIRA_OK:
+        return List[UInt8]()
+    if rc != KOMIRA_ERR_BUFFER_TOO_SMALL:
+        raise refusal(lib, ctx, "komira_parquet_source", rc)
+    var n = Int(need[0])
+    var buf = List[UInt8](length=n, fill=0)
+    var got = List[UInt64](length=1, fill=0)
+    # SAFETY: `buf` holds exactly n bytes and `got` one UInt64, both owned by
+    # this frame and borrowed for the call with `c_path`, which writes at most n
+    # bytes and keeps no pointer; all three are read below.
+    rc = Int(
+        lib.handle[].call["komira_parquet_source", Int32](
+            ctx, c_path.unsafe_ptr(), KOMIRA_HIVE_AUTO, buf.unsafe_ptr(), UInt64(n), got.unsafe_ptr()
+        )
+    )
+    _ = len(c_path)
+    if rc != KOMIRA_OK:
+        raise refusal(lib, ctx, "komira_parquet_source", rc)
+    if Int(got[0]) != n:
+        raise KomiraError(
+            Stage.BIND,
+            "komira_parquet_source changed its length between the two calls",
+            code=String(RESULT_NOT_READ),
+            status=rc,
+        )
+    return buf^
 
 
 def working_directory() raises KomiraError -> String:
