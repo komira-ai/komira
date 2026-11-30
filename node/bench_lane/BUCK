@@ -1,0 +1,111 @@
+load("@komira//tools/build/node:defs.bzl", "node_binding_test")
+
+# The TypeScript lane of the benchmark runner (README.md): a worker the runner
+# starts with the pinned node for nodejs-polars or for komira's TypeScript SDK,
+# and its tests. Test-only: the pinned node and the npm packages are visible to
+# komira//node/... alone (third_party/node/BUCK).
+#
+# The tests run the worker's modules in the test process (measured: at least
+# 99% of their lines and branches together covered) and the worker itself as a
+# child process of the pinned node over the tiny reference
+# (//python/bench_lane:tiny_reference_golden: tiny datasets and DuckDB's
+# answers, checked in and held to the Python lane's oracle by its golden_test,
+# so that these tests hold no Python rule).
+
+# What the worker is made of.
+_WORKER = [
+    "cli.ts",
+    "lane_worker.ts",
+]
+
+_BACKEND_POLARS = [
+    "backend_polars.ts",
+    "convert_polars.ts",
+    "queries_polars.ts",
+]
+
+_BACKEND_KOMIRA = [
+    "backend_komira.ts",
+    "convert_arrow.ts",
+]
+
+_PROTOCOL = [
+    "convert.ts",
+    "worker.ts",
+]
+
+# The modules the tests import that are not tests themselves.
+_TEST_MODULES = [
+    "tests/json.ts",
+    "tests/reference.ts",
+    "tests/worker_process.ts",
+]
+
+# The tiny reference: tpch/, h2o_groupby/, h2o_join/ and answers.json.
+_REFERENCE = {"reference": "komira//python/bench_lane:tiny_reference_golden"}
+
+# The polars lane and the protocol, with no engine of komira's: the protocol
+# against a stand-in backend, the conversion of Arrow and polars answers, every
+# corpus key through nodejs-polars in this process and through the worker as a
+# child process, and the checks the other tests rest on (the reader of the
+# protocol's JSON and the comparison with DuckDB's answers, each rule with a case
+# it must refuse).
+node_binding_test(
+    name = "polars_test",
+    srcs = [
+        "tests/cli.test.ts",
+        "tests/convert.test.ts",
+        "tests/polars_queries.test.ts",
+        "tests/polars_worker.test.ts",
+        "tests/protocol.test.ts",
+        "tests/reference.test.ts",
+    ],
+    covered_srcs = _BACKEND_POLARS + _BACKEND_KOMIRA[1:] + _PROTOCOL,
+    data = _REFERENCE | {
+        m: m
+        for m in _WORKER + _TEST_MODULES
+    },
+    deps = [
+        "//third_party/node:apache-arrow",
+        "//third_party/node:nodejs-polars",
+    ],
+)
+
+# The komira TypeScript package as npm lays it out beside the worker: the
+# package's manifest and compiled JavaScript, and the platform package with the
+# addon and libkomira's self-contained native directory (node/BUCK).
+_KOMIRA = {
+    "node_modules/@komira-ai/komira-linux-x64-gnu/komira_addon.node": "komira//node:komira_addon",
+    "node_modules/@komira-ai/komira-linux-x64-gnu/native": "komira//node:libkomira_linux_x86_64[dist]",
+    "node_modules/@komira-ai/komira-linux-x64-gnu/package.json": "tests/fixtures/komira_platform_package.json",
+    "node_modules/@komira-ai/komira/dist": "komira//node:dist",
+    "node_modules/@komira-ai/komira/package.json": "tests/fixtures/komira_package.json",
+}
+
+# The komira library: the backend's choice of what is a refusal and what a
+# failed run, its session, every corpus key through the real engine in this
+# process and through the worker as a child process (a key the engine refuses
+# or fails while running is printed and recorded; a wrong answer fails), and
+# the command line starting it. The polars start of cli.ts is held by the same
+# cli.test.ts as in :polars_test.
+node_binding_test(
+    name = "komira_test",
+    srcs = [
+        "tests/cli.test.ts",
+        "tests/komira_backend.test.ts",
+        "tests/komira_cli.test.ts",
+        "tests/komira_worker.test.ts",
+    ],
+    covered_srcs = [
+        "backend_komira.ts",
+        "cli.ts",
+    ],
+    data = _REFERENCE | _KOMIRA | {
+        m: m
+        for m in ["lane_worker.ts"] + _BACKEND_POLARS + _BACKEND_KOMIRA[1:] + _PROTOCOL + _TEST_MODULES
+    },
+    deps = [
+        "//third_party/node:apache-arrow",
+        "//third_party/node:nodejs-polars",
+    ],
+)

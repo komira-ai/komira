@@ -1,5 +1,6 @@
 # The catalogue of common data-analysis tasks (README.md): read by the check
 # of each language's task pages, `:pages` of python/docs/tasks/BUCK and node/docs/tasks/BUCK,
+# by the Python API reference for the questions it links (python/docs/reference/BUCK),
 # by the site's text for machines (`:llms` of python/docs/tasks/BUCK) and by the
 # check of the questions asked of assistants (docs/llm_answers/BUCK).
 export_file(
@@ -7,6 +8,7 @@ export_file(
     visibility = [
         "komira//docs/llm_answers:",
         "komira//node/docs/tasks:",
+        "komira//python/docs/reference:",
         "komira//python/docs/sql_tasks:",
         "komira//python/docs/tasks:",
     ],
