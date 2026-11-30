@@ -143,6 +143,7 @@ COVERAGE_BRANCH_GATE = {
     "komira//src/column_format:column_format": "its two tests' branches all classify (170 arms of 1 file)",
     "komira//src/compression:compression": "its four tests' branches all classify (100 arms of 6 files, 36 of them `try` arms)",
     "komira//src/counters:counters": "its six tests' branches all classify (80 arms of 3 files, 2 of them `try` arms)",
+    "komira//src/device_login:device_login": "its tests' branches all classify",
     "komira//src/dynamic_filter:dynamic_filter": "its nine tests' branches all classify (76 arms of 5 files)",
     "komira//src/exec_types:exec_types": "its test's branches all classify (58 arms of 1 file)",
     "komira//src/fork_join:fork_join": "its test's branches all classify (26 arms of 1 file, 2 of them `try` arms)",
@@ -164,6 +165,7 @@ COVERAGE_BRANCH_GATE = {
     # call's compiler-made branch before, refused in a `try:` body by it.
     "komira//src/parquet_api:parquet_api": "its four tests' branches all classify (124 arms of 2 files)",
     "komira//src/parquet_codec:parquet_codec": "its 16 tests' branches all classify (416 arms of 8 files, 14 of them `try` arms)",
+    "komira//src/password:password": "its tests' branches all classify",
     "komira//src/physical_plan:physical_plan": "its two tests' branches all classify (148 arms of 2 files)",
     "komira//src/plan_ir:plan_ir": "its 25 tests' branches all classify (1514 arms of 10 files)",
     "komira//src/plan_stats:plan_stats": "its test's branches all classify (116 arms of 2 files)",

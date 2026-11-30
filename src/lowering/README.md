@@ -165,9 +165,7 @@ shape:
   column list, over no column or over two columns of one name; a source other
   than Parquet, in memory, CSV, JSON, ORC or an Iceberg table; a JSON or ORC
   scan whose projection names a column its schema does not hold; an ORC scan
-  bound with no column; a CSV scan with `header=false` (the reader
-  would name its columns `col_0`, `col_1`, ..., where DuckDB names them
-  `column0`, `column1`, ...); a union with no branch, or with a branch whose
+  bound with no column; a union with no branch, or with a branch whose
   schema is not the union's (column count, and per column the name, Arrow
   type, decimal precision and scale and timezone; the concatenation reads
   every branch by position in the union's layout, so the producer casts and

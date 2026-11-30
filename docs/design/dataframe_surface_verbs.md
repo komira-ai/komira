@@ -597,7 +597,7 @@ polars-shaped (`kpl`):
 
 Plan: SCAN of the `komira.csv` binding, `source_kind` the binding's columnar or row layout (the hand-built `read_csv` shape of `komira_pandas_door_e2e` leaves it UNSET).
 
-Engine today: cut (`SOURCE_CSV`, one local file); a file with no header row (`header=None`, `has_header=False`) is refused at lower (`LOWERING_UNCUTTABLE_NODE`).
+Engine today: cut (`SOURCE_CSV`, one local file); a file with no header row (`header=None`, `has_header=False`) is cut too, its columns named `column0`, `column1`, ... as DuckDB names them.
 
 pandas-shaped (`km`):
 

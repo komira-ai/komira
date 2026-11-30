@@ -35,12 +35,15 @@ Run by nobody:
 | [`agg`](../src/agg/README.md) | no | no | mojo_library | yes | build gate |
 | [`agg_api`](../src/agg_api/README.md) | no | no | mojo_library | yes | build gate |
 | [`anomaly`](../src/anomaly/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
+| [`apns`](../src/apns/README.md) | no | no | mojo_library | yes | build gate |
 | [`arrow`](../src/arrow/README.md) | no | no | mojo_library | yes | build gate |
 | [`arrow_ipc`](../src/arrow_ipc/README.md) | no | no | mojo_library | yes | build gate |
 | [`async_api`](../src/async_api/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`async_rt`](../src/async_rt/README.md) | no | no | mojo_library | yes | build gate |
 | [`atomic_alias`](../src/atomic_alias/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
+| [`auth_store`](../src/auth_store/README.md) | no | no | mojo_library | yes | build gate |
 | [`authz_api`](../src/authz_api/README.md) | no | no | mojo_library | yes | build gate |
+| [`authz_live`](../src/authz_live/README.md) | no | no | mojo_library | yes | build gate |
 | [`avro`](../src/avro/README.md) | no | no | mojo_library | yes | build gate |
 | [`aws_apigatewayv2`](../src/aws_apigatewayv2/README.md) | no | no | mojo_library | yes | build gate |
 | [`aws_core`](../src/aws_core/README.md) | no | no | mojo_library | yes | build gate |
@@ -109,6 +112,8 @@ Run by nobody:
 | [`db_postgres`](../src/db_postgres/README.md) | no | no | mojo_library | yes | build gate |
 | [`db_sqlite`](../src/db_sqlite/README.md) | no | no | mojo_library | yes | build gate |
 | [`decimal_literal`](../src/decimal_literal/README.md) | no | no | mojo_library | yes | build gate |
+| [`device_login`](../src/device_login/README.md) | no | no | mojo_library | yes | build gate |
+| [`directory`](../src/directory/README.md) | no | no | mojo_library | yes | build gate |
 | [`dispatch_agg_exec`](../src/dispatch_agg_exec/README.md) | no | no | mojo_library | yes | build gate |
 | [`dispatch_agg_folds`](../src/dispatch_agg_folds/README.md) | no | no | mojo_library | yes | build gate |
 | [`dispatch_join_kernels`](../src/dispatch_join_kernels/README.md) | no | no | mojo_library | yes | build gate |
@@ -116,6 +121,7 @@ Run by nobody:
 | [`dispatch_scan`](../src/dispatch_scan/README.md) | no | no | mojo_library | yes | build gate |
 | [`dispatch_sources`](../src/dispatch_sources/README.md) | no | no | mojo_library | yes | build gate |
 | [`dynamic_filter`](../src/dynamic_filter/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
+| [`email_code`](../src/email_code/README.md) | no | no | mojo_library | yes | build gate |
 | [`encoding`](../src/encoding/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`engine_runtime`](../src/engine_runtime/README.md) | no | no | mojo_library | yes | build gate |
 | [`eval`](../src/eval/README.md) | no | no | mojo_library | yes | build gate |
@@ -157,6 +163,7 @@ Run by nobody:
 | [`iceberg`](../src/iceberg/README.md) | no | no | mojo_library | yes | build gate |
 | [`iceberg_catalog`](../src/iceberg_catalog/README.md) | no | no | mojo_library | yes | build gate |
 | [`iceberg_scan`](../src/iceberg_scan/README.md) | no | no | mojo_library | yes | build gate |
+| [`identity_token`](../src/identity_token/README.md) | no | no | mojo_library | yes | build gate |
 | [`imap_server`](../src/imap_server/README.md) | no | no | mojo_library | yes | build gate |
 | [`job_report_proto`](../src/job_report_proto/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`job_supervisor`](../src/job_supervisor/README.md) | no | no | mojo_library | yes | build gate |
@@ -182,6 +189,7 @@ Run by nobody:
 | [`log`](../src/log/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`log_index`](../src/log_index/README.md) | no | no | mojo_library | yes | build gate |
 | [`log_query`](../src/log_query/README.md) | no | no | mojo_library | yes | build gate |
+| [`login_tokens`](../src/login_tokens/README.md) | no | no | mojo_library | yes | build gate |
 | [`lowering`](../src/lowering/README.md) | no | no | mojo_library | yes | build gate |
 | [`lowering_rules`](../src/lowering_rules/README.md) | no | no | mojo_library | yes | build gate |
 | [`lz4`](../src/lz4/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
@@ -231,6 +239,7 @@ Run by nobody:
 | [`parquet_footers`](../src/parquet_footers/README.md) | no | no | mojo_library | yes | build gate |
 | [`parquet_scan`](../src/parquet_scan/README.md) | no | no | mojo_library | yes | build gate |
 | [`parquet_writer`](../src/parquet_writer/README.md) | no | no | mojo_library | yes | build gate |
+| [`password`](../src/password/README.md) | no | no | mojo_library | yes | build gate |
 | [`phase_timers`](../src/phase_timers/README.md) | no | no | mojo_library | yes | build gate |
 | [`physical_plan`](../src/physical_plan/README.md) | no | no | mojo_library | yes | build gate |
 | [`pipeline_exec`](../src/pipeline_exec/README.md) | no | no | mojo_library | yes | build gate |
@@ -242,6 +251,9 @@ Run by nobody:
 | [`pplan_wire`](../src/pplan_wire/README.md) | no | no | mojo_library | yes | build gate |
 | [`proto_codec`](../src/proto_codec/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`protobuf`](../src/protobuf/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
+| [`push_fcm`](../src/push_fcm/README.md) | no | no | mojo_library | yes | build gate |
+| [`push_provider`](../src/push_provider/README.md) | no | no | mojo_library | yes | build gate |
+| [`rate_limit`](../src/rate_limit/README.md) | no | no | mojo_library | yes | build gate |
 | [`resource_gate`](../src/resource_gate/README.md) | no | no | mojo_library | yes | build gate |
 | [`resources`](../src/resources/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`retry`](../src/retry/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
