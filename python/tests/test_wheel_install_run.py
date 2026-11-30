@@ -9,10 +9,16 @@ the wheels the install tests install, and for the ones they must refuse.
   version, the machine, and on macOS `macosx_<v>_<machine>` or `universal2`
   up to the macOS version, never a Linux tag there or a macOS tag on Linux.
 
+And the requirements it holds an installed distribution to
+(`parse_requirement`, `marker_holds`): one that an extra turns on, alone or
+joined by `and`, is none; one with `sys_platform` or `python_version`
+clauses joined by `and` is one only where every clause holds; any other
+marker (`or`, parentheses, another variable) is refused, by name.
+
     test_wheel_install_run.py
 """
 
-from wheel_install_run import supported
+from wheel_install_run import Refused, marker_holds, parse_requirement, supported
 
 GLIBC = (2, 35)
 LINUX_X86 = dict(machine="x86_64", glibc=GLIBC)
@@ -56,11 +62,86 @@ def test_a_tag_without_three_parts_is_refused():
     assert not supported("cp310-abi3", 13, **LINUX_X86)
 
 
+def test_a_platform_marker_holds_on_its_platform_alone():
+    assert marker_holds('sys_platform == "win32"', "3.13.16", "win32")
+    assert not marker_holds('sys_platform == "win32"', "3.13.16", "linux")
+    assert marker_holds("sys_platform != 'win32'", "3.13.16", "linux")
+    assert not marker_holds("sys_platform != 'darwin'", "3.13.16", "darwin")
+    # A platform is a name, not a version: no ordering of it is evaluated.
+    assert marker_holds('sys_platform < "win32"', "3.13.16", "linux") is None
+
+
+def test_a_python_version_marker_compares_the_minor():
+    assert not marker_holds('python_version < "3.9"', "3.13.16", "linux")
+    assert marker_holds('python_version < "3.14"', "3.13.16", "linux")
+    assert marker_holds('python_version >= "3.13"', "3.13.16", "linux")
+    assert not marker_holds('python_version > "3.13"', "3.13.16", "linux")
+    assert marker_holds('python_version == "3.13"', "3.13.16", "linux")
+    assert marker_holds('python_version != "3.12"', "3.13.16", "linux")
+    assert marker_holds('python_version <= "3.13"', "3.13.16", "linux")
+
+
+def test_clauses_joined_by_and_hold_only_together():
+    assert marker_holds('sys_platform == "linux" and python_version >= "3.13"', "3.13.16", "linux")
+    assert not marker_holds('sys_platform == "linux" and python_version < "3.13"', "3.13.16", "linux")
+    assert not marker_holds('sys_platform == "win32" and python_version >= "3.13"', "3.13.16", "linux")
+
+
+def test_other_markers_are_not_evaluated():
+    assert marker_holds('platform_machine == "x86_64"', "3.13.16", "linux") is None
+    assert marker_holds('sys_platform == "win32" or python_version < "3.9"', "3.13.16", "linux") is None
+    assert marker_holds('(sys_platform == "win32")', "3.13.16", "linux") is None
+    assert marker_holds('sys_platform == "win32")', "3.13.16", "linux") is None
+    assert marker_holds('(sys_platform == "win32"', "3.13.16", "linux") is None
+    assert marker_holds('sys_platform == "linux" and platform_machine == "x86_64"', "3.13.16", "linux") is None
+    assert marker_holds("sys_platform == win32", "3.13.16", "linux") is None
+
+
+def test_a_requirement_is_one_only_where_its_marker_holds():
+    assert parse_requirement("Jinja2>=3.1", "3.13.16", "linux") == ("jinja2", ">=3.1")
+    assert parse_requirement('colorama>=0.4.6; sys_platform == "win32"', "3.13.16", "linux") is None
+    assert parse_requirement('colorama>=0.4.6; sys_platform == "win32"', "3.13.16", "win32") == ("colorama", ">=0.4.6")
+    assert parse_requirement('pytz>=2015.7; python_version < "3.9"', "3.13.16", "linux") is None
+    assert parse_requirement('pytest; extra == "test"', "3.13.16", "linux") is None
+    # babel's: an extra and a platform; no extra is installed.
+    assert parse_requirement('tzdata; sys_platform == "win32" and extra == "dev"', "3.13.16", "win32") is None
+    assert parse_requirement('tzdata; extra == "dev" and sys_platform == "linux"', "3.13.16", "linux") is None
+    # urllib3's: a parenthesized clause this does not evaluate, and an extra.
+    assert parse_requirement("brotli>=1.2.0; (platform_python_implementation == 'CPython') and extra == 'brotli'", "3.13.16", "linux") is None
+
+
+def test_a_requirement_with_another_marker_is_refused_by_name():
+    try:
+        parse_requirement('numpy; platform_machine == "x86_64"', "3.13.16", "linux")
+    except Refused as e:
+        assert str(e) == (
+            'the requirement numpy; platform_machine == "x86_64" has the environment marker'
+            ' platform_machine == "x86_64", which is not evaluated here'
+        ), str(e)
+    else:
+        raise AssertionError("a platform_machine marker was evaluated")
+
+
+def test_an_extra_joined_by_or_is_refused():
+    try:
+        parse_requirement('tzdata; extra == "dev" or sys_platform == "win32"', "3.13.16", "linux")
+    except Refused as e:
+        assert "which is not evaluated here" in str(e), str(e)
+    else:
+        raise AssertionError("an `or` marker was evaluated")
+    try:
+        parse_requirement("x; (extra == 'a' or extra == 'b') and sys_platform == 'linux'", "3.13.16", "linux")
+    except Refused as e:
+        assert "which is not evaluated here" in str(e), str(e)
+    else:
+        raise AssertionError("an `or` marker was evaluated")
+
+
 def main():
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     for _, test in tests:
         test()
-    print("wheel_install_run tags: {} tests".format(len(tests)))
+    print("wheel_install_run tags and requirements: {} tests".format(len(tests)))
 
 
 if __name__ == "__main__":

@@ -263,8 +263,12 @@ wheel_file(
     name = "komira_wheel",
     files = _PY_FILES | _LINUX_NATIVE_FILES,
     executable = sorted(_LINUX_NATIVE_FILES.keys()),
-    # The examples of the common tasks run on it (python/docs/tasks/BUCK).
-    visibility = ["komira//python/docs/tasks:"],
+    # The examples of the common tasks run on it (python/docs/tasks/BUCK),
+    # and the API reference is generated from it (python/docs/reference/BUCK).
+    visibility = [
+        "komira//python/docs/reference:",
+        "komira//python/docs/tasks:",
+    ],
     **_WHEEL
 )
 
