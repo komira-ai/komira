@@ -3,10 +3,13 @@ the site reads (python/bench/results.json; python/bench/README.md says what
 each field means).
 
 `merge(parts, sizes, harness_sha256)` builds it from the parts of one run
-(run.py), and refuses, with `ValueError` naming the problem, parts that are
-not exactly one per task of `tasks.TASKS` and row count of `sizes`, that
-disagree on the run id, seed, warm runs or time limit, or whose libraries
-report different versions. `validate(doc, sizes, harness_sha256)` holds a
+(run.py), each of which ran one or more of the libraries, and refuses, with
+`ValueError` naming the problem, parts whose entries are not exactly one per
+task of `tasks.TASKS`, row count of `sizes` and library, that disagree on
+the run id, seed, warm runs or time limit, whose libraries report different
+versions, or that, for one task and size, wrote different data (a file's
+SHA-256 or size differs). It compares the answers of the libraries of a task
+and size across their parts (`run.agreement`). `validate(doc, sizes, harness_sha256)` holds a
 results document to the same shape, and to the harness that made it: the
 document's `harness_sha256` must be `harness_sha256`, the digest of the
 harness's sources now (`harness_digest`), so a change to what is measured
@@ -20,6 +23,7 @@ import os
 import statistics
 
 from . import machine as machine_mod
+from . import run as run_mod
 from . import tasks as tasks_mod
 
 FORMAT = 1
@@ -43,7 +47,16 @@ METHOD = {
         "peak resident set of the library's process during the cold run (Linux VmHWM, reset when the run "
         "starts), the inputs it holds included; peak_rss_warm_bytes is the same over the warm runs"
     ),
-    "order": "the libraries run one at a time, in the order of `libraries`, each in a process of its own",
+    "limit": (
+        "a part, writing the data and running one library, may take timeout_s seconds; a library still "
+        "running then is killed and its status is timed_out"
+    ),
+    "order": (
+        "each library runs a task at a size in a build action of its own (a part), which writes the data "
+        "from the seed and runs the library in a process of its own; the parts run one at a time, in the "
+        "order of `libraries` within a task and size, and the merge refuses the parts of a task and size "
+        "whose data files differ (SHA-256 and size)"
+    ),
     "statistic": "median of the warm runs, which follow the cold run in the same process; the answer of the last warm run is checked after every timed run",
     "threads": (
         "komira: Session(threads=) set to the CPUs the process may use; polars: its own pool, sized from "
@@ -76,6 +89,8 @@ def _seconds(ns):
 def _entry(part, e, machine_index):
     out = {
         "library": e["library"],
+        "loadavg_after": e.get("loadavg_after"),
+        "loadavg_before": e.get("loadavg_before"),
         "machine": machine_index,
         "rows": part["rows"],
         "status": e["status"],
@@ -113,15 +128,33 @@ def _same(parts, field):
     return parts[0][field]
 
 
+def _data(task, rows, group):
+    """{file: {bytes, sha256, seconds: {library: s}}} of the parts `group`
+    of `task` at `rows` rows, which must have written the same files."""
+    files, seen = {}, None
+    for p in group:
+        if not p["files"]:
+            continue
+        mine = {n: (f["bytes"], f["sha256"]) for n, f in p["files"].items()}
+        if seen is not None and mine != seen:
+            raise ValueError("the parts of {} at {} rows wrote different data: {} and {}".format(task, rows, sorted(seen.items()), sorted(mine.items())))
+        seen = mine
+        for n, f in p["files"].items():
+            out = files.setdefault(n, {"bytes": f["bytes"], "seconds": {}, "sha256": f["sha256"]})
+            for e in p["entries"]:
+                out["seconds"][e["library"]] = f["seconds"]
+    return files
+
+
 def merge(parts, sizes, harness_sha256):
     """The results document of `parts` (the module's doc)."""
-    want = [(t.id, n) for n in sizes for t in tasks_mod.TASKS]
-    got = sorted((p["task"], p["rows"]) for p in parts)
+    want = [(t.id, n, lib) for n in sizes for t in tasks_mod.TASKS for lib in tasks_mod.LIBRARIES]
+    got = sorted((p["task"], p["rows"], e["library"]) for p in parts for e in p["entries"])
     if got != sorted(want):
         missing = sorted(set(want) - set(got))
         extra = sorted(set(got) - set(want))
         dup = sorted({k for k in got if got.count(k) > 1})
-        raise ValueError("the parts are not one per task and size: missing {}, not of the run {}, twice {}".format(missing, extra, dup))
+        raise ValueError("the parts are not one per task, size and library: missing {}, not of the run {}, twice {}".format(missing, extra, dup))
     for field in ("format", "run_id", "runs", "seed", "timeout_s", "versions"):
         _same(parts, field)
     if parts[0]["format"] != FORMAT:
@@ -133,24 +166,32 @@ def merge(parts, sizes, harness_sha256):
                 seen = versions.setdefault(e["library"], e["version"])
                 if seen != e["version"]:
                     raise ValueError("{} reports versions {} and {}".format(e["library"], seen, e["version"]))
-    order = {k: i for i, k in enumerate(want)}
-    parts = sorted(parts, key=lambda p: order[(p["task"], p["rows"])])
     machines, results, part_rows = [], [], []
-    for p in parts:
-        m = machine_mod.stable(p["machine"])
-        if m not in machines:
-            machines.append(m)
-        index = machines.index(m)
-        by_lib = {e["library"]: e for e in p["entries"]}
-        results += [_entry(p, by_lib[lib], index) for lib in tasks_mod.LIBRARIES]
-        part_rows.append({
-            "answers_equal": p["answers_equal"],
-            "files": p["files"],
-            "machine": index,
-            "probe": p["machine"],
-            "rows": p["rows"],
-            "task": p["task"],
-        })
+    for n in sizes:
+        for t in tasks_mod.TASKS:
+            group = [p for p in parts if (p["task"], p["rows"]) == (t.id, n)]
+            files = _data(t.id, n, group)
+            by_lib, where = {}, {}
+            for p in group:
+                m = machine_mod.stable(p["machine"])
+                if m not in machines:
+                    machines.append(m)
+                for e in p["entries"]:
+                    by_lib[e["library"]] = dict(e)
+                    where[e["library"]] = (machines.index(m), p["machine"])
+            entries = [by_lib[lib] for lib in tasks_mod.LIBRARIES]
+            equal = run_mod.agreement(entries)
+            results += [_entry(group[0], e, where[e["library"]][0]) for e in entries]
+            indexes = {lib: where[lib][0] for lib in tasks_mod.LIBRARIES}
+            part_rows.append({
+                "answers_equal": equal,
+                "files": files,
+                "machines": indexes,
+                "probes": {lib: where[lib][1] for lib in tasks_mod.LIBRARIES},
+                "rows": n,
+                "same_machine": len(set(indexes.values())) == 1,
+                "task": t.id,
+            })
     return {
         "format": FORMAT,
         "harness_sha256": harness_sha256,

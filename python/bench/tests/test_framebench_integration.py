@@ -12,6 +12,7 @@ In order:
   three answers agree, and they equal the answer pyarrow computes on its own
   from the data files the part wrote (`oracle`), which is how a defect all
   three libraries' code shared would show;
+- a part of one library (`--libraries`) runs only that library;
 - a part whose `--after` is not a part is refused, naming it;
 - `child` of an unknown task writes the error to its report and exits 1;
 - `spawn` of a child that raises names its last line; of one that ends on
@@ -94,7 +95,7 @@ def oracle(task, d):
     raise AssertionError("no oracle for {}".format(task.id))
 
 
-def run_part_cli(task_id, workdir, after=None):
+def run_part_cli(task_id, workdir, after=None, extra=()):
     out = os.path.join(workdir, "part.json")
     run_id = os.path.join(workdir, "run_id")
     with open(run_id, "w", encoding="utf-8") as f:
@@ -102,6 +103,7 @@ def run_part_cli(task_id, workdir, after=None):
     argv = main_argv() + ["part", "--task", task_id, "--rows", str(ROWS), "--seed", "7", "--runs", "2", "--timeout-s", "600", "--run-id", run_id, "--out-json", out]
     if after:
         argv += ["--after", after]
+    argv += list(extra)
     p = subprocess.run(argv, cwd=workdir, stdin=subprocess.DEVNULL, capture_output=True, check=False)
     return p, out
 
@@ -139,6 +141,16 @@ def test_every_task_through_bench_main_agrees_with_pyarrow():
         assert want.num_rows > 0, task_id
         assert part["answers_equal"] or failures, task_id
     assert not failures, "; ".join(failures)
+
+
+def test_a_part_of_one_library_runs_only_it():
+    d = tempfile.mkdtemp(dir=os.getcwd())
+    p, out = run_part_cli("groupby_sum", d, extra=["--libraries", "polars"])
+    assert p.returncode == 0, p.stderr.decode()[-2000:]
+    with open(out, encoding="utf-8") as f:
+        part = json.load(f)
+    assert part["libraries"] == ["polars"] and [e["library"] for e in part["entries"]] == ["polars"]
+    assert part["entries"][0]["status"] == "ok" and part["answers_equal"] is False
 
 
 def test_a_part_after_something_that_is_not_a_part_is_refused():

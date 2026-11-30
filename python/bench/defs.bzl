@@ -6,10 +6,11 @@ build farm.
 of the environment (pandas, polars and their closure), and `WHEEL_FILES` the
 labels of all of them (python/bench/BUCK downloads them).
 
-`TASKS`, `SIZES`, `SEED`, `RUNS` and `TIMEOUT_S` are the run: the tasks of
-python/bench/framebench/tasks.py, in its order (the unit test holds the two
-lists equal), at each row count, from the one seed, with `RUNS` warm runs
-after the cold one and `TIMEOUT_S` seconds for one library's process.
+`TASKS`, `LIBRARIES`, `SIZES`, `SEED`, `RUNS` and `TIMEOUT_S` are the run:
+the tasks and libraries of python/bench/framebench/tasks.py, in its order
+(the unit test holds the lists equal), at each row count, from the one seed,
+with `RUNS` warm runs after the cold one and `TIMEOUT_S` seconds for a whole
+part.
 
 `framebench_action(name, args, wheels, python, lib, files, parts)` is one
 build action: `wheels` installed into an empty virtual environment of the
@@ -23,9 +24,10 @@ working directory, and the data written there, is deleted when the script
 passes.
 
 `framebench(name, wheels, python, lib, run_id)` declares the whole run:
-`<task>_<size>` for each size of `SIZES` and task of `TASKS` (size first),
-each a `part` action that takes the part before it as `--after`, so the
-farm runs them one after another and no two parts share a machine's time;
+`<task>_<size>_<library>` for each size of `SIZES`, task of `TASKS` and
+library of `LIBRARIES` (in that order), each a `part` action of that one
+library that takes the part before it as `--after`, so the farm runs them
+one after another and no two parts share a machine's time;
 and `name`, the `merge` of every part: the results document. `run_id` is a
 source file whose first line names the run: it is an input of every part,
 so changing it runs them all again, and it is written into the results.
@@ -80,11 +82,22 @@ SIZES = {
     "100m": 100000000,
 }
 
+LIBRARIES = [
+    "pandas",
+    "polars",
+    "komira",
+]
+
 SEED = 7
 
 RUNS = 5
 
-TIMEOUT_S = 1800
+# The limit of one part: writing the data and one library's runs. The farm's
+# executor stops an action at 3600 s when the action names no timeout of its
+# own, and a build action names none; a part ends within this limit
+# (python/bench/framebench/run.py), so the executor never stops one and the
+# parts after it still run.
+TIMEOUT_S = 3300
 
 def _framebench_action_impl(ctx):
     dist = ctx.attrs.python[PythonDistInfo]
@@ -150,32 +163,35 @@ def _framebench_macro(name, wheels, python, lib, run_id, visibility = None):
     after = None
     for size, rows in SIZES.items():
         for task in TASKS:
-            part = "{}_{}".format(task, size)
-            files = {"--run-id": run_id}
-            if after:
-                files["--after"] = after
-            _framebench_action_macro(
-                name = part,
-                args = [
-                    "part",
-                    "--task",
-                    task,
-                    "--rows",
-                    str(rows),
-                    "--seed",
-                    str(SEED),
-                    "--runs",
-                    str(RUNS),
-                    "--timeout-s",
-                    str(TIMEOUT_S),
-                ],
-                wheels = wheels,
-                python = python,
-                lib = lib,
-                files = files,
-            )
-            after = ":" + part
-            parts.append(":" + part)
+            for library in LIBRARIES:
+                part = "{}_{}_{}".format(task, size, library)
+                files = {"--run-id": run_id}
+                if after:
+                    files["--after"] = after
+                _framebench_action_macro(
+                    name = part,
+                    args = [
+                        "part",
+                        "--task",
+                        task,
+                        "--libraries",
+                        library,
+                        "--rows",
+                        str(rows),
+                        "--seed",
+                        str(SEED),
+                        "--runs",
+                        str(RUNS),
+                        "--timeout-s",
+                        str(TIMEOUT_S),
+                    ],
+                    wheels = wheels,
+                    python = python,
+                    lib = lib,
+                    files = files,
+                )
+                after = ":" + part
+                parts.append(":" + part)
     _framebench_action_macro(
         name = name,
         args = ["merge", "--sizes", ",".join([str(r) for r in SIZES.values()])],

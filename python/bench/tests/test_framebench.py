@@ -4,11 +4,12 @@ process and nothing read from the machine: the clock, the memory, the
 children and the machine are the test's own.
 
     <prefix>/bin/python3.13 -I test_framebench.py --site <dir> [--host-lib <lib>]...
-        --runs <n> --seed <n> --sizes <n,...> --tasks <id,...>
+        --libraries <name,...> --runs <n> --seed <n> --sizes <n,...> --tasks <id,...>
         --catalogue <catalogue.json> --lib <dir> --main <bench_main.py>
         --results <results.json>
 
-`--runs`, `--seed`, `--sizes` and `--tasks` are python/bench/defs.bzl's;
+`--libraries`, `--runs`, `--seed`, `--sizes` and `--tasks` are
+python/bench/defs.bzl's;
 `--results` is the committed results document. Every `test_*` function
 runs; a failing one is named, and the first failure is raised.
 """
@@ -40,7 +41,7 @@ def parse(argv):
         else:
             opts[flag[2:]] = argv[i + 1]
         i += 2
-    for k in ("catalogue", "lib", "main", "results", "runs", "seed", "sizes", "tasks"):
+    for k in ("catalogue", "lib", "libraries", "main", "results", "runs", "seed", "sizes", "tasks"):
         if k not in opts:
             raise SystemExit("test_framebench: --{} is required".format(k))
     return opts
@@ -72,6 +73,12 @@ def test_tasks_are_the_runs_tasks_in_order():
     from framebench import tasks
 
     assert [t.id for t in tasks.TASKS] == OPTS["tasks"].split(","), (OPTS["tasks"], [t.id for t in tasks.TASKS])
+
+
+def test_libraries_are_the_runs_libraries_in_order():
+    from framebench import tasks
+
+    assert list(tasks.LIBRARIES) == OPTS["libraries"].split(","), (OPTS["libraries"], tasks.LIBRARIES)
 
 
 def test_every_task_is_a_catalogue_entry():
@@ -708,11 +715,17 @@ class _Children:
         self.plan = plan
         self.gen_ok = gen_ok
         self.calls = []
+        self.given = []
+        self.clock = None
+        self.takes = {}
 
     def __call__(self, argv, timeout_s):
         from framebench import run
 
         self.calls.append(argv)
+        self.given.append(timeout_s)
+        if self.clock is not None:
+            self.clock.now += self.takes.get(argv[1], 0)
         command = argv[1] if argv[0] == "main" else None
         assert command in ("gen", "child"), argv
         args = dict(zip(argv[2::2], argv[3::2]))
@@ -739,20 +752,33 @@ class _Children:
         return run.Outcome(-signal.SIGKILL, True, "")
 
 
-def _opts(workdir, runs=5):
-    from framebench import run
+def _opts(workdir, runs=5, libraries=None):
+    from framebench import run, tasks
 
-    return run.Options(seed=7, runs=runs, timeout_s=1800, workdir=workdir, threads=2, run_id="r1", child_argv=["main"])
+    return run.Options(seed=7, runs=runs, timeout_s=1800, workdir=workdir, threads=2, run_id="r1", child_argv=["main"], libraries=libraries or tasks.LIBRARIES)
 
 
-def _part(plan, task="groupby_sum", rows=1000, gen_ok=True):
+class _Seconds:
+    """A monotonic clock of the test's: `now` seconds, moved by the
+    children (`_Children.takes`)."""
+
+    def __init__(self):
+        self.now = 100.0
+
+    def __call__(self):
+        return self.now
+
+
+def _part(plan, task="groupby_sum", rows=1000, gen_ok=True, libraries=None, takes=None):
     from framebench import run, tasks
 
     d = scratch()
     children = _Children(plan, gen_ok)
+    clock = _Seconds()
+    children.clock, children.takes = clock, takes or {}
     loads = iter([[1.0, 1.0, 1.0], [2.0, 2.0, 2.0]] * 3)
     synced = []
-    part = run.run_part(tasks.task(task), rows, _opts(d), child=children, probe=lambda: {"probe": 1}, load=lambda: next(loads), sync=lambda: synced.append(len(children.calls)))
+    part = run.run_part(tasks.task(task), rows, _opts(d, libraries=libraries), child=children, probe=lambda: {"probe": 1}, load=lambda: next(loads), sync=lambda: synced.append(len(children.calls)), clock=clock)
     shutil.rmtree(d)
     children.synced = synced
     return part, children
@@ -774,6 +800,7 @@ def test_a_part_runs_each_library_in_order_and_compares_the_answers():
     assert part["machine"] == {"probe": 1}
     assert (part["task"], part["rows"], part["runs"], part["seed"], part["run_id"], part["timeout_s"], part["format"]) == ("groupby_sum", 1000, 5, 7, "r1", 1800, 1)
     assert sorted(part["versions"]) == ["numpy", "pyarrow", "python"]
+    assert part["libraries"] == ["pandas", "polars", "komira"]
 
 
 def test_a_part_whose_answers_all_agree():
@@ -788,9 +815,42 @@ def test_a_part_records_each_way_a_library_fails():
     assert got == [
         ("pandas", "failed", "MemoryError: "),
         ("polars", "killed", "ended by SIGKILL"),
-        ("komira", "timed_out", "killed after the limit of 1800 s"),
+        ("komira", "timed_out", "killed at the part's limit of 1800 s"),
     ], got
     assert part["answers_equal"] is False
+
+
+def test_each_child_is_given_what_is_left_of_the_parts_limit():
+    part, children = _part({"pandas": ("ok", "a"), "polars": ("ok", "a"), "komira": ("ok", "a")}, takes={"gen": 300, "child": 400})
+    # 1800 s for the part: the data takes 300, then each library 400.
+    assert children.given == [1800, 1500, 1100, 700], children.given
+    assert [e["status"] for e in part["entries"]] == ["ok", "ok", "ok"]
+
+
+def test_a_library_not_started_before_the_parts_limit_is_timed_out():
+    part, children = _part({"pandas": ("ok", "a"), "polars": ("ok", "a"), "komira": ("ok", "a")}, takes={"gen": 100, "child": 850})
+    # pandas has 1700 s, polars 850, and komira none.
+    assert children.given == [1800, 1700, 850], children.given
+    assert [c[1] for c in children.calls] == ["gen", "child", "child"]
+    got = [(e["library"], e["status"], e.get("error")) for e in part["entries"]]
+    assert got == [("pandas", "ok", None), ("polars", "ok", None), ("komira", "timed_out", "the part's limit of 1800 s was spent before it started")], got
+    assert part["entries"][2]["loadavg_before"] is None
+    assert part["answers_equal"] is True
+
+
+def test_data_not_written_within_the_parts_limit_fails_every_library():
+    part, children = _part({}, task="join", takes={"gen": 1800})
+    # lineitem.parquet takes the whole limit; orders.parquet is never started.
+    assert [c[1] for c in children.calls] == ["gen"] and children.given == [1800]
+    error = "the data was not written: the part's limit of 1800 s was spent before orders.parquet was written"
+    assert [(e["status"], e["error"]) for e in part["entries"]] == [("failed", error)] * 3
+
+
+def test_a_part_of_one_library():
+    part, children = _part({"polars": ("ok", "a")}, libraries=("polars",))
+    assert [dict(zip(c[2::2], c[3::2])).get("--library") for c in children.calls] == [None, "polars"]
+    assert [e["library"] for e in part["entries"]] == ["polars"] and part["libraries"] == ["polars"]
+    assert part["entries"][0]["answer_agrees"] is None and part["answers_equal"] is False
 
 
 def test_a_failure_without_a_report_is_named_by_its_last_line_or_status():
@@ -838,7 +898,9 @@ def test_a_join_part_writes_both_tables():
 # ---- results ------------------------------------------------------------------
 
 
-def _parts(entries=None):
+def _parts(entries=None, split=False):
+    """A run's parts: one per task and size of every library, or, `split`,
+    one per task, size and library."""
     from framebench import tasks
 
     parts = []
@@ -848,7 +910,9 @@ def _parts(entries=None):
                 {"library": lib, "status": "ok", "answer": {"rows": 3, "sha256": "a"}, "answer_agrees": True, "answer_error": None, "input_dtypes": {}, "version": "1." + lib, "cold_ns": 5_000_000_000, "warm_ns": [3_000_000, 1_000_000, 2_000_000, 5_000_000, 4_000_000], "load_ns": 1, "peak_rss_bytes": 9, "peak_rss_warm_bytes": 8, "peak_scope": "task", "rss_after_load_bytes": 4, "threads": {"threads": 2}}
                 for lib in tasks.LIBRARIES
             ]
-            parts.append({"answers_equal": True, "entries": es, "files": {}, "format": 1, "machine": {"affinity_cpus": 2, "cgroup_cpu_max": None, "cgroup_memory_max": None, "cpu_model": "m", "kernel": "k", "logical_cpus": 2, "mem_total_bytes": 1, "os": "o", "physical_cores": 1, "threads": 2, "loadavg": [float(n)]}, "rows": n, "run_id": "r1", "runs": 5, "seed": 7, "task": t.id, "timeout_s": 1800, "versions": {"numpy": "2", "pyarrow": "25", "python": "3.13"}})
+            files = {"lineitem.parquet": {"bytes": n, "seconds": 0.5, "sha256": "d" * 64}}
+            groups = [[e] for e in es] if split else [es]
+            parts += [{"answers_equal": True, "entries": g, "files": dict(files), "format": 1, "machine": {"affinity_cpus": 2, "cgroup_cpu_max": None, "cgroup_memory_max": None, "cpu_model": "m", "kernel": "k", "logical_cpus": 2, "mem_total_bytes": 1, "os": "o", "physical_cores": 1, "threads": 2, "loadavg": [float(n)]}, "rows": n, "run_id": "r1", "runs": 5, "seed": 7, "task": t.id, "timeout_s": 1800, "versions": {"numpy": "2", "pyarrow": "25", "python": "3.13"}} for g in groups]
     return parts
 
 
@@ -868,6 +932,52 @@ def test_merge_builds_the_results_document():
     assert doc["run_id"] == "r1" and doc["seed"] == 7 and doc["format"] == 1
     assert [t["id"] for t in doc["tasks"]] == [t.id for t in tasks.TASKS]
     assert len(doc["parts"]) == len(doc["tasks"]) * len(sizes())
+    row = doc["parts"][0]
+    assert row["machines"] == {"pandas": 0, "polars": 0, "komira": 0} and row["same_machine"] is True
+    assert row["files"] == {"lineitem.parquet": {"bytes": sizes()[0], "seconds": {"pandas": 0.5, "polars": 0.5, "komira": 0.5}, "sha256": "d" * 64}}
+    assert sorted(row["probes"]) == ["komira", "pandas", "polars"]
+
+
+def test_merge_compares_the_answers_of_parts_of_one_library_each():
+    from framebench import results, tasks
+
+    def entries(task, n):
+        out = [dict(e) for e in _parts()[0]["entries"]]
+        if task == "join":
+            out[2]["answer"] = {"rows": 3, "sha256": "b"}
+        return out
+
+    parts = _parts(entries, split=True)
+    assert len(parts) == len(tasks.TASKS) * len(sizes()) * len(tasks.LIBRARIES)
+    for p in parts:
+        # Each part on its own compares nothing.
+        p["answers_equal"] = False
+        p["entries"][0]["answer_agrees"] = None
+        p["entries"][0]["loadavg_before"] = [float(p["rows"])] * 3
+    parts[1]["machine"] = dict(parts[1]["machine"], cpu_model="other")
+    doc = results.merge(parts, sizes(), "h")
+    results.validate(doc, sizes(), "h")
+    equal = {(r["task"], r["rows"]): r["answers_equal"] for r in doc["parts"]}
+    assert equal == {(t.id, n): t.id != "join" for n in sizes() for t in tasks.TASKS}, equal
+    join = [r["answer_agrees"] for r in doc["results"] if r["task"] == "join"]
+    assert join == [True, True, False] * len(sizes()), join
+    first = doc["parts"][0]
+    assert first["machines"] == {"pandas": 0, "polars": 1, "komira": 0} and first["same_machine"] is False
+    assert doc["results"][0]["loadavg_before"] == [float(sizes()[0])] * 3
+
+
+def test_merge_refuses_parts_of_one_task_and_size_that_wrote_different_data():
+    from framebench import results, tasks
+
+    parts = _parts(split=True)
+    parts[1]["files"] = {"lineitem.parquet": {"bytes": 1, "seconds": 0.5, "sha256": "e" * 64}}
+    t, n = tasks.TASKS[0].id, sizes()[0]
+    raises(ValueError, lambda: results.merge(parts, sizes(), "h"), "the parts of {} at {} rows wrote different data: {} and {}".format(t, n, [("lineitem.parquet", (n, "d" * 64))], [("lineitem.parquet", (1, "e" * 64))]))
+    # A part whose data was not written has no files to compare.
+    parts[1]["files"] = {}
+    parts[1]["entries"] = [{"library": "polars", "status": "failed", "error": "the data was not written: x"}]
+    doc = results.merge(parts, sizes(), "h")
+    assert doc["parts"][0]["files"]["lineitem.parquet"]["seconds"] == {"pandas": 0.5, "komira": 0.5}
 
 
 def test_merge_keeps_failures_and_names_their_machine():
@@ -884,19 +994,19 @@ def test_merge_keeps_failures_and_names_their_machine():
     doc = results.merge(parts, sizes(), "h")
     results.validate(doc, sizes(), "h")
     killed = [r for r in doc["results"] if r["status"] != "ok"]
-    assert killed == [{"error": "ended by SIGKILL", "library": "pandas", "machine": 0, "rows": sizes()[-1], "status": "killed", "task": "sort"}], killed
+    assert killed == [{"error": "ended by SIGKILL", "library": "pandas", "loadavg_after": None, "loadavg_before": None, "machine": 0, "rows": sizes()[-1], "status": "killed", "task": "sort"}], killed
     assert len(doc["machines"]) == 2 and doc["results"][-1]["machine"] == 1
 
 
 def test_merge_refuses_parts_that_are_not_one_run():
     from framebench import results, tasks
 
-    parts = _parts()
-    first = (tasks.TASKS[0].id, sizes()[0])
-    raises(ValueError, lambda: results.merge(parts[1:], sizes(), "h"), "the parts are not one per task and size: missing [{!r}], not of the run [], twice []".format(first))
-    raises(ValueError, lambda: results.merge(parts + parts[:1], sizes(), "h"), "the parts are not one per task and size: missing [], not of the run [], twice [{!r}]".format(first))
+    parts = _parts(split=True)
+    first = (tasks.TASKS[0].id, sizes()[0], "pandas")
+    raises(ValueError, lambda: results.merge(parts[1:], sizes(), "h"), "the parts are not one per task, size and library: missing [{!r}], not of the run [], twice []".format(first))
+    raises(ValueError, lambda: results.merge(parts + parts[:1], sizes(), "h"), "the parts are not one per task, size and library: missing [], not of the run [], twice [{!r}]".format(first))
     other = dict(parts[0], rows=5)
-    raises(ValueError, lambda: results.merge(parts[1:] + [other], sizes(), "h"), "the parts are not one per task and size: missing [{!r}], not of the run [{!r}], twice []".format(first, (first[0], 5)))
+    raises(ValueError, lambda: results.merge(parts[1:] + [other], sizes(), "h"), "the parts are not one per task, size and library: missing [{!r}], not of the run [{!r}], twice []".format(first, (first[0], 5, "pandas")))
     renamed = [dict(p) for p in parts]
     renamed[3]["run_id"] = "r2"
     raises(ValueError, lambda: results.merge(renamed, sizes(), "h"), "the parts disagree on run_id: 'r1', 'r2'")
@@ -1009,6 +1119,7 @@ def test_bench_main_refuses_command_lines_it_does_not_take():
     _exits(lib + ["gen", "--rows"], "--rows needs a value")
     _exits(["gen"], "--lib is required")
     _exits(lib + ["dance"], "no command dance; the commands are part, merge, child, gen")
+    _exits(lib + ["part", "--task", "sort", "--libraries", "pandas,duckdb"], "--libraries names duckdb; the libraries are pandas, polars, komira")
     _exits(lib + ["gen", "--file", "lineitem.csv", "--out", "x", "--report", "y", "--rows", "ten", "--seed", "7"], "--rows ten is not an integer")
 
 

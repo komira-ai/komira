@@ -1,9 +1,10 @@
 load("@komira//python/bench:defs.bzl", "WHEEL_FILES", "framebench")
 
 # The run of the benchmark of komira against pandas and polars
-# (python/bench/README.md): `<task>_<size>` for every task and row count of
-# python/bench/defs.bzl, one after another on the build farm, and `:results`,
-# the results document python/bench/results.json is a copy of. Built on
+# (python/bench/README.md): `<task>_<size>_<library>` for every task, row
+# count and library of python/bench/defs.bzl, one after another on the build
+# farm, and `:results`, the results document python/bench/results.json is a
+# copy of. Built on
 # request, never by the pull request's check (tools/build/ci/rules.bzl,
 # EXCLUDED): a run takes hours.
 #

@@ -41,11 +41,12 @@ library, whether its answer agrees with another library's
 (`parts[].answers_equal`). The integration test also holds all three to an
 answer pyarrow computes on its own.
 
-**The method.** For each task and size, one build action (a *part*)
-writes the data, then runs each library in a process of its own, one after
-another, on that machine and that copy of the data
-([`framebench/run.py`](framebench/run.py),
-[`framebench/measure.py`](framebench/measure.py)). In that process:
+**The method.** For each task, size and library, one build action (a
+*part*) writes the data from the seed, then runs the library in a process of
+its own ([`framebench/run.py`](framebench/run.py),
+[`framebench/measure.py`](framebench/measure.py)). The three parts of a task
+and size write the same bytes, and the merge refuses them when a file's
+SHA-256 or size differs. In the library's process:
 
 1. the library is imported and the task's input tables are read from
    Parquet into its memory (a pandas or polars DataFrame, a table registered
@@ -63,21 +64,25 @@ process may use; polars sizes its own pool from them; pandas runs its
 operations on one thread, and reads Parquet with pyarrow's pool
 (`threads.io_threads`). A library that raises, is killed (for example by the
 out-of-memory killer) or runs past the time limit is a result too: its
-`status` and `error` say so, and the run goes on.
+`status` and `error` say so, and the run goes on. A part may take
+`method.timeout_s` seconds, writing the data included: the farm's executor
+stops an action at 3600 s, so a part ends within that limit by itself and a
+library still running then is `timed_out`.
 
-Each part records the machine it ran on (`parts[].probe`: CPU model,
+Each part records the machine it ran on (`parts[].probes`, by library: CPU model,
 logical CPUs and physical cores, the CPUs and the cgroup's CPU quota the
 process had, memory, the disk's file system and size, the OS and kernel, the
 load average) and `machines` lists the distinct machines. The parts run one
 after another, never two at once, but the farm decides which machine runs
-each, and other builds may share it: `loadavg_before` and `loadavg_after` of
-each result show the load.
+each, and other builds may share it: `parts[].same_machine` says whether the
+three libraries of a task and size ran on machines of one description, and
+`loadavg_before` and `loadavg_after` of each result show the load.
 
 ## Running it again
 
 The run is the package [`run/`](run/BUCK): one target per task and size,
-`<task>_<size>`, each taking the one before it as an input so they run one at
-a time, and `:results`, which merges them. It takes hours and is never part of
+`<task>_<size>_<library>`, each taking the one before it as an input so they
+run one at a time, and `:results`, which merges them. It takes hours and is never part of
 the pull request's check.
 
 1. Write a new run name into [`run/run_id`](run/run_id): it is an input of
@@ -109,14 +114,15 @@ committed.
 - `machines`: the distinct machines the parts ran on;
 - `results`: one entry per size, task and library, in that order, each with
   `status` (`ok`, `failed`, `killed` or `timed_out`), `machine` (an index of
-  `machines`) and, when `ok`: `cold_s`, `runs_s`, `median_s`, `min_s`,
+  `machines`), `loadavg_before` and `loadavg_after` and, when `ok`: `cold_s`, `runs_s`, `median_s`, `min_s`,
   `max_s`, `load_s`, `peak_rss_bytes`, `peak_rss_warm_bytes`, `peak_scope`
   (`task`, or `process` when the kernel could not reset the peak),
   `rss_after_load_bytes`, `threads`, `answer_rows`, `answer_sha256` and
   `answer_agrees`; otherwise `error`;
 - `parts`: one entry per size and task: `answers_equal`, the data `files`
-  (SHA-256, bytes and the seconds it took to write each) and the machine
-  `probe`.
+  (SHA-256, bytes and, by library, the seconds it took to write each),
+  `machines` (each library's index of `machines`), `same_machine`, and each
+  library's machine probe (`probes`).
 
 ## Tests
 
@@ -127,5 +133,5 @@ committed.
 - `framebench_integration`
   ([`tests/test_framebench_integration.py`](tests/test_framebench_integration.py)):
   a part of every task at 3000 rows through `bench_main.py` and real child
-  processes, every answer held to pyarrow's, and how a child that raises,
-  is killed or outlives its limit is recorded.
+  processes, every answer held to pyarrow's, a part of one library, and how
+  a child that raises, is killed or outlives its limit is recorded.

@@ -1,6 +1,6 @@
 load("@komira//python:install_test.bzl", "wheel_install_test")
 load("@komira//tools/build/mojo:download.bzl", "pinned_file")
-load(":defs.bzl", "KOMIRA_WHEEL", "PINS", "RUNS", "SEED", "SIZES", "TASKS", "WHEEL_FILES")
+load(":defs.bzl", "KOMIRA_WHEEL", "LIBRARIES", "PINS", "RUNS", "SEED", "SIZES", "TASKS", "WHEEL_FILES")
 
 # The benchmark of komira against pandas and polars on common tasks
 # (README.md): the harness (framebench/, bench_main.py), the pinned wheels it
@@ -30,6 +30,8 @@ export_file(
 )
 
 _ARGS = [
+    "--libraries",
+    ",".join(LIBRARIES),
     "--runs",
     str(RUNS),
     "--seed",

@@ -1,6 +1,7 @@
-"""One part of the benchmark: one task at one row count, every library, on
-one machine and one copy of the data (the action of one `<task>_<size>`
-target of python/bench/run/BUCK, `framebench` in python/bench/defs.bzl).
+"""One part of the benchmark: one task at one row count, one library (or
+several, one after another), on one machine and one copy of the data (the
+action of one `<task>_<size>_<library>` target of python/bench/run/BUCK,
+`framebench` in python/bench/defs.bzl).
 
 `run_part(task, rows, opts, child, probe)`:
 
@@ -11,9 +12,9 @@ target of python/bench/run/BUCK, `framebench` in python/bench/defs.bzl).
    library's runs share the disk with their write-back; when a file cannot
    be written, every library's entry is "failed" with `error` "the data was
    not written: ..." and no library runs;
-3. runs each library of `LIBRARIES`, in that order, in a child process of
-   its own (measure.py), one at a time, with the load average before and
-   after it; a child that runs longer than `opts.timeout_s` seconds is killed;
+3. runs each library of `opts.libraries`, in that order, in a child process
+   of its own (measure.py), one at a time, with the load average before and
+   after it;
 4. compares the answers' digests and returns the part: its `entries`, one
    per library, each with a `status`:
    - "ok": the report of measure.py, and `answer_agrees`: True when another
@@ -24,15 +25,23 @@ target of python/bench/run/BUCK, `framebench` in python/bench/defs.bzl).
      exception's `Type: message`);
    - "killed": the child ended on a signal (`error` names it; SIGKILL is
      also what the kernel's out-of-memory killer sends);
-   - "timed_out": the child was killed after `opts.timeout_s` seconds.
+   - "timed_out": the part's limit ran out (below).
+
+`opts.timeout_s` is the limit of the whole part, from its start: every child
+(each data file's and each library's) is given what is left of it and killed
+when that runs out, so a part ends within its limit whatever its libraries
+do. A library still running then, or not started because nothing was left,
+is "timed_out"; a data file not written by then fails the part's data.
 
 A library that fails is a result like any other: the part records it and the
 run goes on. `answers_equal` is True when at least two libraries answered
-and every answer's digest is the same.
+and every answer's digest is the same (results.py compares the libraries of
+the parts of one task and size, which run in parts of their own).
 
 `child(argv, timeout_s)` runs a child and returns an `Outcome`, `probe()` is
-the machine probe, `load()` the load average now and `sync()` the flush to
-disk: arguments, so the tests can stand in for them.
+the machine probe, `load()` the load average now, `sync()` the flush to
+disk and `clock()` seconds on a monotonic clock: arguments, so the tests can
+stand in for them.
 """
 
 import json
@@ -67,9 +76,9 @@ class Outcome:
 @dataclass
 class Options:
     """What a part is run with: the seed, the warm runs per library, the
-    time limit of one child, the working directory, the threads to give
-    komira, the run id, and the argv that starts a child of the harness
-    (`child_argv + [command, ...]`)."""
+    time limit of the whole part, the working directory, the threads to give
+    komira, the run id, the argv that starts a child of the harness
+    (`child_argv + [command, ...]`) and the libraries it runs, in order."""
 
     seed: int
     runs: int
@@ -78,6 +87,7 @@ class Options:
     threads: int
     run_id: str
     child_argv: list
+    libraries: tuple = tasks_mod.LIBRARIES
 
 
 def _last_line(text):
@@ -106,7 +116,7 @@ def _read_report(path):
 def _ended(outcome, report, timeout_s):
     """The entry fields of a child that did not end well."""
     if outcome.timed_out:
-        return {"status": "timed_out", "error": "killed after the limit of {} s".format(timeout_s)}
+        return {"status": "timed_out", "error": "killed at the part's limit of {} s".format(timeout_s)}
     if outcome.returncode < 0:
         try:
             name = signal.Signals(-outcome.returncode).name
@@ -117,16 +127,19 @@ def _ended(outcome, report, timeout_s):
     return {"status": "failed", "error": error}
 
 
-def write_data(task, rows, opts, child, sync=os.sync):
-    """Writes the task's data files into `opts.workdir`; {file: {sha256,
-    bytes, seconds}}. A failure to write one raises `RuntimeError`."""
+def write_data(task, rows, opts, child, left, sync=os.sync):
+    """Writes the task's data files into `opts.workdir`, each child given
+    `left()` seconds; {file: {sha256, bytes, seconds}}. A failure to write
+    one raises `RuntimeError`."""
     out = {}
     for name in task.files():
+        if left() <= 0:
+            raise RuntimeError("the part's limit of {} s was spent before {} was written".format(opts.timeout_s, name))
         path = os.path.join(opts.workdir, name)
         report = os.path.join(opts.workdir, name + ".report.json")
         argv = opts.child_argv + ["gen", "--file", name, "--rows", str(rows), "--seed", str(opts.seed), "--out", path, "--report", report]
         t0 = time.monotonic()
-        outcome = child(argv, opts.timeout_s)
+        outcome = child(argv, left())
         seconds = time.monotonic() - t0
         got = _read_report(report)
         if outcome.returncode != 0 or outcome.timed_out or got is None:
@@ -148,17 +161,22 @@ def agreement(entries):
     return len(answered) >= 2 and len(answered) == len(ok) and len({e["answer"]["sha256"] for e in answered}) == 1
 
 
-def run_part(task, rows, opts, child=spawn, probe=machine_mod.probe, load=machine_mod.current_loadavg, sync=os.sync):
+def run_part(task, rows, opts, child=spawn, probe=machine_mod.probe, load=machine_mod.current_loadavg, sync=os.sync, clock=time.monotonic):
     """The part of `task` at `rows` rows (the module's doc)."""
     if rows < 1:
         raise ValueError("rows is {}; it must be at least 1".format(rows))
+    start = clock()
+
+    def left():
+        return opts.timeout_s - (clock() - start)
+
     machine = probe()
     try:
-        files, unwritten = write_data(task, rows, opts, child, sync), None
+        files, unwritten = write_data(task, rows, opts, child, left, sync), None
     except RuntimeError as e:
         files, unwritten = {}, "the data was not written: {}".format(e)
     entries = []
-    for library in tasks_mod.LIBRARIES:
+    for library in opts.libraries:
         if unwritten:
             entries.append({"error": unwritten, "library": library, "loadavg_after": None, "loadavg_before": None, "status": "failed", "task": task.id})
             continue
@@ -172,8 +190,11 @@ def run_part(task, rows, opts, child=spawn, probe=machine_mod.probe, load=machin
             "--threads", str(opts.threads),
             "--report", report,
         ]
+        if left() <= 0:
+            entries.append({"error": "the part's limit of {} s was spent before it started".format(opts.timeout_s), "library": library, "loadavg_after": None, "loadavg_before": None, "status": "timed_out", "task": task.id})
+            continue
         before = load()
-        outcome = child(argv, opts.timeout_s)
+        outcome = child(argv, left())
         after = load()
         got = _read_report(report)
         if outcome.returncode == 0 and not outcome.timed_out and got is not None and "error" not in got:
@@ -191,6 +212,7 @@ def run_part(task, rows, opts, child=spawn, probe=machine_mod.probe, load=machin
         "entries": entries,
         "files": files,
         "format": FORMAT,
+        "libraries": list(opts.libraries),
         "machine": machine,
         "rows": rows,
         "run_id": opts.run_id,

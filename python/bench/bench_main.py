@@ -10,10 +10,12 @@ the libraries loaded before anything else (the C++ runtime the wheels'
 extension modules need); `--site` is ignored. The commands:
 
 - `part --task <id> --rows <n> --seed <n> --runs <n> --timeout-s <n>
-  --run-id <file> --out-json <file> [--after <file>]`: one part (run.py),
-  in the working directory, written to `--out-json`. `--after` is the part
-  run before it, read only to order the parts one after another; it must be
-  a part.
+  --run-id <file> --out-json <file> [--libraries <name,...>] [--after
+  <file>]`: one part (run.py), in the working directory, written to
+  `--out-json`, of the libraries `--libraries` names (every library when it
+  is not given), with `--timeout-s` the limit of the whole part. `--after`
+  is the part run before it, read only to order the parts one after
+  another; it must be a part.
 - `merge --sizes <n,n,...> --out-json <file> --part <file>...`: the results
   document of the parts (results.py).
 - `child --library <name> --task <id> --data-dir <dir> --runs <n>
@@ -90,6 +92,10 @@ def _part(opts, lib_dir):
     from framebench import machine, run, tasks
 
     task = tasks.task(need(opts, "--task")[0])
+    libraries = tuple(opts["--libraries"].split(",")) if "--libraries" in opts else tasks.LIBRARIES
+    for lib in libraries:
+        if lib not in tasks.LIBRARIES:
+            usage("--libraries names {}; the libraries are {}".format(lib, ", ".join(tasks.LIBRARIES)))
     run_id_file, out = need(opts, "--run-id", "--out-json")
     if "--after" in opts:
         with open(opts["--after"], encoding="utf-8") as f:
@@ -109,6 +115,7 @@ def _part(opts, lib_dir):
         threads=m["threads"],
         run_id=run_id,
         child_argv=child_argv,
+        libraries=libraries,
     )
     write_json(out, run.run_part(task, integer(opts, "--rows"), options, probe=lambda: m))
 
