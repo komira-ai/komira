@@ -25,6 +25,9 @@ node_addon(
     srcs = ["komira_addon.c", "arrow_import.c"],
     headers = ["arrow_c.h", "arrow_import.h"],
     target_os = True,
+    # The TypeScript lane of the benchmark runner stages the package as npm
+    # lays it out (node/bench_lane/BUCK).
+    visibility = ["komira//node/bench_lane:"],
 )
 
 # The same addon linked as the macOS platform package's Mach-O (the
@@ -49,6 +52,7 @@ configured_alias(
     name = "libkomira_linux_x86_64",
     actual = "komira//src/so:libkomira",
     platform = "komira//tools/build/platforms:linux-x86_64",
+    visibility = ["komira//node/bench_lane:"],
 )
 
 # libkomira with the Mojo runtime and its native owners in lib/ beside it: the
@@ -232,12 +236,25 @@ tsc_check(
     data = _ARROW_TYPES,
 )
 
+# The package's manifest, beside the .d.ts files of :dist when TypeDoc reads
+# them for the API reference (node/docs/reference/BUCK): it makes them modules.
+export_file(
+    name = "package.json",
+    visibility = ["komira//node/docs/reference:"],
+)
+
 # The JavaScript and .d.ts files the package ships, compiled from src/.
 tsc_build(
     name = "dist",
     modules = _DEVTOOLS,
     srcs = _SRCS + ["package.json", "tsconfig.build.json", "tsconfig.json"],
     data = _ARROW_TYPES,
+    # The benchmark runner's Node lane, and TypeDoc, which reads its .d.ts
+    # files for the API reference (node/docs/reference/BUCK).
+    visibility = [
+        "komira//node/bench_lane:",
+        "komira//node/docs/reference:",
+    ],
 )
 
 # ---- The npm packages (docs/design/typescript_package.md, section 4) -------
@@ -279,7 +296,7 @@ npm_tarball(
     license = "Apache-2.0",
     files = _MAIN_FILES,
     optional_dependencies = [_LINUX_X64],
-    visibility = ["komira//ci:", "komira//node/docs/tasks:", "komira//release:"] + _NEGATIVE,
+    visibility = ["komira//ci:", "komira//node/docs:", "komira//node/docs/tasks:", "komira//release:"] + _NEGATIVE,
 )
 
 # @komira-ai/komira naming the linux-x64 and the darwin-arm64 packages, the
@@ -310,7 +327,7 @@ npm_tarball(
         "komira_addon.node": ":komira_addon",
         "native": "komira//src/so:libkomira[dist]",
     } | DIST_LICENSE_FILES,
-    visibility = ["komira//ci:", "komira//node/docs/tasks:", "komira//release:"] + _NEGATIVE,
+    visibility = ["komira//ci:", "komira//node/docs:", "komira//node/docs/tasks:", "komira//release:"] + _NEGATIVE,
     **DIST_NATIVE_NEEDS["linux-x86_64"]
 )
 
@@ -355,6 +372,19 @@ npm_tarball(
     "task_probe_syntax_error.ts",
     "task_probe_syntax_error.txt",
     "task_wrong_expected_output.txt",
+]]
+
+# The fixtures of the failing cases of the SQL tasks' Node run (node/docs/BUCK):
+# a statement selecting a boolean with the text Python prints for it, and rank
+# 75's expected output with one differing line.
+[export_file(
+    name = "tests/fixtures/" + f,
+    src = "tests/fixtures/" + f,
+    visibility = ["komira//node/docs:"],
+) for f in [
+    "sql_boolean_example.sql",
+    "sql_boolean_expected_output.txt",
+    "sql_wrong_expected_output.txt",
 ]]
 
 # ---- From the installed package (docs/design/typescript_package.md, section 5)

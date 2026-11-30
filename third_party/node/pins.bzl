@@ -166,6 +166,29 @@ NPM = [
         "sha512-uwbF/wSSuOgC7qqlq27Xp5B6a2MHVug3t0idZdTqu0JnlFvgJuH7ju+KAk/J06C7GfhoYy2gnb9wz2INqcne7w==",
         "MIT",
     ),
+    # nodejs-polars (the TypeScript lane of the benchmark runner, node/bench_lane)
+    # and its native package for linux-x64-gnu, which it requires by name. The
+    # native package's manifest says "SEE LICENSE IN LICENSE" and carries no
+    # LICENSE file; it is the binary of the same MIT-licensed project.
+    _npm(
+        "nodejs-polars",
+        "0.26.2",
+        "https://registry.npmjs.org/nodejs-polars/-/nodejs-polars-0.26.2.tgz",
+        "3fe3d91311ae73723c79199375646385f0ba9f40a8aec5ae9d23b2bd61d607fc",
+        135760,
+        "sha512-x2ccqHeSTETg2Xayz7xrfcm1mv3W3REporWo4xrAmmkooUy8/KHkK+LTV/wwOjXr8w1XZZBeiGztsn26eAypug==",
+        "MIT",
+        deps = ["nodejs-polars-linux-x64-gnu"],
+    ),
+    _npm(
+        "nodejs-polars-linux-x64-gnu",
+        "0.26.2",
+        "https://registry.npmjs.org/nodejs-polars-linux-x64-gnu/-/nodejs-polars-linux-x64-gnu-0.26.2.tgz",
+        "7fb0e3bf21c0a259b42bfccb1132749be86d3a5a37accae623cd0bed84b31fe1",
+        33088036,
+        "sha512-9Xj2Jjj9G2HS1irPmwadAKQLAchJ38oRHENtb6p7RRB7dzG9Lau1EltJ2saPYFm6KgRgXTNpWPZ3okGuazSiGQ==",
+        "MIT",
+    ),
     _npm(
         "tslib",
         "2.8.1",

@@ -1,0 +1,18 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The one error type every Mojo komira package raises: `KomiraError` (its
+# stage, code, step, status and message), `Stage` (SETUP, PARSE, BIND,
+# OPTIMIZE, PHYSICAL_PLAN, RUNTIME), `stage_of` (the library's step and code
+# to a stage) and the codes the Mojo packages raise themselves. It imports
+# nothing. See error.mojo.
+#
+# The welded test (its header says what it holds):
+# - test_komira_error: every arm of the stage table, every stage's name, the
+#   error's fields and defaults, and a typed raise caught by type and by a
+#   plain `raises` caller.
+mojo_library(
+    name = "komira_error",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    test_srcs = ["tests/test_komira_error.mojo"],
+    visibility = ["PUBLIC"],
+)

@@ -49,7 +49,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`arrow`](../src/arrow/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`arrow_ipc`](../src/arrow_ipc/) | depends on an unpublished library | imports `arrow` |
 | [`async_rt`](../src/async_rt/) | native dependency pending | owns C (reactor/_posix_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
-| [`auth_store`](../src/auth_store/) | depends on an unpublished library | imports `async_rt`, `db`, `login_tokens`, `password` |
+| [`auth_store`](../src/auth_store/) | depends on an unpublished library | imports `async_rt`, `db`, `directory`, `login_tokens`, `password` |
 | [`authz_api`](../src/authz_api/) | depends on an unpublished library | imports `async_rt`, `http_server` |
 | [`authz_live`](../src/authz_live/) | depends on an unpublished library | imports `async_rt`, `authz_api`, `http_server`, `identity_token` |
 | [`avro`](../src/avro/) | depends on an unpublished library | imports `arrow`, `async_rt`, `fs`, `row_format` |
@@ -163,6 +163,8 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`kg_format`](../src/kg_format/) | depends on an unpublished library | imports `arrow`, `objectstore`, `parquet`, `parquet_writer` |
 | [`kg_llm`](../src/kg_llm/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `kg`, `kg_format` |
 | [`kg_sources`](../src/kg_sources/) | depends on an unpublished library | imports `kg`, `kg_format`, `objectstore` |
+| [`komira`](../src/komira/) | native dependency pending | opens libkomira, the engine built as a shared library, which a mopm package cannot carry yet (mopm packs only static archives); it also imports `arrow` and `arrow_ipc`, which are not published |
+| [`komira_error`](../src/komira_error/) | none | it imports no library, and its README.md holds 3 examples |
 | [`log_index`](../src/log_index/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`log_query`](../src/log_query/) | depends on an unpublished library | imports `http_core` |
 | [`login_tokens`](../src/login_tokens/) | none | every library it imports is published, and its README.md holds 3 examples |
@@ -252,4 +254,4 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`tpch_answers`](../src/tpch_answers/) | test-only | the reference answers komira's benchmark queries are checked against |
 | [`udf`](../src/udf/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`viewport`](../src/viewport/) | depends on an unpublished library | imports `plan_expr` |
-| [`webpush`](../src/webpush/) | none | every library it imports is published, and its README.md holds 4 examples |
+| [`webpush`](../src/webpush/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `push_provider` |

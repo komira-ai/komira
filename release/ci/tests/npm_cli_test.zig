@@ -255,28 +255,45 @@ test "publish holds the directory to the set before it asks the registry anythin
     try t.expect(std.mem.endsWith(u8, failed.out, " ended with exit status 1:%0Anpm error code E403%0Anpm error 100%25 refused\n"));
 }
 
+/// The registry serving every package of the set at 0.1.7.
+const SERVED = h.Rule{ .contains = " version --prefer-online ", .code = 0, .stdout = "0.1.7\n" };
+
+test "smoke waits for the registry from the command line: polled every --delay seconds for ten minutes, then exit 1 and no install" {
+    var c = newCase();
+    defer c.deinit();
+    _ = try h.writeSet(c.a(), &c.tmp, "set", "0.1.7");
+    const work = try c.p("w");
+    var never = h.FakeNpm{ .alloc = c.a(), .work = work };
+    const r = try c.exec(&never, &.{ "smoke", "--set", try c.p("set/npm_set.json"), "--node", "/n/node", "--npm", "/m", "--work", work, "--delay", "60" });
+    try t.expectEqual(@as(u8, 1), r.code);
+    try t.expect(std.mem.startsWith(u8, r.err, "npm_smoke: FAILED: the registry did not serve @komira-ai/komira-linux-x64-gnu@0.1.7, @komira-ai/komira@0.1.7 after a wait of 600 s (polls: 11, 60 s apart); "));
+    try t.expectEqual(@as(usize, 22), never.calls.items.len);
+    try t.expectEqual(@as(usize, 10), c.pause.times);
+    try t.expectEqual(@as(u64, 600_000), c.pause.ms);
+}
+
 test "smoke runs the install and the query from the command line, the attempts and delay as given" {
     var c = newCase();
     defer c.deinit();
     const s = try h.writeSet(c.a(), &c.tmp, "set", "0.1.7");
     const work = try c.p("w");
-    var fake = h.FakeNpm{ .alloc = c.a(), .work = work, .lock = try h.goodLock(c.a(), s), .rules = &.{.{ .contains = " install ", .code = 1, .times = 1 }} };
+    var fake = h.FakeNpm{ .alloc = c.a(), .work = work, .lock = try h.goodLock(c.a(), s), .rules = &.{ .{ .contains = " install ", .code = 1, .times = 1 }, SERVED } };
     const r = try c.exec(&fake, &.{ "smoke", "--set", try c.p("set/npm_set.json"), "--node", "/n/node", "--npm", "/m", "--work", work, "--attempts", "2", "--delay", "7" });
     try t.expectEqual(@as(u8, 0), r.code);
     try t.expectEqual(@as(usize, 1), c.pause.times);
     try t.expectEqual(@as(u64, 7000), c.pause.ms);
-    try t.expectEqual(@as(usize, 3), fake.calls.items.len);
-    try t.expectEqualStrings("/n/node smoke.mjs", fake.calls.items[2]);
+    try t.expectEqual(@as(usize, 5), fake.calls.items.len);
+    try t.expectEqualStrings("/n/node smoke.mjs", fake.calls.items[4]);
 
     // the defaults: five attempts, 30 seconds apart
     var c2 = newCase();
     defer c2.deinit();
     const s2 = try h.writeSet(c2.a(), &c2.tmp, "set", "0.1.7");
     const work2 = try c2.p("w");
-    var never = h.FakeNpm{ .alloc = c2.a(), .work = work2, .lock = try h.goodLock(c2.a(), s2), .rules = &.{.{ .contains = " install ", .code = 1 }} };
+    var never = h.FakeNpm{ .alloc = c2.a(), .work = work2, .lock = try h.goodLock(c2.a(), s2), .rules = &.{ .{ .contains = " install ", .code = 1 }, SERVED } };
     const r2 = try c2.exec(&never, &.{ "smoke", "--set", try c2.p("set/npm_set.json"), "--node", "/n/node", "--npm", "/m", "--work", work2 });
     try t.expectEqual(@as(u8, 1), r2.code);
-    try t.expectEqual(@as(usize, 5), never.calls.items.len);
+    try t.expectEqual(@as(usize, 7), never.calls.items.len);
     try t.expectEqual(@as(usize, 4), c2.pause.times);
     try t.expectEqual(@as(u64, 120_000), c2.pause.ms);
 }

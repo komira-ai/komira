@@ -7,8 +7,13 @@
 #       applies none, and the tables created are exactly auth_store_tables()
 #   test_rerun_keeps_the_rows
 #       a database `migrate` handed back takes a second `migrate` without
-#       error, and the session and the credential written before it still
-#       read back
+#       error, and the session, the credential and the API key written before
+#       it still read back
+#   test_earlier_chain_takes_the_api_key_steps
+#       a database migrated by the chain before the API key table (its first
+#       three steps), with a session and a credential in it, takes only the
+#       new steps; the session and the credential still read back, and an API
+#       key mints and resolves on it
 #   test_shares_one_database_with_the_directory
 #       the directory's chain and this one apply to one database, each under
 #       its own ledger; a directory user and its credential written in one
@@ -20,7 +25,7 @@ from std.testing import assert_equal, assert_false, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
-from db import DbValue, MigrationRunner, Uuid, from_hyphenated
+from db import DbValue, Migration, MigrationRunner, Uuid, from_hyphenated
 from db.blocking import db_blocking_query
 from db_sqlite import SqliteDatabase
 from directory import DIRECTORY_MIGRATION_LEDGER, DirectoryStore, directory_tables
@@ -29,7 +34,10 @@ from login_tokens import TokenEntropy
 
 from auth_store import (
     AUTH_STORE_MIGRATION_LEDGER,
+    ApiKeyStore,
     CredentialStore,
+    KEY_MASK_UNCONSTRAINED,
+    KeyConstraints,
     SESSION_LIFETIME_US,
     SessionStore,
     auth_store_migrations,
@@ -39,6 +47,9 @@ from auth_store import (
 
 comptime Rt = BlockingRuntime[NoopSink]
 comptime T0: Int64 = 1790000000000000
+comptime DAY_US: Int64 = 24 * 3600 * 1_000_000
+# The steps of the chain before the API key table.
+comptime EARLIER_STEPS: Int = 3
 
 
 struct _Zeros(TokenEntropy):
@@ -52,6 +63,10 @@ struct _Zeros(TokenEntropy):
         for _ in range(count):
             out.append(UInt8(0))
         return out^
+
+
+def _wide() raises -> KeyConstraints:
+    return KeyConstraints(org=_id(20), scope=Optional[Uuid](), capability_mask=KEY_MASK_UNCONSTRAINED)
 
 
 def _rt() raises -> Rt:
@@ -124,12 +139,44 @@ def test_rerun_keeps_the_rows() raises:
         migrate[Rt, SqliteDatabase](sessions^.into_database(), reactor)
     )
     _ = credentials.create_credential[Rt](reactor, _id(10), "ann@example.com", "a long passphrase", T0)
+    var keys = ApiKeyStore[SqliteDatabase](migrate[Rt, SqliteDatabase](credentials^.into_database(), reactor))
+    var key = keys.mint[Rt, _Zeros](reactor, entropy, _id(2), _id(10), _wide(), "script", T0, DAY_US)
     var again = SessionStore[SqliteDatabase](
-        migrate[Rt, SqliteDatabase](credentials^.into_database(), reactor)
+        migrate[Rt, SqliteDatabase](keys^.into_database(), reactor)
     )
     assert_true(again.resolve[Rt](reactor, token.as_str(), T0).is_valid(), "the session survives a re-run")
     var after = CredentialStore[SqliteDatabase](again^.into_database())
     assert_true(after.get[Rt](reactor, _id(10)).__bool__(), "the credential survives a re-run")
+    var keys_after = ApiKeyStore[SqliteDatabase](migrate[Rt, SqliteDatabase](after^.into_database(), reactor))
+    assert_true(keys_after.resolve[Rt](reactor, key.as_str(), T0).__bool__(), "the API key survives a re-run")
+
+
+def test_earlier_chain_takes_the_api_key_steps() raises:
+    var rt = _rt()
+    ref reactor = rt.reactor()
+    var steps = auth_store_migrations()
+    var earlier = List[Migration]()
+    for i in range(EARLIER_STEPS):
+        earlier.append(steps[i].copy())
+    var runner = MigrationRunner[SqliteDatabase](
+        SqliteDatabase(String(":memory:")), String(AUTH_STORE_MIGRATION_LEDGER)
+    )
+    assert_equal(runner.run[Rt](reactor, earlier), EARLIER_STEPS)
+    var sessions = SessionStore[SqliteDatabase](runner^.into_db())
+    var entropy = _Zeros()
+    var token = sessions.mint[Rt, _Zeros](reactor, entropy, _id(1), _id(10), T0, SESSION_LIFETIME_US)
+    var credentials = CredentialStore[SqliteDatabase](sessions^.into_database())
+    _ = credentials.create_credential[Rt](reactor, _id(10), "ann@example.com", "a long passphrase", T0)
+    var upgrade = MigrationRunner[SqliteDatabase](credentials^.into_database(), String(AUTH_STORE_MIGRATION_LEDGER))
+    assert_equal(upgrade.run[Rt](reactor, steps), len(steps) - EARLIER_STEPS, "only the new steps apply")
+    assert_equal(_tables(upgrade.db()), _lines(auth_store_tables()), "every table is there after the upgrade")
+    var keys = ApiKeyStore[SqliteDatabase](upgrade^.into_db())
+    var key = keys.mint[Rt, _Zeros](reactor, entropy, _id(2), _id(10), _wide(), "script", T0, DAY_US)
+    assert_true(keys.resolve[Rt](reactor, key.as_str(), T0).__bool__(), "an API key mints and resolves")
+    var old_sessions = SessionStore[SqliteDatabase](keys^.into_database())
+    assert_true(old_sessions.resolve[Rt](reactor, token.as_str(), T0).is_valid(), "the earlier session is kept")
+    var old_credentials = CredentialStore[SqliteDatabase](old_sessions^.into_database())
+    assert_true(old_credentials.get[Rt](reactor, _id(10)).__bool__(), "the earlier credential is kept")
 
 
 def test_shares_one_database_with_the_directory() raises:
@@ -178,5 +225,6 @@ def test_shares_one_database_with_the_directory() raises:
 def main() raises:
     test_chain_applies_once()
     test_rerun_keeps_the_rows()
+    test_earlier_chain_takes_the_api_key_steps()
     test_shares_one_database_with_the_directory()
     print("PASS auth_store test_migrations")
