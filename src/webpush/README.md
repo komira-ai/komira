@@ -14,10 +14,14 @@ user agent) does to read it.
   sender key per message, the input keying material bound to the
   subscription's public key and authentication secret, and the user agent's
   side that decrypts.
+- Sending a wake (RFC 8030) as the Web Push transport of `push_provider`'s
+  seam: `WebPushProvider` posts each wake, exactly `{id, kind}` encrypted for
+  the subscription, to the subscription's endpoint, signed with the
+  application server's VAPID key (RFC 8292, ES256), and maps the push
+  service's answer to the seam's outcome.
 
-Sending a message (RFC 8030, the push service's HTTP API, and VAPID, RFC
-8292) is not here. The cryptography is `crypto`'s (`p256_ecdh`,
-HKDF-SHA-256, AES-128-GCM); secret intermediates are wiped once used.
+The cryptography is `crypto`'s (`p256_ecdh`, HKDF-SHA-256, AES-128-GCM,
+ECDSA P-256); secret intermediates are wiped once used.
 
 ## API
 
@@ -40,8 +44,43 @@ Everything is exported from `webpush`:
   record size every message is written with) and `MAX_PLAINTEXT_SIZE` (3993:
   what fits in the 4096-byte body a push service must accept).
 
+Sending:
+
+- `WebPushProvider[C, K](http, key, subject, clock, endpoints)`: a
+  `PushDeliveryProvider` that serves `webpush` credentials. One wake is a
+  POST to the endpoint with `TTL: 3600`, `Urgency: high`,
+  `Content-Encoding: aes128gcm` and `Authorization: vapid t=<JWT>, k=<key>`,
+  whose body is `webpush_encrypt` of `wake_data(id, kind)`. The answer is
+  `webpush_outcome(status)`: 200 to 299 ACCEPTED, 404 and 410 DEAD, any
+  other status TRANSIENT; a send with no answer is TRANSIENT. A credential
+  that can never be sent to is DEAD and nothing is sent. `send_one` raises,
+  sending nothing, when the wake is longer than a push message holds, when
+  the clock reads 0 or less (no token can be signed), and when the
+  connector and the endpoints' scheme disagree (`HttpError[URL_INVALID]`).
+  The deadline of a send is the request timeout of `http`.
+- `VapidKey`: the application server's P-256 key pair
+  (`VapidKey.from_base64url`, or the scalar as an `Array[UInt8, 32]`); a key
+  that is not base64url, not 32 bytes or not in [1, n-1] raises.
+  `public_key_base64url()` is the `applicationServerKey` a browser subscribes
+  with; `jwt(aud, exp, sub)` and `authorization(aud, exp, sub)` are the
+  token and the header. `VAPID_TOKEN_LIFETIME_SECONDS` (12 hours) is how far
+  ahead of the clock a provider sets `exp`.
+- `vapid_audience(url)`: the endpoint's origin, the token's `aud`.
+  `check_vapid_subject(sub)`: a `mailto:` or `https://` contact in visible
+  ASCII (no space, no control byte).
+- `VapidClock` (`now_unix_seconds`) and `SystemVapidClock`, the process wall
+  clock.
+- `WebPushEndpoints.https()`: https of visible ASCII, no user information
+  and no fragment, a public DNS host (two or more labels, not an IP literal,
+  not `localhost` or a name under `localhost`, `local` or `internal`) on
+  port 443. `loopback_plaintext()`: plain http to 127.0.0.1 with a port, for
+  a fake push service in a test.
+- `WebPushSubscription.from_credential(credential, endpoints)`: a credential
+  read and checked (its endpoint, and its p256dh and auth keys as base64url
+  with or without padding), raising the reason it cannot be sent to.
+
 Every refusal raises an `Error` whose text starts with `webpush:` or
-`aes128gcm:`.
+`aes128gcm:`; none quotes an endpoint or a key.
 
 ## Examples
 
@@ -227,4 +266,49 @@ assert_equal(header.rs, 25)
 assert_equal(text_of(header.keyid), "a1")
 var ikm2 = base64_url_decode_nopad("BO3ZVPxUlnLORbVGMpbT1Q")
 assert_equal(text_of(aes128gcm_decrypt(Span[UInt8](ikm2), Span[UInt8](two_records))), "I am the walrus")
+```
+
+The VAPID header a provider sends: a token for the endpoint's origin, signed
+with the application server's key, and that key as `k`. The same inputs sign
+the same token (RFC 6979). The outcome map, and the checks a subscription
+passes before anything is sent:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from encoding import base64_url_encode_nopad
+from http_client.url import Url
+from push_provider import DeviceCredential, DeviceTransport
+from webpush import VapidKey, WebPushEndpoints, WebPushSubscription, p256_public_key, vapid_audience, webpush_outcome
+
+var key = VapidKey.from_base64url("yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw")
+var endpoint = String("https://updates.push.services.mozilla.com/wpush/v2/gAAAAABk")
+var aud = vapid_audience(Url.parse(endpoint))
+assert_equal(aud, "https://updates.push.services.mozilla.com")
+var header = key.authorization(aud, 1790043200, "mailto:push-ops@example.com")
+assert_true(header.startswith("vapid t=eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiJ9."))
+assert_true(header.endswith(", k=" + key.public_key_base64url()))
+assert_equal(header, key.authorization(aud, 1790043200, "mailto:push-ops@example.com"))
+
+assert_equal(webpush_outcome(201).name(), "accepted")
+assert_equal(webpush_outcome(410).name(), "dead")
+assert_equal(webpush_outcome(404).name(), "dead")
+assert_equal(webpush_outcome(429).name(), "transient")
+
+var ua_private = List[UInt8](length=32, fill=UInt8(7))
+var ua_public = p256_public_key(Span[UInt8](ua_private))
+var good = DeviceCredential(
+    DeviceTransport.webpush(), endpoint.copy(), base64_url_encode_nopad(Span[UInt8](ua_public)), String("BTBZMqHH6r4Tts7J_aSIgg")
+)
+var sub = WebPushSubscription.from_credential(good, WebPushEndpoints.https())
+assert_equal(sub.endpoint, endpoint)
+
+var internal = DeviceCredential(
+    DeviceTransport.webpush(), String("https://192.0.2.10/latest"), base64_url_encode_nopad(Span[UInt8](ua_public)), String("BTBZMqHH6r4Tts7J_aSIgg")
+)
+var refused = String()
+try:
+    _ = WebPushSubscription.from_credential(internal, WebPushEndpoints.https())
+except e:
+    refused = String(e)
+assert_equal(refused, "webpush: the endpoint's host is not a DNS name")
 ```
