@@ -14,16 +14,18 @@ SELECT DISTINCT id, name, city
 FROM read_csv('people.csv')
 ORDER BY id;
 
--- One row per name: number the rows of each name in a derived table,
--- and keep number 1 in the outer query. ORDER BY in the window chooses
--- which row of a name is kept.
+-- One row per name: DISTINCT ON keeps the first row of each name under
+-- the query's ORDER BY, here the highest id.
+SELECT DISTINCT ON (name) id, name, city
+FROM read_csv('people.csv')
+ORDER BY name, id DESC;
+
+-- Or number the rows of each name and keep number 1 with QUALIFY, a filter
+-- over a window function's result. ORDER BY in the window chooses which
+-- row of a name is kept.
 SELECT id, name, city
-FROM (
-  SELECT id, name, city,
-    row_number() OVER (PARTITION BY name ORDER BY id) AS n
-  FROM read_csv('people.csv')
-) d
-WHERE n = 1
+FROM read_csv('people.csv')
+QUALIFY row_number() OVER (PARTITION BY name ORDER BY id) = 1
 ORDER BY id;
 
 -- Keep only the rows that no other row equals: group on every column

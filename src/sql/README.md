@@ -152,8 +152,8 @@ shape the engine cannot answer exactly raises an `Error` that names it:
 input (an arity mismatch, a DECIMAL that does not fit), `SQL internal` for a
 table row the binder has no arm for.
 
-The aggregate, window and ORDER BY binders sit on top of the expression binder,
-one module each, in name order:
+The aggregate, DISTINCT ON, QUALIFY, window and ORDER BY binders sit on top of
+the expression binder, one module each, in name order:
 
 - `sql_bind_agg_expr` binds an aggregate call (`count`, `sum`, `avg`, `min`,
   `max`, `DISTINCT` forms and the statistical family) and hoists each aggregate
@@ -162,6 +162,12 @@ one module each, in name order:
   one, is refused.
 - `sql_bind_aggregate` plans a `GROUP BY` and `HAVING` (keys by ordinal, alias
   or expression) and the plain projection.
+- `sql_bind_distinct_on` binds `SELECT DISTINCT ON (k, ...)` to a `ROW_NUMBER`
+  over the SELECT output, partitioned by the keys and ordered by the
+  statement's `ORDER BY`, filtered on 1: the first row of each key, as in
+  DuckDB.
+- `sql_bind_qualify` rewrites a `QUALIFY` predicate's SELECT aliases into
+  their items for the window binder.
 - `sql_bind_window_order` binds window functions with their `PARTITION BY` and
   `ORDER BY` (each window order key may carry `NULLS FIRST` / `NULLS LAST`; an
   unwritten one is the derived default), and the statement-level `ORDER BY`
@@ -171,7 +177,8 @@ one module each, in name order:
   under a hidden column that `sql_window_text` names and the final projection
   drops; `*` and `q.*` beside it expand to the FROM's or the relation's columns.
   A window in WHERE, a join's ON, GROUP BY, HAVING or an aggregate's argument is
-  refused with DuckDB's reason.
+  refused with DuckDB's reason. The `QUALIFY` filter sits between the windows and
+  the projection, its windows computed like nested ones.
 
 `sql.sql_binder` turns a parsed statement into a plan:
 `bind_statement(stmt, catalog, footers)` returns a `BoundStatement` whose
@@ -185,7 +192,8 @@ grouped query; a correlated scalar in a WHERE or the SELECT list of an
 ungrouped query, see below; `[NOT] EXISTS`; `[NOT] IN`, NULL-aware, its body
 either one table projecting one bare column or, uncorrelated, any query of
 one column),
-window functions, ORDER BY, LIMIT / OFFSET, DISTINCT, UNION ALL, UNION,
+window functions, QUALIFY, ORDER BY, LIMIT / OFFSET, DISTINCT, DISTINCT ON,
+UNION ALL, UNION,
 INTERSECT and EXCEPT; and
 raises an `Error` starting `SQL bind error` or `SQL not supported`, naming
 the construct, for what it does not bind. The parquet facts a binding needs
