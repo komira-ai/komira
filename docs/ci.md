@@ -801,6 +801,31 @@ cache (the first build above, 37 minutes, built what `main` had changed in the d
 and the job's 165 leaves room for it after the other steps' bounds. A run that has to build much more (a new Mojo toolchain) ends at the bound, failed, and the run after it goes
 on from what that one cached.
 
+#### The cost per push
+
+The workflow builds every push to `main` (above, "Priority, timing, bound"), so what a push costs on
+the Macs is what it changed. Measured on 2026-11-29 on the farm's Macs, building each of seven
+consecutive pushes to `main` in turn, every library target of `//src` of that commit less
+`DARWIN_SRC_EXCLUDED` (the same `build --target-platforms komira//tools/build/platforms:darwin-arm64
+--keep-going` as the step), one daemon, the remote cache on; the first build warms the cache to the
+first push and is not a push's cost:
+
+| push | files changed | Commands | wall time | built | stopped |
+| --- | --- | --- | --- | --- | --- |
+| komira-ai/komira#2551 (the warm-up) | 17 | `12272 (cached: 10379, remote: 1893, local: 0)` | 10 min 18 s | all | 0 |
+| komira-ai/komira#2549 | 77 | `6554 (cached: 4793, remote: 1761, local: 0)` | 15 min 21 s | all | 0 |
+| komira-ai/komira#2556 | 11 | `17 (cached: 0, remote: 17, local: 0)` | 2 min 1 s | all | 0 |
+| komira-ai/komira#2554 | 17 | `12 (cached: 0, remote: 12, local: 0)` | 1 min 34 s | all | 0 |
+| komira-ai/komira#2557 | 19 | `14 (cached: 0, remote: 14, local: 0)` | 55 s | all | 0 |
+| komira-ai/komira#2523 | 12 | `12 (cached: 0, remote: 12, local: 0)` | 1 min 22 s | all | 0 |
+| komira-ai/komira#2559 | 10 | `17 (cached: 0, remote: 17, local: 0)` | 52 s | all | 0 |
+
+A push that adds or changes one library costs one to two minutes and a dozen actions on the Macs: that
+library's build and welded tests and those of the libraries that depend on it. A push that changes what
+many libraries depend on (komira-ai/komira#2549 changed 77 files, among them the README-example tool and `tools/build/mojo/readme.bzl`, which every library's README examples run through)
+costs a quarter of an hour. Every library built and passed its tests at each of the seven pushes:
+the `make_date` test that stopped 11 targets on 2026-11-28 passes since komira-ai/komira#2531 was closed.
+
 #### How the `//src` libraries came to build on macOS
 
 The sweeps before the list existed built the same query's answer by hand.
