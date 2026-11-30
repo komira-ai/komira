@@ -151,9 +151,10 @@ alias(
 
 # `:node_22_macos_arm64`, `:node_macos_arm64` and `:node_26_macos_arm64`, the
 # same lines' darwin-arm64 archives (pins.bzl, NODE_MACOS), for the macOS
-# install test of the npm packages alone: unpacked and run (`node --version`)
-# by the macOS build of node_act on a macOS worker. A macOS node links only the
-# system's libraries: no native_libs.
+# install test of the npm packages and the macOS registry install of the
+# TypeScript task examples (`:node_macos_arm64`) alone: unpacked and run
+# (`node --version`) by the macOS build of node_act on a macOS worker. A macOS
+# node links only the system's libraries: no native_libs.
 [pinned_file(
     name = n["archive"],
     url = n["url"],
@@ -172,7 +173,7 @@ alias(
     target_compatible_with = DARWIN_ARM64,  # komira-limit:darwin-node
     top = n["top"],
     version = n["version"],
-    visibility = _INSTALL_TEST,
+    visibility = _INSTALL_TEST + _TASK_EXAMPLES,
 ) for n in NODE_MACOS]
 
 # The packages' tarballs are also what the install test hands npm.

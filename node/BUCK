@@ -293,7 +293,7 @@ npm_tarball(
     license = "Apache-2.0",
     files = _MAIN_FILES,
     optional_dependencies = [_DARWIN_ARM64, _LINUX_X64],
-    visibility = ["komira//ci:", "komira//release:"],
+    visibility = ["komira//ci:", "komira//node/docs/tasks:", "komira//release:"],
 )
 
 # @komira-ai/komira-linux-x64-gnu: the addon, libkomira's self-contained native
@@ -333,7 +333,7 @@ npm_tarball(
         "native": "komira//src/so:libkomira[dist]",
     } | DIST_LICENSE_FILES,
     target_compatible_with = DARWIN_ARM64,  # komira-limit:npm-macos-arm64
-    visibility = ["komira//ci:", "komira//release:"],
+    visibility = ["komira//ci:", "komira//node/docs/tasks:", "komira//release:"],
     **DIST_NATIVE_NEEDS["darwin-arm64"]
 )
 

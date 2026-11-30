@@ -159,9 +159,9 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
   - The public API is `Session`, `registerParquet`, `sql` and `Result`. `Result.toArrow()` gives an
     `apache-arrow` `Table`. `registerCsv` and `registerNdjson` check their arguments and then reject
     with `UnsupportedOperation`. A CSV file is read in the SQL text as `read_csv('<path>')`.
-  - The package is not published: `release/npm_publish.txt` says `publish: off`, and the name
-    `@komira-ai/komira` is a placeholder until the npm name is ruled
-    ([typescript_package.md](typescript_package.md)).
+  - The package is `@komira-ai/komira` (D1 of [typescript_package.md](typescript_package.md),
+    ruled), and `npm.yml` publishes it on every push to `main`: `release/npm_publish.txt` says
+    `publish: on` (D4, ruled).
 - **Mojo.**
   - README examples run as welded tests in each library's build. For a package of
     `release/readme_e2e/packages.bzl`, the release also runs them against the installed `.conda`
@@ -412,7 +412,7 @@ every form:
 | What the user gets | the built wheel in an empty environment of the hermetic CPython 3.13 | the packed npm package and the pinned `apache-arrow` closure, installed offline into an empty project | pull request: the `komira` package and the shared library, both as the same pull request builds them; release: the installed `.conda` | the built wheel, and the packed npm package, each as for its own form |
 | Before the run | none | `tsc --noEmit`, strict, over `example.ts` against the installed package's `.d.ts` | the compile, with the pinned Mojo | none |
 | Platforms in the pull request's check | linux-x86_64, and macOS arm64 for the examples the change reaches (`:<rank>-<slug>_macos_arm64`, the macOS part of the check) | linux-x86_64, the pinned Node 24 | linux-x86_64 | linux-x86_64 |
-| After merge | `:examples_macos_arm64`, the aggregate of the twins, reporting | proposed: `:examples_macos_arm64`, in the macOS job that runs `//node:install_test_macos_arm64` today, reporting | the release's README e2e machinery, against the staged set | with its package's other macOS tests |
+| After merge | `:examples_macos_arm64`, the aggregate of the twins, reporting | built: `:install_from_registry_macos_arm64`, every example against the packages installed by name from a loopback registry, in npm.yml's macOS job beside `//node:install_test_macos_arm64`; the set with the macOS package is kept only when it passes | the release's README e2e machinery, against the staged set | with its package's other macOS tests |
 
 **TypeScript.** `node_act` gets a verb `run-task-example`, written in Zig like the rest of the tool.
 It does the install step of `install-test`: an empty project, the package tarball, the pinned
