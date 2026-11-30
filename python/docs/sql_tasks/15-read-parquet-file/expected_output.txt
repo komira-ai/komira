@@ -1,0 +1,12 @@
+Count
+3
+id	name	score
+1	Ana	9
+2	Bo	7
+3	Cy	NULL
+name
+Ana
+Bo
+Cy
+n
+3
