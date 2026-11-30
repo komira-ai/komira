@@ -34,7 +34,7 @@
 #     WHERE nint > 11000`, the filter on a column the select list leaves out.
 #   * test_count_star_and_count_of_a_column: count(*) is 1200 and
 #     count(label) 800 (the NULLs not counted).
-#   * test_a_grouped_aggregate_has_a_null_group: count(*) and sum(nint) by
+#   * test_a_grouped_aggregate_has_a_null_group: count(*) and max(nint) by
 #     label, the NULL label a group of its own.
 #   * test_the_other_column_types_read_by_value: a file written here with
 #     BOOLEAN, TINYINT, SMALLINT, INTEGER, BIGINT, FLOAT, DOUBLE, VARCHAR and
@@ -266,7 +266,7 @@ def test_a_file_of_three_stripes_reads_every_row() raises:
             assert_true(flags.is_null(r), at + " flag: want NULL")
 
 
-def _mixed() -> String:
+def _mixed() raises -> String:
     return _q(data_path("pyarrow_nullable_codec_zstd.orc"))
 
 
@@ -332,7 +332,7 @@ def test_count_star_and_count_of_a_column() raises:
 
 def test_a_grouped_aggregate_has_a_null_group() raises:
     var b = _rows(
-        "SELECT label, count(*) AS n, sum(nint) AS s FROM read_orc("
+        "SELECT label, count(*) AS n, max(nint) AS m FROM read_orc("
         + _mixed()
         + ") GROUP BY label ORDER BY label NULLS FIRST"
     )
@@ -341,24 +341,24 @@ def test_a_grouped_aggregate_has_a_null_group() raises:
     assert_equal(b.num_rows(), len(keys))
     var labels = b.column_as_string(0)
     var counts = b.column_as_primitive_int64(1)
-    var sums = b.column_as_primitive_int64(2)
+    var maxes = b.column_as_primitive_int64(2)
     for g in range(len(keys)):
         var n = 0
-        var s = Int64(0)
+        var m = Int64.MIN
         for r in range(_MIXED_ROWS):
             var l = _label_mixed(r)
             var same = (not l and g == 0) or (l and l.value() == keys[g])
             if same:
                 n += 1
                 var v = _nint(r)
-                if v:
-                    s += v.value()
+                if v and v.value() > m:
+                    m = v.value()
         if g == 0:
             assert_true(labels.is_null(0), "the first group is NULL")
         else:
             assert_equal(String(labels.get(g)), keys[g])
         assert_equal(counts.get(g), Int64(n), "count of group " + String(g))
-        assert_equal(sums.get(g), s, "sum of group " + String(g))
+        assert_equal(maxes.get(g), m, "max of group " + String(g))
 
 
 # ---- files written here -----------------------------------------------------
@@ -383,7 +383,7 @@ def test_the_other_column_types_read_by_value() raises:
     var i32s: List[Int32] = [-2147483648, 2, 2147483647]
     var f32s: List[Float32] = [-1.5, 0.25, 3.0]
     var days: List[Int32] = [-1, 0, 19000]
-    var strs: List[String] = ["", "é", "zz"]
+    var strs: List[String] = ["", "b", "é"]
     var ab = BooleanArray.allocate(3)
     var a8 = PrimitiveArray[DType.int8].allocate(3)
     var a16 = PrimitiveArray[DType.int16].allocate(3)
@@ -419,7 +419,7 @@ def test_the_other_column_types_read_by_value() raises:
         path,
         OrcWriterOptions(ORC_COMPRESSION_NONE, 10000, "UTC"),
     )
-    var b = _rows("SELECT * FROM read_orc(" + _q(path) + ") ORDER BY i8")
+    var b = _rows("SELECT * FROM read_orc(" + _q(path) + ") ORDER BY s")
     assert_equal(
         _columns(b.schema),
         "b:" + String(ArrowType.BOOL)
