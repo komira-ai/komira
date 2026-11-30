@@ -37,6 +37,7 @@ node_act npm-package --tarball <tgz> --out <dir> --name <n> --version <v> --inte
 node_act node-test --node <dir> --libs <dir> --out <file> --dir <dir> --script <path> --expect <pass|fail> --error <text> -- <args>...
 node_act binding-test --node <dir> --libs <dir> --out <file> --dir <dir> [--cover <path>]... -- <test file>...
 node_act install-test --node <dir> --libs <dir> --npm <dir> --out <file> --dir <dir> --install <tgz> [--tarball <tgz>]... -- <test file>...
+node_act run-task-example --node <dir> --libs <dir> --npm <dir> --tsc <dir> --out <file> --tree <dir> --display <name> --install <tgz> [--tarball <tgz>]... (--task <rank>-<slug> | --probe <rank>-<slug>/<name>) [--expect-failure <line>]
 node_act esbuild-bundle --esbuild <exe> --dir <dir> --entry <path> --out <file> --format <cjs|esm>
 ```
 
@@ -47,7 +48,8 @@ state `<v>` (`NODE_MAJOR_VERSION`, `NODE_MINOR_VERSION` and `NODE_PATCH_VERSION`
 
 | file | what it holds | its tests |
 |---|---|---|
-| [`node_act.zig`](node_act.zig) | the six subcommands, their messages and exit statuses (those of the scripts), the environments node is run in | [`node_act_test.zig`](node_act_test.zig) and `tests//functional/node_act:driver` (a stand-in for node, for an npm package's executable and for esbuild) |
+| [`node_act.zig`](node_act.zig) | the subcommands, their messages and exit statuses (those of the scripts), the environments node is run in, the install step of a test project | [`node_act_test.zig`](node_act_test.zig) and `tests//functional/node_act:driver` (a stand-in for node, for an npm package's executable and for esbuild) |
+| [`task_example.zig`](task_example.zig) | `run-task-example`: the type check, the run, and each verdict line | [`task_example_test.zig`](task_example_test.zig): every verdict with its exact text, the stack frame of a throw, the arguments of tsc and node; the usage refusals are in the driver; npm and node run in the targets of `//node/docs/tasks` |
 | [`act_util/extract.zig`](../act_util/extract.zig) | `tar -xzf` of the entries below one top directory, kept by a predicate: the archive's modes (executable or 0644), links kept (shared with the python rule) | [`extract_test.zig`](../act_util/extract_test.zig): another top, `..`, links, modes |
 
 `binding-test` with `--cover` (`node_binding_test`'s `covered_srcs`) also has node write an lcov
@@ -62,5 +64,29 @@ an override), runs npm, refuses a package its `package-lock.json` marks `hasInst
 npm reports an install script in <path>, and npm install is the only step: a package runs nothing at
 install`), and then runs the tests as `binding-test` does, from the project. Its unit tests hold each of
 those parts; npm itself runs in `//node:install_test` and the `install_*` cases of `tests//negative/node`.
+
+`run-task-example` runs one task example of the TypeScript tree (`node/docs/tasks`, [the design](../../../docs/design/task_examples_languages.md#4-what-runs-each-example)), or one probe, as a user gets the package. It does the install step of `install-test`
+(`installProject`, one function for both: the project, the tarballs, `npm install --offline --ignore-scripts --engine-strict`, and the same
+install-script refusal), copies `example.ts` (or `probe_<name>.ts`) into the project, type-checks it with the `tsc` of `--tsc` (strict,
+against the installed package), and runs it with the pinned node from a new empty folder through a small ES module that imports the file
+inside a `try` and writes what it threw to a JSON file. The environment is the one of `install-test`: nothing is inherited. The verdict is
+one line, the last line of stderr (tsc's output, the run's stderr and both texts of a differing output come before it), or none; `D` is
+`<--display>/<task>`:
+
+| refusal | line |
+|---|---|
+| type error | `D/<file>:<line>:<col>: <tsc message>` |
+| the example threw | `D/example.ts:<line>: threw <name>: <message>` (the line of the first stack frame in the file; `D/example.ts: threw ...` when none is) |
+| non-zero exit, or no result | `D/<file>: exited <code>` |
+| output differs | `D/expected_output.txt:<n>: expected "<want>", printed "<got>"` (`missing` for a line past the end), by the compare of [`readme_examples/output.zig`](../readme_examples/output.zig) |
+| probe ran to the end | `D/probe_<name>.ts: ran to the end, but probe_<name>.error.txt says it fails with "<want>": if komira does this now, update the page, its catalogue status and the probe` |
+| probe threw another error | `D/probe_<name>.error.txt:1: expected "<want>", threw "<got>"` (`<name>: <message>` of the error) |
+| probe threw a `SyntaxError` or `ERR_MODULE_NOT_FOUND` | `D/probe_<name>.ts: threw <name>: <message>, and a probe fails for what komira cannot do yet, never for a SyntaxError or a module that cannot be found` (before the compare with the error file) |
+| the install failed | `install: <reason>` (npm's exit status, an install script, a tarball that is no npm tarball) |
+
+A message of more than one line is written on one, its line feeds as `\n`. Without `--expect-failure` the run exits 0 and writes `PASS` when there
+is no refusal, and exits 1 otherwise. With `--expect-failure <line>` it exits 0 and writes `PASS (failed as expected: <line>)` only when the
+refusal is exactly that line, and otherwise exits 1 saying that it was expected to fail with that line and passed, or failed with another.
+The `refuses_*` targets of `node/task_examples.bzl` use it.
 
 The `c_shared_lib` rule needs no tool of its own: it runs the pinned zig through `zig_launch`.

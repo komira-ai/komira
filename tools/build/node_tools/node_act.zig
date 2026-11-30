@@ -36,6 +36,17 @@
 //!       Passes only if npm exits 0, its package-lock.json names no package
 //!       with an install script, and `node --test` over the test files, from
 //!       the project, passes as binding-test requires.
+//!   node_act run-task-example --node <dir> --libs <dir> --npm <dir> --tsc <dir>
+//!       --out <file> --tree <dir> --display <name> --install <tgz>
+//!       [--tarball <tgz>]... (--task <rank>-<slug> | --probe <rank>-<slug>/<name>)
+//!       [--expect-failure <line>]
+//!       Installs the tarballs into an empty project as install-test does, type-checks
+//!       the task's example.ts (or probe_<name>.ts) there with the tsc of <tsc> (strict,
+//!       against the installed package), runs it with the pinned node from a new empty
+//!       folder, and compares its output with expected_output.txt (a probe: what it
+//!       throws with probe_<name>.error.txt). The verdict is one refusal line, the
+//!       last line of stderr, or none (task_example.zig). With --expect-failure the
+//!       run passes only when the refusal is that line.
 //!   node_act esbuild-bundle --esbuild <exe> --dir <dir> --entry <path>
 //!       --out <file> --format <cjs|esm>
 //!
@@ -44,10 +55,12 @@
 const std = @import("std");
 const U = @import("act_util");
 const X = U.extract;
+const task_example = @import("task_example.zig");
 
 const prog = "node_act";
 
-fn usage(comptime fmt: []const u8, args: anytype) u8 {
+/// Prints `node_act: <message>` and returns 2, the status of a usage refusal.
+pub fn usage(comptime fmt: []const u8, args: anytype) u8 {
     std.debug.print(prog ++ ": " ++ fmt ++ "\n", args);
     return 2;
 }
@@ -702,6 +715,112 @@ pub fn installScripts(a: std.mem.Allocator, lock: []const u8) ![]const []const u
     return items;
 }
 
+/// Why the install into a test project failed: the exit status to end with,
+/// npm's output to show first, and the reason in one line. A failure of the
+/// tool's own (a file it cannot write) is `own`; the others are the install's.
+pub const InstallFailure = struct {
+    code: u8,
+    reason: []const u8,
+    detail: []const u8 = "",
+    own: bool = false,
+};
+
+/// A test project that npm installed: its directory (open; the caller closes
+/// it), npm's standard output, the environment node is run in and the node
+/// executable.
+pub const Installed = struct {
+    proj: std.fs.Dir,
+    project: []const u8,
+    stdout: []const u8,
+    env: std.process.EnvMap,
+    node_exe: []const u8,
+};
+
+pub const InstallOutcome = union(enum) { installed: Installed, failed: InstallFailure };
+
+fn ownFailure(a: std.mem.Allocator, comptime fmt: []const u8, args: anytype) InstallOutcome {
+    const reason = std.fmt.allocPrint(a, fmt, args) catch "out of memory";
+    return .{ .failed = .{ .code = 2, .reason = reason, .own = true } };
+}
+
+fn installFailure(a: std.mem.Allocator, code: u8, detail: []const u8, comptime fmt: []const u8, args: anytype) InstallOutcome {
+    const reason = std.fmt.allocPrint(a, fmt, args) catch "out of memory";
+    return .{ .failed = .{ .code = code, .reason = reason, .detail = detail } };
+}
+
+/// Prints a failure of the install as `install-test` words it.
+pub fn printInstallFailure(f: InstallFailure) void {
+    if (f.own) {
+        std.debug.print(prog ++ ": {s}\n", .{f.reason});
+    } else {
+        std.debug.print("{s}install_test: {s}\n", .{ f.detail, f.reason });
+    }
+}
+
+/// The install step of a test project, which `install-test` and
+/// `run-task-example` share: the project directory `<scratch>/project` (with
+/// the tree `copy_from` in it, when given), each tarball (`install` first) in
+/// its tarballs/, the project's package.json, empty npm config files, and
+/// `npm install` with the pinned node, whose package-lock.json must name no
+/// package with an install script. `scratch` holds `home` and `tmp`.
+pub fn installProject(
+    a: std.mem.Allocator,
+    scratch: []const u8,
+    node_abs: []const u8,
+    libs_abs: []const u8,
+    npm_abs: []const u8,
+    copy_from: ?[]const u8,
+    install: []const u8,
+    others: []const []const u8,
+) InstallOutcome {
+    const project = std.fs.path.join(a, &.{ scratch, "project" }) catch return ownFailure(a, "out of memory", .{});
+
+    // The project: the staged files, then the tarballs.
+    var proj = std.fs.cwd().makeOpenPath(project, .{ .iterate = true }) catch |e| return ownFailure(a, "cannot create {s}: {s}", .{ project, @errorName(e) });
+    var kept = false;
+    defer if (!kept) proj.close();
+    if (copy_from) |dir| {
+        var src = std.fs.cwd().openDir(dir, .{ .iterate = true }) catch |e| return ownFailure(a, "cannot open {s}: {s}", .{ dir, @errorName(e) });
+        defer src.close();
+        U.copyTree(src, proj) catch |e| return ownFailure(a, "cannot copy {s} into {s}: {s}", .{ dir, project, @errorName(e) });
+    }
+    proj.makePath("tarballs") catch |e| return ownFailure(a, "cannot create {s}/tarballs: {s}", .{ project, @errorName(e) });
+    var paths = std.ArrayList([]const u8).empty;
+    paths.append(a, install) catch return ownFailure(a, "out of memory", .{});
+    paths.appendSlice(a, others) catch return ownFailure(a, "out of memory", .{});
+    var packages = std.ArrayList(Tarball).empty;
+    for (paths.items) |p| {
+        const bytes = std.fs.cwd().readFileAlloc(a, p, 1 << 31) catch |e| return ownFailure(a, "cannot read {s}: {s}", .{ p, @errorName(e) });
+        const name = tarballName(a, bytes) catch |e| return installFailure(a, 2, "", "{s} is not an npm tarball whose package.json names its package ({s})", .{ p, @errorName(e) });
+        const pkg = Tarball{ .name = name, .file = std.fmt.allocPrint(a, "tarballs/{s}", .{std.fs.path.basename(p)}) catch return ownFailure(a, "out of memory", .{}) };
+        if (clash(a, packages.items, pkg) catch return ownFailure(a, "out of memory", .{})) |why| return installFailure(a, 2, "", "{s}", .{why});
+        U.writeAll(proj, pkg.file, bytes) catch |e| return ownFailure(a, "cannot write {s}/{s}: {s}", .{ project, pkg.file, @errorName(e) });
+        packages.append(a, pkg) catch return ownFailure(a, "out of memory", .{});
+    }
+    const manifest = projectManifest(a, project, packages.items[0], packages.items[1..]) catch return ownFailure(a, "out of memory", .{});
+    U.writeAll(proj, "package.json", manifest) catch |e| return ownFailure(a, "cannot write {s}/package.json: {s}", .{ project, @errorName(e) });
+    // Empty config files, so that no npmrc of the worker is read.
+    for ([_][]const u8{ "npmrc", "npmrc-global" }) |rc| {
+        const rc_path = std.fs.path.join(a, &.{ scratch, rc }) catch return ownFailure(a, "out of memory", .{});
+        U.writeAll(std.fs.cwd(), rc_path, "") catch |e| return ownFailure(a, "cannot write {s}/{s}: {s}", .{ scratch, rc, @errorName(e) });
+    }
+
+    const env = testEnv(a, scratch, libs_abs) catch return ownFailure(a, "out of memory", .{});
+    const node_exe = std.fmt.allocPrint(a, "{s}/bin/node", .{node_abs}) catch return ownFailure(a, "out of memory", .{});
+    const npm_argv = npmInstallArgv(a, node_exe, npm_abs, scratch) catch return ownFailure(a, "out of memory", .{});
+    const installed = U.runCapture(a, npm_argv, &env, project) catch |e| return ownFailure(a, "cannot run npm: {s}", .{@errorName(e)});
+    const shown = std.fmt.allocPrint(a, "{s}{s}", .{ installed.stdout, installed.stderr }) catch return ownFailure(a, "out of memory", .{});
+    if (installed.code != 0) return installFailure(a, installed.code, shown, "npm install exited {d}", .{installed.code});
+    const lock = proj.readFileAlloc(a, "package-lock.json", 1 << 30) catch |e| return installFailure(a, 1, shown, "npm wrote no package-lock.json ({s})", .{@errorName(e)});
+    const scripts = installScripts(a, lock) catch |e| return installFailure(a, 1, "", "cannot read npm's package-lock.json: {s}", .{@errorName(e)});
+    if (scripts.len > 0) {
+        const named = U.spaced(a, scripts) catch return ownFailure(a, "out of memory", .{});
+        return installFailure(a, 1, shown, "npm reports an install script in {s}, and npm install is the only step: a package runs nothing at install", .{named});
+    }
+    kept = true;
+    return .{ .installed = .{ .proj = proj, .project = project, .stdout = installed.stdout, .env = env, .node_exe = node_exe } };
+}
+
 fn cmdInstall(a: std.mem.Allocator, args: []const []const u8) u8 {
     const spec = [_]U.Spec{
         .{ .name = "node" }, .{ .name = "libs" },    .{ .name = "npm" },     .{ .name = "out" },
@@ -717,6 +836,8 @@ fn cmdInstall(a: std.mem.Allocator, args: []const []const u8) u8 {
     const install = f.need("install") catch return usage("install-test needs --install", .{});
     if (f.rest.len == 0) return usage("install-test: no test file", .{});
     const tarball_items = f.all(a, "tarball") catch return 2;
+    const others = a.alloc([]const u8, tarball_items.len) catch return 2;
+    for (tarball_items, 0..) |it, i| others[i] = it.vals[0];
 
     const cwd = std.fs.cwd().realpathAlloc(a, ".") catch return usage("cannot resolve the working directory", .{});
     const scratch = U.scratchRoot(a, cwd, std.posix.getenv("BUCK_SCRATCH_PATH")) catch return 2;
@@ -727,63 +848,17 @@ fn cmdInstall(a: std.mem.Allocator, args: []const []const u8) u8 {
     const node_abs = U.abs(a, cwd, node) catch return 2;
     const libs_abs = U.abs(a, cwd, libs) catch return 2;
     const npm_abs = U.abs(a, cwd, npm) catch return 2;
-    const project = std.fs.path.join(a, &.{ scratch, "project" }) catch return 2;
-
-    // The project: the staged tests and fixtures, then the tarballs.
-    var proj = std.fs.cwd().makeOpenPath(project, .{ .iterate = true }) catch |e| return usage("cannot create {s}: {s}", .{ project, @errorName(e) });
-    defer proj.close();
-    {
-        var src = std.fs.cwd().openDir(dir, .{ .iterate = true }) catch |e| return usage("cannot open {s}: {s}", .{ dir, @errorName(e) });
-        defer src.close();
-        U.copyTree(src, proj) catch |e| return usage("cannot copy {s} into {s}: {s}", .{ dir, project, @errorName(e) });
-    }
-    proj.makePath("tarballs") catch |e| return usage("cannot create {s}/tarballs: {s}", .{ project, @errorName(e) });
-    var paths = std.ArrayList([]const u8).empty;
-    paths.append(a, install) catch return 2;
-    for (tarball_items) |it| paths.append(a, it.vals[0]) catch return 2;
-    var packages = std.ArrayList(Tarball).empty;
-    for (paths.items) |p| {
-        const bytes = std.fs.cwd().readFileAlloc(a, p, 1 << 31) catch |e| return usage("cannot read {s}: {s}", .{ p, @errorName(e) });
-        const name = tarballName(a, bytes) catch |e| {
-            std.debug.print("install_test: {s} is not an npm tarball whose package.json names its package ({s})\n", .{ p, @errorName(e) });
-            return 2;
-        };
-        const pkg = Tarball{ .name = name, .file = std.fmt.allocPrint(a, "tarballs/{s}", .{std.fs.path.basename(p)}) catch return 2 };
-        if (clash(a, packages.items, pkg) catch return 2) |why| {
-            std.debug.print("install_test: {s}\n", .{why});
-            return 2;
-        }
-        U.writeAll(proj, pkg.file, bytes) catch |e| return usage("cannot write {s}/{s}: {s}", .{ project, pkg.file, @errorName(e) });
-        packages.append(a, pkg) catch return 2;
-    }
-    const manifest = projectManifest(a, project, packages.items[0], packages.items[1..]) catch return 2;
-    U.writeAll(proj, "package.json", manifest) catch |e| return usage("cannot write {s}/package.json: {s}", .{ project, @errorName(e) });
-    // Empty config files, so that no npmrc of the worker is read.
-    for ([_][]const u8{ "npmrc", "npmrc-global" }) |rc| {
-        U.writeAll(std.fs.cwd(), std.fs.path.join(a, &.{ scratch, rc }) catch return 2, "") catch |e| return usage("cannot write {s}/{s}: {s}", .{ scratch, rc, @errorName(e) });
-    }
-
-    const env = testEnv(a, scratch, libs_abs) catch return 2;
-    const node_exe = std.fmt.allocPrint(a, "{s}/bin/node", .{node_abs}) catch return 2;
-    const npm_argv = npmInstallArgv(a, node_exe, npm_abs, scratch) catch return 2;
-    const installed = U.runCapture(a, npm_argv, &env, project) catch |e| return usage("cannot run npm: {s}", .{@errorName(e)});
-    if (installed.code != 0) {
-        std.debug.print("{s}{s}install_test: npm install exited {d}\n", .{ installed.stdout, installed.stderr, installed.code });
-        return installed.code;
-    }
-    const lock = proj.readFileAlloc(a, "package-lock.json", 1 << 30) catch |e| {
-        std.debug.print("{s}{s}install_test: npm wrote no package-lock.json ({s})\n", .{ installed.stdout, installed.stderr, @errorName(e) });
-        return 1;
+    var inst = switch (installProject(a, scratch, node_abs, libs_abs, npm_abs, dir, install, others)) {
+        .installed => |i| i,
+        .failed => |fl| {
+            printInstallFailure(fl);
+            return fl.code;
+        },
     };
-    const scripts = installScripts(a, lock) catch |e| {
-        std.debug.print("install_test: cannot read npm's package-lock.json: {s}\n", .{@errorName(e)});
-        return 1;
-    };
-    if (scripts.len > 0) {
-        const named = U.spaced(a, scripts) catch return 2;
-        std.debug.print("{s}{s}install_test: npm reports an install script in {s}, and npm install is the only step: a package runs nothing at install\n", .{ installed.stdout, installed.stderr, named });
-        return 1;
-    }
+    defer inst.proj.close();
+    const project = inst.project;
+    const env = inst.env;
+    const node_exe = inst.node_exe;
 
     // The tests, from the project, where a bare import resolves to node_modules.
     var argv = std.ArrayList([]const u8).empty;
@@ -792,7 +867,7 @@ fn cmdInstall(a: std.mem.Allocator, args: []const []const u8) u8 {
     for (f.rest) |t| argv.append(a, std.fs.path.join(a, &.{ project, t }) catch return 2) catch return 2;
     const r = U.runCapture(a, argv.items, &env, project) catch |e| return usage("cannot run node: {s}", .{@errorName(e)});
     if (r.code != 0) {
-        std.debug.print("{s}{s}{s}install_test: node --test exited {d}\n", .{ installed.stdout, r.stdout, r.stderr, r.code });
+        std.debug.print("{s}{s}{s}install_test: node --test exited {d}\n", .{ inst.stdout, r.stdout, r.stderr, r.code });
         return r.code;
     }
     if (tapRefusal(r.stdout)) |why| {
@@ -805,7 +880,7 @@ fn cmdInstall(a: std.mem.Allocator, args: []const []const u8) u8 {
             return 1;
         }
     }
-    std.fs.File.stdout().writeAll(installed.stdout) catch {};
+    std.fs.File.stdout().writeAll(inst.stdout) catch {};
     std.fs.File.stdout().writeAll(r.stdout) catch {};
     U.writeAll(std.fs.cwd(), out, "") catch |e| return usage("cannot write {s}: {s}", .{ out, @errorName(e) });
     return 0;
@@ -843,7 +918,7 @@ pub fn main() void {
     var arena_state = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     const a = arena_state.allocator();
     const argv = std.process.argsAlloc(a) catch std.process.exit(2);
-    if (argv.len < 2) std.process.exit(usage("usage: node_act (dist|npm-package|node-test|binding-test|install-test|esbuild-bundle) ...", .{}));
+    if (argv.len < 2) std.process.exit(usage("usage: node_act (dist|npm-package|node-test|binding-test|install-test|run-task-example|esbuild-bundle) ...", .{}));
     const plain = a.alloc([]const u8, argv.len - 2) catch std.process.exit(2);
     for (argv[2..], 0..) |s, i| plain[i] = s;
     const sub = argv[1];
@@ -857,6 +932,8 @@ pub fn main() void {
         cmdBinding(a, plain)
     else if (std.mem.eql(u8, sub, "install-test"))
         cmdInstall(a, plain)
+    else if (std.mem.eql(u8, sub, "run-task-example"))
+        task_example.cmdRunTaskExample(a, plain)
     else if (std.mem.eql(u8, sub, "esbuild-bundle"))
         cmdBundle(a, plain)
     else
