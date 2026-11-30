@@ -687,7 +687,6 @@
     "question": "How do I make a pivot table?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2399",
       "komira-ai/komira#2400"
     ],
     "forms": {
@@ -702,13 +701,10 @@
     "slug": "melt-wide-data-long",
     "category": "Transform",
     "question": "How do I melt (unpivot) wide data to long?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2399"
-    ],
+    "status": "works",
     "forms": {
       "sql": {"status": "not-shown", "reason": "no SQL example yet"},
-      "python": {"status": "partial"},
+      "python": {"status": "works"},
       "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
@@ -720,7 +716,6 @@
     "question": "How do I reshape long data to wide?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2399",
       "komira-ai/komira#2400"
     ],
     "forms": {
@@ -1284,10 +1279,13 @@
     "slug": "write-dataset-partitioned-column",
     "category": "Cloud storage",
     "question": "How do I write a dataset partitioned by a column?",
-    "status": "gap",
-    "issues": [
-      "komira-ai/komira#2346"
-    ]
+    "status": "works",
+    "forms": {
+      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "python": {"status": "works"},
+      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+    }
   },
   {
     "rank": 98,

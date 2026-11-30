@@ -367,7 +367,12 @@ _ISA_FIXTURES = [
     url = w["url"],
     sha256 = w["sha256"],
     size_bytes = w["size"],
-    visibility = ["komira//python:", "komira//python/docs/sql_tasks:", "komira//python/docs/tasks:"],
+    visibility = [
+        "komira//python:",
+        "komira//python/bench_lane:",
+        "komira//python/docs/sql_tasks:",
+        "komira//python/docs/tasks:",
+    ],
 ) for w in PYARROW_WHEELS.values()]
 
 # The pinned DuckDB wheel, installed beside komira's wheel by the analysis job
@@ -680,7 +685,12 @@ _PROTOBUF_UPPER = [w for w in WHEELS if w["name"] == "protobuf"]
     url = w["url"],
     sha256 = w["sha256"],
     size_bytes = w["size"],
-    visibility = ["komira//python:", "komira//python/docs/sql_tasks:", "komira//python/docs/tasks:"] if w in _PROTOBUF_UPPER else [],
+    visibility = [
+        "komira//python:",
+        "komira//python/bench_lane:",
+        "komira//python/docs/sql_tasks:",
+        "komira//python/docs/tasks:",
+    ] if w in _PROTOBUF_UPPER else [],
 ) for w in PROTOBUF_EDGES + _PROTOBUF_UPPER]
 
 _EDGE_MACOS_FILE = {v: m["url"].rsplit("/", 1)[1] for v, m in PROTOBUF_EDGES_MACOS.items()}
@@ -1232,7 +1242,13 @@ python_binding_test(
 export_file(
     name = "wheel_install_run.py",
     # The fixture trees of tools/build/ci/tasks_cases.bzl configure it, never run it.
-    visibility = ["komira//python:", "komira//python/docs/task_tree_fixture/...", "komira//python/docs/sql_tasks:", "komira//python/docs/tasks:"],
+    visibility = [
+        "komira//python:",
+        "komira//python/bench_lane:",
+        "komira//python/docs/sql_tasks:",
+        "komira//python/docs/task_tree_fixture/...",
+        "komira//python/docs/tasks:",
+    ],
 )
 
 # The driver of the common-task examples (run_task_example.py), which the
