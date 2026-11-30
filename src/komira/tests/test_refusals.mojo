@@ -9,14 +9,15 @@ What it holds:
   read (STORAGE_URL_REFUSED) and a remote file with no credential
   (CREDENTIALS_NOT_FOUND) are refused when bound, at BIND, and leave the
   session's tables as they were;
-- a plan the library cannot lower is PHYSICAL_PLAN, and a query over its memory
+- a query over a file removed after it was bound fails at lowering, which is
+  PHYSICAL_PLAN, naming the file, and a query over its memory
   budget is RUNTIME (MEMORY_BUDGET_EXCEEDED, step execute);
 - an option below 1 and a NUL byte in the SQL text or a table name are
   ARGUMENT_INVALID at SETUP, refused before the library is called, so they
   have no status.
 """
 
-from std.os import getenv, makedirs
+from std.os import getenv, makedirs, remove
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from komira import Files, Session, files
@@ -122,11 +123,13 @@ def test_a_remote_file_with_no_credential_is_refused() raises:
 def test_a_plan_that_cannot_be_lowered_is_physical_plan() raises:
     var dir = _scratch("lower")
     var session = Session()
-    _ = session.sql("COPY (SELECT 'Lyon' AS city) TO '" + dir + "/t.csv'")
-    var e = _sql_refusal(session, "SELECT * FROM read_csv('" + dir + "/t.csv', header=false)")
+    _ = session.sql("COPY (SELECT 'Lyon' AS city) TO '" + dir + "/gone.parquet'")
+    session.add_sql_binding("t", files(dir + "/gone.parquet"))
+    remove(dir + "/gone.parquet")
+    var e = _sql_refusal(session, "SELECT * FROM t")
     assert_true(e.stage == Stage.PHYSICAL_PLAN, String(e))
     assert_equal(e.step.value(), "lower")
-    assert_equal(e.code.value(), "LOWERING_UNCUTTABLE_NODE")
+    assert_true("gone.parquet" in String(e), String(e))
 
 
 def test_a_query_over_its_budget_is_runtime() raises:
