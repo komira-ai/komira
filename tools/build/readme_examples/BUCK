@@ -18,7 +18,8 @@ _ZIG_VERSION = "komira//tools/build/toolchains:zig_next_version"
 # release member that packages no README or one with no example
 # (tools/build/package/release_set.bzl); `tasks-check` holds the catalogue of
 # common tasks to each language's task pages, one profile per language
-# (tasks.zig, profiles.zig; python/docs/tasks/BUCK, node/docs/tasks/BUCK);
+# (tasks.zig, profiles.zig, sql_statements.zig; python/docs/tasks/BUCK,
+# node/docs/tasks/BUCK, python/docs/sql_tasks/BUCK);
 # `check` and `fill` are the freshness check and the patch that mends it of
 # every document that shows files, a package README or a task page alike, by
 # one rule table (include.zig); `compare-output` holds what a README example
