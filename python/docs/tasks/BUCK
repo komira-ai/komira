@@ -19,6 +19,8 @@ _FILES = glob(["*/**"])
 filegroup(
     name = "tree",
     srcs = _FILES,
+    # The API reference links each object to the examples that use it.
+    visibility = ["komira//python/docs/reference:"],
 )
 
 # The catalogue against the directories (tools/build/readme_examples/task_pages.bzl):

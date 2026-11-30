@@ -22,7 +22,7 @@ pq.write_table(pa.table({"id": [9], "name": ["skip"], "amt": [9.0]}), "sales/not
 
 # Parquet and SQL: the pattern goes in the path, and the files read as one table.
 with komira.Session() as s:
-    s.register_parquet("sales", "sales/sales_*.parquet")
+    s.add_sql_binding("sales", komira.files("sales/sales_*.parquet"))
     print(s.sql("SELECT * FROM sales ORDER BY id").to_arrow().to_pylist())
     both = s.sql("SELECT count(*) AS n, sum(amt) AS total FROM read_parquet('sales/sales_*.parquet')")
     print(both.to_arrow().to_pylist())

@@ -1,6 +1,7 @@
 # Task examples in SQL, Python, TypeScript and Mojo
 
-Status: design; slices 1 and 2 are built (section 8), the later slices are not. The owner has answered every
+Status: design; slices 1 and 2 are built (section 8), slice 4 is landing in batches of tasks in rank
+order (the catalogue's records say which tasks each form shows), and slices 3, 5 and 6 are not. The owner has answered every
 question it put to him. This document adds SQL,
 TypeScript and Mojo examples to the task pages of [docs/tasks/README.md](../tasks/README.md). It
 uses the framework of [testing the code in our documents](documentation_tests.md): the same

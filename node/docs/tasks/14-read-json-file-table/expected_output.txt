@@ -1,0 +1,8 @@
+id	name	score
+1	ana	9
+2	bo	7
+3	cy	NULL
+n	scored	best
+3	2	9
+name
+cy

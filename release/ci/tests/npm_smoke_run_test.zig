@@ -1,6 +1,7 @@
 //! The cases of the smoke (release/ci/npm_smoke/smoke.zig), part of //release/ci/tests:test_npm_smoke, with an
 //! npm and a node in memory (npm_testing.zig) that write the lock npm would: the project it makes, the exact
-//! commands, the install tried again while the registry lags, every check of the lock, and the query's answer.
+//! commands, the wait until the registry serves every package of the set, the install tried again while the
+//! registry lags, every check of the lock, and the query's answer.
 const std = @import("std");
 const lib = @import("npm_smoke_lib");
 const h = @import("npm_testing.zig");
@@ -8,8 +9,16 @@ const t = std.testing;
 
 const NODE = "/tools/node/bin/node";
 const NPM = "/tools/npm";
-const INSTALL = NODE ++ " " ++ NPM ++ "/bin/npm-cli.js install --ignore-scripts --engine-strict " ++ h.NPM_FLAGS;
+const INSTALL = NODE ++ " " ++ NPM ++ "/bin/npm-cli.js install --ignore-scripts --engine-strict --prefer-online " ++ h.NPM_FLAGS;
 const QUERY = NODE ++ " smoke.mjs";
+const VIEW_LINUX = NODE ++ " " ++ NPM ++ "/bin/npm-cli.js view " ++ h.LINUX ++ "@0.1.7 version --prefer-online " ++ h.NPM_FLAGS;
+const VIEW_MAIN = NODE ++ " " ++ NPM ++ "/bin/npm-cli.js view " ++ h.MAIN ++ "@0.1.7 version --prefer-online " ++ h.NPM_FLAGS;
+
+/// The registry serving every package of the set at its version: `npm view <spec> version` prints it.
+const SERVED = h.Rule{ .contains = " version --prefer-online ", .code = 0, .stdout = "0.1.7\n" };
+/// The registry that does not serve the main package's version yet: npm view prints nothing, as npm does for a
+/// version the registry does not list.
+const MAIN_NOT_YET = h.Rule{ .contains = " view " ++ h.MAIN ++ "@0.1.7 ", .code = 0 };
 
 const MANIFEST =
     \\{
@@ -35,6 +44,11 @@ const Case = struct {
 
     fn opts(self: *Case, attempts: u32) lib.smoke.Options {
         return .{ .tools = .{ .node = NODE, .npm = NPM, .work = self.work }, .attempts = attempts, .delay_ms = 30_000, .pause = self.pause.pause() };
+    }
+
+    fn deinit(self: *Case) void {
+        self.tmp.cleanup();
+        self.arena.deinit();
     }
 };
 
@@ -64,17 +78,19 @@ test "the smoke installs the set's version into an empty project from the regist
     defer c.arena.deinit();
     defer c.tmp.cleanup();
     try setUp(&c);
-    var fake = h.FakeNpm{ .alloc = c.a(), .work = c.work, .lock = try h.goodLock(c.a(), c.set) };
+    var fake = h.FakeNpm{ .alloc = c.a(), .work = c.work, .lock = try h.goodLock(c.a(), c.set), .rules = &.{SERVED} };
     var log = std.Io.Writer.Allocating.init(c.a());
     try t.expect((try smokeWith(&c, &fake, 5, &log)) == null);
-    // the install and then the query, with nothing between them, both in the project
-    try h.expectCalls(&.{ INSTALL, QUERY }, fake.calls.items);
-    try h.expectCalls(&.{ "W/project", "W/project" }, fake.cwds.items);
+    // the registry asked for each package in the set's order, then the install and the query, with nothing
+    // between them, both in the project
+    try h.expectCalls(&.{ VIEW_LINUX, VIEW_MAIN, INSTALL, QUERY }, fake.calls.items);
+    try h.expectCalls(&.{ "W", "W", "W/project", "W/project" }, fake.cwds.items);
     try t.expectEqualStrings(MANIFEST, try h.readAll(c.a(), &c.tmp, "work/project/package.json"));
     try t.expectEqualStrings(lib.smoke.program, try h.readAll(c.a(), &c.tmp, "work/project/smoke.mjs"));
     try t.expectEqualStrings("", try h.readAll(c.a(), &c.tmp, "work/npmrc"));
     try t.expectEqual(@as(usize, 0), c.pause.times);
-    try t.expectEqualStrings("npm_smoke: @komira-ai/komira@0.1.7 from the registry: the lock holds the set's integrity, and SELECT 1 answered 1\n", log.written());
+    try t.expectEqualStrings("npm_smoke: the registry serves every package of the set at 0.1.7 (poll 1)\n" ++
+        "npm_smoke: @komira-ai/komira@0.1.7 from the registry: the lock holds the set's integrity, and SELECT 1 answered 1\n", log.written());
 }
 
 test "the program imports the package by its name and prints its version, the column names and the value" {
@@ -90,13 +106,14 @@ test "an install that fails while the registry catches up is tried again, the pa
     defer c.tmp.cleanup();
     try setUp(&c);
     const lag = h.Rule{ .contains = " install ", .code = 1, .stderr = "npm error code ETARGET\nnpm error notarget No matching version found for @komira-ai/komira@0.1.7.\n", .times = 2 };
-    var fake = h.FakeNpm{ .alloc = c.a(), .work = c.work, .lock = try h.goodLock(c.a(), c.set), .rules = &.{lag} };
+    var fake = h.FakeNpm{ .alloc = c.a(), .work = c.work, .lock = try h.goodLock(c.a(), c.set), .rules = &.{ lag, SERVED } };
     var log = std.Io.Writer.Allocating.init(c.a());
     try t.expect((try smokeWith(&c, &fake, 5, &log)) == null);
-    try h.expectCalls(&.{ INSTALL, INSTALL, INSTALL, QUERY }, fake.calls.items);
+    try h.expectCalls(&.{ VIEW_LINUX, VIEW_MAIN, INSTALL, INSTALL, INSTALL, QUERY }, fake.calls.items);
     try t.expectEqual(@as(usize, 2), c.pause.times);
     try t.expectEqual(@as(u64, 60_000), c.pause.ms);
-    try t.expect(std.mem.startsWith(u8, log.written(), "npm_smoke: installing @komira-ai/komira@0.1.7 from the registry: attempt 1 of 5 failed, trying again in 30 s\n" ++
+    try t.expect(std.mem.startsWith(u8, log.written(), "npm_smoke: the registry serves every package of the set at 0.1.7 (poll 1)\n" ++
+        "npm_smoke: installing @komira-ai/komira@0.1.7 from the registry: attempt 1 of 5 failed, trying again in 30 s\n" ++
         "npm_smoke: installing @komira-ai/komira@0.1.7 from the registry: attempt 2 of 5 failed, trying again in 30 s\n"));
 
     // a registry that never serves the version: refused after the last attempt, with no pause after it and no query
@@ -104,12 +121,12 @@ test "an install that fails while the registry catches up is tried again, the pa
     defer c2.arena.deinit();
     defer c2.tmp.cleanup();
     try setUp(&c2);
-    var never = h.FakeNpm{ .alloc = c2.a(), .work = c2.work, .rules = &.{.{ .contains = " install ", .code = 1, .stderr = lag.stderr }} };
+    var never = h.FakeNpm{ .alloc = c2.a(), .work = c2.work, .rules = &.{ .{ .contains = " install ", .code = 1, .stderr = lag.stderr }, SERVED } };
     var log2 = std.Io.Writer.Allocating.init(c2.a());
     const why = (try smokeWith(&c2, &never, 3, &log2)).?;
     try t.expect(std.mem.startsWith(u8, why, "installing @komira-ai/komira@0.1.7 from the registry (attempt 3 of 3) failed: "));
     try t.expect(std.mem.endsWith(u8, why, " ended with exit status 1:\nnpm error code ETARGET\nnpm error notarget No matching version found for @komira-ai/komira@0.1.7."));
-    try h.expectCalls(&.{ INSTALL, INSTALL, INSTALL }, never.calls.items);
+    try h.expectCalls(&.{ VIEW_LINUX, VIEW_MAIN, INSTALL, INSTALL, INSTALL }, never.calls.items);
     try t.expectEqual(@as(usize, 2), c2.pause.times);
 }
 
@@ -132,7 +149,7 @@ test "a query that fails or prints anything but the set's version, n and 1 is re
     defer c.arena.deinit();
     defer c.tmp.cleanup();
     try setUp(&c);
-    var older = h.FakeNpm{ .alloc = c.a(), .work = c.work, .lock = try h.goodLock(c.a(), c.set), .query_output = "0.1.6 n 1\n" };
+    var older = h.FakeNpm{ .alloc = c.a(), .work = c.work, .lock = try h.goodLock(c.a(), c.set), .query_output = "0.1.6 n 1\n", .rules = &.{SERVED} };
     var log = std.Io.Writer.Allocating.init(c.a());
     try t.expectEqualStrings("the query printed \"0.1.6 n 1\n\", not \"0.1.7 n 1\n\"", (try smokeWith(&c, &older, 5, &log)).?);
 
@@ -142,6 +159,7 @@ test "a query that fails or prints anything but the set's version, n and 1 is re
     try setUp(&c2);
     var throws = h.FakeNpm{ .alloc = c2.a(), .work = c2.work, .lock = try h.goodLock(c2.a(), c2.set), .rules = &.{
         .{ .contains = " smoke.mjs", .code = 1, .stderr = "LibraryLoadError: libkomira.so: cannot open shared object file\n" },
+        SERVED,
     } };
     try t.expectEqualStrings("the query failed: " ++ QUERY ++ " ended with exit status 1:\nLibraryLoadError: libkomira.so: cannot open shared object file", (try smokeWith(&c2, &throws, 5, &log)).?);
 }
@@ -196,9 +214,92 @@ test "an install that wrote no lock is refused, naming the file" {
     defer c.arena.deinit();
     defer c.tmp.cleanup();
     try setUp(&c);
-    var fake = h.FakeNpm{ .alloc = c.a(), .work = c.work };
+    var fake = h.FakeNpm{ .alloc = c.a(), .work = c.work, .rules = &.{SERVED} };
     var log = std.Io.Writer.Allocating.init(c.a());
     const why = (try smokeWith(&c, &fake, 5, &log)).?;
     try t.expectEqualStrings(try std.fmt.allocPrint(c.a(), "cannot read the lock file {s}/project/package-lock.json: FileNotFound", .{c.work}), why);
-    try h.expectCalls(&.{INSTALL}, fake.calls.items);
+    try h.expectCalls(&.{ VIEW_LINUX, VIEW_MAIN, INSTALL }, fake.calls.items);
+}
+
+test "the install waits until the registry serves every package of the set: a package not served yet is asked again after the pause, one served is not" {
+    var c = Case{ .arena = std.heap.ArenaAllocator.init(t.allocator), .tmp = t.tmpDir(.{}) };
+    defer c.deinit();
+    try setUp(&c);
+    // the registry lists the platform package at once and the main package only from the fourth time it is asked
+    const lag = h.Rule{ .contains = MAIN_NOT_YET.contains, .code = 0, .times = 3 };
+    var fake = h.FakeNpm{ .alloc = c.a(), .work = c.work, .lock = try h.goodLock(c.a(), c.set), .rules = &.{ lag, SERVED } };
+    var log = std.Io.Writer.Allocating.init(c.a());
+    try t.expect((try smokeWith(&c, &fake, 5, &log)) == null);
+    try h.expectCalls(&.{ VIEW_LINUX, VIEW_MAIN, VIEW_MAIN, VIEW_MAIN, VIEW_MAIN, INSTALL, QUERY }, fake.calls.items);
+    try t.expectEqual(@as(usize, 3), c.pause.times);
+    try t.expectEqual(@as(u64, 90_000), c.pause.ms);
+    try t.expectEqualStrings("npm_smoke: the registry does not serve @komira-ai/komira@0.1.7 yet (poll 1 of 21), asking again in 30 s\n" ++
+        "npm_smoke: the registry does not serve @komira-ai/komira@0.1.7 yet (poll 2 of 21), asking again in 30 s\n" ++
+        "npm_smoke: the registry does not serve @komira-ai/komira@0.1.7 yet (poll 3 of 21), asking again in 30 s\n" ++
+        "npm_smoke: the registry serves every package of the set at 0.1.7 (poll 4)\n" ++
+        "npm_smoke: @komira-ai/komira@0.1.7 from the registry: the lock holds the set's integrity, and SELECT 1 answered 1\n", log.written());
+}
+
+test "a registry that does not serve the set within ten minutes is refused before any install, naming each package and npm's last answer" {
+    // nothing served: every package asked 21 times, 30 s apart (20 pauses, 600 s), then refused, no install
+    var c = Case{ .arena = std.heap.ArenaAllocator.init(t.allocator), .tmp = t.tmpDir(.{}) };
+    defer c.deinit();
+    try setUp(&c);
+    const e404 = h.Rule{ .contains = " view " ++ h.LINUX ++ "@", .code = 1, .stderr = "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/@komira-ai%2fkomira-linux-x64-gnu - Not found\nnpm error 404\n" };
+    var never = h.FakeNpm{ .alloc = c.a(), .work = c.work, .rules = &.{ e404, MAIN_NOT_YET } };
+    var log = std.Io.Writer.Allocating.init(c.a());
+    try t.expectEqualStrings("the registry did not serve @komira-ai/komira-linux-x64-gnu@0.1.7, @komira-ai/komira@0.1.7 after a wait of 600 s (polls: 21, 30 s apart); " ++
+        "npm view's last answers: @komira-ai/komira-linux-x64-gnu@0.1.7: exit status 1: npm error 404 Not Found - GET https://registry.npmjs.org/@komira-ai%2fkomira-linux-x64-gnu - Not found\nnpm error 404; " ++
+        "@komira-ai/komira@0.1.7: no version", (try smokeWith(&c, &never, 5, &log)).?);
+    try t.expectEqual(@as(usize, 42), never.calls.items.len);
+    for (never.calls.items) |call| try t.expect(std.mem.indexOf(u8, call, " view ") != null);
+    try t.expectEqual(@as(usize, 20), c.pause.times);
+    try t.expectEqual(@as(u64, 600_000), c.pause.ms);
+    try t.expect(!h.exists(&c.tmp, "work/project/package-lock.json"));
+    try t.expect(std.mem.endsWith(u8, log.written(), "(poll 20 of 21), asking again in 30 s\n"));
+
+    // a package that answers after a signal is not named or asked again; another version printed is named as is
+    var c2 = Case{ .arena = std.heap.ArenaAllocator.init(t.allocator), .tmp = t.tmpDir(.{}) };
+    defer c2.deinit();
+    try setUp(&c2);
+    var odd = h.FakeNpm{ .alloc = c2.a(), .work = c2.work, .rules = &.{
+        .{ .contains = MAIN_NOT_YET.contains, .code = 0, .stdout = "0.1.6\n" },
+        .{ .contains = " view " ++ h.LINUX ++ "@", .code = null, .stderr = "", .times = 1 },
+        SERVED,
+    } };
+    var log2 = std.Io.Writer.Allocating.init(c2.a());
+    var opts = c2.opts(5);
+    opts.wait_ms = 60_000;
+    var why: []const u8 = "";
+    try t.expectError(error.Refused, lib.smoke.run(c2.a(), &why, odd.runner(), opts, c2.set, &log2.writer));
+    try t.expectEqualStrings("the registry did not serve @komira-ai/komira@0.1.7 after a wait of 60 s (polls: 3, 30 s apart); npm view's last answers: @komira-ai/komira@0.1.7: \"0.1.6\"", why);
+    try h.expectCalls(&.{ VIEW_LINUX, VIEW_MAIN, VIEW_LINUX, VIEW_MAIN, VIEW_MAIN }, odd.calls.items);
+    try t.expectEqualStrings("npm_smoke: the registry does not serve @komira-ai/komira-linux-x64-gnu@0.1.7, @komira-ai/komira@0.1.7 yet (poll 1 of 3), asking again in 30 s\n" ++
+        "npm_smoke: the registry does not serve @komira-ai/komira@0.1.7 yet (poll 2 of 3), asking again in 30 s\n", log2.written());
+}
+
+test "a signal ends npm view: named in the refusal; a delay of 0 asks the registry once; an npm that cannot start is refused at once" {
+    var c = Case{ .arena = std.heap.ArenaAllocator.init(t.allocator), .tmp = t.tmpDir(.{}) };
+    defer c.deinit();
+    try setUp(&c);
+    var killed = h.FakeNpm{ .alloc = c.a(), .work = c.work, .rules = &.{ .{ .contains = MAIN_NOT_YET.contains, .code = null, .stderr = "Killed\n" }, SERVED } };
+    var log = std.Io.Writer.Allocating.init(c.a());
+    var opts = c.opts(5);
+    opts.delay_ms = 0;
+    var why: []const u8 = "";
+    try t.expectError(error.Refused, lib.smoke.run(c.a(), &why, killed.runner(), opts, c.set, &log.writer));
+    try t.expectEqualStrings("the registry did not serve @komira-ai/komira@0.1.7 after a wait of 0 s (polls: 1, 0 s apart); npm view's last answers: @komira-ai/komira@0.1.7: no exit status (a signal): Killed", why);
+    try h.expectCalls(&.{ VIEW_LINUX, VIEW_MAIN }, killed.calls.items);
+    try t.expectEqual(@as(usize, 0), c.pause.times);
+    try t.expectEqualStrings("", log.written());
+
+    var c2 = Case{ .arena = std.heap.ArenaAllocator.init(t.allocator), .tmp = t.tmpDir(.{}) };
+    defer c2.deinit();
+    try setUp(&c2);
+    var gone = h.FakeNpm{ .alloc = c2.a(), .work = c2.work, .rules = &.{.{ .contains = " view ", .spawn = error.FileNotFound }} };
+    var log2 = std.Io.Writer.Allocating.init(c2.a());
+    const view = try std.mem.replaceOwned(u8, c2.a(), VIEW_LINUX, "W", c2.work);
+    try t.expectEqualStrings(try std.fmt.allocPrint(c2.a(), "asking the registry for @komira-ai/komira-linux-x64-gnu@0.1.7: cannot run {s}: FileNotFound", .{view}), (try smokeWith(&c2, &gone, 5, &log2)).?);
+    try t.expectEqual(@as(usize, 1), gone.calls.items.len);
+    try t.expectEqual(@as(usize, 0), c2.pause.times);
 }

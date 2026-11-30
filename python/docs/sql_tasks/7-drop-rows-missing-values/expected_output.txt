@@ -1,0 +1,11 @@
+Count
+4
+id	score	age
+1	9	31
+id	score	age
+1	9	31
+3	7	NULL
+id
+1
+2
+3

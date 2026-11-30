@@ -18,9 +18,9 @@ pq.write_table(
     "people.parquet",
 )
 
-# SQL: register the file as a table, or name it in the query.
+# SQL: bind the file to a name, or name it in the query.
 with komira.Session() as s:
-    s.register_parquet("people", "people.parquet")
+    s.add_sql_binding("people", komira.files("people.parquet"))
     print(s.sql("SELECT * FROM people ORDER BY id").to_arrow().to_pylist())
     print(s.sql("SELECT name FROM read_parquet('people.parquet') ORDER BY name").to_arrow().to_pylist())
     print(s.sql("SELECT count(*) AS n FROM 'people.parquet'").to_arrow().to_pylist())
