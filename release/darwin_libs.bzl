@@ -57,15 +57,14 @@ DARWIN_PACKAGES = darwin_packages()
 # so a target of their closure that cannot run on a macOS worker fails in its pull request. Then
 # the aggregate of the common-task examples' macOS twins, every example and probe on the macOS
 # arm64 wheel on CPython 3.13, and one run of them all on each other supported minor
-# (python/docs/tasks/BUCK). It also holds the Mojo SDK's library, src/komira, which is no package
-# of the set yet: building it for darwin-arm64 runs its welded tests and README examples on a macOS
-# worker, against the macOS libkomira (`//src/so:libkomira[mojo_host_dist]`, its `lib_dirs`).
+# (python/docs/tasks/BUCK), and the aggregate of the SQL tasks' macOS twins
+# (python/docs/sql_tasks/BUCK).
 DARWIN_PYTHON_HARNESS = [
     "komira//tools/build/examples/python_binding:hello",
     "komira//tools/build/examples/python_binding:refuses_missing_lib",
     "komira//tools/build/examples/python_binding:refuses_wrong_add",
     "komira//tools/build/examples/python_binding:refuses_wrong_sum",
-    "komira//src/komira:komira",
+    "komira//python/docs/sql_tasks:examples_macos_arm64",
     "komira//python/docs/tasks:examples_macos_arm64",
     "komira//python/docs/tasks:examples_py311_macos_arm64",
     "komira//python/docs/tasks:examples_py312_macos_arm64",
@@ -73,13 +72,15 @@ DARWIN_PYTHON_HARNESS = [
 ]
 
 # The macOS npm targets: .github/workflows/npm.yml's macOS job (build-macos-arm64) builds the platform
-# package and runs its install test, for darwin-arm64, then builds the npm set with the macOS package
+# package and runs its install test and the TypeScript task examples against the packages installed from a
+# loopback registry, for darwin-arm64, then builds the npm set with the macOS package
 # (DARWIN_NPM_SET, for Linux: its transition configures the macOS package inside it), and pr.yml's
 # analysis of the macOS set analyses them too (release/darwin_analysis.bxl), so a target of their closure that cannot run on a macOS worker fails in
 # its pull request.
 DARWIN_NPM = [
     "komira//node:package_macos_arm64",
     "komira//node:install_test_macos_arm64",
+    "komira//node/docs/tasks:install_from_registry_macos_arm64",
 ]
 
 DARWIN_NPM_SET = "komira//release:npm_packages_macos_arm64"
