@@ -484,10 +484,9 @@ together, since the result is returned whole.
 - projection;
 - `read_avro` scans of one local Avro file (decoded whole before the first
   morsel; the column types it refuses are listed under Avro files above);
-- `read_csv` scans of one local file with a header row (decoded whole before
-  the first morsel; `header=false` is refused at lowering, because the reader
-  would name the columns `col_0`, `col_1`, ... where DuckDB names them
-  `column0`, `column1`, ...);
+- `read_csv` scans of one local file (decoded whole before the first morsel;
+  with `header=false` every line is a row and the columns are named
+  `column0`, `column1`, ... as DuckDB names them);
 - sort and top-n;
 - the one-row relation a SELECT with no FROM reads (an integer literal of the
   result's SELECT list or of a UNION ALL branch's is INT32 when it fits, as in

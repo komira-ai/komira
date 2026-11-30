@@ -9,7 +9,9 @@
 #                    (TIER_*), owner_user_id UUID (nullable), created_at and
 #                    updated_at BIGINT (microseconds), version BIGINT
 #   user_account     id UUID key, email TEXT (unique, as given), display_name
-#                    TEXT, created_at and updated_at BIGINT, version BIGINT
+#                    TEXT, created_at and updated_at BIGINT, version BIGINT,
+#                    kind BIGINT (PRINCIPAL_*, 0 for a row written before the
+#                    column existed)
 #   org_membership   (org, user_id) key, role_int BIGINT (the Role ordinal),
 #                    created_at and updated_at BIGINT
 #   org_invite       id UUID key, org UUID, token_hash TEXT (unique: the
@@ -42,7 +44,7 @@ def organization_cols() -> List[String]:
 
 
 def user_cols() -> List[String]:
-    return _strs("id", "email", "display_name", "created_at", "updated_at", "version")
+    return _strs("id", "email", "display_name", "created_at", "updated_at", "version", "kind")
 
 
 def membership_cols() -> List[String]:
