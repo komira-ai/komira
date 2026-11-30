@@ -670,8 +670,9 @@ _FRAMES = {
 # as `:protobuf-<version><suffix>` (`:protobuf-7.36.2_py311`). Each wheel is
 # `abi3`, one file for every minor.
 # The 7.36.2 file is also the one the wheel's install tests (python/BUCK) and
-# the API reference's build (python/docs/reference/BUCK) install beside komira's wheel (`PROTOBUF_WHEEL`, python/dependencies.bzl),
-# and `PROTOBUF_MACOS` the one the macOS wheel's install test installs. The
+# the API reference's build (python/docs/reference/BUCK) install beside
+# komira's wheel (`PROTOBUF_WHEEL`, python/dependencies.bzl), and
+# `PROTOBUF_MACOS` the one the macOS wheel's install test installs. The
 # 3.13 edges have a macOS file as well (`PROTOBUF_EDGES_MACOS`: `universal2`),
 # which `:protobuf-<version>` installs with CPython 3.13 on macOS, as
 # third_party/python's wheels do; the other minors' interpreters are linux

@@ -11,7 +11,7 @@
  * - a `{@link}` that resolves to nothing fails it, and so do an entry point that does not exist and a
  *   tsconfig that does not;
  * - the command: a pass is status 0 with nothing written, a failure status 1 with each warning and
- *   the summary line last (an undocumented package's four, a bad link's one), a refused command
+ *   the summary line last (an undocumented package's, a bad link's), a refused command
  *   line status 1 with its reason.
  */
 
@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { test } from "node:test";
 
-import { build, EXAMPLES_PAGE, main, parseArgs, Refused, TITLE } from "./reference.mts";
+import { build, main, parseArgs, Refused, TITLE } from "./reference.mts";
 
 const TSCONFIG = "fixtures/tsconfig.json";
 
@@ -91,7 +91,8 @@ test("a documented package builds, every page links the examples, and a second b
     if (!path.endsWith(".html")) {
       continue;
     }
-    assert.ok(text.includes(`href="${EXAMPLES_PAGE}"`), `${path} does not link the examples page`);
+    // From the site's root, so a page in classes/ links the same page as index.html.
+    assert.ok(text.includes('href="/examples/"'), `${path} does not link the examples page`);
     assert.ok(text.includes(TITLE), path);
     assert.ok(!text.includes("typedoc.org"), `${path} names the generator`);
   }

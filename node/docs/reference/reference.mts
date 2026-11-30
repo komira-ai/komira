@@ -8,7 +8,7 @@
  * warning and error TypeDoc gives fails the run, each printed: an exported name, class member,
  * property or type with no doc comment (`validation.notDocumented`), a `{@link}` that resolves to
  * nothing, a type referenced but not exported, a compile error. Every page links the examples page
- * of the site (`../../examples/`, from `/reference/typescript/`). The output is the same bytes for
+ * of the site (`/examples/`). The output is the same bytes for
  * the same inputs: no source links, no git revision, no version, no generator line.
  *
  * A failure ends with one line on stderr, `reference: <reason>`.
@@ -16,8 +16,11 @@
 
 import { Application, LogLevel, Logger, TSConfigReader, type TypeDocOptions } from "typedoc";
 
-/** The site's address of the examples page, from a page of the reference. */
-export const EXAMPLES_PAGE = "../../examples/";
+/**
+ * The site's address of the examples page. TypeDoc writes a navigation link as given into pages
+ * at every depth (`index.html`, `classes/Session.html`), so it is the path from the site's root.
+ */
+export const EXAMPLES_PAGE = "/examples/";
 
 /** The title of the reference. */
 export const TITLE = "komira TypeScript API reference";

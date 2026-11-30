@@ -15,7 +15,8 @@ committed copy is [`python/site/reference/typescript/`](../../../python/site/REA
 
 The exports of `dist/index.d.ts`, the package's one entry point (`exports["."].types`): its classes
 with their members, its functions, its interfaces and type aliases, and its constants. Every page links
-the site's examples page (`../../examples/`), where the task examples of
+the site's examples page (`/examples/`, from the site's root, since TypeDoc writes the link as given
+into pages at every depth), where the task examples of
 [`node/docs/tasks`](../tasks) are shown with their output.
 
 ## What fails the build
@@ -52,7 +53,7 @@ there is no tool to pin but npm's. After a change to the lockfile:
 
 | target | what it holds |
 |---|---|
-| `:reference_test` | the builder on the packages of [`fixtures/`](fixtures), with node measuring `reference.mts` (at least 99% of its lines and branches); [`reference.test.mts`](reference.test.mts) lists each case, among them the command failing on [`fixtures/undocumented`](fixtures/undocumented/index.d.ts), whose four declarations have no doc comment |
+| `:reference_test` | the builder on the packages of [`fixtures/`](fixtures), with node measuring `reference.mts` (at least 99% of its lines and branches); [`reference.test.mts`](reference.test.mts) lists each case, among them the command failing on [`fixtures/undocumented`](fixtures/undocumented/index.d.ts), none of whose declarations but `make` and `Frame.head` has a doc comment |
 | `:html` | the reference of the package builds with no warning |
 
 [`main.mts`](main.mts) only forwards the command line to `main` of `reference.mts`. The Python

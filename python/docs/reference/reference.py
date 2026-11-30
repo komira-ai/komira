@@ -123,6 +123,10 @@ def _package(name):
     return name.split(".")[0]
 
 
+def _owner(cls, name):
+    return next(c for c in cls.__mro__ if name in c.__dict__)
+
+
 def class_members(cls):
     """[(name, kind)] of the public members of `cls` the package defines, by
     name; kind is "method", "property" or "attribute". A member whose
@@ -131,7 +135,7 @@ def class_members(cls):
     for name in dir(cls):
         if name.startswith("_"):
             continue
-        owner = next(c for c in cls.__mro__ if name in c.__dict__)
+        owner = _owner(cls, name)
         if _package(owner.__module__) != _package(cls.__module__):
             continue
         raw = owner.__dict__[name]
@@ -143,10 +147,6 @@ def class_members(cls):
             kind = "attribute"
         out.append((name, kind))
     return out
-
-
-def _owner(cls, name):
-    return next(c for c in cls.__mro__ if name in c.__dict__)
 
 
 def _own_doc(obj):

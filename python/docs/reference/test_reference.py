@@ -16,7 +16,9 @@ fixtures/, with the pinned Sphinx installed (BUCK, `reference_test`):
 - the examples an object is linked to: a name the code names through each
   kind of import, a method called where exactly one class has it, never one
   of two classes, never a name of another library or a method of a class
-  outside the package (`dict.keys`), never the module itself;
+  outside the package (`dict.keys`), never the module itself (a call
+  `.<method>(` on another library's object whose name exactly one public
+  class has is linked: the rule cannot tell them apart);
   task directories in rank order, a directory no catalogue entry has or with
   another rank refused;
 - the reST: a question's markup escaped, the examples' rubric, a module's page
@@ -27,7 +29,9 @@ fixtures/, with the pinned Sphinx installed (BUCK, `reference_test`):
   and warns of nothing; a docstring Sphinx cannot read fails it with the
   warnings;
 - the run: the check alone writes nothing and fails with the line that names
-  every undocumented name.
+  every undocumented name; the command exits 1 with `reference: <reason>`
+  as its one line, and returns when the check passes;
+- a property with no getter has no docstring.
 
     python3 -I test_reference.py --site <dir> [--host-lib <lib>]...
         --reference <reference.py> --fixtures <dir holding fixtures/>
@@ -338,6 +342,38 @@ def test_the_check_alone_fails_with_every_undocumented_name():
     assert err.getvalue().splitlines()[0] == "reference: fixtures.undocumented.Base.marker has no docstring", err.getvalue()
     ref.run(["--site", "s", "--module", DOC])
     assert not os.path.exists("html"), os.listdir(".")
+
+
+def test_a_property_with_no_getter_is_undocumented():
+    class Holder:
+        """A class whose property has no getter."""
+
+        hidden = property()
+
+    Holder.__module__ = DOC
+    assert ref.class_members(Holder) == [("hidden", "property")]
+    assert ref._member_documented(Holder, "hidden", "property") is False
+
+
+def test_the_command_exits_1_with_the_reason_last():
+    saved = sys.argv
+    err = io.StringIO()
+    sys.argv = ["reference.py", "--site", "s", "--module", "fixtures.no_all"]
+    try:
+        with contextlib.redirect_stderr(err):
+            ref.main()
+    except SystemExit as e:
+        assert e.code == 1, e.code
+    else:
+        raise AssertionError("main() did not exit")
+    finally:
+        sys.argv = saved
+    assert err.getvalue() == "reference: fixtures.no_all has no __all__, so it has no public names\n", err.getvalue()
+    sys.argv = ["reference.py", "--site", "s", "--module", DOC]
+    try:
+        ref.main()
+    finally:
+        sys.argv = saved
 
 
 def main():

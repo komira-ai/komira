@@ -58,7 +58,7 @@ line. Sphinx's `.buildinfo` and `objects.inv` are not kept.
 [`pins.bzl`](pins.bzl) pins Sphinx 9.2.0 and every distribution it requires on Linux x86_64 with
 CPython 3.13, each a wheel by sha256 and size: alabaster, babel, certifi, charset-normalizer, docutils,
 idna, imagesize, Jinja2, MarkupSafe, packaging, Pygments, requests, roman-numerals, snowballstemmer,
-the six `sphinxcontrib-*` builders and urllib3. The install driver
+the `sphinxcontrib-*` builders and urllib3. The install driver
 ([python/tests/wheel_install_run.py](../../tests/wheel_install_run.py)) installs them beside the wheel
 and its pyarrow and protobuf, and refuses the environment when a requirement is not met, so a pin
 moved without what it requires fails there. Sphinx 9 requires CPython 3.13, the interpreter of
@@ -69,7 +69,7 @@ moved without what it requires fails there. Sphinx 9 requires CPython 3.13, the 
 | target | what it holds |
 |---|---|
 | `:reference_test` | the builder's functions on the packages of [`fixtures/`](fixtures), with Sphinx and without komira; [`test_reference.py`](test_reference.py) lists each case |
-| `:refuses_undocumented` | the check fails on [`fixtures/undocumented`](fixtures/undocumented/__init__.py), naming each of its eight undocumented names |
+| `:refuses_undocumented` | the check fails on [`fixtures/undocumented`](fixtures/undocumented/__init__.py), naming each of its undocumented names |
 | `:refuses_sphinx_warning` | the build fails on [`fixtures/bad_markup`](fixtures/bad_markup/__init__.py), whose docstring Sphinx cannot read |
 | `:docstrings` | every public name of the package has a docstring |
 | `:html` | the reference builds with no warning |
