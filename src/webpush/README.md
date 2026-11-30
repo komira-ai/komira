@@ -281,9 +281,9 @@ from push_provider import DeviceCredential, DeviceTransport
 from webpush import VapidKey, WebPushEndpoints, WebPushSubscription, p256_public_key, vapid_audience, webpush_outcome
 
 var key = VapidKey.from_base64url("yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw")
-var endpoint = String("https://updates.push.services.mozilla.com/wpush/v2/gAAAAABk")
+var endpoint = String("https://push.example.net/wpush/v2/gAAAAABk")
 var aud = vapid_audience(Url.parse(endpoint))
-assert_equal(aud, "https://updates.push.services.mozilla.com")
+assert_equal(aud, "https://push.example.net")
 var header = key.authorization(aud, 1790043200, "mailto:push-ops@example.com")
 assert_true(header.startswith("vapid t=eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiJ9."))
 assert_true(header.endswith(", k=" + key.public_key_base64url()))

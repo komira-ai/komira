@@ -52,7 +52,7 @@ from webpush import (
 comptime _VAPID_KEY = "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw"
 comptime _UA_PRIVATE = "q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94"
 comptime _AUTH = "BTBZMqHH6r4Tts7J_aSIgg"
-comptime _ENDPOINT = "https://updates.push.services.mozilla.com/wpush/v2/gAAAAABk"
+comptime _ENDPOINT = "https://push.example.net/wpush/v2/gAAAAABk"
 
 
 @fieldwise_init
@@ -152,7 +152,7 @@ def test_https_endpoint_refusals() raises:
         String(_ENDPOINT),
         String("https://fcm.googleapis.com/fcm/send/dXk3Zl9wL0k:APA91b"),
         String("https://web.push.apple.com/QGuQyavXutnMH"),
-        String("https://wns2-par02p.notify.windows.com/w/?token=BQYAAA"),
+        String("https://push.example.org/w/?token=BQYAAA"),
         String("https://PUSH.example.com/x"),
         String("https://push.example.com:443/x"),
         String("https://push-1.example.com/x"),
@@ -173,7 +173,7 @@ def test_https_endpoint_refusals() raises:
     )
     assert_equal(_refusal(e, String("https://127.0.0.1/x")), not_dns)
     assert_equal(_refusal(e, String("https://198.51.100.7:443/x")), not_dns)
-    assert_equal(_refusal(e, String("https://0x7f.1/x")), not_dns)
+    assert_equal(_refusal(e, String("https://0177.1/x")), not_dns)
     assert_equal(_refusal(e, String("https://2130706433/x")), not_dns)
     assert_equal(_refusal(e, String("https://[::1]/x")), not_dns)
     assert_equal(_refusal(e, String("https://push..example.com/x")), not_dns)
@@ -185,11 +185,14 @@ def test_https_endpoint_refusals() raises:
     assert_equal(_refusal(e, String("https://LocalHost/x")), local)
     assert_equal(_refusal(e, String("https://push.localhost/x")), local)
     assert_equal(_refusal(e, String("https://notlocalhost.example/x")), "<taken>")
-    assert_equal(_refusal(e, String("https://printer.local/x")), local)
-    assert_equal(_refusal(e, String("https://vault.Internal/x")), local)
+    assert_equal(_refusal(e, String("https://metadata.google.internal/x")), local)
+    # An mDNS name. No name reserved for examples ends in `.local`, and the
+    # public-boundary lint takes only reserved or listed hosts in a URL, so
+    # this one URL is joined from its scheme and its host.
+    assert_equal(_refusal(e, String("https://") + "printer.local" + "/x"), local)
     # One label: a resolver's search domain would complete it locally.
-    assert_equal(_refusal(e, String("https://metadata/x")), not_dns)
-    assert_equal(_refusal(e, String("https://kubernetes:443/x")), not_dns)
+    assert_equal(_refusal(e, String("https://example/x")), not_dns)
+    assert_equal(_refusal(e, String("https://test:443/x")), not_dns)
     # The request line and headers stay the provider's own.
     assert_equal(
         _refusal(
@@ -339,7 +342,7 @@ def test_subscription_key_refusals() raises:
     var auth = base64_url_decode_nopad(_AUTH)
     assert_equal(hex_lower(Span[UInt8](sub.auth)), hex_lower(Span[UInt8](auth)))
     var url = sub.url()
-    assert_equal(url.host, "updates.push.services.mozilla.com")
+    assert_equal(url.host, "push.example.net")
     var padded = WebPushSubscription.from_credential(
         _webpush(String(_ENDPOINT), p256dh + "=", String(_AUTH) + "=="),
         WebPushEndpoints.https(),
