@@ -46,15 +46,15 @@ below is a copy of its own, since a test file cannot import another.
   size descending: an int, a string, a filtered frame's column; ordered by
   size, rows with the same size form a tie group;
 - Series.str: lower, upper, len, startswith, endswith, contains (literal, regex,
-  case=False), match, fullmatch, replace (literal, every occurrence; regex; regex
-  ignoring case), slice (several), pad (left, right, a width shorter and longer
+  case=False, a regex over a lowered string), match, fullmatch, replace (literal,
+  every occurrence; regex; regex ignoring case; a regex over a lowered string), slice (several), pad (left, right, a width shorter and longer
   than the values), extract(expand=False) over rows that match; each as a column
   and as a filter; a NULL in is a NULL out;
 - Series.dt: year, quarter, month, day, hour, minute, second, microsecond,
   dayofweek and aliases, dayofyear, floor("D"), floor("h") on the timestamp;
   year, month, day and dayofweek on the date; a filter on a field;
-- casts and string functions the engine does not run build their plan and are
-  refused at materialize() with the engine's step (ENGINE_REFUSED);
+- casts the engine does not run build their plan and are refused at
+  materialize() with the engine's step (ENGINE_REFUSED);
 - columns are equal by name and order; ints, strings, bools, dates and
   timestamps exactly; floats to a relative 1e-12 and NaN equal to NaN; NULL
   equals NULL; Arrow type names equal for every column;
@@ -1050,6 +1050,16 @@ STRS = [
         lambda s: s.str.replace("A", "_", case=False, regex=True),
         "regexp_replace(s, 'A', '_', 'gi')",
     ),
+    str_case(
+        "str.replace a regex over a lowered string",
+        lambda s: s.str.lower().str.replace("a", "b", regex=True),
+        "regexp_replace(lower(s), 'a', 'b', 'g')",
+    ),
+    str_case(
+        "str.contains a regex over a lowered string",
+        lambda s: s.str.lower().str.contains("an+a"),
+        "regexp_matches(lower(s), 'an+a')",
+    ),
     str_case("str.slice(1, 3)", lambda s: s.str.slice(1, 3), "substr(s, 2, 2)"),
     str_case("str.slice(2)", lambda s: s.str.slice(2), "substr(s, 3)"),
     str_case("str.slice(None, 2)", lambda s: s.str.slice(None, 2), "substr(s, 1, 2)"),
@@ -1188,23 +1198,13 @@ TYPES = [
 # When the engine runs one, its check fails and the program moves to a case list.
 #   - a cast from a bool to a string, from a date or timestamp to a
 #     string, from a timestamp to a date, from a string to a date: the engine's
-#     cast has no arm for those pairs;
-#   - a regex over a computed string (the lowered Series): the engine's regex
-#     operations take a column as their input, not an expression.
+#     cast has no arm for those pairs.
 ENGINE_REFUSED = [
     ("a cast of a bool to a string", lambda d: d.astype({"flag": "string"})),
     ("a cast of a timestamp to a string", lambda d: d.astype({"t": "string"})),
     ("a cast of a date to a string", lambda d: d.astype({"d": "string"})),
     ("a cast of a timestamp to a date", lambda d: d.astype({"t": "date32"})),
     ("a cast of a string to a date", lambda d: d.astype({"s": "date32"})),
-    (
-        "a regex replace over a lowered string",
-        lambda d: on(d[["n", "s"]], lambda f: f.assign(r=f["s"].str.lower().str.replace("a", "b", regex=True))),
-    ),
-    (
-        "a regex match over a lowered string",
-        lambda d: on(d[["n", "s"]], lambda f: f.assign(r=f["s"].str.lower().str.contains("an+a"))),
-    ),
 ]
 
 
@@ -1267,7 +1267,7 @@ def test_concat_of_frames_from_two_readers_equals_duckdb_union_all(path):
     assert found is None, "frames of two readers: {}".format(found)
 
 
-def test_casts_and_regexes_the_engine_does_not_run_are_refused_at_the_terminal(path):
+def test_casts_the_engine_does_not_run_are_refused_at_the_terminal(path):
     with komira.Session() as session:
         base = komira.read_parquet(path, session=session)
         for name, program in ENGINE_REFUSED:
@@ -1418,7 +1418,7 @@ WITH_FILE = [
     test_groupby_size_sorted_descending_equals_duckdb_group_by_count,
     test_str_methods_equal_duckdb_string_functions,
     test_dt_fields_equal_duckdb_date_parts,
-    test_casts_and_regexes_the_engine_does_not_run_are_refused_at_the_terminal,
+    test_casts_the_engine_does_not_run_are_refused_at_the_terminal,
 ]
 
 PURE = [
