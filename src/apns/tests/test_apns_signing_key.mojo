@@ -207,7 +207,7 @@ def test_a_good_key_signs_a_provider_token_apns_reads() raises:
 # -----------------------------------------------------------------------------
 
 
-def _ec_contents(var inner: List[UInt8]) raises -> List[UInt8]:
+def _ec_contents(inner: List[UInt8]) raises -> List[UInt8]:
     """A PrivateKeyInfo whose ECPrivateKey SEQUENCE holds `inner`."""
     return _pkcs8(_EC_ALG, _tlv(0x30, inner))
 
