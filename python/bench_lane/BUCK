@@ -1,0 +1,143 @@
+load("@komira//python:dependencies.bzl", "PROTOBUF_WHEEL", "PYARROW_WHEELS")
+load("@komira//python:install_test.bzl", "wheel_install_test")
+load("@komira//third_party/python:pins.bzl", "WHEELS")
+load("@komira//tools/build/python:defs.bzl", "python_oracle")
+
+# The Python lane of the benchmark runner (README.md): a worker the runner
+# starts for pandas, polars or komira's Python SDK, and its tests.
+
+# The corpus files whose query text the lane's tests and its tiny reference
+# read, as `tpch.mojo` and `h2o.mojo`: the SQL of src/bench_corpus.
+# INTERIM: these are verbatim copies of src/bench_corpus/tpch.mojo and
+# h2o.mojo (corpus/*.mojo.txt), because src/bench_corpus/BUCK does not export
+# them; once it does (export_file), name its two targets here and delete the
+# copies.
+_CORPUS = {
+    "h2o.mojo": "corpus/h2o.mojo.txt",
+    "tpch.mojo": "corpus/tpch.mojo.txt",
+}
+
+filegroup(
+    name = "corpus",
+    srcs = _CORPUS,
+)
+
+# The tiny reference: tiny datasets of the corpus' shapes (fixed seed) and
+# DuckDB's answers to every corpus query over them, by the pinned `duckdb`
+# wheel (tiny_reference.py says the layout, which the lane tests and the
+# TypeScript lane read). Two runs of the script must write the same tree.
+# Derived from TPC-H; not comparable to published TPC-H results.
+python_oracle(
+    name = "tiny_reference",
+    src = "tiny_reference.py",
+    srcs = [
+        "corpus_keys.py",
+        "lane_arrow.py",
+        "tiny_data.py",
+    ],
+    data = _CORPUS,
+    deps = [
+        "komira//third_party/python:duckdb",
+        "komira//third_party/python:numpy",
+        "komira//third_party/python:pyarrow",
+    ],
+    visibility = ["PUBLIC"],
+)
+
+# ---- The tests ---------------------------------------------------------------
+#
+# Each test installs the pinned wheels it needs into an empty prefix of the
+# pinned CPython 3.13 and runs its script there (python/install_test.bzl); the
+# target exists only if it passed. The scripts find the lane's files in
+# `--lane-dir` (:lane), the corpus files in `--corpus` and the tiny reference
+# in `--reference`. A wheel's requirements carry environment markers, which
+# the installer does not evaluate, so the installs skip the requirement check
+# (pip's --no-deps) and name every wheel they need.
+
+_FILE = {w["name"]: "komira//third_party/python:" + w["file"] for w in WHEELS}
+
+_PYARROW = "komira//python/tests:" + PYARROW_WHEELS[""]["file"]
+
+_PROTOBUF = "komira//python/tests:" + PROTOBUF_WHEEL["file"]
+
+_PANDAS = [
+    _FILE["numpy"],
+    _FILE["pandas"],
+    _FILE["python-dateutil"],
+    _FILE["six"],
+]
+
+_POLARS = [
+    _FILE["polars"],
+    _FILE["polars-runtime-32"],
+]
+
+_KOMIRA = [
+    "komira//python:komira_wheel",
+    _PROTOBUF,
+]
+
+# The files of the lane the worker and the tests need, staged in one directory.
+filegroup(
+    name = "lane",
+    srcs = [
+        "corpus_keys.py",
+        "lane_arrow.py",
+        "lane_compare.py",
+        "lane_harness.py",
+        "lane_libraries.py",
+        "lane_worker.py",
+        "queries_pandas.py",
+        "queries_polars.py",
+    ],
+)
+
+_LANE = {
+    "--corpus": ":corpus",
+    "--lane-dir": ":lane",
+}
+
+_WITH_REFERENCE = _LANE | {"--reference": ":tiny_reference"}
+
+# lane_arrow.py: the declared types, the rows line and the ORDER BY keys.
+wheel_install_test(
+    name = "arrow_test",
+    python = "komira//third_party/python:cpython",
+    wheels = [_PYARROW],
+    script = "test_lane_arrow.py",
+    files = _LANE,
+)
+
+# lane_compare.py: the comparison policy, accepting and refusing.
+wheel_install_test(
+    name = "compare_test",
+    python = "komira//third_party/python:cpython",
+    wheels = [_PYARROW],
+    script = "test_lane_compare.py",
+    files = {"--lane-dir": ":lane"},
+)
+
+# The protocol of the worker, over pandas and polars.
+wheel_install_test(
+    name = "protocol_test",
+    python = "komira//third_party/python:cpython",
+    wheels = [_PYARROW] + _PANDAS + _POLARS,
+    script = "test_lane_protocol.py",
+    args = ["--libraries", "pandas,polars"],
+    files = _WITH_REFERENCE,
+    skip_requirements = True,
+)
+
+# Every corpus key through the worker of one library, held to DuckDB's answer.
+[wheel_install_test(
+    name = "answers_" + library + "_test",
+    python = "komira//third_party/python:cpython",
+    wheels = [_PYARROW] + wheels,
+    script = "test_lane_answers.py",
+    args = ["--library", library],
+    files = _WITH_REFERENCE,
+    skip_requirements = True,
+) for library, wheels in {
+    "pandas": _PANDAS,
+    "polars": _POLARS,
+}.items()]
