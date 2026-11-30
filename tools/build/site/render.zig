@@ -289,7 +289,10 @@ fn htmlCodeBlocks(alloc: Allocator, html: []const u8) Allocator.Error![]const []
     while (std.mem.indexOfPos(u8, html, pos, open)) |at| {
         const gt = std.mem.indexOfPos(u8, html, at + open.len, ">") orelse break;
         const end = std.mem.indexOfPos(u8, html, gt, "</code></pre>") orelse break;
-        try out.append(alloc, try text.unescapeHtml(alloc, html[gt + 1 .. end]));
+        // The preview's cut marker is markup inside the code element; the
+        // twin shows it as its last line.
+        const inner = try std.mem.replaceOwned(u8, alloc, html[gt + 1 .. end], "<span class=\"cut\">", "");
+        try out.append(alloc, try text.unescapeHtml(alloc, try std.mem.replaceOwned(u8, alloc, inner, "</span>", "")));
         pos = end;
     }
     return out.items;

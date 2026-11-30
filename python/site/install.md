@@ -12,10 +12,10 @@ komira is the package `komira` on PyPI. Install it into a virtual environment, t
    pip install komira
    ```
 
-2. Save the program below as `example.py`.
+2. Save the SQL program of See it work as `example.py`.
 3. Run `python example.py`. It prints exactly the output shown under it.
 
-see-it-work: group-by-column-and-sum
+see-it-work: sql
 
 ## What it needs
 
@@ -32,4 +32,4 @@ The wheel carries the engine and its native libraries. `pip install komira` also
 
 `pip` says `No matching distribution found for komira` when it has no wheel for the machine. Check `python --version` (3.11 or newer), `uname -m` (`x86_64` on Linux, `arm64` on macOS) and, on Linux, `ldd --version` (2.35 or newer). An old `pip` may not know the Linux wheel's tag: run `pip install --upgrade pip` and try again.
 
-The [full install guide](https://github.com/komira-ai/komira/blob/main/docs/install.md) has the rest, including what does not work yet.
+The [release notes](https://komira.dev/releases/) list what changed in each version. The [full install guide](https://github.com/komira-ai/komira/blob/main/docs/install.md) has the rest, including what does not work yet.

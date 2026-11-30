@@ -1,18 +1,22 @@
 //! The command of the site generator (main.zig): its flags, the files it
 //! reads and writes, what it prints and its exit status.
 //!
-//!     generate --catalogue <catalogue.json> --tasks <dir> --home <home.md>
-//!              --install <install.md> --changelog <CHANGELOG.md>
+//!     generate --catalogue <catalogue.json> --tasks <dir> --see-it-work <dir>
+//!              --home <home.md> --install <install.md>
+//!              --performance <performance.md> --changelog <CHANGELOG.md>
 //!              --reference <dir> --names <names.tsv> --script <site.js>
+//!              [--results <results.tsv>]
 //!              --base-url <url> --cname <host> --out <dir>
 //!
-//! Reads the catalogue, each subdirectory of --tasks as a task folder (its
-//! files, not its subdirectories), the three Markdown files, every file under
-//! --reference (the Sphinx HTML), the names list and the browser script, and
-//! writes the site (site.zig says what it holds) under --out, made if absent.
-//! A first word `generate` before the flags is allowed.
+//! Reads the catalogue, each subdirectory of --tasks as a task folder and of
+//! --see-it-work as a see-it-work program (its files, not its
+//! subdirectories), the Markdown files, every file under --reference (the
+//! Sphinx HTML), the names list, the browser script and, when given, the
+//! results, and writes the site (site.zig says what it holds) under --out,
+//! made if absent. A first word `generate` before the flags is allowed.
 //!
-//! A flag is `--name value` or `--name=value`; every flag is required.
+//! A flag is `--name value` or `--name=value`; every flag is required but
+//! --results, which is absent until a run is committed.
 //! Exit status: 0; 1 when the inputs are refused (each reason on its own
 //! line of stdout, nothing written); 2 on bad usage or a file it cannot read
 //! or write.
@@ -24,7 +28,12 @@ const Allocator = std.mem.Allocator;
 
 pub const Outcome = struct { code: u8, stdout: []const u8 };
 
-const NAMES = [_][]const u8{ "catalogue", "tasks", "home", "install", "changelog", "reference", "names", "script", "base-url", "cname", "out" };
+const NAMES = [_][]const u8{ "catalogue", "tasks", "see-it-work", "home", "install", "performance", "changelog", "reference", "names", "script", "results", "base-url", "cname", "out" };
+
+/// The index of each flag in NAMES.
+const Flag = enum(usize) { catalogue, tasks, see_it_work, home, install, performance, changelog, reference, names, script, results, base_url, cname, out };
+
+const USAGE = "usage: generate --catalogue F --tasks D --see-it-work D --home F --install F --performance F --changelog F --reference D --names F --script F [--results F] --base-url URL --cname HOST --out D\n";
 
 fn oom() noreturn {
     @panic("out of memory");
@@ -35,7 +44,7 @@ fn fmt(alloc: Allocator, comptime f: []const u8, args: anytype) []const u8 {
 }
 
 fn usage(alloc: Allocator, why: []const u8) Outcome {
-    return .{ .code = 2, .stdout = fmt(alloc, "generate: {s}\nusage: generate --catalogue F --tasks D --home F --install F --changelog F --reference D --names F --script F --base-url URL --cname HOST --out D\n", .{why}) };
+    return .{ .code = 2, .stdout = fmt(alloc, "generate: {s}\n" ++ USAGE, .{why}) };
 }
 
 const Flags = union(enum) { values: [NAMES.len][]const u8, refused: Outcome };
@@ -64,9 +73,9 @@ fn flags(alloc: Allocator, argv: []const []const u8) Flags {
         values[at] = value;
     }
     inline for (NAMES, 0..) |n, j| {
-        if (values[j].len == 0) return .{ .refused = usage(alloc, "--" ++ n ++ " is required") };
+        if (values[j].len == 0 and j != idx(.results)) return .{ .refused = usage(alloc, "--" ++ n ++ " is required") };
     }
-    if (!std.mem.startsWith(u8, values[8], "https://")) return .{ .refused = usage(alloc, "--base-url is an https:// URL") };
+    if (!std.mem.startsWith(u8, values[idx(.base_url)], "https://")) return .{ .refused = usage(alloc, "--base-url is an https:// URL") };
     return .{ .values = values };
 }
 
@@ -129,18 +138,25 @@ fn writeAll(dir: std.fs.Dir, files: []const site.OutFile) !void {
     }
 }
 
+fn idx(f: Flag) usize {
+    return @intFromEnum(f);
+}
+
 fn input(alloc: Allocator, dir: std.fs.Dir, v: [NAMES.len][]const u8) !site.Input {
     return .{
-        .catalogue = try readAll(alloc, dir, v[0]),
-        .tasks = try readTasks(alloc, dir, v[1]),
-        .home = try readAll(alloc, dir, v[2]),
-        .install = try readAll(alloc, dir, v[3]),
-        .changelog = try readAll(alloc, dir, v[4]),
-        .reference = try readTree(alloc, dir, v[5]),
-        .names = try readAll(alloc, dir, v[6]),
-        .script = try readAll(alloc, dir, v[7]),
-        .base_url = v[8],
-        .cname = v[9],
+        .catalogue = try readAll(alloc, dir, v[idx(.catalogue)]),
+        .tasks = try readTasks(alloc, dir, v[idx(.tasks)]),
+        .see_it_work = try readTasks(alloc, dir, v[idx(.see_it_work)]),
+        .home = try readAll(alloc, dir, v[idx(.home)]),
+        .install = try readAll(alloc, dir, v[idx(.install)]),
+        .performance = try readAll(alloc, dir, v[idx(.performance)]),
+        .results = if (v[idx(.results)].len > 0) try readAll(alloc, dir, v[idx(.results)]) else null,
+        .changelog = try readAll(alloc, dir, v[idx(.changelog)]),
+        .reference = try readTree(alloc, dir, v[idx(.reference)]),
+        .names = try readAll(alloc, dir, v[idx(.names)]),
+        .script = try readAll(alloc, dir, v[idx(.script)]),
+        .base_url = v[idx(.base_url)],
+        .cname = v[idx(.cname)],
     };
 }
 
@@ -157,12 +173,12 @@ pub fn run(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8) Outcome 
         const text = std.mem.join(alloc, "\n", result.refusals) catch oom();
         return .{ .code = 1, .stdout = fmt(alloc, "{s}\n", .{text}) };
     }
-    var out = dir.makeOpenPath(v[10], .{}) catch |e| {
-        return .{ .code = 2, .stdout = fmt(alloc, "generate: cannot write {s}: {s}\n", .{ v[10], @errorName(e) }) };
+    var out = dir.makeOpenPath(v[idx(.out)], .{}) catch |e| {
+        return .{ .code = 2, .stdout = fmt(alloc, "generate: cannot write {s}: {s}\n", .{ v[idx(.out)], @errorName(e) }) };
     };
     defer out.close();
     writeAll(out, result.files) catch |e| {
-        return .{ .code = 2, .stdout = fmt(alloc, "generate: cannot write {s}: {s}\n", .{ v[10], @errorName(e) }) };
+        return .{ .code = 2, .stdout = fmt(alloc, "generate: cannot write {s}: {s}\n", .{ v[idx(.out)], @errorName(e) }) };
     };
     return .{ .code = 0, .stdout = "" };
 }

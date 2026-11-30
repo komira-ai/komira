@@ -2017,8 +2017,9 @@ manual run builds the commit it is given, and both refuse a commit that is not a
 farm with the Linux and the macOS arm64 worker sets (the same `darwin-*` inputs `release-macos.yml`
 passes, and the same check that the machine buckconfig names both) and runs
 `./buck2 build //python/site:dist --out <dir>`. That target holds the pages, the generated reference
-and the Linux and macOS runs of every example, so the build runs them on the farm's workers and a page
-shows only an example that passed on both. The step is the `buck2-farm` action, which fails unless
+and the Linux and macOS runs of every example and of the three "See it work" programs, so the build runs
+them on the farm's workers and a page shows only an example that passed on both. The Performance page
+shows the committed `python/bench/site_compare/results.tsv`; the build never runs the benchmark. The step is the `buck2-farm` action, which fails unless
 the run was remote. The directory is uploaded with `actions/upload-pages-artifact`; it holds the file
 `CNAME` with the line `komira.dev`.
 

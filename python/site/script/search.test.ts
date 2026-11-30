@@ -6,9 +6,9 @@ import { evt, FakeDoc, FakeElem, settle } from './fake_dom.ts';
 import { attachSearch, MAX_RESULTS, parseIndex, rank, type Entry } from './search.ts';
 
 const INDEX = {
-  tasks: [
-    { question: 'How do I read a CSV file?', url: '/tasks/read-csv-file/' },
-    { question: 'How do I write a CSV file?', url: '/tasks/write-csv-file/' },
+  examples: [
+    { question: 'How do I read a CSV file?', url: '/examples/read-csv-file/' },
+    { question: 'How do I write a CSV file?', url: '/examples/write-csv-file/' },
   ],
   reference: [{ name: 'komira.Session.sql', url: '/reference/api.html#komira.Session.sql' }],
 };
@@ -38,10 +38,10 @@ function env(doc: FakeDoc, fetches: string[], answer: () => Promise<Reply>, assi
 
 const links = (list: FakeElem): string[] => list.children.map((li) => `${li.children[0]?.textContent} ${li.children[0]?.href}`);
 
-test('parseIndex lists the tasks then the reference names, with their kinds', () => {
+test('parseIndex lists the examples then the reference names, with their kinds', () => {
   assert.deepEqual(parseIndex(INDEX), [
-    { label: 'How do I read a CSV file?', url: '/tasks/read-csv-file/', kind: 'task' },
-    { label: 'How do I write a CSV file?', url: '/tasks/write-csv-file/', kind: 'task' },
+    { label: 'How do I read a CSV file?', url: '/examples/read-csv-file/', kind: 'example' },
+    { label: 'How do I write a CSV file?', url: '/examples/write-csv-file/', kind: 'example' },
     { label: 'komira.Session.sql', url: '/reference/api.html#komira.Session.sql', kind: 'reference' },
   ]);
 });
@@ -49,10 +49,10 @@ test('parseIndex lists the tasks then the reference names, with their kinds', ()
 test('parseIndex drops what is not a label and a url of strings', () => {
   assert.deepEqual(
     parseIndex({
-      tasks: [null, 'x', { question: 1, url: '/a' }, { question: 'q' }, { question: 'ok', url: '/ok' }],
+      examples: [null, 'x', { question: 1, url: '/a' }, { question: 'q' }, { question: 'ok', url: '/ok' }],
       reference: 'not a list',
     }),
-    [{ label: 'ok', url: '/ok', kind: 'task' }],
+    [{ label: 'ok', url: '/ok', kind: 'example' }],
   );
 });
 
@@ -64,7 +64,7 @@ test('parseIndex of something that is not an object finds nothing', () => {
 
 test('rank needs every word of the query, in any case', () => {
   const all = parseIndex(INDEX);
-  assert.deepEqual(rank(all, 'CSV READ').map((e) => e.url), ['/tasks/read-csv-file/']);
+  assert.deepEqual(rank(all, 'CSV READ').map((e) => e.url), ['/examples/read-csv-file/']);
   assert.deepEqual(rank(all, 'csv file zebra'), []);
 });
 
@@ -74,16 +74,16 @@ test('rank of a query with no word finds nothing', () => {
 
 test('rank puts the nearer match first and keeps the order of equal ones', () => {
   const entries: Entry[] = [
-    { label: 'a session', url: '/1', kind: 'task' },
+    { label: 'a session', url: '/1', kind: 'example' },
     { label: 'session', url: '/2', kind: 'reference' },
-    { label: 'my session', url: '/3', kind: 'task' },
+    { label: 'my session', url: '/3', kind: 'example' },
     { label: 'a session', url: '/4', kind: 'reference' },
   ];
   assert.deepEqual(rank(entries, 'session').map((e) => e.url), ['/2', '/1', '/4', '/3']);
 });
 
 test('rank returns at most MAX_RESULTS', () => {
-  const entries: Entry[] = Array.from({ length: MAX_RESULTS + 5 }, (_, i) => ({ label: `x${i}`, url: `/${i}`, kind: 'task' }));
+  const entries: Entry[] = Array.from({ length: MAX_RESULTS + 5 }, (_, i) => ({ label: `x${i}`, url: `/${i}`, kind: 'example' }));
   assert.equal(rank(entries, 'x').length, MAX_RESULTS);
 });
 
@@ -105,7 +105,7 @@ test('typing shows the matching links and reveals the list', async () => {
   input.value = 'csv';
   input.fire('input');
   await settle();
-  assert.deepEqual(links(list), ['How do I read a CSV file? /tasks/read-csv-file/', 'How do I write a CSV file? /tasks/write-csv-file/']);
+  assert.deepEqual(links(list), ['How do I read a CSV file? /examples/read-csv-file/', 'How do I write a CSV file? /examples/write-csv-file/']);
   assert.equal(list.hidden, false);
   assert.equal(list.children[0]?.tag, 'li');
 });

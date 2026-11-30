@@ -9,7 +9,7 @@
 //! `_` emphasis, `**` and `__` strong emphasis, and inline links
 //! `[text](target)`. A link target is an `https://` or `http://` URL, a
 //! `mailto:` address, an absolute path, an `#anchor`, or `../<folder>/page.md`
-//! naming a task folder (written as `/tasks/<slug>/`).
+//! naming a task folder (written as `/examples/<slug>/`).
 //!
 //! On a task page (`Ctx.files` set), the marker line `<!-- include <file> -->`
 //! directly before a fence makes the fence the file's bytes, a block with a
@@ -72,6 +72,9 @@ pub const Block = union(enum) {
 };
 
 pub const File = struct { name: []const u8, data: []const u8 };
+
+/// A folder of files, as a task's or a see-it-work program's.
+pub const TaskDir = struct { folder: []const u8, files: []const File };
 
 pub const TaskRef = struct { folder: []const u8, slug: []const u8 };
 
@@ -525,7 +528,7 @@ fn resolveHref(ctx: *Ctx, line: usize, target: []const u8) Error![]const u8 {
         const tail = rest[slash..];
         if (std.mem.startsWith(u8, tail, "/page.md") and (tail.len == "/page.md".len or tail["/page.md".len] == '#')) {
             for (ctx.tasks) |t| {
-                if (std.mem.eql(u8, t.folder, folder)) return std.fmt.allocPrint(ctx.alloc, "/tasks/{s}/{s}", .{ t.slug, tail["/page.md".len..] });
+                if (std.mem.eql(u8, t.folder, folder)) return std.fmt.allocPrint(ctx.alloc, "/examples/{s}/{s}", .{ t.slug, tail["/page.md".len..] });
             }
             return ctx.refuse(line, "link {s}: no task folder {s} has a page", .{ target, folder });
         }

@@ -5,8 +5,9 @@ load("@komira//tools/build/node:modules.bzl", "tsc_check")
 # runtime dependency, bundled into the one file `site.js` that every page
 # loads. It is the site's only script, so the Node rules sit here, in the
 # Python site's package, beside the one target that reads it; it holds no
-# Python. Search over /search.json with Ctrl K, the catalogue's filters and
-# copy buttons are each an enhancement: every page reads in full without it.
+# Python. Search over /search.json with Ctrl K, the examples page's filters, the
+# syntax tabs of "See it work" and copy buttons are each an enhancement: every page
+# reads in full without it.
 
 _SRCS = [
     "boot.ts",
@@ -14,6 +15,7 @@ _SRCS = [
     "filter.ts",
     "main.ts",
     "search.ts",
+    "tabs.ts",
 ]
 
 # Types only, erased when the script is bundled or run.
@@ -25,6 +27,7 @@ _TESTS = [
     "filter.test.ts",
     "main.test.ts",
     "search.test.ts",
+    "tabs.test.ts",
 ]
 
 # The DOM stand-ins the tests share.

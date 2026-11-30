@@ -13,6 +13,14 @@ _TASKS = "komira//python/docs/tasks:"
 # suffix.
 _EXAMPLES = ["examples" + p["suffix"] for p in PYTHONS]
 
+# The three programs of "See it work" and their runs, the same way
+# (python/site/see_it_work/BUCK).
+_SIW = "komira//python/site/see_it_work:"
+
+# The committed run of the performance comparison
+# (python/bench/site_compare/README.md says how to record a new one).
+_RESULTS = ["komira//python/bench/site_compare:results.tsv"]
+
 site_dist(
     name = "dist",
     base_url = "https://komira.dev",
@@ -25,8 +33,13 @@ site_dist(
     macos_runs = [_TASKS + macos_twin(e) for e in _EXAMPLES],
     names = "komira//python/docs/reference:names",
     pages_check = _TASKS + "pages",
+    performance = "performance.md",
     reference = "komira//python/docs/reference:html",
+    results = _RESULTS,
     runs = [_TASKS + e for e in _EXAMPLES],
     script = "komira//python/site/script:site_js",
+    see_it_work = _SIW + "tree",
+    see_it_work_macos_runs = [_SIW + macos_twin(e) for e in _EXAMPLES],
+    see_it_work_runs = [_SIW + e for e in _EXAMPLES],
     tasks = _TASKS + "tree",
 )

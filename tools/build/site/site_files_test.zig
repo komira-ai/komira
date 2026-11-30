@@ -17,11 +17,21 @@ test "the site is exactly these files, in path order" {
     const want = [_][]const u8{
         "404.html",
         "CNAME",
+        "examples/group-by-column-and-sum/index.html",
+        "examples/group-by-column-and-sum/index.md",
+        "examples/index.html",
+        "examples/index.md",
+        "examples/read-csv-file/index.html",
+        "examples/read-csv-file/index.md",
+        "examples/write-table-csv-file/index.html",
+        "examples/write-table-csv-file/index.md",
         "index.html",
         "index.md",
         "install/index.html",
         "install/index.md",
         "llms.txt",
+        "performance/index.html",
+        "performance/index.md",
         "reference/api/frame.html",
         "reference/api/io.html",
         "reference/api/pl.html",
@@ -34,28 +44,20 @@ test "the site is exactly these files, in path order" {
         "site.css",
         "site.js",
         "sitemap.xml",
-        "tasks/group-by-column-and-sum/index.html",
-        "tasks/group-by-column-and-sum/index.md",
-        "tasks/index.html",
-        "tasks/index.md",
-        "tasks/read-csv-file/index.html",
-        "tasks/read-csv-file/index.md",
-        "tasks/write-table-csv-file/index.html",
-        "tasks/write-table-csv-file/index.md",
     };
     try t.expectEqual(want.len, r.files.len);
     for (want, r.files) |w, f| try t.expectEqualStrings(w, f.path);
 }
 
-test "search.json lists each task that has a page by its question and each reference name by its name" {
+test "search.json lists each example by its question, url and the words of its code, and each reference name by its name" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const r = try fixture.built(arena.allocator(), fixture.input());
     try t.expectEqualStrings(
-        "{\"tasks\":[\n" ++
-            "{\"question\":\"How do I read a CSV file?\",\"url\":\"/tasks/read-csv-file/\"},\n" ++
-            "{\"question\":\"How do I group by a column and sum another column?\",\"url\":\"/tasks/group-by-column-and-sum/\"},\n" ++
-            "{\"question\":\"How do I write a table to a CSV file?\",\"url\":\"/tasks/write-table-csv-file/\"}\n" ++
+        "{\"examples\":[\n" ++
+            "{\"question\":\"How do I read a CSV file?\",\"url\":\"/examples/read-csv-file/\",\"words\":\"and as csv df head import komira kpl pl read_csv scan_csv select session sql with\"},\n" ++
+            "{\"question\":\"How do I group by a column and sum another column?\",\"url\":\"/examples/group-by-column-and-sum/\",\"words\":\"print\"},\n" ++
+            "{\"question\":\"How do I write a table to a CSV file?\",\"url\":\"/examples/write-table-csv-file/\",\"words\":\"print\"}\n" ++
             "],\"reference\":[\n" ++
             "{\"name\":\"komira.DataFrame.head\",\"url\":\"/reference/api/frame.html#komira.DataFrame.head\"},\n" ++
             "{\"name\":\"komira.LazyFrame.head\",\"url\":\"/reference/api/frame.html#komira.LazyFrame.head\"},\n" ++
@@ -73,12 +75,12 @@ test "llms.txt has the install line, then each task in rank order with its statu
     defer arena.deinit();
     const r = try fixture.built(arena.allocator(), fixture.input());
     try t.expectEqualStrings(
-        "# komira\n\n> SQL and DataFrames over your files, from Python. No server. Install: `pip install komira` (Linux x86_64 and macOS arm64, CPython 3.11 to 3.14).\n\n## Tasks\n\n" ++
-            "- [How do I read a CSV file?](https://example.test/tasks/read-csv-file/index.md): works\n" ++
-            "- [How do I group by a column and sum another column?](https://example.test/tasks/group-by-column-and-sum/index.md): works\n" ++
-            "- [How do I write a table to a CSV file?](https://example.test/tasks/write-table-csv-file/index.md): partial\n" ++
+        "# komira\n\n> SQL and DataFrames over your files, from Python. No server. Install: `pip install komira` (Linux x86_64 and macOS arm64, CPython 3.11 to 3.14).\n\n## Examples\n\n" ++
+            "- [How do I read a CSV file?](https://example.test/examples/read-csv-file/index.md): works\n" ++
+            "- [How do I group by a column and sum another column?](https://example.test/examples/group-by-column-and-sum/index.md): works\n" ++
+            "- [How do I write a table to a CSV file?](https://example.test/examples/write-table-csv-file/index.md): partial\n" ++
             "- How do I read nested JSON?: not yet, specified\n\n" ++
-            "## Pages\n\n- [Install](https://example.test/install/index.md)\n- [Tasks](https://example.test/tasks/index.md)\n- [Reference](https://example.test/reference/)\n- [Releases](https://example.test/releases/index.md)\n",
+            "## Pages\n\n- [Install](https://example.test/install/index.md)\n- [Examples](https://example.test/examples/index.md)\n- [Performance](https://example.test/performance/index.md)\n- [Reference](https://example.test/reference/)\n- [Releases](https://example.test/releases/index.md)\n",
         fixture.fileOf(r, "llms.txt"),
     );
 }
@@ -90,13 +92,14 @@ test "sitemap.xml has the absolute address of every page, robots.txt points at i
     try t.expectEqualStrings(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n" ++
             "<url><loc>https://example.test/</loc></url>\n" ++
+            "<url><loc>https://example.test/examples/</loc></url>\n" ++
+            "<url><loc>https://example.test/examples/group-by-column-and-sum/</loc></url>\n" ++
+            "<url><loc>https://example.test/examples/read-csv-file/</loc></url>\n" ++
+            "<url><loc>https://example.test/examples/write-table-csv-file/</loc></url>\n" ++
             "<url><loc>https://example.test/install/</loc></url>\n" ++
+            "<url><loc>https://example.test/performance/</loc></url>\n" ++
             "<url><loc>https://example.test/reference/</loc></url>\n" ++
             "<url><loc>https://example.test/releases/</loc></url>\n" ++
-            "<url><loc>https://example.test/tasks/</loc></url>\n" ++
-            "<url><loc>https://example.test/tasks/group-by-column-and-sum/</loc></url>\n" ++
-            "<url><loc>https://example.test/tasks/read-csv-file/</loc></url>\n" ++
-            "<url><loc>https://example.test/tasks/write-table-csv-file/</loc></url>\n" ++
             "</urlset>\n",
         fixture.fileOf(r, "sitemap.xml"),
     );

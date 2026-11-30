@@ -1,5 +1,7 @@
-// The catalogue's filters: a text box and one button per category over the
-// rows of `table[data-catalogue]`. The page lists every task without it.
+// The examples page's filters: a text box and one button per category over the
+// entries `[data-example]`, each with its `data-category` and, as `data-words`,
+// the words of its example's code. The page lists every entry, with its
+// preview, without it.
 
 import type { Doc } from './dom.ts';
 
@@ -15,8 +17,9 @@ export function categoryOf(hash: string): string {
   }
 }
 
-/** Whether a row of `category` and `text` is shown: it is in the category
- * (all when empty) and its text holds every word of `query`, ignoring case. */
+/** Whether an entry of `category` and `text` is shown: it is in the category
+ * (all when empty) and its text, the question and the words of the code,
+ * holds every word of `query`, ignoring case. */
 export function visible(row: { category: string; text: string }, category: string, query: string): boolean {
   if (category !== '' && row.category !== category) return false;
   const text = row.text.toLowerCase();
@@ -26,9 +29,9 @@ export function visible(row: { category: string; text: string }, category: strin
     .every((w) => text.includes(w));
 }
 
-/** Wires the filters of /tasks/; a page without the table is left alone. */
+/** Wires the filters of /examples/; a page without entries is left alone. */
 export function attachFilters(doc: Doc, hash: string): void {
-  const rows = Array.from(doc.querySelectorAll('table[data-catalogue] tr[data-category]'));
+  const rows = Array.from(doc.querySelectorAll('[data-example]'));
   const input = doc.querySelector('[data-filter]');
   const chips = Array.from(doc.querySelectorAll('[data-filters] button[data-category]'));
   if (rows.length === 0 || input === null) return;
@@ -36,7 +39,7 @@ export function attachFilters(doc: Doc, hash: string): void {
   let category = chips.some((c) => c.dataset['category'] === wanted) ? wanted : '';
   const apply = (): void => {
     for (const row of rows) {
-      row.hidden = !visible({ category: row.dataset['category'] ?? '', text: row.textContent ?? '' }, category, input.value);
+      row.hidden = !visible({ category: row.dataset['category'] ?? '', text: `${row.textContent ?? ''} ${row.dataset['words'] ?? ''}` }, category, input.value);
     }
     for (const chip of chips) chip.setAttribute('aria-pressed', String((chip.dataset['category'] ?? '') === category));
   };

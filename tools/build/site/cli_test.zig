@@ -42,25 +42,36 @@ fn writeInputs(a: std.mem.Allocator, dir: std.fs.Dir) !void {
     // A subdirectory of a task folder and a file beside the folders are not read.
     try put(a, dir, "in/tasks/1-read-csv-file/probe/deep.txt", "deep\n");
     try put(a, dir, "in/tasks/README.md", "# not a task\n");
+    for (in.see_it_work) |program| {
+        for (program.files) |f| try put(a, dir, try std.fmt.allocPrint(a, "in/see_it_work/{s}/{s}", .{ program.folder, f.name }), f.data);
+    }
     try put(a, dir, "in/home.md", in.home);
     try put(a, dir, "in/install.md", in.install);
+    try put(a, dir, "in/performance.md", in.performance);
+    try put(a, dir, "in/results.tsv", in.results.?);
     try put(a, dir, "in/CHANGELOG.md", in.changelog);
     try put(a, dir, "in/names.tsv", in.names);
     try put(a, dir, "in/site.js", in.script);
     for (in.reference) |f| try put(a, dir, try std.fmt.allocPrint(a, "in/reference/{s}", .{f.path}), f.data);
 }
 
-fn args(out: []const u8) [23][]const u8 {
+fn args(out: []const u8) [29][]const u8 {
     return .{
         "generate",
         "--catalogue",
         "in/catalogue.json",
         "--tasks",
         "in/tasks",
+        "--see-it-work",
+        "in/see_it_work",
         "--home",
         "in/home.md",
         "--install",
         "in/install.md",
+        "--performance",
+        "in/performance.md",
+        "--results",
+        "in/results.tsv",
         "--changelog",
         "in/CHANGELOG.md",
         "--reference",
@@ -117,8 +128,11 @@ test "the flags may be written --name=value, after the word generate" {
         "generate",
         "--catalogue=in/catalogue.json",
         "--tasks=in/tasks",
+        "--see-it-work=in/see_it_work",
         "--home=in/home.md",
         "--install=in/install.md",
+        "--performance=in/performance.md",
+        "--results=in/results.tsv",
         "--changelog=in/CHANGELOG.md",
         "--reference=in/reference",
         "--names=in/names.tsv",
@@ -155,7 +169,7 @@ test "a flag that is missing, unknown, given twice, without a value, or a base U
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const usage = "usage: generate --catalogue F --tasks D --home F --install F --changelog F --reference D --names F --script F --base-url URL --cname HOST --out D\n";
+    const usage = "usage: generate --catalogue F --tasks D --see-it-work D --home F --install F --performance F --changelog F --reference D --names F --script F [--results F] --base-url URL --cname HOST --out D\n";
     var o = cli.run(a, std.fs.cwd(), &.{"generate"});
     try t.expectEqual(@as(u8, 2), o.code);
     try t.expectEqualStrings("generate: --catalogue is required\n" ++ usage, o.stdout);
@@ -168,7 +182,7 @@ test "a flag that is missing, unknown, given twice, without a value, or a base U
     o = cli.run(a, std.fs.cwd(), &.{ "generate", "--out" });
     try t.expectEqualStrings("generate: --out needs a value\n" ++ usage, o.stdout);
     var argv = args("out");
-    argv[18] = "http://example.test";
+    argv[24] = "http://example.test";
     o = cli.run(a, std.fs.cwd(), &argv);
     try t.expectEqual(@as(u8, 2), o.code);
     try t.expectEqualStrings("generate: --base-url is an https:// URL\n" ++ usage, o.stdout);
@@ -204,4 +218,58 @@ test "an output directory that cannot be made, or a file that cannot be written,
     o = cli.run(a, tmp.dir, &argv);
     try t.expectEqual(@as(u8, 2), o.code);
     try t.expect(std.mem.startsWith(u8, o.stdout, "generate: cannot write out: "));
+}
+
+test "without --results the site says that no run is recorded, and a refused results file is printed by its lines" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = try Scratch.init(a, "results");
+    defer tmp.done();
+    try writeInputs(a, tmp.dir);
+    const full = args("out/full");
+    var without: [27][]const u8 = undefined;
+    var n: usize = 0;
+    var i: usize = 0;
+    while (i < full.len) : (i += 1) {
+        if (std.mem.eql(u8, full[i], "--results")) {
+            i += 1;
+            continue;
+        }
+        without[n] = full[i];
+        n += 1;
+    }
+    var o = cli.run(a, tmp.dir, &without);
+    try t.expectEqual(@as(u8, 0), o.code);
+    const performance = try tmp.dir.readFileAlloc(a, "out/full/performance/index.html", 1 << 24);
+    try fixture.has(performance, "<p>No run is recorded yet, so no numbers are shown.</p>");
+
+    try put(a, tmp.dir, "in/results.tsv", "# cpu: x\n");
+    o = cli.run(a, tmp.dir, &full);
+    try t.expectEqual(@as(u8, 1), o.code);
+    try t.expectEqualStrings(
+        "results.tsv:2: the header has no cores\nresults.tsv:2: the header has no memory\nresults.tsv:2: the header has no os\nresults.tsv:2: the header has no python\n" ++
+            "results.tsv:2: the header has no komira\nresults.tsv:2: the header has no pandas\nresults.tsv:2: the header has no polars\nresults.tsv:2: the header has no rows\n" ++
+            "results.tsv:2: the header has no date\nresults.tsv:2: no header row task<TAB>library<TAB>median_ms<TAB>min_ms<TAB>max_ms<TAB>runs\n",
+        o.stdout,
+    );
+}
+
+test "a results file or a see-it-work folder that cannot be read is exit 2" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = try Scratch.init(a, "unreadable_results");
+    defer tmp.done();
+    try writeInputs(a, tmp.dir);
+    var argv = args("out");
+    argv[14] = "in/nothing.tsv";
+    var o = cli.run(a, tmp.dir, &argv);
+    try t.expectEqual(@as(u8, 2), o.code);
+    try t.expectEqualStrings("generate: cannot read the inputs: FileNotFound\n", o.stdout);
+    argv = args("out");
+    argv[6] = "in/no_such_folder";
+    o = cli.run(a, tmp.dir, &argv);
+    try t.expectEqual(@as(u8, 2), o.code);
+    try t.expectEqualStrings("generate: cannot read the inputs: FileNotFound\n", o.stdout);
 }

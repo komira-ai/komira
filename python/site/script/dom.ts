@@ -44,5 +44,8 @@ export interface Globals {
   fetch?: (url: string) => Promise<Reply>;
   navigator?: { clipboard?: { writeText(text: string): Promise<void> } };
   setTimeout?: (fn: () => void, ms: number) => unknown;
-  location?: { hash: string; assign(url: string): void };
+  location?: { hash: string; pathname: string; search: string; assign(url: string): void };
+  history?: { replaceState(state: unknown, title: string, url: string): void };
+  // Reading it can throw in a browser that blocks site data.
+  localStorage?: { getItem(key: string): string | null; setItem(key: string, value: string): void };
 }

@@ -1,21 +1,24 @@
 //! The site: the pages and files `generate` writes, from the inputs read into
 //! memory. Pure: no I/O. cli.zig reads the inputs and writes the result.
 //!
-//! The pages: `/` (python/site/home.md), `/install/` (python/site/install.md),
-//! `/tasks/` (the catalogue), `/tasks/<slug>/` (a task's page.md and files),
+//! The pages: `/` (python/site/home.md and the see-it-work programs),
+//! `/install/` (python/site/install.md), `/examples/` (the catalogue with a
+//! preview of each example), `/examples/<slug>/` (a task's page.md and
+//! files), `/performance/` (python/site/performance.md and the results),
 //! `/releases/` (python/CHANGELOG.md), each as `index.html` and its Markdown
 //! twin `index.md`; and `reference/` (the Sphinx HTML, copied), `site.js`,
 //! `site.css`, `search.json`, `llms.txt`, `sitemap.xml`, `robots.txt`,
 //! `CNAME` and `404.html`. The output is a function of the inputs: sorted,
 //! with no time in it.
 //!
-//! home.md and install.md are in the Markdown subset (subset.zig). The line
-//! `see-it-work: <slug>` names a task with status `works`: the line is
-//! replaced by that task's example, its output and the note that the build
-//! ran it. home.md has exactly one such line, and its first block is the
-//! `#` heading that is the hero sentence; the blocks before the line are the
-//! hero's text, the blocks after it the text of the "See it work" section.
-//! install.md may have the line, to show the example as the install's check.
+//! The landing page is home.md's blocks (its first is the `#` heading that is
+//! the hero sentence), the install box, the buttons, "See it work" as three
+//! tabs (see.zig), the performance section (results.zig) and the first
+//! examples. home.md has no `see-it-work:` line. install.md may have the line
+//! `see-it-work: sql` (or `pandas` or `polars`), which is replaced by that
+//! program, its output and the note that the build ran it. Without
+//! `results.tsv` the performance page and the landing section say that no run
+//! is recorded.
 //!
 //! A task's page.md and the pages the generator writes go through one list of
 //! blocks, written as HTML and as Markdown, and `render.checkTwin` reads both
@@ -28,6 +31,9 @@ const render = @import("render.zig");
 const text = @import("text.zig");
 const cat = @import("catalogue.zig");
 const layout = @import("layout.zig");
+const see = @import("see.zig");
+const results = @import("results.zig");
+const examples = @import("examples.zig");
 const Allocator = std.mem.Allocator;
 const Buf = text.Buf;
 const Block = sub.Block;
@@ -35,15 +41,21 @@ const Inline = sub.Inline;
 
 pub const OutFile = struct { path: []const u8, data: []const u8 };
 
-pub const TaskDir = struct { folder: []const u8, files: []const sub.File };
+pub const TaskDir = sub.TaskDir;
 
 pub const Input = struct {
     /// docs/tasks/catalogue.json
     catalogue: []const u8,
     /// The folders of python/docs/tasks, each with its files.
     tasks: []const TaskDir,
+    /// The folders of python/site/see_it_work: sql, pandas and polars.
+    see_it_work: []const TaskDir,
     home: []const u8,
     install: []const u8,
+    /// python/site/performance.md
+    performance: []const u8,
+    /// python/bench/site_compare/results.tsv; null when no run is recorded.
+    results: ?[]const u8,
     changelog: []const u8,
     /// The files of the Sphinx HTML, named relative to its directory.
     reference: []const OutFile,
@@ -122,6 +134,10 @@ const State = struct {
     refs: []const sub.TaskRef = &.{},
     /// The hero sentence of the home page, for llms.txt.
     hero: []const u8 = "",
+    /// The three programs of "See it work"; null when refused.
+    programs: ?[see.SYNTAXES.len]see.Program = null,
+    /// The performance results; null when none is recorded or refused.
+    results: ?results.Results = null,
 
     fn out(self: *State, path: []const u8, data: []const u8) Allocator.Error!void {
         try self.files.append(self.alloc, .{ .path = path, .data = data });
@@ -194,6 +210,8 @@ pub fn build(alloc: Allocator, in: Input) Allocator.Error!Result {
     st.names = try cat.parseNames(alloc, &st.refusals, in.names);
     try checkReference(&st);
     try matchTasks(&st);
+    st.programs = try see.collect(alloc, &st.refusals, in.see_it_work);
+    if (in.results) |data| st.results = try results.parse(alloc, &st.refusals, data);
 
     var home_ctx = st.ctx("home.md");
     try st.pageOrRefusal(&home_ctx, homePage(&st, &home_ctx));
@@ -201,7 +219,9 @@ pub fn build(alloc: Allocator, in: Input) Allocator.Error!Result {
     try st.pageOrRefusal(&install_ctx, installPage(&st, &install_ctx));
     var releases_ctx = st.ctx("CHANGELOG.md");
     try st.pageOrRefusal(&releases_ctx, releasesPage(&st, &releases_ctx));
-    try cataloguePage(&st);
+    var performance_ctx = st.ctx("performance.md");
+    try st.pageOrRefusal(&performance_ctx, performancePage(&st, &performance_ctx));
+    try examplesPage(&st);
     for (st.tasks) |task| {
         const file = try std.fmt.allocPrint(alloc, "{s}/page.md", .{task.folder});
         var c = st.ctx(file);
@@ -289,9 +309,10 @@ fn matchTasks(st: *State) Allocator.Error!void {
 // ---- directives and the example --------------------------------------------
 
 const SEE = "see-it-work:";
-const NOT_WORKS = "{s} {s} is not the slug of a task with status works";
+const NOT_SYNTAX = "{s} {s} is not sql, pandas or polars";
 
 const Directive = struct { index: usize, slug: []const u8 };
+
 
 fn findDirective(c: *sub.Ctx, lines: []const []const u8) sub.Error!?Directive {
     const mask = try md.codeMask(c.alloc, lines);
@@ -304,22 +325,18 @@ fn findDirective(c: *sub.Ctx, lines: []const []const u8) sub.Error!?Directive {
     return found;
 }
 
-/// The blocks that show a task's example: its question, the program, its
-/// output, and the note that the build ran it. Null when the task's folder is
-/// missing (refused elsewhere).
-fn exampleBlocks(st: *State, c: *sub.Ctx, line: usize, slug: []const u8) sub.Error!?[]const Block {
-    const entry = st.entryOf(slug) orelse return c.refuse(line, NOT_WORKS, .{ SEE, slug });
-    if (entry.status != .works) return c.refuse(line, NOT_WORKS, .{ SEE, slug });
-    const task = st.taskOf(slug) orelse return null;
+/// The blocks that show one of the see-it-work programs: the program, its
+/// output and the note that the build ran it. Null when the programs are
+/// refused elsewhere.
+fn exampleBlocks(st: *State, c: *sub.Ctx, line: usize, key: []const u8) sub.Error!?[]const Block {
+    var at: ?usize = null;
+    for (see.SYNTAXES, 0..) |x, i| {
+        if (std.mem.eql(u8, x.key, key)) at = i;
+    }
+    const i = at orelse return c.refuse(line, NOT_SYNTAX, .{ SEE, key });
+    const programs = st.programs orelse return null;
     const alloc = st.alloc;
-    const href = try std.fmt.allocPrint(alloc, "/tasks/{s}/", .{slug});
-    const out = try alloc.alloc(Block, 5);
-    out[0] = .{ .para = try linkOf(alloc, href, entry.question) };
-    out[1] = .{ .code = .{ .lang = "python", .body = try sub.wholeLines(alloc, task.example), .copy = true } };
-    out[2] = try paraOf(alloc, "Output:");
-    out[3] = .{ .code = .{ .lang = "text", .body = try sub.wholeLines(alloc, task.output), .copy = true } };
-    out[4] = try paraOf(alloc, RUN_NOTE);
-    return out;
+    return try concat(alloc, &.{ try see.programBlocks(alloc, programs[i]), try one(alloc, try paraOf(alloc, RUN_NOTE)) });
 }
 
 fn concat(alloc: Allocator, parts: []const []const Block) Allocator.Error![]const Block {
@@ -343,37 +360,42 @@ fn raw(alloc: Allocator, html: []const u8, mdtext: []const u8) Allocator.Error![
 fn homePage(st: *State, c: *sub.Ctx) sub.Error!void {
     const alloc = st.alloc;
     const lines = try md.splitLines(alloc, st.in.home);
-    const d = (try findDirective(c, lines)) orelse return c.refuse(1, "no {s} <slug> line, which names the task of the \"See it work\" section", .{SEE});
-    const example = (try exampleBlocks(st, c, d.index + 1, d.slug)) orelse return;
-    const before = try sub.parseLines(c, lines[0..d.index], 0);
-    const after = try sub.parseLines(c, lines[d.index + 1 ..], d.index + 1);
-    if (before.len == 0 or before[0] != .heading or before[0].heading.level != 1) {
+    if (try findDirective(c, lines)) |d| {
+        return c.refuse(d.index + 1, "{s} is not used in home.md: the See it work section is made from the see-it-work folders", .{SEE});
+    }
+    const hero = try sub.parseLines(c, lines, 0);
+    if (hero.len == 0 or hero[0] != .heading or hero[0].heading.level != 1) {
         return c.refuse(1, "the first block is not a # heading, the hero sentence", .{});
     }
-    st.hero = try sub.plain(alloc, before[0].heading.inl);
+    st.hero = try sub.plain(alloc, hero[0].heading.inl);
+    const programs = st.programs orelse return;
 
-    var list: std.ArrayList([]const Block) = .empty;
     var shown: usize = 0;
     var items: std.ArrayList([]const Block) = .empty;
     for (st.entries) |e| {
         if (!e.hasPage() or shown == HOME_TASKS) continue;
         shown += 1;
-        try items.append(alloc, try one(alloc, .{ .para = try linkOf(alloc, try std.fmt.allocPrint(alloc, "/tasks/{s}/", .{e.slug}), e.question) }));
+        try items.append(alloc, try one(alloc, .{ .para = try linkOf(alloc, try std.fmt.allocPrint(alloc, "/examples/{s}/", .{e.slug}), e.question) }));
     }
-    const buttons_html = "<p class=\"buttons\"><a class=\"button primary\" href=\"/install/\">Get started</a> <a class=\"button\" href=\"/tasks/\">Browse tasks</a></p>\n";
-    const buttons_md = "[Get started](/install/) - [Browse tasks](/tasks/)\n\n";
-    try list.append(alloc, before);
-    try list.append(alloc, try one(alloc, installBlock()));
-    try list.append(alloc, try one(alloc, try paraOf(alloc, PLATFORMS)));
-    try list.append(alloc, try raw(alloc, buttons_html, buttons_md));
-    try list.append(alloc, try one(alloc, try headingOf(alloc, 2, "See it work")));
-    try list.append(alloc, after);
-    try list.append(alloc, example);
-    try list.append(alloc, try one(alloc, try headingOf(alloc, 2, "What do you want to do?")));
-    try list.append(alloc, try one(alloc, .{ .list = .{ .ordered = false, .start = 1, .items = items.items } }));
-    try list.append(alloc, try one(alloc, .{ .para = try linkOf(alloc, "/tasks/", "All tasks") }));
-    try list.append(alloc, try one(alloc, installBlock()));
-    const blocks = try concat(alloc, list.items);
+    const buttons_html = "<p class=\"buttons\"><a class=\"button primary\" href=\"/install/\">Get started</a> <a class=\"button\" href=\"/examples/\">Browse examples</a></p>\n";
+    const buttons_md = "[Get started](/install/) - [Browse examples](/examples/)\n\n";
+    const blocks = try concat(alloc, &.{
+        hero,
+        try raw(alloc, "<section class=\"install\">\n", ""),
+        try one(alloc, installBlock()),
+        try one(alloc, try paraOf(alloc, PLATFORMS)),
+        try raw(alloc, "</section>\n", ""),
+        try raw(alloc, buttons_html, buttons_md),
+        try one(alloc, try headingOf(alloc, 2, "See it work")),
+        try one(alloc, try paraOf(alloc, see.INTRO)),
+        try see.tabBlocks(alloc, programs),
+        try one(alloc, try paraOf(alloc, RUN_NOTE)),
+        try results.landingBlocks(alloc, st.results),
+        try one(alloc, try headingOf(alloc, 2, "What do you want to do?")),
+        try one(alloc, .{ .list = .{ .ordered = false, .start = 1, .items = items.items } }),
+        try one(alloc, .{ .para = try linkOf(alloc, "/examples/", "All examples") }),
+        try one(alloc, installBlock()),
+    });
     try st.page("/", "komira", st.hero, blocks);
 }
 
@@ -398,75 +420,22 @@ fn releasesPage(st: *State, c: *sub.Ctx) sub.Error!void {
     try st.page("/releases/", "Releases", "What each release of the Python package komira added or changed, newest first.", blocks);
 }
 
-fn mdCell(alloc: Allocator, s: []const u8) Allocator.Error![]const u8 {
-    return std.mem.replaceOwned(u8, alloc, s, "|", "\\|");
+fn examplesPage(st: *State) Allocator.Error!void {
+    const alloc = st.alloc;
+    var sources: std.ArrayList(examples.Source) = .empty;
+    for (st.tasks) |t| try sources.append(alloc, .{ .slug = t.entry.slug, .example = t.example, .output = t.output });
+    const blocks = try examples.pageBlocks(alloc, st.entries, sources.items);
+    try st.page("/examples/", "Examples", examples.INTRO, blocks);
 }
 
-fn cataloguePage(st: *State) Allocator.Error!void {
+fn performancePage(st: *State, c: *sub.Ctx) sub.Error!void {
     const alloc = st.alloc;
-    var h = Buf.init(alloc);
-    var m = Buf.init(alloc);
-    var cats: std.ArrayList([]const u8) = .empty;
-    for (st.entries) |e| {
-        var known = false;
-        for (cats.items) |x| {
-            if (std.mem.eql(u8, x, e.category)) known = true;
-        }
-        if (!known) try cats.append(alloc, e.category);
+    const method = try sub.parse(c, st.in.performance);
+    if (method.len == 0 or method[0] != .heading or method[0].heading.level != 1) {
+        return c.refuse(1, "the first block is not a # heading, the title of the page", .{});
     }
-    std.mem.sort([]const u8, cats.items, {}, lessText);
-    try h.put("<div class=\"filters\" data-filters>\n<input type=\"search\" data-filter placeholder=\"Filter tasks\" aria-label=\"Filter tasks\">\n");
-    try h.put("<div class=\"chips\" role=\"group\" aria-label=\"Category\">\n<button type=\"button\" class=\"chip\" data-category=\"\" aria-pressed=\"true\">All</button>\n");
-    for (cats.items) |x| {
-        try h.put("<button type=\"button\" class=\"chip\" data-category=\"");
-        try h.escaped(x);
-        try h.put("\" aria-pressed=\"false\">");
-        try h.escaped(x);
-        try h.put("</button>\n");
-    }
-    try h.put("</div>\n</div>\n<div class=\"table\"><table data-catalogue>\n<thead><tr><th>Rank</th><th>Task</th><th>Category</th><th>Status</th></tr></thead>\n<tbody>\n");
-    try m.put("| Rank | Task | Category | Status |\n| --- | --- | --- | --- |\n");
-    for (st.entries) |e| {
-        try h.put("<tr data-category=\"");
-        try h.escaped(e.category);
-        try h.print("\" data-status=\"{s}\"><td>{d}</td><td>", .{ @tagName(e.status), e.rank });
-        try m.print("| {d} | ", .{e.rank});
-        if (e.hasPage()) {
-            try h.print("<a href=\"/tasks/{s}/\">", .{e.slug});
-            try h.escaped(e.question);
-            try h.put("</a>");
-            try m.print("[{s}](/tasks/{s}/)", .{ try mdCell(alloc, e.question), e.slug });
-        } else {
-            try h.escaped(e.question);
-            try m.put(try mdCell(alloc, e.question));
-        }
-        try h.put("</td><td>");
-        try h.escaped(e.category);
-        try h.put("</td><td>");
-        try m.print(" | {s} | ", .{try mdCell(alloc, e.category)});
-        if (e.hasPage()) {
-            try h.put(@tagName(e.status));
-            try m.put(@tagName(e.status));
-        } else {
-            try h.put("<span class=\"tag\">not yet</span> <span class=\"tag\">specified</span>");
-            try m.put("not yet, specified");
-        }
-        for (e.issues) |issue| {
-            try h.print(" <a href=\"{s}\">{s}</a>", .{ issue.url, issue.label });
-            try m.print(" [{s}]({s})", .{ issue.label, issue.url });
-        }
-        try h.put("</td></tr>\n");
-        try m.put(" |\n");
-    }
-    try h.put("</tbody>\n</table></div>\n");
-    try m.putByte('\n');
-    const intro = "The data-analysis tasks people do most often, in rank order. A task with a page has an example that ran on Linux x86_64 and macOS arm64 in the build of this site. A task tagged not yet is specified and not built.";
-    const blocks = try concat(alloc, &.{
-        try one(alloc, try headingOf(alloc, 1, "Common tasks")),
-        try one(alloc, try paraOf(alloc, intro)),
-        try raw(alloc, h.text(), m.text()),
-    });
-    try st.page("/tasks/", "Common tasks", intro, blocks);
+    const blocks = try concat(alloc, &.{ method, try results.pageBlocks(alloc, st.results) });
+    try st.page("/performance/", try sub.plain(alloc, method[0].heading.inl), "pandas, polars and komira on the same tasks: the method, the numbers of the last recorded run and the command that makes them again.", blocks);
 }
 
 fn lessText(_: void, a: []const u8, b: []const u8) bool {
@@ -486,14 +455,14 @@ fn taskPage(st: *State, c: *sub.Ctx, task: Task) sub.Error!void {
     }
     const k = last orelse return c.refuse(1, "the page includes no file: put <!-- include example.py --> before a fence", .{});
 
-    const crumb_href = try std.fmt.allocPrint(alloc, "/tasks/#category={s}", .{try text.percentEncode(alloc, entry.category)});
+    const crumb_href = try std.fmt.allocPrint(alloc, "/examples/#category={s}", .{try text.percentEncode(alloc, entry.category)});
     var crumb_html = Buf.init(alloc);
-    try crumb_html.put("<nav class=\"crumbs\" aria-label=\"Breadcrumb\"><a href=\"/tasks/\">Tasks</a> &gt; <a href=\"");
+    try crumb_html.put("<nav class=\"crumbs\" aria-label=\"Breadcrumb\"><a href=\"/examples/\">Examples</a> &gt; <a href=\"");
     try crumb_html.escaped(crumb_href);
     try crumb_html.put("\">");
     try crumb_html.escaped(entry.category);
     try crumb_html.put("</a></nav>\n");
-    const crumb_md = try std.fmt.allocPrint(alloc, "[Tasks](/tasks/) > [{s}]({s})\n\n", .{ entry.category, crumb_href });
+    const crumb_md = try std.fmt.allocPrint(alloc, "[Examples](/examples/) > [{s}]({s})\n\n", .{ entry.category, crumb_href });
 
     const example = task.example;
     const found = try cat.uses(alloc, example, st.names);
@@ -555,7 +524,7 @@ fn taskPage(st: *State, c: *sub.Ctx, task: Task) sub.Error!void {
         blocks.items[at] = .{ .raw = .{ .html = toc.text(), .md = "" } };
     }
     const description = if (parsed.len > 1 and parsed[1] == .para) try sub.plain(alloc, parsed[1].para) else entry.question;
-    try st.page(try std.fmt.allocPrint(alloc, "/tasks/{s}/", .{entry.slug}), try sub.plain(alloc, parsed[0].heading.inl), description, blocks.items);
+    try st.page(try std.fmt.allocPrint(alloc, "/examples/{s}/", .{entry.slug}), try sub.plain(alloc, parsed[0].heading.inl), description, blocks.items);
 }
 
 // ---- the other files -------------------------------------------------------
@@ -568,20 +537,22 @@ fn otherFiles(st: *State) Allocator.Error!void {
     try st.out("CNAME", try std.fmt.allocPrint(alloc, "{s}\n", .{st.in.cname}));
     try st.out("robots.txt", try std.fmt.allocPrint(alloc, "User-agent: *\nAllow: /\n\nSitemap: {s}/sitemap.xml\n", .{st.base}));
 
-    const nf_body = "<h1>Page not found</h1>\n<p>No page is here. <a href=\"/\">Home</a>, <a href=\"/install/\">Install</a>, <a href=\"/tasks/\">Tasks</a>.</p>\n";
+    const nf_body = "<h1>Page not found</h1>\n<p>No page is here. <a href=\"/\">Home</a>, <a href=\"/install/\">Install</a>, <a href=\"/examples/\">Examples</a>.</p>\n";
     try st.out("404.html", try layout.document(alloc, st.base, .{ .path = "/404.html", .title = "Page not found - komira", .description = "No page is here.", .body = nf_body, .twin = false }));
 
     var search = Buf.init(alloc);
-    try search.put("{\"tasks\":[\n");
+    try search.put("{\"examples\":[\n");
     var first = true;
     for (st.entries) |e| {
-        if (!e.hasPage()) continue;
+        const task = st.taskOf(e.slug) orelse continue;
         if (!first) try search.put(",\n");
         first = false;
         try search.put("{\"question\":");
         try search.json(e.question);
         try search.put(",\"url\":");
-        try search.json(try std.fmt.allocPrint(alloc, "/tasks/{s}/", .{e.slug}));
+        try search.json(try std.fmt.allocPrint(alloc, "/examples/{s}/", .{e.slug}));
+        try search.put(",\"words\":");
+        try search.json(try examples.words(alloc, task.example));
         try search.putByte('}');
     }
     try search.put("\n],\"reference\":[\n");
@@ -599,20 +570,20 @@ fn otherFiles(st: *State) Allocator.Error!void {
     try st.out("search.json", search.text());
 
     var llms = Buf.init(alloc);
-    try llms.print("# komira\n\n> {s} Install: `pip install komira` ({s}).\n\n## Tasks\n\n", .{ st.hero, PLATFORMS });
+    try llms.print("# komira\n\n> {s} Install: `pip install komira` ({s}).\n\n## Examples\n\n", .{ st.hero, PLATFORMS });
     for (st.entries) |e| {
         if (e.hasPage()) {
-            try llms.print("- [{s}]({s}/tasks/{s}/index.md): {s}\n", .{ e.question, st.base, e.slug, @tagName(e.status) });
+            try llms.print("- [{s}]({s}/examples/{s}/index.md): {s}\n", .{ e.question, st.base, e.slug, @tagName(e.status) });
         } else try llms.print("- {s}: not yet, specified\n", .{e.question});
     }
-    try llms.print("\n## Pages\n\n- [Install]({s}/install/index.md)\n- [Tasks]({s}/tasks/index.md)\n- [Reference]({s}/reference/)\n- [Releases]({s}/releases/index.md)\n", .{ st.base, st.base, st.base, st.base });
+    try llms.print("\n## Pages\n\n- [Install]({s}/install/index.md)\n- [Examples]({s}/examples/index.md)\n- [Performance]({s}/performance/index.md)\n- [Reference]({s}/reference/)\n- [Releases]({s}/releases/index.md)\n", .{ st.base, st.base, st.base, st.base, st.base });
     try st.out("llms.txt", llms.text());
 
     var sm = Buf.init(alloc);
     try sm.put("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
     var urls: std.ArrayList([]const u8) = .empty;
-    for ([_][]const u8{ "/", "/install/", "/tasks/", "/reference/", "/releases/" }) |p| try urls.append(alloc, p);
-    for (st.refs) |r| try urls.append(alloc, try std.fmt.allocPrint(alloc, "/tasks/{s}/", .{r.slug}));
+    for ([_][]const u8{ "/", "/install/", "/examples/", "/performance/", "/reference/", "/releases/" }) |p| try urls.append(alloc, p);
+    for (st.refs) |r| try urls.append(alloc, try std.fmt.allocPrint(alloc, "/examples/{s}/", .{r.slug}));
     std.mem.sort([]const u8, urls.items, {}, lessText);
     for (urls.items) |u| {
         try sm.put("<url><loc>");

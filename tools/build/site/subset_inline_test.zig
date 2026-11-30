@@ -76,7 +76,7 @@ test "a link's text keeps its markup, and a link to a task folder's page is the 
     defer arena.deinit();
     const a = arena.allocator();
     try t.expectEqualStrings(
-        "<p><a href=\"/tasks/count-each-value/\">count <code>x</code></a> <a href=\"/tasks/count-each-value/#notes\">notes</a></p>\n",
+        "<p><a href=\"/examples/count-each-value/\">count <code>x</code></a> <a href=\"/examples/count-each-value/#notes\">notes</a></p>\n",
         try html(a, "[count `x`](../9-count/page.md) [notes](../9-count/page.md#notes)\n"),
     );
 }

@@ -55,17 +55,6 @@ test "a works or partial entry with no folder is refused, naming its rank, statu
     try expectRefusals(a, in, &.{"catalogue.json: rank 3: write-table-csv-file is partial and has no task folder 3-write-table-csv-file"});
 }
 
-test "a missing folder of the see-it-work task is one refusal, not a cascade" {
-    var arena = Arena.init(t.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    var in = fixture.input();
-    in.tasks = fixture.TASKS[1..];
-    try expectRefusals(a, in, &.{
-        "catalogue.json: rank 1: read-csv-file is works and has no task folder 1-read-csv-file",
-    });
-}
-
 test "a link from a page to a task with no folder is refused at the page's line" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
@@ -109,36 +98,35 @@ test "a folder named for a gap, a folder not named rank-slug, and a folder missi
     });
 }
 
-test "a see-it-work line that names no works task is refused at its line" {
+test "a see-it-work line in install.md that names none of sql, pandas and polars is refused at its line" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const slugs = [_][]const u8{ "write-table-csv-file", "read-nested-json", "nope", "" };
-    for (slugs) |slug| {
+    const names = [_][]const u8{ "read-csv-file", "SQL", "nope", "" };
+    for (names) |name| {
         var in = fixture.input();
-        in.home = try std.fmt.allocPrint(a, "# Hero\n\nText.\n\nsee-it-work: {s}\n", .{slug});
-        in.install = "# Install\n";
-        try expectRefusals(a, in, &.{try std.fmt.allocPrint(a, "home.md:5: see-it-work: {s} is not the slug of a task with status works", .{slug})});
+        in.install = try std.fmt.allocPrint(a, "# Install\n\nsee-it-work: {s}\n", .{name});
+        try expectRefusals(a, in, &.{try std.fmt.allocPrint(a, "install.md:3: see-it-work: {s} is not sql, pandas or polars", .{name})});
     }
     var in = fixture.input();
-    in.install = "# Install\n\nsee-it-work: nope\n";
-    try expectRefusals(a, in, &.{"install.md:3: see-it-work: nope is not the slug of a task with status works"});
+    in.install = "# Install\n\nsee-it-work: sql\n\nsee-it-work: pandas\n";
+    try expectRefusals(a, in, &.{"install.md:5: a second see-it-work: line; the first is line 3"});
 }
 
-test "a home page needs one see-it-work line outside a fence, and a hero heading before it" {
+test "a home page needs a hero heading first and no see-it-work line outside a fence" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     var in = fixture.input();
-    in.home = "# Hero\n\nNo example here.\n";
-    try expectRefusals(a, in, &.{"home.md:1: no see-it-work: <slug> line, which names the task of the \"See it work\" section"});
-    in.home = fixture.HOME ++ "\nsee-it-work: group-by-column-and-sum\n";
-    try expectRefusals(a, in, &.{"home.md:9: a second see-it-work: line; the first is line 5"});
-    in.home = "Just text.\n\nsee-it-work: read-csv-file\n";
+    in.home = "# Hero\n\nsee-it-work: sql\n";
+    try expectRefusals(a, in, &.{"home.md:3: see-it-work: is not used in home.md: the See it work section is made from the see-it-work folders"});
+    in.home = "Just text.\n";
     try expectRefusals(a, in, &.{"home.md:1: the first block is not a # heading, the hero sentence"});
-    in.home = "see-it-work: read-csv-file\n\nText.\n";
+    in.home = "";
     try expectRefusals(a, in, &.{"home.md:1: the first block is not a # heading, the hero sentence"});
-    in.home = "# Hero\n\n```text\nsee-it-work: nope\n```\n\nsee-it-work: read-csv-file\n";
+    in.home = "## Hero\n";
+    try expectRefusals(a, in, &.{"home.md:1: the first block is not a # heading, the hero sentence"});
+    in.home = "# Hero\n\n```text\nsee-it-work: nope\n```\n";
     const r = try fixture.built(a, in);
     try fixture.has(fixture.fileOf(r, "index.md"), "```text\nsee-it-work: nope\n```\n");
 }
@@ -157,7 +145,7 @@ test "Markdown outside the subset in a page is refused with the page's file and 
     in.install = "# Install\n\nSee [the guide](../install.md).\n";
     try expectRefusals(a, in, &.{"install.md:3: link ../install.md: a link is an https URL, an absolute path, an #anchor or ../<folder>/page.md of a task"});
     in = fixture.input();
-    in.home = "# Hero\n\n<b>x</b>\n\nsee-it-work: read-csv-file\n";
+    in.home = "# Hero\n\n<b>x</b>\n";
     try expectRefusals(a, in, &.{"home.md:3: raw HTML is outside the Markdown subset"});
 }
 
@@ -221,5 +209,8 @@ test "a page whose code the Markdown twin cannot hold is refused: a carriage ret
     tasks[1].files = files;
     var in = fixture.input();
     in.tasks = tasks;
-    try expectRefusals(a, in, &.{"/tasks/group-by-column-and-sum/: code block 1 differs between index.md and index.html"});
+    try expectRefusals(a, in, &.{
+        "/examples/: code block 3 differs between index.md and index.html",
+        "/examples/group-by-column-and-sum/: code block 1 differs between index.md and index.html",
+    });
 }

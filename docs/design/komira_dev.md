@@ -1,7 +1,8 @@
 # komira.dev: the Python SDK's site, with its examples, a performance comparison and a generated reference
 
-Status: design, not built; the build (`//python/site:dist` and `.github/workflows/site.yml`) lands
-in its own pull request. This document is the site design. It replaces the open site designs
+Status: design, partly built: the build (`//python/site:dist`, the generator in `tools/build/site`,
+the three "See it work" programs, the benchmark in `python/bench/site_compare` with its committed
+`results.tsv`, and `.github/workflows/site.yml`) exists for Python; TypeScript and Mojo are later. This document is the site design. It replaces the open site designs
 komira-ai/komira#2352 and komira-ai/komira#2285, and it uses the names of section 1 of
 [task examples in SQL, Python, TypeScript and Mojo](task_examples_languages.md) (the examples
 design). Facts about main name the command or file that shows them.

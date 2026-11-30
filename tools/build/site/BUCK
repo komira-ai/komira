@@ -4,8 +4,8 @@ load("@komira//tools/build/platforms:table.bzl", "row")
 
 # The site generator of komira.dev: the pages of
 # the Python SDK's site, written as HTML and as Markdown twins, from the
-# catalogue, the task folders, the three Markdown files and the Sphinx
-# reference. `//python/site:dist` runs it. Zig, as every build tool under
+# catalogue, the task folders, the see-it-work programs, the Markdown files,
+# the performance results and the Sphinx reference. `//python/site:dist` runs it. Zig, as every build tool under
 # tools/build is; Markdown fences are read by //tools/build/markdown:markdown.
 #
 # Built with zig 0.15.2 (`:zig_next`); the executable is built behind the check
@@ -22,7 +22,12 @@ _SRCS = glob(["*.zig", "site.css"])
 _SCENARIOS = [
     "catalogue",
     "cli",
+    "examples_page",
+    "landing",
+    "performance",
     "render",
+    "results",
+    "see_it_work",
     "site_files",
     "site_pages",
     "site_refusals",

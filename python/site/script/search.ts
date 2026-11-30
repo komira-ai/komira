@@ -1,4 +1,4 @@
-// Search over /search.json: the tasks' questions and the reference's names,
+// Search over /search.json: the examples' questions and the reference's names,
 // found as the reader types, with Ctrl K or Cmd K to reach the box. The page
 // reads in full without it.
 
@@ -7,7 +7,7 @@ import type { Doc, Evt, Reply } from './dom.ts';
 export interface Entry {
   label: string;
   url: string;
-  kind: 'task' | 'reference';
+  kind: 'example' | 'reference';
 }
 
 export const MAX_RESULTS = 8;
@@ -25,19 +25,19 @@ function strings(v: unknown, labelKey: string): { label: string; url: string }[]
   return out;
 }
 
-/** The entries of a search.json document, tasks first; anything that is not
+/** The entries of a search.json document, examples first; anything that is not
  * a `{question, url}` or `{name, url}` of strings is dropped. */
 export function parseIndex(doc: unknown): Entry[] {
   if (typeof doc !== 'object' || doc === null) return [];
   const rec = doc as Record<string, unknown>;
   return [
-    ...strings(rec['tasks'], 'question').map((e): Entry => ({ ...e, kind: 'task' })),
+    ...strings(rec['examples'], 'question').map((e): Entry => ({ ...e, kind: 'example' })),
     ...strings(rec['reference'], 'name').map((e): Entry => ({ ...e, kind: 'reference' })),
   ];
 }
 
 /** The entries whose label holds every word of `query` (ignoring case), the
- * word nearest the start of the label first, tasks before reference names at
+ * word nearest the start of the label first, examples before reference names at
  * the same distance, at most MAX_RESULTS. A query of no words finds none. */
 export function rank(entries: readonly Entry[], query: string): Entry[] {
   const words = query.toLowerCase().split(/\s+/).filter((w) => w !== '');

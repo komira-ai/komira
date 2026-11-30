@@ -1,6 +1,7 @@
 //! A small site for the tests: a catalogue of four tasks (two with pages, a
 //! partial one, a gap), their folders, the home, install and changelog text,
-//! a names list and a reference. Test support: it holds no logic.
+//! the see-it-work programs, the performance text and results, a names list
+//! and a reference. Test support: it holds no logic.
 
 const site = @import("site.zig");
 const sub = @import("subset.zig");
@@ -126,10 +127,6 @@ pub const HOME =
     \\
     \\Query CSV, JSON and Parquet files in-process.
     \\
-    \\see-it-work: read-csv-file
-    \\
-    \\One program, and what it prints.
-    \\
 ;
 
 pub const INSTALL =
@@ -139,7 +136,7 @@ pub const INSTALL =
     \\pip install komira
     \\```
     \\
-    \\see-it-work: read-csv-file
+    \\see-it-work: sql
     \\
     \\| Platform | Python |
     \\| --- | --- |
@@ -147,6 +144,48 @@ pub const INSTALL =
     \\| macOS arm64 | 3.11 to 3.14 |
     \\
 ;
+
+pub const PERFORMANCE =
+    \\# Performance
+    \\
+    \\Each task runs five times over the same input.
+    \\
+;
+
+pub const SQL_EXAMPLE = "import komira\nprint(\"a < b\")\n";
+pub const PANDAS_EXAMPLE = "import komira\nprint('pandas')\n";
+pub const POLARS_EXAMPLE = "import komira.pl\nprint('polars')\n";
+
+const sql_files = [_]sub.File{
+    .{ .name = "example.py", .data = SQL_EXAMPLE },
+    .{ .name = "expected_output.txt", .data = "sql 1\n" },
+};
+const pandas_files = [_]sub.File{
+    .{ .name = "example.py", .data = PANDAS_EXAMPLE },
+    .{ .name = "expected_output.txt", .data = "pandas 2\n" },
+};
+const polars_files = [_]sub.File{
+    .{ .name = "example.py", .data = POLARS_EXAMPLE },
+    .{ .name = "expected_output.txt", .data = "polars 3\n" },
+};
+
+pub const SEE = [_]site.TaskDir{
+    .{ .folder = "sql", .files = &sql_files },
+    .{ .folder = "pandas", .files = &pandas_files },
+    .{ .folder = "polars", .files = &polars_files },
+};
+
+pub const RESULTS_HEADER =
+    "# cpu: Test CPU\n# cores: 8\n# memory: 32 GiB\n# os: Linux 6.1\n# python: 3.12.1\n# komira: 0.1.2\n" ++
+    "# pandas: 3.0.6\n# polars: 1.44.2\n# rows: 1000000\n# date: 2026-11-29\n";
+pub const RESULTS_COLUMNS = "task\tlibrary\tmedian_ms\tmin_ms\tmax_ms\truns\n";
+
+fn resultRows(comptime task: []const u8) []const u8 {
+    return task ++ "\tkomira\t1.5\t1.0\t2.0\t5\n" ++ task ++ "\tpandas\t3.5\t3.0\t4.0\t5\n" ++ task ++ "\tpolars\t2.5\t2.0\t3.0\t5\n";
+}
+
+pub const RESULT_ROWS = resultRows("read_csv") ++ resultRows("filter") ++ resultRows("group_by_sum") ++ resultRows("join") ++ resultRows("write_parquet");
+pub const RESULTS = RESULTS_HEADER ++ RESULTS_COLUMNS ++ RESULT_ROWS;
 
 pub const CHANGELOG =
     \\# Changelog
@@ -177,8 +216,11 @@ pub fn input() site.Input {
     return .{
         .catalogue = CATALOGUE,
         .tasks = &TASKS,
+        .see_it_work = &SEE,
         .home = HOME,
         .install = INSTALL,
+        .performance = PERFORMANCE,
+        .results = RESULTS,
         .changelog = CHANGELOG,
         .reference = &REFERENCE,
         .names = NAMES,

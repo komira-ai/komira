@@ -39,7 +39,7 @@ function catalogue(): { doc: FakeDoc; input: FakeElem; rows: FakeElem[]; chips: 
     ['Write', 'How do I write a CSV file?'],
     ['Read', 'How do I read a JSON file?'],
   ].map(([c, t]) => {
-    const row = doc.add(new FakeElem(['table[data-catalogue] tr[data-category]'], 'tr'), table);
+    const row = doc.add(new FakeElem(['[data-example]'], 'tr'), table);
     row.dataset['category'] = c;
     row.textContent = t ?? null;
     return row;
@@ -90,11 +90,26 @@ test('typing filters the rows by their text, within the category', () => {
   assert.deepEqual(shown(rows), [false, false, false]);
 });
 
+test('typing also matches the words of the example\'s code, beside its question', () => {
+  const { doc, input, rows } = catalogue();
+  rows[1]!.dataset['words'] = 'write_parquet to_arrow';
+  attachFilters(doc, '');
+  input.value = 'parquet';
+  input.fire('input');
+  assert.deepEqual(shown(rows), [false, true, false]);
+  input.value = 'write parquet';
+  input.fire('input');
+  assert.deepEqual(shown(rows), [false, true, false]);
+  input.value = 'read parquet';
+  input.fire('input');
+  assert.deepEqual(shown(rows), [false, false, false]);
+});
+
 test('a row or button with no data and no text counts as category "" and empty text', () => {
   const doc = new FakeDoc();
   const input = doc.add(new FakeElem(['[data-filter]'], 'input'));
   const chip = doc.add(new FakeElem(['[data-filters] button[data-category]'], 'button'));
-  const row = doc.add(new FakeElem(['table[data-catalogue] tr[data-category]'], 'tr'));
+  const row = doc.add(new FakeElem(['[data-example]'], 'tr'));
   attachFilters(doc, '');
   assert.equal(row.hidden, false);
   assert.equal(chip.attributes['aria-pressed'], 'true');
@@ -104,12 +119,12 @@ test('a row or button with no data and no text counts as category "" and empty t
   assert.equal(row.hidden, true);
 });
 
-test('a page without the catalogue table, or without the filter box, is left alone', () => {
+test('a page without entries, or without the filter box, is left alone', () => {
   const none = new FakeDoc();
   attachFilters(none, '');
   assert.equal(none.root.children.length, 0);
   const noBox = new FakeDoc();
-  const row = noBox.add(new FakeElem(['table[data-catalogue] tr[data-category]'], 'tr'));
+  const row = noBox.add(new FakeElem(['[data-example]'], 'tr'));
   row.hidden = true;
   attachFilters(noBox, '');
   assert.equal(row.hidden, true);
