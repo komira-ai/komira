@@ -18,9 +18,13 @@
 //!  - the macOS package: `publish` takes the set with the macOS package exactly when `build-macos-arm64`
 //!    succeeded, and the set without it otherwise, and hands that choice on as its output `set`, which
 //!    `smoke` downloads (so a re-run cannot point the smoke at another set); only that job keeps that set, after
-//!    its install test (//node:install_test_macos_arm64) and then the set's build, with no step it may skip or
-//!    pass over (no `continue-on-error`, no step condition but the `always()` of Stop buck2): so the main
-//!    package names the macOS package only when its install test passed;
+//!    its install test (//node:install_test_macos_arm64) and the run of the TypeScript examples against it
+//!    installed from a registry (//node/docs/tasks:install_from_registry_macos_arm64), both on the farm's macOS
+//!    workers, and then the set's build, with no step it may skip or pass over (no `continue-on-error`, no step
+//!    condition but the `always()` of Stop buck2): so the main package names the macOS package only when both
+//!    passed;
+//!  - the examples on Linux: `test`, which the publish needs, runs the TypeScript examples against the package
+//!    installed from a registry (//node/docs/tasks:install_from_registry) from the build job's stamp;
 //!  - the gate: `build` reads release/npm_publish.txt with `npm_smoke gate` in the step `gate`, and its output
 //!    `publish` is that step's, so the publish cannot run while the file says off;
 //!  - the publish: `publish` is the only job that runs `npm_smoke publish`, with the set the build kept, and it
@@ -67,6 +71,11 @@ const SET_OUTPUT = "      set: " ++ CHOICE;
 const SMOKE_SET = "          name: ${{ needs.publish.outputs.set }}";
 /// The macOS job's install test, the set it then builds, and the artifact it keeps, in that order.
 const MAC_INSTALL_TEST = "          args: build --target-platforms komira//tools/build/platforms:darwin-arm64 -c komira_release.mac_tree=true -c komira.package_stamp=${{ needs.build.outputs.build_number }} -c komira.package_commit=${{ needs.build.outputs.source_commit }} -c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} //node:install_test_macos_arm64";
+/// The run of the TypeScript examples against the macOS package installed from a registry, in the install
+/// test's configuration.
+const MAC_EXAMPLES = "          args: build --target-platforms komira//tools/build/platforms:darwin-arm64 -c komira_release.mac_tree=true -c komira.package_stamp=${{ needs.build.outputs.build_number }} -c komira.package_commit=${{ needs.build.outputs.source_commit }} -c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} //node/docs/tasks:install_from_registry_macos_arm64";
+/// The same on Linux, in the test job.
+const LINUX_EXAMPLES = "          args: build -c komira.package_stamp=${{ needs.build.outputs.build_number }} -c komira.package_commit=${{ needs.build.outputs.source_commit }} -c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} //node/docs/tasks:install_from_registry";
 const MAC_SET_BUILD = "          args: build -c komira_release.mac_tree=true -c komira.package_stamp=${{ needs.build.outputs.build_number }} -c komira.package_commit=${{ needs.build.outputs.source_commit }} -c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} -c komira.release_revision=${{ github.sha }} -c komira.release_run_id=gh-${{ github.run_id }} -c komira.release_attempt=${{ github.run_attempt }} //release:npm_packages_macos_arm64 --out ${{ runner.temp }}/npm/macos-set";
 const MAC_KEEP = "          name: npm-set-macos-arm64-${{ github.sha }}";
 const MAC_SET_WORD = "npm-set-macos-arm64-";
@@ -197,8 +206,10 @@ fn indexOfLine(lines: []const []const u8, exact: []const u8) ?usize {
 fn macosRefusal(job: []const []const u8) ?[]const u8 {
     const tested = indexOfLine(job, MAC_INSTALL_TEST) orelse return "npm.yml: build-macos-arm64 does not run the macOS install test (//node:install_test_macos_arm64) on the farm's macOS workers";
     const built = indexOfLine(job, MAC_SET_BUILD) orelse return "npm.yml: build-macos-arm64 does not build //release:npm_packages_macos_arm64 from the build job's stamp";
+    const examples = indexOfLine(job, MAC_EXAMPLES) orelse return "npm.yml: build-macos-arm64 does not run the TypeScript examples against the macOS package installed from a registry (//node/docs/tasks:install_from_registry_macos_arm64) on the farm's macOS workers";
     const kept = indexOfLine(job, MAC_KEEP) orelse return "npm.yml: build-macos-arm64 does not keep the set with the macOS package";
     if (!(tested < built and built < kept)) return "npm.yml: build-macos-arm64 keeps the set with the macOS package before its install test passed: the install test, the set's build and the artifact are in that order";
+    if (!(examples < built)) return "npm.yml: build-macos-arm64 builds the set with the macOS package before the TypeScript examples passed against it: the examples run before the set's build";
     if (mentions(job, "continue-on-error")) return "npm.yml: build-macos-arm64 has continue-on-error: a failed install test would leave the job green and the set kept";
     for (job, 0..) |line, i| {
         if (indentOf(line) < 6 or !std.mem.startsWith(u8, std.mem.trimLeft(u8, line, " "), "if:")) continue;
@@ -265,6 +276,7 @@ pub fn check(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
         }
     }
     if (macosRefusal((try jobLines(ar, text, MACOS_JOB)).?)) |why| return why;
+    if (!has((try jobLines(ar, text, "test")).?, LINUX_EXAMPLES)) return "npm.yml: test does not run the TypeScript examples against the package installed from a registry (//node/docs/tasks:install_from_registry) from the build job's stamp";
 
     // the gate: the build job's output `publish` is the gate step's, which reads the committed file
     const build = (try jobLines(ar, text, "build")).?;
@@ -451,7 +463,8 @@ test "the macOS job keeps its set only after its install test passed on the farm
     // the install test left out, or another target in its place
     try expectRefused(ar, try editJob(ar, text, MACOS_JOB, " //node:install_test_macos_arm64\n", " //node:package_macos_arm64\n"), "npm.yml: build-macos-arm64 does not run the macOS install test (//node:install_test_macos_arm64) on the farm's macOS workers");
     // built for the Linux platform: the install test would not run on a Mac
-    try expectRefused(ar, try editJob(ar, text, MACOS_JOB, "args: build --target-platforms komira//tools/build/platforms:darwin-arm64 -c", "args: build -c"), "npm.yml: build-macos-arm64 does not run the macOS install test (//node:install_test_macos_arm64) on the farm's macOS workers");
+    const linux_line = try std.mem.replaceOwned(u8, ar, MAC_INSTALL_TEST, "--target-platforms komira//tools/build/platforms:darwin-arm64 ", "");
+    try expectRefused(ar, try editJob(ar, text, MACOS_JOB, MAC_INSTALL_TEST ++ "\n", try std.mem.concat(ar, u8, &.{ linux_line, "\n" })), "npm.yml: build-macos-arm64 does not run the macOS install test (//node:install_test_macos_arm64) on the farm's macOS workers");
     // the set from another stamp, and no set kept
     try expectRefused(ar, try editJob(ar, text, MACOS_JOB, "-c komira.package_stamp=${{ needs.build.outputs.build_number }} -c komira.package_commit=${{ needs.build.outputs.source_commit }} -c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} -c komira.release_revision", "-c komira.release_revision"), "npm.yml: build-macos-arm64 does not build //release:npm_packages_macos_arm64 from the build job's stamp");
     try expectRefused(ar, try editJob(ar, text, MACOS_JOB, MAC_KEEP ++ "\n", "          name: npm-macos-${{ github.sha }}\n"), "npm.yml: build-macos-arm64 does not keep the set with the macOS package");
@@ -468,6 +481,38 @@ test "the macOS job keeps its set only after its install test passed on the farm
     try expectRefused(ar, try editJob(ar, text, MACOS_JOB, "      - name: the install test of the macOS package on each pinned Node.js, on the farm's macOS workers\n", "      - name: the install test of the macOS package on each pinned Node.js, on the farm's macOS workers\n        continue-on-error: true\n"), "npm.yml: build-macos-arm64 has continue-on-error: a failed install test would leave the job green and the set kept");
     try expectRefused(ar, try editJob(ar, text, MACOS_JOB, "      - name: the install test of the macOS package on each pinned Node.js, on the farm's macOS workers\n", "      - name: the install test of the macOS package on each pinned Node.js, on the farm's macOS workers\n        if: false\n"), "npm.yml: a step of build-macos-arm64 has a condition: only Stop buck2 runs always(), and no step of the install test or the set is skipped");
     try expectRefused(ar, try editJob(ar, text, MACOS_JOB, "      - name: build the npm packages with the macOS package\n", "      - name: build the npm packages with the macOS package\n        if: always()\n"), "npm.yml: a step of build-macos-arm64 has a condition: only Stop buck2 runs always(), and no step of the install test or the set is skipped");
+}
+
+test "the macOS job builds its set only after the TypeScript examples passed against the macOS package installed from a registry" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const text = try read(ar);
+    const left_out = "npm.yml: build-macos-arm64 does not run the TypeScript examples against the macOS package installed from a registry (//node/docs/tasks:install_from_registry_macos_arm64) on the farm's macOS workers";
+    // the examples left out, another target in their place, or built for the Linux platform
+    try expectRefused(ar, try editJob(ar, text, MACOS_JOB, " //node/docs/tasks:install_from_registry_macos_arm64\n", " //node/docs/tasks:install_from_registry\n"), left_out);
+    try expectRefused(ar, try editJob(ar, text, MACOS_JOB, "args: build --target-platforms komira//tools/build/platforms:darwin-arm64 -c komira_release.mac_tree=true -c komira.package_stamp=${{ needs.build.outputs.build_number }} -c komira.package_commit=${{ needs.build.outputs.source_commit }} -c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} //node/docs/tasks", "args: build -c komira_release.mac_tree=true -c komira.package_stamp=${{ needs.build.outputs.build_number }} -c komira.package_commit=${{ needs.build.outputs.source_commit }} -c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} //node/docs/tasks"), left_out);
+    // the examples from no stamp: they would install other bytes than the set's
+    try expectRefused(ar, try editJob(ar, text, MACOS_JOB, "-c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} //node/docs/tasks:install_from_registry_macos_arm64", "//node/docs/tasks:install_from_registry_macos_arm64"), left_out);
+    // the examples' step moved after the set's build
+    const job = try jobText(text, MACOS_JOB);
+    const ex_at = std.mem.indexOf(u8, job, "      # The catalogue's TypeScript examples against the same packages").?;
+    const set_at = std.mem.indexOf(u8, job, "      - name: build the npm packages with the macOS package").?;
+    const keep_at = std.mem.indexOf(u8, job, "      - name: the directory holds the set with the macOS package, stamped").?;
+    const moved = try std.mem.concat(ar, u8, &.{ job[0..ex_at], job[set_at..keep_at], job[ex_at..set_at], job[keep_at..] });
+    try expectRefused(ar, try std.mem.replaceOwned(u8, ar, text, job, moved), "npm.yml: build-macos-arm64 builds the set with the macOS package before the TypeScript examples passed against it: the examples run before the set's build");
+    // the examples passed over
+    try expectRefused(ar, try editJob(ar, text, MACOS_JOB, "      - name: the TypeScript examples against the macOS package installed by name from a registry, on the farm's macOS workers\n", "      - name: the TypeScript examples against the macOS package installed by name from a registry, on the farm's macOS workers\n        if: false\n"), "npm.yml: a step of build-macos-arm64 has a condition: only Stop buck2 runs always(), and no step of the install test or the set is skipped");
+}
+
+test "the test job, which the publish needs, runs the TypeScript examples against the package installed from a registry" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const text = try read(ar);
+    const left_out = "npm.yml: test does not run the TypeScript examples against the package installed from a registry (//node/docs/tasks:install_from_registry) from the build job's stamp";
+    try expectRefused(ar, try editJob(ar, text, "test", " //node/docs/tasks:install_from_registry\n", " //node/docs/tasks:examples\n"), left_out);
+    try expectRefused(ar, try editJob(ar, text, "test", "-c komira.package_timestamp_ms=${{ needs.build.outputs.timestamp_ms }} //node/docs/tasks:install_from_registry\n", "//node/docs/tasks:install_from_registry\n"), left_out);
 }
 
 test "only the publish job publishes, and it and the smoke have no checkout, no farm and no build" {

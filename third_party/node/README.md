@@ -33,6 +33,8 @@ komira's npm packages alone (`//node:install_test`, and on a macOS worker
 | apache-arrow | 21.2.0 | flatbuffers, json-with-bigint, tslib | Arrow columns and IPC in JavaScript |
 | flatbuffers | 25.9.23 | | apache-arrow (IPC messages) |
 | json-with-bigint | 3.5.12 | | apache-arrow |
+| nodejs-polars | 0.26.2 | nodejs-polars-linux-x64-gnu | the polars library of the TypeScript benchmark lane (`//node/bench_lane`) |
+| nodejs-polars-linux-x64-gnu | 0.26.2 | | nodejs-polars (its native library for linux x64 with glibc) |
 | tslib | 2.8.1 | | apache-arrow (TypeScript helpers) |
 | @types/node | 25.9.9 | undici-types | apache-arrow's `dependencies` (type declarations), installed by npm in `//node:install_test` |
 | undici-types | 7.24.6 | | @types/node (type declarations) |
@@ -92,6 +94,7 @@ another version), and the `esbuild_linux-x64` target an `esbuild` that does not.
 | apache-arrow | Apache-2.0 | a `NOTICE.txt` |
 | flatbuffers | Apache-2.0 | |
 | json-with-bigint | MIT | |
+| nodejs-polars, nodejs-polars-linux-x64-gnu | MIT | the native package declares `SEE LICENSE IN LICENSE` and holds only the binary and a README; the project, pola-rs/nodejs-polars, is MIT |
 | tslib | 0BSD | |
 | npm | Artistic-2.0 | its bundled dependencies: ISC, MIT, BlueOak-1.0.0, Apache-2.0, BSD-2-Clause, BSD-3-Clause, CC0-1.0 and CC-BY-3.0 (spdx-exceptions' data) |
 | @types/node, undici-types | MIT | |

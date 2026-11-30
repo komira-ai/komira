@@ -584,6 +584,40 @@ long long komira_mac_fd_count(void) { return -1; }
 #endif
 
 // =============================================================================
+// A thread with a stated stack size
+// =============================================================================
+//
+// `komira_pthread_create_sized(thread, entry, arg, stack_bytes)`:
+//   pthread_create(3) with a stack of `stack_bytes` bytes instead of the
+//   platform's default. The default differs by platform: glibc gives a new
+//   thread RLIMIT_STACK (8 MiB on a usual host), macOS gives every thread but
+//   the main one 512 KiB. A worker that evaluates a deeply nested expression
+//   recursively needs the same stack on both, or a plan that runs on Linux dies
+//   of a stack overflow on a Mac. `pthread_attr_t`'s size and layout are the
+//   platform's, which is why this is C.
+//
+//   Returns pthread_create's code, or pthread_attr_init's or
+//   pthread_attr_setstacksize's when one of them fails (EINVAL for a size
+//   below PTHREAD_STACK_MIN or, on macOS, not a multiple of the page size); no
+//   thread is started then. The attribute object lives only for the call.
+//   `thread` is written by pthread_create and not retained; `arg` is passed
+//   to `entry` and not touched here.
+int komira_pthread_create_sized(pthread_t *thread, void *(*entry)(void *),
+                                void *arg, size_t stack_bytes) {
+    pthread_attr_t attr;
+    int rc = pthread_attr_init(&attr);
+    if (rc != 0) {
+        return rc;
+    }
+    rc = pthread_attr_setstacksize(&attr, stack_bytes);
+    if (rc == 0) {
+        rc = pthread_create(thread, &attr, entry, arg);
+    }
+    pthread_attr_destroy(&attr);
+    return rc;
+}
+
+// =============================================================================
 // mkdir(2) shim
 // =============================================================================
 
