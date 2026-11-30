@@ -1,0 +1,20 @@
+Count
+6
+id	name	city
+1	Ana	Oslo
+2	Bo	Rome
+3	Cy	Oslo
+4	Ana	Lima
+id	name	city
+1	Ana	Oslo
+2	Bo	Rome
+3	Cy	Oslo
+id	name	city
+3	Cy	Oslo
+4	Ana	Lima
+rows_kept
+4
+name
+Ana
+Bo
+Cy

@@ -236,13 +236,25 @@ tsc_check(
     data = _ARROW_TYPES,
 )
 
+# The package's manifest, beside the .d.ts files of :dist when TypeDoc reads
+# them for the API reference (node/docs/reference/BUCK): it makes them modules.
+export_file(
+    name = "package.json",
+    visibility = ["komira//node/docs/reference:"],
+)
+
 # The JavaScript and .d.ts files the package ships, compiled from src/.
 tsc_build(
     name = "dist",
     modules = _DEVTOOLS,
     srcs = _SRCS + ["package.json", "tsconfig.build.json", "tsconfig.json"],
     data = _ARROW_TYPES,
-    visibility = ["komira//node/bench_lane:"],
+    # The benchmark runner's Node lane, and TypeDoc, which reads its .d.ts
+    # files for the API reference (node/docs/reference/BUCK).
+    visibility = [
+        "komira//node/bench_lane:",
+        "komira//node/docs/reference:",
+    ],
 )
 
 # ---- The npm packages (docs/design/typescript_package.md, section 4) -------

@@ -1,0 +1,8 @@
+id	name	city	score
+1	Ana	Oslo	9.5
+2	Bo	Lima	7
+3	Cy	Oslo	NULL
+id Int64	name Utf8	city Utf8	score Float64
+id	name
+1	Ana
+2	Bo
