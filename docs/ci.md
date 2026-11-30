@@ -1986,16 +1986,17 @@ holds with the set's integrity is not published again (a re-run of a run whose p
 and one it holds with other bytes stops the job before anything else is published. A run that fails before
 the main package is published leaves only platform packages that nothing names, and the next code commit
 publishes `0.1.<N+1>`. A failed smoke turns the run red ([main_red.yml](#main_redyml-the-main-red-alert)
-watches `npm`); whether to `npm deprecate` that version is the owner's call. No one publishes by hand.
+watches `npm`); whether to `npm deprecate` that version is the owner's call. No one publishes a version by hand (the `0.0.0` placeholders of the owner steps below aside).
 
 ### Owner steps before the first publish
 
 - Confirm that the `komira-ai` scope on npm is the company's.
 - Create each package of `release/npm_names.txt` (`@komira-ai/komira-darwin-arm64` among them) on npm with
   its trusted publisher: the repository
-  `komira-ai/komira`, the workflow `npm.yml`, the environment `npm`. Whether npm lets a trusted publisher be
-  configured before the package exists, and so how the first version of each is created, is the owner's to
-  settle.
+  `komira-ai/komira`, the workflow `npm.yml`, the environment `npm`. A trusted publisher is configured on a
+  package that exists, so the owner created each package by publishing a placeholder `0.0.0` by hand, the
+  one version not published by `npm.yml`; every version `npm.yml` publishes is `0.1.<N>`, above it, and the
+  publish and the smoke ask for the set's exact version, so the placeholder is never installed by them.
 - Create the environment `npm` on GitHub, deployable from `main` only.
 - Then change `release/npm_publish.txt` to `publish: on`.
 
