@@ -20,8 +20,11 @@
 //!   again, another integrity stops before anything is published; a registry error, a failed publish (the
 //!   main package then never asked for), an npm that cannot start or ends on a signal, each named.
 //! - npm_smoke_run_test.zig: the project (package.json naming the main package at the set's version, the
-//!   program) and the exact install and query commands with nothing between them; an install tried again
-//!   while the registry lags, the pause between attempts, refused after the last; a work directory not empty;
+//!   program) and the exact install and query commands with nothing between them; the install only after the
+//!   registry serves every package of the set, a package not served yet asked again after the pause, refused
+//!   after ten minutes naming each package and npm's last answer (no version, another version, an error, a
+//!   signal), an npm that cannot start; an install tried again while the registry lags, the pause between
+//!   attempts, refused after the last; a work directory not empty;
 //!   the query's answer held exactly, and a failing query; every check of the lock (no main, no platform,
 //!   other bytes, another version, a package of the scope outside the set, a nested copy, an install script,
 //!   no lock, not a lock).

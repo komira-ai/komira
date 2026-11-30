@@ -1279,10 +1279,13 @@
     "slug": "write-dataset-partitioned-column",
     "category": "Cloud storage",
     "question": "How do I write a dataset partitioned by a column?",
-    "status": "gap",
-    "issues": [
-      "komira-ai/komira#2346"
-    ]
+    "status": "works",
+    "forms": {
+      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "python": {"status": "works"},
+      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+    }
   },
   {
     "rank": 98,
