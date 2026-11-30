@@ -93,9 +93,21 @@ sql_oracle(
     outputs = ["times.parquet"],
 )
 
+# The DECIMAL, BOOLEAN and DATE partition columns of the hive_types case
+# read a Parquet file the pinned DuckDB writes from typed.csv
+# (tests/copy/typed_decimal.sql says what it holds).
+sql_oracle(
+    name = "copy_typed_decimal_input",
+    srcs = ["tests/copy/typed_decimal.sql"],
+    inputs = {"typed.csv": "tests/csv/typed.csv"},
+    outputs = ["typed_decimal.parquet"],
+)
+
 _COPY_INPUTS = {f + ".csv": "tests/csv/" + f + ".csv" for f in ["typed", "nulls", "quoted"]}
 
 _COPY_INPUTS["times.parquet"] = ":copy_times_input[times.parquet]"
+
+_COPY_INPUTS["typed_decimal.parquet"] = ":copy_typed_decimal_input[typed_decimal.parquet]"
 
 # The program that runs each COPY line of a cases file through run_sql
 # (copy_runner/main.mojo says how).
