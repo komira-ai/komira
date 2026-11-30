@@ -77,14 +77,17 @@
 #     back into a silent wrong value, and the canary is the only thing that
 #     still sees it.
 #
-#  2. The trigger here is a **LIST** column, not a `large_string` one. A
+#  2. The trigger here is a **STRUCT** column, not a `large_string` one. A
 #     LARGE_STRING arm in `morsel._slice_column` is a real and wanted fix (see
 #     the guard's own message: *"Add an explicit arm for this type"*), and the
 #     day it lands it would silently make a `large_string`-triggered test
 #     VACUOUS — green because nothing raises any more, which is exactly the
-#     shape of a regression guard that stops guarding. LIST carries offsets AND
-#     children and has no byte width at all, so no byte-stride copier will ever
-#     grow an arm for it: `check_fixed_width_dispatch` will refuse it forever.
+#     shape of a regression guard that stops guarding. STRUCT carries children
+#     and has no byte width at all, so no byte-stride copier will ever grow an
+#     arm for it: `check_fixed_width_dispatch` refuses it. (LIST, the trigger
+#     this test first used, now has its own slice arm, `morsel/list_slice.mojo`;
+#     if STRUCT gets one too, move the trigger to a layout that still reaches
+#     the fallthrough.)
 #     ⛔ DO NOT "simplify" this fixture to the type that found the bug.
 # =============================================================================
 
@@ -93,7 +96,7 @@ from std.testing import assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
-from arrow.list_array import ListArray
+from arrow.struct_array import StructArray
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
 from arrow.primitive_array import PrimitiveArray
 from arrow.schema import (
@@ -139,18 +142,13 @@ def _mk_batch_one_column(
     return builder.build(sb.build())
 
 
-def _mk_list_column() raises -> Column[HeapRegion]:
-    """A LIST column — `carries_offsets` AND `carries_children`, so
-    `morsel._slice_column`'s fixed-width fallthrough refuses it PERMANENTLY."""
-    var lists = List[List[Int]]()
-    var l0 = List[Int]()
-    l0.append(7)
-    l0.append(8)
-    lists.append(l0^)
-    var l1 = List[Int]()
-    l1.append(9)
-    lists.append(l1^)
-    return Column.from_list(ListArray.from_int_lists(lists))
+def _mk_struct_column() raises -> Column[HeapRegion]:
+    """A two-row STRUCT column of one INT64 field — `carries_children`, so
+    `morsel._slice_column`'s fixed-width fallthrough refuses it."""
+    var names: List[String] = ["f"]
+    return Column.from_struct(
+        StructArray.from_columns_1(names, _mk_int64_column(2, Int64(7)))
+    )
 
 
 def _heap_churn(sentinel: UInt8) raises -> Int:
@@ -186,7 +184,7 @@ def test_raise_in_drain_loop_does_not_double_free_the_input() raises:
       1. batch 0 carries a NON-NULLABLE INT64 column. `split_record_batch`
          slices that layout zero-copy, so a CANARY `share()` of the column
          and the slab's copy hold the SAME Arc-counted buffers.
-      2. batch 1 carries a LIST column, which `morsel._slice_column` refuses.
+      2. batch 1 carries a STRUCT column, which `morsel._slice_column` refuses.
       3. So the drain loop moves slot 0 OUT successfully and then RAISES on
          slot 1 — the exact state in which the pre-fix
          `take_slot_unchecked` + trailing `set_len_unchecked(0)` shape
@@ -205,12 +203,12 @@ def test_raise_in_drain_loop_does_not_double_free_the_input() raises:
         )
     )
     batches.append(
-        _mk_batch_one_column(String("v"), _mk_list_column(), ArrowType.LIST, 2)
+        _mk_batch_one_column(String("v"), _mk_struct_column(), ArrowType.STRUCT, 2)
     )
 
     # ⚠ THE BATCHES DELIBERATELY DISAGREE ON COLUMN TYPE. The ctor's
     # `from_record_batches` contract wants one schema; what is under test is
-    # the UNWIND, and the LIST batch has to be the one that raises. If a
+    # the UNWIND, and the STRUCT batch has to be the one that raises. If a
     # future ctor rejects the mismatch BEFORE the drain loop this test goes
     # vacuous — so the refusal text is asserted, not merely the raise.
     var raised = False
@@ -225,7 +223,7 @@ def test_raise_in_drain_loop_does_not_double_free_the_input() raises:
     assert_true(
         raised,
         String(
-            "PREMISE: BatchMorselSource must REFUSE a LIST column; it"
+            "PREMISE: BatchMorselSource must REFUSE a STRUCT column; it"
             " returned normally, so this test exercised no unwind at all"
         ),
     )

@@ -73,7 +73,6 @@ RUNS = ".{}() is not supported: komira runs a plan only at .collect()"
 FRAME_TABLE = {
     "cache": RUNS.format("cache"),
     "collect_async": RUNS.format("collect_async"),
-    "explode": ".explode() is not supported yet: the plan has no node for it",
     "fetch": PLAN,
     "materialize": ".materialize() is the pandas-shaped skin's word; this frame runs at .collect()",
     "profile": RUNS.format("profile"),

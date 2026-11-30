@@ -61,6 +61,7 @@ from .varlen_slice import (
     _slice_variable_width,
 )
 from .hash_agg_decoded import HashAggDecodedRG
+from .list_slice import slice_list
 
 
 # =============================================================================
@@ -1049,6 +1050,9 @@ def _slice_column(
             null_count=bool_null_count,
             offset=0,
         )
+    elif arrow_type == ArrowType.LIST:
+        # Offsets and child cut to the window (list_slice.mojo).
+        return slice_list(col, start, length)
     else:
         # For other types, fall back to the 8-byte fixed-width path.
         # BOOL used to land here and is handled by its own arm above.

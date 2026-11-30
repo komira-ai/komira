@@ -45,6 +45,7 @@ mojo_library(
         "tests/test_split_record_batch_copy_arms.mojo",
         "tests/test_split_record_batch_count_only.mojo",
         "tests/test_split_record_batch_decimal_scale.mojo",
+        "tests/test_split_record_batch_list.mojo",
         "tests/test_split_record_batch_string.mojo",
         "tests/test_split_record_batch_string_view.mojo",
         "tests/test_streaming_contracts.mojo",

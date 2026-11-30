@@ -376,7 +376,7 @@ def test_komira_melt_builds_the_plan_of_the_frame_verb():
 
 def test_melt_is_in_no_refusal_table_and_the_other_reshaping_names_still_are():
     assert "melt" not in _refusals.FRAME and "melt" not in _refusals.MODULE
-    for name in ("pivot", "pivot_table", "stack", "unstack", "explode", "transpose", "T"):
+    for name in ("pivot", "pivot_table", "stack", "unstack", "transpose", "T"):
         assert _refusals.FRAME[name] == ".{name}() is not supported yet: the plan has no node for it", name
     for name in ("pivot_table", "crosstab", "get_dummies"):
         assert _refusals.MODULE[name] == "komira.{name}() is not supported yet: the plan has no node for it", name

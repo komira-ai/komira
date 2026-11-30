@@ -78,7 +78,6 @@ FRAME = _BOTH | _rows(
     (
         (
             "T",
-            "explode",
             "pivot",
             "pivot_table",
             "stack",

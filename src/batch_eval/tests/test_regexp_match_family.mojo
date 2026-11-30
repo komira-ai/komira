@@ -49,6 +49,7 @@ from column_kernels.regexp_functions import (
     eval_regexp_match, eval_regexp_split_to_array, eval_regexp_extract_all,
 )
 from batch_eval.eval_column import _eval_column_expr
+from plan_expr.scalar_value import ScalarValue
 
 
 # ---------------------------------------------------------------------------
@@ -416,6 +417,42 @@ def test_engine_regexp_split_projection() raises:
     assert_equal(_join(la.list_strings(1)), "['single']")
     assert_equal(_join(la.list_strings(2)), "['', 'lead']")
     assert_equal(_join(la.list_strings(3)), "['trail', '']")
+
+
+def test_engine_regexp_split_of_a_literal_subject() raises:
+    """`string_split('a,b', ',')` binds as a split whose subject is a string
+    LITERAL, not a column: it is evaluated to a column of the batch's rows,
+    each row splitting to ['a', 'b']. Catches the subject taken as a column
+    index, which refused the FROM-less `SELECT unnest(string_split('a,b',
+    ','))` with "cannot resolve column index from expression tag: 2"."""
+    var batch = _str_col(["x", "y"])
+    var e = Expr.regexp_split_to_array(
+        Expr.literal(ScalarValue.from_string("a,b")), ","
+    )
+    var col = _eval_column_expr(e, batch)
+    assert_equal(col.arrow_type, ArrowType.LIST)
+    var la = col.as_list_of_string()
+    assert_equal(len(la), 2)
+    assert_equal(_join(la.list_strings(0)), "['a', 'b']")
+    assert_equal(_join(la.list_strings(1)), "['a', 'b']")
+
+
+def test_engine_regexp_of_a_non_string_subject_is_refused() raises:
+    """A subject that evaluates to a column of another type is refused by
+    name, as a column of another type is."""
+    var batch = _str_col(["x"])
+    var e = Expr.regexp_split_to_array(Expr.literal(ScalarValue.from_int(7)), ",")
+    var msg = String("")
+    try:
+        _ = _eval_column_expr(e, batch)
+    except err:
+        msg = String(err)
+    assert_true(
+        msg.startswith(
+            "PipelineCompiler: regexp_* require a STRING or DICTIONARY column, got "
+        ),
+        msg,
+    )
 
 
 def test_engine_regexp_extract_all_projection() raises:

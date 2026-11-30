@@ -112,6 +112,7 @@ a promise every surface makes that no plan node expresses.
 | `topn` | `PLAN_TOPN` | the first n rows of an order |
 | `topn_per_group` | `PLAN_PARTITION_TOPN` | the first k rows of an order within each group |
 | `limit` | `PLAN_LIMIT` | the first n rows, with an offset |
+| `unnest` | `PLAN_UNNEST` | one row per element of a list column, the other columns repeated |
 | `distinct` | `PLAN_DISTINCT` | drop duplicate rows, or rows duplicate on some columns |
 | `union` | `PLAN_UNION` | concatenate inputs of one schema (union all) |
 | `subquery` | `EXPR_CORRELATED_SUBQUERY` | a subquery inside an expression, correlated or not |
@@ -174,7 +175,7 @@ build fails on:
   `NOT_CAPABILITIES` row names, or that is declared in a form the lint
   cannot read.
 - **The floor**: fewer filled cells than `floor` (the root `BUCK`, today
-  86), so a change that empties a cell or loses its test fails. That the
+  87), so a change that empties a cell or loses its test fails. That the
   floor only rises is a **review rule**, not something the lint enforces: the
   change that fills cells raises it to the new count, and review refuses a
   change that lowers it. More filled cells than the floor is not a finding
@@ -225,14 +226,14 @@ own build (or `buck2 test`) is what runs it: the lint only analyses it.
 ## Census
 
 The census written by hand from the ledger and held by the lint: the pull
-request that filled the `pandas` and `polars` cells raised `floor` to
-86, so `./buck2 build //:surface_capability_matrix` fails with fewer filled
+request that filled the `sql` cell of `unnest` raised `floor` to
+87, so `./buck2 build //:surface_capability_matrix` fails with fewer filled
 cells. The lint's `[report]` and `[matrix]` are the source of truth, so
 rebuild them for today's numbers:
 `./buck2 build '//:surface_capability_matrix[report]' --show-full-output`.
 
-**Totals.** 6 surfaces x 52 capabilities = 312 cells;
-**86 filled (27.6%)**; 226 missing; floor 86. A filled `sql` cell
+**Totals.** 6 surfaces x 53 capabilities = 318 cells;
+**87 filled (27.4%)**; 231 missing; floor 87. A filled `sql` cell
 is named by its own `test_sql_<capability>` target of `src/tests/e2e/sql_e2e`;
 a filled `pandas` or `polars` cell by its own `test_<capability>_equals_pandas`
 or `test_<capability>_equals_polars` target of `src/tests/e2e/pandas_e2e` or
@@ -241,12 +242,12 @@ library. The ledger's note of each missing cell says why it is missing.
 
 | Surface | Filled | Cells | % |
 |---|---:|---:|---:|
-| `pandas` | 27 | 52 | 51.9% |
-| `polars` | 28 | 52 | 53.8% |
-| `sql` | 31 | 52 | 59.6% |
-| `mojo_polars` | 0 | 52 | 0.0% |
-| `ts_polars` | 0 | 52 | 0.0% |
-| `excel` | 0 | 52 | 0.0% |
+| `pandas` | 27 | 53 | 50.9% |
+| `polars` | 28 | 53 | 52.8% |
+| `sql` | 32 | 53 | 60.4% |
+| `mojo_polars` | 0 | 53 | 0.0% |
+| `ts_polars` | 0 | 53 | 0.0% |
+| `excel` | 0 | 53 | 0.0% |
 
 Every cell, `yes` when filled and `-` when missing:
 
@@ -290,6 +291,7 @@ Every cell, `yes` when filled and `-` when missing:
 | `topn` | yes | yes | yes | - | - | - |
 | `topn_per_group` | - | - | - | - | - | - |
 | `limit` | yes | yes | yes | - | - | - |
+| `unnest` | - | - | yes | - | - | - |
 | `distinct` | yes | yes | yes | - | - | - |
 | `union` | yes | yes | yes | - | - | - |
 | `subquery` | - | - | yes | - | - | - |
