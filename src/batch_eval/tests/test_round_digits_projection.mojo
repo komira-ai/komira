@@ -21,6 +21,12 @@ from plan_expr.expr import (
 )
 from scalar_arithmetic.decimal_arith import I128
 from batch_eval.eval_column import _eval_column_expr
+from batch_eval.predicate_null_scope import (
+    _collect_predicate_col_refs,
+    predicate_null_scope_unhandled_tag,
+)
+from plan_expr.expr import BIN_GT
+from plan_expr.scalar_value import ScalarValue
 
 
 def _batch() raises -> RecordBatch:
@@ -172,6 +178,62 @@ def test_round_digits_over_a_string_column_is_refused_by_name() raises:
     var batch = _batch()
     with assert_raises(contains="round(x, digits) / trunc(x, digits) support"):
         _ = _eval_column_expr(_rdg(RDG_ROUND, "s", 1), batch)
+
+
+# --- the filter's NULL-collapse walk (`predicate_null_scope`) ---------------
+# A filter ANDs the validity of the columns its predicate reads; the walk names
+# them. `round(x, d)` is NULL exactly where `x` is, so it names `x`'s columns;
+# the all-zero DECIMAL case is a constant and names none. Schema columns:
+# i = 0, f = 1, d = 2, s = 3.
+
+
+def _scope(expr: Expr) raises -> List[Int]:
+    """The columns the walk names for `expr > 0`, asserting it armed every
+    node."""
+    var pred = Expr.binary(
+        BIN_GT, expr.copy(), Expr.literal(ScalarValue.from_int64(0))
+    )
+    var batch = _batch()
+    assert_equal(predicate_null_scope_unhandled_tag(pred, batch.schema), -1)
+    var out = List[Int]()
+    var unhandled = -1
+    _collect_predicate_col_refs(pred, batch.schema, out, unhandled)
+    assert_equal(unhandled, -1)
+    return out^
+
+
+def test_a_round_predicate_is_scoped_to_its_childs_column() raises:
+    var got = _scope(_rdg(RDG_ROUND, "i", -2))
+    assert_equal(len(got), 1)
+    assert_equal(got[0], 0)
+
+
+def test_a_half_even_round_predicate_is_scoped_to_its_childs_column() raises:
+    var got = _scope(_rdg(RDG_ROUND_HALF_EVEN, "f", 1))
+    assert_equal(len(got), 1)
+    assert_equal(got[0], 1)
+
+
+def test_a_decimal_round_that_keeps_digits_is_scoped_to_its_column() raises:
+    # DECIMAL(12,4): -7 digits leaves 12 - 4 - 7 = 1 digit, so NULL stays NULL.
+    var got = _scope(_rdg(RDG_TRUNC, "d", -7))
+    assert_equal(len(got), 1)
+    assert_equal(got[0], 2)
+
+
+def test_the_all_zero_decimal_round_names_no_column() raises:
+    # DECIMAL(12,4) at -8 digits is 0 on every row, NULL rows included, so its
+    # input's NULLs never reach the predicate.
+    var got = _scope(_rdg(RDG_ROUND, "d", -8))
+    assert_equal(len(got), 0)
+
+
+def test_a_round_under_an_alias_is_scoped_through_it() raises:
+    var got = _scope(
+        Expr.alias(_rdg(RDG_ROUND, "f", 2), String("r"))
+    )
+    assert_equal(len(got), 1)
+    assert_equal(got[0], 1)
 
 
 def main() raises:
