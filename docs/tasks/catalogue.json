@@ -620,7 +620,13 @@
     "slug": "explode-list-column-row-per-element",
     "category": "Nested/JSON",
     "question": "How do I explode a list column into one row per element?",
-    "status": "works"
+    "status": "works",
+    "forms": {
+      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "python": {"status": "works"},
+      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+    }
   },
   {
     "rank": 47,

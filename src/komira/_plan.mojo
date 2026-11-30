@@ -81,6 +81,7 @@ from plan_proto.plan import (
     WireUdfCall,
     WireUnaryOp,
     WireUnionNode,
+    WireUnnestNode,
     WireViewRefNode,
     WireWhen,
     WireWhenCase,
@@ -234,7 +235,7 @@ def _plan(var fields: List[WireField], arm: Int) -> WirePlan:
         List[WireLimitNode](), List[WireDistinctNode](), List[WireTopNNode](), List[WireUnionNode](),
         List[WirePartitionByNode](), List[WirePartitionTopNNode](), List[WireAsofJoinNode](),
         Optional[WireViewRefNode](None), Optional[WireCseRefNode](None), List[WireCastToVarcharNode](),
-        List[WireMapBatchesNode](), Optional[WireStepNode](None),
+        List[WireMapBatchesNode](), Optional[WireStepNode](None), List[WireUnnestNode](),
     )
 
 
