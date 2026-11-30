@@ -276,7 +276,7 @@ def _bind_pivot(
         conds.append(cond^)
         var results = Slab[SqlExpr]()
         results.append(result^)
-        var cell = SqlExpr.case(conds^, results^, Slab[SqlExpr]())
+        var cell = SqlExpr.case_when(conds^, results^, Slab[SqlExpr]())
         var call = SqlExpr.agg(agg.op, cell^, agg.agg_distinct, agg.text)
         stmt.select_items.append(
             SelectItem(call^, Optional[String](out_names[len(group_cols) + v]), False)
