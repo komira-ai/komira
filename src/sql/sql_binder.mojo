@@ -13,6 +13,8 @@ from sql.sql_ast import (
     FROM_LESS_RELATION, JK_ANTI, JK_CROSS, JK_FULL, JK_LEFT, JK_RIGHT, JK_SEMI,
     STMT_COPY, STMT_CREATE_TABLE_AS, STMT_QUERY, SUBQ_DERIVED, SUBQ_NOT_IN, SUBQ_SCALAR,
     SUBQ_EXCEPT, SUBQ_INTERSECT, SUBQ_UNION, SUBQ_UNION_ALL, SX_COLUMN, SelectStmt, SqlStatement,
+    SUBQ_PIVOT,
+    SUBQ_UNPIVOT,
     _UNION_RESULT_ALIAS,
 )
 from sql.sql_bind_aggregate import (
@@ -38,11 +40,13 @@ from sql.sql_bind_corr_scalar import (
     scalar_body_is_correlated, scalar_outer_of,
 )
 from sql.sql_bind_set_op import _bind_select_with_union
+from sql.sql_bind_pivot import bind_pivot
 from sql.sql_bind_window_order import (
     _has_window, _bind_window_projection, _order_key_name, _OK_COLUMN, _OK_OUTPUT,
-    _classify_order_keys, _order_output_column, _bind_order,
+    _classify_order_keys, _order_output_column, _bind_order, _refuse_misplaced_windows,
 )
 from sql.sql_catalog import SqlCatalog
+from sql.sql_copy_partition import partition_columns_of
 
 
 struct BoundStatement(Movable):
@@ -64,6 +68,10 @@ struct BoundStatement(Movable):
         fmt         - the WFMT_* write format (STMT_COPY).
         codec       - the WCOMP_* write compression (STMT_COPY).
         register_as - the STMT_CREATE_TABLE_AS table name ("" otherwise).
+        partition_by - STMT_COPY: the result columns a PARTITION_BY option
+                      names, in its order and spelled as the result spells
+                      them (`partition_columns_of`); empty for a COPY to one
+                      file and every other kind.
 
     Move-only (it holds a move-only `LogicalPlan`)."""
 
@@ -73,6 +81,7 @@ struct BoundStatement(Movable):
     var fmt: UInt8
     var codec: UInt8
     var register_as: String
+    var partition_by: List[String]
 
     def __init__(
         out self,
@@ -82,6 +91,7 @@ struct BoundStatement(Movable):
         fmt: UInt8,
         codec: UInt8,
         register_as: String,
+        var partition_by: List[String] = List[String](),
     ):
         self.kind = kind
         self._plan = Optional[LogicalPlan](plan^)
@@ -89,6 +99,7 @@ struct BoundStatement(Movable):
         self.fmt = fmt
         self.codec = codec
         self.register_as = register_as
+        self.partition_by = partition_by^
 
     def take_plan(mut self) -> LogicalPlan:
         """Move the source/query `LogicalPlan` out (leaving `_plan` empty)."""
@@ -107,7 +118,9 @@ def bind_statement[P: SqlParquetFooters](
     takes the whole SELECT grammar.
 
     A COPY with no destination, or a CTAS with no target name, is a bind error
-    (the parser already refuses both)."""
+    (the parser already refuses both), and so is a COPY whose PARTITION_BY
+    names a column the query's result does not have, or every column of it
+    (`partition_columns_of`)."""
     var cte_scope = CteScope(collect_parquet_facts(stmt, catalog, footers))
     # Only a query's result carries DuckDB's duplicate-keeping names
     # (`_result_display_names`); a COPY / CTAS writes a table, whose columns
@@ -118,8 +131,14 @@ def bind_statement[P: SqlParquetFooters](
     if stmt.kind == STMT_COPY:
         if stmt.dest_path == "":
             raise Error("SQL bind error: COPY ... TO requires a destination path")
+        var partition_by = List[String]()
+        if len(stmt.partition_by) > 0:
+            partition_by = partition_columns_of(
+                stmt.partition_by, plan.output_schema
+            )
         return BoundStatement(
-            STMT_COPY, plan^, stmt.dest_path, stmt.fmt, stmt.codec, String("")
+            STMT_COPY, plan^, stmt.dest_path, stmt.fmt, stmt.codec, String(""),
+            partition_by^,
         )
     if stmt.kind == STMT_CREATE_TABLE_AS:
         if stmt.target_table == "":
@@ -212,6 +231,15 @@ def _bind_query(
                     rename.append(Expr.alias(Expr.col_ref(orig), sd.col_names[ci]))
                 dplan = LogicalPlan.project(rename^, dplan^)
             cte_scope.add(sd.derived_alias, dplan^)
+            prebound.append(Expr.literal(ScalarValue.from_int64(0)))  # placeholder
+        elif sd.kind == SUBQ_PIVOT or sd.kind == SUBQ_UNPIVOT:
+            # `FROM <relation> PIVOT / UNPIVOT (...)`: a derived relation
+            # registered under its key, lowered by `sql_bind_pivot`. Its
+            # relation is a lower-index entry when it is itself derived.
+            var pplan = bind_pivot(
+                sd, catalog, cte_scope, prebound, sd.kind == SUBQ_UNPIVOT
+            )
+            cte_scope.add(sd.derived_alias, pplan^)
             prebound.append(Expr.literal(ScalarValue.from_int64(0)))  # placeholder
         elif (
             sd.kind == SUBQ_UNION_ALL
@@ -307,6 +335,9 @@ def _bind_select(
     # built plan's output schema (with the `_right` collision rename) and the
     # qualifier-aware `scope`.
     var scope = _build_bind_scope(stmt.from_tables, stmt.joins, catalog, cte_scope)
+    # A window in ON, WHERE, GROUP BY, HAVING or an aggregate's argument is
+    # refused with DuckDB's reason before any of them binds.
+    _refuse_misplaced_windows(stmt)
     var plan = _relation_scan(stmt.from_tables[0], catalog, cte_scope)
     var left_aliases = _visible_qualifiers(stmt.from_tables[0])
     for i in range(1, len(stmt.from_tables)):
@@ -441,20 +472,25 @@ def _bind_select(
     var order_expr_idx = List[Int]()
     var order_expr_names = List[String]()
     _classify_order_keys(
-        stmt, schema, has_window, order_kind, order_out_idx, order_expr_idx,
+        stmt, schema, scope, order_kind, order_out_idx, order_expr_idx,
         order_expr_names,
     )
 
     if has_window:
-        # Window functions build PARTITION BY node(s) then a Project. They are
-        # refused beside GROUP BY / aggregation in the same SELECT (a window
-        # over an aggregate needs a two-stage plan this binder does not build).
+        # Window functions build PARTITION BY node(s) then a Project (which
+        # carries ORDER BY keys the list does not produce, as a projection
+        # does). They are refused beside GROUP BY / aggregation in the same
+        # SELECT (a window over an aggregate needs a two-stage plan this
+        # binder does not build).
         if has_agg or group_present:
             raise Error(
                 "SQL not supported: a window function combined with GROUP BY /"
                 + " aggregation in the same SELECT"
             )
-        plan = _bind_window_projection(stmt, schema, scope, plan^, catalog, cte_scope, prebound)
+        plan = _bind_window_projection(
+            stmt, schema, scope, plan^, catalog, cte_scope, prebound,
+            order_names, order_carry, order_expr_idx, order_expr_names,
+        )
     elif has_agg or group_present:
         # A bare integer literal beside an aggregate (`SELECT 1 AS one,
         # count(*) FROM t`) is INT32 on the same terms as in a projection.

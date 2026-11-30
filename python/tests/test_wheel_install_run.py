@@ -1,18 +1,23 @@
 """The wheel tags the install driver (wheel_install_run.py) installs, as pip
 would: `supported(tag, minor, machine, glibc, system, macos)` for the tags of
-the wheels the install tests install, and for the ones they must refuse.
+the wheels the install tests install, and for the ones they must refuse; and
+the `Requires-Python` specifiers it holds an interpreter to, `satisfies`.
 
 - an exact tag: `py3-none` on any minor, `cp3<m>-cp3<m>` on that minor alone;
 - the stable ABI: `cp3<k>-abi3` on CPython 3.<k> and every later minor, never
   on an earlier one, and `abi3` with a Python tag that is not `cp3<k>` refused;
 - the platform: `manylinux2014` and `manylinux_2_<n>` up to the C library's
   version, the machine, and on macOS `macosx_<v>_<machine>` or `universal2`
-  up to the macOS version, never a Linux tag there or a macOS tag on Linux.
+  up to the macOS version, never a Linux tag there or a macOS tag on Linux;
+- a specifier: each comparison clause, and the prefix clauses `==X.*` and
+  `!=X.*` (python-dateutil's `!=3.0.*`), which match on whole release
+  components; a prefix with another operator, or a clause that is not a
+  comparison, is refused by name.
 
     test_wheel_install_run.py
 """
 
-from wheel_install_run import supported
+from wheel_install_run import Refused, satisfies, supported
 
 GLIBC = (2, 35)
 LINUX_X86 = dict(machine="x86_64", glibc=GLIBC)
@@ -56,12 +61,44 @@ def test_a_tag_without_three_parts_is_refused():
     assert not supported("cp310-abi3", 13, **LINUX_X86)
 
 
+def test_specifiers_compare_releases():
+    assert satisfies("3.13.16", ">=3.11")
+    assert satisfies("3.13.16", ">=3.10,<4")
+    assert not satisfies("3.13.16", "<3.13")
+    assert satisfies("3.13", "==3.13.0")
+    assert satisfies("3.13.16", "")
+
+
+def test_prefix_clauses_match_whole_components():
+    # python-dateutil 2.9.0.post0 and six 1.17.0.
+    dateutil = ">=2.7, !=3.0.*, !=3.1.*, !=3.2.*"
+    assert satisfies("3.13.16", dateutil)
+    assert not satisfies("3.1.4", dateutil)
+    assert not satisfies("3.0", dateutil)
+    assert satisfies("3.10.1", "!=3.1.*")
+    assert satisfies("3.13.16", "==3.*")
+    assert satisfies("3.13.16", "==3.13.*")
+    assert not satisfies("3.12.1", "==3.13.*")
+    assert not satisfies("4.0", "==3.*")
+
+
+def test_a_prefix_with_another_operator_is_refused():
+    for clause in (">=3.0.*", "~=3.1", "3.1"):
+        try:
+            satisfies("3.13.16", clause)
+        except Refused as e:
+            assert str(e) == "specifier clause {} is not one of ==, !=, >=, <=, >, < and a version, or == or != and a version prefix".format(clause), str(e)
+        else:
+            raise AssertionError(clause)
+
+
 def main():
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     for _, test in tests:
         test()
-    print("wheel_install_run tags: {} tests".format(len(tests)))
+    print("wheel_install_run tags and specifiers: {} tests".format(len(tests)))
 
 
 if __name__ == "__main__":
     main()
+

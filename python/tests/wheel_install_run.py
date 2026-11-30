@@ -146,15 +146,28 @@ _OPS = {
 }
 
 
+def _prefix_match(have, prefix):
+    """Whether the release `have` starts with the release `prefix`, PEP 440's
+    `==<prefix>.*` (`3.0.1` and `3.0` start with `3.0`; `3.10` does not)."""
+    have = have + (0,) * (len(prefix) - len(have))
+    return have[: len(prefix)] == prefix
+
+
 def satisfies(version, specifier):
     """Whether `version` (a plain release, `1.0.0`) meets every clause of
-    `specifier` (`>=3.13`, `==1.0.0`, `>=1,<2`); an empty one is met."""
+    `specifier` (`>=3.13`, `==1.0.0`, `>=1,<2`, and PEP 440's prefix
+    clauses `==3.*` and `!=3.0.*`, which python-dateutil's and six's
+    `Requires-Python` hold); an empty one is met."""
     have = _version_tuple(version)
     for clause in [c.strip() for c in specifier.split(",") if c.strip()]:
-        m = re.fullmatch(r"(==|!=|>=|<=|>|<)\s*([0-9.]+)", clause)
-        if not m:
-            raise Refused("specifier clause {} is not one of ==, !=, >=, <=, >, < and a version".format(clause))
-        if not _OPS[m.group(1)](_cmp(have, _version_tuple(m.group(2)))):
+        m = re.fullmatch(r"(==|!=|>=|<=|>|<)\s*([0-9.]+?)(\.\*)?", clause)
+        if not m or (m.group(3) and m.group(1) not in ("==", "!=")):
+            raise Refused("specifier clause {} is not one of ==, !=, >=, <=, >, < and a version, or == or != and a version prefix".format(clause))
+        want = _version_tuple(m.group(2))
+        if m.group(3):
+            if _prefix_match(have, want) != (m.group(1) == "=="):
+                return False
+        elif not _OPS[m.group(1)](_cmp(have, want)):
             return False
     return True
 
