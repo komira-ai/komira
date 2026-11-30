@@ -3,10 +3,10 @@ load("@komira//tools/build/mojo:readme.bzl", "mojo_readme_example_failure")
 
 # The README of src/anomaly migrated to source-first (test 38;
 # docs/design/documentation_tests.md): inline.md is that README as it was (the
-# inline model), README.src.md, README.md (generated from it) and examples/
+# inline model), README.source.md, README.md (generated from it) and examples/
 # what `migrate` makes of it. The library's `[tests][readme]` is the
 # freshness check of README.md against what generation writes from
-# README.src.md and examples/, and one welded test per file, each compiled against
+# README.source.md and examples/, and one welded test per file, each compiled against
 # komira//src/anomaly:anomaly and run. The target must build.
 mojo_library(
     name = "source_first",
@@ -28,10 +28,10 @@ mojo_readme_example_failure(
 )
 
 # The README examples tool's unit tests read these (tools/build/readme_examples:
-# migrate of inline.md is README.src.md, README.md and examples/, byte for
+# migrate of inline.md is README.source.md, README.md and examples/, byte for
 # byte, and `migrate --verify` proves it).
 filegroup(
     name = "fixture",
-    srcs = ["README.md", "README.src.md", "inline.md"] + glob(["examples/*.mojo"]),
+    srcs = ["README.md", "README.source.md", "inline.md"] + glob(["examples/*.mojo"]),
     visibility = ["komira//tools/build/readme_examples:"],
 )

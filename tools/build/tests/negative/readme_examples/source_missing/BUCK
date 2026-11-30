@@ -2,7 +2,7 @@ load(":cases.bzl", "readme_source_case")
 
 # Must FAIL loading with `-c readme_source.case=missing` (test 38): a library
 # that lists `readme_examples` has a generated README.md, and this package
-# holds README.md and no README.src.md to generate it from
+# holds README.md and no README.source.md to generate it from
 # (tools/build/mojo/readme.bzl, source_kwargs). With no case set the package
 # declares only its doc_tree, so loading it never fails by accident.
 readme_source_case()

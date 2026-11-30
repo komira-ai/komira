@@ -2,7 +2,7 @@
 //! fence, its setup in hidden comments) made source-first (include.zig,
 //! source.zig): each example becomes a file, `examples/example_<n>.mojo` in
 //! README order, its fence and hidden comments become an include marker in
-//! `README.src.md`, and `README.md` is what generation writes from that
+//! `README.source.md`, and `README.md` is what generation writes from that
 //! source (docs/design/documentation_tests.md, "The migration of today's
 //! READMEs"). Pure: no I/O.
 //!
@@ -29,7 +29,7 @@
 //! file may not).
 //!
 //! `verify` is `migrate --verify`, the proof of a migration: the migrated
-//! README.md is what generation writes from the migrated README.src.md and
+//! README.md is what generation writes from the migrated README.source.md and
 //! the files (source.zig); the files are exactly
 //! `example_1` to `example_<n>`; each file is the program `generate` writes
 //! today for its fence, but for blank lines, the moved imports, the
@@ -47,10 +47,10 @@ const source = @import("source.zig");
 const Allocator = std.mem.Allocator;
 
 /// The source of a migrated README, beside it.
-pub const SOURCE = "README.src.md";
+pub const SOURCE = "README.source.md";
 
 pub const Migrated = struct {
-    /// README.src.md: the README with each example made its marker.
+    /// README.source.md: the README with each example made its marker.
     source: []const u8,
     /// README.md, generated from `source`.
     readme: []const u8,

@@ -418,7 +418,7 @@ mojo_library_rule = rule(
         # each a welded test of its own, the README held to them (readme.bzl).
         "readme_examples": attrs.option(attrs.list(attrs.source()), default = None),
         # The command that writes a generated README.md, and a source-first
-        # README's source, README.src.md; the macro sets them (readme.bzl, source_kwargs).
+        # README's source, README.source.md; the macro sets them (readme.bzl, source_kwargs).
         "readme_command": attrs.option(attrs.string(), default = None),
         "readme_source": attrs.option(attrs.source(), default = None),
     } | COVERAGE_ATTRS | DLOPEN_ATTRS | MUTATION_ATTRS | NATIVE_ATTRS | NATIVE_REACH_ATTRS | LIBRARY_DEFINE_ATTRS | HANG_LIMIT_ATTRS | RERUN_ATTRS | _TOOLCHAIN_ATTR,

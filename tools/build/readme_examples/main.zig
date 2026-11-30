@@ -3,7 +3,7 @@
 //! examples.zig what an example is; program.zig the programs); a
 //! the includes, `fill` and freshness check of every document that shows
 //! files, a README or a task page (include.zig), the README.md generated
-//! from a README's README.src.md (source.zig), the exact output compare
+//! from a README's README.source.md (source.zig), the exact output compare
 //! (output.zig), and `migrate` from the inline model (migrate.zig); the
 //! check that a fixture's run fails as it must (expect_failure.zig); and the
 //! check of the common-task pages of each form's tree (tasks.zig,

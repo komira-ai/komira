@@ -1,5 +1,5 @@
 //! A page generated from its source (docs/design/documentation_tests.md,
-//! "Source and output"): a source-first README is two files, `README.src.md`,
+//! "Source and output"): a source-first README is two files, `README.source.md`,
 //! the source an author edits (prose and include markers, never code), and
 //! `README.md`, which this module writes from it and which is checked in
 //! because GitHub and the package registries render the file as stored.
@@ -9,10 +9,11 @@
 //!
 //! Generation writes, in this order:
 //!
-//!   - one line, `<!-- generated from <source> by <command>; edit <source>,
-//!     not this file -->` (`header`), whose first word `generated` is a
-//!     marker word (include.zig, MARKER_WORDS), so a renderer that draws HTML
-//!     comments as text drops it;
+//!   - one line, `<!-- GENERATED FILE - DO NOT EDIT. Source File: <source>.
+//!     To change it, edit <source>, then run: <command> -->` (`header`; the
+//!     header MarkdownSnippets writes, in one line), whose first word
+//!     `GENERATED` is a marker word (include.zig, MARKER_WORDS), so a renderer
+//!     that draws HTML comments as text drops it;
 //!   - the source, byte for byte, with the fence of each include written on
 //!     the lines after its marker: the include's fence word, the file less one
 //!     final line feed, and a fence of backticks longer than any run in the
@@ -21,7 +22,7 @@
 //! The source is held to every rule of its kind (include.zig, `check`), each
 //! refusal naming the source's line, and to two of its own: no fence stands
 //! directly under an include (generation writes it, so a fence there is code
-//! in the source), and the source holds no `generated` line.
+//! in the source), and the source holds no `GENERATED` line.
 
 const std = @import("std");
 const md = @import("markdown");
@@ -29,20 +30,23 @@ const markers = @import("markers.zig");
 const include = @import("include.zig");
 const Allocator = std.mem.Allocator;
 
-/// The first word of the line that opens a generated page.
-pub const GENERATED = "generated";
+/// The first word of the line that opens a generated page, a marker word.
+pub const GENERATED = "GENERATED";
+
+/// How the line that opens a generated page starts, after `<!-- `.
+pub const HEADER_LEAD = GENERATED ++ " FILE - DO NOT EDIT.";
 
 /// The line that opens a page generated from the source named `source`
-/// (`README.src.md`) by `command`.
+/// (`README.source.md`) by `command`.
 pub fn header(alloc: Allocator, source: []const u8, command: []const u8) Allocator.Error![]const u8 {
-    return std.fmt.allocPrint(alloc, "{s}{s} from {s} by {s}; edit {s}, not this file{s}", .{ markers.MARKERS.open, GENERATED, source, command, source, markers.MARKERS.close });
+    return std.fmt.allocPrint(alloc, "{s}{s} Source File: {s}. To change it, edit {s}, then run: {s}{s}", .{ markers.MARKERS.open, HEADER_LEAD, source, source, command, markers.MARKERS.close });
 }
 
 /// A source and what generation makes of it.
 pub const Source = struct {
     /// The source's bytes.
     text: []const u8,
-    /// The source as a refusal names it (`src/anomaly/README.src.md`).
+    /// The source as a refusal names it (`src/anomaly/README.source.md`).
     display: []const u8,
     /// The generated page as a refusal names it (`src/anomaly/README.md`).
     page: []const u8,
@@ -188,9 +192,10 @@ pub fn stale(alloc: Allocator, src: Source, page: []const u8, generated: []const
 }
 
 /// `page` without its first line when that line is a generated page's header
-/// (`<!-- generated ...`), and how many lines that took off (0 or 1).
+/// (`<!-- GENERATED FILE - DO NOT EDIT. ...`), and how many lines that took
+/// off (0 or 1).
 pub fn withoutHeader(page: []const u8) struct { body: []const u8, lines: usize } {
-    if (!std.mem.startsWith(u8, page, markers.MARKERS.open ++ GENERATED ++ " ")) return .{ .body = page, .lines = 0 };
+    if (!std.mem.startsWith(u8, page, markers.MARKERS.open ++ HEADER_LEAD)) return .{ .body = page, .lines = 0 };
     const nl = std.mem.indexOfScalar(u8, page, '\n') orelse return .{ .body = "", .lines = 1 };
     return .{ .body = page[nl + 1 ..], .lines = 1 };
 }

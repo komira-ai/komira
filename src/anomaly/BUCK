@@ -49,7 +49,7 @@ mojo_package(path = ".")
 # Mojo rules take it (tools/build/mojo/adopt.bzl): the same file, so a dependent builds only once the
 # tests have passed. It carries the README gate too (`[tests][readme]`), source-first
 # (docs/design/documentation_tests.md): each file of examples/ is its own welded test, compiled and
-# run against `:lib`, and README.md is generated from README.src.md (prose and include markers), so
+# run against `:lib`, and README.md is generated from README.source.md (prose and include markers), so
 # the freshness check holds README.md to what generation writes from it and the files, byte for
 # byte (`[tests][readme][fill]` is that README.md, the command on its first line); the tests are not
 # run again.

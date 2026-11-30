@@ -6,7 +6,7 @@ A package README (tools/build/mojo/readme.bzl, a source-first library's
 two commands of the README examples tool
 (//tools/build/readme_examples:tool, include.zig): `check`, the freshness
 check, and `fill`: a README's README.md as generation writes it from its
-README.src.md, or for a task page the patch that mends it. The kind (`readme` or
+README.source.md, or for a task page the patch that mends it. The kind (`readme` or
 `task`, with the profile of the language for `task`) is the row of the
 tool's rule table that says where a page's files are and how each is
 fenced; every rule is the same.
@@ -22,7 +22,7 @@ def page(src, display, files, source = None, command = None):
     (`display`, its path from the repository root), and `files`, a list of
     (path, artifact): each file it may show, `path` as an include names it,
     relative to the page. A generated page (a README) also gives its
-    `source` (README.src.md, an artifact beside it) and the `command` that
+    `source` (README.source.md, an artifact beside it) and the `command` that
     writes it, which its first line names."""
     return struct(src = src, display = display, files = files, source = source, command = command)
 

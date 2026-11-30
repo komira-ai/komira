@@ -44,7 +44,7 @@
 //!     `.mojo`.
 //!
 //! A README is generated (a kind whose row is `sourced`): its source,
-//! `README.src.md`, holds the include markers and no fence under them, and
+//! `README.source.md`, holds the include markers and no fence under them, and
 //! source.zig writes `README.md` from it, each include's fence filled, and
 //! holds the source to these rules through `checkMapped`, naming the
 //! source's lines. A task page is still its own source.
@@ -72,7 +72,7 @@ pub const MARKERS = markers.MARKERS;
 /// which a renderer drops: an include, a not-tested reason, and the inline
 /// model's hidden lines (refused in a new README, still read in a published
 /// one), and the line that opens a generated page (source.zig).
-pub const MARKER_WORDS = [_][]const u8{ "include", "not-tested:", "mojo-hidden", "generated" };
+pub const MARKER_WORDS = [_][]const u8{ "include", "not-tested:", "mojo-hidden", "GENERATED" };
 
 /// Where the files of a README's includes are, relative to the README, and
 /// the extension of an example (migrate.zig names its files so).
@@ -145,7 +145,7 @@ pub const Kind = struct {
     sourced: bool,
 };
 
-/// A package README (src/<pkg>/README.md, generated from README.src.md;
+/// A package README (src/<pkg>/README.md, generated from README.source.md;
 /// tools/build/mojo/readme.bzl).
 pub const README = Kind{
     .name = "readme",

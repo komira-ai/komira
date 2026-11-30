@@ -320,7 +320,7 @@ _adopted = rule(
         "readme": attrs.option(attrs.source(), default = None),
         # The command that writes a generated README.md (readme.bzl, source_kwargs).
         "readme_command": attrs.option(attrs.string(), default = None),
-        # A source-first README's example files, and its source README.src.md (readme.bzl).
+        # A source-first README's example files, and its source README.source.md (readme.bzl).
         "readme_examples": attrs.option(attrs.list(attrs.source()), default = None),
         "readme_source": attrs.option(attrs.source(), default = None),
         "readme_tool": attrs.option(attrs.exec_dep(providers = [RunInfo]), default = None),

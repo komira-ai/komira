@@ -3,8 +3,8 @@
 //! `[readme]` sub-target, and the `readme` keyword is refused at load when it
 //! is True without a README.md or not a bool (`-c readme_keyword.case=...`
 //! selects the case); a source-first library is refused at load when its
-//! package holds no README.src.md to generate README.md from, and an inline
-//! one when its package holds a README.src.md nothing reads
+//! package holds no README.source.md to generate README.md from, and an inline
+//! one when its package holds a README.source.md nothing reads
 //! (`-c readme_source.case=...`). Catches the bool check removed.
 const std = @import("std");
 const lib = @import("lib/lib.zig");
@@ -31,13 +31,13 @@ const ROWS = [_]lib.Row{
     .{
         .name = "readme_source_missing",
         .target = "tests//negative/readme_examples/source_missing:kw",
-        .text = "kw: a source-first README.md is generated from README.src.md, and //negative/readme_examples/source_missing holds none; write it (the README's prose and include markers, no fence under them)",
+        .text = "kw: a source-first README.md is generated from README.source.md, and //negative/readme_examples/source_missing holds none; write it (the README's prose and include markers, no fence under them)",
         .cfg = &.{ "readme_source.case=missing" },
     },
     .{
         .name = "readme_source_unread",
         .target = "tests//negative/readme_examples/source_unread:kw",
-        .text = "kw: //negative/readme_examples/source_unread holds README.src.md, the source of a generated README, and the library lists no `readme_examples`",
+        .text = "kw: //negative/readme_examples/source_unread holds README.source.md, the source of a generated README, and the library lists no `readme_examples`",
         .cfg = &.{ "readme_source.case=unread" },
     },
 };

@@ -70,11 +70,11 @@ fails loading, per `-c readme_keyword.case=`, for `readme = True` in a
 package with no README.md and for a `readme` that is not True or False.
 [`negative/readme_examples/source_missing`](negative/readme_examples/source_missing/BUCK)
 fails loading with `-c readme_source.case=missing`: its library lists
-`readme_examples` and the package holds no README.src.md to generate README.md
+`readme_examples` and the package holds no README.source.md to generate README.md
 from.
 [`negative/readme_examples/source_unread`](negative/readme_examples/source_unread/BUCK)
 fails loading with `-c readme_source.case=unread`: its package holds a
-README.src.md beside a README of the inline model. Those refusals, and
+README.source.md beside a README of the inline model. Those refusals, and
 `owner_base` having no `[tests][readme]`, are the scenario
 [`analysis_refusals_readme`](../selftest/analysis_refusals_readme.zig).
 
@@ -82,17 +82,17 @@ A source-first README (its library lists `readme_examples`; the design is
 [docs/design/documentation_tests.md](../../../docs/design/documentation_tests.md)):
 [`functional/readme_examples/source_first`](functional/readme_examples/source_first/BUCK)
 holds the README of `src/anomaly` as it was (`inline.md`) and as `migrate`
-makes it (`README.src.md`, `README.md` generated from it, and
+makes it (`README.source.md`, `README.md` generated from it, and
 `examples/example_1.mojo` to `example_4.mojo`). Its library depends on
 `komira//src/anomaly:anomaly`, so `[tests][readme]` is the freshness check of
-`README.md` against what generation writes from `README.src.md` and
+`README.md` against what generation writes from `README.source.md` and
 `examples/`, and one welded test per file, each compiled against anomaly and run; it must build, and its
 marker is the check's line then one PASS line per file. `:changed_assert` is
 `example_1.mojo` with the assert of line 9 changed, compiled and run the same
 way: it builds only when that run fails with
 `functional/readme_examples/source_first/changed_assert/example_1.mojo:9:` in
 its output (`mojo_readme_example_failure`). The tool's unit tests read the
-same files: `migrate` of `inline.md` is `README.src.md`, `README.md` and
+same files: `migrate` of `inline.md` is `README.source.md`, `README.md` and
 `examples/` byte for byte, and `migrate --verify` proves it and refuses an
 edited one.
 

@@ -206,7 +206,7 @@ mojo_library(
 )
 ```
 
-Its README.md is then generated. The author writes `README.src.md`, the
+Its README.md is then generated. The author writes `README.source.md`, the
 README's prose with an include marker on its own line where each file is
 shown, and never code:
 
@@ -220,7 +220,7 @@ source and the command, then the source with each include's fence under its
 marker, the fence body the file less its final line feed:
 
 ````markdown
-<!-- generated from README.src.md by ./buck2 build '//src/anomaly:anomaly[tests][readme][fill]' --out src/anomaly/README.md; edit README.src.md, not this file -->
+<!-- GENERATED FILE - DO NOT EDIT. Source File: README.source.md. To change it, edit README.source.md, then run: ./buck2 build '//src/anomaly:anomaly[tests][readme][fill]' --out src/anomaly/README.md -->
 ...
 <!-- include examples/validate_series.mojo -->
 ```mojo
@@ -232,8 +232,8 @@ def main() raises:
 ```
 ````
 
-A package that lists `readme_examples` and holds no `README.src.md` is
-refused at analysis, and so is a `README.src.md` beside a README with no
+A package that lists `readme_examples` and holds no `README.source.md` is
+refused at analysis, and so is a `README.source.md` beside a README with no
 `readme_examples`.
 
 `mojo_adopted_library` takes `readme_examples` the same way. Then:
@@ -257,8 +257,8 @@ refused at analysis, and so is a `README.src.md` beside a README with no
   it with the same include marker, in a ```` ```text ```` fence. An example
   with no expected output passes on exit 0, as before.
 - **The freshness check** (the tool's `check --kind readme`, welded beside
-  them) holds `README.src.md` to the rules, each refusal naming
-  `README.src.md:<line>`: every listed `.mojo` is shown by exactly one include, every
+  them) holds `README.source.md` to the rules, each refusal naming
+  `README.source.md:<line>`: every listed `.mojo` is shown by exactly one include, every
   ```` ```mojo ```` fence (`mojo module` too) is an include, each included
   fence is its file byte for byte (an empty file, one with a carriage return
   or a byte order mark, one that does not end in a line feed, and a line
@@ -266,9 +266,9 @@ refused at analysis, and so is a `README.src.md` beside a README with no
   after code or an included fence is an include or carries
   `<!-- not-tested: <reason> -->`, the inline
   model's `mojo-hidden` comments and misspelt markers are refused, and so
-  are a fence under an include and a `<!-- generated` line. Then it holds
+  are a fence under an include and a `<!-- GENERATED` line. Then it holds
   `README.md` to what generation writes from the source, byte for byte: any
-  hand edit fails, naming `README.md:<line>`, `README.src.md` and the
+  hand edit fails, naming `README.md:<line>`, `README.source.md` and the
   command. It is `[tests][readme][check]` on its own. With no file listed and no example shown
   the marker reads `NO EXAMPLE`; `release-check` still refuses such a README
   when it is released.
@@ -282,11 +282,11 @@ refused at analysis, and so is a `README.src.md` beside a README with no
 A library still on the inline model refuses an include marker in its
 README, naming its line: nothing would hold that fence to a file. Its
 `[tests][readme][migrated]`, built only when asked for, is the README made
-source-first by the tool's `migrate` (`README.src.md`, `README.md` generated
+source-first by the tool's `migrate` (`README.source.md`, `README.md` generated
 from it, and `examples/example_<n>.mojo`, to copy over the package), proven
 in the same build by `migrate --verify`: each file is the program the gate
 runs today for its fence, `README.md` is what generation writes from
-`README.src.md`, and it differs from the old README only inside its
+`README.source.md`, and it differs from the old README only inside its
 examples and by its header line. A README example that must fail is
 `mojo_readme_example_failure` (`readme.bzl`): it builds only when the run
 fails with a given text, which is how the tool's fixtures show a broken

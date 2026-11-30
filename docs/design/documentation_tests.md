@@ -4,7 +4,7 @@ Status: accepted; the six decisions at the end were taken on 2026-11-27, each as
 seventh, that source and output never share a file, on 2026-11-29.
 Built where a line says "exists": the task pages, and the first tier's tooling for package READMEs
 (the include marker, `fill`, the freshness check, one welded test per example file, the exact
-compare of an example's output, generation of `README.md` from `README.src.md`, `migrate` and
+compare of an example's output, generation of `README.md` from `README.source.md`, `migrate` and
 `migrate --verify`), proven on fixtures; one package README, `src/anomaly`, is on it. Task pages and package READMEs are one framework: the same commands
 and the same rules, one row each of one rule table (piece 5). How every code block
 in our documentation is run or accounted for. Counts are from main of this repository; *(not checked
@@ -15,7 +15,7 @@ here)* marks one from our other repositories, and *[est]* marks an estimate.
 1. **One model by default: source-first.** The example is a real file; a test runs that file; the
    page's source holds a marker, and the page itself is generated from the source by a tool, the
    file's contents under the marker, and held to what the tool writes by a check. Source and output
-   never share a file: an author edits `README.src.md` and the example files, never `README.md`
+   never share a file: an author edits `README.source.md` and the example files, never `README.md`
    (below, "Source and output"). This is the model for every kind of document that shows code,
    package READMEs included. The inline model (the fence is the program, setup hidden in comments) is what
    Mojo READMEs do today, and it is migrated away.
@@ -74,7 +74,7 @@ Three mechanisms exist in this repository.
   `python/examples/quickstart.{py,expected}`.
 - **Source-first package READMEs** (exists; `src/anomaly` is the one package README on it). A library
   that lists `readme_examples = glob(["examples/*.mojo"])` runs each file as its own welded test;
-  its `README.md` is generated from `README.src.md` and the files by the tool's `fill`, and the
+  its `README.md` is generated from `README.source.md` and the files by the tool's `fill`, and the
   tool's `check` holds the committed `README.md` to what `fill` writes, byte for byte; an example with `examples/<name>.expected_output.txt` has its stdout held to that file
   byte for byte; `migrate` and `migrate --verify` turn an inline README into files and includes, and prove
   them the same programs (piece 5 and the migration section below;
@@ -93,6 +93,7 @@ mopm.dev draws `<!-- ... -->` comments of a README as text *(not checked here)*.
 | Project | What we take |
 |---|---|
 | Dart excerpter, kotlinx-knit, Azure SDK snippets, Qdrant | The page is filled from tested files, and a check fails when filling would change it |
+| MarkdownSnippets (its SourceTransform mode), snipinator | Source and output are two files: the author edits `README.source.md`, the tool merges the example files into it and writes `README.md`, which opens with `GENERATED FILE - DO NOT EDIT` and its source file. We keep our own small tool and our `<!-- include -->` marker (no .NET in the build), and take the file name and the header |
 | rustdoc, mdBook | The model for Rust (our Rust fences in Markdown run nowhere and are ledger rows); mdBook's anchors are the region option weighed below |
 | Go testable examples | Ordered check levels: compile, run, compare output |
 | Documenter.jl | A failing example fails the docs build; a mode that rewrites the expected output |
@@ -131,11 +132,11 @@ file, and running it would need the network. Every `mojo` and `python` fence is 
 |---|---|---|
 | What the reader sees | a complete program with its imports and `def main()`, to copy and run | a snippet; its imports are hidden, so a copy does not run |
 | Test header on the package page | none: nothing is hidden | the `mojo-hidden` comments, which mopm.dev draws as text today |
-| What the author does | edit `examples/<name>.mojo` or `README.src.md`, then run the command `README.md`'s first line names; forgetting it, or editing `README.md` by hand, fails the freshness check, naming the line, `README.src.md` and the command | edit the README; nothing else |
+| What the author does | edit `examples/<name>.mojo` or `README.source.md`, then run the command `README.md`'s first line names; forgetting it, or editing `README.md` by hand, fails the freshness check, naming the line, `README.source.md` and the command | edit the README; nothing else |
 | Tooling | a real file: the formatter, the language server and real line numbers work | none in a fence; a failure names a generated file today |
 | Packaging | the generated README ships, and its fences are the files byte for byte; the files themselves do not travel in the `.conda` until mopm's layout gains a path for them (below) | the README ships with its hidden comments |
 | Reuse | one file shown by the README, the site and a task page | each copy is separate |
-| Costs | two places to look; blocks about 3 lines longer at the median (19 to 22) and at the 90th percentile (44 to about 50), about 8% more README bytes *[est]*; a migration of about 660 examples; a second file per README (`README.src.md`, the prose and the markers) and one line more in `README.md` (its header); two new tool verbs (`fill`, which writes `README.md`, and `migrate`); one test target per file, whose per-file compile time is not measured; a mopm.dev renderer change before the package page is clean | none new; the hidden-line and copy-paste costs stay |
+| Costs | two places to look; blocks about 3 lines longer at the median (19 to 22) and at the 90th percentile (44 to about 50), about 8% more README bytes *[est]*; a migration of about 660 examples; a second file per README (`README.source.md`, the prose and the markers) and one line more in `README.md` (its header); two new tool verbs (`fill`, which writes `README.md`, and `migrate`); one test target per file, whose per-file compile time is not measured; a mopm.dev renderer change before the package page is clean | none new; the hidden-line and copy-paste costs stay |
 
 The estimates come from a scan of today's package READMEs that adds, per `mojo` fence, its hidden
 lines, `def main() raises:` and a four-space indent per body line. The largest README,
@@ -203,7 +204,7 @@ from a README, `example.py` from a task page. The fence word is the extension's 
 `\r`, a BOM or a trailing space is refused. The fence may be longer than three backticks when the
 file holds a backtick run.
 
-- A README's `fill` is generation: it writes `README.md` from `README.src.md` (below, "Source and
+- A README's `fill` is generation: it writes `README.md` from `README.source.md` (below, "Source and
   output"). A task page's `fill` rewrites every included fence body from its file, and touches
   nothing else; it is a build output, a patch the author applies with `git apply`.
 - The freshness check fails when `fill` would change one byte, when an included file is missing,
@@ -222,27 +223,27 @@ file holds a backtick run.
 A page and its source are two files, so that no hand edit of the output can disagree with what the
 tools write (exists for package READMEs).
 
-- **The source**, `README.src.md`, is what the author edits: the prose and the marker comments,
+- **The source**, `README.source.md`, is what the author edits: the prose and the marker comments,
   never code. An include marker stands alone on its line; a fence directly under it, a `mojo` fence
-  anywhere, and a `generated` line are refused, each naming `README.src.md:<line>`. Every rule of
+  anywhere, and a `GENERATED` line are refused, each naming `README.source.md:<line>`. Every rule of
   this piece holds the source and names its lines.
 - **The output**, `README.md`, is generated and checked in, because GitHub and the package
   registries render the file as stored. Generation writes one first line,
-  `<!-- generated from README.src.md by <command>; edit README.src.md, not this file -->`, then the
+  `<!-- GENERATED FILE - DO NOT EDIT. Source File: README.source.md. To change it, edit README.source.md, then run: <command> -->`, then the
   source byte for byte with, under each include marker, the fence of its file. The command is
   `./buck2 build '//src/<pkg>:<pkg>[tests][readme][fill]' --out src/<pkg>/README.md`, from the
   repository root: the README is a build output, built into the package directory.
 - **The check** compares the committed `README.md` with what generation writes, byte for byte. Any
   hand edit fails it with one refusal: `src/<pkg>/README.md:<line>: README.md is generated from
-  src/<pkg>/README.src.md, and this line is not what generation writes; edit README.src.md, not
+  src/<pkg>/README.source.md, and this line is not what generation writes; edit README.source.md, not
   README.md, then run <command>`.
 - **The verbs.** `fill --kind readme` takes the page, its `--source` and its `--command`, and writes
   the generated page; `check --kind readme` takes the same and refuses a stale page. `migrate`
-  takes the `--command` too and writes `README.src.md`, `README.md` and `examples/`;
+  takes the `--command` too and writes `README.source.md`, `README.md` and `examples/`;
   `migrate --verify` takes it as well and also proves `README.md` is what generation writes from
   the migrated source.
 - **Task pages** share this framework (the same `check` and `fill`, one row each of the rule table),
-  so the rule is theirs too: `page.src.md` the source and `page.md` generated from it. They are
+  so the rule is theirs too: `page.source.md` the source and `page.md` generated from it. They are
   still their own source today; the `task` row moves to generation, with every task page, in a
   change of its own, and until then a task page's `fill` stays the patch.
 
@@ -251,7 +252,7 @@ every rule above is one code path, and a row says only what differs.
 
 | Kind | `--kind` | Files an include names | Fence word | Shown by every page | A code fence that shows no file | Source |
 |---|---|---|---|---|---|---|
-| Package README | `readme` | `examples/<name>.mojo`, `examples/<name>.expected_output.txt` | `mojo`, `text` | each listed `.mojo` | refused (`mojo`, `mojo module` too) | `README.src.md`; `README.md` generated |
+| Package README | `readme` | `examples/<name>.mojo`, `examples/<name>.expected_output.txt` | `mojo`, `text` | each listed `.mojo` | refused (`mojo`, `mojo module` too) | `README.source.md`; `README.md` generated |
 | Task page | `task` | `<name>.py`, `<name>.txt` of its own directory | `python`, `text` | `example.py`, `expected_output.txt` | refused (`python`) unless `<!-- not-tested: <reason> -->` | `page.md` itself, until the `task` row moves |
 
 `check --kind <kind>` is the freshness check of one or more pages, and `fill --kind <kind>` the
@@ -271,7 +272,7 @@ package READMEs holds one).
 #### Marker comments
 
 The words `include` and `not-tested` (and `mojo-hidden`, readable in published versions and refused
-in new text, and `generated`, added with source and output) are a public format: additions only. A **marker comment** is an HTML comment block (a
+in new text, and `GENERATED`, added with source and output) are a public format: additions only. A **marker comment** is an HTML comment block (a
 line that starts, after at most three spaces, with `<!--`, to the first line that holds `-->`)
 whose first word is exactly one of:
 
@@ -280,7 +281,7 @@ whose first word is exactly one of:
 | `include` | `<!-- include <path> -->`, the whole line, directly before the fence that shows the file | `migrate`, the author |
 | `not-tested:` | `<!-- not-tested: <reason> -->`, the whole line, directly before a fence no run checks | the author |
 | `mojo-hidden` | one line, or a block to its `-->`: hidden lines of the inline model | published READMEs only |
-| `generated` | `<!-- generated from <source> by <command>; edit <source>, not this file -->`, the first line of a generated page | generation (`fill`), never the author |
+| `GENERATED` | `<!-- GENERATED FILE - DO NOT EDIT. Source File: <source>. To change it, edit <source>, then run: <command> -->`, the first line of a generated page | generation (`fill`), never the author |
 
 The first word is the text after `<!--` and any whitespace, up to whitespace or `-->`; it is
 compared byte for byte. A renderer that draws comments as text drops every line of a marker
@@ -324,7 +325,7 @@ files are named for what they show, lower-case with underscores; the README show
 it chooses:
 
 ```text
-src/anomaly/README.src.md
+src/anomaly/README.source.md
 src/anomaly/README.md
 src/anomaly/examples/validate_series.mojo
 src/anomaly/examples/step_change.mojo
@@ -354,7 +355,7 @@ def main() raises:
     assert_equal(String(series_reject_reason_name(bad.validate())), "ORDINALS_NOT_STRICTLY_INCREASING")
 ```
 
-The source, `README.src.md`, as the author writes it: the prose and the marker.
+The source, `README.source.md`, as the author writes it: the prose and the marker.
 
 ```markdown
 A series is checked before anything computes on it:
@@ -366,7 +367,7 @@ The README, `README.md`, as generation writes it and as committed: the header li
 source with the fence of each include under its marker, equal to the file.
 
 ````markdown
-<!-- generated from README.src.md by ./buck2 build '//src/anomaly:anomaly[tests][readme][fill]' --out src/anomaly/README.md; edit README.src.md, not this file -->
+<!-- GENERATED FILE - DO NOT EDIT. Source File: README.source.md. To change it, edit README.source.md, then run: ./buck2 build '//src/anomaly:anomaly[tests][readme][fill]' --out src/anomaly/README.md -->
 # anomaly
 ...
 A series is checked before anything computes on it:
@@ -399,9 +400,9 @@ What each person sees:
 
 - **On GitHub:** the sentence and the complete program; the comment is not drawn.
 - **On the package page** (mopm.dev): the same, once its renderer drops marker comments.
-- **The author:** edits `step_change.mojo` or `README.src.md`, then runs the command on
+- **The author:** edits `step_change.mojo` or `README.source.md`, then runs the command on
   `README.md`'s first line, which writes `README.md`. Forgetting to, or editing `README.md` by
-  hand, fails the freshness check, which names `src/anomaly/README.md:<line>`, `README.src.md` and
+  hand, fails the freshness check, which names `src/anomaly/README.md:<line>`, `README.source.md` and
   the command.
 - **A failure:** names `src/anomaly/examples/validate_series.mojo:<line>`, a file the author can
   open.
@@ -432,7 +433,7 @@ subcommand of the README examples tool turns each fence into a file and a marker
 `from` and `import` lines (hidden or shown) goes above `def main() raises:`, and the rest of the
 hidden lines and the body follow, indented four spaces. Mojo accepts an import in either place, so
 the migrated example is the same program as today's. A `mojo module` fence becomes its hidden lines
-and its body as they are. The README's source, `README.src.md`, gets the marker and nothing under
+and its body as they are. The README's source, `README.source.md`, gets the marker and nothing under
 it; the hidden comment goes; `README.md` is what generation writes from that source.
 Files are named `example_<n>.mojo` in README order; authors rename them to say what they show later,
 each rename a marker edit.
@@ -457,7 +458,7 @@ shown file may not; none do).
 - The rendered README differs only where hidden lines became visible: `migrate --verify` takes the
   old README and the new one and refuses any difference except the header line, the added markers,
   the formerly hidden lines, the moved imports, `def main() raises:`, and the four-space indent;
-  and it refuses a new `README.md` that is not what generation writes from the new `README.src.md`.
+  and it refuses a new `README.md` that is not what generation writes from the new `README.source.md`.
 
 **Order and batch size.** First the tool and its fixtures; then one package (`src/anomaly`) to show
 the result; then batches of about 20 packages per pull request, about 11 of them, one directory
@@ -506,7 +507,7 @@ Every row has a negative case that must go red and name the line.
 | Hermetic run | 1 | an example that works only on the author's disk or network | a read outside the directory fails; a socket fails (Linux) |
 | Classes | 1 | a hang or crash counted as a pass | an endless loop is `hang`; a self-kill is `signal` |
 | Exact compare | 1 | a changed number, column, error text or row order | one byte differs (exists: `refuses_wrong_expected_output` for a task, `wrong_expected_output` of `tests//functional/readme_examples/expected_output` for a README) |
-| Freshness | 1 | a file or `README.src.md` edited without `fill`; a hand edit of `README.md`; typed output | one changed byte of `README.md`; a deleted file; an unmarked `mojo` fence; a fence under an include in `README.src.md` |
+| Freshness | 1 | a file or `README.source.md` edited without `fill`; a hand edit of `README.md`; typed output | one changed byte of `README.md`; a deleted file; an unmarked `mojo` fence; a fence under an include in `README.source.md` |
 | Probe | 1 | a `gap` page after the feature landed | a probe that runs, or fails with another line (exist) |
 | Migration | 1 | a migrated README that changed more than its hidden lines | `migrate --verify` over a README with one extra edit |
 | Ledger and tree guard | 2 | a skip that grows unseen; an unregistered doc | a stale, duplicate or missing row; an unregistered file |
@@ -563,8 +564,8 @@ Taken on 2026-11-29:
 
 7. **May a page be both the source and the output?** No. When `README.md` is both the template (the
    prose and the markers) and the output (the fences `fill` writes), a hand edit of a fence
-   disagrees with what the tools will write, and nothing says so. The source is `README.src.md`,
+   disagrees with what the tools will write, and nothing says so. The source is `README.source.md`,
    holding the prose and the include markers and never code; `README.md` is generated from it,
    checked in, opens with a line naming its source and the command, and any hand edit fails the
    freshness check naming both ("Source and output" in piece 5). Task pages follow the same rule,
-   `page.src.md` to `page.md`, since they share the framework.
+   `page.source.md` to `page.md`, since they share the framework.

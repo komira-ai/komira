@@ -1,4 +1,4 @@
-<!-- generated from README.src.md by ./buck2 build '//src/anomaly:anomaly[tests][readme][fill]' --out src/anomaly/README.md; edit README.src.md, not this file -->
+<!-- GENERATED FILE - DO NOT EDIT. Source File: README.source.md. To change it, edit README.source.md, then run: ./buck2 build '//src/anomaly:anomaly[tests][readme][fill]' --out src/anomaly/README.md -->
 # anomaly
 
 Regression detection over an abstract series of ordered numbers, with no

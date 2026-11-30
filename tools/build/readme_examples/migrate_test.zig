@@ -1,5 +1,5 @@
 //! `migrate` and `migrate --verify`: the file each example becomes, the
-//! README.src.md and README.md they leave, the refusals, and the proof over
+//! README.source.md and README.md they leave, the refusals, and the proof over
 //! the migrated README of
 //! src/anomaly (the fixture of tests//functional/readme_examples/source_first,
 //! whose files that library compiles and runs).
@@ -45,9 +45,9 @@ const SMALL = "# R\n\n<!-- mojo-hidden\nfrom std.testing import assert_equal\n--
     "~~~~mojo module\ndef main():\n    print(\"```\")\n~~~~\nTail.\n";
 
 /// The header of a README.md migrated with the command `c`.
-const HEAD_C = "<!-- generated from README.src.md by c; edit README.src.md, not this file -->\n";
+const HEAD_C = "<!-- GENERATED FILE - DO NOT EDIT. Source File: README.source.md. To change it, edit README.source.md, then run: c -->\n";
 
-test "migrate makes each example a file and its fence and hidden comments an include in README.src.md, keeping every other line, and README.md generated from it" {
+test "migrate makes each example a file and its fence and hidden comments an include in README.source.md, keeping every other line, and README.md generated from it" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -100,7 +100,7 @@ test "migrate refuses a README whose example makes an empty file, which generati
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    try t.expectEqualStrings("README.src.md:1: include examples/example_1.mojo: examples/example_1.mojo is empty", try refusalOf(a, "```mojo module\n\n```\n"));
+    try t.expectEqualStrings("README.source.md:1: include examples/example_1.mojo: examples/example_1.mojo is empty", try refusalOf(a, "```mojo module\n\n```\n"));
 }
 
 fn refusalOf(a: std.mem.Allocator, text: []const u8) ![]const u8 {
@@ -145,7 +145,7 @@ fn fixture(a: std.mem.Allocator) !Fixture {
     }
     return .{
         .inline_readme = try d.readFileAlloc(a, "inline.md", 1 << 20),
-        .source = try d.readFileAlloc(a, "README.src.md", 1 << 20),
+        .source = try d.readFileAlloc(a, "README.source.md", 1 << 20),
         .readme = try d.readFileAlloc(a, "README.md", 1 << 20),
         .files = files.items,
     };
@@ -172,7 +172,7 @@ test "migrate of src/anomaly's README is the fixture, byte for byte" {
     }
 }
 
-test "migrate --verify proves the fixture: README.md generated from README.src.md, the same programs, the README changed only inside its examples" {
+test "migrate --verify proves the fixture: README.md generated from README.source.md, the same programs, the README changed only inside its examples" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -186,7 +186,7 @@ const EDITED = "A series is validated before";
 const PROSE_REFUSAL = "src/anomaly/README.md:21: the migrated README differs from the old one outside the examples:" ++
     " `A series is validated before anything computes on it:` where the old one has `A series is checked before anything computes on it:` (its line 20)";
 
-test "migrate --verify refuses one extra edit of the prose in README.src.md, naming README.md's line" {
+test "migrate --verify refuses one extra edit of the prose in README.source.md, naming README.md's line" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -198,15 +198,15 @@ test "migrate --verify refuses one extra edit of the prose in README.src.md, nam
     try t.expectEqualStrings(PROSE_REFUSAL, try std.mem.join(a, "\n", refused));
 }
 
-test "migrate --verify refuses a README.md edited by hand, which is not what generation writes from README.src.md" {
+test "migrate --verify refuses a README.md edited by hand, which is not what generation writes from README.source.md" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     const f = try fixture(a);
     const readme = try std.mem.replaceOwned(u8, a, f.readme, PROSE, EDITED);
     const refused = try mig.verify(a, f.inline_readme, DISPLAY, CMD, f.source, readme, f.files);
-    try t.expectEqualStrings("src/anomaly/README.md:21: README.md is generated from src/anomaly/README.src.md, and this line is not what generation writes;" ++
-        " edit README.src.md, not README.md, then run " ++ CMD ++ "\n" ++ PROSE_REFUSAL, try std.mem.join(a, "\n", refused));
+    try t.expectEqualStrings("src/anomaly/README.md:21: README.md is generated from src/anomaly/README.source.md, and this line is not what generation writes;" ++
+        " edit README.source.md, not README.md, then run " ++ CMD ++ "\n" ++ PROSE_REFUSAL, try std.mem.join(a, "\n", refused));
 }
 
 test "migrate --verify refuses a changed assert in a file and its fence, naming the file's line and the README's" {
@@ -233,8 +233,8 @@ test "migrate --verify refuses a missing file and one no example has" {
     const f = try fixture(a);
     const files = [_]inc.Listed{ f.files[0], f.files[1], f.files[2], .{ .path = "examples/notes.txt", .data = "x\n" } };
     const refused = try mig.verify(a, f.inline_readme, DISPLAY, CMD, f.source, f.readme, &files);
-    try t.expectEqualStrings("src/anomaly/README.src.md:36: include examples/example_4.mojo: no such example: the library's readme_examples (its BUCK file) lists no examples/example_4.mojo\n" ++
-        "src/anomaly/README.src.md: examples/notes.txt is listed in readme_examples and no <!-- include examples/notes.txt --> shows it\n" ++
+    try t.expectEqualStrings("src/anomaly/README.source.md:36: include examples/example_4.mojo: no such example: the library's readme_examples (its BUCK file) lists no examples/example_4.mojo\n" ++
+        "src/anomaly/README.source.md: examples/notes.txt is listed in readme_examples and no <!-- include examples/notes.txt --> shows it\n" ++
         "src/anomaly/README.md: examples/notes.txt is no example's file: the old README has 4 examples, so the files are example_1 to example_4\n" ++
         "src/anomaly/README.md: examples/example_4.mojo, the example at line 90, is missing", try std.mem.join(a, "\n", refused));
 }
@@ -258,5 +258,5 @@ test "migrate --verify refuses an include naming another example's file" {
     const text = try std.mem.join(a, "\n", refused);
     try t.expect(std.mem.indexOf(u8, text, "src/anomaly/README.md:23: the include of the example at old line 23 names examples/example_2.mojo, not examples/example_1.mojo") != null);
     try t.expect(std.mem.indexOf(u8, text, "src/anomaly/README.md:45: the include of the example at old line 42 names examples/example_1.mojo, not examples/example_2.mojo") != null);
-    try t.expect(std.mem.indexOf(u8, text, "src/anomaly/README.md:25: README.md is generated from src/anomaly/README.src.md, and this line is not what generation writes") != null);
+    try t.expect(std.mem.indexOf(u8, text, "src/anomaly/README.md:25: README.md is generated from src/anomaly/README.source.md, and this line is not what generation writes") != null);
 }

@@ -20,7 +20,7 @@
 //!         README; `task`: a task page of the profile --profile names,
 //!         profiles.zig), each `--page` followed by its own --display and
 //!         --examples. --profile is for `task` and required there. A page of
-//!         `readme` is generated (source.zig): its --source (README.src.md,
+//!         `readme` is generated (source.zig): its --source (README.source.md,
 //!         named beside --display) and the --command that writes it are
 //!         required, the source is held to the rules, and the page must be
 //!         what generation writes from it, byte for byte; a `task` page takes
@@ -52,13 +52,13 @@
 //!         build runs it on a README example that has
 //!         `examples/<name>.expected_output.txt` (tools/build/mojo/readme.bzl).
 //!     tool migrate --readme <README.md> --display <name> --command <text> --out-dir <dir>
-//!         Writes <dir>/README.src.md, <dir>/README.md (generated from it, its
+//!         Writes <dir>/README.source.md, <dir>/README.md (generated from it, its
 //!         header naming --command) and <dir>/examples/example_<n>.mojo: the
 //!         README made source-first (migrate.zig). Refused (exit 1), writes
 //!         nothing.
 //!     tool migrate --verify --readme <README.md> --display <name> --command <text> --migrated <dir> --out <file>
 //!         The proof of a migration of <README.md> into <dir> (its
-//!         README.src.md, README.md and every file of its examples/),
+//!         README.source.md, README.md and every file of its examples/),
 //!         migrate.zig's `verify`. Passing,
 //!         writes one line to --out (exit 0); refused, prints each refusal
 //!         (exit 1).
@@ -780,7 +780,7 @@ fn migrateCmd(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8) Outco
     };
     const refusals = migrate_mod.verify(alloc, old, v[1], v[2], src, new, files) catch oom();
     if (refusals.len > 0) return refusedLines(alloc, refusals);
-    const line = fmt(alloc, "migrate --verify {s}: {d} example(s), each file the program the gate ran for its fence; README.md is generated from README.src.md and differs from the old README only inside them\n", .{ v[1], files.len });
+    const line = fmt(alloc, "migrate --verify {s}: {d} example(s), each file the program the gate ran for its fence; README.md is generated from README.source.md and differs from the old README only inside them\n", .{ v[1], files.len });
     writeFile(dir, v[4], line) catch |e| {
         return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: cannot write {s}: {s}\n", .{ v[4], @errorName(e) }) };
     };
