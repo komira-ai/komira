@@ -15,8 +15,8 @@
 #   FORMAT <parquet|csv|json>         quoted or bare, any case
 #   COMPRESSION | CODEC <codec>
 #   COMPRESSION_LEVEL <int>
-#   HEADER <true|false>               csv
-#   ARRAY <true|false>                json
+#   HEADER [true|false]               csv; bare HEADER is true
+#   ARRAY [true|false]                json; bare ARRAY is true
 #   PARTITION_BY <name> | (<name>, ...)   parquet and csv; the parser reads
 #                                     the names (`sql_copy_partition`)
 #   DELIMITER | DELIM | SEP '<s>'     csv
@@ -60,6 +60,10 @@ comptime COPY_VALUE_WORD: UInt8 = 1
 """A bare option value, lower-folded by the tokenizer."""
 comptime COPY_VALUE_INT: UInt8 = 2
 """An integer option value."""
+comptime COPY_VALUE_NONE: UInt8 = 3
+"""No value: the option is followed by `,` or `)`. A boolean option reads it
+as true, as DuckDB does (`(FORMAT csv, HEADER)`); any other option refuses
+it."""
 
 comptime _OPTION_LIST = (
     "FORMAT / COMPRESSION / COMPRESSION_LEVEL / HEADER / ARRAY / PARTITION_BY"
@@ -77,7 +81,8 @@ struct CopyOptionValue(Copyable, Movable):
     """One option value as the parser read it.
 
     Fields:
-        kind:    COPY_VALUE_STRING, COPY_VALUE_WORD or COPY_VALUE_INT.
+        kind:    COPY_VALUE_STRING, COPY_VALUE_WORD, COPY_VALUE_INT or
+                 COPY_VALUE_NONE.
         text:    the string or the word ("" for an integer).
         int_val: the integer (0 otherwise).
     """
@@ -202,7 +207,10 @@ def _word(v: CopyOptionValue) raises -> String:
 
 def _bool(opt: String, v: CopyOptionValue) raises -> Bool:
     """A BOOLEAN option (`HEADER true` / `ARRAY false`), in the bare and the
-    quoted spellings DuckDB accepts."""
+    quoted spellings DuckDB accepts; with no value (`HEADER` alone) it is
+    true, as in DuckDB."""
+    if v.kind == COPY_VALUE_NONE:
+        return True
     var w = _word(v)
     if w == "true" or w == "1" or w == "on":
         return True
@@ -218,6 +226,8 @@ def _string(opt: String, v: CopyOptionValue) raises -> String:
     """A string-valued CSV option: a quoted string, as written."""
     if v.kind == COPY_VALUE_STRING:
         return v.text
+    if v.kind == COPY_VALUE_NONE:
+        raise Error("SQL syntax error: expected a COPY option value")
     if v.kind == COPY_VALUE_WORD:
         raise Error(
             "SQL not supported: COPY option " + opt + " " + v.text

@@ -19,7 +19,8 @@
 #     has DuckDB's defaults. Catches an alias left out, a value lower-cased
 #     and a default changed.
 #   * test_options_in_any_order: HEADER false and NULL 'NA' before FORMAT
-#     csv mean what they mean after it; a `.csv` destination needs no
+#     csv mean what they mean after it; a bare HEADER beside the CSV options,
+#     first or last, is HEADER true, as in DuckDB; a `.csv` destination needs no
 #     FORMAT; COMPRESSION gzip beside DELIMITER keeps both.
 #   * test_refused_option_lists: an unknown option (`FORCE_QUOTE`) and
 #     DuckDB's CSV options this engine does not write are refused by name,
@@ -27,7 +28,8 @@
 #     under two spellings (DELIMITER and SEP, NULL and NULLSTR), is refused;
 #     a CSV option on Parquet or JSON is refused naming the format, and a
 #     date format on JSON says the JSON writer takes none; a bare word or a
-#     number as a CSV option value is refused by name; DuckDB's refusals
+#     number as a CSV option value is refused by name, and a CSV option
+#     with no value at all is a syntax error; DuckDB's refusals
 #     (a delimiter over 4 bytes, a two-byte QUOTE, QUOTE inside DELIMITER,
 #     the delimiter inside NULL) and this engine's (a 2-byte delimiter, an
 #     empty one) come through the parser with their exact messages. Catches
@@ -102,6 +104,10 @@ def test_options_in_any_order() raises:
     )
     _assert_semicolon_na_no_header(a)
     _assert_semicolon_na_no_header(b)
+    var bare = _csv("(HEADER, DELIMITER ';', NULL 'NA')")
+    assert_true(bare.csv.header)
+    assert_equal(Int(bare.csv.delimiter), 0x3B)
+    assert_true(_csv("(DELIMITER ';', HEADER)").csv.header)
     var c = _csv("(DELIMITER '|', COMPRESSION gzip, HEADER false)")
     assert_equal(Int(c.codec), Int(WCOMP_GZIP))
     assert_equal(Int(c.csv.delimiter), 0x7C)
@@ -148,6 +154,8 @@ def test_refused_option_lists() raises:
         "SQL bind error: COPY option DELIMITER expects a VARCHAR, not the integer 1 (DuckDB refuses it too)",
     )
     _refused("(HEADER 1)", "SQL syntax error: expected a COPY option value")
+    _refused("(DELIMITER)", "SQL syntax error: expected a COPY option value")
+    _refused("(NULL, HEADER)", "SQL syntax error: expected a COPY option value")
     _refused(
         "(DELIMITER 'abcde')",
         "CSV_DIALECT_INVALID: COPY ... (DELIMITER 'abcde'): the delimiter option cannot exceed a size of 4 bytes, as DuckDB refuses it",

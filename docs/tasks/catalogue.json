@@ -134,13 +134,10 @@
     "slug": "write-table-csv-file",
     "category": "Write",
     "question": "How do I write a table to a CSV file?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2322"
-    ],
+    "status": "works",
     "forms": {
       "sql": {"status": "not-shown", "reason": "no SQL example yet"},
-      "python": {"status": "partial"},
+      "python": {"status": "works"},
       "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }

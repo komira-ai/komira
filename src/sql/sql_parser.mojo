@@ -29,6 +29,7 @@ from containers.slab import Slab
 from .sql_copy_format import copy_codec_from_path, copy_format_from_path
 from .sql_copy_options import (
     COPY_VALUE_INT,
+    COPY_VALUE_NONE,
     COPY_VALUE_STRING,
     COPY_VALUE_WORD,
     CopyOptionValue,
@@ -436,9 +437,14 @@ struct _Parser(Movable):
 
     def _copy_option_value(mut self) raises -> CopyOptionValue:
         """Read a COPY option VALUE -- a quoted string (as written), a bare
-        word (lower-folded) or an integer -- and advance past it."""
+        word (lower-folded) or an integer -- and advance past it. An option
+        written with no value (followed by `,` or `)`) has the value
+        COPY_VALUE_NONE, which a boolean option reads as true, as in DuckDB;
+        nothing is consumed then."""
         var k = self._kind()
         var v: CopyOptionValue
+        if k == TK_COMMA or k == TK_RPAREN:
+            return CopyOptionValue(COPY_VALUE_NONE, String(""), 0)
         if k == TK_STRING:
             v = CopyOptionValue(COPY_VALUE_STRING, self.tokens[self.pos].text, 0)
         elif k == TK_IDENT:

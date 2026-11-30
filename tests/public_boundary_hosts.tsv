@@ -35,6 +35,11 @@ githubusercontent.com	raw files of upstream projects
 github.io	upstream projects' documentation
 apache.org	Apache project specifications
 w3.org	W3C specifications
+lunrjs.com	the search library TypeDoc bundles into the TypeScript API reference, cited in its script (python/site/reference)
+mozilla.org	MDN's web documentation, cited in the TypeScript API reference's TypeDoc script (python/site/reference)
+snowballstem.org	the Snowball stemmer the Python API reference's Sphinx search bundles, cited in its script (python/site/reference)
+tartarus.org	the Porter stemmer the TypeScript API reference's TypeDoc search bundles, cited in its script (python/site/reference)
+v8.dev	V8's documentation, cited in the TypeScript API reference's TypeDoc script (python/site/reference)
 rfc-editor.org	IETF RFCs
 nist.gov	NIST standards and test vectors
 modular.com	the Mojo toolchain's distribution and documentation

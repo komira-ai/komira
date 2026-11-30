@@ -918,8 +918,8 @@ catalog, with `write_table`. There is no
 - **Both doors return the same stream.** A run with a write target answers its one-row `Count` stream,
   and the write terminals read it and return `None`.
 - **`COPY` options.**
-  - Accepted: `FORMAT`, `COMPRESSION`, `COMPRESSION_LEVEL`, `HEADER true` and `ARRAY false`, as the
-    parser accepts them today. The pairs are `write_target_supported`'s 13.
+  - Accepted: `FORMAT`, `COMPRESSION`, `COMPRESSION_LEVEL`, `HEADER true` (or bare `HEADER`) and
+    `ARRAY false`, as the parser accepts them today. The pairs are `write_target_supported`'s 13.
   - `PARTITION_BY (<columns>)`, with `FORMAT parquet` or `csv`, writes a local Hive-partitioned
     directory, the tree DuckDB writes (`sdk_exec/engine_write_partitioned.mojo` says what it holds).
     The target must not exist or must be an empty directory; anything else is `COPY_TARGET_EXISTS`.
@@ -932,8 +932,8 @@ catalog, with `write_table`. There is no
     door writes DuckDB's default CSV dialect.
   - Every other DuckDB option is refused by name with `COPY_OPTION_UNSUPPORTED`: `OVERWRITE`,
     `OVERWRITE_OR_IGNORE`, `APPEND`, `WRITE_PARTITION_COLUMNS`, `FILE_SIZE_BYTES`,
-    `PER_THREAD_OUTPUT`, `FILENAME_PATTERN`, `USE_TMP_FILE`, `RETURN_FILES` and `ARRAY true`. Each
-    can later become an optional field of `WireWriteTarget` (rule B8).
+    `PER_THREAD_OUTPUT`, `FILENAME_PATTERN`, `USE_TMP_FILE`, `RETURN_FILES` and `ARRAY true` (bare
+    `ARRAY` included). Each can later become an optional field of `WireWriteTarget` (rule B8).
   - The Python write terminals take `compression=`, and the CSV terminals also the keywords of the
     options the CSV writer has one value of (`to_csv`'s `sep` and `header`; `sink_csv`'s `separator`,
     `include_header`, `quote_char`, `null_value`, `line_terminator` and `include_bom`), at that value.
