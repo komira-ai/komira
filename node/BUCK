@@ -25,6 +25,9 @@ node_addon(
     srcs = ["komira_addon.c", "arrow_import.c"],
     headers = ["arrow_c.h", "arrow_import.h"],
     target_os = True,
+    # The TypeScript lane of the benchmark runner stages the package as npm
+    # lays it out (node/bench_lane/BUCK).
+    visibility = ["komira//node/bench_lane:"],
 )
 
 # The same addon linked as the macOS platform package's Mach-O (the
@@ -49,6 +52,7 @@ configured_alias(
     name = "libkomira_linux_x86_64",
     actual = "komira//src/so:libkomira",
     platform = "komira//tools/build/platforms:linux-x86_64",
+    visibility = ["komira//node/bench_lane:"],
 )
 
 # libkomira with the Mojo runtime and its native owners in lib/ beside it: the
@@ -245,8 +249,12 @@ tsc_build(
     modules = _DEVTOOLS,
     srcs = _SRCS + ["package.json", "tsconfig.build.json", "tsconfig.json"],
     data = _ARROW_TYPES,
-    # TypeDoc reads its .d.ts files for the API reference (node/docs/reference/BUCK).
-    visibility = ["komira//node/docs/reference:"],
+    # The benchmark runner's Node lane, and TypeDoc, which reads its .d.ts
+    # files for the API reference (node/docs/reference/BUCK).
+    visibility = [
+        "komira//node/bench_lane:",
+        "komira//node/docs/reference:",
+    ],
 )
 
 # ---- The npm packages (docs/design/typescript_package.md, section 4) -------

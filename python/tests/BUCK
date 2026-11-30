@@ -368,6 +368,7 @@ _ISA_FIXTURES = [
     sha256 = w["sha256"],
     size_bytes = w["size"],
     visibility = [
+        "komira//python/bench_lane:",
         "komira//python/docs/reference:",
         "komira//python/docs/sql_tasks:",
         "komira//python/docs/tasks:",
@@ -687,6 +688,7 @@ _PROTOBUF_UPPER = [w for w in WHEELS if w["name"] == "protobuf"]
     sha256 = w["sha256"],
     size_bytes = w["size"],
     visibility = [
+        "komira//python/bench_lane:",
         "komira//python/docs/reference:",
         "komira//python/docs/sql_tasks:",
         "komira//python/docs/tasks:",
@@ -1246,6 +1248,7 @@ export_file(
     name = "wheel_install_run.py",
     # The fixture trees of tools/build/ci/tasks_cases.bzl configure it, never run it.
     visibility = [
+        "komira//python/bench_lane:",
         "komira//python/docs/reference:",
         "komira//python/docs/sql_tasks:",
         "komira//python/docs/task_tree_fixture/...",
