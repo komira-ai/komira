@@ -18,9 +18,12 @@
 # (release/darwin_analysis.bxl).
 #
 # ITS OWN WORKFLOW. release.yml is one concurrency group in which a running release is never cancelled;
-# this workflow is in the group `release-macos-<ref>` with `cancel-in-progress: true`: a newer push
-# replaces a running macOS build instead of queueing behind it, and nothing in release.yml waits on it
-# or reads its result, so its Python harness tests never hold a release. The packages the release
+# this workflow is in the group `release-macos-<ref>`, also with `cancel-in-progress: false`: a running
+# macOS build always finishes, so every push to main is built (from the cache, only what it changed),
+# and a push that comes while one runs waits; of the runs that wait only the newest is kept (GitHub
+# cancels the older one when a newer one joins the group), so the pushes that come during a build are
+# built once, at the newest. Nothing in release.yml waits on it or reads its result, so its Python
+# harness tests never hold a release. The packages the release
 # publishes for macOS are another build of this set, inside release.yml's mopm-stage
 # (//release:mopm_release_artifacts), so a stalled Mac build there does hold the release.
 #
@@ -42,8 +45,8 @@
 # when it was a buck2 step, what buck2 said (release/ci:buck2_failure reads the step's log). A build
 # job that ran out its 165 minutes is cancelled by GitHub while the run goes on: release-macos-result
 # fails then too, with "the macOS build was cancelled while the run went on" (the run itself reads
-# cancelled, which is why the steps above carry bounds of their own); a cancelled run (a newer push)
-# skips that job.
+# cancelled, which is why the steps above carry bounds of their own); a run cancelled as a whole (by
+# hand) skips that job, and a waiting run a newer push replaced never starts.
 #
 # It needs the repository variables FARM_DARWIN_ARM64_PROPERTIES and FARM_DARWIN_MACOS_HOSTS (and may
 # take FARM_MACOS_LIBRARY_DIRS), docs/ci.md; without them the step after the connection fails the job
@@ -66,7 +69,7 @@ permissions: {}
 
 concurrency:
   group: release-macos-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   release-macos:
@@ -177,8 +180,8 @@ jobs:
   # runs whatever happened to the build and fails unless it succeeded, so the run list, the commit
   # status and the badge say that the macOS build did not pass. Nothing in release.yml needs it.
   # A cancelled build is one of two things, told apart by the job condition !cancelled() (false when
-  # the run itself was cancelled): the run was cancelled, by a newer push (cancel-in-progress) or by
-  # hand, and this job does not run (the run ends cancelled and the newer run builds); or the build
+  # the run itself was cancelled): the run was cancelled by hand, and this job does not run (the run
+  # ends cancelled; a waiting run that a newer push replaced never started, and the newer run builds); or the build
   # job alone was cancelled while the run went on, which is its timeout-minutes running out (a step
   # without a bound of its own stalled), and that fails this job. The run still ends cancelled then
   # (GitHub names a run with a cancelled job cancelled), which is why the steps that wait on the farm

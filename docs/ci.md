@@ -679,10 +679,14 @@ tests, of which a pull request builds only the examples' twins the change reache
   release (a push to `main` that is not documentation-only, or a manual run: the same
   triggers as `release.yml`, so it builds the same commit), never per pull request, in
   parallel with the Linux jobs; nothing in `release.yml` `needs` it or reads its result.
-  It is a separate workflow with its own concurrency group, `release-macos-<ref>`, and
-  `cancel-in-progress: true`: `release.yml` is one group in which a running release is
-  never cancelled. Here a newer push cancels the running macOS build and starts its own,
-  and this workflow never queues a release; the macOS build inside `release.yml`, the
+  It is a separate workflow with its own concurrency group, `release-macos-<ref>`, so it never
+  queues behind a release and a release never queues behind it. Like `release.yml`'s, the group
+  has `cancel-in-progress: false`: a running macOS build always finishes, so every push to `main`
+  is built (from the cache, only what the push changed; the cost per push is under
+  [the macOS build of every `//src` library](#the-macos-build-of-every-src-library)), and a push
+  that comes while one runs waits. Of the runs that wait, GitHub keeps only the newest (it
+  cancels the older waiting run when a newer one joins the group), so the pushes that come during
+  one build are built once, at the newest. This workflow never queues a release; the macOS build inside `release.yml`, the
   osx-arm64 half of the packages it publishes, does (below, "The publish waits on macOS"). The trigger is
   `push` plus `workflow_dispatch` rather than `workflow_run` after `release.yml`: it
   needs no ordering with the release (nothing waits on it), and `workflow_run` would
@@ -705,8 +709,9 @@ tests, of which a pull request builds only the examples' twins the change reache
   pass. A build job that ran out its `timeout-minutes` is cancelled by GitHub while the run
   goes on, so `release-macos-result` runs and fails with "the macOS build was cancelled while
   the run went on" (the run itself still reads cancelled, which is why the farm steps carry
-  their own bounds). Only when the run itself was cancelled (a newer push, or by hand) does
-  `release-macos-result` not run: the run ends cancelled and the newer run builds.
+  their own bounds). Only when the run itself was cancelled (by hand) does
+  `release-macos-result` not run: the run ends cancelled. A waiting run that a newer push replaced
+  never started, and the newer run builds.
   Its message says what happened rather than guessing: when a buck2 step failed (the build
   of the set, of the Python harness tests, or of every `//src` library), `//release/ci:buck2_failure` (built before them)
   reads that step's buck2 output and the message names the targets that failed (the

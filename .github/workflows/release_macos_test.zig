@@ -14,7 +14,8 @@
 //! What the cases catch:
 //!  - the workflow release-macos.yml exists, runs on push to main and workflow_dispatch only (never
 //!    pull_request, pull_request_target or merge_group, never a schedule), its concurrency group is not
-//!    release.yml's and it cancels a running build in favour of a newer push;
+//!    release.yml's and it never cancels a running build (`cancel-in-progress: false`): every push is
+//!    built, and the pushes that come during a build wait, GitHub keeping only the newest;
 //!  - release.yml holds no macOS job: no job `release-macos`, no job `needs` it or reads its result;
 //!    the one place it names macOS is its job `mopm-stage`, which publishes the packages of both platforms:
 //!    the lines of MOPM_STAGE_MACOS, exactly as written, each once in the file and all in that job (the macOS
@@ -37,7 +38,7 @@
 //!    last job `release-macos-result` (`needs: release-macos`, `if: ${{ !cancelled() }}`) fails with "the macOS
 //!    build did not run" when the build's result is skipped, and with "the macOS build was cancelled while the
 //!    run went on" when the build job alone was cancelled (its timeout-minutes ran out), so a run whose build
-//!    never ran or stalled is not green or merely cancelled; only a run cancelled as a whole (a newer push)
+//!    never ran or stalled is not green or merely cancelled; only a run cancelled as a whole (by hand)
 //!    skips the job;
 //!  - it is not triggered on a pull request: neither macOS-naming workflow's `on:` names one, and no
 //!    workflow that runs on a pull request (pr.yml, coverage.yml) has a non-comment line naming darwin,
@@ -120,7 +121,7 @@ const CONTINUE_ON_ERROR = "    continue-on-error: true";
 const RESULT_JOB = "release-macos-result";
 const RESULT_REASON = "the macOS build did not run";
 /// The condition of release-macos-result: it runs whatever the build's result, except in a run cancelled as a
-/// whole (a newer push), where the newer run builds.
+/// whole (by hand).
 const RESULT_IF = "    if: ${{ !cancelled() }}";
 /// The arm for a build job cancelled while the run went on (its timeout-minutes ran out): an error, and a failure.
 const CANCELLED_ARM = "            cancelled)";
@@ -292,7 +293,7 @@ fn checkMacos(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
     if (!mentionsLine(text, "\n  push:\n") or !mentionsLine(text, "\n  workflow_dispatch:\n")) return "release-macos.yml is not triggered by push and workflow_dispatch";
     if (mentionsLine(text, "\n  schedule:") or mentionsLine(text, "\n  workflow_run:")) return "release-macos.yml has a trigger beyond push and workflow_dispatch";
     const cancel = concurrencyValue(text, "cancel-in-progress") orelse return "release-macos.yml has no cancel-in-progress";
-    if (!std.mem.eql(u8, cancel, "true")) return "release-macos.yml does not cancel a running build for a newer push (cancel-in-progress: true)";
+    if (!std.mem.eql(u8, cancel, "false")) return "release-macos.yml cancels a running build for a newer push (cancel-in-progress: false keeps it, and the newest waiting push is built after it)";
     var n: usize = 0;
     const job = (try jobLines(ar, text, JOB, &n)) orelse return "release-macos.yml has no job release-macos";
     if (n != 1) return "release-macos is defined more than once";
@@ -353,7 +354,7 @@ fn checkMacos(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
     const res = (try jobLines(ar, text, RESULT_JOB, &rn)) orelse return "release-macos.yml has no job release-macos-result (a skipped macOS build would end the run green)";
     if (rn != 1) return "release-macos-result is defined more than once";
     if (!has(res, "    needs: release-macos")) return "release-macos-result does not need exactly release-macos";
-    if (!has(res, RESULT_IF)) return "release-macos-result is not if: ${{ !cancelled() }} (with no condition or failure() a skipped build skips it and the run ends green; always() fails a run a newer push cancelled)";
+    if (!has(res, RESULT_IF)) return "release-macos-result is not if: ${{ !cancelled() }} (with no condition or failure() a skipped build skips it and the run ends green; always() fails a run cancelled by hand)";
     if (!has(res, "    runs-on: ubuntu-24.04")) return "release-macos-result does not run on ubuntu-24.04";
     if (mentions(res, "continue-on-error")) return "release-macos-result is continue-on-error: its failure would read as success";
     if (!mentions(res, "needs.release-macos.result")) return "release-macos-result does not read the result of release-macos";
@@ -941,12 +942,12 @@ test "each edit of the real workflows that breaks the macOS build's separation i
     try expectRefused(ar, try replaced(ar, text, "    branches: [main]\n", "    branches: [main, 'release/**']\n"), "does not run on push to main");
 
     // the group: release.yml's own would queue the macOS build behind a release and a release behind it
-    try expectRefused(ar, try replaced(ar, text, "  cancel-in-progress: true\n", "  cancel-in-progress: false\n"), "cancel-in-progress: true");
-    try expectRefused(ar, try replaced(ar, text, "  cancel-in-progress: true\n", ""), "no cancel-in-progress");
+    try expectRefused(ar, try replaced(ar, text, "  cancel-in-progress: false\n", "  cancel-in-progress: true\n"), "cancels a running build for a newer push");
+    try expectRefused(ar, try replaced(ar, text, "  cancel-in-progress: false\n", ""), "no cancel-in-progress");
     const rel_group = concurrencyValue(rel, "group").?;
     try expectRefusedGroups(try replaced(ar, text, "  group: release-macos-${{ github.ref }}\n", try std.fmt.allocPrint(ar, "  group: {s}\n", .{rel_group})), rel, "release.yml's concurrency group");
     try expectRefusedGroups(try replaced(ar, text, "  group: release-macos-${{ github.ref }}\n", "  group: release-main\n"), rel, "release-main");
-    try expectRefusedGroups(try replaced(ar, text, "concurrency:\n  group: release-macos-${{ github.ref }}\n  cancel-in-progress: true\n", ""), rel, "no concurrency group");
+    try expectRefusedGroups(try replaced(ar, text, "concurrency:\n  group: release-macos-${{ github.ref }}\n  cancel-in-progress: false\n", ""), rel, "no concurrency group");
 
     // release.yml holds no macOS job
     try expectRefusedRelease(ar, try replaced(ar, rel, "  mopm-stage:\n", "  release-macos:\n    runs-on: ubuntu-24.04\n\n  mopm-stage:\n"), "has a job release-macos");
