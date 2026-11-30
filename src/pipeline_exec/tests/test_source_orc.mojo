@@ -401,7 +401,7 @@ def test_a_zlib_and_a_zstd_file_read_the_same_as_an_uncompressed_one() raises:
 
 def test_a_schema_of_no_column_counts_the_file_rows() raises:
     var path = _write("count.orc", _table(7))
-    var morsels = _source(path, SchemaBuilder().build())
+    var morsels = _source(path, Schema())
     assert_equal(_rows(morsels), 7)
 
 
