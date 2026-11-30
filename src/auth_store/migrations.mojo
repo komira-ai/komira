@@ -14,6 +14,12 @@
 # own. A credential is looked up by its email, which is UNIQUE; the
 # credential store also checks the email before it inserts, so a backend
 # without unique constraints refuses a second credential with an email too.
+# An API key is looked up by its key hash, which is UNIQUE, and listed by its
+# organization, which has an index of its own.
+#
+# Steps are only ever added at the end, so a database migrated by an earlier
+# chain takes the new steps and keeps its rows. The API key table came after
+# the first three steps.
 # =============================================================================
 
 from async_rt.reactor.reactor import Reactor
@@ -56,6 +62,24 @@ def auth_store_migrations() -> List[Migration]:
         out,
         String("CREATE INDEX IF NOT EXISTS session_user_id ON session (user_id)"),
         "auth_store_v1_session_user_id_idx",
+    )
+    _step(
+        out,
+        String(
+            "CREATE TABLE IF NOT EXISTS api_key (id UUID PRIMARY KEY,"
+            " user_id UUID NOT NULL, key_hash TEXT NOT NULL UNIQUE,"
+            " org UUID NOT NULL, scope UUID NOT NULL,"
+            " capability_mask BIGINT NOT NULL, prefix TEXT NOT NULL,"
+            " label TEXT NOT NULL, created_at BIGINT NOT NULL,"
+            " expires_at BIGINT NOT NULL, revoked BIGINT NOT NULL,"
+            " version BIGINT NOT NULL)"
+        ),
+        "auth_store_v2_api_key",
+    )
+    _step(
+        out,
+        String("CREATE INDEX IF NOT EXISTS api_key_org ON api_key (org)"),
+        "auth_store_v2_api_key_by_org_index",
     )
     return out^
 

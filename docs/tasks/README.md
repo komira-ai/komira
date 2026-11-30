@@ -31,7 +31,7 @@ has:
 
 The entry's `status` is the best of its forms: `works` when any form works, else `partial`. An
 entry none of whose forms is `works` or `partial` is a `gap`, and has no `forms`. A form is shown
-only by a tested example: a form that has no tree yet (SQL and Mojo today) is `not-shown` or
+only by a tested example: a form that has no tree yet (Mojo today) is `not-shown` or
 `no-tab` in every entry, and a tree holds a directory for exactly the entries whose form is `works`
 or `partial`. [docs/design/task_examples_languages.md](../design/task_examples_languages.md) is the
 design.
@@ -48,7 +48,7 @@ when its `forms` record for that form is `works` or `partial`; a `gap` has none 
 
 | Form | Directories | What each holds |
 |---|---|---|
-| `sql` | none yet | |
+| `sql` | [python/docs/sql_tasks/](../../python/docs/sql_tasks/) | `example.sql`, `expected_output.txt`, `page.md` |
 | `python` | [python/docs/tasks/](../../python/docs/tasks/) | `example.py`, `expected_output.txt`, `page.md` |
 | `typescript` | [node/docs/tasks/](../../node/docs/tasks/) | `example.ts`, `expected_output.txt`, `page.md` |
 | `mojo` | none yet | |
@@ -57,7 +57,7 @@ Each form is one row of the checker's profile table, `PROFILES` in
 `tools/build/readme_examples/profiles.zig`: its tree, its file names and its fence word. A new tree
 is a profile row that names it, with its BUCK file, in one pull request.
 
-In each tree (`<ext>` is the form's extension, `.py` or `.ts`):
+In each tree (`<ext>` is the form's extension, `.sql`, `.py` or `.ts`):
 
 - `example<ext>` is a complete program. It makes its own small input files in the directory it runs
   in, and uses no network.
@@ -65,7 +65,8 @@ In each tree (`<ext>` is the form's extension, `.py` or `.ts`):
 - `probe_<name><ext>` with `probe_<name>.error.txt` (optional, for a form that is `partial` only)
   is a probe: a program written the way the task would be done if komira could, and the one line it
   fails with today: `<Type>: <message>` of the exception in Python, `<name>: <message>` of the
-  error in TypeScript. A probe must fail with exactly that line. The day it runs to the end, its
+  error in TypeScript, and the engine's message alone in SQL (no error type, so that the Python and
+  the Node run hold the same line). A probe must fail with exactly that line. The day it runs to the end, its
   target goes red, and the page, the catalogue record and the probe change together. A page need
   not show a probe.
 - `page.md` is the task's page in that form: its first line is `# ` and the question, then a
@@ -81,8 +82,8 @@ start of their lines:
 ```
 ````
 
-The fence's word is fixed by the file's extension (`.py` is `python`, `.ts` is `typescript`, `.txt`
-is `text`), and the marker names a file of the task directory by its file name. Every page includes
+The fence's word is fixed by the file's extension (`.sql` is `sql`, `.py` is `python`, `.ts` is
+`typescript`, `.txt` is `text`), and the marker names a file of the task directory by its file name. Every page includes
 its form's example and `expected_output.txt`. A fence that shows no file says why on the line before
 it, as `<!-- not-tested: <reason> -->`, and the page should say so in its prose too. A fence of any
 form's code word (`sql`, `python`, `typescript` or `mojo`) needs an include or that marker, on every
@@ -103,15 +104,48 @@ is [docs/design/documentation_tests.md](../design/documentation_tests.md). The m
 spelled once, in `MARKERS` of `tools/build/readme_examples/markers.zig`.
 
 **A stale page is mended by `fill`, as a README is.** After editing an example or its
-`expected_output.txt`, build the `:pages[fill]` of its tree (`//python/docs/tasks:pages[fill]`,
-`//node/docs/tasks:pages[fill]`) and apply the patch it writes from the repository root with
+`expected_output.txt`, build the `:pages[fill]` of its tree (`//python/docs/sql_tasks:pages[fill]`,
+`//python/docs/tasks:pages[fill]`, `//node/docs/tasks:pages[fill]`) and apply the patch it writes from the repository root with
 `git apply`: it rewrites every stale include block of every page from its file and touches nothing
 else, and it is empty when every page is fresh.
+
+## The SQL tree
+
+No program of its own runs a `.sql` file: an SDK's `sql()` does. Two short files, each kept once
+for the whole tree, run a task's `example.sql` statement by statement and print every result, and
+every SQL page shows both through include markers:
+[python/docs/sql_tasks/run_sql.py](../../python/docs/sql_tasks/run_sql.py), with the Python
+package, and [node/docs/run_sql.ts](../../node/docs/run_sql.ts), with the TypeScript one. A reader
+copies what the tests ran.
+
+- **One statement at a time.** Each file splits `example.sql` at every `;` that ends a line and
+  hands each statement, without its `;`, to `sql()`. So an example ends every statement with `;` at
+  the end of a line, and ends with a line feed. The `sql` profile refuses, by file and line, an
+  `example.sql` (or a probe's `.sql`) whose last line is not a `;`-ended line followed by a line
+  feed, a string literal or quoted name that runs over two lines, a `/* */` comment, a `--`
+  comment that ends its line with `;`, and a `;` with anything after it on its line (a space, a
+  comment, a second statement, a carriage return).
+- **What is printed.** For each statement, a line of its column names, then a line per row, the
+  values separated by a tab and a null written `NULL`. A `COPY ... TO` answers its `Count` the same
+  way.
+- **One expected output, held by both runs.** The Python run and the Node run each copy the task's
+  `example.sql` into a new empty directory, run their file there, and compare what it prints with the
+  one `expected_output.txt`. Python writes `True` and `7.0` where JavaScript writes `true` and `7`,
+  so a SQL example selects only integers and strings, and casts any other value to text in the query
+  (`CAST(x AS VARCHAR)`).
+- **Inputs.** An example makes its input files itself, with `COPY (<query of literal rows>) TO
+  '<file>'`, and reads them in the query (`read_csv('<file>')`). A task directory holds no input
+  file.
+- **The page** shows `example.sql` and its output, then the steps that run them, which are the same
+  on every SQL page and spelled once, as the `sql` profile's `steps` in `profiles.zig` (every page
+  holds them word for word), then `run_sql.py` and `run_sql.ts`.
+- **A probe** is `probe_<name>.sql` with `probe_<name>.error.txt`, and the line is the engine's
+  message alone, with no error type, so that both runs hold it.
 
 ## What the pull request's check holds
 
 Each tree's BUCK file declares the same kinds of targets, all in the pull request's check:
-`python/docs/tasks/BUCK` and `node/docs/tasks/BUCK`.
+`python/docs/sql_tasks/BUCK`, `python/docs/tasks/BUCK` and `node/docs/tasks/BUCK`.
 
 - `:pages` holds the catalogue to the tree:
   - every entry has the keys above with their forms, every `gap` names its issues, every entry's
@@ -143,6 +177,14 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
     environment of the hermetic CPython 3.13, with its pinned pyarrow and protobuf and nothing else,
     no network and no library path. An exception is named as `example.py:<line>`, with the
     traceback in the log.
+  - SQL, in Python (`task_examples` with `--run-sql`): the same wheel and environment, with
+    `run_sql.py` run from a new empty directory that holds a copy of `example.sql`. A statement that
+    fails is named as `example.sql: failed: <message>`, the engine's message.
+  - SQL, in TypeScript: one target for the whole tree, `//node/docs:sql_tasks` (`npm_sql_tasks`,
+    `node/task_examples.bzl`), installs the npm package as below, type-checks `run_sql.ts`, then runs
+    every directory's `example.sql` and probes through it, each from a new empty directory. It reads
+    the tree through `//python/docs/sql_tasks:node_tree`, its `.sql` and `.txt` files alone. A
+    failure names the directory's file under `python/docs/sql_tasks/`, as the Python run does.
   - TypeScript (`npm_task_examples`, `node/task_examples.bzl`; `node_act run-task-example`,
     `tools/build/node_tools`): the packed npm package, its platform package and the pinned
     `apache-arrow` closure installed with the pinned npm into an empty project, offline, with
@@ -162,6 +204,11 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
   directory changes no file outside the directory and adds no root file. A run that fails is still
   named by its own label, `//<package>:<rank>-<slug>`.
 - Targets that prove these runs can fail. Each passes only when its run fails with the exact line:
+  - SQL, with fixtures from `python/tests/fixtures/` and `node/tests/fixtures/`:
+    `//python/docs/sql_tasks:refuses_wrong_expected_output`, `:refuses_example_that_fails`,
+    `:refuses_probe_that_runs` and `:refuses_probe_with_another_error`; and
+    `//node/docs:refuses_sql_output_that_differs` (a statement that selects a boolean, which the
+    two runs print differently) and `//node/docs:refuses_sql_wrong_expected_output`;
   - Python: `refuses_wrong_expected_output` (rank 1's example against an expected output that
     differs in one line), `refuses_example_that_raises`, `refuses_probe_that_runs` and
     `refuses_probe_with_another_error`;
@@ -182,8 +229,21 @@ wheel's closure runs every twin, and a change that reaches no example runs none.
 reads its own task directory only (`<rank>-<slug>__files`), so a change to one directory reaches no
 other. After merge, `release-macos.yml` builds every twin, as
 `//python/docs/tasks:examples_macos_arm64`, in its step `build the macOS Python harness tests`. An
-example that cannot run on macOS by design says so on its page; none does today. The TypeScript
-examples have no macOS run yet.
+example that cannot run on macOS by design says so on its page; none does today. The SQL tree's
+Python runs have twins too, `//python/docs/sql_tasks:<rank>-<slug>_macos_arm64`, which only
+`release-macos.yml` builds, after merge, as `//python/docs/sql_tasks:examples_macos_arm64`. The
+TypeScript examples, and the Node run of the SQL tree, have no macOS run yet.
+
+The TypeScript examples also run against the package as anyone installs it:
+`//node/docs/tasks:install_from_registry` serves the npm tarballs from a loopback registry, runs
+`npm install @komira-ai/komira` in an empty folder, and runs every `example.ts` there, held to its
+`expected_output.txt` byte for byte ([node/README.md](../../node/README.md#installing-it-as-anyone-does)).
+The pull request's check builds it on linux-x86_64, with `refuses_registry_wrong_expected_output`,
+`refuses_registry_without_peer` and `refuses_registry_without_platform_package`, which pass only
+when the run fails with their exact line. On macOS arm64,
+`//node/docs/tasks:install_from_registry_macos_arm64` is the same on the farm's Macs, in npm.yml's
+macOS job after merge, never in a pull request; the set with the macOS package is kept, and so
+published, only when it passed.
 
 The other supported Pythons (python/pythons.bzl: CPython 3.11, 3.12 and 3.14) each have one run of
 every example and probe: on linux-x86_64, `//python/docs/tasks:examples_py311`, `:examples_py312`

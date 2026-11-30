@@ -7,7 +7,7 @@
 //! (output.zig), and `migrate` from the inline model (migrate.zig); the
 //! check that a fixture's run fails as it must (expect_failure.zig); and the
 //! check of the common-task pages of each form's tree (tasks.zig,
-//! profiles.zig). mojo_library runs `generate`,
+//! profiles.zig, sql_statements.zig). mojo_library runs `generate`,
 //! and for a source-first README `check` and `fill`, as actions on its
 //! package's README.md (tools/build/mojo/readme.bzl), and so do the coverage
 //! build and the README API census (tools/build/lint/readme_api_coverage.bzl).
@@ -32,6 +32,7 @@ test {
     _ = @import("program_test.zig");
     _ = @import("cli_test.zig");
     _ = @import("link_test.zig");
+    _ = @import("tasks_sql_test.zig");
     _ = @import("tasks_test.zig");
     _ = @import("task_page_test.zig");
     _ = @import("profiles_test.zig");
@@ -41,4 +42,5 @@ test {
     _ = @import("expect_failure_test.zig");
     _ = @import("output_test.zig");
     _ = @import("kinds_test.zig");
+    _ = @import("sql_statements_test.zig");
 }

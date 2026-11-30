@@ -94,13 +94,19 @@
 //!         exit 1. --out is required, and at least one member.
 //!     tool tasks-check --profile <name> --catalogue <catalogue.json>
 //!                      --catalogue-display <name> --root <dir> --out <file>
+//!                      [--shared <name>=<file>]...
 //!         The check of the common-task pages (tasks.zig): the catalogue,
 //!         and each subdirectory of --root as a task directory of the tree of
 //!         the profile --profile names (profiles.zig: sql, python,
 //!         typescript or mojo; files at the top of --root are not read).
 //!         Refusals name the catalogue --catalogue-display and the task files
 //!         under the profile's tree (`python/docs/tasks`). A profile with no
-//!         tree has no task directories to check: exit 2. Passing, writes to
+//!         tree has no task directories to check: exit 2. Each --shared is a
+//!         file every page of the tree shows that lives outside the task
+//!         directories (`run_sql.py` of sql), <name> as an include names it
+//!         and <file> read here; the profile's `shared` (profiles.zig) are
+//!         exactly the names given, each once, or the usage is refused (exit
+//!         2). Passing, writes to
 //!         --out the report of tasks.zig: `<directory> <form status>` per
 //!         task directory, in name order, a line per entry with its status in
 //!         each form, and a line of counts per profile (exit 0); refused,
@@ -142,7 +148,7 @@ const USAGE = "usage: tool generate --readme F --display NAME --package NAME --l
     "       tool link --readme F --display NAME --out F\n" ++
     "       tool link-check --readme F --display NAME --expect F --out F\n" ++
     "       tool release-check --out F [--expect-refusal TEXT] (--member NAME DISPLAY F | --no-readme NAME DISPLAY)...\n" ++
-    "       tool tasks-check --profile NAME --catalogue F --catalogue-display NAME --root D --out F\n";
+    "       tool tasks-check --profile NAME --catalogue F --catalogue-display NAME --root D --out F [--shared NAME=F]...\n";
 
 fn usage(alloc: Allocator, why: []const u8) Outcome {
     const text = std.mem.concat(alloc, u8, &.{ "readme-examples: ", why, "\n", USAGE }) catch oom();
@@ -452,8 +458,63 @@ fn profileNamed(alloc: Allocator, name: []const u8) union(enum) { profile: *cons
     return .{ .refused = usage(alloc, fmt(alloc, "--profile is {s}, not {s}", .{ names, name })) };
 }
 
+/// One `--shared <name>=<file>` of `tasks-check`.
+const SharedArg = struct { name: []const u8, file: []const u8 };
+
+/// `argv` without its `--shared` flags (`--shared V` or `--shared=V`), and
+/// those flags' values, or the usage outcome that refuses one.
+fn takeShared(alloc: Allocator, argv: []const []const u8) union(enum) { taken: struct { rest: []const []const u8, shared: []const SharedArg }, refused: Outcome } {
+    var rest = std.ArrayList([]const u8).empty;
+    var shared = std.ArrayList(SharedArg).empty;
+    var i: usize = 0;
+    while (i < argv.len) : (i += 1) {
+        const a = argv[i];
+        var value: []const u8 = "";
+        if (i >= 2 and std.mem.eql(u8, a, "--shared")) {
+            if (i + 1 >= argv.len) return .{ .refused = usage(alloc, "--shared needs a value") };
+            i += 1;
+            value = argv[i];
+        } else if (i >= 2 and std.mem.startsWith(u8, a, "--shared=")) {
+            value = a["--shared=".len..];
+        } else {
+            rest.append(alloc, a) catch oom();
+            continue;
+        }
+        const eq = std.mem.indexOfScalar(u8, value, '=') orelse return .{ .refused = usage(alloc, fmt(alloc, "--shared {s} is not NAME=FILE", .{value})) };
+        if (eq == 0 or eq + 1 == value.len) return .{ .refused = usage(alloc, fmt(alloc, "--shared {s} is not NAME=FILE", .{value})) };
+        const name = value[0..eq];
+        for (shared.items) |h| {
+            if (std.mem.eql(u8, h.name, name)) return .{ .refused = usage(alloc, fmt(alloc, "--shared {s} given twice", .{name})) };
+        }
+        shared.append(alloc, .{ .name = name, .file = value[eq + 1 ..] }) catch oom();
+    }
+    return .{ .taken = .{ .rest = rest.items, .shared = shared.items } };
+}
+
+/// The usage outcome that refuses `shared`, the `--shared` flags given, when
+/// they are not the shared files `profile` lists, each once; null when they are.
+fn sharedRefused(alloc: Allocator, profile: *const profiles.Profile, shared: []const SharedArg) ?Outcome {
+    for (shared) |g| {
+        const listed = for (profile.shared) |want| {
+            if (std.mem.eql(u8, want.name, g.name)) break true;
+        } else false;
+        if (!listed) return usage(alloc, fmt(alloc, "--shared {s}: the {s} profile has no shared file of that name", .{ g.name, profile.name }));
+    }
+    for (profile.shared) |want| {
+        const given = for (shared) |g| {
+            if (std.mem.eql(u8, want.name, g.name)) break true;
+        } else false;
+        if (!given) return usage(alloc, fmt(alloc, "the {s} profile needs --shared {s}=FILE", .{ profile.name, want.name }));
+    }
+    return null;
+}
+
 fn tasksCheck(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8) Outcome {
-    const v = switch (flags(alloc, argv, &.{ "profile", "catalogue", "catalogue-display", "root", "out" })) {
+    const taken = switch (takeShared(alloc, argv)) {
+        .taken => |x| x,
+        .refused => |o| return o,
+    };
+    const v = switch (flags(alloc, taken.rest, &.{ "profile", "catalogue", "catalogue-display", "root", "out" })) {
         .values => |v| v,
         .refused => |o| return o,
     };
@@ -464,13 +525,21 @@ fn tasksCheck(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8) Outco
     const tree = profile.tree orelse {
         return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: the {s} profile has no tree yet, so it has no task directories to check\n", .{profile.name}) };
     };
+    if (sharedRefused(alloc, profile, taken.shared)) |o| return o;
     const catalogue = dir.readFileAlloc(alloc, v[1], std.math.maxInt(usize)) catch |e| {
         return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: cannot read {s}: {s}\n", .{ v[1], @errorName(e) }) };
     };
+    const shared = alloc.alloc(tasks.File, taken.shared.len) catch oom();
+    for (taken.shared, shared) |g, *out| {
+        const data = dir.readFileAlloc(alloc, g.file, std.math.maxInt(usize)) catch |e| {
+            return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: cannot read {s}: {s}\n", .{ g.file, @errorName(e) }) };
+        };
+        out.* = .{ .name = g.name, .data = data };
+    }
     const found = readTasks(alloc, dir, v[3]) catch |e| {
         return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: cannot read the task directories of {s}: {s}\n", .{ v[3], @errorName(e) }) };
     };
-    const result = tasks.check(alloc, profile, tree, v[2], catalogue, found) catch oom();
+    const result = tasks.check(alloc, profile, tree, v[2], catalogue, found, shared) catch oom();
     if (result.refusals.len > 0) {
         const text = std.mem.join(alloc, "\n", result.refusals) catch oom();
         return .{ .code = 1, .stdout = fmt(alloc, "{s}\n", .{text}) };

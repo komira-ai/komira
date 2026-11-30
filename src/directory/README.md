@@ -11,6 +11,19 @@ that an organization with an admin keeps one, and invites bound to one email.
   memberships; change a member's role and remove a member under the last-admin
   guard. It uses only the backend-neutral `Database` operations and reads no
   clock: ids and times (microseconds) come from the caller.
+- Every principal is a user row with a kind: `PRINCIPAL_HUMAN` (0),
+  `PRINCIPAL_AGENT` (1) or `PRINCIPAL_SERVICE` (2). `create_user` makes a
+  person. `create_principal` makes an agent or a service under the
+  placeholder email `principal_email(kind, slug, org)`,
+  `svc.<slug>@<org, hyphenated>.system.invalid`, which no mail reaches; it
+  refuses a person's kind or an unknown one (`ERR_PRINCIPAL_KIND`) and a slug
+  that is not one or more of `a`-`z`, `0`-`9` and `-` (`ERR_PRINCIPAL_SLUG`),
+  and otherwise refuses as `create_user` does, so one slug names one
+  principal per organization. A machine principal gets access only through
+  the memberships the caller adds, and has no password credential, so it
+  signs in only with an API key (`auth_store`). A stored kind this package
+  does not know raises on read (`ERR_UNKNOWN_PRINCIPAL_KIND`); a user written
+  before the kind column reads as a person.
 - A user's email is unique and matched exactly as stored, with no
   normalization: `Ann@x` and `ann@x` are two users. `create_user` checks the
   email before it inserts (`ERR_EMAIL_TAKEN`), and the column is `UNIQUE` as
@@ -95,6 +108,7 @@ a time. Postgres is not tested.
 |---|---|---|
 | `DirectoryStore`, `MemberChange`, `GUARD_ATTEMPTS` | [store.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/store.mojo) | the store over a `Database` (`database()` borrows it, `into_database()` hands it back), and what a guarded call did |
 | `Role`, `ROLE_VIEWER`, `ROLE_DEVELOPER`, `ROLE_ADMIN` | [role.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/role.mojo) | a member's role |
+| `PRINCIPAL_HUMAN`, `PRINCIPAL_AGENT`, `PRINCIPAL_SERVICE`, `PRINCIPAL_EMAIL_DOMAIN`, `principal_email` | [principal.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/principal.mojo) | the principal kinds, and a machine principal's placeholder email |
 | `User`, `Organization`, `Membership`, `TIER_INDIVIDUAL`, `TIER_TEAM`, `TIER_ENTERPRISE` | [rows.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/rows.mojo) | the rows |
 | `Invite`, `INVITE_PENDING`, `INVITE_REDEEMED`, `INVITE_REVOKED`, `INVITE_TTL_US` | [rows.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/rows.mojo) | an invite, its statuses and its lifetime |
 | `normalize_email` | [email.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/email.mojo) | the email key of codes, invites and limits |
@@ -103,6 +117,7 @@ a time. Postgres is not tested.
 | `directory_migrations`, `migrate`, `DIRECTORY_MIGRATION_LEDGER` | [migrations.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/migrations.mojo) | the SQL migration chain |
 | `ERR_EMAIL_TAKEN`, `ERR_USER_EXISTS`, `ERR_ORG_EXISTS`, `ERR_UNKNOWN_ROLE`, `ERR_UNKNOWN_ROLE_NAME`, `ERR_UNKNOWN_TIER` | [errors.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/errors.mojo) | the refusal texts |
 | `ERR_INVITE_EMAIL_EMPTY`, `ERR_INVITE_EXISTS`, `ERR_UNKNOWN_INVITE_STATUS` | [errors.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/errors.mojo) | the invite refusal texts |
+| `ERR_PRINCIPAL_KIND`, `ERR_PRINCIPAL_SLUG`, `ERR_UNKNOWN_PRINCIPAL_KIND` | [errors.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/errors.mojo) | the principal refusal texts |
 
 ## Example
 
@@ -145,6 +160,27 @@ assert_true(token.as_str().startswith(INVITE_PREFIX))
 assert_equal(token.hashed(), hash_token(token.as_str()))
 ```
 
+A machine principal's email is a placeholder under `.system.invalid`, and a
+person's kind is refused for one:
+
+```mojo
+from db import from_hyphenated
+from directory import ERR_PRINCIPAL_KIND, PRINCIPAL_HUMAN, PRINCIPAL_SERVICE, principal_email
+from std.testing import assert_equal
+
+var org = from_hyphenated("019a0000-0000-7000-8000-000000000020")
+assert_equal(
+    principal_email(PRINCIPAL_SERVICE, "deploy", org),
+    "svc.deploy@019a0000-0000-7000-8000-000000000020.system.invalid",
+)
+var refusal = String()
+try:
+    _ = principal_email(PRINCIPAL_HUMAN, "deploy", org)
+except e:
+    refusal = String(e)
+assert_equal(refusal, String(ERR_PRINCIPAL_KIND) + "0")
+```
+
 The store on SQLite (the shape of a call; `db_sqlite` is not a dependency of
 this package):
 
@@ -166,4 +202,9 @@ _ = store.redeem_invite[RT](reactor, token.as_str(), "eve@example.com", now_us)
 # None: another email, and the invite is still pending
 var invite = store.redeem_invite[RT](reactor, token.as_str(), "bo@example.com", now_us)
 # invite.value().role is developer; a second redeem answers None
+
+var robot = store.create_principal[RT](reactor, robot_id, PRINCIPAL_SERVICE,
+    "deploy", org_id, "Deploy", now_us)
+# robot.email is svc.deploy@<org_id>.system.invalid; it has no credential
+_ = store.add_member[RT](reactor, org_id, robot.id, Role.developer(), now_us)
 ```

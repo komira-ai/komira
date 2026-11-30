@@ -5,7 +5,8 @@
 #
 # Plain values with the columns of schema.mojo, in the same order. Times are
 # microseconds since the epoch, given by the caller; the store reads no clock.
-# A user's credential is not here: it belongs to the credential store.
+# A user's credential is not here: it belongs to the credential store. A
+# user's kind (principal.mojo) says whether it is a person or a machine.
 #
 # An invite holds the SHA-256 of its `oi_` token (login_tokens.hash_token),
 # never the token. Its status is INVITE_PENDING until one redeem moves it to
@@ -17,6 +18,7 @@
 from db import DbRow, DbValue, LOGICAL_UUID, Uuid
 
 from directory.errors import ERR_UNKNOWN_INVITE_STATUS, ERR_UNKNOWN_TIER
+from directory.principal import PRINCIPAL_HUMAN, check_principal_kind
 from directory.role import Role
 
 # The organization tiers, as stored.
@@ -49,8 +51,9 @@ def check_invite_status(status: Int) raises:
 
 @fieldwise_init
 struct User(Copyable, Movable):
-    """A person or principal: the id the credential and the memberships also
-    key on, the email exactly as given, and a display name."""
+    """A person or machine principal: the id the credential and the
+    memberships also key on, the email exactly as given, a display name, and
+    its kind (PRINCIPAL_HUMAN, PRINCIPAL_AGENT or PRINCIPAL_SERVICE)."""
 
     var id: Uuid
     var email: String
@@ -58,6 +61,11 @@ struct User(Copyable, Movable):
     var created_at: Int64
     var updated_at: Int64
     var version: Int64
+    var kind: Int
+
+    def is_human(self) -> Bool:
+        """True for a person; False for an agent or a service."""
+        return self.kind == PRINCIPAL_HUMAN
 
 
 @fieldwise_init
@@ -126,10 +134,15 @@ def user_to_row(u: User) -> List[DbValue]:
     out.append(_i64(u.created_at))
     out.append(_i64(u.updated_at))
     out.append(_i64(u.version))
+    out.append(_i64(Int64(u.kind)))
     return out^
 
 
 def user_from_row(r: DbRow) raises -> User:
+    """Raises `ERR_UNKNOWN_PRINCIPAL_KIND` for a stored kind this package does
+    not know."""
+    var kind = Int(r.get_int8(6))
+    check_principal_kind(kind)
     return User(
         id=Uuid(r.get_uuid(0)),
         email=r.get_text(1),
@@ -137,6 +150,7 @@ def user_from_row(r: DbRow) raises -> User:
         created_at=r.get_int8(3),
         updated_at=r.get_int8(4),
         version=r.get_int8(5),
+        kind=kind,
     )
 
 

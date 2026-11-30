@@ -15,8 +15,8 @@ from komira_test_vocabulary import scan_library
 
 
 def test_library_names_no_product_vocabulary() raises:
-    # All eight library files, so an empty staging cannot be a vacuous green.
-    var report = scan_library(String("src/directory"), 8)
+    # Every library file, so an empty staging cannot be a vacuous green.
+    var report = scan_library(String("src/directory"), 9)
     assert_equal(
         report,
         String(""),
