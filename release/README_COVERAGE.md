@@ -250,6 +250,7 @@ Run by nobody:
 | [`pplan_wire`](../src/pplan_wire/README.md) | no | no | mojo_library | yes | build gate |
 | [`proto_codec`](../src/proto_codec/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`protobuf`](../src/protobuf/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
+| [`push_fcm`](../src/push_fcm/README.md) | no | no | mojo_library | yes | build gate |
 | [`push_provider`](../src/push_provider/README.md) | no | no | mojo_library | yes | build gate |
 | [`rate_limit`](../src/rate_limit/README.md) | no | no | mojo_library | yes | build gate |
 | [`resource_gate`](../src/resource_gate/README.md) | no | no | mojo_library | yes | build gate |

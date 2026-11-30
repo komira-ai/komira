@@ -215,6 +215,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`plan_stats`](../src/plan_stats/) | depends on an unpublished library | imports `arrow`, `plan_expr` |
 | [`plan_wire`](../src/plan_wire/) | depends on an unpublished library | imports `arrow`, `plan_expr`, `plan_ir`, `scan_source` |
 | [`pplan_wire`](../src/pplan_wire/) | depends on an unpublished library | imports `arrow`, `physical_plan`, `plan_expr`, `plan_ir` |
+| [`push_fcm`](../src/push_fcm/) | depends on an unpublished library | imports `gcp_core`, `gcp_fcm`, `http_core`, `push_provider` |
 | [`push_provider`](../src/push_provider/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`rate_limit`](../src/rate_limit/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`resource_gate`](../src/resource_gate/) | depends on an unpublished library | imports `async_rt`, `authz_api`, `http_core`, `http_server` |
