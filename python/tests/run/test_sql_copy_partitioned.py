@@ -108,7 +108,7 @@ def test_escaped_and_null_values_read_back_with_pyarrow(lib_dir):
             "k=a%2Fb/data_0.parquet",
             "k=sp%20ace/data_0.parquet",
         ], tree(out)
-        part = ds.partitioning(pa.schema([("k", pa.string())]), flavor="hive", segment_encoding="uri")
+        part = ds.HivePartitioning(pa.schema([("k", pa.string())]), segment_encoding="uri")
         back = ds.dataset(out, format="parquet", partitioning=part).to_table()
         got = sorted(back.to_pylist(), key=lambda r: r["id"])
         assert got == [
