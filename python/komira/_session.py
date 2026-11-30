@@ -130,14 +130,13 @@ class Session:
         the file, and every later query reads the file with them. `delimiter`
         is the one ASCII character between fields; `header` says whether the
         first line holds the column names; `all_varchar=True` makes every
-        column a string. A query on a table registered with `header=False`
-        raises `KomiraError` naming `header=false`, as `read_csv(...,
-        header=false)` does: the engine does not yet name the columns of a
-        file without a header. `skip` is the number of lines to skip at the
-        start of the file before the header, as in SQL's `read_csv(...,
-        skip = n)` (pandas calls it `skiprows`); the schema is inferred after
-        them and every later query reads the file after them. A `skip` that
-        leaves no line of the file raises `KomiraError`.
+        column a string. With `header=False` every line is a row and the
+        columns are named `column0`, `column1`, ... as DuckDB names them.
+        `skip` is the number of lines to skip at the start of the file before
+        the header, as in SQL's `read_csv(..., skip = n)` (pandas calls it
+        `skiprows`); the schema is inferred after them and every later query
+        reads the file after them. A `skip` that leaves no line of the file
+        raises `KomiraError`.
 
         A missing, empty or unreadable file, or a `name` the session already
         has a table under (of any kind, in any case), raises `KomiraError`

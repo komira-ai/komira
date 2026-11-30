@@ -1,6 +1,6 @@
 # How do I read a CSV with an odd delimiter, no header or extra lines?
 
-Name the delimiter, `register_csv(..., delimiter="|")` in SQL or `komira.read_csv(..., sep=";")` on the pandas-shaped frame; `skip = n` (SQL) or `skiprows=n` skips lines above the header. A file with no header line is not read yet.
+Name the delimiter, `register_csv(..., delimiter="|")` in SQL or `komira.read_csv(..., sep=";")` on the pandas-shaped frame; read a file with no header line with `register_csv(..., header=False)` or `komira.read_csv(..., header=None)`, and skip lines above the header with `skip = n` (SQL) or `skiprows=n`.
 
 <!-- include example.py -->
 ```python
@@ -36,6 +36,17 @@ with komira.Session() as s:
 # pandas-shaped: skiprows= is the number of lines to skip, as in pandas.
 notes = komira.read_csv("notes.csv", skiprows=1)
 print(notes.sort_values("id").materialize().to_arrow().to_pylist())
+
+# No header line: every line is a row, and the columns are named column0,
+# column1, ... as DuckDB names them.
+Path("scores.csv").write_text('1,Ana,3\n2,"Bo, Jr.",5\n')
+
+with komira.Session() as s:
+    s.register_csv("scores", "scores.csv", header=False)
+    print(s.sql("SELECT * FROM scores ORDER BY column0").to_arrow().to_pylist())
+
+bare = komira.read_csv("scores.csv", header=None)
+print(bare.sort_values("column0").materialize().to_arrow().to_pylist())
 ```
 
 Output:
@@ -47,17 +58,18 @@ Output:
 [{'id': 5, 'name': 'Ed', 'qty': 1}, {'id': 6, 'name': 'Flo', 'qty': 4}]
 [{'id': 5, 'name': 'Ed', 'qty': 1}, {'id': 6, 'name': 'Flo', 'qty': 4}]
 [{'id': 5, 'name': 'Ed', 'qty': 1}, {'id': 6, 'name': 'Flo', 'qty': 4}]
+[{'column0': 1, 'column1': 'Ana', 'column2': 3}, {'column0': 2, 'column1': 'Bo, Jr.', 'column2': 5}]
+[{'column0': 1, 'column1': 'Ana', 'column2': 3}, {'column0': 2, 'column1': 'Bo, Jr.', 'column2': 5}]
 ```
 
 ## Notes
 
 - A delimiter is one ASCII character: `|`, `;`, a tab, or any other single ASCII character. `read_csv` takes it as `sep=`, `register_csv` as `delimiter=`, and SQL's `read_csv('file', delim = ';')` as `delim`.
-- The first line must hold the column names. A file with no header line is not read yet: a table registered with `header=False` is refused when a query reads it, because the engine would name the columns `col_0`, `col_1`, ... where DuckDB names them `column0`, `column1`, ... `probe_no_header.py` beside this page tries it and must fail with the line in `probe_no_header.error.txt`. komira-ai/komira#2364 tracks it.
+- A file with no header line: `register_csv(..., header=False)`, `komira.read_csv(..., header=None)` or SQL's `read_csv('file', header = false)` read every line as a row, and name the columns `column0`, `column1`, ... as DuckDB does (with eleven or more columns the index is padded to the same width: `column00`, `column01`, ..., `column10`). pandas would label them `0`, `1`, `2`; komira follows DuckDB's names, so the same SQL gives the same answer in both.
 - Skipping lines above the header works: SQL's `read_csv('file', skip = n)` and `register_csv(..., skip=n)` skip the first `n` lines, as DuckDB's `skip` does, and `komira.read_csv(..., skiprows=n)` takes pandas' integer `skiprows`. The first line after the skipped lines holds the column names (or the first record, with `header=False`).
 - Skipped lines are raw lines, ending at a line feed, a carriage return plus line feed, or a lone carriage return. A quote in a skipped note does not open a field, and a byte-order mark counts as part of line 1.
 - A negative skip is refused, as DuckDB refuses it. A skip that leaves no line to read is refused with `CSV_SKIP_PAST_END`, where DuckDB either fails to detect the file's dialect or answers an empty table; komira names the error instead.
 - pandas' `skiprows` as a list of row numbers or a callable drops chosen rows, which komira does not build: `komira.read_csv` refuses it with `UnsupportedOperation`. Only a whole number of lines is read.
-- The day a probe runs to the end, this page's check goes red, and the page and the catalogue status change with it.
 
 ## Related
 

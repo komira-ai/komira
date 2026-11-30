@@ -159,8 +159,8 @@ def test_skip_three_lines_of_mixed_width_notes() raises:
 def test_skip_without_a_header_makes_the_first_line_after_it_a_record() raises:
     var rb = _read("note\n1,Ana\n2,Bo\n", 1, False)
     assert_equal(rb.num_rows(), 2)
-    assert_equal(rb.schema.field_at(0).name, String("col_0"))
-    assert_equal(rb.schema.field_at(1).name, String("col_1"))
+    assert_equal(rb.schema.field_at(0).name, String("column0"))
+    assert_equal(rb.schema.field_at(1).name, String("column1"))
     ref ids = rb.column_at(0)
     assert_equal(Int(ids.as_primitive[DType.int64]().get(0)), 1)
 

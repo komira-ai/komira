@@ -174,15 +174,25 @@ const TASK_FILL_HINT_TEXT = "build the [fill] sub-target of the task pages' chec
 
 /// The row of a task page of the profile number `i` of PROFILES (the files
 /// are those of a task directory, named alone: the profile's example and
-/// `.txt`).
+/// `.txt`; and the profile's shared files, which every page shows as well,
+/// each by the extension and fence word its profile gives).
 fn TaskRow(comptime i: usize) type {
     const p = profiles.PROFILES[i];
     return struct {
-        const exts = [_]Ext{
-            .{ .ext = p.ext, .word = p.word, .shown = false },
-            .{ .ext = ".txt", .word = "text", .shown = false },
+        const exts = blk: {
+            var out: [2 + p.shared.len]Ext = undefined;
+            out[0] = .{ .ext = p.ext, .word = p.word, .shown = false };
+            out[1] = .{ .ext = ".txt", .word = "text", .shown = false };
+            for (p.shared, 0..) |sh, k| out[2 + k] = .{ .ext = sh.ext, .word = sh.word, .shown = false };
+            break :blk out;
         };
-        const required = [_][]const u8{ p.example, profiles.EXPECTED };
+        const required = blk: {
+            var out: [2 + p.shared.len][]const u8 = undefined;
+            out[0] = p.example;
+            out[1] = profiles.EXPECTED;
+            for (p.shared, 0..) |sh, k| out[2 + k] = sh.name;
+            break :blk out;
+        };
         const kind = Kind{
             .name = "task",
             .doc = "a task page",

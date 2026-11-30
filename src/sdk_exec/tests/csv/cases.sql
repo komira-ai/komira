@@ -17,6 +17,10 @@
 --             line break in a row
 -- skip_pipe.csv  one note line above a `|`-delimited header
 -- skip_quote.csv  a note line holding a quote and a comma above the header
+-- no_header.csv    no header line: an integer, a text and a double column,
+--                  a quoted comma and doubled quotes
+-- no_header_wide.csv  no header line, eleven columns, so DuckDB pads the
+--                  names to two digits (column00 .. column10)
 COPY (SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM read_csv('typed.csv'))) TO 'typed_types.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
 COPY (SELECT id, qty, price, name FROM read_csv('typed.csv')) TO 'typed_rows.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
 COPY (SELECT name, qty FROM read_csv('typed.csv') WHERE day >= DATE '2026-11-01' AND price > 2) TO 'typed_filter.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
@@ -40,3 +44,13 @@ COPY (SELECT count(*) AS n, sum(amount) AS total FROM read_csv('skip.csv', skip 
 COPY (SELECT * FROM read_csv('skip_pipe.csv', delim = '|', skip = 1)) TO 'skip_pipe_rows.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
 COPY (SELECT * FROM read_csv('skip_quote.csv', skip = 1)) TO 'skip_quote_rows.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
 COPY (SELECT * FROM read_csv('typed.csv', skip = 0)) TO 'skip0_rows.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM read_csv('skip_pipe.csv', delim = '|', skip = 2, header = false))) TO 'skip_no_header_types.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT * FROM read_csv('skip_pipe.csv', delim = '|', skip = 2, header = false)) TO 'skip_no_header_rows.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM read_csv('no_header.csv', header = false))) TO 'no_header_types.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT * FROM read_csv('no_header.csv', header = false)) TO 'no_header_rows.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT column1, column2 FROM read_csv('no_header.csv', header = false) WHERE column0 >= 2) TO 'no_header_filter.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT * FROM read_csv('no_header.csv', header = false, all_varchar = true)) TO 'no_header_varchar.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM read_csv('pipe.csv', delim = '|', header = false))) TO 'no_header_pipe_types.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT * FROM read_csv('pipe.csv', delim = '|', header = false)) TO 'no_header_pipe_rows.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM read_csv('no_header_wide.csv', header = false))) TO 'no_header_wide_types.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT * FROM read_csv('no_header_wide.csv', header = false)) TO 'no_header_wide_rows.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
