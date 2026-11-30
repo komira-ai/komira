@@ -2830,7 +2830,7 @@ struct _Parser(Movable):
                 # PARTITION BY node). win-running `SUM(value) OVER (...)`,
                 # win-rolling `AVG(value) OVER (... ROWS ...)`.
                 if self._is_kw("over"):
-                    return self._parse_window_agg(UInt8(agg), arg^, is_distinct)
+                    return self._parse_window_agg(UInt8(agg), arg^, is_distinct, name)
                 # ⭐ `name` — THE SOURCE TOKEN, lower-folded by the tokenizer,
                 # carried onto the node. `SXAGG_*` is a CODE and several names
                 # reach one (`avg` and `mean` are both SXAGG_AVG), so the
@@ -2853,6 +2853,7 @@ struct _Parser(Movable):
                         + "' requires an OVER (...) clause"
                     )
                 var wr = self._parse_over_clause(UInt8(wrank), String(""))
+                wr.func_text = String(name)
                 return SqlExpr.window(wr^)
             # VALUE window functions `LAG / LEAD / FIRST_VALUE / LAST_VALUE /
             # NTH_VALUE (col [, k [, default]]) OVER (...)`.
@@ -3010,7 +3011,7 @@ struct _Parser(Movable):
             return SXWIN_AVG
         raise Error("SQL bind error: unsupported aggregate in an OVER clause")
 
-    def _parse_window_agg(mut self, agg: UInt8, var arg: SqlExpr, is_distinct: Bool) raises -> SqlExpr:
+    def _parse_window_agg(mut self, agg: UInt8, var arg: SqlExpr, is_distinct: Bool, name: String) raises -> SqlExpr:
         """Finalize a `<agg>(<arg>) OVER (...)` windowed aggregate — the `over`
         keyword is at the current position. The argument must be a bare column
         (`SUM(value)`) or `*` (`COUNT(*)`); a complex aggregate argument in an OVER
@@ -3030,6 +3031,7 @@ struct _Parser(Movable):
                 + " column reference (e.g. `SUM(value) OVER ...`) or `*`"
             )
         var w = self._parse_over_clause(win_func, arg_col)
+        w.func_text = String(name)
         if arg.tag == SX_COLUMN:
             w.arg_qual = String(arg.qualifier)
         return SqlExpr.window(w^)
@@ -3070,6 +3072,7 @@ struct _Parser(Movable):
             )
         var w = self._parse_over_clause(func, String(""))
         w.value_offset = buckets
+        w.func_text = String(fname)
         return w^
 
     def _over_follows_call(self, lparen: Int) -> Bool:
@@ -3167,6 +3170,8 @@ struct _Parser(Movable):
         var dint: Int64 = 0
         var dfloat: Float64 = 0.0
         var dtext = String("")
+        var offset_written = False
+        var null_default = False
         if self._kind() == TK_COMMA:
             if func == SXWIN_FIRST_VALUE or func == SXWIN_LAST_VALUE:
                 raise Error(
@@ -3176,6 +3181,7 @@ struct _Parser(Movable):
             self._advance()
             var what = String("offset") if is_shift else String("n")
             offset = self._parse_value_window_int(fname, what)
+            offset_written = True
             if self._kind() == TK_COMMA:
                 if not is_shift:
                     raise Error(
@@ -3225,6 +3231,7 @@ struct _Parser(Movable):
                     self._advance()
                 elif not neg and self._is_kw("null"):
                     self._advance()  # a NULL default IS no default
+                    null_default = True
                 else:
                     raise Error(
                         "SQL not supported: the DEFAULT of " + fname + "(col, k,"
@@ -3255,6 +3262,9 @@ struct _Parser(Movable):
         w.default_int = dint
         w.default_float = dfloat
         w.default_text = dtext^
+        w.offset_written = offset_written
+        w.null_default = null_default
+        w.func_text = String(fname)
         return w^
 
     def _parse_over_clause(mut self, func: UInt8, arg_col: String) raises -> SqlWindowData:
@@ -3291,6 +3301,7 @@ struct _Parser(Movable):
         var pqual = List[String]()
         var oqual = List[String]()
         var nfirst = List[Optional[Bool]]()
+        var ascw = List[Bool]()  # parallel to `oby`: an `ASC` was written
         if self._is_kw("partition"):
             self._advance()
             self._expect_kw("by")
@@ -3310,11 +3321,14 @@ struct _Parser(Movable):
                 var c = self._parse_window_col(String("ORDER BY"), oq)
                 oqual.append(oq^)
                 var d = False
+                var asc = False
                 if self._is_kw("asc"):
                     self._advance()
+                    asc = True
                 elif self._is_kw("desc"):
                     self._advance()
                     d = True
+                ascw.append(asc)
                 var nf = Optional[Bool](None)
                 if self._is_kw("nulls"):
                     self._advance()
@@ -3340,6 +3354,7 @@ struct _Parser(Movable):
         w.partition_qual = pqual^
         w.order_qual = oqual^
         w.nulls_first = nfirst^
+        w.asc_written = ascw^
         if self._is_kw("rows") or self._is_kw("range"):
             self._parse_frame(w)
         self._expect(TK_RPAREN, "')' to close the OVER clause")
