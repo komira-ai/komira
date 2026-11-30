@@ -131,7 +131,16 @@ The outcome map and the channel check on their own:
 
 <!-- mojo-hidden from std.testing import assert_equal -->
 ```mojo
-from wns import wns_channel_refusal, wns_outcome
+from wns import WNS_CACHE_POLICY, WNS_CONTENT_TYPE, WNS_ENTRA_SCOPE, WNS_TTL_S, WNS_TYPE_RAW
+from wns import wns_channel_refusal, wns_outcome, wns_raw_request
+
+var request = wns_raw_request("https://db5.notify.windows.com/?token=a1", "tok-1", "evt-0001", "job.failed")
+assert_equal(request.body, '{"id":"evt-0001","kind":"job.failed"}')
+assert_equal(WNS_TYPE_RAW, "wns/raw")
+assert_equal(WNS_CONTENT_TYPE, "application/octet-stream")
+assert_equal(WNS_CACHE_POLICY, "cache")
+assert_equal(WNS_TTL_S, 3600)
+assert_equal(WNS_ENTRA_SCOPE, "https://wns.windows.com/.default")
 
 assert_equal(wns_outcome(200).name(), "accepted")
 assert_equal(wns_outcome(410).name(), "dead")
@@ -140,4 +149,28 @@ assert_equal(wns_outcome(401).name(), "transient")
 
 assert_equal(wns_channel_refusal("https://wns2-by3p.notify.windows.com/w/?token=BQYAAAA"), "")
 assert_equal(wns_channel_refusal("https://db5.notify.windows.com@collector.example/"), "has a host that is not a DNS name")
+```
+
+The production transport over http_client, here over http_core's scripted
+connector, which answers from a script and keeps what was written, so no
+socket is opened; production passes a TLS connector of its own:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from std.memory import ArcPointer
+from http_client.client import HttpClient
+from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+from wns import SystemWnsClock, WnsClock, WnsHttpTransport, WnsRequest
+
+var answer = List[UInt8]()
+answer.extend(Span(String("HTTP/1.1 410 Gone\r\nContent-Length: 0\r\n\r\n").as_bytes()))
+var written = ArcPointer[List[UInt8]](List[UInt8]())
+var connector = ScriptedConnector.with_stream_tls(ScriptedStream.from_read_script_with_capture(answer^, written))
+var transport = WnsHttpTransport[ScriptedConnector](HttpClient[ScriptedConnector].with_defaults(connector^))
+var status = transport.post_wake(WnsRequest(String("https://db5.notify.windows.com/?token=a1"), String("tok-1"), String("{}")))
+assert_equal(status, 410)
+assert_true(String(from_utf8_lossy=Span(written[].copy())).startswith("POST /?token=a1 HTTP/1.1\r\n"))
+
+var clock = SystemWnsClock()
+assert_true(clock.now_unix_seconds() > 0)
 ```

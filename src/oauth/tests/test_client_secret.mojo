@@ -10,9 +10,9 @@
 #   receives (grant type, client id, secret, scope, in that order and
 #   percent-encoded, the scope left out when ""), sent to the endpoint
 #   asked for; the client id and secret read back from it by `parse_form`.
-# - test_secret_answer_read: an answer in the shape a WNS token endpoint
-#   gives (`token_type` in lower case, a lifetime of a day, a member this
-#   package does not know) is read to its token and lifetime.
+# - test_secret_answer_read: an answer with `token_type` in lower case, a
+#   lifetime of a day and a member this package does not know is read to
+#   its token and lifetime.
 # - test_secret_failures: each failure's exact message, the same texts as
 #   the assertion client's; the transport's own text (which holds the form,
 #   and so the secret) and a body's description never appear.
@@ -34,7 +34,7 @@
 # main runs every test and reports every failure.
 # =============================================================================
 
-from std.testing import assert_equal, assert_false, assert_true
+from std.testing import assert_equal, assert_false
 
 from oauth import (
     OAUTH_REFRESH_SKEW_S,

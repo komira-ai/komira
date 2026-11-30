@@ -53,7 +53,6 @@ from oauth import (
     render_token_response,
 )
 from push_provider import (
-    DeliveryOutcome,
     DeviceCredential,
     DeviceTransport,
     ProviderRegistry,
@@ -143,7 +142,7 @@ struct _Clock(Movable, WnsClock):
     var _cell: ArcPointer[_Cell]
 
     def __init__(out self, cell: ArcPointer[_Cell]):
-        self._cell = cell.copy()
+        self._cell = ArcPointer[_Cell](copy=cell)
 
     def now_unix_seconds(mut self) -> Int64:
         return self._cell[].now

@@ -138,7 +138,7 @@ served from the source, over a transport that answers from a script:
 
 ```mojo module
 from std.testing import assert_equal
-from oauth import ClientSecretSource, TokenEndpointReply, TokenEndpointTransport, render_token_response
+from oauth import ClientSecretSource, TokenEndpointReply, TokenEndpointTransport, client_secret_form, fetch_client_secret_token, render_token_response
 from secret_store import SecretValue
 
 
@@ -173,6 +173,18 @@ def main() raises:
     source.invalidate()
     _ = source.access_token(1002)
     assert_equal(len(source.transport().forms), 2)
+
+    # One request on its own, and the body it sends (no scope here).
+    var one = OneAnswer()
+    var answer = fetch_client_secret_token(
+        one, SecretValue.from_string("k"), client_id="c",
+        token_endpoint="https://login.example/token", scope="",
+    )
+    assert_equal(answer.access_token, "tok-1")
+    assert_equal(
+        client_secret_form(SecretValue.from_string("k"), client_id="c", scope=""),
+        "grant_type=client_credentials&client_id=c&client_secret=k",
+    )
 ```
 
 A device authorization answer, and the answer a polling device gets while

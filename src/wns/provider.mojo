@@ -28,7 +28,8 @@
 #   2. The token. When the source cannot get one, `send_one` raises
 #      `wns: no access token: <oauth's error>`: no send could succeed, so
 #      the whole fan-out stops, loudly. oauth's error holds no secret, token
-#      or body byte.
+#      or body byte. (`wake_data` failing to build the body, which `json`
+#      never does for two string members, would raise too.)
 #   3. The POST (request.mojo). A transport that raises (no answer: refused,
 #      unreachable, past the HTTP client's deadline) is TRANSIENT; any other
 #      failure of one credential is an outcome too, never a raise.

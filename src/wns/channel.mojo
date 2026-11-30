@@ -67,7 +67,7 @@ def _lower(c: UInt8) -> UInt8:
 
 
 def wns_channel_refusal(uri: String) -> String:
-    """"" for a channel URI a wake may be sent to, else the first problem
+    """The empty string for a channel URI a wake may be sent to, else the first problem
     (see the file header). Never raises."""
     var b = uri.as_bytes()
     var prefix_text = String(_HTTPS)

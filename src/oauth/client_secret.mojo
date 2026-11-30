@@ -6,9 +6,7 @@
 # =============================================================================
 #
 # Some token endpoints take no signed assertion: they issue a client a
-# secret and read it from the form. Windows Push Notification Services is
-# one (its token endpoints take the app's client id, its secret and the
-# scope `notify.windows.com` or `https://wns.windows.com/.default`).
+# secret and read it from the form, with the scope the resource asks for.
 #
 # REQUEST. `client_secret_form(client_secret, client_id=, scope=)` writes,
 # in this order,
