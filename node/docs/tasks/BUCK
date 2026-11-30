@@ -1,0 +1,225 @@
+load("@komira//node:install_test.bzl", "INSTALL_REGISTRY")
+load("@komira//node:task_examples.bzl", "npm_registry_install", "npm_task_example", "npm_task_examples")
+load("@komira//tools/build/platforms:defs.bzl", "DARWIN_ARM64")
+load("@komira//tools/build/readme_examples:task_pages.bzl", "task_pages_check")
+
+# The TypeScript examples of the common tasks (docs/tasks/README.md): one
+# directory per task, `<rank>-<slug>/`, after an entry of
+# docs/tasks/catalogue.json, each holding example.ts, expected_output.txt
+# and page.md.
+
+# Every file of every task directory, at its path below this package: the
+# directory the checks below read.
+_FILES = glob(["*/**"])
+
+filegroup(
+    name = "tree",
+    srcs = _FILES,
+)
+
+# The catalogue against the directories (tools/build/readme_examples/task_pages.bzl):
+# each directory is a task that is not a gap, holds exactly its three files,
+# and its page shows example.ts and expected_output.txt byte for byte; every
+# gap names its issues. `:pages[check]` is the same commands' freshness check
+# of the pages that a package README has, `:pages[fill]` the patch that mends a
+# stale page (git apply it from the repository root).
+task_pages_check(
+    name = "pages",
+    profile = "typescript",
+    catalogue = "komira//docs/tasks:catalogue.json",
+    catalogue_display = "docs/tasks/catalogue.json",
+    srcs = _FILES,
+    tree = ":tree",
+    display = "node/docs/tasks",
+)
+
+# Each task's example, one target per directory, named as the directory: the
+# package's tarball and the platform package installed into an empty project
+# by the pinned npm with the pinned apache-arrow and nothing else, no network,
+# example.ts type-checked there under strict with the pinned TypeScript and run
+# by the pinned Node.js 24 from a new empty directory, what it prints held to
+# expected_output.txt byte for byte (tools/build/node_tools, `run-task-example`).
+# And each probe, `<task>__probe_<name>`: it must throw exactly its recorded
+# line. A probe that runs to the end is red: the feature exists, and the page,
+# its catalogue status and the probe change with it.
+#
+# `:examples` is the aggregate of all of them (node/task_examples.bzl): the one
+# root of the check set (its file, ci/roots/komira/node/docs/tasks:examples)
+# for them, so a task directory added or removed changes no file outside its
+# own. Building it, on linux-x86_64 in the pull request's check, builds every
+# example and probe, and one that fails is named by its own label.
+npm_task_examples(
+    name = "examples",
+    files = _FILES,
+    tree = ":tree",
+    display = "node/docs/tasks",
+)
+
+# The examples as anyone gets the package (node/task_examples.bzl,
+# `npm_registry_install`): the tarballs npm.yml publishes, served by a loopback
+# npm registry, `npm install @komira-ai/komira` run in an empty folder by the
+# pinned npm, the command a user types, and every task's example.ts
+# type-checked and run there by the pinned Node.js 24, what it prints held to
+# expected_output.txt byte for byte. npm resolves the platform package and the
+# peer, apache-arrow, by their names, as it does from registry.npmjs.org; a
+# request for anything outside the tarballs fails the run.
+#
+# On linux-x86_64 the main package names the linux-x64 package alone, as the
+# set :package is published in (//release:npm_packages). Built by the pull
+# request's check, and by npm.yml's test job with the release stamp.
+npm_registry_install(
+    name = "install_from_registry",
+    display = "node/docs/tasks",
+    tree = ":tree",
+)
+
+# The same on macOS arm64, on a macOS worker: the main package that names both
+# platform packages (//release:npm_packages_macos_arm64's), the macOS package,
+# and the peer's closure; the registry answers the linux-x64 package 404, which
+# npm skips as an optional dependency of another platform, and the Mach-O addon
+# and libkomira load from what npm wrote. Built by npm.yml's macOS job
+# (`--target-platforms komira//tools/build/platforms:darwin-arm64`), never by a
+# pull request (rule B9).
+npm_registry_install(
+    name = "install_from_registry_macos_arm64",
+    act = "komira//tools/build/node_tools:node_act_darwin",
+    absent = ["@komira-ai/komira-linux-x64-gnu"],
+    display = "node/docs/tasks",
+    node = "komira//third_party/node:node_macos_arm64",
+    tarballs = [
+        "komira//node:package_macos_arm64",
+        "komira//node:package_with_macos_arm64",
+    ] + INSTALL_REGISTRY,
+    tree = ":tree",
+    exec_compatible_with = DARWIN_ARM64,
+    target_compatible_with = DARWIN_ARM64,  # komira-limit:npm-macos-arm64
+)
+
+# Its refusals, each a run that must fail with exactly its line. A set that
+# lacks the platform package: npm asks the registry for it by name.
+npm_registry_install(
+    name = "refuses_registry_without_platform_package",
+    display = "node/docs/tasks",
+    tarballs = ["komira//node:package"] + INSTALL_REGISTRY,
+    tree = ":tree",
+    expect_failure = "install: the registry was asked for what the set does not hold: GET /@komira-ai%2fkomira-linux-x64-gnu",
+)
+
+# A set that lacks the peer, apache-arrow: npm asks for it by name.
+npm_registry_install(
+    name = "refuses_registry_without_peer",
+    display = "node/docs/tasks",
+    tarballs = ["komira//node:package", "komira//node:package_linux_x64"],
+    tree = ":tree",
+    expect_failure = "install: the registry was asked for what the set does not hold: GET /apache-arrow",
+)
+
+_TASK = "75-join-value-falls-two-bounds"
+
+_DIR = "node/docs/tasks/" + _TASK + "/"
+
+# The same run on rank 75's example held to an expected output that differs in
+# its second line: it must fail, naming the task and that line.
+filegroup(
+    name = "tree_wrong_expected_output",
+    srcs = {
+        _TASK + "/example.ts": _TASK + "/example.ts",
+        _TASK + "/expected_output.txt": "komira//node:tests/fixtures/task_wrong_expected_output.txt",
+    },
+)
+
+npm_task_example(
+    name = "refuses_wrong_expected_output",
+    display = "node/docs/tasks",
+    tree = ":tree_wrong_expected_output",
+    task = _TASK,
+    expect_failure = _DIR + "expected_output.txt:2: expected \"1\t5\tmid\", printed \"1\t5\tlow\"",
+)
+
+# The registry install over the same tree: the one example that differs fails
+# the run with the same line.
+npm_registry_install(
+    name = "refuses_registry_wrong_expected_output",
+    display = "node/docs/tasks",
+    tree = ":tree_wrong_expected_output",
+    expect_failure = _DIR + "expected_output.txt:2: expected \"1\t5\tmid\", printed \"1\t5\tlow\"",
+)
+
+# An example that throws: the run must fail naming the task, the line and the
+# error.
+filegroup(
+    name = "tree_example_throws",
+    srcs = {
+        _TASK + "/example.ts": "komira//node:tests/fixtures/task_example_throws.ts",
+        _TASK + "/expected_output.txt": _TASK + "/expected_output.txt",
+    },
+)
+
+npm_task_example(
+    name = "refuses_example_that_throws",
+    display = "node/docs/tasks",
+    tree = ":tree_example_throws",
+    task = _TASK,
+    expect_failure = _DIR + "example.ts:4: threw RangeError: the input has no column amount",
+)
+
+# An example that does not type-check: the run must fail with the compiler's
+# first error, naming the file, the line and the column, and never run it.
+filegroup(
+    name = "tree_example_type_error",
+    srcs = {
+        _TASK + "/example.ts": "komira//node:tests/fixtures/task_example_type_error.ts",
+        _TASK + "/expected_output.txt": _TASK + "/expected_output.txt",
+    },
+)
+
+npm_task_example(
+    name = "refuses_example_that_does_not_typecheck",
+    display = "node/docs/tasks",
+    tree = ":tree_example_type_error",
+    task = _TASK,
+    expect_failure = _DIR + "example.ts:3:7: error TS2322: Type 'string' is not assignable to type 'number'.",
+)
+
+# A probe that runs to the end, a probe that throws another line than its
+# recorded one, and a probe that throws a SyntaxError (which a probe never
+# does, whatever line it records): each run must fail, naming the probe's file.
+filegroup(
+    name = "tree_probes",
+    srcs = {
+        _TASK + "/probe_other.error.txt": "komira//node:tests/fixtures/task_probe_other_error.txt",
+        _TASK + "/probe_other.ts": "komira//node:tests/fixtures/task_probe_raises.ts",
+        _TASK + "/probe_runs.error.txt": "komira//node:tests/fixtures/task_probe_other_error.txt",
+        _TASK + "/probe_runs.ts": "komira//node:tests/fixtures/task_probe_runs.ts",
+        _TASK + "/probe_syntax.error.txt": "komira//node:tests/fixtures/task_probe_syntax_error.txt",
+        _TASK + "/probe_syntax.ts": "komira//node:tests/fixtures/task_probe_syntax_error.ts",
+    },
+)
+
+npm_task_example(
+    name = "refuses_probe_that_runs",
+    display = "node/docs/tasks",
+    tree = ":tree_probes",
+    probe = _TASK + "/runs",
+    expect_failure = _DIR + "probe_runs.ts: ran to the end, " +
+                     "but probe_runs.error.txt says it fails with \"Error: another refusal\": " +
+                     "if komira does this now, update the page, its catalogue status and the probe",
+)
+
+npm_task_example(
+    name = "refuses_probe_with_another_error",
+    display = "node/docs/tasks",
+    tree = ":tree_probes",
+    probe = _TASK + "/other",
+    expect_failure = _DIR + "probe_other.error.txt:1: " +
+                     "expected \"Error: another refusal\", threw \"Error: komira cannot do this yet\"",
+)
+
+npm_task_example(
+    name = "refuses_probe_with_syntax_error",
+    display = "node/docs/tasks",
+    tree = ":tree_probes",
+    probe = _TASK + "/syntax",
+    expect_failure = _DIR + "probe_syntax.ts: threw SyntaxError: not a probe, " +
+                     "and a probe fails for what komira cannot do yet, never for a SyntaxError or a module that cannot be found",
+)

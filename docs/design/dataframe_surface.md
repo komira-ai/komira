@@ -7,9 +7,9 @@ capture of a user function (`komira._capture`) and the UDF worker runtime (`komi
 in part, in `python/komira/_frame.py` and `python/komira/pl/`, and `materialize` and `collect` run the plan
 through `komira_plan_stream`. What each skin does today is one page per feature under
 [python/docs/](../../python/docs/dataframe/overview.md), and what each capability has and lacks is its
-row of the capability map in [dataframe_surface_verbs.md](dataframe_surface_verbs.md); this paragraph lists
+section of the capability map in [dataframe_surface_verbs.md](dataframe_surface_verbs.md); this paragraph lists
 neither. The verbs, the plan each one builds and
-its matrix row are in [dataframe_surface_verbs.md](dataframe_surface_verbs.md). This document gives
+its matrix cell are in [dataframe_surface_verbs.md](dataframe_surface_verbs.md). This document gives
 the rules those verbs follow.
 
 ## What problem does this solve?
@@ -42,7 +42,8 @@ The evidence that the surface is missing today:
 - The plan shapes that a pandas-shaped and a polars-shaped frontend emit for seventeen programs are
   pinned, without Python, by [komira_pandas_door_e2e](../../src/tests/e2e/komira_pandas_door_e2e/).
 - The pandas and polars rows of the [surface capability matrix](../surface_capability_matrix.md) are
-  empty: no `pandas_e2e` or `polars_e2e` package exists.
+  filled, a cell at a time, by the tests of `src/tests/e2e/pandas_e2e` and `polars_e2e` (section 10);
+  the matrix's census lists the cells still empty.
 
 These are fixed before this design and not reopened here:
 
@@ -520,8 +521,10 @@ The matrix lint requires a surface's tests in `src/tests/e2e/<surface>_e2e` and 
 Python only inside its surface entries.
 
 So `src/tests/e2e/pandas_e2e` and `src/tests/e2e/polars_e2e` hold `python_binding_test` targets, and
-those two paths join the Python surface entries in the pull request that adds the first cell. That entry
-is a ruling the owner approves, as the Python package design's entry was.
+those two paths are Python surface entries (`tests/python_closure_allowlist.bzl`), by the owner's ruling,
+as the Python package design's entry was; they joined with the first cells. The matrix lint counts a
+`python_binding_test` or `py_test` as a test (both give `PythonTestInfo`), and the Python closure check
+does not walk the matrix's edges to the tests it names, since the matrix only reads their providers.
 
 The alternative was to move the Python surfaces' packages under `python/`. That would change the matrix
 lint and its tests, and would put two surfaces' tests somewhere other than the other four surfaces'.
@@ -634,11 +637,11 @@ package design). D4 to D18 are this design's own.
   capability in what the builders make
   ([dataframe_surface_verbs.md](dataframe_surface_verbs.md#grounding-that-no-surface-reaches)).
 - `subquery` has no spelling in either library, and `json_extract` has none in pandas. So the
-  polars-shaped skin leaves 2 of its 52 cells empty by decision, and the pandas-shaped skin leaves 3
-  (counted from the verbs document's table).
+  polars-shaped skin leaves `between` and `subquery` empty by decision, and the pandas-shaped skin
+  `json_extract` too (the verbs document's capability map lists them).
 - The early engine refuses at `lower` some of what the skins can build:
   a distinct over an explicit column list, a source other than Parquet, in memory, CSV, JSON Lines or an
-  Iceberg table, and a CSV scan with `header=false` ([src/lowering/README.md](../../src/lowering/README.md)); a whole-row distinct runs only
+  Iceberg table ([src/lowering/README.md](../../src/lowering/README.md)); a whole-row distinct runs only
   over one fixed-width or string column, or several dictionary-encoded string columns. These plans raise at the terminal with the engine's code
   until the engine runs them.
 

@@ -261,8 +261,10 @@ zig_test(
 # builds hold up nothing, no workflow that runs on a pull request names a macOS platform outside
 # pr.yml's macOS part (which holds its contract: the macOS keys in a file only its build step names,
 # that step bounded and through the buck2-farm action), the check set holds no macOS build or macOS
-# wheel target, and the set's definition is one list; release-macos-result's script, run for each
-# result of the build job, passes only a build that succeeded. A build action.
+# wheel target, and the set's definition is one list; its last farm step builds every //src library
+# (//release:darwin_src_libs) for darwin-arm64 and is reported by name when it fails;
+# release-macos-result's script, run for each result of the build job, passes only a build that
+# succeeded. A build action.
 zig_test(
     name = "release_macos_cases",
     exec_compatible_with = LINUX_X86_64,
@@ -270,6 +272,7 @@ zig_test(
     imports = [
         ".github/workflows/release_macos_harness_test.zig",
         ".github/workflows/release_macos_result_test.zig",
+        ".github/workflows/release_macos_src_test.zig",
     ],
     data = dict(
         {
@@ -354,8 +357,10 @@ no_endpoint(
 # src/), so a new one is checked with no edit here. `map` is the module map:
 # every one of those packages has exactly one row there, and no row names a
 # directory that is not a package, so a new, moved or deleted package fails
-# here until the map says so. Declared in every checkout, so a repository
-# using komira as a cell builds it by name.
+# here until the map says so. The rows of each table of the map are in name
+# order, so two changes that each add a package edit different lines.
+# Declared in every checkout, so a repository using komira as a cell builds
+# it by name.
 src_layout(
     name = "src_layout",
     map = "docs/architecture.md",
@@ -508,7 +513,7 @@ _TESTS_LINTS = [
 [surface_capability_matrix(
     name = "surface_capability_matrix",
     capabilities = CAPABILITIES,
-    floor = 31,
+    floor = 86,
     grounding = {
         "src/arrow/write_target.mojo": ["WFMT_"],
         "src/plan_expr/expr.mojo": ["EXPR_"],

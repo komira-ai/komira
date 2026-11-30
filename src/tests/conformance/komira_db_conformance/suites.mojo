@@ -32,6 +32,12 @@ from komira_db_conformance.neutral_checks import (
     check_tx_rollback_undoes_create,
     check_tx_commit_keeps,
 )
+from komira_db_conformance.due_checks import (
+    check_due_claim_earliest_first,
+    check_due_claim_lease,
+    check_due_claim_stale_release,
+    check_due_claim_two_claimants_one_wins,
+)
 from komira_db_conformance.type_checks import (
     check_text,
     check_int4,
@@ -226,6 +232,26 @@ def run_neutral_suite[T: NeutralTarget](mut t: T, gaps: List[KnownGap]) raises:
         r.ok(String("claim_rows"))
     except e:
         r.fail(String("claim_rows"), String(e))
+    try:
+        check_due_claim_earliest_first[T](t)
+        r.ok(String("due_claim_earliest_first"))
+    except e:
+        r.fail(String("due_claim_earliest_first"), String(e))
+    try:
+        check_due_claim_lease[T](t)
+        r.ok(String("due_claim_lease"))
+    except e:
+        r.fail(String("due_claim_lease"), String(e))
+    try:
+        check_due_claim_two_claimants_one_wins[T](t)
+        r.ok(String("due_claim_two_claimants_one_wins"))
+    except e:
+        r.fail(String("due_claim_two_claimants_one_wins"), String(e))
+    try:
+        check_due_claim_stale_release[T](t)
+        r.ok(String("due_claim_stale_release"))
+    except e:
+        r.fail(String("due_claim_stale_release"), String(e))
     try:
         check_tx_rollback_undoes_create[T](t)
         r.ok(String("tx_rollback_undoes_create"))

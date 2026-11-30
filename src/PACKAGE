@@ -1,0 +1,8 @@
+# The default visibility of a target of src/ that names none: the cell root's (the aggregate of the
+# pull request check, `//ci:pr`), and the macOS list of every //src library, `//release:darwin_src_libs`
+# (release/darwin_src.bzl), which depends on every library target of src/ so that release-macos.yml
+# builds each for darwin-arm64.
+package(
+    inherit = True,
+    visibility = ["komira//release:"],
+)

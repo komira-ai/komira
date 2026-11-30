@@ -1,4 +1,4 @@
-load("@komira//python:dependencies.bzl", "DUCKDB_WHEEL", "PROTOBUF_MACOS", "PROTOBUF_REQUIREMENT", "PYARROW_MACOS", "PYARROW_WHEELS")
+load("@komira//python:dependencies.bzl", "DUCKDB_WHEEL", "PROTOBUF_MACOS", "PROTOBUF_REQUIREMENT", "PYARROW_MACOS", "PYARROW_MACOS_OTHER_WHEELS", "PYARROW_WHEELS")
 load("@komira//python:pythons.bzl", "PYTHONS")
 load("@komira//third_party/python:pins.bzl", "PROTOBUF_EDGES", "PROTOBUF_EDGES_MACOS", "WHEELS")
 load("@komira//tools/build/ci:aggregate.bzl", "ci_aggregate")
@@ -367,7 +367,13 @@ _ISA_FIXTURES = [
     url = w["url"],
     sha256 = w["sha256"],
     size_bytes = w["size"],
-    visibility = ["komira//python:", "komira//python/docs/tasks:"],
+    visibility = [
+        "komira//python/bench_lane:",
+        "komira//python/docs/reference:",
+        "komira//python/docs/sql_tasks:",
+        "komira//python/docs/tasks:",
+        "komira//python:",
+    ],
 ) for w in PYARROW_WHEELS.values()]
 
 # The pinned DuckDB wheel, installed beside komira's wheel by the analysis job
@@ -380,16 +386,31 @@ pinned_file(
     visibility = ["komira//python:"],
 )
 
-# Read only by the macOS wheel's install test, which runs from
-# the macOS jobs of pypi.yml alone, never in a pull request.
+# Read by the macOS wheel's install test, which runs from the macOS jobs of
+# pypi.yml alone, and by the macOS twins of the common-task examples
+# (python/docs/tasks/BUCK), which pr.yml's macOS part builds for the examples a
+# change reaches.
 pinned_file(
     name = PYARROW_MACOS["file"],
     url = PYARROW_MACOS["url"],
     sha256 = PYARROW_MACOS["sha256"],
     size_bytes = PYARROW_MACOS["size"],
     target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
-    visibility = ["komira//python:", "komira//python/docs/tasks:"],
+    visibility = ["komira//python:", "komira//python/docs/sql_tasks:", "komira//python/docs/tasks:"],
 )
+
+# The macOS arm64 pyarrow wheels of the other supported minors
+# (PYARROW_MACOS_OTHER_WHEELS: CPython 3.11, 3.12 and 3.14), read only by the
+# common-task examples' macOS runs on those minors (python/docs/tasks/BUCK,
+# `:examples_macos_arm64_py311` and so on), which release-macos.yml builds.
+[pinned_file(
+    name = w["file"],
+    url = w["url"],
+    sha256 = w["sha256"],
+    size_bytes = w["size"],
+    target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
+    visibility = ["komira//python/docs/tasks:"],
+) for w in PYARROW_MACOS_OTHER_WHEELS.values()]
 
 [python_wheel(
     name = "pyarrow-" + PYARROW_WHEELS[p["suffix"]]["file"].split("-")[2],
@@ -446,7 +467,10 @@ _PYARROW = {
 # on 127.0.0.1, port 0, which verify each request's SigV4 or Shared Key
 # signature, or its SAS): an s3:// key and glob with AwsKeys, an az:// blob
 # with AzureKey and a glob with AzureSas answer SQL, and no request carries a
-# secret; rebinding replaces a table of any kind; local files bind by path; a
+# secret; a gs:// object with GcpToken is read from the endpoint it names (a
+# loopback listener that hangs up counts the dial; the refusal names no
+# token), and an http:// endpoint, ANONYMOUS and a region on gs:// are refused
+# before any dial; rebinding replaces a table of any kind; local files bind by path; a
 # wrong secret is refused by the store and binds nothing; each named refusal
 # of the library, word for word, as the class its code picks, leaving the
 # name's table as it was; no secret in a DEBUG log record or a repr; and the
@@ -600,6 +624,7 @@ c_shared_lib(
         "events.jsonl": "fixtures/events.jsonl",
         "libkomira": LIBKOMIRA,
         "people.csv": "fixtures/people.csv",
+        "people_no_header.csv": "fixtures/people_no_header.csv",
         "people_pipe.csv": "fixtures/people_pipe.csv",
         "two_columns.parquet": PARQUET,
     },
@@ -647,9 +672,10 @@ _FRAMES = {
 # is third_party/python's; for each other minor all three are installed here,
 # as `:protobuf-<version><suffix>` (`:protobuf-7.36.2_py311`). Each wheel is
 # `abi3`, one file for every minor.
-# The 7.36.2 file is also the one the wheel's install tests (python/BUCK)
-# install beside komira's wheel (`PROTOBUF_WHEEL`, python/dependencies.bzl),
-# and `PROTOBUF_MACOS` the one the macOS wheel's install test installs. The
+# The 7.36.2 file is also the one the wheel's install tests (python/BUCK) and
+# the API reference's build (python/docs/reference/BUCK) install beside
+# komira's wheel (`PROTOBUF_WHEEL`, python/dependencies.bzl), and
+# `PROTOBUF_MACOS` the one the macOS wheel's install test installs. The
 # 3.13 edges have a macOS file as well (`PROTOBUF_EDGES_MACOS`: `universal2`),
 # which `:protobuf-<version>` installs with CPython 3.13 on macOS, as
 # third_party/python's wheels do; the other minors' interpreters are linux
@@ -661,7 +687,13 @@ _PROTOBUF_UPPER = [w for w in WHEELS if w["name"] == "protobuf"]
     url = w["url"],
     sha256 = w["sha256"],
     size_bytes = w["size"],
-    visibility = ["komira//python:", "komira//python/docs/tasks:"] if w in _PROTOBUF_UPPER else [],
+    visibility = [
+        "komira//python/bench_lane:",
+        "komira//python/docs/reference:",
+        "komira//python/docs/sql_tasks:",
+        "komira//python/docs/tasks:",
+        "komira//python:",
+    ] if w in _PROTOBUF_UPPER else [],
 ) for w in PROTOBUF_EDGES + _PROTOBUF_UPPER]
 
 _EDGE_MACOS_FILE = {v: m["url"].rsplit("/", 1)[1] for v, m in PROTOBUF_EDGES_MACOS.items()}
@@ -675,15 +707,17 @@ _EDGE_MACOS_FILE = {v: m["url"].rsplit("/", 1)[1] for v, m in PROTOBUF_EDGES_MAC
     target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
 ) for v, m in PROTOBUF_EDGES_MACOS.items()]
 
-# Read only by the macOS wheel's install test, which runs from
-# the macOS jobs of pypi.yml alone, never in a pull request.
+# Read by the macOS wheel's install test, which runs from the macOS jobs of
+# pypi.yml alone, and by the macOS twins of the common-task examples
+# (python/docs/tasks/BUCK), which pr.yml's macOS part builds for the examples a
+# change reaches.
 pinned_file(
     name = PROTOBUF_MACOS["file"],
     url = PROTOBUF_MACOS["url"],
     sha256 = PROTOBUF_MACOS["sha256"],
     size_bytes = PROTOBUF_MACOS["size"],
     target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
-    visibility = ["komira//python:", "komira//python/docs/tasks:"],
+    visibility = ["komira//python:", "komira//python/docs/sql_tasks:", "komira//python/docs/tasks:"],
 )
 
 # CPython 3.13: the edges' macOS file and `:cpython_macos` for a macOS target
@@ -855,7 +889,9 @@ _CASES = [
 # The wheel tags the install driver (wheel_install_run.py) installs and
 # refuses, as pip does: exact tags on their own minor, the stable ABI
 # (`cp3<k>-abi3`, protobuf's wheels) on its minor and later ones, the machine,
-# the C library's version, and on macOS `universal2`.
+# the C library's version, and on macOS `universal2`; and the requirements it
+# holds an installed distribution to: a `sys_platform` or `python_version`
+# marker evaluated for this interpreter, any other marker refused by name.
 py_test(
     name = "wheel_install_run_test",
     src = "test_wheel_install_run.py",
@@ -1019,9 +1055,11 @@ _FAMILY_FILES = {d: glob([d + "/test_*.py"]) for d in _FAMILIES}
     **_ON[p["suffix"]]
 ) for p in PYTHONS for f in _FAMILY_FILES["pl"]]
 
-# pl_oracle/: tests of komira.pl against polars, on the real libkomira and
-# CPython 3.13 alone (the minor with a pinned polars): the plan modules,
-# protobuf, polars and pyarrow.
+# pl_oracle/: tests of komira.pl against polars, and its edges, on the real
+# libkomira and CPython 3.13 alone (the minor with a pinned polars): the plan
+# modules, protobuf, polars and pyarrow. The programs held to polars one
+# capability at a time are the polars cells of the surface capability matrix,
+# in src/tests/e2e/polars_e2e.
 [python_binding_test(
     name = test_target_name(f),
     src = f,
@@ -1204,28 +1242,56 @@ python_binding_test(
     "fixtures/previous_release_only.txt",
 ]]
 
-# The install driver, which every wheel_install_test runs, here and in
-# python/docs/tasks.
+# The install driver, which every wheel_install_test and wheel_install_build
+# runs, here, in python/docs/tasks and in python/docs/reference.
 export_file(
     name = "wheel_install_run.py",
     # The fixture trees of tools/build/ci/tasks_cases.bzl configure it, never run it.
-    visibility = ["komira//python:", "komira//python/docs/task_tree_fixture/...", "komira//python/docs/tasks:"],
+    visibility = [
+        "komira//python/bench_lane:",
+        "komira//python/docs/reference:",
+        "komira//python/docs/sql_tasks:",
+        "komira//python/docs/task_tree_fixture/...",
+        "komira//python/docs/tasks:",
+        "komira//python:",
+    ],
 )
 
-# The driver of the common-task examples (run_task_example.py), and the
-# fixtures its refusing cases run (python/docs/tasks/BUCK): the wrong expected
-# output they hold rank 1's example to, an example that raises, and probes that
-# run to the end or raise another line than their recorded one.
+# The driver of the common-task examples (run_task_example.py), which the
+# Python tree (python/docs/tasks/BUCK) and the SQL tree
+# (python/docs/sql_tasks/BUCK) both run.
+export_file(
+    name = "run_task_example.py",
+    visibility = ["komira//python/docs/sql_tasks:", "komira//python/docs/tasks:"],
+)
+
+# The fixtures its refusing cases run (python/docs/tasks/BUCK): the wrong
+# expected output they hold rank 1's example to, an example that raises, and
+# probes that run to the end or raise another line than their recorded one.
 [export_file(
     name = f,
     visibility = ["komira//python/docs/tasks:"],
 ) for f in [
-    "run_task_example.py",
     "fixtures/task_wrong_expected_output.txt",
     "fixtures/task_example_raises.py",
     "fixtures/task_probe_raises.py",
     "fixtures/task_probe_runs.py",
     "fixtures/task_probe_other_error.txt",
+]]
+
+# The same for the SQL tree (python/docs/sql_tasks/BUCK): the wrong expected
+# output they hold rank 75's example to, an example over a table that does not
+# exist, and probes that run to the end or fail with another message than
+# their recorded one.
+[export_file(
+    name = f,
+    visibility = ["komira//python/docs/sql_tasks:"],
+) for f in [
+    "fixtures/sql_task_example_fails.sql",
+    "fixtures/sql_task_probe_fails.sql",
+    "fixtures/sql_task_probe_other_error.txt",
+    "fixtures/sql_task_probe_runs.sql",
+    "fixtures/sql_task_wrong_expected_output.txt",
 ]]
 
 # The komira/python UDF runtime (src/udf_python) behind a ctypes host of its C

@@ -19,10 +19,10 @@ way; and
 `komira_register_arrow_stream`, which drains a host's Arrow C stream into a
 table the session holds in memory, which SQL on the session reads by name; and
 `komira_add_sql_binding`, which binds a table name to the protobuf bytes of a
-`WireBoundSource` (a local Parquet path, or Parquet objects of an `s3://` or
-`az://` location read with a credential sealed on the session), replacing a
-table of that name; `komira_sql_stream` reads such a table through the object
-store.
+`WireBoundSource` (a local Parquet path, or Parquet objects of an `s3://`,
+`az://` or `gs://` location read with a credential sealed on the session),
+replacing a table of that name; `komira_sql_stream` reads such a table through
+the object store.
 
 - `abi/komira.tsv`: the golden of the C ABI; `komira.h` is made from it.
 - `status.mojo`: the seven status codes, `KOMIRA_MAX_INPUT_BYTES`, the Hive modes of `komira_parquet_source`, the credential
@@ -45,65 +45,74 @@ store.
 - `bindings.mojo`: what `komira_add_sql_binding` does on values (a name, the
   bytes of a `WireBoundSource` and a scope in; a table bound on the session, or
   a raise with the named refusal).
+- `store_fs.mojo`: `StoreFs`, the one file system type a statement reads its
+  bound buckets through (an S3 bucket, an Azure container or a GCS bucket),
+  `StoreScanFs`, the opener of exactly the buckets the session's tables name,
+  and `StoreConnectors`, what the stores are dialed and signed with.
+- `gcs_access.mojo`: `GcsAccess`, how a GCS bucket is reached (the endpoint's
+  host and port and the access token), and the GCS backend a `StoreFs` builds
+  on its first read (`LazyGcsBackend`; `kernel_gcs_backend` in production).
 - `_c_abi.mojo`: the exports. It is the only file here that holds pointers, it
   is not part of the Mojo package (it is the source of the `libkomira`
   target), and its header says who owns and frees each pointer.
 
 ## The C surface
 
+The calls, one declaration each, in name order:
+
 ```text
 int32_t  komira_abi_version(void);
+int32_t  komira_add_sql_binding(void *ctx, const char *name,
+                                const uint8_t *source, uint64_t source_len,
+                                int32_t scope);
+int32_t  komira_credential_add(void *ctx, int32_t kind, const char *name,
+                               int32_t *out_id);
+int32_t  komira_credential_seal(void *ctx, int32_t id, int32_t scope);
+int32_t  komira_credential_set(void *ctx, int32_t id, int32_t field,
+                               const uint8_t *value, uint64_t value_len);
+int32_t  komira_csv_binding(void *ctx, const char *path, uint8_t delimiter,
+                            int32_t has_header, int32_t all_varchar,
+                            uint8_t *out_buf, uint64_t out_cap,
+                            uint64_t *out_len);
+void     komira_ctx_free(void *ctx);
 void    *komira_ctx_new(void);
 void    *komira_ctx_new_with_options(int64_t worker_count,
                                      int64_t memory_budget_bytes);
-void     komira_ctx_free(void *ctx);
+int32_t  komira_json_binding(void *ctx, const char *path, uint8_t *out_buf,
+                             uint64_t out_cap, uint64_t *out_len);
 int32_t  komira_last_error(void *ctx, uint8_t *out_buf, uint64_t out_cap,
                            uint64_t *out_len);
 int32_t  komira_last_error_code(void *ctx, uint8_t *out_buf,
                                 uint64_t out_cap, uint64_t *out_len);
 int32_t  komira_last_error_step(void *ctx);
-int32_t  komira_register_parquet(void *ctx, const char *name,
-                                 const char *path);
 int32_t  komira_parquet_schema(void *ctx, const char *path, uint8_t *out_buf,
                                uint64_t out_cap, uint64_t *out_len);
 int32_t  komira_parquet_source(void *ctx, const char *path,
                                int32_t hive_partitioning, uint8_t *out_buf,
                                uint64_t out_cap, uint64_t *out_len);
-int32_t  komira_csv_binding(void *ctx, const char *path, uint8_t delimiter,
-                            int32_t has_header, int32_t all_varchar,
-                            uint8_t *out_buf, uint64_t out_cap,
-                            uint64_t *out_len);
-int32_t  komira_json_binding(void *ctx, const char *path, uint8_t *out_buf,
-                             uint64_t out_cap, uint64_t *out_len);
 int32_t  komira_plan_render(void *ctx, const uint8_t *plan, uint64_t plan_len,
                             uint8_t *out_buf, uint64_t out_cap,
                             uint64_t *out_len);
-int32_t  komira_credential_add(void *ctx, int32_t kind, const char *name,
-                               int32_t *out_id);
-int32_t  komira_credential_set(void *ctx, int32_t id, int32_t field,
-                               const uint8_t *value, uint64_t value_len);
-int32_t  komira_credential_seal(void *ctx, int32_t id, int32_t scope);
-int32_t  komira_sql_stream(void *ctx, const char *sql,
-                           struct ArrowArrayStream *out);
+int32_t  komira_plan_stream(void *ctx, const uint8_t *plan, uint64_t plan_len,
+                            struct ArrowArrayStream *out);
+int32_t  komira_register_arrow_stream(void *ctx, const char *name,
+                                      struct ArrowArrayStream *stream);
 int32_t  komira_register_csv(void *ctx, const char *name, const char *path,
                              uint8_t delimiter, int32_t has_header,
                              int32_t all_varchar);
 int32_t  komira_register_json(void *ctx, const char *name,
                               const char *path);
-void    *komira_run_new(void);
-void     komira_run_free(void *run);
+int32_t  komira_register_parquet(void *ctx, const char *name,
+                                 const char *path);
 int32_t  komira_run_cancel(void *run);
+void     komira_run_free(void *run);
+void    *komira_run_new(void);
 int32_t  komira_run_progress(void *run, uint64_t *out_done,
                              uint64_t *out_total);
+int32_t  komira_sql_stream(void *ctx, const char *sql,
+                           struct ArrowArrayStream *out);
 int32_t  komira_sql_stream_run(void *ctx, const char *sql, void *run,
                                struct ArrowArrayStream *out);
-int32_t  komira_plan_stream(void *ctx, const uint8_t *plan, uint64_t plan_len,
-                            struct ArrowArrayStream *out);
-int32_t  komira_register_arrow_stream(void *ctx, const char *name,
-                                      struct ArrowArrayStream *stream);
-int32_t  komira_add_sql_binding(void *ctx, const char *name,
-                                const uint8_t *source, uint64_t source_len,
-                                int32_t scope);
 ```
 
 **Status codes.** Every fallible call returns one: `KOMIRA_OK` (0),
@@ -304,11 +313,11 @@ refused (-3, with a last error) before it is used.
 | `komira_parquet_source(ctx, path, hive_partitioning, out_buf, out_cap, out_len)` | the Parquet files at `path`, resolved as `komira_register_parquet` resolves them (one file, a glob's matches sorted byte-wise, or the `.parquet` files under a directory), as `komira.plan.v1` `WireParquetSource` bytes: the files, their schema and the Hive partition columns of their `key=value` folders, which a scan reads after the files' columns, with each file's values. `hive_partitioning` is `KOMIRA_HIVE_AUTO` (0: the columns when every file has the same keys, else none), `KOMIRA_HIVE_ON` (1: the columns; files whose keys differ are refused) or `KOMIRA_HIVE_OFF` (2: none) | NULL `path` or `out_len`: -2. A file that cannot be read, a glob that matches nothing (`PARQUET_GLOB_NO_MATCH`, naming it), files whose schemas differ (`PARQUET_FILES_SCHEMA_MISMATCH`), the Hive refusals of `komira_register_parquet` and another mode (`HIVE_PARTITIONING_UNKNOWN`): -3 |
 | `komira_csv_binding(ctx, path, delimiter, has_header, all_varchar, out_buf, out_cap, out_len)` | the whole `WireScanBinding` of a CSV file, schema inferred from a bounded prefix of an uncompressed file (a compressed file is read whole). `has_header` and `all_varchar` are `int32_t`; any non-zero value is true | as `komira_parquet_schema` |
 | `komira_json_binding(ctx, path, out_buf, out_cap, out_len)` | the same for a newline-delimited JSON file; the schema comes from the leading records | as `komira_parquet_schema` |
-| `komira_register_csv(ctx, name, path, delimiter, has_header, all_varchar)` | infers the schema of the CSV file at `path` now (a bounded prefix of an uncompressed file; a compressed file is read whole) and binds the file into the engine's catalog as the table `name` (found without regard to case). The table is the scan `read_csv` builds for the same file and dialect: `delimiter` and `has_header` are what the file is read with, `all_varchar` makes every column a string; `has_header` and `all_varchar` are `int32_t`, any non-zero value is true. Every later query reads the file at the schema inferred here. A table registered with `has_header` 0 is refused when a query reads it, at `lower`, naming `header=false`, as `read_csv(..., header=false)` is, until the reader names the columns as DuckDB does | NULL `name` or `path`: -2. A file that cannot be read or has no column: -3. An empty name: -3, `TABLE_NAME_EMPTY: a table name must not be empty`. A name the session already holds, of any kind and in any case: -3, `TABLE_ALREADY_REGISTERED: the session already has a table named '<name>'`. Nothing is registered on a refusal |
+| `komira_register_csv(ctx, name, path, delimiter, has_header, all_varchar)` | infers the schema of the CSV file at `path` now (a bounded prefix of an uncompressed file; a compressed file is read whole) and binds the file into the engine's catalog as the table `name` (found without regard to case). The table is the scan `read_csv` builds for the same file and dialect: `delimiter` and `has_header` are what the file is read with, `all_varchar` makes every column a string; `has_header` and `all_varchar` are `int32_t`, any non-zero value is true. Every later query reads the file at the schema inferred here. With `has_header` 0 every line is a row and the columns are named `column0`, `column1`, ... as DuckDB names them (padded to the digits of the last index: `column00` .. `column10` for eleven columns) | NULL `name` or `path`: -2. A file that cannot be read or has no column: -3. An empty name: -3, `TABLE_NAME_EMPTY: a table name must not be empty`. A name the session already holds, of any kind and in any case: -3, `TABLE_ALREADY_REGISTERED: the session already has a table named '<name>'`. Nothing is registered on a refusal |
 | `komira_register_json(ctx, name, path)` | the same for a newline-delimited JSON file, the scan `read_json` builds; the schema comes from the leading records | as `komira_register_csv` |
 | `komira_plan_render(ctx, plan, plan_len, out_buf, out_cap, out_len)` | decodes the serialized plan `plan[0..plan_len]` (a `WirePlanEnvelope`) and writes its text as authored, before any optimizer rule; the plan is not run | NULL `plan` or `out_len`: -2. `plan_len` above 64 MiB (`KOMIRA_MAX_INPUT_BYTES`): -5, checked before the plan is read or anything is allocated; exactly 64 MiB is accepted. Bytes that are not an admissible plan: -3 |
 
-The five calls with an `out_buf` follow the two-call protocol above. The
+The calls with an `out_buf` follow the two-call protocol above. The
 binding, schema and source bytes are what a plan author splices into a scan leaf: the
 fingerprint, kind id and snapshot fields come from the engine and are not
 computed by the caller. A NULL `ctx` is -1 for all eight.
@@ -694,15 +703,21 @@ and the source's `region` (and `endpoint`, `addressing`), or
 `az://container/blob` (`abfs://`, `abfss://`, and the forms `azure_blob`'s
 `parse_azure_url` reads) read with an `AzureKey` or `AzureSas` credential,
 whose `ACCOUNT` names the account, or `anonymous` when the location names the
-account. The key may be a glob (`*`, `?`, `[...]`, `{a,b}`, one `**`), listed
+account, or `gs://bucket/object` (`gcs://` too) read with a `GcpToken`
+credential, whose `TOKEN` is each call's bearer token, over gRPC on TLS at
+Google's endpoint or the source's `endpoint` (`https://host[:port]`; a gs://
+source takes no region and no addressing). The key may be a glob (`*`, `?`, `[...]`, `{a,b}`, one `**`), listed
 now. The footers are read now, through the store, so a refused key or a
 missing object is -3 with the store's message. Path-style addressing is the
 default on an endpoint of the source's own, virtual-hosted on the
-provider's; plaintext only for an `http://` endpoint. `komira_sql_stream`
+provider's; plaintext only for an `http://` endpoint of S3 or Azure (a
+`gs://` source is read on TLS only). `komira_sql_stream`
 reads the table through the same store, with the value sealed under the
 credential's name when the statement starts (`so.store_fs`: one file system per
 bound bucket); a credential that no longer fits refuses the statement at step
-`bind`. The bytes
+`bind` (for a `gs://` table, a name sealed again as any kind but `GcpToken`
+is `CREDENTIAL_KIND_MISMATCH`, so a `BearerToken` is never sent to Cloud
+Storage). The bytes
 carry no secret: the source's access names a credential sealed on the
 session beforehand (`komira_credential_add`, `_set`, `_seal`), and the library
 reveals its value inside itself when it reads. The bytes are copied before
@@ -728,10 +743,14 @@ bytes that decode but name no kind, an empty buffer among them
 and a local file the reader refuses. Then the source's own refusals, each
 `<CODE>: add_sql_binding name=<name>: <reason>`: `STORAGE_URL_REFUSED` (user
 information in a location or endpoint, a query or fragment, an endpoint that is
-not `http://` or `https://`, and every scheme but those above: `gs://` is not
-read yet), `BIND_SOURCE_UNSUPPORTED` (a signing service, Hive partitioning on
-an object store, an endpoint, region or addressing on a local path, a region on
-Azure, `anonymous` or an `AwsProfile` on S3), `CREDENTIALS_NOT_FOUND` (an
+not `http://` or `https://`, a `gs://` endpoint that is not
+`https://host[:port]` with a DNS name or IPv4 address as the host, a port
+from 1 to 65535 and no path, and every scheme
+but those above), `BIND_SOURCE_UNSUPPORTED` (a signing service, Hive
+partitioning on an object store, an endpoint, region or addressing on a local
+path, a region on Azure, a region or addressing on GCS, `anonymous` or an
+`AwsProfile` on S3, `anonymous` or a `GcpServiceAccount` on GCS),
+`CREDENTIALS_NOT_FOUND` (an
 object-store source naming no credential, or `ambient`, which the library does
 not resolve), `CREDENTIAL_KIND_MISMATCH` (a credential of another store, or
 one on a local path), `STORAGE_REGION_UNKNOWN` (an S3 source with no region),
@@ -744,6 +763,30 @@ replaced on a refusal.
 
 On values, the call is `add_sql_binding` over the source's bytes (`so.bindings`).
 
+A `gs://` source's endpoint is read by `GcsAccess.at` (`so.gcs_access`): an
+empty one is Google's own, and `gcs_endpoint_refusal` names why another is
+not read, never echoing it:
+
+```mojo
+from so import GcsAccess, gcs_endpoint_refusal
+from std.testing import assert_equal
+
+var google = GcsAccess.at(String(""), String("ya29.a-token"))
+assert_equal(google.host, "storage.googleapis.com")
+assert_equal(google.port, UInt16(443))
+var emulator = GcsAccess.at(
+    String("https://gcs.emulator.test:4443"), String("ya29.a-token")
+)
+assert_equal(emulator.host, "gcs.emulator.test")
+assert_equal(emulator.port, UInt16(4443))
+assert_equal(gcs_endpoint_refusal(String("https://gcs.emulator.test:4443")), "")
+assert_equal(
+    gcs_endpoint_refusal(String("http://gcs.emulator.test:4443")),
+    "a gs:// endpoint must start with https://: Cloud Storage is read over"
+    " gRPC on TLS, with no plaintext route",
+)
+```
+
 ## Building and testing
 
 ```sh
@@ -752,49 +795,53 @@ On values, the call is `add_sql_binding` over the source's bytes (`so.bindings`)
 ```
 
 The library is published only if the gate passes: the exports check, then
-twenty drivers (`tests/gate/`) that open it with `RTLD_NOW` and call it as a
-foreign host would. Seven cover the skeleton: the version (1011, which is 1.11),
-create and free (distinct handles, separate sessions), no symbol beyond the
-twenty-seven, a fresh session's empty error, the two-call protocol (zero capacity, one
-byte short, exact, larger), a NULL context, and a NULL `out_len`. `gate_error_code_step`
-checks that `komira_last_error_code` and `komira_last_error_step` exist and, on a
-fresh session, give an empty code and step 0, and that a NULL context is -1 and
-step 0. One driver per
-new call writes its input file under `$TEST_TMPDIR` and checks a good input,
-NULL context (-1), a NULL input (-2 with a last error), a bad file or plan (-3
-with the message as the last error) and, for the five calls with an output, the
-two-call protocol; a good call after a refusal leaves no error.
-`gate_parquet_source` checks a glob over two files (both paths, the one that
-sorts first first) and a directory of `k=1/` and `k=2/` folders (more bytes
-with `KOMIRA_HIVE_AUTO` than with `KOMIRA_HIVE_OFF`) through the two-call
-protocol, the NULL cases, and a glob that matches nothing and an unknown mode
-(-3, naming `PARQUET_GLOB_NO_MATCH` and the pattern, and
-`HIVE_PARTITIONING_UNKNOWN`).
-`gate_credentials` defines a credential through the three calls and checks each
-named refusal word for word, the NULL and length cases, and that `*out_id` is
-untouched on a refusal.
-`gate_register_csv` and `gate_register_json` register a file they write (the
-CSV driver once for each dialect argument), and check a taken name (in any
-case, and taken by the other call) and an empty one word for word, the NULL
-cases, a missing and an empty file and a path that is not UTF-8, and that a
-refused name stays free.
-`gate_register_arrow_stream` checks the refusals met before any chunk is
-read: a released stream (five NULL words) and an empty name or one that is
-not UTF-8 are -3 word for word, the NULL cases -1 and -2, and each leaves the
-name free; the streams the library drains are the C driver's.
-`gate_add_sql_binding` binds a local Parquet file it writes through a
-`WireBoundSource` it encodes by hand (0, and again under the same name), and
-checks the NULL cases (-1, -2 with the named last error), a `source_len` of 64 MiB
-plus one (-5 with its last error), and each -3 word for word with step `bind`
-and its code: a scope other than 1, an empty name, a name that is not UTF-8, a
-one-byte source, a zero-length source and a missing file; a good call after a
-refusal leaves no error.
-`exports_exact` makes the twenty-seven names above the whole dynamic symbol table.
+the drivers of `tests/gate/`, which open it with `RTLD_NOW` and call it as a
+foreign host would. Seven cover the skeleton: the version, create and free
+(distinct handles, separate sessions), no symbol beyond the exports, a fresh
+session's empty error, the two-call protocol (zero capacity, one byte short,
+exact, larger), a NULL context, and a NULL `out_len`. One driver per new call
+writes its input file under `$TEST_TMPDIR` and checks a good input, NULL
+context (-1), a NULL input (-2 with a last error), a bad file or plan (-3 with
+the message as the last error) and, for a call with an output, the two-call
+protocol; a good call after a refusal leaves no error. The drivers that check
+more, one per line in name order:
+
+- `gate_add_sql_binding` binds a local Parquet file it writes through a
+  `WireBoundSource` it encodes by hand (0, and again under the same name), and
+  checks the NULL cases (-1, -2 with the named last error), a `source_len` of
+  64 MiB plus one (-5 with its last error), and each -3 word for word with step
+  `bind` and its code: a scope other than 1, an empty name, a name that is not
+  UTF-8, a one-byte source, a zero-length source, a missing file and a
+  `gs://` location that names no credential (`CREDENTIALS_NOT_FOUND`: the
+  library reads `gs://`); a good call after a refusal leaves no error.
+- `gate_credentials` defines a credential through the three calls and checks
+  each named refusal word for word, the NULL and length cases, and that
+  `*out_id` is untouched on a refusal.
+- `gate_error_code_step` checks that `komira_last_error_code` and
+  `komira_last_error_step` exist and, on a fresh session, give an empty code
+  and step 0, and that a NULL context is -1 and step 0.
+- `gate_parquet_source` checks a glob over two files (both paths, the one that
+  sorts first first) and a directory of `k=1/` and `k=2/` folders (more bytes
+  with `KOMIRA_HIVE_AUTO` than with `KOMIRA_HIVE_OFF`) through the two-call
+  protocol, the NULL cases, and a glob that matches nothing and an unknown mode
+  (-3, naming `PARQUET_GLOB_NO_MATCH` and the pattern, and
+  `HIVE_PARTITIONING_UNKNOWN`).
+- `gate_register_arrow_stream` checks the refusals met before any chunk is
+  read: a released stream (five NULL words) and an empty name or one that is
+  not UTF-8 are -3 word for word, the NULL cases -1 and -2, and each leaves
+  the name free; the streams the library drains are the C driver's.
+- `gate_register_csv` and `gate_register_json` register a file they write (the
+  CSV driver once for each dialect argument), and check a taken name (in any
+  case, and taken by the other call) and an empty one word for word, the NULL
+  cases, a missing and an empty file and a path that is not UTF-8, and that a
+  refused name stays free.
+
+`exports_exact` makes the names above the whole dynamic symbol table.
 On Linux the eleven C owners in the library's closure (async, async_api,
 compression, crypto, fs, http_core, libc, metrics, objectstore, parquet_codec,
 scan_source) are linked as their own shared libraries (`native_owners`), not
 embedded; on macOS arm64 there are none, and the C archives are linked
-statically into `libkomira.dylib`. On Linux the nineteenth driver, `gate_native_owners`,
+statically into `libkomira.dylib`. On Linux the driver `gate_native_owners`
 reads the `DT_NEEDED` entries of the library's ELF dynamic section and requires
 the SONAME of each of the eleven (`libkomira_<owner>_native.so.1`); an owner
 dropped from `native_owners` leaves its C embedded, and that driver fails.
@@ -962,7 +1009,7 @@ headers. The golden does not check that its version was raised when
 a row changed: that compares with the previous release.
 
 `tests/c/abi_driver.c` is a C program that includes `komira.h` and nothing of
-ours. It opens `./libkomira.so`, binds each of the twenty-seven functions to a pointer
+ours. It opens `./libkomira.so`, binds each function of the header to a pointer
 declared with the header's own prototype, and checks the version in the header
 against `komira_abi_version()`, the status codes, the input bound
 (`KOMIRA_MAX_INPUT_BYTES` plus one is -5), and the last-error round trip (NULL
@@ -991,8 +1038,8 @@ answers with 0 and 0 and with one worker; and a negative worker count or
 budget (-1, `INT64_MIN`) is NULL. It also registers files it writes under `$TEST_TMPDIR` with
 `komira_register_csv` (a file with a header, a `|` file and one with
 `all_varchar`) and `komira_register_json`, and holds each query by name to the
-rows it wrote; a file registered with no header is refused at `lower` when
-queried, naming `header=false`; a taken name, an empty one, a missing file and the
+rows it wrote; a file registered with no header answers under the names
+`column0`, `column1`; a taken name, an empty one, a missing file and the
 NULL cases are refused with their named last error, and the tables first
 registered keep answering. Under a run handle: NULL `run`, `done` and `total` are -2 with nothing
 written; a fresh handle reads 0 of 0; a run nobody cancels answers and reads

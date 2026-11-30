@@ -117,11 +117,11 @@ load("@prelude//cxx:cxx_toolchain_types.bzl", "CxxToolchainInfo")
 load("@prelude//linking:link_info.bzl", "Archive", "ArchiveLinkable", "LibOutputStyle", "LinkInfo", "LinkInfos", "MergedLinkInfo", "create_merged_link_info", "create_merged_link_info_for_propagation")
 load("@prelude//linking:types.bzl", "Linkage")
 load(":defs.bzl", "adopt_link_tail", "adopt_readme_test")
-load(":dlopen.bzl", "DLOPEN_ATTRS", "dlopen_refusal", "dlopen_rows")
+load(":dlopen.bzl", "DLOPEN_ATTRS", "dlopen_closure", "dlopen_refusal", "dlopen_rows")
 load(":native_facts.bzl", "native_facts")
 load(":opt_level.bzl", "TEST_OPT_LEVEL")
 load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "MojoToolchainInfo", "mojo_pkg_children", "welded_tests_info")
-load(":readme.bzl", "readme_gate")
+load(":readme.bzl", "readme_gate", "with_expected_outputs")
 load(":system_libs.bzl", "dep_system_libs", "merge_system_libs", "own_system_libs", "run_args")
 load(":test_limit.bzl", "HANG_LIMIT_ATTRS")
 
@@ -292,6 +292,7 @@ def _impl(ctx):
             conda_name = ctx.attrs.conda_name or import_name,
             conda_refusal = _conda_refusal(ctx, deps),
             dlopen = dlopen_rows(ctx),
+            opens = dlopen_closure(ctx, import_name, deps),
             direct = sorted([i.import_name for i in infos]),
             direct_conda = {i.import_name: struct(name = i.conda_name, refusal = i.conda_refusal) for i in infos},
             import_name = import_name,
@@ -338,6 +339,7 @@ def _mojo_adopted_library(**kwargs):
         if "readme_tool" in kwargs:
             fail("{}: `readme_tool` is set by mojo_adopted_library with the README; do not pass it".format(kwargs.get("name", "mojo_adopted_library")))
         kwargs["readme_tool"] = _README_TOOL
+        with_expected_outputs(kwargs)
     elif kwargs.get("readme_examples") != None:
         fail("{}: `readme_examples` lists the files a README shows, and there is no `readme`".format(kwargs.get("name", "mojo_adopted_library")))
     _adopted(**kwargs)

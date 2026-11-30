@@ -5,7 +5,8 @@ pins the library in its unit graph, and its own tests run with the pinned files 
 (`mojo_adopted_library`, adopt.bzl) hands the same directories on as `MojoInfo.system_libs`, and a library, test or adopted package that depends on it carries them
 too, so every test run that loads the package finds the pinned files: the welded tests of a `mojo_library`, its README examples, its coverage runs (the kcov run
 and the branch run) and its mutation runs, and a `mojo_test`. The directories are unpacked by buildrules from the sha256-pinned packages of the graph; nothing comes
-from the worker.
+from the worker. A `mojo_library` also adds the directories of its own `lib_dirs` (shared libraries the build makes and the library opens by name, such
+as `//src/so:libkomira[mojo_host_dist]` for src/komira) ahead of those of its `deps`, and they travel the same way.
 
 A run is given them as `--lib-dir <directory>` arguments of the gate (tools/build/run, mojo.zig), written ahead of the run's `--env` and `--arg` arguments in the
 same list as the `--env` arguments (`run_args`), because every runner here already passes that list to the gate unchanged. On Linux the gate appends the directories

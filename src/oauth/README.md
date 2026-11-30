@@ -7,7 +7,9 @@ signed assertion (`private_key_jwt`, RFC 7523 section 2.2) and naming the
 audience as a `resource` (RFC 8707). Beside the client, the codecs of the
 issuer's metadata (RFC 8414) and of a client's registration record (shaped
 as RFC 7591 client metadata). Signing goes through `jose`; keys come
-from `jwks`. The package holds no HTTP stack.
+from `jwks`. For a device that signs in with the device authorization grant
+(RFC 8628), the codec of the device authorization endpoint's answer and the
+grant's error codes. The package holds no HTTP stack.
 
 - `ClientCredentialSource[T](transport, signer, client_id=, token_endpoint=,
   assertion_audience=, resource=, scope=)` is one client asking for one
@@ -21,7 +23,7 @@ from `jwks`. The package holds no HTTP stack.
   it mints a client assertion (`iss = sub = client_id`, `aud` the issuer
   identifier or the token endpoint URL, 60 s, a random 128-bit `jti`), POSTs
   the form and reads a 200 answer. A transport failure, any other status
-  (with the RFC 6749 error code when the body has a known one) and an answer
+  (with the error code when the body has one `oauth_error_code` knows) and an answer
   it cannot read each raise a fixed `OAuthError: ...` text that holds no
   token, assertion or body byte.
 - `TokenEndpointTransport` is the one method a transport has:
@@ -32,8 +34,20 @@ from `jwks`. The package holds no HTTP stack.
   with the RFC 6749 error code a token endpoint returns
   (`ParsedTokenRequest.error`, `reason`, `request`); `render_token_response`
   and `parse_token_response` (`TokenResponse`); `render_oauth_error` and
-  `oauth_error_code`, which repeats only a code from `oauth_error_codes()`.
+  `oauth_error_code`, which repeats only a code from `oauth_error_codes()`
+  or `oauth_device_error_codes()`.
   `FormParams`, `parse_form` and `form_encode_value` are the form encoding.
+- RFC 8628: `oauth_device_error_codes()` are the token endpoint's answers to
+  a polling device (section 3.5), `authorization_pending`, `slow_down`,
+  `access_denied` and `expired_token`, each also an `OAUTH_ERROR_*`
+  constant. `DeviceAuthorizationResponse(...)` with `render()` and
+  `parse_device_authorization_response(body)` are the device authorization
+  endpoint's answer (section 3.2): `device_code`, `user_code` and
+  `verification_uri` are required, `verification_uri_complete` is optional
+  ("" when absent, left out when ""), `expires_in` is required and
+  `interval` optional (5 when absent), each an integer from 1 to 86400. The
+  user code and the URIs are shown to a person, so a byte in them other than
+  0x21 to 0x7E (printable ASCII without the space) is refused.
 - RFC 8414: `authorization_server_metadata_url(issuer)`,
   `AuthorizationServerMetadata(...)` with `render()`, and
   `parse_authorization_server_metadata(doc, issuer)`, which requires the
@@ -103,4 +117,30 @@ assert_equal(refused.error, "unsupported_grant_type")
 
 var answer = parse_token_response(render_token_response("t.o.k", 300, "read"))
 assert_equal(answer.expires_in, 300)
+```
+
+A device authorization answer, and the answer a polling device gets while
+the person has not yet approved:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from oauth import DeviceAuthorizationResponse, parse_device_authorization_response
+from oauth import OAUTH_DEVICE_DEFAULT_INTERVAL_S, OAUTH_ERROR_AUTHORIZATION_PENDING
+from oauth import oauth_device_error_codes, oauth_error_code, render_oauth_error
+
+var reply = DeviceAuthorizationResponse(
+    device_code="0a1b",
+    user_code="WDJB-MJHT",
+    verification_uri="https://login.example/device",
+    verification_uri_complete="",
+    expires_in=300,
+)
+var read = parse_device_authorization_response(reply.render())
+assert_equal(read.user_code, "WDJB-MJHT")
+assert_equal(read.interval, OAUTH_DEVICE_DEFAULT_INTERVAL_S)
+
+var pending = render_oauth_error(OAUTH_ERROR_AUTHORIZATION_PENDING)
+assert_equal(pending, '{"error":"authorization_pending"}')
+assert_equal(oauth_error_code(pending), "authorization_pending")
+assert_equal(oauth_device_error_codes()[0], OAUTH_ERROR_AUTHORIZATION_PENDING)
 ```
