@@ -67,8 +67,8 @@ Not mapped yet, and so refused: dictionary-encoded strings, booleans, timestamps
 
 With `--worker PATH` (and `--worker-arg WORD` for each of its arguments, in order; a word may start with `--`), the arm is `WorkerArm` (`worker_arm.mojo`): the program, started with no shell and nothing from the runner's environment, serves one library of a lane, and the runner speaks to it over its stdin and stdout, one line of JSON each way. The lanes are:
 
-- the Python lane ([python/bench_lane](../../python/bench_lane/README.md)): pandas, polars and the komira Python SDK;
-- the TypeScript lane ([node/bench_lane](../../node/bench_lane/README.md)): nodejs-polars and the komira TypeScript SDK.
+- the Python lane (`python/bench_lane` in the repository): pandas, polars and the komira Python SDK;
+- the TypeScript lane (`node/bench_lane` in the repository): nodejs-polars and the komira TypeScript SDK.
 
 The protocol, in `worker_arm.mojo`'s header:
 

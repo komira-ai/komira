@@ -133,6 +133,9 @@ struct WorkerArm[T: DuckDbTransport](EngineArm):
     var _t: Self.T
     var _max_silence_ms: Int
     var _pending: String
+    var _scanned: Int
+    """How many leading bytes of `_pending` are known to hold no newline, so a
+    long line arriving in many chunks is scanned once, not once per chunk."""
     var _identity: ArmIdentity
     var _values_only: Bool
     var _prepared: Bool
@@ -142,6 +145,7 @@ struct WorkerArm[T: DuckDbTransport](EngineArm):
         self._t = transport^
         self._max_silence_ms = max_silence_ms
         self._pending = String("")
+        self._scanned = 0
         self._identity = ArmIdentity(String("worker"), String("worker"), String(""), String(""), String(""))
         self._values_only = False
         self._prepared = False
@@ -156,8 +160,9 @@ struct WorkerArm[T: DuckDbTransport](EngineArm):
     def _line(mut self) raises -> String:
         """The next line of the worker's output, without its newline."""
         while True:
-            var at = self._pending.find("\n")
+            var at = self._pending.find("\n", self._scanned)
             if at >= 0:
+                self._scanned = 0
                 var line = String(self._pending[byte=0:at])
                 var rest = String(self._pending[byte = at + 1 : self._pending.byte_length()])
                 self._pending = rest^
@@ -171,6 +176,7 @@ struct WorkerArm[T: DuckDbTransport](EngineArm):
             if chunk.eof and chunk.text.byte_length() == 0:
                 var fault = self._fault(String("the worker ended its output before it replied"))
                 raise fault^
+            self._scanned = self._pending.byte_length()
             self._pending += chunk.text
 
     def _reply(mut self, request: String, want: String) raises -> JsonValue:

@@ -14,6 +14,8 @@
 #   rows line become the answer, decimals exact by the reported types and the
 #   declared types in the comparison's names (a decimal in its canonical
 #   text, `1.50` as `1.5`); an empty answer is zero rows.
+# - test_a_line_in_many_pieces_is_read_whole: a reply and a rows line that
+#   arrive in pieces, split inside a member, are each read as one line.
 # - test_a_timed_run_reads_the_count_alone: without `materialize` the reply's
 #   row count is the answer and no rows line is read.
 # - test_refusals_and_failures_are_answers: a refusal with a token, a bind
@@ -104,8 +106,9 @@ comptime _PREPARED_TYPED: String = (
 
 struct FakeWorker(DuckDbTransport):
     """Answers each line it is sent with the next scripted reply (one or more
-    lines). A reply of `<eof>` ends the output, `<silent>` is a wait that
-    times out. Each reply read moves the clock by `cost`."""
+    lines), read in pieces where the reply holds `<chunk>`. A reply of
+    `<eof>` ends the output, `<silent>` is a wait that times out. Each piece
+    read moves the clock by `cost`."""
 
     var sent: ArcPointer[List[String]]
     var replies: List[String]
@@ -138,7 +141,10 @@ struct FakeWorker(DuckDbTransport):
     def send(mut self, text: String) raises:
         self.sent[].append(text)
         if len(self.replies) > 0:
-            self.queued.append(self.replies.pop(0))
+            var reply = self.replies.pop(0)
+            var pieces = reply.split("<chunk>")
+            for i in range(len(pieces)):
+                self.queued.append(String(pieces[i]))
 
     def read_stdout(mut self, max_wait_ms: Int) raises -> StdoutChunk:
         if len(self.queued) == 0:
@@ -266,6 +272,20 @@ def test_a_run_with_rows_reads_the_rows_and_their_declared_types() raises:
     var empty = arm.run(q, True)
     assert_equal(empty.kind, ARM_ROWS)
     assert_equal(empty.rows.row_count(), 0)
+
+
+def test_a_line_in_many_pieces_is_read_whole() raises:
+    var arm = _arm(
+        _list2(
+            String(_PREPARED_VALUES) + "\n",
+            String('{"reply":"rows","row_count":2,<chunk>"types":["BIGINT"]}\n[{"n":1},<chunk>{"n"<chunk>:2}]\n'),
+        ),
+        _sent(),
+    )
+    arm.prepare(_tables(), 4, 16384)
+    var a = arm.run(_query(), True)
+    assert_equal(a.row_count, Int64(2))
+    assert_equal(a.rows.rows[1][0].i, Int64(2))
 
 
 def test_a_timed_run_reads_the_count_alone() raises:
