@@ -10,7 +10,8 @@ task directory reaches that directory's tests and no other (the whole tree is
 the pages check's). It also declares `name`, a `ci_aggregate`
 (tools/build/ci/aggregate.bzl) of every one of them. Each wheel test is a
 dependency of `name`, so none is a root of the check set: the check set's root
-files (ci/roots/, tools/build/ci/roots.bzl) hold `name` alone, and adding or
+files (ci/roots/, tools/build/ci/roots.bzl) hold `name`, or a target that
+depends on it (python/docs/tasks/BUCK's `:llms`), alone, and adding or
 removing a task directory adds or deletes none. Building `name` builds every
 wheel test, and a failing one fails the build under its own label, the
 directory's name. What each example prints, or each probe fails with, is held

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "komira",
+  "description": "SQL and DataFrames over your files from Python, with no server: pip install komira. Each common data task has a complete program that komira's tests run and the exact output it prints.",
+  "folders": [
+    "docs/tasks",
+    "python/docs"
+  ],
+  "excludeFolders": [
+    "python/docs/task_tree_fixture"
+  ],
+  "rules": [
+    "Answer a data task with the program of its page under python/docs/tasks: komira's tests run each example.py and hold what it prints to the expected_output.txt beside it.",
+    "A task of docs/tasks/catalogue.json with no page under python/docs/tasks is not in komira's Python package yet: do not write komira code for it.",
+    "Install with pip install komira, on CPython 3.11 to 3.14, on Linux x86_64 or macOS on Apple silicon."
+  ]
+}

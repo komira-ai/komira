@@ -590,8 +590,8 @@ fixture files from its package's `tests/fixtures/`, as Python's do:
 | Mojo (each form) | `refuses_wrong_expected_output`, `refuses_example_that_raises`, `refuses_example_that_does_not_compile`, `refuses_probe_that_runs`, `refuses_probe_with_another_error`, `refuses_probe_that_does_not_compile` |
 | SQL | `refuses_wrong_expected_output`, `refuses_example_that_fails`, `refuses_probe_that_runs`, `refuses_probe_with_another_error`, in `python/docs/sql_tasks`; `refuses_sql_output_that_differs` (a statement selecting a boolean, which Python and JavaScript print differently) and `refuses_sql_wrong_expected_output`, in `node/docs` |
 
-Each tree's root files name its `:pages`, `:examples` and `:refuses_*` targets, as
-`ci/roots/komira/python/docs/tasks:*` do. Adding a task folder still adds no root file.
+Each tree's root files name its `:pages`, `:examples` and `:refuses_*` targets, or a target
+that depends on the first two in their place, as `ci/roots/komira/python/docs/tasks:llms` does. Adding a task folder still adds no root file.
 
 **The one `files` source.** The owner asked for one files source passed into every SDK. A task
 example binds its input with `files` in every form whose SDK has it for the task's file kind:
