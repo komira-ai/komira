@@ -342,7 +342,7 @@ def _envelope_refusal(name: String, column_type: String) raises -> String:
     return _refusal(_write(name, _one_column(column_type)), _schema())
 
 
-def _expected(name: String, token: String, what: String) -> String:
+def _expected(name: String, token: String, what: String) raises -> String:
     return (
         token
         + ": column 'c' of the Avro file '"
