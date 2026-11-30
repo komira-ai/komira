@@ -41,6 +41,7 @@ modular.com	the Mojo toolchain's distribution and documentation
 pypi.org	the Python package index
 pythonhosted.org	the Python package index's file host
 nodejs.org	the Node.js runtime's distribution (third_party/node)
+npmjs.com	npm's documentation (docs/ci.md: staged publishing and trusted publishers)
 npmjs.org	the npm package registry (third_party/node)
 anaconda.org	the conda package index
 mopm.dev	the mopm package registry: the channel the mopm.lock of a package built with buildrules names
