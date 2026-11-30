@@ -8,7 +8,9 @@ load("@komira//tools/build/node:defs.bzl", "node_binding_test")
 # The tests run the worker's modules in the test process (measured: at least
 # 99% of their lines and branches together covered) and the worker itself as a
 # child process of the pinned node over the tiny reference
-# (//python/bench_lane:tiny_reference: tiny datasets and DuckDB's answers).
+# (//python/bench_lane:tiny_reference_golden: tiny datasets and DuckDB's
+# answers, checked in and held to the Python lane's oracle by its golden_test,
+# so that these tests hold no Python rule).
 
 # What the worker is made of.
 _WORKER = [
@@ -40,7 +42,7 @@ _TEST_MODULES = [
 ]
 
 # The tiny reference: tpch/, h2o_groupby/, h2o_join/ and answers.json.
-_REFERENCE = {"reference": "komira//python/bench_lane:tiny_reference"}
+_REFERENCE = {"reference": "komira//python/bench_lane:tiny_reference_golden"}
 
 # The polars lane and the protocol, with no engine of komira's: the protocol
 # against a stand-in backend, the conversion of Arrow and polars answers, every

@@ -66,7 +66,12 @@ running it (out of memory, a failed read).
 directory: tiny datasets of the corpus' shapes from a fixed seed
 (`tiny_data.py`), as Parquet written by DuckDB, and `answers.json`, the answers
 of the pinned `duckdb` wheel to every corpus query over them
-(`tiny_reference.py` says the layout). Every query answers at least one row and
+(`tiny_reference.py` says the layout). Its output is also checked in, as
+`tiny_reference/` (`:tiny_reference_golden`), for the TypeScript lane's tests,
+whose closure may hold no Python rule; `:golden_test` holds the checked-in copy
+to the action's output, and when the output changes the copy is replaced by
+it. `answers.json` holds each query's text too: the h2o query text is under
+the Mozilla Public License 2.0, as in src/bench_corpus. Every query answers at least one row and
 no query with ORDER BY and LIMIT has a tie at its limit; the action fails
 otherwise. `corpus_keys.py` holds `ORDER_KEYS`, the keys of each query's
 top-level ORDER BY as `(column, descending, nulls_first)`, and the action holds
@@ -92,4 +97,5 @@ start the worker as a child interpreter in isolated mode, as the runner does.
 | `:compare_test` | the comparison policy accepts a multiset in any order, ties in any order and floats within tolerance, and refuses a wrong row, a wrong row count or column name, an order against the ORDER BY, an integer where a float is, NULL for NaN, a decimal off by a cent, and (typed) another declared type |
 | `:protocol_test` | a line that is not JSON, a request that is not an object, an unknown op, a malformed `prepare`, other threads than started, a `run` before `prepare`, a missing key and a bad command line are faults with exit status 1; the end of input is status 0; an unknown key is `refused` `no_query`; `prepare` says what each library was given; a timed run replies the row count only and a materialized one one more line; `close` then `prepare` again works; a library that raises is `exec_fail` and the worker goes on; komira refusals are named by step and code; stdout holds replies only |
 | `:answers_pandas_test`, `:answers_polars_test`, `:answers_komira_test` | the library's worker, driven through the protocol over the tiny reference, answers every corpus key equal to `answers.json` by the policy above; komira may refuse a query or fail while running it (each printed: the engine's coverage, which the runner records as UNSUPPORTED or EXEC_FAIL); a wrong answer, and any refusal or failure of pandas or polars, fails |
+| `:golden_test` | the checked-in `tiny_reference/` is the oracle's output, file for file and byte for byte; a missing, an extra and a changed file are each named |
 | `:tiny_reference` | (an action, not a test) two runs write the same tree, every answer has a row, and no ORDER BY with LIMIT is tied at its limit |

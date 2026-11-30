@@ -41,6 +41,19 @@ python_oracle(
     visibility = ["PUBLIC"],
 )
 
+# The tiny reference checked in (tiny_reference/), as the oracle writes it:
+# what the TypeScript lane's tests read, so that their closure holds no Python
+# rule (the graph check python_closure). `:golden_test` holds it to the
+# oracle's output.
+filegroup(
+    name = "tiny_reference_golden",
+    srcs = {
+        p.removeprefix("tiny_reference/"): p
+        for p in glob(["tiny_reference/**"])
+    },
+    visibility = ["komira//node/bench_lane:"],
+)
+
 # ---- The tests ---------------------------------------------------------------
 #
 # Each test installs the pinned wheels it needs into an empty prefix of the
@@ -103,6 +116,19 @@ wheel_install_test(
     wheels = [_PYARROW],
     script = "test_lane_arrow.py",
     files = _LANE,
+)
+
+# The checked-in tiny reference is the oracle's, file for file and byte for
+# byte; and a missing, an extra and a changed file are each named.
+wheel_install_test(
+    name = "golden_test",
+    python = "komira//third_party/python:cpython",
+    wheels = [_PYARROW],
+    script = "test_lane_golden.py",
+    files = {
+        "--golden": ":tiny_reference_golden",
+        "--reference": ":tiny_reference",
+    },
 )
 
 # lane_compare.py: the comparison policy, accepting and refusing.

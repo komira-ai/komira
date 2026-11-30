@@ -132,7 +132,9 @@ UNSUPPORTED and EXEC_FAIL; a wrong answer fails the test.
 ## Tests
 
 Run with the pinned Node.js (`node --test`) by `node_binding_test`, from the staged directory, over
-the tiny reference (`//python/bench_lane:tiny_reference`: tiny datasets and DuckDB's answers). The
+the tiny reference (`//python/bench_lane:tiny_reference_golden`: tiny datasets and DuckDB's answers,
+checked in and held to the Python lane's oracle by its `golden_test`, so these tests hold no Python
+rule). The
 modules are measured: at least 99% of their lines and branches together covered.
 
 `//node/bench_lane:polars_test` (no komira engine):
