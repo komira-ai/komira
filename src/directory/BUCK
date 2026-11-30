@@ -2,14 +2,20 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # Users, organizations and memberships for a login service:
 # `DirectoryStore[DB]` over the backend-neutral db `Database` (users with a
-# unique email matched as stored, organizations with a tier and an optional
-# owner, one role per membership, and the last-admin guard on every role
-# change and removal), `Role`, `normalize_email`, and the SQL migration chain.
+# unique email matched as stored and a kind, a person or a machine principal
+# under a placeholder email, organizations with a tier and an optional
+# owner, one role per membership, the last-admin guard on every role change
+# and removal, and invites bound to one email, redeemed at most once within 7
+# days, kept only as the SHA-256 of their `oi_` token), `Role`,
+# `normalize_email`, and the SQL migration chain.
 #
 # test_email_and_role needs no database. test_store_sqlite runs every store
-# call and the migration chain on SQLite, a `test_deps` package (it reaches
-# the tests only, never a consumer). test_guard_races plays another call that
-# commits between the store's count and its write (the paths one SQLite
+# call but the invites' and the migration chain on SQLite, a `test_deps`
+# package (it reaches the tests only, never a consumer); test_invites_sqlite
+# runs the invite calls there, and test_principals_sqlite the machine
+# principals and the migration of users made before the kind column.
+# test_guard_races plays another call that
+# commits between the store's read and its write (the paths one SQLite
 # connection never reaches). test_no_product_vocabulary scans the library's
 # own sources with komira_test_vocabulary.
 mojo_library(
@@ -17,7 +23,10 @@ mojo_library(
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
     deps = [
         "//src/async_rt:async_rt",
+        "//src/crypto:crypto",
         "//src/db:db",
+        "//src/encoding:encoding",
+        "//src/login_tokens:login_tokens",
     ],
     test_deps = [
         "//src/db_sqlite:db_sqlite",
@@ -26,7 +35,9 @@ mojo_library(
     test_srcs = [
         "tests/test_email_and_role.mojo",
         "tests/test_guard_races.mojo",
+        "tests/test_invites_sqlite.mojo",
         "tests/test_no_product_vocabulary.mojo",
+        "tests/test_principals_sqlite.mojo",
         "tests/test_store_sqlite.mojo",
     ],
     test_data = {

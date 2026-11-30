@@ -14,7 +14,8 @@
 //! What the cases catch:
 //!  - the workflow release-macos.yml exists, runs on push to main and workflow_dispatch only (never
 //!    pull_request, pull_request_target or merge_group, never a schedule), its concurrency group is not
-//!    release.yml's and it cancels a running build in favour of a newer push;
+//!    release.yml's and it never cancels a running build (`cancel-in-progress: false`): every push is
+//!    built, and the pushes that come during a build wait, GitHub keeping only the newest;
 //!  - release.yml holds no macOS job: no job `release-macos`, no job `needs` it or reads its result;
 //!    the one place it names macOS is its job `mopm-stage`, which publishes the packages of both platforms:
 //!    the lines of MOPM_STAGE_MACOS, exactly as written, each once in the file and all in that job (the macOS
@@ -29,15 +30,15 @@
 //!    anything locally), and says in its buckconfig step that the macOS worker keys must be set;
 //!  - it does not hold up the Linux path: it `needs` nothing (nothing in release.yml `needs` it, so the prod
 //!    publish never waits on this workflow; the publish waits on its own build of the macOS packages, in
-//!    mopm-stage), and it is bounded (`timeout-minutes` at most 120, the longest of the other jobs);
+//!    mopm-stage), and it is bounded (`timeout-minutes` at most 165: room for the bounds of its four farm steps);
 //!  - a stalled step ends the run failed, not cancelled: the steps that wait on the farm (farm-connect, the
-//!    macOS set, the Python harness tests) each carry a `timeout-minutes` of their own, and the step bounds
+//!    macOS set, the Python harness tests, every //src library) each carry a `timeout-minutes` of their own, and the step bounds
 //!    add up to less than the job's (a step past its bound fails; a job past its bound is cancelled);
 //!  - a failed, skipped or stalled macOS build ends the run failed: the job is not `continue-on-error`, and a
 //!    last job `release-macos-result` (`needs: release-macos`, `if: ${{ !cancelled() }}`) fails with "the macOS
 //!    build did not run" when the build's result is skipped, and with "the macOS build was cancelled while the
 //!    run went on" when the build job alone was cancelled (its timeout-minutes ran out), so a run whose build
-//!    never ran or stalled is not green or merely cancelled; only a run cancelled as a whole (a newer push)
+//!    never ran or stalled is not green or merely cancelled; only a run cancelled as a whole (by hand)
 //!    skips the job;
 //!  - it is not triggered on a pull request: neither macOS-naming workflow's `on:` names one, and no
 //!    workflow that runs on a pull request (pr.yml, coverage.yml) has a non-comment line naming darwin,
@@ -72,7 +73,11 @@
 //!  - the macOS set is the packages of packages.bzl without the excluded ones, in one place: the
 //!    set's definition builds each member's `:lib`, and each excluded package is a package.
 //!  - the step `build the macOS Python harness tests` builds DARWIN_PYTHON_HARNESS of darwin_libs.bzl, the
-//!    list pr.yml analyses with the set (release_macos_harness_test.zig).
+//!    list pr.yml analyses with the set (release_macos_harness_test.zig);
+//!  - the step `build every //src library for macOS` builds //release:darwin_src_libs for darwin-arm64,
+//!    once, last, through the buck2-farm action with its assertion and a bound of its own, and a failure
+//!    of it is reported by name (release_macos_src_test.zig); the check set's roots name neither it nor
+//!    the mopm set.
 //! Every defect above is written into the real text and must be refused with its message.
 //! The result step's script is also run, for each result of the build job (release_macos_result_test.zig).
 
@@ -88,6 +93,11 @@ test {
 // case catches).
 test {
     _ = @import("release_macos_result_test.zig");
+}
+
+// The step that builds every //src library (release_macos_src_test.zig says what each case catches).
+test {
+    _ = @import("release_macos_src_test.zig");
 }
 
 const JOB = "release-macos";
@@ -106,29 +116,29 @@ const PACKAGES_BUILD = "          args: build --config-file ${{ runner.temp }}/d
 /// packages, the one step that names that file.
 const MOPM_STAGE = "mopm-stage";
 const MOPM_STAGE_MACOS = [_][]const u8{ DARWIN_PROPS, DARWIN_HOSTS, MACOS_LIBS, MAC_CONFIG_INPUT, PACKAGES_BUILD };
-const BOUND = "    timeout-minutes: 90";
+const BOUND = "    timeout-minutes: 165";
 const CONTINUE_ON_ERROR = "    continue-on-error: true";
 const RESULT_JOB = "release-macos-result";
 const RESULT_REASON = "the macOS build did not run";
 /// The condition of release-macos-result: it runs whatever the build's result, except in a run cancelled as a
-/// whole (a newer push), where the newer run builds.
+/// whole (by hand).
 const RESULT_IF = "    if: ${{ !cancelled() }}";
 /// The arm for a build job cancelled while the run went on (its timeout-minutes ran out): an error, and a failure.
 const CANCELLED_ARM = "            cancelled)";
 const CANCELLED_REASON = "the macOS build was cancelled while the run went on";
 const CANCELLED_EXIT = "              exit 1 ;;";
 const SAID_RUN = "        run: '\"$RUNNER_TEMP/buck2_failure\" --log \"$RUNNER_TEMP/buck2-farm.log\" --step \"$FAILED_STEP\" --github-output \"$GITHUB_OUTPUT\" --summary-file \"$GITHUB_STEP_SUMMARY\"'";
-const SAID_IF = "        if: failure() && steps.reader.outcome == 'success' && (steps.build.outcome == 'failure' || steps.python.outcome == 'failure')";
+const SAID_IF = "        if: failure() && steps.reader.outcome == 'success' && (steps.build.outcome == 'failure' || steps.python.outcome == 'failure' || steps.src.outcome == 'failure')";
 const REPORT_OUTPUT = "      report: ${{ steps.said.outputs.message || ";
 const REPORT_ENV = "          REPORT: ${{ needs.release-macos.outputs.report }}";
 const REPORT_SET = "(steps.build.outcome == 'failure' && 'step `build the macOS set` failed (its log says why)')";
 const REPORT_PYTHON = "(steps.python.outcome == 'failure' && 'step `build the macOS Python harness tests` failed (its log says why)')";
 const REPORT_ECHO = "              echo \"::error title=release-macos::the macOS build did not pass: ${REPORT:-";
 const GUESS = "farm-connect refuses when a repository variable is empty";
-const MAX_MINUTES = 120;
+const MAX_MINUTES = 165;
 const STEP_BOUND = "        timeout-minutes: ";
 /// The steps that wait on the farm, by the line each starts with or holds just above its bound.
-const BOUNDED_STEPS = [_][]const u8{ FARM_CONNECT, "        id: build", "        id: python" };
+const BOUNDED_STEPS = [_][]const u8{ FARM_CONNECT, "        id: build", "        id: python", "        id: src" };
 
 fn isComment(line: []const u8) bool {
     const trimmed = std.mem.trim(u8, line, " ");
@@ -283,7 +293,7 @@ fn checkMacos(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
     if (!mentionsLine(text, "\n  push:\n") or !mentionsLine(text, "\n  workflow_dispatch:\n")) return "release-macos.yml is not triggered by push and workflow_dispatch";
     if (mentionsLine(text, "\n  schedule:") or mentionsLine(text, "\n  workflow_run:")) return "release-macos.yml has a trigger beyond push and workflow_dispatch";
     const cancel = concurrencyValue(text, "cancel-in-progress") orelse return "release-macos.yml has no cancel-in-progress";
-    if (!std.mem.eql(u8, cancel, "true")) return "release-macos.yml does not cancel a running build for a newer push (cancel-in-progress: true)";
+    if (!std.mem.eql(u8, cancel, "false")) return "release-macos.yml cancels a running build for a newer push (cancel-in-progress: false keeps it, and the newest waiting push is built after it)";
     var n: usize = 0;
     const job = (try jobLines(ar, text, JOB, &n)) orelse return "release-macos.yml has no job release-macos";
     if (n != 1) return "release-macos is defined more than once";
@@ -301,8 +311,8 @@ fn checkMacos(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
     const bound = (for (job) |l| {
         if (std.mem.startsWith(u8, l, "    timeout-minutes: ")) break std.fmt.parseInt(u32, std.mem.trim(u8, l["    timeout-minutes: ".len..], " "), 10) catch return "release-macos: timeout-minutes is not a number";
     } else return "release-macos has no timeout-minutes (a stalled macOS build would hold the next release)");
-    if (bound == 0 or bound > MAX_MINUTES) return "release-macos: timeout-minutes is not bounded at 120 or less";
-    if (!has(job, BOUND)) return "release-macos: timeout-minutes is not the 90 the comment and docs/ci.md state";
+    if (bound == 0 or bound > MAX_MINUTES) return "release-macos: timeout-minutes is not bounded at 165 or less";
+    if (!has(job, BOUND)) return "release-macos: timeout-minutes is not the 165 the comment and docs/ci.md state";
     // a stalled farm step fails (its own bound), before the job's bound cancels it and the run ends cancelled
     for (BOUNDED_STEPS) |step| {
         const at = lineAt(job, step) orelse continue;
@@ -344,7 +354,7 @@ fn checkMacos(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
     const res = (try jobLines(ar, text, RESULT_JOB, &rn)) orelse return "release-macos.yml has no job release-macos-result (a skipped macOS build would end the run green)";
     if (rn != 1) return "release-macos-result is defined more than once";
     if (!has(res, "    needs: release-macos")) return "release-macos-result does not need exactly release-macos";
-    if (!has(res, RESULT_IF)) return "release-macos-result is not if: ${{ !cancelled() }} (with no condition or failure() a skipped build skips it and the run ends green; always() fails a run a newer push cancelled)";
+    if (!has(res, RESULT_IF)) return "release-macos-result is not if: ${{ !cancelled() }} (with no condition or failure() a skipped build skips it and the run ends green; always() fails a run cancelled by hand)";
     if (!has(res, "    runs-on: ubuntu-24.04")) return "release-macos-result does not run on ubuntu-24.04";
     if (mentions(res, "continue-on-error")) return "release-macos-result is continue-on-error: its failure would read as success";
     if (!mentions(res, "needs.release-macos.result")) return "release-macos-result does not read the result of release-macos";
@@ -932,12 +942,12 @@ test "each edit of the real workflows that breaks the macOS build's separation i
     try expectRefused(ar, try replaced(ar, text, "    branches: [main]\n", "    branches: [main, 'release/**']\n"), "does not run on push to main");
 
     // the group: release.yml's own would queue the macOS build behind a release and a release behind it
-    try expectRefused(ar, try replaced(ar, text, "  cancel-in-progress: true\n", "  cancel-in-progress: false\n"), "cancel-in-progress: true");
-    try expectRefused(ar, try replaced(ar, text, "  cancel-in-progress: true\n", ""), "no cancel-in-progress");
+    try expectRefused(ar, try replaced(ar, text, "  cancel-in-progress: false\n", "  cancel-in-progress: true\n"), "cancels a running build for a newer push");
+    try expectRefused(ar, try replaced(ar, text, "  cancel-in-progress: false\n", ""), "no cancel-in-progress");
     const rel_group = concurrencyValue(rel, "group").?;
     try expectRefusedGroups(try replaced(ar, text, "  group: release-macos-${{ github.ref }}\n", try std.fmt.allocPrint(ar, "  group: {s}\n", .{rel_group})), rel, "release.yml's concurrency group");
     try expectRefusedGroups(try replaced(ar, text, "  group: release-macos-${{ github.ref }}\n", "  group: release-main\n"), rel, "release-main");
-    try expectRefusedGroups(try replaced(ar, text, "concurrency:\n  group: release-macos-${{ github.ref }}\n  cancel-in-progress: true\n", ""), rel, "no concurrency group");
+    try expectRefusedGroups(try replaced(ar, text, "concurrency:\n  group: release-macos-${{ github.ref }}\n  cancel-in-progress: false\n", ""), rel, "no concurrency group");
 
     // release.yml holds no macOS job
     try expectRefusedRelease(ar, try replaced(ar, rel, "  mopm-stage:\n", "  release-macos:\n    runs-on: ubuntu-24.04\n\n  mopm-stage:\n"), "has a job release-macos");
@@ -973,7 +983,7 @@ test "each edit of the real release-macos.yml that breaks the macOS build's cont
     // on the farm's workers, not a hosted macOS runner
     try expectRefused(ar, try replaced(ar, text, head, "  release-macos:\n    runs-on: macos-15\n"), "does not run on ubuntu-24.04");
     try expectRefused(ar, try replaced(ar, text, head, head ++ "    runs-on: macos-15\n"), "names a hosted macOS runner");
-    try expectRefused(ar, try replaced(ar, text, "    environment: build\n    timeout-minutes: 90\n", "    timeout-minutes: 90\n"), "not in the environment build");
+    try expectRefused(ar, try replaced(ar, text, "    environment: build\n    timeout-minutes: 165\n", "    timeout-minutes: 165\n"), "not in the environment build");
 
     // it does not hold up the Linux path
     try expectRefused(ar, try intoJob(ar, text, "    needs: release"), "waits on another job");
@@ -981,14 +991,14 @@ test "each edit of the real release-macos.yml that breaks the macOS build's cont
     try expectRefused(ar, try intoJob(ar, text, CONTINUE_ON_ERROR), "would end the run green");
     try expectRefused(ar, try intoJob(ar, text, "    continue-on-error: false"), "would end the run green");
     try expectRefused(ar, try replaced(ar, text, BOUND ++ "\n", ""), "no timeout-minutes");
-    try expectRefused(ar, try replaced(ar, text, BOUND ++ "\n", "    timeout-minutes: 360\n"), "not bounded at 120");
-    try expectRefused(ar, try replaced(ar, text, BOUND ++ "\n", "    timeout-minutes: 0\n"), "not bounded at 120");
-    try expectRefused(ar, try replaced(ar, text, BOUND ++ "\n", "    timeout-minutes: 100\n"), "not the 90");
+    try expectRefused(ar, try replaced(ar, text, BOUND ++ "\n", "    timeout-minutes: 360\n"), "not bounded at 165");
+    try expectRefused(ar, try replaced(ar, text, BOUND ++ "\n", "    timeout-minutes: 0\n"), "not bounded at 165");
+    try expectRefused(ar, try replaced(ar, text, BOUND ++ "\n", "    timeout-minutes: 100\n"), "not the 165");
     // each farm step carries its own bound, and the bounds fit inside the job's
     try expectRefused(ar, try replaced(ar, text, FARM_CONNECT ++ "\n        timeout-minutes: 5\n", FARM_CONNECT ++ "\n"), "no timeout-minutes of its own");
     try expectRefused(ar, try replaced(ar, text, "        id: build\n        timeout-minutes: 65\n", "        id: build\n"), "no timeout-minutes of its own");
-    try expectRefused(ar, try replaced(ar, text, "        id: python\n        timeout-minutes: 10\n", "        id: python\n"), "no timeout-minutes of its own");
-    try expectRefused(ar, try replaced(ar, text, "        id: build\n        timeout-minutes: 65\n", "        id: build\n        timeout-minutes: 75\n"), "add up to the job's or more");
+    try expectRefused(ar, try replaced(ar, text, "        id: python\n        timeout-minutes: 45\n", "        id: python\n"), "no timeout-minutes of its own");
+    try expectRefused(ar, try replaced(ar, text, "        id: build\n        timeout-minutes: 65\n", "        id: build\n        timeout-minutes: 70\n"), "add up to the job's or more");
     try expectRefused(ar, try replaced(ar, text, "        id: build\n        timeout-minutes: 65\n", "        id: build\n        timeout-minutes: sixty\n"), "is not a number");
 
     // the farm connection and its priority
@@ -1429,8 +1439,8 @@ test "the pull request's check set names neither the macOS set, the macOS wheel'
         roots += 1;
         // the roots are labels only: the macOS set (a darwin-arm64 build of the packages), its
         // definition and a runner of a pull request would each be one of these paths
-        if (std.mem.indexOf(u8, name, "mopm_darwin_libs") != null) {
-            std.debug.print("{s} names the macOS set\n", .{name});
+        if (std.mem.indexOf(u8, name, "mopm_darwin_libs") != null or std.mem.indexOf(u8, name, "darwin_src_libs") != null) {
+            std.debug.print("{s} names a macOS set\n", .{name});
             return error.MacosSetInCheck;
         }
         for ([_][]const u8{ "komira_wheel_macos_arm64", "wheel_install_test_macos_arm64", "wheel_libs_macos_arm64", "wheel_same_macos_arm64", "pypi_smoke_macos_arm64" }) |target| {
