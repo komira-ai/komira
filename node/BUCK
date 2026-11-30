@@ -279,7 +279,7 @@ npm_tarball(
     license = "Apache-2.0",
     files = _MAIN_FILES,
     optional_dependencies = [_LINUX_X64],
-    visibility = ["komira//ci:", "komira//node/docs/tasks:", "komira//release:"] + _NEGATIVE,
+    visibility = ["komira//ci:", "komira//node/docs:", "komira//node/docs/tasks:", "komira//release:"] + _NEGATIVE,
 )
 
 # @komira-ai/komira naming the linux-x64 and the darwin-arm64 packages, the
@@ -310,7 +310,7 @@ npm_tarball(
         "komira_addon.node": ":komira_addon",
         "native": "komira//src/so:libkomira[dist]",
     } | DIST_LICENSE_FILES,
-    visibility = ["komira//ci:", "komira//node/docs/tasks:", "komira//release:"] + _NEGATIVE,
+    visibility = ["komira//ci:", "komira//node/docs:", "komira//node/docs/tasks:", "komira//release:"] + _NEGATIVE,
     **DIST_NATIVE_NEEDS["linux-x86_64"]
 )
 
@@ -355,6 +355,19 @@ npm_tarball(
     "task_probe_syntax_error.ts",
     "task_probe_syntax_error.txt",
     "task_wrong_expected_output.txt",
+]]
+
+# The fixtures of the failing cases of the SQL tasks' Node run (node/docs/BUCK):
+# a statement selecting a boolean with the text Python prints for it, and rank
+# 75's expected output with one differing line.
+[export_file(
+    name = "tests/fixtures/" + f,
+    src = "tests/fixtures/" + f,
+    visibility = ["komira//node/docs:"],
+) for f in [
+    "sql_boolean_example.sql",
+    "sql_boolean_expected_output.txt",
+    "sql_wrong_expected_output.txt",
 ]]
 
 # ---- From the installed package (docs/design/typescript_package.md, section 5)

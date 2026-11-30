@@ -52,7 +52,7 @@ state `<v>` (`NODE_MAJOR_VERSION`, `NODE_MINOR_VERSION` and `NODE_PATCH_VERSION`
 | [`node_act.zig`](node_act.zig) | the subcommands, their messages and exit statuses (those of the scripts), the environments node is run in, the install step of a test project | [`node_act_test.zig`](node_act_test.zig) and `tests//functional/node_act:driver` (a stand-in for node, for an npm package's executable and for esbuild) |
 | [`npm_registry.zig`](npm_registry.zig) | the loopback npm registry of `registry-install`: each tarball's package read from its top `package.json`, its package document (`dist-tags.latest`, the version with `_id` and `dist`: the tarball's URL, sha512 `integrity` and sha1 `shasum`), the tarball, a name of `--absent` answered 404, and every other request answered 404 and remembered | [`registry_install_test.zig`](registry_install_test.zig): the digests, the package read from a tarball and each refusal of one, the routes, the document's exact text, and the server over 127.0.0.1 with port 0 (what it serves, what it answers 404 and what it remembers) |
 | [`registry_install.zig`](registry_install.zig) | `registry-install`: the install by name from that registry, each verdict line of the install, and the run of every task example | [`registry_install_test.zig`](registry_install_test.zig): npm's arguments, every install verdict with its exact text, the task folders, the pass text; npm and node run in `//node/docs/tasks:install_from_registry` and its `refuses_registry_*` targets |
-| [`task_example.zig`](task_example.zig) | `run-task-example`: the type check, the run, and each verdict line | [`task_example_test.zig`](task_example_test.zig): every verdict with its exact text, the stack frame of a throw, the arguments of tsc and node; the usage refusals are in the driver; npm and node run in the targets of `//node/docs/tasks` |
+| [`task_example.zig`](task_example.zig) | `run-task-example`: the type check, the run, and each verdict line | [`task_example_test.zig`](task_example_test.zig): every verdict with its exact text, the stack frame of a throw, the arguments of tsc and node; the usage refusals are in the driver; npm and node run in the targets of `//node/docs/tasks` and `//node/docs:sql_tasks` |
 | [`act_util/extract.zig`](../act_util/extract.zig) | `tar -xzf` of the entries below one top directory, kept by a predicate: the archive's modes (executable or 0644), links kept (shared with the python rule) | [`extract_test.zig`](../act_util/extract_test.zig): another top, `..`, links, modes |
 
 `binding-test` with `--cover` (`node_binding_test`'s `covered_srcs`) also has node write an lcov
@@ -117,5 +117,26 @@ to `expected_output.txt`. The refusals of the install come first, in this order:
 and then each example's line, as in the table above. Every failing example's detail and line are printed; the verdict, the last line, is the
 first's. `--expect-failure` and the exit statuses are those of `run-task-example`; a pass writes `PASS: npm install <package> installed
 <version>, and each example printed its expected output:` and the tasks, one per line.
+
+`run-task-example` with `--sql <run_sql.ts> --sql-display <name>` (and no `--task` or `--probe`) runs the SQL tree
+(`python/docs/sql_tasks`, read through the filegroup of its `.sql` and `.txt` files). It installs once (the project's `package.json` is
+an ES module, which the top-level `await` of `run_sql.ts` needs), copies `run_sql.ts` into the project and type-checks it, a type error
+being named `<name>/run_sql.ts:<line>:<col>: <message>`. Then, for each task folder in name order, it runs its `example.sql` and then each
+`probe_<name>.sql` in name order, every case from its own new empty folder that holds the case's file copied as `example.sql`, through the
+same wrapper, which imports the project's `run_sql.ts` there. An error whose name is one of the package's error classes (the list in
+`task_example.zig`, from `node/src/errors.ts`) is the engine's refusal and is written by its message; any other error is written
+`<name>: <message>`. With `D` = `<--display>/<folder>`:
+
+| refusal | line |
+|---|---|
+| output differs | `D/expected_output.txt:<n>: expected "<want>", printed "<got>"` |
+| the example failed | `D/example.sql: failed: <message>` |
+| non-zero exit, or no result | `D/example.sql: exited <code>` (`D/probe_<name>.sql: exited <code>` for a probe) |
+| probe ran to the end | `D/probe_<name>.sql: ran to the end, but probe_<name>.error.txt says it fails with "<want>": if komira does this now, update the page, its catalogue status and the probe` |
+| probe failed with another error | `D/probe_<name>.error.txt:1: expected "<want>", failed with "<got>"` |
+| no task folder | `<--display>: no task directory` |
+
+Every case runs; the first refusal is the verdict, and each other is written as `also failed: <line>` in the detail before it. A
+probe's `.error.txt` holds the message alone, with no type name.
 
 The `c_shared_lib` rule needs no tool of its own: it runs the pinned zig through `zig_launch`.
