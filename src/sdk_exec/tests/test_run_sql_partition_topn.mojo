@@ -18,7 +18,9 @@
 #   test_row_number_at_most_n_equals_duckdb   rn <= 2 per group of a VARCHAR
 #                                             key with a NULL group and a group
 #                                             of one row, ties of the first
-#                                             ORDER BY key broken by the second;
+#                                             ORDER BY key broken by the second,
+#                                             and the same filter as QUALIFY over
+#                                             an inline ROW_NUMBER;
 #                                             rn < 3 with rn in the output;
 #                                             one BIGINT key and one order key;
 #                                             no PARTITION BY; a K past every
@@ -194,6 +196,7 @@ def _check_all(var names: List[String], total: Bool = False) raises:
 def _row_number() -> List[String]:
     var out = List[String]()
     out.append("rn_le_2")
+    out.append("qualify_rn_le_2")
     out.append("rn_lt_3_kept")
     out.append("rn_one_int_key")
     out.append("rn_no_partition")

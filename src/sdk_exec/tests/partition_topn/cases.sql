@@ -7,6 +7,7 @@
 -- id, which has no tie, or by a key with no tie in its partition, and a RANK
 -- keeps every peer, so which peer comes first does not change its rows.
 COPY (SELECT id, g, o FROM (SELECT id, g, o, row_number() OVER (PARTITION BY g ORDER BY o DESC, id) AS rn FROM read_parquet('top.parquet')) ranked WHERE rn <= 2) TO 'rn_le_2.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT id, g, o FROM read_parquet('top.parquet') QUALIFY row_number() OVER (PARTITION BY g ORDER BY o DESC, id) <= 2) TO 'qualify_rn_le_2.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
 COPY (SELECT id, g, rn FROM (SELECT id, g, row_number() OVER (PARTITION BY g ORDER BY o DESC, id) AS rn FROM read_parquet('top.parquet')) ranked WHERE rn < 3) TO 'rn_lt_3_kept.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
 COPY (SELECT id, q, rn FROM (SELECT id, q, row_number() OVER (PARTITION BY q ORDER BY id DESC) AS rn FROM read_parquet('top.parquet')) ranked WHERE rn <= 3) TO 'rn_one_int_key.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
 COPY (SELECT id, o FROM (SELECT id, o, row_number() OVER (ORDER BY o DESC, id) AS rn FROM read_parquet('top.parquet')) ranked WHERE rn <= 5) TO 'rn_no_partition.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);

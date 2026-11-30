@@ -1,0 +1,23 @@
+Count
+6
+name	team	score
+Di	blue	9
+Bo	blue	7
+Flo	blue	5
+Ana	red	9
+Ed	red	7
+Cy	red	NULL
+name	score
+Cy	NULL
+Ana	9
+Di	9
+Bo	7
+Ed	7
+Flo	5
+name	team	score
+Ed	red	7
+Ana	red	9
+Cy	red	NULL
+Flo	blue	5
+Bo	blue	7
+Di	blue	9
