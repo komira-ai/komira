@@ -1852,9 +1852,11 @@ of the macOS wheel's jobs into `pypi.yml`.
 [`node/`](../node/README.md) ([the design, section 4](design/typescript_package.md#4-release)): the main
 package `@komira-ai/komira` and its platform packages `@komira-ai/komira-linux-x64-gnu` and, built on the
 farm's macOS workers, `@komira-ai/komira-darwin-arm64` ([below](#the-macos-package-in-npmyml)). It is written by
-hand. **It publishes nothing yet**: the publish waits for the owner's go (the design's D4), and the go is a
-change of one committed file ([the gate](#the-publish-gate)). Until then every run builds the packages and
-runs their install test, and the publish and the smoke are skipped.
+hand. It publishes while one committed file says so ([the gate](#the-publish-gate)); while it does not, every
+run builds the packages and runs their install test, and the publish and every job after it are skipped. A
+version is staged first, under the dist-tag `next`, and becomes `latest` only after the TypeScript task
+examples passed against it as npmjs.com serves it, on Linux and on a farm Mac
+([Staged, then latest](#staged-then-latest)).
 
 It runs on a push to `main` that changes more than documentation (`paths-ignore`: `docs/**`, `**.md`, the
 list of `release.yml` and `pypi.yml`), and on nothing else: no pull request, no schedule, no manual run. The
@@ -1865,11 +1867,14 @@ kept, so two runs never publish at once.
 
 | job | environment | permissions | what it does |
 |---|---|---|---|
-| `build` | `build` | `contents: read`, `id-token: write` (the tailnet only) | on the farm ([farm-connect](#how-it-reaches-the-farm), `farm-qos: batch`): builds `//release/ci:release_json` and takes the stamp, builds `//release/ci:npm_smoke` and the pinned `//third_party/node:node` and `//third_party/node:npm` (npm 11.20.0), reads the gate (`npm_smoke gate`, its output `publish`), builds `//release:npm_packages` with the three stamp flags and release.yml's three release values ([why](#stamped-builds-of-releasebuck)) and holds the directory to its record (`npm_smoke verify`, its output `version`). Keeps `npm-set-<sha>` (the tarballs and `npm_set.json`) and `npm-tools-<sha>` (`npm_smoke`, Node.js, npm) for 14 days. No publish step. |
+| `build` | `build` | `contents: read`, `id-token: write` (the tailnet only) | on the farm ([farm-connect](#how-it-reaches-the-farm), `farm-qos: batch`): builds `//release/ci:release_json` and takes the stamp, builds `//release/ci:npm_smoke` and the pinned `//third_party/node:node` and `//third_party/node:npm` (npm 11.21.3), reads the gate (`npm_smoke gate`, its output `publish`), builds `//release:npm_packages` with the three stamp flags and release.yml's three release values ([why](#stamped-builds-of-releasebuck)) and holds the directory to its record (`npm_smoke verify`, its output `version`). Keeps `npm-set-<sha>` (the tarballs and `npm_set.json`) and `npm-tools-<sha>` (`npm_smoke`, Node.js, npm) for 14 days. No publish step. |
 | `test` | `build` | `contents: read`, `id-token: write` (the tailnet only) | on the farm: downloads the two artifacts, builds `//release:npm_packages[npm_set.json]` again with the build job's stamp and the release values, and runs `npm_smoke verify --built`: the kept directory is its record, and the record is the one this stamp builds, so the tarballs the install test installs (built from the same stamp, reproducible) are the kept ones. Then builds `//node:install_test` with the same stamp: npm installs the tarballs into an empty project and the package's tests import it by its name, on Node.js 22, 24 and 26. Then `//node/docs/tasks:install_from_registry` with the same stamp: the same tarballs served by a loopback registry, `npm install @komira-ai/komira` in an empty folder, and every TypeScript task example run there and held to its expected output. No npm identity. |
 | `build-macos-arm64` | `build` | `contents: read`, `id-token: write` (the tailnet only) | on the farm with its macOS workers, beside `test`, with the build job's stamp ([below](#the-macos-package-in-npmyml)): builds `//node:install_test_macos_arm64` and `//node/docs/tasks:install_from_registry_macos_arm64` for darwin-arm64, then `//release:npm_packages_macos_arm64` (with the release values as well), holds the directory to its record (`npm_smoke verify`), and keeps it as `npm-set-macos-arm64-<sha>` for 14 days. No npm identity. |
-| `publish` | `npm` | `contents: read`, `id-token: write` (trusted publishing) | only when `build`'s output `publish` is `true`, after `build` and `test` passed and `build-macos-arm64` ended, whatever its result (a cancelled run publishes nothing); no checkout, no farm, no build, no token. Downloads the set with the macOS package (`npm-set-macos-arm64-<sha>`) when `build-macos-arm64` succeeded and the set without it (`npm-set-<sha>`) otherwise, and the tools, and runs `npm_smoke publish`: holds the directory to `npm_set.json` again, then, for each platform package and last the main package (which names them in its `optionalDependencies`), asks the registry for that version and runs `npm publish <file> --access public` when it is absent. |
+| `publish` | `npm` | `contents: read`, `id-token: write` (trusted publishing) | only when `build`'s output `publish` is `true`, after `build` and `test` passed and `build-macos-arm64` ended, whatever its result (a cancelled run publishes nothing); no checkout, no farm, no build, no token. Downloads the set with the macOS package (`npm-set-macos-arm64-<sha>`) when `build-macos-arm64` succeeded and the set without it (`npm-set-<sha>`) otherwise, and the tools, and runs `npm_smoke publish`: holds the directory to `npm_set.json` again, then, for each platform package and last the main package (which names them in its `optionalDependencies`), asks the registry for that version and runs `npm publish <file> --access public --tag next` when it is absent. |
 | `smoke` | none | none | only when `publish` ran and succeeded, with the set `publish` took (its output `set`); no checkout, no identity. Runs `npm_smoke smoke`: installs `@komira-ai/komira` at exactly the set's version from the registry into an empty project (`npm install --ignore-scripts --engine-strict`, tried up to five times, 30 seconds apart, while the registry catches up), holds the `integrity` npm recorded in `package-lock.json` for each package to `npm_set.json`, and, with no step between, runs `SELECT 1 AS n` through the installed package, which must print the set's version, `n` and `1`. The one job whose test reaches the network, and it reaches only the npm registry. |
+| `staged-test` | `build` | `contents: read`, `id-token: write` (the tailnet only) | only when `publish` ran and succeeded, with the set `publish` took. On the runner, `npm_smoke fetch` downloads every package of it at its version from the registry by name into `node/docs/tasks/npmjs/` of the checkout, each held to `npm_set.json`; then, on the farm, `//node/docs/tasks:install_from_npmjs`: those bytes served by a loopback registry, `npm install @komira-ai/komira` in an empty folder, and every TypeScript task example run there and held to its expected output ([below](#staged-then-latest)). No npm identity. |
+| `staged-test-macos-arm64` | `build` | `contents: read`, `id-token: write` (the tailnet only) | the same on the farm's macOS workers (`//node/docs/tasks:install_from_npmjs_macos_arm64`, for darwin-arm64), only when `build-macos-arm64` succeeded as well, so the set `publish` took names the macOS package. No npm identity. |
+| `promote` | `npm` | `contents: read`, `id-token: write` (trusted publishing) | only when `smoke`, `staged-test` and `staged-test-macos-arm64` succeeded; no checkout, no farm, no build, no token. Runs `npm_smoke promote` on the set `publish` took: for each platform package and last the main package, the registry must hold the version with the set's integrity; a package whose `latest` names it already is not tagged again, one whose `latest` names a newer version stops the job, and otherwise `npm dist-tag add <name>@<version> latest`. |
 
 **The set and its record.** `//release:npm_packages` ([release/npm_packages.bzl](../release/npm_packages.bzl))
 is one directory: each package's tarball, under the name `npm pack` gives it, and `npm_set.json`, which
@@ -1888,12 +1893,12 @@ from the list `release/BUCK` declares it with, `//release:npm_macos_arm64_names`
 not build it).
 
 **The tool.** [`//release/ci:npm_smoke`](../release/ci/npm_smoke/cli.zig) is one Zig program for every
-step (`set`, `gate`, `verify`, `publish`, `smoke`), built behind its cases
+step (`set`, `gate`, `verify`, `publish`, `smoke`, `fetch`, `promote`), built behind its cases
 (`//release/ci/tests:test_npm_smoke`, with npm and node in memory), so each step of the workflow is one
 command. It runs the pinned npm as `<node> <npm>/bin/npm-cli.js` with the public registry, the config files
 of its own work directory, written empty, and a cache of its own, so no npmrc of a runner is read. Trusted
-publishing needs npm 11.5.1 or later under Node.js 22.14 or later; the pins are npm 11.20.0 and Node.js
-24.21.0.
+publishing needs npm 11.5.1 or later under Node.js 22.14 or later for a publish, and npm 11.21.0 or later for
+`npm dist-tag`; the pins are npm 11.21.3 and Node.js 24.21.0.
 
 ### Stamped builds of release/BUCK
 
@@ -1927,18 +1932,78 @@ leave a gate the build job would fail on, or read as on. To stop publishing agai
 ### Trusted publishing
 
 npm's trusted publishing binds a package's publisher to the workflow file name and an environment, so
-publishing has a file of its own, as PyPI's has, and only the job `publish` runs in the environment `npm`.
-npm exchanges that job's OIDC token for the publish and generates the provenance itself: no `NPM_TOKEN`
-exists, and no secret is read. `build`, `test` and `build-macos-arm64` hold `id-token: write` for the farm
-connection alone, in the environment `build`, which npm does not trust. `smoke` holds no permission.
+publishing has a file of its own, as PyPI's has, and only the jobs `publish` and `promote` run in the
+environment `npm`. npm exchanges the OIDC token of `publish` for the publish (and generates the provenance
+itself) and that of `promote` for `npm dist-tag add`: no `NPM_TOKEN` exists, and no secret is read. A
+publisher allows `npm stage publish` always, `npm publish` and `npm dist-tag` only when its "Allowed actions"
+say so; each package's publisher allows the two ([Owner steps](#owner-steps-before-the-first-publish)).
+`build`, `test`, `build-macos-arm64`, `staged-test` and `staged-test-macos-arm64` hold `id-token: write`
+for the farm connection alone, in the environment `build`, which npm does not trust. `smoke` holds no
+permission.
 `//:npm_workflow_cases` ([npm_workflow_test.zig](../.github/workflows/npm_workflow_test.zig) says what it
-holds) pins the trigger, the top-level `permissions: {}`, the five jobs and each one's condition, runner,
+holds) pins the trigger, the top-level `permissions: {}`, the jobs and each one's condition, runner,
 `needs`, environment and permissions, the gate, the set `publish` and `smoke` take, the macOS job's install
 test and its TypeScript examples installed from a registry, then its set and artifact, in that order with no
 step it may skip or pass over, that the `test` job runs the TypeScript examples installed from a registry
 from the build job's stamp, that only `publish` runs the
 publish command and that neither `publish` nor `smoke` has a checkout, the farm or buck2, and that no line
-names a token or a secret; each defect written into the real file is refused.
+names a token or a secret, that both staged tests download the set the publish took and build their target,
+the macOS one for darwin-arm64, and that only `promote` runs the promotion, after the smoke and both staged
+tests, with no checkout, farm or buck2; each defect written into the real file is refused.
+
+### Staged, then latest
+
+The owner's ask was a staging step for npm like the one `pypi.yml` has with TestPyPI: every TypeScript
+example runs against the package as the public registry serves it, on Linux and on a Mac, before users get
+that version.
+
+**npm's mechanisms.** npm has [staged publishing](https://docs.npmjs.com/staged-publishing) (`npm stage
+publish`, npm 11.15.0 or later): the tarball waits in a queue, and "the staged version and its contents are
+not publicly available until a maintainer approves the staged package", with 2FA. A
+[trusted publisher](https://docs.npmjs.com/trusted-publishers) always allows `npm stage publish`, but the
+other stage commands (`list`, `view`, `approve`, `reject`) "require interactive authentication and cannot use
+OIDC tokens". So a staged version can be neither installed by the examples nor released by this workflow; it
+needs a person for every version, which a release from `main` does not have (rule B12). The same page lists
+what OIDC can do: `npm publish`, `npm stage publish` and the dist-tag commands, each when the publisher's
+allowed actions include it ("Allow npm dist-tag" is off by default, and `npm dist-tag` takes the OIDC token
+from npm 11.21.0). That is the route `npm.yml` takes: the dist-tag `next` is the staging, and `latest` is
+the release.
+
+**What runs.**
+
+1. `publish` publishes every package with `npm publish <file> --access public --tag next`: the version is on
+   npmjs.com, installable by its exact version or `@next`, and `npm install @komira-ai/komira` still resolves
+   the version `latest` names. The registry moves `latest` itself only for the first version of a package,
+   and every package has the owner's `0.0.0`.
+2. `smoke`, as before: the exact version installed from the registry on a runner, its integrity held to the
+   set, `SELECT 1`.
+3. `staged-test` and, when the macOS job succeeded, `staged-test-macos-arm64`: a farm action has no network,
+   so the runner downloads the bytes and the farm runs the examples on them. `npm_smoke fetch`
+   ([fetch.zig](../release/ci/npm_smoke/fetch.zig)) runs `npm pack <name>@<version>` for every package of the
+   set `publish` took (npm resolves the name on the registry and holds the download to the registry's
+   `dist.integrity`), tried up to five times 30 seconds apart while the registry catches up, and writes the
+   tarballs into `node/docs/tasks/npmjs/` only when each has the set's SHA-256 and integrity, the bytes the
+   `test` and macOS jobs built and tested. Then `//node/docs/tasks:install_from_npmjs` (or
+   `:install_from_npmjs_macos_arm64` for darwin-arm64, on a macOS worker) serves those tarballs and the pinned
+   peer's closure from a loopback registry, runs `npm install @komira-ai/komira` in an empty folder, and runs
+   every example of the catalogue there, each output held to its `expected_output.txt` byte for byte, as
+   `:install_from_registry` does on the tarballs built in the run.
+4. `promote` moves `latest` to the version, package by package, platform packages first
+   ([promote.zig](../release/ci/npm_smoke/promote.zig)).
+
+**What a failure does.** Any failure before `promote` leaves the version on `next` alone and the run red
+([main_red.yml](#main_redyml-the-main-red-alert) watches `npm`): users who install `@komira-ai/komira` keep the
+version `latest` named, and the next code commit stages `0.1.<N+1>`. Nothing is published twice or over another
+version: `npm_smoke publish` skips a version the registry holds with the set's bytes and stops on one it holds
+with other bytes, and `promote` tags only a version the registry holds with the set's bytes. When the macOS
+job failed, the set published names no macOS package, `staged-test-macos-arm64` is skipped and `promote` does
+not run: `latest` keeps naming a version a Mac can install. `latest` never moves back: a re-run of an older
+run after a newer version was promoted stops at the first package whose `latest` is newer. A re-run of failed
+jobs promotes the version once its failed staged test passes.
+
+**What it does not prove.** The examples run with the pinned `apache-arrow` closure, not the newest
+`apache-arrow` the peer range allows (the smoke's install takes that one, and runs `SELECT 1`); on one
+Linux x86_64 worker and one macOS arm64 worker, on Node.js 24.
 
 ### The macOS package in npm.yml
 
@@ -1999,6 +2064,10 @@ watches `npm`); whether to `npm deprecate` that version is the owner's call. No 
   publish and the smoke ask for the set's exact version, so the placeholder is never installed by them.
 - Create the environment `npm` on GitHub, deployable from `main` only.
 - Then change `release/npm_publish.txt` to `publish: on`.
+- For the promotion ([Staged, then latest](#staged-then-latest)): on each package's trusted publisher (npmjs.com,
+  the package's Settings, Trusted publishing), under "Allowed actions", allow `npm publish` and set
+  "Allow npm dist-tag" (off by default). Until it is set, `promote` fails with npm's 403, the version stays on
+  `next` alone and the run is red; nothing else changes, and the next run promotes its own version.
 
 ## pr.yml: the pull request's check
 

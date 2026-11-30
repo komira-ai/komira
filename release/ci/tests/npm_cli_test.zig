@@ -73,6 +73,14 @@ test "a usage error exits 2 with the reason and the usage, before anything is re
     try expectUsage(&c, &.{ "smoke", "--set", "s", "--node", "bin/node", "--npm", "/m", "--work", "/w" }, "npm_smoke: --node is an absolute path, not bin/node");
     try expectUsage(&c, &.{ "publish", "--set", "s", "--dir", "set", "--node", "/n", "--npm", "/m", "--work", "/w" }, "npm_smoke: --dir is an absolute path, not set");
     try expectUsage(&c, &.{ "publish", "--set", "s", "--dir", "/set", "--node", "/n", "--npm", "m", "--work", "/w" }, "npm_smoke: --npm is an absolute path, not m");
+    try expectUsage(&c, &.{ "fetch", "--set", "s", "--node", "/n", "--npm", "/m", "--work", "/w" }, "npm_smoke: --out is missing");
+    try expectUsage(&c, &.{ "fetch", "--set", "s", "--node", "/n", "--npm", "/m", "--work", "/w", "--out", "node/docs/tasks/npmjs" }, "npm_smoke: --out is an absolute path, not node/docs/tasks/npmjs");
+    try expectUsage(&c, &.{ "fetch", "--set", "s", "--node", "/n", "--npm", "/m", "--work", "/w", "--out", "/o", "--attempts", "0" }, "npm_smoke: --attempts is a number from 1 to 20");
+    try expectUsage(&c, &.{ "fetch", "--set", "s", "--node", "/n", "--npm", "/m", "--work", "/w", "--out", "/o", "--delay", "301" }, "npm_smoke: --delay is a number of seconds from 0 to 300");
+    try expectUsage(&c, &.{ "promote", "--set", "s", "--node", "/n", "--npm", "/m" }, "npm_smoke: --work is missing");
+    try expectUsage(&c, &.{ "promote", "--set", "s", "--node", "/n", "--npm", "/m", "--work", "w" }, "npm_smoke: --work is an absolute path, not w");
+    // the promotion takes no attempts: a registry that lags is the fetch's and the smoke's to wait for
+    try expectUsage(&c, &.{ "promote", "--set", "s", "--node", "/n", "--npm", "/m", "--work", "/w", "--attempts", "2" }, "npm_smoke: unknown argument --attempts");
 }
 
 test "set writes npm_set.json for the tarballs given, the main package last" {
@@ -193,13 +201,13 @@ test "verify holds the downloaded directory to its set and to the set built from
     try t.expect(std.mem.indexOf(u8, changed.err, "komira-ai-komira-linux-x64-gnu-0.1.7.tgz has the sha256 ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad, not the set's ") != null);
 }
 
-test "verify, publish and smoke refuse an unstamped set before any command" {
+test "verify, publish, smoke, fetch and promote refuse an unstamped set before any command" {
     var c = newCase();
     defer c.deinit();
     _ = try h.writeSet(c.a(), &c.tmp, "pr", "0.0.0");
     var fake = h.FakeNpm{ .alloc = c.a(), .work = "/nowhere" };
     const set_path = try c.p("pr/npm_set.json");
-    const want = try std.fmt.allocPrint(c.a(), "npm_smoke: FAILED: {s} is unstamped (0.0.0): only a release set is verified, published or smoked\n", .{set_path});
+    const want = try std.fmt.allocPrint(c.a(), "npm_smoke: FAILED: {s} is unstamped (0.0.0): only a release set is verified, published, smoked, fetched or promoted\n", .{set_path});
     const verify = try c.exec(&fake, &.{ "verify", "--set", set_path, "--dir", try c.p("pr"), "--github-output", try c.p("out") });
     try t.expectEqual(@as(u8, 1), verify.code);
     try t.expectEqualStrings(want, verify.err);
@@ -209,6 +217,12 @@ test "verify, publish and smoke refuse an unstamped set before any command" {
     const smoke = try c.exec(&fake, &.{ "smoke", "--set", set_path, "--node", "/n", "--npm", "/m", "--work", try c.p("w") });
     try t.expectEqual(@as(u8, 1), smoke.code);
     try t.expectEqualStrings(want, smoke.err);
+    const fetch = try c.exec(&fake, &.{ "fetch", "--set", set_path, "--node", "/n", "--npm", "/m", "--work", try c.p("w"), "--out", try c.p("o") });
+    try t.expectEqual(@as(u8, 1), fetch.code);
+    try t.expectEqualStrings(want, fetch.err);
+    const promote = try c.exec(&fake, &.{ "promote", "--set", set_path, "--node", "/n", "--npm", "/m", "--work", try c.p("w") });
+    try t.expectEqual(@as(u8, 1), promote.code);
+    try t.expectEqualStrings(want, promote.err);
     try t.expectEqual(@as(usize, 0), fake.calls.items.len);
     try t.expect(!h.exists(&c.tmp, "out"));
 }
@@ -231,7 +245,7 @@ test "publish holds the directory to the set before it asks the registry anythin
     try t.expectEqual(@as(u8, 0), ok.code);
     try t.expectEqual(@as(usize, 4), fake.calls.items.len);
     try t.expect(std.mem.indexOf(u8, fake.calls.items[1], " publish ") != null and std.mem.indexOf(u8, fake.calls.items[1], "komira-ai-komira-linux-x64-gnu-0.1.7.tgz") != null);
-    try t.expect(std.mem.indexOf(u8, fake.calls.items[3], " publish ") != null and std.mem.endsWith(u8, fake.calls.items[3], "komira-ai-komira-0.1.7.tgz --access public " ++ h.NPM_FLAGS));
+    try t.expect(std.mem.indexOf(u8, fake.calls.items[3], " publish ") != null and std.mem.endsWith(u8, fake.calls.items[3], "komira-ai-komira-0.1.7.tgz --access public --tag next " ++ h.NPM_FLAGS));
 
     // a publish that fails is exit 1 with the annotation, escaped to one line
     var failing = h.FakeNpm{ .alloc = c.a(), .work = work, .rules = &.{.{ .contains = " publish ", .code = 1, .stderr = "npm error code E403\nnpm error 100% refused\n" }} };
@@ -265,4 +279,47 @@ test "smoke runs the install and the query from the command line, the attempts a
     try t.expectEqual(@as(usize, 5), never.calls.items.len);
     try t.expectEqual(@as(usize, 4), c2.pause.times);
     try t.expectEqual(@as(u64, 120_000), c2.pause.ms);
+}
+
+test "fetch downloads the set from the command line into --out, the attempts and delay as given, and exits 1 on other bytes" {
+    var c = newCase();
+    defer c.deinit();
+    _ = try h.writeSet(c.a(), &c.tmp, "set", "0.1.7");
+    const work = try c.p("w");
+    var fake = h.FakeNpm{ .alloc = c.a(), .work = work, .rules = &.{.{ .contains = " pack ", .code = 1, .times = 1 }} };
+    const r = try c.exec(&fake, &.{ "fetch", "--set", try c.p("set/npm_set.json"), "--node", "/n/node", "--npm", "/m", "--work", work, "--out", try c.p("out"), "--attempts", "2", "--delay", "7" });
+    try t.expectEqual(@as(u8, 0), r.code);
+    try t.expectEqual(@as(usize, 1), c.pause.times);
+    try t.expectEqual(@as(u64, 7000), c.pause.ms);
+    try t.expectEqual(@as(usize, 3), fake.calls.items.len);
+    try t.expect(h.exists(&c.tmp, "out/komira-ai-komira-0.1.7.tgz") and h.exists(&c.tmp, "out/komira-ai-komira-linux-x64-gnu-0.1.7.tgz"));
+    try t.expect(std.mem.endsWith(u8, r.out, try std.fmt.allocPrint(c.a(), "npm_smoke: {s} holds the 2 tarballs the registry serves at 0.1.7\n", .{try c.p("out")})));
+
+    var other = h.FakeNpm{ .alloc = c.a(), .work = try c.p("w2"), .pack_bytes = "abc" };
+    const bad = try c.exec(&other, &.{ "fetch", "--set", try c.p("set/npm_set.json"), "--node", "/n/node", "--npm", "/m", "--work", try c.p("w2"), "--out", try c.p("out2") });
+    try t.expectEqual(@as(u8, 1), bad.code);
+    try t.expect(std.mem.startsWith(u8, bad.out, "::error title=npm::the registry serves @komira-ai/komira-linux-x64-gnu@0.1.7 with the sha256 ba7816bf"));
+    try t.expect(!h.exists(&c.tmp, "out2"));
+}
+
+test "promote moves latest from the command line in the set's order, and exits 1 when the registry does not hold the version" {
+    var c = newCase();
+    defer c.deinit();
+    const s = try h.writeSet(c.a(), &c.tmp, "set", "0.1.7");
+    const work = try c.p("w");
+    var fake = h.FakeNpm{ .alloc = c.a(), .work = work, .rules = &.{
+        .{ .contains = "view @komira-ai/komira-linux-x64-gnu@0.1.7 dist.integrity", .code = 0, .stdout = try std.fmt.allocPrint(c.a(), "\"{s}\"", .{s.find(h.LINUX).?.integrity}) },
+        .{ .contains = "view @komira-ai/komira@0.1.7 dist.integrity", .code = 0, .stdout = try std.fmt.allocPrint(c.a(), "\"{s}\"", .{s.find(h.MAIN).?.integrity}) },
+    } };
+    const args = [_][]const u8{ "promote", "--set", try c.p("set/npm_set.json"), "--node", "/n/node", "--npm", "/m", "--work", work };
+    const ok = try c.exec(&fake, &args);
+    try t.expectEqual(@as(u8, 0), ok.code);
+    try t.expectEqualStrings("npm_smoke: @komira-ai/komira-linux-x64-gnu@0.1.7 is latest now\nnpm_smoke: @komira-ai/komira@0.1.7 is latest now\n", ok.out);
+    try t.expectEqual(@as(usize, 6), fake.calls.items.len);
+
+    var absent = h.FakeNpm{ .alloc = c.a(), .work = work };
+    const refused = try c.exec(&absent, &args);
+    try t.expectEqual(@as(u8, 1), refused.code);
+    try t.expectEqualStrings("npm_smoke: FAILED: @komira-ai/komira-linux-x64-gnu@0.1.7 is not on the registry: only a published version is promoted\n", refused.err);
+    try t.expectEqual(@as(usize, 1), absent.calls.items.len);
 }

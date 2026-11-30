@@ -231,11 +231,14 @@ files) the linux-x64 and the darwin-arm64 ones. Nothing publishes them yet: the 
 `:package_macos_arm64`) take them, and
 [`npm.yml`](../docs/ci.md#npmyml-publishing-the-npm-packages) builds and tests them on every push
 to `main`, takes the second when the macOS install test passed and the first when it did not, and
-publishes it while `release/npm_publish.txt` says `publish: on` (it does).
+publishes it while `release/npm_publish.txt` says `publish: on` (it does), under the dist-tag
+`next`; it moves `latest` to that version only after the TypeScript task examples passed against
+it as npmjs.com serves it, on Linux and on a farm Mac
+([Staged, then latest](../docs/ci.md#staged-then-latest)).
 `:package_macos_arm64` is built for darwin-arm64 on the farm's macOS workers by npm.yml's macOS job
 alone, never by a pull request.
 
-`:install_test` installs them as a user does: the pinned npm 11.20.0
+`:install_test` installs them as a user does: the pinned npm 11.21.3
 ([third_party/node](../third_party/node/README.md)) runs `npm install --offline --ignore-scripts
 --engine-strict` in an empty project whose `package.json` depends on `:package` alone and overrides
 every other name to its tarball, so npm resolves the platform package (from the main package's

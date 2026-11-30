@@ -9,8 +9,9 @@ load("@komira//tools/build/readme_examples:task_pages.bzl", "task_pages_check")
 # and page.md.
 
 # Every file of every task directory, at its path below this package: the
-# directory the checks below read.
-_FILES = glob(["*/**"])
+# directory the checks below read. Not npmjs/, the tarballs npm.yml downloads
+# from the registry for :install_from_npmjs (below), which is no task.
+_FILES = glob(["*/**"], exclude = ["npmjs/**"])
 
 filegroup(
     name = "tree",
@@ -90,6 +91,46 @@ npm_registry_install(
         "komira//node:package_macos_arm64",
         "komira//node:package_with_macos_arm64",
     ] + INSTALL_REGISTRY,
+    tree = ":tree",
+    exec_compatible_with = DARWIN_ARM64,
+    target_compatible_with = DARWIN_ARM64,  # komira-limit:npm-macos-arm64
+)
+
+# The examples against a staged version as npmjs.com serves it (docs/ci.md,
+# "Staged, then latest"): npmjs/ holds the tarballs of every package of the set
+# npm.yml published under the tag `next`, which its staged-test jobs download
+# from the registry by name and hold to the set's npm_set.json
+# (`npm_smoke fetch --out node/docs/tasks/npmjs`) before they build these
+# targets on the farm; a farm action has no network, so the bytes the registry
+# serves come in as sources. They are served by a loopback registry with the
+# pinned peer's closure, `npm install @komira-ai/komira` resolves them by name,
+# and every task's example.ts runs there, its output held to
+# expected_output.txt byte for byte, as :install_from_registry runs them on the
+# tarballs built here. npm.yml's `promote` moves `latest` to the version only
+# after both passed.
+#
+# The files are not in the repository (.gitignore): in a checkout the folder is
+# empty, the registry serves no @komira-ai package, and the install fails, so
+# neither target is in the pull request's check (tools/build/ci/rules.bzl,
+# EXCLUDED); a staged-test job that downloaded nothing fails the same way.
+npm_registry_install(
+    name = "install_from_npmjs",
+    display = "node/docs/tasks",
+    tarballs = glob(["npmjs/*.tgz"]) + INSTALL_REGISTRY,
+    tree = ":tree",
+)
+
+# The same on macOS arm64, on a macOS worker (npm.yml's
+# staged-test-macos-arm64, which runs only when the published set names the
+# macOS package): npm resolves the macOS package by `os` and `cpu` and skips
+# the linux-x64 one, and the Mach-O addon and libkomira load from what npm
+# wrote.
+npm_registry_install(
+    name = "install_from_npmjs_macos_arm64",
+    act = "komira//tools/build/node_tools:node_act_darwin",
+    display = "node/docs/tasks",
+    node = "komira//third_party/node:node_macos_arm64",
+    tarballs = glob(["npmjs/*.tgz"]) + INSTALL_REGISTRY,
     tree = ":tree",
     exec_compatible_with = DARWIN_ARM64,
     target_compatible_with = DARWIN_ARM64,  # komira-limit:npm-macos-arm64
