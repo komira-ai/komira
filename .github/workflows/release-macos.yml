@@ -126,7 +126,8 @@ jobs:
       # The Python test harness on macOS arm64: the macOS CPython and macOS wheels install on a macOS
       # worker and the hello binding test (pyarrow, and a Mojo shared library loaded by path) runs
       # there, with its three twins that must fail the way they name; and every common-task example
-      # (python/docs/tasks) on the macOS arm64 wheel, every twin of //python/docs/tasks:examples_macos_arm64
+      # (python/docs/tasks) on the macOS arm64 wheel, every twin of //python/docs/tasks:examples_macos_arm64,
+      # and every SQL task (python/docs/sql_tasks) the same, every twin of //python/docs/sql_tasks:examples_macos_arm64
       # (pr.yml's macOS part builds only the twins a change reaches, so after a merge group this step finds
       # the wheel and those twins in the cache), and one run of them all on each other supported Python
       # (`:examples_py311_macos_arm64` and so on, release only). Its own step, so a failure names the
@@ -139,7 +140,7 @@ jobs:
         timeout-minutes: 45
         uses: ./.github/actions/buck2-farm
         with:
-          args: build --target-platforms komira//tools/build/platforms:darwin-arm64 --keep-going komira//tools/build/examples/python_binding:hello komira//tools/build/examples/python_binding:refuses_missing_lib komira//tools/build/examples/python_binding:refuses_wrong_add komira//tools/build/examples/python_binding:refuses_wrong_sum komira//python/docs/tasks:examples_macos_arm64 komira//python/docs/tasks:examples_py311_macos_arm64 komira//python/docs/tasks:examples_py312_macos_arm64 komira//python/docs/tasks:examples_py314_macos_arm64
+          args: build --target-platforms komira//tools/build/platforms:darwin-arm64 --keep-going komira//tools/build/examples/python_binding:hello komira//tools/build/examples/python_binding:refuses_missing_lib komira//tools/build/examples/python_binding:refuses_wrong_add komira//tools/build/examples/python_binding:refuses_wrong_sum komira//python/docs/sql_tasks:examples_macos_arm64 komira//python/docs/tasks:examples_macos_arm64 komira//python/docs/tasks:examples_py311_macos_arm64 komira//python/docs/tasks:examples_py312_macos_arm64 komira//python/docs/tasks:examples_py314_macos_arm64
           assert-remote: ${{ steps.assert.outputs.path }}
       - name: the macOS build failed
         if: failure()

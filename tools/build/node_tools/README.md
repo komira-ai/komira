@@ -49,7 +49,7 @@ state `<v>` (`NODE_MAJOR_VERSION`, `NODE_MINOR_VERSION` and `NODE_PATCH_VERSION`
 | file | what it holds | its tests |
 |---|---|---|
 | [`node_act.zig`](node_act.zig) | the subcommands, their messages and exit statuses (those of the scripts), the environments node is run in, the install step of a test project | [`node_act_test.zig`](node_act_test.zig) and `tests//functional/node_act:driver` (a stand-in for node, for an npm package's executable and for esbuild) |
-| [`task_example.zig`](task_example.zig) | `run-task-example`: the type check, the run, and each verdict line | [`task_example_test.zig`](task_example_test.zig): every verdict with its exact text, the stack frame of a throw, the arguments of tsc and node; the usage refusals are in the driver; npm and node run in the targets of `//node/docs/tasks` |
+| [`task_example.zig`](task_example.zig) | `run-task-example`: the type check, the run, and each verdict line | [`task_example_test.zig`](task_example_test.zig): every verdict with its exact text, the stack frame of a throw, the arguments of tsc and node; the usage refusals are in the driver; npm and node run in the targets of `//node/docs/tasks` and `//node/docs:sql_tasks` |
 | [`act_util/extract.zig`](../act_util/extract.zig) | `tar -xzf` of the entries below one top directory, kept by a predicate: the archive's modes (executable or 0644), links kept (shared with the python rule) | [`extract_test.zig`](../act_util/extract_test.zig): another top, `..`, links, modes |
 
 `binding-test` with `--cover` (`node_binding_test`'s `covered_srcs`) also has node write an lcov
@@ -88,5 +88,26 @@ A message of more than one line is written on one, its line feeds as `\n`. Witho
 is no refusal, and exits 1 otherwise. With `--expect-failure <line>` it exits 0 and writes `PASS (failed as expected: <line>)` only when the
 refusal is exactly that line, and otherwise exits 1 saying that it was expected to fail with that line and passed, or failed with another.
 The `refuses_*` targets of `node/task_examples.bzl` use it.
+
+`run-task-example` with `--sql <run_sql.ts> --sql-display <name>` (and no `--task` or `--probe`) runs the SQL tree
+(`python/docs/sql_tasks`, read through the filegroup of its `.sql` and `.txt` files). It installs once (the project's `package.json` is
+an ES module, which the top-level `await` of `run_sql.ts` needs), copies `run_sql.ts` into the project and type-checks it, a type error
+being named `<name>/run_sql.ts:<line>:<col>: <message>`. Then, for each task folder in name order, it runs its `example.sql` and then each
+`probe_<name>.sql` in name order, every case from its own new empty folder that holds the case's file copied as `example.sql`, through the
+same wrapper, which imports the project's `run_sql.ts` there. An error whose name is one of the package's error classes (the list in
+`task_example.zig`, from `node/src/errors.ts`) is the engine's refusal and is written by its message; any other error is written
+`<name>: <message>`. With `D` = `<--display>/<folder>`:
+
+| refusal | line |
+|---|---|
+| output differs | `D/expected_output.txt:<n>: expected "<want>", printed "<got>"` |
+| the example failed | `D/example.sql: failed: <message>` |
+| non-zero exit, or no result | `D/example.sql: exited <code>` (`D/probe_<name>.sql: exited <code>` for a probe) |
+| probe ran to the end | `D/probe_<name>.sql: ran to the end, but probe_<name>.error.txt says it fails with "<want>": if komira does this now, update the page, its catalogue status and the probe` |
+| probe failed with another error | `D/probe_<name>.error.txt:1: expected "<want>", failed with "<got>"` |
+| no task folder | `<--display>: no task directory` |
+
+Every case runs; the first refusal is the verdict, and each other is written as `also failed: <line>` in the detail before it. A
+probe's `.error.txt` holds the message alone, with no type name.
 
 The `c_shared_lib` rule needs no tool of its own: it runs the pinned zig through `zig_launch`.

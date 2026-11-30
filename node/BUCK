@@ -357,6 +357,19 @@ npm_tarball(
     "task_wrong_expected_output.txt",
 ]]
 
+# The fixtures of the failing cases of the SQL tasks' Node run (node/docs/BUCK):
+# a statement selecting a boolean with the text Python prints for it, and rank
+# 75's expected output with one differing line.
+[export_file(
+    name = "tests/fixtures/" + f,
+    src = "tests/fixtures/" + f,
+    visibility = ["komira//node/docs:"],
+) for f in [
+    "sql_boolean_example.sql",
+    "sql_boolean_expected_output.txt",
+    "sql_wrong_expected_output.txt",
+]]
+
 # ---- From the installed package (docs/design/typescript_package.md, section 5)
 #
 # The tarballs above as a user installs them: the pinned npm (third_party/

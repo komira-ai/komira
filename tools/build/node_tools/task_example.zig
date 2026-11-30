@@ -31,6 +31,25 @@
 //!   D/probe_<name>.ts: threw <name>: <message>, and a probe fails for ...
 //!   install: <reason>                           the install step failed
 //!
+//! SQL mode (`--sql <run_sql.ts> --sql-display <name>`, no --task or --probe)
+//! runs the SQL tree of docs/design/task_examples_languages.md, section 4: it
+//! installs once, copies run_sql.ts into the project and type-checks it (a type
+//! error is named `<sql-display>/run_sql.ts:<line>:<col>: ...`), then for each
+//! task folder of <tree> in name order runs its example.sql and then each
+//! probe_<name>.sql in name order, every case from its own new empty folder
+//! that holds the case's file copied as example.sql, through the same ES module,
+//! which imports the project's run_sql.ts there. With D = `<--display>/<folder>`:
+//!
+//!   D/expected_output.txt:<n>: expected "<line>", printed "<line>"
+//!   D/example.sql: failed: <message>            the example threw: a komira error's
+//!                                               message, any other error `<Type>: <message>`
+//!   D/probe_<name>.sql: ran to the end, but probe_<name>.error.txt says it fails with "<want>": if komira does this now, update the page, its catalogue status and the probe
+//!   D/probe_<name>.error.txt:1: expected "<want>", failed with "<got>"
+//!   <display>: no task directory                the tree holds no task folder
+//!
+//! Every case runs. The first refusal is the verdict; the others are written
+//! as `also failed: <line>` in the detail before it.
+//!
 //! The detail (tsc's output, the run's standard error, both texts of a
 //! differing output) is printed before the verdict, which is the last line of
 //! standard error. Without --expect-failure the run exits 0 and writes <out>
@@ -250,8 +269,14 @@ pub fn exampleVerdict(a: std.mem.Allocator, display: []const u8, url: []const u8
     const r = run.result orelse return try exited(a, display, example_file, run.code);
     if (!r.ran) return try threw(a, display, example_file, url, r);
     if (run.code != 0) return try exited(a, display, example_file, run.code);
+    return try compared(a, display, run.stdout, want);
+}
+
+/// The refusal of `printed` against `want`, the text of `<display>/expected_output.txt`,
+/// or null when they are the same byte for byte.
+fn compared(a: std.mem.Allocator, display: []const u8, printed: []const u8, want: []const u8) std.mem.Allocator.Error!?Verdict {
     const shown = try std.fmt.allocPrint(a, "{s}/{s}", .{ display, expected_file });
-    const text = (try output.compare(a, shown, want, run.stdout)) orelse return null;
+    const text = (try output.compare(a, shown, want, printed)) orelse return null;
     // The first line of the compare is the verdict; the rest is the detail.
     const end = std.mem.indexOfScalar(u8, text, '\n') orelse text.len;
     return .{ .line = text[0..end], .detail = if (end < text.len) text[end + 1 ..] else "" };
@@ -279,6 +304,93 @@ pub fn probeVerdict(a: std.mem.Allocator, display: []const u8, name: []const u8,
     const got = try std.fmt.allocPrint(a, "{s}: {s}", .{ r.name, r.message });
     if (std.mem.eql(u8, got, want)) return null;
     return .{ .line = try std.fmt.allocPrint(a, "{s}/probe_{s}.error.txt:1: expected \"{s}\", threw \"{s}\"", .{ display, name, want_line, try oneLine(a, got) }) };
+}
+
+// ---- the SQL tree ----------------------------------------------------------------
+
+pub const sql_file = "example.sql";
+pub const run_file = "run_sql.ts";
+
+/// The names of the error classes of the package (the classes of
+/// node/src/errors.ts, each of which sets `name` to its class name). An error
+/// with one of these names is the engine's refusal; any other error is the
+/// harness's or the platform's, and is written with its type.
+pub const komira_error_names = [_][]const u8{
+    "KomiraError",
+    "LibraryLoadError",
+    "UnsupportedCpuError",
+    "UnsupportedOperation",
+};
+
+/// Whether `name` is the name of one of the package's error classes.
+pub fn isKomiraError(name: []const u8) bool {
+    for (komira_error_names) |n| if (std.mem.eql(u8, n, name)) return true;
+    return false;
+}
+
+/// What a failed SQL run says it failed with, on one line: the message of
+/// komira's error, and `<name>: <message>` of any other thrown value.
+pub fn failureText(a: std.mem.Allocator, r: Result) std.mem.Allocator.Error![]const u8 {
+    const message = try oneLine(a, r.message);
+    if (isKomiraError(r.name)) return message;
+    return std.fmt.allocPrint(a, "{s}: {s}", .{ r.name, message });
+}
+
+/// The refusal of the run of a SQL task's example, or null when it ran to the
+/// end, exited 0 and printed `want` byte for byte. `display` is `<tree>/<folder>`.
+pub fn sqlExampleVerdict(a: std.mem.Allocator, display: []const u8, run: Run, want: []const u8) std.mem.Allocator.Error!?Verdict {
+    const r = run.result orelse return try exited(a, display, sql_file, run.code);
+    if (!r.ran) return .{ .line = try std.fmt.allocPrint(a, "{s}/{s}: failed: {s}", .{ display, sql_file, try failureText(a, r) }) };
+    if (run.code != 0) return try exited(a, display, sql_file, run.code);
+    return try compared(a, display, run.stdout, want);
+}
+
+/// The refusal of the run of SQL probe `name` of the folder `display`, or null
+/// when it failed with `want`, the one line of its error file.
+pub fn sqlProbeVerdict(a: std.mem.Allocator, display: []const u8, name: []const u8, run: Run, want: []const u8) std.mem.Allocator.Error!?Verdict {
+    const file = try std.fmt.allocPrint(a, "probe_{s}.sql", .{name});
+    const r = run.result orelse return try exited(a, display, file, run.code);
+    const want_line = try oneLine(a, want);
+    if (r.ran) {
+        return .{ .line = try std.fmt.allocPrint(a, "{s}/{s}: ran to the end, but probe_{s}.error.txt says it fails with \"{s}\": if komira does this now, update the page, its catalogue status and the probe", .{ display, file, name, want_line }) };
+    }
+    const got = try failureText(a, r);
+    if (std.mem.eql(u8, got, want)) return null;
+    return .{ .line = try std.fmt.allocPrint(a, "{s}/probe_{s}.error.txt:1: expected \"{s}\", failed with \"{s}\"", .{ display, name, want_line, got }) };
+}
+
+/// The refusal of a tree that holds no task folder.
+pub fn noTaskLine(a: std.mem.Allocator, display: []const u8) std.mem.Allocator.Error![]const u8 {
+    return std.fmt.allocPrint(a, "{s}: no task directory", .{display});
+}
+
+/// The one refusal of all the cases' refusals, in the order the cases ran:
+/// the first is the verdict, and each other is `also failed: <line>` after the
+/// first's detail. Null when there is none.
+pub fn firstFailure(a: std.mem.Allocator, failures: []const Verdict) std.mem.Allocator.Error!?Verdict {
+    if (failures.len == 0) return null;
+    var detail = std.ArrayList(u8).empty;
+    try detail.appendSlice(a, failures[0].detail);
+    for (failures[1..]) |v| try detail.print(a, "also failed: {s}\n", .{v.line});
+    return .{ .line = failures[0].line, .detail = try detail.toOwnedSlice(a) };
+}
+
+/// `X` of a file named `probe_X.sql`; null for any other name.
+pub fn probeName(file: []const u8) ?[]const u8 {
+    const head = "probe_";
+    const tail = ".sql";
+    if (file.len <= head.len + tail.len) return null;
+    if (!std.mem.startsWith(u8, file, head) or !std.mem.endsWith(u8, file, tail)) return null;
+    return file[head.len .. file.len - tail.len];
+}
+
+fn nameLess(_: void, l: []const u8, r: []const u8) bool {
+    return std.mem.lessThan(u8, l, r);
+}
+
+/// `names` in name (byte) order.
+pub fn sortNames(names: [][]const u8) void {
+    std.mem.sort([]const u8, names, {}, nameLess);
 }
 
 /// What a run comes to: the text of the marker file to write, or the line
@@ -336,12 +448,99 @@ fn joined(a: std.mem.Allocator, first: []const u8, second: []const u8) []const u
     return std.fmt.allocPrint(a, "{s}{s}", .{ first, second }) catch second;
 }
 
+/// What one SQL case came to: the refusal (or none), or the exit status of a
+/// run that could not be made.
+const CaseOutcome = union(enum) { verdict: ?Verdict, code: u8 };
+
+/// What the cases of a SQL run share.
+const SqlRuns = struct {
+    a: std.mem.Allocator,
+    scratch: []const u8,
+    node_exe: []const u8,
+    env: *const std.process.EnvMap,
+    url: []const u8,
+    result_path: []const u8,
+    cases: usize = 0,
+
+    /// One case: `<folder>/<file>` copied as example.sql into a new empty
+    /// folder, run there by the wrapper, held to `<folder>/<held>`. `probe` is
+    /// the name of the probe, or null for the folder's example.
+    fn run(self: *SqlRuns, folder: []const u8, display: []const u8, probe: ?[]const u8) CaseOutcome {
+        const a = self.a;
+        const file: []const u8 = if (probe) |p| (std.fmt.allocPrint(a, "probe_{s}.sql", .{p}) catch return .{ .code = 2 }) else sql_file;
+        const held: []const u8 = if (probe) |p| (std.fmt.allocPrint(a, "probe_{s}.error.txt", .{p}) catch return .{ .code = 2 }) else expected_file;
+        const file_path = std.fs.path.join(a, &.{ folder, file }) catch return .{ .code = 2 };
+        const held_path = std.fs.path.join(a, &.{ folder, held }) catch return .{ .code = 2 };
+        const sql = std.fs.cwd().readFileAlloc(a, file_path, 1 << 24) catch |e| return .{ .code = N.usage("cannot read {s}: {s}", .{ file_path, @errorName(e) }) };
+        const want = std.fs.cwd().readFileAlloc(a, held_path, 1 << 24) catch |e| return .{ .code = N.usage("cannot read {s}: {s}", .{ held_path, @errorName(e) }) };
+        self.cases += 1;
+        const dir = std.fmt.allocPrint(a, "{s}/cases/{d}", .{ self.scratch, self.cases }) catch return .{ .code = 2 };
+        std.fs.cwd().makePath(dir) catch |e| return .{ .code = N.usage("cannot create {s}: {s}", .{ dir, @errorName(e) }) };
+        const sql_path = std.fs.path.join(a, &.{ dir, sql_file }) catch return .{ .code = 2 };
+        U.writeAll(std.fs.cwd(), sql_path, sql) catch |e| return .{ .code = N.usage("cannot write {s}: {s}", .{ sql_path, @errorName(e) }) };
+        std.fs.cwd().deleteFile(self.result_path) catch {};
+        const argv = runArgv(a, self.node_exe, self.url, self.result_path) catch return .{ .code = 2 };
+        const ran = U.runCapture(a, argv, self.env, dir) catch |e| return .{ .code = N.usage("cannot run node: {s}", .{@errorName(e)}) };
+        const result: ?Result = blk: {
+            const json = std.fs.cwd().readFileAlloc(a, self.result_path, 1 << 24) catch break :blk null;
+            break :blk parseResult(a, json) catch null;
+        };
+        const r = Run{ .code = ran.code, .stdout = ran.stdout, .result = result };
+        const found = if (probe) |p|
+            (sqlProbeVerdict(a, display, p, r, probeWant(want)) catch return .{ .code = 2 })
+        else
+            (sqlExampleVerdict(a, display, r, want) catch return .{ .code = 2 });
+        const v = found orelse return .{ .verdict = null };
+        return .{ .verdict = .{ .line = v.line, .detail = joined(a, ran.stderr, v.detail) } };
+    }
+};
+
+/// Every case of the SQL tree `tree`: each folder in name order, its example
+/// and then its probes in name order. The one refusal, or the exit status of
+/// a run that could not be made.
+fn runSqlTree(a: std.mem.Allocator, tree: []const u8, display_tree: []const u8, runs: *SqlRuns) CaseOutcome {
+    var dir = std.fs.cwd().openDir(tree, .{ .iterate = true }) catch |e| return .{ .code = N.usage("cannot open {s}: {s}", .{ tree, @errorName(e) }) };
+    defer dir.close();
+    var tasks = std.ArrayList([]const u8).empty;
+    var it = dir.iterate();
+    while (it.next() catch |e| return .{ .code = N.usage("cannot read {s}: {s}", .{ tree, @errorName(e) }) }) |e| {
+        if (e.kind != .directory) continue;
+        tasks.append(a, a.dupe(u8, e.name) catch return .{ .code = 2 }) catch return .{ .code = 2 };
+    }
+    if (tasks.items.len == 0) return .{ .verdict = .{ .line = noTaskLine(a, display_tree) catch return .{ .code = 2 } } };
+    sortNames(tasks.items);
+    var failures = std.ArrayList(Verdict).empty;
+    for (tasks.items) |task| {
+        const folder = std.fs.path.join(a, &.{ tree, task }) catch return .{ .code = 2 };
+        const display = std.fmt.allocPrint(a, "{s}/{s}", .{ display_tree, task }) catch return .{ .code = 2 };
+        var probes = std.ArrayList([]const u8).empty;
+        var files = std.fs.cwd().openDir(folder, .{ .iterate = true }) catch |e| return .{ .code = N.usage("cannot open {s}: {s}", .{ folder, @errorName(e) }) };
+        defer files.close();
+        var fit = files.iterate();
+        while (fit.next() catch |e| return .{ .code = N.usage("cannot read {s}: {s}", .{ folder, @errorName(e) }) }) |e| {
+            if (e.kind == .directory) continue;
+            if (probeName(e.name)) |p| probes.append(a, a.dupe(u8, p) catch return .{ .code = 2 }) catch return .{ .code = 2 };
+        }
+        sortNames(probes.items);
+        switch (runs.run(folder, display, null)) {
+            .code => |c| return .{ .code = c },
+            .verdict => |v| if (v) |x| failures.append(a, x) catch return .{ .code = 2 },
+        }
+        for (probes.items) |p| switch (runs.run(folder, display, p)) {
+            .code => |c| return .{ .code = c },
+            .verdict => |v| if (v) |x| failures.append(a, x) catch return .{ .code = 2 },
+        };
+    }
+    return .{ .verdict = firstFailure(a, failures.items) catch return .{ .code = 2 } };
+}
+
 pub fn cmdRunTaskExample(a: std.mem.Allocator, args: []const []const u8) u8 {
     const cmd = "run-task-example";
     const spec = [_]U.Spec{
         .{ .name = "node" }, .{ .name = "libs" },    .{ .name = "npm" },     .{ .name = "tsc" },
         .{ .name = "out" },  .{ .name = "tree" },    .{ .name = "display" }, .{ .name = "install" },
         .{ .name = "tarball" }, .{ .name = "task" }, .{ .name = "probe" },   .{ .name = "expect-failure" },
+        .{ .name = "sql" },  .{ .name = "sql-display" },
     };
     var bad: []const u8 = "";
     const f = U.parseFlags(a, args, &spec, &bad) catch |e| return N.usage(cmd ++ ": {s}: {s}", .{ @errorName(e), bad });
@@ -356,8 +555,16 @@ pub fn cmdRunTaskExample(a: std.mem.Allocator, args: []const []const u8) u8 {
     const expected_failure = f.one("expect-failure");
     const task_flag = f.one("task");
     const probe_flag = f.one("probe");
-    if (task_flag == null and probe_flag == null) return N.usage(cmd ++ " needs --task or --probe", .{});
-    if (task_flag != null and probe_flag != null) return N.usage(cmd ++ " takes --task or --probe, not both", .{});
+    const sql_flag = f.one("sql");
+    const sql_display = f.one("sql-display");
+    if (sql_flag != null) {
+        if (task_flag != null or probe_flag != null) return N.usage(cmd ++ " takes --sql, or --task or --probe, not both", .{});
+        if (sql_display == null) return N.usage(cmd ++ " needs --sql-display with --sql", .{});
+    } else {
+        if (sql_display != null) return N.usage(cmd ++ " takes --sql-display only with --sql", .{});
+        if (task_flag == null and probe_flag == null) return N.usage(cmd ++ " needs --task, --probe or --sql", .{});
+        if (task_flag != null and probe_flag != null) return N.usage(cmd ++ " takes --task or --probe, not both", .{});
+    }
     var task: []const u8 = "";
     var probe: ?[]const u8 = null;
     if (task_flag) |t| {
@@ -373,15 +580,25 @@ pub fn cmdRunTaskExample(a: std.mem.Allocator, args: []const []const u8) u8 {
     const others = a.alloc([]const u8, tarball_items.len) catch return 2;
     for (tarball_items, 0..) |it, i| others[i] = it.vals[0];
 
-    // What the task folder holds: the program, and what it is held to.
-    const file: []const u8 = if (probe) |name| (std.fmt.allocPrint(a, "probe_{s}.ts", .{name}) catch return 2) else example_file;
-    const held: []const u8 = if (probe) |name| (std.fmt.allocPrint(a, "probe_{s}.error.txt", .{name}) catch return 2) else expected_file;
-    const folder = std.fs.path.join(a, &.{ tree, task }) catch return 2;
-    const program_path = std.fs.path.join(a, &.{ folder, file }) catch return 2;
-    const held_path = std.fs.path.join(a, &.{ folder, held }) catch return 2;
-    const program = std.fs.cwd().readFileAlloc(a, program_path, 1 << 24) catch |e| return N.usage("cannot read {s}: {s}", .{ program_path, @errorName(e) });
-    const want = std.fs.cwd().readFileAlloc(a, held_path, 1 << 24) catch |e| return N.usage("cannot read {s}: {s}", .{ held_path, @errorName(e) });
-    const display = std.fmt.allocPrint(a, "{s}/{s}", .{ display_tree, task }) catch return 2;
+    // The file the project runs and type-checks, what it is held to, and the
+    // name a type error of it carries. In SQL mode it is run_sql.ts, named
+    // below --sql-display, and each case holds its own file and expectation.
+    var file: []const u8 = run_file;
+    var program: []const u8 = "";
+    var want: []const u8 = "";
+    var display: []const u8 = sql_display orelse "";
+    if (sql_flag) |path| {
+        program = std.fs.cwd().readFileAlloc(a, path, 1 << 24) catch |e| return N.usage("cannot read {s}: {s}", .{ path, @errorName(e) });
+    } else {
+        file = if (probe) |name| (std.fmt.allocPrint(a, "probe_{s}.ts", .{name}) catch return 2) else example_file;
+        const held: []const u8 = if (probe) |name| (std.fmt.allocPrint(a, "probe_{s}.error.txt", .{name}) catch return 2) else expected_file;
+        const folder = std.fs.path.join(a, &.{ tree, task }) catch return 2;
+        const program_path = std.fs.path.join(a, &.{ folder, file }) catch return 2;
+        const held_path = std.fs.path.join(a, &.{ folder, held }) catch return 2;
+        program = std.fs.cwd().readFileAlloc(a, program_path, 1 << 24) catch |e| return N.usage("cannot read {s}: {s}", .{ program_path, @errorName(e) });
+        want = std.fs.cwd().readFileAlloc(a, held_path, 1 << 24) catch |e| return N.usage("cannot read {s}: {s}", .{ held_path, @errorName(e) });
+        display = std.fmt.allocPrint(a, "{s}/{s}", .{ display_tree, task }) catch return 2;
+    }
 
     const cwd = std.fs.cwd().realpathAlloc(a, ".") catch return N.usage("cannot resolve the working directory", .{});
     const scratch = U.scratchRoot(a, cwd, std.posix.getenv("BUCK_SCRATCH_PATH")) catch return 2;
@@ -416,10 +633,19 @@ pub fn cmdRunTaskExample(a: std.mem.Allocator, args: []const []const u8) u8 {
         return finish(a, out, expected_failure, v);
     }
 
-    // The run, from a new empty folder.
-    std.fs.cwd().makePath(run_dir) catch |e| return N.usage("cannot create {s}: {s}", .{ run_dir, @errorName(e) });
     const url = fileUrl(a, std.fs.path.join(a, &.{ inst.project, file }) catch return 2) catch return 2;
     const result_path = std.fs.path.join(a, &.{ scratch, "result.json" }) catch return 2;
+
+    if (sql_flag != null) {
+        var runs = SqlRuns{ .a = a, .scratch = scratch, .node_exe = inst.node_exe, .env = &inst.env, .url = url, .result_path = result_path };
+        switch (runSqlTree(a, tree, display_tree, &runs)) {
+            .code => |c| return c,
+            .verdict => |v| return finish(a, out, expected_failure, v),
+        }
+    }
+
+    // The run, from a new empty folder.
+    std.fs.cwd().makePath(run_dir) catch |e| return N.usage("cannot create {s}: {s}", .{ run_dir, @errorName(e) });
     const run_argv = runArgv(a, inst.node_exe, url, result_path) catch return 2;
     const ran = U.runCapture(a, run_argv, &inst.env, run_dir) catch |e| return N.usage("cannot run node: {s}", .{@errorName(e)});
     const result: ?Result = blk: {

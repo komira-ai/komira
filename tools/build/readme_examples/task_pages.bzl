@@ -1,6 +1,6 @@
-"""The check of the common-task pages of every language's tree (python/docs/tasks/BUCK, node/docs/tasks/BUCK: `:pages`).
+"""The check of the common-task pages of every language's tree (python/docs/tasks/BUCK, node/docs/tasks/BUCK, python/docs/sql_tasks/BUCK: `:pages`).
 
-`task_pages_check(name, profile, catalogue, catalogue_display, srcs, tree, display)`
+`task_pages_check(name, profile, catalogue, catalogue_display, srcs, tree, display, shared)`
 runs `tasks-check --profile <profile>` of the README examples tool
 (//tools/build/readme_examples:tool, tools/build/readme_examples/tasks.zig and
 profiles.zig) over the catalogue `catalogue` (docs/tasks/catalogue.json) and
@@ -16,6 +16,14 @@ section 5). A refusal names the catalogue `catalogue_display` and the task
 files under the profile's tree, and fails the build. `display` is the name
 the pages are given in the check below, the tree's path from the repository
 root.
+`shared` (optional, none by default) maps a file name to a file that every page
+of the tree shows and that lives outside the task directories: the SQL tree's
+`run_sql.py` and `run_sql.ts` (docs/design/task_examples_languages.md, section
+4). Each pair is given to `tasks-check` as `--shared <name>=<file>` and to
+`check` and `fill` as an `--example <name>=<file>` of every page, so a page's
+include of the name is held to the file byte for byte. The names are exactly
+the profile's `shared` (tools/build/readme_examples/profiles.zig), or the tool
+refuses with a usage error.
 The output, `<name>.txt`, is the tool's report: `<directory> <form status>`
 per task directory, a line per catalogue entry with its status in each form,
 and a line per form counting them. Its sub-targets are the two a package
@@ -55,6 +63,7 @@ def _task_pages_check_impl(ctx):
             tree,
             "--out",
             out.as_output(),
+            [cmd_args("--shared", cmd_args(name, ctx.attrs.shared[name], delimiter = "=")) for name in sorted(ctx.attrs.shared.keys())],
         ),
         category = "task_pages_check",
     )
@@ -62,7 +71,7 @@ def _task_pages_check_impl(ctx):
         ctx,
         ctx.attrs._tool[RunInfo],
         "task",
-        _pages(ctx.attrs.srcs, ctx.attrs.display),
+        _pages(ctx.attrs.srcs, ctx.attrs.display, ctx.attrs.shared),
         ctx.label.name + "/check.passed",
         ctx.label.name + "/fill.patch",
         category = "task_pages_page",
@@ -77,11 +86,11 @@ def _task_pages_check_impl(ctx):
         },
     )]
 
-def _pages(srcs, display):
+def _pages(srcs, display, shared):
     """The page of each task directory of `srcs` (sources at `<task>/<file>`
     below the package) that holds a page.md, with every file of its
-    directory; a directory without one, or a deeper file, is tasks-check's
-    refusal."""
+    directory and then each of `shared` (name to file); a directory without
+    one, or a deeper file, is tasks-check's refusal."""
     by_dir = {}
     for f in srcs:
         parts = f.short_path.split("/")
@@ -96,7 +105,7 @@ def _pages(srcs, display):
         pages.append(page(
             files["page.md"],
             "{}/{}/page.md".format(display, d),
-            [(name, files[name]) for name in sorted(files.keys())],
+            [(name, files[name]) for name in sorted(files.keys())] + [(name, shared[name]) for name in sorted(shared.keys())],
         ))
     return pages
 
@@ -108,6 +117,7 @@ _task_pages_check = rule(
         "catalogue_display": attrs.string(),
         "display": attrs.string(),
         "profile": attrs.string(),
+        "shared": attrs.dict(attrs.string(), attrs.source(), default = {}),
         "srcs": attrs.list(attrs.source()),
         "tree": attrs.dep(),
         "_tool": attrs.exec_dep(default = "komira//tools/build/readme_examples:tool", providers = [RunInfo]),

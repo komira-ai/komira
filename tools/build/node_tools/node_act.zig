@@ -47,6 +47,14 @@
 //!       throws with probe_<name>.error.txt). The verdict is one refusal line, the
 //!       last line of stderr, or none (task_example.zig). With --expect-failure the
 //!       run passes only when the refusal is that line.
+//!   node_act run-task-example ... --sql <run_sql.ts> --sql-display <name>
+//!       [--expect-failure <line>]   (in place of --task and --probe)
+//!       The SQL tree: installs once, copies run_sql.ts into the project and
+//!       type-checks it (named <name>/run_sql.ts), then runs the example.sql and each
+//!       probe_<name>.sql of every task folder of <tree>, each from its own new empty
+//!       folder holding the file as example.sql, through run_sql.ts. The first refusal
+//!       is the verdict, the others are listed before it as `also failed: <line>`; a
+//!       tree with no task folder is refused (task_example.zig).
 //!   node_act esbuild-bundle --esbuild <exe> --dir <dir> --entry <path>
 //!       --out <file> --format <cjs|esm>
 //!
