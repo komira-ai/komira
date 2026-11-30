@@ -43,7 +43,7 @@
 #              each package to npm_set.json and runs SELECT 1 through it (`npm_smoke smoke`). The one place a
 #              job reaches the network for a test, and it reaches only the npm registry.
 #
-# THE GATE. npm publishing starts on the owner's go (the design's D4). The go is a reviewed change of
+# THE GATE. npm publishing started on the owner's go (the design's D4, ruled A), the reviewed change of
 # release/npm_publish.txt from `publish: off` to `publish: on`; //release:npm_publish_gate_cases holds the
 # file to one of the two lines. While it says off, every push builds and tests the packages (the macOS one
 # too), and `publish` and `smoke` are skipped (a skipped job is not a failure). //:npm_workflow_cases holds that `publish` and `smoke`

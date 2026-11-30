@@ -159,9 +159,9 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
   - The public API is `Session`, `registerParquet`, `sql` and `Result`. `Result.toArrow()` gives an
     `apache-arrow` `Table`. `registerCsv` and `registerNdjson` check their arguments and then reject
     with `UnsupportedOperation`. A CSV file is read in the SQL text as `read_csv('<path>')`.
-  - The package is not published: `release/npm_publish.txt` says `publish: off`, and the name
-    `@komira-ai/komira` is a placeholder until the npm name is ruled
-    ([typescript_package.md](typescript_package.md)).
+  - The package is `@komira-ai/komira` (D1 of [typescript_package.md](typescript_package.md),
+    ruled), and `npm.yml` publishes it on every push to `main`: `release/npm_publish.txt` says
+    `publish: on` (D4, ruled).
 - **Mojo.**
   - README examples run as welded tests in each library's build. For a package of
     `release/readme_e2e/packages.bzl`, the release also runs them against the installed `.conda`

@@ -231,7 +231,7 @@ files) the linux-x64 and the darwin-arm64 ones. Nothing publishes them yet: the 
 `:package_macos_arm64`) take them, and
 [`npm.yml`](../docs/ci.md#npmyml-publishing-the-npm-packages) builds and tests them on every push
 to `main`, takes the second when the macOS install test passed and the first when it did not, and
-publishes it only once `release/npm_publish.txt` says `publish: on` (it says off).
+publishes it while `release/npm_publish.txt` says `publish: on` (it does).
 `:package_macos_arm64` is built for darwin-arm64 on the farm's macOS workers by npm.yml's macOS job
 alone, never by a pull request.
 
@@ -267,9 +267,9 @@ npm pkg set type=module
 The second command makes the folder an ES module package: the package is ESM only, and its
 examples ([`docs/tasks/`](docs/tasks/)) use `import` and top-level `await`, which TypeScript
 refuses in a `.ts` file of a package with no `type` (`TS1295`). npm picks the platform package by the host's `os`, `cpu` and `libc` from the main package's
-`optionalDependencies`; no other step, flag or install script is needed. Until npm.yml publishes
-the packages (`release/npm_publish.txt` says `publish: off`), the registry answers this command
-with `E404`.
+`optionalDependencies`; no other step, flag or install script is needed. npm.yml publishes the
+packages on every push to `main` (`release/npm_publish.txt` says `publish: on`); until its first
+publish, the registry answers this command with `E404`.
 
 [`//node/docs/tasks:install_from_registry`](docs/tasks/BUCK) holds the command to what it gives a
 user: `node_act registry-install`

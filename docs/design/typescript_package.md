@@ -181,15 +181,15 @@ Fixed before this design, and not reopened here:
 
 ### Release state
 
-- **Nothing is released.** **EXISTS** The package of parts 3 and 4 (below, "Where the work lands"):
+- **Published from `main`.** **EXISTS** The package of parts 3 and 4 (below, "Where the work lands"):
   `node/package.json` (`"private": true`, named `@komira-ai/komira` as D1 ruled), the TypeScript
   sources in `node/src/`, `Session.sql` and `Result` among them, and the `.js` and `.d.ts` files
   `//node:dist` compiles from them. The private Arrow import of part 2
-  (`node/src/arrow_import.ts`) is one of those sources, read by `Result`. Nothing is published:
+  (`node/src/arrow_import.ts`) is one of those sources, read by `Result`.
   `.github/workflows/npm.yml` (§4) builds the release set and runs the install test on every push to
-  `main`, and its publish job stays off until the owner's go (D4, ruled A), which is the change of
-  `release/npm_publish.txt` to `publish: on` in the pull request where `sql` first works from the
-  installed package on Linux and on macOS.
+  `main`, and publishes it: the owner's go (D4, ruled A) was the change of `release/npm_publish.txt`
+  to `publish: on` in the pull request where `sql` first worked from the installed package on Linux
+  and on macOS.
 
 ### The library under it
 
@@ -612,7 +612,7 @@ top-level `pypi.yml` and the macOS arm64 wheel by `pypi-macos-arm64.yml`, each t
 ### The workflow
 
 A top-level `.github/workflows/npm.yml` (**EXISTS**, [docs/ci.md](../ci.md#npmyml-publishing-the-npm-packages);
-its publish job is gated off until D4's go, by `release/npm_publish.txt`). Trusted publishing names a
+its publish job runs while `release/npm_publish.txt` says `publish: on`, which it does since D4's go). Trusted publishing names a
 workflow file, so publishing has a file of its own, as PyPI does. It runs on push to `main` and has
 `permissions: {}` at the top. Its jobs:
 
