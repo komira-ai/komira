@@ -1,6 +1,7 @@
 # Task examples in SQL, Python, TypeScript and Mojo
 
-Status: design, not built. The owner has answered every question it put to him. This document adds SQL,
+Status: design; slice 1 is built (section 8), the later slices are not. The owner has answered every
+question it put to him. This document adds SQL,
 TypeScript and Mojo examples to the task pages of [docs/tasks/README.md](../tasks/README.md). It
 uses the framework of [testing the code in our documents](documentation_tests.md): the same
 markers, the same checker and the same kind of targets. Where that framework already has a rule,
@@ -379,7 +380,7 @@ language would:
 |---|---|
 | SQL | what `run_sql.py` and `run_sql.ts` print, the same bytes from both: per statement, a line of column names, then a line per row, tab-separated, a null as `NULL` (section 4) |
 | Python | as today: `to_pylist()` dict reprs (`{'id': 1, 'name': 'Ana'}`), `None`, `7.0`, dtype names (`int64 float64`). Each of the 7 lines of rank 1's `expected_output.txt` (read by hand) is Python `print` output of a dict, a list or dtype names |
-| TypeScript | the values the example reads from the `Table`, with `console.log`. `Result` has no printer. `apache-arrow` gives an Int64 value as a `bigint` *[inferred, not measured here]*. Slice 1 fixes the exact form by running rank 75 |
+| TypeScript | the values the example reads from the `Table`, with `console.log`. `Result` has no printer. Slice 1 fixed the form by running rank 75: a line of column names, then a line per row, tab-separated, each value written with `String(v)` and a null as `NULL` (an Int64 value is a `bigint`, which `String` writes without its `n`), the same lines the SQL form prints; [docs/tasks/README.md](../tasks/README.md#writing-an-example-whose-output-is-stable) holds it |
 | Mojo, and Mojo direct | `print(result)`, as the Mojo SDK design (komira-ai/komira#2496) proposes: how each form's result prints is that design's (its section on `Result` for `komira`, its section 5 for `komira_direct`) |
 
 The Mojo SDK design settles the Mojo printer: `print(result)` writes the table `format_table`
@@ -681,7 +682,9 @@ Every profile has `expected_output.txt` (`text`), `page.md` and `probe_<name>.er
 may share a fence word; no two rows share a tree.
 
 - **The new flag.** `tasks-check` takes `--profile <name>`, and it is required. Each tree's `:pages`
-  target passes its own. `task_pages_check` and the helpers `task_dirs` and `task_probes` move to a
+  target passes its own. Its `--display` goes: the profile's tree names the files, and a profile
+  with no tree yet (`sql`, `mojo`) is a usage error, exit 2. `check` and `fill` take
+  `--kind task --profile <name>`, so each tree's pages are held to its own fence word. `task_pages_check` and the helpers `task_dirs` and `task_probes` move to a
   shared `.bzl`, with the probe extension as an argument.
 - **What stays strict, for every profile.**
   - Folder names are `<rank>-<slug>`, and the rank matches the entry.

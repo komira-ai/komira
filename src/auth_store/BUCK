@@ -1,0 +1,61 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Sessions and password credentials for a login service, over the
+# backend-neutral db `Database`: `SessionStore[DB]` (mint a bearer kept only
+# as its SHA-256, resolve it to valid, invalid or expired, touch, revoke one
+# idempotently, revoke all of a user) and `CredentialStore[DB]` (a PBKDF2
+# credential per user with a unique email matched as stored, a password
+# change, and a sign-in that verifies against a fixed dummy hash when the
+# email is unknown), and the SQL migration chain. The stores read no clock:
+# ids, times and the bearer's entropy come from the caller.
+#
+# The welded tests (each file's header says what each case holds):
+# - test_migrations: the chain applies on an empty SQLite database, a second
+#   run applies nothing and keeps the rows, it creates exactly
+#   auth_store_tables(), and it shares one database with the directory's.
+# - test_session_store: mint, resolve, expiry at expires_at, touch, revoke and
+#   its idempotence, revoke all of one user, the stored hash never a usable
+#   bearer, a failed draw or a taken id writing nothing.
+# - test_credential_store: create and sign in, a wrong password, an unknown
+#   email verified against the full-cost dummy hash, a user with no
+#   credential, a malformed stored hash, the email matched exactly and
+#   unique, the password change.
+# - test_no_product_vocabulary: the sources name no product concept and hold
+#   no early date (komira_test_vocabulary).
+#
+# db_sqlite and directory are `test_deps`: they reach the tests only, never a
+# consumer.
+mojo_library(
+    name = "auth_store",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The Mojo libraries this package builds on, with login_tokens' and
+    # password's own (crypto, encoding).
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/crypto:crypto",
+        "//src/db:db",
+        "//src/encoding:encoding",
+        "//src/login_tokens:login_tokens",
+        "//src/password:password",
+    ],
+    test_deps = [
+        "//src/db_sqlite:db_sqlite",
+        "//src/directory:directory",
+        "//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary",
+    ],
+    test_srcs = [
+        "tests/test_credential_store.mojo",
+        "tests/test_migrations.mojo",
+        "tests/test_no_product_vocabulary.mojo",
+        "tests/test_session_store.mojo",
+    ],
+    test_data = {
+        # The vocabulary test reads the library's own sources, staged at their
+        # repository paths.
+        "tests/test_no_product_vocabulary.mojo": glob(
+            ["**/*.mojo"],
+            exclude = ["tests/**/*.mojo"],
+        ),
+    },
+    visibility = ["PUBLIC"],
+)

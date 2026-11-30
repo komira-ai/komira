@@ -1,11 +1,11 @@
 # =============================================================================
-# address_key.mojo — the key a client address is counted under.
+# address_key.mojo — the keys a client address is counted under.
 # =============================================================================
 #
 # One client holds many text forms of addresses: an IPv6 network hands each
 # subscriber at least a /64, whose 2^64 addresses it can rotate through, and
 # an IPv4 client can also be written as an IPv4-mapped IPv6 address. So the
-# per-address key is:
+# per-address key (`address_key`) is:
 #
 #   * for an IPv6 address (RFC 4291 text, `::` and a dotted IPv4 tail
 #     accepted, a `%zone` suffix dropped): its /64 prefix in lower-case hex
@@ -14,11 +14,51 @@
 #     the IPv4 address `a.b.c.d`;
 #   * for anything else (an IPv4 address, the empty string, text that does
 #     not parse as IPv6): the text as given.
+#
+# A site is commonly given a /48, whose 65536 /64s one client can also rotate
+# through, so the per-network key (`network_key`) of an IPv6 address is its
+# /48 prefix, `2001:db8:1::/48`; every other address has the same network key
+# as address key.
 # =============================================================================
 
 
 def address_key(address: String) -> String:
-    """The key `address` is counted under (see the header)."""
+    """The key `address` is counted under: an IPv6 address's /64 (see the
+    header)."""
+    var groups = List[Int]()
+    if not _ipv6_groups(address, groups):
+        return address
+    if _is_mapped(groups):
+        return _dotted(groups)
+    return _prefix(groups, 4) + "::/64"
+
+
+def network_key(address: String) -> String:
+    """The key of the network `address` is in: an IPv6 address's /48, and
+    `address_key(address)` for every other address (see the header)."""
+    var groups = List[Int]()
+    if not _ipv6_groups(address, groups):
+        return address
+    if _is_mapped(groups):
+        return _dotted(groups)
+    return _prefix(groups, 3) + "::/48"
+
+
+def _canonical(address: String) -> String:
+    """`address` in one spelling, for comparing two addresses whole: an IPv6
+    address's eight groups (a `%zone` dropped), an IPv4-mapped one's IPv4
+    form, anything else as given."""
+    var groups = List[Int]()
+    if not _ipv6_groups(address, groups):
+        return address
+    if _is_mapped(groups):
+        return _dotted(groups)
+    return _prefix(groups, 8)
+
+
+def _ipv6_groups(address: String, mut groups: List[Int]) -> Bool:
+    """True, with the eight groups appended to `groups`, when `address` (a
+    `%zone` suffix dropped) is IPv6 text."""
     var b = address.as_bytes()
     var n = len(b)
     var colon = False
@@ -26,38 +66,43 @@ def address_key(address: String) -> String:
         if b[i] == UInt8(58):  # ':'
             colon = True
     if not colon:
-        return address
+        return False
     var end = n
     for i in range(n):
         if b[i] == UInt8(37) and end == n:  # '%': a zone identifier follows
             end = i
-    var groups = List[Int]()
-    if not _ipv6(b, end, groups):
-        return address
-    var mapped = groups[5] == 0xFFFF
+    return _ipv6(b, end, groups)
+
+
+def _is_mapped(groups: List[Int]) -> Bool:
+    """Whether the eight `groups` are an IPv4-mapped address, `::ffff:0:0/96`."""
+    if groups[5] != 0xFFFF:
+        return False
     for i in range(5):
         if groups[i] != 0:
-            mapped = False
-    if mapped:
-        return (
-            String(groups[6] >> 8)
-            + "."
-            + String(groups[6] & 0xFF)
-            + "."
-            + String(groups[7] >> 8)
-            + "."
-            + String(groups[7] & 0xFF)
-        )
+            return False
+    return True
+
+
+def _dotted(groups: List[Int]) -> String:
+    """The IPv4 address in the last two of the eight `groups`."""
     return (
-        _hex(groups[0])
-        + ":"
-        + _hex(groups[1])
-        + ":"
-        + _hex(groups[2])
-        + ":"
-        + _hex(groups[3])
-        + "::/64"
+        String(groups[6] >> 8)
+        + "."
+        + String(groups[6] & 0xFF)
+        + "."
+        + String(groups[7] >> 8)
+        + "."
+        + String(groups[7] & 0xFF)
     )
+
+
+def _prefix(groups: List[Int], count: Int) -> String:
+    """The first `count` groups, `:`-separated, in lower-case hex."""
+    var out = _hex(groups[0])
+    for i in range(1, count):
+        out += ":" + _hex(groups[i])
+    return out^
 
 
 def _hex(v: Int) -> String:
