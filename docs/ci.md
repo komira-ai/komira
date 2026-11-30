@@ -12,7 +12,7 @@ Nothing is compiled on the runner.
 
 | event | runs |
 |---|---|
-| push to `main` | [`release.yml`](#releaseyml-the-release): builds the release set and publishes the mopm packages to the prod registry, on every push (no schedule, no switch); when that run ends, [`main_red.yml`](#main_redyml-the-main-red-alert). And, when the push changes more than documentation, the TestPyPI half of [`pypi.yml`](#pypiyml-publishing-the-python-package): builds the `komira` wheel on the farm, installs the wheel file on a fresh runner per supported Python, uploads it to TestPyPI, installs it from there per supported Python and runs the quickstart, and records the version when all of that passed. And, on the same pushes, [the macOS arm64 wheel in `pypi.yml`](#the-macos-arm64-wheel-in-pypiyml): the same for the macOS arm64 wheel of the same version, in jobs of the same run. And, on the same pushes, [`npm.yml`](#npmyml-publishing-the-npm-packages): builds the npm packages on the farm and runs their install test on each pinned Node.js, the macOS arm64 package's on the farm's macOS workers ([the macOS package in `npm.yml`](#the-macos-package-in-npmyml)); it publishes them only once `release/npm_publish.txt` says `publish: on`, which it does not yet |
+| push to `main` | [`release.yml`](#releaseyml-the-release): builds the release set and publishes the mopm packages to the prod registry, on every push (no schedule, no switch); when that run ends, [`main_red.yml`](#main_redyml-the-main-red-alert). And, when the push changes more than documentation, the TestPyPI half of [`pypi.yml`](#pypiyml-publishing-the-python-package): builds the `komira` wheel on the farm, installs the wheel file on a fresh runner per supported Python, uploads it to TestPyPI, installs it from there per supported Python and runs the quickstart, and records the version when all of that passed. And, on the same pushes, [the macOS arm64 wheel in `pypi.yml`](#the-macos-arm64-wheel-in-pypiyml): the same for the macOS arm64 wheel of the same version, in jobs of the same run. And, on the same pushes, [`npm.yml`](#npmyml-publishing-the-npm-packages): builds the npm packages on the farm and runs their install test on each pinned Node.js, the macOS arm64 package's on the farm's macOS workers ([the macOS package in `npm.yml`](#the-macos-package-in-npmyml)); it publishes them while `release/npm_publish.txt` says `publish: on`, which it does |
 | pull request from a branch of this repository | `pr / check`, whose [macOS part](#the-macos-part-of-the-check) builds the libraries of the macOS set and the macOS twins of the common-task examples the change reaches on the farm's Macs; and `coverage`, informational, not required ([below](#coverageyml-the-pull-requests-coverage-not-a-gate)) |
 | merge group of the [merge queue](#the-merge-queue) (`merge_group`) | `pr / check` on the group's head commit, which is what `main` becomes; `coverage` does not run |
 | pull request from a fork | nothing: no farm job runs ([below](#pull-requests-from-forks)) |
@@ -644,8 +644,8 @@ tests, of which a pull request builds only the examples' twins the change reache
   which configures `//release:mopm_darwin_libs` and the macOS Python harness tests
   (`DARWIN_PYTHON_HARNESS` of `release/darwin_libs.bzl`, the targets of the workflow's second build
   step) for darwin-arm64 and analyses them, with their whole closure, as the release's build would,
-  and so the macOS npm targets of `npm.yml`'s macOS job (`DARWIN_NPM`, the macOS package and its install
-  test, and `//release:npm_packages_macos_arm64`, for Linux, whose transition configures the macOS package).
+  and so the macOS npm targets of `npm.yml`'s macOS job (`DARWIN_NPM`, the macOS package, its install
+  test and the macOS registry install of the TypeScript examples, and `//release:npm_packages_macos_arm64`, for Linux, whose transition configures the macOS package).
   It also refuses a Zig tool that an action of the closure runs and that is built for another
   platform than the one the action runs on (`release/exec_tools.bzl`): a Linux tool configured for
   the macOS execution platform analyses fine and fails only on the worker, with "cannot execute
@@ -1866,8 +1866,8 @@ kept, so two runs never publish at once.
 | job | environment | permissions | what it does |
 |---|---|---|---|
 | `build` | `build` | `contents: read`, `id-token: write` (the tailnet only) | on the farm ([farm-connect](#how-it-reaches-the-farm), `farm-qos: batch`): builds `//release/ci:release_json` and takes the stamp, builds `//release/ci:npm_smoke` and the pinned `//third_party/node:node` and `//third_party/node:npm` (npm 11.20.0), reads the gate (`npm_smoke gate`, its output `publish`), builds `//release:npm_packages` with the three stamp flags and release.yml's three release values ([why](#stamped-builds-of-releasebuck)) and holds the directory to its record (`npm_smoke verify`, its output `version`). Keeps `npm-set-<sha>` (the tarballs and `npm_set.json`) and `npm-tools-<sha>` (`npm_smoke`, Node.js, npm) for 14 days. No publish step. |
-| `test` | `build` | `contents: read`, `id-token: write` (the tailnet only) | on the farm: downloads the two artifacts, builds `//release:npm_packages[npm_set.json]` again with the build job's stamp and the release values, and runs `npm_smoke verify --built`: the kept directory is its record, and the record is the one this stamp builds, so the tarballs the install test installs (built from the same stamp, reproducible) are the kept ones. Then builds `//node:install_test` with the same stamp: npm installs the tarballs into an empty project and the package's tests import it by its name, on Node.js 22, 24 and 26. No npm identity. |
-| `build-macos-arm64` | `build` | `contents: read`, `id-token: write` (the tailnet only) | on the farm with its macOS workers, beside `test`, with the build job's stamp ([below](#the-macos-package-in-npmyml)): builds `//node:install_test_macos_arm64` for darwin-arm64, then `//release:npm_packages_macos_arm64` (with the release values as well), holds the directory to its record (`npm_smoke verify`), and keeps it as `npm-set-macos-arm64-<sha>` for 14 days. No npm identity. |
+| `test` | `build` | `contents: read`, `id-token: write` (the tailnet only) | on the farm: downloads the two artifacts, builds `//release:npm_packages[npm_set.json]` again with the build job's stamp and the release values, and runs `npm_smoke verify --built`: the kept directory is its record, and the record is the one this stamp builds, so the tarballs the install test installs (built from the same stamp, reproducible) are the kept ones. Then builds `//node:install_test` with the same stamp: npm installs the tarballs into an empty project and the package's tests import it by its name, on Node.js 22, 24 and 26. Then `//node/docs/tasks:install_from_registry` with the same stamp: the same tarballs served by a loopback registry, `npm install @komira-ai/komira` in an empty folder, and every TypeScript task example run there and held to its expected output. No npm identity. |
+| `build-macos-arm64` | `build` | `contents: read`, `id-token: write` (the tailnet only) | on the farm with its macOS workers, beside `test`, with the build job's stamp ([below](#the-macos-package-in-npmyml)): builds `//node:install_test_macos_arm64` and `//node/docs/tasks:install_from_registry_macos_arm64` for darwin-arm64, then `//release:npm_packages_macos_arm64` (with the release values as well), holds the directory to its record (`npm_smoke verify`), and keeps it as `npm-set-macos-arm64-<sha>` for 14 days. No npm identity. |
 | `publish` | `npm` | `contents: read`, `id-token: write` (trusted publishing) | only when `build`'s output `publish` is `true`, after `build` and `test` passed and `build-macos-arm64` ended, whatever its result (a cancelled run publishes nothing); no checkout, no farm, no build, no token. Downloads the set with the macOS package (`npm-set-macos-arm64-<sha>`) when `build-macos-arm64` succeeded and the set without it (`npm-set-<sha>`) otherwise, and the tools, and runs `npm_smoke publish`: holds the directory to `npm_set.json` again, then, for each platform package and last the main package (which names them in its `optionalDependencies`), asks the registry for that version and runs `npm publish <file> --access public` when it is absent. |
 | `smoke` | none | none | only when `publish` ran and succeeded, with the set `publish` took (its output `set`); no checkout, no identity. Runs `npm_smoke smoke`: installs `@komira-ai/komira` at exactly the set's version from the registry into an empty project (`npm install --ignore-scripts --engine-strict`, tried up to five times, 30 seconds apart, while the registry catches up), holds the `integrity` npm recorded in `package-lock.json` for each package to `npm_set.json`, and, with no step between, runs `SELECT 1 AS n` through the installed package, which must print the set's version, `n` and `1`. The one job whose test reaches the network, and it reaches only the npm registry. |
 
@@ -1918,8 +1918,9 @@ value it starts to need turns the case red.
 
 [`release/npm_publish.txt`](../release/npm_publish.txt) holds one line, `publish: off` or `publish: on`.
 `build` reads it (`npm_smoke gate`, the step `gate`) and hands it on as its output `publish`; `publish` and
-`smoke` run only when it is `true`. The file says `publish: off`. The owner's go is a pull request that
-changes it to `publish: on`, after the owner steps below; it is under `release/`, so it needs the release
+`smoke` run only when it is `true`. The file says `publish: on`: the owner's go (the design's D4, ruled A)
+was the pull request in which `sql` first worked from the installed package on Linux and on macOS, which
+changed it from `publish: off`. A change of the file is under `release/`, so it needs the release
 approver's review. `//release:npm_publish_gate_cases` refuses any other text, so a typo or a merge cannot
 leave a gate the build job would fail on, or read as on. To stop publishing again, the same change back.
 
@@ -1933,7 +1934,9 @@ connection alone, in the environment `build`, which npm does not trust. `smoke` 
 `//:npm_workflow_cases` ([npm_workflow_test.zig](../.github/workflows/npm_workflow_test.zig) says what it
 holds) pins the trigger, the top-level `permissions: {}`, the five jobs and each one's condition, runner,
 `needs`, environment and permissions, the gate, the set `publish` and `smoke` take, the macOS job's install
-test, set and artifact in that order with no step it may skip or pass over, that only `publish` runs the
+test and its TypeScript examples installed from a registry, then its set and artifact, in that order with no
+step it may skip or pass over, that the `test` job runs the TypeScript examples installed from a registry
+from the build job's stamp, that only `publish` runs the
 publish command and that neither `publish` nor `smoke` has a checkout, the farm or buck2, and that no line
 names a token or a secret; each defect written into the real file is refused.
 
@@ -1954,14 +1957,19 @@ farm-connect passes it the macOS worker set and hosts (`FARM_DARWIN_ARM64_PROPER
    macOS build of `node_act`). The tests load the addon and `libkomira.dylib`, ad-hoc signed by the linker
    and nothing else, from the files npm wrote; the loader refuses a library it will not run (an invalid
    signature, or a quarantine Gatekeeper rejects), so the load is the test of those files.
-2. `//release:npm_packages_macos_arm64` from the same stamp: the macOS package configured for darwin-arm64 by
-   the set's transition, as step 1 configured it, so its tarball is the one step 1 installed; the linux-x64
+2. `//node/docs/tasks:install_from_registry_macos_arm64`, in the same configuration: the same packages served
+   by a loopback npm registry on the macOS worker, `npm install @komira-ai/komira` in an empty folder (npm
+   resolves the macOS package and the peer by name; the registry answers the linux-x64 package 404, which npm
+   skips as another platform's), and every TypeScript task example type-checked and run there on the macOS
+   Node.js 24, held to its `expected_output.txt` byte for byte.
+3. `//release:npm_packages_macos_arm64` from the same stamp: the macOS package configured for darwin-arm64 by
+   the set's transition, as steps 1 and 2 configured it, so its tarball is the one they installed; the linux-x64
    package and the main package are built on the Linux workers. `npm_smoke verify` holds the directory to
    its record, and the job keeps it as `npm-set-macos-arm64-<sha>`.
 
 `publish` takes that set when the job succeeded, and `npm-set-<sha>` (`//release:npm_packages`, whose main
 package names the linux-x64 package alone) otherwise: when the install test failed, the build failed, or the
-job ran out of its 120 minutes, nothing was kept, and the main package of the release does not name the
+job ran out of its 120 minutes, or an example failed on the Mac, nothing was kept, and the main package of the release does not name the
 macOS package. The Linux packages are published whatever the Macs did; `publish` waits for the job to end. A
 failed macOS job turns the run red. `publish` hands its choice on as its output `set`, which `smoke` reads,
 so a re-run of failed jobs that re-runs the macOS job but not `publish` cannot point the smoke at another set
@@ -1978,16 +1986,17 @@ holds with the set's integrity is not published again (a re-run of a run whose p
 and one it holds with other bytes stops the job before anything else is published. A run that fails before
 the main package is published leaves only platform packages that nothing names, and the next code commit
 publishes `0.1.<N+1>`. A failed smoke turns the run red ([main_red.yml](#main_redyml-the-main-red-alert)
-watches `npm`); whether to `npm deprecate` that version is the owner's call. No one publishes by hand.
+watches `npm`); whether to `npm deprecate` that version is the owner's call. No one publishes a version by hand (the `0.0.0` placeholders of the owner steps below aside).
 
 ### Owner steps before the first publish
 
 - Confirm that the `komira-ai` scope on npm is the company's.
 - Create each package of `release/npm_names.txt` (`@komira-ai/komira-darwin-arm64` among them) on npm with
   its trusted publisher: the repository
-  `komira-ai/komira`, the workflow `npm.yml`, the environment `npm`. Whether npm lets a trusted publisher be
-  configured before the package exists, and so how the first version of each is created, is the owner's to
-  settle.
+  `komira-ai/komira`, the workflow `npm.yml`, the environment `npm`. A trusted publisher is configured on a
+  package that exists, so the owner created each package by publishing a placeholder `0.0.0` by hand, the
+  one version not published by `npm.yml`; every version `npm.yml` publishes is `0.1.<N>`, above it, and the
+  publish and the smoke ask for the set's exact version, so the placeholder is never installed by them.
 - Create the environment `npm` on GitHub, deployable from `main` only.
 - Then change `release/npm_publish.txt` to `publish: on`.
 
