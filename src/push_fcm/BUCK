@@ -1,0 +1,45 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The FCM provider of the push delivery seam: `FcmProvider`, a
+# push_provider `PushDeliveryProvider` that serves the `fcm` transport only
+# and sends each credential a wake of `id` and `kind` (no `source`) through
+# gcp_fcm's `FcmClient`. gcp_fcm's ACCEPTED and DEAD are the seam's; its
+# TRANSIENT and REFUSED are both TRANSIENT, so only a 404 or an
+# UNREGISTERED removes a device. An empty credential token is TRANSIENT and
+# nothing is sent; no access token, an empty `id` or `kind`, and a URL
+# http_client refuses (the endpoint's scheme and the connector disagree)
+# raise with gcp_fcm's error.
+#
+# Welded tests:
+#   test_fcm_provider  over http_core's scripted connector: only `fcm`
+#                      served, byte for byte; 2xx accepted, with the request
+#                      (the path, the bearer, a data map exactly
+#                      `wake_data(id, kind)`); 404 and UNREGISTERED at 400
+#                      and 503 dead; 400, 401, 403, 3xx, 429, 5xx and a
+#                      refused connection transient; a token failure raising
+#                      with the status only, and an empty access token
+#                      raising, nothing written; an empty credential token
+#                      transient with no token asked, even with an empty id;
+#                      an apns credential handed straight to send_one sent
+#                      as an FCM token; an empty id or kind and a plaintext
+#                      connector under https raising; and in a
+#                      ProviderRegistry, a refused dial, an accepted send, a
+#                      404, an unserved transport and an empty token with
+#                      counts that balance, and a token failure stopping the
+#                      fan-out.
+mojo_library(
+    name = "push_fcm",
+    srcs = glob(["*.mojo"]),
+    deps = [
+        "//src/gcp_core:gcp_core",
+        "//src/gcp_fcm:gcp_fcm",
+        "//src/http_client:http_client",
+        "//src/http_core:http_core",
+        "//src/json:json",
+        "//src/push_provider:push_provider",
+    ],
+    test_srcs = [
+        "tests/test_fcm_provider.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

@@ -22,9 +22,17 @@ _CSV_CASES = [
     "pipe_rows",
     "header_only_types",
     "header_only_count",
+    "no_header_types",
+    "no_header_rows",
+    "no_header_filter",
+    "no_header_varchar",
+    "no_header_pipe_types",
+    "no_header_pipe_rows",
+    "no_header_wide_types",
+    "no_header_wide_rows",
 ]
 
-_CSV_FILES = ["typed", "quoted", "nulls", "pipe", "header_only"]
+_CSV_FILES = ["typed", "quoted", "nulls", "pipe", "header_only", "no_header", "no_header_wide"]
 
 sql_oracle(
     name = "csv_oracle",
@@ -71,7 +79,19 @@ _COPY_FILES = [
     "times_json.json",
 ]
 
-_COPY_CASES = [f.split(".")[0] for f in _COPY_FILES]
+# The cases that write a Hive-partitioned directory (PARTITION_BY), named like
+# a file: komira's tree is a directory input of the oracle, and DuckDB's an
+# output directory of it.
+_COPY_DIRS = [
+    "hive_years.parquet",
+    "hive_types.parquet",
+    "hive_nulls.parquet",
+    "hive_escaped.parquet",
+    "hive_csv.csv",
+    "hive_empty.parquet",
+]
+
+_COPY_CASES = [f.split(".")[0] for f in _COPY_FILES + _COPY_DIRS]
 
 # The timestamp and integer cases read a Parquet file the pinned DuckDB
 # writes (tests/copy/times.sql says what it holds).
@@ -81,9 +101,21 @@ sql_oracle(
     outputs = ["times.parquet"],
 )
 
+# The DECIMAL, BOOLEAN and DATE partition columns of the hive_types case
+# read a Parquet file the pinned DuckDB writes from typed.csv
+# (tests/copy/typed_decimal.sql says what it holds).
+sql_oracle(
+    name = "copy_typed_decimal_input",
+    srcs = ["tests/copy/typed_decimal.sql"],
+    inputs = {"typed.csv": "tests/csv/typed.csv"},
+    outputs = ["typed_decimal.parquet"],
+)
+
 _COPY_INPUTS = {f + ".csv": "tests/csv/" + f + ".csv" for f in ["typed", "nulls", "quoted"]}
 
 _COPY_INPUTS["times.parquet"] = ":copy_times_input[times.parquet]"
+
+_COPY_INPUTS["typed_decimal.parquet"] = ":copy_typed_decimal_input[typed_decimal.parquet]"
 
 # The program that runs each COPY line of a cases file through run_sql
 # (copy_runner/main.mojo says how).
@@ -98,24 +130,34 @@ copy_cases(
     name = "copy_komira",
     cases = "tests/copy/cases.sql",
     inputs = _COPY_INPUTS,
-    outputs = _COPY_FILES + ["counts.tsv"],
+    outputs = _COPY_FILES + _COPY_DIRS + ["counts.tsv"],
     runner = ":copy_runner",
 )
 
 _COPY_READBACK_INPUTS = dict(_COPY_INPUTS)
 
-_COPY_READBACK_INPUTS.update({"komira/" + f: ":copy_komira[" + f + "]" for f in _COPY_FILES})
+_COPY_READBACK_INPUTS.update({"komira/" + f: ":copy_komira[" + f + "]" for f in _COPY_FILES + _COPY_DIRS})
 
 sql_oracle(
     name = "copy_readback_oracle",
     srcs = ["tests/copy/cases.sql", "tests/copy/readback.sql"],
     inputs = _COPY_READBACK_INPUTS,
+    input_dirs = ["komira/" + d for d in _COPY_DIRS],
     outputs = _COPY_FILES + [c + ".check.tsv" for c in _COPY_CASES],
+    output_dirs = _COPY_DIRS,
 )
 
 _COPY_TEST_DATA = {"cases.sql": "tests/copy/cases.sql", "counts.tsv": ":copy_komira[counts.tsv]"}
 
 _COPY_TEST_DATA.update({c + ".check.tsv": ":copy_readback_oracle[" + c + ".check.tsv]" for c in _COPY_CASES})
+
+# The trees of two partitioned cases komira reads back itself, DuckDB's and
+# its own (test_copy_readback_duckdb).
+_READ_BACK_TREES = ["hive_years.parquet", "hive_types.parquet"]
+
+_COPY_TEST_DATA.update({"duckdb/" + d: ":copy_readback_oracle[" + d + "]" for d in _READ_BACK_TREES})
+
+_COPY_TEST_DATA.update({"komira/" + d: ":copy_komira[" + d + "]" for d in _READ_BACK_TREES})
 
 # DuckDB's answers for test_run_sql_cte: each line of tests/cte/cases.sql runs
 # one WITH query over the committed tests/cte/sales.csv and writes its answer.
@@ -681,35 +723,42 @@ _SET_OPS_TEST_DATA.update({c + ".tsv": ":set_ops_oracle[" + c + ".tsv]" for c in
 # writes win.parquet, and each line of tests/window/cases.sql runs one window
 # query over it and writes its answer.
 _WINDOW_CASES = [
-    "row_number_g",
-    "row_number_s_desc",
-    "rank_dense_rank",
-    "percent_rank_cume_dist",
-    "ntile4",
-    "lag_lead_v",
-    "lag_lead_default",
-    "lag_lead_t",
-    "lag_f_default",
-    "running_sum_v",
-    "running_aggs_peers",
-    "running_sum_f",
-    "whole_partition_aggs",
-    "whole_partition_f",
-    "running_aggs_integer",
-    "whole_partition_integer",
-    "value_functions",
-    "last_value_whole_frame",
-    "no_partition",
-    "two_keys",
-    "several_windows",
-    "over_where",
-    "ordered_output",
-    "no_row",
-    "cte_window_twice",
-    "cte_window_split",
+    "cte_window_join_shared",
     "cte_window_over_group",
     "cte_window_over_union",
-    "cte_window_join_shared",
+    "cte_window_split",
+    "cte_window_twice",
+    "expr_order_by_window",
+    "expr_percent_of_total",
+    "expr_qualified_star_and_window",
+    "expr_star_and_window",
+    "expr_two_windows",
+    "expr_window_in_case",
+    "expr_window_in_function",
+    "lag_f_default",
+    "lag_lead_default",
+    "lag_lead_t",
+    "lag_lead_v",
+    "last_value_whole_frame",
+    "no_partition",
+    "no_row",
+    "ntile4",
+    "ordered_output",
+    "over_where",
+    "percent_rank_cume_dist",
+    "rank_dense_rank",
+    "row_number_g",
+    "row_number_s_desc",
+    "running_aggs_integer",
+    "running_aggs_peers",
+    "running_sum_f",
+    "running_sum_v",
+    "several_windows",
+    "two_keys",
+    "value_functions",
+    "whole_partition_aggs",
+    "whole_partition_f",
+    "whole_partition_integer",
 ]
 
 sql_oracle(
@@ -920,6 +969,11 @@ mojo_library(
     # The package's README is sdk_exec's: its examples run as sdk_exec's.
     readme = False,
     test_srcs = ["tests/test_copy_readback_duckdb.mojo"],
+    # run_sql reads the trees back (test_komira_reads_both_trees_alike).
+    test_deps = [
+        ":sdk_exec",
+        "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+    ],
     test_data = {"tests/test_copy_readback_duckdb.mojo": _COPY_TEST_DATA},
     visibility = ["PUBLIC"],
 )
