@@ -38,10 +38,14 @@ _NEGATIVE = ["tests//negative/node:", "tests//negative/npm_modules:"] if read_ro
 # consumer of the other Node.js lines, of npm and of the tarballs npm installs.
 _INSTALL_TEST = ["komira//node:"]
 
-# The TypeScript common-task examples (node/docs/tasks/BUCK, node/task_examples.bzl)
-# install the same npm tarballs with the same npm, and run `:node` (visible to
-# node/... above).
-_TASK_EXAMPLES = ["komira//node/docs/tasks:"]
+# The TypeScript common-task examples (node/docs/tasks/BUCK) and the SQL tree's
+# Node run (node/docs/BUCK), both through node/task_examples.bzl, install the
+# same npm tarballs with the same npm, and run `:node` (visible to node/...
+# above).
+_TASK_EXAMPLES = [
+    "komira//node/docs:",
+    "komira//node/docs/tasks:",
+]
 
 pinned_file(
     name = NODE["archive"],

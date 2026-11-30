@@ -279,7 +279,7 @@ npm_tarball(
     license = "Apache-2.0",
     files = _MAIN_FILES,
     optional_dependencies = [_LINUX_X64],
-    visibility = ["komira//ci:", "komira//node/docs/tasks:", "komira//release:"] + _NEGATIVE,
+    visibility = ["komira//ci:", "komira//node/docs:", "komira//node/docs/tasks:", "komira//release:"] + _NEGATIVE,
 )
 
 # @komira-ai/komira naming the linux-x64 and the darwin-arm64 packages, the
@@ -310,7 +310,7 @@ npm_tarball(
         "komira_addon.node": ":komira_addon",
         "native": "komira//src/so:libkomira[dist]",
     } | DIST_LICENSE_FILES,
-    visibility = ["komira//ci:", "komira//node/docs/tasks:", "komira//release:"] + _NEGATIVE,
+    visibility = ["komira//ci:", "komira//node/docs:", "komira//node/docs/tasks:", "komira//release:"] + _NEGATIVE,
     **DIST_NATIVE_NEEDS["linux-x86_64"]
 )
 
