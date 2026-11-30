@@ -430,6 +430,7 @@ def build_html(modules, examples, out, scratch):
     """Writes the reference of `modules` into `out` with Sphinx; raises Refused
     with every warning when Sphinx gives one."""
     from sphinx.application import Sphinx
+    from sphinx.util.docutils import docutils_namespace
 
     src = os.path.join(scratch, "src")
     os.makedirs(src)
@@ -439,24 +440,28 @@ def build_html(modules, examples, out, scratch):
         with open(os.path.join(src, module.__name__ + ".rst"), "w", encoding="utf-8") as f:
             f.write(module_page(module))
     warnings = io.StringIO()
-    app = Sphinx(
-        src,
-        None,
-        out,
-        os.path.join(scratch, "doctrees"),
-        "html",
-        confoverrides=dict(CONFIG),
-        status=io.StringIO(),
-        warning=warnings,
-        freshenv=True,
-    )
+    # Each build registers Sphinx's nodes and directives with docutils anew:
+    # a second build in one process (the tests') would warn that they are
+    # already registered.
+    with docutils_namespace():
+        app = Sphinx(
+            src,
+            None,
+            out,
+            os.path.join(scratch, "doctrees"),
+            "html",
+            confoverrides=dict(CONFIG),
+            status=io.StringIO(),
+            warning=warnings,
+            freshenv=True,
+        )
 
-    def add_examples(_app, _what, name, _obj, _options, lines):
-        lines.extend(example_lines(examples.get(name, [])))
+        def add_examples(_app, _what, name, _obj, _options, lines):
+            lines.extend(example_lines(examples.get(name, [])))
 
-    app.connect("autodoc-process-docstring", add_examples)
-    app.connect("doctree-read", exact_builtins)
-    app.build()
+        app.connect("autodoc-process-docstring", add_examples)
+        app.connect("doctree-read", exact_builtins)
+        app.build()
     said = [line for line in warnings.getvalue().splitlines() if line.strip()]
     if said:
         for line in said:

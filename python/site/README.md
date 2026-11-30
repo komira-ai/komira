@@ -1,6 +1,6 @@
 # komira.dev: the committed copies of the generated pages
 
-The site's design is [docs/design/komira_dev.md](../../docs/design/komira_dev.md). This package holds,
+The site's design is `docs/design/komira_dev.md`, proposed in komira-ai/komira#2543. This package holds,
 so far, the API references the site publishes, each the output of its generator committed here. They
 are generated, never edited by hand: each has a check that fails, naming every file that differs and
 the command that regenerates the copy, when the committed files are not what the build writes now.
