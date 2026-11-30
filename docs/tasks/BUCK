@@ -6,6 +6,7 @@ export_file(
     visibility = [
         "komira//node/docs/tasks:",
         "komira//python/docs/reference:",
+        "komira//python/docs/sql_tasks:",
         "komira//python/docs/tasks:",
     ],
 )

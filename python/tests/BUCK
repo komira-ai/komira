@@ -368,9 +368,10 @@ _ISA_FIXTURES = [
     sha256 = w["sha256"],
     size_bytes = w["size"],
     visibility = [
-        "komira//python:",
         "komira//python/docs/reference:",
+        "komira//python/docs/sql_tasks:",
         "komira//python/docs/tasks:",
+        "komira//python:",
     ],
 ) for w in PYARROW_WHEELS.values()]
 
@@ -394,7 +395,7 @@ pinned_file(
     sha256 = PYARROW_MACOS["sha256"],
     size_bytes = PYARROW_MACOS["size"],
     target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
-    visibility = ["komira//python:", "komira//python/docs/tasks:"],
+    visibility = ["komira//python:", "komira//python/docs/sql_tasks:", "komira//python/docs/tasks:"],
 )
 
 # The macOS arm64 pyarrow wheels of the other supported minors
@@ -622,6 +623,7 @@ c_shared_lib(
         "events.jsonl": "fixtures/events.jsonl",
         "libkomira": LIBKOMIRA,
         "people.csv": "fixtures/people.csv",
+        "people_no_header.csv": "fixtures/people_no_header.csv",
         "people_pipe.csv": "fixtures/people_pipe.csv",
         "two_columns.parquet": PARQUET,
     },
@@ -685,9 +687,10 @@ _PROTOBUF_UPPER = [w for w in WHEELS if w["name"] == "protobuf"]
     sha256 = w["sha256"],
     size_bytes = w["size"],
     visibility = [
-        "komira//python:",
         "komira//python/docs/reference:",
+        "komira//python/docs/sql_tasks:",
         "komira//python/docs/tasks:",
+        "komira//python:",
     ] if w in _PROTOBUF_UPPER else [],
 ) for w in PROTOBUF_EDGES + _PROTOBUF_UPPER]
 
@@ -712,7 +715,7 @@ pinned_file(
     sha256 = PROTOBUF_MACOS["sha256"],
     size_bytes = PROTOBUF_MACOS["size"],
     target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
-    visibility = ["komira//python:", "komira//python/docs/tasks:"],
+    visibility = ["komira//python:", "komira//python/docs/sql_tasks:", "komira//python/docs/tasks:"],
 )
 
 # CPython 3.13: the edges' macOS file and `:cpython_macos` for a macOS target
@@ -1243,27 +1246,49 @@ export_file(
     name = "wheel_install_run.py",
     # The fixture trees of tools/build/ci/tasks_cases.bzl configure it, never run it.
     visibility = [
-        "komira//python:",
         "komira//python/docs/reference:",
+        "komira//python/docs/sql_tasks:",
         "komira//python/docs/task_tree_fixture/...",
         "komira//python/docs/tasks:",
+        "komira//python:",
     ],
 )
 
-# The driver of the common-task examples (run_task_example.py), and the
-# fixtures its refusing cases run (python/docs/tasks/BUCK): the wrong expected
-# output they hold rank 1's example to, an example that raises, and probes that
-# run to the end or raise another line than their recorded one.
+# The driver of the common-task examples (run_task_example.py), which the
+# Python tree (python/docs/tasks/BUCK) and the SQL tree
+# (python/docs/sql_tasks/BUCK) both run.
+export_file(
+    name = "run_task_example.py",
+    visibility = ["komira//python/docs/sql_tasks:", "komira//python/docs/tasks:"],
+)
+
+# The fixtures its refusing cases run (python/docs/tasks/BUCK): the wrong
+# expected output they hold rank 1's example to, an example that raises, and
+# probes that run to the end or raise another line than their recorded one.
 [export_file(
     name = f,
     visibility = ["komira//python/docs/tasks:"],
 ) for f in [
-    "run_task_example.py",
     "fixtures/task_wrong_expected_output.txt",
     "fixtures/task_example_raises.py",
     "fixtures/task_probe_raises.py",
     "fixtures/task_probe_runs.py",
     "fixtures/task_probe_other_error.txt",
+]]
+
+# The same for the SQL tree (python/docs/sql_tasks/BUCK): the wrong expected
+# output they hold rank 75's example to, an example over a table that does not
+# exist, and probes that run to the end or fail with another message than
+# their recorded one.
+[export_file(
+    name = f,
+    visibility = ["komira//python/docs/sql_tasks:"],
+) for f in [
+    "fixtures/sql_task_example_fails.sql",
+    "fixtures/sql_task_probe_fails.sql",
+    "fixtures/sql_task_probe_other_error.txt",
+    "fixtures/sql_task_probe_runs.sql",
+    "fixtures/sql_task_wrong_expected_output.txt",
 ]]
 
 # The komira/python UDF runtime (src/udf_python) behind a ctypes host of its C
