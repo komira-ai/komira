@@ -4,6 +4,14 @@
 #   <dir>/cold/result.json   the cold result, only when cold was measured
 #   <dir>/queries.sha256     the digest of every query's text
 #   <dir>/comparison.txt     the tolerance the answers were compared under
+#   <dir>/arm.json           who the arm was: its lane, library and version and
+#                            what it was given (threads, memory limit), and how
+#                            its answers were compared (`typed` or `values`)
+#
+# The result's `komira` side holds the times of the arm, whichever library it
+# is: a run of a lane's library (pandas, polars, a komira SDK in a worker) is a
+# result of that library against DuckDB, and arm.json names it. The result
+# schema has no field for it, so it is a file of its own, like the digests.
 #
 # The result schema has no field for the digest of a query, so the digests are
 # a file of their own beside the results. Its lines are the corpus's listing
@@ -19,33 +27,57 @@ from bench_report import BenchResult, Cell, render_table, summarize, summary_lin
 from crypto import hex_lower_array_32, sha256
 from json import JsonValue
 
+from .arm import ArmIdentity
 from .query import QuerySpec
 from .runner import RunOutput
 
 comptime QUERIES_FILE: String = "queries.sha256"
 comptime TPCH_NOTICE: String = "suite tpch-derived: derived from TPC-H; not comparable to published TPC-H results"
 comptime COMPARISON_FILE: String = "comparison.txt"
+comptime ARM_FILE: String = "arm.json"
 comptime JS_MEASURE_PREFIX: String = "js-measure-result "
 comptime JS_MEASURE_MAX_BYTES: Int = 8 * 1024
 
 
-def comparison_text() -> String:
+def comparison_text(values_only: Bool = False) -> String:
     """The tolerance the answers were compared under: integers, text and
     integer sums and the declared column types exactly, floats within the larger of the relative tolerance
     times the larger magnitude and the absolute floor. The allowed departures
     (the table in bench_duckdb) are listed, one line each: a pair of
     declared types accepted as one when every value is exactly equal, and
-    recorded as DEPARTURE."""
+    recorded as DEPARTURE. With `values_only` (an arm whose library holds
+    decimals as floats), decimals are compared as floats and the declared
+    types not at all, and the text says so in place of the types line."""
     var text = (
         String("float_rel_tol ") + String(REL_TOL) + String("\n")
         + String("float_abs_floor ") + String(ABS_FLOOR) + String("\n")
         + String("exact integers, text and integer sums\n")
-        + String("exact declared column types\n")
     )
+    if values_only:
+        text += String("decimals compared as floats; declared column types not compared\n")
+    else:
+        text += String("exact declared column types\n")
     var table = allowed_departures()
     for i in range(len(table)):
         text += String("allowed departure ") + table[i].reason + String("\n")
     return text^
+
+
+def arm_json(arm: ArmIdentity, values_only: Bool) raises -> String:
+    """The text of `arm.json`: one JSON object with `lane`, `library`,
+    `version`, `threads`, `memory_limit` and `compare` (`typed` or
+    `values`), and a newline."""
+    var o = JsonValue.empty_object()
+    o.set_member(String("lane"), JsonValue.from_string(arm.lane.copy()))
+    o.set_member(String("library"), JsonValue.from_string(arm.library.copy()))
+    o.set_member(String("version"), JsonValue.from_string(arm.version.copy()))
+    o.set_member(String("threads"), JsonValue.from_string(arm.threads.copy()))
+    o.set_member(String("memory_limit"), JsonValue.from_string(arm.memory_limit.copy()))
+    var compare = String("typed")
+    if values_only:
+        compare = String("values")
+    o.set_member(String("compare"), JsonValue.from_string(compare^))
+    return o.serialize() + String("\n")
 
 
 def queries_listing(queries: List[QuerySpec]) -> String:
@@ -68,7 +100,9 @@ def format_run(run: RunOutput) raises -> String:
     queries komira refused (unserved) and those it answered wrongly or failed
     on, each with its cause."""
     var text = (
-        String("threads ") + String(run.fairness.threads_readback)
+        String("arm ") + run.arm.lane + String(" ") + run.arm.library + String(" ") + run.arm.version
+        + String(" | threads ") + run.arm.threads + String(" | memory limit ") + run.arm.memory_limit + String("\n")
+        + String("threads ") + String(run.fairness.threads_readback)
         + String(" | memory limit ") + run.fairness.memory_limit_readback
         + String(" | duckdb ") + run.fairness.version + String("\n")
     )
@@ -77,7 +111,10 @@ def format_run(run: RunOutput) raises -> String:
             text += String(TPCH_NOTICE) + String("\n")
             break
     text += String("float tolerance: relative ") + String(REL_TOL) + String(", absolute floor ") + String(ABS_FLOOR)
-    text += String("; integers, text and integer sums exact\n")
+    text += String("; integers, text and integer sums exact")
+    if run.values_only:
+        text += String("; decimals as floats, declared types not compared")
+    text += String("\n")
     text += String("== warm ==\n") + render_table(run.warm)
     text += summary_line(summarize(run.warm).overall, run.warm.run.pass_max, run.warm.env.duckdb) + String("\n")
     if run.cold:
@@ -185,4 +222,5 @@ def write_run(run: RunOutput, dir: String) raises:
         makedirs(base + String("/cold"), exist_ok=True)
         Path(base + String("/cold/result.json")).write_text(write_result_json(run.cold.value()))
     Path(base + String("/") + String(QUERIES_FILE)).write_text(queries_file_text(run.queries))
-    Path(base + String("/") + String(COMPARISON_FILE)).write_text(comparison_text())
+    Path(base + String("/") + String(COMPARISON_FILE)).write_text(comparison_text(run.values_only))
+    Path(base + String("/") + String(ARM_FILE)).write_text(arm_json(run.arm, run.values_only))
