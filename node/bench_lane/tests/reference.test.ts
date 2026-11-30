@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { parseJson } from "./json.ts";
-import { difference, floatsEqual, type Expected } from "./reference.ts";
+import { departedTypes, difference, floatsEqual, type Expected } from "./reference.ts";
 
 test("the reader reads JSON with NaN, Infinity and -Infinity as numbers and integers beyond 2**53 as bigints", () => {
   assert.deepEqual(parseJson('[1, -2.5, 1e3, NaN, Infinity, -Infinity, 9223372036854775807, -0]'), [1, -2.5, 1000, NaN, Infinity, -Infinity, 9223372036854775807n, 0]);
@@ -123,6 +123,17 @@ test("integers are compared exactly whether they arrive as numbers or bigints; t
   assert.equal(difference(quoted, { row_count: 1, types: ["BIGINT"] }, [{ n: 728 }], "values"), null);
   assert.equal(difference(quoted, { row_count: 1, types: ["BIGINT"] }, [{ n: 728n }], "values"), null);
   assert.match(difference(quoted, { row_count: 1, types: ["BIGINT"] }, [{ n: 729 }], "values") ?? "", /no row equal/);
+});
+
+test("a typed DECIMAL(38,0) in place of DuckDB's HUGEINT is the allowed departure, compared value for value", () => {
+  const quoted: Expected = { columns: ["k", "n"], types: ["VARCHAR", "HUGEINT"], rows: [["a", "728"]], order_keys: [] };
+  const departed = { row_count: 1, types: ["VARCHAR", "DECIMAL(38,0)"] };
+  assert.deepEqual(departedTypes(["VARCHAR", "HUGEINT"]), ["VARCHAR", "DECIMAL(38,0)"]);
+  assert.equal(difference(quoted, departed, [{ k: "a", n: "728" }], "typed"), null);
+  assert.match(difference(quoted, departed, [{ k: "a", n: "729" }], "typed") ?? "", /no row equal/);
+  // Any other type in the HUGEINT's place is a difference of types.
+  assert.match(difference(quoted, { row_count: 1, types: ["VARCHAR", "BIGINT"] }, [{ k: "a", n: 728 }], "typed") ?? "", /types .* differ/);
+  assert.match(difference(quoted, { row_count: 1, types: ["VARCHAR", "DECIMAL(38,2)"] }, [{ k: "a", n: "728" }], "typed") ?? "", /types .* differ/);
 });
 
 test("for a library whose decimals are floats they are compared as floats and their types are not compared; for a typed one both are", () => {

@@ -175,7 +175,7 @@ def test_prepare_says_what_each_library_was_given():
         worker.finish()
     if "komira" in LIBRARIES:
         worker = start("komira", threads=1)
-        assert prepared(worker)["memory_limit"] == "none (the engine's own)"
+        assert prepared(worker, threads=1)["memory_limit"] == "none (the engine's own)"
         worker.finish()
 
 def test_a_timed_run_replies_the_row_count_only():
@@ -217,7 +217,12 @@ def test_close_then_prepare_again_works():
         assert worker.request({"op": "close"}) == {"reply": "closed"}, "closing twice is not a fault"
         second = prepared(worker, dataset="h2o_join")
         assert second == first, (first, second)
-        reply, _ = worker.run("h2o/j1", CONTEXT["queries"]["h2o/j1"])
+        # komira refuses j1's `x.*` beside other items (a refusal of the
+        # engine, not of the lane); its SQL is the same join without it.
+        sql = CONTEXT["queries"]["h2o/j1"]
+        if library == "komira":
+            sql = "select x.id1, v2 from x inner join small using (id1)"
+        reply, _ = worker.run("h2o/j1", sql)
         assert reply["reply"] == "rows" and reply["row_count"] == 240, (library, reply)
         assert worker.request({"op": "close"}) == {"reply": "closed"}
         # A run after a close, before the next prepare, is a fault.

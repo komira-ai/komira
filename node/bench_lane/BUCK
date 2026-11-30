@@ -69,9 +69,41 @@ node_binding_test(
     ],
 )
 
-# The komira library's tests (tests/komira_backend.test.ts,
-# tests/komira_cli.test.ts, tests/komira_worker.test.ts: every corpus key
-# through the real engine, in this process and through the worker) need the
-# komira package as npm lays it out: node/BUCK's `dist`, `komira_addon` and
-# `libkomira_linux_x86_64[dist]`, which are not visible to this package yet.
-# Their target is declared here once they are.
+# The komira TypeScript package as npm lays it out beside the worker: the
+# package's manifest and compiled JavaScript, and the platform package with the
+# addon and libkomira's self-contained native directory (node/BUCK).
+_KOMIRA = {
+    "node_modules/@komira-ai/komira-linux-x64-gnu/komira_addon.node": "komira//node:komira_addon",
+    "node_modules/@komira-ai/komira-linux-x64-gnu/native": "komira//node:libkomira_linux_x86_64[dist]",
+    "node_modules/@komira-ai/komira-linux-x64-gnu/package.json": "tests/fixtures/komira_platform_package.json",
+    "node_modules/@komira-ai/komira/dist": "komira//node:dist",
+    "node_modules/@komira-ai/komira/package.json": "tests/fixtures/komira_package.json",
+}
+
+# The komira library: the backend's choice of what is a refusal and what a
+# failed run, its session, every corpus key through the real engine in this
+# process and through the worker as a child process (a key the engine refuses
+# or fails while running is printed and recorded; a wrong answer fails), and
+# the command line starting it. The polars start of cli.ts is held by the same
+# cli.test.ts as in :polars_test.
+node_binding_test(
+    name = "komira_test",
+    srcs = [
+        "tests/cli.test.ts",
+        "tests/komira_backend.test.ts",
+        "tests/komira_cli.test.ts",
+        "tests/komira_worker.test.ts",
+    ],
+    covered_srcs = [
+        "backend_komira.ts",
+        "cli.ts",
+    ],
+    data = _REFERENCE | _KOMIRA | {
+        m: m
+        for m in ["lane_worker.ts"] + _BACKEND_POLARS + _BACKEND_KOMIRA[1:] + _PROTOCOL + _TEST_MODULES
+    },
+    deps = [
+        "//third_party/node:apache-arrow",
+        "//third_party/node:nodejs-polars",
+    ],
+)

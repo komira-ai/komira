@@ -88,14 +88,21 @@ export function runRequest(key: string, sql: string, materialize: boolean): Reco
 }
 
 /** What running a corpus key through a worker came to: a refusal, or the first difference from DuckDB's answer (null: none). */
-export type Outcome = { kind: "refused"; construct: string } | { kind: "checked"; difference: string | null };
+export type Outcome =
+  | { kind: "refused"; construct: string }
+  | { kind: "exec_fail"; message: string }
+  | { kind: "checked"; difference: string | null };
 
-/** Runs `key` with its rows through `worker` and compares the answer with `expected`. A reply that is neither rows nor a refusal is an error. */
+/** Runs `key` with its rows through `worker` and compares the answer with `expected`. A refusal and an
+ * execution failure are outcomes of their own; any other reply that is not rows is a difference. */
 export async function runAndCompare(worker: WorkerProcess, key: string, expected: Expected, mode: "typed" | "values"): Promise<Outcome> {
   worker.send(runRequest(key, expected.sql ?? "", true));
   const reply = await worker.reply();
   if (reply["reply"] === "refused") {
     return { kind: "refused", construct: String(reply["construct"]) };
+  }
+  if (reply["reply"] === "exec_fail") {
+    return { kind: "exec_fail", message: String(reply["message"]) };
   }
   if (reply["reply"] !== "rows") {
     return { kind: "checked", difference: `${key}: ${JSON.stringify(reply)}` };

@@ -80,6 +80,16 @@ export function floatsEqual(a: number, b: number): boolean {
 /** The integer types DuckDB's JSON quotes (`"728"`): a sum of integers is a HUGEINT. */
 const QUOTED_INTEGERS = new Set(["HUGEINT", "UHUGEINT", "UBIGINT"]);
 
+/** DuckDB's HUGEINT is DECIMAL(38,0) in an Arrow answer (Arrow has no 128-bit
+ * integer): the runner's one allowed departure of declared types, compared
+ * value for value. */
+export const DEPARTURE: Readonly<Record<string, string>> = { HUGEINT: "DECIMAL(38,0)" };
+
+/** `types` as an Arrow answer declares them: each HUGEINT as DECIMAL(38,0). */
+export function departedTypes(types: readonly string[]): string[] {
+  return types.map((t) => DEPARTURE[t] ?? t);
+}
+
 /** How a column is compared: as floats, or exactly ("wide": an integer type
  * DuckDB's answer may quote, read as the integer before it is compared). */
 type Class = "float" | "wide" | "other";
@@ -162,7 +172,7 @@ export function difference(
   if (types.length !== expected.columns.length) {
     return `${expected.columns.length} columns expected, ${types.length} types declared`;
   }
-  if (mode === "typed" && JSON.stringify(types) !== JSON.stringify(expected.types)) {
+  if (mode === "typed" && JSON.stringify(types) !== JSON.stringify(expected.types) && JSON.stringify(types) !== JSON.stringify(departedTypes(expected.types))) {
     return `types ${JSON.stringify(types)} differ from ${JSON.stringify(expected.types)}`;
   }
   const classes = expected.types.map((t) => classOf(t, mode));
@@ -171,7 +181,8 @@ export function difference(
     if (JSON.stringify(Object.keys(row)) !== JSON.stringify(expected.columns)) {
       return `columns ${JSON.stringify(Object.keys(row))} differ from ${JSON.stringify(expected.columns)}`;
     }
-    actual.push(expected.columns.map((c) => row[c]));
+    // A DECIMAL(38,0) in a HUGEINT's place carries its integer as quoted digits, as DuckDB's HUGEINT does.
+    actual.push(expected.columns.map((c, i) => (classes[i] === "wide" && types[i] === "DECIMAL(38,0)" && typeof row[c] === "string" && /^-?[0-9]+$/.test(row[c] as string) ? BigInt(row[c] as string) : row[c])));
   }
   const buckets = new Map<string, unknown[][]>();
   for (const row of actual) {

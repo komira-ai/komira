@@ -109,11 +109,14 @@ A library's answer becomes the protocol's JSON in [`convert.ts`](convert.ts) (va
 ## The comparison policy
 
 The tests compare a worker's answer with DuckDB's (`answers.json` of the tiny reference) by the
-runner's rules: as a multiset of rows; in the order of the query's ORDER BY when it has one (ties
-in any order); integers and text exact; floats within max(1e-9 of the larger magnitude, 1e-6); for
+runner's tolerances, row by row, which is stricter than the runner (it compares per-column
+signatures): as a multiset of rows; in the order of the query's ORDER BY when it has one (ties in
+any order); integers and text exact; floats within max(1e-9 of the larger magnitude, 1e-6); for
 `compare: values`, decimals as floats and declared types not compared; for `compare: typed`, the
-declared types equal as well. A key komira refuses is printed (`komira refuses <key>: <token>`) and
-recorded; a wrong answer fails the test.
+declared types equal as well, DuckDB's HUGEINT being komira's DECIMAL(38,0) (the runner's one
+allowed departure, values exact). A key komira refuses or fails to run is printed (`komira refuses
+<key>: <token>`, `komira fails <key> while running: <message>`) and recorded, as the runner records
+UNSUPPORTED and EXEC_FAIL; a wrong answer fails the test.
 
 ## Files
 
@@ -147,7 +150,7 @@ modules are measured: at least 99% of their lines and branches together covered.
 
 | test file | proves |
 |---|---|
-| `tests/komira_backend.test.ts` | which engine errors are a refusal named `<step>.<CODE>` and which a failed run; the session gets the threads and the memory limit and each table is registered by name; close and a second prepare drop the session; every corpus key through the real engine is DuckDB's answer, declared types included, or is refused and printed; SQL that does not parse or bind is a refusal named by its step |
-| `tests/komira_worker.test.ts` | the komira worker as a child process: every corpus key through the protocol; a timed run has no rows line; refused SQL is a `refused` reply; close, prepare, run again; another thread count is a fault; a file that does not exist is a fault with the engine's message |
+| `tests/komira_backend.test.ts` | which engine errors are a refusal named `<step>.<CODE>` and which a failed run; the session gets the threads and the memory limit and each table is registered by name; close and a second prepare drop the session; every corpus key through the real engine is DuckDB's answer, declared types included (DuckDB's HUGEINT being komira's DECIMAL(38,0), the runner's one allowed departure), or is refused or fails while running and is printed (the engine's coverage, which the runner records as UNSUPPORTED or EXEC_FAIL); SQL that does not parse or bind is a refusal named by its step |
+| `tests/komira_worker.test.ts` | the komira worker as a child process: every corpus key through the protocol, as in the backend test; a timed run has no rows line; refused SQL is a `refused` reply; close, prepare, run again; another thread count is a fault; a file that does not exist is a fault with the engine's message |
 | `tests/komira_cli.test.ts` | `--library komira` starts a Session with `--threads` and serves |
 | `tests/cli.test.ts` | the same file as above, here so that `cli.ts` is covered on both libraries |

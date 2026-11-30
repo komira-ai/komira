@@ -114,8 +114,9 @@ test("run gives the SQL text to the session and turns an engine refusal into a R
   assert.deepEqual(log.slice(1), ["sql refuse", "sql fail", "sql crash"]);
 });
 
-test("every corpus key runs through the real engine: refusals are printed and recorded, a wrong answer fails", async (t) => {
+test("every corpus key runs through the real engine: refusals and execution errors are printed and recorded, a wrong answer fails", async (t) => {
   const refused: string[] = [];
+  const failed: string[] = [];
   const backend = komiraBackend(version, (options) => new Session(options));
   let dataset = "";
   for (const key of KEYS) {
@@ -138,6 +139,12 @@ test("every corpus key runs through the real engine: refusals are printed and re
           console.log(`komira refuses ${key}: ${e.construct} (${e.message.split("\n")[0]})`);
           return;
         }
+        if (e instanceof Error && e.name === "KomiraError") {
+          // The engine's execution error: the runner records it as EXEC_FAIL, a result of the benchmark.
+          failed.push(key);
+          console.log(`komira fails ${key} while running: ${e.message.split("\n")[0]}`);
+          return;
+        }
         throw e;
       }
       const rows = parseJson(rowsText(answer)) as Record<string, unknown>[];
@@ -146,6 +153,7 @@ test("every corpus key runs through the real engine: refusals are printed and re
   }
   await backend.close();
   console.log(`komira refused ${refused.length} of ${KEYS.length} keys: ${refused.join(", ")}`);
+  console.log(`komira failed while running ${failed.length} of ${KEYS.length} keys: ${failed.join(", ")}`);
 });
 
 test("SQL the engine cannot parse or bind is a refusal named by its step", async () => {

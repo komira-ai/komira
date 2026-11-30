@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { main } from "../cli.ts";
-import { loadAnswers, tablesOf } from "./reference.ts";
+import { departedTypes, loadAnswers, tablesOf } from "./reference.ts";
 
 test("--library komira starts a session with --threads and serves the protocol over it", async () => {
   const key = "h2o/q1";
@@ -27,6 +27,6 @@ test("--library komira starts a session with --threads and serves the protocol o
   assert.equal(replies[0]?.["library"], "komira");
   assert.equal(replies[0]?.["compare"], "typed");
   assert.equal(replies[0]?.["threads"], "2 (Session threads)");
-  assert.deepEqual(replies[1], { reply: "rows", row_count: expected.rows.length, types: expected.types });
+  assert.deepEqual(replies[1], { reply: "rows", row_count: expected.rows.length, types: departedTypes(expected.types) });
   assert.deepEqual(replies[2], { reply: "closed" });
 });

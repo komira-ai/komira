@@ -7,14 +7,11 @@ load("@komira//tools/build/python:defs.bzl", "python_oracle")
 # starts for pandas, polars or komira's Python SDK, and its tests.
 
 # The corpus files whose query text the lane's tests and its tiny reference
-# read, as `tpch.mojo` and `h2o.mojo`: the SQL of src/bench_corpus.
-# INTERIM: these are verbatim copies of src/bench_corpus/tpch.mojo and
-# h2o.mojo (corpus/*.mojo.txt), because src/bench_corpus/BUCK does not export
-# them; once it does (export_file), name its two targets here and delete the
-# copies.
+# read, as `tpch.mojo` and `h2o.mojo`: the SQL of src/bench_corpus, exported
+# by src/bench_corpus/BUCK.
 _CORPUS = {
-    "h2o.mojo": "corpus/h2o.mojo.txt",
-    "tpch.mojo": "corpus/tpch.mojo.txt",
+    "h2o.mojo": "komira//src/bench_corpus:h2o.mojo",
+    "tpch.mojo": "komira//src/bench_corpus:tpch.mojo",
 }
 
 filegroup(
@@ -117,13 +114,13 @@ wheel_install_test(
     files = {"--lane-dir": ":lane"},
 )
 
-# The protocol of the worker, over pandas and polars.
+# The protocol of the worker, over pandas, polars and komira.
 wheel_install_test(
     name = "protocol_test",
     python = "komira//third_party/python:cpython",
-    wheels = [_PYARROW] + _PANDAS + _POLARS,
+    wheels = [_PYARROW] + _KOMIRA + _PANDAS + _POLARS,
     script = "test_lane_protocol.py",
-    args = ["--libraries", "pandas,polars"],
+    args = ["--libraries", "komira,pandas,polars"],
     files = _WITH_REFERENCE,
     skip_requirements = True,
 )
@@ -138,6 +135,7 @@ wheel_install_test(
     files = _WITH_REFERENCE,
     skip_requirements = True,
 ) for library, wheels in {
+    "komira": _KOMIRA,
     "pandas": _PANDAS,
     "polars": _POLARS,
 }.items()]

@@ -14,9 +14,12 @@ as floats for `compare: values`, and for `compare: typed` the declared types
 too.
 
 pandas and polars answer every key. komira may refuse a query (the engine's
-refusal, `refused` with its token): that is printed and does not fail the
-test. A wrong answer, a `refused` from pandas or polars, an `exec_fail` or a
-fault fails it, and the failures are listed by key.
+refusal, `refused` with its token) or fail while running it (`exec_fail`, an
+execution error of the engine): the runner records those as UNSUPPORTED and
+EXEC_FAIL, the results of the benchmark, so here they are printed and do not
+fail the test, which holds the lane, not the engine's coverage. A wrong
+answer, a `refused` or `exec_fail` from pandas or polars, or a fault fails it,
+and the failures are listed by key.
 
 Derived from TPC-H; not comparable to published TPC-H results.
 """
@@ -42,11 +45,13 @@ MEMORY_LIMIT_BYTES = 2**30
 DATASETS = ("tpch", "h2o_groupby", "h2o_join")
 
 
-def verdict_of(answer, reply, rows, mode):
-    """(verdict, detail) of one `run` reply: `ok`, `refused` (a komira
-    refusal) or `FAIL`."""
+def verdict_of(answer, reply, rows, mode, library="komira"):
+    """(verdict, detail) of one `run` reply: `ok`, `refused` (a refusal),
+    `exec_fail` (komira's execution error) or `FAIL`."""
     if reply["reply"] == "refused":
         return "refused", reply["construct"]
+    if reply["reply"] == "exec_fail" and library == "komira":
+        return "exec_fail", reply["message"][:300]
     if reply["reply"] != "rows":
         return "FAIL", json.dumps(reply)[:300]
     if rows is None:
@@ -82,7 +87,7 @@ def main(argv):
             if lane_harness.dataset_of(key) != dataset:
                 continue
             reply, rows = worker.run(key, queries[key], materialize=True)
-            results.append((key,) + verdict_of(answers[key], reply, rows, mode))
+            results.append((key,) + verdict_of(answers[key], reply, rows, mode, library))
         assert worker.request({"op": "close"}) == {"reply": "closed"}
     status, rest, stderr = worker.finish()
     assert status == 0 and rest == "", "the worker ended with status {} and wrote {!r} after the last close; stderr: {}".format(
@@ -96,7 +101,9 @@ def main(argv):
         print("{:<11} {:<9} {}".format(key, verdict, detail))
     passed = sum(1 for r in results if r[1] == "ok")
     refused = sum(1 for r in results if r[1] == "refused")
-    print("{} of {} answered and equal, {} refused, {} failed".format(passed, len(results), refused, len(results) - passed - refused))
+    failed_running = sum(1 for r in results if r[1] == "exec_fail")
+    print("{} of {} answered and equal, {} refused, {} failed while running, {} wrong or broken".format(
+        passed, len(results), refused, failed_running, len(results) - passed - refused - failed_running))
     failing = ["{}: {}".format(k, d) for k, v, d in results if v == "FAIL"]
     assert not failing, "{} keys fail: {}".format(len(failing), "; ".join(failing))
     if library != "komira":
