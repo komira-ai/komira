@@ -52,6 +52,41 @@ its `deps` name it: its `tzdata/zoneinfo` directory is the action's `TZDIR`
 and Python's only zone path ([tools/build/python](../../tools/build/python/README.md#time-zones)),
 so a zone is never read from the worker.
 
+## The documentation tool
+
+Sphinx builds the API reference of the Python package from its docstrings
+([python/docs/reference](../../python/docs/reference/BUCK)). Its closure is
+pinned like the rest: CPython 3.13 wheels, every one but markupsafe
+pure-Python, each installed by `python_wheel` as `:<distribution>`
+(`:sphinx` is the root). Only the reference's packages use it. Sphinx imports
+`requests` when it starts (its link-check builder), so the closure holds
+requests and what it requires, though a build opens no connection.
+
+| distribution | version | requires |
+|---|---|---|
+| alabaster | 1.0.0 | |
+| babel | 2.19.0 | |
+| certifi | 2026.11.20 | |
+| charset-normalizer | 3.5.3 | |
+| docutils | 0.23 | |
+| idna | 3.20 | |
+| imagesize | 2.0.1 | |
+| jinja2 | 3.1.6 | markupsafe |
+| markupsafe | 3.0.4 | |
+| packaging | 26.4 | |
+| pygments | 2.21.0 | |
+| requests | 2.34.2 | certifi, charset-normalizer, idna, urllib3 |
+| roman-numerals | 4.1.0 | |
+| snowballstemmer | 3.1.1 | |
+| sphinx | 9.2.0 | alabaster, babel, docutils, imagesize, jinja2, packaging, pygments, requests, roman-numerals, snowballstemmer, the sphinxcontrib packages below |
+| sphinxcontrib-applehelp | 2.0.0 | |
+| sphinxcontrib-devhelp | 2.0.0 | |
+| sphinxcontrib-htmlhelp | 2.1.0 | |
+| sphinxcontrib-jsmath | 2.0.0 | |
+| sphinxcontrib-qthelp | 2.0.0 | |
+| sphinxcontrib-serializinghtml | 2.0.0 | |
+| urllib3 | 2.8.0 | |
+
 Not in the closure yet, each for the change that brings its consumer: the
 Google Cloud Storage testbench, kafka-python and opensearch-py (service
 drivers), and anything they require.
@@ -174,6 +209,14 @@ source.
 | grpcio | Apache-2.0 | its licence file adds BSD-3-Clause (build files) and MPL-2.0 (`etc/roots.pem`, the root certificates) |
 | typing-extensions | PSF-2.0 | |
 | tzdata | Apache-2.0 | the IANA time-zone database, which is in the public domain |
+| alabaster, babel, idna, jinja2, markupsafe, snowballstemmer | BSD-3-Clause | |
+| certifi | MPL-2.0 | the Mozilla root certificates (`cacert.pem`), file-level copyleft; they are read only by a connection, which the reference build never opens |
+| charset-normalizer, imagesize, urllib3 | MIT | |
+| docutils | CC0-1.0 AND BSD-2-Clause AND 0BSD AND Python-2.0 | its licence file lists public-domain parts (recorded as CC0-1.0), BSD-2-Clause, 0BSD and the Python licence, and a GPL-3.0 text for `tools/editors/emacs/rst.el`, which no wheel carries |
+| packaging | Apache-2.0 OR BSD-2-Clause | |
+| pygments, sphinx, the sphinxcontrib packages | BSD-2-Clause | |
+| requests | Apache-2.0 | |
+| roman-numerals | 0BSD OR CC0-1.0 | |
 | scipy (3.14 closures) | BSD-3-Clause | OpenBLAS (BSD-3-Clause) and two GCC runtime libraries, libgfortran (GPL-3.0-or-later WITH GCC-exception-3.1) and libquadmath (LGPL-2.1-or-later), each in two builds, and the licences its `LICENSE.txt` lists |
 | scikit-learn (3.14 closures) | BSD-3-Clause | libgomp (GPL-3.0-or-later WITH GCC-exception-3.1), whose exception text its `COPYING` carries |
 | cloudpickle, joblib, threadpoolctl (3.14 closures) | BSD-3-Clause | |

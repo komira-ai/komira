@@ -1,6 +1,6 @@
 """The wheel tests of the Python task examples (python/docs/tasks/BUCK).
 
-`task_examples(name, files, python, wheels, script, macos = None)`
+`task_examples(name, files, python, wheels, script, macos = None, visibility = None)`
 declares one `wheel_install_test` per task directory of `files` (the
 package's `glob(["*/**"])`), named as the directory, and one per probe,
 `<task>__probe_<name>`, each running `script` with `--task <task>` or
@@ -29,6 +29,10 @@ The check of the catalogue against the directories, the pages' freshness
 check and the helpers `task_dirs(files)` and `task_probes(files, ext)` that
 read the two lists off `files` are shared by every language's tree
 (tools/build/readme_examples/task_pages.bzl).
+
+`visibility`, when given, is the visibility of `name` and of the macOS
+aggregate (the tests keep the cell's default): the site build
+(python/site/defs.bzl) reads both as inputs.
 """
 
 load("@komira//python:install_test.bzl", "wheel_install_test")
@@ -43,10 +47,11 @@ def macos_twin(test):
     """The name of the macOS twin of the test named `test`."""
     return test + MACOS_TWIN_SUFFIX
 
-def task_examples(name, files, python, wheels, script, macos = None):
+def task_examples(name, files, python, wheels, script, macos = None, visibility = None):
     """One wheel test per task directory and per probe of `files`, and `name`,
     the aggregate of them all; with `macos`, their macOS twins and their
     aggregate (see the module's doc)."""
+    vis = {} if visibility == None else {"visibility": visibility}
     runs = []
     for t in task_dirs(files):
         native.filegroup(
@@ -65,7 +70,7 @@ def task_examples(name, files, python, wheels, script, macos = None):
             args = r.args,
             files = {"--tasks-dir": r.files},
         )
-    ci_aggregate(name = name, deps = [":" + r.name for r in runs])
+    ci_aggregate(name = name, deps = [":" + r.name for r in runs], **vis)
     if macos == None:
         return
     for r in runs:
@@ -83,4 +88,5 @@ def task_examples(name, files, python, wheels, script, macos = None):
         name = macos_twin(name),
         deps = [":" + macos_twin(r.name) for r in runs],
         target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64-examples
+        **vis
     )

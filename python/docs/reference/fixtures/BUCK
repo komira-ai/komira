@@ -1,0 +1,17 @@
+load("@komira//tools/build/python:defs.bzl", "python_source_package")
+
+# Two import packages the reference tools must refuse (../BUCK,
+# `refuses_undocumented_name` and `refuses_bad_markup`): one whose public names
+# lack docstrings, one with a docstring Sphinx cannot read. Each is the site
+# directory a test imports it from.
+python_source_package(
+    name = "undocumented",
+    srcs = ["komira_undocumented/__init__.py"],
+    visibility = ["komira//python/docs/reference:"],
+)
+
+python_source_package(
+    name = "bad_markup",
+    srcs = ["komira_bad_markup/__init__.py"],
+    visibility = ["komira//python/docs/reference:"],
+)

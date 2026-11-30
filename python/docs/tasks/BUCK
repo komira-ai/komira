@@ -16,9 +16,15 @@ load("@komira//tools/build/readme_examples:task_pages.bzl", "task_dirs", "task_p
 # cannot do yet, each failing with the line of its `probe_<name>.error.txt`.
 _FILES = glob(["*/**"])
 
+# The site build (python/site) reads the task tree, the pages check and every
+# run of the examples, Linux and macOS, as inputs (python/site/defs.bzl); the
+# pull request's aggregate still reads the Linux ones.
+_SITE = ["komira//ci:", "komira//python/site:"]
+
 filegroup(
     name = "tree",
     srcs = _FILES,
+    visibility = _SITE,
 )
 
 # The catalogue against the directories (tools/build/readme_examples/task_pages.bzl):
@@ -36,6 +42,7 @@ task_pages_check(
     srcs = _FILES,
     tree = ":tree",
     display = "python/docs/tasks",
+    visibility = _SITE,
 )
 
 _WHEELS = [
@@ -78,6 +85,7 @@ task_examples(
     python = "komira//third_party/python:cpython",
     wheels = _WHEELS,
     script = _DRIVER,
+    visibility = _SITE,
     macos = struct(
         python = "komira//third_party/python:cpython_macos",
         wheels = [
@@ -108,6 +116,7 @@ _ALL = [a for t in task_dirs(_FILES) for a in ["--task", t]] + [a for p in task_
     script = _DRIVER,
     args = _ALL,
     files = {"--tasks-dir": ":tree"},
+    visibility = _SITE,
 ) for p in PYTHONS if p["suffix"]]
 
 # Their macOS twins, on the farm's macOS workers: one run of every example and
@@ -131,6 +140,7 @@ _ALL = [a for t in task_dirs(_FILES) for a in ["--task", t]] + [a for p in task_
     files = {"--tasks-dir": ":tree"},
     exec_compatible_with = DARWIN_ARM64,
     target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64-examples
+    visibility = _SITE,
 ) for p in PYTHONS if p["suffix"]]
 
 # The same run on rank 1's example held to an expected output that differs in

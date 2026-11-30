@@ -367,7 +367,11 @@ _ISA_FIXTURES = [
     url = w["url"],
     sha256 = w["sha256"],
     size_bytes = w["size"],
-    visibility = ["komira//python:", "komira//python/docs/tasks:"],
+    visibility = [
+        "komira//python/docs/tasks:",
+        "komira//python/site/see_it_work:",
+        "komira//python:",
+    ],
 ) for w in PYARROW_WHEELS.values()]
 
 # The pinned DuckDB wheel, installed beside komira's wheel by the analysis job
@@ -390,7 +394,11 @@ pinned_file(
     sha256 = PYARROW_MACOS["sha256"],
     size_bytes = PYARROW_MACOS["size"],
     target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
-    visibility = ["komira//python:", "komira//python/docs/tasks:"],
+    visibility = [
+        "komira//python/docs/tasks:",
+        "komira//python/site/see_it_work:",
+        "komira//python:",
+    ],
 )
 
 # The macOS arm64 pyarrow wheels of the other supported minors
@@ -403,7 +411,10 @@ pinned_file(
     sha256 = w["sha256"],
     size_bytes = w["size"],
     target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
-    visibility = ["komira//python/docs/tasks:"],
+    visibility = [
+        "komira//python/docs/tasks:",
+        "komira//python/site/see_it_work:",
+    ],
 ) for w in PYARROW_MACOS_OTHER_WHEELS.values()]
 
 [python_wheel(
@@ -679,7 +690,11 @@ _PROTOBUF_UPPER = [w for w in WHEELS if w["name"] == "protobuf"]
     url = w["url"],
     sha256 = w["sha256"],
     size_bytes = w["size"],
-    visibility = ["komira//python:", "komira//python/docs/tasks:"] if w in _PROTOBUF_UPPER else [],
+    visibility = [
+        "komira//python/docs/tasks:",
+        "komira//python/site/see_it_work:",
+        "komira//python:",
+    ] if w in _PROTOBUF_UPPER else [],
 ) for w in PROTOBUF_EDGES + _PROTOBUF_UPPER]
 
 _EDGE_MACOS_FILE = {v: m["url"].rsplit("/", 1)[1] for v, m in PROTOBUF_EDGES_MACOS.items()}
@@ -703,7 +718,11 @@ pinned_file(
     sha256 = PROTOBUF_MACOS["sha256"],
     size_bytes = PROTOBUF_MACOS["size"],
     target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
-    visibility = ["komira//python:", "komira//python/docs/tasks:"],
+    visibility = [
+        "komira//python/docs/tasks:",
+        "komira//python/site/see_it_work:",
+        "komira//python:",
+    ],
 )
 
 # CPython 3.13: the edges' macOS file and `:cpython_macos` for a macOS target
@@ -1231,7 +1250,12 @@ python_binding_test(
 export_file(
     name = "wheel_install_run.py",
     # The fixture trees of tools/build/ci/tasks_cases.bzl configure it, never run it.
-    visibility = ["komira//python:", "komira//python/docs/task_tree_fixture/...", "komira//python/docs/tasks:"],
+    visibility = [
+        "komira//python/docs/task_tree_fixture/...",
+        "komira//python/docs/tasks:",
+        "komira//python/site/see_it_work:",
+        "komira//python:",
+    ],
 )
 
 # The driver of the common-task examples (run_task_example.py), and the
@@ -1240,7 +1264,10 @@ export_file(
 # run to the end or raise another line than their recorded one.
 [export_file(
     name = f,
-    visibility = ["komira//python/docs/tasks:"],
+    visibility = [
+        "komira//python/docs/tasks:",
+        "komira//python/site/see_it_work:",
+    ],
 ) for f in [
     "run_task_example.py",
     "fixtures/task_wrong_expected_output.txt",

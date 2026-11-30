@@ -25,6 +25,8 @@ _TEST_ONLY = [
     "komira//src/tests/helpers/komira_udf_spike_node_worker/...",
     # The Node addon over libkomira (node/): built against the node headers, tested with this runtime.
     "komira//node/...",
+    # The browser script of the Python site (python/site/script): its tests and its bundle.
+    "komira//python/site/script/...",
 ]
 
 # The planted defects of test 54 (tools/build/tests/negative/node), which must

@@ -21,17 +21,19 @@ document uses what that design proposes and says where the two meet.
 The owner's gate for publishing komira.dev: "we need to have the examples working in all 3
 languages: python, typescript, and mojo". He added SQL to it later. He has also asked for the Mojo direct
 tab (the package `komira_direct`) among them. On a task one of them cannot express he ruled: "Like
-the examples where we can't write sql, then we don't have that as an option." So the rule is:
+the examples where we can't write sql, then we don't have that as an option." He has since taken
+back the wait for every language: komira.dev launches with the Python SDK's examples, and
+TypeScript, then the untyped Mojo SDK (`komira`) and Mojo direct (`komira_direct`), join later as
+tabs on the same pages. So the rule is:
 
-- every task a language **can** express is written and tested in it;
+- every task a language **can** express is written and tested in it, and works on macOS too;
 - a task a language **cannot** express has **no tab** in that language, and that is not a gap;
-- a task a language can express but does not show yet is **not yet**, and the site does not
-  publish while any is left in the four tabs it launches with: SQL, Python, TypeScript and Mojo.
+- a task a language can express but does not show yet is **not yet**, and its tab shows that, with
+  the reason its catalogue record gives;
+- the site's first publish waits for the Python tree alone; no other form holds it.
 
-The site launches without the Mojo direct tab: the owner's launch rule is SQL, Python, TypeScript
-and Mojo first, and the Mojo direct tab joins later, once `komira_direct` exists and its examples
-are written. Until then the catalogue records Mojo direct for no task, and its not-yet tasks hold
-no launch back.
+The site design, [komira_dev.md](komira_dev.md), carries the rule: what the first publish needs, how
+the other languages join, and the publishing steps.
 
 Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
 
@@ -69,8 +71,8 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
    `src/komira/docs/tasks/` (the package the Mojo SDK design, komira-ai/komira#2496, proposes),
    Mojo direct in `src/komira_direct/docs/tasks/`, and SQL in
    `python/docs/sql_tasks/`, beside the Python lines that run it. Each task folder keeps exactly `example.<ext>`,
-   `expected_output.txt` and `page.md`, as today. The open komira.dev design
-   (komira-ai/komira#2352) moves to these names.
+   `expected_output.txt` and `page.md`, as today. The site design,
+   [komira_dev.md](komira_dev.md), uses these names.
 2. **One page per form.** Each page shows its form's program and output through the include markers
    that exist. The site joins a task's pages into one page with a tab per form. A form that does not
    show a task says so in the catalogue, with a reason.
@@ -289,8 +291,9 @@ Where each tree sits:
   read. The Node run reads the same files from another package through a filegroup that holds no
   Python.
 
-**What komira-ai/komira#2352 changes**, so the two documents agree. The site generator reads what
-the checker already holds:
+**What the site design takes from this layout**, against the names of the earlier site design
+(komira-ai/komira#2352), so the two documents agree. [komira_dev.md](komira_dev.md) follows each
+point. The site generator reads what the checker already holds:
 
 - The catalogue is `docs/tasks/catalogue.json`, not a new `docs/tasks/tasks.tsv`.
 - The pages come from the form trees, not from `docs/tasks/<rank>-<slug>/`.
@@ -309,9 +312,10 @@ the checker already holds:
   leave "not yet" stays, for every form. A form's tab shows its example only once the package that
   runs it is published. Until then the tab shows the line "not published yet". Its examples are
   still tested in every pull request, so they are right on the day the package ships.
-- The deploy's run of the task programs on the released artifact, and its rule that a failing task
-  is left out and listed, apply to each form's released package: the wheel, the npm package, the
-  Mojo `.conda`; the SQL form runs on the wheel and the npm package.
+- Each form's Linux and macOS runs of its examples are inputs of the site's build
+  ([komira_dev.md](komira_dev.md)), so the site cannot be built unless every example it shows
+  passed on both, where komira-ai/komira#2352 ran the programs again at deploy and left a failing
+  task out.
 
 ## 2. The page
 
@@ -358,11 +362,9 @@ Output:
   non-gap entry with no record for a form. A page in one tree says nothing about the other forms;
   the catalogue and the site, which joins the pages, hold that, and the site generator's refusal
   (section 1) keeps the two the same.
-- **Tab order.** The design proposes SQL first, then Python, TypeScript, Mojo and Mojo
-  direct: SQL is the one
-  form every SDK runs as written (79 of the 80 Python examples hold SQL text), and a reader who
-  knows SQL needs no SDK to read it. The order is the site's to set, and the order of the profile
-  table carries whatever it sets.
+- **Tab order.** The order is the site's to set. This design proposed SQL first, since SQL is the
+  one form every SDK runs as written. The site launches with Python alone
+  ([komira_dev.md](komira_dev.md)), and each form's tab is added as the form joins.
 
 The reason lives in the catalogue, not in a stub page. A stub folder in each tree for every task
 the form does not show, holding a `page.md` of one marker line, would need a new marker word in a
@@ -648,9 +650,8 @@ has no `files` yet; its examples read files in the SQL text until it does.
   verb that is missing.
 - **The gate as a report.** The output of each `:pages` target, today `<folder> <status>` per
   folder, gains a line per entry with its form statuses. It also gains a last line per form
-  counting its `works`, `partial`, `not-shown` and `no-tab` entries. The site may publish when none
-  of the four launch forms (SQL, Python, TypeScript and Mojo) has a `not-shown` entry left (The
-  gate); Mojo direct joins later and holds no launch back. Those counts are the numbers of
+  counting its `works`, `partial`, `not-shown` and `no-tab` entries. The site draws a form's
+  `not-shown` entries with their reason (The gate). Those counts are the numbers of
   [What each form can show](#what-each-form-can-show), measured. It is a report, not a gate. It
   fails no pull request, and the site's deploy reads it.
 - **Probes** follow the form. A probe in a tree is allowed when that form's status is `partial`, and
@@ -789,8 +790,10 @@ would pass the pull request's check and fail for every reader.
 2. **The SQL tree and rank 75's SQL example:** the `sql` profile's tree `python/docs/sql_tasks/`,
    `run_sql.py` and `run_sql.ts`, the SQL modes of the Python runner and of `node_act`, their
    `refuses_*` targets, rank 75's `example.sql`, and rank 75's `sql` record set to `works`.
-3. **The site design follows main.** komira-ai/komira#2352 moves to the names of section 1. This is
-   a document only and can land beside slices 1 and 2.
+3. **The site design follows main.** [komira_dev.md](komira_dev.md) takes the names of section 1
+   and the owner's launch rule (Python first), in place of komira-ai/komira#2352 and
+   komira-ai/komira#2285. The design is a document only and can land beside slices 1 and 2; the
+   Python site's build is its own pull request.
 4. **SQL and TypeScript examples in batches**, for tasks the Python tree already shows. Each batch
    adds its folders, changes the records of the same entries, and moves the examples it touches to
    `files` where `files` reads their input. No batch touches the Python tree except for that move.
@@ -842,26 +845,22 @@ yet, not no tab. The exact counts of "not yet" exist only once the examples are 
 `:pages` report gives them as each batch lands. Linux arm64 is a platform note, not a task with no
 tab: neither `komira` nor `komira_direct` is built there.
 
-**When the site can publish.** When every non-gap task has every tab it can express in the four
-launch forms, SQL, Python, TypeScript and Mojo: no `not-shown` record of those forms is left. The
-owner's launch rule is that the site does not wait for the Mojo direct tab. For the four forms the
-launch waits on writing the examples, on credentials in TypeScript and Mojo, on a SQLite library in
-Mojo, and on the Mojo SDK design's slice 1 (the four packages, mopm's change and the install test).
+**When the site can publish.** The site launches with the Python SDK: every `works` and `partial`
+task of the Python tree, each example passing on Linux and on macOS. The macOS twins of
+`//python/docs/tasks:examples` hold the second half. The rest of this table is the order in which
+the other tabs join, not a wait: TypeScript joins with slice 1 and the batches of slice 4, the
+untyped Mojo SDK with slice 5, once the Mojo SDK design's slice 1 publishes its packages, and Mojo
+direct with slice 6, after `komira_direct` exists (the Mojo SDK design's slices 6 to 9, the longest
+chain in either design). SQL joins with slice 2. Each tab shows its `works` and `partial` tasks and,
+for a task it does not show yet, the reason.
 
-**Mojo direct joins later.** Its tab waits on `komira_direct` itself, which exists only after the
-engine's packages are published: the Mojo SDK design's slices 6 to 9, the 54 engine libraries left
-and `sdk_exec` among them, the longest chain in either design. Slice 6 here adds its profile row,
-its records and its examples once `komira_direct` exists, and the site draws the tab from then on.
-
-**What that means for the order of the work.** The launch does not wait on the longest chain.
-Slices 1 to 5 here, and the SQL, TypeScript and Mojo examples, land as soon as they are ready and
-are tested in every pull request meanwhile; the site publishes once the four launch forms have no
-`not-shown` record left; slice 6 adds the Mojo direct examples after that, whenever `komira_direct`
-exists.
+**What that means for the order of the work.** Nothing here waits on the site, and the site waits
+on nothing here. Slices 1 to 6 land as soon as they are ready and are tested in every pull request;
+each form's tab joins the site in the first deploy after its tree lands.
 
 ## Questions for the owner
 
 None. The owner has answered every question this document put to him: what runs a `.sql` file (no
 program; the SDKs' `sql()`), what the gate means for a task a language cannot express (no tab, not
-a gap), and whether the site waits for the Mojo direct tab (it does not: the site launches with
-SQL, Python, TypeScript and Mojo, and Mojo direct joins later).
+a gap), and whether the site waits for the other languages (it does not: the site launches with
+the Python SDK, and TypeScript, the untyped Mojo SDK and Mojo direct join later as tabs).

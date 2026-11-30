@@ -2,5 +2,9 @@
 # of each language's task pages, `:pages` of python/docs/tasks/BUCK and node/docs/tasks/BUCK.
 export_file(
     name = "catalogue.json",
-    visibility = ["komira//python/docs/tasks:", "komira//node/docs/tasks:"],
+    visibility = [
+        "komira//node/docs/tasks:",
+        "komira//python/docs/tasks:",
+        "komira//python/site:",
+    ],
 )

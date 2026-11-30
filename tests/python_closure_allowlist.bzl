@@ -13,9 +13,13 @@ pandas and polars surfaces' end-to-end tests (src/tests/e2e/pandas_e2e and
 polars_e2e, docs/design/dataframe_surface.md section 10) are two more.
 
 PYTHON_CEILING: the findings allowed today, exactly as the check spells them
-(`target <label>`, `file <path>`, `exec <path>`). It only shrinks: the check
-fails on an entry it no longer finds, so a change that removes a violator
-deletes its entries here, and a new violator has no entry to land with.
+(`target <label>`, `file <path>`, `exec <path>`). The check fails on an entry
+it no longer finds, so a change that removes a violator deletes its entries
+here. A new violator has no entry to land with, except the pinned
+third_party/python interpreters and wheels that the Python surface's tests and
+the komira.dev site build (the Sphinx closure and the macOS CPython targets):
+those are added here with the change that pins them, and shrink when it drops
+them.
 """
 
 PYTHON_SURFACE = [
@@ -56,6 +60,14 @@ PYTHON_CEILING = [
     "target komira//tools/build/python:wheel_install.py",
 
     # The pinned CPython, its wheels and the libraries they load.
+    "target komira//third_party/python:alabaster",
+    "target komira//third_party/python:alabaster-1.0.0-py3-none-any.whl",
+    "target komira//third_party/python:babel",
+    "target komira//third_party/python:babel-2.19.0-py3-none-any.whl",
+    "target komira//third_party/python:certifi",
+    "target komira//third_party/python:certifi-2026.11.20-py3-none-any.whl",
+    "target komira//third_party/python:charset-normalizer",
+    "target komira//third_party/python:charset_normalizer-3.5.3-py3-none-any.whl",
     "target komira//third_party/python:cloudpickle-3.1.2-py3-none-any.whl",
     "target komira//third_party/python:cloudpickle-cp314",
     "target komira//third_party/python:cloudpickle-cp314t",
@@ -72,21 +84,36 @@ PYTHON_CEILING = [
     "target komira//third_party/python:cpython-3.14.8-20261003-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
     "target komira//third_party/python:cpython310",
     "target komira//third_party/python:cpython311",
+    "target komira//third_party/python:cpython311_macos",
     "target komira//third_party/python:cpython312",
+    "target komira//third_party/python:cpython312_macos",
     "target komira//third_party/python:cpython314",
+    "target komira//third_party/python:cpython314_macos",
     "target komira//third_party/python:cpython314t",
+    "target komira//third_party/python:cpython_macos",
+    "target komira//third_party/python:docutils",
+    "target komira//third_party/python:docutils-0.23-py3-none-any.whl",
     "target komira//third_party/python:duckdb",
     "target komira//third_party/python:duckdb-1.5.6-cp313-cp313-macosx_11_0_arm64.whl",
     "target komira//third_party/python:duckdb-1.5.6-cp313-cp313-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl",
     "target komira//third_party/python:grpcio",
     "target komira//third_party/python:grpcio-1.84.0-cp313-cp313-macosx_11_0_universal2.whl",
     "target komira//third_party/python:grpcio-1.84.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+    "target komira//third_party/python:idna",
+    "target komira//third_party/python:idna-3.20-py3-none-any.whl",
+    "target komira//third_party/python:imagesize",
+    "target komira//third_party/python:imagesize-2.0.1-py3-none-any.whl",
+    "target komira//third_party/python:jinja2",
+    "target komira//third_party/python:jinja2-3.1.6-py3-none-any.whl",
     "target komira//third_party/python:joblib-1.6.0-py3-none-any.whl",
     "target komira//third_party/python:joblib-cp314",
     "target komira//third_party/python:joblib-cp314t",
     "target komira//third_party/python:libgcc_15.3.0_linux-64.conda",
     "target komira//third_party/python:libstdcxx_15.3.0_linux-64.conda",
     "target komira//third_party/python:libzlib_1.3.1_linux-64.conda",
+    "target komira//third_party/python:markupsafe",
+    "target komira//third_party/python:markupsafe-3.0.4-cp313-cp313-macosx_11_0_arm64.whl",
+    "target komira//third_party/python:markupsafe-3.0.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
     "target komira//third_party/python:narwhals-2.26.0-py3-none-any.whl",
     "target komira//third_party/python:narwhals-cp314",
     "target komira//third_party/python:narwhals-cp314t",
@@ -98,6 +125,8 @@ PYTHON_CEILING = [
     "target komira//third_party/python:numpy-2.5.3-cp314-cp314t-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
     "target komira//third_party/python:numpy-cp314",
     "target komira//third_party/python:numpy-cp314t",
+    "target komira//third_party/python:packaging",
+    "target komira//third_party/python:packaging-26.4-py3-none-any.whl",
     "target komira//third_party/python:pandas",
     "target komira//third_party/python:pandas-3.0.6-cp313-cp313-macosx_11_0_arm64.whl",
     "target komira//third_party/python:pandas-3.0.6-cp313-cp313-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl",
@@ -120,10 +149,16 @@ PYTHON_CEILING = [
     "target komira//third_party/python:pyarrow-25.0.1-cp314-cp314t-manylinux_2_28_x86_64.whl",
     "target komira//third_party/python:pyarrow-cp314",
     "target komira//third_party/python:pyarrow-cp314t",
+    "target komira//third_party/python:pygments",
+    "target komira//third_party/python:pygments-2.21.0-py3-none-any.whl",
     "target komira//third_party/python:python-dateutil",
     "target komira//third_party/python:python-dateutil-cp314",
     "target komira//third_party/python:python-dateutil-cp314t",
     "target komira//third_party/python:python_dateutil-2.9.0.post0-py2.py3-none-any.whl",
+    "target komira//third_party/python:requests",
+    "target komira//third_party/python:requests-2.34.2-py3-none-any.whl",
+    "target komira//third_party/python:roman-numerals",
+    "target komira//third_party/python:roman_numerals-4.1.0-py3-none-any.whl",
     "target komira//third_party/python:scikit-learn-cp314",
     "target komira//third_party/python:scikit-learn-cp314t",
     "target komira//third_party/python:scikit_learn-1.9.1-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
@@ -136,6 +171,22 @@ PYTHON_CEILING = [
     "target komira//third_party/python:six-1.17.0-py2.py3-none-any.whl",
     "target komira//third_party/python:six-cp314",
     "target komira//third_party/python:six-cp314t",
+    "target komira//third_party/python:snowballstemmer",
+    "target komira//third_party/python:snowballstemmer-3.1.1-py3-none-any.whl",
+    "target komira//third_party/python:sphinx",
+    "target komira//third_party/python:sphinx-9.2.0-py3-none-any.whl",
+    "target komira//third_party/python:sphinxcontrib-applehelp",
+    "target komira//third_party/python:sphinxcontrib-devhelp",
+    "target komira//third_party/python:sphinxcontrib-htmlhelp",
+    "target komira//third_party/python:sphinxcontrib-jsmath",
+    "target komira//third_party/python:sphinxcontrib-qthelp",
+    "target komira//third_party/python:sphinxcontrib-serializinghtml",
+    "target komira//third_party/python:sphinxcontrib_applehelp-2.0.0-py3-none-any.whl",
+    "target komira//third_party/python:sphinxcontrib_devhelp-2.0.0-py3-none-any.whl",
+    "target komira//third_party/python:sphinxcontrib_htmlhelp-2.1.0-py3-none-any.whl",
+    "target komira//third_party/python:sphinxcontrib_jsmath-2.0.0-py3-none-any.whl",
+    "target komira//third_party/python:sphinxcontrib_qthelp-2.0.0-py3-none-any.whl",
+    "target komira//third_party/python:sphinxcontrib_serializinghtml-2.0.0-py3-none-any.whl",
     "target komira//third_party/python:threadpoolctl-3.7.0-py3-none-any.whl",
     "target komira//third_party/python:threadpoolctl-cp314",
     "target komira//third_party/python:threadpoolctl-cp314t",
@@ -145,6 +196,8 @@ PYTHON_CEILING = [
     "target komira//third_party/python:tzdata-2026.5-py2.py3-none-any.whl",
     "target komira//third_party/python:tzdata-cp314",
     "target komira//third_party/python:tzdata-cp314t",
+    "target komira//third_party/python:urllib3",
+    "target komira//third_party/python:urllib3-2.8.0-py3-none-any.whl",
 
     # The CPython peer of the TLS interop tests.
     "file src/tests/e2e/komira_tls_interop_e2e/cpython_peer.py",

@@ -263,8 +263,14 @@ wheel_file(
     name = "komira_wheel",
     files = _PY_FILES | _LINUX_NATIVE_FILES,
     executable = sorted(_LINUX_NATIVE_FILES.keys()),
-    # The examples of the common tasks run on it (python/docs/tasks/BUCK).
-    visibility = ["komira//python/docs/tasks:"],
+    # The examples of the common tasks run on it (python/docs/tasks/BUCK), and
+    # the reference is generated from it (python/docs/reference/BUCK).
+    visibility = [
+        "komira//python/bench/site_compare:",
+        "komira//python/docs/reference:",
+        "komira//python/docs/tasks:",
+        "komira//python/site/see_it_work:",
+    ],
     **_WHEEL
 )
 
@@ -275,7 +281,10 @@ wheel_file(
     files = _PY_FILES | _NATIVE_FILES,
     executable = sorted(_NATIVE_FILES.keys()),
     # The examples of the common tasks run on it (python/docs/tasks/BUCK).
-    visibility = ["komira//python/docs/tasks:"],
+    visibility = [
+        "komira//python/docs/tasks:",
+        "komira//python/site/see_it_work:",
+    ],
     target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
     **_METADATA["darwin-arm64"]
 )
@@ -1053,5 +1062,8 @@ export_file(
 export_file(
     name = "CHANGELOG.md",
     src = "CHANGELOG.md",
-    visibility = ["//python/smoke:"],
+    visibility = [
+        "//python/site:",
+        "//python/smoke:",
+    ],
 )

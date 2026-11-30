@@ -1,0 +1,26 @@
+# cpu: Intel(R) Xeon(R) CPU E5-4669 v4 @ 2.20GHz
+# cores: 88
+# memory: 251.7 GiB
+# os: Linux-7.0.0-43-generic-x86_64-with-glibc2.39
+# python: 3.13.16
+# komira: 0.0.0
+# pandas: 3.0.6
+# polars: 1.44.2
+# rows: 5000000
+# date: 2026-11-30
+task	library	median_ms	min_ms	max_ms	runs
+read_csv	komira	8817.6	6406.1	9694.0	5
+read_csv	pandas	1961.6	1614.2	2124.7	5
+read_csv	polars	179.5	158.0	206.2	5
+filter	komira	181.8	95.1	242.4	5
+filter	pandas	170.5	152.0	300.9	5
+filter	polars	34.4	30.9	45.5	5
+group_by_sum	komira	673.2	643.5	777.0	5
+group_by_sum	pandas	670.4	603.2	1112.6	5
+group_by_sum	polars	225.8	208.4	276.8	5
+join	komira	660.8	500.8	931.1	5
+join	pandas	610.8	584.4	803.2	5
+join	polars	131.3	123.7	268.6	5
+write_parquet	komira	1326.2	1156.2	1914.7	5
+write_parquet	pandas	1095.6	1001.2	2176.3	5
+write_parquet	polars	523.7	373.1	689.1	5

@@ -10,5 +10,9 @@ npm_modules(
     name = "modules",
     lockfile = "package-lock.json",
     npm = NPM,
-    visibility = ["//node:", "//node/docs/tasks:"],
+    visibility = [
+        "//node/docs/tasks:",
+        "//node:",
+        "//python/site/script:",
+    ],
 )

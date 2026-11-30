@@ -1,0 +1,52 @@
+load("@komira//python/docs/reference:defs.bzl", "python_run")
+load("@komira//tools/build/package:wheel.bzl", "wheel_version")
+load("@komira//tools/build/python:defs.bzl", "py_test", "python_wheel")
+
+# The comparison behind the Performance section of komira.dev
+# (docs/design/komira_dev.md): five tasks timed in komira, pandas and polars
+# over one generated input, the three answers checked equal first. README.md
+# says what it measures. It is a measurement and not a check: it is built on
+# request (`./buck2 build //python/bench/site_compare:run --show-output`) and
+# is a row of EXCLUDED in tools/build/ci/rules.bzl; its pure parts are held by
+# `:compare_lib_test`.
+
+# The Linux komira wheel installed, with the version it is stamped with.
+python_wheel(
+    name = "komira_installed",
+    distribution = "komira",
+    version = wheel_version(read_config("komira", "package_stamp", "0")),
+    wheel = "komira//python:komira_wheel",
+    python = "komira//third_party/python:cpython",
+)
+
+python_run(
+    name = "run",
+    script = "run.py",
+    srcs = ["compare_lib.py"],
+    deps = [
+        ":komira_installed",
+        "komira//third_party/python:numpy",
+        "komira//third_party/python:pandas",
+        "komira//third_party/python:polars",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+    out = "results.tsv",
+)
+
+# The answer check, the timing statistics and the text of results.tsv, with no
+# clock and no komira.
+py_test(
+    name = "compare_lib_test",
+    src = "test_compare_lib.py",
+    srcs = ["compare_lib.py"],
+    deps = ["komira//third_party/python:pyarrow"],
+    python = "komira//third_party/python:cpython",
+)
+
+# The committed result of a run of `:run`, read by the site build
+# (python/site/BUCK) for the Performance section and page.
+export_file(
+    name = "results.tsv",
+    visibility = ["komira//python/site:"],
+)
