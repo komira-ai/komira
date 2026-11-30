@@ -10,7 +10,11 @@
 # PBKDF2_ITERATIONS later still verifies a hash written at the old count, at
 # the old cost. A stored count outside MIN_STORED_ITERATIONS to
 # MAX_STORED_ITERATIONS is refused, so a row can neither make a check nearly
-# free nor make it cost more than the range allows.
+# free nor make it cost more than the range allows. PBKDF2_ITERATIONS is held
+# inside that range at compile time (`_storable_iterations`): a count outside
+# it would make `create` write values `verify` refuses, so a program that calls
+# `create` or `dummy` (the package's own tests among them) does not compile
+# with one.
 #
 # A password longer than MAX_PASSWORD_BYTES is refused before any
 # derivation, so no request can choose the cost of a check. A password longer
@@ -95,11 +99,12 @@ struct PasswordHash(Copyable, Movable):
                 + String(MAX_PASSWORD_BYTES)
                 + " bytes"
             )
+        var iterations = _storable_iterations[PBKDF2_ITERATIONS]()
         var salt = Array[UInt8, SALT_BYTES](fill=UInt8(0))
         system_entropy(Span[UInt8](salt))
-        var key = _derive(plaintext, Span[UInt8](salt), PBKDF2_ITERATIONS)
+        var key = _derive(plaintext, Span[UInt8](salt), iterations)
         return PasswordHash(
-            encoded=_encode(PBKDF2_ITERATIONS, Span[UInt8](salt), key)
+            encoded=_encode(iterations, Span[UInt8](salt), key)
         )
 
     @staticmethod
@@ -117,7 +122,11 @@ struct PasswordHash(Copyable, Movable):
         var salt = Array[UInt8, SALT_BYTES](fill=UInt8(0))
         var key = Array[UInt8, DERIVED_KEY_BYTES](fill=UInt8(0))
         return PasswordHash(
-            encoded=_encode(PBKDF2_ITERATIONS, Span[UInt8](salt), key)
+            encoded=_encode(
+                _storable_iterations[PBKDF2_ITERATIONS](),
+                Span[UInt8](salt),
+                key,
+            )
         )
 
     def verify(self, plaintext: String) -> Bool:
@@ -137,6 +146,23 @@ struct PasswordHash(Copyable, Movable):
     def as_str(self) -> String:
         """The value to store."""
         return self._encoded
+
+
+def _storable_iterations[iterations: Int]() -> Int:
+    """`iterations`, held at compile time to the range `_parse` reads back.
+    `create` and `dummy` write PBKDF2_ITERATIONS through this, so a count
+    below MIN_STORED_ITERATIONS or above MAX_STORED_ITERATIONS fails the build
+    instead of writing hashes that `verify` refuses (every new password would
+    fail its first sign-in)."""
+    comptime assert iterations >= MIN_STORED_ITERATIONS, (
+        "the iteration count written is below MIN_STORED_ITERATIONS, so"
+        " verify would refuse every hash written at it"
+    )
+    comptime assert iterations <= MAX_STORED_ITERATIONS, (
+        "the iteration count written is above MAX_STORED_ITERATIONS, so"
+        " verify would refuse every hash written at it"
+    )
+    return iterations
 
 
 struct _Parsed(Copyable, Movable):

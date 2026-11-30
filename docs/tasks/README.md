@@ -182,7 +182,8 @@ wheel's closure runs every twin, and a change that reaches no example runs none.
 reads its own task directory only (`<rank>-<slug>__files`), so a change to one directory reaches no
 other. After merge, `release-macos.yml` builds every twin, as
 `//python/docs/tasks:examples_macos_arm64`, in its step `build the macOS Python harness tests`. An
-example that cannot run on macOS by design says so on its page; none does today.
+example that cannot run on macOS by design says so on its page; none does today. The TypeScript
+examples have no macOS run yet.
 
 The TypeScript examples also run against the package as anyone installs it:
 `//node/docs/tasks:install_from_registry` serves the npm tarballs from a loopback registry, runs

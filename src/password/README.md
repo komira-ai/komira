@@ -32,7 +32,10 @@ The iteration count is read from the stored value, so raising
 `PBKDF2_ITERATIONS` later still verifies a hash written at the old count, at
 the old cost. Only a count from `MIN_STORED_ITERATIONS` (600,000) to
 `MAX_STORED_ITERATIONS` (10,000,000) is read, so a row can neither make a check
-nearly free nor make it cost more than that. A stored value that does not
+nearly free nor make it cost more than that. `PBKDF2_ITERATIONS` is held inside
+that range at compile time: a count outside it would make `create` write values
+`verify` refuses, so any program that calls `create` or `dummy`, the package's
+own tests among them, fails to compile with one. A stored value that does not
 parse (another scheme, a field missing or extra, an iteration count outside
 that range or not a decimal number, a salt or key of the wrong width or with a
 non-hex digit) fails `verify`, answering False as a wrong password does. It never raises, so
