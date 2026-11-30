@@ -436,10 +436,10 @@ together, since the result is returned whole.
   footers read local files only, and the session holds no store settings or
   credentials);
 - projection;
-- `read_csv` scans of local files with a header row, one file or the UNION ALL
-  of a glob's files (decoded whole before the first morsel; `header=false` is
-  refused at lowering, because the reader would name the columns `col_0`,
-  `col_1`, ... where DuckDB names them `column0`, `column1`, ...);
+- `read_csv` scans of local files, one file or the UNION ALL of a glob's files
+  (decoded whole before the first morsel; with `header=false` every line is a
+  row and the columns are named `column0`, `column1`, ... as DuckDB names
+  them);
 - sort and top-n;
 - the one-row relation a SELECT with no FROM reads (an integer literal of the
   result's SELECT list or of a UNION ALL branch's is INT32 when it fits, as in

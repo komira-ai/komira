@@ -1,0 +1,37 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The push delivery seam: `DeviceTransport`, `DeviceCredential`,
+# `DeliveryOutcome`, the `PushDeliveryProvider` trait and `wake_data` (a
+# wake's whole data, exactly `id` and `kind`), and `ProviderRegistry`, which
+# routes each credential to the first provider serving its transport (DEAD
+# when none does) and fans one wake out with counts that balance. It sends
+# nothing: each transport's provider is its own package.
+#
+# Welded tests:
+#   test_registry           over fake providers: routing to the provider of
+#                           the credential's transport and to the first of
+#                           two; an unserved transport (apns with no
+#                           provider, an unknown name, `FCM`, empty) DEAD
+#                           with no provider called; accepted + dead +
+#                           transient = sent over every outcome, dead ones
+#                           by position; sent = 0 for no credential, apart
+#                           from one transient send; only id and kind
+#                           reaching a provider, the wake's keys exactly
+#                           `id` and `kind`; a raising provider stopping the
+#                           fan-out with its own error.
+#   test_delivery_provider  the transport names and the known set (byte for
+#                           byte), the FCM credential, each outcome exactly
+#                           one kind, and the wake data: exact bytes,
+#                           escaping, empty values kept.
+mojo_library(
+    name = "push_provider",
+    srcs = glob(["*.mojo"]),
+    deps = [
+        "//src/json:json",
+    ],
+    test_srcs = [
+        "tests/test_delivery_provider.mojo",
+        "tests/test_registry.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
