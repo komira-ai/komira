@@ -524,12 +524,21 @@ test "run-task-example: each missing flag is a usage refusal naming it, exit 2" 
     }
 }
 
-test "run-task-example: exactly one of --task and --probe is given" {
+test "run-task-example: exactly one of --task, --probe and --sql is given" {
     var c = try newCtx("task_usage_target");
     defer c.deinit();
-    try expectUsage(&c, try taskArgs(&c, "", &.{}), "node_act: run-task-example needs --task or --probe\n");
-    try expectUsage(&c, try taskArgs(&c, "", &.{ "--expect-failure", "x" }), "node_act: run-task-example needs --task or --probe\n");
+    try expectUsage(&c, try taskArgs(&c, "", &.{}), "node_act: run-task-example needs --task, --probe or --sql\n");
+    try expectUsage(&c, try taskArgs(&c, "", &.{ "--expect-failure", "x" }), "node_act: run-task-example needs --task, --probe or --sql\n");
     try expectUsage(&c, try taskArgs(&c, "", &.{ "--task", "75-x", "--probe", "75-x/asof" }), "node_act: run-task-example takes --task or --probe, not both\n");
+    try expectUsage(&c, try taskArgs(&c, "", &.{ "--sql", "run_sql.ts", "--sql-display", "node/docs", "--task", "75-x" }), "node_act: run-task-example takes --sql, or --task or --probe, not both\n");
+    try expectUsage(&c, try taskArgs(&c, "", &.{ "--sql", "run_sql.ts", "--sql-display", "node/docs", "--probe", "75-x/asof" }), "node_act: run-task-example takes --sql, or --task or --probe, not both\n");
+}
+
+test "run-task-example: --sql and --sql-display are given together" {
+    var c = try newCtx("task_usage_sql");
+    defer c.deinit();
+    try expectUsage(&c, try taskArgs(&c, "", &.{ "--sql", "run_sql.ts" }), "node_act: run-task-example needs --sql-display with --sql\n");
+    try expectUsage(&c, try taskArgs(&c, "", &.{ "--sql-display", "node/docs", "--task", "75-x" }), "node_act: run-task-example takes --sql-display only with --sql\n");
 }
 
 test "run-task-example: an unknown flag, a flag without its value, and a task or probe that is no folder name are refused" {

@@ -16,6 +16,7 @@ mojo_library(
     deps = [],
     test_srcs = ["tests/test_parquet_file_bytes.mojo"],
     visibility = [
+        "//release:",
         "//src/parquet:",
         "//src/parquet_scan:",
     ],
