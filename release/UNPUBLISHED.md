@@ -48,6 +48,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`arrow`](../src/arrow/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`arrow_ipc`](../src/arrow_ipc/) | depends on an unpublished library | imports `arrow` |
 | [`async_rt`](../src/async_rt/) | native dependency pending | owns C (reactor/_posix_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
+| [`auth_store`](../src/auth_store/) | depends on an unpublished library | imports `async_rt`, `db`, `login_tokens`, `password` |
 | [`authz_api`](../src/authz_api/) | depends on an unpublished library | imports `async_rt`, `http_server` |
 | [`authz_live`](../src/authz_live/) | depends on an unpublished library | imports `async_rt`, `authz_api`, `http_server`, `identity_token` |
 | [`avro`](../src/avro/) | depends on an unpublished library | imports `arrow`, `async_rt`, `fs`, `row_format` |
@@ -98,6 +99,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`db_postgres`](../src/db_postgres/) | depends on an unpublished library | imports `async_rt`, `db`, `http_core`, `net` |
 | [`db_sqlite`](../src/db_sqlite/) | native dependency pending | links SQLite, built from third_party/sqlite, through a native shared library; it is not yet the static archive a mopm package declares |
 | [`decimal_literal`](../src/decimal_literal/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`device_login`](../src/device_login/) | depends on an unpublished library | imports `async_rt`, `db`, `login_tokens`, `oauth` |
 | [`directory`](../src/directory/) | depends on an unpublished library | imports `async_rt`, `db`, `login_tokens` |
 | [`dispatch_agg_exec`](../src/dispatch_agg_exec/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`dispatch_agg_folds`](../src/dispatch_agg_folds/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
@@ -213,6 +215,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`plan_stats`](../src/plan_stats/) | depends on an unpublished library | imports `arrow`, `plan_expr` |
 | [`plan_wire`](../src/plan_wire/) | depends on an unpublished library | imports `arrow`, `plan_expr`, `plan_ir`, `scan_source` |
 | [`pplan_wire`](../src/pplan_wire/) | depends on an unpublished library | imports `arrow`, `physical_plan`, `plan_expr`, `plan_ir` |
+| [`push_provider`](../src/push_provider/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`rate_limit`](../src/rate_limit/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`resource_gate`](../src/resource_gate/) | depends on an unpublished library | imports `async_rt`, `authz_api`, `http_core`, `http_server` |
 | [`row_format`](../src/row_format/) | depends on an unpublished library | imports `arrow`, `scan_source`, `udf` |

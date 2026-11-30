@@ -20,7 +20,20 @@
 # The header value is the field's value, with several `X-Forwarded-For` lines
 # joined by commas in the order received (RFC 9110 section 5.3). Hops are
 # split at commas and trimmed of spaces and tabs; they are not parsed.
+#
+# A wrong `trusted_proxies` puts every client in one bucket: 0 behind a proxy
+# answers the proxy's own address, too few answers the hop an inner proxy
+# appended, and too many answers the peer when the client sent no header of
+# its own (and a hop the client wrote when it did). `check(peer,
+# forwarded_for, client)` is the operator's startup check: given a request the
+# operator sent from a known address `client` through the real proxies, it
+# answers the empty string when that request's client address is `client`,
+# and otherwise says which `trusted_proxies` would answer it, if any. The
+# addresses are compared whole, in one spelling: another address of the same
+# /64 (a proxy beside the operator's test host) is not `client`.
 # =============================================================================
+
+from .address_key import _canonical
 
 
 struct ClientAddress(ImplicitlyCopyable, Movable):
@@ -48,6 +61,45 @@ struct ClientAddress(ImplicitlyCopyable, Movable):
         if len(hops) < self._trusted_proxies:
             return peer
         return hops[len(hops) - self._trusted_proxies]
+
+    def check(
+        self, peer: String, forwarded_for: String, client: String
+    ) -> String:
+        """The empty string when a request with transport peer `peer` and
+        `X-Forwarded-For` value `forwarded_for`, sent by the operator from the
+        address `client`, has `client` as its client address (`of`), compared
+        whole in one spelling (see the header). Otherwise a
+        sentence naming what it is counted as and the `trusted_proxies` that
+        would count it right: 0 when `client` is the peer, else the position
+        from the right of the right-most hop that is `client`; or that no
+        setting would, when `client` is neither."""
+        var answer = self.of(peer, forwarded_for)
+        var want = _canonical(client)
+        if _canonical(answer) == want:
+            return String("")
+        var head = (
+            "trusted_proxies is "
+            + String(self._trusted_proxies)
+            + ": a request from "
+            + client
+            + " is counted as "
+            + answer
+        )
+        if _canonical(peer) == want:
+            return head + "; set trusted_proxies to 0"
+        var hops = _hops(forwarded_for)
+        for k in range(1, len(hops) + 1):
+            if _canonical(hops[len(hops) - k]) == want:
+                return head + "; set trusted_proxies to " + String(k)
+        return (
+            head
+            + "; "
+            + client
+            + " is neither the peer nor an X-Forwarded-For hop, so no "
+            + "trusted_proxies counts it: send the request from "
+            + client
+            + " through every proxy in front of the service"
+        )
 
 
 def _is_blank(b: UInt8) -> Bool:
