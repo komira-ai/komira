@@ -1,0 +1,120 @@
+# FFI-BOUNDARY: a stand-in libkomira for komira's test_library, which opens it
+# with komira._lib.open_library and calls it as komira calls libkomira. The
+# caller owns every buffer passed in; this library writes into the ones it is
+# given (at most their stated capacity) and keeps no pointer. It allocates
+# nothing, so nothing is freed. Its exports take the caller's buffers as
+# `UnsafePointer[..., MutUntrackedOrigin]` because the C interface they
+# stand in for does; tests/pointer_lint_ffi.tsv names this file.
+"""A stand-in libkomira whose answers are chosen by the context word.
+
+komira_ctx_new answers NULL; komira_ctx_new_with_options answers NULL for 999
+workers and otherwise the worker count itself, so a test picks the mode of a
+context by the workers it asks for. The decimal digits of that word choose:
+
+- ones: the step komira_last_error_step reports (0 to 9);
+- tens: komira_last_error: 0 the text `stand-in refusal`; 1 status -2 on the
+  first call; 2 a length that changes between the two calls; 3 an empty text;
+  4 status -2 on the second call;
+- hundreds: komira_last_error_code: 0 none; 1 `PLAN_WIRE_MALFORMED`; 2 status
+  -2;
+- thousands: komira_sql_stream: 0 status -3; 1 status 0 with the stream left
+  as the caller wrote it (released).
+
+komira_add_sql_binding always answers -3, and komira_ctx_free does nothing.
+"""
+
+comptime _TEXT = "stand-in refusal"
+comptime _CODE = "PLAN_WIRE_MALFORMED"
+
+
+def _digit(ctx: Int, place: Int) -> Int:
+    return (ctx // place) % 10
+
+
+def _answer(
+    text: StaticString,
+    mode: Int,
+    buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    cap: UInt64,
+    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+) -> Int32:
+    """The two-call protocol over `text`, bent by `mode` (the tens digit's
+    meanings for komira_last_error)."""
+    if mode == 1:
+        return -2
+    var bytes = text.as_bytes()
+    var n = 0 if mode == 3 else len(bytes)
+    if mode == 4 and cap != 0:
+        return -2
+    # SAFETY: `out_len` is the caller's UInt64, writable for this call.
+    out_len[] = UInt64(n + 1) if mode == 2 and cap != 0 else UInt64(n)
+    if n == 0:
+        return 0
+    if cap < UInt64(n):
+        return -4
+    for i in range(n):
+        # SAFETY: the caller's buffer holds `cap` >= n bytes.
+        buf[i] = bytes[i]
+    return 0
+
+
+@export
+def komira_abi_version() abi("C") -> Int32:
+    return 1011
+
+
+@export
+def komira_ctx_new() abi("C") -> Int:
+    return 0
+
+
+@export
+def komira_ctx_new_with_options(workers: Int64, budget: Int64) abi("C") -> Int:
+    if workers == 999:
+        return 0
+    return Int(workers)
+
+
+@export
+def komira_ctx_free(ctx: Int) abi("C"):
+    pass
+
+
+@export
+def komira_last_error(
+    ctx: Int,
+    buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    cap: UInt64,
+    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+) abi("C") -> Int32:
+    return _answer(_TEXT, _digit(ctx, 10), buf, cap, out_len)
+
+
+@export
+def komira_last_error_code(
+    ctx: Int,
+    buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    cap: UInt64,
+    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+) abi("C") -> Int32:
+    var mode = _digit(ctx, 100)
+    if mode == 2:
+        return -2
+    return _answer(_CODE, 0 if mode == 1 else 3, buf, cap, out_len)
+
+
+@export
+def komira_last_error_step(ctx: Int) abi("C") -> Int32:
+    return Int32(_digit(ctx, 1))
+
+
+@export
+def komira_add_sql_binding(ctx: Int, name: Int, source: Int, source_len: UInt64, scope: Int32) abi("C") -> Int32:
+    return -3
+
+
+@export
+def komira_sql_stream(ctx: Int, sql: Int, out_stream: Int) abi("C") -> Int32:
+    if _digit(ctx, 1000) == 1:
+        return 0
+    return -3

@@ -57,12 +57,15 @@ DARWIN_PACKAGES = darwin_packages()
 # so a target of their closure that cannot run on a macOS worker fails in its pull request. Then
 # the aggregate of the common-task examples' macOS twins, every example and probe on the macOS
 # arm64 wheel on CPython 3.13, and one run of them all on each other supported minor
-# (python/docs/tasks/BUCK).
+# (python/docs/tasks/BUCK). It also holds the Mojo SDK's library, src/komira, which is no package
+# of the set yet: building it for darwin-arm64 runs its welded tests and README examples on a macOS
+# worker, against the macOS libkomira (`//src/so:libkomira[mojo_host_dist]`, its `lib_dirs`).
 DARWIN_PYTHON_HARNESS = [
     "komira//tools/build/examples/python_binding:hello",
     "komira//tools/build/examples/python_binding:refuses_missing_lib",
     "komira//tools/build/examples/python_binding:refuses_wrong_add",
     "komira//tools/build/examples/python_binding:refuses_wrong_sum",
+    "komira//src/komira:komira",
     "komira//python/docs/tasks:examples_macos_arm64",
     "komira//python/docs/tasks:examples_py311_macos_arm64",
     "komira//python/docs/tasks:examples_py312_macos_arm64",
