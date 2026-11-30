@@ -7,6 +7,7 @@ export_file(
     visibility = [
         "komira//docs/llm_answers:",
         "komira//node/docs/tasks:",
+        "komira//python/docs/sql_tasks:",
         "komira//python/docs/tasks:",
     ],
 )
