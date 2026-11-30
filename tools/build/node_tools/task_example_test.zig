@@ -281,3 +281,147 @@ test "names: a task is one folder, a probe is <task>/<name>, an error file is it
     try t.expectEqualStrings("KomiraError: x", T.probeWant("KomiraError: x"));
     try t.expectEqualStrings("a\n", T.probeWant("a\n\n"));
 }
+
+const sql_display = "python/docs/sql_tasks/75-join-value-falls-two-bounds";
+
+test "komira's error classes are the ones of the package, and no other name is" {
+    for ([_][]const u8{ "KomiraError", "LibraryLoadError", "UnsupportedCpuError", "UnsupportedOperation" }) |n| try t.expect(T.isKomiraError(n));
+    for ([_][]const u8{ "", "Error", "TypeError", "RangeError", "komiraerror", "KomiraErrors", "string" }) |n| try t.expect(!T.isKomiraError(n));
+}
+
+test "failureText: a komira error is its message alone, any other error carries its type, on one line" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try t.expectEqualStrings("parse: syntax error", try T.failureText(a, threwWith("KomiraError", "parse: syntax error")));
+    try t.expectEqualStrings("bind: no such function", try T.failureText(a, threwWith("UnsupportedOperation", "bind: no such function")));
+    try t.expectEqualStrings("TypeError: x is not a function", try T.failureText(a, threwWith("TypeError", "x is not a function")));
+    try t.expectEqualStrings("Error: a\\nb", try T.failureText(a, threwWith("Error", "a\nb")));
+}
+
+test "sqlExampleVerdict: the expected output, printed and exited 0, has no refusal" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const run = T.Run{ .code = 0, .stdout = "Count\n5\n", .result = finished() };
+    try t.expectEqual(@as(?T.Verdict, null), try T.sqlExampleVerdict(a, sql_display, run, "Count\n5\n"));
+}
+
+test "sqlExampleVerdict: an output that differs is named by its first differing line" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const run = T.Run{ .code = 0, .stdout = "flag\ntrue\n", .result = finished() };
+    const v = (try T.sqlExampleVerdict(a, sql_display, run, "flag\nTrue\n")).?;
+    try t.expectEqualStrings(sql_display ++ "/expected_output.txt:2: expected \"True\", printed \"true\"", v.line);
+    try t.expectEqualStrings("--- " ++ sql_display ++ "/expected_output.txt expected ---\nflag\nTrue\n--- printed ---\nflag\ntrue\n--- end ---\n", v.detail);
+}
+
+test "sqlExampleVerdict: a komira error is the example's failure message" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const run = T.Run{ .code = 0, .stdout = "", .result = threwWith("KomiraError", "bind: table nope does not exist") };
+    const v = (try T.sqlExampleVerdict(a, sql_display, run, "")).?;
+    try t.expectEqualStrings(sql_display ++ "/example.sql: failed: bind: table nope does not exist", v.line);
+}
+
+test "sqlExampleVerdict: any other error is written with its type, so a harness bug is no refusal of the engine" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const run = T.Run{ .code = 0, .stdout = "", .result = threwWith("TypeError", "table.schema is undefined") };
+    const v = (try T.sqlExampleVerdict(a, sql_display, run, "")).?;
+    try t.expectEqualStrings(sql_display ++ "/example.sql: failed: TypeError: table.schema is undefined", v.line);
+}
+
+test "sqlExampleVerdict: a non-zero exit, or no result, is named by its exit status" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const later = T.Run{ .code = 1, .stdout = "x\n", .result = finished() };
+    try t.expectEqualStrings(sql_display ++ "/example.sql: exited 1", (try T.sqlExampleVerdict(a, sql_display, later, "x\n")).?.line);
+    const none = T.Run{ .code = 9, .stdout = "", .result = null };
+    try t.expectEqualStrings(sql_display ++ "/example.sql: exited 9", (try T.sqlExampleVerdict(a, sql_display, none, "")).?.line);
+}
+
+test "sqlProbeVerdict: a probe that failed with the line of its error file has no refusal" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const run = T.Run{ .code = 0, .stdout = "", .result = threwWith("UnsupportedOperation", "parse: ASOF JOIN is not supported") };
+    try t.expectEqual(@as(?T.Verdict, null), try T.sqlProbeVerdict(a, sql_display, "asof", run, "parse: ASOF JOIN is not supported"));
+}
+
+test "sqlProbeVerdict: a probe that ran to the end is refused, saying what to update" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const run = T.Run{ .code = 0, .stdout = "x\n", .result = finished() };
+    const v = (try T.sqlProbeVerdict(a, sql_display, "asof", run, "parse: ASOF JOIN is not supported")).?;
+    try t.expectEqualStrings(sql_display ++ "/probe_asof.sql: ran to the end, but probe_asof.error.txt says it fails with \"parse: ASOF JOIN is not supported\": if komira does this now, update the page, its catalogue status and the probe", v.line);
+}
+
+test "sqlProbeVerdict: another komira error, or an error that is not komira's, is named with both lines" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const other = T.Run{ .code = 0, .stdout = "", .result = threwWith("KomiraError", "bind: another") };
+    const v = (try T.sqlProbeVerdict(a, sql_display, "asof", other, "parse: ASOF JOIN is not supported")).?;
+    try t.expectEqualStrings(sql_display ++ "/probe_asof.error.txt:1: expected \"parse: ASOF JOIN is not supported\", failed with \"bind: another\"", v.line);
+    // The error file holds the message alone: a TypeError with that message is not the engine's refusal.
+    const foreign = T.Run{ .code = 0, .stdout = "", .result = threwWith("TypeError", "parse: ASOF JOIN is not supported") };
+    const w = (try T.sqlProbeVerdict(a, sql_display, "asof", foreign, "parse: ASOF JOIN is not supported")).?;
+    try t.expectEqualStrings(sql_display ++ "/probe_asof.error.txt:1: expected \"parse: ASOF JOIN is not supported\", failed with \"TypeError: parse: ASOF JOIN is not supported\"", w.line);
+}
+
+test "sqlProbeVerdict: no result is named by the exit status" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const run = T.Run{ .code = 4, .stdout = "", .result = null };
+    try t.expectEqualStrings(sql_display ++ "/probe_asof.sql: exited 4", (try T.sqlProbeVerdict(a, sql_display, "asof", run, "x")).?.line);
+}
+
+test "noTaskLine: a tree with no task folder is refused by name" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    try t.expectEqualStrings("python/docs/sql_tasks: no task directory", try T.noTaskLine(arena.allocator(), "python/docs/sql_tasks"));
+}
+
+test "firstFailure: none is no refusal, the first is the verdict, and each other is listed as also failed" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try t.expectEqual(@as(?T.Verdict, null), try T.firstFailure(a, &.{}));
+    const one = (try T.firstFailure(a, &.{.{ .line = "d/a: exited 1", .detail = "stderr\n" }})).?;
+    try t.expectEqualStrings("d/a: exited 1", one.line);
+    try t.expectEqualStrings("stderr\n", one.detail);
+    const three = (try T.firstFailure(a, &.{
+        .{ .line = "d/a: exited 1", .detail = "stderr\n" },
+        .{ .line = "d/b: exited 2" },
+        .{ .line = "d/c: exited 3" },
+    })).?;
+    try t.expectEqualStrings("d/a: exited 1", three.line);
+    try t.expectEqualStrings("stderr\nalso failed: d/b: exited 2\nalso failed: d/c: exited 3\n", three.detail);
+}
+
+test "probeName: probe_<name>.sql gives the name, and no other file does" {
+    try t.expectEqualStrings("asof", T.probeName("probe_asof.sql").?);
+    try t.expectEqualStrings("a.b", T.probeName("probe_a.b.sql").?);
+    try t.expect(T.probeName("probe_.sql") == null);
+    try t.expect(T.probeName("probe_asof.error.txt") == null);
+    try t.expect(T.probeName("probe_asof.ts") == null);
+    try t.expect(T.probeName("example.sql") == null);
+    try t.expect(T.probeName("xprobe_asof.sql") == null);
+    try t.expect(T.probeName("") == null);
+}
+
+test "sortNames: names in byte order" {
+    var names = [_][]const u8{ "75-b", "11-x", "75-a", "9-z" };
+    T.sortNames(&names);
+    try t.expectEqualStrings("11-x", names[0]);
+    try t.expectEqualStrings("75-a", names[1]);
+    try t.expectEqualStrings("75-b", names[2]);
+    try t.expectEqualStrings("9-z", names[3]);
+}

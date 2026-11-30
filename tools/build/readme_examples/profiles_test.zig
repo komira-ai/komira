@@ -15,7 +15,7 @@ test "the table has a row for sql, python, typescript and mojo, in the order of 
 
 test "each row names its tree, program, probe extension, fence word and near miss" {
     const cases = [_]struct { name: []const u8, tree: ?[]const u8, example: []const u8, ext: []const u8, word: []const u8, near: []const u8 }{
-        .{ .name = "sql", .tree = null, .example = "example.sql", .ext = ".sql", .word = "sql", .near = "SQL" },
+        .{ .name = "sql", .tree = "python/docs/sql_tasks", .example = "example.sql", .ext = ".sql", .word = "sql", .near = "SQL" },
         .{ .name = "python", .tree = "python/docs/tasks", .example = "example.py", .ext = ".py", .word = "python", .near = "py" },
         .{ .name = "typescript", .tree = "node/docs/tasks", .example = "example.ts", .ext = ".ts", .word = "typescript", .near = "ts" },
         .{ .name = "mojo", .tree = null, .example = "example.mojo", .ext = ".mojo", .word = "mojo", .near = "Mojo" },
@@ -61,4 +61,29 @@ test "the names are listed as a sentence says them" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     try t.expectEqualStrings("sql, python, typescript or mojo", try profiles.list(arena.allocator()));
+}
+
+test "only the sql profile has shared files, steps and statement rules, and its steps are five whole lines" {
+    for (profiles.PROFILES) |p| {
+        const is_sql = std.mem.eql(u8, p.name, "sql");
+        try t.expectEqual(is_sql, p.shared.len == 2);
+        try t.expectEqual(is_sql, p.steps != null);
+        try t.expectEqual(is_sql, p.statements);
+    }
+    const sql = profiles.named("sql").?;
+    try t.expectEqualStrings("run_sql.py", sql.shared[0].name);
+    try t.expectEqualStrings(".py", sql.shared[0].ext);
+    try t.expectEqualStrings("python", sql.shared[0].word);
+    try t.expectEqualStrings("run_sql.ts", sql.shared[1].name);
+    try t.expectEqualStrings(".ts", sql.shared[1].ext);
+    try t.expectEqualStrings("typescript", sql.shared[1].word);
+    const steps = sql.steps.?;
+    try t.expectEqual(@as(usize, 5), std.mem.count(u8, steps, "\n"));
+    try t.expect(steps[steps.len - 1] == '\n');
+    try t.expect(std.mem.indexOf(u8, steps, "\r") == null);
+    // Each shared file's extension is its name's, and no shared name has a `/`.
+    for (sql.shared) |sh| {
+        try t.expect(std.mem.endsWith(u8, sh.name, sh.ext));
+        try t.expect(std.mem.indexOfScalar(u8, sh.name, '/') == null);
+    }
 }
