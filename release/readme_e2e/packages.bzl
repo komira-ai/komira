@@ -59,6 +59,7 @@ PACKAGES = {
     "kafka_server": "0.1.0",
     "kg_mode": "0.1.0",
     "kg_spec": "0.1.0",
+    "komira_error": "0.1.0",
     "libc": "0.1.0",
     "log": "0.1.0",
     "lz4": "0.1.0",

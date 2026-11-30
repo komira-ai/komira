@@ -42,6 +42,7 @@ load("//src/json:buildrules.mojo.lock.bzl", json = "GRAPH")
 load("//src/kafka_server:buildrules.mojo.lock.bzl", kafka_server = "GRAPH")
 load("//src/kg_mode:buildrules.mojo.lock.bzl", kg_mode = "GRAPH")
 load("//src/kg_spec:buildrules.mojo.lock.bzl", kg_spec = "GRAPH")
+load("//src/komira_error:buildrules.mojo.lock.bzl", komira_error = "GRAPH")
 load("//src/libc:buildrules.mojo.lock.bzl", libc = "GRAPH")
 load("//src/log:buildrules.mojo.lock.bzl", log = "GRAPH")
 load("//src/lz4:buildrules.mojo.lock.bzl", lz4 = "GRAPH")
@@ -125,6 +126,7 @@ _GRAPHS = {
     "kafka_server": kafka_server,
     "kg_mode": kg_mode,
     "kg_spec": kg_spec,
+    "komira_error": komira_error,
     "libc": libc,
     "log": log,
     "lz4": lz4,
