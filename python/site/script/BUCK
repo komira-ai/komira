@@ -1,0 +1,62 @@
+load("@komira//tools/build/node:defs.bzl", "esbuild_bundle", "node_binding_test")
+load("@komira//tools/build/node:modules.bzl", "tsc_check")
+
+# The browser script of komira.dev (python/site/README.md): TypeScript with no
+# runtime dependency, bundled into the one file `site.js` that every page
+# loads. It is the site's only script, so the Node rules sit here, in the
+# Python site's package, beside the one target that reads it; it holds no
+# Python. Search over /search.json with Ctrl K, the catalogue's filters and
+# copy buttons are each an enhancement: every page reads in full without it.
+
+_SRCS = [
+    "boot.ts",
+    "copy.ts",
+    "filter.ts",
+    "main.ts",
+    "search.ts",
+]
+
+# Types only, erased when the script is bundled or run.
+_TYPES = ["dom.ts"]
+
+_TESTS = [
+    "boot.test.ts",
+    "copy.test.ts",
+    "filter.test.ts",
+    "main.test.ts",
+    "search.test.ts",
+]
+
+# The DOM stand-ins the tests share.
+_TEST_MODULES = ["fake_dom.ts"]
+
+# `site.js`, read by `//python/site:dist`: main.ts and what it imports, bundled
+# by the pinned esbuild with its types stripped.
+esbuild_bundle(
+    name = "site_js",
+    entry = "main.ts",
+    srcs = [s for s in _SRCS if s != "main.ts"] + _TYPES,
+    out = "site.js",
+    visibility = [
+        "komira//ci:",
+        "komira//python/site:",
+    ],
+)
+
+# Every source and test, type-checked with strict on, against the browser's
+# types and Node.js's.
+tsc_check(
+    name = "typecheck",
+    modules = "komira//node/devtools:modules",
+    srcs = _SRCS + _TYPES + _TESTS + _TEST_MODULES + ["package.json", "tsconfig.json"],
+)
+
+# The behaviour tests, run by the pinned node with their types stripped, each
+# file its own process. Every source is measured: at least 99% of its lines
+# and branches covered.
+node_binding_test(
+    name = "script_test",
+    srcs = _TESTS,
+    covered_srcs = _SRCS,
+    data = {m: m for m in _TEST_MODULES + _TYPES + ["package.json"]},
+)

@@ -14,7 +14,7 @@ The output, `<name>.txt`, is the tool's report: `<directory> <status>` per task
 directory. What each example prints, or each probe fails with, is held by its wheel
 test, not here.
 
-`task_examples(name, files, python, wheels, script, macos = None)`
+`task_examples(name, files, python, wheels, script, macos = None, visibility = None)`
 declares those wheel tests: one `wheel_install_test` per task directory of
 `files` (the package's `glob(["*/**"])`), named as the directory, and one per
 probe, `<task>__probe_<name>`, each running `script` with `--task <task>` or
@@ -38,6 +38,10 @@ reading the same `<task>__files`, and `<name>_macos_arm64` is the
 (tools/build/ci/rules.bzl, EXCLUDED): the macOS part of the pull request check
 (tools/build/ci/darwin.bzl) builds the twin of each test a change reaches, and
 release-macos.yml builds the aggregate.
+
+`visibility`, when given, is the visibility of `name` and of the macOS
+aggregate (the tests keep the cell's default): the site build
+(python/site/defs.bzl) reads both as inputs.
 """
 
 load("@komira//python:install_test.bzl", "wheel_install_test")
@@ -110,10 +114,11 @@ def macos_twin(test):
     """The name of the macOS twin of the test named `test`."""
     return test + MACOS_TWIN_SUFFIX
 
-def task_examples(name, files, python, wheels, script, macos = None):
+def task_examples(name, files, python, wheels, script, macos = None, visibility = None):
     """One wheel test per task directory and per probe of `files`, and `name`,
     the aggregate of them all; with `macos`, their macOS twins and their
     aggregate (see the module's doc)."""
+    vis = {} if visibility == None else {"visibility": visibility}
     runs = []
     for t in task_dirs(files):
         native.filegroup(
@@ -132,7 +137,7 @@ def task_examples(name, files, python, wheels, script, macos = None):
             args = r.args,
             files = {"--tasks-dir": r.files},
         )
-    ci_aggregate(name = name, deps = [":" + r.name for r in runs])
+    ci_aggregate(name = name, deps = [":" + r.name for r in runs], **vis)
     if macos == None:
         return
     for r in runs:
@@ -150,4 +155,5 @@ def task_examples(name, files, python, wheels, script, macos = None):
         name = macos_twin(name),
         deps = [":" + macos_twin(r.name) for r in runs],
         target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64-examples
+        **vis
     )

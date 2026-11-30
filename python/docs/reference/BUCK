@@ -1,0 +1,105 @@
+load("@komira//tools/build/package:wheel.bzl", "wheel_version")
+load("@komira//tools/build/python:defs.bzl", "py_test", "python_wheel")
+load(":defs.bzl", "python_run")
+
+# The API reference of the Python package, generated from its docstrings by
+# Sphinx autodoc (docs/design/komira_dev.md, "The reference"). Everything reads
+# the package as a user has it: the Linux wheel (`//python:komira_wheel`)
+# installed into an empty environment of the hermetic CPython 3.13 with its
+# pyarrow and protobuf, no network. The public names are exactly
+# `komira.__all__`.
+
+# The wheel installed: its site directory, with the version the wheel is
+# stamped with (`-c komira.package_stamp`, python/BUCK).
+python_wheel(
+    name = "komira_installed",
+    distribution = "komira",
+    version = wheel_version(read_config("komira", "package_stamp", "0")),
+    wheel = "komira//python:komira_wheel",
+    python = "komira//third_party/python:cpython",
+)
+
+_KOMIRA = [
+    ":komira_installed",
+    "komira//third_party/python:protobuf",
+    "komira//third_party/python:pyarrow",
+]
+
+# The reference as a directory: `index.html` and `api.html`, written by
+# build_reference.py (Sphinx with -W: a docstring it cannot read, or a name it
+# cannot import, fails the build) next to the inventory `objects.inv`.
+python_run(
+    name = "html",
+    script = "build_reference.py",
+    srcs = ["conf.py"],
+    deps = _KOMIRA + ["komira//third_party/python:sphinx"],
+    args = ["--package", "komira"],
+    out = "html",
+    out_is_dir = True,
+    visibility = ["PUBLIC"],
+)
+
+# `names.tsv`: one line per documented object, `<qualified name>TAB<url in the
+# reference>`, read from the inventory of `:html` (names.py).
+python_run(
+    name = "names",
+    script = "names.py",
+    inputs = {"--html": ":html"},
+    out = "names.tsv",
+    visibility = ["PUBLIC"],
+)
+
+# The docstring check: every name of `komira.__all__`, and every public method
+# and property of a public class that komira defines, has a docstring. The
+# output is its report, which exists only if the check passed
+# (check_docstrings.py).
+python_run(
+    name = "docstrings",
+    script = "check_docstrings.py",
+    deps = _KOMIRA,
+    args = ["--package", "komira"],
+    out = "docstrings.txt",
+    visibility = ["PUBLIC"],
+)
+
+# The refusals. The check names, sorted, each name of a package without a
+# docstring, and the reference build names each warning Sphinx gives.
+py_test(
+    name = "refuses_undocumented_name",
+    src = "check_docstrings.py",
+    args = ["--package", "komira_undocumented"],
+    deps = ["//python/docs/reference/fixtures:undocumented"],
+    python = "komira//third_party/python:cpython",
+    expect_error = "AssertionError: komira_undocumented has no docstring on: " +
+                   "komira_undocumented.COUNT, " +
+                   "komira_undocumented.Documented.undocumented_method, " +
+                   "komira_undocumented.Documented.undocumented_property, " +
+                   "komira_undocumented.Gap, " +
+                   "komira_undocumented.gap",
+)
+
+py_test(
+    name = "refuses_bad_markup",
+    src = "build_reference.py",
+    srcs = ["conf.py"],
+    args = ["--package", "komira_bad_markup"],
+    deps = [
+        "//python/docs/reference/fixtures:bad_markup",
+        "komira//third_party/python:sphinx",
+    ],
+    python = "komira//third_party/python:cpython",
+    expect_error = "AssertionError: Sphinx refused the reference of komira_bad_markup: docstring of komira_bad_markup.broken:3: WARNING: Inline literal start-string without end-string. [docutils]",
+)
+
+# The tools' own cases, with no Sphinx and no wheel: the pages written from a
+# package's names, the inventory read, the docstring audit.
+py_test(
+    name = "reference_tools_test",
+    src = "test_reference_tools.py",
+    srcs = [
+        "build_reference.py",
+        "check_docstrings.py",
+        "names.py",
+    ],
+    python = "komira//third_party/python:cpython",
+)

@@ -1,7 +1,10 @@
 # komira.dev: the Python SDK's site, with the common tasks and a generated reference
 
-Status: design, not built; the build (`//python/site:dist` and `.github/workflows/site.yml`) lands
-in its own pull request. This document is
+Status: designed and built in part. The generator (`//tools/build/site:generate`), the generated
+reference and its docstring check (`//python/docs/reference:html`, `:docstrings`), the browser script
+(`//python/site/script:site_js`), `//python/site:dist` and `.github/workflows/site.yml` exist
+([python/site/README.md](../../python/site/README.md)). The owner's steps below (Pages, the verified
+domain, DNS) are not done, so nothing is deployed. This document is
 the site design. It replaces the open site designs komira-ai/komira#2352 and komira-ai/komira#2285,
 and it uses the names of section 1 of
 [task examples in SQL, Python, TypeScript and Mojo](task_examples_languages.md) (the examples
@@ -203,8 +206,12 @@ every page.
 - **The browser script** is TypeScript with no runtime dependency. It filters the catalogue, searches
   `search.json` (the tasks' questions and the reference's names, written by the generator), and
   copies a block. Without it, every page still reads in full.
-- **The pull-request check** builds `//python/site:dist` when a change reaches one of its inputs: a
-  task, a page, a docstring, the generator. It runs no new job (B9) and deploys nothing.
+- **The pull-request check** does not build `//python/site:dist`: it is excluded from the check set
+  (`EXCLUDED` in `tools/build/ci/rules.bzl`) because it needs the macOS execution platform. Each of
+  its inputs is checked on its own: the Linux example aggregates, the pages check, the reference and
+  docstring check, the generator's tests and the script's tests. The full build, with the macOS runs,
+  happens in `.github/workflows/site.yml` after merge. It runs no new job (B9) and deploys nothing in
+  the pull request.
 
 ### What the generator refuses
 

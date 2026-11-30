@@ -1,0 +1,65 @@
+load("@komira//tools/build/mojo:toolchain.bzl", "zig_exe", "zig_test")
+load("@komira//tools/build/platforms:defs.bzl", "TOOL_EXEC")
+load("@komira//tools/build/platforms:table.bzl", "row")
+
+# The site generator of komira.dev: the pages of
+# the Python SDK's site, written as HTML and as Markdown twins, from the
+# catalogue, the task folders, the three Markdown files and the Sphinx
+# reference. `//python/site:dist` runs it. Zig, as every build tool under
+# tools/build is; Markdown fences are read by //tools/build/markdown:markdown.
+#
+# Built with zig 0.15.2 (`:zig_next`); the executable is built behind the check
+# that the pin is that release.
+_ZIG = "komira//tools/build/toolchains:zig_next"
+_ZIG_VERSION = "komira//tools/build/toolchains:zig_next_version"
+
+# The sources the executable and every scenario share; the stylesheet is
+# embedded in layout.zig.
+_SRCS = glob(["*.zig", "site.css"])
+
+# One test target per scenario: `<name>_test.zig`, run by `zig test` as a
+# build action.
+_SCENARIOS = [
+    "catalogue",
+    "cli",
+    "render",
+    "site_files",
+    "site_pages",
+    "site_refusals",
+    "subset_blocks",
+    "subset_inline",
+    "subset_refusals",
+    "text",
+    "twin",
+    "uses",
+]
+
+[
+    zig_test(
+        name = scenario + "_unit",
+        exec_compatible_with = TOOL_EXEC,
+        imports = _SRCS,
+        src = scenario + "_test.zig",
+        deps = ["//tools/build/markdown:markdown"],
+        busybox = "komira//tools/build/toolchains:busybox",
+        zig = _ZIG,
+    )
+    for scenario in _SCENARIOS
+]
+
+# Welded: no site is generated unless every scenario passed.
+zig_exe(
+    name = "generate",
+    exec_compatible_with = TOOL_EXEC,
+    imports = _SRCS,
+    src = "main.zig",
+    target = select({
+        "prelude//os/constraints:macos": row("darwin-arm64")["zig_triple"],
+        "DEFAULT": "x86_64-linux-musl",
+    }),
+    deps = ["//tools/build/markdown:markdown"],
+    unit_tests = [":" + scenario + "_unit" for scenario in _SCENARIOS] + [_ZIG_VERSION],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = _ZIG,
+    visibility = ["PUBLIC"],
+)

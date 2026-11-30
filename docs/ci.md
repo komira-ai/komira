@@ -18,6 +18,7 @@ Nothing is compiled on the runner.
 | pull request from a fork | nothing: no farm job runs ([below](#pull-requests-from-forks)) |
 | manual (`workflow_dispatch`) | [`release.yml`](#releaseyml-the-release), on the chosen ref, with a reason |
 | daily at 05:17 UTC (schedule) and manual (`workflow_dispatch`), on `main` | [the promotion of `pypi.yml`](#the-promotion): the newest version whose TestPyPI smoke passed, downloaded from TestPyPI and held to the sha256 its build recorded, is uploaded to PyPI and installed from there per supported Python; no build. At the same time, [the macOS wheel's promotion jobs in `pypi.yml`](#the-macos-arm64-wheel-in-pypiyml): the same for the macOS arm64 wheel, smoked on a hosted macOS runner |
+| after a `pypi.yml` run that ended `success` on `main` for the schedule or a manual run, and manual (`workflow_dispatch`, input `commit`) | [`site.yml`](#siteyml-the-komiradev-deploy): builds `//python/site:dist` on the farm, the Linux and the macOS workers, and deploys it to GitHub Pages as komira.dev |
 | weekly (schedule) and manual | [`kpin-update.yml`](../tools/build/kpin/README.md#the-weekly-update): updates the pins and opens one pull request; no farm, and its pull request does not start `pr / check` by itself. A manual run with `real_hosts` instead checks kpin against the real registries |
 
 There is no separate static or lint job, and no other pull request check
@@ -177,7 +178,7 @@ repository variables (Settings > Secrets and variables > Actions > Variables):
 | `FARM_ADDRESS` | the remote-execution service as a URL with its port |
 | `FARM_INSTANCE` | its instance name |
 | `FARM_LINUX_X86_64_PROPERTIES` | the worker property set of the linux x86_64 actions |
-| `FARM_DARWIN_ARM64_PROPERTIES`, `FARM_DARWIN_MACOS_HOSTS`, `FARM_MACOS_LIBRARY_DIRS` | the macOS arm64 worker property set, the host identities of those workers, and the directories a macOS test run searches for a library (the last is optional): the `darwin-properties`, `darwin-macos-hosts` and `macos-library-dirs` inputs, passed by the job `release-macos` of `release-macos.yml`, by the job `build-macos-arm64` of `pypi.yml`, by the job `build-macos-arm64` of `npm.yml` and by the job `check` of `pr.yml` (which also passes `darwin-config-file`, so that only its step `build for macOS` sees them: [The macOS part of the check](#the-macos-part-of-the-check)), and by the job `mopm-stage` of `release.yml` (which also passes `darwin-config-file`, so that only its step `build the packages`, the build of `//release:mopm_release_artifacts`, sees them: [the mopm jobs](#the-mopm-jobs)), and by no other job |
+| `FARM_DARWIN_ARM64_PROPERTIES`, `FARM_DARWIN_MACOS_HOSTS`, `FARM_MACOS_LIBRARY_DIRS` | the macOS arm64 worker property set, the host identities of those workers, and the directories a macOS test run searches for a library (the last is optional): the `darwin-properties`, `darwin-macos-hosts` and `macos-library-dirs` inputs, passed by the job `release-macos` of `release-macos.yml`, by the job `build-macos-arm64` of `pypi.yml`, by the job `build-macos-arm64` of `npm.yml`, by the job `build` of `site.yml` and by the job `check` of `pr.yml` (which also passes `darwin-config-file`, so that only its step `build for macOS` sees them: [The macOS part of the check](#the-macos-part-of-the-check)), and by the job `mopm-stage` of `release.yml` (which also passes `darwin-config-file`, so that only its step `build the packages`, the build of `//release:mopm_release_artifacts`, sees them: [the mopm jobs](#the-mopm-jobs)), and by no other job |
 | `FARM_TLS` | `true` when the service serves REAPI over TLS; unset or empty means `false`. Each workflow passes it as farm-connect's `tls`, so the address and its transport change together |
 
 Variables are not masked, and a job's logs are public. The action masks the
@@ -1990,6 +1991,65 @@ watches `npm`); whether to `npm deprecate` that version is the owner's call. No 
   settle.
 - Create the environment `npm` on GitHub, deployable from `main` only.
 - Then change `release/npm_publish.txt` to `publish: on`.
+
+## site.yml: the komira.dev deploy
+
+[`.github/workflows/site.yml`](../.github/workflows/site.yml) publishes komira.dev, the Python SDK's
+site ([docs/design/komira_dev.md](design/komira_dev.md)), to GitHub Pages. The site is static files; the
+workflow has no server, database or cloud account behind it. It is written by hand.
+
+**When it runs.** On the completion of a run of [`pypi.yml`](#pypiyml-publishing-the-python-package) (the
+trigger `workflow_run`), and by `workflow_dispatch` with the input `commit`, a commit of main. A
+completed `pypi.yml` run deploys only when all of these hold:
+
+- the run was on `main` of this repository (a fork's branch named `main` does not count);
+- its event was `schedule` or `workflow_dispatch`. Those are the events whose jobs are [the
+  promotion](#the-promotion); a `push` run is the TestPyPI half and never touches PyPI;
+- its conclusion was `success`. The run ends green only when the verdict job of each promotion chain
+  passed, so a promotion whose PyPI upload or smoke failed deploys nothing.
+
+The site is built from the commit of that run (`head_sha`, main's tip when the promotion ran). A
+manual run builds the commit it is given, and both refuse a commit that is not an ancestor of main
+(step `the commit is on main`). The site therefore shows the examples of a commit whose wheel
+`pip install komira` gives or is about to give. Never a pull request.
+
+**What it builds.** The job `build`, in the environment `build` like the other farm builds, joins the
+farm with the Linux and the macOS arm64 worker sets (the same `darwin-*` inputs `release-macos.yml`
+passes, and the same check that the machine buckconfig names both) and runs
+`./buck2 build //python/site:dist --out <dir>`. That target holds the pages, the generated reference
+and the Linux and macOS runs of every example, so the build runs them on the farm's workers and a page
+shows only an example that passed on both. The step is the `buck2-farm` action, which fails unless
+the run was remote. The directory is uploaded with `actions/upload-pages-artifact`; it holds the file
+`CNAME` with the line `komira.dev`.
+
+**The deploy.** The job `deploy` needs `build` and runs `actions/deploy-pages` in the environment
+`github-pages`, whose URL is the deployment's `page_url`. It alone holds `pages: write` and
+`id-token: write` for Pages; the workflow's top-level `permissions` are none. Every action is pinned by
+commit SHA, the runner is `ubuntu-24.04`, and every step is one named command or action (B4). The
+concurrency group is `pages` and a running deploy is never cancelled.
+
+**The owner's one-time steps.** Each is GitHub's or the registrar's setting, so none is in the
+repository:
+
+1. Settings > Pages: Source is "GitHub Actions". Settings > Environments > `github-pages`: deployment
+   branches limited to `main`.
+2. The organisation's Settings > Pages: add `komira.dev` as a verified domain. GitHub shows a TXT record
+   named `_github-pages-challenge-<organisation>.komira.dev` with a value; set it at the registrar and
+   verify.
+3. DNS at the registrar for `komira.dev`: remove the parking records of the apex and set GitHub Pages'
+   published addresses, four `A` records for the apex (`185.199.108.153`, `185.199.109.153`,
+   `185.199.110.153`, `185.199.111.153`) and four `AAAA` records (`2606:50c0:8000::153`,
+   `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153`), plus the TXT record of step 2.
+   `dig +short komira.dev A` shows the four addresses when it has taken effect.
+4. Settings > Pages: Custom domain `komira.dev` and, once the certificate is issued, "Enforce HTTPS"
+   (every `.dev` name is on the HSTS preload list, so the site is served over HTTPS only).
+
+Until step 1 is done, `deploy` fails and changes nothing. The site's `CNAME` file keeps the custom
+domain across deploys.
+
+**The checks.** `//:workflow_lint` (actionlint), `//:action_pins` (every action pinned by SHA),
+`//:no_endpoint` and `//:farm_connect_cases` (the `farm-connect` step passes `tls`, and passes
+no `farm-qos`) read the file with every other workflow.
 
 ## pr.yml: the pull request's check
 

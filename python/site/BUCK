@@ -1,0 +1,32 @@
+load("@komira//python:pythons.bzl", "PYTHONS")
+load("@komira//python:task_examples.bzl", "macos_twin")
+load(":defs.bzl", "site_dist")
+
+# komira.dev, the site of the Python SDK (docs/design/komira_dev.md; README.md
+# says what it builds and how). `:dist` is the whole site as a directory,
+# deployed by .github/workflows/site.yml.
+
+_TASKS = "komira//python/docs/tasks:"
+
+# The examples' runs on Linux x86_64, one aggregate per supported CPython, and
+# the same on macOS arm64 (python/docs/tasks/BUCK). The 3.13 aggregate has no
+# suffix.
+_EXAMPLES = ["examples" + p["suffix"] for p in PYTHONS]
+
+site_dist(
+    name = "dist",
+    base_url = "https://komira.dev",
+    catalogue = "komira//docs/tasks:catalogue.json",
+    changelog = "komira//python:CHANGELOG.md",
+    cname = "komira.dev",
+    docstrings = "komira//python/docs/reference:docstrings",
+    home = "home.md",
+    install = "install.md",
+    macos_runs = [_TASKS + macos_twin(e) for e in _EXAMPLES],
+    names = "komira//python/docs/reference:names",
+    pages_check = _TASKS + "pages",
+    reference = "komira//python/docs/reference:html",
+    runs = [_TASKS + e for e in _EXAMPLES],
+    script = "komira//python/site/script:site_js",
+    tasks = _TASKS + "tree",
+)
