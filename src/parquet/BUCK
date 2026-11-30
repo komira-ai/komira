@@ -270,7 +270,7 @@ mojo_library(
     ],
     test_data = {
         "tests/test_column_decoder_pyarrow.mojo": {
-            "parquet/" + f: "//src/parquet_codec:" + f
+            "pyarrow/" + f: "//src/parquet_codec:" + f
             for f in _PYARROW_FIXTURES
         },
         "tests/test_no_env_reads.mojo": {
