@@ -34,6 +34,7 @@ from sql.sql_bind_scope import (
     CteScope, _date_to_days, _schema_has_col, _star_out_names, BindScope,
 )
 from sql.sql_catalog import SqlCatalog
+from sql.sql_bind_qualify import _qualify_has_window, _qualify_rewrite
 from sql.sql_window_text import contains_window, window_hidden_name
 
 
@@ -311,10 +312,10 @@ def _apply_window(sx: SqlExpr, schema: Schema, scope: BindScope, out_name: Strin
 
 
 def _has_window(stmt: SelectStmt) -> Bool:
-    """True iff a window function stands anywhere in the SELECT list or in an
-    ORDER BY key: a top-level item, nested in an item's expression, or in an
-    ORDER BY expression. Such a SELECT binds through
-    `_bind_window_projection`."""
+    """True iff a window function stands anywhere in the SELECT list, in an
+    ORDER BY key or in the QUALIFY predicate: a top-level item, nested in an
+    item's expression, in an ORDER BY expression, or in QUALIFY. Such a
+    SELECT binds through `_bind_window_projection`."""
     for i in range(len(stmt.select_items)):
         ref it = stmt.select_items[i]
         if not it.is_star and contains_window(it.expr):
@@ -322,7 +323,7 @@ def _has_window(stmt: SelectStmt) -> Bool:
     for i in range(len(stmt.order_by)):
         if contains_window(stmt.order_by[i].expr):
             return True
-    return False
+    return _qualify_has_window(stmt)
 
 
 def _aggregate_wraps_window(sx: SqlExpr) -> Bool:
@@ -460,7 +461,17 @@ def _bind_window_projection(stmt: SelectStmt, schema: Schema, scope: BindScope, 
     not produce, and an expression no item produces (a window in it
     included), are appended as hidden columns the SELECT binder prunes after
     the sort. The caller refuses window functions beside GROUP BY /
-    aggregation."""
+    aggregation.
+
+    A QUALIFY predicate (`sql_bind_qualify`, its SELECT aliases rewritten)
+    filters between the window nodes and the Project; its windows are
+    collected with the nested ones, and it binds over the input columns plus
+    every window column, so it can name an input column, a window item's
+    alias or an inline window."""
+    var in_width = child.output_schema.num_columns()
+    var qual_sx = Optional[SqlExpr](None)
+    if stmt.qualify_pred:
+        qual_sx = Optional(_qualify_rewrite(stmt.qualify_pred.value(), stmt, schema))
     var plan = child^
     # Pass 1: every window, in SELECT-list order, then those of the carried
     # ORDER BY expressions.
@@ -486,6 +497,8 @@ def _bind_window_projection(stmt: SelectStmt, schema: Schema, scope: BindScope, 
             _collect_windows(item.expr, hidden, nested)
     for t in range(len(order_expr_idx)):
         _collect_windows(stmt.order_by[order_expr_idx[t]].expr, hidden, nested)
+    if qual_sx:
+        _collect_windows(qual_sx.value(), hidden, nested)
     for w in range(len(nested)):
         plan = _apply_window(
             SqlExpr.window(nested[w].copy()), schema, scope, hidden[w], plan^
@@ -555,6 +568,19 @@ def _bind_window_projection(stmt: SelectStmt, schema: Schema, scope: BindScope, 
         proj.append(Expr.alias(oe^, order_expr_names[t]))
         out_names.append(String(order_expr_names[t]))
         order_carry.append(String(order_expr_names[t]))
+    if qual_sx:
+        # QUALIFY binds over the input columns, then every column the window
+        # nodes appended: the SELECT list's windows and the hidden ones.
+        var qb = SchemaBuilder()
+        for c in range(schema.num_columns()):
+            qb.add_field(schema.field_at_unchecked(c))
+        for c in range(in_width, plan.output_schema.num_columns()):
+            qb.add_field(plan.output_schema.field_at_unchecked(c))
+        var qual_schema = qb.build()
+        var pred = _bind_scalar(
+            qual_sx.value(), qual_schema, scope, catalog, cte_scope, prebound
+        )
+        plan = LogicalPlan.filter(pred^, plan^)
     return LogicalPlan.project(proj^, plan^)
 
 

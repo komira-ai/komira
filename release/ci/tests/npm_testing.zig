@@ -83,8 +83,11 @@ pub const Rule = struct {
 };
 
 /// An npm and a node in memory: records each command (the work directory shown as `W`) and its directory
-/// (the same), answers from `rules`, and otherwise succeeds: `npm view` with no output (the version is
-/// absent), `npm install` writing `lock` into its directory, and `node smoke.mjs` printing `query_output`.
+/// (the same), answers from `rules`, and otherwise succeeds: `npm view <name>@<version>` with no output (the
+/// version is absent), `npm view <name> dist-tags` printing `dist_tags`, `npm install` writing `lock` into its
+/// directory, `npm pack <name>@<version> --pack-destination <dir>` writing `pack_bytes` (or, when null, the
+/// stand-in tarball of `name`) into `<dir>` under npm pack's file name, and `node smoke.mjs` printing
+/// `query_output`.
 pub const FakeNpm = struct {
     alloc: Alloc,
     work: []const u8,
@@ -94,6 +97,8 @@ pub const FakeNpm = struct {
     cwds: std.ArrayList([]const u8) = .empty,
     lock: ?[]const u8 = null,
     query_output: []const u8 = "0.1.7 n 1\n",
+    dist_tags: []const u8 = "{\"latest\": \"0.0.0\", \"next\": \"0.1.7\"}\n",
+    pack_bytes: ?[]const u8 = null,
 
     pub fn runner(self: *FakeNpm) lib.npm.Runner {
         return .{ .ctx = self, .runFn = run };
@@ -116,7 +121,28 @@ pub const FakeNpm = struct {
             return .{ .code = 0 };
         }
         if (std.mem.endsWith(u8, line, " smoke.mjs")) return .{ .code = 0, .stdout = self.query_output };
+        if (std.mem.indexOf(u8, line, " dist-tags ") != null) return .{ .code = 0, .stdout = self.dist_tags };
+        if (std.mem.indexOf(u8, line, " pack ") != null) {
+            try self.pack(a, argv);
+            return .{ .code = 0 };
+        }
         return .{ .code = 0 };
+    }
+
+    /// What `npm pack <spec> --pack-destination <dir>` writes.
+    fn pack(self: *FakeNpm, a: Alloc, argv: []const []const u8) !void {
+        var spec: []const u8 = "";
+        var dest: []const u8 = "";
+        for (argv, 0..) |arg, i| {
+            if (i + 1 >= argv.len) break;
+            if (std.mem.eql(u8, arg, "pack")) spec = argv[i + 1];
+            if (std.mem.eql(u8, arg, "--pack-destination")) dest = argv[i + 1];
+        }
+        const at = std.mem.lastIndexOfScalar(u8, spec, '@').?;
+        const name = spec[0..at];
+        const file = try lib.set.tarballName(a, name, spec[at + 1 ..]);
+        const bytes = self.pack_bytes orelse try tarball(a, name);
+        try std.fs.cwd().writeFile(.{ .sub_path = try std.fs.path.join(a, &.{ dest, file }), .data = bytes });
     }
 };
 

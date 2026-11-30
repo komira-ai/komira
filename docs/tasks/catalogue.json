@@ -165,9 +165,6 @@
     "category": "Clean",
     "question": "How do I remove duplicate rows?",
     "status": "works",
-    "issues": [
-      "komira-ai/komira#2380"
-    ],
     "forms": {
       "sql": {"status": "works"},
       "python": {"status": "partial"},
