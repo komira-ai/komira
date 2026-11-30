@@ -5,9 +5,9 @@
 # The tables of schema.mojo for a SQL backend (SQLite or Postgres), one
 # statement per step (SQLite prepares only the first statement of a string),
 # numbered from 1. The DDL is UUID, TEXT, BIGINT, PRIMARY KEY, UNIQUE and a
-# plain index, which both backends read the same way. Every step is
-# `IF NOT EXISTS`, and the ledger records each step by name, so a second run
-# applies nothing.
+# plain index, which both backends read the same way. Every step that creates
+# is `IF NOT EXISTS`, and the ledger records each step by name, so a second
+# run applies nothing.
 #
 # The email and slug columns are UNIQUE. The store also checks the email
 # before it inserts a user, so a backend without unique constraints refuses a
@@ -17,7 +17,9 @@
 # chain takes the new steps and keeps its rows. The invite table came after
 # the first four steps. Its token_hash column is UNIQUE, which also indexes
 # the lookup by hash; single use does not rest on it but on the redeem's
-# guarded update (store.mojo).
+# guarded update (store.mojo). The user's kind came after the invite table,
+# as an added column whose default 0 (a person) is what every user written
+# before it is.
 # =============================================================================
 
 from async_rt.reactor.reactor import Reactor
@@ -83,6 +85,11 @@ def directory_migrations() -> List[Migration]:
             " version BIGINT NOT NULL)"
         ),
         "directory_v1_org_invite",
+    )
+    _step(
+        out,
+        String("ALTER TABLE user_account ADD COLUMN kind BIGINT NOT NULL DEFAULT 0"),
+        "directory_v2_user_account_kind",
     )
     return out^
 

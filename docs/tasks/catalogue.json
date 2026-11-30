@@ -674,7 +674,6 @@
     "question": "How do I compute each row's percent of its group total?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2379",
       "komira-ai/komira#2381"
     ],
     "forms": {
@@ -691,7 +690,6 @@
     "question": "How do I make a pivot table?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2399",
       "komira-ai/komira#2400"
     ],
     "forms": {
@@ -706,13 +704,10 @@
     "slug": "melt-wide-data-long",
     "category": "Transform",
     "question": "How do I melt (unpivot) wide data to long?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2399"
-    ],
+    "status": "works",
     "forms": {
       "sql": {"status": "not-shown", "reason": "no SQL example yet"},
-      "python": {"status": "partial"},
+      "python": {"status": "works"},
       "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
@@ -724,7 +719,6 @@
     "question": "How do I reshape long data to wide?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2399",
       "komira-ai/komira#2400"
     ],
     "forms": {
@@ -1020,7 +1014,7 @@
     "question": "How do I join where a value falls between two bounds?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
       "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
@@ -1323,7 +1317,6 @@
     "question": "How do I read a CSV with an odd delimiter, no header or extra lines?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2364",
       "komira-ai/komira#2365"
     ],
     "forms": {

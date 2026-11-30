@@ -264,7 +264,7 @@ wheel_file(
     files = _PY_FILES | _LINUX_NATIVE_FILES,
     executable = sorted(_LINUX_NATIVE_FILES.keys()),
     # The examples of the common tasks run on it (python/docs/tasks/BUCK).
-    visibility = ["komira//python/docs/tasks:"],
+    visibility = ["komira//python/docs/sql_tasks:", "komira//python/docs/tasks:"],
     **_WHEEL
 )
 
@@ -275,7 +275,7 @@ wheel_file(
     files = _PY_FILES | _NATIVE_FILES,
     executable = sorted(_NATIVE_FILES.keys()),
     # The examples of the common tasks run on it (python/docs/tasks/BUCK).
-    visibility = ["komira//python/docs/tasks:"],
+    visibility = ["komira//python/docs/sql_tasks:", "komira//python/docs/tasks:"],
     target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
     **_METADATA["darwin-arm64"]
 )
