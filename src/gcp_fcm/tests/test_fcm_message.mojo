@@ -6,14 +6,26 @@
 # What each test proves, and the defect it catches:
 #   * test_golden_body: the body for a fixed wake, byte for byte, against a
 #     literal spelled from FCM's v1 REST reference (`message.token`,
-#     `message.data`, `message.android.priority` = HIGH). Catches a field
-#     added to the data map (a `title` makes the wake carry content), a
-#     `notification` block (no longer data-only), a priority spelled any
-#     other way.
+#     `message.data`, `message.android.priority` = HIGH, `message.apns`,
+#     `message.webpush`). Catches a field added to the data map (a `title`
+#     makes the wake carry content), a `notification` block (no longer
+#     data-only), a priority or stanza spelled any other way.
 #   * test_data_key_set: the body parsed back: `message` holds exactly
-#     token, data and android, and `data` exactly id, kind and source. The
-#     same defects as the golden, stated as the content-blind rule rather
-#     than as bytes.
+#     token, data, android, apns and webpush, and `data` exactly id, kind
+#     and source. The same defects as the golden, stated as the
+#     content-blind rule rather than as bytes.
+#   * test_build_fcm_message_json_background_wake_shape: the stanzas that
+#     wake an app in the background on each platform, read back from the
+#     body: Android priority HIGH; APNs headers exactly `apns-priority` "5"
+#     and `apns-push-type` "background", and a payload of exactly
+#     `{"aps":{"content-available":1}}` with the 1 a JSON number; Web Push
+#     headers exactly `Urgency` "high" and `TTL` "3600". Catches a dropped
+#     stanza, an APNs priority of 10 (refused for a background push), a
+#     `content-available` written as the string "1", and an extra header.
+#   * test_wake_without_source_sends_no_source_key: a wake built with no
+#     source, or with `None`, has `data` of exactly id and kind, byte for
+#     byte, and no `source` key anywhere in the body (not an empty string,
+#     not null).
 #   * test_escaping: a `"` and `\` in every value round-trip through a JSON
 #     parse; a builder that concatenated raw strings would break the body.
 #   * test_refusals: an empty token or wake field, and a project id that
@@ -28,7 +40,7 @@
 # =============================================================================
 
 from std.memory import ArcPointer
-from std.testing import assert_equal, assert_true
+from std.testing import assert_equal, assert_false, assert_true
 
 from gcp_core import (
     FixedWallClock,
@@ -39,7 +51,7 @@ from gcp_core import (
     TokenHttpResponse,
     application_default_token_source_with,
 )
-from json import parse_json_bytes
+from json import JsonValue, parse_json_bytes
 from retry import ManualClock
 
 from gcp_fcm import (
@@ -60,28 +72,45 @@ def _wake() -> FcmWake:
     )
 
 
+comptime _STANZAS = (
+    '"android":{"priority":"HIGH"},'
+    '"apns":{"headers":{"apns-priority":"5","apns-push-type":"background"},'
+    '"payload":{"aps":{"content-available":1}}},'
+    '"webpush":{"headers":{"Urgency":"high","TTL":"3600"}}'
+)
+
+
 def test_golden_body() raises:
     assert_equal(
         fcm_message_json(String(_TOKEN), _wake()),
         String('{"message":{"token":"')
         + _TOKEN
         + '","data":{"id":"evt-0001","kind":"job.failed",'
-        + '"source":"jobs.example.com"},"android":{"priority":"HIGH"}}}',
+        + '"source":"jobs.example.com"},'
+        + _STANZAS
+        + "}}",
     )
     print("  test_golden_body PASS")
 
 
-def _keys(doc_text: String, path: String) raises -> List[String]:
+def _message(doc_text: String) raises -> JsonValue:
     var bytes = List[UInt8]()
     bytes.extend(Span(doc_text.as_bytes()))
-    var v = parse_json_bytes(bytes, 16)
-    var at = v.get(String("message"))
-    if path == "data":
-        at = at.get(String("data"))
+    return parse_json_bytes(bytes, 16).get(String("message"))
+
+
+def _member_keys(at: JsonValue) raises -> List[String]:
     var out = List[String]()
     for i in range(at.num_members()):
         out.append(at.key_at(i))
     return out^
+
+
+def _keys(doc_text: String, path: String) raises -> List[String]:
+    var at = _message(doc_text)
+    if path == "data":
+        at = at.get(String("data"))
+    return _member_keys(at)
 
 
 def _expect(got: List[String], want: List[String], what: String) raises:
@@ -94,7 +123,13 @@ def test_data_key_set() raises:
     var body = fcm_message_json(String(_TOKEN), _wake())
     _expect(
         _keys(body, String("message")),
-        [String("token"), String("data"), String("android")],
+        [
+            String("token"),
+            String("data"),
+            String("android"),
+            String("apns"),
+            String("webpush"),
+        ],
         String("message"),
     )
     _expect(
@@ -103,6 +138,105 @@ def test_data_key_set() raises:
         String("data"),
     )
     print("  test_data_key_set PASS")
+
+
+def test_build_fcm_message_json_background_wake_shape() raises:
+    var m = _message(
+        fcm_message_json(
+            String("tokX"), FcmWake(String("n1"), String("job_failed"))
+        )
+    )
+    assert_equal(m.get(String("token")).as_string(), "tokX", "the token")
+    var data = m.get(String("data"))
+    assert_equal(data.get(String("id")).as_string(), "n1", "the id")
+    assert_equal(data.get(String("kind")).as_string(), "job_failed", "the kind")
+    assert_false(m.has(String("notification")), "data-only: no notification")
+
+    var android = m.get(String("android"))
+    _expect(_member_keys(android), [String("priority")], String("android"))
+    assert_equal(
+        android.get(String("priority")).as_string(),
+        "HIGH",
+        "the android high-priority wake",
+    )
+
+    var apns = m.get(String("apns"))
+    _expect(
+        _member_keys(apns), [String("headers"), String("payload")], String("apns")
+    )
+    var apns_headers = apns.get(String("headers"))
+    _expect(
+        _member_keys(apns_headers),
+        [String("apns-priority"), String("apns-push-type")],
+        String("apns.headers"),
+    )
+    assert_equal(
+        apns_headers.get(String("apns-priority")).as_string(),
+        "5",
+        "the only APNs priority of a background push",
+    )
+    assert_equal(
+        apns_headers.get(String("apns-push-type")).as_string(),
+        "background",
+        "the apns background push type",
+    )
+    var payload = apns.get(String("payload"))
+    _expect(_member_keys(payload), [String("aps")], String("apns.payload"))
+    var aps = payload.get(String("aps"))
+    _expect(
+        _member_keys(aps), [String("content-available")], String("apns.aps")
+    )
+    var available = aps.get(String("content-available"))
+    assert_true(
+        available.is_integral_number(),
+        "content-available is a JSON number, not a string",
+    )
+    assert_equal(
+        available.as_int64(), Int64(1), "the iOS background-fetch wake"
+    )
+
+    var webpush = m.get(String("webpush"))
+    _expect(_member_keys(webpush), [String("headers")], String("webpush"))
+    var webpush_headers = webpush.get(String("headers"))
+    _expect(
+        _member_keys(webpush_headers),
+        [String("Urgency"), String("TTL")],
+        String("webpush.headers"),
+    )
+    assert_equal(
+        webpush_headers.get(String("Urgency")).as_string(),
+        "high",
+        "the webpush high-urgency wake",
+    )
+    assert_equal(
+        webpush_headers.get(String("TTL")).as_string(),
+        "3600",
+        "an hour in the push service for an offline browser",
+    )
+    print("  test_build_fcm_message_json_background_wake_shape PASS")
+
+
+def test_wake_without_source_sends_no_source_key() raises:
+    var two = FcmWake(String("evt-0001"), String("job.failed"))
+    assert_true(not two.source, "no source given")
+    var golden = (
+        String('{"message":{"token":"')
+        + _TOKEN
+        + '","data":{"id":"evt-0001","kind":"job.failed"},'
+        + _STANZAS
+        + "}}"
+    )
+    var body = fcm_message_json(String(_TOKEN), two)
+    assert_equal(body, golden)
+    assert_equal(body.find(String('"source"')), -1, "no source key at all")
+    _expect(
+        _keys(body, String("data")),
+        [String("id"), String("kind")],
+        String("data"),
+    )
+    var none = FcmWake(String("evt-0001"), String("job.failed"), None)
+    assert_equal(fcm_message_json(String(_TOKEN), none), golden)
+    print("  test_wake_without_source_sends_no_source_key PASS")
 
 
 def test_escaping() raises:
@@ -231,6 +365,8 @@ def test_adc_scope_on_the_wire() raises:
 def main() raises:
     test_golden_body()
     test_data_key_set()
+    test_build_fcm_message_json_background_wake_shape()
+    test_wake_without_source_sends_no_source_key()
     test_escaping()
     test_refusals()
     test_adc_scope_on_the_wire()

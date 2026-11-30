@@ -5,16 +5,21 @@
 //! exit status, stdout (the labels, one per line, exactly) and the verdict
 //! line on stderr.
 //!
-//!   - whole: a list holding the aggregate prints the whole macOS set alone.
+//!   - whole: a list holding the aggregate prints the whole macOS set and the
+//!     set of the examples' macOS twins.
 //!   - some: the `:lib`s of set packages, with another target of one of
 //!     them, print those `:lib`s once each in DARWIN_PACKAGES' order.
-//!   - none: a list reaching no library of the set prints nothing.
+//!   - example: one common-task example, with its files, the examples'
+//!     aggregate and the pages check, prints that example's macOS twin alone.
+//!   - none: a list reaching no library of the set and no example prints
+//!     nothing.
 //!   - empty: an empty list prints nothing.
 //!   - broken: a line that is not a label fails the command, naming it, and
 //!     prints nothing.
 //! Catches the argument file and the command's flag disagreeing (every list
-//! read as empty: whole and some fail), the verdict or the labels printed to
-//! the wrong stream, and a refusal that no longer fails the command.
+//! read as empty: whole, some and example fail), the twins read off a set that
+//! has none (example fails), the verdict or the labels printed to the wrong
+//! stream, and a refusal that no longer fails the command.
 const std = @import("std");
 const lib = @import("lib/lib.zig");
 
@@ -31,15 +36,21 @@ const Row = struct {
 };
 
 const ROWS = [_]Row{
-    .{ .name = "whole", .list = "komira//ci:pr\n", .stdout = &.{"komira//release:mopm_darwin_libs"}, .verdict = "darwin: WHOLE: the change is built as komira//ci:pr, so the whole macOS set is" },
+    .{ .name = "whole", .list = "komira//ci:pr\n", .stdout = &.{ "komira//release:mopm_darwin_libs", "komira//python/docs/tasks:examples_macos_arm64" }, .verdict = "darwin: WHOLE: the change is built as komira//ci:pr, so the whole macOS set and every example's macOS twin are" },
     .{
         .name = "some",
         .list = "komira//src/wkt:lib\nkomira//src/encoding:test_hex\nkomira//src/encoding:lib\nkomira//src/wkt:lib\n",
         .stdout = &.{ "komira//src/encoding:lib", "komira//src/wkt:lib" },
         .verdict = "darwin: SOME: 2 of the ",
     },
-    .{ .name = "none", .list = "komira//tools/build/ci:change\nkomira//src/encoding:test_hex\n", .stdout = &.{}, .verdict = "darwin: NONE: the change reaches no library of the macOS set" },
-    .{ .name = "empty", .list = "", .stdout = &.{}, .verdict = "darwin: NONE: the change reaches no library of the macOS set" },
+    .{
+        .name = "example",
+        .list = "komira//python/docs/tasks:1-read-csv-file__files\nkomira//python/docs/tasks:1-read-csv-file\nkomira//python/docs/tasks:examples\nkomira//python/docs/tasks:pages\n",
+        .stdout = &.{"komira//python/docs/tasks:1-read-csv-file_macos_arm64"},
+        .verdict = "darwin: SOME: 1 of the ",
+    },
+    .{ .name = "none", .list = "komira//tools/build/ci:change\nkomira//src/encoding:test_hex\n", .stdout = &.{}, .verdict = "darwin: NONE: the change reaches no library of the macOS set and no example" },
+    .{ .name = "empty", .list = "", .stdout = &.{}, .verdict = "darwin: NONE: the change reaches no library of the macOS set and no example" },
     .{ .name = "broken", .list = "komira//src/encoding:lib\nnot a label\n", .stdout = null, .verdict = "darwin: BROKEN: \"not a label\" is not a target label: the selector's output changed shape" },
 };
 

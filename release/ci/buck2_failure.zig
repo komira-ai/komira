@@ -6,7 +6,11 @@
 //! It reads the log of the failed step (buck2's output, as the buck2-farm
 //! action tees it), takes what buck2 said after its last failure line
 //! (`BUILD FAILED`, `BXL FAILED`, `TEST FAILED`, `Command failed:`), or the
-//! last lines of the log when there is none, and appends
+//! last lines of the log when there is none, and the targets the log names:
+//! those of buck2's `Failed to build '<target> (...)'` lines after `BUILD
+//! FAILED`, or, when buck2 printed no result line (it was stopped while it
+//! built, as when the step's bound runs out), those of its last `Waiting on
+//! <target> (...)` progress lines. It appends
 //!   - to --github-output, one line `message=<message>` (the message as one
 //!     line: `%`, CR and LF escaped as in a workflow command), and
 //!   - to --summary-file, the failed step and the lines as a code block.
@@ -43,7 +47,8 @@ fn run() !void {
     };
     const log: []const u8 = std.fs.cwd().readFileAlloc(a, args.log, 1 << 28) catch "";
     const block = try lib.failureBlock(a, log);
-    const msg = try lib.message(a, args.step, block);
+    const targets = try lib.targetsOf(a, log, block);
+    const msg = try lib.message(a, args.step, block, targets);
     appendFile(args.github_output, try lib.outputLine(a, msg));
-    appendFile(args.summary_file, try lib.summaryText(a, args.step, block));
+    appendFile(args.summary_file, try lib.summaryText(a, args.step, block, targets));
 }

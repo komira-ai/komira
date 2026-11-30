@@ -32,7 +32,7 @@ comptime SX_LIKE: UInt8 = 8  # `child [NOT] LIKE 'pat'` (child in _agg; pat in t
 comptime SX_CALL: UInt8 = 9  # scalar fn call `name(args...)` (name in `text`; args in _call)
 comptime SX_SUBQUERY: UInt8 = 10  # subquery reference by index (int_val -> SelectStmt.subqueries): the GENERIC subquery-operand node. Scalar `(SELECT ...)` AND the predicate subqueries — `[NOT] EXISTS (...)`, `x [NOT] IN (...)` — all use this node. The referenced `SubqueryDef.kind` (scalar / exists / not-exists / in / not-in) drives how the query binder pre-binds it; the outer binder just looks up `prebound[idx]` regardless of kind (a scalar Expr for SCALAR, a boolean predicate Expr for EXISTS/IN).
 comptime SX_CASE: UInt8 = 11  # `CASE [operand] WHEN cond THEN res ... [ELSE default] END`. Children in `_case`: parallel WHEN-condition / THEN-result Slabs + a 0/1-entry ELSE Slab. A SIMPLE case (`CASE x WHEN v THEN ...`) is DESUGARED at parse time into a searched CASE (each condition becomes `x = v`), so the binder + AST only ever see the searched form. Binds to an `EXPR_WHEN` IR node (`_bind_case`); an omitted ELSE binds to a NULL literal (SQL default). The q8 market-share `sum(CASE WHEN ... THEN ... ELSE 0 END)` routes its CASE through the aggregate-argument binder (`_bind_agg_from_sx` -> `_bind_scalar`).
-comptime SX_WINDOW: UInt8 = 12  # `f(...) OVER (PARTITION BY ... ORDER BY ... [ROWS/RANGE frame])` window function. Metadata in `_window` (a `SqlWindowData`): the SXWIN_* function, the aggregate ARG column (empty for ranking fns), the partition/order column lists + descending flags + written NULLS placement, and the frame bounds. `SqlWindowData` holds NO nested `SqlExpr` (arg + partition/order are plain column NAMES, per the corpus), so the AST stays ACYCLIC through this node (no new recursion cycle / no AOT-wedge risk). Binds to a `LogicalPlan.partition_by` (PLAN_PARTITION_BY) node — the existing engine window operator, no new executor.
+comptime SX_WINDOW: UInt8 = 12  # `f(...) OVER (PARTITION BY ... ORDER BY ... [ROWS/RANGE frame])` window function. Metadata in `_window` (a `SqlWindowData`): the SXWIN_* function, the aggregate ARG column (empty for ranking fns), the partition/order column lists + descending flags + written NULLS placement, and the frame bounds. `SqlWindowData` holds NO nested `SqlExpr` (arg + partition/order are plain column NAMES, per the corpus), so the AST stays ACYCLIC through this node (no new recursion cycle / no AOT-wedge risk). Binds to a `LogicalPlan.partition_by` (PLAN_PARTITION_BY) node — the existing engine window operator, no new executor. As a SELECT item the node's column is the item; nested in a SELECT or ORDER BY expression it is computed under a hidden column the expression reads (`_bind_window_projection`).
 comptime SX_UNARY: UInt8 = 13  # `NOT child` / `child IS [NOT] NULL` — a UNARY predicate. The SXUN_* code is in `op`; the child lives in the `_agg` slot, exactly as SX_LIKE's does. ⚠ THE `_agg` REUSE IS DELIBERATE, NOT A SHORTCUT: a new `Optional[SqlAggData]`-shaped FIELD would add another self-referential storage path for Mojo's AOT whole-program synthesis to walk, and this frontend has already paid for one of those (see SX_SUBQUERY's note on the `_bind_scalar <-> _bind_select` cycle that deadlocks the compiler). One-child nodes share one slot.
 comptime SX_BOOL: UInt8 = 14  # `TRUE` / `FALSE`, value in `int_val` (0/1). ⚠ NOT folded into SX_INT: `flag = 1` and `flag = true` are different queries, only the second type-checks against a BOOL column, and binding a bool literal as an integer would push the type error down into a comparison kernel instead of raising in the binder.
 
@@ -158,6 +158,14 @@ comptime SUBQ_EXCEPT: UInt8 = 8
 # A branch joined by bare `UNION` / `UNION DISTINCT` (bound to a distinct over
 # the union of its inputs), a branch as the two above are.
 comptime SUBQ_UNION: UInt8 = 9
+
+# `FROM <relation> PIVOT (...)` (10) and `FROM <relation> UNPIVOT (...)` (11):
+# a relation reshaped between long and wide form. Like `SUBQ_DERIVED` each binds
+# to a plan registered in the CTE scope under its relation key and pushes a
+# placeholder into `prebound`; the clause itself is the entry's `pivot`
+# (`sql_pivot_spec.PivotSpec`) and `sql_bind_pivot` lowers it.
+comptime SUBQ_PIVOT: UInt8 = 10
+comptime SUBQ_UNPIVOT: UInt8 = 11
 
 # The qualifier the parser gives the derived table it wraps a whole UNION ALL in
 # when the last branch carries ORDER BY / LIMIT / OFFSET (the clauses belong to
@@ -858,6 +866,17 @@ struct SqlWindowData(Copyable, Movable):
     var partition_qual: List[String]  # parallel to `partition_by`
     var order_qual: List[String]  # parallel to `order_by`
     var nulls_first: List[Optional[Bool]]  # parallel to `order_by`
+    # HOW THE WINDOW WAS WRITTEN, for the name DuckDB gives an unaliased item
+    # (`sql_window_text`); none changes what the window computes. The
+    # function's source name (`mean` / `avg`, `rank_dense` / `dense_rank`;
+    # "" when built by hand), a written `ASC` per ORDER BY key (parallel to
+    # `order_by`), a written LAG / LEAD offset (`lag(x, 1)` is `lag(x)`), and
+    # a written NULL DEFAULT (`lag(x, 1, NULL)`, which leaves `has_default`
+    # False).
+    var func_text: String
+    var asc_written: List[Bool]
+    var offset_written: Bool
+    var null_default: Bool
 
     def __init__(
         out self,
@@ -879,6 +898,12 @@ struct SqlWindowData(Copyable, Movable):
         self.nulls_first = List[Optional[Bool]]()
         for _ in range(len(order_by)):
             self.nulls_first.append(Optional[Bool](None))
+        self.func_text = String("")
+        self.asc_written = List[Bool]()
+        for _ in range(len(order_by)):
+            self.asc_written.append(False)
+        self.offset_written = False
+        self.null_default = False
         self.partition_by = partition_by^
         self.order_by = order_by^
         self.descending = descending^
@@ -1283,6 +1308,7 @@ struct SqlExpr(Movable):
 # catalog table or `FROM x` can collide with it (the `CAST_DESUGAR_NAME` trick).
 comptime FROM_LESS_RELATION: String = "from-less select"
 
+from .sql_pivot_spec import PivotSpec
 from .sql_tvf_options import (
     TVF_NONE, TVF_PARQUET, TVF_CSV, TVF_JSON, TVF_AVRO, TVF_ICEBERG,
     HIVE_PARTITIONING_AUTO, HIVE_PARTITIONING_ON, HIVE_PARTITIONING_OFF,
@@ -1566,6 +1592,9 @@ struct SubqueryDef(Movable):
       - SUBQ_UNION_ALL / SUBQ_UNION / SUBQ_INTERSECT / SUBQ_EXCEPT -> a branch
                             of a set-operation chain, bound by the chain's head
                             (`sql_bind_set_op`); it pushes a placeholder.
+      - SUBQ_PIVOT / SUBQ_UNPIVOT -> a reshaped relation, bound by
+                            `sql_bind_pivot` from the body and `pivot`, and
+                            registered under `derived_alias` as SUBQ_DERIVED is.
 
     The `Slab[SubqueryDef]` storage on `SelectStmt` is byte-backed (its inner
     `List[UInt8]` carries no direct `SubqueryDef` FIELD), which breaks the
@@ -1583,6 +1612,9 @@ struct SubqueryDef(Movable):
     # when non-empty its length MUST equal the body's output column count and the
     # binder positionally renames the derived relation's output columns to these.
     var col_names: List[String]
+    # SUBQ_PIVOT / SUBQ_UNPIVOT: the clause (its FOR / IN lists); empty for
+    # every other kind.
+    var pivot: PivotSpec
 
     def __init__(out self, var body: SelectStmt, kind: UInt8, in_lhs_col: String = String(""), derived_alias: String = String(""), in_lhs_qualifier: String = String("")):
         self.body = body^
@@ -1591,6 +1623,7 @@ struct SubqueryDef(Movable):
         self.in_lhs_qualifier = in_lhs_qualifier
         self.derived_alias = derived_alias
         self.col_names = List[String]()
+        self.pivot = PivotSpec()
 
     def __init__(out self, var body: SelectStmt, kind: UInt8, in_lhs_col: String, derived_alias: String, var col_names: List[String]):
         self.body = body^
@@ -1599,6 +1632,18 @@ struct SubqueryDef(Movable):
         self.in_lhs_qualifier = String("")
         self.derived_alias = derived_alias
         self.col_names = col_names^
+        self.pivot = PivotSpec()
+
+    def __init__(out self, var body: SelectStmt, kind: UInt8, derived_alias: String, var pivot: PivotSpec):
+        """A SUBQ_PIVOT / SUBQ_UNPIVOT entry: its body, its relation key and
+        its clause."""
+        self.body = body^
+        self.kind = kind
+        self.in_lhs_col = String("")
+        self.in_lhs_qualifier = String("")
+        self.derived_alias = derived_alias
+        self.col_names = List[String]()
+        self.pivot = pivot^
 
 
 struct JoinClause(Movable):
@@ -1680,6 +1725,10 @@ struct SqlStatement(Movable):
                         pair is validated at parse time against
                         `write_target_supported`.
         replace       — STMT_CREATE_TABLE_AS: True for `CREATE OR REPLACE TABLE`.
+        partition_by  — STMT_COPY: the column names of a `PARTITION_BY` option,
+                        as written (empty for a COPY to one file and for
+                        every other kind; sql_copy_partition says what is
+                        accepted).
         csv           — STMT_COPY to CSV: the delimiter, quoting, NULL text,
                         header and date formats its options give
                         (`CsvWriteDialect`; DuckDB's defaults otherwise).
@@ -1693,6 +1742,7 @@ struct SqlStatement(Movable):
     var fmt: UInt8
     var codec: UInt8
     var replace: Bool
+    var partition_by: List[String]
     var csv: CsvWriteDialect
 
     def __init__(
@@ -1704,6 +1754,7 @@ struct SqlStatement(Movable):
         fmt: UInt8 = WFMT_PARQUET,
         codec: UInt8 = WCOMP_SNAPPY,
         replace: Bool = False,
+        var partition_by: List[String] = List[String](),
         var csv: CsvWriteDialect = CsvWriteDialect(),
     ):
         self.kind = kind
@@ -1713,4 +1764,5 @@ struct SqlStatement(Movable):
         self.fmt = fmt
         self.codec = codec
         self.replace = replace
+        self.partition_by = partition_by^
         self.csv = csv^

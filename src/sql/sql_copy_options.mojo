@@ -17,6 +17,8 @@
 #   COMPRESSION_LEVEL <int>
 #   HEADER <true|false>               csv
 #   ARRAY <true|false>                json
+#   PARTITION_BY <name> | (<name>, ...)   parquet and csv; the parser reads
+#                                     the names (`sql_copy_partition`)
 #   DELIMITER | DELIM | SEP '<s>'     csv
 #   QUOTE '<s>'   ESCAPE '<s>'        csv
 #   NULL | NULLSTR '<s>'              csv
@@ -60,8 +62,8 @@ comptime COPY_VALUE_INT: UInt8 = 2
 """An integer option value."""
 
 comptime _OPTION_LIST = (
-    "FORMAT / COMPRESSION / COMPRESSION_LEVEL / HEADER / ARRAY / DELIMITER /"
-    " QUOTE / ESCAPE / NULL / DATEFORMAT / TIMESTAMPFORMAT"
+    "FORMAT / COMPRESSION / COMPRESSION_LEVEL / HEADER / ARRAY / PARTITION_BY"
+    " / DELIMITER / QUOTE / ESCAPE / NULL / DATEFORMAT / TIMESTAMPFORMAT"
 )
 """The options this engine takes, for a message."""
 
@@ -245,6 +247,7 @@ struct CopyOptions(Movable):
     var null_text: Optional[String]
     var date_format: Optional[String]
     var timestamp_format: Optional[String]
+    var partitioned: Bool
 
     def __init__(out self):
         self._seen = List[String]()
@@ -260,6 +263,22 @@ struct CopyOptions(Movable):
         self.null_text = Optional[String]()
         self.date_format = Optional[String]()
         self.timestamp_format = Optional[String]()
+        self.partitioned = False
+
+    def add_partition_by(mut self, name: String) raises:
+        """Record a PARTITION_BY option (spelled `name`), whose column names
+        the parser reads itself (`sql_copy_partition.parse_partition_by`).
+
+        Raises:
+            a second PARTITION_BY.
+        """
+        if self.partitioned:
+            raise Error(
+                "SQL syntax error: the COPY option PARTITION_BY is given twice"
+            )
+        self.partitioned = True
+        self._seen.append(String("PARTITION_BY"))
+        self._spelled.append(name)
 
     def add(mut self, name: String, value: CopyOptionValue) raises:
         """Record the option `name` (as the tokenizer gives it, lower-folded)
@@ -345,6 +364,11 @@ struct CopyOptions(Movable):
                     " writes newline-delimited objects (DuckDB's ARRAY false); it"
                     " cannot emit a single JSON array"
                 )
+        if self.partitioned and fmt == WFMT_JSONL:
+            raise Error(
+                "SQL not supported: COPY option PARTITION_BY applies to FORMAT"
+                " 'parquet' or 'csv', not 'json' (DuckDB refuses it for JSON too)"
+            )
         if self.level:
             var level = self.level.value()
             var want = _codec_fixed_level(codec)

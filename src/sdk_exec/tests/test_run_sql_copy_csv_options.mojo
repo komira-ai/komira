@@ -50,6 +50,11 @@
 #     the writer knows whether a column uses it.
 #   * test_compressed_with_options: DELIMITER ';' with HEADER false and
 #     COMPRESSION gzip is the gzip of those bytes.
+#   * test_partitioned_files_take_the_options: PARTITION_BY (k) with
+#     DELIMITER ';', HEADER false, NULL 'NA' and DATEFORMAT writes each
+#     `k=<value>/data_0.csv` in that dialect, as DuckDB does, and a
+#     DATEFORMAT DuckDB refuses is refused before the target directory is
+#     made. Catches the partitioned writer writing DuckDB's default dialect.
 #   * test_refused_options_touch_no_file: DATEFORMAT '%Q' and
 #     TIMESTAMPFORMAT '' over columns they apply to, `%n`, a two-byte
 #     delimiter, QUOTE inside DELIMITER, the delimiter inside NULL, an
@@ -373,6 +378,39 @@ def test_compressed_with_options() raises:
     )
 
 
+def test_partitioned_files_take_the_options() raises:
+    var ctx = _context()
+    var d = _dir("partitioned")
+    var tree = d + "/tree"
+    _copy(
+        ctx,
+        "COPY (SELECT k, s, d FROM u ORDER BY k) TO '" + tree + "' (FORMAT csv,"
+        " PARTITION_BY (k), DELIMITER ';', HEADER false, NULL 'NA',"
+        " DATEFORMAT '%d/%m/%Y')",
+        5,
+    )
+    var want: List[String] = [
+        "\"x;y\";02/01/2020\n",
+        ";NA\n",
+        "NA;31/12/1969\n",
+        "\"say \"\"hi\"\"\n\";15/03/-43\n",
+        "\"NA\";27/11/2026\n",
+    ]
+    for k in range(5):
+        assert_equal(
+            _text(tree + "/k=" + String(k) + "/data_0.csv"), want[k], "k=" + String(k)
+        )
+    var refused = d + "/refused"
+    _refusal(
+        ctx,
+        "COPY (SELECT k, s, d FROM u ORDER BY k) TO '" + refused + "' (FORMAT csv,"
+        " PARTITION_BY (k), DATEFORMAT '%Q')",
+        STEP_EXECUTE,
+        "CSV_DIALECT_INVALID: COPY ... (DATEFORMAT '%Q'): Failed to parse format specifier %Q: Unrecognized format for strftime/strptime: %Q",
+    )
+    _assert_only(d, ["tree"])
+
+
 def test_refused_options_touch_no_file() raises:
     var ctx = _context()
     var d = _dir("refused")
@@ -404,7 +442,7 @@ def test_refused_options_touch_no_file() raises:
     )
     _refusal(
         ctx, copy + "(FORCE_QUOTE k)", STEP_PARSE,
-        "SQL not supported: COPY option 'force_quote' (FORMAT / COMPRESSION / COMPRESSION_LEVEL / HEADER / ARRAY / DELIMITER / QUOTE / ESCAPE / NULL / DATEFORMAT / TIMESTAMPFORMAT)",
+        "SQL not supported: COPY option 'force_quote' (FORMAT / COMPRESSION / COMPRESSION_LEVEL / HEADER / ARRAY / PARTITION_BY / DELIMITER / QUOTE / ESCAPE / NULL / DATEFORMAT / TIMESTAMPFORMAT)",
     )
     _refusal(
         ctx, copy + "(FORMAT parquet, DELIMITER ';')", STEP_PARSE,

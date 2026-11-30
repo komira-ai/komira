@@ -27,6 +27,7 @@ from bench_duckdb import (
     DuckDbSession,
     DuckDbTransport,
     FairnessSettings,
+    ResultSet,
     ResultSignature,
     check_order,
     compare_signatures,
@@ -46,12 +47,13 @@ from bench_report import (
     validate_result,
 )
 
-from .arm import ARM_BIND_FAIL, ARM_EXEC_FAIL, ARM_REFUSED, ArmAnswer, EngineArm
+from .arm import ARM_BIND_FAIL, ARM_EXEC_FAIL, ARM_REFUSED, ArmAnswer, ArmIdentity, EngineArm, LANE_IN_PROCESS
 from .cache import CacheDropper
 from .measure import CheckRun, EngineRuns, KomiraCheck, Sweeps, check_komira, duckdb_check_run, measure
 from .query import QuerySpec
 from .settings import HostFacts, RunInputs, RunSettings
 from .tables import TableBinding, scale_of, tables_of
+from .values import values_only_rows
 
 comptime CAUSE_NOT_RUN: String = "komira did not run"
 comptime CAUSE_WRONG_ANSWER: String = "answer differs from duckdb"
@@ -91,7 +93,11 @@ struct QueryOutcome(Copyable, Movable):
 struct RunOutput(Copyable, Movable):
     """Everything a run produced: the warm result, the cold result when cold
     was measured (else `cold_note` says why not), one outcome per query in
-    order, and what DuckDB read back of the shared settings."""
+    order, and what DuckDB read back of the shared settings; `arm`, who the
+    arm was (its identity with the blanks filled from the run: the komira
+    version and the numbers of the settings), and `values_only`, whether its
+    answers were compared by value alone. A run sets those two; a new output
+    holds an in-process arm compared exactly."""
 
     var warm: BenchResult
     var cold: Optional[BenchResult]
@@ -99,6 +105,8 @@ struct RunOutput(Copyable, Movable):
     var outcomes: List[QueryOutcome]
     var fairness: FairnessSettings
     var queries: List[QuerySpec]
+    var arm: ArmIdentity
+    var values_only: Bool
 
     def __init__(
         out self,
@@ -115,6 +123,8 @@ struct RunOutput(Copyable, Movable):
         self.outcomes = outcomes^
         self.fairness = fairness^
         self.queries = queries^
+        self.arm = ArmIdentity(String(LANE_IN_PROCESS), String(""), String(""), String(""), String(""))
+        self.values_only = False
 
 
 def _single_quoted(text: String) -> String:
@@ -179,7 +189,7 @@ struct _Checked(Copyable, Movable):
         self.note = note^
 
 
-def _checked(query: QuerySpec, answer: ArmAnswer, reference: ResultSignature) raises -> _Checked:
+def _checked(query: QuerySpec, answer: ArmAnswer, reference_rows: ResultSet, values_only: Bool) raises -> _Checked:
     if answer.kind == ARM_REFUSED:
         return _Checked(
             StageOutcome.unsupported(answer.detail.copy()),
@@ -204,7 +214,14 @@ def _checked(query: QuerySpec, answer: ArmAnswer, reference: ResultSignature) ra
             False,
             answer.detail.copy(),
         )
-    var got = signature_of(answer.rows)
+    var got: ResultSignature
+    var reference: ResultSignature
+    if values_only:
+        got = signature_of(values_only_rows(answer.rows))
+        reference = signature_of(values_only_rows(reference_rows))
+    else:
+        got = signature_of(answer.rows)
+        reference = signature_of(reference_rows)
     var verdict = compare_signatures(got, reference)
     if not verdict.identical:
         return _Checked(
@@ -236,6 +253,18 @@ def _checked(query: QuerySpec, answer: ArmAnswer, reference: ResultSignature) ra
         True,
         String(""),
     )
+
+
+def _filled_identity(var identity: ArmIdentity, inputs: RunInputs, settings: RunSettings) -> ArmIdentity:
+    """`identity` with an empty version taken as the run's komira version and
+    an empty thread count or memory limit as the number the settings gave."""
+    if identity.version.byte_length() == 0:
+        identity.version = inputs.host.komira_version.copy()
+    if identity.threads.byte_length() == 0:
+        identity.threads = String(settings.threads)
+    if identity.memory_limit.byte_length() == 0:
+        identity.memory_limit = String(settings.memory_limit_bytes) + String(" bytes")
+    return identity^
 
 
 def _run_info(
@@ -398,6 +427,8 @@ def run_queries[
     var fairness = session.start(settings.threads, settings.memory_limit_bytes)
     register_duckdb(session, tables)
     arm.prepare(tables, settings.threads, settings.memory_limit_bytes)
+    var identity = _filled_identity(arm.identity(), inputs, settings)
+    var values_only = arm.values_only()
 
     var cold_on = settings.cold_sweeps > 0
     var cold_note = String("")
@@ -436,7 +467,7 @@ def run_queries[
                 raise Error("duckdb failed on " + q.key() + ": " + reference.error)
         var duckdb_check = duckdb_check_run(reference)
         ref answer = komira_check.answer
-        var checked = _checked(q, answer, signature_of(reference.rows))
+        var checked = _checked(q, answer, reference.rows, values_only)
         if checked.verified:
             var w = measure(
                 session, arm, dropper, clock, q, files,
@@ -489,4 +520,7 @@ def run_queries[
         )
         validate_result(r)
         cold = Optional[BenchResult](r^)
-    return RunOutput(warm^, cold^, cold_note^, outcomes^, fairness^, queries.copy())
+    var out = RunOutput(warm^, cold^, cold_note^, outcomes^, fairness^, queries.copy())
+    out.arm = identity^
+    out.values_only = values_only
+    return out^
