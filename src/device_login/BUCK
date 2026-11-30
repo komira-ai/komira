@@ -1,0 +1,68 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Device login (RFC 8628) for a login service: the device code, the
+# `XXXX-XXXX` user code drawn without modulo bias and the refresh token; the
+# pure poll, approve and deny decisions; `DeviceLoginStore[DB]` over the
+# backend-neutral db `Database` (authorize, a poll that redeems an approved
+# request once and mints its tokens then, approve and deny by the exact user
+# code, and a refresh that rotates the token and revokes the family when a
+# used one comes back), every code and token kept only as its SHA-256; and
+# the SQL migration chain.
+#
+# The welded tests:
+# - test_codes: each code's exact string from pinned bytes; bytes of 248 or
+#   more drawn again wherever they fall; every alphabet character reachable
+#   at every position, 8 bytes per character; a wrong-length or failed draw
+#   makes no code.
+# - test_decisions: each poll answer, expiry before every status, the polling
+#   interval at its boundary, each approve and deny row, and the answers'
+#   names and statuses; no database.
+# - test_store_sqlite: the migration chain, then authorize, poll, approve and
+#   deny on SQLite, a `test_deps` package (it reaches the tests only, never a
+#   consumer).
+# - test_refresh_sqlite: the poll that redeems a request once, the tokens
+#   kept only as hashes, rotation, reuse revoking the family, and the
+#   family's end 14 days after the approve, on SQLite.
+# - test_races: another call that commits between the store's read and its
+#   write, and a write that fails, through a delegating database.
+# - test_no_product_vocabulary: the sources name no product concept and hold
+#   no early date (komira_test_vocabulary).
+mojo_library(
+    name = "device_login",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The Mojo libraries this package builds on, with the closures of
+    # login_tokens and oauth.
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/crypto:crypto",
+        "//src/db:db",
+        "//src/encoding:encoding",
+        "//src/jose:jose",
+        "//src/json:json",
+        "//src/jwks:jwks",
+        "//src/login_tokens:login_tokens",
+        "//src/oauth:oauth",
+        "//src/secret_store:secret_store",
+    ],
+    test_deps = [
+        "//src/db_sqlite:db_sqlite",
+        "//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary",
+    ],
+    test_srcs = [
+        "tests/test_codes.mojo",
+        "tests/test_decisions.mojo",
+        "tests/test_no_product_vocabulary.mojo",
+        "tests/test_races.mojo",
+        "tests/test_refresh_sqlite.mojo",
+        "tests/test_store_sqlite.mojo",
+    ],
+    test_data = {
+        # The vocabulary test reads the library's own sources, staged at their
+        # repository paths.
+        "tests/test_no_product_vocabulary.mojo": glob(
+            ["**/*.mojo"],
+            exclude = ["tests/**/*.mojo"],
+        ),
+    },
+    visibility = ["PUBLIC"],
+)
