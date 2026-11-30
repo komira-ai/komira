@@ -1,3 +1,4 @@
+<!-- generated from README.src.md by ./buck2 build 'tests//functional/readme_examples/expected_output:expected_output[tests][readme][fill]' --out tools/build/tests/functional/readme_examples/expected_output/README.md; edit README.src.md, not this file -->
 # expected_output
 
 A fixture of the README examples tool: a source-first README whose example

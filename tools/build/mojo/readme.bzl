@@ -21,10 +21,14 @@ README shows through include markers (docs/design/documentation_tests.md):
 
     readme_examples = glob(["examples/*.mojo"])
 
-Each file is compiled against the library and run as a welded test of its
-own, and the README is held to the files byte for byte (the gate below).
-`readme_examples` needs the README; `[]` is a source-first README that shows
-no example. An example may carry `examples/<name>.expected_output.txt`: its
+Its README.md is then generated: the author edits README.src.md (prose and
+include markers, never code) and README.md is what the README tool writes
+from it, each include's fence filled from its file, under a first line that
+names the source and the command (`[tests][readme][fill]`, below). Each file
+is compiled against the library and run as a welded test of its own, and
+README.md is held to what generation writes, byte for byte (the gate below).
+`readme_examples` needs README.md and README.src.md; `[]` is a source-first
+README that shows no example. An example may carry `examples/<name>.expected_output.txt`: its
 run's stdout must then be that file byte for byte. The macro adds every such
 file of the package to `readme_examples` itself (with_expected_outputs), so
 none is left out of the list by its glob.
@@ -76,7 +80,47 @@ def readme_kwargs(kwargs):
         return
     kwargs["readme"] = found[0]
     kwargs["readme_tool"] = _README_TOOL
+    source_kwargs(kwargs)
+
+def source_kwargs(kwargs):
+    """Sets, in `kwargs` of a library that takes its package's README.md,
+    `readme_command` (the command that writes a generated README.md, which
+    its first line and a stale refusal name) and, for a source-first README
+    (`readme_examples` listed), `readme_source` (the package's README.src.md,
+    refused when there is none) and the expected outputs (with_expected_outputs).
+    A README.src.md beside an inline README is refused: nothing would read it.
+    mojo_adopted_library calls it too (adopt.bzl)."""
+    name = kwargs.get("name", "mojo_library")
+    if "readme_source" in kwargs or "readme_command" in kwargs:
+        fail("{}: `readme_source` and `readme_command` are set by the macro with the README; do not pass them".format(name))
+    kwargs["readme_command"] = fill_command(name)
+    found = glob([_SOURCE])
+    if kwargs.get("readme_examples") == None:
+        if found:
+            fail("{}: //{} holds {}, the source of a generated README, and the library lists no `readme_examples`".format(name, package_name(), _SOURCE))
+        return
+    if not found:
+        fail("{}: a source-first README.md is generated from {}, and //{} holds none; write it (the README's prose and include markers, no fence under them)".format(name, _SOURCE, package_name()))
+    kwargs["readme_source"] = found[0]
     with_expected_outputs(kwargs)
+
+def fill_command(name):
+    """The command, run from the repository root, that writes the README.md of
+    the library `name` of this BUCK file from its README.src.md: building its
+    `[tests][readme][fill]` into the file (`buck2 build --out`)."""
+    cell = get_cell_name()
+    root = read_root_config("cells", cell, None)
+    pkg = package_name()
+    if root == None:
+        fail("{}: the cell {} has no path under [cells] of the root .buckconfig, so the command that writes its README.md cannot name the file".format(name, cell))
+    if root in (".", ""):
+        target = "//{}:{}".format(pkg, name)
+        path = pkg
+    else:
+        target = "{}//{}:{}".format(cell, pkg, name)
+        path = root + "/" + pkg if pkg else root
+    readme = (path + "/README.md") if path else "README.md"
+    return "./buck2 build '{}[tests][readme][fill]' --out {}".format(target, readme)
 
 def with_expected_outputs(kwargs):
     """Adds to a source-first library's `readme_examples` (in `kwargs`)
@@ -123,14 +167,16 @@ def with_expected_outputs(kwargs):
 # tool's `check` holds the README to the files (every listed file shown by
 # exactly one include, every ```mojo fence an include, each fence its file
 # byte for byte, the text-fence rule; include.zig, the `readme` row of the rule
-# table a task page's `task` row shares), and the marker joins its line and
-# every file's marker. An example with `examples/<name>.expected_output.txt`
-# is run with the gate's `--stdout`, and the tool's `compare-output` holds that
-# stdout to the file; its marker joins too. `[tests][readme][check]` is the
-# freshness check alone and `[tests][readme][fill]` the patch that mends a
-# stale README, which the author applies with `git apply`: the same two
-# sub-targets, from the same implementation (pages.bzl), as a task tree's
-# `:pages` has.
+# table a task page's `task` row shares) on README.src.md, naming its lines,
+# and holds README.md to what generation writes from it (source.zig); the
+# marker joins its line and every file's marker. An example with
+# `examples/<name>.expected_output.txt` is run with the gate's `--stdout`, and
+# the tool's `compare-output` holds that stdout to the file; its marker joins
+# too. `[tests][readme][check]` is the freshness check alone and
+# `[tests][readme][fill]` the README.md generation writes, which the author
+# builds into the package (`--out`; README.md's first line gives the
+# command): the same two sub-targets, from the same implementation
+# (pages.bzl), as a task tree's `:pages` has.
 # `generate` still runs (it reads an included fence as a whole program) for
 # `[generated]` and the coverage build.
 
@@ -143,6 +189,9 @@ _RESERVED = ["check", "file", "fill", "generated", "migrated", "objects"]
 
 # The suffix of a README example's expected output, beside its `.mojo`.
 _EXPECTED = ".expected_output.txt"
+
+# The source a source-first README.md is generated from, beside it.
+_SOURCE = "README.src.md"
 
 def _tool_os_refusal(tool, os):
     """Why the exec_dep `tool` cannot run in an action of a toolchain whose
@@ -275,13 +324,15 @@ def _source_first(ctx, tc, import_name, closure, link_tail_args, env_args, rerun
 
     # The same check and fill as a task page's (pages.bzl): a stem starts with
     # a letter, so `_fresh` names no example's marker.
+    if ctx.attrs.readme_source == None or ctx.attrs.readme_command == None:
+        fail("{}: readme_examples is set and readme_source or readme_command is not; the macro sets them (README.src.md)".format(ctx.label))
     out = pages_check_and_fill(
         ctx,
         tool,
         "readme",
-        [page(readme, display, files)],
+        [page(readme, display, files, source = ctx.attrs.readme_source, command = ctx.attrs.readme_command)],
         "tests/readme/_fresh.passed",
-        "tests/readme/fill.patch",
+        "tests/readme/fill/README.md",
         env = salted(),
         category = "mojo_readme",
     )
@@ -319,7 +370,11 @@ def readme_gate(ctx, tc, import_name, ungated_tset, link_args, env_args, ships, 
             fail("{}: readme_tool is set and readme is not".format(ctx.label))
         if listed != None:
             fail("{}: readme_examples is set and readme is not".format(ctx.label))
+        if ctx.attrs.readme_source != None:
+            fail("{}: readme_source is set and readme is not".format(ctx.label))
         return None
+    if listed == None and ctx.attrs.readme_source != None:
+        fail("{}: readme_source is set and readme_examples is not; README.src.md is the source of a source-first README".format(ctx.label))
     if ctx.attrs.readme_tool == None:
         fail("{}: readme is set and readme_tool is not; the mojo_library macro sets both".format(ctx.label))
     refusal = _tool_os_refusal(ctx.attrs.readme_tool, tc.os)
@@ -383,13 +438,13 @@ def readme_gate(ctx, tc, import_name, ungated_tset, link_args, env_args, ships, 
         ))
         migrated = ctx.actions.declare_output("tests/readme/migrated", dir = True)
         ctx.actions.run(
-            cmd_args(tool, "migrate", "--readme", readme, "--display", display, "--out-dir", migrated.as_output()),
+            cmd_args(tool, "migrate", "--readme", readme, "--display", display, "--command", ctx.attrs.readme_command, "--out-dir", migrated.as_output()),
             env = salted(),
             category = "mojo_readme_migrate",
         )
         verified = ctx.actions.declare_output("tests/readme/migrated.verified")
         ctx.actions.run(
-            cmd_args(tool, "migrate", "--verify", "--readme", readme, "--display", display, "--migrated", migrated, "--out", verified.as_output()),
+            cmd_args(tool, "migrate", "--verify", "--readme", readme, "--display", display, "--command", ctx.attrs.readme_command, "--migrated", migrated, "--out", verified.as_output()),
             env = salted(),
             category = "mojo_readme_migrate_verify",
         )

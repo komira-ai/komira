@@ -91,9 +91,9 @@ test "every mojo fence is an include: a plain one and a module one are refused" 
     const a = arena.allocator();
     const c = try check(a, "```mojo\nprint(1)\n```\n\n```mojo module\ndef main():\n    pass\n```\n", &.{});
     try t.expectEqualStrings("src/p/README.md:1: a ```mojo fence that shows no file: every example of a source-first README is a file of examples/," ++
-        " shown by <!-- include examples/<name>.mojo --> on the line before its fence\n" ++
+        " shown by the line <!-- include examples/<name>.mojo --> under which generation writes its fence\n" ++
         "src/p/README.md:5: a ```mojo module fence that shows no file: every example of a source-first README is a file of examples/," ++
-        " shown by <!-- include examples/<name>.mojo --> on the line before its fence", try refusals(a, c));
+        " shown by the line <!-- include examples/<name>.mojo --> under which generation writes its fence", try refusals(a, c));
 }
 
 test "every listed file is shown by exactly one include" {

@@ -2,7 +2,7 @@
   "version": 1,
   "spec": "https://github.com/komira-ai/komira/blob/main/docs/design/documentation_tests.md#marker-comments",
   "about": "What a Markdown renderer that draws HTML comments as text must drop from a README: every HTML comment block whose first word is a marker word. Each case is a document (`markdown`) and the same document with exactly the lines of its marker comments removed (`shown`): a renderer passes a case when it renders `markdown` as it renders `shown`. Additions only: a new case or a new word, never a changed or removed one.",
-  "marker_words": ["include", "not-tested:", "mojo-hidden"],
+  "marker_words": ["include", "not-tested:", "mojo-hidden", "generated"],
   "cases": [
     {
       "name": "include before a fence",
@@ -63,6 +63,11 @@
       "name": "a marker inside another comment goes with that comment",
       "markdown": "<!-- a note\n<!-- include examples/a.mojo -->\nText.\n",
       "shown": "<!-- a note\n<!-- include examples/a.mojo -->\nText.\n"
+    },
+    {
+      "name": "the line that opens a generated README",
+      "markdown": "<!-- generated from README.src.md by ./buck2 build '//src/p:p[tests][readme][fill]' --out src/p/README.md; edit README.src.md, not this file -->\n# p\n",
+      "shown": "# p\n"
     }
   ]
 }

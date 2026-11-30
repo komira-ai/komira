@@ -206,10 +206,22 @@ mojo_library(
 )
 ```
 
-The README shows each file through an include marker on the line before
-its fence, and the fence body is the file less its final line feed:
+Its README.md is then generated. The author writes `README.src.md`, the
+README's prose with an include marker on its own line where each file is
+shown, and never code:
+
+```markdown
+<!-- include examples/validate_series.mojo -->
+```
+
+and `README.md`, checked in because GitHub and the package registries render
+the file as stored, is what the tool writes from it: a first line naming the
+source and the command, then the source with each include's fence under its
+marker, the fence body the file less its final line feed:
 
 ````markdown
+<!-- generated from README.src.md by ./buck2 build '//src/anomaly:anomaly[tests][readme][fill]' --out src/anomaly/README.md; edit README.src.md, not this file -->
+...
 <!-- include examples/validate_series.mojo -->
 ```mojo
 from anomaly import Series
@@ -219,6 +231,10 @@ def main() raises:
     var s = Series("latency/p50")
 ```
 ````
+
+A package that lists `readme_examples` and holds no `README.src.md` is
+refused at analysis, and so is a `README.src.md` beside a README with no
+`readme_examples`.
 
 `mojo_adopted_library` takes `readme_examples` the same way. Then:
 
@@ -241,21 +257,24 @@ def main() raises:
   it with the same include marker, in a ```` ```text ```` fence. An example
   with no expected output passes on exit 0, as before.
 - **The freshness check** (the tool's `check --kind readme`, welded beside
-  them): every listed `.mojo` is shown by exactly one include, every
+  them) holds `README.src.md` to the rules, each refusal naming
+  `README.src.md:<line>`: every listed `.mojo` is shown by exactly one include, every
   ```` ```mojo ```` fence (`mojo module` too) is an include, each included
   fence is its file byte for byte (an empty file, one with a carriage return
   or a byte order mark, one that does not end in a line feed, and a line
   ending in a space or a tab are refused), a ```` ```text ```` fence right
   after code or an included fence is an include or carries
-  `<!-- not-tested: <reason> -->`, and the inline
-  model's `mojo-hidden` comments and misspelt markers are refused. Each
-  refusal names `README.md:<line>`. It is `[tests][readme][check]` on its
-  own. With no file listed and no example shown
+  `<!-- not-tested: <reason> -->`, the inline
+  model's `mojo-hidden` comments and misspelt markers are refused, and so
+  are a fence under an include and a `<!-- generated` line. Then it holds
+  `README.md` to what generation writes from the source, byte for byte: any
+  hand edit fails, naming `README.md:<line>`, `README.src.md` and the
+  command. It is `[tests][readme][check]` on its own. With no file listed and no example shown
   the marker reads `NO EXAMPLE`; `release-check` still refuses such a README
   when it is released.
-- **`[tests][readme][fill]`** is the patch that makes the README fresh (each
-  included fence rewritten from its file, nothing else): build it and apply
-  it with `git apply`. The stale refusal says so.
+- **`[tests][readme][fill]`** is `README.md` as generation writes it: build
+  it into the package with the command its first line names
+  (`--out <package>/README.md`). The stale refusal names it too.
 - `generate` still runs, reading an included fence as a whole program, for
   `[generated]` and the coverage build; the installed README's run
   (`release/readme_e2e`) reads it the same way.
@@ -263,10 +282,12 @@ def main() raises:
 A library still on the inline model refuses an include marker in its
 README, naming its line: nothing would hold that fence to a file. Its
 `[tests][readme][migrated]`, built only when asked for, is the README made
-source-first by the tool's `migrate` (the README and `examples/example_<n>.mojo`,
-to copy over the package), proven in the same build by `migrate --verify`:
-each file is the program the gate runs today for its fence, and the README
-differs only inside its examples. A README example that must fail is
+source-first by the tool's `migrate` (`README.src.md`, `README.md` generated
+from it, and `examples/example_<n>.mojo`, to copy over the package), proven
+in the same build by `migrate --verify`: each file is the program the gate
+runs today for its fence, `README.md` is what generation writes from
+`README.src.md`, and it differs from the old README only inside its
+examples and by its header line. A README example that must fail is
 `mojo_readme_example_failure` (`readme.bzl`): it builds only when the run
 fails with a given text, which is how the tool's fixtures show a broken
 example going red, naming its file and line.

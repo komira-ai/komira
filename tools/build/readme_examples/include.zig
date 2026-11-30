@@ -43,6 +43,12 @@
 //!     output.zig); the README may show it, and lists it only beside that
 //!     `.mojo`.
 //!
+//! A README is generated (a kind whose row is `sourced`): its source,
+//! `README.src.md`, holds the include markers and no fence under them, and
+//! source.zig writes `README.md` from it, each include's fence filled, and
+//! holds the source to these rules through `checkMapped`, naming the
+//! source's lines. A task page is still its own source.
+//!
 //! `check` returns every refusal of those rules and the document as `fill`
 //! writes it: the body of every include rewritten from its file (and the
 //! fence lengthened when the file needs it), every other byte as it was. The
@@ -65,8 +71,8 @@ pub const MARKERS = markers.MARKERS;
 /// The first word of an HTML comment block that makes it a marker comment,
 /// which a renderer drops: an include, a not-tested reason, and the inline
 /// model's hidden lines (refused in a new README, still read in a published
-/// one).
-pub const MARKER_WORDS = [_][]const u8{ "include", "not-tested:", "mojo-hidden" };
+/// one), and the line that opens a generated page (source.zig).
+pub const MARKER_WORDS = [_][]const u8{ "include", "not-tested:", "mojo-hidden", "generated" };
 
 /// Where the files of a README's includes are, relative to the README, and
 /// the extension of an example (migrate.zig names its files so).
@@ -132,9 +138,15 @@ pub const Kind = struct {
     unshown: []const u8,
     /// The stale refusal's last words: how the author mends it.
     fill_hint: []const u8,
+    /// Whether a page of the kind is generated from a source of its own
+    /// (source.zig): `check` and `fill` then take the source, and `fill`
+    /// writes the page; otherwise the page is its own source, and `fill`
+    /// writes the patch that mends it.
+    sourced: bool,
 };
 
-/// A package README (src/<pkg>/README.md; tools/build/mojo/readme.bzl).
+/// A package README (src/<pkg>/README.md, generated from README.src.md;
+/// tools/build/mojo/readme.bzl).
 pub const README = Kind{
     .name = "readme",
     .doc = "a source-first README",
@@ -149,10 +161,11 @@ pub const README = Kind{
     .codes = &.{"mojo"},
     .near = &.{},
     .untested_code = false,
-    .code_rule = "every example of a source-first README is a file of examples/, shown by <!-- include examples/<name>.mojo --> on the line before its fence",
+    .code_rule = "every example of a source-first README is a file of examples/, shown by the line <!-- include examples/<name>.mojo --> under which generation writes its fence",
     .unlisted = "no such example: the library's readme_examples (its BUCK file) lists no",
     .unshown = "is listed in readme_examples",
-    .fill_hint = "build the library's [tests][readme][fill] sub-target and apply the patch it writes with git apply",
+    .fill_hint = "build the library's [tests][readme][fill] sub-target, the README as generation writes it",
+    .sourced = true,
 };
 
 /// The code word of every profile: each is code on every task page, so a
@@ -198,6 +211,7 @@ fn TaskRow(comptime i: usize) type {
             .unlisted = "the task directory has no",
             .unshown = "is a file every task page shows",
             .fill_hint = TASK_FILL_HINT_TEXT,
+            .sourced = false,
         };
     };
 }
@@ -252,7 +266,9 @@ pub const Checked = struct {
     shown: usize,
 };
 
-const Refusal = struct { line: usize, text: []const u8 };
+/// A refusal and the document line (from 1) it names, by which refusals are
+/// put in document order.
+pub const Refusal = struct { line: usize, text: []const u8 };
 
 const NO_LINE = std.math.maxInt(usize);
 
@@ -264,10 +280,14 @@ const Ctx = struct {
     alloc: Allocator,
     display: []const u8,
     out: *std.ArrayList(Refusal),
+    /// The line (from 1) a refusal names for each line of the text, or null
+    /// for the text's own.
+    map: ?[]const usize = null,
 
-    /// Records a refusal naming README line `line` (from 1), or none.
-    fn refuse(self: Ctx, line: ?usize, comptime f: []const u8, args: anytype) Allocator.Error!void {
+    /// Records a refusal naming document line `at` (from 1), or none.
+    fn refuse(self: Ctx, at: ?usize, comptime f: []const u8, args: anytype) Allocator.Error!void {
         const what = try std.fmt.allocPrint(self.alloc, f, args);
+        const line: ?usize = if (at) |l| (if (self.map) |m| m[l - 1] else l) else null;
         const text = if (line) |l|
             try std.fmt.allocPrint(self.alloc, "{s}:{d}: {s}", .{ self.display, l, what })
         else
@@ -531,12 +551,21 @@ pub fn render(alloc: Allocator, text: []const u8, sp: []const Span, fills: []con
 /// The refusals of the document `text` of kind `kind` (named `display`),
 /// whose files are `listed`, and the document as `fill` writes it.
 pub fn check(alloc: Allocator, kind: *const Kind, text: []const u8, display: []const u8, listed: []const Listed) Allocator.Error!Checked {
+    return checkMapped(alloc, kind, text, display, listed, null, &.{});
+}
+
+/// `check` of a text made from another (a generated page's from its source,
+/// source.zig): each refusal names the line `map` gives for the line of
+/// `text` it is about, and the refusals `pre` (already named so) join them in
+/// line order.
+pub fn checkMapped(alloc: Allocator, kind: *const Kind, text: []const u8, display: []const u8, listed: []const Listed, map: ?[]const usize, pre: []const Refusal) Allocator.Error!Checked {
     const lines = try md.splitLines(alloc, text);
     const sp = try spans(alloc, text);
     const fences = try md.fences(alloc, lines);
     const mask = try md.codeMask(alloc, lines);
     var refusals = std.ArrayList(Refusal).empty;
-    const c = Ctx{ .alloc = alloc, .display = display, .out = &refusals };
+    try refusals.appendSlice(alloc, pre);
+    const c = Ctx{ .alloc = alloc, .display = display, .out = &refusals, .map = map };
     // The document line of the include that shows each listed file; 0 for none.
     const shown_at = try alloc.alloc(usize, listed.len);
     @memset(shown_at, 0);
@@ -569,7 +598,8 @@ pub fn check(alloc: Allocator, kind: *const Kind, text: []const u8, display: []c
                 continue;
             };
             if (shown_at[k] != 0) {
-                try c.refuse(at, "include {s}: line {d} shows it already; each file is shown once", .{ path, shown_at[k] });
+                const first = if (map) |m| m[shown_at[k] - 1] else shown_at[k];
+                try c.refuse(at, "include {s}: line {d} shows it already; each file is shown once", .{ path, first });
             } else {
                 shown_at[k] = at;
             }
