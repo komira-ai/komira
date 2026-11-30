@@ -5,6 +5,10 @@
 # workers through the farm connection, never on a GitHub-hosted macOS runner (the job runs on an ubuntu
 # runner and only asks the farm). The whole set is built here, after the merge (the macOS Python harness
 # tests are in it too): this workflow has no pull_request, pull_request_target or merge_group trigger.
+# Its last build step builds every library target of //src the same way (//release:darwin_src_libs,
+# release/darwin_src.bzl: the committed list, which pr.yml's analysis holds to the graph and analyses
+# for darwin-arm64), so a library that no longer builds or passes its welded tests on macOS is seen here
+# even when it is no mopm package (docs/ci.md, "The macOS build of every //src library").
 # Before the merge, pr.yml's macOS part builds the libraries of the set and the examples' macOS twins
 # that a change reaches (docs/ci.md, "The macOS part of the check"), so a merge group's commit leaves
 # this build those actions in the cache;
@@ -14,9 +18,12 @@
 # (release/darwin_analysis.bxl).
 #
 # ITS OWN WORKFLOW. release.yml is one concurrency group in which a running release is never cancelled;
-# this workflow is in the group `release-macos-<ref>` with `cancel-in-progress: true`: a newer push
-# replaces a running macOS build instead of queueing behind it, and nothing in release.yml waits on it
-# or reads its result, so its Python harness tests never hold a release. The packages the release
+# this workflow is in the group `release-macos-<ref>`, also with `cancel-in-progress: false`: a running
+# macOS build always finishes, so every push to main is built (from the cache, only what it changed),
+# and a push that comes while one runs waits; of the runs that wait only the newest is kept (GitHub
+# cancels the older one when a newer one joins the group), so the pushes that come during a build are
+# built once, at the newest. Nothing in release.yml waits on it or reads its result, so its Python
+# harness tests never hold a release. The packages the release
 # publishes for macOS are another build of this set, inside release.yml's mopm-stage
 # (//release:mopm_release_artifacts), so a stalled Mac build there does hold the release.
 #
@@ -29,17 +36,17 @@
 # green. The macOS packages the release publishes are not taken from here: release.yml's `mopm-stage`
 # builds this set again, in the same configuration (so from this workflow's cache), as the osx-arm64
 # half of //release:mopm_release_artifacts, and a failure there stops the publish (docs/ci.md, "The
-# macOS build of the release"). Bounded: 120 minutes for the job, and less for each step that waits on
-# the farm (farm-connect 5, the macOS set 65, the Python harness tests 45): a step past its own bound
-# fails, and the run ends failed, where a job past its timeout-minutes is cancelled and its run ends
-# cancelled however the jobs after it end.
+# macOS build of the release"). Bounded: 165 minutes for the job, and less for each step that waits on
+# the farm (farm-connect 5, the macOS set 65, the Python harness tests 45, every //src library 45): a
+# step past its own bound fails, and the run ends failed, where a job past its timeout-minutes is
+# cancelled and its run ends cancelled however the jobs after it end.
 # The last job, release-macos-result, makes a build that never ran (its job skipped) end the run
 # failed too, with "the macOS build did not run", and for a failed build says which step failed and,
 # when it was a buck2 step, what buck2 said (release/ci:buck2_failure reads the step's log). A build
-# job that ran out its 120 minutes is cancelled by GitHub while the run goes on: release-macos-result
+# job that ran out its 165 minutes is cancelled by GitHub while the run goes on: release-macos-result
 # fails then too, with "the macOS build was cancelled while the run went on" (the run itself reads
-# cancelled, which is why the steps above carry bounds of their own); a cancelled run (a newer push)
-# skips that job.
+# cancelled, which is why the steps above carry bounds of their own); a run cancelled as a whole (by
+# hand) skips that job, and a waiting run a newer push replaced never starts.
 #
 # It needs the repository variables FARM_DARWIN_ARM64_PROPERTIES and FARM_DARWIN_MACOS_HOSTS (and may
 # take FARM_MACOS_LIBRARY_DIRS), docs/ci.md; without them the step after the connection fails the job
@@ -62,13 +69,13 @@ permissions: {}
 
 concurrency:
   group: release-macos-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   release-macos:
     runs-on: ubuntu-24.04
     environment: build
-    timeout-minutes: 120
+    timeout-minutes: 165
     permissions:
       contents: read
       # for farm-connect only: the token Tailscale trusts
@@ -77,7 +84,7 @@ jobs:
     # when a buck2 step failed (what buck2 printed, escaped for a workflow command), else the first
     # named step that failed; empty when none did (the checkout or farm-connect failed).
     outputs:
-      report: ${{ steps.said.outputs.message || (steps.config.outcome == 'failure' && 'step `the buckconfig names the farm and its macOS workers` failed (its log says why)') || (steps.assert.outcome == 'failure' && 'step `build the farm assertion` failed (its log says why)') || (steps.reader.outcome == 'failure' && 'step `build the failure reader` failed (its log says why)') || (steps.build.outcome == 'failure' && 'step `build the macOS set` failed (its log says why)') || (steps.python.outcome == 'failure' && 'step `build the macOS Python harness tests` failed (its log says why)') || '' }}
+      report: ${{ steps.said.outputs.message || (steps.config.outcome == 'failure' && 'step `the buckconfig names the farm and its macOS workers` failed (its log says why)') || (steps.assert.outcome == 'failure' && 'step `build the farm assertion` failed (its log says why)') || (steps.reader.outcome == 'failure' && 'step `build the failure reader` failed (its log says why)') || (steps.build.outcome == 'failure' && 'step `build the macOS set` failed (its log says why)') || (steps.python.outcome == 'failure' && 'step `build the macOS Python harness tests` failed (its log says why)') || (steps.src.outcome == 'failure' && 'step `build every //src library for macOS` failed (its log says why)') || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -142,18 +149,29 @@ jobs:
         with:
           args: build --target-platforms komira//tools/build/platforms:darwin-arm64 --keep-going komira//tools/build/examples/python_binding:hello komira//tools/build/examples/python_binding:refuses_missing_lib komira//tools/build/examples/python_binding:refuses_wrong_add komira//tools/build/examples/python_binding:refuses_wrong_sum komira//python/docs/sql_tasks:examples_macos_arm64 komira//python/docs/tasks:examples_macos_arm64 komira//python/docs/tasks:examples_py311_macos_arm64 komira//python/docs/tasks:examples_py312_macos_arm64 komira//python/docs/tasks:examples_py314_macos_arm64
           assert-remote: ${{ steps.assert.outputs.path }}
+      # Every library target of //src, its welded tests run on the macOS workers: //release:darwin_src_libs
+      # (release/darwin_src.bzl), the committed list that pr.yml's analysis holds to the graph, so a new
+      # library joins it in its own pull request. Last, so that a red //src library skips neither the
+      # macOS set nor the Python harness tests. `--keep-going`: one library's failure does not hide the others'.
+      - name: build every //src library for macOS
+        id: src
+        timeout-minutes: 45
+        uses: ./.github/actions/buck2-farm
+        with:
+          args: build --target-platforms komira//tools/build/platforms:darwin-arm64 --keep-going //release:darwin_src_libs
+          assert-remote: ${{ steps.assert.outputs.path }}
       - name: the macOS build failed
         if: failure()
         run: |
-          echo "release-macos FAILED on ${GITHUB_SHA}. The macOS arm64 build of //release:mopm_darwin_libs on the farm macOS workers did not pass. It does not block the release or the publish." >> "$GITHUB_STEP_SUMMARY"
+          echo "release-macos FAILED on ${GITHUB_SHA}. The macOS arm64 build of //release:mopm_darwin_libs, the Python harness tests or //release:darwin_src_libs on the farm macOS workers did not pass. It does not block the release or the publish." >> "$GITHUB_STEP_SUMMARY"
       # What buck2 said, from the log the buck2-farm action tees (each buck2 step overwrites it, and a
       # failed step skips the ones after it, so it is the failed step's): to the summary, and as the
       # output `message` that release-macos-result prints.
       - name: what the build said
         id: said
-        if: failure() && steps.reader.outcome == 'success' && (steps.build.outcome == 'failure' || steps.python.outcome == 'failure')
+        if: failure() && steps.reader.outcome == 'success' && (steps.build.outcome == 'failure' || steps.python.outcome == 'failure' || steps.src.outcome == 'failure')
         env:
-          FAILED_STEP: ${{ steps.build.outcome == 'failure' && 'build the macOS set' || 'build the macOS Python harness tests' }}
+          FAILED_STEP: ${{ (steps.build.outcome == 'failure' && 'build the macOS set') || (steps.python.outcome == 'failure' && 'build the macOS Python harness tests') || 'build every //src library for macOS' }}
         run: '"$RUNNER_TEMP/buck2_failure" --log "$RUNNER_TEMP/buck2-farm.log" --step "$FAILED_STEP" --github-output "$GITHUB_OUTPUT" --summary-file "$GITHUB_STEP_SUMMARY"'
       - name: Stop buck2
         if: always()
@@ -163,8 +181,8 @@ jobs:
   # runs whatever happened to the build and fails unless it succeeded, so the run list, the commit
   # status and the badge say that the macOS build did not pass. Nothing in release.yml needs it.
   # A cancelled build is one of two things, told apart by the job condition !cancelled() (false when
-  # the run itself was cancelled): the run was cancelled, by a newer push (cancel-in-progress) or by
-  # hand, and this job does not run (the run ends cancelled and the newer run builds); or the build
+  # the run itself was cancelled): the run was cancelled by hand, and this job does not run (the run
+  # ends cancelled; a waiting run that a newer push replaced never started, and the newer run builds); or the build
   # job alone was cancelled while the run went on, which is its timeout-minutes running out (a step
   # without a bound of its own stalled), and that fails this job. The run still ends cancelled then
   # (GitHub names a run with a cancelled job cancelled), which is why the steps that wait on the farm

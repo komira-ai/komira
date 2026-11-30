@@ -24,5 +24,5 @@ mojo_library(
         "//src/http_core:http_core",
     ],
     test_srcs = ["tests/test_fake_s3_names.mojo"],
-    visibility = ["//src/objectstore_s3:", "//src/sdk_exec:", "//src/so:"],
+    visibility = ["//release:", "//src/objectstore_s3:", "//src/sdk_exec:", "//src/so:"],
 )
