@@ -133,3 +133,41 @@ except e:
     refusal = String(e)
 assert_true(refusal.startswith("ArrowCStreamExport: column 'v' ("))
 ```
+
+## Build files
+
+This package is built with buildrules' `mojo_package` and packaged for mopm as `komira-ai/arrow_ipc`, version 0.1.0
+(`mopm.toml`). The library is `src/arrow_ipc/`, its tests are `tests/test_*.mojo`. It depends on these packages,
+sibling directories (`[dependencies]` of `mopm.toml`): `arrow`, `async_api`, `byte_buffer`, `compression`,
+`containers`, `counters` and `libc`, each as `{ path = "../<name>", version = "0.1" }`. The `.conda` of this package
+records each as `mojo-komira-ai.<name> >=0.1,<0.2` and holds none of their files: installing `arrow_ipc` installs
+them with it. `compression` links snappy and zstd and opens bzip2 and xz at run time, and `zlib` opens libz; a
+dependent's link and its runs take those from the closure, and `mopm.lock` pins the system libraries for each
+platform. This package owns no C. The files that are not sources:
+
+| file | what |
+|---|---|
+| `mopm.toml` | the mopm manifest: name, version, the Mojo version, the dependencies and where the library and its tests are |
+| `mopm.lock` | the toolchain pins, the path dependencies of the closure and the system libraries they load, as `mopm lock` writes them |
+| `mopm-toolchain.toml` | the exact mopm and Mojo versions the build uses |
+| `buildrules.mojo.lock.bzl`, `buildrules.mojo.bzl` | written by `buildrules mojo sync` from the files above and from the manifests of the siblings; `buildrules mojo check` fails when they are stale |
+
+`:lib` is the library file, built from the `:lib` of the siblings, and exists only once every test of `tests/` has
+passed. The fixtures a test reads (`tests/fixtures/arrow_ipc/`, and arrow's `arrow_types.mojo` for the type census)
+are staged for it by `test_data` in BUCK. After any change to a source, a test, a manifest of this package or of a
+sibling, run `buildrules mojo sync`, commit what it writes, and build `komira//src/arrow_ipc:lib` on the farm.
+
+`tests/standalone/` holds what is not a test of the package: the two tests that read the process's memory through
+the repository's `komira_test_rss` helper, which is not a mopm package (`:arrow_c_data_export_unwind` and
+`:ipc_fuzz_corpus`, each a `mojo_test` against `:arrow_ipc`), and the on-demand check of writes over 2 GiB
+(`buck2 run //src/arrow_ipc:large_writes_check`). `tests/c_abi/` is the C ABI probe library and its gates
+(`:arrow_c_abi_probe`).
+
+`:conda` is buildrules' `mojo_conda` over `:lib`: the `.conda` of the mopm package
+(`mojo-komira-ai.arrow_ipc-0.1.0-mojo1.1.0_0.conda`), packed with the siblings' manifests beside its own (`members`),
+which therefore exists only once the tests have passed. Publishing it (`mopm publish`) uploads, so it is a step of a
+CI job that takes that file, not a build action.
+
+`:arrow_ipc` is `:lib` as komira's Mojo rules take it (`mojo_adopted_library`): its `deps` are the adopted target of
+each package in `[dependencies]`, and the rule refuses a list that is not the closure `:lib` was built from. It also
+compiles and runs the README's examples above (`[tests][readme]`) against `:lib`; the tests are not run again.

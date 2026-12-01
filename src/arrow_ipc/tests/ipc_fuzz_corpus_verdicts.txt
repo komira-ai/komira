@@ -1,4 +1,4 @@
-# The committed verdict of tests/test_ipc_fuzz_corpus.mojo on every file of
+# The committed verdict of tests/standalone/ipc_fuzz_corpus.mojo on every file of
 # the pinned arrow-testing IPC fuzz corpus, one `<letters> <file>` line per
 # file in the order the test reads them (directory, then name). One letter
 # per mode, in the order flat, nested, dicts, mmap:

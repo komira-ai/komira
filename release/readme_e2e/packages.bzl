@@ -27,6 +27,8 @@ FIRST_MOPM_WITH_OVERLAY = "toolchains//:mopm_0_0_40"
 
 PACKAGES = {
     "anomaly": "0.1.0",
+    "arrow": "0.1.0",
+    "arrow_ipc": "0.1.0",
     "async_api": "0.1.0",
     "atomic_alias": "0.1.0",
     "awslc": "0.1.0",

@@ -10,6 +10,8 @@ A package of the list needs its `load` below and its row; `mopm_artifacts` refus
 """
 
 load("//src/anomaly:buildrules.mojo.lock.bzl", anomaly = "GRAPH")
+load("//src/arrow:buildrules.mojo.lock.bzl", arrow = "GRAPH")
+load("//src/arrow_ipc:buildrules.mojo.lock.bzl", arrow_ipc = "GRAPH")
 load("//src/async_api:buildrules.mojo.lock.bzl", async_api = "GRAPH")
 load("//src/atomic_alias:buildrules.mojo.lock.bzl", atomic_alias = "GRAPH")
 load("//src/awslc:buildrules.mojo.lock.bzl", awslc = "GRAPH")
@@ -94,6 +96,8 @@ def declared_natives(graph):
 
 _GRAPHS = {
     "anomaly": anomaly,
+    "arrow": arrow,
+    "arrow_ipc": arrow_ipc,
     "async_api": async_api,
     "atomic_alias": atomic_alias,
     "awslc": awslc,
