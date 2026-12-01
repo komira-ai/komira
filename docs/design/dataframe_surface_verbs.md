@@ -140,12 +140,14 @@ pandas-shaped (`km`):
 - `df.fillna`
 - `df.isna()`
 - `df.notna()`
+- `df.replace`
 - `df["x"] = ...`
 - `isnull`, the alias of `isna`
 - `notnull`, the alias of `notna`
 - `round()` (not built)
 - `s.isna()`
 - `s.notna()`
+- `s.replace`
 - `|`
 - `~`
 - comparisons
@@ -991,6 +993,7 @@ These verbs have no capability of their own. Each one builds the plan of the cap
 | drop rows with a missing value | `dropna(subset=None, how="any")` | `drop_nulls(subset=None)` | `filter` (`drop_nulls_predicate`) |
 | find missing values | `df.isna()`, `df.notna()`, `s.isna()`, `s.notna()` (NaN missing in a float column) | `is_null()`, `is_not_null()`; `is_nan()` not built | `computed_column` |
 | fill missing values | `fillna(v)` or `fillna({col: v})` | `fill_null(v)`; `fill_nan(v)` not built | `computed_column` |
+| replace values, or turn them into NULL | `df.replace(to_replace, value)` with a value, a list, `{col: old}` or, with no value, `{old: new}` and `{col: {old: new}}`; `s.replace(...)`; `regex=True` and `inplace=True` refused | `kpl.when(c.is_in([...])).then(None).otherwise(c)`; `expr.replace` not built | `computed_column` (`EXPR_WHEN`) |
 | count values per key | `df.groupby(c).size().sort_values("size", ascending=False)`: `s.value_counts()` is refused by name, since pandas gives a `Series` indexed by value and a komira `Series` has no index (rules section 8, ruling 1) | `lf.group_by(c).len()` | `group_by`, `sort` |
 | distinct count | `nunique()` | `n_unique()` | `aggregate`, `group_by` |
 | median, standard deviation, variance | `median()`, `std()`, `var()` (`ddof=1`); other `ddof` refused | `median()`, `std()`, `var()` (`ddof=1`) | `aggregate`, `group_by` |
