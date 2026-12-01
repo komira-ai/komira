@@ -6,6 +6,8 @@
 //!   npm_smoke verify --set <file> --dir <dir> --github-output <file> [--built <file>]
 //!   npm_smoke publish --set <file> --dir <dir> --node <exe> --npm <dir> --work <dir>
 //!   npm_smoke smoke --set <file> --node <exe> --npm <dir> --work <dir> [--attempts <n>] [--delay <seconds>]
+//!   npm_smoke fetch --set <file> --node <exe> --npm <dir> --work <dir> --out <dir> [--attempts <n>] [--delay <seconds>]
+//!   npm_smoke promote --set <file> --node <exe> --npm <dir> --work <dir>
 //!
 //! `set` is the build action of //release:npm_packages: it writes npm_set.json (set.zig) for the tarballs
 //! given, one `--package` per package (the flag is given once per package), the main package named by
@@ -21,16 +23,22 @@
 //! `publish` does what `verify` does to the directory and then publishes it (publish.zig).
 //! `smoke` installs the set's version from the registry and runs a query (smoke.zig); an unstamped set is
 //! refused.
+//! `fetch` downloads every package of the set at its version from the registry by name and writes the tarballs
+//! to `--out` only when each has the set's SHA-256 and integrity (fetch.zig); an unstamped set is refused.
+//! `promote` moves the tag `latest` of every package of the set to the set's version (promote.zig); an
+//! unstamped set is refused.
 //!
 //! Every step prints `npm_smoke: ...`; a refusal prints `npm_smoke: FAILED: <why>` on stderr and
 //! `::error title=npm::<why>` (as a workflow command escapes it) on stdout; the exit status is 0 when the step
-//! held, 1 when it refused or failed, 2 for a usage error, before anything is read or run. The paths `publish`
-//! and `smoke` hand npm (`--dir`, `--node`, `--npm`, `--work`) are absolute, since npm runs in the work
-//! directory. Everything is a flag; no environment is read.
+//! held, 1 when it refused or failed, 2 for a usage error, before anything is read or run. The paths `publish`,
+//! `smoke`, `fetch` and `promote` hand npm (`--dir`, `--node`, `--npm`, `--work`, `--out`) are absolute, since
+//! npm runs in the work directory. Everything is a flag; no environment is read.
 const std = @import("std");
 const common = @import("common.zig");
+const fetch = @import("fetch.zig");
 const gate = @import("gate.zig");
 const npm = @import("npm.zig");
+const promote = @import("promote.zig");
 const publish = @import("publish.zig");
 const set_mod = @import("set.zig");
 const smoke = @import("smoke.zig");
@@ -49,6 +57,8 @@ pub const usage =
     \\       npm_smoke verify --set <file> --dir <dir> --github-output <file> [--built <file>]
     \\       npm_smoke publish --set <file> --dir <dir> --node <exe> --npm <dir> --work <dir>
     \\       npm_smoke smoke --set <file> --node <exe> --npm <dir> --work <dir> [--attempts <n>] [--delay <seconds>]
+    \\       npm_smoke fetch --set <file> --node <exe> --npm <dir> --work <dir> --out <dir> [--attempts <n>] [--delay <seconds>]
+    \\       npm_smoke promote --set <file> --node <exe> --npm <dir> --work <dir>
     \\
 ;
 
@@ -217,7 +227,7 @@ fn loadVerified(a: Allocator, out: *std.Io.Writer, err: *std.Io.Writer, path: []
         else => return e,
     };
     if (!set.stamped()) {
-        _ = try failed(a, out, err, try std.fmt.allocPrint(a, "{s} is unstamped ({s}): only a release set is verified, published or smoked", .{ path, set.version }));
+        _ = try failed(a, out, err, try std.fmt.allocPrint(a, "{s} is unstamped ({s}): only a release set is verified, published, smoked, fetched or promoted", .{ path, set.version }));
         return null;
     }
     if (dir.len == 0) return set;
@@ -273,28 +283,72 @@ fn cmdPublish(a: Allocator, args: []const []const u8, deps: Deps, out: *std.Io.W
     return 0;
 }
 
+/// `--attempts` and `--delay` (the flags at `at` and `at + 1`): the number of attempts and the pause between two
+/// in milliseconds; null after the usage error was written.
+const Retry = struct { attempts: u32, delay_ms: u64 };
+
+fn parseRetry(p: Parsed, at: usize, err: *std.Io.Writer) !?Retry {
+    const attempts = parseNumber(p.values[at] orelse "5", 20) orelse 0;
+    if (attempts == 0) {
+        _ = try usageError(err, "--attempts is a number from 1 to 20", .{});
+        return null;
+    }
+    const delay = parseNumber(p.values[at + 1] orelse "30", 300) orelse {
+        _ = try usageError(err, "--delay is a number of seconds from 0 to 300", .{});
+        return null;
+    };
+    return .{ .attempts = @intCast(attempts), .delay_ms = delay * 1000 };
+}
+
 fn cmdSmoke(a: Allocator, args: []const []const u8, deps: Deps, out: *std.Io.Writer, err: *std.Io.Writer) !u8 {
     const names = [_][]const u8{ "--set", "--node", "--npm", "--work", "--attempts", "--delay" };
     const p = (try parseFlags(a, args, &names, 4, null, err)) orelse return 2;
     if (try requireAbsolute(p, &names, &.{ 1, 2, 3 }, err)) |code| return code;
-    const attempts = parseNumber(p.values[4] orelse "5", 20) orelse 0;
-    if (attempts == 0) {
-        _ = try usageError(err, "--attempts is a number from 1 to 20", .{});
-        return 2;
-    }
-    const delay = parseNumber(p.values[5] orelse "30", 300) orelse {
-        _ = try usageError(err, "--delay is a number of seconds from 0 to 300", .{});
-        return 2;
-    };
+    const retry = (try parseRetry(p, 4, err)) orelse return 2;
     const set = (try loadVerified(a, out, err, p.get(0), "")) orelse return 1;
     var why: []const u8 = "";
     const opts = smoke.Options{
         .tools = .{ .node = p.get(1), .npm = p.get(2), .work = p.get(3) },
-        .attempts = @intCast(attempts),
-        .delay_ms = delay * 1000,
+        .attempts = retry.attempts,
+        .delay_ms = retry.delay_ms,
         .pause = deps.pause,
     };
     smoke.run(a, &why, deps.runner, opts, set, out) catch |e| switch (e) {
+        error.Refused => return failed(a, out, err, why),
+        else => return e,
+    };
+    return 0;
+}
+
+fn cmdFetch(a: Allocator, args: []const []const u8, deps: Deps, out: *std.Io.Writer, err: *std.Io.Writer) !u8 {
+    const names = [_][]const u8{ "--set", "--node", "--npm", "--work", "--out", "--attempts", "--delay" };
+    const p = (try parseFlags(a, args, &names, 5, null, err)) orelse return 2;
+    if (try requireAbsolute(p, &names, &.{ 1, 2, 3, 4 }, err)) |code| return code;
+    const retry = (try parseRetry(p, 5, err)) orelse return 2;
+    const set = (try loadVerified(a, out, err, p.get(0), "")) orelse return 1;
+    var why: []const u8 = "";
+    const opts = fetch.Options{
+        .tools = .{ .node = p.get(1), .npm = p.get(2), .work = p.get(3) },
+        .out = p.get(4),
+        .attempts = retry.attempts,
+        .delay_ms = retry.delay_ms,
+        .pause = deps.pause,
+    };
+    fetch.run(a, &why, deps.runner, opts, set, out) catch |e| switch (e) {
+        error.Refused => return failed(a, out, err, why),
+        else => return e,
+    };
+    return 0;
+}
+
+fn cmdPromote(a: Allocator, args: []const []const u8, deps: Deps, out: *std.Io.Writer, err: *std.Io.Writer) !u8 {
+    const names = [_][]const u8{ "--set", "--node", "--npm", "--work" };
+    const p = (try parseFlags(a, args, &names, 4, null, err)) orelse return 2;
+    if (try requireAbsolute(p, &names, &.{ 1, 2, 3 }, err)) |code| return code;
+    const set = (try loadVerified(a, out, err, p.get(0), "")) orelse return 1;
+    var why: []const u8 = "";
+    const tools = npm.Tools{ .node = p.get(1), .npm = p.get(2), .work = p.get(3) };
+    promote.run(a, &why, deps.runner, tools, set, out) catch |e| switch (e) {
         error.Refused => return failed(a, out, err, why),
         else => return e,
     };
@@ -310,13 +364,15 @@ pub fn run(a: Allocator, args: []const []const u8, deps: Deps, out: *std.Io.Writ
         if (std.mem.eql(u8, args[0], "verify")) return cmdVerify(a, rest, out, err);
         if (std.mem.eql(u8, args[0], "publish")) return cmdPublish(a, rest, deps, out, err);
         if (std.mem.eql(u8, args[0], "smoke")) return cmdSmoke(a, rest, deps, out, err);
+        if (std.mem.eql(u8, args[0], "fetch")) return cmdFetch(a, rest, deps, out, err);
+        if (std.mem.eql(u8, args[0], "promote")) return cmdPromote(a, rest, deps, out, err);
     }
     try err.writeAll(usage);
     try err.flush();
     return 2;
 }
 
-/// The pause between two install attempts of the smoke: the real one.
+/// The pause between two attempts of the smoke or the fetch: the real one.
 const Sleeper = struct {
     fn pause(_: *anyopaque, ms: u64) void {
         std.Thread.sleep(ms * std.time.ns_per_ms);

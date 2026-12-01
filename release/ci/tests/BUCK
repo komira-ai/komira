@@ -69,7 +69,7 @@ export_file(
 )
 
 # The cases of release/ci/npm_smoke, the npm release's tool: npm_set.json, the publish gate, the publish, the
-# smoke and the command line (what each file holds is in the header of test_npm_smoke.zig), with npm and node
+# smoke, the fetch, the promotion and the command line (what each file holds is in the header of test_npm_smoke.zig), with npm and node
 # in memory (npm_testing.zig). Run as a build action: building the program is running them.
 zig_test(
     name = "test_npm_smoke",
@@ -78,7 +78,9 @@ zig_test(
     deps = ["//release/ci:npm_smoke_lib"],
     imports = [
         "npm_cli_test.zig",
+        "npm_fetch_test.zig",
         "npm_gate_test.zig",
+        "npm_promote_test.zig",
         "npm_publish_test.zig",
         "npm_set_test.zig",
         "npm_smoke_run_test.zig",
