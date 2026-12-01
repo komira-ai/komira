@@ -2,9 +2,9 @@
 
 Status: design, not built. **EXISTS** names code on `main`. **PROPOSED** is new. Statements the
 author deduced rather than read are marked *(inferred)*. The choices only the owner can make are
-collected under [Decisions for the owner](#decisions-for-the-owner). D2, where the Mojo runtime
-comes from, is ruled. D1, D3 and D4 are open, so until the owner answers them, the npm names below
-are the recommended ones, not settled ones.
+collected under [Decisions for the owner](#decisions-for-the-owner). All four are ruled: D1, the
+npm name, is A (`@komira-ai/komira`); D2, where the Mojo runtime comes from, is D; D3, the first
+release's API, is approved as written; D4, when npm publishing starts, is A.
 
 ## What problem does this solve?
 
@@ -147,7 +147,7 @@ Fixed before this design, and not reopened here:
 ### Toolchain
 
 - **EXISTS** Node 24.21.0 pinned for every node rule on linux-x64 (`third_party/node/pins.bzl`).
-  The install test of §5 also has 22.23.5 and 26.13.1 (`:node_22`, `:node_26`), and npm 11.20.0
+  The install test of §5 also has 22.23.5 and 26.13.1 (`:node_22`, `:node_26`), and npm 11.21.3
   (`:npm`), visible to `//node` alone; the macOS install test has the same three lines' darwin-arm64
   archives (`NODE_MACOS`: `:node_22_macos_arm64`, `:node_macos_arm64`, `:node_26_macos_arm64`).
   The 24.21.0 one is also `NODE_DARWIN_ARM64`, which `//third_party/node:node_runtime` stages beside
@@ -181,14 +181,15 @@ Fixed before this design, and not reopened here:
 
 ### Release state
 
-- **Nothing is released.** **EXISTS** The package of parts 3 and 4 (below, "Where the work lands"):
-  `node/package.json` (`"private": true`, named by D1's option A as a placeholder), the TypeScript
+- **Published from `main`.** **EXISTS** The package of parts 3 and 4 (below, "Where the work lands"):
+  `node/package.json` (`"private": true`, named `@komira-ai/komira` as D1 ruled), the TypeScript
   sources in `node/src/`, `Session.sql` and `Result` among them, and the `.js` and `.d.ts` files
   `//node:dist` compiles from them. The private Arrow import of part 2
-  (`node/src/arrow_import.ts`) is one of those sources, read by `Result`. Nothing is published:
+  (`node/src/arrow_import.ts`) is one of those sources, read by `Result`.
   `.github/workflows/npm.yml` (§4) builds the release set and runs the install test on every push to
-  `main`, and its publish job stays off until the owner's go (D4), which is the change of
-  `release/npm_publish.txt` to `publish: on`.
+  `main`, and publishes it: the owner's go (D4, ruled A) was the change of `release/npm_publish.txt`
+  to `publish: on` in the pull request where `sql` first worked from the installed package on Linux
+  and on macOS.
 
 ### The library under it
 
@@ -230,7 +231,7 @@ decision 3). The names are the same words in camelCase
 behaviour is the same except where Node's idiom differs, as noted in each item.
 
 ```ts
-import * as km from "@komira-ai/komira";          // the name is decision D1
+import * as km from "@komira-ai/komira";          // the name D1 ruled
 
 await using s = new km.Session({ threads: 8 });
 await s.registerParquet("trips", "data/trips.parquet");
@@ -615,7 +616,7 @@ top-level `pypi.yml` and the macOS arm64 wheel by `pypi-macos-arm64.yml`, each t
 ### The workflow
 
 A top-level `.github/workflows/npm.yml` (**EXISTS**, [docs/ci.md](../ci.md#npmyml-publishing-the-npm-packages);
-its publish job is gated off until D4's go, by `release/npm_publish.txt`). Trusted publishing names a
+its publish job runs while `release/npm_publish.txt` says `publish: on`, which it does since D4's go). Trusted publishing names a
 workflow file, so publishing has a file of its own, as PyPI does. It runs on push to `main` and has
 `permissions: {}` at the top. Its jobs:
 
@@ -629,21 +630,31 @@ workflow file, so publishing has a file of its own, as PyPI does. It runs on pus
      the install test it then builds from the same stamp installs tarballs the farm builds, which are
      those bytes because the tarballs are reproducible.
 3. **publish** (environment `npm`, `contents: read` and `id-token: write`, no token). Each
-   platform tarball first, then the main package, with `npm publish <file> --access public`.
+   platform tarball first, then the main package, with `npm publish <file> --access public --tag next`:
+   the version is staged under `next`, and `latest` moves to it only in step 5.
    - Trusted publishing exchanges the job's OIDC token, so no `NPM_TOKEN` exists anywhere.
    - Provenance is generated automatically for a public repository and a public package.
    - The CLI must be npm 11.5.1 or later, under Node 22.14 or later (npm's trusted-publishing page,
      read 2026-11-20).
    - The CLI is a pin, by URL and SHA-256 (rule B10). It is the npm tarball from the registry, run
      by the pinned Node, and visible only to the install test's target. **EXISTS**:
-     `//third_party/node:npm`, npm 11.20.0 (the npm Node 26.13.1 bundles), which
-     `//node:install_test` runs.
+     `//third_party/node:npm`, npm 11.21.3 (11.21.0 is the first npm whose `npm dist-tag` takes the
+     OIDC token, which step 5 needs), which `//node:install_test` runs.
 4. **smoke** (no identity): one named Zig tool, `//release/ci:npm_smoke` (**EXISTS**), run as one
    step (rule B4).
    - It installs the exact version from the registry into an empty directory, compares each
      package's `integrity` with `npm_set.json`, and runs `SELECT 1`. There is no step between the
      install and the query.
    - This job is the one place a test reaches the network, and it reaches only the npm registry.
+5. **staged tests, then promote** (**EXISTS**; [docs/ci.md, Staged, then latest](../ci.md#staged-then-latest)).
+   - `staged-test` and `staged-test-macos-arm64` download every package of the published set from
+     the registry by name (`npm_smoke fetch`, held to `npm_set.json`) and run every TypeScript task
+     example against those bytes on the farm, on Linux and on a macOS worker
+     (`//node/docs/tasks:install_from_npmjs`, `:install_from_npmjs_macos_arm64`).
+   - `promote` (environment `npm`, `id-token: write`) then moves `latest` of each package to the
+     version with `npm dist-tag add` (`npm_smoke promote`); it never moves `latest` back.
+   - npm's staged publishing (`npm stage publish`) is not used: a staged version cannot be
+     installed or tagged until a maintainer approves it with 2FA, and OIDC cannot approve.
 
 How it holds the rules:
 - Hosted runners only, every action pinned by SHA, no `pull_request_target`, actionlint clean
@@ -845,6 +856,9 @@ Where the port differs, and why:
 
 ### D1. The npm name
 
+**Ruled: A.** `npm install @komira-ai/komira`, with the platform packages
+`@komira-ai/komira-<platform>`. The rest of this section records the options compared.
+
 This is one question: the install line.
 
 Registry check, read-only, 2026-11-20: `registry.npmjs.org` answers 404 for `komira`,
@@ -886,6 +900,8 @@ What a user learns: `npm install @komira-ai/komira`, and nothing else.
 
 ### D3. The public API of the first release
 
+**Ruled: approved as written.**
+
 The names and behaviour of §2:
 - asynchronous calls, with a native thread per session;
 - the default session per environment;
@@ -900,7 +916,12 @@ Recommendation: approve as written. The CSV and NDJSON names should be the Pytho
 
 ### D4. When npm publishing starts
 
-The owner gave the go for PyPI releases from the workflow. npm has no go yet.
+**Ruled: A.** `npm.yml` publishes on every push to `main` from the first version in which `sql`
+works. The go is the reviewed change of `release/npm_publish.txt` from `publish: off` to
+`publish: on`, made in the pull request where `sql` first works from the installed package on Linux
+and on macOS. The rest of this section records the options compared.
+
+The owner gave the go for PyPI releases from the workflow.
 - Option A: publish from `npm.yml` on every push to `main`, from the first version in which `sql`
   works.
 - Option B: publish before then, as Python's release 1 does, with no query call.

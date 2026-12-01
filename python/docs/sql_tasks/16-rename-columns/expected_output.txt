@@ -1,0 +1,14 @@
+Count
+3
+id	name	total
+1	Ana	120
+2	Bo	80
+3	Cy	45
+order_id	customer	double_amount
+1	Ana	240
+2	Bo	160
+3	Cy	90
+x	y
+1	120
+2	80
+3	45

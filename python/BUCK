@@ -264,8 +264,16 @@ wheel_file(
     name = "komira_wheel",
     files = _PY_FILES | _LINUX_NATIVE_FILES,
     executable = sorted(_LINUX_NATIVE_FILES.keys()),
-    # The examples of the common tasks run on it (python/docs/tasks/BUCK).
-    visibility = ["komira//python/docs/tasks:"],
+    # The examples of the common tasks run on it (python/docs/tasks/BUCK), the
+    # API reference is generated from it (python/docs/reference/BUCK), and it is
+    # the komira library of the benchmark runner's Python lane
+    # (python/bench_lane/BUCK).
+    visibility = [
+        "komira//python/bench_lane:",
+        "komira//python/docs/reference:",
+        "komira//python/docs/sql_tasks:",
+        "komira//python/docs/tasks:",
+    ],
     **_WHEEL
 )
 
@@ -276,7 +284,7 @@ wheel_file(
     files = _PY_FILES | _NATIVE_FILES,
     executable = sorted(_NATIVE_FILES.keys()),
     # The examples of the common tasks run on it (python/docs/tasks/BUCK).
-    visibility = ["komira//python/docs/tasks:"],
+    visibility = ["komira//python/docs/sql_tasks:", "komira//python/docs/tasks:"],
     target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
     **_METADATA["darwin-arm64"]
 )
@@ -428,8 +436,8 @@ wheel_install_test(
 
 # The same test on the macOS wheel, on the farm's macOS workers: run from
 # pypi.yml's job build-macos-arm64 only, never in a pull request
-# (tools/build/ci/rules.bzl, EXCLUDED). CPython 3.13 is the one macOS
-# interpreter pinned (third_party/python, cpython_macos).
+# (tools/build/ci/rules.bzl, EXCLUDED). It runs on CPython 3.13
+# (third_party/python, cpython_macos).
 wheel_install_test(
     name = "wheel_install_test_macos_arm64",
     python = "komira//third_party/python:cpython_macos",

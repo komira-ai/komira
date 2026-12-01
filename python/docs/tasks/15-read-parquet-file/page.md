@@ -1,6 +1,6 @@
 # How do I read a Parquet file?
 
-Register the file with `Session.register_parquet` (or name it in SQL with `read_parquet('file')`), or read it as a pandas-shaped frame with `komira.read_parquet`, or as a lazy polars-shaped frame with `komira.pl.scan_parquet`.
+Bind the file to a SQL name with `Session.add_sql_binding` and `komira.files` (or name it in SQL with `read_parquet('file')`), or read it as a pandas-shaped frame with `komira.read_parquet`, or as a lazy polars-shaped frame with `komira.pl.scan_parquet`.
 
 <!-- include example.py -->
 ```python
@@ -24,9 +24,9 @@ pq.write_table(
     "people.parquet",
 )
 
-# SQL: register the file as a table, or name it in the query.
+# SQL: bind the file to a name, or name it in the query.
 with komira.Session() as s:
-    s.register_parquet("people", "people.parquet")
+    s.add_sql_binding("people", komira.files("people.parquet"))
     print(s.sql("SELECT * FROM people ORDER BY id").to_arrow().to_pylist())
     print(s.sql("SELECT name FROM read_parquet('people.parquet') ORDER BY name").to_arrow().to_pylist())
     print(s.sql("SELECT count(*) AS n FROM 'people.parquet'").to_arrow().to_pylist())
@@ -58,12 +58,12 @@ int64 string float64
 
 ## Notes
 
-- The file's footer gives the column names and types when you register or read it, so a missing or unreadable file fails there; the rows are read when a query or frame runs.
+- The file's footer gives the column names and types when you bind or read it, so a missing or unreadable file fails there; the rows are read when a query or frame runs.
 - A null in the file reads as NULL (`None` in Python).
-- In SQL, `FROM read_parquet('file')` and `FROM 'file.parquet'` both work without registering; `parquet_scan(...)` is not supported.
+- In SQL, `FROM read_parquet('file')` and `FROM 'file.parquet'` both work without binding; `parquet_scan(...)` is not supported.
 - `komira.read_parquet` takes a path and `session` only: there is no `columns=` argument, so select columns on the frame afterwards (`df[["id", "name"]]`) as the example does.
 - `komira.pl.scan_parquet` is lazy; there is no eager `komira.pl.read_parquet`, so call `.collect()`.
-- Only local files are read here. Parquet objects of `s3://`, Google Cloud Storage and Azure Blob are read through `Session.add_sql_binding` and `komira.files` (rank 31 and rank 93); `https://` is komira-ai/komira#2345, and a URL written in the SQL is komira-ai/komira#2337.
+- The example binds a local file, and `komira.files` takes an object-store location the same way: Parquet objects of `s3://`, Google Cloud Storage and Azure Blob are read through it (rank 31 and rank 93); `https://` is komira-ai/komira#2345, and a URL written in the SQL is komira-ai/komira#2337.
 
 ## Related
 
