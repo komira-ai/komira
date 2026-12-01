@@ -163,7 +163,7 @@ def _check_rows(c: _Case, mut problems: List[String]) raises:
     var policy = CanonPolicy.total()
     if " JOIN " in c.query and "ORDER BY" not in c.query:
         policy = CanonPolicy.unordered()
-    var actual = render_batch(got.value(), policy)
+    var actual = render_batch(got.value(), policy^)
     try:
         var expected = duckdb_tsv_canon(
             parse_duckdb_tsv(read_data(c.name + ".tsv")), actual

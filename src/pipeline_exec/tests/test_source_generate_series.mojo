@@ -181,7 +181,8 @@ def test_an_empty_series_is_one_empty_batch_at_the_schema() raises:
     assert_true(not src.next_morsel(0))
     assert_true(not src.next_morsel(1))
     var ts = GenerateSeriesSource(SeriesSpec.empty("t", True), 4)
-    var tm = ts.next_morsel(0).take()
+    var t_first = ts.next_morsel(0)
+    var tm = t_first.take()
     assert_equal(tm.batch.num_rows(), 0)
     assert_true(tm.batch.column_at(0).arrow_type == ArrowType.TIMESTAMP_US)
 
@@ -190,10 +191,12 @@ def test_a_series_of_two_to_the_62_rows_is_not_materialized() raises:
     var src = GenerateSeriesSource(
         _ints("generate_series", 1, TWO_62, 1, True), 5
     )
-    var m = src.next_morsel(0).take()
+    var first = src.next_morsel(0)
+    var m = first.take()
     assert_equal(m.batch.num_rows(), 5)
     _assert_ints(int64_column(m.batch, 0), [1, 2, 3, 4, 5])
-    var second = src.next_morsel(1).take()
+    var second_opt = src.next_morsel(1)
+    var second = second_opt.take()
     assert_equal(second.partition_id, 1)
     _assert_ints(int64_column(second.batch, 0), [6, 7, 8, 9, 10])
 

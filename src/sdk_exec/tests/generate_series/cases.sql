@@ -46,6 +46,8 @@ COPY (SELECT * FROM range(TIMESTAMP '2024-01-01 00:00:00', TIMESTAMP '2024-01-01
 COPY (SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM generate_series(DATE '2024-01-01', DATE '2024-01-07', INTERVAL '1' DAY) AS t(d))) TO 'date_types.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
 -- Filling gaps: every day of the week LEFT JOINed with the count of events on
 -- it, so a day with none counts 0; the DATE key of the events meets the
--- TIMESTAMP of the series at midnight.
+-- TIMESTAMP of the series at midnight. The summed amount is cast to BIGINT
+-- before COALESCE: a sum of integers is a DECIMAL, and COALESCE of a DECIMAL
+-- and 0 is not served yet (komira-ai/komira#2590).
 COPY (SELECT t.d, COALESCE(c.n, 0) AS n FROM generate_series(DATE '2024-01-01', DATE '2024-01-07', INTERVAL '1' DAY) AS t(d) LEFT JOIN (SELECT day, count(*) AS n FROM read_csv('events.csv') GROUP BY day) AS c ON c.day = t.d ORDER BY t.d) TO 'fill_gaps_by_day.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
-COPY (SELECT t.d, COALESCE(c.total, 0) AS total FROM generate_series(DATE '2024-01-01', DATE '2024-01-07', INTERVAL '1' DAY) AS t(d) LEFT JOIN (SELECT day, sum(amount) AS total FROM read_csv('events.csv') GROUP BY day) AS c ON t.d = c.day ORDER BY t.d) TO 'fill_gaps_sum.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT t.d, COALESCE(CAST(c.total AS BIGINT), 0) AS total FROM generate_series(DATE '2024-01-01', DATE '2024-01-07', INTERVAL '1' DAY) AS t(d) LEFT JOIN (SELECT day, sum(amount) AS total FROM read_csv('events.csv') GROUP BY day) AS c ON t.d = c.day ORDER BY t.d) TO 'fill_gaps_sum.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);

@@ -602,6 +602,7 @@ _SUBQUERY_CASES = [
     "not_in_int32",
     "not_in_int32_nulls",
     "not_in_string",
+    "not_in_date",
     "not_in_distinct_nulls",
     "not_in_distinct_null_free",
     "not_in_group_having_nulls",
