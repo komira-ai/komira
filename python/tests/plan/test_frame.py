@@ -946,6 +946,7 @@ FRAME_MODULES = (
     "_merge.py",
     "_missing.py",
     "_refusals.py",
+    "_replace.py",
     "_resample.py",
     "_series.py",
     "_unpivot.py",
@@ -965,6 +966,7 @@ ALLOWED_IMPORTS = {
     ".:_ops",
     ".:_plan",
     ".:_refusals",
+    ".:_replace",  # komira/_replace.py: DataFrame.replace and Series.replace
     ".:_resample",  # komira/_resample.py: DataFrame.resample builds the bucket and a GroupBy
     ".:_verbs",
     ".:_windows",
@@ -972,6 +974,7 @@ ALLOWED_IMPORTS = {
     "._errors:UnsupportedOperation",
     "._frame:DataFrame",
     "._groupby:GroupBy",
+    "._missing:FLOAT_TYPES",  # komira/_replace.py: which columns hold a NaN
     "._missing:not_nan",
     "._missing:present",
     "._plan._window:window_field",
@@ -979,6 +982,7 @@ ALLOWED_IMPORTS = {
     "._plan:_wire",
     "._series:Series",
     "._series:_Membership",
+    "._series:_UNSET",  # komira/_replace.py: the sentinel `value` defaults to
     "._series:_fits",
     "._series:operand",
     "._session:Result",
@@ -998,10 +1002,12 @@ ALLOWED_IMPORTS = {
     "collections.abc:Sequence",  # komira/_display.py: escapes HTML and formats a result's rows
     "hashlib",
     "html",  # komira/_display.py: escapes HTML and formats a result's rows
+    "math",  # komira/_replace.py: NaN tests
     "os",
     "pyarrow",  # komira/_display.py: escapes HTML and formats a result's rows
     "pyarrow.compute",  # komira/_display.py: escapes HTML and formats a result's rows
     "re",
+    "struct",  # komira/_replace.py: a float32 rounding
     "types:ModuleType",
     "typing:Any",
     "typing:TYPE_CHECKING",

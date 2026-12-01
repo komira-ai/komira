@@ -147,7 +147,7 @@ Fixed before this design, and not reopened here:
 ### Toolchain
 
 - **EXISTS** Node 24.21.0 pinned for every node rule on linux-x64 (`third_party/node/pins.bzl`).
-  The install test of §5 also has 22.23.5 and 26.13.1 (`:node_22`, `:node_26`), and npm 11.20.0
+  The install test of §5 also has 22.23.5 and 26.13.1 (`:node_22`, `:node_26`), and npm 11.21.3
   (`:npm`), visible to `//node` alone; the macOS install test has the same three lines' darwin-arm64
   archives (`NODE_MACOS`: `:node_22_macos_arm64`, `:node_macos_arm64`, `:node_26_macos_arm64`).
   The 24.21.0 one is also `NODE_DARWIN_ARM64`, which `//third_party/node:node_runtime` stages beside
@@ -629,21 +629,31 @@ workflow file, so publishing has a file of its own, as PyPI does. It runs on pus
      the install test it then builds from the same stamp installs tarballs the farm builds, which are
      those bytes because the tarballs are reproducible.
 3. **publish** (environment `npm`, `contents: read` and `id-token: write`, no token). Each
-   platform tarball first, then the main package, with `npm publish <file> --access public`.
+   platform tarball first, then the main package, with `npm publish <file> --access public --tag next`:
+   the version is staged under `next`, and `latest` moves to it only in step 5.
    - Trusted publishing exchanges the job's OIDC token, so no `NPM_TOKEN` exists anywhere.
    - Provenance is generated automatically for a public repository and a public package.
    - The CLI must be npm 11.5.1 or later, under Node 22.14 or later (npm's trusted-publishing page,
      read 2026-11-20).
    - The CLI is a pin, by URL and SHA-256 (rule B10). It is the npm tarball from the registry, run
      by the pinned Node, and visible only to the install test's target. **EXISTS**:
-     `//third_party/node:npm`, npm 11.20.0 (the npm Node 26.13.1 bundles), which
-     `//node:install_test` runs.
+     `//third_party/node:npm`, npm 11.21.3 (11.21.0 is the first npm whose `npm dist-tag` takes the
+     OIDC token, which step 5 needs), which `//node:install_test` runs.
 4. **smoke** (no identity): one named Zig tool, `//release/ci:npm_smoke` (**EXISTS**), run as one
    step (rule B4).
    - It installs the exact version from the registry into an empty directory, compares each
      package's `integrity` with `npm_set.json`, and runs `SELECT 1`. There is no step between the
      install and the query.
    - This job is the one place a test reaches the network, and it reaches only the npm registry.
+5. **staged tests, then promote** (**EXISTS**; [docs/ci.md, Staged, then latest](../ci.md#staged-then-latest)).
+   - `staged-test` and `staged-test-macos-arm64` download every package of the published set from
+     the registry by name (`npm_smoke fetch`, held to `npm_set.json`) and run every TypeScript task
+     example against those bytes on the farm, on Linux and on a macOS worker
+     (`//node/docs/tasks:install_from_npmjs`, `:install_from_npmjs_macos_arm64`).
+   - `promote` (environment `npm`, `id-token: write`) then moves `latest` of each package to the
+     version with `npm dist-tag add` (`npm_smoke promote`); it never moves `latest` back.
+   - npm's staged publishing (`npm stage publish`) is not used: a staged version cannot be
+     installed or tagged until a maintainer approves it with 2FA, and OIDC cannot approve.
 
 How it holds the rules:
 - Hosted runners only, every action pinned by SHA, no `pull_request_target`, actionlint clean
