@@ -75,6 +75,7 @@ from .engine_write import (
     write_copy_result,
 )
 from .engine_write_text import date_text, decimal_text
+from csv.csv_write_dialect import CsvWriteDialect
 
 comptime COPY_TARGET_EXISTS = "COPY_TARGET_EXISTS"
 """Refusal (step `bind`): a partitioned COPY whose target is a file or a
@@ -263,6 +264,7 @@ def write_partitioned_result(
     fmt: UInt8,
     codec: UInt8,
     partition_by: List[String],
+    dialect: CsvWriteDialect = CsvWriteDialect(),
 ) raises -> Int:
     """Write `batch` under the directory `dest` partitioned by the columns
     `partition_by` (result column names, `check_partitioned_target` already
@@ -295,7 +297,9 @@ def write_partitioned_result(
             data_names.append(rows.schema.field_name(c))
     var file = partition_file_name(fmt, codec)
     var dir = _trimmed(dest)
-    check_copy_columns(project_batch_by_names(rows, data_names), dest, fmt)
+    check_copy_columns(
+        project_batch_by_names(rows, data_names), dest, fmt, dialect
+    )
     # The directory of each row: `<key>=<value>/...`, built column by column.
     var paths = List[String](capacity=rows.num_rows())
     for _ in range(rows.num_rows()):
@@ -333,6 +337,6 @@ def write_partitioned_result(
     for g in range(len(groups)):
         var part = project_batch_by_names(gather_batch(rows, groups[g]), data_names)
         _ = write_copy_result(
-            part^, dir + "/" + group_paths[g] + file, fmt, codec
+            part^, dir + "/" + group_paths[g] + file, fmt, codec, dialect
         )
     return rows.num_rows()
