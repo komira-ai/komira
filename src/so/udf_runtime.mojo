@@ -16,6 +16,12 @@ session that holds no runtime is refused by name
 (`OPTIMIZED_ENV_RUNTIME_MISSING`); otherwise every UDF is admitted, validated
 and loaded on the session's runtime (`udf_host.runtime.UdfBinding.bind`)
 before the plan runs.
+
+`udf_failure_reason` is the reason the plan door records for a run that
+ends at `execute`: a UDF failure raised in a worker reaches the door wrapped
+by the worker runtime (`[Processor] UDF_RAISED: ...`); the wrapper is dropped
+so the reason starts with the UDF's code, as `error_code` reads it. Every
+other reason is kept as it is.
 """
 
 from std.memory import ArcPointer
@@ -24,7 +30,7 @@ from plan_ir.udf_ref import UdfRef
 from udf_host.runtime import UdfBinding, UdfRuntime, UdfRuntimeConfig
 from udf_host.status import OPTIMIZED_ENV_RUNTIME_MISSING
 
-from .session import Session
+from .session import Session, error_code
 
 
 def runtime_options(text: String) -> List[String]:
@@ -78,3 +84,19 @@ def bind_udfs(ref session: Session, ref udfs: List[UdfRef]) raises -> ArcPointer
             + ", and this session holds no UDF runtime (komira_udf_runtime_set gives it one)"
         )
     return ArcPointer(UdfBinding.bind(session.udf_runtime.value(), udfs))
+
+
+comptime _WORKER_WRAPPER = "[Processor] "
+
+
+def udf_failure_reason(reason: String) -> String:
+    """`reason` without the worker runtime's `[Processor] ` wrapper when what
+    it wraps is a UDF failure (a code `UDF_*` or `PIPELINE_UDF_*`); `reason`
+    unchanged otherwise."""
+    if not reason.startswith(_WORKER_WRAPPER):
+        return reason.copy()
+    var inner = String(reason[byte = _WORKER_WRAPPER.byte_length() : reason.byte_length()])
+    var code = error_code(inner)
+    if code.startswith("UDF_") or code.startswith("PIPELINE_UDF_"):
+        return inner^
+    return reason.copy()

@@ -56,7 +56,9 @@ library that the UDFs of a plan run on.
 - `udf_runtime.mojo`: what `komira_udf_runtime_set` does on values
   (`set_udf_runtime`: a library, a code root, a deadline and the options text
   in; the runtime opened and held by the `Session`, or a raise with the named
-  refusal) and `bind_udfs`, the admission of a plan's UDF list on it.
+  refusal), `bind_udfs`, the admission of a plan's UDF list on it, and
+  `udf_failure_reason`, which drops the worker runtime's `[Processor] `
+  wrapper from a UDF failure so the door's reason starts with its code.
 - `_c_abi.mojo`: the exports. It is the only file here that holds pointers, it
   is not part of the Mojo package (it is the source of the `libkomira`
   target), and its header says who owns and frees each pointer.

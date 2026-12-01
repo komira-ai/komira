@@ -26,7 +26,15 @@
 #     value 3 is row 2 of the batch), step KOMIRA_STEP_EXECUTE and code
 #     UDF_RAISED; a lost worker is `execute: UDF_WORKER_CRASHED: ...`; after
 #     each the session runs the doubling plan. Catches a failure reported
-#     without its code, and a session left unusable by one.
+#     without its code or under the worker runtime's `[Processor] `
+#     wrapper (the UDF call runs in a worker), and a session left unusable
+#     by one.
+#   * test_only_a_udf_failure_loses_the_worker_wrapper: udf_failure_reason
+#     drops `[Processor] ` from a wrapped UDF_* or PIPELINE_UDF_* reason and
+#     keeps every other reason as it is (a wrapped memory refusal, a wrapped
+#     reason whose code is not first, a wrapper over no code, an unwrapped
+#     reason). Catches a door that rewrites engine errors other than a UDF
+#     failure.
 #   * test_the_runtime_refuses_a_udf_at_bind: a UDF the runtime cannot load
 #     (no fixture has its entry) is refused at `bind`, before any row is
 #     read, with OPTIMIZED_UDF_CODE_UNLOADABLE and the runtime's message.
@@ -54,7 +62,7 @@ from sdk_exec.arrow_result import ArrowResult
 
 from komira_test_udf_host.echo_udfs import ECHO_LIBRARY, echo_ref
 from so import KOMIRA_STEP_BIND, KOMIRA_STEP_EXECUTE, Session, plan_result
-from so.udf_runtime import runtime_options, set_udf_runtime
+from so.udf_runtime import runtime_options, set_udf_runtime, udf_failure_reason
 
 
 def _file(name: String) raises -> String:
@@ -196,6 +204,20 @@ def test_a_udf_failure_is_a_named_error_at_execute() raises:
     assert_equal(_rows(plan_result(s, _udf_plan(path, echo_ref("double", 1)))), "[1 2, NULL NULL, 3 6, 4 8]")
 
 
+def test_only_a_udf_failure_loses_the_worker_wrapper() raises:
+    assert_equal(udf_failure_reason(String("[Processor] UDF_RAISED: UDF 0 (f, r) (ERR_RAISED): x")),
+                 String("UDF_RAISED: UDF 0 (f, r) (ERR_RAISED): x"))
+    assert_equal(udf_failure_reason(String("[Processor] PIPELINE_UDF_UNBOUND: an OP_UDF_APPLY calls UDF 1")),
+                 String("PIPELINE_UDF_UNBOUND: an OP_UDF_APPLY calls UDF 1"))
+    assert_equal(udf_failure_reason(String("[Processor] MEMORY_BUDGET_EXCEEDED: pipeline_exec: x")),
+                 String("[Processor] MEMORY_BUDGET_EXCEEDED: pipeline_exec: x"))
+    assert_equal(udf_failure_reason(String("[Processor] PipelineCompiler: UDF_RAISED: x")),
+                 String("[Processor] PipelineCompiler: UDF_RAISED: x"))
+    assert_equal(udf_failure_reason(String("[Processor] boom")), String("[Processor] boom"))
+    assert_equal(udf_failure_reason(String("UDF_RAISED: x")), String("UDF_RAISED: x"))
+    assert_equal(udf_failure_reason(String("[Processor] ")), String("[Processor] "))
+
+
 def test_the_runtime_refuses_a_udf_at_bind() raises:
     var path = _file("udf_door_unloadable.parquet")
     var s = Session()
@@ -244,6 +266,7 @@ def main() raises:
     suite.test[test_without_a_runtime_the_door_refuses_by_name]()
     suite.test[test_with_a_runtime_the_door_runs_the_udf]()
     suite.test[test_a_udf_failure_is_a_named_error_at_execute]()
+    suite.test[test_only_a_udf_failure_loses_the_worker_wrapper]()
     suite.test[test_the_runtime_refuses_a_udf_at_bind]()
     suite.test[test_setting_a_runtime_refuses_by_name]()
     suite^.run()

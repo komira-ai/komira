@@ -86,7 +86,7 @@ from .bindings import forget_table, store_opener
 from .session import Session, step_number
 from .status import KOMIRA_HIVE_AUTO, KOMIRA_HIVE_OFF, KOMIRA_HIVE_ON
 from .store_fs import StoreConnectors, StoreScanFs, kernel_store_connectors
-from .udf_runtime import bind_udfs
+from .udf_runtime import bind_udfs, udf_failure_reason
 
 comptime TABLE_TYPE_UNSUPPORTED = "TABLE_TYPE_UNSUPPORTED"
 """Refusal of `register_arrow`: a column of a nested type (list, large list,
@@ -536,7 +536,9 @@ def plan_result(mut session: Session, var plan_bytes: List[UInt8]) raises -> Arr
         (`STORAGE_URL_REFUSED`, `COPY_COMPRESSION_UNSUPPORTED`), and otherwise
         the step of `run_plan` that refused (`optimize`, `lower` or `execute`;
         a destination that cannot be written, `STORAGE_NOT_FOUND`, is refused
-        at `execute`); `<reason>` is that step's own message, unchanged. The
+        at `execute`); `<reason>` is that step's own message, unchanged but for
+        a UDF failure raised in a worker, whose `[Processor] ` wrapper is
+        dropped (`udf_failure_reason`) so it starts with its code. The
         session records the refusal too (`Session.set_refusal`): its step is
         `step_number(<step>)`, which is `KOMIRA_STEP_NONE` for `decode`, and
         its code `error_code(<reason>)`. And the export check's error naming
@@ -572,6 +574,6 @@ def plan_result(mut session: Session, var plan_bytes: List[UInt8]) raises -> Arr
         outcome = run_plan(session.engine, plan^, binding)
     if outcome.refusal:
         ref refusal = outcome.refusal.value()
-        session.set_refusal(refusal.step, refusal.reason.copy())
+        session.set_refusal(refusal.step, udf_failure_reason(refusal.reason))
         raise Error(session.last_error())
     return arrow_result(outcome^)

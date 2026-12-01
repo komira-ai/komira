@@ -35,6 +35,7 @@ mojo_library(
     ],
     test_srcs = ["tests/test_echo_udfs.mojo"],
     visibility = [
+        "//release:",
         "//src/pipeline_exec:",
         "//src/sdk_exec:",
         "//src/so:",
