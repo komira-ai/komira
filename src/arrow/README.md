@@ -107,7 +107,7 @@ assert_equal(strings.data_length, 8)
 ## Build files
 
 This package is built with buildrules' `mojo_package` and packaged for mopm as `komira-ai/arrow`, version 0.1.0
-(`mopm.toml`). The library is `src/arrow/`, its tests are `tests/`. It depends on six packages, sibling directories
+(`mopm.toml`). The library is `src/arrow/`, its tests are `tests/`. It depends on these packages, sibling directories
 (`[dependencies]` of `mopm.toml`): `atomic_alias`, `byte_buffer`, `compression`, `containers`, `counters` and
 `simd_ops`, each as `{ path = "../<name>", version = "0.1" }`. The `.conda` of this package records each as
 `mojo-komira-ai.<name> >=0.1,<0.2` and holds none of their files: installing `arrow` installs them with it.

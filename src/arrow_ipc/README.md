@@ -157,7 +157,7 @@ passed. The fixtures a test reads (`tests/fixtures/arrow_ipc/`, and arrow's `arr
 are staged for it by `test_data` in BUCK. After any change to a source, a test, a manifest of this package or of a
 sibling, run `buildrules mojo sync`, commit what it writes, and build `komira//src/arrow_ipc:lib` on the farm.
 
-`tests/standalone/` holds what is not a test of the package: the two tests that read the process's memory through
+`tests/standalone/` holds what is not a test of the package: the tests that read the process's memory through
 the repository's `komira_test_rss` helper, which is not a mopm package (`:arrow_c_data_export_unwind` and
 `:ipc_fuzz_corpus`, each a `mojo_test` against `:arrow_ipc`), and the on-demand check of writes over 2 GiB
 (`buck2 run //src/arrow_ipc:large_writes_check`). `tests/c_abi/` is the C ABI probe library and its gates

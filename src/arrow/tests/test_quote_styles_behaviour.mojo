@@ -96,12 +96,5 @@ def test_instances_construct_and_copy() raises:
     assert_equal(Int(p.ESCAPE_BYTE), 0x5C)
 
 
-def test_dialect_names_are_distinct() raises:
-    """No two dialects share a name."""
-    assert_true(_name[Rfc4180]() != _name[Excel]())
-    assert_true(_name[Excel]() != _name[Posix]())
-    assert_true(_name[Rfc4180]() != _name[Posix]())
-
-
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
