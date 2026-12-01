@@ -25,8 +25,6 @@ python/examples/analysis_job.py	the Python package's analysis job example: run f
 python/examples/quickstart.py	the Python package's quickstart: the example the README shows and the release smoke runs (python/examples/README.md)
 python/komira/**/*.py	the Python package and its UDF runtime: their sources are Python (docs/design/python_package.md)
 python/tests/**/*.py	the Python package's tests, drivers and fixtures: the SDK surface is tested in Python (AGENTS.md T11)
-src/arrow_ipc/tests/fixtures/arrow_ipc/gen_fixtures.py	fixture provenance: the pyarrow program that wrote the Arrow IPC fixtures beside it (a third-party writer is the point)
-src/arrow_ipc/tests/fixtures/arrow_ipc/gen_pyarrow_interop_fixtures.py	fixture provenance: the pyarrow program that wrote the Arrow IPC fixtures beside it (a third-party writer is the point)
 src/parquet_codec/tests/fixtures/parquet/gen_pyarrow_fixtures.py	fixture provenance: the pyarrow program that wrote the Parquet fixtures beside it (a third-party writer is the point)
 src/tests/conformance/komira_datetime_conformance/regen_goldens.sh	conformance fixture generator: to port to Zig
 src/tests/e2e/komira_formats_e2e/tests/fixtures/orc/gen_pyarrow_orc_fixtures.py	fixture provenance: the pyarrow program that wrote the ORC fixtures beside it (a third-party writer is the point)
@@ -74,4 +72,6 @@ tools/build/tests/run_tests.sh	build system self-tests: to port to Zig
 tools/build/tests/rust_tests.sh	build system self-tests: to port to Zig
 tools/build/tests/tool_lib.sh	build system self-tests: to port to Zig
 tools/build/third_party_srcs/upstream_versions.sh	toolchain or vendored-source builder or check: to port to Zig
+tools/fixture_gen/arrow_ipc/gen_fixtures.py	fixture provenance: the pyarrow program that wrote the Arrow IPC fixtures of src/arrow_ipc/tests/fixtures/arrow_ipc/ (a third-party writer is the point)
+tools/fixture_gen/arrow_ipc/gen_pyarrow_interop_fixtures.py	fixture provenance: the pyarrow program that wrote the Arrow IPC fixtures of src/arrow_ipc/tests/fixtures/arrow_ipc/ (a third-party writer is the point)
 tools/vendor/googleapis/upstream_version.sh	people run it to see how far the pin is behind upstream; no action does
