@@ -122,17 +122,20 @@ zig_test(
 
 # The npm release's tool (npm_smoke/cli.zig says what each command does): `set` writes npm_set.json, the record
 # of //release:npm_packages (a build action of that target); `gate` reads the publish gate,
-# release/npm_publish.txt; `verify`, `publish` and `smoke` are the steps of .github/workflows/npm.yml that
-# hold the downloaded tarballs to the set, publish them with the pinned npm, and install the published version
-# from the registry and query it. What it does, as a module the program and its cases both import.
+# release/npm_publish.txt; `verify`, `publish`, `smoke`, `fetch` and `promote` are the steps of
+# .github/workflows/npm.yml that hold the downloaded tarballs to the set, publish them under the tag `next`
+# with the pinned npm, install the published version from the registry and query it, download it from the
+# registry for the TypeScript examples on the farm, and move the tag `latest` to it. What it does, as a module the program and its cases both import.
 zig_module(
     name = "npm_smoke_lib",
     src = "npm_smoke/lib.zig",
     imports = [
         "npm_smoke/cli.zig",
         "npm_smoke/common.zig",
+        "npm_smoke/fetch.zig",
         "npm_smoke/gate.zig",
         "npm_smoke/npm.zig",
+        "npm_smoke/promote.zig",
         "npm_smoke/publish.zig",
         "npm_smoke/set.zig",
         "npm_smoke/smoke.zig",
