@@ -1,0 +1,17 @@
+Count
+4
+id
+3
+4
+city_missing	score_missing	qty_missing
+0	2	3
+id	score	qty
+1	12	3
+2	8	0
+3	0	0
+4	0	0
+id	has_score
+1	yes
+2	yes
+3	no
+4	no

@@ -45,6 +45,7 @@ from physical_plan.physical_plan import (
     AggSinkData,
     AsofJoinSinkData,
     PartitionBySinkData,
+    PartitionTopNSinkData,
     SortSinkData,
     TopNSinkData,
 )
@@ -156,6 +157,13 @@ def run_lowered_plan_with[
         reversed_windows.append(lowered.params.window.pop())
     while len(reversed_windows) > 0:
         _ = builder.add_window_sink(reversed_windows.pop())
+    # And for the partition top-n sinks, which SINK_PARTITION_TOPN segments
+    # index: a `WHERE rn <= K` over a ROW_NUMBER or RANK window.
+    var reversed_ptopns = List[PartitionTopNSinkData]()
+    while len(lowered.params.partition_topn) > 0:
+        reversed_ptopns.append(lowered.params.partition_topn.pop())
+    while len(reversed_ptopns) > 0:
+        _ = builder.add_partition_topn_sink(reversed_ptopns.pop())
     # And the as-of join sinks, which SINK_ASOF_JOIN segments index.
     var reversed_asofs = List[AsofJoinSinkData]()
     while len(lowered.params.asof) > 0:

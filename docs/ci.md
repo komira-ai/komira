@@ -12,8 +12,8 @@ Nothing is compiled on the runner.
 
 | event | runs |
 |---|---|
-| push to `main` | [`release.yml`](#releaseyml-the-release): builds the release set and publishes the mopm packages to the prod registry, on every push (no schedule, no switch); when that run ends, [`main_red.yml`](#main_redyml-the-main-red-alert). And, when the push changes more than documentation, the TestPyPI half of [`pypi.yml`](#pypiyml-publishing-the-python-package): builds the `komira` wheel on the farm, installs the wheel file on a fresh runner per supported Python, uploads it to TestPyPI, installs it from there per supported Python and runs the quickstart, and records the version when all of that passed. And, on the same pushes, [the macOS arm64 wheel in `pypi.yml`](#the-macos-arm64-wheel-in-pypiyml): the same for the macOS arm64 wheel of the same version, in jobs of the same run. And, on the same pushes, [`npm.yml`](#npmyml-publishing-the-npm-packages): builds the npm packages on the farm and runs their install test on each pinned Node.js, the macOS arm64 package's on the farm's macOS workers ([the macOS package in `npm.yml`](#the-macos-package-in-npmyml)); it publishes them only once `release/npm_publish.txt` says `publish: on`, which it does not yet |
-| pull request from a branch of this repository | `pr / check`, whose [macOS part](#the-macos-part-of-the-check) builds the libraries of the macOS set the change reaches on the farm's Macs; and `coverage`, informational, not required ([below](#coverageyml-the-pull-requests-coverage-not-a-gate)) |
+| push to `main` | [`release.yml`](#releaseyml-the-release): builds the release set and publishes the mopm packages to the prod registry, on every push (no schedule, no switch); when that run ends, [`main_red.yml`](#main_redyml-the-main-red-alert). And, when the push changes more than documentation, the TestPyPI half of [`pypi.yml`](#pypiyml-publishing-the-python-package): builds the `komira` wheel on the farm, installs the wheel file on a fresh runner per supported Python, uploads it to TestPyPI, installs it from there per supported Python and runs the quickstart, and records the version when all of that passed. And, on the same pushes, [the macOS arm64 wheel in `pypi.yml`](#the-macos-arm64-wheel-in-pypiyml): the same for the macOS arm64 wheel of the same version, in jobs of the same run. And, on the same pushes, [`npm.yml`](#npmyml-publishing-the-npm-packages): builds the npm packages on the farm and runs their install test on each pinned Node.js, the macOS arm64 package's on the farm's macOS workers ([the macOS package in `npm.yml`](#the-macos-package-in-npmyml)); it publishes them while `release/npm_publish.txt` says `publish: on`, which it does |
+| pull request from a branch of this repository | `pr / check`, whose [macOS part](#the-macos-part-of-the-check) builds the libraries of the macOS set and the macOS twins of the common-task examples the change reaches on the farm's Macs; and `coverage`, informational, not required ([below](#coverageyml-the-pull-requests-coverage-not-a-gate)) |
 | merge group of the [merge queue](#the-merge-queue) (`merge_group`) | `pr / check` on the group's head commit, which is what `main` becomes; `coverage` does not run |
 | pull request from a fork | nothing: no farm job runs ([below](#pull-requests-from-forks)) |
 | manual (`workflow_dispatch`) | [`release.yml`](#releaseyml-the-release), on the chosen ref, with a reason |
@@ -507,11 +507,13 @@ unconfigured query through the prelude's select moved there.
 
 ## The macOS part of the check
 
-`pr / check` builds the libraries of the macOS set (`//release:mopm_darwin_libs`) that the change
-reaches, for darwin-arm64, on the farm's macOS workers, after its Linux part and under the same check
-name, for a pull request and for a merge group alike. Building a library runs its package's welded tests
-on a Mac. This is the one macOS build before the merge; the release workflows below build the whole set
-and the macOS wheel after it.
+`pr / check` builds the libraries of the macOS set (`//release:mopm_darwin_libs`) and the macOS twins of
+the common-task examples that the change reaches, for darwin-arm64, on the farm's macOS workers, after
+its Linux part and under the same check name, for a pull request and for a merge group alike. Building a
+library runs its package's welded tests on a Mac; building a twin builds the macOS arm64 wheel there
+and runs the example on it ([docs/tasks/README.md](tasks/README.md), "Platforms"). This is the one
+macOS build before the merge; the release workflows below build the whole set, every twin and the
+macOS wheel after it.
 
 The Linux part also links one Mach-O file: `//node:komira_addon_macho`, the Node addon linked for
 darwin-arm64 by zig on a Linux worker, in the Linux configuration, with its loader check (which symbols it
@@ -523,20 +525,26 @@ Loading the addon in `node` on a Mac stays with `npm.yml`'s macOS job after the 
   [`tools/build/ci/darwin.bxl:select`](../tools/build/ci/darwin.bxl) over the list the selector printed
   (`targets.txt`); [`darwin.bzl`](../tools/build/ci/darwin.bzl) says what it picks. When the change is
   built as the aggregate (`//ci:pr` or `//ci:pr_default`: it touches the build system, or a file the
-  selector cannot map), the whole set. Otherwise the `:lib` of each package of the set the change
-  reaches (`DARWIN_PACKAGES` of [`release/darwin_libs.bzl`](../release/darwin_libs.bzl), the list
-  `release-macos.yml` builds, so the two never disagree); the `:lib` of each package it depends on is
-  built first. A change that reaches none skips the build. A line of `targets.txt` that is not a target
-  label fails the step, so a selector whose output changed shape never reads as "nothing to build". No
-  standalone test (`mojo_test`) is run for macOS, and the macOS wheel and the Python harness tests stay in
-  their release workflows. The step `the macOS targets to build` runs
+  selector cannot map), the whole set and every twin (`//python/docs/tasks:examples_macos_arm64`).
+  Otherwise the `:lib` of each package of the set the change reaches (`DARWIN_PACKAGES` of
+  [`release/darwin_libs.bzl`](../release/darwin_libs.bzl), the list `release-macos.yml` builds, so the
+  two never disagree); the `:lib` of each package it depends on is built first. Then the twin of each
+  common-task example and probe the change reaches: `//python/docs/tasks:<rank>-<slug>_macos_arm64`
+  for `//python/docs/tasks:<rank>-<slug>`, read off the `deps` of `DARWIN_TWIN_SETS` of `darwin.bzl`,
+  so a task directory added has its twin. Each example reads only its own task directory, so a change
+  to one directory reaches that directory's example and probes alone; a change to the wheel's closure
+  reaches every example, so it builds every twin. A change that reaches none of these skips the build.
+  A line of `targets.txt` that is not a target label, or a dep of a twin set that is no twin, fails the
+  step, so a selector whose output changed shape never reads as "nothing to build". No standalone test
+  (`mojo_test`) is run for macOS, and the macOS wheel's install test and the Python binding examples
+  stay in their release workflows. The step `the macOS targets to build` runs
   [`//tools/build/ci:darwin_targets`](../tools/build/ci/darwin_targets/darwin_targets.zig) over the
   selection's log: it writes the labels to `darwin_targets.txt` and sets the step output `any` when there
   is one, and it fails when the log holds no verdict of the selection, or a verdict that disagrees with
   the labels. The cases are in `cases.bxl` (`darwin_cases.bzl`, including what the command prints and
   whether it fails) and in `//tools/build/ci:darwin_targets_unit` and `:darwin_targets_cli_cases`, over
   recorded runs of `darwin.bxl:select`; the self-test scenario `//tools/build/selftest:darwin_select` runs
-  the command itself, as pr.yml does, over five lists, and checks its exit status, stdout and verdict.
+  the command itself, as pr.yml does, over lists of each kind, and checks its exit status, stdout and verdict.
 - **Only that step sees the Macs.** `farm-connect` gets the macOS worker set and
   `darwin-config-file: ${{ runner.temp }}/darwin.buckconfig`: the macOS keys go to that file and not to
   the machine buckconfig, and the step `build for macOS` names it with `--config-file`. Every other step
@@ -566,6 +574,17 @@ Loading the addon in `node` on a Mac stays with `npm.yml`'s macOS job after the 
   | a comment added to `src/atomic_alias` (its library's output does not change) | 16 | `1350 (cached: 1349, remote: 1, local: 0)` | 16 s |
   | a function added to `src/encoding` (its library and the 16 that depend on it rebuild and rerun their tests) | 17 | `179 (cached: 0, remote: 179, local: 0)` | 8 min 32 s |
   | the whole set, half of it new (`release-macos.yml`, run 45247838989, step `build the macOS set`) | 66 | `1957 (cached: 936, remote: 1021, local: 0)` | 13 min 43 s |
+  | the Python harness tests' targets (`DARWIN_PYTHON_HARNESS`), a function added to `src/arrow` (Linux and Mac both cold, priority `batch`; the build's own Commands line and wall time) | `//src/so:libkomira`'s closure | `11179 (cached: 8207, remote: 2972, local: 0)` | 6 h 19 min |
+
+  The last row is the cold build of the closure a change under `src/arrow` reaches through the macOS
+  wheel, which every example's twin builds. Of its remote
+  actions, 2333 ran on a Mac (1697 action-minutes) and 634 on Linux (9713 action-minutes), measured:
+  the remote rows of `./buck2 log what-ran --format json`, counted and their durations summed by
+  configuration; its critical path (`./buck2 log critical-path`, measured) was Linux `mojo_precompile` and welded-test actions queued
+  behind other `batch` work. Linux actions in that configuration are the ones the Linux part of the
+  check builds first, so in the check the macOS step builds only the Mac half. The console shows Mac
+  actions at the head of the build for about 27 minutes of its wall time (inferred from the progress
+  lines, not measured as a separate build).
 
   The load: `pr.yml` ran 587 times from 2026-11-15 to 2026-11-23, at most 13 at once and 2 to 3 at once
   in a typical minute when any ran (the runs' start and end times, from the Actions API). The limit is a
@@ -590,7 +609,7 @@ merge, only [the macOS part of the check](#the-macos-part-of-the-check) builds f
 the set the change reaches. A merge group's check builds them for the commit `main` becomes, so the build
 of the set in `release-macos.yml` finds those actions in the cache; it still builds the whole set, since a
 commit can reach `main` without a merge group (a manual run builds the chosen ref), and the Python harness
-tests, which no pull request builds. The rest of this section is about `release-macos.yml`.
+tests, of which a pull request builds only the examples' twins the change reaches. The rest of this section is about `release-macos.yml`.
 
 - **No other macOS build in a pull request.** `coverage.yml`, the other workflow that runs on a pull
   request, passes no macOS worker set and names no darwin platform or runner, and `pr.yml` names them
@@ -625,8 +644,11 @@ tests, which no pull request builds. The rest of this section is about `release-
   which configures `//release:mopm_darwin_libs` and the macOS Python harness tests
   (`DARWIN_PYTHON_HARNESS` of `release/darwin_libs.bzl`, the targets of the workflow's second build
   step) for darwin-arm64 and analyses them, with their whole closure, as the release's build would,
-  and so the macOS npm targets of `npm.yml`'s macOS job (`DARWIN_NPM`, the macOS package and its install
-  test, and `//release:npm_packages_macos_arm64`, for Linux, whose transition configures the macOS package).
+  and so the macOS npm targets of `npm.yml`'s macOS job (`DARWIN_NPM`, the macOS package, its install
+  test and the macOS registry install of the TypeScript examples, and `//release:npm_packages_macos_arm64`,
+  for Linux, whose transition configures the macOS package), and `//release:darwin_src_libs`, every
+  library of `//src`, after holding its committed files to the graph
+  ([below](#the-macos-build-of-every-src-library)).
   It also refuses a Zig tool that an action of the closure runs and that is built for another
   platform than the one the action runs on (`release/exec_tools.bzl`): a Linux tool configured for
   the macOS execution platform analyses fine and fails only on the worker, with "cannot execute
@@ -658,18 +680,24 @@ tests, which no pull request builds. The rest of this section is about `release-
   release (a push to `main` that is not documentation-only, or a manual run: the same
   triggers as `release.yml`, so it builds the same commit), never per pull request, in
   parallel with the Linux jobs; nothing in `release.yml` `needs` it or reads its result.
-  It is a separate workflow with its own concurrency group, `release-macos-<ref>`, and
-  `cancel-in-progress: true`: `release.yml` is one group in which a running release is
-  never cancelled. Here a newer push cancels the running macOS build and starts its own,
-  and this workflow never queues a release; the macOS build inside `release.yml`, the
+  It is a separate workflow with its own concurrency group, `release-macos-<ref>`, so it never
+  queues behind a release and a release never queues behind it. Like `release.yml`'s, the group
+  has `cancel-in-progress: false`: a running macOS build always finishes, so every push to `main`
+  is built (from the cache, only what the push changed; the cost per push is under
+  [the macOS build of every `//src` library](#the-macos-build-of-every-src-library)), and a push
+  that comes while one runs waits. Of the runs that wait, GitHub keeps only the newest (it
+  cancels the older waiting run when a newer one joins the group), so the pushes that come during
+  one build are built once, at the newest. This workflow never queues a release; the macOS build inside `release.yml`, the
   osx-arm64 half of the packages it publishes, does (below, "The publish waits on macOS"). The trigger is
   `push` plus `workflow_dispatch` rather than `workflow_run` after `release.yml`: it
   needs no ordering with the release (nothing waits on it), and `workflow_run` would
   start it only after the whole release finished, build the default branch's head
   instead of the pushed commit, and run for a pull request's `release.yml` run too if
-  that ever changed. `timeout-minutes: 90` still bounds a stalled build, and the steps that
+  that ever changed. `timeout-minutes: 165` still bounds a stalled build, and the steps that
   wait on the farm have bounds of their own inside it (farm-connect 5 minutes, the macOS set
-  65, the Python harness tests 10):
+  65, the Python harness tests 45, every `//src` library 45; a cold build of the harness tests'
+  closure can take hours (the cold row of the cost table above), longer than any bound, so that
+  step relies on the check's macOS twins having built the wheel and its closure):
   a step past its bound fails, so the run ends failed, where a job past its `timeout-minutes`
   is cancelled and GitHub ends its run cancelled.
 - **Reported, not blocking (for now).** A red macOS build is a failed run of
@@ -682,12 +710,15 @@ tests, which no pull request builds. The rest of this section is about `release-
   pass. A build job that ran out its `timeout-minutes` is cancelled by GitHub while the run
   goes on, so `release-macos-result` runs and fails with "the macOS build was cancelled while
   the run went on" (the run itself still reads cancelled, which is why the farm steps carry
-  their own bounds). Only when the run itself was cancelled (a newer push, or by hand) does
-  `release-macos-result` not run: the run ends cancelled and the newer run builds.
+  their own bounds). Only when the run itself was cancelled (by hand) does
+  `release-macos-result` not run: the run ends cancelled. A waiting run that a newer push replaced
+  never started, and the newer run builds.
   Its message says what happened rather than guessing: when a buck2 step failed (the build
-  of the set, or of the Python harness tests), `//release/ci:buck2_failure` (built before them)
-  reads that step's buck2 output and the message is buck2's own lines after `BUILD FAILED`
-  (also written to the run's summary);
+  of the set, of the Python harness tests, or of every `//src` library), `//release/ci:buck2_failure` (built before them)
+  reads that step's buck2 output and the message names the targets that failed (the
+  `Failed to build` lines after the last `BUILD FAILED`) or, for a step stopped at its bound with
+  no result line, the targets of buck2's last `Waiting on` lines, and then gives buck2's own lines
+  after `BUILD FAILED` (also written to the run's summary);
   when an earlier step failed, the message names it. The farm connection refuses when a
   repository variable is empty (for the macOS set, `FARM_DARWIN_ARM64_PROPERTIES` and
   `FARM_DARWIN_MACOS_HOSTS` go together), and that is a failed run too.
@@ -700,10 +731,105 @@ tests, which no pull request builds. The rest of this section is about `release-
   and its own red run says which step failed. The cost is the one the separate workflow avoided: a
   stalled Mac build now holds the release, bounded by `mopm-stage`'s `timeout-minutes: 120`.
 
-### Proposed: the macOS build of every `//src` library
+### The macOS build of every `//src` library
 
-Not built yet. `//release:mopm_darwin_libs` covers the mopm packages only. Most of `//src` is
-not a mopm package, so a change that breaks one of those libraries on macOS is seen by nobody.
+`//release:mopm_darwin_libs` covers the mopm packages only, and most of `//src` is not a mopm package.
+`release-macos.yml`'s last build step, `build every //src library for macOS`, builds the rest the same
+way: `build --target-platforms komira//tools/build/platforms:darwin-arm64 --keep-going
+//release:darwin_src_libs`, through the `buck2-farm` action and its assertion (so the summary reads
+`local: 0`), in the same job, with the same triggers, concurrency group and `farm-qos: batch`. Building
+a library runs its welded tests on the macOS workers. No pull request builds it.
+
+- **One named target, from a committed list.** `//release:darwin_src_libs`
+  ([`release/darwin_src.bzl`](../release/darwin_src.bzl)) is every library target of `//src`: the
+  answer of `kind("mojo_library|gated|shared|system|native|cxx_library", //src/...)` (Mojo libraries,
+  gated, shared and system libraries, native archives and libraries, and `cxx_library`), less the
+  `DARWIN_SRC_EXCLUDED` table. A rule cannot query the graph, so the list is committed the way the
+  roots of `ci/` are: one empty file per target, `release/darwin_src/<cell>/<package>:<name>`, which
+  `release/BUCK` globs. Two pull requests that add libraries add different files. A library whose
+  visibility is its own names `//release:` (and `src/PACKAGE` gives it to every `//src` target that
+  names none), since the target depends on each.
+- **Kept current in the pull request.** `pr.yml`'s analysis step (`darwin_analysis.bxl`, below) fails
+  when the files are not the query's answer less the table, naming each file to add or delete and the
+  command that writes them all from the graph:
+
+  ```
+  out=$(./buck2 bxl komira//release/darwin_src.bxl:generate) && [ -d "$out" ] && [ "$out" != / ] && git rm -rqf --ignore-unmatch release/darwin_src && git clean -fdq -- release/darwin_src && cp -rL --no-preserve=mode "$out"/. release/ && git add release/darwin_src
+  ```
+
+  So a library added under `//src` joins the macOS build in its own pull request, with no other edit.
+  The same step then configures `//release:darwin_src_libs` for darwin-arm64 and analyses it with the
+  mopm set, so a library that is incompatible with darwin-arm64, or fails analysis there, fails the pull
+  request that makes it so. What only a build shows (a compile, a welded test) is seen by this step
+  after the merge, and so are the changes no selection reaches: a toolchain change, a change to the Mac
+  hosts, a change outside `src` that breaks a library no pull request touched.
+- **The table.** `DARWIN_SRC_EXCLUDED` maps a label to the limit (`tools/build/platforms/limits.tsv`) or
+  the issue that keeps it out. A row is deleted in the change that lifts its limit or closes its issue,
+  and a row that names no library of the query fails the guard. Today it holds the seven targets that
+  are incompatible with darwin-arm64: the two per-CPU-level links of `libkomira`
+  (`isa-variants-linux-x86-64`), the connect, git pack, git protocol and HTTP conformance suites
+  (`connect-conformance-linux-x86-64`, `git-oracle-linux-x86-64`, `h2spec-linux-x86-64`) and
+  `komira_test_s3_adapter` (`s3-adapter-runner-linux`).
+- **Last, reported, not blocking.** The step comes after the mopm set and the Python harness tests, so a
+  red `//src` library skips neither. It has its own bound, and `release-macos-result` names it when it
+  failed, with buck2's own lines (`//release/ci:buck2_failure`). Nothing in `release.yml` waits on it.
+  `//ci:pr` leaves the target out (`EXCLUDED` of `tools/build/ci/rules.bzl`), as it does
+  `mopm_darwin_libs`.
+
+Measured on the farm's Macs from a checkout of `main` on 2026-11-28, building the 415 targets of
+the list (the query lists 422 there, of which `DARWIN_SRC_EXCLUDED` holds 7; the sweeps below counted
+427 and 425 on the `main` of their day), `./buck2 build --target-platforms komira//tools/build/platforms:darwin-arm64 --keep-going`,
+with the build report's per-target results:
+
+| run | Commands | wall time | built | stopped |
+| --- | --- | --- | --- | --- |
+| the first build of the list, with the farm's cache as `main`'s builds left it | `19662 (cached: 16499, remote: 3163, local: 0)` | 36 min 51 s | 404 | 11 |
+| the same again, a new daemon (warm) | `19659 (cached: 19658, remote: 1, local: 0)` | 16 s | 404 | 11 |
+| a build with no remote cache (`--no-remote-cache`, a new daemon): every action run again on the Macs | `8026 (cached: 0, remote: 8026, local: 0)` before the farm cut it off | stopped at 5 h 44 min | 193 | 222, every one on the farm's errors, none on a test |
+
+The 11 stopped targets stop on one action, `//src/sdk_exec:sdk_exec`'s welded test
+`test_run_sql_make_date` (exit 132 on macOS, komira-ai/komira#2531): `sdk_exec` and the ten libraries that depend on it
+(`//src/so:so`, `//src/so:libkomira`, `bench_runner`, `bench_q6_phases`, `sql_e2e` and the decimal
+compare, Iceberg scan, multifile scan, `read_json` and SQL conformance suites), whose own tests did not
+run. The one remote action of the warm run is that test again: a failed action is not cached.
+
+The build with no remote cache did not finish: after 2 h 53 min of actions the farm answered
+`the job failed to start: input-unavailable` for some of them, and 50 minutes later its connection
+broke (`h2 protocol error: error reading a body from connection ... broken pipe`); the 222 targets it
+did not build name those errors, not a test. It still bounds the step: building every `//src` library
+from nothing takes hours, so the step's 45 minutes is set from the builds that start from `main`'s
+cache (the first build above, 37 minutes, built what `main` had changed in the days since the sweeps),
+and the job's 165 leaves room for it after the other steps' bounds. A run that has to build much more (a new Mojo toolchain) ends at the bound, failed, and the run after it goes
+on from what that one cached.
+
+#### The cost per push
+
+The workflow builds every push to `main` (above, "Priority, timing, bound"), so what a push costs on
+the Macs is what it changed. Measured on 2026-11-29 on the farm's Macs, building each of seven
+consecutive pushes to `main` in turn, every library target of `//src` of that commit less
+`DARWIN_SRC_EXCLUDED` (the same `build --target-platforms komira//tools/build/platforms:darwin-arm64
+--keep-going` as the step), one daemon, the remote cache on; the first build warms the cache to the
+first push and is not a push's cost:
+
+| push | files changed | Commands | wall time | built | stopped |
+| --- | --- | --- | --- | --- | --- |
+| komira-ai/komira#2551 (the warm-up) | 17 | `12272 (cached: 10379, remote: 1893, local: 0)` | 10 min 18 s | all | 0 |
+| komira-ai/komira#2549 | 77 | `6554 (cached: 4793, remote: 1761, local: 0)` | 15 min 21 s | all | 0 |
+| komira-ai/komira#2556 | 11 | `17 (cached: 0, remote: 17, local: 0)` | 2 min 1 s | all | 0 |
+| komira-ai/komira#2554 | 17 | `12 (cached: 0, remote: 12, local: 0)` | 1 min 34 s | all | 0 |
+| komira-ai/komira#2557 | 19 | `14 (cached: 0, remote: 14, local: 0)` | 55 s | all | 0 |
+| komira-ai/komira#2523 | 12 | `12 (cached: 0, remote: 12, local: 0)` | 1 min 22 s | all | 0 |
+| komira-ai/komira#2559 | 10 | `17 (cached: 0, remote: 17, local: 0)` | 52 s | all | 0 |
+
+A push that adds or changes one library costs one to two minutes and a dozen actions on the Macs: that
+library's build and welded tests and those of the libraries that depend on it. A push that changes what
+many libraries depend on (komira-ai/komira#2549 changed 77 files, among them the README-example tool and `tools/build/mojo/readme.bzl`, which every library's README examples run through)
+costs a quarter of an hour. Every library built and passed its tests at each of the seven pushes:
+the `make_date` test that stopped 11 targets on 2026-11-28 passes since komira-ai/komira#2531 was closed.
+
+#### How the `//src` libraries came to build on macOS
+
+The sweeps before the list existed built the same query's answer by hand.
 Measured: a `uquery` of `kind(...)` for the library rules (`mojo_library`, gated, shared,
 system, native and `cxx_library`) over the `src` directory lists 427 targets. One `build --target-platforms komira//tools/build/platforms:darwin-arm64
 --keep-going --skip-incompatible-targets` of that list on the farm builds 416, skips 7 as
@@ -771,7 +897,8 @@ merged and closed with the change that fixed it:
 | komira-ai/komira#2289 | `mojo_shared_lib` refused `native_owners` on darwin-arm64 | komira-ai/komira#2298 |
 | komira-ai/komira#2002 | `elfsyms` read no Mach-O archive, so snappy's prefix header failed | komira-ai/komira#2158 |
 
-What is left, none of it a `//src` library that fails to build for darwin-arm64:
+What those sweeps left, none of it a `//src` library that failed to build for darwin-arm64 then (the
+one that fails now, `sdk_exec`'s `test_run_sql_make_date`, is in the table above, komira-ai/komira#2531):
 
 - `//third_party/aws-lc`'s libssl and `bssl` stay linux-x86_64 only (limit `aws-lc-x86-64-linux`).
   No library depends on them: only the `mojo_test`s of `//src/tests/e2e/komira_tls_interop_e2e`,
@@ -780,34 +907,6 @@ What is left, none of it a `//src` library that fails to build for darwin-arm64:
   streaming on Linux, which has no resident-set probe in it (komira-ai/komira#2446).
 - The darwin busybox shim is still a shell script with its rows in `no_shell_list.tsv`
   (komira-ai/komira#2023). The darwin actions that use it build.
-
-The proposal keeps this set built, in the same way as the mopm set:
-
-- **One named target, generated.** `//release:darwin_src_libs` is a generated list, like the
-  root files of `ci/`, with a guard that fails when the list is stale. It holds every
-  library target of `//src` except a `DARWIN_SRC_EXCLUDED` table. Each row of that table names
-  a target and the issue above that keeps it out. A row is deleted in the pull request that
-  closes its issue. When a new library is added under `//src`, it joins the set when the list
-  is regenerated, with no second edit. No step names a pattern target. `//ci:pr`
-  leaves the target out (`EXCLUDED` of `tools/build/ci/rules.bzl`), as it does
-  `mopm_darwin_libs`.
-- **After merge, on main, through the farm.** A second build step in `release-macos.yml`,
-  after the mopm set:
-  `build --target-platforms komira//tools/build/platforms:darwin-arm64 --keep-going //release:darwin_src_libs`.
-  It runs through the `buck2-farm` action and its assertion, so the summary reads `local: 0`.
-  It has the same triggers, concurrency group and `farm-qos: batch` as the job above. It is
-  never in a pull request.
-- **Reported, not blocking.** `release-macos-result` reports it the way it reports the mopm
-  set, and nothing in `release.yml` waits on it. It becomes blocking with the mopm set, once
-  it has been green over several runs.
-
-How it fits with the pull request side. No macOS build runs in a pull request. In a pull
-request, macOS is only analysed, by the `darwin_analysis.bxl` step above, which builds nothing.
-That step can analyse `//release:darwin_src_libs` as well as the mopm set, so a dependency that
-is incompatible with darwin-arm64 is caught in the pull request that adds it, under the same
-exclusion table. What only a build shows (a compile, a welded test) is caught by this job after
-merge. So are the changes no selection reaches: a toolchain change, a change to the Mac hosts,
-or a change outside `src` that breaks a library no pull request touched.
 
 ## release.yml: the release
 
@@ -975,7 +1074,7 @@ last word.
 [`release/UNPUBLISHED.md`](../release/UNPUBLISHED.md) with the reason it is not published, and
 `//release:unpublished_cases` refuses a pull request that leaves a library out of both, keeps the row of a member,
 keeps a row for a deleted directory, keeps a row that names a published library as the one it waits for, or holds a
-row that does not parse, rows out of order, or counts that are not the table's. So the
+row that does not parse, rows out of order, or a line that counts the rows of a reason. So the
 pull request that publishes a library deletes its row, and the one that adds a library adds a row.
 
 **Every README says who runs its examples.** [`release/README_COVERAGE.md`](../release/README_COVERAGE.md) lists
@@ -1828,9 +1927,11 @@ of the macOS wheel's jobs into `pypi.yml`.
 [`node/`](../node/README.md) ([the design, section 4](design/typescript_package.md#4-release)): the main
 package `@komira-ai/komira` and its platform packages `@komira-ai/komira-linux-x64-gnu` and, built on the
 farm's macOS workers, `@komira-ai/komira-darwin-arm64` ([below](#the-macos-package-in-npmyml)). It is written by
-hand. **It publishes nothing yet**: the publish waits for the owner's go (the design's D4), and the go is a
-change of one committed file ([the gate](#the-publish-gate)). Until then every run builds the packages and
-runs their install test, and the publish and the smoke are skipped.
+hand. It publishes while one committed file says so ([the gate](#the-publish-gate)); while it does not, every
+run builds the packages and runs their install test, and the publish and every job after it are skipped. A
+version is staged first, under the dist-tag `next`, and becomes `latest` only after the TypeScript task
+examples passed against it as npmjs.com serves it, on Linux and on a farm Mac
+([Staged, then latest](#staged-then-latest)).
 
 It runs on a push to `main` that changes more than documentation (`paths-ignore`: `docs/**`, `**.md`, the
 list of `release.yml` and `pypi.yml`), and on nothing else: no pull request, no schedule, no manual run. The
@@ -1841,11 +1942,14 @@ kept, so two runs never publish at once.
 
 | job | environment | permissions | what it does |
 |---|---|---|---|
-| `build` | `build` | `contents: read`, `id-token: write` (the tailnet only) | on the farm ([farm-connect](#how-it-reaches-the-farm), `farm-qos: batch`): builds `//release/ci:release_json` and takes the stamp, builds `//release/ci:npm_smoke` and the pinned `//third_party/node:node` and `//third_party/node:npm` (npm 11.20.0), reads the gate (`npm_smoke gate`, its output `publish`), builds `//release:npm_packages` with the three stamp flags and release.yml's three release values ([why](#stamped-builds-of-releasebuck)) and holds the directory to its record (`npm_smoke verify`, its output `version`). Keeps `npm-set-<sha>` (the tarballs and `npm_set.json`) and `npm-tools-<sha>` (`npm_smoke`, Node.js, npm) for 14 days. No publish step. |
-| `test` | `build` | `contents: read`, `id-token: write` (the tailnet only) | on the farm: downloads the two artifacts, builds `//release:npm_packages[npm_set.json]` again with the build job's stamp and the release values, and runs `npm_smoke verify --built`: the kept directory is its record, and the record is the one this stamp builds, so the tarballs the install test installs (built from the same stamp, reproducible) are the kept ones. Then builds `//node:install_test` with the same stamp: npm installs the tarballs into an empty project and the package's tests import it by its name, on Node.js 22, 24 and 26. No npm identity. |
-| `build-macos-arm64` | `build` | `contents: read`, `id-token: write` (the tailnet only) | on the farm with its macOS workers, beside `test`, with the build job's stamp ([below](#the-macos-package-in-npmyml)): builds `//node:install_test_macos_arm64` for darwin-arm64, then `//release:npm_packages_macos_arm64` (with the release values as well), holds the directory to its record (`npm_smoke verify`), and keeps it as `npm-set-macos-arm64-<sha>` for 14 days. No npm identity. |
-| `publish` | `npm` | `contents: read`, `id-token: write` (trusted publishing) | only when `build`'s output `publish` is `true`, after `build` and `test` passed and `build-macos-arm64` ended, whatever its result (a cancelled run publishes nothing); no checkout, no farm, no build, no token. Downloads the set with the macOS package (`npm-set-macos-arm64-<sha>`) when `build-macos-arm64` succeeded and the set without it (`npm-set-<sha>`) otherwise, and the tools, and runs `npm_smoke publish`: holds the directory to `npm_set.json` again, then, for each platform package and last the main package (which names them in its `optionalDependencies`), asks the registry for that version and runs `npm publish <file> --access public` when it is absent. |
-| `smoke` | none | none | only when `publish` ran and succeeded, with the set `publish` took (its output `set`); no checkout, no identity. Runs `npm_smoke smoke`: installs `@komira-ai/komira` at exactly the set's version from the registry into an empty project (`npm install --ignore-scripts --engine-strict`, tried up to five times, 30 seconds apart, while the registry catches up), holds the `integrity` npm recorded in `package-lock.json` for each package to `npm_set.json`, and, with no step between, runs `SELECT 1 AS n` through the installed package, which must print the set's version, `n` and `1`. The one job whose test reaches the network, and it reaches only the npm registry. |
+| `build` | `build` | `contents: read`, `id-token: write` (the tailnet only) | on the farm ([farm-connect](#how-it-reaches-the-farm), `farm-qos: batch`): builds `//release/ci:release_json` and takes the stamp, builds `//release/ci:npm_smoke` and the pinned `//third_party/node:node` and `//third_party/node:npm` (npm 11.21.3), reads the gate (`npm_smoke gate`, its output `publish`), builds `//release:npm_packages` with the three stamp flags and release.yml's three release values ([why](#stamped-builds-of-releasebuck)) and holds the directory to its record (`npm_smoke verify`, its output `version`). Keeps `npm-set-<sha>` (the tarballs and `npm_set.json`) and `npm-tools-<sha>` (`npm_smoke`, Node.js, npm) for 14 days. No publish step. |
+| `test` | `build` | `contents: read`, `id-token: write` (the tailnet only) | on the farm: downloads the two artifacts, builds `//release:npm_packages[npm_set.json]` again with the build job's stamp and the release values, and runs `npm_smoke verify --built`: the kept directory is its record, and the record is the one this stamp builds, so the tarballs the install test installs (built from the same stamp, reproducible) are the kept ones. Then builds `//node:install_test` with the same stamp: npm installs the tarballs into an empty project and the package's tests import it by its name, on Node.js 22, 24 and 26. Then `//node/docs/tasks:install_from_registry` with the same stamp: the same tarballs served by a loopback registry, `npm install @komira-ai/komira` in an empty folder, and every TypeScript task example run there and held to its expected output. No npm identity. |
+| `build-macos-arm64` | `build` | `contents: read`, `id-token: write` (the tailnet only) | on the farm with its macOS workers, beside `test`, with the build job's stamp ([below](#the-macos-package-in-npmyml)): builds `//node:install_test_macos_arm64` and `//node/docs/tasks:install_from_registry_macos_arm64` for darwin-arm64, then `//release:npm_packages_macos_arm64` (with the release values as well), holds the directory to its record (`npm_smoke verify`), and keeps it as `npm-set-macos-arm64-<sha>` for 14 days. No npm identity. |
+| `publish` | `npm` | `contents: read`, `id-token: write` (trusted publishing) | only when `build`'s output `publish` is `true`, after `build` and `test` passed and `build-macos-arm64` ended, whatever its result (a cancelled run publishes nothing); no checkout, no farm, no build, no token. Downloads the set with the macOS package (`npm-set-macos-arm64-<sha>`) when `build-macos-arm64` succeeded and the set without it (`npm-set-<sha>`) otherwise, and the tools, and runs `npm_smoke publish`: holds the directory to `npm_set.json` again, then, for each platform package and last the main package (which names them in its `optionalDependencies`), asks the registry for that version and runs `npm publish <file> --access public --tag next` when it is absent. |
+| `smoke` | none | none | only when `publish` ran and succeeded, with the set `publish` took (its output `set`); no checkout, no identity. Runs `npm_smoke smoke`: waits until the registry serves every package of the set at the set's version (`npm view <name>@<version> version`, asked every 30 seconds for at most 10 minutes, since npmjs.com serves a version some minutes after its publish; a package not served by then fails the job, naming it and npm's last answer), then installs `@komira-ai/komira` at exactly that version from the registry into an empty project (`npm install --ignore-scripts --engine-strict --prefer-online`, tried up to five times, 30 seconds apart), holds the `integrity` npm recorded in `package-lock.json` for each package to `npm_set.json`, and, with no step between, runs `SELECT 1 AS n` through the installed package, which must print the set's version, `n` and `1`. The one job whose test reaches the network, and it reaches only the npm registry. |
+| `staged-test` | `build` | `contents: read`, `id-token: write` (the tailnet only) | only when `publish` ran and succeeded, with the set `publish` took. On the runner, `npm_smoke fetch` waits, as `smoke` does, until the registry serves every package of the set at its version, then downloads every package of it at its version from the registry by name into `node/docs/tasks/npmjs/` of the checkout, each held to `npm_set.json`; then, on the farm, `//node/docs/tasks:install_from_npmjs`: those bytes served by a loopback registry, `npm install @komira-ai/komira` in an empty folder, and every TypeScript task example run there and held to its expected output ([below](#staged-then-latest)). No npm identity. |
+| `staged-test-macos-arm64` | `build` | `contents: read`, `id-token: write` (the tailnet only) | the same on the farm's macOS workers (`//node/docs/tasks:install_from_npmjs_macos_arm64`, for darwin-arm64), only when `build-macos-arm64` succeeded as well, so the set `publish` took names the macOS package. No npm identity. |
+| `promote` | `npm` | `contents: read`, `id-token: write` (trusted publishing) | only when `smoke`, `staged-test` and `staged-test-macos-arm64` succeeded; no checkout, no farm, no build, no token. Runs `npm_smoke promote` on the set `publish` took: for each platform package and last the main package, the registry must hold the version with the set's integrity; a package whose `latest` names it already is not tagged again, one whose `latest` names a newer version stops the job, and otherwise `npm dist-tag add <name>@<version> latest`. |
 
 **The set and its record.** `//release:npm_packages` ([release/npm_packages.bzl](../release/npm_packages.bzl))
 is one directory: each package's tarball, under the name `npm pack` gives it, and `npm_set.json`, which
@@ -1864,12 +1968,12 @@ from the list `release/BUCK` declares it with, `//release:npm_macos_arm64_names`
 not build it).
 
 **The tool.** [`//release/ci:npm_smoke`](../release/ci/npm_smoke/cli.zig) is one Zig program for every
-step (`set`, `gate`, `verify`, `publish`, `smoke`), built behind its cases
+step (`set`, `gate`, `verify`, `publish`, `smoke`, `fetch`, `promote`), built behind its cases
 (`//release/ci/tests:test_npm_smoke`, with npm and node in memory), so each step of the workflow is one
 command. It runs the pinned npm as `<node> <npm>/bin/npm-cli.js` with the public registry, the config files
 of its own work directory, written empty, and a cache of its own, so no npmrc of a runner is read. Trusted
-publishing needs npm 11.5.1 or later under Node.js 22.14 or later; the pins are npm 11.20.0 and Node.js
-24.21.0.
+publishing needs npm 11.5.1 or later under Node.js 22.14 or later for a publish, and npm 11.21.0 or later for
+`npm dist-tag`; the pins are npm 11.21.3 and Node.js 24.21.0.
 
 ### Stamped builds of release/BUCK
 
@@ -1893,25 +1997,91 @@ value it starts to need turns the case red.
 ### The publish gate
 
 [`release/npm_publish.txt`](../release/npm_publish.txt) holds one line, `publish: off` or `publish: on`.
-`build` reads it (`npm_smoke gate`, the step `gate`) and hands it on as its output `publish`; `publish` and
-`smoke` run only when it is `true`. The file says `publish: off`. The owner's go is a pull request that
-changes it to `publish: on`, after the owner steps below; it is under `release/`, so it needs the release
+`build` reads it (`npm_smoke gate`, the step `gate`) and hands it on as its output `publish`; `publish`,
+`smoke`, `staged-test`, `staged-test-macos-arm64` and `promote` run only when it is `true`. The file says `publish: on`: the owner's go (the design's D4, ruled A)
+was the pull request in which `sql` first worked from the installed package on Linux and on macOS, which
+changed it from `publish: off`. A change of the file is under `release/`, so it needs the release
 approver's review. `//release:npm_publish_gate_cases` refuses any other text, so a typo or a merge cannot
 leave a gate the build job would fail on, or read as on. To stop publishing again, the same change back.
 
 ### Trusted publishing
 
 npm's trusted publishing binds a package's publisher to the workflow file name and an environment, so
-publishing has a file of its own, as PyPI's has, and only the job `publish` runs in the environment `npm`.
-npm exchanges that job's OIDC token for the publish and generates the provenance itself: no `NPM_TOKEN`
-exists, and no secret is read. `build`, `test` and `build-macos-arm64` hold `id-token: write` for the farm
-connection alone, in the environment `build`, which npm does not trust. `smoke` holds no permission.
+publishing has a file of its own, as PyPI's has, and only the jobs `publish` and `promote` run in the
+environment `npm`. npm exchanges the OIDC token of `publish` for the publish (and generates the provenance
+itself) and that of `promote` for `npm dist-tag add`: no `NPM_TOKEN` exists, and no secret is read. A
+publisher allows `npm stage publish` always, `npm publish` and `npm dist-tag` only when its "Allowed actions"
+say so; each package's publisher allows the two ([Owner steps](#owner-steps-before-the-first-publish)).
+`build`, `test`, `build-macos-arm64`, `staged-test` and `staged-test-macos-arm64` hold `id-token: write`
+for the farm connection alone, in the environment `build`, which npm does not trust. `smoke` holds no
+permission.
 `//:npm_workflow_cases` ([npm_workflow_test.zig](../.github/workflows/npm_workflow_test.zig) says what it
-holds) pins the trigger, the top-level `permissions: {}`, the five jobs and each one's condition, runner,
+holds) pins the trigger, the top-level `permissions: {}`, the jobs and each one's condition, runner,
 `needs`, environment and permissions, the gate, the set `publish` and `smoke` take, the macOS job's install
-test, set and artifact in that order with no step it may skip or pass over, that only `publish` runs the
+test and its TypeScript examples installed from a registry, then its set and artifact, in that order with no
+step it may skip or pass over, that the `test` job runs the TypeScript examples installed from a registry
+from the build job's stamp, that only `publish` runs the
 publish command and that neither `publish` nor `smoke` has a checkout, the farm or buck2, and that no line
-names a token or a secret; each defect written into the real file is refused.
+names a token or a secret, that both staged tests download the set the publish took and build their target,
+the macOS one for darwin-arm64, and that only `promote` runs the promotion, after the smoke and both staged
+tests, with no checkout, farm or buck2; each defect written into the real file is refused.
+
+### Staged, then latest
+
+The owner's ask was a staging step for npm like the one `pypi.yml` has with TestPyPI: every TypeScript
+example runs against the package as the public registry serves it, on Linux and on a Mac, before users get
+that version.
+
+**npm's mechanisms.** npm has [staged publishing](https://docs.npmjs.com/staged-publishing) (`npm stage
+publish`, npm 11.15.0 or later): the tarball waits in a queue, and "the staged version and its contents are
+not publicly available until a maintainer approves the staged package", with 2FA. A
+[trusted publisher](https://docs.npmjs.com/trusted-publishers) always allows `npm stage publish`, but the
+other stage commands (`list`, `view`, `approve`, `reject`) "require interactive authentication and cannot use
+OIDC tokens". So a staged version can be neither installed by the examples nor released by this workflow; it
+needs a person for every version, which a release from `main` does not have (rule B12). The same page lists
+what OIDC can do: `npm publish`, `npm stage publish` and the dist-tag commands, each when the publisher's
+allowed actions include it ("Allow npm dist-tag" is off by default, and `npm dist-tag` takes the OIDC token
+from npm 11.21.0). That is the route `npm.yml` takes: the dist-tag `next` is the staging, and `latest` is
+the release.
+
+**What runs.**
+
+1. `publish` publishes every package with `npm publish <file> --access public --tag next`: the version is on
+   npmjs.com, installable by its exact version or `@next`, and `npm install @komira-ai/komira` still resolves
+   the version `latest` names. The registry moves `latest` itself only for the first version of a package,
+   and every package has the owner's `0.0.0`.
+2. `smoke`, as before: the exact version installed from the registry on a runner, its integrity held to the
+   set, `SELECT 1`.
+3. `staged-test` and, when the macOS job succeeded, `staged-test-macos-arm64`: a farm action has no network,
+   so the runner downloads the bytes and the farm runs the examples on them. `npm_smoke fetch`
+   ([fetch.zig](../release/ci/npm_smoke/fetch.zig)) runs `npm pack <name>@<version>` for every package of the
+   set `publish` took (npm resolves the name on the registry and holds the download to the registry's
+   `dist.integrity`), after it has waited, as `smoke` does, until the registry serves every package of the
+   set at the version (`npm view <name>@<version> version`, asked every 30 seconds for at most 10 minutes; a
+   package not served by then fails the job, naming it, and nothing is downloaded); each download is tried up
+   to five times 30 seconds apart should the registry still lag, and it writes the
+   tarballs into `node/docs/tasks/npmjs/` only when each has the set's SHA-256 and integrity, the bytes the
+   `test` and macOS jobs built and tested. Then `//node/docs/tasks:install_from_npmjs` (or
+   `:install_from_npmjs_macos_arm64` for darwin-arm64, on a macOS worker) serves those tarballs and the pinned
+   peer's closure from a loopback registry, runs `npm install @komira-ai/komira` in an empty folder, and runs
+   every example of the catalogue there, each output held to its `expected_output.txt` byte for byte, as
+   `:install_from_registry` does on the tarballs built in the run.
+4. `promote` moves `latest` to the version, package by package, platform packages first
+   ([promote.zig](../release/ci/npm_smoke/promote.zig)).
+
+**What a failure does.** Any failure before `promote` leaves the version on `next` alone and the run red
+([main_red.yml](#main_redyml-the-main-red-alert) watches `npm`): users who install `@komira-ai/komira` keep the
+version `latest` named, and the next code commit stages `0.1.<N+1>`. Nothing is published twice or over another
+version: `npm_smoke publish` skips a version the registry holds with the set's bytes and stops on one it holds
+with other bytes, and `promote` tags only a version the registry holds with the set's bytes. When the macOS
+job failed, the set published names no macOS package, `staged-test-macos-arm64` is skipped and `promote` does
+not run: `latest` keeps naming a version a Mac can install. `latest` never moves back: a re-run of an older
+run after a newer version was promoted stops at the first package whose `latest` is newer. A re-run of failed
+jobs promotes the version once its failed staged test passes.
+
+**What it does not prove.** The examples run with the pinned `apache-arrow` closure, not the newest
+`apache-arrow` the peer range allows (the smoke's install takes that one, and runs `SELECT 1`); on one
+Linux x86_64 worker and one macOS arm64 worker, on Node.js 24.
 
 ### The macOS package in npm.yml
 
@@ -1930,14 +2100,19 @@ farm-connect passes it the macOS worker set and hosts (`FARM_DARWIN_ARM64_PROPER
    macOS build of `node_act`). The tests load the addon and `libkomira.dylib`, ad-hoc signed by the linker
    and nothing else, from the files npm wrote; the loader refuses a library it will not run (an invalid
    signature, or a quarantine Gatekeeper rejects), so the load is the test of those files.
-2. `//release:npm_packages_macos_arm64` from the same stamp: the macOS package configured for darwin-arm64 by
-   the set's transition, as step 1 configured it, so its tarball is the one step 1 installed; the linux-x64
+2. `//node/docs/tasks:install_from_registry_macos_arm64`, in the same configuration: the same packages served
+   by a loopback npm registry on the macOS worker, `npm install @komira-ai/komira` in an empty folder (npm
+   resolves the macOS package and the peer by name; the registry answers the linux-x64 package 404, which npm
+   skips as another platform's), and every TypeScript task example type-checked and run there on the macOS
+   Node.js 24, held to its `expected_output.txt` byte for byte.
+3. `//release:npm_packages_macos_arm64` from the same stamp: the macOS package configured for darwin-arm64 by
+   the set's transition, as steps 1 and 2 configured it, so its tarball is the one they installed; the linux-x64
    package and the main package are built on the Linux workers. `npm_smoke verify` holds the directory to
    its record, and the job keeps it as `npm-set-macos-arm64-<sha>`.
 
 `publish` takes that set when the job succeeded, and `npm-set-<sha>` (`//release:npm_packages`, whose main
 package names the linux-x64 package alone) otherwise: when the install test failed, the build failed, or the
-job ran out of its 120 minutes, nothing was kept, and the main package of the release does not name the
+job ran out of its 120 minutes, or an example failed on the Mac, nothing was kept, and the main package of the release does not name the
 macOS package. The Linux packages are published whatever the Macs did; `publish` waits for the job to end. A
 failed macOS job turns the run red. `publish` hands its choice on as its output `set`, which `smoke` reads,
 so a re-run of failed jobs that re-runs the macOS job but not `publish` cannot point the smoke at another set
@@ -1954,18 +2129,23 @@ holds with the set's integrity is not published again (a re-run of a run whose p
 and one it holds with other bytes stops the job before anything else is published. A run that fails before
 the main package is published leaves only platform packages that nothing names, and the next code commit
 publishes `0.1.<N+1>`. A failed smoke turns the run red ([main_red.yml](#main_redyml-the-main-red-alert)
-watches `npm`); whether to `npm deprecate` that version is the owner's call. No one publishes by hand.
+watches `npm`); whether to `npm deprecate` that version is the owner's call. No one publishes a version by hand (the `0.0.0` placeholders of the owner steps below aside).
 
 ### Owner steps before the first publish
 
 - Confirm that the `komira-ai` scope on npm is the company's.
 - Create each package of `release/npm_names.txt` (`@komira-ai/komira-darwin-arm64` among them) on npm with
   its trusted publisher: the repository
-  `komira-ai/komira`, the workflow `npm.yml`, the environment `npm`. Whether npm lets a trusted publisher be
-  configured before the package exists, and so how the first version of each is created, is the owner's to
-  settle.
+  `komira-ai/komira`, the workflow `npm.yml`, the environment `npm`. A trusted publisher is configured on a
+  package that exists, so the owner created each package by publishing a placeholder `0.0.0` by hand, the
+  one version not published by `npm.yml`; every version `npm.yml` publishes is `0.1.<N>`, above it, and the
+  publish and the smoke ask for the set's exact version, so the placeholder is never installed by them.
 - Create the environment `npm` on GitHub, deployable from `main` only.
 - Then change `release/npm_publish.txt` to `publish: on`.
+- For the promotion ([Staged, then latest](#staged-then-latest)): on each package's trusted publisher (npmjs.com,
+  the package's Settings, Trusted publishing), under "Allowed actions", allow `npm publish` and set
+  "Allow npm dist-tag" (off by default). Until it is set, `promote` fails with npm's 403, the version stays on
+  `next` alone and the run is red; nothing else changes, and the next run promotes its own version.
 
 ## pr.yml: the pull request's check
 
@@ -2074,8 +2254,8 @@ PR_TITLE` and `squash_merge_commit_message: BLANK`. Why each:
   failed; `pr / check` ends at its `timeout-minutes` of 330 first, so the queue
   sees a red check, not a silence.
 - **A merge group builds for macOS too.** Its `pr / check` has the same
-  [macOS part](#the-macos-part-of-the-check): the libraries of the set the group's change reaches are
-  built for darwin-arm64 on the farm's Macs before `main` moves. The whole set builds again in
+  [macOS part](#the-macos-part-of-the-check): the libraries of the set and of the Python harness tests
+  the group's change reaches are built for darwin-arm64 on the farm's Macs before `main` moves. The whole set builds again in
   `release-macos.yml` on the push to `main`
   ([The macOS build of the release](#the-macos-build-of-the-release)).
 - **`coverage` does not run on a merge group.** It reports on a pull request's
