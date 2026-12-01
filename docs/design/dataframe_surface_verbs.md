@@ -817,7 +817,7 @@ polars-shaped (`kpl`):
 
 Plan: PARTITION_TOPN.
 
-Engine today: refused at lower.
+Engine today: cut (SINK_PARTITION_TOPN), reached today from SQL's `rn <= K` over ROW_NUMBER or RANK.
 
 pandas-shaped (`km`):
 

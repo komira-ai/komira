@@ -185,6 +185,8 @@ Run by nobody:
 | [`kg_mode`](../src/kg_mode/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`kg_sources`](../src/kg_sources/README.md) | no | no | mojo_library | yes | build gate |
 | [`kg_spec`](../src/kg_spec/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
+| [`komira`](../src/komira/README.md) | no | no | mojo_library | yes | build gate |
+| [`komira_error`](../src/komira_error/README.md) | no | no | mojo_library | yes | build gate |
 | [`libc`](../src/libc/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`log`](../src/log/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`log_index`](../src/log_index/README.md) | no | no | mojo_library | yes | build gate |
