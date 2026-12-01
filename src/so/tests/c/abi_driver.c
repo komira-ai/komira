@@ -736,8 +736,13 @@ static void text_source_cases(void) {
     char noted[512];
     if (write_file(tmp, "noted.csv", "exported by hand\nid,score\n1,10\n2,20\n", noted, sizeof noted) != 0) return;
     CHECK(p_komira_register_csv_with_skip(ctx, "noted", noted, ',', 1, 0, 1) == KOMIRA_OK);
-    if (query(ctx, "SELECT sum(score) AS s FROM noted", &a) == 0) {
-        CHECK(a.n_fields == 1 && a.rows == 1 && a.n_values == 1 && a.values[0] == 30);
+    /* max and count answer int64 (a sum of BIGINT is a 128-bit integer, as
+       DuckDB's HUGEINT, which read_answer does not decode). */
+    if (query(ctx, "SELECT max(score) AS s FROM noted", &a) == 0) {
+        CHECK(a.n_fields == 1 && a.rows == 1 && a.n_values == 1 && a.values[0] == 20);
+    }
+    if (query(ctx, "SELECT count(*) AS n FROM noted", &a) == 0) {
+        CHECK(a.rows == 1 && a.n_values == 1 && a.values[0] == 2);
     }
     CHECK(p_komira_register_csv_with_skip(ctx, "flat", people, ',', 1, 0, 0) == KOMIRA_OK);
     if (query(ctx, "SELECT count(*) AS n FROM flat", &a) == 0) {
