@@ -269,10 +269,9 @@ def test_csv_binding_of_skip_zero_is_the_binding_without_skip() raises:
     var base = csv_binding_bytes(path, comma, True, False)
     assert_true(csv_binding_bytes(path, comma, True, False, 0) == base)
     # A non-zero skip is part of the scan's identity.
-    var noted = _write(String("noted_dialect.csv"), String("a note\na,b\n1,x\n"))
-    var skipped = csv_binding_bytes(noted, comma, True, False, 1)
-    var noted_plain = csv_binding_bytes(noted, comma, True, False, 0)
-    assert_equal(_count(skipped, String("skip")), _count(noted_plain, String("skip")) + 1)
+    # At skip 1 the file's first record is the header, so it reads either way.
+    var skipped = csv_binding_bytes(path, comma, True, False, 1)
+    assert_equal(_count(skipped, String("skip")), _count(base, String("skip")) + 1)
     assert_false(csv_binding_bytes(path, comma, True, False, 1) == base)
 
 

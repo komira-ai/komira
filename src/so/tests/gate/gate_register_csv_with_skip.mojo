@@ -190,11 +190,12 @@ def main() raises:
     var plain = _bytes_plain(lib, ctx, plain_c)
     _expect(_bytes_with_skip(lib, ctx, plain_c, Int64(0)) == plain, "skip 0 is not the bytes of komira_csv_binding")
     var noted = _bytes_with_skip(lib, ctx, note_c, Int64(1))
-    # The same file at skip 0 and at skip 1: the path may hold "skip" (the scratch directory is
-    # the gate's), so the param is the one more occurrence the skip-1 binding has.
-    var noted_plain = _bytes_with_skip(lib, ctx, note_c, Int64(0))
+    # One file at skip 0 and at skip 1 (plain.csv reads either way: at skip 1 its first record is
+    # the header): the path may hold "skip" (the scratch directory is the gate's), so the param is
+    # the one more occurrence the skip-1 binding has.
+    var plain_skip1 = _bytes_with_skip(lib, ctx, plain_c, Int64(1))
     _expect(
-        _count(noted, String("skip")) == _count(noted_plain, String("skip")) + 1,
+        _count(plain_skip1, String("skip")) == _count(plain, String("skip")) + 1,
         "the binding of skip 1 does not name the skip param once more than skip 0",
     )
     _expect(_bytes_with_skip(lib, ctx, note_c, Int64(1)) == noted, "the binding of skip 1 is not repeatable")
