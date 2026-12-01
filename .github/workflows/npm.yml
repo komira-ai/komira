@@ -437,8 +437,9 @@ jobs:
   # The TypeScript examples against the staged version as npmjs.com serves it, on the farm (docs/ci.md,
   # "Staged, then latest"): the runner, which has the network a farm action lacks, downloads every package of
   # the set the publish took by its name from the registry and holds each tarball to npm_set.json
-  # (`npm_smoke fetch`, tried up to five times, 30 seconds apart, while the registry catches up with the
-  # publish), into node/docs/tasks/npmjs/ of the checkout; //node/docs/tasks:install_from_npmjs serves those
+  # (`npm_smoke fetch`: it first waits up to ten minutes, asking every 30 seconds, until the registry serves
+  # every package of the set at the version, then each download is tried up to five times, 30 seconds apart),
+  # into node/docs/tasks/npmjs/ of the checkout; //node/docs/tasks:install_from_npmjs serves those
   # bytes from a loopback registry on a Linux worker, `npm install @komira-ai/komira` resolves them by name, and
   # every example of the catalogue runs there. The job holds `contents: read` and the `id-token: write` that the
   # farm connection exchanges, in the environment `build`. No npm identity.
