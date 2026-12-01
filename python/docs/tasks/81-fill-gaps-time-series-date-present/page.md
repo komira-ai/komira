@@ -68,5 +68,5 @@ Output:
 ## Related
 
 - [How do I resample a time series to daily, weekly or monthly?](../38-resample-time-series-daily-weekly-monthly/page.md) (rank 38, works)
-- [How do I group by month or week?](../80-group-month-week/page.md) (rank 80, partial)
+- [How do I group by month or week?](../80-group-month-week/page.md) (rank 80, works)
 - [How do I left join and keep unmatched rows?](../36-left-join-keep-unmatched-rows/page.md) (rank 36, works)

@@ -31,9 +31,10 @@ NATIVE_OWNERS = [
 # in a `SecretStore` (`secret_store`) and bound for a reveal in a
 # `SecretBindings` table (`secret_registry`), and the SQL bindings
 # (`bindings.mojo`): a name bound to a `WireBoundSource`, a local path or
-# Parquet objects of an S3 bucket or an Azure container, read through the
-# object-store file systems of `store_fs.mojo` (objectstore_s3, azure_blob and
-# their closure are deps for them). The library is plain
+# Parquet objects of an S3 bucket, an Azure container or a GCS bucket, read
+# through the object-store file systems of `store_fs.mojo` and
+# `gcs_access.mojo` (objectstore_s3, azure_blob, objectstore_gcs and their
+# closure, gRPC's among it, are deps for them). The library is plain
 # Mojo with no pointer in it; `_c_abi.mojo`, the one file that holds pointers,
 # is not part of it but the source of the `libkomira` target below.
 #
@@ -51,10 +52,17 @@ NATIVE_OWNERS = [
 # plan rendered, sql_result, komira_sql_stream's answer on values (rows,
 # no rows with the schema, a result that outlives its session, and refusals as
 # `<step>: <reason>` with the step and the code recorded on the session);
+# test_parquet_source holds parquet_source_bytes: a glob's files sorted, one
+# file as its own path, a directory's Hive keys as partition columns for
+# KOMIRA_HIVE_AUTO and KOMIRA_HIVE_ON and none for KOMIRA_HIVE_OFF, keys that
+# differ between files (none for AUTO, HIVE_PARTITION_LAYOUT_MISMATCH for ON),
+# the named refusals of a glob matching nothing, files of two schemas and
+# an unknown mode, and files with a string column (the fixture) whose schema
+# is the bytes parquet_schema_bytes gives;
 # test_register_text holds register_csv and
 # register_json: a CSV or JSON file registered by name and queried through
 # the session's engine, each CSV dialect argument equal to read_csv's (a
-# header-less table refused at lower as read_csv's is) and the JSON table
+# header-less table named column0, column1 as read_csv's is) and the JSON table
 # equal to read_json's, an unreadable file, an empty name and a
 # taken name refused with nothing registered;
 # test_plan_result holds plan_result, komira_plan_stream's
@@ -79,6 +87,18 @@ NATIVE_OWNERS = [
 # replacing its table (register_parquet's too), every refusal word for word,
 # no secret in any refusal, one bucket read one way per session, and a
 # credential re-sealed as another kind refusing the statement at bind;
+# test_gcs_binding holds the same for gs:// (and gcs://), over a fake GCS
+# backend factory (objectstore_gcs's in-memory FakeGcsStorageBackend, which
+# answers only the token the test seals as right and serves a bucket only at
+# its own endpoint): equal to the local file, a glob, an endpoint of the
+# source's own, one statement over GCS and S3, the token sealed when the
+# statement runs, every gs:// refusal word for word, one bucket read one way,
+# and a name re-sealed as another kind (a BearerToken among them) refusing
+# the statement at bind; test_gcs_store_fs holds StoreFs's GCS arm over the
+# same fake (footers, sizes, ranges, listings, its refusals of writes, a
+# handle of another store), StoreScanFs's add_gcs, the endpoints
+# GcsAccess.at reads and refuses word for word, LazyGcsBackend building on
+# its first verb, and the production backend built without dialing;
 # test_store_fs holds StoreFs's delegation to an S3 bucket and an Azure
 # container (footers, sizes, ranges, listings, writes), a handle of the other
 # store refused, and StoreScanFs serving exactly the buckets it was given, each
@@ -107,6 +127,7 @@ mojo_library(
         "//src/column_format:column_format",
         "//src/column_kernels:column_kernels",
         "//src/compression:compression",
+        "//src/connect:connect",
         "//src/containers:containers",
         "//src/counters:counters",
         "//src/crypto:crypto",
@@ -119,11 +140,15 @@ mojo_library(
         "//src/expr:expr",
         "//src/fork_join:fork_join",
         "//src/fs:fs",
+        "//src/gcp_core:gcp_core",
+        "//src/gcp_storage:gcp_storage",
+        "//src/grpc:grpc",
         "//src/hashing:hashing",
         "//src/host_probe:host_probe",
         "//src/host_profile:host_profile",
         "//src/http_client:http_client",
         "//src/http_core:http_core",
+        "//src/http_server:http_server",
         "//src/iceberg_catalog:iceberg_catalog",
         "//src/iceberg_scan:iceberg_scan",
         "//src/join_assembly:join_assembly",
@@ -140,6 +165,7 @@ mojo_library(
         "//src/name_registry:name_registry",
         "//src/net:net",
         "//src/objectstore:objectstore",
+        "//src/objectstore_gcs:objectstore_gcs",
         "//src/objectstore_s3:objectstore_s3",
         "//src/op_agg_state:op_agg_state",
         "//src/op_join_probe:op_join_probe",
@@ -182,6 +208,7 @@ mojo_library(
         "//src/trace:trace",
         "//src/udf:udf",
         "//src/uuid:uuid",
+        "//src/wkt:wkt",
         "//src/xml:xml",
         "//src/zlib:zlib",
         "//tools/build/mojo/runtime_paths:runtime_paths",
@@ -190,6 +217,9 @@ mojo_library(
         "tests/test_add_sql_binding.mojo",
         "tests/test_credentials.mojo",
         "tests/test_credentials_reveal.mojo",
+        "tests/test_gcs_binding.mojo",
+        "tests/test_gcs_store_fs.mojo",
+        "tests/test_parquet_source.mojo",
         "tests/test_plan_result.mojo",
         "tests/test_register_arrow.mojo",
         "tests/test_register_text.mojo",
@@ -204,6 +234,7 @@ mojo_library(
         "//src/tests/helpers/komira_test_fake_s3:komira_test_fake_s3",
     ],
     test_data = {
+        "tests/test_parquet_source.mojo": ["tests/fixtures/two_columns.parquet"],
         "tests/test_plan_result.mojo": ["tests/fixtures/two_columns.parquet"],
         "tests/test_register_arrow.mojo": ["tests/fixtures/two_columns.parquet"],
         "tests/test_register_text.mojo": ["tests/fixtures/two_columns.parquet"],
@@ -212,7 +243,7 @@ mojo_library(
     visibility = ["PUBLIC"],
 )
 
-# libkomira.so (libkomira.dylib on macOS arm64): twenty-six exports, and nothing else
+# libkomira.so (libkomira.dylib on macOS arm64): twenty-seven exports, and nothing else
 # in the dynamic symbol table (`exports_exact`). Every context it creates owns
 # an engine (sdk_exec's EngineContext) whose workers start in komira_ctx_new.
 # komira_sql_stream runs SQL on that engine and answers an Arrow C stream; the
@@ -225,12 +256,12 @@ mojo_library(
 # komira_register_arrow_stream goes the other way: it drains a caller's
 # Arrow C stream into a table the session holds, and releases it.
 # komira_add_sql_binding binds a table name to the bytes of a WireBoundSource:
-# a local Parquet path, or Parquet objects of an s3:// or az:// location read
-# with a credential sealed on the session; komira_sql_stream then reads them
-# through the object store.
+# a local Parquet path, or Parquet objects of an s3://, az:// or gs://
+# location read with a credential sealed on the session; komira_sql_stream
+# then reads them through the object store.
 # It is published only if every gate driver passes, each of which dlopens it
 # with RTLD_NOW and calls it as a foreign host would:
-#   gate_version       the version is 1010 (1.10);
+#   gate_version       the version is 1011 (1.11);
 #   gate_new_free      handles are non-NULL, distinct and hold separate sessions,
 #                      freeing NULL is a no-op, and a context (with its
 #                      engine's workers) is created and freed again;
@@ -259,6 +290,13 @@ mojo_library(
 #                      nothing written and no read of the plan; exactly 64 MiB
 #                      is read (garbage, so -3). gate_parquet_schema also: a
 #                      path that is not UTF-8 is -3 with a last error.
+#   gate_parquet_source  a glob gives its files sorted and a directory of
+#                      key=value folders its partition column, through the
+#                      two-call protocol; NULL ctx -1, NULL path or out_len -2,
+#                      a glob matching nothing (PARQUET_GLOB_NO_MATCH, naming
+#                      it) and an unknown mode (HIVE_PARTITIONING_UNKNOWN) -3
+#                      with the named last error; a good call afterwards
+#                      leaves no error.
 #   gate_register_csv, gate_register_json  a file is registered by name (CSV:
 #                      for each dialect argument); a name already taken, in
 #                      any case and by either call, is -3 with
@@ -277,8 +315,9 @@ mojo_library(
 #                      under the same name; NULL ctx -1, NULL name or source -2
 #                      with the named last error; source_len 64 MiB plus one
 #                      -5; scope 2, an empty name, a name that is not UTF-8, a
-#                      one-byte source, a zero-length source and a missing file
-#                      -3 with the named error, step bind and code; a good call
+#                      one-byte source, a zero-length source, a missing file
+#                      and a gs:// location naming no credential -3 with the
+#                      named error, step bind and code; a good call
 #                      afterwards leaves no error.
 #   gate_credentials  a credential added, set and sealed is 0 at each step;
 #                      one sealed without its secret, a field of another
@@ -301,6 +340,7 @@ _LIBKOMIRA = dict(
         "komira_last_error_step",
         "komira_register_parquet",
         "komira_parquet_schema",
+        "komira_parquet_source",
         "komira_csv_binding",
         "komira_json_binding",
         "komira_plan_render",
@@ -332,6 +372,7 @@ _LIBKOMIRA = dict(
         "tests/gate/gate_error_code_step.mojo",
         "tests/gate/gate_json_binding.mojo",
         "tests/gate/gate_parquet_schema.mojo",
+        "tests/gate/gate_parquet_source.mojo",
         "tests/gate/gate_plan_render.mojo",
         "tests/gate/gate_register_arrow_stream.mojo",
         "tests/gate/gate_register_csv.mojo",
@@ -357,7 +398,17 @@ _LIBKOMIRA = dict(
 
 mojo_shared_lib(
     name = "libkomira",
-    visibility = ["komira//ci:", "komira//tools/build/package/libkomira:", "//node:", "//python:", "//python/tests:"],
+    visibility = [
+        "komira//ci:",
+        "komira//release:",
+        "komira//tools/build/package/libkomira:",
+        "//node:",
+        "//python:",
+        "//python/tests:",
+        "//src/komira:",
+        "//src/tests/e2e/pandas_e2e:",
+        "//src/tests/e2e/polars_e2e:",
+    ],
     **_LIBKOMIRA
 )
 
@@ -464,8 +515,8 @@ cxx_binary(
 # (-1, INT64_MIN) is NULL. And it registers files it writes into
 # $TEST_TMPDIR with komira_register_csv (a `|` file, one with all_varchar)
 # and komira_register_json and queries each by name: the rows are the files'
-# own, and a file registered with no header is refused at lower when
-# queried; a taken name, an empty one and a missing file are refused with
+# own, and a file registered with no header answers under the names
+# column0, column1; a taken name, an empty one and a missing file are refused with
 # the named last error, and the first table keeps answering.
 # And it is a producer of struct ArrowArrayStream written in C, whose
 # callbacks count the library's releases: komira_register_arrow_stream drains

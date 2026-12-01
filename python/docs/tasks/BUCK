@@ -1,7 +1,9 @@
-load("@komira//python:dependencies.bzl", "PROTOBUF_MACOS", "PROTOBUF_WHEEL", "PYARROW_MACOS", "PYARROW_WHEELS")
+load("@komira//python:dependencies.bzl", "PROTOBUF_MACOS", "PROTOBUF_WHEEL", "PYARROW_MACOS", "PYARROW_MACOS_OTHER_WHEELS", "PYARROW_WHEELS")
 load("@komira//python:install_test.bzl", "wheel_install_test")
-load("@komira//python:task_examples.bzl", "task_dirs", "task_examples", "task_pages_check", "task_probes")
+load("@komira//python:pythons.bzl", "PYTHONS")
+load("@komira//python:task_examples.bzl", "macos_twin", "task_examples")
 load("@komira//tools/build/platforms:defs.bzl", "DARWIN_ARM64")
+load("@komira//tools/build/readme_examples:task_pages.bzl", "task_dirs", "task_pages_check", "task_probes")
 
 # The Python examples of the common tasks (docs/tasks/README.md): one
 # directory per task, `<rank>-<slug>/`, after an entry of
@@ -9,28 +11,31 @@ load("@komira//tools/build/platforms:defs.bzl", "DARWIN_ARM64")
 # and page.md.
 
 # Every file of every task directory, at its path below this package: the
-# directory the checks below read.
+# tree the pages check reads, and each task's tests read their own part of.
+# The probes, `<task>/probe_<name>.py`, are programs that show what komira
+# cannot do yet, each failing with the line of its `probe_<name>.error.txt`.
 _FILES = glob(["*/**"])
-
-_TASKS = task_dirs(_FILES)
-
-# The probes, `<task>/probe_<name>.py`: programs that show what komira cannot
-# do yet, each failing with the line of its `probe_<name>.error.txt`.
-_PROBES = task_probes(_FILES)
 
 filegroup(
     name = "tree",
     srcs = _FILES,
+    # The API reference links each object to the examples that use it.
+    visibility = ["komira//python/docs/reference:"],
 )
 
-# The catalogue against the directories (python/task_examples.bzl): each
-# directory is a task that is not a gap, holds exactly its three files, and
-# its page shows example.py and expected_output.txt byte for byte; every gap
-# names its issues.
+# The catalogue against the directories (tools/build/readme_examples/task_pages.bzl):
+# each directory is a task whose python form works or is partial, holds exactly
+# its three files, and its page shows example.py and expected_output.txt byte
+# for byte; every such entry has its directory; every gap names its issues and
+# every other entry records each form. `:pages[check]` is the same commands' freshness check of
+# the pages that a package README has, `:pages[fill]` the patch that mends a
+# stale page (git apply it from the repository root).
 task_pages_check(
     name = "pages",
+    profile = "python",
     catalogue = "komira//docs/tasks:catalogue.json",
     catalogue_display = "docs/tasks/catalogue.json",
+    srcs = _FILES,
     tree = ":tree",
     display = "python/docs/tasks",
 )
@@ -50,21 +55,85 @@ _DRIVER = "komira//python/tests:run_task_example.py"
 # expected_output.txt byte for byte (python/tests/run_task_example.py). And
 # each probe, `<task>__probe_<name>`: it must raise exactly its recorded line.
 # A probe that runs to the end is red: the feature exists, and the page, its
-# catalogue status and the probe change with it.
+# catalogue status and the probe change with it. Each reads its own task
+# directory alone (`<task>__files`), so a change to one directory reaches its
+# own targets and no other.
 #
 # `:examples` is the aggregate of all of them (python/task_examples.bzl): the
 # one root of the check set (its file, ci/roots/komira/python/docs/tasks:examples) for them, so a
 # task directory added or removed changes no file outside its own. Building
 # it, on linux-x86_64 in the pull request's check, builds every example and
 # probe, and one that fails is named by its own label.
+#
+# Each of them has a macOS twin, `<target>_macos_arm64`: the same run on the
+# macOS arm64 wheel, in the macOS CPython 3.13 with the macOS pyarrow and
+# protobuf, on the farm's macOS workers.
+# The macOS part of the pull request check builds the twin of each example
+# and probe the change reaches (tools/build/ci/darwin.bzl), and the whole
+# set, `:examples_macos_arm64`, when the change is built as the aggregate;
+# release-macos.yml builds `:examples_macos_arm64` after the merge
+# (DARWIN_PYTHON_HARNESS, release/darwin_libs.bzl). The twins are left out of
+# the Linux check set (tools/build/ci/rules.bzl, EXCLUDED).
 task_examples(
     name = "examples",
     files = _FILES,
-    tree = ":tree",
     python = "komira//third_party/python:cpython",
     wheels = _WHEELS,
     script = _DRIVER,
+    macos = struct(
+        python = "komira//third_party/python:cpython_macos",
+        wheels = [
+            "komira//python:komira_wheel_macos_arm64",
+            "komira//python/tests:" + PYARROW_MACOS["file"],
+            "komira//python/tests:" + PROTOBUF_MACOS["file"],
+        ],
+    ),
 )
+
+# Every task and every probe as the driver's arguments: one run of them all.
+_ALL = [a for t in task_dirs(_FILES) for a in ["--task", t]] + [a for p in task_probes(_FILES, ".py") for a in ["--probe", p]]
+
+# The other supported minors (python/pythons.bzl: CPython 3.11, 3.12 and
+# 3.14), on Linux x86_64: one run of every example and probe on that minor's
+# interpreter with its pyarrow, `:examples_py311` and so on. Each is a root of
+# the check set (its file under ci/roots/komira/python/docs/), so the pull
+# request's check builds it whenever the change reaches it; a run that fails
+# names the task or probe and its line.
+[wheel_install_test(
+    name = "examples" + p["suffix"],
+    python = p["python"],
+    wheels = [
+        "komira//python:komira_wheel",
+        "komira//python/tests:" + PYARROW_WHEELS[p["suffix"]]["file"],
+        "komira//python/tests:" + PROTOBUF_WHEEL["file"],
+    ],
+    script = _DRIVER,
+    args = _ALL,
+    files = {"--tasks-dir": ":tree"},
+) for p in PYTHONS if p["suffix"]]
+
+# Their macOS twins, on the farm's macOS workers: one run of every example and
+# probe on the macOS arm64 wheel per other minor, on that minor's macOS
+# interpreter (`macos_python`) with its macOS pyarrow,
+# `:examples_py311_macos_arm64` and so on. release-macos.yml builds them after
+# the merge (DARWIN_PYTHON_HARNESS, release/darwin_libs.bzl). They are not in
+# `:examples_macos_arm64`, so the pull request's macOS part, which builds the
+# CPython 3.13 twins of what a change reaches, does not build them, and the
+# Linux part leaves them out by their name (tools/build/ci/rules.bzl, EXCLUDED).
+[wheel_install_test(
+    name = macos_twin("examples" + p["suffix"]),
+    python = p["macos_python"],
+    wheels = [
+        "komira//python:komira_wheel_macos_arm64",
+        "komira//python/tests:" + PYARROW_MACOS_OTHER_WHEELS[p["suffix"]]["file"],
+        "komira//python/tests:" + PROTOBUF_MACOS["file"],
+    ],
+    script = _DRIVER,
+    args = _ALL,
+    files = {"--tasks-dir": ":tree"},
+    exec_compatible_with = DARWIN_ARM64,
+    target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64-examples
+) for p in PYTHONS if p["suffix"]]
 
 # The same run on rank 1's example held to an expected output that differs in
 # its second line: it must fail, naming the task and that line.
@@ -139,24 +208,4 @@ wheel_install_test(
     files = {"--tasks-dir": ":tree_probes"},
     expect_failure = "AssertionError: python/docs/tasks/22-read-json-file-write-records-database/probe_other.error.txt:1: " +
                      "expected 'ValueError: another refusal', raised 'ValueError: komira cannot do this yet'",
-)
-
-# Every example on the macOS arm64 wheel, one run on the farm's macOS
-# workers: built by release-macos.yml's step `build the macOS Python harness
-# tests` (DARWIN_PYTHON_HARNESS, release/darwin_libs.bzl), never by a pull
-# request (tools/build/ci/rules.bzl, EXCLUDED). CPython 3.13 is the one macOS
-# interpreter pinned.
-wheel_install_test(
-    name = "examples_macos_arm64",
-    python = "komira//third_party/python:cpython_macos",
-    wheels = [
-        "komira//python:komira_wheel_macos_arm64",
-        "komira//python/tests:" + PYARROW_MACOS["file"],
-        "komira//python/tests:" + PROTOBUF_MACOS["file"],
-    ],
-    script = _DRIVER,
-    args = [a for t in _TASKS for a in ["--task", t]] + [a for p in _PROBES for a in ["--probe", p]],
-    files = {"--tasks-dir": ":tree"},
-    exec_compatible_with = DARWIN_ARM64,
-    target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
 )
