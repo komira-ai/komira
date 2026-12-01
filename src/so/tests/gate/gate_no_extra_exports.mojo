@@ -1,7 +1,7 @@
-# The dynamic symbol table defines exactly the twenty-eight exports, and nothing else.
+# The dynamic symbol table defines exactly the exports, and nothing else.
 #
 # A gate driver of //src/so:libkomira. It has no dependency. The
-# exports check proves the twenty-eight names resolve; this proves no other name is
+# exports check proves the names resolve; this proves no other name is
 # defined. On Linux it reads ./libkomira.so as an ELF64 file, walks the
 # SHT_DYNSYM section and lists every defined symbol: an `@export` the BUCK
 # `exports` list omits, a symbol of a static C dependency, or a linker marker
@@ -67,37 +67,46 @@ def _defined_dynsyms(data: List[UInt8]) raises -> List[String]:
     return names^
 
 
-def _is_export(name: String) -> Bool:
-    return (
-        name == "komira_abi_version"
-        or name == "komira_ctx_new"
-        or name == "komira_ctx_free"
-        or name == "komira_last_error"
-        or name == "komira_last_error_code"
-        or name == "komira_last_error_step"
-        or name == "komira_register_parquet"
-        or name == "komira_parquet_schema"
-        or name == "komira_parquet_source"
-        or name == "komira_csv_binding"
-        or name == "komira_json_binding"
-        or name == "komira_plan_render"
-        or name == "komira_credential_add"
-        or name == "komira_credential_set"
-        or name == "komira_credential_seal"
-        or name == "komira_sql_stream"
-        or name == "komira_ctx_new_with_options"
-        or name == "komira_register_csv"
-        or name == "komira_register_json"
-        or name == "komira_run_new"
-        or name == "komira_run_free"
-        or name == "komira_run_cancel"
-        or name == "komira_run_progress"
-        or name == "komira_sql_stream_run"
-        or name == "komira_plan_stream"
-        or name == "komira_register_arrow_stream"
-        or name == "komira_add_sql_binding"
-        or name == "komira_udf_runtime_set"
-    )
+def _exports() -> List[String]:
+    """The names of `exports` in //src/so:BUCK, one per line in name order."""
+    var names: List[String] = [
+        "komira_abi_version",
+        "komira_add_sql_binding",
+        "komira_credential_add",
+        "komira_credential_seal",
+        "komira_credential_set",
+        "komira_csv_binding",
+        "komira_ctx_free",
+        "komira_ctx_new",
+        "komira_ctx_new_with_options",
+        "komira_json_binding",
+        "komira_last_error",
+        "komira_last_error_code",
+        "komira_last_error_step",
+        "komira_parquet_schema",
+        "komira_parquet_source",
+        "komira_plan_render",
+        "komira_plan_stream",
+        "komira_register_arrow_stream",
+        "komira_register_csv",
+        "komira_register_json",
+        "komira_register_parquet",
+        "komira_run_cancel",
+        "komira_run_free",
+        "komira_run_new",
+        "komira_run_progress",
+        "komira_sql_stream",
+        "komira_sql_stream_run",
+        "komira_udf_runtime_set",
+    ]
+    return names^
+
+
+def _is_export(ref exports: List[String], name: String) -> Bool:
+    for e in exports:
+        if e == name:
+            return True
+    return False
 
 
 def main() raises:
@@ -111,16 +120,19 @@ def main() raises:
                 print("UNEXPECTED EXPORT: " + String(name))
                 extra += 1
     else:
+        var exports = _exports()
         var names = _defined_dynsyms(Path(LIB).read_bytes())
         var seen = 0
         for name in names:
-            if _is_export(name):
+            if _is_export(exports, name):
                 seen += 1
             else:
                 print("UNEXPECTED EXPORT: " + name)
                 extra += 1
-        if seen != 27:
-            raise Error("expected 27 defined exports, the symbol table has " + String(seen))
+        if seen != len(exports):
+            raise Error(
+                "expected " + String(len(exports)) + " defined exports, the symbol table has " + String(seen)
+            )
     if extra != 0:
-        raise Error(String(extra) + " symbol(s) outside the twenty-eight exports are defined")
+        raise Error(String(extra) + " symbol(s) outside the exports are defined")
     print("ok")
