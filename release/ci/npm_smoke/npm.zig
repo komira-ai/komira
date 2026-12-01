@@ -1,6 +1,7 @@
 //! How the driver runs the pinned npm: `<node> <npm>/bin/npm-cli.js <verb> ...`, the Node.js of
-//! //third_party/node:node and the npm CLI of //third_party/node:npm (npm 11.20.0, which trusted publishing
-//! needs at 11.5.1 or later under Node 22.14 or later), as the build job hands them on. Every command names the
+//! //third_party/node:node and the npm CLI of //third_party/node:npm (npm 11.21.3: trusted publishing needs
+//! 11.5.1 or later under Node 22.14 or later for `npm publish`, and 11.21.0 or later for `npm dist-tag`), as
+//! the build job hands them on. Every command names the
 //! public registry and config files of its own work directory, written empty, so no npmrc of the runner is
 //! read and no token can come from one.
 //!
