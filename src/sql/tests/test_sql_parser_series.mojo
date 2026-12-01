@@ -93,7 +93,7 @@ def test_each_literal_shape_is_read_into_its_kind() raises:
     assert_equal(Int(ts.args[2].int_val), 2)
     assert_equal(Int(ts.args[2].unit), Int(SXIVL_HOUR))
     var iv = _rel(
-        "SELECT * FROM range(DATE '2024-01-01', DATE '2025-01-01',"
+        "SELECT * FROM range(DATE '2023-01-01', DATE '2024-01-01',"
         " INTERVAL -1 MONTH)"
     ).series.value().copy()
     assert_equal(Int(iv.args[2].int_val), -1)

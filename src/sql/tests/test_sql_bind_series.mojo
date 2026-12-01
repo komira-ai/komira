@@ -190,7 +190,7 @@ def test_date_series_are_timestamps_by_day_month_and_year() raises:
     )
     assert_equal(
         Int(_spec(_from(
-            "range(DATE '2024-01-01', DATE '2026-01-01', INTERVAL '1' YEAR)"
+            "range(DATE '2022-01-01', DATE '2024-01-01', INTERVAL '1' YEAR)"
         )).step_months),
         12,
     )
