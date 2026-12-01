@@ -315,7 +315,7 @@ test "fetch downloads the set from the command line into --out, the attempts and
     var other = h.FakeNpm{ .alloc = c.a(), .work = try c.p("w2"), .pack_bytes = "abc", .rules = &.{SERVED} };
     const bad = try c.exec(&other, &.{ "fetch", "--set", try c.p("set/npm_set.json"), "--node", "/n/node", "--npm", "/m", "--work", try c.p("w2"), "--out", try c.p("out2") });
     try t.expectEqual(@as(u8, 1), bad.code);
-    try t.expect(std.mem.startsWith(u8, bad.out, "::error title=npm::the registry serves @komira-ai/komira-linux-x64-gnu@0.1.7 with the sha256 ba7816bf"));
+    try t.expect(std.mem.startsWith(u8, bad.out, "npm_smoke: the registry serves every package of the set at 0.1.7 (poll 1)\n::error title=npm::the registry serves @komira-ai/komira-linux-x64-gnu@0.1.7 with the sha256 ba7816bf"));
     try t.expect(!h.exists(&c.tmp, "out2"));
 }
 

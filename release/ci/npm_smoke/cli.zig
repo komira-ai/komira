@@ -23,8 +23,9 @@
 //! `publish` does what `verify` does to the directory and then publishes it (publish.zig).
 //! `smoke` installs the set's version from the registry and runs a query (smoke.zig); an unstamped set is
 //! refused.
-//! `fetch` downloads every package of the set at its version from the registry by name and writes the tarballs
-//! to `--out` only when each has the set's SHA-256 and integrity (fetch.zig); an unstamped set is refused.
+//! `fetch` waits until the registry serves every package of the set at its version, downloads each by name and
+//! writes the tarballs to `--out` only when each has the set's SHA-256 and integrity (fetch.zig); an unstamped
+//! set is refused.
 //! `promote` moves the tag `latest` of every package of the set to the set's version (promote.zig); an
 //! unstamped set is refused.
 //!
@@ -372,7 +373,7 @@ pub fn run(a: Allocator, args: []const []const u8, deps: Deps, out: *std.Io.Writ
     return 2;
 }
 
-/// The pause between two attempts of the smoke or the fetch: the real one.
+/// The pause between two polls of the registry or two attempts of the smoke or the fetch: the real one.
 const Sleeper = struct {
     fn pause(_: *anyopaque, ms: u64) void {
         std.Thread.sleep(ms * std.time.ns_per_ms);
