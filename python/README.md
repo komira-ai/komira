@@ -165,6 +165,9 @@ package, and each compares what it prints with that file, every line.
     names the file by its absolute path:
     `parquet footer '<path>': no such file, or it cannot be read`.
   - Registering a name again replaces the table.
+  - A URL (`s3://...`, `https://...`) is not a path: it raises
+    `komira.UnsupportedOperation` (`STORAGE_URL_REFUSED`) saying to bind the
+    objects with `add_sql_binding` and `komira.files` and query the name.
 - `register_csv(name, path, *, delimiter=",", header=True, all_varchar=False)`
   registers a CSV file as the table `name`, the table SQL's `read_csv` makes
   of the same file, and `register_json(name, path)` a newline-delimited JSON
@@ -176,7 +179,8 @@ package, and each compares what it prints with that file, every line.
     `all_varchar=True` makes every column a string. With `header=False`
     every line is a row and the columns are named `column0`, `column1`, ...
     as DuckDB names them.
-  - Paths are taken as `register_parquet` takes them.
+  - Paths are taken as `register_parquet` takes them, and a URL is refused
+    with `STORAGE_URL_REFUSED` as it does there.
   - A missing, empty or unreadable file raises `komira.KomiraError` with the
     engine's message, which names the file. So does a name the session
     already has a table under, in any case, and nothing is registered.

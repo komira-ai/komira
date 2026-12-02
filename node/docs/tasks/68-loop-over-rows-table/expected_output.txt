@@ -1,0 +1,7 @@
+1 Ana 120
+2 Bo 80
+3 Cy 200
+Ana: 120
+Bo: 80
+Cy: 200
+rows over 1000: 0

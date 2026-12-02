@@ -186,5 +186,21 @@ def test_a_missing_file_is_refused_naming_the_path() raises:
     assert_true(message.byte_length() > prefix.byte_length())
 
 
+def test_a_url_is_refused_by_name_before_anything_is_read() raises:
+    var store = String("s3://b/k.arrow")
+    assert_equal(
+        _refusal(store),
+        "STORAGE_URL_REFUSED: '" + store + "' is a URL, and a local file path"
+        " is read here; Arrow IPC objects are not read from an object store"
+        " yet",
+    )
+    var other = String("https://example.com/k.arrow")
+    assert_equal(
+        _refusal(other),
+        "STORAGE_URL_REFUSED: '" + other + "' is a URL, and a local file path"
+        " is read here; no store of this library reads 'https://' locations",
+    )
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

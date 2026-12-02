@@ -40,7 +40,7 @@ from typing import TYPE_CHECKING
 from . import _arrow, _display, _native, _run
 from ._credentials import _BuiltIn, _Credential
 from ._errors import KomiraError, UnsupportedOperation
-from ._sources import _FileSource
+from ._sources import _URL, _FileSource
 
 if TYPE_CHECKING:
     import pandas
@@ -575,11 +575,17 @@ def _names_many_files(path: str) -> bool:
 def _local_path(path: object) -> str:
     """`path`, a `str` or `os.PathLike[str]`, with `~` expanded and made
     absolute against the working directory, so the engine, which reads the
-    file again at each query, finds it after the working directory changes."""
+    file again at each query, finds it after the working directory changes.
+
+    A string that starts with a scheme (`<letters>://`, the rule `komira.files`
+    uses) is a URL and is returned as written, never made a path: the library
+    serves it or refuses it by name (`STORAGE_URL_REFUSED`)."""
     if isinstance(path, os.PathLike):
         path = os.fspath(path)
     if not isinstance(path, str):
         raise TypeError("path must be a str or os.PathLike[str], not {}".format(type(path).__name__))
+    if _URL.match(path):
+        return path
     return os.path.abspath(os.path.expanduser(path))
 
 

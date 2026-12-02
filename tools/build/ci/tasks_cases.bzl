@@ -17,9 +17,10 @@ them (nothing builds them) and hold:
   - the one row: each tree's only root is its `:examples`;
   - what the row builds: every task directory and probe of each tree, the added
     one too, has its own target named after it, and `:examples` reaches it;
-  - the real package: its roots are `:examples` and the targets that do not
-    change with the tree (the pages check and the four refusals), and its
-    aggregate reaches every task directory's target;
+  - the real package: its roots are the targets that do not change with the
+    tree (`:llms`, the site's text for machines, which depends on `:examples`
+    and the pages check `:pages` in their place; the other minors' runs; the
+    four refusals), and its aggregate reaches every task directory's target;
   - the macOS twins: each tree's `:examples_macos_arm64` holds exactly one
     twin per example and probe, the added directory's too; the selector reaches
     the twins of the examples a change reaches, and the row of EXCLUDED
@@ -50,11 +51,10 @@ _AFTER_CHECKS = ["1-a", "2-b", "2-b__probe_x", "3-c", "examples"]
 
 # The roots of the real package that do not change with its tree (python/docs/tasks/BUCK).
 _REAL_ROOTS = [
-    "examples",
     "examples_py311",
     "examples_py312",
     "examples_py314",
-    "pages",
+    "llms",
     "refuses_example_that_raises",
     "refuses_probe_that_runs",
     "refuses_probe_with_another_error",
@@ -123,6 +123,11 @@ def task_tree_cases(ctx):
             roots(real),
             _labels(TASKS_PACKAGE, _REAL_ROOTS),
         ))
+    # :examples and :pages are not roots of their own: the root :llms reaches both
+    via_llms = closure(ctx, TASKS_PACKAGE + ":llms")
+    unreached = [l for l in _labels(TASKS_PACKAGE, ["examples", "pages"]) if l not in via_llms]
+    if unreached:
+        out.append("tasks: {}:llms does not reach {}, which then is no root of the check set".format(TASKS_PACKAGE, ", ".join(unreached)))
     reached = closure(ctx, TASKS_PACKAGE + ":examples")
     per_task = [l for l in real.keys() if l.split(":")[1][0].isdigit()]
     if not per_task:
