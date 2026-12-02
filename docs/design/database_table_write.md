@@ -60,11 +60,12 @@ approve them as listed. The same table, row for row, is in the read design, so o
 | name | what it is | mirrors | used by |
 |---|---|---|---|
 | `komira.sqlite(path)` | a SQLite file as a source or destination | DuckDB's `ATTACH '<path>' (TYPE sqlite)`, as an object | read and write |
-| `komira.postgres(host, database, *, port=5432, credential, sslmode="verify-full")` | a Postgres database | DuckDB's `TYPE postgres`; `sslmode` and its values are libpq's | read and write |
-| `komira.mysql(host, database, *, port=3306, credential, ssl_mode="VERIFY_IDENTITY")` | a MySQL database | DuckDB's `TYPE mysql`; `ssl_mode` and its values are MySQL's | read and write |
+| `komira.postgres(host, database, *, port=5432, credential, tls="verify-full")` | a Postgres database | DuckDB's `TYPE postgres` | read and write |
+| `komira.mysql(host, database, *, port=3306, credential, tls="verify-full")` | a MySQL database | DuckDB's `TYPE mysql` | read and write |
+| `tls=` with `"verify-full"` and `"require"` | the TLS mode of a server source, one keyword for Postgres and MySQL | the values are libpq's `sslmode` names | read and write |
 | `komira.Password(name, *, user, password)` | a named user and password credential: ABI kind `KOMIRA_CRED_PASSWORD = 9`, fields `KOMIRA_FIELD_USER = 14` and `KOMIRA_FIELD_PASSWORD = 15` | the credentials design's credential classes | read and write |
-| the generated credential name `uri-<16 hex digits>` | the name the SDK seals a URI's password under: the first 16 hex digits of the SHA-256 of the URI with its password removed, so one location and user always give one name | none | read and write |
-| `komira.DatabaseError` | a `KomiraError` raised for every `DATABASE_*` code | the package's `StorageError` and `CredentialsError` | read and write |
+| `uri.<16 hex digits>` | the credential name the SDK generates for a password taken from a URI: `uri.` and the first 16 hex digits of the SHA-256 of `<scheme>://<user>@<host>:<port>/<database>`, so the name says nothing of the password | none | read and write |
+| `komira.DatabaseError` | the exception class of database errors, a `KomiraError` and a `ValueError` | the package's `StorageError` and `CredentialsError`; pandas' `ValueError` | read and write |
 | the `DATABASE_*` error codes | the codes in [Errors](#8-errors) and the read design's | the credentials design's code convention | read and write |
 | the message form `sqlite:<path>` | how an error names a SQLite file ([Credentials](#3-credentials)) | none | read and write |
 | `con` and `connection` taking a komira source, in `read_sql`, `read_sql_query`, `read_sql_table`, `kpl.read_database` and `DataFrame.to_sql` | pandas' and polars' argument names with a komira value, beside the URI strings they document, which the SDK parses | pandas' `con`, polars' `connection` | read and write |
@@ -72,11 +73,10 @@ approve them as listed. The same table, row for row, is in the read design, so o
 | `kpl.read_database`, `kpl.read_database_uri` returning a `LazyFrame` | polars' names, with komira's lazy result | polars' eager readers | read |
 | `_komira_<16 hex digits>` | the staging tables komira creates on MySQL, and on Postgres as `TEMP` tables, which a user may see | none | write |
 
-Two behaviours depart from pandas and ride on the same yes:
-- `to_sql(index=True)`, pandas' default, writes no column, because a komira frame has no index. That
-  is the rule `to_csv(index=)` already follows.
-- `if_exists="fail"` on an existing table raises `komira.DatabaseError`, where pandas raises
-  `ValueError`.
+One behaviour departs from pandas and rides on the same yes: `to_sql(index=True)`, pandas' default,
+writes no column, because a komira frame has no index. That is the rule `to_csv(index=)` already
+follows. `if_exists="fail"` on an existing table raises `komira.DatabaseError`, which is a
+`ValueError`, so pandas code's `except ValueError` still catches it.
 
 Where the URI forms come from:
 - pandas' `read_sql` documents `con` as "ADBC Connection, SQLAlchemy connectable, str, or sqlite3
@@ -275,8 +275,8 @@ A database read and a database write take the same object.
   DuckDB's `BUSY_TIMEOUT` default, 5 seconds on DuckDB's current SQLite page *(to confirm for
   1.5.6)*.
 - **A server database takes a `Password` credential.** `komira.postgres(host, database, *, port=5432,
-  credential, sslmode="verify-full")` and `komira.mysql(host, database, *, port=3306, credential,
-  ssl_mode="VERIFY_IDENTITY")`.
+  credential, tls="verify-full")` and `komira.mysql(host, database, *, port=3306, credential,
+  tls="verify-full")`.
   - `komira.Password(name, *, user, password)` is a new credential kind: the constant row
     `KOMIRA_CRED_PASSWORD = 9` and the field rows `KOMIRA_FIELD_USER = 14` and
     `KOMIRA_FIELD_PASSWORD = 15`, in `src/so/abi/komira.tsv`. These are the read design's numbers.
@@ -297,12 +297,13 @@ A database read and a database write take the same object.
   - The SDK parses the URI in Python, before the library is called. Each part is percent-decoded.
   - A `+<driver>` suffix (`postgresql+psycopg2://`) names a Python client that komira does not use,
     so it is accepted, and it changes nothing *(a decision: the database it reaches is the same)*.
-  - The query parameters `sslmode` (Postgres) and `ssl-mode` (MySQL) map to the source's
-    keyword. Any other parameter is refused with `UnsupportedOperation`, naming the parameter but
-    never its value.
+  - The URI's `sslmode` query parameter, when present, must be `verify-full` or `require` and becomes
+    `tls=`, as the read design maps it. Any other parameter is refused with `UnsupportedOperation`,
+    naming the parameter but never its value.
   - The password and user are sealed through `komira_credential_add`, `_set` and `_seal` as a
-    `Password` under the generated name `uri-<16 hex digits>`, from the SHA-256 of the URI with its
-    password removed. Then the SDK builds exactly the source `komira.postgres(host, database,
+    `Password` under the generated name `uri.<16 hex digits>`: `uri.` and the first 16 hex digits of
+    the SHA-256 of `<scheme>://<user>@<host>:<port>/<database>`, so the name says nothing of the
+    password. Then the SDK builds exactly the source `komira.postgres(host, database,
     port=..., credential=<that Password>)` would build. The plan, and every message, carries the
     parsed, typed fields and the generated name only. The engine never parses the URI.
   - A URI with neither a user nor a password is the same source with no credential, refused with
@@ -319,15 +320,14 @@ A database read and a database write take the same object.
     server. DuckDB warns that "the full connection string, including your credentials,
     may appear in the resulting error message"
     ([postgres extension](https://duckdb.org/docs/1.5/core_extensions/postgres/overview)).
-- **TLS.** `sslmode` takes libpq's value names and `ssl_mode` MySQL's, as the read design says. The
-  defaults, `verify-full` and `VERIFY_IDENTITY`, encrypt and check the certificate chain and the host
-  name against the session's trust store (`Session(ca_file=...)`, **PROPOSED** in the credentials
+- **TLS.** One keyword, `tls=`, on `komira.postgres` and `komira.mysql`, with the read design's
+  values, which are libpq's `sslmode` names. The default, `"verify-full"`, encrypts and checks the
+  certificate chain and the host name against the session's trust store (`Session(ca_file=...)`, **PROPOSED** in the credentials
   design's decision 9; the Postgres slice lands it if it has not landed).
-  - A mode that encrypts without checking, such as `sslmode="require"`, is used only when the user
-    names it.
+  - `"require"` encrypts without checking. It is used only when the user names it, and every message
+    then names it (`tls=require`).
   - A mode that can fall back to plaintext is refused. A server that refuses TLS gives
-    `DATABASE_TLS_REFUSED`, and a certificate that fails verification gives `STORAGE_ACCESS_DENIED`,
-    the read design's codes.
+    `DATABASE_TLS_REFUSED`, and a certificate that fails verification gives `STORAGE_ACCESS_DENIED`.
   - `PgConfig.verify_cert` defaults to `False` today. The Postgres slice turns that default around for
     this path.
 - **The password exists only where it is used.** The driver asks `SecretCapability.open_connection_for`
@@ -337,7 +337,7 @@ A database read and a database write take the same object.
   `String` ever holds the password, so no `write_to`, error or log line can print it.
 - **Messages.** The grammar is the read design's database form of the credentials design's
   decision 11, with three fields a write adds:
-  `<CODE>: <operation> <engine>://<host>:<port>/<database> [table=<t>] [column=<c>] [constraint=<n>] [sqlstate=<code>] [credential=<name>]`.
+  `<CODE>: <operation> <engine>://<host>:<port>/<database> [table=<t>] [column=<c>] [constraint=<n>] [sqlstate=<code>] [tls=<mode>] [credential=<name>]`.
   - The location never has a user or a password, because neither is in it. A SQLite file is named
     `sqlite:<path>`, the form both designs take.
   - An engine's own error text is never copied into a message: not a server's, and not
@@ -456,7 +456,7 @@ the library is called.
 | `name` | the table name | the same. It is written as a quoted identifier |
 | `con` | "ADBC connection, sqlalchemy.engine.(Engine or Connection) or sqlite3.Connection" | a `komira.sqlite`, `komira.postgres` or `komira.mysql` source, or a URI string: `sqlite:///<path>`, `postgresql://...` or `mysql://...`, the form pandas' `read_sql` documents for `con` *(to confirm that pandas' `to_sql` accepts it too; its page lists no `str`)*. A URI builds exactly the plan its source object builds, and its password is sealed under a generated credential name ([Credentials](#3-credentials), the owner's ruling). A `sqlite3.Connection`, an SQLAlchemy engine or connection, or an ADBC connection object is refused with `UnsupportedOperation`, because komira writes through its own driver, for example `to_sql(con=<sqlite3.Connection>) writes through komira's own driver: pass con=komira.sqlite("<path>") or con="sqlite:///<path>"` |
 | `schema` | the schema to write into | Postgres: the schema. SQLite: `None` or `"main"`. Anything else is refused |
-| `if_exists` | `'fail'` ("Raise a ValueError"), `'replace'` ("Drop the table before inserting new values"), `'append'`, `'delete_rows'` ("If a table exists, delete all records and insert data") | all four. `'fail'` is `CREATE TABLE`, `'replace'` is `CREATE OR REPLACE TABLE ... AS`, `'append'` is `INSERT INTO`, and creates the table when it is missing, as pandas does (wire mode `APPEND_OR_CREATE`, the create and the insert in one transaction). `'delete_rows'` is `DELETE FROM` then `INSERT` in one transaction, and creates a missing table the same way (`DELETE_ROWS_OR_CREATE`) *(to confirm pandas' behaviour on a missing table)*. `'fail'` on an existing table raises `komira.DatabaseError` with `DATABASE_TABLE_EXISTS`, where pandas raises `ValueError` (the invented-names table) |
+| `if_exists` | `'fail'` ("Raise a ValueError"), `'replace'` ("Drop the table before inserting new values"), `'append'`, `'delete_rows'` ("If a table exists, delete all records and insert data") | all four. `'fail'` is `CREATE TABLE`, `'replace'` is `CREATE OR REPLACE TABLE ... AS`, `'append'` is `INSERT INTO`, and creates the table when it is missing, as pandas does (wire mode `APPEND_OR_CREATE`, the create and the insert in one transaction). `'delete_rows'` is `DELETE FROM` then `INSERT` in one transaction, and creates a missing table the same way (`DELETE_ROWS_OR_CREATE`) *(to confirm pandas' behaviour on a missing table)*. `'fail'` on an existing table raises `komira.DatabaseError` with `DATABASE_TABLE_EXISTS`. `DatabaseError` is a `ValueError`, so pandas code's `except ValueError` still catches it |
 | `index` | "Write DataFrame index as a column" | accepted, and it writes no column, because a komira frame has no index. This is `to_csv(index=)`'s rule (**EXISTS**) |
 | `index_label` | the index column's name | `None` only. Anything else is refused, as there is no index to label |
 | `chunksize` | "the number of rows in each batch to be written to the database connection at a time" | `None` or a positive `int`: the rows in each insert batch. Every batch is in the one transaction, so it changes speed, not the result |
@@ -600,7 +600,7 @@ after the commit succeeds. Any error before that rolls back, and the table is as
   - `kind` (`SQLITE`, `POSTGRES`, `MYSQL`);
   - `location`: the file path, or the host, port and database as separate typed fields, never one
     connection string;
-  - `sslmode` or `ssl_mode`;
+  - `tls` (`VERIFY_FULL` or `REQUIRE`);
   - the table (schema and name);
   - `mode` (`CREATE`, `CREATE_OR_REPLACE`, `CREATE_IF_NOT_EXISTS`, `APPEND`, `APPEND_OR_CREATE`,
     `DELETE_ROWS_OR_CREATE`, `UPDATE_BY_KEY`, `DELETE_BY_KEY`). SQL's `INSERT` is `APPEND`, which
@@ -737,12 +737,12 @@ The tests, by slice, with what each proves. Names are the planned test names.
 | `test_pg_write_framing_begin_copy_commit` | the fake's record shows `BEGIN`, the DDL, `COPY`, `COMMIT`, and on an injected `fail_at_row`, `ROLLBACK` with the table unchanged |
 | `test_pg_connection_lost_after_commit_is_unknown` | `drop_after(Commit)` gives `DATABASE_COMMIT_UNKNOWN`, and `drop_after(CopyData)` gives `STORAGE_TRANSPORT` with nothing committed |
 | `test_pg_password_never_leaves_the_reveal` | with a known password, user and server error text, every error message, `repr`, plan byte and `komira_plan_render` output is compared by exact equality, and none contains them (rule T13) |
-| `test_pg_refuses_md5_and_plaintext_and_bad_cert` | `auth_methods=md5` gives `DATABASE_AUTH_UNSUPPORTED`, `refuse_ssl` gives `DATABASE_TLS_REFUSED`, and an untrusted certificate under `verify-full` gives `STORAGE_ACCESS_DENIED`, while `sslmode="require"` connects |
+| `test_pg_refuses_md5_and_plaintext_and_bad_cert` | `auth_methods=md5` gives `DATABASE_AUTH_UNSUPPORTED`, `refuse_ssl` gives `DATABASE_TLS_REFUSED`, and an untrusted certificate under `verify-full` gives `STORAGE_ACCESS_DENIED`, while `tls="require"` connects and every message names `tls=require` |
 | `test_pg_wrong_password_fails_with_database_auth_failed` | the fake's SCRAM check refuses a wrong password with `DATABASE_AUTH_FAILED`, naming the credential and not the user |
 | `test_pg_upsert_temp_table_is_dropped_on_commit` | the fake records `CREATE TEMP TABLE ... ON COMMIT DROP`, and after a commit and after a rollback no temporary table is left. A role without `TEMP` gives `DATABASE_PRIVILEGE_DENIED` |
 | `test_pg_value_too_long_and_unknown_types` | a value longer than a `varchar(n)` gives `DATABASE_VALUE_UNREPRESENTABLE`, and an enum or domain column gives `DATABASE_TYPE_UNSUPPORTED` before any row is sent |
 | `test_location_refuses_connection_strings` | `komira.postgres("u:p@h", ...)` and `"host=h password=p"` raise before the library is called, the same bytes reaching the library are refused with `STORAGE_URL_REFUSED`, and a URI inside SQL text is refused the same way. No message quotes the string |
-| `test_uri_con_builds_the_source_objects_plan` (Python, `plan/` and `run/`) | `to_sql("t", "postgresql://etl:pw@db.example.com:5432/crm?sslmode=require")` builds plan bytes equal to those of `komira.postgres("db.example.com", "crm", sslmode="require", credential=komira.Password("uri-<hex>", user="etl", password="pw"))`. The password goes through the credential calls (the fake library records them), and neither the plan bytes nor any message holds it. `sqlite:///shop.db` equals `komira.sqlite("shop.db")`, an unknown query parameter is refused naming it, `postgresql+psycopg2://` builds the same plan, and a URI with a user and no password raises `ValueError` |
+| `test_uri_con_builds_the_source_objects_plan` (Python, `plan/` and `run/`) | `to_sql("t", "postgresql://etl:pw@db.example.com:5432/crm?sslmode=require")` builds plan bytes equal to those of `komira.postgres("db.example.com", "crm", tls="require", credential=komira.Password("uri.<hex>", user="etl", password="pw"))`. The password goes through the credential calls (the fake library records them), and neither the plan bytes nor any message holds it. `sqlite:///shop.db` equals `komira.sqlite("shop.db")`, an unknown query parameter is refused naming it, `postgresql+psycopg2://` builds the same plan, and a URI with a user and no password raises `ValueError` |
 | `test_no_wire_field_takes_a_connection_string` (`src/plan_wire`, `src/so`) | the decoder refuses a `WireDatabaseTable` whose `host` or `database` is shaped like a connection string (each of `://`, `@`, `/`, `?`, `#` and `=`, the definition in [Credentials](#3-credentials)), by name and without quoting the value. The bound-source decoder does the same, and the ABI's `KOMIRA_FIELD_*` rows for a database credential are only `USER` and `PASSWORD`, so no call takes a connection string |
 | `test_frame_to_sql_refuses_connection_objects` | a `sqlite3.Connection`, an SQLAlchemy engine and an ADBC connection each raise `UnsupportedOperation` with the exact message before any file is created |
 | `test_frame_to_sql_if_exists_modes` (Python, `run/`) | `fail`, `replace`, `append` and `delete_rows` against a SQLite file, read back with the standard library's `sqlite3`, give pandas' table, and the return is the row count |
@@ -915,7 +915,7 @@ Cases the issue and the brief leave open, decided here, with the reason for each
    none" is cheaper to keep when the refusal happens before anything is written.
 4. **An engine's own error text is never quoted**, whether a server's or SQLite's. It can
    carry row values. komira words the message from the error's class and the object names.
-5. **Full verification is the default TLS mode** (`sslmode="verify-full"`, `ssl_mode="VERIFY_IDENTITY"`), as in the read design. The credentials design refuses plaintext URLs for the
+5. **Full verification is the default TLS mode** (`tls="verify-full"`), with the read design's keyword and values. The credentials design refuses plaintext URLs for the
    same reason, and `PgConfig`'s `False` default exists to accept a self-signed development certificate
    (`src/db_postgres/wire/connection.mojo`).
 6. **No database environment variable is read.** Rule S2's provider-standard credentials are cloud
@@ -923,8 +923,9 @@ Cases the issue and the brief leave open, decided here, with the reason for each
 7. **`index=True` writes no column.** komira frames have no index, which is `to_csv`'s existing rule.
 8. **One `DatabaseError`, one code family, one set of source objects for read and write.** The read
    design defines them, and this design uses them unchanged, so a read and a write of one database
-   take the same object and fail with the same class. `if_exists="fail"` therefore raises
-   `DatabaseError`, not pandas' `ValueError` (the invented-names table).
+   take the same object and fail with the same class. `DatabaseError` is a `KomiraError` and a
+   `ValueError`, so `if_exists="fail"` raising it is still caught by pandas code's `except
+   ValueError`.
 9. **A lost connection after `COMMIT` is reported, not retried.** A retry could insert twice.
 10. **MySQL's `CREATE TABLE ... AS` goes through a staging table and `RENAME`.** It is the only way to
     keep "all or none" where DDL commits implicitly.
@@ -943,7 +944,7 @@ Cases the issue and the brief leave open, decided here, with the reason for each
 16. **`ATTACH` of a local SQLite file is a spelling of `add_sql_binding`, and a server `ATTACH` is
     refused**, as in the read design (open question 1). The file `ATTACH` builds the same binding and creates no file.
 17. **A URI string in Python builds the source object's plan** (the owner's ruling). Its password is sealed
-    under `uri-<16 hex digits>`, from the URI with the password removed, so the same location and
+    under `uri.<16 hex digits>`, from `<scheme>://<user>@<host>:<port>/<database>`, so the same location and
     user always give the same name and the plan never changes with the password. A `+<driver>` suffix
     is accepted and changes nothing, because it names a Python client komira does not use.
 
