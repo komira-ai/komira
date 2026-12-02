@@ -177,8 +177,10 @@ def _library_impl(ctx):
 
     test_data = _admit_test_data(ctx)
     # The pinned system libraries the packages in `deps` (and `test_deps`) load at run time: given to every run of a test, the README examples and the coverage
-    # and mutation runs as `--lib-dir` arguments beside the `--env` ones (system_libs.bzl). The library's own MojoInfo carries those of `deps` only.
-    system_libs = dep_system_libs(ctx.attrs.deps)
+    # and mutation runs as `--lib-dir` arguments beside the `--env` ones (system_libs.bzl). The library's own MojoInfo carries its `lib_dirs` and those of
+    # `deps`, so a library or test that depends on it gets them too.
+    # `lib_dirs` are this library's own: directories the build makes, first.
+    system_libs = merge_system_libs([list(ctx.attrs.lib_dirs), dep_system_libs(ctx.attrs.deps)])
     env_args = run_args(_env_args("{}: test_env".format(ctx.label.raw_target()), ctx.attrs.test_env), merge_system_libs([system_libs, dep_system_libs(ctx.attrs.test_deps)]))
     where = str(ctx.label.raw_target())
     test_defines = define_args(where, "test_assert_level", ctx.attrs.test_assert_level, "test_defines", ctx.attrs.test_defines)
@@ -409,6 +411,13 @@ mojo_library_rule = rule(
         "test_data": attrs.dict(attrs.string(), attrs.one_of(attrs.list(attrs.source()), attrs.dict(attrs.string(), attrs.source())), default = {}),
         # Environment for every gated test of this library.
         "test_env": attrs.dict(attrs.string(), attrs.string(), default = {}),
+        # Directories of shared libraries the library opens by name at run time
+        # and the build makes (not the pinned conda-forge files of
+        # system_libs.bzl): `//src/so:libkomira[mojo_host_dist]` for src/komira.
+        # Every run of its welded tests, README examples, coverage and mutation
+        # runs, and those of a library or test that depends on it, gets each as
+        # `--lib-dir` (MojoInfo.system_libs). A compile is never given them.
+        "lib_dirs": attrs.list(attrs.source(), default = []),
         # The package's README.md and the tool that runs its examples; the
         # macro sets both, or neither (readme.bzl, readme_gate). No default tool: the tool is
         # itself built from a mojo_library, so a default would be a cycle.

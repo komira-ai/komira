@@ -1,0 +1,7 @@
+city	n
+Oslo	3
+Lima	2
+Pune	1
+Rome	1
+visits	cities
+7	4
