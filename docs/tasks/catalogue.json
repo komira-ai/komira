@@ -1077,13 +1077,10 @@
     "slug": "fill-gaps-time-series-date-present",
     "category": "Time",
     "question": "How do I fill gaps in a time series so every date is present?",
-    "status": "partial",
-    "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
-      "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
-      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
-    }
+    "status": "gap",
+    "issues": [
+      "komira-ai/komira#2343"
+    ]
   },
   {
     "rank": 82,
