@@ -1,0 +1,19 @@
+region	orders
+east	3
+west	2
+north	1
+region	orders
+east	3
+west	2
+region	customer	orders
+east	Ana	2
+east	Di	1
+north	Cy	1
+west	Bo	2
+region	orders	with_amount
+east	3	2
+north	1	1
+west	2	2
+region	orders
+east	3
+west	2

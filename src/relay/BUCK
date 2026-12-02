@@ -1,0 +1,64 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The content-blind WebSocket relay: the RFC 6455 frame codec (ws_frame), the
+# opening handshake (ws_handshake, its accept key over crypto's SHA-1 and
+# encoding's base64), the connection table and its routing by share id
+# (relay_core), and the non-blocking serve step over async_rt's sockets
+# (relay_serve). A host's data frame goes to every joiner of its share and a
+# joiner's to the host; payloads are copied, never read.
+#
+# Welded tests:
+#   test_ws_frame          the codec: RFC 6455 section 5.7 vectors, each cut
+#                          that needs more bytes, each refusal (RSV bit,
+#                          unmasked, over the cap, a negative 64-bit length),
+#                          the cap itself, FIN and opcode as sent, each length
+#                          form encoded.
+#   test_ws_handshake      the accept key against independent values; each
+#                          role, header spelling and refusal; the query shapes;
+#                          the exact 101 and 400 bytes.
+#   test_relay_core        the table in memory: ids, the defaults for a gone
+#                          id, rx and tx consumption, the routing targets and
+#                          what is never one, the counts per share.
+#   test_serve_routing     over loopback sockets: the exact 101; host to every
+#                          joiner byte for byte; joiner to the host only; share
+#                          isolation and leave; a BINARY 300-byte frame; a head
+#                          or frame in two pieces; a frame in the upgrade write.
+#   test_serve_control     over loopback sockets: the 400s and the 8 KiB head
+#                          cap; PING, PONG and CLOSE; an unmasked frame; a peer
+#                          reset, also with a frame queued for it; a 1 MiB
+#                          frame through short and blocked writes; a bind on a
+#                          held port.
+#   test_no_product_vocabulary  the sources name no product concept and hold
+#                          no early date (komira_test_vocabulary).
+#
+# The socket tests wait in `wait_readable` without a time limit on the socket
+# each step needs and assert the step's exact `ServeOutcome` counts; none reads
+# a clock.
+mojo_library(
+    name = "relay",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/containers:containers",
+        "//src/crypto:crypto",
+        "//src/encoding:encoding",
+    ],
+    test_srcs = [
+        "tests/test_no_product_vocabulary.mojo",
+        "tests/test_relay_core.mojo",
+        "tests/test_serve_control.mojo",
+        "tests/test_serve_routing.mojo",
+        "tests/test_ws_frame.mojo",
+        "tests/test_ws_handshake.mojo",
+    ],
+    test_deps = ["//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary"],
+    test_data = {
+        # The vocabulary test reads the library's own sources, staged at their
+        # repository paths.
+        "tests/test_no_product_vocabulary.mojo": glob(
+            ["**/*.mojo"],
+            exclude = ["tests/**/*.mojo"],
+        ),
+    },
+    visibility = ["PUBLIC"],
+)

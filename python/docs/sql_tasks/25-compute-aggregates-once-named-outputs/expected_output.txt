@@ -1,0 +1,8 @@
+Count
+6
+orders	revenue	smallest	largest	customers
+6	655	45	200	3
+region	orders	revenue	largest
+east	2	165	120
+north	2	260	200
+west	2	230	150
