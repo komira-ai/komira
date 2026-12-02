@@ -1,6 +1,7 @@
 # Submitting a plan to a job manager: the public side
 
-Status: design, not built. **EXISTS** names code on `main`; **PROPOSED** is new. Statements the author deduced
+Status: design, not built, and parked: the remote execution path is designed after same-node batch and streaming
+execution work, and nothing here is to be built before then. **EXISTS** names code on `main`; **PROPOSED** is new. Statements the author deduced
 rather than read are marked *(inferred)*. Nothing was built or run to write this document.
 
 Scope: what a komira SDK sends to a job manager and what it gets back, as a protocol any job manager can implement,
