@@ -176,7 +176,7 @@ def test_every_store_scheme_is_refused() raises:
 
 def test_other_schemes_are_refused_as_no_store_reads_them() raises:
     var ctx = _new_context()
-    var http = String("https://h/k.parquet")
+    var http = String("https://example.com/k.parquet")
     assert_equal(
         _refusal_of(ctx, "SELECT * FROM read_parquet('" + http + "')"),
         _no_store(http, "https"),
@@ -186,7 +186,7 @@ def test_other_schemes_are_refused_as_no_store_reads_them() raises:
         _refusal_of(ctx, "SELECT * FROM read_parquet('" + file + "')"),
         _no_store(file, "file"),
     )
-    var csv = String("https://h/k.csv")
+    var csv = String("https://example.com/k.csv")
     assert_equal(
         _refusal_of(ctx, "SELECT * FROM read_csv('" + csv + "')"),
         _no_store(csv, "https"),

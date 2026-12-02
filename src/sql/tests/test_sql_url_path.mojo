@@ -79,10 +79,10 @@ def test_a_store_url_in_another_format_says_it_is_not_read_yet() raises:
 
 def test_any_other_scheme_says_no_store_reads_it() raises:
     assert_equal(
-        _refusal("https://h/k.parquet", "Parquet"),
-        "STORAGE_URL_REFUSED: 'https://h/k.parquet' is a URL, and a local file"
-        " path is read here; no store of this library reads 'https://'"
-        " locations",
+        _refusal("https://example.com/k.parquet", "Parquet"),
+        "STORAGE_URL_REFUSED: 'https://example.com/k.parquet' is a URL, and a"
+        " local file path is read here; no store of this library reads"
+        " 'https://' locations",
     )
     assert_equal(
         _refusal("FILE:///tmp/k.csv", "CSV"),

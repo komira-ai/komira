@@ -158,13 +158,13 @@ def test_a_store_url_is_refused_for_csv_and_json() raises:
 
 def test_another_scheme_is_refused_for_the_store_it_names() raises:
     var s = Session()
-    var url = String("https://h/k.parquet")
+    var url = String("https://example.com/k.parquet")
     var want = _no_store_text(url, "https")
     assert_equal(_register_parquet(s, "t", url), want)
     assert_equal(_schema(url), want)
     assert_equal(_source(s, url, 0), want)
     # The scheme is named in lower case, the URL as it was given.
-    var upper = String("HTTPS://h/k.csv")
+    var upper = String("HTTPS://example.com/k.csv")
     assert_equal(_register_csv(s, "c", upper), _no_store_text(upper, "https"))
     assert_equal(_csv_binding(upper), _no_store_text(upper, "https"))
     var json = String("hdfs://nn/k.json")
