@@ -133,4 +133,4 @@ s.close();
 - [How do I drop rows with missing values?](../7-drop-rows-missing-values/page.md) (rank 7)
 - [How do I count how many times each value appears?](../9-count-each-value/page.md) (rank 9)
 - [How do I concatenate (stack) tables with the same columns?](../18-concatenate-tables-same-columns/page.md) (rank 18)
-- How do I validate data: nulls, uniqueness, ranges? (rank 59)
+- [How do I validate data: nulls, uniqueness, ranges?](../59-validate-data-nulls-uniqueness-ranges/page.md) (rank 59)
