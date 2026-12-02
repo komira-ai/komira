@@ -99,7 +99,7 @@ s.close();
 
 - This form is partial: SQL cannot yet turn text into a date inside a query. `CAST(<text> AS DATE)` and `strptime` are refused by name (komira-ai/komira#2366); `probe_cast_date.sql` and `probe_strptime.sql` beside this page try both and must fail with the lines of their `.error.txt` files. The day one runs, this page's check goes red, and the page and the catalogue status change with it.
 - `read_csv` types a column of `YYYY-MM-DD` values as a date, so `year`, `month`, `day`, `date_diff` and comparisons with `DATE '...'` work on it with no parsing step.
-- The other format is rebuilt as text: `substr(text, start, length)` takes each part of `MM/DD/YYYY` by its position, and `concat` joins the parts in ISO order. Written to a CSV file with `COPY`, the column reads back as a date. The rebuild trusts the format: a value of another shape becomes text that is not a date, so check the format before relying on it.
+- The other format is rebuilt as text: `substr(text, start, length)` takes each part of `MM/DD/YYYY` by its position, and `concat` joins the parts in ISO order. Written to a CSV file with `COPY`, the column reads back as a date. The rebuild takes characters by position, so it trusts every value to be in that format.
 - The example prints the parts of each date, `year`, `month` and `day`, which are integers: the Python lines and the TypeScript lines print a date differently, and an integer the same.
 - Rows come back in no promised order unless the query sorts them, so every query that returns more than one row ends in `ORDER BY`.
 

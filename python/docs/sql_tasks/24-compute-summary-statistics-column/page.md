@@ -1,6 +1,6 @@
 # How do I compute summary statistics of a column?
 
-Aggregate the column in one `SELECT`: `count`, `count(DISTINCT ...)`, `min`, `max`, `sum` and `avg`. The median and the standard deviation are not run yet.
+Aggregate the column in one `SELECT`: `count`, `count(DISTINCT ...)`, `min`, `max`, `sum` and `avg`. The median is not run yet.
 
 <!-- include example.sql -->
 ```sql
@@ -78,7 +78,7 @@ s.close();
 
 ## Notes
 
-- This form is partial: `median`, `stddev`, `var` and the percentiles are not run yet (komira-ai/komira#2367). `probe_median.sql` beside this page asks for the median and must fail with the line in `probe_median.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
+- This form is partial: `median` is not run yet (komira-ai/komira#2367). `probe_median.sql` beside this page asks for the median and must fail with the line in `probe_median.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
 - A missing value (an empty cell of the CSV file) is skipped by every statistic: `count(*)` counts the 6 rows, `count(price)` the 5 values.
 - `sum` of an integer column is a `DECIMAL(38, 0)` (DuckDB's is a 128-bit integer, which Arrow has no type for), and both runs print its digits.
 - `avg` is a `DOUBLE`. The Python lines print a whole double as `26.0` and the TypeScript lines as `26`, and a cast around an aggregate (`CAST(avg(price) AS BIGINT)`) or from a `DOUBLE` to `VARCHAR` is refused today. So the example takes the mean in an inner query and casts it in the outer one, to whole hundredths, which both runs print the same: 2620 is a mean of 26.20. The cast rounds half to even.
