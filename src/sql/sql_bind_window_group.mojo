@@ -35,6 +35,15 @@
 #      other item a column of the aggregate under its output name (its alias,
 #      or the name the aggregate binder would give it).
 #
+# A statement ORDER BY key the SELECT list does not produce (a group key that
+# is not selected, an expression such as `count(*)`) is carried as in a SELECT
+# without windows: the aggregate carries it as `_bind_aggregate` does, and the
+# window projection carries that column on to the sort.
+#
+# Refused by name here, as before windows ran over groups: a window nested in
+# an expression (`count(*) - lag(count(*)) OVER (...)`) or in an ORDER BY key,
+# QUALIFY, and `*`. Each window must be its own SELECT item.
+#
 # The GROUP BY is the statement's, with its ordinals and SELECT aliases
 # resolved here against the statement's own SELECT list (the rebuilt list has
 # other positions and no user aliases): each becomes the ordinal of the
@@ -46,8 +55,8 @@ from plan_ir.logical_plan import LogicalPlan
 from plan_expr.expr import Expr
 
 from sql.sql_ast import (
-    SX_COLUMN, SX_INT, SX_WINDOW, SXAGG_COUNT, SelectItem, SelectStmt, SqlExpr,
-    SqlWindowData,
+    SX_COLUMN, SX_INT, SX_WINDOW, SXAGG_COUNT, OrderKey, SelectItem, SelectStmt,
+    SqlExpr, SqlWindowData,
 )
 from sql.sql_bind_aggregate import _bind_aggregate
 from sql.sql_bind_names import _duckdb_expr_text, _group_has, _select_alias_index
@@ -58,8 +67,15 @@ from sql.sql_bind_scope import (
 from sql.sql_bind_window_order import _bind_window_projection
 from sql.sql_catalog import SqlCatalog
 from sql.sql_window_keys import _window_key_name
+from sql.sql_window_text import contains_window
 
 from arrow.schema import Schema
+
+
+comptime NESTED_WINDOW_OVER_GROUPS = (
+    "SQL not supported: a window function inside an expression or an ORDER BY"
+    " key, in a SELECT that aggregates (select the window as its own item)"
+)
 
 
 def _sel_names(stmt: SelectStmt) -> List[String]:
@@ -211,16 +227,33 @@ def _bind_grouped_windows(
     catalog: SqlCatalog,
     cte_scope: CteScope,
     prebound: List[Expr],
+    order_names: List[String],
+    mut order_carry: List[String],
+    order_expr_idx: List[Int],
+    order_expr_names: List[String],
     result_int_literals: Bool = False,
 ) raises -> LogicalPlan:
     """Bind a SELECT that aggregates and has window functions: the aggregate
     over the rebuilt SELECT list, then the windows over its output and the
-    projection of the SELECT list (see the header). `result_int_literals` is
-    the aggregate binder's: a bare integer literal item is INT32, as in
-    DuckDB."""
+    projection of the SELECT list (see the header). The ORDER BY arguments
+    are the SELECT binder's carry, as `_bind_aggregate` takes them: the
+    columns carried for the sort are appended to `order_carry`.
+    `result_int_literals` is the aggregate binder's: a bare integer literal
+    item is INT32, as in DuckDB."""
     for i in range(len(stmt.select_items)):
-        if stmt.select_items[i].is_star:
-            raise Error("SQL not supported: SELECT * alongside a window function")
+        ref item = stmt.select_items[i]
+        if item.is_star:
+            raise Error(
+                "SQL not supported: SELECT * beside a window function in a"
+                " SELECT that aggregates"
+            )
+        if item.expr.tag != SX_WINDOW and contains_window(item.expr):
+            raise Error(NESTED_WINDOW_OVER_GROUPS)
+    for i in range(len(stmt.order_by)):
+        if contains_window(stmt.order_by[i].expr):
+            raise Error(NESTED_WINDOW_OVER_GROUPS)
+    if stmt.qualify_pred:
+        raise Error("SQL not supported: QUALIFY in a SELECT that aggregates")
     for n in range(len(stmt.window_keys)):
         if stmt.window_keys[n].tag == SX_WINDOW:
             raise Error(
@@ -273,12 +306,18 @@ def _bind_grouped_windows(
         inner.group_by.append(_group_key(stmt, stmt.group_by[g], schema))
     if stmt.having_pred:
         inner.having_pred = stmt.having_pred.value().copy()
-    var no_names = List[String]()
-    var no_carry = List[String]()
-    var no_idx = List[Int]()
+    # The ORDER BY keys, at the indices `order_expr_idx` names, so the
+    # aggregate carries what the sort needs.
+    for k in range(len(stmt.order_by)):
+        ref ok = stmt.order_by[k]
+        inner.order_by.append(
+            OrderKey(ok.expr.copy(), ok.descending, ok.nulls_first.copy())
+        )
+    var inner_carry = List[String]()
     var agg = _bind_aggregate(
-        inner, schema, scope, child^, catalog, cte_scope, prebound, no_names,
-        no_carry, no_idx, no_names, result_int_literals=result_int_literals,
+        inner, schema, scope, child^, catalog, cte_scope, prebound, order_names,
+        inner_carry, order_expr_idx, order_expr_names,
+        result_int_literals=result_int_literals,
     )
 
     # 2. The windows over the groups, and the SELECT list.
@@ -304,7 +343,11 @@ def _bind_grouped_windows(
             outer.select_items.append(
                 SelectItem(SqlExpr.column(sel[i]), renamed^, False)
             )
+    # The aggregate's carried columns, carried on by name to the sort.
     var agg_schema = agg.output_schema.copy()
+    var no_idx = List[Int]()
+    var no_names = List[String]()
     return _bind_window_projection(
-        outer, agg_schema, scope, agg^, catalog, cte_scope, prebound
+        outer, agg_schema, scope, agg^, catalog, cte_scope, prebound,
+        inner_carry, order_carry, no_idx, no_names,
     )

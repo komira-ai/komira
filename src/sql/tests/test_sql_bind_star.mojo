@@ -37,8 +37,13 @@
 #       relation), a list naming every column, a qualifier no relation
 #       answers to, one two relations answer to, the right relation of a
 #       USING or NATURAL join, the right relation of a SEMI join (which
-#       contributes no column), a star under GROUP BY or beside a window, a
-#       star beside another item and a star with no FROM.
+#       contributes no column), a star under GROUP BY, a star beside
+#       another item (outside a SELECT holding a window, where it binds) and
+#       a star with no FROM.
+#   test_a_star_beside_a_window_binds_as_its_columns_named
+#       `* EXCLUDE (...)`, `t.*` and `u.*` over a join and `q.* EXCLUDE` beside
+#       a window function, and an EXCLUDE star with QUALIFY, bind as the same
+#       query with the star's columns named.
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -255,6 +260,29 @@ def test_a_qualified_star_binds_as_its_relations_columns_named() raises:
     )
 
 
+def test_a_star_beside_a_window_binds_as_its_columns_named() raises:
+    _same(
+        "SELECT * EXCLUDE (b), rank() OVER (ORDER BY k) AS r FROM t",
+        "SELECT k, v, rank() OVER (ORDER BY k) AS r FROM t",
+    )
+    _same(
+        "SELECT t.* EXCLUDE (b), rank() OVER (ORDER BY k) AS r FROM t",
+        "SELECT k, v, rank() OVER (ORDER BY k) AS r FROM t",
+    )
+    _same(
+        "SELECT u.*, row_number() OVER (ORDER BY v) AS rn FROM t JOIN u ON t.k = u.k",
+        "SELECT u.k, u.w, row_number() OVER (ORDER BY v) AS rn FROM t JOIN u ON t.k = u.k",
+    )
+    _same(
+        "SELECT t.*, row_number() OVER (ORDER BY v) AS rn FROM t JOIN u ON t.k = u.k",
+        "SELECT t.k, t.b, t.v, row_number() OVER (ORDER BY v) AS rn FROM t JOIN u ON t.k = u.k",
+    )
+    _same(
+        "SELECT * EXCLUDE (v) FROM t QUALIFY row_number() OVER (PARTITION BY b ORDER BY k) = 1",
+        "SELECT k, b FROM t QUALIFY row_number() OVER (PARTITION BY b ORDER BY k) = 1",
+    )
+
+
 def test_a_star_that_cannot_expand_is_refused() raises:
     _refused(
         "SELECT * EXCLUDE (b, zz) FROM t",
@@ -312,9 +340,11 @@ def test_a_star_that_cannot_expand_is_refused() raises:
         "SELECT t.* FROM t GROUP BY k",
         "SQL not supported: SELECT * with aggregation",
     )
-    _refused(
-        "SELECT t.* EXCLUDE (b), rank() OVER (ORDER BY k) FROM t",
-        "SQL not supported: SELECT * alongside a window function",
+    # Beside a window a star binds (test_sql_bind_window_expr): the columns
+    # it keeps, then the window column.
+    _same(
+        "SELECT t.* EXCLUDE (b), rank() OVER (ORDER BY k) AS r FROM t",
+        "SELECT k, v, rank() OVER (ORDER BY k) AS r FROM t",
     )
     _refused(
         "SELECT * EXCLUDE (b), k FROM t",

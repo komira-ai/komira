@@ -3,14 +3,27 @@
 ## Responsibility
 
 The people and organizations of a login service, stored on any `db`
-`Database`: users, organizations, memberships with one role each, and the rule
-that an organization with an admin keeps one.
+`Database`: users, organizations, memberships with one role each, the rule
+that an organization with an admin keeps one, and invites bound to one email.
 
 - `DirectoryStore[DB]`: create and read users (by id and by email), change a
   display name; create and read organizations; add, read and list
   memberships; change a member's role and remove a member under the last-admin
   guard. It uses only the backend-neutral `Database` operations and reads no
   clock: ids and times (microseconds) come from the caller.
+- Every principal is a user row with a kind: `PRINCIPAL_HUMAN` (0),
+  `PRINCIPAL_AGENT` (1) or `PRINCIPAL_SERVICE` (2). `create_user` makes a
+  person. `create_principal` makes an agent or a service under the
+  placeholder email `principal_email(kind, slug, org)`,
+  `svc.<slug>@<org, hyphenated>.system.invalid`, which no mail reaches; it
+  refuses a person's kind or an unknown one (`ERR_PRINCIPAL_KIND`) and a slug
+  that is not one or more of `a`-`z`, `0`-`9` and `-` (`ERR_PRINCIPAL_SLUG`),
+  and otherwise refuses as `create_user` does, so one slug names one
+  principal per organization. A machine principal gets access only through
+  the memberships the caller adds, and has no password credential, so it
+  signs in only with an API key (`auth_store`). A stored kind this package
+  does not know raises on read (`ERR_UNKNOWN_PRINCIPAL_KIND`); a user written
+  before the kind column reads as a person.
 - A user's email is unique and matched exactly as stored, with no
   normalization: `Ann@x` and `ann@x` are two users. `create_user` checks the
   email before it inserts (`ERR_EMAIL_TAKEN`), and the column is `UNIQUE` as
@@ -36,6 +49,45 @@ that an organization with an admin keeps one.
   such calls at once only one passes, and the other counts again what the
   first committed. After `GUARD_ATTEMPTS` lost guards a call answers
   `CONFLICT` and has written nothing.
+- Invites: `issue_invite`, `preview_invite`, `redeem_invite`,
+  `revoke_invite`. An invite is to one organization, bound to one email
+  (stored normalized; an email that is empty once normalized is
+  `ERR_INVITE_EMAIL_EMPTY`), with the role a redeem gives and the user who
+  issued it. `issue_invite` draws an `oi_` token (`login_tokens.InviteToken`)
+  from the caller's `TokenEntropy` and returns it: the only time the
+  plaintext is given out. The row keeps only `hash_token` of it, and a token
+  is found by that hash. An id that exists is `ERR_INVITE_EXISTS`.
+- An invite lasts `INVITE_TTL_US`, 7 days: issued at `t`, it is refused from
+  `t + INVITE_TTL_US` on. Its status is `INVITE_PENDING` until one redeem
+  makes it `INVITE_REDEEMED` or a revoke `INVITE_REVOKED`, and neither leaves
+  again. `preview_invite` answers the invite while it is pending and not
+  expired, and `None` otherwise (unknown, redeemed, revoked, expired: the
+  caller cannot tell which). It writes nothing. `preview_invite` and
+  `redeem_invite` raise on a stored status or role this package does not
+  know (`ERR_UNKNOWN_INVITE_STATUS`, `ERR_UNKNOWN_ROLE`).
+- `redeem_invite` checks the email first: a wrong one answers `None` and
+  writes nothing, so the invite stays usable for the person it names. Then
+  one update, guarded on the invite's id, pending status and version, makes it
+  redeemed: a second redeem, or the loser of two at once, answers `None`. It
+  opens no transaction, so a caller can redeem, create the user and add the
+  membership in one, and a rollback leaves the invite pending.
+- `revoke_invite(org, id)` revokes a pending invite of that organization and
+  answers whether it did; another organization's invite, an unknown id or an
+  ended invite answers `False` and changes nothing.
+- What the store does not check, and the caller must:
+  - At issue, that the inviter is a member of the organization (an admin
+    where the caller's rules say so) and that the invited role is no higher
+    than the inviter's. At redeem, the same again, since the inviter's
+    membership may have changed since.
+  - That the email given to `redeem_invite` is one the invitee has verified.
+    The store compares it with the invite's and nothing more.
+  - That the invitee is not already a member. A redeem uses the invite up
+    even then, and `add_member` afterwards answers `False` and leaves the
+    existing role. To leave the invite usable in that case, check the
+    membership first, or redeem and add the member in one transaction and
+    roll back when `add_member` answers `False`.
+  - Removing old invites. Redeemed, revoked and expired rows are kept;
+    nothing in this package deletes them.
 - `normalize_email`: trim ASCII whitespace (space, tab, line feed, carriage
   return) and fold `A`-`Z` to `a`-`z`, every other byte kept. It is the key for
   email codes, invites, the verification marker and rate limits, not for user
@@ -56,11 +108,16 @@ a time. Postgres is not tested.
 |---|---|---|
 | `DirectoryStore`, `MemberChange`, `GUARD_ATTEMPTS` | [store.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/store.mojo) | the store over a `Database` (`database()` borrows it, `into_database()` hands it back), and what a guarded call did |
 | `Role`, `ROLE_VIEWER`, `ROLE_DEVELOPER`, `ROLE_ADMIN` | [role.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/role.mojo) | a member's role |
+| `PRINCIPAL_HUMAN`, `PRINCIPAL_AGENT`, `PRINCIPAL_SERVICE`, `PRINCIPAL_EMAIL_DOMAIN`, `principal_email` | [principal.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/principal.mojo) | the principal kinds, and a machine principal's placeholder email |
 | `User`, `Organization`, `Membership`, `TIER_INDIVIDUAL`, `TIER_TEAM`, `TIER_ENTERPRISE` | [rows.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/rows.mojo) | the rows |
+| `Invite`, `INVITE_PENDING`, `INVITE_REDEEMED`, `INVITE_REVOKED`, `INVITE_TTL_US` | [rows.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/rows.mojo) | an invite, its statuses and its lifetime |
 | `normalize_email` | [email.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/email.mojo) | the email key of codes, invites and limits |
 | `ORGANIZATIONS`, `USERS`, `MEMBERSHIPS`, `directory_tables` | [schema.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/schema.mojo) | the tables |
+| `INVITES` | [schema.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/schema.mojo) | the invite table |
 | `directory_migrations`, `migrate`, `DIRECTORY_MIGRATION_LEDGER` | [migrations.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/migrations.mojo) | the SQL migration chain |
 | `ERR_EMAIL_TAKEN`, `ERR_USER_EXISTS`, `ERR_ORG_EXISTS`, `ERR_UNKNOWN_ROLE`, `ERR_UNKNOWN_ROLE_NAME`, `ERR_UNKNOWN_TIER` | [errors.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/errors.mojo) | the refusal texts |
+| `ERR_INVITE_EMAIL_EMPTY`, `ERR_INVITE_EXISTS`, `ERR_UNKNOWN_INVITE_STATUS` | [errors.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/errors.mojo) | the invite refusal texts |
+| `ERR_PRINCIPAL_KIND`, `ERR_PRINCIPAL_SLUG`, `ERR_UNKNOWN_PRINCIPAL_KIND` | [errors.mojo](https://github.com/komira-ai/komira/blob/main/src/directory/errors.mojo) | the principal refusal texts |
 
 ## Example
 
@@ -86,6 +143,44 @@ except e:
 assert_equal(refusal, String(ERR_UNKNOWN_ROLE) + "7")
 ```
 
+An invite lasts 7 days, and its token is the `oi_` class of `login_tokens`:
+
+```mojo
+from directory import INVITE_PENDING, INVITE_REDEEMED, INVITE_REVOKED, INVITE_TTL_US
+from login_tokens import INVITE_PREFIX, InviteToken, SystemTokenEntropy, hash_token
+from std.testing import assert_equal, assert_true
+
+assert_equal(INVITE_TTL_US, Int64(7 * 24 * 3600 * 1_000_000))
+assert_true(INVITE_PENDING != INVITE_REDEEMED and INVITE_REDEEMED != INVITE_REVOKED)
+
+var entropy = SystemTokenEntropy()
+var token = InviteToken.generate(entropy)
+assert_true(token.as_str().startswith(INVITE_PREFIX))
+# The invite row keeps this, never the token.
+assert_equal(token.hashed(), hash_token(token.as_str()))
+```
+
+A machine principal's email is a placeholder under `.system.invalid`, and a
+person's kind is refused for one:
+
+```mojo
+from db import from_hyphenated
+from directory import ERR_PRINCIPAL_KIND, PRINCIPAL_HUMAN, PRINCIPAL_SERVICE, principal_email
+from std.testing import assert_equal
+
+var org = from_hyphenated("019a0000-0000-7000-8000-000000000020")
+assert_equal(
+    principal_email(PRINCIPAL_SERVICE, "deploy", org),
+    "svc.deploy@019a0000-0000-7000-8000-000000000020.system.invalid",
+)
+var refusal = String()
+try:
+    _ = principal_email(PRINCIPAL_HUMAN, "deploy", org)
+except e:
+    refusal = String(e)
+assert_equal(refusal, String(ERR_PRINCIPAL_KIND) + "0")
+```
+
 The store on SQLite (the shape of a call; `db_sqlite` is not a dependency of
 this package):
 
@@ -98,4 +193,18 @@ _ = store.create_org[RT](reactor, org_id, "Acme", "acme-0190abcd", TIER_TEAM,
 _ = store.add_member[RT](reactor, org_id, ann_id, Role.admin(), now_us)
 var change = store.remove_member[RT](reactor, org_id, ann_id)
 # change == MemberChange.last_admin(): Ann is the only admin
+
+var entropy = SystemTokenEntropy()
+var token = store.issue_invite[RT](reactor, entropy, invite_id, org_id,
+    "Bo@Example.com", Role.developer(), ann_id, now_us)
+# token.as_str() goes to Bo once; the row keeps token.hashed()
+_ = store.redeem_invite[RT](reactor, token.as_str(), "eve@example.com", now_us)
+# None: another email, and the invite is still pending
+var invite = store.redeem_invite[RT](reactor, token.as_str(), "bo@example.com", now_us)
+# invite.value().role is developer; a second redeem answers None
+
+var robot = store.create_principal[RT](reactor, robot_id, PRINCIPAL_SERVICE,
+    "deploy", org_id, "Deploy", now_us)
+# robot.email is svc.deploy@<org_id>.system.invalid; it has no credential
+_ = store.add_member[RT](reactor, org_id, robot.id, Role.developer(), now_us)
 ```

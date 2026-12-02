@@ -28,9 +28,13 @@
 #      by its column), an unaliased aggregate by DuckDB's text, a repeated
 #      one with `_1`.
 #   7. A statement-level ORDER BY sorts the projected output, and a bare
-#      integer literal item is INT32 as beside an aggregate.
-#   8. Refused by name: `*` beside a window (grouped or not) and a window
-#      function used as a window's key.
+#      integer literal item is INT32 as beside an aggregate. A key the list
+#      does not produce (an unselected group key, an expression such as
+#      `sum(v)`) is carried through the aggregate and the windows to the sort
+#      and pruned after it; a key that is not a group key is refused as
+#      without a window.
+#   8. Refused by name: `*`, a window inside an expression or an ORDER BY
+#      key, QUALIFY, and a window function used as a window's key.
 
 from std.testing import TestSuite, assert_equal, assert_true
 
@@ -247,13 +251,32 @@ def test_a_statement_order_by_sorts_the_projected_output() raises:
     ])
 
 
+def test_an_order_by_key_the_list_does_not_produce_is_carried_to_the_sort() raises:
+    var plan = _plan(
+        "SELECT s, rank() OVER (ORDER BY count(*) DESC) AS r FROM t"
+        " GROUP BY s, k ORDER BY k, sum(v) DESC"
+    )
+    _in_order(plan, [
+        String("Project(exprs=[ColRef(s), ColRef(r)])"),
+        String("Sort(keys=[k ASC, __order_key_1 DESC])"),
+        String("Project(exprs=[Alias(ColRef(__sel_0), \"s\"), ColRef(r), ColRef(k), ColRef(__order_key_1)])"),
+        String("PartitionBy(partition=[], order=[__window_key_0 DESC], funcs=[RANK("),
+        String("Aggregate(group_by=[ColRef(s), ColRef(k)]"),
+    ])
+    # A key that is not a group key has no value per group: refused as it is
+    # without a window.
+    assert_equal(
+        _err("SELECT s, rank() OVER (ORDER BY count(*)) AS r FROM t GROUP BY s ORDER BY v"),
+        _err("SELECT s, count(*) AS r FROM t GROUP BY s ORDER BY v"),
+    )
+
+
 def test_star_and_a_window_key_that_is_a_window_are_refused() raises:
-    var star = String("SQL not supported: SELECT * alongside a window function")
     assert_equal(
         _err("SELECT *, rank() OVER (ORDER BY count(*)) AS r FROM t GROUP BY k"),
-        star,
+        "SQL not supported: SELECT * beside a window function in a SELECT that"
+        " aggregates",
     )
-    assert_equal(_err("SELECT *, rank() OVER (ORDER BY k) AS r FROM t"), star)
     assert_equal(
         _err(
             "SELECT s, rank() OVER (ORDER BY rank() OVER (ORDER BY s)) AS r"
@@ -261,6 +284,32 @@ def test_star_and_a_window_key_that_is_a_window_are_refused() raises:
         ),
         "SQL not supported: a window function as a window's PARTITION BY or"
         " ORDER BY key",
+    )
+
+
+def test_a_window_in_an_expression_or_qualify_beside_aggregation_is_refused() raises:
+    var nested = String(
+        "SQL not supported: a window function inside an expression or an ORDER"
+        " BY key, in a SELECT that aggregates (select the window as its own"
+        " item)"
+    )
+    assert_equal(
+        _err("SELECT k + rank() OVER (ORDER BY k) AS x, count(*) FROM t GROUP BY k"),
+        nested,
+    )
+    assert_equal(
+        _err(
+            "SELECT k, count(*) AS c, rank() OVER (ORDER BY k) AS r FROM t"
+            " GROUP BY k ORDER BY lag(k) OVER (ORDER BY k)"
+        ),
+        nested,
+    )
+    assert_equal(
+        _err(
+            "SELECT k, count(*) AS c FROM t GROUP BY k"
+            " QUALIFY row_number() OVER (ORDER BY k) = 1"
+        ),
+        "SQL not supported: QUALIFY in a SELECT that aggregates",
     )
 
 

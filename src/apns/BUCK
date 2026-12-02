@@ -1,0 +1,57 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The Apple Push Notification service as push_provider's provider for the
+# `apns` transport: one alert push per credential over APNs's HTTP/2 API
+# (`apns-push-type: alert`, priority 10, a fixed alert with
+# `mutable-content`, and the wake data `id` and `kind` only), authenticated
+# by an ES256 provider token signed with the team's `.p8` key and reused for
+# 50 minutes; APNs's answer read as ACCEPTED (2xx), DEAD (410, or 400
+# `BadDeviceToken`) or TRANSIENT. A key that cannot sign is refused when it
+# is read, before any send.
+#
+# Welded tests:
+#   test_apns_outcome       the outcome map: 2xx ACCEPTED; 410 with any reason
+#                           and 400 BadDeviceToken DEAD; every other 400
+#                           reason, the reason in another case, no reason, 403,
+#                           404, 405, 413, 429, 5xx and no status TRANSIENT;
+#                           the reason read from a body of at most 4096 bytes.
+#   test_apns_signing_key   the provider token byte for byte and its signature,
+#                           the four ECPrivateKey forms, and every refusal of
+#                           the .p8 and the identifiers by its exact message,
+#                           with the accepting side of each boundary.
+#   test_apns_message       the payload byte for byte, its members exactly id,
+#                           kind and the fixed aps, the device token and path
+#                           checks, the topic checks.
+#   test_apns_provider      the provider over a real KernelTcpConnector against
+#                           a fake APNs on 127.0.0.1: every request's path and
+#                           headers, each answer's outcome, the token reused
+#                           under 50 minutes and signed again at 50 and after
+#                           the clock went back, a registry fan-out, a closed
+#                           port TRANSIENT; the configuration refusals; serves
+#                           only apns; the system clock.
+mojo_library(
+    name = "apns",
+    srcs = glob(["*.mojo"]),
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/clock:clock",
+        "//src/crypto:crypto",
+        "//src/encoding:encoding",
+        "//src/http_client:http_client",
+        "//src/http_core:http_core",
+        "//src/json:json",
+        "//src/push_provider:push_provider",
+        "//src/secret_store:secret_store",
+    ],
+    test_srcs = [
+        "tests/test_apns_message.mojo",
+        "tests/test_apns_outcome.mojo",
+        "tests/test_apns_provider.mojo",
+        "tests/test_apns_signing_key.mojo",
+    ],
+    test_deps = [
+        "//src/http_server:http_server",
+        "//src/tests/e2e/komira_http_tls_e2e:komira_http_tls_e2e",
+    ],
+    visibility = ["PUBLIC"],
+)
