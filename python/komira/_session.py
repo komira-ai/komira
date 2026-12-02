@@ -40,7 +40,7 @@ from typing import TYPE_CHECKING
 from . import _arrow, _display, _native, _run
 from ._credentials import _BuiltIn, _Credential
 from ._errors import KomiraError, UnsupportedOperation
-from ._sources import _FileSource
+from ._sources import _URL, _FileSource
 
 if TYPE_CHECKING:
     import pandas
@@ -105,7 +105,11 @@ class Session:
 
         The file's footer is read now; a missing or unreadable file raises
         `BindError` (step "bind") with the engine's message. A relative `path` is resolved
-        against the working directory and `~` is expanded. Registering a name
+        against the working directory and `~` is expanded. A URL (a string
+        that starts with `<letters>://`, such as `s3://bucket/key`) is not
+        read as a path: it raises `UnsupportedOperation`
+        (`STORAGE_URL_REFUSED`), which names the spelling that reads an object,
+        `add_sql_binding(name, komira.files(url, ...))`. Registering a name
         again replaces it; a `Result` already returned keeps the answer it has.
         """
         _check_name(name)
@@ -136,7 +140,9 @@ class Session:
         has a table under (of any kind, in any case), raises `KomiraError`
         with the engine's message, status -3, and registers nothing. A
         relative `path` is resolved against the working directory now and `~`
-        is expanded. An argument of the wrong type is a `TypeError`, and an
+        is expanded; a URL raises `UnsupportedOperation`
+        (`STORAGE_URL_REFUSED`), since CSV objects are not read from an object
+        store yet. An argument of the wrong type is a `TypeError`, and an
         empty `name` or a `delimiter` that is not one ASCII character a
         `ValueError`, both raised before the library is called. Needs
         libkomira ABI 1.5.
@@ -568,11 +574,17 @@ def _names_many_files(path: str) -> bool:
 def _local_path(path: object) -> str:
     """`path`, a `str` or `os.PathLike[str]`, with `~` expanded and made
     absolute against the working directory, so the engine, which reads the
-    file again at each query, finds it after the working directory changes."""
+    file again at each query, finds it after the working directory changes.
+
+    A string that starts with a scheme (`<letters>://`, the rule `komira.files`
+    uses) is a URL and is returned as written, never made a path: the library
+    serves it or refuses it by name (`STORAGE_URL_REFUSED`)."""
     if isinstance(path, os.PathLike):
         path = os.fspath(path)
     if not isinstance(path, str):
         raise TypeError("path must be a str or os.PathLike[str], not {}".format(type(path).__name__))
+    if _URL.match(path):
+        return path
     return os.path.abspath(os.path.expanduser(path))
 
 

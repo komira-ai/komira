@@ -125,7 +125,8 @@ comptime BIND_SOURCE_UNSUPPORTED = "BIND_SOURCE_UNSUPPORTED"
 """Refusal: a source setting this library does not serve yet (Hive
 partitioning or a signing service on files, an endpoint or region on a local
 path, a region on Azure, a region or addressing on GCS, `anonymous` or an
-`AwsProfile` on S3, `anonymous` or a `GcpServiceAccount` on GCS)."""
+`AwsProfile` on S3, `anonymous` or a `GcpServiceAccount` on GCS), and an object
+location whose last segment names CSV or JSON objects (`_text_format`)."""
 comptime BIND_SCOPE_NOT_A_TABLE = "BIND_SCOPE_NOT_A_TABLE"
 """Refusal: a location ending in `/` (a scope) bound as a table."""
 comptime BIND_STORE_CONFLICT = "BIND_STORE_CONFLICT"
@@ -179,6 +180,36 @@ def _has_user_info(location: String, container_at: Bool = False) -> Bool:
     if not container_at:
         return True
     return String(authority[byte=0:at]).find(":") >= 0
+
+
+def _text_format(location: String) -> String:
+    """`CSV` or `JSON` when the last segment of the object location
+    `location`, after one compression suffix (`.gz`, `.zst`, `.lz4`), ends in
+    `.csv`, or in `.json`, `.jsonl` or `.ndjson`, without regard to case;
+    empty otherwise. A segment with no extension (`*`, `part-*`) is read as
+    Parquet, as is a location with no path after its bucket."""
+    var sep = location.find("://")
+    var rest = String(location[byte = sep + 3 : location.byte_length()])
+    var slash = rest.rfind(String("/"))
+    if slash < 0:
+        return String()
+    var segment = String(rest[byte = slash + 1 : rest.byte_length()]).lower()
+    var cut = 0
+    if segment.endswith(".gz"):
+        cut = 3
+    elif segment.endswith(".zst") or segment.endswith(".lz4"):
+        cut = 4
+    if cut > 0:
+        segment = String(segment[byte = 0 : segment.byte_length() - cut])
+    if segment.endswith(".csv"):
+        return String("CSV")
+    if (
+        segment.endswith(".json")
+        or segment.endswith(".jsonl")
+        or segment.endswith(".ndjson")
+    ):
+        return String("JSON")
+    return String()
 
 
 def _refuse(code: String, name: String, reason: String) -> Error:
@@ -849,6 +880,15 @@ def add_sql_binding_with[
             STORAGE_URL_REFUSED,
             name,
             "a location must not carry a query or a fragment",
+        )
+    var text_format = _text_format(location)
+    if text_format.byte_length() > 0:
+        raise _refuse(
+            BIND_SOURCE_UNSUPPORTED,
+            name,
+            "'" + location + "' names " + text_format + " objects, and a files"
+            " source reads Parquet objects only; CSV and JSON objects are not"
+            " read from an object store yet",
         )
     _remote_credential(name, session, access.credential, store_scheme)
     var remote: _Remote

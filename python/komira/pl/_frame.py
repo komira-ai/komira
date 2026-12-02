@@ -896,7 +896,11 @@ def scan_parquet(
     for a directory when every file has the same keys, and not for a glob or
     a file; True reads them (files whose keys differ are refused,
     `HIVE_PARTITION_LAYOUT_MISMATCH`); False does not. The frame runs on
-    `session`, the process's default session when None."""
+    `session`, the process's default session when None. A URL (a string that starts
+    with `<letters>://`, such as `s3://bucket/key`) is not read as a path: it
+    raises `UnsupportedOperation` (`STORAGE_URL_REFUSED`), which names the
+    spelling that reads an object (`Session.add_sql_binding` with
+    `komira.files`)."""
     s = _session_of(session)
     path = _path_of("scan_parquet", source)
     directory = os.path.isdir(path)
@@ -912,7 +916,8 @@ def scan_parquet(
 def scan_ndjson(source: str | os.PathLike[str], *, session: Session | None = None) -> LazyFrame:
     """A frame of the local newline-delimited JSON file `source`, with the
     column types the engine infers now. It runs on `session`, the process's
-    default session when None."""
+    default session when None. A URL is refused as `scan_parquet` refuses
+    it."""
     s = _session_of(session)
     path = _path_of("scan_ndjson", source)
     src = _encoder().binding_source(s._json_binding(path))
@@ -928,7 +933,8 @@ def scan_csv(
 ) -> LazyFrame:
     """A frame of the local CSV file `source`, with the column types the
     engine infers now; `separator` is one ASCII character. It runs on
-    `session`, the process's default session when None."""
+    `session`, the process's default session when None. A URL is refused as
+    `scan_parquet` refuses it."""
     s = _session_of(session)
     path = _path_of("scan_csv", source)
     src = _encoder().binding_source(s._csv_binding(path, delimiter=separator, header=has_header))

@@ -63,8 +63,7 @@ MODULE_TABLE = {
     "read_ndjson": READ.format("ndjson"),
     "read_ipc": "komira does not read Arrow IPC files: read one with pyarrow.ipc and register its table "
     "with Session.register(name, table)",
-    "read_avro": "komira.pl does not read Avro files: SQL reads one, "
-    "Session.sql(\"SELECT * FROM read_avro('<path>')\")",
+    "read_avro": "komira does not read Avro files",
     "count": "komira.pl.count() is refused: it named both questions in polars; say komira.pl.len() "
     "for rows or komira.pl.col(name).count() for non-null values",
     "DataFrame": "komira.pl has no eager frame: a LazyFrame runs at .collect(), which returns a Result",

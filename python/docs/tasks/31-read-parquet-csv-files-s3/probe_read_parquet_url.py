@@ -65,14 +65,21 @@ class StandIn(http.server.BaseHTTPRequestHandler):
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), StandIn)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 endpoint = f"http://127.0.0.1:{server.server_address[1]}"
-keys = komira.AwsKeys("sales-reader", key_id="AKIDEXAMPLE", secret="stand-in-secret")
 
 # A bare URL carries no credential, so it is read with the process's own AWS
-# identity, the provider-standard way: the AWS_* variables of the chain.
-os.environ["AWS_ACCESS_KEY_ID"] = "AKIDEXAMPLE"
-os.environ["AWS_SECRET_ACCESS_KEY"] = "stand-in-secret"
-os.environ["AWS_REGION"] = "eu-west-1"
-os.environ["AWS_ENDPOINT_URL_S3"] = endpoint
-os.environ["AWS_EC2_METADATA_DISABLED"] = "true"
-
-print(komira.read_parquet("s3://sales/2026/east.parquet").columns)
+# identity, the provider-standard way: the AWS_* variables of the chain. They
+# are put back afterwards, since other programs may run in this process.
+saved = dict(os.environ)
+os.environ.update({
+    "AWS_ACCESS_KEY_ID": "AKIDEXAMPLE",
+    "AWS_SECRET_ACCESS_KEY": "stand-in-secret",
+    "AWS_REGION": "eu-west-1",
+    "AWS_ENDPOINT_URL_S3": endpoint,
+    "AWS_EC2_METADATA_DISABLED": "true",
+})
+try:
+    print(komira.read_parquet("s3://sales/2026/east.parquet").columns)
+finally:
+    os.environ.clear()
+    os.environ.update(saved)
+    server.shutdown()

@@ -1192,7 +1192,11 @@ def read_parquet(path: str | os.PathLike[str], *, session: Session | None = None
     whose schemas differ raise here; the rows are read when the frame runs.
     `session` is the session the frame runs on, the process's default session
     when None. A relative `path` is resolved against the working directory
-    now and `~` is expanded."""
+    now and `~` is expanded. A URL (a string that starts
+    with `<letters>://`, such as `s3://bucket/key`) is not read as a path: it
+    raises `UnsupportedOperation` (`STORAGE_URL_REFUSED`), which names the
+    spelling that reads an object (`Session.add_sql_binding` with
+    `komira.files`)."""
     session = _session_of(session)
     path = _local_path(path)
     if _names_many_files(path):
@@ -1216,7 +1220,8 @@ def read_csv(
     inferred by the engine now, from the start of the file. `sep` is the one
     ASCII character between fields; `header` is "infer" or 0 when the first
     line holds the column names, None when it does not. Failures, paths and
-    `session` are as for `read_parquet`. pandas' chunked reading,
+    `session` are as for `read_parquet`, except that the refusal of a URL
+    says CSV objects are not read from an object store yet. pandas' chunked reading,
     `chunksize` other than None and `iterator` other than False, raises
     `UnsupportedOperation` before the file is touched."""
     for name, value, default in (("chunksize", chunksize, None), ("iterator", iterator, False)):
@@ -1250,7 +1255,8 @@ def read_json(
     """A frame of the local newline-delimited JSON file at `path` (one object
     per line), which needs `lines=True`, as in pandas; its column names and
     types are inferred by the engine now, from the leading records. Failures,
-    paths and `session` are as for `read_parquet`."""
+    paths and `session` are as for `read_parquet`, except that the refusal of
+    a URL says JSON objects are not read from an object store yet."""
     if lines is not True:
         raise UnsupportedOperation(
             f"read_json(lines={lines!r}) reads one JSON document, which komira does not read: "

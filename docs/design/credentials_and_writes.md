@@ -1381,9 +1381,12 @@ statement, and refuses a statement whose `gs://` table's credential name now hol
 (`BIND_SCOPE_UNSUPPORTED`), every other scheme and an `http://` endpoint on `gs://`
 (`STORAGE_URL_REFUSED`), `ambient` or no credential (`CREDENTIALS_NOT_FOUND`), `anonymous` and
 `AwsProfile` on S3, `anonymous` and `GcpServiceAccount` on GCS, a region or an addressing style on
-GCS, Hive partitioning and a signing service (`BIND_SOURCE_UNSUPPORTED`), a scope as a table
+GCS, Hive partitioning, a signing service and a CSV or JSON object (`BIND_SOURCE_UNSUPPORTED`), a scope as a table
 (`BIND_SCOPE_NOT_A_TABLE`), and a second table reading a bucket with other settings
 (`BIND_STORE_CONFLICT`). `register_parquet` replaces a taken name.
+A URL given to `register_parquet`, `register_csv`, `register_json`, `komira_parquet_schema`, `komira_parquet_source`,
+`komira_csv_binding` or `komira_json_binding`, or written in SQL text (`FROM`, `read_parquet`, `read_csv`, `read_json`,
+`read_avro` and their variants), is refused by name with `STORAGE_URL_REFUSED` (`src/sql/sql_url_path.mojo`).
 No other surface, wire field or error code of this design is built. The parts it builds on are:
 - [src/sql](../../src/sql/sql_binder.mojo) (`sql_binder.mojo`, `sql_catalog.mojo`, `sql_parser.mojo`);
 - [src/so](../../src/so/README.md);
