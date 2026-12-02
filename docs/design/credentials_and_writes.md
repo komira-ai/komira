@@ -474,13 +474,14 @@ and the name of the credential.
   bounded to plans that stay in the process (the last bullet of this decision).
 - It never carries the session-local binding name (`orders_table`, `sales_catalog`). Two users' `sales_catalog` may
   be two catalogs, and a job manager must not have to guess which.
-  - **BUILT, a departure for the plan door only.** A plan run in the process that bound the source
+  - **BUILT, a decided exception for the plan door.** A plan run in the process that bound the source
     (`komira_plan_stream`) may name a source bound on that session (`WireParquetSource.bound_source`):
     the reader resolves the name against its own session's bindings and refuses a name it does not
     bind (`BIND_NAME_UNBOUND`). The name never reaches a job manager: the OPTIMIZED context decodes
     with no bindings, so `optimized_plan_to_bytes` refuses a bound scan on the producer's machine.
-    Whether a plan that leaves the process carries a location and a credential name instead (the
-    `access` field this decision proposes, field 11 of `WireParquetSource`, held for it) stays open.
+    So a plan naming a session binding never leaves the process, which keeps the reason for this
+    decision. A plan that leaves the process can still carry a location and a credential name: the
+    `access` field this decision proposes, field 11 of `WireParquetSource`, is held for it.
 - It carries only the sources the statement uses (decision 3).
 - The wire is permanent, so each field below says what it may hold.
 
