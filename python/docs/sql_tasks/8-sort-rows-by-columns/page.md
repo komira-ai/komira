@@ -111,4 +111,4 @@ s.close();
 - [How do I look at the first rows, row count and columns of a dataset?](../5-look-at-first-rows-and-columns/page.md) (rank 5)
 - How do I take the first or last N rows? (rank 65)
 - How do I get the top N rows per group? (rank 47)
-- How do I rank rows within a group? (rank 49)
+- [How do I rank rows within a group?](../49-rank-rows-within-group/page.md) (rank 49)

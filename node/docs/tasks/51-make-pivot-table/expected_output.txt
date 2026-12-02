@@ -1,0 +1,15 @@
+region	pen	ink
+east	10	5
+north	NULL	9
+south	NULL	NULL
+west	10	NULL
+region	pen	ink
+east	1	1
+north	0	1
+south	0	0
+west	2	0
+region	pen	ink
+east	10	5
+north	0	9
+south	0	0
+west	10	0
