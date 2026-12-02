@@ -25,6 +25,9 @@ node_addon(
     srcs = ["komira_addon.c", "arrow_import.c"],
     headers = ["arrow_c.h", "arrow_import.h"],
     target_os = True,
+    # The TypeScript lane of the benchmark runner stages the package as npm
+    # lays it out (node/bench_lane/BUCK).
+    visibility = ["komira//node/bench_lane:"],
 )
 
 # The same addon linked as the macOS platform package's Mach-O (the
@@ -49,6 +52,7 @@ configured_alias(
     name = "libkomira_linux_x86_64",
     actual = "komira//src/so:libkomira",
     platform = "komira//tools/build/platforms:linux-x86_64",
+    visibility = ["komira//node/bench_lane:"],
 )
 
 # libkomira with the Mojo runtime and its native owners in lib/ beside it: the
@@ -232,12 +236,25 @@ tsc_check(
     data = _ARROW_TYPES,
 )
 
+# The package's manifest, beside the .d.ts files of :dist when TypeDoc reads
+# them for the API reference (node/docs/reference/BUCK): it makes them modules.
+export_file(
+    name = "package.json",
+    visibility = ["komira//node/docs/reference:"],
+)
+
 # The JavaScript and .d.ts files the package ships, compiled from src/.
 tsc_build(
     name = "dist",
     modules = _DEVTOOLS,
     srcs = _SRCS + ["package.json", "tsconfig.build.json", "tsconfig.json"],
     data = _ARROW_TYPES,
+    # The benchmark runner's Node lane, and TypeDoc, which reads its .d.ts
+    # files for the API reference (node/docs/reference/BUCK).
+    visibility = [
+        "komira//node/bench_lane:",
+        "komira//node/docs/reference:",
+    ],
 )
 
 # ---- The npm packages (docs/design/typescript_package.md, section 4) -------
@@ -337,16 +354,19 @@ npm_tarball(
     **DIST_NATIVE_NEEDS["darwin-arm64"]
 )
 
-# The fixtures of the failing cases of the TypeScript common-task examples
-# (node/docs/tasks/BUCK): the wrong expected output they hold rank 75's example
-# to, an example that throws, one that does not type-check, and probes that run
-# to the end, throw another line than their recorded one, or throw a
-# SyntaxError.
+# The fixtures of the cases of the TypeScript common-task examples
+# (node/docs/tasks/BUCK): an example that opens a SQLite database with
+# node:sqlite and its output, which must pass; and, which must fail, the wrong
+# expected output they hold rank 75's example to, an example that throws, one
+# that does not type-check, and probes that run to the end, throw another line
+# than their recorded one, or throw a SyntaxError.
 [export_file(
     name = "tests/fixtures/" + f,
     src = "tests/fixtures/" + f,
     visibility = ["komira//node/docs/tasks:"],
 ) for f in [
+    "task_example_node_sqlite.ts",
+    "task_example_node_sqlite_expected_output.txt",
     "task_example_throws.ts",
     "task_example_type_error.ts",
     "task_probe_other_error.txt",

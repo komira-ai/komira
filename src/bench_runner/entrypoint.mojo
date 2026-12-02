@@ -2,10 +2,13 @@
 # query of one suite on the pinned DuckDB and the komira arm, writes the
 # results (output.mojo) and prints the report.
 #
-# The komira arm is `KomiraArm` (komira_arm.mojo): the query text goes to
-# `run_sql`. A query the engine refuses is listed as unserved and not timed.
-# The line that builds the arm is the seam; `RefusalArm` (arm.mojo) is the arm
-# that refuses everything, kept for tests of the runner.
+# The arm is `KomiraArm` (komira_arm.mojo): the query text goes to `run_sql`.
+# With `--worker` it is a `WorkerArm` (worker_arm.mojo) instead: the program
+# `--worker`, started with the `--worker-arg` words and no shell, is a lane's
+# worker serving one library (pandas, polars, the komira Python or TypeScript
+# SDK); it is ended when the run ends. A query the arm refuses is listed as
+# unserved and not timed. `RefusalArm` (arm.mojo) is the arm that refuses
+# everything, kept for tests of the runner.
 #
 # The query text is a file (`--sql-file`), read as it is with the trailing
 # newlines and spaces removed, so the digest in the result is that of the text
@@ -38,6 +41,7 @@ from .arm import EngineArm
 from .cache import CacheDropper, NoCacheDropper, ProcDropCaches
 from .flags import RunFlags, parse_flags, usage
 from .komira_arm import KomiraArm
+from .worker_arm import WorkerArm
 from .output import console_text, write_run
 from .query import QuerySpec
 from .runner import RunOutput, run_queries
@@ -79,9 +83,10 @@ def run_status(run: RunOutput) raises -> Int:
 
 
 def _drive[
-    D: CacheDropper
+    D: CacheDropper, A: EngineArm
 ](
     mut dropper: D,
+    mut arm: A,
     f: RunFlags,
     manifest: DatasetManifest,
     query: QuerySpec,
@@ -89,8 +94,6 @@ def _drive[
     lock_sha256: String,
 ) raises -> Int:
     var session = open_pinned(f.duckdb_path, f.duckdb_version, f.max_silence_ms)
-    # The komira arm. Replace this line to plug in another engine.
-    var arm = KomiraArm()
     var settings = RunSettings(
         f.threads, f.memory_limit_bytes, f.warm_sweeps, f.warm_reps, f.cold_sweeps, f.cold_reps, f.pass_max
     )
@@ -141,11 +144,28 @@ def _run(args: List[String]) raises -> Int:
         raise Error(check.describe())
     var pin = DuckDbPin(check.version.copy(), check.sha256.copy(), String("PINNED"))
     var lock_sha256 = lock_fingerprint(manifest, f.cache_dir)
+    if f.worker.byte_length() > 0:
+        var worker = WorkerArm[ProcessTransport](ProcessTransport(f.worker, f.worker_args), f.max_silence_ms)
+        var status: Int
+        try:
+            status = _with_dropper(worker, f, manifest, query, pin, lock_sha256)
+        except e:
+            worker.kill()
+            raise e^
+        worker.finish()
+        return status
+    var arm = KomiraArm()
+    return _with_dropper(arm, f, manifest, query, pin, lock_sha256)
+
+
+def _with_dropper[
+    A: EngineArm
+](mut arm: A, f: RunFlags, manifest: DatasetManifest, query: QuerySpec, pin: DuckDbPin, lock_sha256: String) raises -> Int:
     if f.drop_caches_file.byte_length() > 0:
         var dropper = ProcDropCaches(f.drop_caches_file.copy())
-        return _drive(dropper, f, manifest, query, pin, lock_sha256)
+        return _drive(dropper, arm, f, manifest, query, pin, lock_sha256)
     var none = NoCacheDropper()
-    return _drive(none, f, manifest, query, pin, lock_sha256)
+    return _drive(none, arm, f, manifest, query, pin, lock_sha256)
 
 
 def run_entrypoint(args: List[String]) -> Int:

@@ -68,6 +68,14 @@ Any other extension is refused with `COPY_FORMAT_NOT_INFERRED` instead of
 being written as Parquet. With no `COMPRESSION`, Parquet is snappy and CSV and
 JSON take gzip from `.gz`, zstd from `.zst`, and none otherwise.
 
+`PARTITION_BY (<columns>)` (or one bare name) in a COPY's options is read
+into `SqlStatement.partition_by` (`sql.sql_copy_partition`); the binder
+resolves each name against the query's result columns without regard to case
+and keeps the result's spelling in `BoundStatement.partition_by`. A name the
+result does not have, or a list naming every column, is a bind error; an
+empty list, a name listed twice, the option given twice and the option with
+JSON are refused at parse.
+
 The parser recurses once per nested construct on the caller's thread, so it
 refuses a statement nested deeper than `MAX_SQL_NESTING` (100) levels with
 `SQL syntax error: the statement nests deeper than 100 levels`
@@ -144,8 +152,8 @@ shape the engine cannot answer exactly raises an `Error` that names it:
 input (an arity mismatch, a DECIMAL that does not fit), `SQL internal` for a
 table row the binder has no arm for.
 
-The aggregate, window and ORDER BY binders sit on top of the expression binder,
-one module each, in name order:
+The aggregate, DISTINCT ON, QUALIFY, window and ORDER BY binders sit on top of
+the expression binder, one module each, in name order:
 
 - `sql_bind_agg_expr` binds an aggregate call (`count`, `sum`, `avg`, `min`,
   `max`, `DISTINCT` forms and the statistical family) and hoists each aggregate
@@ -154,11 +162,23 @@ one module each, in name order:
   one, is refused.
 - `sql_bind_aggregate` plans a `GROUP BY` and `HAVING` (keys by ordinal, alias
   or expression) and the plain projection.
+- `sql_bind_distinct_on` binds `SELECT DISTINCT ON (k, ...)` to a `ROW_NUMBER`
+  over the SELECT output, partitioned by the keys and ordered by the
+  statement's `ORDER BY`, filtered on 1: the first row of each key, as in
+  DuckDB.
+- `sql_bind_qualify` rewrites a `QUALIFY` predicate's SELECT aliases into
+  their items for the window binder.
 - `sql_bind_window_order` binds window functions with their `PARTITION BY` and
   `ORDER BY` (each window order key may carry `NULLS FIRST` / `NULLS LAST`; an
   unwritten one is the derived default), and the statement-level `ORDER BY`
   (column, ordinal, output alias or expression, with explicit `NULLS FIRST` /
-  `NULLS LAST`).
+  `NULLS LAST`). A window is a SELECT item, or sits inside a SELECT or ORDER BY
+  expression (`v * 100.0 / sum(v) OVER (PARTITION BY g)`), where it is computed
+  under a hidden column that `sql_window_text` names and the final projection
+  drops; `*` and `q.*` beside it expand to the FROM's or the relation's columns.
+  A window in WHERE, a join's ON, GROUP BY, HAVING or an aggregate's argument is
+  refused with DuckDB's reason. The `QUALIFY` filter sits between the windows and
+  the projection, its windows computed like nested ones.
 
 `sql.sql_binder` turns a parsed statement into a plan:
 `bind_statement(stmt, catalog, footers)` returns a `BoundStatement` whose
@@ -172,7 +192,8 @@ grouped query; a correlated scalar in a WHERE or the SELECT list of an
 ungrouped query, see below; `[NOT] EXISTS`; `[NOT] IN`, NULL-aware, its body
 either one table projecting one bare column or, uncorrelated, any query of
 one column),
-window functions, ORDER BY, LIMIT / OFFSET, DISTINCT, UNION ALL, UNION,
+window functions, QUALIFY, ORDER BY, LIMIT / OFFSET, DISTINCT, DISTINCT ON,
+UNION ALL, UNION,
 INTERSECT and EXCEPT; and
 raises an `Error` starting `SQL bind error` or `SQL not supported`, naming
 the construct, for what it does not bind. The parquet facts a binding needs
@@ -274,6 +295,26 @@ of one name are refused, since the grouping names its columns, and so is a
 column named as one of the helper columns (`#set_side`, `#set_lo`, `#set_hi`),
 which only a file's column can be.
 
+`FROM t PIVOT (agg(x) [AS a] FOR c IN (v [AS n], ...))` and
+`FROM t UNPIVOT [INCLUDE | EXCLUDE NULLS] (v FOR n IN (c [AS l], ...))`
+(`sql.sql_bind_pivot`, the parsed clause in `sql.sql_pivot_spec`) are DuckDB's
+SQL-standard reshaping clauses, lowered onto nodes the engine already runs. A
+PIVOT is one aggregation grouped by every column of `t` that neither `c` nor
+the aggregate names, with one `agg(CASE WHEN c = v THEN x END)` per listed
+value, named by the value (`<value>_<a>` with an aggregate alias): a group with
+no row for a value has NULL there (count: 0), and a value the list leaves out
+adds no column. An UNPIVOT is a UNION ALL of one SELECT per listed column: the
+other columns in `t`'s order, the column's name (or its `AS` label) as `n` and
+its value as `v`, filtered on `IS NOT NULL` unless INCLUDE NULLS. Refused by
+name: a PIVOT value that is neither BIGINT nor DOUBLE (an empty cell is a NULL
+of the value's type, and the plan's typed NULLs are INT64 and FLOAT64; count is
+served over any type), an aggregate other than sum, count, min, max and avg,
+more than one aggregate or FOR column, an IN entry that is not a string or
+integer literal (PIVOT) or a column name (UNPIVOT), UNPIVOT columns of two
+types, two output columns of one name, a qualified column inside the aggregate,
+and the `PIVOT t ON c USING agg(x)` / `UNPIVOT t ON ...` statements, whose
+columns come from the data.
+
 `sql.sql_position` holds `SqlPosition`, a place in a text, and imports nothing,
 so `sdk_exec.engine_plan` carries one without the front end;
 `sql.sql_parse_text` says where a text stopped parsing. `tokenize(sql, starts)`
@@ -283,6 +324,15 @@ before it raises the tokenizer's or parser's own `Error` unchanged, sets
 `stopped_at` (a `SqlPosition`, `line` and `column` from 1, the column counting
 characters) to the start of the token the tokenizer was lexing or the parser was
 looking at; `position_of(text, offset)` is that mapping from a byte offset.
+
+`sql.sql_url_path` holds the rule that tells a URL from a local path
+(`url_scheme`: `<letter>[letters, digits, + . -]*://` at the start, so
+`dir/a://b` is a path) and `refuse_url_path(path, format)`, which raises
+`STORAGE_URL_REFUSED` for a URL given to a `read_parquet`, `read_csv`,
+`read_json`, `read_avro` or `FROM '<path>'` relation. The binder's walk
+(`sql_bind_parquet`) calls it for every such relation, in a CTE, a subquery or
+a join as well, before any file is opened; `iceberg_scan` keeps its own refusal
+of a scheme.
 
 `sql.sql_frontend` is the text entry over the three steps.
 `statement_from_sql(sql, catalog, footers)` tokenizes, parses and binds in one
