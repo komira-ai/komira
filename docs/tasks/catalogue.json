@@ -416,7 +416,7 @@
     "forms": {
       "sql": {"status": "not-shown", "reason": "no SQL example yet"},
       "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },

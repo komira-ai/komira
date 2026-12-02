@@ -18,6 +18,13 @@ filegroup(
     srcs = _FILES,
 )
 
+# The example node/README.md shows in its object-store section, which
+# //node:package_test holds to this file byte for byte.
+export_file(
+    name = "31-read-parquet-csv-files-s3/example.ts",
+    visibility = ["komira//node:"],
+)
+
 # The catalogue against the directories (tools/build/readme_examples/task_pages.bzl):
 # each directory is a task that is not a gap, holds exactly its three files,
 # and its page shows example.ts and expected_output.txt byte for byte; every
