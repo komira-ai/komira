@@ -72,4 +72,4 @@ cy
 - [How do I read a CSV file?](../1-read-csv-file/page.md) (rank 1)
 - [How do I read a Parquet file?](../15-read-parquet-file/page.md) (rank 15)
 - How do I flatten nested JSON into columns? (rank 45)
-- How do I read a JSON file and write the records to a database? (rank 22)
+- [How do I read a JSON file and write the records to a database?](../22-read-json-file-write-records-database/page.md) (rank 22)

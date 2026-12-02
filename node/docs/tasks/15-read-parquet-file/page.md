@@ -70,5 +70,5 @@ n
 
 - [How do I read a CSV file?](../1-read-csv-file/page.md) (rank 1)
 - [How do I read many files matching a pattern into one table?](../19-read-many-files-matching-pattern-table/page.md) (rank 19)
-- How do I read a JSON file and write the records to a database? (rank 22)
+- [How do I read a JSON file and write the records to a database?](../22-read-json-file-write-records-database/page.md) (rank 22)
 - [How do I look at the first rows, row count and columns of a dataset?](../5-look-at-first-rows-and-columns/page.md) (rank 5)

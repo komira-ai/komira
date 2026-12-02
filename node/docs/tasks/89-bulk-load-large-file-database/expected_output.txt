@@ -1,0 +1,8 @@
+rows in the file: 12000
+n	cents
+11988	5994000
+region	n	cents
+east	3000	1500000
+north	2988	1494000
+south	3000	1497000
+west	3000	1503000

@@ -290,7 +290,7 @@
     "forms": {
       "sql": {"status": "no-tab", "reason": "the task stores rows in a database, and komira's SQL writes to no database"},
       "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "Node.js writes SQLite with node:sqlite, which the pinned @types/node 20 does not declare, so an example using it does not type-check"},
+      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2335", "komira-ai/komira#2338"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -1177,7 +1177,7 @@
     "forms": {
       "sql": {"status": "no-tab", "reason": "the task stores rows in a database, and komira's SQL writes to no database"},
       "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2335"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -1194,7 +1194,7 @@
     "forms": {
       "sql": {"status": "no-tab", "reason": "the task stores rows in a database, and komira's SQL writes to no database"},
       "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2334", "komira-ai/komira#2335"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
