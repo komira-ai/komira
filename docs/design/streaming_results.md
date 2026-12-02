@@ -1639,8 +1639,9 @@ binding that is already shipped:
    `OSError` from a read instead of a `KomiraError` from `sql()`, and both would lose the code and step.
    That is a silent re-meaning of a shipped call, which the rule that a shipped call or format changes
    only by addition rules out.
-2. **The plan door has no run handle.** `komira_plan_stream` cannot be cancelled today, and a stream that
-   runs after the call returns needs a cancel that does not depend on reading it.
+2. **The plan door's run handle ends with the call.** `komira_plan_stream` cannot be cancelled, and
+   `komira_plan_stream_run` (ABI 1.12) is cancelled only while the call runs; a stream that runs after
+   the call returns needs a cancel that does not depend on reading it.
 3. **Lifetime.** A materialised stream holds batches and nothing else. A streamed one holds a share of
    the shared engine and of a run. A caller that relied on the old calls finishing their work before they
    returned (for example, timing a query by the call) keeps that.

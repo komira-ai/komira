@@ -572,10 +572,11 @@ def plan_result(
 
     Raises:
         Error `QUERY_CANCELLED: execute: <reason>` when the run is refused at
-        step `execute` and the control is cancelled, recorded on the session
-        with step `execute` and code `QUERY_CANCELLED`, as `sql_result` under
-        a control raises it; a cancel that comes after the run's last check
-        leaves the answer standing. A plan refused before it runs (`decode`,
+        step `execute` and the control is cancelled (the cancel stopped the
+        run, or came while it failed for a reason of its own, a write's
+        included), recorded on the session with step `execute` and code
+        `QUERY_CANCELLED`, as `sql_result` under a control raises it; a cancel
+        that comes after the run's last check leaves an answer standing. A plan refused before it runs (`decode`,
         `bind`, `optimize`, `lower`) raises `<step>: <reason>` as without a
         control, and so does every other refusal.
     """
