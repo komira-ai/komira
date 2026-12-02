@@ -450,9 +450,9 @@
     "question": "How do I select or drop columns?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -463,9 +463,9 @@
     "question": "How do I count rows per group?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -476,9 +476,9 @@
     "question": "How do I left join and keep unmatched rows?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -489,9 +489,9 @@
     "question": "How do I run SQL on a CSV or Parquet file (or a DataFrame)?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2591"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },

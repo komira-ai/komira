@@ -89,5 +89,5 @@ s.close();
 
 - How do I parse strings into dates? (rank 23)
 - [How do I rename columns?](../16-rename-columns/page.md) (rank 16)
-- How do I select or drop columns? (rank 34)
+- [How do I select or drop columns?](../34-select-drop-columns/page.md) (rank 34)
 - [How do I apply a function to every value in a column?](../17-apply-function-value-column/page.md) (rank 17)
