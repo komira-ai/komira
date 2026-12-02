@@ -6009,6 +6009,7 @@ def _wire_slot_registry() -> List[String]:
     r.append(String("WireWriteTarget|1|path||"))
     r.append(String("WireWriteTarget|2|format||WriteFormat"))
     r.append(String("WireWriteTarget|3|codec||WriteCompression"))
+    r.append(String("WireWriteTarget|5|partition_by||"))
     return r^
 
 
@@ -6722,7 +6723,7 @@ def _obs_env(p: LogicalPlan, target: Optional[WriteTarget]) raises -> String:
     UNOBSERVABLE — the exact vacuity this whole file exists to refuse, arriving
     through the comparison rather than through the corpus.
 
-    ⚠ IT READS THE THREE FIELDS DIRECTLY AND MUST NOT DELEGATE TO
+    ⚠ IT READS THE FOUR FIELDS DIRECTLY AND MUST NOT DELEGATE TO
     `WriteTarget.describe()`. Delegating would be a real weakness rather than a
     style point: `describe()` is a DIAGNOSTIC renderer
     whose stated job is to read back as the COPY that produced it, so it is
@@ -6735,6 +6736,9 @@ def _obs_env(p: LogicalPlan, target: Optional[WriteTarget]) raises -> String:
     what lets a field-coverage check SEE them compared, which a call through a
     helper in another file structurally cannot."""
     if target:
+        var partition_by = String("")
+        for i in range(len(target.value().partition_by)):
+            partition_by += String("\x02") + target.value().partition_by[i]
         return (
             _obs(p)
             + String("\x01W\x01")
@@ -6743,6 +6747,8 @@ def _obs_env(p: LogicalPlan, target: Optional[WriteTarget]) raises -> String:
             + String(Int(target.value().fmt))
             + String("\x01")
             + String(Int(target.value().codec))
+            + String("\x01")
+            + partition_by
         )
     return _obs(p) + String("\x01-")
 
@@ -8153,12 +8159,14 @@ def _observability_corpus(reg: _SlotRegistry, mut led: _SlotLedger) raises:
         # `_WIRE_SLOTS_PARTIAL_PIN` together with the slot counts and then
         # neither number is attributable. What differs is the ENVELOPE.
         #
-        # ⚠ ALL THREE FIELDS DIFFER BETWEEN v=0 AND v=1, and that is what the
+        # ⚠ ALL FOUR FIELDS DIFFER BETWEEN v=0 AND v=1, and that is what the
         # CENSUS half needs — a slot that takes ONE value over the whole corpus
         # is one an encoder could HARDCODE, producing byte-identical output with
         # this suite green. The pairs are (parquet, snappy) and (csv, gzip):
         # both are in `write_target_supported`'s 13, they share NO member, and
-        # the format/codec cross is what makes the pair-check reachable.
+        # the format/codec cross is what makes the pair-check reachable. v=1
+        # also carries two partition columns, so `partition_by` moves and the
+        # envelope declares 6 there, 5 at v=0 and 4 on every plain envelope.
         #
         # ⚠ AND THIS IS WHAT KEEPS `WirePlanEnvelope.format_version`
         # OBSERVABLE. On a plain envelope (version 4) the perturbation 4 -> 5
@@ -8173,7 +8181,9 @@ def _observability_corpus(reg: _SlotRegistry, mut led: _SlotLedger) raises:
             Optional(
                 WriteTarget(String("/w/out.parquet"), WFMT_PARQUET, WCOMP_SNAPPY)
                 if v == 0
-                else WriteTarget(String("/w2/out.csv.gz"), WFMT_CSV, WCOMP_GZIP)
+                else WriteTarget(
+                    String("/w2/out"), WFMT_CSV, WCOMP_GZIP, [String("s"), String("b")]
+                )
             ),
             reg, led,
         )
