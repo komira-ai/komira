@@ -31,7 +31,7 @@ await print(await s.sql(
     " WHERE amount >= 10 GROUP BY city ORDER BY city",
 ));
 
-// A big answer is read batch by batch with for await.
+// The answer's batches are handed over one at a time with for await.
 const big = await s.sql("SELECT id, amount FROM read_csv('sales.csv') WHERE amount >= 40");
 let rowsSeen = 0;
 let amountSum = 0;

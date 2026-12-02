@@ -82,5 +82,5 @@ the result was already read
 
 - [How do I read a CSV file?](../1-read-csv-file/page.md) (rank 1)
 - [How do I select columns and filter rows?](../2-select-columns-filter-rows/page.md) (rank 2)
-- [How do I process a CSV that does not fit in memory?](../28-process-csv-larger-than-memory/page.md) (rank 28)
 - How do I write a table to Parquet? (rank 27)
+- [How do I process a CSV that does not fit in memory?](../28-process-csv-larger-than-memory/page.md) (rank 28)

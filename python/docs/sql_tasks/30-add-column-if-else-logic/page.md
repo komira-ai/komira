@@ -99,6 +99,6 @@ s.close();
 
 ## Related
 
-- [How do I find and fill missing values?](../6-find-fill-missing-values/page.md) (rank 6)
 - [How do I select columns and filter rows?](../2-select-columns-filter-rows/page.md) (rank 2)
+- [How do I find and fill missing values?](../6-find-fill-missing-values/page.md) (rank 6)
 - [How do I filter rows where a value is in a list?](../29-filter-rows-value-list/page.md) (rank 29)
