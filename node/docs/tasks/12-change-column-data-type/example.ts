@@ -32,12 +32,4 @@ await print(await s.sql(
     " FROM read_csv('items.csv') ORDER BY id",
 ));
 
-// Text goes to a number with the same cast, read as DuckDB reads it: a
-// fraction rounds half away from zero, so '2.5' gives 3. CAST fails the
-// query on text that is no number, and TRY_CAST answers NULL there instead.
-await print(await s.sql(
-  "SELECT CAST('12' AS BIGINT) AS twelve, CAST('2.5' AS BIGINT) AS rounded," +
-    " TRY_CAST('n/a' AS BIGINT) AS not_a_number",
-));
-
 s.close();

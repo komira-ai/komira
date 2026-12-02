@@ -1,6 +1,6 @@
 # How do I change a column's data type?
 
-Cast it: `CAST(col AS type)` or `col::type`, to `INTEGER`, `BIGINT`, `REAL`, `DOUBLE` or, from an integer, `VARCHAR`. Text goes to a number the same way, or with `TRY_CAST(col AS type)` to get NULL where the text is no number.
+Cast it: `CAST(col AS type)` or `col::type`, to `INTEGER`, `BIGINT`, `REAL`, `DOUBLE` or, from an integer, `VARCHAR`.
 
 <!-- include example.sql -->
 ```sql
@@ -23,11 +23,6 @@ ORDER BY id;
 SELECT id, CAST(CAST(tenths AS DOUBLE) / 10 AS BIGINT) AS metres
 FROM read_csv('items.csv')
 ORDER BY id;
-
--- Text goes to a number with the same cast, read as DuckDB reads it: a
--- fraction rounds half away from zero, so '2.5' gives 3. CAST fails the
--- query on text that is no number, and TRY_CAST answers NULL there instead.
-SELECT CAST('12' AS BIGINT) AS twelve, CAST('2.5' AS BIGINT) AS rounded, TRY_CAST('n/a' AS BIGINT) AS not_a_number;
 ```
 
 Output:
@@ -44,8 +39,6 @@ id	metres
 1	2
 2	4
 3	10
-twelve	rounded	not_a_number
-12	3	NULL
 ```
 
 To run the statements:
@@ -85,7 +78,6 @@ s.close();
 
 ## Notes
 
-- Text is read as a number as DuckDB reads it: a sign, spaces around the number, `_` between digits, an exponent, and a fraction, which a cast to an integer rounds half away from zero (`'2.5'` gives 3, `'-2.5'` gives -3). `CAST` fails the query on text that is no number or is past the type's range, naming the text; `TRY_CAST` answers NULL there.
 - The input file is made in the example itself: `COPY (<query of literal rows>) TO 'items.csv' (FORMAT csv, HEADER true)` writes one file and answers one column, `Count`, with the number of rows it wrote (3).
 - `CAST(x AS type)` and `x::type` are the same cast. `INTEGER`, `BIGINT`, `REAL` and `DOUBLE` are served as targets, and `VARCHAR` from an integer or a string operand. `CAST(<float or decimal> AS VARCHAR)` is refused by name today.
 - A cast from a float to an integer rounds half to even, as DuckDB does: 2.5 gives 2 and 3.5 gives 4. Check a float column before casting it down.
@@ -94,7 +86,7 @@ s.close();
 
 ## Related
 
-- How do I parse strings into dates? (rank 23)
+- [How do I parse strings into dates?](../23-parse-strings-dates/page.md) (rank 23)
 - [How do I rename columns?](../16-rename-columns/page.md) (rank 16)
-- How do I select or drop columns? (rank 34)
+- [How do I select or drop columns?](../34-select-drop-columns/page.md) (rank 34)
 - [How do I apply a function to every value in a column?](../17-apply-function-value-column/page.md) (rank 17)
