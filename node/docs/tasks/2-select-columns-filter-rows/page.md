@@ -74,6 +74,6 @@ order_id
 ## Related
 
 - How do I filter rows where a value is in a list? (rank 29)
-- How do I select or drop columns? (rank 34)
+- [How do I select or drop columns?](../34-select-drop-columns/page.md) (rank 34)
 - How do I filter rows where a text column contains a substring? (rank 41)
 - How do I filter rows by a date range? (rank 83)
