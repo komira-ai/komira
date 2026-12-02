@@ -121,6 +121,6 @@ s.close();
 
 - [How do I join two tables on a key?](../10-join-two-tables-on-key/page.md) (rank 10)
 - [How do I left join and keep unmatched rows?](../36-left-join-keep-unmatched-rows/page.md) (rank 36)
-- How do I cross join two tables? (rank 71)
-- How do I join on multiple columns? (rank 73)
+- [How do I cross join two tables?](../71-cross-join-two-tables/page.md) (rank 71)
+- [How do I join on multiple columns?](../73-join-multiple-columns/page.md) (rank 73)
 - [How do I join where a value falls between two bounds?](../75-join-value-falls-two-bounds/page.md) (rank 75)

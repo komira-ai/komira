@@ -111,6 +111,6 @@ s.close();
 ## Related
 
 - [How do I left join and keep unmatched rows?](../36-left-join-keep-unmatched-rows/page.md) (rank 36)
-- How do I join on multiple columns? (rank 73)
-- How do I find rows in A that are not in B (anti-join)? (rank 69)
+- [How do I join on multiple columns?](../73-join-multiple-columns/page.md) (rank 73)
+- [How do I find rows in A that are not in B (anti-join)?](../69-anti-join-rows-in-a-not-in-b/page.md) (rank 69)
 - [How do I join many tables in one query?](../74-join-many-tables-query/page.md) (rank 74)

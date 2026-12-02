@@ -108,5 +108,5 @@ s.close();
 
 - [How do I group by a column and sum another column?](../4-group-by-column-and-sum/page.md) (rank 4)
 - [How do I count rows per group?](../35-count-rows-per-group/page.md) (rank 35)
-- How do I melt (unpivot) wide data to long? (rank 52)
-- How do I reshape long data to wide? (rank 53)
+- [How do I melt (unpivot) wide data to long?](../52-melt-wide-data-long/page.md) (rank 52)
+- [How do I reshape long data to wide?](../53-reshape-long-data-wide/page.md) (rank 53)
