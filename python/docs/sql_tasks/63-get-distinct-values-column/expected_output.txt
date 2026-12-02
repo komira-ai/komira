@@ -1,0 +1,12 @@
+Count
+5
+region
+east
+north
+west
+regions
+3
+customer	region
+Ana	east
+Bo	west
+Cy	north
