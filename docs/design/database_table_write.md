@@ -234,6 +234,13 @@ The read design's codes and classes apply. A write adds:
 - **The plan holds no connection string**, and no credential value reaches a plan, a message or a log:
   the read design's rule and tests, plus `test_to_sql_plan_has_only_typed_fields`.
 - **No SDK holds database code.** Every driver and write is in `libkomira.so`.
+- **Every type is checked before the first row is sent.** A type the target cannot hold, a missing
+  column and a refused login fail before any row is written.
+- **No database text reaches a message.** A message never quotes a row value, a server's own error
+  text, a password or a connection string. Held by `test_write_messages_quote_no_value`, which compares
+  a constraint error's message by exact equality.
+- **TLS is strict by default.** A server write verifies the certificate chain and host name unless the
+  connection string's `sslmode` says `require`, and plaintext is refused, as the read design rules.
 
 ## How it is tested
 
@@ -251,6 +258,7 @@ integration target runs the same suites against real servers outside the pull re
 | `test_write_cancelled_after_first_batch_rolls_back` | a cancel after the first batch (an explicit progress event, not a timer) rolls back |
 | `test_pg_write_framing_begin_copy_commit` | the fake records `BEGIN`, the DDL, `COPY`, `COMMIT`, and on an injected error at a row, `ROLLBACK`; a drop after `COMMIT` gives `DATABASE_COMMIT_UNKNOWN` |
 | `test_mysql_replace_stages_and_renames` | the fake records the `_komira_` table, the fill and one `RENAME TABLE`; a drop before the rename leaves the target untouched |
+| `test_write_messages_quote_no_value` | a constraint error on a row holding a known marker gives a message, compared by exact equality, that names the constraint and not the marker |
 | `test_plan_wire_database_target_version` | the previous release's decoder refuses the new case by version, and this release decodes the previous release's plans |
 
 ## Order of work
