@@ -187,6 +187,25 @@ npm_registry_install(
     expect_failure = _DIR + "expected_output.txt:2: expected \"1\t5\tmid\", printed \"1\t5\tlow\"",
 )
 
+# An example that opens an in-memory SQLite database with node:sqlite: it
+# type-checks in the installed project, against the @types/node that npm
+# installs there beside apache-arrow, and runs on the pinned Node.js 24 with
+# no flag, so a task example can write SQLite.
+filegroup(
+    name = "tree_example_node_sqlite",
+    srcs = {
+        _TASK + "/example.ts": "komira//node:tests/fixtures/task_example_node_sqlite.ts",
+        _TASK + "/expected_output.txt": "komira//node:tests/fixtures/task_example_node_sqlite_expected_output.txt",
+    },
+)
+
+npm_task_example(
+    name = "example_with_node_sqlite",
+    display = "node/docs/tasks",
+    tree = ":tree_example_node_sqlite",
+    task = _TASK,
+)
+
 # An example that throws: the run must fail naming the task, the line and the
 # error.
 filegroup(
