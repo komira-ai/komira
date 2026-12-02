@@ -1,0 +1,41 @@
+# The llms tool (main.zig, cli.zig): the site's text for machines from the
+# common tasks' catalogue and the Python task pages, and the check of the
+# record of what assistants answer to the fixed data-task questions
+# (docs/design/komira_dev_for_machines.md). The rules that run it are in
+# defs.bzl. A Zig tool, as every build tool under tools/build is; what is
+# code, a comment and a link on a page is the shared Markdown reader's
+# (//tools/build/markdown:markdown).
+load("@komira//tools/build/mojo:toolchain.bzl", "zig_exe", "zig_test")
+load("@komira//tools/build/platforms:defs.bzl", "TOOL_EXEC")
+
+# Built with zig 0.15.2 (`:zig_next`); the executable is built behind the check
+# that the pin is that release.
+_ZIG = "komira//tools/build/toolchains:zig_next"
+_ZIG_VERSION = "komira//tools/build/toolchains:zig_next_version"
+
+_SRCS = glob(["*.zig"])
+
+# The unit tests (the `*_test.zig` files main.zig imports): `zig test` of
+# main.zig, run as a build action.
+zig_test(
+    name = "llms_unit",
+    exec_compatible_with = TOOL_EXEC,
+    imports = _SRCS,
+    src = "main.zig",
+    deps = ["//tools/build/markdown:markdown"],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = _ZIG,
+)
+
+# Welded: nothing runs the tool unless `:llms_unit` passed.
+zig_exe(
+    name = "tool",
+    exec_compatible_with = TOOL_EXEC,
+    imports = _SRCS,
+    src = "main.zig",
+    deps = ["//tools/build/markdown:markdown"],
+    unit_tests = [":llms_unit", _ZIG_VERSION],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = _ZIG,
+    visibility = ["PUBLIC"],
+)
