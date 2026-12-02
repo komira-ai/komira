@@ -7,10 +7,10 @@ import { Session } from "@komira-ai/komira";
 writeFileSync(
   "orders.csv",
   "id,order_date,ship_date\n" +
-    "1,2024-01-30,2024-02-02\n" +
-    "2,2024-02-27,2024-03-01\n" +
-    "3,2024-03-05,2024-03-05\n" +
-    "4,2023-12-30,2024-01-03\n",
+    "1,2027-01-30,2027-02-02\n" +
+    "2,2028-02-27,2028-03-01\n" +
+    "3,2028-03-05,2028-03-05\n" +
+    "4,2026-12-30,2027-01-03\n",
 );
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -23,7 +23,7 @@ const rows = await (await s.sql(
     " FROM read_csv('orders.csv') ORDER BY id",
 )).toArrow();
 
-// A row gives a date as its milliseconds since 1970-01-01 (UTC), so a week
+// A row gives a date as its milliseconds since the Unix epoch (UTC), so a week
 // on is 7 days of milliseconds later; toISOString writes it, and its first
 // ten characters are the date.
 console.log("id\tdays\tweek_on");

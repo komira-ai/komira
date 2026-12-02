@@ -8,10 +8,10 @@ Take the difference in days with `date_diff('day', a, b)`; adding days with `+ I
 -- the day each was placed and the day it shipped, as ISO text, which
 -- read_csv reads back as a date.
 COPY (
-  SELECT 1 AS id, '2024-01-30' AS order_date, '2024-02-02' AS ship_date
-  UNION ALL SELECT 2, '2024-02-27', '2024-03-01'
-  UNION ALL SELECT 3, '2024-03-05', '2024-03-05'
-  UNION ALL SELECT 4, '2023-12-30', '2024-01-03'
+  SELECT 1 AS id, '2027-01-30' AS order_date, '2027-02-02' AS ship_date
+  UNION ALL SELECT 2, '2028-02-27', '2028-03-01'
+  UNION ALL SELECT 3, '2028-03-05', '2028-03-05'
+  UNION ALL SELECT 4, '2026-12-30', '2027-01-03'
 ) TO 'orders.csv' (FORMAT csv, HEADER true);
 
 -- date_diff('day', a, b) is the number of days from a to b, an integer.
@@ -23,10 +23,10 @@ ORDER BY id;
 
 -- Adding days works for a constant date: DATE '...' + INTERVAL is folded
 -- to a date when the query is bound. Here it ends a range: the orders that
--- shipped in the week from 2024-02-27.
+-- shipped in the week from 2028-02-27.
 SELECT id
 FROM read_csv('orders.csv')
-WHERE ship_date BETWEEN DATE '2024-02-27' AND DATE '2024-02-27' + INTERVAL '7' DAY
+WHERE ship_date BETWEEN DATE '2028-02-27' AND DATE '2028-02-27' + INTERVAL '7' DAY
 ORDER BY id;
 ```
 
@@ -85,8 +85,8 @@ s.close();
 
 - This form is partial: it takes the difference between two date columns and adds days to a constant date, but cannot add days to a date column yet. `order_date + INTERVAL '7' DAY` is refused by name today, because the interval is folded into a constant date when the query is bound (komira-ai/komira#2388). `probe_column_plus_interval.sql` beside this page tries it and must fail with the line in `probe_column_plus_interval.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
 - The input file is made in the example itself: `COPY (<query of literal rows>) TO 'orders.csv' (FORMAT csv, HEADER true)` writes the dates as ISO text and answers one column, `Count`, with the number of rows it wrote (4). `read_csv` reads a column whose every value is `YYYY-MM-DD` back as a date.
-- `date_diff('day', a, b)` counts the day boundaries crossed from `a` to `b`, so it is negative when `b` is before `a`, and it counts across a month's or a year's end: 2024-02-27 to 2024-03-01 is 3 days in a leap year, and 2023-12-30 to 2024-01-03 is 4. It answers an integer, NULL when either date is NULL.
-- `DATE '2024-02-27' + INTERVAL '7' DAY` is 2024-03-05; the units day, week, month and year work the same way, and the second query uses the sum as the end of a `BETWEEN`, which keeps both ends.
+- `date_diff('day', a, b)` counts the day boundaries crossed from `a` to `b`, so it is negative when `b` is before `a`, and it counts across a month's or a year's end: 2028-02-27 to 2028-03-01 is 3 days in a leap year, and 2026-12-30 to 2027-01-03 is 4. It answers an integer, NULL when either date is NULL.
+- `DATE '2028-02-27' + INTERVAL '7' DAY` is 2028-03-05; the units day, week, month and year work the same way, and the second query uses the sum as the end of a `BETWEEN`, which keeps both ends.
 - The example prints the month and the day of a date, which are integers, and not the date itself: the Python lines and the TypeScript lines print a date differently, and no expression turns a date into text yet.
 - `date_add` is refused by name (it takes an interval), and there is no interval value in a query, so `date - date` giving an interval is not available: use `date_diff`.
 - Rows come back in no promised order unless the query sorts them, so both queries end in `ORDER BY`.

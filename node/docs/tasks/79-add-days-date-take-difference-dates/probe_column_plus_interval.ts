@@ -5,7 +5,7 @@ import { writeFileSync } from "node:fs";
 
 import { Session } from "@komira-ai/komira";
 
-writeFileSync("orders.csv", "id,order_date,ship_date\n1,2024-01-30,2024-02-12\n");
+writeFileSync("orders.csv", "id,order_date,ship_date\n1,2027-01-30,2027-02-12\n");
 
 const s = new Session();
 try {
