@@ -4,9 +4,9 @@
 // answering a stand-in Arrow C stream, when it is 1.5 or later,
 // komira_register_csv and komira_register_json, when it is 1.6 or later, the
 // run handle calls and komira_sql_stream_run, and when it is 1.7 or later,
-// komira_last_error_code and komira_last_error_step, when it is 1.12 or later,
-// komira_csv_binding_with_skip and komira_register_csv_with_skip, which log
-// the skip they are given (all below). The tests load it to reach what the real
+// komira_last_error_code and komira_last_error_step, and when it is 1.12 or
+// later, komira_csv_binding_with_skip, whose answer names the skip it is given
+// (all below). The tests load it to reach what the real
 // library never does:
 //
 // - FAKE_VERSION sets the ABI version it reports (default 1001, which is 1.1):
@@ -152,9 +152,16 @@ EXPORT int32_t komira_parquet_schema(void *ctx, const char *path, uint8_t *b, ui
   return answer(out, b, cap, n);
 }
 
+// How many times komira_csv_binding and komira_csv_binding_with_skip were
+// called: a test reads it to see that a refused argument reached neither.
+static int32_t csv_binding_calls;
+
+EXPORT int32_t komira_fake_csv_binding_calls(void) { return csv_binding_calls; }
+
 EXPORT int32_t komira_csv_binding(void *ctx, const char *path, uint8_t delimiter, int32_t has_header,
                                   int32_t all_varchar, uint8_t *b, uint64_t cap, uint64_t *n) {
   (void)ctx;
+  csv_binding_calls++;
   snprintf(out, sizeof out, "csv:%s:%u:%d:%d", path, (unsigned)delimiter, (int)has_header, (int)all_varchar);
   return answer(out, b, cap, n);
 }
@@ -173,7 +180,6 @@ EXPORT int32_t komira_plan_render(void *ctx, const uint8_t *plan, uint64_t plan_
   for (uint64_t i = 0; i < plan_len && k + 3 < (int)sizeof out; i++) k += snprintf(out + k, sizeof out - k, "%02x", plan[i]);
   return answer(out, b, cap, n);
 }
-
 #endif
 
 #if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 2
@@ -522,16 +528,9 @@ EXPORT void komira_fake_options(int64_t *out) { memcpy(out, options, sizeof opti
 #if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 5
 // ABI 1.5: komira_register_csv and komira_register_json, which a loader of
 // that minor requires; like komira_register_parquet, the name sets the mode.
-static char csv_log[256];
-
-// What the CSV registration calls were given, one entry each: "csv;" for
-// komira_register_csv and "skip=<n>;" for komira_register_csv_with_skip.
-EXPORT const char *komira_fake_register_csv_log(void) { return csv_log; }
-
 EXPORT int32_t komira_register_csv(void *ctx, const char *name, const char *path, uint8_t delimiter,
                                    int32_t has_header, int32_t all_varchar) {
   (void)ctx;
-  strncat(csv_log, "csv;", sizeof csv_log - strlen(csv_log) - 1);
   (void)path;
   (void)delimiter;
   (void)has_header;
@@ -640,28 +639,15 @@ EXPORT int32_t komira_parquet_source(void *ctx, const char *path, int32_t hive_p
 #endif
 
 #if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 12
-// ABI 1.12: the CSV binding and registration with a skip. The binding's
-// answer names the skip it was given; the registration logs it.
+// ABI 1.12: the CSV binding with a skip, whose answer names the skip it was
+// given.
 EXPORT int32_t komira_csv_binding_with_skip(void *ctx, const char *path, uint8_t delimiter, int32_t has_header,
                                             int32_t all_varchar, int64_t skip, uint8_t *b, uint64_t cap,
                                             uint64_t *n) {
   (void)ctx;
+  csv_binding_calls++;
   snprintf(out, sizeof out, "csv:%s:%u:%d:%d:%lld", path, (unsigned)delimiter, (int)has_header, (int)all_varchar,
            (long long)skip);
   return answer(out, b, cap, n);
-}
-
-EXPORT int32_t komira_register_csv_with_skip(void *ctx, const char *name, const char *path, uint8_t delimiter,
-                                             int32_t has_header, int32_t all_varchar, int64_t skip) {
-  (void)ctx;
-  (void)path;
-  (void)delimiter;
-  (void)has_header;
-  (void)all_varchar;
-  char entry[40];
-  snprintf(entry, sizeof entry, "skip=%lld;", (long long)skip);
-  strncat(csv_log, entry, sizeof csv_log - strlen(csv_log) - 1);
-  snprintf(mode, sizeof mode, "%s", name);
-  return mode_status();
 }
 #endif

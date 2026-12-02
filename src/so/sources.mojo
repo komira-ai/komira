@@ -139,7 +139,6 @@ def register_csv(
     delimiter: UInt8,
     has_header: Bool,
     all_varchar: Bool,
-    skip: Int = 0,
 ) raises:
     """Bind the CSV file at `path` into `session`'s engine as the table `name`.
 
@@ -147,9 +146,8 @@ def register_csv(
     (`csv_binding_bytes` holds the same source): the schema is inferred now
     from a bounded prefix of an uncompressed file (a compressed one is read
     whole), `delimiter` and `has_header` are the dialect the file is read
-    with, `skip` is the number of lines skipped at the start of the file
-    before the header, and `all_varchar` makes every column a string. A query
-    on the session then reads it by name, found without regard to case. The schema
+    with, and `all_varchar` makes every column a string. A query on the
+    session then reads it by name, found without regard to case. The schema
     is the one inferred here: the file is read at it by every later query.
     With `has_header` False every line is a row and the columns are named
     `column0`, `column1`, ... as DuckDB names them.
@@ -158,17 +156,16 @@ def register_csv(
         `TABLE_NAME_EMPTY` for an empty `name`; `TABLE_ALREADY_REGISTERED`
         when the session already holds a table of that name (of any kind);
         the inference's own error for a file that is missing, unreadable or
-        has no column; `CSV_SKIP_NEGATIVE` for a negative `skip` and
-        `CSV_SKIP_PAST_END` when `skip` leaves no line of the file;
-        `compression: cannot load <soname>: <loader error>` when a codec
-        library cannot be loaded; `STORAGE_URL_REFUSED` when `path` is a URL
-        (`s3://...`), before anything is read. Nothing is registered then.
+        has no column; `compression: cannot load <soname>: <loader error>`
+        when a codec library cannot be loaded; `STORAGE_URL_REFUSED` when
+        `path` is a URL (`s3://...`), before anything is read. Nothing is
+        registered then.
     """
     refuse_url_path(path, "CSV")
     probe_codec_libraries()
     _check_name_free(session, name)
     session.engine.catalog.add_source(
-        name, _csv_source(path, delimiter, has_header, all_varchar, skip)
+        name, _csv_source(path, delimiter, has_header, all_varchar)
     )
 
 

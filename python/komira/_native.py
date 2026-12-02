@@ -64,10 +64,10 @@ held in memory, which `Session.register` hands it from a frame or any object
 with the Arrow PyCapsule stream interface.
 `add_sql_binding` (ABI 1.10) binds a SQL name to the bytes of a
 `WireBoundSource`, which `Session.add_sql_binding` makes of a `komira.files`
-source after it seals the source's credential. `register_csv` and
-`csv_binding` take a `skip` of lines to skip at the start of the file: 0 calls
-the call of ABI 1.1 and 1.5, which every library has, and a positive one the
-`_with_skip` call of ABI 1.12.
+source after it seals the source's credential. `csv_binding` takes a `skip`
+of lines to skip at the start of the file: 0 calls `komira_csv_binding`, which
+every library has, and a positive one `komira_csv_binding_with_skip` of ABI
+1.12.
 """
 
 from __future__ import annotations
@@ -192,19 +192,6 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
         12,
         ctypes.c_int32,
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint8, ctypes.c_int32, ctypes.c_int32, ctypes.c_int64] + _Out,
-    ),
-    "komira_register_csv_with_skip": (
-        12,
-        ctypes.c_int32,
-        [
-            ctypes.c_void_p,
-            ctypes.c_char_p,
-            ctypes.c_char_p,
-            ctypes.c_uint8,
-            ctypes.c_int32,
-            ctypes.c_int32,
-            ctypes.c_int64,
-        ],
     ),
 }
 
@@ -603,22 +590,16 @@ class Native:
         delimiter: str,
         header: bool,
         all_varchar: bool,
-        skip: int = 0,
     ) -> None:
         """Registers the CSV file at `path` in the context as the table
         `name`, read with `delimiter` and, when `header`, its first line as
         the column names; `all_varchar` makes every column a string. The
-        library infers the schema now. The first `skip` lines of the file are
-        skipped before the header; a non-zero `skip` needs ABI 1.12."""
-        n = _skip(skip)
-        op = "komira_register_csv" if n == 0 else "komira_register_csv_with_skip"
+        library infers the schema now."""
+        op = "komira_register_csv"
         fn = self._fn(op)
         c_name, c_path = _c_string("name", name), _c_path(path)
         d, h, a = _delimiter(delimiter), _flag("header", header), _flag("all_varchar", all_varchar)
-        if n == 0:
-            self._check(op, ctx, fn(ctx, c_name, c_path, d, h, a))
-        else:
-            self._check(op, ctx, fn(ctx, c_name, c_path, d, h, a, n))
+        self._check(op, ctx, fn(ctx, c_name, c_path, d, h, a))
 
     def register_json(self, ctx: int, name: str, path: str | os.PathLike[str]) -> None:
         """Registers the newline-delimited JSON file at `path` in the context

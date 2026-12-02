@@ -168,17 +168,14 @@ package, and each compares what it prints with that file, every line.
   - A URL (`s3://...`, `https://...`) is not a path: it raises
     `komira.UnsupportedOperation` (`STORAGE_URL_REFUSED`) saying to bind the
     objects with `add_sql_binding` and `komira.files` and query the name.
-- `register_csv(name, path, *, delimiter=",", header=True, all_varchar=False, skip=0)`
+- `register_csv(name, path, *, delimiter=",", header=True, all_varchar=False)`
   registers a CSV file as the table `name`, the table SQL's `read_csv` makes
   of the same file, and `register_json(name, path)` a newline-delimited JSON
   file (one object per line), the table `read_json` makes.
   - The engine infers the column names and types when the call is made, and
     every later query reads the file with them. An empty CSV field and a JSON
     `null` or missing key read as NULL.
-  - `delimiter` is the one ASCII character between fields, `skip` is the
-    number of lines to skip at the start of the file before the header (as in
-    SQL's `read_csv(..., skip = n)`; pandas calls it `skiprows`, which
-    `komira.read_csv` takes too; a `skip` above 0 needs ABI 1.12), and
+  - `delimiter` is the one ASCII character between fields, and
     `all_varchar=True` makes every column a string. With `header=False`
     every line is a row and the columns are named `column0`, `column1`, ...
     as DuckDB names them.

@@ -1,15 +1,12 @@
-# komira_register_csv_with_skip and komira_csv_binding_with_skip: a CSV file
-# whose first lines are not data (ABI 1.12).
+# komira_csv_binding_with_skip: the binding of a CSV file whose first lines are
+# not data (ABI 1.12).
 #
-# Rows: a file with a note line above the header registers with skip 1; a
-# file of no note registers with skip 0; a NULL context is -1; a NULL name or
-# NULL path is -2 with the named last error; a negative skip is -3 with the
-# CSV_SKIP_NEGATIVE message word for word at step bind, and the name stays
-# free; a skip that leaves no line is -3 with CSV_SKIP_PAST_END word for word.
-# The binding with skip 0 is the bytes of komira_csv_binding; with skip 1 it
-# is other bytes that name the skip param; a NULL context is -1, a NULL path
-# or out_len -2, a negative skip -3 with CSV_SKIP_NEGATIVE and no length
-# written.
+# Rows: the binding with skip 0 is the bytes of komira_csv_binding; with skip
+# 1 it is other bytes that name the skip param one more time, and the same
+# bytes on a second call; a NULL context is -1, a NULL path or out_len -2 with
+# the named last error; a negative skip is -3 with the CSV_SKIP_NEGATIVE
+# message word for word at step bind, and a skip that leaves no line is -3
+# with CSV_SKIP_PAST_END word for word; a refused call writes no length.
 # A gate driver of //src/so:libkomira. It has no dependency: it opens
 # the library with dlopen (RTLD_NOW, through OwnedDLHandle) and calls the
 # C symbols as a foreign host would. A context handle and a string are passed
@@ -77,19 +74,6 @@ def _expect_error(lib: OwnedDLHandle, ctx: Int, want: String, what: String) rais
     _expect(got == want, what + ": the last error is '" + got + "', want '" + want + "'")
 
 
-def _reg(
-    lib: OwnedDLHandle,
-    ctx: Int,
-    name: Int,
-    path: Int,
-    header: Int32,
-    skip: Int64,
-) raises -> Int32:
-    return lib.call["komira_register_csv_with_skip", Int32](
-        ctx, name, path, UInt8(ord(",")), header, Int32(0), skip
-    )
-
-
 def _binding(
     lib: OwnedDLHandle, ctx: Int, path: Int, skip: Int64, out_len: Int
 ) raises -> Int32:
@@ -151,42 +135,15 @@ def main() raises:
     var ctx = lib.call["komira_ctx_new", Int]()
     _expect(ctx != 0, "komira_ctx_new returned NULL")
 
-    _expect(_reg(lib, ctx, _cstr("plain"), plain_c, 1, 0) == 0, "skip 0 was refused")
-    _expect_error(lib, ctx, String(""), "skip 0")
-    _expect(_reg(lib, ctx, _cstr("noted"), note_c, 1, 1) == 0, "skip 1 over a note line was refused")
-    _expect_error(lib, ctx, String(""), "skip 1")
-
-    _expect(_reg(lib, 0, _cstr("t"), note_c, 1, 1) == -1, "NULL ctx is not -1")
-    _expect(_reg(lib, ctx, 0, note_c, 1, 1) == -2, "NULL name is not -2")
-    _expect_error(lib, ctx, String("komira_register_csv_with_skip: name or path is NULL"), "NULL name")
-    _expect(_reg(lib, ctx, _cstr("t"), 0, 1, 1) == -2, "NULL path is not -2")
-    _expect_error(lib, ctx, String("komira_register_csv_with_skip: name or path is NULL"), "NULL path")
-
     var negative = String(
         "CSV_SKIP_NEGATIVE: skip=-1 is negative; skip is the number of lines to skip at the start of the file and"
         " must be 0 or more"
     )
-    _expect(_reg(lib, ctx, _cstr("t"), note_c, 1, -1) == -3, "a negative skip is not -3")
-    _expect_error(lib, ctx, negative, "a negative skip")
-    _expect(lib.call["komira_last_error_step", Int32](ctx) == 2, "a negative skip is not at step bind")
-    _expect(
-        _reg(lib, ctx, _cstr("t"), note_c, 1, 3) == -3,
-        "a skip past the last line is not -3",
+    var past_end = String(
+        "CSV_SKIP_PAST_END: skip=3 skips every line of the file, which has 3 lines; no header or record is left"
+        " to read"
     )
-    _expect_error(
-        lib,
-        ctx,
-        String(
-            "CSV_SKIP_PAST_END: skip=3 skips every line of the file, which has 3 lines; no header or record is left"
-            " to read"
-        ),
-        "a skip past the end",
-    )
-    # Every refusal above left the name `t` free.
-    _expect(_reg(lib, ctx, _cstr("t"), note_c, 1, 1) == 0, "a good call after a refusal was refused")
-    _expect_error(lib, ctx, String(""), "a good call after a refusal")
 
-    # The binding.
     var plain = _bytes_plain(lib, ctx, plain_c)
     _expect(_bytes_with_skip(lib, ctx, plain_c, Int64(0)) == plain, "skip 0 is not the bytes of komira_csv_binding")
     var noted = _bytes_with_skip(lib, ctx, note_c, Int64(1))
@@ -212,6 +169,7 @@ def main() raises:
     _expect(lib.call["komira_last_error_step", Int32](ctx) == 2, "a negative skip binding is not at step bind")
     _expect(out_len[0] == 77, "a refused call set the length")
     _expect(_binding(lib, ctx, note_c, Int64(3), Int(out_len)) == -3, "a skip past the end is not -3")
+    _expect_error(lib, ctx, past_end, "a skip past the end")
     _expect(out_len[0] == 77, "a refused call set the length")
     out_len.free()
     lib.call["komira_ctx_free", NoneType](ctx)

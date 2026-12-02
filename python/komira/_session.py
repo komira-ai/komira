@@ -121,7 +121,6 @@ class Session:
         delimiter: str = ",",
         header: bool = True,
         all_varchar: bool = False,
-        skip: int = 0,
     ) -> None:
         """Registers the local CSV file at `path` as the table `name`, the
         table SQL's `read_csv` makes of the same file with the same options.
@@ -132,26 +131,21 @@ class Session:
         first line holds the column names; `all_varchar=True` makes every
         column a string. With `header=False` every line is a row and the
         columns are named `column0`, `column1`, ... as DuckDB names them.
-        `skip` is the number of lines to skip at the start of the file before
-        the header, as in SQL's `read_csv(..., skip = n)` (pandas calls it
-        `skiprows`); the schema is inferred after them and every later query
-        reads the file after them. A `skip` that leaves no line of the file
-        raises `KomiraError`.
 
         A missing, empty or unreadable file, or a `name` the session already
         has a table under (of any kind, in any case), raises `KomiraError`
         with the engine's message, status -3, and registers nothing. A
         relative `path` is resolved against the working directory now and `~`
         is expanded. An argument of the wrong type is a `TypeError`, and an
-        empty `name`, a `delimiter` that is not one ASCII character or a
-        negative `skip` a `ValueError`, both raised before the library is
-        called. Needs libkomira ABI 1.5, and ABI 1.12 when `skip` is not 0.
+        empty `name` or a `delimiter` that is not one ASCII character a
+        `ValueError`, both raised before the library is called. Needs
+        libkomira ABI 1.5.
         """
         _check_name(name)
         path = _local_path(path)
         with self._held():
             self._native.register_csv(
-                self._live(), name, path, delimiter=delimiter, header=header, all_varchar=all_varchar, skip=skip
+                self._live(), name, path, delimiter=delimiter, header=header, all_varchar=all_varchar
             )
 
     def register_json(self, name: str, path: str | os.PathLike[str]) -> None:

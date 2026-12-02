@@ -2,7 +2,7 @@
 # FFI-BOUNDARY: the C ABI of libkomira, the one file of so that holds
 # pointers.
 # =============================================================================
-# Twenty-nine `@export abi("C")` functions are the library's whole surface today. Their C
+# Twenty-eight `@export abi("C")` functions are the library's whole surface today. Their C
 # prototypes are komira.h, which `//src/so:komira_abi` makes from the golden `abi/komira.tsv`
 # (one row per export, with its types and the version that added it) and builds only while this
 # file's exports are exactly the golden's rows; `src/so/README.md` lists them in prose.
@@ -833,29 +833,14 @@ def komira_sql_stream_run(
     )
 
 
-def _register_csv_call(
-    ctx: Handle, op: String, name: CStr, path: CStr, delimiter: UInt8,
-    has_header: Int32, all_varchar: Int32, skip: Int64,
-) -> Int32:
-    """The body of `komira_register_csv` and `komira_register_csv_with_skip`;
-    `op` names the export in the NULL-argument refusal."""
-    var refused = _nulls(ctx, Int(name), Int(path), op + ": name or path is NULL")
-    if refused != KOMIRA_OK:
-        return refused
-    var session = _session(ctx)
-    try:
-        register_csv(
-            session[], _c_string(name), _c_string(path), delimiter,
-            Int(has_header) != 0, Int(all_varchar) != 0, Int(skip),
-        )
-        return KOMIRA_OK
-    except e:
-        return _bind_refusal(session[], e)
-
-
 @export
 def komira_register_csv(
-    ctx: Handle, name: CStr, path: CStr, delimiter: UInt8, has_header: Int32, all_varchar: Int32
+    ctx: Handle,
+    name: CStr,
+    path: CStr,
+    delimiter: UInt8,
+    has_header: Int32,
+    all_varchar: Int32,
 ) abi("C") -> Int32:
     """Register the CSV file at `path` in the session as the table `name`.
 
@@ -869,22 +854,22 @@ def komira_register_csv(
     name (`TABLE_NAME_EMPTY`) and a name the session already holds
     (`TABLE_ALREADY_REGISTERED`); nothing is registered then.
     """
-    return _register_csv_call(
-        ctx, "komira_register_csv", name, path, delimiter, has_header, all_varchar, 0
-    )
-
-
-@export
-def komira_register_csv_with_skip(
-    ctx: Handle, name: CStr, path: CStr, delimiter: UInt8, has_header: Int32,
-    all_varchar: Int32, skip: Int64,
-) abi("C") -> Int32:
-    """`komira_register_csv` with the first `skip` lines skipped, as `read_csv(...,
-    skip = n)` does (ABI 1.12). A negative `skip` (`CSV_SKIP_NEGATIVE`) or one that
-    leaves no line (`CSV_SKIP_PAST_END`) is `KOMIRA_ERR_ENGINE`; nothing is registered."""
-    return _register_csv_call(
-        ctx, "komira_register_csv_with_skip", name, path, delimiter, has_header, all_varchar, skip
-    )
+    var refused = _nulls(ctx, Int(name), Int(path), "komira_register_csv: name or path is NULL")
+    if refused != KOMIRA_OK:
+        return refused
+    var session = _session(ctx)
+    try:
+        register_csv(
+            session[],
+            _c_string(name),
+            _c_string(path),
+            delimiter,
+            Int(has_header) != 0,
+            Int(all_varchar) != 0,
+        )
+        return KOMIRA_OK
+    except e:
+        return _bind_refusal(session[], e)
 
 
 @export
