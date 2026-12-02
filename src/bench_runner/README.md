@@ -63,13 +63,39 @@ Each column also carries a declared type from its Arrow type (`arrow_declared_ty
 
 Not mapped yet, and so refused: dictionary-encoded strings, booleans, timestamps, times, intervals and nested types.
 
+## Lanes: a library in a worker process
+
+With `--worker PATH` (and `--worker-arg WORD` for each of its arguments, in order; a word may start with `--`), the arm is `WorkerArm` (`worker_arm.mojo`): the program, started with no shell and nothing from the runner's environment, serves one library of a lane, and the runner speaks to it over its stdin and stdout, one line of JSON each way. The lanes are:
+
+- the Python lane (`python/bench_lane` in the repository): pandas, polars and the komira Python SDK;
+- the TypeScript lane (`node/bench_lane` in the repository): nodejs-polars and the komira TypeScript SDK.
+
+The protocol, in `worker_arm.mojo`'s header:
+
+| request | reply |
+|---|---|
+| `{"op":"prepare","threads":N,"memory_limit_bytes":N,"tables":[{"name","path","rows"}]}` | `{"reply":"prepared","lane","library","version","threads","memory_limit","compare"}` |
+| `{"op":"run","key","suite","id","sql","materialize":B}` | `{"reply":"rows","row_count":N,"types":[...]}`, then with `materialize` one line of rows in the form of DuckDB's JSON mode; or `{"reply":"refused","construct":T}`, `{"reply":"bind_fail","message":M}`, `{"reply":"exec_fail","message":M}` |
+| `{"op":"close"}` | `{"reply":"closed"}` (the process stays up for a cold rep's `prepare`) |
+| any | `{"reply":"fault","message":M}`: a fault of the run |
+
+The rows are read by `parse_json_rows`, the reader of DuckDB's own answer, with the declared types the worker names, so both sides of the comparison are cells of the same kinds. A refusal token is letters, digits, `_` and `.` only. A fault, a reply that is not JSON or not one of these, an end of output and a silence past `--max-silence-ms` end the run; so does an exit status other than 0 when the runner closes the worker's stdin at the end. The runner times `run` on its own clock around the request and the reply (a timed run asks for no rows, so its reply is one short line), and the page faults of a run are those of the worker process.
+
+The worker states what its library was given, and the run writes it to `arm.json`: the lane, the library and its version, the threads (pandas runs on one thread, and says so) and the memory limit (pandas and polars have none, and say so). The result's `komira` side holds the times of the arm, whichever library it is, so a run of a lane's library is a result of that library against DuckDB; arm.json names it.
+
+A worker says how its answers are compared (`compare`):
+
+- `typed`: as the in-process arm's, every value exactly as its kind says and the declared column types too (the komira SDKs);
+- `values`: the library holds decimal columns as floats (pandas, polars), so both sides are compared by value alone (`values_only_rows`): every decimal, DuckDB's and the arm's, is the double of its value under the float tolerance, and declared types are not compared. comparison.txt and the console say so.
+
 ## What a run leaves
 
 | file | holds |
 |---|---|
 | `warm/result.json` | the warm result: `komira-bench-result/2`, with every run of every sweep and its page faults |
 | `cold/result.json` | the cold result, only when cold was measured |
-| `comparison.txt` | the tolerance the answers were compared under: floats within the larger of `float_rel_tol` times the larger magnitude and `float_abs_floor`, everything else (declared column types included) exact, then one `allowed departure <reason>` line per entry of the table of allowed departures; it is also printed |
+| `arm.json` | who the arm was: `lane` (`in_process`, `python`, `typescript`), `library`, `version`, `threads`, `memory_limit` (what it was given, in words) and `compare` (`typed` or `values`) |
+| `comparison.txt` | the tolerance the answers were compared under: floats within the larger of `float_rel_tol` times the larger magnitude and `float_abs_floor`, everything else (declared column types included) exact, or, for a values-only arm, decimals as floats and declared types not compared; then one `allowed departure <reason>` line per entry of the table of allowed departures; it is also printed |
 | `queries.sha256` | `<suite>/<id> <sha256 of the text>` per query in run order, then `listing_sha256` of those lines |
 
 ## First run, steady state, and page faults
@@ -106,6 +132,7 @@ komira_bench_runner_main
   [--warm-sweeps N] [--warm-reps N] [--cold-sweeps N --cold-reps N --drop-caches-file PATH]
   [--pass-max X] [--max-silence-ms N]
   [--js-measure-result]
+  [--worker PATH [--worker-arg WORD]...]
 ```
 
 Every value is a flag; nothing is read from the environment. The DuckDB binary is checked against the pin before it is started. The dataset is verified against its manifest, and its lock (`<cache-dir>/locks/`) is read and verified or, if there is none, written from that verification; the lock's fingerprint is in the result. The query text is the file with its trailing newlines and spaces removed. The host class is an opaque label you choose, never the output of `hostname`. `--cores` and `--mem-bytes` are asserted by the caller and written to the result as given; the program does not detect them (the default thread count is `--cores`).
@@ -123,4 +150,44 @@ Exit status: 0 only when every query ran and its values matched, 1 otherwise (a 
 
 ## Tests
 
-`tests/test_inputs.mojo` (digests, tables and scale, flags, the refusal arm, settings), `tests/test_js_measure.mojo` (the summary line and the flag), `tests/test_runner.mojo` (the run over a DuckDB transport, an arm and a cache dropper that live in the test, with a manual clock) and `tests/test_komira_arm.mojo` (the real engine arm over a lineitem-shaped Parquet file and a DuckDB stand-in whose Q6 answer is computed in the test, and the conversion of result batches). No test asserts a duration the machine produced: every time is a number the fakes add to the clock. Each test file's header says what each test proves.
+`tests/test_inputs.mojo` (digests, tables and scale, flags, the refusal arm, settings), `tests/test_js_measure.mojo` (the summary line and the flag), `tests/test_runner.mojo` (the run over a DuckDB transport, an arm and a cache dropper that live in the test, with a manual clock) and `tests/test_worker_arm.mojo` (a lane's worker as the arm, over a worker that lives in the test: the protocol, every broken reply a fault by name, a values-only arm against DuckDB's decimals in a whole run, and arm.json), `tests/test_komira_arm.mojo` (the real engine arm over a lineitem-shaped Parquet file and a DuckDB stand-in whose Q6 answer is computed in the test, and the conversion of result batches). No test asserts a duration the machine produced: every time is a number the fakes add to the clock. Each test file's header says what each test proves.
+
+## Example: flags, a query and the refusal arm
+
+`parse_flags` reads the program's flags and fills the defaults: the thread count is the core count and the memory limit is 80 percent of the memory, rounded down to a whole KiB. `QuerySpec` names one query and hashes its text. `RefusalArm` is an arm that refuses every query with one named construct.
+
+```mojo
+from std.testing import assert_equal, assert_false, assert_raises, assert_true
+from bench_runner import ARM_REFUSED, QuerySpec, RefusalArm, TableBinding, parse_flags
+
+var words = List[String]()
+var text = String(
+    "--duckdb d --cache-dir c --out-dir o --dataset tpch --scale sf1 --suite tpch --query q6"
+    " --sql-file q.sql --hostclass test-class --cpu-model cpu --os linux --komira-version v"
+    " --cores 8 --mem-bytes 1000000 --order-key 0 --order-key 2:desc:nulls_first"
+)
+for p in text.split(" "):
+    words.append(String(p))
+var flags = parse_flags(words)
+assert_equal(flags.threads, 8)
+assert_equal(flags.memory_limit_bytes, 800_000 // 1024 * 1024)
+assert_equal(len(flags.order_keys), 2)
+assert_true(flags.order_keys[1].descending)
+assert_true(flags.order_keys[1].nulls_first)
+
+words.append(String("--bogus"))
+words.append(String("1"))
+with assert_raises(contains="unknown flag"):
+    _ = parse_flags(words)
+
+var query = QuerySpec(String("tpch"), String("q6"), String("tpch"), String("abc"))
+assert_equal(query.key(), String("tpch/q6"))
+assert_equal(query.sha256(), String("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"))
+
+var arm = RefusalArm()
+arm.prepare(List[TableBinding](), 4, 4096)
+var answer = arm.run(query, True)
+assert_equal(answer.kind, ARM_REFUSED)
+assert_equal(answer.detail, String("no_engine_arm"))
+assert_false(answer.completed())
+```

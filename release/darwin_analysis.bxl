@@ -1,8 +1,11 @@
 # The macOS set analyses: //release:mopm_darwin_libs and the macOS Python harness tests
 # (DARWIN_PYTHON_HARNESS, darwin_libs.bzl), configured for darwin-arm64 and analysed, with every
 # target of their closure, as release-macos.yml's two build steps would configure and analyse them;
-# and //release:mopm_release_artifacts, the directory release.yml's mopm-stage stages, configured for
-# linux-x86_64 as that job builds it (its transition configures the macOS set inside it for darwin-arm64).
+# //release:mopm_release_artifacts, the directory release.yml's mopm-stage stages, configured for
+# linux-x86_64 as that job builds it (its transition configures the macOS set inside it for darwin-arm64);
+# and the macOS npm targets of npm.yml's macOS job (DARWIN_NPM, darwin_libs.bzl), configured for
+# darwin-arm64 as that job builds them, with //release:npm_packages_macos_arm64, the npm set it builds,
+# configured for linux-x86_64 (its transition configures the macOS package inside it for darwin-arm64).
 #
 #   ./buck2 bxl --config-file release/darwin_analysis.buckconfig komira//release/darwin_analysis.bxl:check
 #
@@ -25,13 +28,23 @@
 # states its triple (ZigExeInfo) is compared with the execution platform it is configured for. A
 # Linux tool configured for the macOS execution platform analyses fine and fails only on the
 # worker, with "cannot execute binary file".
+#
+# The macOS build of every //src library (//release:darwin_src_libs, darwin_src.bzl), which
+# release-macos.yml builds after the merge, is held here in two ways. First its committed files: the
+# check fails, naming each file to add or delete, when they are not every library target of //src less
+# DARWIN_SRC_EXCLUDED (darwin_src.bxl `stale`), so a new library joins the list in its own pull request.
+# Then the list itself is configured for darwin-arm64 and analysed with the rest, so a library that is
+# incompatible with darwin-arm64, or fails analysis there, fails the pull request that makes it so,
+# unless its row in DARWIN_SRC_EXCLUDED says why it is left out.
 
-load(":darwin_libs.bzl", "DARWIN_PYTHON_HARNESS")
+load(":darwin_libs.bzl", "DARWIN_NPM", "DARWIN_NPM_SET", "DARWIN_PYTHON_HARNESS")
+load(":darwin_src.bxl", darwin_src_stale = "stale")
 load(":exec_tools.bzl", "exec_tool_refusal")
 load("@komira//tools/build/mojo:providers.bzl", "ZigExeInfo")
 
 DARWIN_ARM64 = "komira//tools/build/platforms:darwin-arm64"
 DARWIN_SET = "komira//release:mopm_darwin_libs"
+DARWIN_SRC_SET = "komira//release:darwin_src_libs"
 
 # The directory release.yml's mopm-stage stages (mopm_artifacts.bzl, `mopm_release_artifacts`): configured for the
 # Linux platform, as that step builds it; its rule configures the macOS set for darwin-arm64 through a transition.
@@ -64,17 +77,32 @@ def _check(ctx):
     ctx.output.print("darwin_analysis: {} configured and analysed".format(target.label))
     roots = [target]
 
+    # The list of every //src library: its files are the graph's, then it is configured and analysed.
+    text = darwin_src_stale(ctx)
+    if text:
+        fail("darwin_analysis: " + text)
+    src_set = _configured(ctx, DARWIN_SRC_SET)
+    ctx.analysis(src_set)
+    ctx.output.print("darwin_analysis: {} is current, configured and analysed".format(src_set.label))
+    roots.append(src_set)
+
     # The release's directory, for Linux, with the macOS set inside it for darwin-arm64: its analysis merges the
     # two trees (mopm_artifacts.bzl's `merge_trees` fails it, naming the path, on a tree it would stage wrong).
     release = _configured(ctx, RELEASE_SET, LINUX_X86_64)
     _layout_of(ctx, release, RELEASE_SET)
     ctx.output.print("darwin_analysis: {} configured and analysed".format(release.label))
     roots.append(release)
-    for label in DARWIN_PYTHON_HARNESS:
+    for label in DARWIN_PYTHON_HARNESS + DARWIN_NPM:
         t = _configured(ctx, label)
         ctx.analysis(t)
         ctx.output.print("darwin_analysis: {} configured and analysed".format(t.label))
         roots.append(t)
+
+    # The npm set with the macOS package, for Linux, as npm.yml's macOS job builds it.
+    npm_set = _configured(ctx, DARWIN_NPM_SET, LINUX_X86_64)
+    ctx.analysis(npm_set)
+    ctx.output.print("darwin_analysis: {} configured and analysed".format(npm_set.label))
+    roots.append(npm_set)
 
     # The exec deps of every target of the closure, each once.
     q = ctx.cquery()

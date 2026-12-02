@@ -2,7 +2,7 @@
 
 `load` opens the library from a directory, once per process, checks that its
 ABI major version is the one this package was written for, and binds the
-calls of `_FUNCTIONS` (the newest from ABI 1.10); every failure is a `LibraryLoadError` that says which
+calls of `_FUNCTIONS` (each with the ABI minor that added it); every failure is a `LibraryLoadError` that says which
 library and why. `Native` holds the bound calls and turns their status codes
 into `KomiraError`, with the context's last error, read with the two-call
 protocol, as the message, and, from ABI 1.7, its code and step as the error's
@@ -59,6 +59,12 @@ DataFrame's terminal sends (komira/_frame.py). The run handle calls of ABI 1.6 (
 `run_cancel`, `run_progress`) and `sql_stream_run`, which runs a statement
 under a handle that another thread cancels and reads the progress of, are what
 `_run.run_sql` makes; `has` says whether the library has a call.
+`register_arrow_stream` (ABI 1.9) drains an Arrow C stream into a table
+held in memory, which `Session.register` hands it from a frame or any object
+with the Arrow PyCapsule stream interface.
+`add_sql_binding` (ABI 1.10) binds a SQL name to the bytes of a
+`WireBoundSource`, which `Session.add_sql_binding` makes of a `komira.files`
+source after it seals the source's credential.
 """
 
 from __future__ import annotations
@@ -87,8 +93,16 @@ KOMIRA_ERR_BUFFER_TOO_SMALL = -4
 # A run stopped by komira_run_cancel (ABI 1.6).
 KOMIRA_ERR_CANCELLED = -6
 
-# The scope a credential is sealed in: the session (src/so/abi/komira.tsv).
+# The scope a credential is sealed in and a source is bound in: the session
+# (src/so/abi/komira.tsv).
 KOMIRA_BIND_SESSION = 1
+
+# The Hive partitioning modes of komira_parquet_source (the KOMIRA_HIVE_*
+# constants of src/so/abi/komira.tsv): partition columns when every file has
+# the same keys, partition columns with files whose keys differ refused, none.
+KOMIRA_HIVE_AUTO = 0
+KOMIRA_HIVE_ON = 1
+KOMIRA_HIVE_OFF = 2
 
 # The step of a refusal, komira_last_error_step's answer, as the name the
 # error's `step` carries (the KOMIRA_STEP_* constants of src/so/abi/komira.tsv).
@@ -117,6 +131,7 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
     "komira_last_error_step": (7, ctypes.c_int32, [ctypes.c_void_p]),
     "komira_register_parquet": (1, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p]),
     "komira_parquet_schema": (1, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
+    "komira_parquet_source": (11, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int32] + _Out),
     "komira_csv_binding": (
         1,
         ctypes.c_int32,
@@ -164,7 +179,13 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
         ctypes.c_int32,
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.POINTER(_arrow.ArrowArrayStream)],
     ),
-    "komira_arrow_binding": (10, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
+    "komira_register_arrow_stream": (9, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p]),
+    "komira_add_sql_binding": (
+        10,
+        ctypes.c_int32,
+        [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.c_int32],
+    ),
+    "komira_arrow_binding": (12, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
 }
 
 _log = logging.getLogger("komira")
@@ -576,6 +597,15 @@ class Native:
         c_path = _c_path(path)
         return self._out("komira_parquet_schema", ctx, lambda fn, b, c, n: fn(ctx, c_path, b, c, n))
 
+    def parquet_source(self, ctx: int, path: str | os.PathLike[str], hive_partitioning: int) -> bytes:
+        """The `WireParquetSource` bytes of the Parquet files at `path` (one
+        file, a glob or a directory), with the Hive partition columns the
+        `KOMIRA_HIVE_*` mode `hive_partitioning` asks for. Needs ABI 1.11."""
+        c_path = _c_path(path)
+        return self._out(
+            "komira_parquet_source", ctx, lambda fn, b, c, n: fn(ctx, c_path, hive_partitioning, b, c, n)
+        )
+
     def csv_binding(
         self, ctx: int, path: str | os.PathLike[str], *, delimiter: str, has_header: bool, all_varchar: bool
     ) -> bytes:
@@ -590,7 +620,7 @@ class Native:
         return self._out("komira_json_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, b, c, n))
 
     def arrow_binding(self, ctx: int, path: str | os.PathLike[str]) -> bytes:
-        """The `WireScanBinding` bytes of the Arrow IPC file at `path` (ABI 1.10)."""
+        """The `WireScanBinding` bytes of the Arrow IPC file at `path` (ABI 1.12)."""
         c_path = _c_path(path)
         return self._out("komira_arrow_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, b, c, n))
 
@@ -694,6 +724,26 @@ class Native:
         stream = _arrow.ArrowArrayStream()
         self._check(op, ctx, fn(ctx, data, len(data), ctypes.byref(stream)))
         return stream
+
+    def register_arrow_stream(self, ctx: int, name: str, stream: int) -> None:
+        """Drains the Arrow C stream at the address `stream` into a table the
+        context holds in memory and registers it as `name`, replacing any
+        table of that name. The library calls the stream's `release` once,
+        whatever the status, unless it was released already; the caller
+        keeps the struct. Needs ABI 1.9."""
+        op = "komira_register_arrow_stream"
+        fn = self._fn(op)
+        self._check(op, ctx, fn(ctx, _c_string("name", name), stream))
+
+    def add_sql_binding(self, ctx: int, name: str, source: bytes, scope: int = KOMIRA_BIND_SESSION) -> None:
+        """Binds the SQL name `name` on the context to the source `source`,
+        the bytes of a `WireBoundSource` (which may hold NUL bytes), in
+        `scope`, replacing any table of that name. Needs ABI 1.10."""
+        op = "komira_add_sql_binding"
+        fn = self._fn(op)
+        if not isinstance(source, bytes):
+            raise TypeError("source must be bytes, not {}".format(type(source).__name__))
+        self._check(op, ctx, fn(ctx, _c_string("name", name), source, len(source), scope))
 
     def _out(self, op: str, ctx: int, call: Callable[[ctypes._CFuncPtr, object, int, object], int]) -> bytes:
         """The bytes of the two-call `op`, or its KomiraError."""

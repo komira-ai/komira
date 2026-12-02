@@ -1,13 +1,23 @@
 # Readers
 
 `komira.read_parquet(path)`, `komira.read_csv(path, *, sep=",",
-header="infer")` (`header=None` for a file with no header line) and
+header="infer")` (`header=None` for a file with no header line, whose
+columns are named `column0`, `column1`, ... as DuckDB names them; pandas
+would name them `0`, `1`, ...) and
 `komira.read_json(path, lines=True)` (one object per line; `lines=False` is
 refused). Each reads the file's schema now, so a missing file raises at the
-reader; paths are taken as `register_parquet` takes them. Each takes
+reader; paths are taken as `register_parquet` takes them. `read_parquet`
+also takes a glob (`"sales/*.parquet"`, `"ds/**/*.parquet"`), whose matching
+files read as one frame in sorted order of their paths, or a folder, whose
+`.parquet` files below it do; the `key=value` folders of their paths (any
+folder of the path, as `register_parquet` reads them) are columns after the
+files' own when every file has the same keys. A glob that
+matches nothing raises `BindError` naming it (`PARQUET_GLOB_NO_MATCH`). Each takes
 `session=`, the session the frame runs on; without it, the process's
 default session, made by the first reader called without one. No table name
-is registered.
+is registered. pandas' chunked reading, `read_csv(path, chunksize=n)` or
+`iterator=True`, raises `UnsupportedOperation` by name: chunked reading waits
+for the engine to hand out batches as it makes them.
 
 `komira.read_feather(path, columns=None)` (newer than 0.1.1623) reads one local Arrow IPC file
 (Feather v2: the File format, which starts and ends with `ARROW1`; the
@@ -27,7 +37,7 @@ strings it stands for, and a `large_string` column reads as a string column (a
 record batch of more than 2 GiB of its text is refused when the frame runs). polars' `write_ipc` writes strings as `utf8_view` unless
 given `compat_level=polars.CompatLevel.oldest()`. The file is read again when the
 frame runs, and a column found with another type than at the reader is refused by
-name. It needs libkomira ABI 1.10.
+name. It needs libkomira ABI 1.12.
 
 `komira.read_orc` is refused by name (newer than 0.1.1623): the engine does not run an ORC scan.
 

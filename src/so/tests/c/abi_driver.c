@@ -42,6 +42,10 @@
  * answers), run on a context with no table registered, answers what
  * komira_sql_stream answers for the same file.
  *
+ * And it binds tables with komira_add_sql_binding: a WireBoundSource it
+ * encodes by hand names a local Parquet file, SQL reads the table by name, and
+ * a second binding of the name replaces it (binding_cases.h).
+ *
  * Exit 0 only if every check holds; each failure prints one line. */
 #include <dlfcn.h>
 #include <pthread.h>
@@ -72,6 +76,7 @@ DECLARE(komira_last_error_code);
 DECLARE(komira_last_error_step);
 DECLARE(komira_register_parquet);
 DECLARE(komira_parquet_schema);
+DECLARE(komira_parquet_source);
 DECLARE(komira_csv_binding);
 DECLARE(komira_json_binding);
 DECLARE(komira_arrow_binding);
@@ -89,6 +94,7 @@ DECLARE(komira_run_progress);
 DECLARE(komira_sql_stream_run);
 DECLARE(komira_plan_stream);
 DECLARE(komira_register_arrow_stream);
+DECLARE(komira_add_sql_binding);
 
 static int bind_all(void *lib) {
     int missing = 0;
@@ -110,6 +116,7 @@ static int bind_all(void *lib) {
     BIND(komira_last_error_step);
     BIND(komira_register_parquet);
     BIND(komira_parquet_schema);
+    BIND(komira_parquet_source);
     BIND(komira_csv_binding);
     BIND(komira_json_binding);
     BIND(komira_arrow_binding);
@@ -127,6 +134,7 @@ static int bind_all(void *lib) {
     BIND(komira_sql_stream_run);
     BIND(komira_plan_stream);
     BIND(komira_register_arrow_stream);
+    BIND(komira_add_sql_binding);
 #undef BIND
     return missing;
 }
@@ -667,16 +675,13 @@ static void text_source_cases(void) {
         CHECK(a.n_fields == 2 && strcmp(a.names[1], "name") == 0 && strcmp(a.formats[1], "u") == 0);
         CHECK(a.rows == 2 && a.n_values == 2 && a.values[0] == 4 && a.values[1] == 5);
     }
-    /* No header: the table registers, and a query on it is refused by name
-       at lower (as read_csv(..., header=false) is), *out left as written. */
+    /* No header: every line is a row, and the columns are named column0,
+       column1 as DuckDB names them. */
     CHECK(p_komira_register_csv(ctx, "bare", bare, ',', 0, 0) == KOMIRA_OK);
-    {
-        struct ArrowArrayStream untouched;
-        memset(&untouched, 0, sizeof untouched);
-        CHECK(p_komira_sql_stream(ctx, "SELECT count(*) AS n FROM bare", &untouched) == KOMIRA_ERR_ENGINE);
-        CHECK(untouched.release == NULL);
-        const char *why = last_error_text(ctx, text, sizeof text);
-        CHECK(starts_with(why, "lower: ") && strstr(why, "header=false") != NULL);
+    if (query(ctx, "SELECT column1, column0 FROM bare ORDER BY column1", &a) == 0) {
+        CHECK(a.n_fields == 2 && strcmp(a.names[0], "column1") == 0 && strcmp(a.names[1], "column0") == 0);
+        CHECK(strcmp(a.formats[0], "l") == 0 && strcmp(a.formats[1], "l") == 0);
+        CHECK(a.rows == 2 && a.n_values == 2 && a.values[0] == 8 && a.values[1] == 10);
     }
     CHECK(p_komira_register_csv(ctx, "people_text", people, ',', 1, 1) == KOMIRA_OK);
     if (query(ctx, "SELECT id, score FROM people_text", &a) == 0) {
@@ -1064,6 +1069,10 @@ static void options_cases(void) {
    file stays under 1000 lines. */
 #include "plan_cases.h"
 
+/* The cases of komira_add_sql_binding, in a file of their own for the same
+   reason. */
+#include "binding_cases.h"
+
 int main(void) {
     void *lib = dlopen("./libkomira.so", RTLD_NOW);
     if (lib == NULL) {
@@ -1128,6 +1137,9 @@ int main(void) {
     uint8_t out[16];
     uint64_t out_len = 0;
     CHECK(p_komira_parquet_schema(ctx, "no_such_file.parquet", out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
+    CHECK(p_komira_parquet_source(ctx, "no_such_dir/*.parquet", KOMIRA_HIVE_AUTO, out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
+    CHECK(p_komira_parquet_source(ctx, "no_such_file.parquet", KOMIRA_HIVE_OFF, out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
+    CHECK(p_komira_parquet_source(ctx, "no_such_file.parquet", KOMIRA_HIVE_ON, out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
     CHECK(p_komira_csv_binding(ctx, "no_such_file.csv", ',', 1, 0, out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
     CHECK(p_komira_json_binding(ctx, "no_such_file.json", out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
     CHECK(p_komira_arrow_binding(ctx, "no_such_file.arrow", out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
@@ -1192,5 +1204,6 @@ int main(void) {
     options_cases();
     plan_stream_cases();
     arrow_stream_cases();
+    binding_cases();
     return failures == 0 ? 0 : 1;
 }

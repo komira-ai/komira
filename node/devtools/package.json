@@ -4,7 +4,7 @@
   "private": true,
   "description": "The TypeScript compiler and Node.js types that check and compile the komira Node.js package; never published.",
   "devDependencies": {
-    "@types/node": "20.19.43",
+    "@types/node": "22.20.5",
     "typescript": "5.9.3"
   }
 }

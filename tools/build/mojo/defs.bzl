@@ -36,7 +36,7 @@ load("@komira//tools/build/native:shared.bzl", "NativeSharedInfo")
 load(":native_facts.bzl", "NATIVE_ATTRS", "native_facts", "native_refusal")
 load(":native_reach.bzl", "NATIVE_REACH_ATTRS", "native_reach", "native_reach_kwargs")
 load(":opt_level.bzl", "MojoOptLevelInfo", "SHIPPED_OPT_LEVEL", "TEST_OPT_LEVEL", "opt_level_args")
-load(":dlopen.bzl", "DLOPEN_ATTRS", "dlopen_refusal", "dlopen_rows")
+load(":dlopen.bzl", "DLOPEN_ATTRS", "dlopen_closure", "dlopen_refusal", "dlopen_rows")
 load(":helpers.bzl", "HELPER_ATTRS", "helper_files")
 load(":readme.bzl", "readme_gate", "readme_kwargs")
 load(":run_check.bzl", "run_check_validation")
@@ -177,8 +177,10 @@ def _library_impl(ctx):
 
     test_data = _admit_test_data(ctx)
     # The pinned system libraries the packages in `deps` (and `test_deps`) load at run time: given to every run of a test, the README examples and the coverage
-    # and mutation runs as `--lib-dir` arguments beside the `--env` ones (system_libs.bzl). The library's own MojoInfo carries those of `deps` only.
-    system_libs = dep_system_libs(ctx.attrs.deps)
+    # and mutation runs as `--lib-dir` arguments beside the `--env` ones (system_libs.bzl). The library's own MojoInfo carries its `lib_dirs` and those of
+    # `deps`, so a library or test that depends on it gets them too.
+    # `lib_dirs` are this library's own: directories the build makes, first.
+    system_libs = merge_system_libs([list(ctx.attrs.lib_dirs), dep_system_libs(ctx.attrs.deps)])
     env_args = run_args(_env_args("{}: test_env".format(ctx.label.raw_target()), ctx.attrs.test_env), merge_system_libs([system_libs, dep_system_libs(ctx.attrs.test_deps)]))
     where = str(ctx.label.raw_target())
     test_defines = define_args(where, "test_assert_level", ctx.attrs.test_assert_level, "test_defines", ctx.attrs.test_defines)
@@ -241,16 +243,17 @@ def _library_impl(ctx):
     # which installs it at share/doc/<conda name>/README.md) refuses relative
     # links: the installed copy has no neighbours.
     ships = conda_name != None and conda_refusal == None
-    readme_marker = readme_gate(ctx, tc, import_name, ungated_tset, _link_tail(c_link), env_args, ships, _readme_test, owner = bool(native.c_direct), rerun = rerun_env(ctx))
-    if readme_marker != None:
+    readme = readme_gate(ctx, tc, import_name, ungated_tset, _link_tail(c_link), env_args, ships, _readme_test, owner = bool(native.c_direct), rerun = rerun_env(ctx))
+    if readme != None:
         if "readme" in test_subtargets:
             fail("{}: a test_srcs file is named `readme.mojo`; `[tests][readme]` is the README's examples".format(ctx.label))
         # [generated] and [file]: the programs and README.md the gate ran;
-        # [objects]: an owner's README programs as objects, for its shared library's README check (shared.bzl).
-        test_subtargets["readme"] = [DefaultInfo(default_output = readme_marker[0], other_outputs = [readme_marker[1]], sub_targets = {"file": [DefaultInfo(default_output = ctx.attrs.readme)], "generated": [DefaultInfo(default_output = readme_marker[1])], "objects": [DefaultInfo(default_output = readme_marker[3])]})]
-        markers.append(readme_marker[0])
+        # [objects]: an owner's README programs as objects, for its shared library's README check (shared.bzl);
+        # a source-first README's [fill] and one per example file, an inline one's [migrated] (readme.bzl).
+        test_subtargets["readme"] = [DefaultInfo(default_output = readme.marker, other_outputs = [readme.generated], sub_targets = readme.sub_targets)]
+        markers.append(readme.marker)
         if cov_link:
-            coverage_readme(ctx, tc, _build_executable, readme_marker, ungated_tset, _link_tail(c_link), src_dir, import_name, root, env_args, cov_bins, cov_runs)
+            coverage_readme(ctx, tc, _build_executable, readme, ungated_tset, _link_tail(c_link), src_dir, import_name, root, env_args, cov_bins, cov_runs)
 
     # With coverage on, the README's run (above) and the gate (coverage.bzl);
     # only the conda package waits for them and the runs, never this package.
@@ -291,6 +294,7 @@ def _library_impl(ctx):
             conda_name = conda_name,
             conda_refusal = conda_refusal,
             dlopen = dlopen_rows(ctx),
+            opens = dlopen_closure(ctx, import_name, ctx.attrs.deps),
             direct = sorted([d[MojoInfo].import_name for d in ctx.attrs.deps if MojoInfo in d]),
             direct_conda = {
                 d[MojoInfo].import_name: struct(name = d[MojoInfo].conda_name, refusal = d[MojoInfo].conda_refusal)
@@ -407,11 +411,21 @@ mojo_library_rule = rule(
         "test_data": attrs.dict(attrs.string(), attrs.one_of(attrs.list(attrs.source()), attrs.dict(attrs.string(), attrs.source())), default = {}),
         # Environment for every gated test of this library.
         "test_env": attrs.dict(attrs.string(), attrs.string(), default = {}),
+        # Directories of shared libraries the library opens by name at run time
+        # and the build makes (not the pinned conda-forge files of
+        # system_libs.bzl): `//src/so:libkomira[mojo_host_dist]` for src/komira.
+        # Every run of its welded tests, README examples, coverage and mutation
+        # runs, and those of a library or test that depends on it, gets each as
+        # `--lib-dir` (MojoInfo.system_libs). A compile is never given them.
+        "lib_dirs": attrs.list(attrs.source(), default = []),
         # The package's README.md and the tool that runs its examples; the
         # macro sets both, or neither (readme.bzl, readme_gate). No default tool: the tool is
         # itself built from a mojo_library, so a default would be a cycle.
         "readme": attrs.option(attrs.source(), default = None),
         "readme_tool": attrs.option(attrs.exec_dep(providers = [RunInfo]), default = None),
+        # A source-first README's example files, `glob(["examples/*.mojo"])`:
+        # each a welded test of its own, the README held to them (readme.bzl).
+        "readme_examples": attrs.option(attrs.list(attrs.source()), default = None),
     } | COVERAGE_ATTRS | DLOPEN_ATTRS | MUTATION_ATTRS | NATIVE_ATTRS | NATIVE_REACH_ATTRS | LIBRARY_DEFINE_ATTRS | HANG_LIMIT_ATTRS | RERUN_ATTRS | _TOOLCHAIN_ATTR,
 )
 

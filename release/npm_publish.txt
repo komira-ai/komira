@@ -1,0 +1,9 @@
+# The publish gate of .github/workflows/npm.yml: whether its `publish` job publishes the npm packages
+# of //release:npm_packages to the registry (docs/ci.md, "npm.yml: publishing the npm packages").
+# npm publishing is on, by the owner's go (docs/design/typescript_package.md, D4, ruled A): npm.yml
+# publishes the packages on every push to main, from the first version in which sql works from the
+# installed package on Linux and on macOS. Changed to `publish: off`, npm.yml builds and tests the
+# packages on every push to main, and the publish, the smoke, the two staged tests and the promotion are
+# skipped. One line,
+# `publish: off` or `publish: on`; //release:npm_publish_gate_cases refuses any other text.
+publish: on

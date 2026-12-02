@@ -54,15 +54,38 @@ DARWIN_PACKAGES = darwin_packages()
 # The macOS Python harness tests: release-macos.yml's step `build the macOS Python harness tests`
 # builds exactly these, after the set, for darwin-arm64 (//:release_macos_cases holds the step's
 # args to this list), and pr.yml's analysis of the set analyses them too (release/darwin_analysis.bxl),
-# so a target of their closure that cannot run on a macOS worker fails in its pull request. The
-# last is every common-task example on the macOS arm64 wheel (python/docs/tasks/BUCK).
+# so a target of their closure that cannot run on a macOS worker fails in its pull request. Then
+# the aggregate of the common-task examples' macOS twins, every example and probe on the macOS
+# arm64 wheel on CPython 3.13, and one run of them all on each other supported minor
+# (python/docs/tasks/BUCK), and the aggregate of the SQL tasks' macOS twins
+# (python/docs/sql_tasks/BUCK).
 DARWIN_PYTHON_HARNESS = [
     "komira//tools/build/examples/python_binding:hello",
     "komira//tools/build/examples/python_binding:refuses_missing_lib",
     "komira//tools/build/examples/python_binding:refuses_wrong_add",
     "komira//tools/build/examples/python_binding:refuses_wrong_sum",
+    "komira//python/docs/sql_tasks:examples_macos_arm64",
     "komira//python/docs/tasks:examples_macos_arm64",
+    "komira//python/docs/tasks:examples_py311_macos_arm64",
+    "komira//python/docs/tasks:examples_py312_macos_arm64",
+    "komira//python/docs/tasks:examples_py314_macos_arm64",
 ]
+
+# The macOS npm targets: .github/workflows/npm.yml's macOS job (build-macos-arm64) builds the platform
+# package and runs its install test and the TypeScript task examples against the packages installed from a
+# loopback registry, for darwin-arm64 (and its staged-test-macos-arm64 runs the examples against the staged
+# version as npmjs.com serves it, install_from_npmjs_macos_arm64), then builds the npm set with the macOS package
+# (DARWIN_NPM_SET, for Linux: its transition configures the macOS package inside it), and pr.yml's
+# analysis of the macOS set analyses them too (release/darwin_analysis.bxl), so a target of their closure that cannot run on a macOS worker fails in
+# its pull request.
+DARWIN_NPM = [
+    "komira//node:package_macos_arm64",
+    "komira//node:install_test_macos_arm64",
+    "komira//node/docs/tasks:install_from_npmjs_macos_arm64",
+    "komira//node/docs/tasks:install_from_registry_macos_arm64",
+]
+
+DARWIN_NPM_SET = "komira//release:npm_packages_macos_arm64"
 
 def _impl(ctx):
     tree = {}

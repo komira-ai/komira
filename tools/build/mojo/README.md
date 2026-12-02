@@ -188,6 +188,89 @@ until it moves to the Zig module.
   fails unless one of them references the library's C, so the installed
   README run calls the shared library it ships.
 
+#### Source-first READMEs
+
+A library whose README shows each example from a file lists the files
+([docs/design/documentation_tests.md](../../../docs/design/documentation_tests.md)). This is the
+one framework of every document in komira that shows code: the common-task pages
+([docs/tasks/README.md](../../../docs/tasks/README.md)) are held by the same rules, from the same
+code, through the same `check` and `fill` (the `readme` and `task` rows of the rule table in
+`tools/build/readme_examples/include.zig`; the Starlark side of both is
+`tools/build/readme_examples/pages.bzl`).
+
+```python
+mojo_library(
+    name = "anomaly",
+    srcs = glob(["anomaly/**/*.mojo"]),
+    readme_examples = glob(["examples/*.mojo"]),
+)
+```
+
+The README shows each file through an include marker on the line before
+its fence, and the fence body is the file less its final line feed:
+
+````markdown
+<!-- include examples/validate_series.mojo -->
+```mojo
+from anomaly import Series
+
+
+def main() raises:
+    var s = Series("latency/p50")
+```
+````
+
+`mojo_adopted_library` takes `readme_examples` the same way. Then:
+
+- **One welded test per file**, `[tests][readme][<name>]`: the file compiled
+  against the library (the ungated package) and run through the gate,
+  labelled `<target>:examples/<name>.mojo`, on every platform the library
+  builds for. The file is staged at its path from the cell root, so a
+  failure names `<package>/examples/<name>.mojo:<line>`, a file the author
+  can open. `<name>` is lower-case letters, digits and underscores, and not
+  `check`, `file`, `fill`, `generated`, `migrated` or `objects`. The list is the glob,
+  so analysis has it: no dynamic action.
+- **An expected output**, `examples/<name>.expected_output.txt` beside
+  `examples/<name>.mojo`: the example's test then also holds its stdout to
+  that file byte for byte (`gate mojo --stdout`, then the tool's
+  `compare-output`), and a difference fails naming
+  `<package>/examples/<name>.expected_output.txt:<line>` with both lines and
+  both texts. The macro adds every such file of the package to
+  `readme_examples` itself, so a glob of `examples/*.mojo` leaves none
+  unchecked; one with no `.mojo` of its name is refused. The README may show
+  it with the same include marker, in a ```` ```text ```` fence. An example
+  with no expected output passes on exit 0, as before.
+- **The freshness check** (the tool's `check --kind readme`, welded beside
+  them): every listed `.mojo` is shown by exactly one include, every
+  ```` ```mojo ```` fence (`mojo module` too) is an include, each included
+  fence is its file byte for byte (an empty file, one with a carriage return
+  or a byte order mark, one that does not end in a line feed, and a line
+  ending in a space or a tab are refused), a ```` ```text ```` fence right
+  after code or an included fence is an include or carries
+  `<!-- not-tested: <reason> -->`, and the inline
+  model's `mojo-hidden` comments and misspelt markers are refused. Each
+  refusal names `README.md:<line>`. It is `[tests][readme][check]` on its
+  own. With no file listed and no example shown
+  the marker reads `NO EXAMPLE`; `release-check` still refuses such a README
+  when it is released.
+- **`[tests][readme][fill]`** is the patch that makes the README fresh (each
+  included fence rewritten from its file, nothing else): build it and apply
+  it with `git apply`. The stale refusal says so.
+- `generate` still runs, reading an included fence as a whole program, for
+  `[generated]` and the coverage build; the installed README's run
+  (`release/readme_e2e`) reads it the same way.
+
+A library still on the inline model refuses an include marker in its
+README, naming its line: nothing would hold that fence to a file. Its
+`[tests][readme][migrated]`, built only when asked for, is the README made
+source-first by the tool's `migrate` (the README and `examples/example_<n>.mojo`,
+to copy over the package), proven in the same build by `migrate --verify`:
+each file is the program the gate runs today for its fence, and the README
+differs only inside its examples. A README example that must fail is
+`mojo_readme_example_failure` (`readme.bzl`): it builds only when the run
+fails with a given text, which is how the tool's fixtures show a broken
+example going red, naming its file and line.
+
 Test 38 ([`tests/README.md`](../tests/README.md#38-readme-examples); its
 `run_tests.sh` case is stale until komira-ai/komira#1281 replaces it) builds
 a README that uses every form and two whose examples declare the same names,
@@ -274,6 +357,8 @@ branch coverage runs, the mutation runs, a `mojo_test` and a `mojo_shared_lib`'s
 `LD_LIBRARY_PATH` after the compiler's lib on Linux and puts them first in `DYLD_FALLBACK_LIBRARY_PATH` on macOS. The directories are unpacked from
 the sha256-pinned packages of the graph, so a run finds the pinned file and nothing of the worker's; a compile is never given them, a `mojo_binary`'s
 run check is not (it runs with no library path at all), and a package that pins nothing changes no command. The proof is `tests//negative/adopt_system_libs`: its positive targets are ordinary builds (a library's welded test, its kcov run `[coverage][tests]` and branch run `[coverage][branch]`, a `mojo_test` under `buck2 test`, and a `mojo_shared_lib` whose driver calls an export that opens the library; a `mojo_shared_lib`'s gate and coverage drivers are given the directories of its `deps` too), and the scenario `planted_red_builds_adopt_system_libs` asserts that the same dependent of a `:lib` that forgot its pins fails its welded test and its `mojo_test` with the loader's refusal, that a library naming the adopted label in `test_deps` only builds, and that its dependent then fails its own welded test (it gets no directories). A library two levels below the adopted label (`:consumer2`) is an ordinary green target: the directories travel through `deps` of `deps`. The kcov, branch and shared-library runs are not asserted red.
+
+A `mojo_library` whose code opens a shared library the build makes, rather than a pinned conda-forge one, names that library's directory in `lib_dirs` (`lib_dirs = ["//src/so:libkomira[mojo_host_dist]"]` in src/komira). The directories join the library's `MojoInfo.system_libs` ahead of those of its `deps`, so its welded tests, its README examples, its coverage and mutation runs, and those of every library or test that depends on it, get each as `--lib-dir`, as for the pinned files above. A compile is never given them.
 
 ## Binaries and tests
 
@@ -986,15 +1071,16 @@ generated entry file and no `komira_main`; that is `mojo_binary[shared]`.
 - **macOS arm64.** The same rule builds `<out_name>.dylib`: install name `@rpath/<out_name>.dylib`, run path
   `@loader_path/lib`, linker-signed ad hoc by ld (nothing else signs it), runtime library
   `@rpath/libKGENCompilerRTShared.dylib`. `exports_exact` uses `-exported_symbols_list` (names with the C
-  underscore) and `force_load` uses one `-force_load` per archive of the C libraries' link line. A driver
+  underscore) and `force_load` uses one `-force_load` per archive path of the C libraries' link line (a flag on that line, such as `-lc++`, passes through unchanged). A driver
   opens `./<out_name>.dylib` there: pick the name with `CompilationTarget.is_macos()`. The gate runs
   on the macOS worker with `DYLD_LIBRARY_PATH` set to the compiler's `lib/` (as for tests). The wrapper
   lets `--emit shared-lib` through only when the link names itself with `-install_name`; the
   bundle's `-soname` library stays refused (bundles are Linux only).
 - **Run path.** `$ORIGIN/lib:$ORIGIN` on Linux (macOS: `@loader_path/lib`): the `lib/` the gate stages the runtime libraries and `native_owners` in, and the library's own directory, where an installed package has the runtime libraries beside it (`<prefix>/lib`). A run path with only `$ORIGIN/lib` finds nothing there (the install check of the libkomira package goes red on it). **`extra_runpath`** appends entries after those, in the platform's spelling: a CPU-level variant of libkomira installed at `variants/<level>/` of its native directory takes `$ORIGIN/../../lib` ([`../package/libkomira`](../package/libkomira/README.md)).
 - **`toolchain`** names the Mojo toolchain, `toolchains//:mojo` by default. The variant links of libkomira (`src/so/BUCK`) name a toolchain with another `target_cpu` (`toolchains//:mojo_linux_x86_64_x86_64_v2`): the library and its drivers are built for that CPU, and the `.mojoc` of `deps` are the default configuration's, since a `.mojoc` holds no machine code.
-- **`[runnable]`** (Linux): the gated library with `lib/` beside it, holding the Mojo runtime libraries (the platform row's `runtime_libs`) and the closure of each `native_owners` library. It is the directory a host loads the library from with no library path set (a Node test hands it to `load()`, [`node`](../../../node/README.md)); a copy, since the loader expands `$ORIGIN` from the resolved path. Like the public file it exists only if the gate passed.
-- **`[dist]`** (Linux x86_64 and macOS arm64). On Linux: `[runnable]` without the C++ runtime (`libstdc++.so.6` and `libgcc_s.so.1`, `HOST_CXX_RUNTIME` in [shared_lib.bzl](shared_lib.bzl)): the library, its `native_owners` closure and the three Mojo runtime libraries in `lib/`, taken from the toolchain's `mojo_runtime`, the pinned download that compiled the library. On macOS arm64 it is `libkomira.dylib` (install name `@rpath/libkomira.dylib`, run path `@loader_path/lib`) and, in `lib/`, the three Mojo runtime libraries of the darwin row (`libAsyncRTRuntimeGlobals.dylib`, `libKGENCompilerRTShared.dylib`, `libMSupportGlobals.dylib`) and the closure of each `native_owners` library (`libkomira` has none on macOS: its C archives are linked statically), with no C++ runtime (libc++ and libSystem are the system's). It is the directory a language package carries as it is (the Python wheel copies it to `komira/_lib/`, on Linux and macOS arm64, [python/BUCK](../../../python/BUCK)); a host provides the C++ runtime, as it provides glibc. `[runnable]` keeps the C++ runtime because a build worker has none. `komira//tools/build/package/libkomira:libkomira_dist_load` copies it elsewhere and loads it from a C caller with no library path.
+- **`[runnable]`** (Linux x86_64 and macOS arm64): the gated library with `lib/` beside it, holding the Mojo runtime libraries (the platform row's `runtime_libs`) and the closure of each `native_owners` library. It is the directory a host loads the library from with no library path set (a Node test hands it to `load()`, [`node`](../../../node/README.md); a Python test finds it through `DYLD_LIBRARY_PATH` on macOS); a copy, since the Linux loader expands `$ORIGIN` from the resolved path. On macOS arm64 it is the same directory as `[dist]`, because libc++ and libSystem are the system's. Like the public file it exists only if the gate passed.
+- **`[dist]`** (Linux x86_64 and macOS arm64). On Linux: `[runnable]` without the C++ runtime (`libstdc++.so.6` and `libgcc_s.so.1`, `HOST_CXX_RUNTIME` in [shared_lib.bzl](shared_lib.bzl)): the library, its `native_owners` closure and the three Mojo runtime libraries in `lib/`, taken from the toolchain's `mojo_runtime`, the pinned download that compiled the library. On macOS arm64 it is `libkomira.dylib` (install name `@rpath/libkomira.dylib`, run path `@loader_path/lib`) and, in `lib/`, the three Mojo runtime libraries of the darwin row (`libAsyncRTRuntimeGlobals.dylib`, `libKGENCompilerRTShared.dylib`, `libMSupportGlobals.dylib`) and the closure of each `native_owners` library (`libkomira` has none on macOS: its C archives are linked statically), with no C++ runtime (libc++ and libSystem are the system's). It is the directory a language package carries as it is (the Python wheel copies it to `komira/_lib/`, on Linux and macOS arm64, [python/BUCK](../../../python/BUCK)); a host provides the C++ runtime, as it provides glibc. On Linux, `[runnable]` keeps the C++ runtime because a build worker has none. `komira//tools/build/package/libkomira:libkomira_dist_load` copies it elsewhere and loads it from a C caller with no library path.
+- **`[mojo_host_dist]`** (Linux x86_64 and macOS arm64): `[dist]` without the Mojo runtime libraries. On Linux, the library and its `native_owners` closure in `lib/`; on macOS arm64, the library and its `native_owners` closure (none for `libkomira`). It is the directory a package for a Mojo program carries: the program has the runtime of the same pin loaded already, and the loader binds the library's runtime entries to the loaded images. `src/komira` runs its welded tests and README examples against `//src/so:libkomira[mojo_host_dist]` (`lib_dirs`, below).
 - **`native_owners`** names `native_shared_library` targets (a library's own shared library, [`../native`](../native/README.md)), linked ahead of the C archives of the closure: the `.so` is NEEDED on each owner's SONAME and the owner's names are bound there instead of to a static copy. The gate stages each owner and what it needs in `lib/` beside the library (the run path `$ORIGIN/lib` finds them). On macOS arm64 the link line is the same: ld64 records each owner by its install name (`@rpath/libkomira_<library>_native.1.dylib`) as an `LC_LOAD_DYLIB`, binds the owner's names to it through the two-level namespace, and the library's run path `@loader_path/lib` finds the staged copy; an owner that needs another finds it beside itself (`@loader_path`). No codesign step is needed: ld64 signs an arm64 output ad hoc (`linker-signed`) as it writes it, and nothing rewrites the file afterwards, so every copy keeps a valid signature. The archives stay on the link line, so a name the owner does not export is still embedded silently; [`examples/shared_lib_native`](../examples/shared_lib_native/README.md) measures it, its driver (`call_driver.mojo`) opens the owner's SONAME and checks that the library's own dynamic symbol table leaves the owner's names undefined (on macOS, that each is undefined and bound to the owner's install name, and that the library carries `LC_CODE_SIGNATURE`). `tests//negative/shared_lib:owner_embedded` is the same library without the attribute with a smaller driver (`owner_embedded_driver.mojo`) that only opens the owner's SONAME, so it is red on the missing NEEDED edge and does not read the symbol table; `tests//negative/shared_lib:owner_embedded_bound` runs `call_driver.mojo` itself against that library and is red on the symbol table.
 - **Not yet:** consuming a `.so` from a `deps` edge (a consumer linking it, or generating its `@extern` declarations).
 

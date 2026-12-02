@@ -51,6 +51,13 @@ load("@komira//tools/build/bench_salt:bench_salt.bzl", "salted")
 #   force_load     C/C++ libraries linked whole (--whole-archive): every object
 #                  of their archives is in the library, referenced or not.
 #
+# Sub-targets: `[gate]`, `[ungated]`, `[runnable]` (the library with lib/ beside
+# it: the Mojo runtime, the C++ runtime on Linux and each native owner's
+# closure), `[dist]` (`[runnable]` less the C++ runtime, which the host gives:
+# what a language package copies), and `[mojo_host_dist]` (`[dist]` less the
+# Mojo runtime, which a Mojo program loaded already: what a Mojo package
+# carries).
+#
 # The published file is `<name>/<out_name>.so`: a copy of `ungated/<out_name>.so`
 # that takes the PASS marker of every gate run as an input, so it cannot exist
 # unless the exports check and every driver passed. The same pattern as
@@ -108,8 +115,10 @@ def _shared_lib_impl(ctx):
     if force != None:
         if darwin:
             # ld has no bracketed whole-archive: -force_load names one
-            # archive, so each argument of the C libraries' link line is one.
-            link_extra = cmd_args(force, format = "-Wl,-force_load,{}")
+            # archive, so each path on the C libraries' link line gets one.
+            # A flag on that line (-lc++ from the C++ runtime's exported
+            # linker flags) starts with a dash and passes through unchanged.
+            link_extra = cmd_args(force, replace_regex = ("^([^-].*)$", "-Wl,-force_load,$1"))
         else:
             link_extra = cmd_args("-Wl,--whole-archive", force, "-Wl,--no-whole-archive")
     if ctx.attrs.exports_exact:
@@ -290,12 +299,21 @@ def _shared_lib_impl(ctx):
                 fail("{}: host C++ runtime library {} is not one of the platform row's runtime_libs {}".format(ctx.label, name, runtime_libs))
         dist = {dest: f for dest, f in files.items() if dest not in ["lib/" + n for n in HOST_CXX_RUNTIME]}
         sub_targets["dist"] = [DefaultInfo(default_output = ctx.actions.copied_dir(out_name + ".dist", dist))]
+
+        # `[dist]` less the Mojo runtime libraries: the directory a package for
+        # a Mojo program carries (src/komira). The program has the runtime of
+        # the same pin loaded already, and the loader binds the library's
+        # NEEDED entries to those loaded libraries by soname, so a second copy
+        # is never mapped.
+        host = {dest: f for dest, f in dist.items() if dest not in ["lib/" + n for n in runtime_libs]}
+        sub_targets["mojo_host_dist"] = [DefaultInfo(default_output = ctx.actions.copied_dir(out_name + ".mojo_host_dist", host))]
     else:
         # macOS arm64: the gated .dylib and, in lib/ (its run path,
         # `@loader_path/lib`), the three Mojo runtime libraries of the darwin
         # row and each native owner's closure. No C++ runtime: libc++ and
-        # libSystem are the operating system's. The same directory a
-        # language package copies, as on Linux.
+        # libSystem are the operating system's, so there is nothing to leave
+        # out of `[dist]` and `[runnable]` is the same directory. The
+        # directory a language package copies, as on Linux.
         dist = {so_file: public}
         for name in row("darwin-arm64")["runtime_libs"]:
             dist["lib/" + name] = tc.runtime.project(name)
@@ -303,7 +321,15 @@ def _shared_lib_impl(ctx):
             if dest in dist:
                 fail("{}: native owner library {} is also a Mojo runtime library".format(ctx.label, dest))
             dist[dest] = so
-        sub_targets["dist"] = [DefaultInfo(default_output = ctx.actions.copied_dir(out_name + ".dist", dist))]
+        dist_dir = ctx.actions.copied_dir(out_name + ".dist", dist)
+        sub_targets["dist"] = [DefaultInfo(default_output = dist_dir)]
+        sub_targets["runnable"] = [DefaultInfo(default_output = dist_dir)]
+
+        # `[dist]` less the Mojo runtime libraries, for a Mojo program's
+        # package, as on Linux: dyld binds the library's `@rpath/` runtime
+        # entries to the images of the same install names the program loaded.
+        host = {so_file: public} | owner_files
+        sub_targets["mojo_host_dist"] = [DefaultInfo(default_output = ctx.actions.copied_dir(out_name + ".mojo_host_dist", host))]
     return [DefaultInfo(
         default_output = public,
         sub_targets = sub_targets | coverage_shared_lib(ctx, tc, _build_executable, srcs, main, _dep_closure(ctx), _c_link(ctx), link_extra, so_file),

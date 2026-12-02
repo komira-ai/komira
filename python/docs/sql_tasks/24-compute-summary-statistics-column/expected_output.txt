@@ -1,0 +1,6 @@
+Count
+6
+rows	n	distinct_n	lo	hi	total
+6	5	4	10	51	131
+n	mean_x100
+5	2620

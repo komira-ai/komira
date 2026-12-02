@@ -692,6 +692,8 @@ def test_every_name_in_the_frame_table_raises_its_message_on_a_frame():
                   "then call .to_pandas() on the Result", "frame")
     check_refused(df, "join", "DataFrame.join joins on the index, which komira frames do not have; "
                   "use merge(other, on=...)", "frame")
+    check_refused(df, "shift", 'DataFrame.shift() of every column is not supported yet: take one column, '
+                  'as df["column"].shift()', "frame")
 
 
 def test_every_name_in_the_series_table_raises_its_message_on_a_series():
@@ -703,6 +705,9 @@ def test_every_name_in_the_series_table_raises_its_message_on_a_series():
     check_refused(s, "values", ".values needs the rows: run the frame with materialize(), "
                   "then convert the Result with to_pandas()", "series")
     assert "join" not in _refusals.SERIES
+    for name in ("shift", "diff", "pct_change"):
+        assert name not in _refusals.SERIES and callable(getattr(s, name)), name
+    check_refused(s, "ffill", ".ffill() is not supported yet", "series")
 
 
 def test_every_name_in_the_module_table_raises_its_message_on_the_module():
@@ -710,7 +715,8 @@ def test_every_name_in_the_module_table_raises_its_message_on_the_module():
     for name, message in _refusals.MODULE.items():
         check_refused(komira, name, message.format(name=name), "module")
     check_refused(komira, "Index", "komira frames have no index", "module")
-    check_refused(komira, "melt", "komira.melt() is not supported yet: the plan has no node for it", "module")
+    check_refused(komira, "crosstab", "komira.crosstab() is not supported yet: the plan has no node for it", "module")
+    assert "melt" not in _refusals.MODULE and callable(komira.melt)
     check_refused(
         komira, "read_orc", "komira.read_orc() is not supported yet: the engine does not run an ORC scan", "module"
     )
@@ -932,25 +938,82 @@ def test_a_chain_of_verbs_reaches_the_session_only_as_plan_bytes():
         assert list(envelope.plan.sort.keys) == ["z", "b"]
 
 
+# FRAME_MODULES and ALLOWED_IMPORTS hold one entry per line in sorted order; a
+# comment on an entry's line says which module needs it.
 FRAME_MODULES = (
-    "_frame.py", "_groupby.py", "_series.py", "_refusals.py", "_verbs.py", "_missing.py", "_cast.py", "_accessors.py",
-    "_display.py", "_merge.py", "_windows.py",
+    "_accessors.py",
+    "_cast.py",
+    "_display.py",
+    "_frame.py",
+    "_groupby.py",
+    "_merge.py",
+    "_missing.py",
+    "_refusals.py",
+    "_replace.py",
+    "_resample.py",
+    "_series.py",
+    "_unpivot.py",
+    "_verbs.py",
+    "_windows.py",
+    "_write.py",
 )
 PRIVATE_SESSION = {
-    "_plan_stream", "_plan_render", "_parquet_schema", "_csv_binding", "_json_binding", "_arrow_binding",
+    "_plan_stream", "_plan_render", "_plan_write", "_parquet_schema", "_parquet_source", "_csv_binding", "_json_binding",
+    "_arrow_binding",
 }
 ALLOWED_IMPORTS = {
-    "__future__:annotations", "collections.abc:Callable", "types:ModuleType", "typing:TYPE_CHECKING",
-    ".:_ops", ".:_refusals", ".:_plan", "._errors:UnsupportedOperation", "._series:Series", "._series:operand",
-    "._session:Result", "._session:Session", "._session:_local_path", "._session:default_session",
-    "._plan:_wire", ".plan.v1:plan_pb2", "._frame:DataFrame", "os", ".:_groupby", "._groupby:GroupBy",
-    ".:_merge", ".:_windows", "._series:_Membership", "._windows:Windows", "._windows:merged",
-    "._plan._window:window_field", "hashlib",
-    ".:_verbs", ".:_cast", ".:_accessors", "._missing:present", "._series:_fits",
-    "typing:Any", "re",
-    # The notebook display (komira/_display.py): it escapes HTML and formats
-    # a result's rows with pyarrow, and reads no stream.
-    ".:_display", "html", "collections.abc:Sequence", "pyarrow", "pyarrow.compute",
+    ".:_accessors",
+    ".:_cast",
+    ".:_display",  # komira/_display.py: escapes HTML and formats a result's rows
+    ".:_groupby",
+    ".:_merge",
+    ".:_ops",
+    ".:_plan",
+    ".:_refusals",
+    ".:_replace",  # komira/_replace.py: DataFrame.replace and Series.replace
+    ".:_resample",  # komira/_resample.py: DataFrame.resample builds the bucket and a GroupBy
+    ".:_verbs",
+    ".:_windows",
+    ".:_write",
+    "._errors:UnsupportedOperation",
+    "._frame:DataFrame",
+    "._groupby:GroupBy",
+    "._missing:FLOAT_TYPES",  # komira/_replace.py: which columns hold a NaN
+    "._missing:not_nan",
+    "._missing:present",
+    "._plan._window:window_field",
+    "._plan._wire:arrow_name",  # komira/_unpivot.py: the Arrow name of a value column's type
+    "._plan:_wire",
+    "._series:Series",
+    "._series:_Membership",
+    "._series:_UNSET",  # komira/_replace.py: the sentinel `value` defaults to
+    "._series:_fits",
+    "._series:operand",
+    "._session:Result",
+    "._session:Session",
+    "._session:_HIVE_AUTO",
+    "._session:_local_path",
+    "._session:_names_many_files",
+    "._session:default_session",
+    "._unpivot:unpivot_plan",  # komira/_unpivot.py: the plan melt builds
+    "._windows:Windows",
+    "._windows:merged",
+    ".plan.v1:plan_pb2",
+    "__future__:annotations",
+    "collections.abc:Callable",
+    "collections.abc:Mapping",
+    "collections.abc:Sequence",  # komira/_display.py: escapes HTML and formats a result's rows
+    "hashlib",
+    "html",  # komira/_display.py: escapes HTML and formats a result's rows
+    "math",  # komira/_replace.py: NaN tests
+    "os",
+    "pyarrow",  # komira/_display.py: escapes HTML and formats a result's rows
+    "pyarrow.compute",  # komira/_display.py: escapes HTML and formats a result's rows
+    "re",
+    "struct",  # komira/_replace.py: a float32 rounding
+    "types:ModuleType",
+    "typing:Any",
+    "typing:TYPE_CHECKING",
 }
 
 
@@ -1024,7 +1087,8 @@ def test_the_frame_modules_import_and_call_nothing_that_reaches_sql_or_the_libra
         assert import_problems(source) == [], (name, import_problems(source))
         on_session, stray = session_attrs(source)
         assert stray == [] and on_session <= PRIVATE_SESSION, (name, on_session, stray)
-    assert session_attrs(sources["_frame.py"])[0] == PRIVATE_SESSION
+    assert session_attrs(sources["_frame.py"])[0] == PRIVATE_SESSION - {"_plan_write"}
+    assert session_attrs(sources["_write.py"])[0] == {"_plan_write"}
     assert session_attrs(sources["_series.py"])[0] == set()
 
 
@@ -1072,6 +1136,21 @@ def test_read_csv_header_must_be_infer_zero_or_none_before_any_library_call():
     )
     for header in (1, True, False, "first", 2.5):
         refuses(lambda: komira.read_csv(PATH, header=header), UnsupportedOperation, message.format(header))
+
+
+def test_read_csv_refuses_chunked_reading_by_name_before_any_library_call():
+    message = (
+        "read_csv({0}={1!r}) reads the file in chunks: chunked reading waits for the engine "
+        "to hand out batches as it makes them"
+    )
+    for chunksize in (2, 1, 0, -1, 2.0, "2", False):
+        refuses(lambda: komira.read_csv(PATH, chunksize=chunksize), UnsupportedOperation,
+                message.format("chunksize", chunksize))
+    for iterator in (True, 1, 0, None):
+        refuses(lambda: komira.read_csv(PATH, iterator=iterator), UnsupportedOperation,
+                message.format("iterator", iterator))
+    refuses(lambda: komira.read_csv(PATH, chunksize=2, iterator=True), UnsupportedOperation,
+            message.format("chunksize", 2))
 
 
 def test_the_readers_refuse_a_session_that_is_not_a_session_before_any_library_call():
