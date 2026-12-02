@@ -288,17 +288,20 @@ def test_with_room_for_the_tables_a_spill_directory_changes_nothing() raises:
 
 
 def test_output_rows_the_pool_cannot_hold_are_refused_once_tables_are_on_disk() raises:
-    # Room for the two workers' first tables and, once they are on disk, for
-    # a partition's table of up to 128 groups (86,272 bytes: 674 a group), but
-    # not for that and the partition's output rows besides.
+    # Room for a worker's table of up to 128 groups and, once it is on disk,
+    # for a partition's table of up to 128 groups (86,272 bytes: 674 a
+    # group), but not for that and the partition's output rows besides. One
+    # worker: the first worker's table step draws a whole 64 KiB block of the
+    # pool, so a second worker's first step (43,136 bytes) would not fit
+    # beside it in a budget this tight.
     var dir = _dir("spill_output_refused")
     var pool = SegmentPool(90_000)
     var sink = _sink(pool.share(), dir)
-    _feed(sink, ROWS, 2, False)
+    _feed(sink, ROWS, 1, False)
     with assert_raises(
         contains="for the output rows of a spill partition (budget 90000"
     ):
-        _ = _combine_and_take(sink, 2)
+        _ = _combine_and_take(sink, 1)
     _ = sink^
     assert_equal(_entries(dir), 0, "a dropped sink left spill files")
     assert_equal(pool.granted(), 0)
