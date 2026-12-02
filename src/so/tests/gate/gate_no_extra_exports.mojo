@@ -1,7 +1,7 @@
-# The dynamic symbol table defines exactly the twenty-seven exports, and nothing else.
+# The dynamic symbol table defines exactly the exports `_exports` lists, and nothing else.
 #
 # A gate driver of //src/so:libkomira. It has no dependency. The
-# exports check proves the twenty-seven names resolve; this proves no other name is
+# exports check proves those names resolve; this proves no other name is
 # defined. On Linux it reads ./libkomira.so as an ELF64 file, walks the
 # SHT_DYNSYM section and lists every defined symbol: an `@export` the BUCK
 # `exports` list omits, a symbol of a static C dependency, or a linker marker
@@ -67,36 +67,45 @@ def _defined_dynsyms(data: List[UInt8]) raises -> List[String]:
     return names^
 
 
+def _exports() -> List[String]:
+    """The `exports` of //src/so:libkomira."""
+    return [
+        String("komira_abi_version"),
+        String("komira_ctx_new"),
+        String("komira_ctx_free"),
+        String("komira_last_error"),
+        String("komira_last_error_code"),
+        String("komira_last_error_step"),
+        String("komira_register_parquet"),
+        String("komira_parquet_schema"),
+        String("komira_parquet_source"),
+        String("komira_csv_binding"),
+        String("komira_json_binding"),
+        String("komira_plan_render"),
+        String("komira_credential_add"),
+        String("komira_credential_set"),
+        String("komira_credential_seal"),
+        String("komira_sql_stream"),
+        String("komira_ctx_new_with_options"),
+        String("komira_register_csv"),
+        String("komira_register_json"),
+        String("komira_run_new"),
+        String("komira_run_free"),
+        String("komira_run_cancel"),
+        String("komira_run_progress"),
+        String("komira_sql_stream_run"),
+        String("komira_plan_stream"),
+        String("komira_register_arrow_stream"),
+        String("komira_bind_source"),
+        String("komira_add_sql_binding"),
+    ]
+
+
 def _is_export(name: String) -> Bool:
-    return (
-        name == "komira_abi_version"
-        or name == "komira_ctx_new"
-        or name == "komira_ctx_free"
-        or name == "komira_last_error"
-        or name == "komira_last_error_code"
-        or name == "komira_last_error_step"
-        or name == "komira_register_parquet"
-        or name == "komira_parquet_schema"
-        or name == "komira_parquet_source"
-        or name == "komira_csv_binding"
-        or name == "komira_json_binding"
-        or name == "komira_plan_render"
-        or name == "komira_credential_add"
-        or name == "komira_credential_set"
-        or name == "komira_credential_seal"
-        or name == "komira_sql_stream"
-        or name == "komira_ctx_new_with_options"
-        or name == "komira_register_csv"
-        or name == "komira_register_json"
-        or name == "komira_run_new"
-        or name == "komira_run_free"
-        or name == "komira_run_cancel"
-        or name == "komira_run_progress"
-        or name == "komira_sql_stream_run"
-        or name == "komira_plan_stream"
-        or name == "komira_register_arrow_stream"
-        or name == "komira_add_sql_binding"
-    )
+    for export in _exports():
+        if name == export:
+            return True
+    return False
 
 
 def main() raises:
@@ -118,8 +127,10 @@ def main() raises:
             else:
                 print("UNEXPECTED EXPORT: " + name)
                 extra += 1
-        if seen != 27:
-            raise Error("expected 27 defined exports, the symbol table has " + String(seen))
+        if seen != len(_exports()):
+            raise Error(
+                "expected " + String(len(_exports())) + " defined exports, the symbol table has " + String(seen)
+            )
     if extra != 0:
-        raise Error(String(extra) + " symbol(s) outside the twenty-seven exports are defined")
+        raise Error(String(extra) + " symbol(s) outside the exports are defined")
     print("ok")

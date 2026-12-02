@@ -74,6 +74,7 @@ from .bindings import (
     add_sql_binding,
     add_sql_binding_with,
     forget_table,
+    plan_bound_sources,
     store_opener,
 )
 from .bound_store import BoundStore, BoundStores
@@ -110,6 +111,7 @@ from .sources import (
     parquet_source_bytes,
     plan_render_text,
     plan_result,
+    plan_result_with,
     register_arrow,
     register_csv,
     register_json,
