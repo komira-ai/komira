@@ -16,6 +16,7 @@ mojo_library(
     deps = [],
     test_srcs = ["tests/test_vocabulary_scan.mojo"],
     visibility = [
+        "//release:",
         "//src/auth_store:",
         "//src/authz_api:",
         "//src/authz_live:",
@@ -30,6 +31,7 @@ mojo_library(
         "//src/oauth:",
         "//src/password:",
         "//src/rate_limit:",
+        "//src/relay:",
         "//src/resource_gate:",
         "//src/tests/helpers/komira_test_issuer:",
         "//src/tests/helpers/komira_test_pdp:",

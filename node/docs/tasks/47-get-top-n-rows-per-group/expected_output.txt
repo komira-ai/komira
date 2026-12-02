@@ -1,0 +1,12 @@
+region	rep	amount
+east	Cy	200
+east	Di	150
+north	Hal	50
+west	Gus	300
+west	Ed	90
+region	rep	amount
+east	Cy	200
+east	Di	150
+north	Hal	50
+west	Gus	300
+west	Ed	90

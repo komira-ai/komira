@@ -1,7 +1,13 @@
 //! The publish: each package of the set, in the set's order (every platform package, then the main package,
-//! which names them), with `npm publish <file> --access public`. npm.yml's `publish` job runs it in the
-//! environment `npm` with `id-token: write` and no token: npm's trusted publishing exchanges the job's OIDC
+//! which names them), with `npm publish <file> --access public --tag next`. npm.yml's `publish` job runs it in
+//! the environment `npm` with `id-token: write` and no token: npm's trusted publishing exchanges the job's OIDC
 //! token for the publish, and adds the provenance itself.
+//!
+//! The version is staged, not released: it is published under the dist-tag `next` (`staging_tag`), so
+//! `npm install @komira-ai/komira` still resolves the version `latest` names, and only an install of this exact
+//! version (or of `@next`) gets it. npm.yml moves `latest` to it with `npm_smoke promote` (promote.zig) after
+//! the TypeScript examples passed against it as npmjs.com serves it, on Linux and on a Mac. (The registry sets
+//! `latest` itself only for the first version of a package; every package of the set has its `0.0.0`.)
 //!
 //! Before each package the registry is asked for that version (`npm view <name>@<version> dist.integrity
 //! --json`): absent (no output, or E404, on stderr or as the JSON error's code, for a package the registry
@@ -19,6 +25,9 @@ const set_mod = @import("set.zig");
 const Allocator = common.Allocator;
 const Error = common.Error;
 const refuse = common.refuse;
+
+/// The dist-tag a version is published under: not `latest`, which only the promotion moves.
+pub const staging_tag = "next";
 
 /// What the registry holds at a package's version.
 pub const State = enum { absent, same };
@@ -54,11 +63,11 @@ pub fn run(a: Allocator, why: *[]const u8, runner: npm.Runner, tools: npm.Tools,
             .absent => {},
         }
         const file = try std.fs.path.join(a, &.{ dir, p.file });
-        const argv = try tools.argv(a, &.{ "publish", file, "--access", "public" });
+        const argv = try tools.argv(a, &.{ "publish", file, "--access", "public", "--tag", staging_tag });
         const what = try std.fmt.allocPrint(a, "publishing {s}", .{spec});
         const r = try npm.run(a, why, runner, what, argv, tools.work);
         if (r.code == null or r.code.? != 0) return npm.failed(a, why, what, argv, r);
-        try log.print("npm_smoke: published {s} ({s}, {s})\n", .{ spec, p.file, p.integrity });
+        try log.print("npm_smoke: published {s} under the tag " ++ staging_tag ++ " ({s}, {s})\n", .{ spec, p.file, p.integrity });
     }
     try log.flush();
 }
