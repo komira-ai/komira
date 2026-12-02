@@ -1,0 +1,42 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The app registry's append-only store of versioned app records:
+# `RegistryStore` (register, update by a compare-and-swap on base_version,
+# retire, get, list, versions), `MemoryRegistryStore`, `DbRegistryStore[DB]`
+# over the backend-neutral db `Database` (Postgres through db_postgres, or
+# SQLite) with its migration chain, and the two ports a Retire passes on to
+# (the issuer and the notification service). Records are app_record's and are
+# checked before they are stored. See __init__.mojo and
+# docs/design/app_integration_framework.md.
+#
+# The welded tests:
+# - test_conformance: the store's contract, each check one generic body run
+#   on the memory store and on SQLite: version n + 1 only at a matching
+#   base_version, version_conflict otherwise, history never edited, Retire
+#   keeping history and passing on through the ports, the refusals in their
+#   order, list and history pages.
+# - test_db_store: the migration chain, backend failures as unavailable, and
+#   writes when another writer moved the app between the store's read and
+#   its write (RacingDb).
+#
+# db_sqlite is a `test_deps` package: it reaches the tests only, never a
+# consumer. Postgres is not run: a build action has no server.
+mojo_library(
+    name = "app_registry",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The full transitive closure of the Mojo libraries this package builds on.
+    deps = [
+        "//src/app_record:app_record",
+        "//src/async_rt:async_rt",
+        "//src/db:db",
+        "//src/json:json",
+    ],
+    test_deps = [
+        "//src/db_sqlite:db_sqlite",
+    ],
+    test_srcs = [
+        "tests/test_conformance.mojo",
+        "tests/test_db_store.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
