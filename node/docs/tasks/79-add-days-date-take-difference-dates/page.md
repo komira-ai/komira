@@ -1,6 +1,6 @@
 # How do I add days to a date or take the difference between dates?
 
-Take the difference in days with `date_diff('day', a, b)` and add days with `+ 7` or `+ INTERVAL '7' DAY`, both in SQL; `apache-arrow` gives each date as milliseconds.
+Take the difference in days with `date_diff('day', a, b)` in SQL, and add days to a date once its row is in TypeScript, where `apache-arrow` gives the date as milliseconds.
 
 <!-- include example.ts -->
 ```typescript
@@ -19,32 +19,23 @@ writeFileSync(
     "4,2026-12-30,2027-01-03\n",
 );
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 const s = new Session();
 
-// date_diff('day', a, b) is the number of days from a to b, as an integer, and
-// order_date + 7 is the date a week on: a date plus a number of days stays a
-// date.
+// date_diff('day', a, b) is the number of days from a to b, as an integer.
 const rows = await (await s.sql(
-  "SELECT id, date_diff('day', order_date, ship_date) AS days, order_date + 7 AS week_on" +
+  "SELECT id, order_date, date_diff('day', order_date, ship_date) AS days" +
     " FROM read_csv('orders.csv') ORDER BY id",
 )).toArrow();
 
-// A row gives a date as its milliseconds since the Unix epoch (UTC);
-// toISOString writes it, and its first ten characters are the date.
+// A row gives a date as its milliseconds since the Unix epoch (UTC), so a week
+// on is 7 days of milliseconds later; toISOString writes it, and its first
+// ten characters are the date.
 console.log("id\tdays\tweek_on");
 for (const row of rows) {
-  const weekOn = new Date(Number(row["week_on"])).toISOString().slice(0, 10);
+  const weekOn = new Date(Number(row["order_date"]) + 7 * DAY_MS).toISOString().slice(0, 10);
   console.log(`${String(row["id"])}\t${String(row["days"])}\t${weekOn}`);
-}
-
-// A shifted date column compares with another date column: the orders that
-// shipped more than three days after they were placed.
-const late = await (await s.sql(
-  "SELECT id FROM read_csv('orders.csv') WHERE ship_date > order_date + INTERVAL '3' DAY ORDER BY id",
-)).toArrow();
-console.log("late");
-for (const row of late) {
-  console.log(String(row["id"]));
 }
 
 s.close();
@@ -59,19 +50,17 @@ id	days	week_on
 2	3	2028-03-05
 3	0	2028-03-12
 4	4	2027-01-06
-late
-4
 ```
 
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- A date plus a number of days (`order_date + 7`) is a date, as in DuckDB, so a row gives it as milliseconds like any date. A date plus an `INTERVAL` (`order_date + INTERVAL '3' DAY`; the units day, week, month and year; or `date_add`) is a timestamp at midnight, as in DuckDB; compared with the date column `ship_date` it compares as that date at midnight, so the second query keeps only the orders that shipped on a later day than three days on.
+- This form is partial, as the Python one is: it takes the difference in SQL and adds the days in TypeScript. A frame form that shifts a date column (a timedelta or an offset) is not built yet.
 - The CSV file is read in the query, with `read_csv('orders.csv')`, where the Python example registers it with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today. `read_csv` reads a column whose every value is `YYYY-MM-DD` as a date.
 - `date_diff('day', a, b)` counts the day boundaries crossed from `a` to `b`, so it is negative when `b` is before `a`, and it counts across a month's or a year's end: 2028-02-27 to 2028-03-01 is 3 days in a leap year. It answers a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`.
-- `apache-arrow` gives a date as a `number`, its milliseconds since the Unix epoch, midnight UTC. `toISOString` writes UTC, so the date a week on is written with no time zone in between.
-- The interval's count must be a constant: `INTERVAL (n) DAY` with a column for the count is refused by name, as is a date plus an integer column.
-- Rows come back in no promised order unless the query sorts them, so each query ends in `ORDER BY`.
+- `apache-arrow` gives a date as a `number`, its milliseconds since the Unix epoch, midnight UTC. Adding 7 days of milliseconds and writing the result with `toISOString`, which writes UTC, gives the date a week on with no time zone in between.
+- In SQL, adding days works for a constant date: `DATE '2028-02-27' + INTERVAL '7' DAY` is folded to 2028-03-05 when the query is bound.
+- Rows come back in no promised order unless the query sorts them, so the query ends in `ORDER BY`.
 
 ## Related
 

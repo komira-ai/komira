@@ -1052,7 +1052,7 @@
     "forms": {
       "sql": {"status": "works"},
       "python": {"status": "partial"},
-      "typescript": {"status": "works"},
+      "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
