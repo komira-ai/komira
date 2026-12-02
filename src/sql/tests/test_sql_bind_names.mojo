@@ -241,6 +241,10 @@ def test_quoted_identifiers() raises:
     _n('"T x"."a b"', '"T x"."a b"')
     _n('"SUM"(a)', "sum(a)")
     _n('"Abs"(a)', "abs(a)")
+    # Inside a window's name too, as DuckDB v1.1.3 prints one.
+    _n('sum("a b") OVER (PARTITION BY "My Key" ORDER BY k)', 'sum("a b") OVER (PARTITION BY "My Key" ORDER BY k)')
+    _n('sum(k) OVER (PARTITION BY t."My Key")', 'sum(k) OVER (PARTITION BY t."My Key")')
+    _n('rank() OVER (ORDER BY "Total" DESC)', 'rank() OVER (ORDER BY Total DESC)')
 
 
 def main() raises:
