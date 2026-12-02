@@ -1,7 +1,8 @@
 """Every Mojo library of komira, staged for scip_mojo's whole-repository test.
 
 `LIBRARIES` is every library target of //src (`mojo_library` and `mojo_adopted_library`) but those
-of `LEFT_OUT`, each with the reason. `staged_libraries` writes one
+of `LEFT_OUT`, each with the reason; those that build only on Linux, or only on Linux x86_64, are staged
+only for a target platform that builds them (`staged_inputs`). `staged_libraries` writes one
 directory for the test: for library `<i>` (its position in `libs`), `<i>/src` (its `[src]`, the package
 as the compiler reads it) and `<i>/doc.json` (its `mojo doc` JSON), and `libraries.tsv`, one line per
 library: `<i>`, its label, its import name and the labels of its deps closure (every library its
@@ -378,6 +379,37 @@ LIBRARIES = [
     "//src/zip:zip",
     "//src/zlib:zlib",
 ]
+
+# The libraries of LIBRARIES that build only on Linux x86_64, and only on Linux: label -> the limit
+# (tools/build/platforms/limits.tsv) that keeps each there. On a target platform that cannot build one,
+# `staged_inputs` leaves it out, so the test reads every library that platform builds. One per line,
+# sorted.
+LINUX_X86_64_ONLY = {
+    "//src/tests/conformance/komira_connect_conformance:komira_connect_conformance": "connect-conformance-linux-x86-64",
+    "//src/tests/conformance/komira_git_pack_conformance:komira_git_pack_conformance": "git-oracle-linux-x86-64",
+    "//src/tests/conformance/komira_git_protocol_conformance:komira_git_protocol_conformance": "git-oracle-linux-x86-64",
+    "//src/tests/conformance/komira_http_conformance:komira_http_conformance": "h2spec-linux-x86-64",
+}
+
+LINUX_ONLY = {
+    "//src/tests/helpers/komira_test_s3_adapter:komira_test_s3_adapter": "s3-adapter-runner-linux",
+}
+
+def staged_inputs(fn):
+    """`fn(label)` for each library of LIBRARIES the target platform builds, in LIBRARIES' order, then
+    those of LINUX_ONLY and LINUX_X86_64_ONLY that it builds, sorted. Fails when either names a label
+    LIBRARIES lacks."""
+    limited = sorted(list(LINUX_ONLY.keys()) + list(LINUX_X86_64_ONLY.keys()))
+    listed = {label: True for label in LIBRARIES}
+    for label in limited:
+        if label not in listed:
+            fail("libraries.bzl: {} is limited to some platforms but is not in LIBRARIES".format(label))
+    is_limited = {label: True for label in limited}
+    return [fn(label) for label in LIBRARIES if label not in is_limited] + select({
+        "DEFAULT": [],
+        "komira//tools/build/package:is_linux_x86_64": [fn(label) for label in limited],
+        "prelude//os/constraints:linux": [fn(label) for label in sorted(LINUX_ONLY.keys())],
+    })
 
 def doc_name(label):
     """The name of the `mojo_doc_json` target of library `label` (`//src/a/b:c` is `doc_a.b.c`)."""

@@ -1,6 +1,6 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 load("@komira//tools/build/mojo:doc.bzl", "mojo_doc_json")
-load(":libraries.bzl", "LIBRARIES", "doc_name", "staged_libraries")
+load(":libraries.bzl", "LIBRARIES", "doc_name", "staged_inputs", "staged_libraries")
 
 # The corpus (README.md, "Tests"): hand-written Mojo covering every
 # declaration form, each file with the hand-written list of the definitions
@@ -148,6 +148,6 @@ mojo_library(
 
 staged_libraries(
     name = "libraries",
-    docs = [":" + doc_name(label) for label in LIBRARIES],
-    libs = LIBRARIES,
+    docs = staged_inputs(lambda label: ":" + doc_name(label)),
+    libs = staged_inputs(lambda label: label),
 )
