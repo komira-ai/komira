@@ -140,6 +140,15 @@ def fetch_client_credentials_token[
     var form = ClientCredentialsRequest(
         client_assertion=assertion, resource=resource, scope=scope
     ).form()
+    return _post_token_form(transport, token_endpoint, form)
+
+
+def _post_token_form[
+    T: TokenEndpointTransport
+](mut transport: T, token_endpoint: String, form: String) raises -> TokenResponse:
+    """POST `form` to the token endpoint and read a 200 answer, raising the
+    fixed texts of the file header. client_secret.mojo sends its form
+    through this too, so both client authentications fail alike."""
     var reply: TokenEndpointReply
     try:
         reply = transport.post_form(token_endpoint, form)

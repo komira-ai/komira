@@ -110,5 +110,5 @@ s.close();
 ## Related
 
 - [How do I select columns and filter rows?](../2-select-columns-filter-rows/page.md) (rank 2)
-- How do I filter rows where a text column contains a substring? (rank 41)
+- [How do I filter rows where a text column contains a substring?](../41-filter-rows-text-column-contains-substring/page.md) (rank 41)
 - How do I filter rows by a date range? (rank 83)
