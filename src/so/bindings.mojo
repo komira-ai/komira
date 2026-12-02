@@ -194,19 +194,18 @@ def _text_format(location: String) -> String:
     if slash < 0:
         return String()
     var segment = String(rest[byte = slash + 1 : rest.byte_length()]).lower()
-    var cut = 0
+    var end = segment.byte_length()
     if segment.endswith(".gz"):
-        cut = 3
+        end -= 3
     elif segment.endswith(".zst") or segment.endswith(".lz4"):
-        cut = 4
-    if cut > 0:
-        segment = String(segment[byte = 0 : segment.byte_length() - cut])
-    if segment.endswith(".csv"):
+        end -= 4
+    var stem = String(segment[byte=0:end])
+    if stem.endswith(".csv"):
         return String("CSV")
     if (
-        segment.endswith(".json")
-        or segment.endswith(".jsonl")
-        or segment.endswith(".ndjson")
+        stem.endswith(".json")
+        or stem.endswith(".jsonl")
+        or stem.endswith(".ndjson")
     ):
         return String("JSON")
     return String()
