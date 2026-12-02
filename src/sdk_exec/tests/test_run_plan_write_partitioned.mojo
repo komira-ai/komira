@@ -258,7 +258,7 @@ def test_a_plan_writes_the_bytes_copy_writes() raises:
     var files = "region=east/data_0.csv.gz\nregion=west/data_0.csv.gz\n"
     assert_equal(_files(d + "/by_plan"), files)
     assert_equal(_files(d + "/by_sql"), files)
-    var regions = [String("east"), String("west")]
+    var regions: List[String] = [String("east"), String("west")]
     for i in range(len(regions)):
         var name = "/region=" + regions[i] + "/data_0.csv.gz"
         assert_true(
@@ -333,7 +333,7 @@ def test_a_refused_target_touches_nothing() raises:
     var ctx = _context()
     var d = _dir("refused")
     var query = "SELECT id, amount, year FROM " + _sales(d)
-    var by_year = [String("year")]
+    var by_year: List[String] = [String("year")]
     makedirs(d + "/full", exist_ok=True)
     with open(d + "/full/old.txt", "w") as f:
         f.write("old")

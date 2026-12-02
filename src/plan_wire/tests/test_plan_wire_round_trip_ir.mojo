@@ -7659,7 +7659,7 @@ def _parquet_leaf_b() raises -> LogicalPlan:
     )
 
 
-comptime _WIRE_SLOTS_REACHED_FLOOR: Int = 289
+comptime _WIRE_SLOTS_REACHED_FLOOR: Int = 290
 # ⚠ `WireExpr.col_idx` AND `WireColIdx.index` ARE NOT REACHED, AND THE FORMAT
 # DID NOT LOSE THEM — the encoder still writes both and `plan.proto` still
 # declares them. A DECODED plan carrying one is refused by the value gate

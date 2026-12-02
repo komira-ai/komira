@@ -290,11 +290,11 @@ def test_unwritable_partition_lists_are_refused() raises:
         + ": 'out' (FORMAT 'parquet', COMPRESSION 'snappy', PARTITION_BY"
         " (year, month, year)): the partition column 'year' is named twice"
     )
-    var twice_cols = [String("year"), String("month"), String("year")]
+    var twice_cols: List[String] = [String("year"), String("month"), String("year")]
     assert_equal(_decode_error(_envelope(6, _wire_target("out", 1, 1, twice_cols))), twice)
     assert_equal(_encode_error(_target(twice_cols.copy())), twice)
 
-    var all_cols = [String("month"), String("year"), String("amount"), String("id")]
+    var all_cols: List[String] = [String("month"), String("year"), String("amount"), String("id")]
     var every = (
         String(PLAN_WIRE_UNSUPPORTED_WRITE_TARGET)
         + ": 'out' (FORMAT 'parquet', COMPRESSION 'snappy', PARTITION_BY"
