@@ -261,9 +261,8 @@ names, the three files, includes equal to their files, a gap's issues) is not ch
   Markdown in rank order.
 - **The question is the title**, in the words people use, not komira's: "How do I read a JSON file
   into a table?".
-- **Stable URLs.** `/tasks/<slug>/` carries no rank, and a slug never changes. If one ever must,
-  that pull request adds the first redirect, served as a real 301, never as a page that redirects
-  by script.
+- **Stable URLs.** `/tasks/<slug>/` carries no rank, and a slug never changes, so re-ranking or
+  rewording a task never moves its page.
 - **`sitemap.xml`** lists every page, and **`robots.txt`** admits every crawler.
 - **Whether this works is measured, not assumed.** Little evidence shows that `llms.txt` changes
   what assistants recommend. A fixed set of task questions, asked of the main assistants after each
@@ -272,14 +271,17 @@ names, the three files, includes equal to their files, a gap's issues) is not ch
 
 ## Hosting and deploy
 
-The site is static files: no server code and no database. It is served from an object-store bucket
-behind a CDN. Which provider is the owner's choice; the repository holds no account, bucket, role or
-endpoint (S1), only the deploy environment does.
+The site is static files on GitHub Pages: no server, no database, no cloud account, and nothing
+for the repository to hold beyond the workflow (S1).
 
-- **When it may first publish.** [task_examples_languages.md](task_examples_languages.md#the-gate)
-  holds the owner's gate: the site publishes once no form has a `not-shown` record left, Mojo
-  direct included. The `:pages` report counts them; the dry run prints the counts and `apply`
-  refuses while any is above zero.
+- **The launch is Python only.** The site first publishes once every example of
+  `python/docs/tasks/` passes on Linux x86_64 (`//python/docs/tasks:examples`) and on macOS arm64
+  (`//python/docs/tasks:examples_macos_arm64`). It does not wait for any other form. The other
+  forms join after the launch, in this order: TypeScript, then the untyped Mojo SDK (`komira`), then
+  the typed one, Mojo direct (`komira_direct`); SQL joins as a tab with its slice
+  ([task_examples_languages.md](task_examples_languages.md#the-gate)). Until a form's package is
+  published, its tab shows "not published yet", and its examples are tested in every pull request
+  all the same.
 - **What is deployed.** The deploy names a commit and each form's released package (the PyPI wheel
   `0.1.<n>`, and later the npm package and the Mojo packages). It downloads them, checks each
   against the SHA-256 its registry lists, and runs every task program on them. A program that
@@ -289,16 +291,20 @@ endpoint (S1), only the deploy environment does.
   release; older versions and a site of `main` are left out until a reader needs them.
 - **A deploy waits for the owner** (S3). `.github/workflows/site.yml` runs only on
   `workflow_dispatch`, with the inputs `commit`, the released versions and `apply` (default
-  `false`). Without `apply` it builds `//site:dist` on the farm and prints the gate's counts, the
-  pages with the banner and the files it would add, change and remove, then stops. With `apply` it
-  runs in an environment whose required reviewer is the owner, and uploads with short-lived
-  credentials from the workflow's identity token. Every step is one named command or target (B4),
-  on a hosted runner, with pinned actions and `permissions: {}` at the top (B10). Unlike the
-  packages, the site does not publish itself from `main` (B12); deploying on each release would be
-  the owner's ruling to make.
-- **The first setup is the owner's alone**: the komira.dev domain and its DNS, the certificate, the
-  bucket, the CDN and the deploy role. Until they exist, the dry run works and `apply` refuses,
-  naming the missing setting.
+  `false`). Without `apply` it builds `//site:dist` on the farm and prints whether the launch
+  examples passed, the pages with the banner and the files it would add, change and remove, then
+  stops. With `apply` it uploads the directory as the Pages artifact, and its `deploy` job publishes
+  it in the environment `github-pages`, whose required reviewer is the owner. Every step is one
+  named command or target (B4), on a hosted runner, with pinned actions and `permissions: {}` at the
+  top; the deploy job alone gets `pages: write` and `id-token: write` (B10). Unlike the packages,
+  the site does not publish itself from `main` (B12); deploying on each release would be the
+  owner's ruling to make.
+- **The first setup is the owner's alone**, since each step is a GitHub setting or DNS: turning
+  Pages on with GitHub Actions as its source, restricting `github-pages` to `main` with the owner as
+  reviewer, verifying `komira.dev` for the organisation, setting the DNS records Pages publishes,
+  and setting the custom domain with HTTPS enforced. The site's artifact carries a `CNAME` file
+  naming `komira.dev`. Until Pages is on, the dry run works and the deploy job fails, changing
+  nothing.
 
 ## What changes in this repository
 
@@ -306,16 +312,17 @@ endpoint (S1), only the deploy environment does.
 |---|---|
 | `site/` | new: `home.md`, `install.tsv`, the browser script, `BUCK` with `//site:dist` |
 | `tools/build/site/` | new: the generator and its Zig tests |
-| `.github/workflows/site.yml` | new: the dispatch-only deploy |
+| `.github/workflows/site.yml` | new: the dispatch-only deploy to GitHub Pages |
 | [tests/public_boundary_hosts.tsv](../../tests/public_boundary_hosts.tsv) | a `komira.dev` row, landing with the first URL that names the host (the public-boundary check refuses a URL host not listed there, and a row no URL uses) |
 | [docs/tasks/](../tasks/README.md) and the form trees | unchanged: the site reads them |
 | [docs/install.md](../install.md) | unchanged: it stays the authority for the Python install, and the site links to it |
 
 ## What this design leaves out
 
-A generated API reference for Python, TypeScript and Mojo (its own design, once the catalogue is
-up); the look of the site, which is a review of the built pages; search beyond the catalogue's
-filter; comparison pages; translations; and a sandbox that runs a reader's code.
+The API references, which have their own generators and committed copies
+([python/site/README.md](../../python/site/README.md)), and which the site links to; the look of
+the site, which is a review of the built pages; search beyond the catalogue's filter; comparison
+pages; translations; and a sandbox that runs a reader's code.
 
 ## Decisions
 
@@ -332,4 +339,7 @@ filter; comparison pages; translations; and a sandbox that runs a reader's code.
 4. **A page that runs at the commit and not on the released package is shown with "needs the next
    release"**, as decision 4 of [documentation_tests.md](documentation_tests.md) took it, rather
    than hidden.
-5. **Every deploy waits for the owner, starting from a dry run.** A deploy is a cloud write (S3).
+5. **The launch is Python only**, as the owner ruled: every Python example green on Linux and on
+   macOS arm64, and no other form holds it back.
+6. **Hosting is GitHub Pages, and every deploy waits for the owner, starting from a dry run.**
+   Pages needs no cloud account; a deploy still publishes, so it is the owner's step (S3).
