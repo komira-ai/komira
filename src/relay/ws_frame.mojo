@@ -246,6 +246,15 @@ def encode_close() -> List[UInt8]:
     return encode_frame(WS_OP_CLOSE, Span[UInt8](empty))
 
 
+def encode_close_code(code: UInt16) -> List[UInt8]:
+    """A CLOSE frame whose body is the 2-byte status `code`, network order,
+    and no reason text (RFC 6455 section 5.5.1)."""
+    var body = List[UInt8]()
+    body.append(UInt8(code >> 8))
+    body.append(UInt8(code & 0xFF))
+    return encode_frame(WS_OP_CLOSE, Span[UInt8](body))
+
+
 def encode_pong(payload: Span[UInt8, _]) -> List[UInt8]:
     """A PONG echoing the PING's application data (RFC 6455 section 5.5.3)."""
     return encode_frame(WS_OP_PONG, payload)

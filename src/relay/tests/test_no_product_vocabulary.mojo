@@ -16,8 +16,8 @@ from komira_test_vocabulary import scan_library
 
 
 def test_library_names_no_product_vocabulary() raises:
-    # All five library files, so a partial staging cannot be a vacuous green.
-    var report = scan_library(String("src/relay"), 5)
+    # All nine library files, so a partial staging cannot be a vacuous green.
+    var report = scan_library(String("src/relay"), 9)
     assert_equal(
         report,
         String(""),

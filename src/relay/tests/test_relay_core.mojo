@@ -9,7 +9,9 @@
 # its share and on nothing else (not the host, not a host of the same share, not
 # a connection still in its handshake or closing, not another share); a
 # joiner's frame on the host only; the counts per share; and the live ids after
-# a drop.
+# a drop. A connection opened by a ticket is a host when the ticket's sub is its
+# app's name and a joiner otherwise, carries the ticket's app, sub and shares,
+# and routes to every connection sharing any of its shares, once each.
 # =============================================================================
 
 from std.testing import assert_equal, assert_false, assert_true
@@ -21,7 +23,9 @@ from relay import (
     ROLE_HOST,
     ROLE_JOINER,
     RelayRegistry,
+    Ticket,
     WS_OP_BINARY,
+    encode_frame,
 )
 
 
@@ -206,6 +210,53 @@ def test_live_ids_after_a_drop() raises:
     assert_equal(reg.fd_of(c), Int32(42), "the moved record keeps its fd")
 
 
+def _ticket(sub: String, app: String, shares: List[String]) -> Ticket:
+    return Ticket(sub, app, shares.copy(), 7200, 100, 160, "t" + sub + "-0000000000000")
+
+
+def test_ticketed_connections_route_across_shared_shares() raises:
+    var reg = RelayRegistry()
+    var host = reg.register(Int32(10))
+    var both = reg.register(Int32(11))
+    var one = reg.register(Int32(12))
+    var none = reg.register(Int32(13))
+    reg.open_ticketed(host, _ticket("demo", "demo", ["demo/a", "demo/b"]), 105)
+    reg.open_ticketed(both, _ticket("u-1", "demo", ["demo/b", "demo/a"]), 106)
+    reg.open_ticketed(one, _ticket("u-2", "demo", ["demo/b"]), 107)
+    reg.open_ticketed(none, _ticket("u-3", "demo", ["demo/c"]), 108)
+    assert_equal(reg.role_of(host), ROLE_HOST)
+    assert_equal(reg.role_of(both), ROLE_JOINER)
+    assert_equal(reg.app_of(one), "demo")
+    assert_equal(reg.sub_of(one), "u-2")
+    assert_equal(len(reg.shares_of(both)), 2)
+    assert_equal(reg.share_of(both), "demo/b")
+
+    var p = _bytes("opaque")
+    assert_equal(reg.route_data_frame(host, WS_OP_BINARY, Span[UInt8](p)), 2)
+    var want = encode_frame(WS_OP_BINARY, Span[UInt8](p))
+    # Two shares in common, one copy.
+    _assert_bytes(reg.tx_snapshot(both), want, "the joiner on both shares")
+    _assert_bytes(reg.tx_snapshot(one), want, "the joiner on one share")
+    assert_equal(reg.tx_len(none), 0)
+    assert_equal(reg.route_data_frame(one, WS_OP_BINARY, Span[UInt8](p)), 1)
+    assert_equal(reg.stats_for("demo/b").joiner_count, 2)
+    assert_true(reg.stats_for("demo/a").has_host)
+
+
+def test_gone_id_answers_defaults_for_ticket_fields() raises:
+    var reg = RelayRegistry()
+    assert_equal(reg.app_of(42), "")
+    assert_equal(reg.sub_of(42), "")
+    assert_equal(len(reg.shares_of(42)), 0)
+    reg.open_ticketed(42, _ticket("u-1", "demo", ["demo/a"]), 1)
+    assert_equal(reg.conn_count(), 0)
+    # A connection with no share reads "" as its first share.
+    var bare = reg.register(Int32(7))
+    var empty = List[String]()
+    reg.open_ticketed(bare, _ticket("demo", "demo", empty), 1)
+    assert_equal(reg.share_of(bare), "")
+
+
 def main() raises:
     test_ids_in_order_and_never_reused()
     test_gone_id_answers_defaults_and_changes_nothing()
@@ -214,4 +265,6 @@ def main() raises:
     test_host_frame_routes_to_open_joiners_of_its_share_only()
     test_joiner_frame_routes_to_the_host_only()
     test_live_ids_after_a_drop()
+    test_ticketed_connections_route_across_shared_shares()
+    test_gone_id_answers_defaults_for_ticket_fields()
     print("PASS relay test_relay_core")

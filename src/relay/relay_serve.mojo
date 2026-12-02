@@ -1,14 +1,15 @@
 # =============================================================================
 # src/relay/relay_serve.mojo
-#   The relay's serve step: accept new connections, drive each connection from
-#   its handshake to relaying opaque frames, and flush writes.
+#   The relay's WebSocket serve step: accept new connections, admit each by
+#   its ticket, relay opaque frames, and flush writes.
 # =============================================================================
 #
 # `serve_one_iteration` is the unit a caller runs in its loop. One call:
 #   (1) accepts every pending connection;
 #   (2) for each live connection, reads the available bytes, then either
-#       completes its WebSocket handshake or decodes and routes each complete
-#       frame;
+#       answers its connect request (`Relay.admit`: a 101 that opens it with
+#       its ticket's shares, or the refusal, after which it is closed) or
+#       decodes and routes each complete frame;
 #   (3) flushes the connection's queued writes (a frame routed to a connection
 #       served earlier in the same call waits in its queue for the next call);
 #   (4) drops the connection when its peer left, a read or write failed, or its
@@ -20,7 +21,7 @@
 # in its handshake phase and each frame's header (opcode, length, mask). A data
 # frame's payload is copied into the routing and never parsed.
 #
-# No pointer type appears in the public surface; the registry is passed as a
+# No pointer type appears in the public surface; the relay is passed as a
 # `mut` borrow.
 # =============================================================================
 
@@ -40,19 +41,19 @@ from async_rt.reactor.socket_setup import (
     socket_tcp_nonblocking,
 )
 
+from http_auth import AuthClock
+
 from .relay_core import (
     RelayRegistry,
     CONN_PHASE_HANDSHAKE,
     CONN_PHASE_OPEN,
     CONN_PHASE_CLOSING,
 )
+from .relay_service import Relay
 from .ws_handshake import (
-    parse_handshake,
     compute_accept_key,
     build_accept_response,
     build_reject_response,
-    HandshakeRequest,
-    ROLE_HOST,
 )
 from .ws_frame import (
     decode_frame,
@@ -67,8 +68,8 @@ from .ws_frame import (
 # The most bytes read off one socket per iteration; a longer payload accumulates
 # across iterations in the connection's rx buffer.
 comptime _READ_CHUNK: Int = 16 * 1024
-# The cap on the HTTP head before the handshake: a connection that has sent more
-# than this without a complete head is answered 400 and closed.
+# The cap on the HTTP head before the handshake: a connection whose head does
+# not end within this many bytes is answered 400 `bad_upgrade` and closed.
 comptime _MAX_HANDSHAKE_HEAD: Int = 8 * 1024
 # The listen backlog for the relay's single shared listener.
 comptime _RELAY_BACKLOG: Int32 = Int32(1024)
@@ -160,24 +161,27 @@ def _read_into_rx(mut reg: RelayRegistry, conn_id: Int, fd: Int32) -> Int:
 
 # -----------------------------------------------------------------------------
 # _try_complete_handshake: when the connection's rx holds a complete HTTP head,
-# parse the upgrade, queue the 101 (or a 400) and promote it to OPEN (or mark it
-# closing). Returns 1 = handshake completed, 0 = need more head bytes,
-# -1 = refused.
+# ask the relay to admit it, then queue the 101 and open the connection with
+# its ticket, or queue the refusal and mark it closing. Returns 1 = handshake
+# completed, 0 = need more head bytes, -1 = refused.
 # -----------------------------------------------------------------------------
-def _try_complete_handshake(mut reg: RelayRegistry, conn_id: Int) -> Int:
-    var rx = reg.rx_snapshot(conn_id)
+def _try_complete_handshake[
+    C: AuthClock
+](mut relay: Relay[C], conn_id: Int) -> Int:
+    var rx = relay.registry().rx_snapshot(conn_id)
     # The head ends at the first blank line (\r\n\r\n).
     var head_end = _find_crlf_crlf(rx)
-    if head_end < 0:
-        if len(rx) > _MAX_HANDSHAKE_HEAD:
-            # Over the cap without a complete head: refuse and close.
-            var rej = build_reject_response(
-                String("400 Bad Request"), String("malformed upgrade")
-            )
-            reg.tx_enqueue(conn_id, Span[UInt8](rej))
-            reg.mark_closing(conn_id)
-            return -1
+    if head_end < 0 and len(rx) <= _MAX_HANDSHAKE_HEAD:
         return 0  # need more bytes.
+    if head_end < 0 or head_end > _MAX_HANDSHAKE_HEAD:
+        # The head does not end within the cap, whether its blank line has
+        # arrived or not: refuse and close.
+        var rej = build_reject_response(
+            String("400 Bad Request"), String("bad_upgrade")
+        )
+        relay.registry().tx_enqueue(conn_id, Span[UInt8](rej))
+        relay.registry().mark_closing(conn_id)
+        return -1
 
     # The head as a String for parsing (the head is ASCII).
     var head = String("")
@@ -185,25 +189,21 @@ def _try_complete_handshake(mut reg: RelayRegistry, conn_id: Int) -> Int:
     while i < head_end:
         head += chr(Int(rx[i]))
         i += 1
-    reg.rx_consume(conn_id, head_end)
+    relay.registry().rx_consume(conn_id, head_end)
 
-    var hs = parse_handshake(head)
-    if not hs.valid:
+    var adm = relay.admit(head)
+    if not adm.ticket:
         var rej = build_reject_response(
-            String("400 Bad Request"),
-            String("expected a websocket upgrade with ?share=<id>"),
+            adm.status_line, adm.code, adm.extra_header
         )
-        reg.tx_enqueue(conn_id, Span[UInt8](rej))
-        reg.mark_closing(conn_id)
+        relay.registry().tx_enqueue(conn_id, Span[UInt8](rej))
+        relay.registry().mark_closing(conn_id)
         return -1
 
-    # The token is not checked: any upgrade with a share id and a key is
-    # accepted.
-
-    var accept_key = compute_accept_key(hs.sec_key)
-    var resp = build_accept_response(accept_key)
-    reg.tx_enqueue(conn_id, Span[UInt8](resp))
-    reg.open_connection(conn_id, hs.share_id, hs.role)
+    var resp = build_accept_response(compute_accept_key(adm.sec_key))
+    var now = relay.now()
+    relay.registry().tx_enqueue(conn_id, Span[UInt8](resp))
+    relay.registry().open_ticketed(conn_id, adm.ticket.value(), now)
     return 1
 
 
@@ -298,47 +298,49 @@ def _flush_tx(mut reg: RelayRegistry, conn_id: Int, fd: Int32) -> Int:
 # =============================================================================
 # serve_one_iteration: one non-blocking serve step over the whole relay.
 # =============================================================================
-def serve_one_iteration(
-    mut reg: RelayRegistry, listen_fd: Int32
-) -> ServeOutcome:
-    var accepted = _accept_pending(reg, listen_fd)
+def serve_one_iteration[
+    C: AuthClock
+](mut relay: Relay[C], listen_fd: Int32) -> ServeOutcome:
+    """One non-blocking step over `listen_fd` and every connection of
+    `relay` (see the file header)."""
+    var accepted = _accept_pending(relay.registry(), listen_fd)
     var handshakes = 0
     var routed = 0
     var dropped = 0
 
-    var ids = reg.all_conn_ids()
+    var ids = relay.registry().all_conn_ids()
     for ref cid_ref in ids:
         var cid = cid_ref
-        if not reg.has(cid):
+        if not relay.registry().has(cid):
             continue
-        var fd = reg.fd_of(cid)
+        var fd = relay.registry().fd_of(cid)
         if fd < 0:
             continue
 
         # 1) Read available bytes into rx.
-        var read_rc = _read_into_rx(reg, cid, fd)
+        var read_rc = _read_into_rx(relay.registry(), cid, fd)
 
         # 2) Advance the per-conn state machine on whatever is buffered.
-        var phase = reg.phase_of(cid)
+        var phase = relay.registry().phase_of(cid)
         if phase == CONN_PHASE_HANDSHAKE:
-            var hc = _try_complete_handshake(reg, cid)
+            var hc = _try_complete_handshake(relay, cid)
             if hc == 1:
                 handshakes += 1
         elif phase == CONN_PHASE_OPEN:
-            routed += _drain_frames(reg, cid)
+            routed += _drain_frames(relay.registry(), cid)
 
         # 3) Flush whatever is queued to write.
-        var flush_rc = _flush_tx(reg, cid, fd)
+        var flush_rc = _flush_tx(relay.registry(), cid, fd)
 
         # 4) Drop the connection on peer close, a read or write error, or a
         #    closing connection whose writes are flushed.
         var should_drop = False
         if read_rc < 0 or flush_rc < 0:
             should_drop = True
-        elif reg.phase_of(cid) == CONN_PHASE_CLOSING and reg.tx_len(cid) == 0:
+        elif relay.registry().phase_of(cid) == CONN_PHASE_CLOSING and relay.registry().tx_len(cid) == 0:
             should_drop = True
         if should_drop:
-            var dfd = reg.drop(cid)
+            var dfd = relay.registry().drop(cid)
             close_fd(dfd)
             dropped += 1
 
