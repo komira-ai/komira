@@ -74,7 +74,7 @@ that each add a doc edit different lines.
 | Whether komira can build the three Mojo runtime libraries from Modular's published Apache-2.0 source instead of shipping Modular's binaries: where the source is (by tag, and the state the 1.0.0 binaries came from), what libkomira imports from each, what the source needs to build, what binds a from-source runtime to the compiler, the work as tasks, and Modular's licence texts quoted | [design/mojo_runtime_from_source.md](design/mojo_runtime_from_source.md) |
 | Why the build is shaped this way: pinned tools as action inputs, the compiler wrapper and its watchdog, the fixed target CPU, whole-closure deps, vendored C and C++ libraries, one execution platform per OS | [design/mojo_rules_and_toolchain.md](design/mojo_rules_and_toolchain.md) |
 | Why the build is the gate: a library's test_srcs gate its published package, the staged test environment, and the build lints as validations (shell, workflows, action pins, endpoints, doc links) | [design/gates_test_welding_and_lints.md](design/gates_test_welding_and_lints.md) |
-| Writing a query result into a database table (design, not built): SQLite, Postgres and MySQL in that order, `ATTACH`, `CREATE TABLE AS`, `INSERT` and upsert in DuckDB's SQL, `DataFrame.to_sql`, credentials, type mapping, one transaction per statement, the fakes that test it, and the order of work | [design/database_table_write.md](design/database_table_write.md) |
+| Writing a frame into a database table (design, not built): pandas' `DataFrame.to_sql` and polars' `write_database` into SQLite, Postgres and MySQL, straight to the target in one transaction, the connection strings shared with the database-source design, type mapping, and the order of work | [design/database_table_write.md](design/database_table_write.md) |
 
 ## Design docs
 
@@ -107,7 +107,7 @@ Each row is one doc of a family, or one subsystem that has none yet.
 | connectors | [login system](design/login_system.md) (design, not built) |
 | connectors | [object stores](design/object_store.md) |
 | connectors | [protobuf, gRPC and code generation](design/protobuf_grpc_and_codegen.md) |
-| connectors | [writing a result into a database table](design/database_table_write.md) (design, not built) |
+| connectors | [writing a frame into a database table](design/database_table_write.md) (design, not built) |
 | core | [columnar memory and Arrow](design/columnar_memory_and_arrow.md) |
 | cross-cutting | [Mojo safety and idioms](design/mojo_safety_and_idioms.md) |
 | execution and operators | pipelines and morsel dispatch, aggregation, joins, top-N and the kernels: no design doc yet |
