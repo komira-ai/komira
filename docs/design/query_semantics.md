@@ -194,8 +194,10 @@ The rulings that settled each item once open or departing, the table of parity g
 ### 2.11 Sample statistics of one row
 
 - **Rule.** `stddev_samp` and `var_samp` (and `stddev`, `variance`) over a group with fewer than two non-NULL values are NULL. `stddev_pop` and `var_pop` over one value are 0; over none, NULL.
+- **Rule (order).** The variance family folds each value into a running mean and sum of squared distances (Welford's update), and partial folds combine by Chan's step. The update divides by the running count, so the last bits of the answer depend on where partial folds begin: no merge order gives the bits of one pass over the rows. A test against DuckDB compares bits only when the engine folds the rows in one pass (one worker, or a table of one Parquet row group); otherwise it compares with a tolerance stated in the case, as for a float SUM (2.10).
 - **DuckDB.** The same (`extension/core_functions/include/core_functions/aggregate/algebraic/stddev.hpp:86-117` at v1.5.6).
 - **Current behaviour.** The `agg` cells answer NaN for one row ("Code that does not follow", item 7).
+- **Current behaviour (order).** The SQL sinks (`src/pipeline_exec/agg_fold.mojo`: `welford_step`, `welford_merge`) fold per worker in row order and combine the workers' cells in worker order, so an answer over rows that several workers read depends on the schedule, within a few units in the last place; over one worker's rows it is DuckDB's one-pass answer bit for bit. The SQL end-to-end cases of these aggregates read `stat_groups`, one row group (`src/tests/e2e/sql_e2e/sql/regression_tables.sql`).
 - **Mark.** MATCHES.
 
 ### 2.12 AVG of integers

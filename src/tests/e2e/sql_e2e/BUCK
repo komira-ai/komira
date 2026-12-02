@@ -64,6 +64,7 @@ _TABLES = {
 _REGRESSION_TABLES = [
     "agg_scalar",
     "count_groups",
+    "stat_groups",
     "lj_customer",
     "lj_orders",
     "distinct_pairs",

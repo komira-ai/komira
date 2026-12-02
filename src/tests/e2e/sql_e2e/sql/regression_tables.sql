@@ -20,6 +20,26 @@ SELECT * FROM (VALUES
     (5, NULL), (5, NULL), (5, NULL)
 ) AS t(id, val);
 
+-- The statistics cases' INTEGER column x with NULLs, in groups k: 1, 2 and
+-- 3 with several values, NULL, 4 with one value and 5 with only NULLs. One
+-- Parquet row group, so komira folds each variance in one pass, as the
+-- pinned DuckDB does: a variance merged from partial folds rounds in
+-- another order (docs/design/query_semantics.md 2.11).
+CREATE TABLE stat_groups AS
+SELECT * FROM (
+    SELECT
+        CAST(i AS BIGINT) AS id,
+        CASE WHEN i % 9 = 4 THEN NULL ELSE CAST(i % 3 + 1 AS BIGINT) END AS k,
+        CASE WHEN i % 7 = 3 THEN NULL ELSE CAST((i * 37) % 23 - 11 AS INTEGER) END AS x
+    FROM range(60) AS r(i)
+    UNION ALL
+    SELECT * FROM (VALUES
+        (CAST(60 AS BIGINT), CAST(4 AS BIGINT), CAST(9 AS INTEGER)),
+        (61, 5, NULL),
+        (62, 5, NULL)
+    ) AS t(id, k, x)
+);
+
 -- A LEFT JOIN pair: customers, and orders of some of them (customer 4 has
 -- none, customer 6 only an order whose comment filters it out).
 CREATE TABLE lj_customer AS
@@ -169,6 +189,7 @@ FROM range(6000) AS r(i);
 
 COPY agg_scalar TO 'agg_scalar.parquet' (FORMAT parquet, COMPRESSION snappy);
 COPY count_groups TO 'count_groups.parquet' (FORMAT parquet, COMPRESSION snappy);
+COPY (SELECT * FROM stat_groups ORDER BY id ASC) TO 'stat_groups.parquet' (FORMAT parquet, COMPRESSION snappy);
 COPY lj_customer TO 'lj_customer.parquet' (FORMAT parquet, COMPRESSION snappy);
 COPY lj_orders TO 'lj_orders.parquet' (FORMAT parquet, COMPRESSION snappy);
 COPY distinct_pairs TO 'distinct_pairs.parquet' (FORMAT parquet, COMPRESSION snappy);
