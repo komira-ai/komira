@@ -255,6 +255,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`telemetry_read`](../src/telemetry_read/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`telemetry_store`](../src/telemetry_store/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`tpch_answers`](../src/tpch_answers/) | test-only | the reference answers komira's benchmark queries are checked against |
+| [`tstr_codec`](../src/tstr_codec/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`udf`](../src/udf/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`viewport`](../src/viewport/) | depends on an unpublished library | imports `plan_expr` |
 | [`webpush`](../src/webpush/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `push_provider` |
