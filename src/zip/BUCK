@@ -1,0 +1,43 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Reads a zip archive through a `fs.FileSystem` (README.md): the end record
+# found under any comment, the zip64 end record and locator, the central
+# directory with zip64 extra fields, and stored and deflate members read whole
+# to their declared size, checked against the local header, the size and the
+# CRC-32. Each refusal is by name (errors.mojo). It reads only; the writer its
+# tests use is the test-only `zip_testing`, a `test_deps` entry, so it never
+# reaches this library's closure.
+#
+# Welded tests, over zip_testing's writer and in-memory file system:
+#   test_zip_directory  the end record under no comment and under a 65,535-byte
+#                       comment holding its signature, the empty archive, zip64
+#                       records and fields (only where marked, and after another
+#                       extra field), data descriptors, a directory larger than
+#                       the tail window, UTF-8 and code page 437 names, find and
+#                       entry.
+#   test_zip_members    an archive encoded by hand read back, a round trip of
+#                       stored and deflated members of many shapes, and members
+#                       outside the tail window.
+#   test_zip_refusals   every refusal by its exact message: not a zip, an OLE2
+#                       file, no end record, a truncated or disagreeing
+#                       directory, a split archive, zip64 records and fields that
+#                       disagree, a bad UTF-8 name, encryption, an unsupported
+#                       method, a local header that disagrees, data past the
+#                       directory, size and CRC-32 mismatches, a deflate stream
+#                       that is cut, corrupt or longer than declared, and a short
+#                       read.
+mojo_library(
+    name = "zip",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    deps = [
+        "//src/fs:fs",
+        "//src/zlib:zlib",
+    ],
+    test_deps = ["//src/zip_testing:zip_testing"],
+    test_srcs = [
+        "tests/test_zip_directory.mojo",
+        "tests/test_zip_members.mojo",
+        "tests/test_zip_refusals.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

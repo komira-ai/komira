@@ -1,0 +1,7 @@
+feb.csv -> feb.parquet 3 rows
+jan.csv -> jan.parquet 2 rows
+mar.csv -> mar.parquet 1 rows
+order_id	item	qty
+3	apple	2
+4	fig	7
+5	pear	1

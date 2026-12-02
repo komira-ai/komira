@@ -277,6 +277,7 @@ comptime STMT_CREATE_TABLE_AS: UInt8 = 2  # CREATE [OR REPLACE] TABLE <name> AS 
 # a second import path for one declaration, which is how "where is this
 # declared" stops having an answer.
 from arrow.write_target import WFMT_PARQUET, WCOMP_SNAPPY
+from csv.csv_write_dialect import CsvWriteDialect
 
 
 @always_inline
@@ -1734,6 +1735,9 @@ struct SqlStatement(Movable):
                         as written (empty for a COPY to one file and for
                         every other kind; sql_copy_partition says what is
                         accepted).
+        csv           — STMT_COPY to CSV: the delimiter, quoting, NULL text,
+                        header and date formats its options give
+                        (`CsvWriteDialect`; DuckDB's defaults otherwise).
 
     Move-only (holds a move-only `SelectStmt`)."""
 
@@ -1745,6 +1749,7 @@ struct SqlStatement(Movable):
     var codec: UInt8
     var replace: Bool
     var partition_by: List[String]
+    var csv: CsvWriteDialect
 
     def __init__(
         out self,
@@ -1756,6 +1761,7 @@ struct SqlStatement(Movable):
         codec: UInt8 = WCOMP_SNAPPY,
         replace: Bool = False,
         var partition_by: List[String] = List[String](),
+        var csv: CsvWriteDialect = CsvWriteDialect(),
     ):
         self.kind = kind
         self.query = query^
@@ -1765,3 +1771,4 @@ struct SqlStatement(Movable):
         self.codec = codec
         self.replace = replace
         self.partition_by = partition_by^
+        self.csv = csv^

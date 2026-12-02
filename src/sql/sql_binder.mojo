@@ -50,6 +50,7 @@ from sql.sql_bind_window_order import (
     _classify_order_keys, _order_output_column, _bind_order, _refuse_misplaced_windows,
 )
 from sql.sql_catalog import SqlCatalog
+from csv.csv_write_dialect import CsvWriteDialect
 from sql.sql_copy_partition import partition_columns_of
 
 
@@ -76,6 +77,8 @@ struct BoundStatement(Movable):
                       names, in its order and spelled as the result spells
                       them (`partition_columns_of`); empty for a COPY to one
                       file and every other kind.
+        csv         - the CSV options of a STMT_COPY to CSV
+                      (`CsvWriteDialect`; DuckDB's defaults otherwise).
 
     Move-only (it holds a move-only `LogicalPlan`)."""
 
@@ -86,6 +89,7 @@ struct BoundStatement(Movable):
     var codec: UInt8
     var register_as: String
     var partition_by: List[String]
+    var csv: CsvWriteDialect
 
     def __init__(
         out self,
@@ -96,6 +100,7 @@ struct BoundStatement(Movable):
         codec: UInt8,
         register_as: String,
         var partition_by: List[String] = List[String](),
+        var csv: CsvWriteDialect = CsvWriteDialect(),
     ):
         self.kind = kind
         self._plan = Optional[LogicalPlan](plan^)
@@ -104,6 +109,7 @@ struct BoundStatement(Movable):
         self.codec = codec
         self.register_as = register_as
         self.partition_by = partition_by^
+        self.csv = csv^
 
     def take_plan(mut self) -> LogicalPlan:
         """Move the source/query `LogicalPlan` out (leaving `_plan` empty)."""
@@ -143,6 +149,7 @@ def bind_statement[P: SqlParquetFooters](
         return BoundStatement(
             STMT_COPY, plan^, stmt.dest_path, stmt.fmt, stmt.codec, String(""),
             partition_by^,
+            stmt.csv.copy(),
         )
     if stmt.kind == STMT_CREATE_TABLE_AS:
         if stmt.target_table == "":
