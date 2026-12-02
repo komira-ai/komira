@@ -66,6 +66,15 @@ comptime SCIP_MOJO_PRECISION_SYNTACTIC: String = "syntactic"
 by a compiler."""
 comptime SCIP_MOJO_DOC_INFO: String = "text data tainted"
 """The info string of the fence a docstring is written in."""
+comptime SCIP_MOJO_UNRESOLVED_EXTERNAL: String = "external"
+"""An unresolved use bound by an import from a package outside the library's
+deps closure (the standard library), or an attribute of one."""
+comptime SCIP_MOJO_UNRESOLVED_MISSING: String = "missing"
+"""An unresolved use naming a member a module or type of the closure does not
+define, or a module the closure does not hold."""
+comptime SCIP_MOJO_UNRESOLVED_UNBOUND: String = "unbound"
+"""An unresolved bare name that nothing in its file binds (a builtin such as
+`Int` or `len`)."""
 
 # SymbolInformation.Kind (scip.proto at tag v0.10.0).
 comptime _KIND_CONSTANT: Int32 = 8
@@ -92,20 +101,48 @@ comptime _BLOCK: Int = 3
 comptime _UTF8_OFFSETS: Int32 = 1
 
 
+@fieldwise_init
+struct MojoUse(Copyable, Movable):
+    """A use of a name that is not written as a reference.
+
+    Fields:
+        range: The name's range, as an occurrence's.
+        name: The name as written (a backtick name without its backticks).
+        reason: Why it is unresolved, one of `SCIP_MOJO_UNRESOLVED_*`; empty
+            for a possible reference.
+    """
+
+    var range: List[Int32]
+    var name: String
+    var reason: String
+
+
 struct MojoIndex(Copyable, Movable):
     """What the indexer wrote for one file.
 
     Fields:
-        document: The file's SCIP document: its definitions.
+        document: The file's SCIP document: its definitions, then the
+            references `index_references` resolved, in file order.
         precision: How the document was made; `SCIP_MOJO_PRECISION_SYNTACTIC`.
+        resolved: The number of uses written as references (an overloaded
+            function's use is one use with an occurrence per overload).
+        possible: The attributes of values whose type is not known: each
+            may name a method or field of any type, so none is a reference.
+        unresolved: The uses that name nothing the index can reach.
     """
 
     var document: ScipDocument
     var precision: String
+    var resolved: Int
+    var possible: List[MojoUse]
+    var unresolved: List[MojoUse]
 
     def __init__(out self, var document: ScipDocument, var precision: String):
         self.document = document^
         self.precision = precision^
+        self.resolved = 0
+        self.possible = List[MojoUse]()
+        self.unresolved = List[MojoUse]()
 
 
 def doc_as_data(text: String) -> String:

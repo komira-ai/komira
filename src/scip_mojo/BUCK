@@ -1,5 +1,6 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 load("@komira//tools/build/mojo:doc.bzl", "mojo_doc_json")
+load(":libraries.bzl", "LIBRARIES", "doc_name", "staged_libraries")
 
 # The corpus (README.md, "Tests"): hand-written Mojo covering every
 # declaration form, each file with the hand-written list of the definitions
@@ -97,20 +98,28 @@ mojo_library(
             for name in _CORPUS
             for ext in [".expected", ".mojo"]
         },
+        "tests/test_every_komira_library_public_api_equals_index_definitions.mojo": {
+            "libraries": ":libraries",
+        },
         "tests/test_library_sample.mojo": dict(
             [("lib/" + name, "//src/{}:{}[src]".format(name, name)) for name in _SAMPLE] +
             [("doc/" + name + ".json", ":sample_doc_" + name) for name in _SAMPLE],
         ),
     },
     test_deps = [
+        "//src/json:json",
         "//src/kg_code:kg_code",
     ],
     test_srcs = [
         "tests/test_doc_comments_marked_data_and_tainted.mojo",
         "tests/test_every_declaration_form_has_symbol.mojo",
+        "tests/test_every_komira_library_public_api_equals_index_definitions.mojo",
+        "tests/test_import_bindings.mojo",
         "tests/test_index_edges.mojo",
         "tests/test_library_sample.mojo",
         "tests/test_no_symbol_for_local_variable_outside_scope.mojo",
+        "tests/test_reference_edges.mojo",
+        "tests/test_references_resolve_through_imports.mojo",
         "tests/test_symbol_ids_stable_when_body_changes.mojo",
     ],
     visibility = ["PUBLIC"],
@@ -125,3 +134,20 @@ mojo_library(
     )
     for name in _SAMPLE
 ]
+
+# Every library of komira but this one (libraries.bzl), each with its sources,
+# its deps closure and the compiler's `mojo doc` JSON of it: the input of
+# test_every_komira_library_public_api_equals_index_definitions.
+[
+    mojo_doc_json(
+        name = doc_name(label),
+        lib = label,
+    )
+    for label in LIBRARIES
+]
+
+staged_libraries(
+    name = "libraries",
+    docs = [":" + doc_name(label) for label in LIBRARIES],
+    libs = LIBRARIES,
+)
