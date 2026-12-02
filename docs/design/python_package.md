@@ -279,8 +279,9 @@ visible from every thread, as a module-level name would be.
 
 The macOS arm64 wheel (`//python:komira_wheel_macos_arm64`, macOS 11 or later on Apple silicon, tagged
 `py3-none-macosx_11_0_arm64`) is built from its own `[dist]` directory and its own pinned compiler. It is built
-and tested only by the macOS jobs of pypi.yml, never in a pull request (`//python:wheel_install_test_macos_arm64`, on
-the farm's macOS workers), and a run publishes it only from main. The manylinux wheel and the tests that install
+and tested by the macOS jobs of pypi.yml (`//python:wheel_install_test_macos_arm64`, on the farm's macOS workers),
+and in a pull request only by the macOS part of the check, for the common-task examples the change reaches, and a
+run publishes it only from main. The manylinux wheel and the tests that install
 or read it are compatible with linux-x86_64 only, so a darwin-arm64 build skips them.
 
 - An installed package loads `komira/_lib/libkomira.so`. The wheel carries

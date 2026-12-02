@@ -225,17 +225,20 @@ stamped: unstamped, as in a pull request, it is `0.0.0` and stays private; the r
 `0.1.<N>`, the wheel's version, on the package and on every optional dependency it names.
 `package.json` lists every platform package; a main package names only those published with it
 (`optional_dependencies`): `:package` the linux-x64 one, and `:package_with_macos_arm64` (the same
-files) the linux-x64 and the darwin-arm64 ones. Nothing publishes them yet: the release sets
+files) the linux-x64 and the darwin-arm64 ones. The release sets
 `//release:npm_packages` (`:package` and `:package_linux_x64`) and
 `//release:npm_packages_macos_arm64` (`:package_with_macos_arm64`, `:package_linux_x64` and
 `:package_macos_arm64`) take them, and
 [`npm.yml`](../docs/ci.md#npmyml-publishing-the-npm-packages) builds and tests them on every push
 to `main`, takes the second when the macOS install test passed and the first when it did not, and
-publishes it only once `release/npm_publish.txt` says `publish: on` (it says off).
+publishes it while `release/npm_publish.txt` says `publish: on` (it does), under the dist-tag
+`next`; it moves `latest` to that version only after the TypeScript task examples passed against
+it as npmjs.com serves it, on Linux and on a farm Mac
+([Staged, then latest](../docs/ci.md#staged-then-latest)).
 `:package_macos_arm64` is built for darwin-arm64 on the farm's macOS workers by npm.yml's macOS job
 alone, never by a pull request.
 
-`:install_test` installs them as a user does: the pinned npm 11.20.0
+`:install_test` installs them as a user does: the pinned npm 11.21.3
 ([third_party/node](../third_party/node/README.md)) runs `npm install --offline --ignore-scripts
 --engine-strict` in an empty project whose `package.json` depends on `:package` alone and overrides
 every other name to its tarball, so npm resolves the platform package (from the main package's
@@ -253,6 +256,38 @@ macOS Node.js of each line, run by the macOS build of `node_act`. They load the 
 and `libkomira.dylib` from the files npm wrote, which the loader refuses if it will not run them (an
 invalid signature, or a quarantine Gatekeeper rejects): the load is the test of those files, not a
 read of their attributes.
+
+### Installing it as anyone does
+
+Once published, the package is installed the same way on Linux x86_64 (glibc) and on macOS arm64,
+with Node.js 22.12 or later and npm 7 or later, which installs the peer `apache-arrow` itself:
+
+```sh
+npm install @komira-ai/komira
+npm pkg set type=module
+```
+
+The second command makes the folder an ES module package: the package is ESM only, and its
+examples ([`docs/tasks/`](docs/tasks/)) use `import` and top-level `await`, which TypeScript
+refuses in a `.ts` file of a package with no `type` (`TS1295`). npm picks the platform package by the host's `os`, `cpu` and `libc` from the main package's
+`optionalDependencies`; no other step, flag or install script is needed. npm.yml publishes the
+packages on every push to `main` (`release/npm_publish.txt` says `publish: on`); until its first
+publish, the registry answers this command with `E404`.
+
+[`//node/docs/tasks:install_from_registry`](docs/tasks/BUCK) holds the command to what it gives a
+user: `node_act registry-install`
+([tools/build/node_tools](../tools/build/node_tools/README.md)) serves `:package`,
+`:package_linux_x64` and the pinned `apache-arrow` closure from a registry of its own on
+127.0.0.1, runs exactly `npm install @komira-ai/komira` and `npm pkg set type=module` in an
+empty folder with the pinned npm, and type-checks and runs every TypeScript task example of
+[`docs/tasks/`](docs/tasks/) there with the pinned Node.js 24, holding each one's output to its
+`expected_output.txt` byte for byte. Unlike `:install_test`, npm resolves every package by its
+name from a registry, as from registry.npmjs.org, and the project names nothing but what the
+command writes. A request for a package outside the set fails the run, so nothing comes from the
+network. `:install_from_registry_macos_arm64` is the same on a farm Mac, with
+`:package_with_macos_arm64` and `:package_macos_arm64`; its registry answers the linux-x64 package
+404, which npm skips as an optional dependency of another platform. npm.yml runs the first in its
+`test` job and the second in its macOS job, both with the release stamp, before the publish.
 
 | file | what it proves |
 |---|---|
