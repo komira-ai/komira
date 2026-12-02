@@ -166,6 +166,29 @@ NPM = [
         "sha512-uwbF/wSSuOgC7qqlq27Xp5B6a2MHVug3t0idZdTqu0JnlFvgJuH7ju+KAk/J06C7GfhoYy2gnb9wz2INqcne7w==",
         "MIT",
     ),
+    # nodejs-polars (the TypeScript lane of the benchmark runner, node/bench_lane)
+    # and its native package for linux-x64-gnu, which it requires by name. The
+    # native package's manifest says "SEE LICENSE IN LICENSE" and carries no
+    # LICENSE file; it is the binary of the same MIT-licensed project.
+    _npm(
+        "nodejs-polars",
+        "0.26.2",
+        "https://registry.npmjs.org/nodejs-polars/-/nodejs-polars-0.26.2.tgz",
+        "3fe3d91311ae73723c79199375646385f0ba9f40a8aec5ae9d23b2bd61d607fc",
+        135760,
+        "sha512-x2ccqHeSTETg2Xayz7xrfcm1mv3W3REporWo4xrAmmkooUy8/KHkK+LTV/wwOjXr8w1XZZBeiGztsn26eAypug==",
+        "MIT",
+        deps = ["nodejs-polars-linux-x64-gnu"],
+    ),
+    _npm(
+        "nodejs-polars-linux-x64-gnu",
+        "0.26.2",
+        "https://registry.npmjs.org/nodejs-polars-linux-x64-gnu/-/nodejs-polars-linux-x64-gnu-0.26.2.tgz",
+        "7fb0e3bf21c0a259b42bfccb1132749be86d3a5a37accae623cd0bed84b31fe1",
+        33088036,
+        "sha512-9Xj2Jjj9G2HS1irPmwadAKQLAchJ38oRHENtb6p7RRB7dzG9Lau1EltJ2saPYFm6KgRgXTNpWPZ3okGuazSiGQ==",
+        "MIT",
+    ),
     _npm(
         "tslib",
         "2.8.1",
@@ -179,16 +202,17 @@ NPM = [
 
 # The npm CLI, the registry's tarball of the `npm` package (its dependencies
 # are bundled in it), run by the pinned node: the one npm of the repository,
-# for //node:install_test alone. 11.20.0 is the npm that Node 26.13.1 ships;
-# trusted publishing needs npm 11.5.1 or later under Node 22.14 or later
-# (docs/design/typescript_package.md, section 4).
+# for //node:install_test alone. 11.21.3 is the newest npm 11 (the registry's
+# `next-11`); trusted publishing needs npm 11.5.1 or later under Node 22.14 or
+# later for a publish, and 11.21.0 or later for `npm dist-tag`, which npm.yml's
+# promotion runs (docs/design/typescript_package.md, section 4; docs/ci.md).
 NPM_CLI = _npm(
     "npm",
-    "11.20.0",
-    "https://registry.npmjs.org/npm/-/npm-11.20.0.tgz",
-    "d1a92f40e6c407b84c3a00c3cf978a10b24fd42f153c527e2016cef7bb34a483",
-    3004748,
-    "sha512-dF3EDFwbYN+N5RUip+ZYDe0NeURK5BgqKOcvT1iNtUYhTMTl0FwWhBuXrS7KtXyduqyTMS5aaQaregnHDAxNgw==",
+    "11.21.3",
+    "https://registry.npmjs.org/npm/-/npm-11.21.3.tgz",
+    "ee5fc68e724c4bdba38db9d96d9c661d4e736e4be7001ae44d2fbbaa52159514",
+    3023371,
+    "sha512-5Cf+jE+XctbhH/zjOOqXC+ity7eec/Tkk4Ql38tf6w+1htp2wYPHmE4c1R1Es3DY227Ac14+SLrlYJwkBicbTg==",
     "Artistic-2.0",
 )
 
