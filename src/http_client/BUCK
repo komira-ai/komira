@@ -4,8 +4,10 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # and H2Client, the pools, the retry, redirect and timeout layers, the TLS
 # connector, SchemeConnector (plaintext or TLS, fixed when it is made; its
 # branches are proven by objectstore_s3's test_s3_endpoint_scheme and
-# azure_blob's test_azure_fs_scheme_read, which read through it), and
-# an object-store HTTP adapter. It depends on http_core
+# azure_blob's test_azure_fs_scheme_read, which read through it),
+# parse_content_range and check_partial (a 206's Content-Range read and held
+# against the range asked for, for any server; objectstore_s3 calls them),
+# and an object-store HTTP adapter. It depends on http_core
 # and not on http_server.
 #
 # The TLS tests read the certificates of http_core (exported there); the
