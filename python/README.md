@@ -170,10 +170,8 @@ package, and each compares what it prints with that file, every line.
     objects with `add_sql_binding` and `komira.files` and query the name.
 - `register_csv(name, path, *, delimiter=",", header=True, all_varchar=False)`
   registers a CSV file as the table `name`, the table SQL's `read_csv` makes
-  of the same file, and `register_json(name, path)` a JSON file (one
-  object per line, or one array of records), the table `read_json` makes. `komira.read_json(path,
-  lines=False)` reads a file that is one JSON array of records and `lines=True` one
-  object per line; a record's nested object is a struct column.
+  of the same file, and `register_json(name, path)` a JSON file, the table
+  `read_json` makes.
   - The engine infers the column names and types when the call is made, and
     every later query reads the file with them. An empty CSV field and a JSON
     `null` or missing key read as NULL.
@@ -370,6 +368,12 @@ examples, in
 with the overview in `dataframe/` for the pandas-shaped one and with `pl/` for
 `komira.pl`. The install test runs the overview's first program on the
 installed wheel.
+
+`komira.read_json(path)` reads a file that is one JSON array of records, as
+pandas does by default, and `lines=True` a file of one object per line. A
+record's nested object is a struct column: `df["s"].struct.field("name")`
+takes one field out, and in `komira.pl` `col("s").struct.field("name")` does
+the same and `lf.unnest("s")` replaces the column by its fields.
 
 protobuf and the generated plan modules are imported by the first reader, not
 by `import komira`.

@@ -35,11 +35,13 @@ from . import _names
 from ._dt import ExprDateTimeNameSpace
 from ._expr import Expr, ExprStringNameSpace, col, len, lit, when
 from ._frame import LazyFrame, concat, scan_csv, scan_ndjson, scan_parquet
+from ._struct import ExprStructNameSpace
 
 __all__ = [
     "Expr",
     "ExprDateTimeNameSpace",
     "ExprStringNameSpace",
+    "ExprStructNameSpace",
     "LazyFrame",
     "col",
     "concat",

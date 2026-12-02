@@ -16,23 +16,14 @@ Path("people.jsonl").write_text("".join(json.dumps(p) + "\n" for p in people))
 df = komira.read_json("people.jsonl", lines=True)
 print(df.sort_values("id").materialize().to_arrow().to_pylist())
 
-# SQL: register the file as a table, then query it.
-with komira.Session() as s:
-    s.register_json("people", "people.jsonl")
-    table = s.sql("SELECT id, name, score FROM people ORDER BY id").to_arrow()
-    print(table.to_pylist())
-    print(s.sql("SELECT count(*) AS n, max(score) AS best FROM people").to_arrow().to_pylist())
-
 # polars-shaped: scan_ndjson is lazy; collect() runs it.
 print(pl.scan_ndjson("people.jsonl").sort("id").collect().to_arrow().to_pylist())
 
 # A file that is one JSON array of records, as pandas read_json reads by
-# default: lines=False (the default) reads it, and so does SQL read_json.
+# default: lines=False (the default) reads it.
 Path("records.json").write_text(json.dumps(people, indent=1))
 array_df = komira.read_json("records.json")
 print(array_df.sort_values("id").materialize().to_arrow().to_pylist())
-with komira.Session() as s:
-    print(s.sql("SELECT id, name FROM read_json('records.json') ORDER BY id").to_arrow().to_pylist())
 
 # A record's nested object is a STRUCT column; a missing field and a null or
 # absent object read as NULL.

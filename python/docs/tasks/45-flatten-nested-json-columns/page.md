@@ -1,6 +1,6 @@
 # How do I flatten nested JSON into columns?
 
-Read the file with `komira.read_json` or `Session.register_json`: a record's nested object is a struct column, and SQL flattens it with `s.field` (one field) or `unnest(s)` (every field, one column each).
+Read the file with `komira.read_json`: a record's nested object is a struct column. `df["s"].struct.field("name")` takes one field out as a column, as pandas' `Series.struct.field`, and in `komira.pl` `col("s").struct.field("name")` does the same and `lf.unnest("s")` replaces the struct column by one column per field, as polars does.
 
 <!-- include example.py -->
 ```python
@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 
 import komira
+import komira.pl as pl
 
 # Records with a nested object. A record may lack the object, hold null, or
 # lack one of its fields.
@@ -19,53 +20,42 @@ orders = [
 ]
 Path("orders.json").write_text(json.dumps(orders, indent=1))
 
-with komira.Session() as s:
-    s.register_json("orders", "orders.json")
+# pandas-shaped: the nested object is one struct column.
+df = komira.read_json("orders.json")
+print(df.dtypes)
 
-    # The nested object is one struct column; Arrow hands it back as dicts.
-    nested = s.sql("SELECT id, customer FROM orders").to_arrow()
-    print(nested.schema.field("customer").type)
-    print(sorted(nested.to_pylist(), key=lambda row: row["id"]))
+# .struct.field takes one field out; assign makes it a column of its own.
+flat = df.assign(
+    name=df["customer"].struct.field("name"),
+    age=df["customer"].struct.field("age"),
+).drop(columns="customer")
+print(flat.sort_values("id").materialize().to_arrow().to_pylist())
 
-    # s.field takes one field out; the column is named by the field.
-    flat = s.sql("SELECT id, customer.name, customer.age FROM orders ORDER BY id").to_arrow()
-    print(flat.column_names)
-    print(flat.to_pylist())
-
-    # unnest(s) takes every field out, one column per field.
-    wide = s.sql("SELECT id, unnest(customer) FROM orders ORDER BY id").to_arrow()
-    print(wide.column_names)
-    print(wide.to_pylist())
-
-    # To filter on a field, take it out in a subquery, then filter its column.
-    older = s.sql(
-        "SELECT id, name FROM (SELECT id, customer.name AS name, customer.age AS age FROM orders)"
-        " WHERE age > 25 ORDER BY id"
-    ).to_arrow()
-    print(older.to_pylist())
+# polars-shaped: unnest replaces the struct column by one column per field.
+Path("orders.jsonl").write_text("".join(json.dumps(o) + "\n" for o in orders))
+wide = pl.scan_ndjson("orders.jsonl").unnest("customer").sort("id").collect().to_arrow()
+print(wide.column_names)
+print(wide.to_pylist())
 ```
 
 Output:
 
 <!-- include expected_output.txt -->
 ```text
-struct<name: string, age: int64>
-[{'id': 1, 'customer': {'name': 'ana', 'age': 30}}, {'id': 2, 'customer': {'name': 'bo', 'age': None}}, {'id': 3, 'customer': None}, {'id': 4, 'customer': None}]
-['id', 'name', 'age']
+{'id': 'int64', 'customer': 'struct'}
 [{'id': 1, 'name': 'ana', 'age': 30}, {'id': 2, 'name': 'bo', 'age': None}, {'id': 3, 'name': None, 'age': None}, {'id': 4, 'name': None, 'age': None}]
 ['id', 'name', 'age']
 [{'id': 1, 'name': 'ana', 'age': 30}, {'id': 2, 'name': 'bo', 'age': None}, {'id': 3, 'name': None, 'age': None}, {'id': 4, 'name': None, 'age': None}]
-[{'id': 1, 'name': 'ana'}]
 ```
 
 ## Notes
 
 - The struct column keeps every record: an object that is null or absent in a record, and a field the object lacks, read as NULL in the flat columns, and a null or absent object is None in the dicts Arrow returns. The fields are the keys seen in any record, in the order first seen; an integer in one record and a float in another is a DOUBLE field.
-- `s.field` names its column by the field, and `unnest(s)` names its columns by the fields. `unnest(s) AS z` is refused by name, and so is `unnest` outside the SELECT list or on a column that is not a struct. A field that is not there is refused by name with the fields the struct has.
-- `s.field` flattens in the SELECT list. In WHERE it is refused by name (the filter cannot yet tell which rows a struct field is NULL for), so take the field out in a subquery and filter that column, as the program does. As an ORDER BY or GROUP BY key it is not bound yet either: select it in a subquery and order or group by the output column.
-- Only one level of nesting is read: an object inside a nested object, a list (an array value) anywhere in a record, and an object in one record against a plain value in another are refused by name when the file is read. `t.s.field` with a table name in front is not read either.
-- There is no `json_normalize` and no `.struct` accessor on a komira frame: flatten in SQL, or take the struct column as dicts with `to_arrow()`.
-- Lists, deeper nesting, and a field used directly in WHERE, ORDER BY or GROUP BY are tracked by komira-ai/komira#2515.
+- `.struct.field` takes a field's name or its position among the fields (`field(0)` is `name` here). A field the struct does not have raises `KeyError`, listing the fields it has; `.struct` on a column that is not a struct raises `AttributeError`.
+- `struct.field` in `komira.pl` names its column by the field; rename it with `alias`. `unnest` keeps the other columns in their places, and refuses a column that is not a struct, or a field named like another column.
+- `komira.pl.scan_ndjson` reads one object per line, so the polars-shaped part writes the same records as JSON Lines; `komira.read_json` reads both forms.
+- Only one level of nesting is read: an object inside a nested object, a list (an array value) anywhere in a record, and an object in one record against a plain value in another are refused by name when the file is read. pandas' `json_normalize` is not in komira.
+- Lists and deeper nesting are tracked by komira-ai/komira#2515.
 
 ## Related
 

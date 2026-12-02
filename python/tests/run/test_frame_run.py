@@ -23,7 +23,8 @@ rows are compared with the rows worked out by hand:
   file removed after the read), and a sorted frame's Result shows its six
   rows with NULLs and stays unread, so `to_arrow` reads them all after;
 - read_csv (`sep`, `header`) and read_json (lines=True and lines=False, a
-  nested object as a struct column), and a CSV read with no header, whose
+  nested object as a struct column, flattened with `s.struct.field` and
+  polars' `struct.field` and `unnest`), and a CSV read with no header, whose
   columns are column0, column1, ... as DuckDB names them;
 - failures: a missing file and an empty directory raise at the reader with
   the engine's status, step and last error; a closed session raises
@@ -990,6 +991,35 @@ def test_sql_over_a_nested_file_flattens_a_struct(lib_dir):
             assert got.to_pylist() == [{"id": 1}], got.to_pylist()
 
 
+FLAT_WANT = [
+    {"id": 1, "name": "ana", "age": 30},
+    {"id": 2, "name": "bo", "age": None},
+    {"id": 3, "name": None, "age": None},
+    {"id": 4, "name": None, "age": None},
+]
+
+
+def test_struct_field_and_unnest_flatten_a_struct_through_the_frames(lib_dir):
+    """s.struct.field (pandas) and struct.field and unnest (polars) give one column per field, NULL for a null struct."""
+    import komira.pl as pl
+
+    with workspace() as (s, p):
+        j = write_json_files(p.work)
+        for path, lines in ((j.nested_array, False), (j.nested_lines, True)):
+            df = komira.read_json(path, lines=lines, session=s)
+            flat = df.assign(name=df["user"].struct.field("name"), age=df["user"].struct.field(1))
+            flat = flat.drop(columns="user").sort_values("id")
+            table = flat.materialize().to_arrow()
+            assert table.schema == pa.schema([("id", pa.int64()), ("name", pa.string()), ("age", pa.int64())])
+            assert table.to_pylist() == FLAT_WANT, (path, table.to_pylist())
+        lf = pl.scan_ndjson(j.nested_lines, session=s)
+        got = lf.unnest("user").sort("id").collect().to_arrow()
+        assert got.column_names == ["id", "name", "age"], got.column_names
+        assert got.to_pylist() == FLAT_WANT, got.to_pylist()
+        got = lf.select("id", pl.col("user").struct.field("age")).sort("id").collect().to_arrow()
+        assert got.to_pylist() == [{"id": r["id"], "age": r["age"]} for r in FLAT_WANT], got.to_pylist()
+
+
 def test_scan_ndjson_collects_a_nested_file(lib_dir):
     """pl.scan_ndjson of a file with a nested object collects a struct column; of an array file it is refused by name."""
     import komira.pl as pl
@@ -1138,6 +1168,7 @@ TESTS = [
     test_read_json_nested_object_is_a_struct_column,
     test_read_json_array_of_arrays_and_malformed_array_refused_by_name,
     test_sql_over_a_nested_file_flattens_a_struct,
+    test_struct_field_and_unnest_flatten_a_struct_through_the_frames,
     test_scan_ndjson_collects_a_nested_file,
     test_reader_failures,
     test_closed_session,

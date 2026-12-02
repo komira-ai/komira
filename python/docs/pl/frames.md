@@ -27,7 +27,8 @@ imports polars.
   glob too; False: never).
 - **`LazyFrame`.** `select`, `with_columns`, `filter`, `sort`, `head`,
   `limit`, `slice`, `tail`, `top_k`, `bottom_k`, `drop`, `rename`,
-  `drop_nulls`, `unpivot`, `columns`, `schema`, `explain` and `collect`;
+  `drop_nulls`, `unnest` (each named struct column replaced by its fields,
+  newer than 0.1.1623), `unpivot`, `columns`, `schema`, `explain` and `collect`;
   [`group_by`, `join` and `unique`](group_by_join_unique.md) (newer than
   0.1.1623).
 - **Writing.** [`sink_csv`, `sink_parquet` and `sink_ndjson`](writing_files.md)

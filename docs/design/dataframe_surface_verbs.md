@@ -448,11 +448,12 @@ Engine today: in its node.
 
 pandas-shaped (`km`):
 
-- `s.struct.field(name)` (not built)
+- `s.struct.field(name)`, or a position, `s.struct.field(0)`
 
 polars-shaped (`kpl`):
 
-- `expr.struct.field(name)` (not built)
+- `expr.struct.field(name)`, named by the field
+- `lf.unnest(columns)`, each struct column replaced in its place by one column per field
 
 ### `null_semantics`
 

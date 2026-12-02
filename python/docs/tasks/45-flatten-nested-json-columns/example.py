@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import komira
+import komira.pl as pl
 
 # Records with a nested object. A record may lack the object, hold null, or
 # lack one of its fields.
@@ -13,27 +14,19 @@ orders = [
 ]
 Path("orders.json").write_text(json.dumps(orders, indent=1))
 
-with komira.Session() as s:
-    s.register_json("orders", "orders.json")
+# pandas-shaped: the nested object is one struct column.
+df = komira.read_json("orders.json")
+print(df.dtypes)
 
-    # The nested object is one struct column; Arrow hands it back as dicts.
-    nested = s.sql("SELECT id, customer FROM orders").to_arrow()
-    print(nested.schema.field("customer").type)
-    print(sorted(nested.to_pylist(), key=lambda row: row["id"]))
+# .struct.field takes one field out; assign makes it a column of its own.
+flat = df.assign(
+    name=df["customer"].struct.field("name"),
+    age=df["customer"].struct.field("age"),
+).drop(columns="customer")
+print(flat.sort_values("id").materialize().to_arrow().to_pylist())
 
-    # s.field takes one field out; the column is named by the field.
-    flat = s.sql("SELECT id, customer.name, customer.age FROM orders ORDER BY id").to_arrow()
-    print(flat.column_names)
-    print(flat.to_pylist())
-
-    # unnest(s) takes every field out, one column per field.
-    wide = s.sql("SELECT id, unnest(customer) FROM orders ORDER BY id").to_arrow()
-    print(wide.column_names)
-    print(wide.to_pylist())
-
-    # To filter on a field, take it out in a subquery, then filter its column.
-    older = s.sql(
-        "SELECT id, name FROM (SELECT id, customer.name AS name, customer.age AS age FROM orders)"
-        " WHERE age > 25 ORDER BY id"
-    ).to_arrow()
-    print(older.to_pylist())
+# polars-shaped: unnest replaces the struct column by one column per field.
+Path("orders.jsonl").write_text("".join(json.dumps(o) + "\n" for o in orders))
+wide = pl.scan_ndjson("orders.jsonl").unnest("customer").sort("id").collect().to_arrow()
+print(wide.column_names)
+print(wide.to_pylist())

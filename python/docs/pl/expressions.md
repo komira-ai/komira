@@ -4,7 +4,8 @@
 `is_in`, `is_between`, `abs`, the aggregates, the [windows](windows.md)
 (newer than 0.1.1623), `.str` and `.dt`, whose `truncate(every)` cuts a Date
 or a Datetime to the start of its day (`"1d"`), week from Monday (`"1w"`) or
-month (`"1mo"`), keeping its type. Expressions are built with `col`, `lit` and
+month (`"1mo"`), keeping its type, and `.struct`, whose `field(name)` is one
+field of a struct, named by the field (newer than 0.1.1623). Expressions are built with `col`, `lit` and
 `when` (see [lazy frames](frames.md)).
 
 **Count types.** polars answers a count as UInt32, and `komira.pl` answers
