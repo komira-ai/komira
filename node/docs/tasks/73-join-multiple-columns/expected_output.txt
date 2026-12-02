@@ -1,0 +1,15 @@
+region	product	units	price
+east	apple	10	2
+east	pear	5	4
+west	apple	7	3
+region	product	units	price
+east	apple	10	2
+east	pear	5	4
+west	apple	7	3
+region	product	units	price
+east	apple	10	2
+east	pear	5	4
+west	apple	7	3
+west	pear	3	NULL
+n
+8

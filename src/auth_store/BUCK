@@ -1,0 +1,77 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Sessions, password credentials and API keys for a login service, over the
+# backend-neutral db `Database`: `SessionStore[DB]` (mint a bearer kept only
+# as its SHA-256, resolve it to valid, invalid or expired, touch, revoke one
+# idempotently, revoke all of a user), `CredentialStore[DB]` (a PBKDF2
+# credential per user with a unique email matched as stored, a password
+# change, and a sign-in that verifies against a fixed dummy hash when the
+# email is unknown), `ApiKeyStore[DB]` (an `ak_` key kept only as its SHA-256,
+# naming a principal, narrowed by an organization, an optional scope and a
+# capability mask, living at most 90 days, revoked by id, listed without its
+# hash), `key_decision` (the principal's membership, then the key's
+# constraints), and the SQL migration chain. The stores read no clock: ids,
+# times and the tokens' entropy come from the caller.
+#
+# The welded tests (each file's header says what each case holds):
+# - test_migrations: the chain applies on an empty SQLite database, a second
+#   run applies nothing and keeps the rows, it creates exactly
+#   auth_store_tables(), a database from the chain before the API key table
+#   takes the new steps and keeps its rows, and it shares one database with
+#   the directory's.
+# - test_api_key_store: mint, the 90-day limit, expiry at resolve, unknown
+#   and revoked keys, revoke by id and its idempotence, revoking all of a
+#   user's sessions sparing the API keys, the mask and scope refused at mint,
+#   the list without the hash.
+# - test_key_authority: the mask rules, the organization and scope fences,
+#   the membership read before the constraints, a key never more than its
+#   principal, a machine principal acting only through its key.
+# - test_session_store: mint, resolve, expiry at expires_at, touch, revoke and
+#   its idempotence, revoke all of one user, the stored hash never a usable
+#   bearer, a failed draw or a taken id writing nothing.
+# - test_credential_store: create and sign in, a wrong password, an unknown
+#   email verified against the full-cost dummy hash, a user with no
+#   credential, a malformed stored hash, the email matched exactly and
+#   unique, the password change.
+# - test_no_product_vocabulary: the sources name no product concept and hold
+#   no early date (komira_test_vocabulary).
+#
+# db_sqlite is a `test_deps` package: it reaches the tests only, never a
+# consumer. directory is a dependency: `key_decision` reads its `Membership`
+# and `Role`.
+mojo_library(
+    name = "auth_store",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The Mojo libraries this package builds on, with directory's, login_tokens'
+    # and password's own (crypto, encoding).
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/crypto:crypto",
+        "//src/db:db",
+        "//src/directory:directory",
+        "//src/encoding:encoding",
+        "//src/login_tokens:login_tokens",
+        "//src/password:password",
+    ],
+    test_deps = [
+        "//src/db_sqlite:db_sqlite",
+        "//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary",
+    ],
+    test_srcs = [
+        "tests/test_api_key_store.mojo",
+        "tests/test_credential_store.mojo",
+        "tests/test_key_authority.mojo",
+        "tests/test_migrations.mojo",
+        "tests/test_no_product_vocabulary.mojo",
+        "tests/test_session_store.mojo",
+    ],
+    test_data = {
+        # The vocabulary test reads the library's own sources, staged at their
+        # repository paths.
+        "tests/test_no_product_vocabulary.mojo": glob(
+            ["**/*.mojo"],
+            exclude = ["tests/**/*.mojo"],
+        ),
+    },
+    visibility = ["PUBLIC"],
+)

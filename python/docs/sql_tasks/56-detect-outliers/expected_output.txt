@@ -1,0 +1,6 @@
+Count
+10
+id	total	z
+8	95	2.60
+10	-40	-1.77
+id	total

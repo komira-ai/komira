@@ -1,0 +1,13 @@
+sensor	count	level
+a	12	12.5
+b	oops	n/a
+c	7	7
+d	NULL	NULL
+e	3	3.25
+sensor	count	level
+a	12	12.5
+b	NULL	NULL
+c	7	7
+d	NULL	NULL
+e	3	3.25
+22 7.58
