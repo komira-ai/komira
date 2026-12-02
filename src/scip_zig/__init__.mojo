@@ -9,6 +9,11 @@
 #                and doc comment; the ZIG_* kinds; SCIP_ZIG_PATH.
 #   document     index_zig_file: the definitions as a SCIP document;
 #                ZIG_LANGUAGE_VERSION, the indexer's id and version.
+#   scopes       the lexical scopes of a file and the names they bind.
+#   references   zig_index_files: the references of a set of files, each
+#                resolved to a definition of the set or unresolved with a
+#                ZIG_UNRESOLVED_* reason; their SCIP documents and a table
+#                of the counts.
 # =============================================================================
 
 from .definitions import (
@@ -39,3 +44,18 @@ from .document import (
     scip_kind_of,
 )
 from .lexer import SCIP_ZIG_SYNTAX
+from .references import (
+    ZIG_UNRESOLVED_COMPTIME,
+    ZIG_UNRESOLVED_EXTERNAL,
+    ZIG_UNRESOLVED_INFERRED,
+    ZIG_UNRESOLVED_UNDECLARED,
+    ZIG_UNRESOLVED_VALUE,
+    ZigFileIndex,
+    ZigReference,
+    ZigSource,
+    index_zig_files,
+    zig_file_document,
+    zig_index_files,
+    zig_unresolved_name,
+    zig_unresolved_report,
+)
