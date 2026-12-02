@@ -312,7 +312,7 @@ class Series:
 
     def round(self, decimals: int = 0, *args: object, **kwargs: object) -> Series:
         """The values rounded to `decimals` places, halves to even as pandas
-        does: `2.5` becomes `2.0` and `0.5` becomes `0.0` (SQL's `round(x, d)`
+        does: `2.5` becomes `2.0` and `0.5` becomes `0.0` (SQL's `round`
         rounds halves away from zero). A negative `decimals` rounds left of
         the point; an integer column is unchanged for `decimals >= 0`, and the
         result has the column's type. `decimals` is an int within int32 (a

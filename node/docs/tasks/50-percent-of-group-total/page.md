@@ -1,6 +1,6 @@
 # How do I compute each row's percent of its group total?
 
-Divide by a window `SUM(...) OVER (PARTITION BY group)` in the same `SELECT` of the SQL text: it puts the group's total beside every row, and `round(x, 1)` keeps one decimal.
+Divide by a window `SUM(...) OVER (PARTITION BY group)` in the same `SELECT` of the SQL text: it puts the group's total beside every row. Round to decimals in TypeScript, with `toFixed`, when printing.
 
 <!-- include example.ts -->
 ```typescript
@@ -35,10 +35,10 @@ await print(await s.sql(
     " FROM read_csv('sales.csv') ORDER BY region, rep",
 ));
 
-// The percent rounded to one decimal by round(x, 1), a DOUBLE: a row gives
-// it as a number, and toFixed(1) writes it with its one decimal.
+// The percent with its decimals, a DOUBLE, rounded to one decimal when
+// printing: a row gives a DOUBLE as a number, and toFixed(1) writes it.
 const shares = await (await s.sql(
-  "SELECT rep, round(amount * 100.0 / SUM(amount) OVER (PARTITION BY region), 1) AS pct" +
+  "SELECT rep, amount * 100.0 / SUM(amount) OVER (PARTITION BY region) AS pct" +
     " FROM read_csv('sales.csv') ORDER BY rep",
 )).toArrow();
 console.log("rep\tpct");
@@ -91,8 +91,7 @@ Flo	200	29
 - The Python example also divides by the pandas-shaped `groupby(...).transform("sum")`; the TypeScript package has no frame API, so the example does it in SQL.
 - Each row stays: the window puts the group total beside every row, unlike `GROUP BY`, which collapses the rows. A window function can sit inside any `SELECT` expression, as in `amount * 100.0 / SUM(amount) OVER (PARTITION BY region)`.
 - `OVER ()`, with no partition, is the total of every row: the last query gives each row's percent of all sales.
-- `round(x, 1)` rounds to one decimal in the query, halves away from zero, as DuckDB does: `round(2.25, 1)` is 2.3. A negative digit count rounds left of the point, and `trunc(x, 1)` cuts toward zero.
-- The rounded percent is a `DOUBLE`, which a row gives as a `number`; `toFixed(1)` writes it with its one decimal, where `String` would write `60` for the Python example's `60.0`.
+- The query keeps the percent's decimals, and the example rounds it when printing: a `DOUBLE` column gives a `number`, and `toFixed(1)` writes it with one decimal. `String` would write `60` where the Python example prints `60.0`, and `16.666666666666668` for Cy.
 - `round()` with one argument gives a whole percent as a `DOUBLE`, which `CAST(... AS BIGINT)` makes a 64-bit integer: a row gives it as a `bigint`, and `String` writes it without the `n`.
 - Rows come back in no promised order unless the query sorts them, so every query ends in `ORDER BY`.
 

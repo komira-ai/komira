@@ -13,12 +13,13 @@ Path("sales.csv").write_text(
 )
 
 # SQL: SUM(amount) OVER (PARTITION BY region) is each row's group total, and
-# the division reads it in the same SELECT. round(x, 1) keeps one decimal.
+# the division reads it in the same SELECT. Scaling by 1000, rounding and
+# dividing by 10 keeps one decimal.
 with komira.Session() as s:
     s.register_csv("sales", "sales.csv")
     shares = s.sql(
         "SELECT region, rep, amount,"
-        " round(amount * 100.0 / SUM(amount) OVER (PARTITION BY region), 1) AS pct"
+        " round(amount * 1000.0 / SUM(amount) OVER (PARTITION BY region)) / 10 AS pct"
         " FROM sales ORDER BY region, rep"
     )
     print(shares.to_arrow().to_pylist())

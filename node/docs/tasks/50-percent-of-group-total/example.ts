@@ -29,10 +29,10 @@ await print(await s.sql(
     " FROM read_csv('sales.csv') ORDER BY region, rep",
 ));
 
-// The percent rounded to one decimal by round(x, 1), a DOUBLE: a row gives
-// it as a number, and toFixed(1) writes it with its one decimal.
+// The percent with its decimals, a DOUBLE, rounded to one decimal when
+// printing: a row gives a DOUBLE as a number, and toFixed(1) writes it.
 const shares = await (await s.sql(
-  "SELECT rep, round(amount * 100.0 / SUM(amount) OVER (PARTITION BY region), 1) AS pct" +
+  "SELECT rep, amount * 100.0 / SUM(amount) OVER (PARTITION BY region) AS pct" +
     " FROM read_csv('sales.csv') ORDER BY rep",
 )).toArrow();
 console.log("rep\tpct");

@@ -1,6 +1,6 @@
 # How do I compute each row's percent of its group total?
 
-Divide by a window `SUM(...) OVER (PARTITION BY group)` in the same SELECT, or divide a pandas-shaped column by `groupby(...).transform("sum")`; `round(x, 1)` in SQL and `.round(1)` on the column keep one decimal.
+Divide by a window `SUM(...) OVER (PARTITION BY group)` in the same SELECT, or divide a pandas-shaped column by `groupby(...).transform("sum")`; `.round(1)` on the column keeps one decimal.
 
 <!-- include example.py -->
 ```python
@@ -19,12 +19,13 @@ Path("sales.csv").write_text(
 )
 
 # SQL: SUM(amount) OVER (PARTITION BY region) is each row's group total, and
-# the division reads it in the same SELECT. round(x, 1) keeps one decimal.
+# the division reads it in the same SELECT. Scaling by 1000, rounding and
+# dividing by 10 keeps one decimal.
 with komira.Session() as s:
     s.register_csv("sales", "sales.csv")
     shares = s.sql(
         "SELECT region, rep, amount,"
-        " round(amount * 100.0 / SUM(amount) OVER (PARTITION BY region), 1) AS pct"
+        " round(amount * 1000.0 / SUM(amount) OVER (PARTITION BY region)) / 10 AS pct"
         " FROM sales ORDER BY region, rep"
     )
     print(shares.to_arrow().to_pylist())

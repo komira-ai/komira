@@ -1,6 +1,6 @@
 # How do I compute each row's percent of its group total?
 
-Divide by a window `SUM(...) OVER (PARTITION BY group)` in the same `SELECT`: it puts the group's total beside every row, and `round(x, 1)` keeps one decimal.
+Divide by a window `SUM(...) OVER (PARTITION BY group)` in the same `SELECT`: it puts the group's total beside every row.
 
 <!-- include example.sql -->
 ```sql
@@ -23,15 +23,13 @@ SELECT region, rep, amount,
 FROM read_csv('sales.csv')
 ORDER BY region, rep;
 
--- One decimal: round(x, 1) rounds the percent to tenths, halves away from
--- zero. It stays a DOUBLE, so the outer query writes it as text from its
--- tenths, an integer, with a point before the last digit; concat() joins the
--- parts, none NULL here.
+-- One decimal: the percent in tenths, as an integer, written as text with a
+-- point before its last digit. concat() joins the parts; none is NULL here.
 SELECT region, rep,
   concat(CAST(tenths // 10 AS VARCHAR), '.', CAST(tenths % 10 AS VARCHAR)) AS pct
 FROM (
   SELECT region, rep,
-    CAST(round(amount * 100.0 / SUM(amount) OVER (PARTITION BY region), 1) * 10 AS BIGINT) AS tenths
+    CAST(round(amount * 1000.0 / SUM(amount) OVER (PARTITION BY region)) AS BIGINT) AS tenths
   FROM read_csv('sales.csv')
 ) AS shares
 ORDER BY region, rep;
@@ -112,8 +110,7 @@ s.close();
 - The input file is made in the example itself: `COPY (<query of literal rows>) TO 'sales.csv' (FORMAT csv, HEADER true)` writes it and answers one column, `Count`, with the number of rows it wrote (6).
 - Each row stays: the window puts the group total beside every row, unlike `GROUP BY`, which collapses the rows. A window function can sit inside any `SELECT` expression, as in `amount * 100.0 / SUM(amount) OVER (PARTITION BY region)`.
 - `OVER ()`, with no partition, is the total of every row: the third query gives each row's percent of all sales.
-- `round(x, 1)` rounds to one decimal, halves away from zero, as DuckDB does: `round(2.25, 1)` is 2.3. A negative digit count rounds left of the point, and `trunc(x, 1)` cuts toward zero. The pandas-shaped `Series.round` rounds halves to even instead, as pandas does.
-- The rounded percent is a `DOUBLE`, so the second query writes it as text: ten times it, cast to `BIGINT`, is its tenths, and `concat` puts a point before the last digit. `concat` skips a NULL part, and no part is NULL here; the `||` operator is refused by name today, because DuckDB's `||` gives NULL for a NULL part.
+- The second query rounds the percent in tenths to a whole number, casts it to `BIGINT`, and writes it as text with `concat`, a point before the last digit. `concat` skips a NULL part, and no part is NULL here; the `||` operator is refused by name today, because DuckDB's `||` gives NULL for a NULL part.
 - A percent is a `DOUBLE`, which Python writes as `60.0` and JavaScript as `60`, and `CAST(<float> AS VARCHAR)` is refused by name today. So the example prints whole numbers and text only, and the Python lines and the TypeScript lines print the same bytes.
 - Rows come back in no promised order unless the query sorts them, so every query ends in `ORDER BY`.
 
