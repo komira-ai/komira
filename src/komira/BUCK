@@ -1,0 +1,123 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_shared_lib")
+
+# The untyped Mojo SDK: polars-shaped frames (`scan_parquet`, `LazyFrame`,
+# `col`, `lit`, `len`) run as logical plans, and SQL (`Session`, `files`), over
+# files through libkomira's C interface (src/so/abi/komira.tsv); both answer a
+# `Result`.
+# `komira._lib` is the one module that holds a foreign pointer
+# (tests/pointer_lint_ffi.tsv); every public name holds a value. It compiles
+# no engine code: the engine is the shared library, opened by name from the
+# loader's search path at the first `Session()`.
+#
+# `lib_dirs` gives every run of the welded tests and of the README examples
+# (and of any library that depends on this one) libkomira's directory as
+# `--lib-dir`: `[mojo_host_dist]` is `[dist]` without the Mojo runtime
+# libraries, which the program's own Mojo already loaded, so each run is the
+# library binding to the program's runtime.
+#
+# The welded tests (each file's header says what it holds):
+# - test_display: the printer's exact text, chunks, the row limit, every type
+#   name and reader, and a Result whose cell cannot be printed.
+# - test_files: what `files` keeps, refuses and sends.
+# - test_frame: LazyFrame queries that answer, and what collect refuses,
+#   against libkomira itself.
+# - test_library: the checks before the library is used and every way a
+#   refusal is read, against the stand-in libraries below.
+# - test_plan: a frame's plan, its types and its refusals, with no library.
+# - test_refusals: each refusal of libkomira itself, with its stage, code,
+#   step and status.
+# - test_session: queries that answer, against libkomira itself.
+# - test_working_directory: a relative location with no working directory.
+mojo_library(
+    name = "komira",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The full transitive closure of the Mojo libraries this package builds on.
+    deps = [
+        "//src/arrow:arrow",
+        "//src/arrow_ipc:arrow_ipc",
+        "//src/async_api:async_api",
+        "//src/atomic_alias:atomic_alias",
+        "//src/byte_buffer:byte_buffer",
+        "//src/compression:compression",
+        "//src/containers:containers",
+        "//src/counters:counters",
+        "//src/encoding:encoding",
+        "//src/host_probe:host_probe",
+        "//src/json:json",
+        "//src/komira_error:komira_error",
+        "//src/libc:libc",
+        "//src/lz4:lz4",
+        "//src/plan_proto:plan_proto",
+        "//src/proto_codec:proto_codec",
+        "//src/protobuf:protobuf",
+        "//src/simd_ops:simd_ops",
+        "//src/zlib:zlib",
+    ],
+    lib_dirs = ["//src/so:libkomira[mojo_host_dist]"],
+    test_srcs = [
+        "tests/test_display.mojo",
+        "tests/test_files.mojo",
+        "tests/test_frame.mojo",
+        "tests/test_library.mojo",
+        "tests/test_plan.mojo",
+        "tests/test_refusals.mojo",
+        "tests/test_session.mojo",
+        "tests/test_working_directory.mojo",
+    ],
+    test_data = {
+        # The stand-in libraries, at one file name on every platform: the
+        # loader reads the file, not its extension.
+        "tests/test_library.mojo": {
+            "standin/modes.lib": ":standin_modes",
+            "standin/not_komira.lib": ":standin_not_komira",
+            "standin/old_abi.lib": ":standin_old_abi",
+            "standin/partial.lib": ":standin_partial",
+        },
+    },
+    visibility = ["PUBLIC"],
+)
+
+# Stand-ins for libkomira, each a file of its own under tests/standin/ (its
+# header says what it answers), opened by test_library.
+mojo_shared_lib(
+    name = "standin_modes",
+    srcs = ["tests/standin/modes.mojo"],
+    exports = [
+        "komira_abi_version",
+        "komira_add_sql_binding",
+        "komira_ctx_free",
+        "komira_ctx_new",
+        "komira_ctx_new_with_options",
+        "komira_last_error",
+        "komira_last_error_code",
+        "komira_last_error_step",
+        "komira_parquet_source",
+        "komira_plan_stream",
+        "komira_sql_stream",
+    ],
+    exports_exact = True,
+)
+
+mojo_shared_lib(
+    name = "standin_not_komira",
+    srcs = ["tests/standin/not_komira.mojo"],
+    exports = ["standin_marker"],
+    exports_exact = True,
+)
+
+mojo_shared_lib(
+    name = "standin_old_abi",
+    srcs = ["tests/standin/old_abi.mojo"],
+    exports = ["komira_abi_version"],
+    exports_exact = True,
+)
+
+mojo_shared_lib(
+    name = "standin_partial",
+    srcs = ["tests/standin/partial.mojo"],
+    exports = [
+        "komira_abi_version",
+        "komira_ctx_new",
+    ],
+    exports_exact = True,
+)

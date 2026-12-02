@@ -14,7 +14,9 @@ CSV writer for the engine's sinks.
   declared types, per-column date formats, decimals and projection are
   options on `CsvReadOptions`.
 - **Defaults** follow pandas: comma delimiter, a header row (without one the
-  columns are `col_0`, `col_1`, ...), the cells `""`, `NULL`, `NA`, `NaN`,
+  columns are named as DuckDB names them, `column0`, `column1`, ..., the
+  index padded to the digits of the last one: `column00` .. `column10` for
+  eleven columns), the cells `""`, `NULL`, `NA`, `NaN`,
   `null` read as null, and `true`, `TRUE`, `T`, `1`, `yes`, `Y` (and `false`,
   `FALSE`, `F`, `0`, `no`, `N`) as booleans. Blank lines are skipped
   (in a one-column file a blank line is a null record).
@@ -24,6 +26,13 @@ CSV writer for the engine's sinks.
   one cell.
 - **Writing.** `csv.csv_sink.CsvSink(path, delimiter, header)` writes the
   batches it is given to a file, quoting a cell only when it must.
+- **The CSV options of a COPY.** `csv.csv_write_dialect.make_csv_write_dialect`
+  checks the DELIMITER, QUOTE, ESCAPE, NULL, HEADER,
+  DATEFORMAT and TIMESTAMPFORMAT as DuckDB checks them and answers a
+  `CsvWriteDialect`; `csv_field` writes one cell as DuckDB's COPY quotes and
+  escapes it in that dialect; `csv.csv_temporal_format.TemporalFormat`
+  parses a DuckDB strftime format and writes a date or a microsecond
+  timestamp with it.
 
 The reader does not stream: a body is parsed whole into one batch.
 
@@ -59,12 +68,12 @@ assert_equal(notes.as_string().get(0), "red, large")
 assert_equal(notes.as_string().get(1), "say \"hi\"")
 ```
 
-Null tokens become Arrow nulls, and a file without a header gets generated
-column names:
+Null tokens become Arrow nulls, and a file without a header gets the column
+names DuckDB gives it, `column0`, `column1`, ... (`header_free_column_name`):
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo
-from csv import CsvReadOptions, Rfc4180, read_csv_bytes_to_batch
+from csv import CsvReadOptions, Rfc4180, header_free_column_name, read_csv_bytes_to_batch
 
 var nulls = String("id,name\n1,pen\n,NULL\n3,NA\n")
 var batch = read_csv_bytes_to_batch[Rfc4180](nulls.as_bytes(), CsvReadOptions())
@@ -79,7 +88,9 @@ var options = CsvReadOptions()
 options.has_header = False
 var bare = read_csv_bytes_to_batch[Rfc4180](String("1,2,3\n4,5,6\n").as_bytes(), options)
 assert_equal(bare.num_rows(), 2)
-assert_equal(String(bare.schema.field_at(2).name), "col_2")
+assert_equal(String(bare.schema.field_at(2).name), "column2")
+assert_equal(header_free_column_name(2, 3), "column2")
+assert_equal(header_free_column_name(2, 11), "column02")
 ```
 
 Projection keeps only the named columns, and the cell classifiers follow the
@@ -101,4 +112,24 @@ assert_equal(batch.num_columns(), 1)
 assert_equal(batch.num_rows(), 2)  # the blank line is skipped
 ref b = batch.column_at(0)
 assert_equal(b.as_primitive[DType.int64]().get(1), 4)
+```
+
+The CSV options of a COPY: a dialect checked as DuckDB checks it, a cell
+quoted and escaped in it, and a date written with a DATEFORMAT:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from csv.csv_temporal_format import TemporalFormat
+from csv.csv_write_dialect import csv_field, make_csv_write_dialect
+
+var dialect = make_csv_write_dialect(
+    Optional[String](";"), Optional[String]("'"), Optional[String]("\\"),
+    Optional[String]("NA"), False, Optional[String]("%d/%m/%Y"),
+    Optional[String](),
+)
+assert_equal(String(unsafe_from_utf8=Span(csv_field("x;it's", dialect))), "'x;it\\'s'")
+assert_equal(String(unsafe_from_utf8=Span(csv_field("NA", dialect))), "'NA'")
+assert_equal(String(unsafe_from_utf8=Span(csv_field("", dialect))), "")
+var fmt = TemporalFormat("DATEFORMAT", dialect.date_format.value())
+assert_equal(fmt.date_text(18263), "02/01/2020")
 ```

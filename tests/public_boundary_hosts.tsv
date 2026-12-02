@@ -35,12 +35,18 @@ githubusercontent.com	raw files of upstream projects
 github.io	upstream projects' documentation
 apache.org	Apache project specifications
 w3.org	W3C specifications
+lunrjs.com	the search library TypeDoc bundles into the TypeScript API reference, cited in its script (python/site/reference)
+mozilla.org	MDN's web documentation, cited in the TypeScript API reference's TypeDoc script (python/site/reference)
+snowballstem.org	the Snowball stemmer the Python API reference's Sphinx search bundles, cited in its script (python/site/reference)
+tartarus.org	the Porter stemmer the TypeScript API reference's TypeDoc search bundles, cited in its script (python/site/reference)
+v8.dev	V8's documentation, cited in the TypeScript API reference's TypeDoc script (python/site/reference)
 rfc-editor.org	IETF RFCs
 nist.gov	NIST standards and test vectors
 modular.com	the Mojo toolchain's distribution and documentation
 pypi.org	the Python package index
 pythonhosted.org	the Python package index's file host
 nodejs.org	the Node.js runtime's distribution (third_party/node)
+npmjs.com	npm's documentation (docs/ci.md: staged publishing and trusted publishers)
 npmjs.org	the npm package registry (third_party/node)
 anaconda.org	the conda package index
 mopm.dev	the mopm package registry: the channel the mopm.lock of a package built with buildrules names

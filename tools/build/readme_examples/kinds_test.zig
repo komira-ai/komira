@@ -33,9 +33,16 @@ test "the table has a row for a README and one for a task page of each profile, 
         try t.expectEqual(kind, inc.taskKind(p));
         try t.expectEqualStrings("task", kind.name);
         // The profile's own program and the expected output are the files every page shows.
-        try t.expectEqual(@as(usize, 2), kind.required.len);
+        // And the profile's shared files, each by its own extension and fence word.
+        try t.expectEqual(2 + p.shared.len, kind.required.len);
+        try t.expectEqual(2 + p.shared.len, kind.exts.len);
         try t.expectEqualStrings(p.example, kind.required[0]);
         try t.expectEqualStrings("expected_output.txt", kind.required[1]);
+        for (p.shared, 0..) |sh, k| {
+            try t.expectEqualStrings(sh.name, kind.required[2 + k]);
+            try t.expectEqualStrings(sh.ext, kind.exts[2 + k].ext);
+            try t.expectEqualStrings(sh.word, kind.exts[2 + k].word);
+        }
         try t.expectEqualStrings(p.ext, kind.exts[0].ext);
         try t.expectEqualStrings(p.word, kind.exts[0].word);
         try t.expectEqualStrings(".txt", kind.exts[1].ext);

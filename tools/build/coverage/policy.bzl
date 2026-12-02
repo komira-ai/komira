@@ -150,6 +150,8 @@ COVERAGE_BRANCH_GATE = {
     "komira//src/hashing:hashing": "its test's branches all classify (4 arms of 1 file)",
     "komira//src/json:json": "its six tests' branches all classify (564 arms of 3 files)",
     "komira//src/jwks:jwks": "its test's branches all classify (6 arms of 2 files)",
+    "komira//src/komira:komira": "its tests' branches all classify",
+    "komira//src/komira_error:komira_error": "its tests' branches all classify",
     "komira//src/libc:libc": "its eight tests' branches all classify (94 arms of 5 files)",
     "komira//src/lz4:lz4": "its three tests' branches all classify (76 arms of 2 files, 16 of them `try` arms)",
     "komira//src/name_registry:name_registry": "its test's branches all classify (32 arms of 1 file)",
