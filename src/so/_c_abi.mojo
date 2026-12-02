@@ -886,6 +886,8 @@ def komira_register_json(ctx: Handle, name: CStr, path: CStr) abi("C") -> Int32:
 
 
 def _plan_stream(
+    # SAFETY: the live Session of a non-NULL `komira_ctx_new` handle the export just tested; the
+    # caller uses a context on one thread and frees it only after this call returns.
     session: UnsafePointer[Session, MutUntrackedOrigin],
     call: String,
     plan: ConstBytes,
@@ -893,9 +895,8 @@ def _plan_stream(
     control: RunControl,
     out_stream: ArrowStream,
 ) -> Int32:
-    """`_sql_stream`'s twin for `komira_plan_stream` and `komira_plan_stream_run`, their
-    pointers non-NULL: bound and copy the plan, run it under `control`, write the stream;
-    a run `control`'s cancel stopped is `KOMIRA_ERR_CANCELLED`, any other refusal -3."""
+    """`_sql_stream`'s twin for the plan exports: bound and copy the plan, run it under `control`,
+    write the stream; a cancel of `control` is `KOMIRA_ERR_CANCELLED`, any other refusal -3."""
     if input_length_status(plan_len) != KOMIRA_OK:
         return _too_large(session[], call + String(": plan_len"))
     try:

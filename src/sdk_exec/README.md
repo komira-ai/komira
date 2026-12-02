@@ -270,7 +270,8 @@ Under a `RunControl` a plan is cancelled and counted as `run_sql`'s form is
 from pipeline_exec.source_parquet import LocalOnlyScanFs
 from sdk_exec.engine_context import EngineContext
 from sdk_exec.engine_options import EngineOptions
-from sdk_exec.engine_plan import run_plan_with
+from arrow.write_target import WCOMP_SNAPPY, WFMT_PARQUET, WriteTarget
+from sdk_exec.engine_plan import run_plan_with, run_plan_write
 from sdk_exec.run_control import RunControl
 from sql.sql_frontend import plan_from_sql
 
@@ -284,6 +285,10 @@ assert_equal(control.snapshot().done, control.snapshot().total)
 control.cancel()
 var cancelled = run_plan_with(ctx, plan_from_sql(query, ctx.catalog, ctx.footers), LocalOnlyScanFs(), control)
 assert_equal(cancelled.refusal.value().step, "execute")
+# A write takes the control after its opener; a URL destination keeps its `bind` refusal.
+var target = WriteTarget(String("s3://bucket/n.parquet"), WFMT_PARQUET, WCOMP_SNAPPY)
+var refused = run_plan_write(ctx, plan_from_sql(query, ctx.catalog, ctx.footers), target, LocalOnlyScanFs(), control)
+assert_equal(refused.refusal.value().step, "bind")
 ```
 
 The encoders on their own:
