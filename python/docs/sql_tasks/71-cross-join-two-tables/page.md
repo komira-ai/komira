@@ -99,5 +99,5 @@ s.close();
 ## Related
 
 - [How do I join on multiple columns?](../73-join-multiple-columns/page.md) (rank 73)
-- How do I join many tables in one query? (rank 74)
+- [How do I join many tables in one query?](../74-join-many-tables-query/page.md) (rank 74)
 - [How do I join where a value falls between two bounds?](../75-join-value-falls-two-bounds/page.md) (rank 75)

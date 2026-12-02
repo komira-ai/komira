@@ -1,0 +1,53 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+load("@komira//tools/build/mojo:toolchain.bzl", "zig_test")
+load("@komira//tools/build/platforms:defs.bzl", "TOOL_EXEC")
+
+# A syntactic SCIP indexer for Zig: the definitions of one file (README.md).
+# The welded tests:
+#   test_every_declaration_form_has_symbol  each declaration form (fn with
+#       every modifier, struct, enum, union, opaque, error set, const, var,
+#       fields of every kind) is one definition with its symbol, kind,
+#       ranges, signature and doc comment; containers nest under the
+#       definition that holds them; literals and comments hide nothing.
+#   test_pub_vs_private_marked  `pub` makes a declaration public, fields are
+#       always public, tests never; the SCIP signature shows `pub`.
+#   test_test_block_symbols_have_test_role  named, doctest and unnamed test
+#       blocks have the test role and nothing else does.
+#   test_grammar_corpus_from_zig_langref_forms  the hand-written corpus of the
+#       language reference's forms indexes to the list written by hand, and
+#       names the Zig release ZIG_LANGUAGE_VERSION names.
+#   test_zig_syntax_refused  text whose declarations cannot be read is refused
+#       at its line and column, by name.
+mojo_library(
+    name = "scip_zig",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    deps = [
+        "//src/kg_scip:kg_scip",
+        "//src/protobuf:protobuf",
+    ],
+    test_srcs = [
+        "tests/test_every_declaration_form_has_symbol.mojo",
+        "tests/test_grammar_corpus_from_zig_langref_forms.mojo",
+        "tests/test_pub_vs_private_marked.mojo",
+        "tests/test_test_block_symbols_have_test_role.mojo",
+        "tests/test_zig_syntax_refused.mojo",
+    ],
+    test_data = {
+        "tests/test_grammar_corpus_from_zig_langref_forms.mojo": {
+            "langref_forms.zig": "tests/corpus/langref_forms.zig",
+        },
+    },
+    visibility = ["PUBLIC"],
+)
+
+# The corpus is Zig of the release it names: the zig buildrules pins as its
+# default (0.12.0, `toolchains:zig`) says that version, and its own parser
+# (std.zig.Ast) reads the corpus with no error.
+zig_test(
+    name = "corpus_parses",
+    exec_compatible_with = TOOL_EXEC,
+    src = "tests/corpus/corpus_parses_test.zig",
+    imports = ["tests/corpus/langref_forms.zig"],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig",
+)
