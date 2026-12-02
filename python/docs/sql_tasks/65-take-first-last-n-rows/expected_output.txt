@@ -1,0 +1,17 @@
+Count
+6
+id	name	score
+2	Bo	95
+6	Flo	91
+4	Di	88
+id	name	score
+6	Flo	91
+5	Ed	79
+id	name	score
+5	Ed	79
+6	Flo	91
+id	name	score
+3	Cy	60
+4	Di	88
+n
+6

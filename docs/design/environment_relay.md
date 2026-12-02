@@ -1,8 +1,11 @@
 # Environment relay: tickets, six calls, signals, limits, and the move into komira
 
-Status: design, not built. "Today" means the WebSocket multiplexer as it exists in the private repository it
-was written in (section 2). "Target" is what this document specifies. Statements marked *(inferred)* are reasoning,
-not facts read from code. Each limit in section 8 is a default that a flag can change, except where it says fixed.
+Status: design. Stage 1 of section 10.4 (the move) is built as [`src/relay`](../../src/relay/). Of stage 2, the
+connect checks of section 4.3 except rows 10 and 11, the pending-handshake limit of row 0 and the JWKS refresh behind
+`keys_unavailable` in row 5, the signal frame, and the `publish`, `send`, `close` and `list` calls are built; bridges, the limits of section 8, `max_age`, pings and timeouts, the poller and the binary are not,
+nor are stages 3 and 4. "Today" means the WebSocket multiplexer as it exists in the private repository it was written in (section 2).
+"Target" is what this document specifies. Statements marked *(inferred)* are reasoning, not facts read from code.
+Each limit in section 8 is a default that a flag can change, except where it says fixed.
 
 Section numbers are stable, so the pull requests that build this can cite them:
 1. What it is for, and what is out of scope
