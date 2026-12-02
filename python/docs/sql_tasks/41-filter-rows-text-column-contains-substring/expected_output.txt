@@ -1,0 +1,17 @@
+Count
+5
+id	name
+1	Red Widget
+4	Widget Pro
+id	name
+3	Gadget (large)
+id	name
+1	Red Widget
+2	blue widget
+4	Widget Pro
+id	name
+4	Widget Pro
+id	name
+2	blue widget
+3	Gadget (large)
+5	Gizmo

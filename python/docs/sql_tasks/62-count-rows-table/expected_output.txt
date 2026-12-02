@@ -1,0 +1,10 @@
+Count
+5
+n	scored
+5	4
+region	n
+east	2
+north	1
+west	2
+n
+0

@@ -1,0 +1,27 @@
+# The definitions scip_mojo writes for locals.mojo, written by hand, one per line
+# in file order: the form, the line:column of the name (1-based; the column
+# counts UTF-8 bytes), the kind, the symbol id and the enclosing symbol id.
+def-raises-return	4:5	Function	scip-mojo . . . corpus/locals/bindings().	scip-mojo . . . corpus/locals/
+param-bracketed-type	4:14	Parameter	local bindings$items	scip-mojo . . . corpus/locals/bindings().
+param-plain	4:35	Parameter	local bindings$path	scip-mojo . . . corpus/locals/bindings().
+local-var	5:9	Variable	local bindings$total	scip-mojo . . . corpus/locals/bindings().
+local-var-uninitialized	6:9	Variable	local bindings$later	scip-mojo . . . corpus/locals/bindings().
+local-var-typed	7:9	Variable	local bindings$typed	scip-mojo . . . corpus/locals/bindings().
+local-ref	8:9	Variable	local bindings$first	scip-mojo . . . corpus/locals/bindings().
+local-var-tuple	9:10	Variable	local bindings$head	scip-mojo . . . corpus/locals/bindings().
+local-var-tuple	9:16	Variable	local bindings$tail	scip-mojo . . . corpus/locals/bindings().
+local-implicit	12:5	Variable	local bindings$implicit	scip-mojo . . . corpus/locals/bindings().
+local-implicit-annotated	13:5	Variable	local bindings$annotated	scip-mojo . . . corpus/locals/bindings().
+local-for	15:9	Variable	local bindings$item	scip-mojo . . . corpus/locals/bindings().
+local-var-in-block	16:13	Variable	local bindings$size	scip-mojo . . . corpus/locals/bindings().
+local-for-ref	18:13	Variable	local bindings$r	scip-mojo . . . corpus/locals/bindings().
+local-for-var	20:13	Variable	local bindings$i	scip-mojo . . . corpus/locals/bindings().
+local-with-as	24:29	Variable	local bindings$handle	scip-mojo . . . corpus/locals/bindings().
+local-except	28:12	Variable	local bindings$err	scip-mojo . . . corpus/locals/bindings().
+local-var-shadowing	35:13	Variable	local bindings$size+1	scip-mojo . . . corpus/locals/bindings().
+local-var-shadowing	38:13	Variable	local bindings$size+2	scip-mojo . . . corpus/locals/bindings().
+local-nested-def	42:9	Function	local bindings$helper	scip-mojo . . . corpus/locals/bindings().
+param-of-nested-def	42:16	Parameter	local bindings$helper$k	local bindings$helper
+local-var-in-nested-def	43:13	Variable	local bindings$helper$doubled	local bindings$helper
+def-plain	49:5	Function	scip-mojo . . . corpus/locals/other().	scip-mojo . . . corpus/locals/
+local-var-same-name-other-function	50:9	Variable	local other$total	scip-mojo . . . corpus/locals/other().
