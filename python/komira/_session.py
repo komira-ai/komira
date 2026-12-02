@@ -105,11 +105,7 @@ class Session:
 
         The file's footer is read now; a missing or unreadable file raises
         `BindError` (step "bind") with the engine's message. A relative `path` is resolved
-        against the working directory and `~` is expanded. A URL (a string
-        that starts with `<letters>://`, such as `s3://bucket/key`) is not
-        read as a path: it raises `UnsupportedOperation`
-        (`STORAGE_URL_REFUSED`), which names the spelling that reads an object,
-        `add_sql_binding(name, komira.files(url, ...))`. Registering a name
+        against the working directory and `~` is expanded. Registering a name
         again replaces it; a `Result` already returned keeps the answer it has.
         """
         _check_name(name)
@@ -140,9 +136,7 @@ class Session:
         has a table under (of any kind, in any case), raises `KomiraError`
         with the engine's message, status -3, and registers nothing. A
         relative `path` is resolved against the working directory now and `~`
-        is expanded; a URL raises `UnsupportedOperation`
-        (`STORAGE_URL_REFUSED`), since CSV objects are not read from an object
-        store yet. An argument of the wrong type is a `TypeError`, and an
+        is expanded. An argument of the wrong type is a `TypeError`, and an
         empty `name` or a `delimiter` that is not one ASCII character a
         `ValueError`, both raised before the library is called. Needs
         libkomira ABI 1.5.
