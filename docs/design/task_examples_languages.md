@@ -1,6 +1,8 @@
 # Task examples in SQL, Python, TypeScript and Mojo
 
-Status: design, not built. The owner has answered every question it put to him. This document adds SQL,
+Status: design; slices 1 and 2 are built (section 8), slice 4 is landing in batches of tasks in rank
+order (the catalogue's records say which tasks each form shows), and slices 3, 5 and 6 are not. The owner has answered every
+question it put to him. This document adds SQL,
 TypeScript and Mojo examples to the task pages of [docs/tasks/README.md](../tasks/README.md). It
 uses the framework of [testing the code in our documents](documentation_tests.md): the same
 markers, the same checker and the same kind of targets. Where that framework already has a rule,
@@ -25,8 +27,12 @@ the examples where we can't write sql, then we don't have that as an option." So
 - every task a language **can** express is written and tested in it;
 - a task a language **cannot** express has **no tab** in that language, and that is not a gap;
 - a task a language can express but does not show yet is **not yet**, and the site does not
-  publish while any is left, in any of the five tabs: SQL, Python, TypeScript, Mojo and Mojo
-  direct. On Mojo direct he ruled: "We can wait for the direct tab."
+  publish while any is left in the four tabs it launches with: SQL, Python, TypeScript and Mojo.
+
+The site launches without the Mojo direct tab: the owner's launch rule is SQL, Python, TypeScript
+and Mojo first, and the Mojo direct tab joins later, once `komira_direct` exists and its examples
+are written. Until then the catalogue records Mojo direct for no task, and its not-yet tasks hold
+no launch back.
 
 Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
 
@@ -36,8 +42,8 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
   file?", with a rank and a short name (its *slug*, `read-csv-file`).
 - **Form**: one way to write a task's program, a language and the part of komira it uses. There are
   five: `sql`, `python`, `typescript`, `mojo` ("Mojo": the untyped Mojo SDK, which calls the
-  shared library as Python and TypeScript do) and `mojo_plan` ("Mojo direct": the separate,
-  Mojo-only surface, the package `komira_direct`, that writes physical plans, section 7).
+  shared library as Python and TypeScript do) and `mojo_plan` ("Mojo direct": the typed
+  Mojo SDK, the package `komira_direct`, that writes physical plans, section 7).
 - **Shared library**: libkomira, the C interface every SDK calls. It has two ways in, SQL text and
   a logical plan; SQL is turned into a logical plan inside it.
 - **Tree**: the folder that holds one form's examples, one sub-folder per task, named
@@ -154,9 +160,9 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
   - The public API is `Session`, `registerParquet`, `sql` and `Result`. `Result.toArrow()` gives an
     `apache-arrow` `Table`. `registerCsv` and `registerNdjson` check their arguments and then reject
     with `UnsupportedOperation`. A CSV file is read in the SQL text as `read_csv('<path>')`.
-  - The package is not published: `release/npm_publish.txt` says `publish: off`, and the name
-    `@komira-ai/komira` is a placeholder until the npm name is ruled
-    ([typescript_package.md](typescript_package.md)).
+  - The package is `@komira-ai/komira` (D1 of [typescript_package.md](typescript_package.md),
+    ruled), and `npm.yml` publishes it on every push to `main`: `release/npm_publish.txt` says
+    `publish: on` (D4, ruled).
 - **Mojo.**
   - README examples run as welded tests in each library's build. For a package of
     `release/readme_e2e/packages.bzl`, the release also runs them against the installed `.conda`
@@ -166,8 +172,8 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
   - The owner's model of the Mojo SDKs: the untyped Mojo SDK is the package `komira`, a thin package
     that calls the shared library through its C interface, as the Python and TypeScript packages
     do, so installing it compiles no engine. Writing physical plans is a separate, Mojo-only
-    surface, the package `komira_direct` (the owner's name; the tab is "Mojo direct"); it is the one
-    that links the engine's Mojo libraries. The untyped package is `komira`, which the owner has
+    surface, the package `komira_direct` (the owner's name; the tab is "Mojo direct"), and it is
+    the typed Mojo SDK; it is the one that links the engine's Mojo libraries. The untyped package is `komira`, which the owner has
     confirmed. The Mojo SDK design
     (komira-ai/komira#2496) works this out.
   - `sdk_exec` runs SQL over Parquet, CSV and local Iceberg (`run_sql`, `EngineContext`) inside the
@@ -373,7 +379,7 @@ language would:
 |---|---|
 | SQL | what `run_sql.py` and `run_sql.ts` print, the same bytes from both: per statement, a line of column names, then a line per row, tab-separated, a null as `NULL` (section 4) |
 | Python | as today: `to_pylist()` dict reprs (`{'id': 1, 'name': 'Ana'}`), `None`, `7.0`, dtype names (`int64 float64`). Each of the 7 lines of rank 1's `expected_output.txt` (read by hand) is Python `print` output of a dict, a list or dtype names |
-| TypeScript | the values the example reads from the `Table`, with `console.log`. `Result` has no printer. `apache-arrow` gives an Int64 value as a `bigint` *[inferred, not measured here]*. Slice 1 fixes the exact form by running rank 75 |
+| TypeScript | the values the example reads from the `Table`, with `console.log`. `Result` has no printer. Slice 1 fixed the form by running rank 75: a line of column names, then a line per row, tab-separated, each value written with `String(v)` and a null as `NULL` (an Int64 value is a `bigint`, which `String` writes without its `n`), the same lines the SQL form prints; [docs/tasks/README.md](../tasks/README.md#writing-an-example-whose-output-is-stable) holds it |
 | Mojo, and Mojo direct | `print(result)`, as the Mojo SDK design (komira-ai/komira#2496) proposes: how each form's result prints is that design's (its section on `Result` for `komira`, its section 5 for `komira_direct`) |
 
 The Mojo SDK design settles the Mojo printer: `print(result)` writes the table `format_table`
@@ -383,7 +389,7 @@ design moves `format_table` into `arrow`. The text is made when `sql` returns, s
 cannot fail. A Mojo direct example prints the same text as a Mojo example, as the Mojo SDK
 design says in its sections 5 and 9, and its `expected_output.txt` holds that text. Slice 5 builds the one Mojo
 runner, `mojo_task_examples`, for both Mojo forms; slice 6 adds the Mojo direct tree and its
-examples to it, after the Mojo SDK design's slice 9 builds `komira_direct`.
+examples to it, after `komira_direct` is published ([komira_direct.md](komira_direct.md), slice 5).
 
 One output file that every form prints byte for byte is not part of this design. It would need a
 printer on Python's and Node's `Result`, an API komira would invent, and every Python output would
@@ -407,7 +413,7 @@ every form:
 | What the user gets | the built wheel in an empty environment of the hermetic CPython 3.13 | the packed npm package and the pinned `apache-arrow` closure, installed offline into an empty project | pull request: the `komira` package and the shared library, both as the same pull request builds them; release: the installed `.conda` | the built wheel, and the packed npm package, each as for its own form |
 | Before the run | none | `tsc --noEmit`, strict, over `example.ts` against the installed package's `.d.ts` | the compile, with the pinned Mojo | none |
 | Platforms in the pull request's check | linux-x86_64, and macOS arm64 for the examples the change reaches (`:<rank>-<slug>_macos_arm64`, the macOS part of the check) | linux-x86_64, the pinned Node 24 | linux-x86_64 | linux-x86_64 |
-| After merge | `:examples_macos_arm64`, the aggregate of the twins, reporting | proposed: `:examples_macos_arm64`, in the macOS job that runs `//node:install_test_macos_arm64` today, reporting | the release's README e2e machinery, against the staged set | with its package's other macOS tests |
+| After merge | `:examples_macos_arm64`, the aggregate of the twins, reporting | built: `:install_from_registry_macos_arm64`, every example against the packages installed by name from a loopback registry, in npm.yml's macOS job beside `//node:install_test_macos_arm64`; the set with the macOS package is kept only when it passes | the release's README e2e machinery, against the staged set | with its package's other macOS tests |
 
 **TypeScript.** `node_act` gets a verb `run-task-example`, written in Zig like the rest of the tool.
 It does the install step of `install-test`: an empty project, the package tarball, the pinned
@@ -495,7 +501,8 @@ page shows. Slice 2 fixes their exact text by running them. What they do is fixe
   `example.sql` whose last line is not a `;`-ended line followed by a line feed. It also refuses,
   by name and line, a string literal that spans lines and a `/* ... */` comment (a SQL example has
   neither), and a `--` comment that ends a line with `;`, whether alone on its line or after code (`... -- note;`); those are the places a `;` at a line's end
-  would not end a statement. A `;` that ends a line in the middle of a statement's code cannot be
+  would not end a statement. And it refuses a `;` with anything after it on its line (a space, a
+  comment, a second statement, a carriage return), which would leave a statement uncut. A `;` that ends a line in the middle of a statement's code cannot be
   told from a statement's end. Such a file splits a statement in two, and both runs fail with the
   engine's parse error, naming the file; it is the author's to avoid.
 - **Column names are unique** in each result. Python's `to_pylist()` keeps one of two columns of
@@ -643,8 +650,9 @@ has no `files` yet; its examples read files in the SQL text until it does.
   verb that is missing.
 - **The gate as a report.** The output of each `:pages` target, today `<folder> <status>` per
   folder, gains a line per entry with its form statuses. It also gains a last line per form
-  counting its `works`, `partial`, `not-shown` and `no-tab` entries. The site may publish when no form
-  has a `not-shown` entry left, Mojo direct included (The gate). Those counts are the numbers of
+  counting its `works`, `partial`, `not-shown` and `no-tab` entries. The site may publish when none
+  of the four launch forms (SQL, Python, TypeScript and Mojo) has a `not-shown` entry left (The
+  gate); Mojo direct joins later and holds no launch back. Those counts are the numbers of
   [What each form can show](#what-each-form-can-show), measured. It is a report, not a gate. It
   fails no pull request, and the site's deploy reads it.
 - **Probes** follow the form. A probe in a tree is allowed when that form's status is `partial`, and
@@ -664,7 +672,7 @@ has no `files` yet; its examples read files in the SQL text until it does.
 
 | Profile | Tree | Example | Probe | Code fence word | Near misses refused |
 |---|---|---|---|---|---|
-| `sql` | none until slice 2 (then `python/docs/sql_tasks`) | `example.sql` | `probe_<name>.sql` | `sql` | `SQL` |
+| `sql` | `python/docs/sql_tasks` (from slice 2) | `example.sql` | `probe_<name>.sql` | `sql` | `SQL` |
 | `python` | `python/docs/tasks` | `example.py` | `probe_<name>.py` | `python` | `py` |
 | `typescript` | `node/docs/tasks` | `example.ts` | `probe_<name>.ts` | `typescript` | `ts` |
 | `mojo` | none until the Mojo SDK design's slice 1 is done: `komira_error`, `arrow`, `arrow_ipc` and `komira` published, mopm packing a shared library, and the install test finding it (then `src/komira/docs/tasks`) | `example.mojo` | `probe_<name>.mojo` | `mojo` | `Mojo` |
@@ -675,7 +683,9 @@ Every profile has `expected_output.txt` (`text`), `page.md` and `probe_<name>.er
 may share a fence word; no two rows share a tree.
 
 - **The new flag.** `tasks-check` takes `--profile <name>`, and it is required. Each tree's `:pages`
-  target passes its own. `task_pages_check` and the helpers `task_dirs` and `task_probes` move to a
+  target passes its own. Its `--display` goes: the profile's tree names the files, and a profile
+  with no tree yet (`mojo` today) is a usage error, exit 2. `check` and `fill` take
+  `--kind task --profile <name>`, so each tree's pages are held to its own fence word. `task_pages_check` and the helpers `task_dirs` and `task_probes` move to a
   shared `.bzl`, with the probe extension as an argument.
 - **What stays strict, for every profile.**
   - Folder names are `<rank>-<slug>`, and the rank matches the entry.
@@ -704,7 +714,7 @@ may share a fence word; no two rows share a tree.
     or `no-tab` has none;
   - a probe needs that form `partial`.
 
-  For a profile with no tree (SQL and Mojo today), every run refuses an entry that marks that form
+  For a profile with no tree (Mojo today), every run refuses an entry that marks that form
   as shown. A row gets its tree in the same pull request that adds the tree's BUCK file. For a Mojo
   tree, that BUCK file's `:pages` names the Mojo library its examples import, and its analysis
   fails when that library is not a package of `release/readme_e2e/packages.bzl`, so no Mojo tab
@@ -731,14 +741,15 @@ may share a fence word; no two rows share a tree.
   - **Mojo**: the untyped Mojo SDK, the package `komira`, which calls the shared library. Its column
     names and types are checked when the plan is bound in the library, at run time. Form `mojo`,
     tree `src/komira/docs/tasks/`.
-  - **Mojo direct**: the separate, Mojo-only surface whose code writes physical plans. It
-    links the engine's Mojo libraries, so it needs them published. Form `mojo_plan`, tree
+  - **Mojo direct**: the typed Mojo SDK, the package `komira_direct`, whose code writes physical
+    plans. Its column names and types are checked when the user's program is compiled, against
+    schemas declared as Mojo structs ([komira_direct.md](komira_direct.md)). It links the engine's
+    Mojo libraries, so it needs them published. Form `mojo_plan`, tree
     `src/komira_direct/docs/tasks/`, with the same Mojo runner, once it exists.
 
-  A typed Mojo SDK, whose column types are checked when the user's program is compiled, may come
-  later; the owner has not ruled on it. It has no form here; its own design would add one, as a
-  new profile row, tree and catalogue key. The keys and trees above follow the Mojo SDK design and
-  change with it.
+  The owner ruled that `komira_direct` is the typed Mojo SDK and that there is no third one, so no
+  other Mojo form is planned. The keys and trees above follow the Mojo SDK design and change with
+  it.
 
 | | SQL only | Frame APIs too |
 |---|---|---|
@@ -791,10 +802,10 @@ would pass the pull request's check and fail for every reader.
    targets, the compare phase in the release's
    README e2e, the byte-for-byte compare of each output with its `expected_output.txt`, and the
    Mojo examples of the tasks it can show, rank 75 among them.
-6. **The Mojo direct tree** (`mojo_plan`), after the Mojo SDK design's slice 9 builds
-   `komira_direct`: its profile row, tree, records and examples, run by the runner of slice 5. Its examples link the engine's
+6. **The Mojo direct tree** (`mojo_plan`), after `komira_direct` is published
+   ([komira_direct.md](komira_direct.md), slice 5): its profile row, tree, records and examples, run by the runner of slice 5. Its examples link the engine's
    Mojo libraries, so each pays the engine's compile, which the `mojo` examples do not; that
-   surface's design gives the cost.
+   surface's design gives the cost ([komira_direct.md](komira_direct.md), section 5).
 
 ## What each check proves
 
@@ -834,24 +845,27 @@ yet, not no tab. The exact counts of "not yet" exist only once the examples are 
 `:pages` report gives them as each batch lands. Linux arm64 is a platform note, not a task with no
 tab: neither `komira` nor `komira_direct` is built there.
 
-**When the site can publish.** When every non-gap task has every tab it can express, in all five
-forms, Mojo direct included: no `not-shown` record is left. The owner ruled that the site waits for
-the Mojo direct tab. For SQL, Python, TypeScript and Mojo that waits
-on writing the examples, on credentials in TypeScript and Mojo, on a SQLite library in Mojo, and on
-the Mojo SDK design's slice 1 (the four packages, mopm's change and the install test). For Mojo
-direct it waits on `komira_direct` itself, which exists only after the engine's packages are
-published: the Mojo SDK design's slices 6 to 9, the 54 engine libraries left and `sdk_exec` among
-them, the longest chain in either design.
+**When the site can publish.** When every non-gap task has every tab it can express in the four
+launch forms, SQL, Python, TypeScript and Mojo: no `not-shown` record of those forms is left. The
+owner's launch rule is that the site does not wait for the Mojo direct tab. For the four forms the
+launch waits on writing the examples, on credentials in TypeScript and Mojo, on a SQLite library in
+Mojo, and on the Mojo SDK design's slice 1 (the four packages, mopm's change and the install test).
 
-**What that means for the order of the work.** The site's first publish comes after the Mojo
-direct examples, and those come after the engine's packages are published and `komira_direct` is
-built (the Mojo SDK design's slices 6 to 9). So the publish waits on the longest chain in either
-design. Nothing else waits on it: slices 1 to 5 here, and the SQL, TypeScript and Mojo examples,
-land as soon as they are ready and are tested in every pull request meanwhile, and slice 6 here
-adds the Mojo direct examples once `komira_direct` exists.
+**Mojo direct joins later.** Its tab waits on `komira_direct` itself, which exists only after the
+engine's packages are published: the Mojo SDK design's slices 6 and 7, the 54 engine libraries left
+and `sdk_exec` among them, then [komira_direct.md](komira_direct.md)'s slices 2 to 5, the longest
+chain in either design. Slice 6 here adds its profile row,
+its records and its examples once `komira_direct` exists, and the site draws the tab from then on.
+
+**What that means for the order of the work.** The launch does not wait on the longest chain.
+Slices 1 to 5 here, and the SQL, TypeScript and Mojo examples, land as soon as they are ready and
+are tested in every pull request meanwhile; the site publishes once the four launch forms have no
+`not-shown` record left; slice 6 adds the Mojo direct examples after that, whenever `komira_direct`
+exists.
 
 ## Questions for the owner
 
 None. The owner has answered every question this document put to him: what runs a `.sql` file (no
 program; the SDKs' `sql()`), what the gate means for a task a language cannot express (no tab, not
-a gap), and whether the site waits for the Mojo direct tab (it does).
+a gap), and whether the site waits for the Mojo direct tab (it does not: the site launches with
+SQL, Python, TypeScript and Mojo, and Mojo direct joins later).

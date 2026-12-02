@@ -1,0 +1,12 @@
+Count
+3
+id,region,amount
+1,north,25
+2,south,
+3,north,45
+Count
+3
+region,qty
+east,1
+north,5
+south,5
