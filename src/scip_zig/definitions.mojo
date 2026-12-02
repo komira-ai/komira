@@ -200,6 +200,21 @@ struct _Counters(Copyable, Movable):
         self.usings = 0
 
 
+@fieldwise_init
+struct _DefSyntax(Copyable, Movable, ImplicitlyCopyable):
+    """Where the parts of one definition stand among the file's tokens, for
+    the reference resolver: its name token, the token range of its type (a
+    const's, var's or field's type, a function's return type and what
+    precedes it after the parameters) and of its value (a const's or var's),
+    each -1 to -1 when it has none."""
+
+    var name_tok: Int
+    var type_start: Int
+    var type_end: Int
+    var value_start: Int
+    var value_end: Int
+
+
 def _path_descriptors(relative_path: String) raises -> List[ScipDescriptor]:
     """A namespace descriptor per segment of `relative_path`."""
     if relative_path.byte_length() == 0:
@@ -223,7 +238,11 @@ def _path_descriptors(relative_path: String) raises -> List[ScipDescriptor]:
     return out^
 
 
-struct _Parser:
+struct _Parser(Copyable, Movable):
+    """The definitions parser, and after it ran what the reference resolver
+    reads: the tokens, each definition's syntax, the scope symbol of each
+    container literal's `{` and each function's body `{`."""
+
     var src: String
     var toks: List[_ZigToken]
     var partner: List[Int]
@@ -231,6 +250,10 @@ struct _Parser:
     var manager: String
     var package_name: String
     var defs: List[ZigDefinition]
+    var syntax: List[_DefSyntax]
+    var containers: Dict[Int, String]
+    var fn_ends: Dict[Int, Int]
+    var bodies: Dict[Int, Int]
 
     def __init__(out self, source: String, var manager: String, var package_name: String) raises:
         var toks = _lex_zig(source)
@@ -242,6 +265,10 @@ struct _Parser:
         self.manager = manager^
         self.package_name = package_name^
         self.defs = List[ZigDefinition]()
+        self.syntax = List[_DefSyntax]()
+        self.containers = Dict[Int, String]()
+        self.fn_ends = Dict[Int, Int]()
+        self.bodies = Dict[Int, Int]()
 
     # ---- token tests -------------------------------------------------------
 
@@ -370,6 +397,10 @@ struct _Parser:
         last: Int,
         var signature: String,
         var documentation: String,
+        type_start: Int = -1,
+        type_end: Int = -1,
+        value_start: Int = -1,
+        value_end: Int = -1,
     ) raises -> _Scope:
         """Record a definition and return the scope of what nests in it."""
         var path = parent.descriptors.copy()
@@ -387,6 +418,7 @@ struct _Parser:
         d.documentation = documentation^
         var scope = _Scope(path^, d.symbol)
         self.defs.append(d^)
+        self.syntax.append(_DefSyntax(name_tok, type_start, type_end, value_start, value_end))
         return scope^
 
     # ---- members -----------------------------------------------------------
@@ -394,6 +426,8 @@ struct _Parser:
     def members(mut self, open: Int, close: Int, ckind: Int, parent: _Scope) raises:
         """The members of the container whose braces are tokens `open` and
         `close` (`open` is -1 and `close` the token count for the file)."""
+        if open >= 0:
+            self.containers[open] = parent.symbol
         if ckind == ZIG_ERROR_SET:
             self._error_names(open, close, parent)
             return
@@ -471,6 +505,8 @@ struct _Parser:
         var last = k
         if self._punct(k, "{"):
             last = self.partner[k]
+            self.bodies[k] = name_tok + 1
+        self.fn_ends[name_tok + 1] = last
         var scope = self._define(
             parent,
             self._name(name_tok),
@@ -482,6 +518,8 @@ struct _Parser:
             last,
             self._join(first, k),
             doc^,
+            self.partner[name_tok + 1] + 1,
+            k,
         )
         self.scan(name_tok + 1, k, scope)
         if last > k:
@@ -524,6 +562,16 @@ struct _Parser:
         var head_end = eq
         if value >= 0:
             head_end = self._container_brace(value)
+        var type_start = -1
+        var type_end = -1
+        if self._punct(name_tok + 1, ":"):
+            type_start = name_tok + 2
+            type_end = eq
+        var value_start = -1
+        var value_end = -1
+        if self._punct(eq, "="):
+            value_start = eq + 1
+            value_end = semi
         var scope = self._define(
             parent,
             self._name(name_tok),
@@ -535,6 +583,10 @@ struct _Parser:
             semi,
             self._join(first, head_end),
             doc^,
+            type_start,
+            type_end,
+            value_start,
+            value_end,
         )
         if value >= 0:
             var brace = self._container_brace(value)
@@ -654,6 +706,8 @@ struct _Parser:
             end - 1,
             self._join(first, eq),
             doc^,
+            type_start,
+            eq,
         )
         self.scan(type_start, end, scope)
         return next
@@ -732,7 +786,13 @@ def zig_definitions(
         `package_name` is `.` or begins or ends with a space, or a quoted
         name is empty (`@""`).
     """
+    return _parse_zig(relative_path, source, manager, package_name).defs.copy()
+
+
+def _parse_zig(relative_path: String, source: String, manager: String, package_name: String) raises -> _Parser:
+    """The parser after it read the definitions of the file; what
+    zig_definitions raises."""
     var root = _Scope(_path_descriptors(relative_path), String())
     var p = _Parser(source, manager, package_name)
     p.members(-1, len(p.toks), ZIG_STRUCT, root)
-    return p.defs.copy()
+    return p^

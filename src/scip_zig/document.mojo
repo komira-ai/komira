@@ -34,6 +34,7 @@ from .definitions import (
     ZIG_UNION,
     ZIG_USINGNAMESPACE,
     ZIG_VAR,
+    ZigDefinition,
     zig_definitions,
 )
 
@@ -44,9 +45,9 @@ buildrules pins (`rules/pins/hosts.bzl`)."""
 comptime SCIP_ZIG_INDEXER: String = "scip-zig"
 """The indexer's id, for a stored file index's key."""
 
-comptime SCIP_ZIG_INDEXER_VERSION: String = "0.1.0"
+comptime SCIP_ZIG_INDEXER_VERSION: String = "0.2.0"
 """The indexer's version: it changes whenever what it writes for some text
-does."""
+does (0.2.0: references, from index_zig_files)."""
 
 comptime SCIP_POSITION_UTF8: Int32 = 1
 """The position encoding `UTF8CodeUnitOffsetFromLineStart` of scip.proto."""
@@ -104,7 +105,12 @@ def index_zig_file(
     Raises:
         What zig_definitions raises.
     """
-    var defs = zig_definitions(relative_path, source, manager, package_name)
+    return _definitions_document(relative_path, zig_definitions(relative_path, source, manager, package_name))
+
+
+def _definitions_document(relative_path: String, defs: List[ZigDefinition]) -> ScipDocument:
+    """The SCIP document holding the definitions `defs` of the file at
+    `relative_path`, as index_zig_file writes it."""
     var doc = ScipDocument(relative_path, "zig")
     doc.position_encoding = SCIP_POSITION_UTF8
     for i in range(len(defs)):
