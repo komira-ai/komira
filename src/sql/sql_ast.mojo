@@ -277,6 +277,7 @@ comptime STMT_CREATE_TABLE_AS: UInt8 = 2  # CREATE [OR REPLACE] TABLE <name> AS 
 # a second import path for one declaration, which is how "where is this
 # declared" stops having an answer.
 from arrow.write_target import WFMT_PARQUET, WCOMP_SNAPPY
+from csv.csv_write_dialect import CsvWriteDialect
 
 
 @always_inline
@@ -1493,6 +1494,8 @@ struct SelectStmt(Movable):
 
     `distinct` marks `SELECT DISTINCT ...` — the binder wraps the SELECT
     output in a `PLAN_DISTINCT` node (before ORDER BY / LIMIT).
+    `distinct_on` holds `DISTINCT ON (k, ...)`'s keys (empty if absent;
+    `distinct` stays False) and `qualify_pred` the QUALIFY filter.
 
     `joins` is the per-relation join descriptor, one entry PARALLEL to each
     `from_tables[i]` for i >= 1 (so `len(joins) == len(from_tables) - 1`, and
@@ -1519,6 +1522,8 @@ struct SelectStmt(Movable):
     var ctes: Slab[CteDef]
     var subqueries: Slab[SubqueryDef]
     var distinct: Bool  # SELECT DISTINCT
+    var distinct_on: Slab[SqlExpr]  # SELECT DISTINCT ON (k, ...); empty if absent
+    var qualify_pred: Optional[SqlExpr]  # QUALIFY <pred>
     # ★ Set operations: index into the TOP-LEVEL statement's `subqueries`
     # side-table of this SELECT's right-hand branch (`UNION ALL`, `INTERSECT`
     # or `EXCEPT`, the entry's `kind`), or -1.
@@ -1544,6 +1549,8 @@ struct SelectStmt(Movable):
         self.ctes = Slab[CteDef]()
         self.subqueries = Slab[SubqueryDef]()
         self.distinct = False
+        self.distinct_on = Slab[SqlExpr]()
+        self.qualify_pred = None
         self.union_all_idx = -1
 
 
@@ -1728,6 +1735,9 @@ struct SqlStatement(Movable):
                         as written (empty for a COPY to one file and for
                         every other kind; sql_copy_partition says what is
                         accepted).
+        csv           — STMT_COPY to CSV: the delimiter, quoting, NULL text,
+                        header and date formats its options give
+                        (`CsvWriteDialect`; DuckDB's defaults otherwise).
 
     Move-only (holds a move-only `SelectStmt`)."""
 
@@ -1739,6 +1749,7 @@ struct SqlStatement(Movable):
     var codec: UInt8
     var replace: Bool
     var partition_by: List[String]
+    var csv: CsvWriteDialect
 
     def __init__(
         out self,
@@ -1750,6 +1761,7 @@ struct SqlStatement(Movable):
         codec: UInt8 = WCOMP_SNAPPY,
         replace: Bool = False,
         var partition_by: List[String] = List[String](),
+        var csv: CsvWriteDialect = CsvWriteDialect(),
     ):
         self.kind = kind
         self.query = query^
@@ -1759,3 +1771,4 @@ struct SqlStatement(Movable):
         self.codec = codec
         self.replace = replace
         self.partition_by = partition_by^
+        self.csv = csv^

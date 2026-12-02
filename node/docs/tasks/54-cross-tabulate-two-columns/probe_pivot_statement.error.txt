@@ -1,0 +1,1 @@
+UnsupportedOperation: parse: SQL not supported: the PIVOT statement (`PIVOT t ON c USING agg(x)`), whose output columns are the values found in the data. List the values with the PIVOT clause: `SELECT * FROM t PIVOT (agg(x) FOR c IN ('v1', 'v2'))`. at line 1, column 1

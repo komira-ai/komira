@@ -9,8 +9,9 @@ load("@komira//tools/build/readme_examples:task_pages.bzl", "task_pages_check")
 # and page.md.
 
 # Every file of every task directory, at its path below this package: the
-# directory the checks below read.
-_FILES = glob(["*/**"])
+# directory the checks below read. Not npmjs/, the tarballs npm.yml downloads
+# from the registry for :install_from_npmjs (below), which is no task.
+_FILES = glob(["*/**"], exclude = ["npmjs/**"])
 
 filegroup(
     name = "tree",
@@ -95,6 +96,47 @@ npm_registry_install(
     target_compatible_with = DARWIN_ARM64,  # komira-limit:npm-macos-arm64
 )
 
+# The examples against a staged version as npmjs.com serves it (docs/ci.md,
+# "Staged, then latest"): npmjs/ holds the tarballs of every package of the set
+# npm.yml published under the tag `next`, which its staged-test jobs download
+# from the registry by name and hold to the set's npm_set.json
+# (`npm_smoke fetch --out node/docs/tasks/npmjs`) before they build these
+# targets on the farm; a farm action has no network, so the bytes the registry
+# serves come in as sources. They are served by a loopback registry with the
+# pinned peer's closure, `npm install @komira-ai/komira` resolves them by name,
+# and every task's example.ts runs there, its output held to
+# expected_output.txt byte for byte, as :install_from_registry runs them on the
+# tarballs built here. npm.yml's `promote` moves `latest` to the version only
+# after both passed.
+#
+# The files are not in the repository (.gitignore): in a checkout the folder is
+# empty and the run fails before any install ("registry-install: no --tarball
+# is the package @komira-ai/komira"), so neither target is in the pull
+# request's check (tools/build/ci/rules.bzl, EXCLUDED); a staged-test job that
+# downloaded nothing fails the same way.
+npm_registry_install(
+    name = "install_from_npmjs",
+    display = "node/docs/tasks",
+    tarballs = glob(["npmjs/*.tgz"]) + INSTALL_REGISTRY,
+    tree = ":tree",
+)
+
+# The same on macOS arm64, on a macOS worker (npm.yml's
+# staged-test-macos-arm64, which runs only when the published set names the
+# macOS package): npm resolves the macOS package by `os` and `cpu` and skips
+# the linux-x64 one, and the Mach-O addon and libkomira load from what npm
+# wrote.
+npm_registry_install(
+    name = "install_from_npmjs_macos_arm64",
+    act = "komira//tools/build/node_tools:node_act_darwin",
+    display = "node/docs/tasks",
+    node = "komira//third_party/node:node_macos_arm64",
+    tarballs = glob(["npmjs/*.tgz"]) + INSTALL_REGISTRY,
+    tree = ":tree",
+    exec_compatible_with = DARWIN_ARM64,
+    target_compatible_with = DARWIN_ARM64,  # komira-limit:npm-macos-arm64
+)
+
 # Its refusals, each a run that must fail with exactly its line. A set that
 # lacks the platform package: npm asks the registry for it by name.
 npm_registry_install(
@@ -143,6 +185,25 @@ npm_registry_install(
     display = "node/docs/tasks",
     tree = ":tree_wrong_expected_output",
     expect_failure = _DIR + "expected_output.txt:2: expected \"1\t5\tmid\", printed \"1\t5\tlow\"",
+)
+
+# An example that opens an in-memory SQLite database with node:sqlite: it
+# type-checks in the installed project, against the @types/node that npm
+# installs there beside apache-arrow, and runs on the pinned Node.js 24 with
+# no flag, so a task example can write SQLite.
+filegroup(
+    name = "tree_example_node_sqlite",
+    srcs = {
+        _TASK + "/example.ts": "komira//node:tests/fixtures/task_example_node_sqlite.ts",
+        _TASK + "/expected_output.txt": "komira//node:tests/fixtures/task_example_node_sqlite_expected_output.txt",
+    },
+)
+
+npm_task_example(
+    name = "example_with_node_sqlite",
+    display = "node/docs/tasks",
+    tree = ":tree_example_node_sqlite",
+    task = _TASK,
 )
 
 # An example that throws: the run must fail naming the task, the line and the

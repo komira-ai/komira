@@ -35,6 +35,10 @@ from sql.sql_bind_subquery import (
     _bind_scalar_subquery_body, _bind_correlated_subquery_body,
     _corr_outer_of, _not_in_lhs_is_null_free, _in_lhs_output_name,
 )
+from sql.sql_bind_distinct_on import (
+    _bind_distinct_on, _distinct_on_carry_names,
+)
+from sql.sql_bind_qualify import QUALIFY_NEEDS_A_WINDOW
 from sql.sql_bind_corr_scalar import (
     bind_correlated_scalar_body, refuse_grouped_correlated_scalar,
     scalar_body_is_correlated, scalar_outer_of,
@@ -46,6 +50,7 @@ from sql.sql_bind_window_order import (
     _classify_order_keys, _order_output_column, _bind_order, _refuse_misplaced_windows,
 )
 from sql.sql_catalog import SqlCatalog
+from csv.csv_write_dialect import CsvWriteDialect
 from sql.sql_copy_partition import partition_columns_of
 
 
@@ -72,6 +77,8 @@ struct BoundStatement(Movable):
                       names, in its order and spelled as the result spells
                       them (`partition_columns_of`); empty for a COPY to one
                       file and every other kind.
+        csv         - the CSV options of a STMT_COPY to CSV
+                      (`CsvWriteDialect`; DuckDB's defaults otherwise).
 
     Move-only (it holds a move-only `LogicalPlan`)."""
 
@@ -82,6 +89,7 @@ struct BoundStatement(Movable):
     var codec: UInt8
     var register_as: String
     var partition_by: List[String]
+    var csv: CsvWriteDialect
 
     def __init__(
         out self,
@@ -92,6 +100,7 @@ struct BoundStatement(Movable):
         codec: UInt8,
         register_as: String,
         var partition_by: List[String] = List[String](),
+        var csv: CsvWriteDialect = CsvWriteDialect(),
     ):
         self.kind = kind
         self._plan = Optional[LogicalPlan](plan^)
@@ -100,6 +109,7 @@ struct BoundStatement(Movable):
         self.codec = codec
         self.register_as = register_as
         self.partition_by = partition_by^
+        self.csv = csv^
 
     def take_plan(mut self) -> LogicalPlan:
         """Move the source/query `LogicalPlan` out (leaving `_plan` empty)."""
@@ -139,6 +149,7 @@ def bind_statement[P: SqlParquetFooters](
         return BoundStatement(
             STMT_COPY, plan^, stmt.dest_path, stmt.fmt, stmt.codec, String(""),
             partition_by^,
+            stmt.csv.copy(),
         )
     if stmt.kind == STMT_CREATE_TABLE_AS:
         if stmt.target_table == "":
@@ -448,6 +459,8 @@ def _bind_select(
             has_agg = True
     var group_present = len(stmt.group_by) > 0
     var has_window = _has_window(stmt)
+    if stmt.qualify_pred and not has_window:
+        raise Error(QUALIFY_NEEDS_A_WINDOW)
 
     # ORDER BY keys that may need carrying through the projection. Only bare
     # column keys are collected here; `_classify_order_keys` handles the rest.
@@ -457,12 +470,16 @@ def _bind_select(
     # key and change the row count. DuckDB v1.5.3 accepts
     # `SELECT DISTINCT k FROM t ORDER BY v` with a nondeterministic order;
     # PostgreSQL refuses it, and so does this binder.
+    #
+    # Under DISTINCT ON the keys are carried too: the partition that keeps one
+    # row per key names them (`sql_bind_distinct_on`).
     var order_names = List[String]()
     if not stmt.distinct:
         for i in range(len(stmt.order_by)):
             ref okx = stmt.order_by[i]
             if okx.expr.tag == SX_COLUMN:
                 order_names.append(_order_key_name(okx.expr, scope))
+        order_names.extend(_distinct_on_carry_names(stmt, scope))
     var order_carry = List[String]()
     # Every ORDER BY key is classified: a column (above), an ordinal or an
     # expression a SELECT item already produces (the item's output column), or
@@ -539,6 +556,7 @@ def _bind_select(
     )
     var bare_limit = (
         Bool(stmt.limit) and len(stmt.order_by) == 0 and not stmt.distinct
+        and len(stmt.distinct_on) == 0
     )
 
     # 3b. SELECT DISTINCT -> a row-level distinct over the projected output.
@@ -564,18 +582,26 @@ def _bind_select(
         var distinct_cols: Optional[List[String]] = None
         plan = LogicalPlan.distinct(distinct_cols^, plan^)
 
+    # The column each ORDER BY key RESOLVED to.
+    var sort_names = List[String]()
+    for i in range(len(stmt.order_by)):
+        if order_kind[i] == _OK_COLUMN:
+            sort_names.append(_order_key_name(stmt.order_by[i].expr, scope))
+        elif order_kind[i] == _OK_OUTPUT:
+            sort_names.append(
+                _order_output_column(plan.output_schema, order_out_idx[i], n_result)
+            )
+        else:
+            sort_names.append(String("__order_key_") + String(i))
+
+    # 3c. SELECT DISTINCT ON -> the first row of each key under ORDER BY,
+    # over the projected output (carried columns included) and before the
+    # sort, which then orders the kept rows. See `sql_bind_distinct_on`.
+    if len(stmt.distinct_on) > 0:
+        plan = _bind_distinct_on(stmt, plan^, scope, sort_names, n_result)
+
     # 4. ORDER BY -> sort, over the column each key RESOLVED to.
     if len(stmt.order_by) > 0:
-        var sort_names = List[String]()
-        for i in range(len(stmt.order_by)):
-            if order_kind[i] == _OK_COLUMN:
-                sort_names.append(_order_key_name(stmt.order_by[i].expr, scope))
-            elif order_kind[i] == _OK_OUTPUT:
-                sort_names.append(
-                    _order_output_column(plan.output_schema, order_out_idx[i], n_result)
-                )
-            else:
-                sort_names.append(String("__order_key_") + String(i))
         plan = _bind_order(stmt, plan^, scope, sort_names)
 
     # 5. LIMIT / OFFSET -> one limit node (a range limit when OFFSET > 0).
