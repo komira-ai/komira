@@ -1,7 +1,7 @@
 # Time zone conversion
 
-Status: proposed. Nothing in this document is built. The rule data source (section 1) waits for the owner's ruling
-before slice (a) starts. Slices (b1) and (b2) need no rule data and can go first.
+Status: proposed. Nothing in this document is built. Slices (b1) and (b2) need no rule data, so they can land
+before or beside slice (a).
 
 This design covers converting a timestamp between IANA time zones: SQL `ts AT TIME ZONE zone` and
 `timezone(zone, ts)` in both directions; pandas `Series.dt.tz_localize` and `Series.dt.tz_convert`; and polars
@@ -59,23 +59,25 @@ same SQL must give the same answer on Linux and macOS, in the wheel, in a bundle
 
 | | A: the pinned release compiled into a library | B: the pinned release shipped as files | C: the host's zoneinfo |
 |---|---|---|---|
-| Where the bytes are | a generated Mojo library (`src/tzdb`), one hex literal per distinct TZif file, committed with a freshness gate | `share/tzdata/` in a bundle and `komira/_tzdata/` in the wheel | `/usr/share/zoneinfo` or wherever the host keeps it |
+| Where the bytes are | a Mojo module that a Buck2 rule generates at build time from the pinned tree, one hex literal per distinct TZif file, compiled into `src/tzdb`; nothing generated is committed | `share/tzdata/` in a bundle and `komira/_tzdata/` in the wheel | `/usr/share/zoneinfo` or wherever the host keeps it |
 | Same answer on every host | yes: the bytes are part of the library | yes, if every deployment carries the tree | no: each distribution and each macOS release ships its own tz release, and slim container images ship none |
 | Run-time path | none | the wheel has to pass a path into libkomira (a new C ABI entry point or session option: a public interface change); a bundle uses `runtime_paths` | needs a host path, which unit tests may not read (rule T12) |
 | Failure mode | none at run time | a missing or partial tree makes every zone unknown, at run time | a missing zone or a different rule, silently |
-| Refresh | bump `third_party/tzdata`, regenerate, review the diff | bump and rebuild | none possible |
-| Size | about 207 KB of data in the library (measured, below); about 0.45 MB of committed generated source | about 350 KB of files per install | 0 |
+| Refresh | bump the pin in `third_party/tzdata`; the build regenerates the table | bump and rebuild | none possible |
+| Size | about 207 KB of data in the library (measured, below); nothing in the repository | about 350 KB of files per install | 0 |
 | Tests | hermetic: the table is in the library under test | the tree is staged as test data | not hermetic |
 
-**Recommendation: A.** It is the only option with no run-time failure mode and no new public interface, and it
-keeps the bundle, the wheel and the workers equal by construction. It follows the committed generated-source
-mechanism ([generated sources](generated_sources.md), option A there: committed output, a `_fresh` gate, `_parts/`
-under the 1000-line limit, `# @generated` files outside coverage). It also follows the hex-literal spelling of
-`src/crypto/src/crypto/cert/root_store_data.mojo`, whose header measures that spelling against one statement per
-byte. B is the fallback if the owner rules the committed bytes too large. C is rejected: an answer that depends on
-the host is not the oracle's answer.
+**Recommendation: A, generated at build time.** It is the only option with no run-time failure mode and no new public
+interface, and it keeps the bundle, the wheel and the workers equal by construction. komira commits no generated
+file, so the table exists only as a build output: a Buck2 rule runs the generator on the pinned
+`//third_party/tzdata:files` and hands the Mojo module it writes to `src/tzdb`'s compile. The build already compiles a
+generator's output this way: a library in the transition ledger is built from its generator's output, not from a
+committed directory (`tools/build/gen/defs.bzl:24-27`, `generated_state`). The module spells each file as one hex
+literal, as `src/crypto/src/crypto/cert/root_store_data.mojo` spells its certificates; that file's header measures
+the spelling against one statement per byte.
 
-**Owner's ruling needed before slice (a): A or B.**
+B is the fallback only if Mojo cannot compile a library from a rule's output after all; the ledger path above says it
+can. C is rejected: an answer that depends on the host is not the oracle's answer.
 
 ### Size, measured
 
@@ -88,19 +90,25 @@ extracted and counted with `find`, `stat` and `sha256sum`:
 - New York's file is 1,744 bytes, London's 1,599 and UTC's 111. zic writes the "slim" form: the version 1 block is
   empty, and the footer string carries the rules after the last listed transition (`third_party/tzdata/BUCK:12-14`).
 
-Hex doubles the 206,817 bytes in source, so the generated parts hold about 414 KB of hex plus the index, split into
-files under 1000 lines. That size is inferred from the byte count, not measured.
+Hex doubles the 206,817 bytes, so the generated module holds about 414 KB of hex plus the index. That is a build
+output, inferred from the byte count, not measured. The generator may split it into several modules so that no file
+is too large for the compiler.
 
 ### Pinning, refreshing, licence
 
-- **Pin.** The table is generated from `//third_party/tzdata:files`, the existing pin. The generated header names
-  the tz release (`2026e`), the archive's sha256, and each input's sha256, as the header rules require
-  ([protobuf, gRPC and codegen](protobuf_grpc_and_codegen.md)). `third_party/tzdata` stops being test-only: its
-  visibility grows to the generator.
-- **Refresh.** This is the procedure in `third_party/tzdata/BUCK:23-26`, plus regenerating the table and the SQL
-  corpus answers (section 5). The refresh is one pull request, and its diff is the changed zones' bytes.
-- **Generator.** A Zig tool under `tools/build` (rule B7) that reads the extracted tree and writes `generated/tzdb/`,
-  with Zig tests: one name per file, links stored once, and a name missing from the tree failing loudly.
+- **Pin.** The table is generated from `//third_party/tzdata:files`, the existing pin, so the pin is the only
+  input. The generated module's first lines name the tz release (`2026e`) and the archive's sha256, and
+  `tzdb.release()` returns the release. `third_party/tzdata` stops being test-only: its visibility grows to the
+  generator's rule.
+- **Refresh.** Bump the pin by the procedure in `third_party/tzdata/BUCK:23-26`; the build regenerates the table from
+  the new tree, and nothing generated is in the diff. The same pull request moves the datetime conformance goldens,
+  as that procedure says, and any SQL corpus case whose committed DuckDB answer the new rules no longer give
+  (section 3, "Rule data drift").
+- **Generator.** A Zig tool under `tools/build` (rule B7), run by a Buck2 rule, that reads the extracted tree and
+  writes the Mojo module as the rule's output. Its Zig tests: one name per file, links stored once, a name missing
+  from the tree failing loudly, and the same tree giving the same bytes.
+- **Coverage.** The table is measured like any source of `src/tzdb`: the test that loads every one of the 598 names
+  runs every function of it, so it needs no exclusion.
 - **Licence.** The tz data is in the public domain. The PyPI package around it is Apache-2.0
   (`third_party/tzdata/BUCK:11-12`). The bytes come from that package's tree, so the wheel's licence audit
   ([wheel licence audit](wheel_licence_audit.md)) gains its Apache-2.0 notice.
@@ -109,8 +117,8 @@ files under 1000 lines. That size is inferred from the byte count, not measured.
 
 ### The lookup (slice (a))
 
-A new library `src/tzdb` depends on `//src/datetime:datetime` and the generated table. Its public Mojo API is the
-four functions below, each with a README example (rule T18). Each has a named user:
+A new library `src/tzdb` depends on `//src/datetime:datetime` and is compiled with the generator rule's output. Its
+public Mojo API is the four functions below, each with a README example (rule T18). Each has a named user:
 
 - `zone(name: String) raises -> Zone`: an exact match on a tz name. Otherwise it raises
   `unknown time zone "<name>": the tz release 2026e has no zone of that name`. A link answers its target's rules
@@ -337,9 +345,10 @@ TIMESTAMPTZ `AT TIME ZONE` gives a TIMESTAMP. For example, 2026-11-01 05:30:00+0
   time zone 'PST': ...`. One name, `America/Coyhaique`, is in tz 2026e and not in v1.1.3's ICU.
 - **Rule data drift.** komira answers from tz 2026e, and DuckDB from the tz data in its ICU build. Where the two
   disagree for a date, the answers differ, and no code can close that gap. Corpus cases use zones and dates where
-  both agree; a refresh that makes them disagree fails the `sql_oracle` check of the refreshed case, and the case
-  moves. Query semantics records this as the one known departure of the section. It is not an Arrow representation
-  limit, so it is the owner's to accept (rule B21).
+  both agree. A tz refresh that makes komira disagree with a committed DuckDB answer fails the corpus runner's
+  comparison for that case, and the case moves to dates where both agree. Slice (c2) records this in query semantics
+  as the one known departure of the section. It is not an Arrow representation limit, so that slice states it for
+  the owner as rule B21 requires. Nothing in this design waits on it.
 - **The session `TimeZone`.** It is fixed at UTC, the oracle's setting (§6.9). `SET TimeZone` is not parsed
   (no `SET` statement, `sql_parser.mojo:145-170`) and `current_setting` is refused (`_R_SESSION`). Under UTC, a
   TIMESTAMPTZ literal with no offset reads its digits as UTC, as DuckDB does with `TimeZone = 'UTC'`. So the refusal
@@ -502,13 +511,13 @@ case-folded and offset names; and the plan-version pairs.
 
 ## 8. Slices
 
-Each slice is one pull request that a session can take cold. (a) does not depend on (b1) or (b2), so it can wait
-for the owner's ruling while they land.
+Each slice is one pull request that a session can take cold. (a) does not depend on (b1) or (b2).
 
-1. **(a) Rule data and the lookup.** Waits for the owner's ruling (A or B, section 1). It adds the Zig generator with
-   its tests, `generated/tzdb/` with its `_fresh` gate, `src/tzdb` (`zone`, `fixed_offset_zone`, `canonical_name`,
-   `release`, the non-allocating resolve), its README examples and tests (section 5 (a)), the `third_party/tzdata`
-   visibility change, and the wheel licence notice. Library code only: no plan, SQL or Python change.
+1. **(a) Rule data and the lookup.** The Zig generator with its tests and the Buck2 rule that runs it on
+   `//third_party/tzdata:files` (nothing generated is committed); `src/tzdb` (`zone`, `fixed_offset_zone`,
+   `canonical_name`, `release`, the non-allocating resolve) over the rule's output, its README examples and tests
+   (section 5 (a)); the `third_party/tzdata` visibility change; and the wheel licence notice. Library code only: no
+   plan, SQL or Python change.
 2. **(b1) The zone-aware value through the plan.** `ScalarValue.ts_tz`, `WireScalar.ts_tz` and the physical plan
    version 3; `EXPR_ZONE_CONVERT`, `WireZoneConvert` and the two policy enums; the typing arm; the three kernels for
    `"UTC"` (every other zone refused by name); every reader of `ts_micros` in section 2; the join key rule. Needs no
