@@ -259,5 +259,6 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`udf`](../src/udf/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`viewport`](../src/viewport/) | depends on an unpublished library | imports `plan_expr` |
 | [`webpush`](../src/webpush/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `push_provider` |
+| [`wns`](../src/wns/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `oauth`, `push_provider` |
 | [`zip`](../src/zip/) | depends on an unpublished library | imports `fs` |
 | [`zip_testing`](../src/zip_testing/) | test-only | a zip archive writer and an in-memory file system for komira's own tests |
