@@ -48,7 +48,8 @@
 #   test_retire_with_failing_ports
 #       a failing issuer or notification port leaves the app retired, names
 #       the failure, and leaves the retirement to pass_on_retired, which
-#       retries in key order until each port took the call once
+#       retries in key order until each port took the call once; a repeat
+#       Retire of a waiting app calls no port and leaves it waiting
 #   test_get_refusals
 #       an unknown app, a version the app does not have, a version under 1
 #   test_list_order_filter_and_pages
@@ -578,6 +579,14 @@ def _retire_with_failing_ports[S: RegistryStore](var store: S) raises:
     assert_equal(len(issuer.calls), 1)
     # The third app passes on at once and is never retried.
     _ = store.retire[Rt](reactor, issuer, notifier, _key("demo", "wiki"), _by(), T1)
+    assert_equal(len(issuer.calls), 2)
+
+    # A repeat Retire of an app still waiting stores nothing, calls no port
+    # and leaves the retirement to pass_on_retired.
+    var repeat = store.retire[Rt](reactor, issuer, quiet, _key("demo", "blog"), _by(), T2)
+    assert_false(repeat.retired_now)
+    assert_false(Bool(repeat.pass_on_failure))
+    assert_equal(repeat.envelope.version, 2)
     assert_equal(len(issuer.calls), 2)
 
     # Retried while the notification service is still down: both stay.
