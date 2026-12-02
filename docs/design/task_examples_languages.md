@@ -29,8 +29,9 @@ tabs on the same pages. So the rule is:
 
 - every task a language **can** express is written and tested in it, and works on macOS too;
 - a task a language **cannot** express has **no tab** in that language, and that is not a gap;
-- a task a language can express but does not show yet is **not yet**, and its tab shows that, with
-  the reason its catalogue record gives;
+- a language gets a tab on a task only when that language's example for it passed; a task it can
+  express but does not show yet has no tab and no "not yet" tag on the site (its catalogue record
+  stays `not-shown`, with its reason, for the checker and the report);
 - the site's first publish waits for the Python tree alone; no other form holds it.
 
 The site design, [komira_dev.md](komira_dev.md), carries the rule: what the first publish needs, how
@@ -305,14 +306,14 @@ point. The site generator reads what the checker already holds:
   has no `<version>` or `<cwd>` filters. Those exist for the quickstart only.
 - The stored status words are `works`, `partial` and `gap`, and each form has its own (section 5).
   The site may show a gap under another word. That is display, and the stored word stays.
-- A tab is drawn for every form whose record is `works`, `partial` or `not-shown`; a `not-shown` tab
-  draws its reason from the catalogue. A `no-tab` form draws no tab. The generator refuses a task
+- A tab is drawn for every form whose record is `works` or `partial`, whose example passed. A
+  `not-shown` or `no-tab` form draws no tab and no "not yet" tag. The generator refuses a task
   whose tabs differ from what its catalogue records give, so a tab can be neither dropped nor added
   outside the catalogue.
 - komira-ai/komira#2352's rule that a TypeScript tab waits for the npm row of its install table to
   leave "not yet" stays, for every form. A form's tab shows its example only once the package that
-  runs it is published. Until then the tab shows the line "not published yet". Its examples are
-  still tested in every pull request, so they are right on the day the package ships.
+  runs it is published. Until then the form draws no tab. Its examples are still tested in every
+  pull request, so they are right on the day the package ships.
 - Each form's Linux and macOS runs of its examples are inputs of the site's build
   ([komira_dev.md](komira_dev.md)), so the site cannot be built unless every example it shows
   passed on both, where komira-ai/komira#2352 ran the programs again at deploy and left a failing
@@ -358,8 +359,8 @@ Output:
   in Python, `null` in TypeScript). Related links point to the same tree (`../<folder>/page.md`).
 - **A form that does not show a task** has no folder and no page in its tree. If it is not yet, its
   line is the catalogue's `not-shown` record (section 5): one reason, and the issues that would lift
-  it, and the site draws that reason in the tab. If the form cannot express the task, its record is
-  `no-tab`, with the reason, and the site draws no tab for it. Nothing is left out without saying so: the checker refuses a
+  it; the site draws no tab for it. If the form cannot express the task, its record is
+  `no-tab`, with the reason, and the site draws no tab for it either. Nothing is left out without saying so: the checker refuses a
   non-gap entry with no record for a form. A page in one tree says nothing about the other forms;
   the catalogue and the site, which joins the pages, hold that, and the site generator's refusal
   (section 1) keeps the two the same.
@@ -652,8 +653,8 @@ has no `files` yet; its examples read files in the SQL text until it does.
   verb that is missing.
 - **The gate as a report.** The output of each `:pages` target, today `<folder> <status>` per
   folder, gains a line per entry with its form statuses. It also gains a last line per form
-  counting its `works`, `partial`, `not-shown` and `no-tab` entries. The site draws a form's
-  `not-shown` entries with their reason (The gate). Those counts are the numbers of
+  counting its `works`, `partial`, `not-shown` and `no-tab` entries. The site draws no tab for a
+  form's `not-shown` entries (The gate). Those counts are the numbers of
   [What each form can show](#what-each-form-can-show), measured. It is a report, not a gate. It
   fails no pull request, and the site's deploy reads it.
 - **Probes** follow the form. A probe in a tree is allowed when that form's status is `partial`, and
@@ -853,8 +854,8 @@ task of the Python tree, each example passing on Linux and on macOS. The macOS t
 the other tabs join, not a wait: TypeScript joins with slice 1 and the batches of slice 4, the
 untyped Mojo SDK with slice 5, once the Mojo SDK design's slice 1 publishes its packages, and Mojo
 direct with slice 6, after `komira_direct` exists (the Mojo SDK design's slices 6 to 9, the longest
-chain in either design). SQL joins with slice 2. Each tab shows its `works` and `partial` tasks and,
-for a task it does not show yet, the reason.
+chain in either design). SQL joins with slice 2. Each form has a tab on exactly the tasks whose
+example in it passed; a task it does not show yet has no tab and no "not yet" tag.
 
 **What that means for the order of the work.** Nothing here waits on the site, and the site waits
 on nothing here. Slices 1 to 6 land as soon as they are ready and are tested in every pull request;

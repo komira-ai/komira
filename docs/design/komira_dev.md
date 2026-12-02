@@ -1,10 +1,16 @@
 # komira.dev: the Python SDK's site, with its examples, a performance comparison and a generated reference
 
-Status: design, not built; the build (`//python/site:dist` and `.github/workflows/site.yml`) lands
-in its own pull request. This document is the site design. It replaces the open site designs
+Status: design. This document is the site design. It replaces the open site designs
 komira-ai/komira#2352 and komira-ai/komira#2285, and it uses the names of section 1 of
 [task examples in SQL, Python, TypeScript and Mojo](task_examples_languages.md) (the examples
 design). Facts about main name the command or file that shows them.
+
+**Where the site lives.** The site's source, its build and its deploy are not in this repository:
+they are checked in to a private repository of the project, and nothing is published until the owner
+has reviewed the site. This document fixes, for komira, the launch rule, the tabs and what each page
+shows, and it names the inputs komira gives the site's build: the catalogue, the task trees, every
+example's run on Linux and on macOS, and the package's docstrings. It names no target, workflow or
+file of the site's own build.
 
 ## The launch rule
 
@@ -12,7 +18,7 @@ The owner's rule for komira.dev:
 
 - **Python only at launch.** The site launches with the Python SDK alone, once every example of
   `python/docs/tasks/` passes on Linux and on macOS. It has a landing page, an install page, an
-  examples page, one page per `works` or `partial` task, the gap tasks listed as not yet, a
+  examples page, one page per `works` or `partial` task, the gap tasks listed as catalogue gaps, a
   performance comparison, and the API reference generated from the package's docstrings.
 - **Then the other SDKs, in this order, each after the launch**: TypeScript; then the untyped Mojo
   SDK (`komira`) and the typed one, Mojo direct (`komira_direct`). They are not launch tabs. Each
@@ -86,7 +92,7 @@ install page and the footer.
   page and "Browse examples" to the examples page.
 - **"See it work"** is one task written three ways, each a tab: SQL through `Session.sql`, the
   pandas-shaped `komira` API, and the polars-shaped `komira.pl`. Each tab is a whole program with its
-  exact output, from `python/site/see_it_work/<syntax>/` (`sql`, `pandas`, `polars`), each folder
+  exact output, from one folder per syntax (`sql`, `pandas`, `polars`) kept with the site's source, each folder
   holding `example.py` and `expected_output.txt` as a task folder does. The three are run like task
   examples, on Linux and on macOS, and their runs are inputs of the site's build. The generator
   refuses the folders unless all three exist. The tab chosen is kept in the URL and in browser
@@ -109,7 +115,7 @@ Install first, then a verify step that is a real run:
 After the steps comes a table of what the package needs: the two platforms, CPython 3.11 to 3.14,
 glibc 2.35 and AVX2 on Linux, and macOS 11 or newer on Apple silicon. It also says that Intel Macs
 are not supported. The page links [install.md](../install.md), which stays the authority for the
-install, and the release notes. The page's text is `python/site/install.md`.
+install, and the release notes.
 
 ### The examples page: `/examples/`
 
@@ -126,7 +132,7 @@ install, and the release notes. The page's text is `python/site/install.md`.
 |     [open the example ->]                                                            |
 | 22  How do I read a JSON file and write the records to a database? Databases partial |
 |     ... its preview ...                                                              |
-| ..  a gap task                                                  ...         not yet  |
+| ..  a gap task                                                  ...         gap      |
 +--------------------------------------------------------------------------------------+
 ```
 
@@ -134,8 +140,8 @@ install, and the release notes. The page's text is `python/site/install.md`.
   a **preview**: the first lines of its `example.py` and of its `expected_output.txt`, cut at a line
   boundary and marked as cut, with no copy button (a cut block is not a whole file). The preview
   links to the example's page.
-- A gap entry is tagged **not yet** and, since a gap is a feature that is not built (B24),
-  "specified". It has no page of code; its row links the entry's issues.
+- A gap entry is listed as a plain catalogue gap, tagged "specified" (B24: a feature that is not
+  built). It has no page of code; its row links the entry's issues.
 - **Search** filters the entries by the words of the question and of the example's code, as the
   reader types. The category chips filter by category. Without a script, the page shows every
   entry and its preview.
@@ -183,18 +189,17 @@ run it again.
   polars and in komira, over the same input.
 - **The input is made by the benchmark**: a deterministic generator writes it at a stated size, so
   nothing is downloaded and every run reads the same bytes.
-- **The benchmark is a program, not a test.** `//python/bench/site_compare:run` (built on request,
-  never in a pull request's check: B9) installs the built komira wheel and the pinned pandas and
-  polars (`third_party/python/pins.bzl`: pandas 3.0.6 and polars 1.44.2 today) into one empty
-  environment of the hermetic CPython, checks that the three answers of each task are equal, and
+- **The benchmark is a program, not a test**, kept with the site's source and run on request,
+  never in a pull request's check (B9). It installs a built komira wheel and pinned pandas and
+  polars into one empty environment, checks that the three answers of each task are equal, and
   then times each task a fixed number of times. It writes `results.tsv`: one row per task and
   library, with the median and the spread of the times, and a header that records the run's CPU
   model, core count, memory, operating system, CPython and each library's version, the input size
   and the date.
-- **The page shows the committed results**, `python/bench/site_compare/results.tsv`, as a text
-  table, with the header's hardware and versions, the method above, the program's source, and the
-  command that runs it again. A change that commits a new `results.tsv` says in its body where it
-  ran.
+- **The page shows a recorded run**, `results.tsv`, as a text table, with the header's hardware and
+  versions, the method above, the program's source, and the command that runs it again. The file is
+  a measurement record kept with the site's source, not a build output: a build never writes it,
+  and a change that records a new run says where it ran.
 - **An answer that differs fails the run** and writes no results: a speed is shown only for tasks
   whose three answers are the same.
 - **No claim beyond the table.** The page says "faster" only where the table shows it, names the
@@ -205,11 +210,12 @@ run it again.
 
 ### The reference: `/reference/`
 
-Sphinx autodoc's HTML of the package, generated from its docstrings:
+Sphinx autodoc's HTML of the package, generated from its docstrings when the site is built; it is never
+checked in:
 
 - **What it documents: exactly `komira.__all__`.** One page lists every public name, and each class
   has its members. A name outside `__all__` is not public and is not shown.
-- **A missing docstring fails the build.** The check `//python/docs/reference:docstrings` reads
+- **A missing docstring fails the build.** The site's docstring check reads
   `komira.__all__` from the built package and refuses each name, and each public method of a public
   class, that has no docstring, naming it.
 - **Sphinx runs with `-W`**: a docstring whose markup Sphinx cannot read fails the build too.
@@ -227,45 +233,40 @@ head names it with `<link rel="alternate" type="text/markdown">`. `llms.txt` lis
 and every example in rank order with its status and the link to its `index.md`. `sitemap.xml` lists
 every page.
 
-## Built by one target
+## What the site's build takes from komira
 
-`./buck2 build //python/site:dist` writes the whole site as a directory. Its inputs:
+The site's build lives with its source, outside this repository. What it takes from komira, and the
+rule each input holds it to:
 
-| Input | What it gives |
+| Input from komira | What it gives |
 |---|---|
-| `docs/tasks/catalogue.json` | the catalogue, each task's rank, slug, category, question, status and issues |
+| `docs/tasks/catalogue.json` | the catalogue, each task's rank, slug, category, question, status, issues and per-form records |
 | `python/docs/tasks/` | each task's `page.md`, `example.py` and `expected_output.txt` |
 | `//python/docs/tasks:pages` | the pages check of the framework: the site does not build if a page breaks a page rule |
 | `//python/docs/tasks:examples` and the per-Python aggregates | every example's run on Linux x86_64, on each of CPython 3.11 to 3.14 |
-| `//python/docs/tasks:examples_macos_arm64` and the per-Python aggregates, through a darwin-arm64 transition | every example's run on macOS arm64 |
-| `python/site/see_it_work/` and its runs, Linux and macOS | the three "See it work" programs, held as the task examples are |
-| `python/bench/site_compare/results.tsv` | the performance table, when a run is committed |
-| `//python/docs/reference:html`, `:names`, `:docstrings` | the reference, its names list and the docstring check |
-| `python/site/home.md`, `python/site/install.md`, `python/site/performance.md` | the pages' text |
-| `//python/site:search` | the browser script (search, the filters, the tabs, copy buttons) |
+| `//python/docs/tasks:examples_macos_arm64` and the per-Python aggregates | every example's run on macOS arm64 |
+| the package `python/komira/` and its docstrings | the reference, generated by Sphinx autodoc when the site is built; it is not checked in |
 
-- **Why the example runs are inputs.** Each example's run is a build action whose output exists only
-  when the program printed exactly its `expected_output.txt` (`wheel_install_test`,
-  `python/install_test.bzl`). `//python/site:dist` depends on the aggregates of every run, Linux and
-  macOS. So the site cannot be built unless every example passed on both platforms, which is the
-  launch rule's condition, and "Run on Linux x86_64 and macOS arm64" on a page is a fact of the
-  build, not a claim. A failing example fails the site's build, and the site in place stays as it
-  was.
-- **Why it lives in `python/`.** The site reads `example.py` files and depends on the Python wheel's
-  tests, and `//:python_closure` allows that only in the Python surface (`python/`). When TypeScript
-  joins, the site's target moves, or the Python surface gains its row; that is that slice's ruling.
-- **The generator** is `//tools/build/site:generate`, a Zig program with one Zig test target per
-  scenario (B7). It reads Markdown with the reader the README examples tool uses
-  ([tools/build/markdown](../../tools/build/markdown/BUCK)) and writes HTML for its subset (headings,
+- **The example runs are inputs of the site's build.** Each example's run is a build action whose
+  output exists only when the program printed exactly its `expected_output.txt`
+  (`wheel_install_test`, `python/install_test.bzl`). The site's build depends on the runs of every
+  example, Linux and macOS, so the site cannot be built unless every example passed on both
+  platforms, which is the launch rule's condition, and "Run on Linux x86_64 and macOS arm64" on a
+  page is a fact of the build, not a claim. A failing example fails the site's build.
+- **A tab only for an example that passed.** A language has a tab on a task exactly when its catalogue
+  record for the task is `works` or `partial` and its example's runs are inputs that passed. A task
+  a language does not show has no tab in it and no "not yet" tag.
+- **The reference is generated at build time** from `komira.__all__` and its docstrings. A missing
+  docstring, or one whose markup Sphinx refuses, fails the site's build.
+- **The generator** reads Markdown in the subset of the README examples tool's reader
+  ([tools/build/markdown](../../tools/build/markdown/BUCK)) and writes HTML for it (headings,
   paragraphs, lists, tables, code blocks, code spans, emphasis and links). It refuses anything
   outside the subset, raw HTML included, with the file and line.
-- **The browser script** is TypeScript with no runtime dependency. It switches the "See it work"
-  tabs, filters and searches the examples page, searches `search.json` (the examples' questions and
-  the reference's names, written by the generator), and copies a block. Without it, every page
-  still reads in full.
-- **The pull-request check** builds each input of `//python/site:dist` when a change reaches it (a
-  task, a page, a docstring, the generator). `:dist` itself holds the macOS runs, so it is built
-  after merge by `site.yml`. The check runs no new job (B9) and deploys nothing.
+- **The browser script** has no runtime dependency. It switches the "See it work" tabs, filters and
+  searches the examples page, searches the examples' questions and the reference's names, and
+  copies a block. Without it, every page still reads in full.
+- **komira's pull-request check** runs each komira input on its own (the pages check, the Linux runs,
+  and the macOS runs in its macOS part). Nothing in this repository builds or deploys the site.
 
 ### What the generator refuses
 
@@ -281,15 +282,17 @@ Each refusal is a Zig test with a negative case (T15):
 
 ## Hosting and deploy
 
-The site is static files on GitHub Pages: no server, no database, no cloud account.
+The site is static files on GitHub Pages: no server, no database, no cloud account. Its deploy
+workflow lives with the site's source, and it is held: nothing is published until the owner has
+reviewed the site and taken the steps below.
 
-`.github/workflows/site.yml`:
+The deploy, once he turns it on:
 
 - **When it runs.** After each `pypi.yml` run on main whose promotion to PyPI succeeded, on the
   commit that run built, and by `workflow_dispatch` for a commit of main. So the site shows the
   examples of the commit whose wheel `pip install komira` gives. An example that uses a feature on
   main that PyPI does not have yet waits for the next promotion.
-- **What it does.** It builds `//python/site:dist` on the farm, which builds every example's Linux
+- **What it does.** It builds the site on the farm, which builds every example's Linux
   and macOS run of that commit, and uploads the directory as the Pages artifact. The `deploy` job
   publishes it in the environment `github-pages`. Every step is one named command or target (B4), on
   a hosted runner, with every action pinned by commit SHA and `permissions: {}` at the top (B10); the
@@ -341,11 +344,11 @@ without moving them.
 
 **What it needs**, each a step of the build pull request or of the owner:
 
-1. The site build: `//python/site:dist`, the generator, the reference and its docstring check, the
-   three "See it work" programs, the performance benchmark and its first committed run, the browser
-   script, `site.yml`.
+1. The site's build, with its source: the generator, the reference and its docstring check, the
+   three "See it work" programs, the performance benchmark and its first recorded run, the browser
+   script and the deploy workflow.
 2. Every example of `python/docs/tasks/` passing on Linux and macOS at a commit PyPI promoted.
-3. The owner's steps above.
+3. The owner's review of the site, and his steps above.
 
 **What it does not wait for**: TypeScript, Mojo and Mojo direct; the framework's `[fill]` for
 package READMEs; a site per release; analytics.
@@ -356,7 +359,8 @@ After the launch, TypeScript first, then the untyped Mojo SDK and Mojo direct, e
 the examples design, as a tab on the same example pages:
 
 - A tab is drawn for a form whose catalogue record (`forms`, from slice 1 of the examples design) is
-  `works` or `partial`. A `no-tab` record draws none.
+  `works` or `partial` and whose example passed. A task the form does not show has no tab in it and
+  no "not yet" tag.
 - The language switch is one choice for the whole site, kept in the URL and in browser storage.
 - The install box gains that language's install line when its package is published.
 - Its reference is generated by its own tool: TypeDoc for TypeScript, `mojo doc` for Mojo. It sits
@@ -393,16 +397,18 @@ the examples design, as a tab on the same example pages:
    first deploy that builds.
 3. **The deploy follows PyPI's promotion**, so a page never shows an example that the wheel
    `pip install komira` gives cannot run.
-4. **The site's target is in `python/`**, the one place `//:python_closure` allows a target that
-   reads `example.py` and depends on the wheel's tests.
-5. **"See it work" is three programs of its own**, `python/site/see_it_work/<syntax>/`, run like the
+4. **The site's source, build and deploy live outside this repository**, checked in to a private
+   repository of the project and not published until the owner has reviewed the site, as he ruled.
+   This repository keeps what the site reads from komira, and the rule for the launch and the tabs.
+5. **"See it work" is three programs of its own**, one folder per syntax, run like the
    task examples. Splitting one task's `example.py` into tabs would need markers in a task file and a
    rule for which output lines belong to which part.
 6. **The examples live at `/examples/<slug>/`**, the name the owner's rule uses. Nothing is published
    yet, so no URL changes.
-7. **The performance numbers are a committed run, not a build output.** A timing measured in a build
-   action would change with the worker that ran it; a committed `results.tsv` records the machine it
-   ran on, and the program checks the three answers are equal before it times them.
+7. **The performance numbers are a recorded run, not a build output.** A timing measured in a build
+   action would change with the worker that ran it; the recorded `results.tsv` is a measurement
+   record of the machine it ran on, and the program checks the three answers are equal before it
+   times them.
 8. **"Uses" links only what it can name exactly**: `komira.<name>`, and a method that exactly one
    public class has.
 9. **No analytics at launch.** The measures need a service the owner chooses.
