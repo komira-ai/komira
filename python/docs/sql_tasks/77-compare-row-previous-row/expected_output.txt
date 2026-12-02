@@ -1,0 +1,12 @@
+Count
+4
+t	sales	prev	nxt	change
+1	10	NULL	13	NULL
+2	13	10	13	3
+3	13	13	9	0
+4	9	13	NULL	-4
+t	sales	pct	direction
+1	10	NULL	first
+2	13	30	up
+3	13	0	same
+4	9	-31	down

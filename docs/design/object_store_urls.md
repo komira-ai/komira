@@ -78,9 +78,9 @@ the library a spelling copies.
 | CSV | `komira.read_csv(path, sep=, header=)` **EXISTS**; URLs **PLANNED** in 5a | `komira.pl.scan_csv(path, separator=, has_header=)` **EXISTS**; URLs in 5a | `read_csv`, `read_csv_auto`, `FROM '....csv'` **EXISTS**; URLs in 5a | `s.register_csv(name, path, delimiter=, header=, all_varchar=)` **EXISTS**; URL shapes in 5a |
 | JSON Lines | `komira.read_json(path, lines=True)` **EXISTS**; URLs **PLANNED** in 5b | `komira.pl.scan_ndjson(path)` **EXISTS**; URLs in 5b | `read_json`, `read_ndjson`, `read_json_auto`, `FROM '....jsonl'` (and `.json`, `.ndjson`) **EXISTS**, newline-delimited only; URLs in 5b | `s.register_json(name, path)` **EXISTS**, newline-delimited; URL shapes in 5b |
 | JSON, one document or an array | `read_json(path)` without `lines=True` is refused by name today (`UnsupportedOperation`). **NOT PLANNED**: none of the four ranks asks for it, and adding it is additive | **NOT PLANNED**: polars reads one JSON document only eagerly (`read_json`, no `scan_json`), and `komira.pl` has no eager frame | `read_json(..., format='array')` is refused by name today. **NOT PLANNED**, as on the left | none for one document, as for the reader |
-| Avro | **NOT PLANNED**: pandas has no Avro reader, so there is nothing to mirror | **NOT PLANNED**: polars reads Avro only eagerly (`read_avro`, no `scan_avro`), and `komira.pl` has no eager frame. `komira.pl.read_avro` is refused today with a message that points at a `scan_avro` that does not exist; slice 1 corrects that message to say Avro is not read | `read_avro('...')` parses and binds its schema from the container header, then lowering refuses the scan (`LOWERING_UNCUTTABLE_NODE`, which `test_lower_refusals.mojo` asserts); no SQL-level test runs it. **NOT PLANNED** here: it needs an Avro arm in lowering, and no rank asks for it. Mirrors DuckDB's avro extension | none |
+| Avro | **NOT PLANNED**: pandas has no Avro reader, so there is nothing to mirror | **NOT PLANNED**: polars reads Avro only eagerly (`read_avro`, no `scan_avro`), and `komira.pl` has no eager frame. `komira.pl.read_avro` is refused with a message that says komira does not read Avro files (slice 1) | `read_avro('...')` parses and binds its schema from the container header, then lowering refuses the scan (`LOWERING_UNCUTTABLE_NODE`, which `test_lower_refusals.mojo` asserts); no SQL-level test runs it. **NOT PLANNED** here: it needs an Avro arm in lowering, and no rank asks for it. Mirrors DuckDB's avro extension | none |
 | ORC | **NOT PLANNED**: pandas has `read_orc`, and the engine has an ORC reader (`src/orc`), but lowering refuses it, as it refuses every source other than Parquet, CSV, JSON Lines, in-memory data and Iceberg (`lowering/cut_scan.mojo`, `LOWERING_UNCUTTABLE_NODE`), and no rank asks for it. A later `komira.read_orc` would mirror pandas | **NOT PLANNED**: polars has no ORC reader | **NOT PLANNED**: DuckDB has no ORC reader, so SQL has no name to mirror | none |
-| Arrow IPC (Feather) | **NOT PLANNED**: pandas has `read_feather`, but the engine has no IPC file scan, only IPC codecs (`src/arrow_ipc`) | **NOT PLANNED**: polars has `scan_ipc`; `komira.pl.read_ipc`'s refusal points at a `scan_ipc` that does not exist, which slice 1 corrects | **NOT PLANNED**: DuckDB's core has no `read_arrow` | none |
+| Arrow IPC (Feather) | **NOT PLANNED**: pandas has `read_feather`, but the engine has no IPC file scan, only IPC codecs (`src/arrow_ipc`) | **NOT PLANNED**: polars has `scan_ipc`; `komira.pl.read_ipc` is refused with a message that says komira does not read Arrow IPC files and points at `Session.register` of a table pyarrow reads (slice 1) | **NOT PLANNED**: DuckDB's core has no `read_arrow` | none |
 | Iceberg | **NOT PLANNED here**: pandas has `read_iceberg`, marked experimental. komira's DataFrame door is `komira.read_table(catalog, "ns.table")`, which belongs to the Iceberg design and the credentials design | **NOT PLANNED here**: polars has `scan_iceberg` | `iceberg_scan('<metadata path>')` **EXISTS** for local tables (`sdk_exec/engine_iceberg.mojo`); object-store tables belong to the Iceberg design | `s.add_sql_binding(name, komira.iceberg(...))`, the credentials design's, **PLANNED** there |
 
 Sources: [pandas IO](https://pandas.pydata.org/docs/reference/io.html),
@@ -175,16 +175,14 @@ What a user meets today:
   the pages of ranks 31 and 93 show, each against a stand-in server in the example itself.
 - **Refused by name at bind** (`bindings.mojo`): `gs://` and every other scheme
   (`STORAGE_URL_REFUSED`); `komira.AMBIENT`, the default (`CREDENTIALS_NOT_FOUND`); `anonymous` and
-  `AwsProfile` on S3 (`BIND_SOURCE_UNSUPPORTED`); a scope (`BIND_SCOPE_NOT_A_TABLE`).
-- **Not refused by name, so the failure is accidental:**
-  - a CSV or JSON object in `komira.files`. Every remote object is read as Parquet, so a CSV fails in
-    the footer reader;
-  - a URL in the SQL text (`FROM 's3://...'`, `read_parquet('s3://...')`, `read_csv('s3://...')`).
-    The binder takes it as a local path (`parquet_footers/parquet_files.mojo`, `sql_tvf_bind.mojo`);
-  - a URL given to `register_parquet`, `register_csv`, `register_json`, `komira.read_parquet`,
-    `read_csv`, `read_json` or `komira.pl.scan_*`. `_local_path`
-    ([python/komira/_session.py](../../python/komira/_session.py)) makes `s3://b/k` an absolute path
-    under the working directory, and the engine reports a missing local file.
+  `AwsProfile` on S3, and a CSV or JSON object in `komira.files` (`BIND_SOURCE_UNSUPPORTED`); a
+  scope (`BIND_SCOPE_NOT_A_TABLE`).
+- **Refused by name, with `STORAGE_URL_REFUSED`** (`sql_url_path.mojo`): a URL in the SQL text
+  (`FROM 's3://...'`, `read_parquet('s3://...')`, `read_csv('s3://...')`), and a URL given to
+  `register_parquet`, `register_csv`, `register_json`, `komira.read_parquet`, `read_csv`,
+  `read_json` or `komira.pl.scan_*`. `_local_path`
+  ([python/komira/_session.py](../../python/komira/_session.py)) passes the URL to the library
+  unchanged, which refuses it.
 - **Writes:** `COPY ... TO '<url>'` and `to_parquet`, `to_csv`, `to_json` of a URL are refused with
   `STORAGE_URL_REFUSED` (`check_copy_target` in
   [src/sdk_exec/engine_write.mojo](../../src/sdk_exec/engine_write.mojo); the Python write terminals

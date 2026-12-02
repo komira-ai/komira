@@ -73,4 +73,4 @@ order_id	customer	region	amount
 - [How do I select columns and filter rows?](../2-select-columns-filter-rows/page.md) (rank 2)
 - [How do I add a new column computed from other columns?](../3-add-computed-column/page.md) (rank 3)
 - [How do I rename columns?](../16-rename-columns/page.md) (rank 16)
-- How do I reorder columns? (rank 66)
+- [How do I reorder columns?](../66-reorder-columns/page.md) (rank 66)

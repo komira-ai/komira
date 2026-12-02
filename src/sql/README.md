@@ -334,6 +334,15 @@ before it raises the tokenizer's or parser's own `Error` unchanged, sets
 characters) to the start of the token the tokenizer was lexing or the parser was
 looking at; `position_of(text, offset)` is that mapping from a byte offset.
 
+`sql.sql_url_path` holds the rule that tells a URL from a local path
+(`url_scheme`: `<letter>[letters, digits, + . -]*://` at the start, so
+`dir/a://b` is a path) and `refuse_url_path(path, format)`, which raises
+`STORAGE_URL_REFUSED` for a URL given to a `read_parquet`, `read_csv`,
+`read_json`, `read_avro` or `FROM '<path>'` relation. The binder's walk
+(`sql_bind_parquet`) calls it for every such relation, in a CTE, a subquery or
+a join as well, before any file is opened; `iceberg_scan` keeps its own refusal
+of a scheme.
+
 `sql.sql_frontend` is the text entry over the three steps.
 `statement_from_sql(sql, catalog, footers)` tokenizes, parses and binds in one
 call and returns the `BoundStatement` (a query, a COPY or a CREATE TABLE AS).

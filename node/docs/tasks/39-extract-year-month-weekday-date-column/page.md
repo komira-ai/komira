@@ -79,5 +79,5 @@ id
 
 - [How do I parse strings into dates?](../23-parse-strings-dates/page.md) (rank 23)
 - [How do I resample a time series to daily, weekly or monthly?](../38-resample-time-series-daily-weekly-monthly/page.md) (rank 38)
-- How do I add days to a date or take the difference between dates? (rank 79)
+- [How do I add days to a date or take the difference between dates?](../79-add-days-date-take-difference-dates/page.md) (rank 79)
 - How do I filter rows by a date range? (rank 83)
