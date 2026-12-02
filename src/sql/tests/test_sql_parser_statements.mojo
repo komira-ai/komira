@@ -779,7 +779,7 @@ def test_quoted_table_cte_and_column_list_names() raises:
 
 
 def test_a_quoted_clause_word_after_a_query_is_a_trailing_token() raises:
-    _refuses("SELECT * FROM t WHERE k = 1 QUALIFY k", "the QUALIFY clause")
+    assert_true(Bool(_parse("SELECT * FROM t WHERE k = 1 QUALIFY k").query.qualify_pred))
     _refuses('SELECT * FROM t WHERE k = 1 "qualify" k', "unexpected trailing tokens after query")
     _refuses('SELECT * FROM t WHERE k = 1 "window" k', "unexpected trailing tokens after query")
     _ = _parse("SELECT * FROM t WHERE k = 1 UNION ALL SELECT 2")
