@@ -30,6 +30,7 @@ that each add a doc edit different lines.
 | Mojo safety: pointers, origins and the Mojo 1.0 spellings | [design/mojo_safety_and_idioms.md](design/mojo_safety_and_idioms.md) |
 | Native code in conda packages (plan, not built): each library ships its own shared library, how Mojo links them, per-library state, system codecs, built once and checked at install in beta, the ordered slices; supersedes the earlier plan of one shared library for all of komira's C | [design/native_packaging.md](design/native_packaging.md) |
 | Object storage: store traits and conditional writes, local and in-memory stores, the CAS manifest and the primitives built on it, the presigned-URL seam | [design/object_store.md](design/object_store.md) |
+| Object-store URLs (design, not built): reading, writing and listing `s3://`, `gs://` and `az://` from Python and SQL, as ordered slices over the sources-and-credentials model: the store library per store, the provider chains, the DuckDB, pandas and polars surfaces it mirrors, `glob()`, testing against stand-in servers, and when the catalogue status of the four cloud-storage tasks may change | [design/object_store_urls.md](design/object_store_urls.md) |
 | Per-ISA variants of libkomira (design, partly built: the variant links, the `VARIANTS` manifest and the Python selector exist; the wheel's copy of the directory, the Node selector and `target_features` in the compile do not): the CPU levels each platform ships (x86-64-v2, v3 and later v4; one Apple silicon build; generic and Neoverse N1 on arm64), the self-contained directory's `VARIANTS` manifest and layout, how the build links one library per level, how the Python and Node loaders pick the highest one the CPU runs, and the size cost | [design/isa_variants.md](design/isa_variants.md) |
 | Port audit: where each package of the earlier tree's SDK path went, file by file (moved, replaced, dropped or gap), the gaps and their tasks, and the audit of the 236-package category split | [design/port_audit.md](design/port_audit.md), with per-package tables under design/port_audit/ |
 | Product coverage: which plan capability each surface's end-to-end tests exercise, the matrix ledger, and the census | [surface_capability_matrix.md](surface_capability_matrix.md) |
@@ -115,6 +116,7 @@ Each row is one doc of a family, or one subsystem that has none yet.
 | runtime | [the async runtime](design/async_runtime.md) |
 | SDK and SQL | the plan-carrier surface: coming with `sdk` |
 | SDK and SQL | UDFs, the SQL lexer, parser, syntax tree and binder (`sql`): no design doc yet |
+| SDK and SQL | [object-store URLs](design/object_store_urls.md) (design, not built) |
 | SDK and SQL | [per-ISA variants of libkomira](design/isa_variants.md) (design, not built) |
 | SDK and SQL | [sources, credentials and writes](design/credentials_and_writes.md) (design, not built) |
 | SDK and SQL | [the libkomira calls that run a query](design/libkomira_run_abi.md) (port, not built) |
