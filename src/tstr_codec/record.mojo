@@ -187,9 +187,27 @@ struct FolderRecord(Copyable, Equatable, Movable, Writable):
 
     def encode(self) -> List[UInt8]:
         """The canonical bytes of the record: what is stored as
-        `trees/<digest>` and what the digest is of. Not written yet: no
-        bytes."""
-        return List[UInt8]()
+        `trees/<digest>` and what the digest is of."""
+        var out = List[UInt8](capacity=16 + 48 * len(self._children))
+        var magic = TSTR_MAGIC.as_bytes()
+        for i in range(len(magic)):
+            out.append(magic[i])
+        out.append(TSTR_VERSION)
+        _put_u16(out, self._mode)
+        _put_uvarint(out, UInt64(len(self._children)))
+        for i in range(len(self._children)):
+            ref child = self._children[i]
+            out.append(child.kind.byte())
+            _put_text(out, child.name)
+            if child.kind == ChildKind.FILE:
+                _put_u16(out, child.mode)
+                _put_uvarint(out, child.size)
+                _put_digest(out, child.digest)
+            elif child.kind == ChildKind.DIR:
+                _put_digest(out, child.digest)
+            else:
+                _put_text(out, child.target)
+        return out^
 
     def digest(self) -> TreeDigest:
         """The digest of the record: the SHA-256 of `encode()`. The root
@@ -199,10 +217,44 @@ struct FolderRecord(Copyable, Equatable, Movable, Writable):
 
     @staticmethod
     def decode(bytes: Span[UInt8, _]) raises TstrError -> FolderRecord:
-        """Reads one record. Not written yet: every input is refused."""
-        raise TstrError(
-            TstrRefusal.TRUNCATED, "tree record reader not written yet"
+        """Reads one record, refusing whatever is not the canonical form of
+        one (the module header lists the order). Since only the canonical form
+        is read, the digest of the result equals `TreeDigest.of(bytes)`."""
+        var pos = 0
+        var magic = TSTR_MAGIC.as_bytes()
+        _need(bytes, pos, len(magic))
+        for i in range(len(magic)):
+            if bytes[i] != magic[i]:
+                raise TstrError(
+                    TstrRefusal.BAD_MAGIC, "not a tree record: bad magic"
+                )
+        pos = len(magic)
+        _need(bytes, pos, 1)
+        var version = bytes[pos]
+        pos += 1
+        if version != TSTR_VERSION:
+            raise TstrError(
+                TstrRefusal.UNSUPPORTED_VERSION,
+                "unsupported tree version " + String(Int(version)),
+            )
+        var mode = _read_mode(bytes, pos)
+        var count = _read_uvarint(bytes, pos)
+        _check_count(count)
+        # Every child takes at least 3 bytes, so the bytes left bound how many
+        # can be read: a short record claiming many children reserves little.
+        var children = List[FolderChild](
+            capacity=min(Int(count), (len(bytes) - pos) // 3)
         )
+        for _ in range(Int(count)):
+            children.append(_read_child(bytes, pos))
+        if pos != len(bytes):
+            raise TstrError(
+                TstrRefusal.TRAILING_BYTES, "tree record has trailing bytes"
+            )
+        _check_names(children)
+        var record = FolderRecord(mode, List[FolderChild]())
+        record._children = children^
+        return record^
 
     def __eq__(self, other: Self) -> Bool:
         if self._mode != other._mode:
