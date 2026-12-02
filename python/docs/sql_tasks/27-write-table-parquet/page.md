@@ -115,4 +115,4 @@ s.close();
 
 - [How do I read a Parquet file?](../15-read-parquet-file/page.md) (rank 15)
 - [How do I write a table to a CSV file?](../11-write-table-csv-file/page.md) (rank 11)
-- How do I write a dataset partitioned by a column? (rank 97)
+- [How do I write a dataset partitioned by a column?](../97-write-dataset-partitioned-column/page.md) (rank 97)
