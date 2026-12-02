@@ -4,7 +4,7 @@
 load("@komira//tools/build/coverage:census.bzl", "coverage_census")
 load("@komira//tools/build/coverage:defs.bzl", "coverage_ci_cases")
 load("@komira//tools/build/lint:doc_tree.bzl", "doc_tree", "docs_checked")
-load("@komira//tools/build/lint:defs.bzl", "action_pins", "lint_suite", "markdown_docs", "no_endpoint", "pointer_lint", "public_boundary", "retired_names", "shell_lint", "src_layout", "target_suite", "workflow_lint")
+load("@komira//tools/build/lint:defs.bzl", "action_pins", "design_index", "lint_suite", "markdown_docs", "no_endpoint", "pointer_lint", "public_boundary", "retired_names", "shell_lint", "src_layout", "target_suite", "workflow_lint")
 load("@komira//tools/build/lint:readme_api_coverage.bzl", "readme_api_coverage")
 load("@komira//tools/build/lint:surface_capability_matrix.bzl", "surface_capability_matrix")
 load("@komira//tools/build/lint:test_weld.bzl", "test_weld")
@@ -372,6 +372,16 @@ src_layout(
         "test_run_id",
         "test_verdict",
     ],
+)
+
+# The design docs and the docs index (tools/build/lint/defs.bzl,
+# design_index): every docs/design/*.md is linked from docs/index.md, so a
+# design doc that lands without its row fails the build. Declared in every
+# checkout, so a repository using komira as a cell builds it by name.
+design_index(
+    name = "design_index",
+    docs = glob(["docs/design/*.md"]),
+    index = "docs/index.md",
 )
 
 # The shell lints of the tests cell (tools/build/tests: run_tests.sh and

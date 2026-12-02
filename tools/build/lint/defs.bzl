@@ -110,6 +110,23 @@ action_pins_rule = rule(
     attrs = _COMMON | {"srcs": attrs.list(attrs.source())},
 )
 
+def _design_index_impl(ctx):
+    if not ctx.attrs.docs:
+        fail("design_index {}: docs is empty, so it would check nothing".format(ctx.label))
+    staged, copy = _stage(ctx, [ctx.attrs.index])
+    index = ctx.attrs.index.short_path
+    under = index.rpartition("/")[0]
+    return _lint(ctx, "design_index", [], [copy[index], under] + [d.short_path for d in ctx.attrs.docs], staged)
+
+design_index_rule = rule(
+    impl = _design_index_impl,
+    doc = "`index` (a Markdown file: the docs index, docs/index.md) links every file of `docs` (the design docs, docs/design/*.md) by its path relative to the index's directory, as `](<path>)` or `](<path>#<heading>)`. A design doc the index does not link is a finding, so a new doc fails the build until its row is there.",
+    attrs = _COMMON | {
+        "docs": attrs.list(attrs.source()),
+        "index": attrs.source(),
+    },
+)
+
 def _no_endpoint_impl(ctx):
     if not ctx.attrs.buckconfigs:
         fail("no_endpoint {}: buckconfigs is empty, so it would check nothing".format(ctx.label))
@@ -355,6 +372,9 @@ def workflow_lint(**kwargs):
 def action_pins(**kwargs):
     action_pins_rule(**_linux(kwargs))
 
+def design_index(**kwargs):
+    design_index_rule(**_linux(kwargs))
+
 def no_endpoint(**kwargs):
     no_endpoint_rule(**_linux(kwargs))
 
@@ -399,6 +419,7 @@ def markdown_docs(**kwargs):
 # Each rule and macro a BUCK file calls declares its package's doc_tree
 # (doc_tree.bzl), so no BUCK file names one.
 action_pins = declares_docs(action_pins)
+design_index = declares_docs(design_index)
 lint_suite = declares_docs(lint_suite_rule)
 target_suite = declares_docs(target_suite_rule)
 markdown_docs = declares_docs(markdown_docs)
