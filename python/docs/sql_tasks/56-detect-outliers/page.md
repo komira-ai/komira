@@ -52,17 +52,6 @@ SELECT id, total
 FROM read_csv('orders.csv'), stats
 WHERE abs(total - mean) > 3 * sd
 ORDER BY id;
-
--- Each row with its label, from a CASE on the same rule.
-WITH stats AS (
-  SELECT avg(total) AS mean,
-    sqrt(avg(total * total) - avg(total) * avg(total)) AS sd
-  FROM read_csv('orders.csv')
-)
-SELECT id, total,
-  CASE WHEN abs(total - mean) > 1.5 * sd THEN 'outlier' ELSE 'ok' END AS label
-FROM read_csv('orders.csv'), stats
-ORDER BY id;
 ```
 
 Output:
@@ -75,17 +64,6 @@ id	total	z
 8	95	2.60
 10	-40	-1.77
 id	total
-id	total	label
-1	10	ok
-2	12	ok
-3	11	ok
-4	13	ok
-5	12	ok
-6	11	ok
-7	10	ok
-8	95	outlier
-9	12	ok
-10	-40	outlier
 ```
 
 To run the statements:
@@ -126,7 +104,7 @@ s.close();
 ## Notes
 
 - The input file is made in the example itself: `COPY (<query of literal rows>) TO 'orders.csv' (FORMAT csv, HEADER true)` writes it and answers one column, `Count`, with the number of rows it wrote (10).
-- The `stats` query is one row, the mean and the standard deviation, and `FROM read_csv('orders.csv'), stats` puts it beside every row. The first query keeps the rows more than 1.5 standard deviations from the mean; the sample is small, so the cut-off is 1.5, where a common choice on larger data is 3. The second query uses 3 and finds no row, so it prints its column names alone. The third labels every row with a `CASE` on the same rule.
+- The `stats` query is one row, the mean and the standard deviation, and `FROM read_csv('orders.csv'), stats` puts it beside every row. The first query keeps the rows more than 1.5 standard deviations from the mean; the sample is small, so the cut-off is 1.5, where a common choice on larger data is 3. The second query uses 3 and finds no row, so it prints its column names alone.
 - The standard deviation is written as `sqrt(avg(x * x) - avg(x) * avg(x))`, the population standard deviation, as in the Python example. komira-ai/komira#2367 tracks the statistics aggregates of a column: the standard deviation, the variance and the quantiles.
 - This form is partial: the interquartile-range rule (below Q1 - 1.5 * IQR or above Q3 + 1.5 * IQR) needs the quartiles of the column, and `quantile_cont` is refused at bind today (komira-ai/komira#2367). `probe_quantile.sql` beside this page tries it and must fail with the line in `probe_quantile.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
 - A z-score is a `DOUBLE`, which Python and JavaScript do not always write alike (Python writes `7.0` where JavaScript writes `7`), and `CAST(<float> AS VARCHAR)` and `round(x, 2)` are refused by name today. So the first query rounds the z-score in hundredths to a whole number, casts it to `BIGINT`, and writes it as text with `concat`: the sign, the whole part, a point and two digits, with a `0` before a single digit. The Python lines and the TypeScript lines then print the same bytes.

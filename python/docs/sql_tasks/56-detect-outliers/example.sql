@@ -46,14 +46,3 @@ SELECT id, total
 FROM read_csv('orders.csv'), stats
 WHERE abs(total - mean) > 3 * sd
 ORDER BY id;
-
--- Each row with its label, from a CASE on the same rule.
-WITH stats AS (
-  SELECT avg(total) AS mean,
-    sqrt(avg(total * total) - avg(total) * avg(total)) AS sd
-  FROM read_csv('orders.csv')
-)
-SELECT id, total,
-  CASE WHEN abs(total - mean) > 1.5 * sd THEN 'outlier' ELSE 'ok' END AS label
-FROM read_csv('orders.csv'), stats
-ORDER BY id;

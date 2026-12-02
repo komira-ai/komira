@@ -1,6 +1,6 @@
 # How do I validate data: nulls, uniqueness, ranges?
 
-Write each rule as a query that counts the rows breaking it, put the counts side by side with `UNION ALL`, then list the rows that break them.
+Write each rule as a query that counts the rows breaking it, put the counts in one result, a row per rule, with `UNION ALL`, then list the rows that break them.
 
 <!-- include example.sql -->
 ```sql
