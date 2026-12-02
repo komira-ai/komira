@@ -60,7 +60,7 @@ Output:
 - An integer column of the CSV is a 64-bit integer, which a row gives as a `bigint`, and `JSON.stringify` refuses a `bigint`: the example's `json` writes it as a number, which is exact up to `Number.MAX_SAFE_INTEGER` (2^53 - 1). To keep larger values exact, write them as strings instead, or cast them in the query (`CAST(id AS VARCHAR)`).
 - The other shape, one array per column, is each column's `Vector` spread into an array: `[...table.getChild(name)]`.
 - An answer with no row is an empty array. A `Result` is read once: `toArrow()` reads it, so keep the `Table` if you need both shapes.
-- `toArray()` builds every row in memory; for a large answer, filter or `LIMIT` first, or read the record batches with `for await`.
+- `toArray()` builds an object for every row; for a large answer, filter or `LIMIT` it in the query first.
 - Rows come back in no promised order unless the query sorts them, so every query ends in `ORDER BY id`.
 
 ## Related

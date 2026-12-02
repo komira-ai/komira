@@ -14,8 +14,8 @@ for (const row of table) {
   console.log(`${row["order_id"]} ${row["customer"]} ${row["amount"]}`);
 }
 
-// A big answer: for await hands over its record batches one at a time, never
-// all rows at once, and each batch is looped over the same way.
+// for await hands over the answer's record batches one at a time, each as
+// apache-arrow data, and each batch's rows are looped over the same way.
 for await (const batch of await s.sql("SELECT customer, amount FROM read_csv('orders.csv') ORDER BY customer")) {
   for (const row of batch) {
     console.log(`${row["customer"]}: ${row["amount"]}`);
