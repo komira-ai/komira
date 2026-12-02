@@ -106,6 +106,6 @@ s.close();
 ## Related
 
 - [How do I change a column's data type?](../12-change-column-data-type/page.md) (rank 12)
-- How do I extract year, month and weekday from a date column? (rank 39)
+- [How do I extract year, month and weekday from a date column?](../39-extract-year-month-weekday-date-column/page.md) (rank 39)
 - How do I add days to a date or take the difference between dates? (rank 79)
 - How do I filter rows by a date range? (rank 83)
