@@ -836,7 +836,7 @@ The owner's rule (the start of this document), counted on main at commit 4371842
 |---|---|---|
 | SQL | 22, 89, 90: the task stores rows in a database, and the Python example does it with Python's own `sqlite3`; a `.sql` file runs only SQL, and komira's SQL writes to no database | 31, 93: they read cloud storage with a credential, which komira's SQL cannot name yet; and every task whose SQL is still to be written (up to 64, rank 60 among them) |
 | Python | none | none: all 80 are shown |
-| TypeScript | none | 31, 93: the package passes no credential to the shared library yet; and the examples still to be written. 22, 89 and 90 are written with Node's own SQLite module, `node:sqlite`, as Python has `sqlite3`, which the pinned Node.js 24 runs with no flag |
+| TypeScript | none | 22, 89, 90: Node has its own SQLite module, `node:sqlite`, as Python has `sqlite3`, so these can be written (whether it needs a flag on the pinned Node lines is not checked here); 31, 93: the package passes no credential to the shared library yet; and the examples still to be written |
 | Mojo (`komira`) | none | 22, 89, 90: no SQLite library a Mojo user can install yet (`db_sqlite` is unpublished, its native dependency pending, [release/UNPUBLISHED.md](../../release/UNPUBLISHED.md)); 31, 93: `files` names no credential until the Mojo SDK design's slice 4; and the examples still to be written |
 | Mojo direct (`komira_direct`) | not known until the surface exists: its no-tab list is what its first builder cannot express, set when its tree lands | every task, until `komira_direct` exists |
 
