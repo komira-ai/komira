@@ -242,7 +242,7 @@ def keep_column_values(
 ) raises:
     """Charge and keep the non-NULL values of column `col_idx` (`rows` rows)
     under group `group`. The column was bound by `agg_fold.fold_column`, which
-    refused any type but a signed integer and FLOAT64."""
+    refused any type but an integer and FLOAT64."""
     ref col = batch.column_at(col_idx)
     reserve_values(reservation, rows - col.null_count(), where_, pool)
     var at = col.arrow_type
@@ -254,6 +254,14 @@ def keep_column_values(
         keep_column[DType.int8](slot, agg, group, batch, col_idx, rows)
     elif at == ArrowType.INT16:
         keep_column[DType.int16](slot, agg, group, batch, col_idx, rows)
+    elif at == ArrowType.UINT8:
+        keep_column[DType.uint8](slot, agg, group, batch, col_idx, rows)
+    elif at == ArrowType.UINT16:
+        keep_column[DType.uint16](slot, agg, group, batch, col_idx, rows)
+    elif at == ArrowType.UINT32:
+        keep_column[DType.uint32](slot, agg, group, batch, col_idx, rows)
+    elif at == ArrowType.UINT64:
+        keep_column[DType.uint64](slot, agg, group, batch, col_idx, rows)
     else:
         keep_column[DType.int32](slot, agg, group, batch, col_idx, rows)
 

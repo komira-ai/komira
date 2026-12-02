@@ -32,6 +32,7 @@ from arrow.schema import (
     SchemaBuilder,
 )
 from arrow.string_array import StringArray
+from byte_buffer.heap_region import HeapRegion
 from containers.slab import Slab
 from morsel.morsel import Morsel
 from morsel.pipeline_execution import PipelineExecution
@@ -85,9 +86,28 @@ def _rows() -> List[_Row]:
     return out^
 
 
-def _batch(ref rows: List[_Row], start: Int, end: Int) raises -> RecordBatch:
+def _values[
+    dtype: DType
+](ref rows: List[_Row], start: Int, end: Int, shift: Int) raises -> Column[
+    HeapRegion
+]:
+    """The values of rows `start` to `end`, plus `shift`, as a `dtype`
+    column."""
+    var xc = ColumnBuilder[dtype].with_capacity(end - start)
+    for i in range(start, end):
+        if rows[i].val:
+            xc.append(Scalar[dtype](rows[i].val.value() + shift))
+        else:
+            xc.append_null()
+    return xc^.materialize()
+
+
+def _batch(
+    ref rows: List[_Row], start: Int, end: Int, xt: ArrowType = ArrowType.INT64
+) raises -> RecordBatch:
+    """Key `k`, its string `s` and value `x` of type `xt`. An unsigned `x`
+    holds each value plus 50, so that none is negative."""
     var kc = ColumnBuilder[DType.int64].with_capacity(end - start)
-    var xc = ColumnBuilder[DType.int64].with_capacity(end - start)
     var strs = List[String]()
     var valid = List[Bool]()
     for i in range(start, end):
@@ -99,10 +119,6 @@ def _batch(ref rows: List[_Row], start: Int, end: Int) raises -> RecordBatch:
             kc.append(Int64(rows[i].key))
             strs.append("g" + String(rows[i].key))
             valid.append(True)
-        if rows[i].val:
-            xc.append(Int64(rows[i].val.value()))
-        else:
-            xc.append_null()
     var sb = SchemaBuilder()
     var rb = RecordBatchBuilder()
     sb.add_field(Field("k", ArrowType.INT64, True))
@@ -111,8 +127,17 @@ def _batch(ref rows: List[_Row], start: Int, end: Int) raises -> RecordBatch:
     rb.add_column(
         Column.from_string(StringArray.from_strings_with_validity(strs, valid))
     )
-    sb.add_field(Field("x", ArrowType.INT64, True))
-    rb.add_column(xc^.materialize())
+    sb.add_field(Field("x", xt, True))
+    if xt == ArrowType.UINT8:
+        rb.add_column(_values[DType.uint8](rows, start, end, 50))
+    elif xt == ArrowType.UINT16:
+        rb.add_column(_values[DType.uint16](rows, start, end, 50))
+    elif xt == ArrowType.UINT32:
+        rb.add_column(_values[DType.uint32](rows, start, end, 50))
+    elif xt == ArrowType.UINT64:
+        rb.add_column(_values[DType.uint64](rows, start, end, 50))
+    else:
+        rb.add_column(_values[DType.int64](rows, start, end, 0))
     return rb.build(sb.build())
 
 
@@ -156,7 +181,12 @@ def _keys(col: String) -> Slab[Expr]:
     return keys^
 
 
-def _fixed(workers: Int, reverse: Bool, by_position: Bool) raises -> RecordBatch:
+def _fixed(
+    workers: Int,
+    reverse: Bool,
+    by_position: Bool,
+    xt: ArrowType = ArrowType.INT64,
+) raises -> RecordBatch:
     var rows = _rows()
     var sink = GroupAggSink(
         grouped_agg_data(_keys("k"), _seven(), _schema(ArrowType.INT64, True)),
@@ -173,7 +203,7 @@ def _fixed(workers: Int, reverse: Bool, by_position: Bool) raises -> RecordBatch
         var w = m % workers
         if reverse:
             w = workers - 1 - w
-        sink.consume(w, Morsel(_batch(rows, start, end), m, m, 0))
+        sink.consume(w, Morsel(_batch(rows, start, end, xt), m, m, 0))
         start = end
         m += 1
     var pipeline = PipelineExecution(workers, 0)
@@ -217,7 +247,7 @@ def _group_rows(key: Int) -> List[_Row]:
     return out^
 
 
-def _ungrouped(key: Int) raises -> RecordBatch:
+def _ungrouped(key: Int, xt: ArrowType) raises -> RecordBatch:
     """The seven aggregates of the rows of `key` alone, by the ungrouped
     sink."""
     var rows = _group_rows(key)
@@ -228,7 +258,7 @@ def _ungrouped(key: Int) raises -> RecordBatch:
     )
     sink.resize_worker_state(1)
     if len(rows) > 0:
-        sink.consume(0, Morsel(_batch(rows, 0, len(rows)), 0, 0))
+        sink.consume(0, Morsel(_batch(rows, 0, len(rows), xt), 0, 0))
     var pipeline = PipelineExecution(1, 0)
     sink.combine(pipeline)
     sink.finalize()
@@ -247,7 +277,12 @@ def _key_of(ref out: RecordBatch, row: Int, strings: Bool) raises -> Int:
     return Int(out.column_at(0).as_primitive[DType.int64]().get(row))
 
 
-def _check_groups(ref out: RecordBatch, strings: Bool, what: String) raises:
+def _check_groups(
+    ref out: RecordBatch,
+    strings: Bool,
+    what: String,
+    xt: ArrowType = ArrowType.INT64,
+) raises:
     assert_equal(out.num_rows(), KEYS + 1, what + ": groups")
     var seen = List[Bool](length=KEYS + 1, fill=False)
     for row in range(out.num_rows()):
@@ -255,7 +290,7 @@ def _check_groups(ref out: RecordBatch, strings: Bool, what: String) raises:
         var slot = KEYS if key == NULL_KEY else key
         assert_true(not seen[slot], what + ": key " + String(key) + " twice")
         seen[slot] = True
-        var want = _ungrouped(key)
+        var want = _ungrouped(key, xt)
         for i in range(N_AGGS):
             var label = what + ": key " + String(key) + ", aggregate " + String(i)
             var got_null = out.column_at(1 + i).is_null_at(row)
@@ -298,6 +333,32 @@ def test_grouped_equals_ungrouped_per_group_on_string_keys() raises:
                     + String(bp)
                 )
                 _check_groups(_string(workers, rev == 1, bp == 1), True, what)
+
+
+def test_grouped_unsigned_values_equal_ungrouped_per_group() raises:
+    """MEDIAN, the variance family and QUANTILE_CONT over a UINT8, UINT16,
+    UINT32 and UINT64 value column, grouped on 1 and 3 workers, by position
+    or not, equal the ungrouped sink's answers per group. Catches an
+    unsigned column refused or misread by the grouped sinks' wide read."""
+    var types = List[ArrowType]()
+    types.append(ArrowType.UINT8)
+    types.append(ArrowType.UINT16)
+    types.append(ArrowType.UINT32)
+    types.append(ArrowType.UINT64)
+    for t in range(len(types)):
+        var xt = types[t]
+        for workers in [1, 3]:
+            for bp in range(2):
+                var what = (
+                    String(xt)
+                    + " values, "
+                    + String(workers)
+                    + " workers, by position "
+                    + String(bp)
+                )
+                _check_groups(
+                    _fixed(workers, False, bp == 1, xt), False, what, xt
+                )
 
 
 def test_one_value_and_only_null_groups() raises:

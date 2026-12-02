@@ -377,6 +377,15 @@ def _kind_of(ref col: Column[HeapRegion], logical: ArrowType) -> UInt8:
     return IN_NONE
 
 
+def _is_unsigned(at: ArrowType) -> Bool:
+    return (
+        at == ArrowType.UINT8
+        or at == ArrowType.UINT16
+        or at == ArrowType.UINT32
+        or at == ArrowType.UINT64
+    )
+
+
 struct ColBind(Copyable, Movable):
     """What a column is to a fold: its input kind, the type a cell keeps and,
     for a DECIMAL128, its precision and scale."""
@@ -409,6 +418,15 @@ def bind_column(
     var values = keeps_values(func)
     if (
         kind == IN_NONE
+        and _is_unsigned(col.arrow_type)
+        and (values or is_welford(func))
+    ):
+        # The variance family and the quantiles fold each value as a double,
+        # as DuckDB casts an unsigned integer to DOUBLE for them: the float
+        # fold takes the column, whose own type stays in the bind.
+        kind = IN_FLOAT
+    if (
+        kind == IN_NONE
         or (kind == IN_DATE and numeric)
         or (
             values
@@ -421,10 +439,12 @@ def bind_column(
             + " is not served over this column type ("
             + String(col.arrow_type)
             + "): SUM, AVG, STDDEV_SAMP, STDDEV_POP, VAR_SAMP and VAR_POP"
-            " take signed integers, DECIMAL128, FLOAT32 and FLOAT64; MIN and"
-            " MAX also DATE32; MEDIAN and QUANTILE_CONT signed integers and"
-            " FLOAT64 (over a DECIMAL128 or a FLOAT32 DuckDB's answer keeps"
-            " the input's type, not the DOUBLE the plan declares)"
+            " take signed integers, DECIMAL128, FLOAT32 and FLOAT64;"
+            " STDDEV_SAMP, STDDEV_POP, VAR_SAMP and VAR_POP also unsigned"
+            " integers; MIN and MAX also DATE32; MEDIAN and QUANTILE_CONT"
+            " signed and unsigned integers and FLOAT64 (over a DECIMAL128 or"
+            " a FLOAT32 DuckDB's answer keeps the input's type, not the"
+            " DOUBLE the plan declares)"
         )
     out.kind = kind
     if kind == IN_DECIMAL:
@@ -491,8 +511,16 @@ def fold_column(
     if b.kind == IN_FLOAT:
         if b.arrow == ArrowType.FLOAT64:
             _fold_float[DType.float64](cell, func, col, rows)
-        else:
+        elif b.arrow == ArrowType.FLOAT32:
             _fold_float[DType.float32](cell, func, col, rows)
+        elif b.arrow == ArrowType.UINT8:
+            _fold_float[DType.uint8](cell, func, col, rows)
+        elif b.arrow == ArrowType.UINT16:
+            _fold_float[DType.uint16](cell, func, col, rows)
+        elif b.arrow == ArrowType.UINT32:
+            _fold_float[DType.uint32](cell, func, col, rows)
+        else:
+            _fold_float[DType.uint64](cell, func, col, rows)
     elif b.kind == IN_DECIMAL:
         _fold_decimal(cell, func, col, rows, label)
     elif b.arrow == ArrowType.INT64:
@@ -579,8 +607,16 @@ def widen_column(
     if out.bind.kind == IN_FLOAT:
         if out.bind.arrow == ArrowType.FLOAT64:
             _widen_float[DType.float64](out, col, rows)
-        else:
+        elif out.bind.arrow == ArrowType.FLOAT32:
             _widen_float[DType.float32](out, col, rows)
+        elif out.bind.arrow == ArrowType.UINT8:
+            _widen_float[DType.uint8](out, col, rows)
+        elif out.bind.arrow == ArrowType.UINT16:
+            _widen_float[DType.uint16](out, col, rows)
+        elif out.bind.arrow == ArrowType.UINT32:
+            _widen_float[DType.uint32](out, col, rows)
+        else:
+            _widen_float[DType.uint64](out, col, rows)
     elif out.bind.kind == IN_DECIMAL:
         var arr = col.as_decimal128()
         out.vals.reserve(rows)

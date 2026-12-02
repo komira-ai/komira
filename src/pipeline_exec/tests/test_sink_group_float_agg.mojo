@@ -793,11 +793,12 @@ def test_an_unserved_argument_type_is_refused_naming_the_type() raises:
                 " column type ("
                 + String(ArrowType.STRING)
                 + "): SUM, AVG, STDDEV_SAMP, STDDEV_POP, VAR_SAMP and VAR_POP"
-                " take signed integers, DECIMAL128, FLOAT32 and FLOAT64; MIN"
-                " and MAX also DATE32; MEDIAN and QUANTILE_CONT signed"
-                " integers and FLOAT64 (over a DECIMAL128 or a FLOAT32 DuckDB's"
-                " answer keeps the input's type, not the DOUBLE the plan"
-                " declares)",
+                " take signed integers, DECIMAL128, FLOAT32 and FLOAT64;"
+                " STDDEV_SAMP, STDDEV_POP, VAR_SAMP and VAR_POP also unsigned"
+                " integers; MIN and MAX also DATE32; MEDIAN and QUANTILE_CONT"
+                " signed and unsigned integers and FLOAT64 (over a DECIMAL128"
+                " or a FLOAT32 DuckDB's answer keeps the input's type, not the"
+                " DOUBLE the plan declares)",
             )
 
 

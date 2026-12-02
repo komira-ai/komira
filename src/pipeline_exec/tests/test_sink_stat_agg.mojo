@@ -55,6 +55,7 @@ from std.testing import (
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
+from byte_buffer.heap_region import HeapRegion
 from arrow.column_builder import ColumnBuilder
 from arrow.decimal_array import Decimal128Array
 from arrow.schema import (
@@ -76,6 +77,7 @@ from plan_expr.agg_expr import (
     AGG_QUANTILE_CONT,
     AGG_STDDEV_POP,
     AGG_STDDEV_SAMP,
+    AGG_SUM,
     AGG_VAR_POP,
     AGG_VAR_SAMP,
     AggExpr,
@@ -157,6 +159,14 @@ def _column(
             else:
                 c.append_null()
         rb.add_column(c^.materialize())
+    elif t == ArrowType.UINT8:
+        rb.add_column(_unsigned[DType.uint8](vals, start, end))
+    elif t == ArrowType.UINT16:
+        rb.add_column(_unsigned[DType.uint16](vals, start, end))
+    elif t == ArrowType.UINT32:
+        rb.add_column(_unsigned[DType.uint32](vals, start, end))
+    elif t == ArrowType.UINT64:
+        rb.add_column(_unsigned[DType.uint64](vals, start, end))
     elif t == ArrowType.INT32:
         var c = ColumnBuilder[DType.int32].with_capacity(end - start)
         for i in range(start, end):
@@ -174,6 +184,22 @@ def _column(
                 c.append_null()
         rb.add_column(c^.materialize())
     return rb.build(sb.build())
+
+
+def _unsigned[
+    dtype: DType
+](ref vals: List[Optional[Float64]], start: Int, end: Int) raises -> Column[
+    HeapRegion
+]:
+    """Rows `start` to `end` of `vals`, whole and not negative, as a column of
+    the unsigned `dtype`."""
+    var c = ColumnBuilder[dtype].with_capacity(end - start)
+    for i in range(start, end):
+        if vals[i]:
+            c.append(vals[i].value().cast[dtype]())
+        else:
+            c.append_null()
+    return c^.materialize()
 
 
 def _some(*xs: Float64) -> List[Optional[Float64]]:
@@ -388,6 +414,48 @@ def test_integer_and_float_columns_give_the_same_answers() raises:
     var vals = _tens()
     _check(_run(vals, ArrowType.INT32), _six_tens(), "INT32")
     _check(_run(vals, ArrowType.FLOAT64), _six_tens(), "FLOAT64")
+
+
+def test_unsigned_columns_give_the_integer_answers() raises:
+    """MEDIAN, the variance family and QUANTILE_CONT over UINT8, UINT16,
+    UINT32 and UINT64 give DuckDB's answers bit for bit, as INT32 does: each
+    value is folded as its double. Catches an unsigned column refused, or
+    folded through another width than its own."""
+    var vals = _tens()
+    _check(_run(vals, ArrowType.UINT8), _six_tens(), "UINT8")
+    _check(_run(vals, ArrowType.UINT16), _six_tens(), "UINT16")
+    _check(_run(vals, ArrowType.UINT32), _six_tens(), "UINT32")
+    _check(_run(vals, ArrowType.UINT64), _six_tens(), "UINT64")
+    # 2^63 and 2^63 + 4096, which INT64 cannot hold: the median is 2^63 +
+    # 2048 and the population variance 2048^2, both exact in doubles.
+    var big = _some(9223372036854775808.0, 9223372036854779904.0)
+    var top = _run(big, ArrowType.UINT64)
+    _same_bits(_f(top, MEDIAN), 9223372036854777856.0, "MEDIAN above 2^63")
+    _same_bits(_f(top, VAR_POP), 4194304.0, "VAR_POP above 2^63")
+
+
+def test_sum_and_avg_still_refuse_an_unsigned_column() raises:
+    """SUM over UINT8 is refused naming the type and the types each aggregate
+    takes. Catches the unsigned bind reaching SUM, AVG, MIN or MAX."""
+    var sink = _sink(_one(_agg(AGG_SUM)))
+    sink.resize_worker_state(1)
+    try:
+        sink.consume(0, Morsel(_column(_tens(), 0, 2, ArrowType.UINT8), 0, 0))
+        assert_true(False, "SUM over a UINT8 column was folded")
+    except e:
+        assert_equal(
+            String(e),
+            "pipeline_exec: SUM (output column 0) is not served over this"
+            " column type ("
+            + String(ArrowType.UINT8)
+            + "): SUM, AVG, STDDEV_SAMP, STDDEV_POP, VAR_SAMP and VAR_POP"
+            " take signed integers, DECIMAL128, FLOAT32 and FLOAT64;"
+            " STDDEV_SAMP, STDDEV_POP, VAR_SAMP and VAR_POP also unsigned"
+            " integers; MIN and MAX also DATE32; MEDIAN and QUANTILE_CONT"
+            " signed and unsigned integers and FLOAT64 (over a DECIMAL128 or"
+            " a FLOAT32 DuckDB's answer keeps the input's type, not the"
+            " DOUBLE the plan declares)",
+        )
 
 
 def _decimal_batch() raises -> RecordBatch:
@@ -619,10 +687,11 @@ def _refused_over(func: UInt8, var batch: RecordBatch) raises -> String:
 def test_a_column_type_the_aggregate_does_not_take_is_refused_by_name() raises:
     var tail = String(
         "): SUM, AVG, STDDEV_SAMP, STDDEV_POP, VAR_SAMP and VAR_POP take"
-        " signed integers, DECIMAL128, FLOAT32 and FLOAT64; MIN and MAX also"
-        " DATE32; MEDIAN and QUANTILE_CONT signed integers and FLOAT64 (over a"
-        " DECIMAL128 or a FLOAT32 DuckDB's answer keeps the input's type, not"
-        " the DOUBLE the plan declares)"
+        " signed integers, DECIMAL128, FLOAT32 and FLOAT64; STDDEV_SAMP,"
+        " STDDEV_POP, VAR_SAMP and VAR_POP also unsigned integers; MIN and MAX"
+        " also DATE32; MEDIAN and QUANTILE_CONT signed and unsigned integers"
+        " and FLOAT64 (over a DECIMAL128 or a FLOAT32 DuckDB's answer keeps"
+        " the input's type, not the DOUBLE the plan declares)"
     )
     assert_equal(
         _refused_over(AGG_MEDIAN, _decimal_batch()),
