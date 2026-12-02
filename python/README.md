@@ -173,9 +173,9 @@ package, and each compares what it prints with that file, every line.
     every later query reads the file with them. An empty CSV field and a JSON
     `null` or missing key read as NULL.
   - `delimiter` is the one ASCII character between fields, and
-    `all_varchar=True` makes every column a string. A table registered with
-    `header=False` raises `KomiraError` when a query reads it: the engine
-    does not name the columns of a file with no header yet.
+    `all_varchar=True` makes every column a string. With `header=False`
+    every line is a row and the columns are named `column0`, `column1`, ...
+    as DuckDB names them.
   - Paths are taken as `register_parquet` takes them.
   - A missing, empty or unreadable file raises `komira.KomiraError` with the
     engine's message, which names the file. So does a name the session
@@ -416,6 +416,7 @@ The package's layout and API are designed in
 | `komira/_native.py` | the `ctypes` loader: `load(lib_dir=None)` and the `Native` it returns, one method for each call of `_FUNCTIONS`, which names the minor version of ABI 1 that added each call |
 | `komira/_plan/` | the plan encoder: `encode_plan`, a plan of `komira/_ops` as the `komira.plan.v1` `WirePlanEnvelope` the plan door takes, every node with the output schema the engine derives for it and every scan reading a source libkomira described (`parquet_source`, `binding_source`); calls of user functions (`UdfCall`, `MapBatches`) as `WireUdfApply` and `WireMapBatchesNode` over the envelope's `UdfRef` list, one per distinct function, each with the komira/python descriptor; `encode_expr`, an expression node as a `WireExpr`; and `expr_field`, the output field the engine derives for it. It writes no SQL text. It imports the generated plan modules, which the wheel ships at `komira/plan/v1/`; `import komira` does not import it |
 | `komira/_refusals.py` | the refusal tables of the frame, the GroupBy, the Series, the `.str` and `.dt` accessors and the module ([docs/design/dataframe_surface_verbs.md](https://github.com/komira-ai/komira/blob/main/docs/design/dataframe_surface_verbs.md)) |
+| `komira/_replace.py` | `DataFrame.replace` and `Series.replace`: pandas' argument forms read into each column's (old, new) pairs, which values each column type can hold, and the CASE of each changed column, computed in int64 or float64 and cast back for an int32 or float32 one |
 | `komira/_run.py` | `run_sql`, which `Session.sql` runs a query with on ABI 1.6: the call `komira_sql_stream_run` on a helper thread under a run handle of its own, while the calling thread waits, reads the handle's progress for the `progress` callback, and cancels the handle when anything is raised on it (a Ctrl-C's `KeyboardInterrupt`, the callback's exception) |
 | `komira/_runtime.py` | `check_loaded_runtime`, called before libkomira is opened: it compares the Mojo runtime libraries already loaded in the process with komira's copies by build id, and the GNU build id reader it uses |
 | `komira/_series.py` | `Series`: an expression node over its frame's columns and the field the engine derives for it, bound to the frame and its generation |
@@ -427,9 +428,11 @@ The package's layout and API are designed in
 | `komira/pl/` | `komira.pl`, the polars-shaped DataFrame surface ([docs/design/dataframe_surface.md](https://github.com/komira-ai/komira/blob/main/docs/design/dataframe_surface.md)): lazy frames and expressions over a plan of `komira/_ops`; `collect()` encodes it with `komira/_plan` and runs it through `komira_plan_stream`, and `sink_csv`, `sink_parquet` and `sink_ndjson` run it there with a write target through `komira/_write.py`, their polars arguments checked in `komira/pl/_sink.py`. It writes no SQL text and imports no polars. A name it does not define raises `AttributeError`, with the refusal tables' message for theirs. Its verbs are described, one page each, in `python/docs/pl/` |
 | `komira/py.typed` | the PEP 561 marker |
 | `BUCK` | `:komira`, the package's files as the directory its tests import from; `:komira_with_plan_modules`, the same with the generated plan modules at `komira/plan/v1/`, for the tests that encode or run a plan; `:komira_wheel`, the wheel; `:komira_wheel_macos_arm64`, the macOS wheel; `:wheel_install_test` and `:wheel_install_test_macos_arm64`, each installed into an empty environment; and the `refuses_*` and `beside_*` targets |
-| `install_test.bzl` | the rules of the wheel's files and of the install test, and `python_versions`, the supported Pythons as JSON for the workflows |
-| `task_examples.bzl` | `task_pages_check`, the check of the common-task pages against the catalogue (`docs/tasks/catalogue.json`) |
+| `install_test.bzl` | the rules of the wheel's files and of the install test, `wheel_install_build` (the same run, keeping the directory the script writes: the API reference), and `python_versions`, the supported Pythons as JSON for the workflows |
+| `task_examples.bzl` | `task_examples`, the wheel test of each common-task example and probe of `docs/tasks/`; the pages' check against the catalogue (`docs/tasks/catalogue.json`) is `task_pages_check` of `tools/build/readme_examples/task_pages.bzl`, shared with the other forms' trees |
+| `docs/reference/` | the API reference, generated by Sphinx autodoc from the installed wheel's docstrings, exactly `komira.__all__` and `komira.pl.__all__`; it fails on a public name with no docstring and on any Sphinx warning ([docs/reference/README.md](https://github.com/komira-ai/komira/blob/main/python/docs/reference/README.md)) |
 | `docs/tasks/` | the Python examples of the common data-analysis tasks, one directory `<rank>-<slug>/` per task with `example.py`, `expected_output.txt` and `page.md`, and `BUCK`, which runs each example against the installed wheel ([docs/tasks/README.md](https://github.com/komira-ai/komira/blob/main/docs/tasks/README.md)) |
+| `site/` | the committed copies of the site's generated pages, the Python and TypeScript references, each held to its generator's output byte for byte ([site/README.md](https://github.com/komira-ai/komira/blob/main/python/site/README.md)) |
 | `pythons.bzl` | the supported Pythons, the one list of them (Supported Pythons, below) |
 | `CHANGELOG.md` | what the releases it keeps added or changed, newest first, and how a change gets an entry (Changelog entries, below) |
 | `changelog.d/` | the entries no kept release holds yet, one file `<slug>.md` for each change |

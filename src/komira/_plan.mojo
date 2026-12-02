@@ -1,0 +1,687 @@
+"""A LazyFrame's plan: its verbs over a Parquet source, as the bytes of a
+`komira.plan.v1.WirePlanEnvelope` for komira_plan_stream.
+
+Every node carries its output schema, which the library derives again and
+compares (`PLAN_WIRE_OUTPUT_SCHEMA_DIVERGED` when they differ), so the types
+here are the library's rules, as Python's komira.pl writes them:
+- a column is its input field; a literal is int64, float64, string or bool and
+  not nullable;
+- a comparison, `&`, `|` and `~` are bool; `+`, `-` and `*` over int64 and
+  float64 are float64 when either side is, int64 otherwise; all nullable;
+- `count` and `len()` are int64 and not nullable; `mean` is float64; `sum`,
+  `min` and `max` are their input's type, nullable; the four are over int64
+  and float64 only (the engine's MIN and MAX answer numbers only).
+
+A group_by's aggregates run as an Aggregate whose outputs are named
+`__komira_agg_<i>`, under a Project that names them; a `sum` is 0 where the
+engine's is NULL (no values), as in polars.
+
+What the library would refuse for a reason a user can fix here is refused by
+name first, at stage BIND: a column that is not there (COLUMN_NOT_FOUND), an
+operator over a type it has no rule for or an aggregate where none may be
+(EXPRESSION_UNSUPPORTED), and two outputs of one verb with one name
+(NAME_DUPLICATED).
+"""
+
+from komira_error import (
+    ARGUMENT_INVALID,
+    COLUMN_NOT_FOUND,
+    EXPRESSION_UNSUPPORTED,
+    KomiraError,
+    NAME_DUPLICATED,
+    Stage,
+)
+from plan_proto.plan import (
+    UdfRef,
+    WireAggExpr,
+    WireAggFn,
+    WireAggregateNode,
+    WireAlias,
+    WireAsofJoinNode,
+    WireBinaryOp,
+    WireCast,
+    WireCastToVarcharNode,
+    WireColRef,
+    WireCorrelatedSubquery,
+    WireCseRefNode,
+    WireDistinctNode,
+    WireExpr,
+    WireExtract,
+    WireField,
+    WireFilterNode,
+    WireInList,
+    WireJoinNode,
+    WireJsonExtract,
+    WireLimitNode,
+    WireMapBatchesNode,
+    WireMapGet,
+    WireMathFn,
+    WireMathFn2,
+    WireParquetSource,
+    WirePartitionByNode,
+    WirePartitionTopNNode,
+    WirePlan,
+    WirePlanEnvelope,
+    WireProjectNode,
+    WireRegexp,
+    WireScalar,
+    WireScanNode,
+    WireScanSource,
+    WireSchema,
+    WireSortNode,
+    WireStepNode,
+    WireStringFn,
+    WireStringFnN,
+    WireStringOp,
+    WireStructField,
+    WireStructFieldIdx,
+    WireSubstring,
+    WireTopNNode,
+    WireUdfApply,
+    WireUdfCall,
+    WireUnaryOp,
+    WireUnionNode,
+    WireViewRefNode,
+    WireWhen,
+    WireWhenCase,
+    WireWriteTarget,
+)
+from plan_proto.plan_vocabulary import (
+    AggFn,
+    BinaryOp,
+    ColSide,
+    DTypeCode,
+    ScalarKind,
+    ScalarTimeUnit,
+    SourceOrientation,
+    UnaryOp,
+)
+from proto_codec import encode_proto
+
+from .expr import Expr, _AGG, _ALIAS, _BINARY, _BOOL, _COL, _FLOAT, _INT, _LEN, _NOT, _STRING
+
+comptime FORMAT_VERSION: UInt32 = 4
+"""The envelope version of a plan with no write target."""
+
+# The Arrow type ids of WireField (the engine's ArrowType tags).
+comptime ARROW_BOOL: UInt32 = 1
+comptime ARROW_INT64: UInt32 = 5
+comptime ARROW_FLOAT64: UInt32 = 12
+comptime ARROW_STRING: UInt32 = 13
+comptime ARROW_LARGE_STRING: UInt32 = 26
+
+# A verb's kind.
+comptime FILTER = 0
+comptime SELECT = 1
+comptime WITH_COLUMNS = 2
+comptime AGG = 3
+comptime SORT = 4
+comptime HEAD = 5
+
+
+@fieldwise_init
+struct Verb(Copyable, Movable):
+    """One verb of a LazyFrame, in the order it was called."""
+
+    var kind: Int
+    var exprs: List[Expr]
+    var keys: List[String]
+    var descending: Bool
+    var nulls_last: Bool
+    var n: Int
+
+
+def verb(kind: Int, var exprs: List[Expr], var keys: List[String] = List[String](), descending: Bool = False, nulls_last: Bool = False, n: Int = 0) -> Verb:
+    return Verb(kind, exprs^, keys^, descending, nulls_last, n)
+
+
+def _refuse(code: StaticString, message: String) -> KomiraError:
+    return KomiraError(Stage.BIND, message, code=String(code))
+
+
+# --- messages, built with every field given ----------------------------------
+
+
+def field(name: String, arrow: UInt32, dtype: Int, nullable: Bool) -> WireField:
+    """A computed column's field; the dictionary index type is int32, as
+    Python's writes it."""
+    return WireField(
+        name, arrow, DTypeCode(dtype), nullable, 0, 0, String(""), 4, List[Int64](), 0,
+        List[String](), List[String](), List[String](), List[UInt32](), List[Bool](), List[WireField](),
+    )
+
+
+def _renamed(f: WireField, name: String) -> WireField:
+    var out = f.copy()
+    out.name = name
+    return out^
+
+
+def _expr(arm: Int) -> WireExpr:
+    return WireExpr(
+        arm, None, None, None, List[WireBinaryOp](), List[WireUnaryOp](), List[WireAlias](), List[WireInList](),
+        List[WireCast](), List[WireCorrelatedSubquery](), List[WireWhen](), List[WireAggFn](), List[WireExtract](),
+        List[WireMathFn](), List[WireMathFn2](), List[WireSubstring](), List[WireStringOp](), List[WireRegexp](),
+        List[WireStructField](), List[WireStructFieldIdx](), List[WireMapGet](), List[WireJsonExtract](), None,
+        List[WireStringFn](), List[WireStringFnN](), List[WireUdfCall](), List[WireUdfApply](),
+    )
+
+
+def col_ref(name: String) -> WireExpr:
+    var e = _expr(1)
+    e.col_ref = WireColRef(name, ColSide(ColSide.COL_SIDE_NONE))
+    return e^
+
+
+def _scalar(kind: Int, dtype: Int, int_val: Int64, float_val: Float64, string_val: String, bool_val: Bool) -> WireScalar:
+    return WireScalar(
+        DTypeCode(dtype), int_val, float_val, string_val, bool_val, ScalarKind(kind), 0, 0, 0, 0, 0, 0,
+        DTypeCode(0), 0, 0, 0, ScalarTimeUnit(ScalarTimeUnit.SCALAR_TIME_UNIT_MICRO), 0, 0,
+    )
+
+
+def _literal(var s: WireScalar) -> WireExpr:
+    var e = _expr(3)
+    e.literal = s^
+    return e^
+
+
+def _binary(op: Int, var left: WireExpr, var right: WireExpr) -> WireExpr:
+    var e = _expr(4)
+    var l = List[WireExpr]()
+    l.append(left^)
+    var r = List[WireExpr]()
+    r.append(right^)
+    e.binary_op.append(WireBinaryOp(BinaryOp(op), l^, r^))
+    return e^
+
+
+def _unary(op: Int, var child: WireExpr) -> WireExpr:
+    var e = _expr(5)
+    var c = List[WireExpr]()
+    c.append(child^)
+    e.unary_op.append(WireUnaryOp(UnaryOp(op), c^))
+    return e^
+
+
+def _alias(var child: WireExpr, name: String) -> WireExpr:
+    var e = _expr(6)
+    var c = List[WireExpr]()
+    c.append(child^)
+    e.alias_.append(WireAlias(c^, name))
+    return e^
+
+
+def _zero_when_null(slot: String, var zero: WireExpr) -> WireExpr:
+    """`slot`, or `zero` where it is NULL."""
+    var cond = List[WireExpr]()
+    cond.append(_unary(UnaryOp.UN_IS_NULL, col_ref(slot)))
+    var result = List[WireExpr]()
+    result.append(zero^)
+    var cases = List[WireWhenCase]()
+    cases.append(WireWhenCase(cond^, result^))
+    var default = List[WireExpr]()
+    default.append(col_ref(slot))
+    var e = _expr(10)
+    e.when.append(WireWhen(cases^, default^))
+    return e^
+
+
+def _plan(var fields: List[WireField], arm: Int) -> WirePlan:
+    return WirePlan(
+        WireSchema(fields^, List[String](), List[String]()), arm, List[WireScanNode](), List[WireFilterNode](),
+        List[WireProjectNode](), List[WireAggregateNode](), List[WireJoinNode](), List[WireSortNode](),
+        List[WireLimitNode](), List[WireDistinctNode](), List[WireTopNNode](), List[WireUnionNode](),
+        List[WirePartitionByNode](), List[WirePartitionTopNNode](), List[WireAsofJoinNode](),
+        Optional[WireViewRefNode](None), Optional[WireCseRefNode](None), List[WireCastToVarcharNode](),
+        List[WireMapBatchesNode](), Optional[WireStepNode](None),
+    )
+
+
+def _child(var plan: WirePlan) -> List[WirePlan]:
+    var c = List[WirePlan]()
+    c.append(plan^)
+    return c^
+
+
+# --- expressions ---------------------------------------------------------------
+
+
+@fieldwise_init
+struct Typed(Copyable, Movable):
+    """An expression's wire form and the field it gives."""
+
+    var expr: WireExpr
+    var field: WireField
+
+
+def output_name(e: Expr) -> String:
+    """The polars output name of `e`."""
+    if e._kind == _COL or e._kind == _ALIAS:
+        return e._text
+    if e._kind == _LEN:
+        return "len"
+    if e._kind == _BINARY or e._kind == _NOT or e._kind == _AGG:
+        return output_name(e._args[0])
+    return "literal"
+
+
+def describe(e: Expr) -> String:
+    """`e` in polars' spelling, for a refusal."""
+    if e._kind == _COL:
+        return String('col("') + e._text + '")'
+    if e._kind == _INT:
+        return String(e._int)
+    if e._kind == _FLOAT:
+        return String(e._float)
+    if e._kind == _STRING:
+        return String('"') + e._text + '"'
+    if e._kind == _BOOL:
+        return "true" if e._bool else "false"
+    if e._kind == _NOT:
+        return "~" + describe(e._args[0])
+    if e._kind == _ALIAS:
+        return describe(e._args[0]) + '.alias("' + e._text + '")'
+    if e._kind == _LEN:
+        return "len()"
+    if e._kind == _AGG:
+        return describe(e._args[0]) + "." + _agg_name(e._op) + "()"
+    return "(" + describe(e._args[0]) + " " + _op_name(e._op) + " " + describe(e._args[1]) + ")"
+
+
+def _op_name(op: Int) -> String:
+    if op == BinaryOp.BIN_EQ:
+        return "=="
+    if op == BinaryOp.BIN_NE:
+        return "!="
+    if op == BinaryOp.BIN_LT:
+        return "<"
+    if op == BinaryOp.BIN_LE:
+        return "<="
+    if op == BinaryOp.BIN_GT:
+        return ">"
+    if op == BinaryOp.BIN_GE:
+        return ">="
+    if op == BinaryOp.BIN_AND:
+        return "&"
+    if op == BinaryOp.BIN_OR:
+        return "|"
+    if op == BinaryOp.BIN_ADD:
+        return "+"
+    if op == BinaryOp.BIN_SUB:
+        return "-"
+    return "*"
+
+
+def _agg_name(op: Int) -> String:
+    if op == AggFn.AGG_SUM:
+        return "sum"
+    if op == AggFn.AGG_MEAN:
+        return "mean"
+    if op == AggFn.AGG_MIN:
+        return "min"
+    if op == AggFn.AGG_MAX:
+        return "max"
+    return "count"
+
+
+def type_name(f: WireField) -> String:
+    """The polars name of a field's type, for a refusal."""
+    if f.arrow_type_id == ARROW_BOOL:
+        return "Boolean"
+    if f.arrow_type_id == ARROW_INT64:
+        return "Int64"
+    if f.arrow_type_id == ARROW_FLOAT64:
+        return "Float64"
+    if f.arrow_type_id == ARROW_STRING or f.arrow_type_id == ARROW_LARGE_STRING:
+        return "String"
+    return String("Arrow type ") + String(f.arrow_type_id)
+
+
+def _is_number(f: WireField) -> Bool:
+    return f.arrow_type_id == ARROW_INT64 or f.arrow_type_id == ARROW_FLOAT64
+
+
+def _is_aggregate(e: Expr) -> Bool:
+    """Whether `e` is an aggregate or `len()`, under any aliases."""
+    if e._kind == _ALIAS:
+        return _is_aggregate(e._args[0])
+    return e._kind == _AGG or e._kind == _LEN
+
+
+def _reads_a_column(e: Expr) -> Bool:
+    if e._kind == _COL:
+        return True
+    for a in e._args:
+        if _reads_a_column(a):
+            return True
+    return False
+
+
+def _find(fields: List[WireField], name: String) raises KomiraError -> WireField:
+    for f in fields:
+        if f.name == name:
+            return f.copy()
+    var names = String("")
+    for i in range(len(fields)):
+        if i > 0:
+            names += ", "
+        names += fields[i].name
+    raise _refuse(COLUMN_NOT_FOUND, String('column "') + name + '" not found; the columns are: ' + names)
+
+
+def scalar(e: Expr, fields: List[WireField]) raises KomiraError -> Typed:
+    """`e`, which holds no aggregate, over the columns `fields`."""
+    if e._kind == _COL:
+        return Typed(col_ref(e._text), _find(fields, e._text))
+    if e._kind == _INT:
+        return Typed(_literal(_scalar(ScalarKind.SCALAR_KIND_DTYPE, DTypeCode._DT_INT64, e._int, 0, "", False)), field("literal", ARROW_INT64, DTypeCode._DT_INT64, False))
+    if e._kind == _FLOAT:
+        return Typed(_literal(_scalar(ScalarKind.SCALAR_KIND_DTYPE, DTypeCode._DT_FLOAT64, 0, e._float, "", False)), field("literal", ARROW_FLOAT64, DTypeCode._DT_FLOAT64, False))
+    if e._kind == _STRING:
+        return Typed(_literal(_scalar(ScalarKind.SCALAR_KIND_STRING, 0, 0, 0, e._text, False)), field("literal", ARROW_STRING, 0, False))
+    if e._kind == _BOOL:
+        return Typed(_literal(_scalar(ScalarKind.SCALAR_KIND_DTYPE, DTypeCode._DT_BOOL, 0, 0, "", e._bool)), field("literal", ARROW_BOOL, DTypeCode._DT_BOOL, False))
+    if e._kind == _ALIAS:
+        var inner = scalar(e._args[0], fields)
+        return Typed(_alias(inner.expr.copy(), e._text), _renamed(inner.field, e._text))
+    if e._kind == _NOT:
+        var inner = scalar(e._args[0], fields)
+        if inner.field.arrow_type_id != ARROW_BOOL:
+            raise _refuse(EXPRESSION_UNSUPPORTED, "~ negates a Boolean expression; " + describe(e._args[0]) + " is " + type_name(inner.field))
+        return Typed(_unary(UnaryOp.UN_NOT, inner.expr.copy()), field("not", ARROW_BOOL, DTypeCode._DT_BOOL, True))
+    if e._kind == _BINARY:
+        var left = scalar(e._args[0], fields)
+        var right = scalar(e._args[1], fields)
+        var op = e._op
+        if op == BinaryOp.BIN_AND or op == BinaryOp.BIN_OR:
+            if left.field.arrow_type_id != ARROW_BOOL or right.field.arrow_type_id != ARROW_BOOL:
+                raise _refuse(
+                    EXPRESSION_UNSUPPORTED,
+                    describe(e) + ": " + _op_name(op) + " combines Boolean expressions, not " + type_name(left.field) + " and " + type_name(right.field),
+                )
+            return Typed(_binary(op, left.expr.copy(), right.expr.copy()), field("expr", ARROW_BOOL, DTypeCode._DT_BOOL, True))
+        if op == BinaryOp.BIN_ADD or op == BinaryOp.BIN_SUB or op == BinaryOp.BIN_MUL:
+            if not _is_number(left.field) or not _is_number(right.field):
+                raise _refuse(
+                    EXPRESSION_UNSUPPORTED,
+                    describe(e) + ": " + _op_name(op) + " computes over Int64 and Float64, not " + type_name(left.field) + " and " + type_name(right.field),
+                )
+            if left.field.arrow_type_id == ARROW_FLOAT64 or right.field.arrow_type_id == ARROW_FLOAT64:
+                return Typed(_binary(op, left.expr.copy(), right.expr.copy()), field("expr", ARROW_FLOAT64, DTypeCode._DT_FLOAT64, True))
+            return Typed(_binary(op, left.expr.copy(), right.expr.copy()), field("expr", ARROW_INT64, DTypeCode._DT_INT64, True))
+        return Typed(_binary(op, left.expr.copy(), right.expr.copy()), field("expr", ARROW_BOOL, DTypeCode._DT_BOOL, True))
+    raise _refuse(
+        EXPRESSION_UNSUPPORTED,
+        describe(e) + " is an aggregate; aggregates go in group_by(...).agg(...), or in a select of aggregates only",
+    )
+
+
+def item(e: Expr, fields: List[WireField]) raises KomiraError -> Typed:
+    """`e` as an output column: a column by its own name is itself, and
+    anything else is aliased to its output name."""
+    var t = scalar(e, fields)
+    if e._kind == _COL or e._kind == _ALIAS:
+        return t^
+    var name = output_name(e)
+    return Typed(_alias(t.expr.copy(), name), _renamed(t.field, name))
+
+
+def _check_unique(verb_name: String, names: List[String]) raises KomiraError:
+    for i in range(len(names)):
+        for j in range(i):
+            if names[i] == names[j]:
+                raise _refuse(
+                    NAME_DUPLICATED,
+                    verb_name + ': the output name "' + names[i] + '" is given twice; rename one with .alias(...)',
+                )
+
+
+# --- verbs ---------------------------------------------------------------------
+
+
+@fieldwise_init
+struct Node(Movable):
+    """A plan and the fields it gives."""
+
+    var plan: WirePlan
+    var fields: List[WireField]
+
+
+def scan(var source: WireParquetSource) -> Node:
+    """The scan of `source`: its file columns, then its partition columns."""
+    var fields = List[WireField]()
+    if source.schema:
+        for f in source.schema.value().fields:
+            fields.append(f.copy())
+    for f in source.partition_cols:
+        fields.append(f.copy())
+    var node = WireScanNode(
+        WireScanSource(1, source^, None), True, WireSchema(fields.copy(), List[String](), List[String]()), False,
+        List[String](), False, List[WireExpr](), False, 0, SourceOrientation(SourceOrientation.SOURCE_KIND_COLUMNAR), False,
+    )
+    var plan = _plan(fields.copy(), 1)
+    plan.scan.append(node^)
+    return Node(plan^, fields^)
+
+
+def filter(var input: Node, predicates: List[Expr]) raises KomiraError -> Node:
+    """The rows where every one of `predicates` is true."""
+    if len(predicates) == 0:
+        raise _refuse(EXPRESSION_UNSUPPORTED, "filter needs at least one predicate")
+    var predicate = predicates[0].copy()
+    for i in range(1, len(predicates)):
+        predicate = predicate & predicates[i]
+    var t = scalar(predicate, input.fields)
+    if t.field.arrow_type_id != ARROW_BOOL:
+        raise _refuse(
+            EXPRESSION_UNSUPPORTED,
+            "filter keeps the rows where a Boolean expression is true; " + describe(predicate) + " is " + type_name(t.field),
+        )
+    var p = List[WireExpr]()
+    p.append(t.expr.copy())
+    var plan = _plan(input.fields.copy(), 2)
+    plan.filter.append(WireFilterNode(p^, _child(input.plan.copy()), False, None))
+    return Node(plan^, input.fields.copy())
+
+
+def _project(var input: Node, var items: List[Typed]) -> Node:
+    var exprs = List[WireExpr]()
+    var fields = List[WireField]()
+    for t in items:
+        exprs.append(t.expr.copy())
+        fields.append(t.field.copy())
+    var plan = _plan(fields.copy(), 3)
+    plan.project.append(WireProjectNode(exprs^, _child(input.plan.copy()), False, False, None))
+    return Node(plan^, fields^)
+
+
+def select(var input: Node, exprs: List[Expr]) raises KomiraError -> Node:
+    if len(exprs) == 0:
+        raise _refuse(EXPRESSION_UNSUPPORTED, "select needs at least one expression")
+    var aggregates = 0
+    var reads = False
+    var names = List[String]()
+    for e in exprs:
+        if _is_aggregate(e):
+            aggregates += 1
+        if _reads_a_column(e) or _is_aggregate(e):
+            reads = True
+        names.append(output_name(e))
+    _check_unique("select", names)
+    if not reads:
+        raise _refuse(
+            EXPRESSION_UNSUPPORTED,
+            "select of literals only has no column to give its rows; select a column with them, or use with_columns",
+        )
+    if aggregates == len(exprs):
+        return aggregate(input^, List[String](), exprs)
+    if aggregates > 0:
+        raise _refuse(
+            EXPRESSION_UNSUPPORTED,
+            "select mixes aggregates with other expressions; put the aggregates in group_by(...).agg(...)",
+        )
+    var items = List[Typed]()
+    for e in exprs:
+        items.append(item(e, input.fields))
+    return _project(input^, items^)
+
+
+def with_columns(var input: Node, exprs: List[Expr]) raises KomiraError -> Node:
+    var names = List[String]()
+    var added = List[Typed]()
+    for e in exprs:
+        names.append(output_name(e))
+        added.append(item(e, input.fields))
+    _check_unique("with_columns", names)
+    var items = List[Typed]()
+    for f in input.fields:
+        var replaced = False
+        for i in range(len(names)):
+            if names[i] == f.name:
+                items.append(added[i].copy())
+                replaced = True
+        if not replaced:
+            items.append(Typed(col_ref(f.name), f.copy()))
+    for i in range(len(names)):
+        var present = False
+        for f in input.fields:
+            if f.name == names[i]:
+                present = True
+        if not present:
+            items.append(added[i].copy())
+    return _project(input^, items^)
+
+
+@fieldwise_init
+struct _Agg(Copyable, Movable):
+    var wire: WireAggExpr
+    var slot: WireField
+    var out: Typed
+
+
+def _one_agg(e: Expr, index: Int, fields: List[WireField]) raises KomiraError -> _Agg:
+    var name = output_name(e)
+    var inner = e.copy()
+    while inner._kind == _ALIAS:
+        var under = inner._args[0].copy()
+        inner = under^
+    var slot = String("__komira_agg_") + String(index)
+    if inner._kind == _LEN:
+        var f = field(slot, ARROW_INT64, DTypeCode._DT_INT64, False)
+        var wire = WireAggExpr(AggFn(AggFn.AGG_COUNT), False, List[WireExpr](), False, List[WireExpr](), False, List[WireExpr](), False, List[WireExpr](), True, slot)
+        return _Agg(wire^, f.copy(), Typed(_alias(col_ref(slot), name), _renamed(f, name)))
+    if inner._kind != _AGG:
+        raise _refuse(
+            EXPRESSION_UNSUPPORTED,
+            "agg takes aggregates; " + describe(e) + " is not one: aggregate it with .sum(), .mean(), .min(), .max() or .count()",
+        )
+    var child = scalar(inner._args[0], fields)
+    var op = inner._op
+    var f: WireField
+    if op == AggFn.AGG_COUNT:
+        f = field(slot, ARROW_INT64, DTypeCode._DT_INT64, False)
+    elif not _is_number(child.field):
+        # sum and mean need numbers, and the engine's MIN and MAX answer
+        # numbers only.
+        raise _refuse(
+            EXPRESSION_UNSUPPORTED,
+            describe(inner) + ": " + _agg_name(op) + " is over Int64 and Float64 columns, not " + type_name(child.field),
+        )
+    elif op == AggFn.AGG_MEAN:
+        f = field(slot, ARROW_FLOAT64, DTypeCode._DT_FLOAT64, True)
+    else:
+        f = _renamed(child.field, slot)
+        f.nullable = True
+    var c = List[WireExpr]()
+    c.append(child.expr.copy())
+    var wire = WireAggExpr(AggFn(op), True, c^, False, List[WireExpr](), False, List[WireExpr](), False, List[WireExpr](), True, slot)
+    if op != AggFn.AGG_SUM:
+        return _Agg(wire^, f.copy(), Typed(_alias(col_ref(slot), name), _renamed(f, name)))
+    var zero: WireExpr
+    var out: WireField
+    if f.arrow_type_id == ARROW_FLOAT64:
+        zero = _literal(_scalar(ScalarKind.SCALAR_KIND_DTYPE, DTypeCode._DT_FLOAT64, 0, 0, "", False))
+        out = field(name, ARROW_FLOAT64, DTypeCode._DT_FLOAT64, True)
+    else:
+        zero = _literal(_scalar(ScalarKind.SCALAR_KIND_DTYPE, DTypeCode._DT_INT64, 0, 0, "", False))
+        out = field(name, ARROW_INT64, DTypeCode._DT_INT64, True)
+    return _Agg(wire^, f^, Typed(_alias(_zero_when_null(slot, zero^), name), out^))
+
+
+def aggregate(var input: Node, keys: List[String], aggs: List[Expr]) raises KomiraError -> Node:
+    """`aggs` over the groups of `keys` (one group when there are none): an
+    Aggregate, then the Project that names its outputs."""
+    if len(aggs) == 0:
+        raise _refuse(EXPRESSION_UNSUPPORTED, "agg needs at least one aggregate")
+    var names = List[String]()
+    var group_by = List[WireExpr]()
+    var agg_fields = List[WireField]()
+    var items = List[Typed]()
+    for k in keys:
+        var f = _find(input.fields, k)
+        names.append(k)
+        group_by.append(col_ref(k))
+        agg_fields.append(f.copy())
+        items.append(Typed(col_ref(k), f^))
+    var agg_exprs = List[WireAggExpr]()
+    for i in range(len(aggs)):
+        names.append(output_name(aggs[i]))
+        var a = _one_agg(aggs[i], i, input.fields)
+        agg_exprs.append(a.wire.copy())
+        agg_fields.append(a.slot.copy())
+        items.append(a.out.copy())
+    _check_unique("agg", names)
+    var plan = _plan(agg_fields.copy(), 4)
+    plan.aggregate.append(WireAggregateNode(group_by^, agg_exprs^, _child(input.plan.copy()), False, 0, False, None))
+    return _project(Node(plan^, agg_fields^), items^)
+
+
+def sort(var input: Node, keys: List[String], descending: Bool, nulls_last: Bool) raises KomiraError -> Node:
+    if len(keys) == 0:
+        raise _refuse(EXPRESSION_UNSUPPORTED, "sort needs at least one column")
+    var desc = List[Bool]()
+    var nulls_first = List[Bool]()
+    for k in keys:
+        _ = _find(input.fields, k)
+        desc.append(descending)
+        nulls_first.append(not nulls_last)
+    var plan = _plan(input.fields.copy(), 6)
+    plan.sort.append(WireSortNode(keys.copy(), desc^, nulls_first^, _child(input.plan.copy())))
+    return Node(plan^, input.fields.copy())
+
+
+def head(var input: Node, n: Int) raises KomiraError -> Node:
+    if n < 0:
+        raise KomiraError(Stage.SETUP, String("head takes a row count of 0 or more, not ") + String(n), code=String(ARGUMENT_INVALID))
+    var plan = _plan(input.fields.copy(), 7)
+    plan.limit.append(WireLimitNode(Int64(n), 0, _child(input.plan.copy())))
+    return Node(plan^, input.fields.copy())
+
+
+def build(var source: WireParquetSource, verbs: List[Verb]) raises KomiraError -> Node:
+    """The plan of `verbs` over the scan of `source`."""
+    var node = scan(source^)
+    for v in verbs:
+        if v.kind == FILTER:
+            node = filter(node^, v.exprs)
+        elif v.kind == SELECT:
+            node = select(node^, v.exprs)
+        elif v.kind == WITH_COLUMNS:
+            node = with_columns(node^, v.exprs)
+        elif v.kind == AGG:
+            node = aggregate(node^, v.keys, v.exprs)
+        elif v.kind == SORT:
+            node = sort(node^, v.keys, v.descending, v.nulls_last)
+        else:
+            node = head(node^, v.n)
+    return node^
+
+
+def envelope(var node: Node) -> WirePlanEnvelope:
+    return WirePlanEnvelope(FORMAT_VERSION, node.plan.copy(), Optional[WireWriteTarget](None), List[UdfRef]())
+
+
+def encode(var node: Node) raises -> List[UInt8]:
+    """The envelope bytes of `node`'s plan."""
+    return encode_proto(envelope(node^))
