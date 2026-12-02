@@ -555,14 +555,11 @@
     "slug": "lowercase-trim-replace-text-column",
     "category": "Strings",
     "question": "How do I lowercase, trim and replace text in a column?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2371"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
-      "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "sql": {"status": "works"},
+      "python": {"status": "partial", "issues": ["komira-ai/komira#2371"]},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -576,9 +573,9 @@
       "komira-ai/komira#2373"
     ],
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "partial", "issues": ["komira-ai/komira#2373"]},
       "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2373"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -592,9 +589,9 @@
       "komira-ai/komira#2375"
     ],
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "partial", "issues": ["komira-ai/komira#2375"]},
       "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2375"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -623,14 +620,11 @@
     "slug": "get-top-n-rows-per-group",
     "category": "Aggregate",
     "question": "How do I get the top N rows per group?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2377"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
-      "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "sql": {"status": "works"},
+      "python": {"status": "partial", "issues": ["komira-ai/komira#2377"]},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
