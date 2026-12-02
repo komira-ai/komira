@@ -1,0 +1,27 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Test-only (README.md): `TestZipArchive` writes a zip archive into a buffer,
+# its members stored or deflated, with data descriptors, zip64 records, extra
+# fields and headers that lie on purpose; `MemoryFileSystem` serves files held
+# in memory through `fs.FileSystem` as an object store does. No conda package:
+# a library names it in `test_deps`.
+#
+# The welded test, test_zip_testing, pins the writer's bytes against an
+# archive encoded by hand and checks each option at its offsets, and covers
+# every call of the file system, its refusals included.
+mojo_library(
+    name = "zip_testing",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    conda = False,
+    deps = [
+        "//src/byte_buffer:byte_buffer",
+        "//src/containers:containers",
+        "//src/fs:fs",
+        "//src/zlib:zlib",
+    ],
+    test_srcs = ["tests/test_zip_testing.mojo"],
+    visibility = [
+        "//release:",
+        "//src/zip:",
+    ],
+)
