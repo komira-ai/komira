@@ -635,9 +635,9 @@
     "question": "How do I compute a running total per group?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -648,9 +648,9 @@
     "question": "How do I rank rows within a group?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -664,9 +664,9 @@
       "komira-ai/komira#2381"
     ],
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "partial", "issues": ["komira-ai/komira#2381"]},
       "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2381"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -680,9 +680,9 @@
       "komira-ai/komira#2400"
     ],
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
       "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
