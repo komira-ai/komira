@@ -85,5 +85,5 @@ Cy	1	1
 
 - [How do I join two tables on a key?](../10-join-two-tables-on-key/page.md) (rank 10)
 - [How do I count rows per group?](../35-count-rows-per-group/page.md) (rank 35)
-- How do I find rows in A that are not in B (anti-join)? (rank 69)
-- How do I join on multiple columns? (rank 73)
+- [How do I find rows in A that are not in B (anti-join)?](../69-anti-join-rows-in-a-not-in-b/page.md) (rank 69)
+- [How do I join on multiple columns?](../73-join-multiple-columns/page.md) (rank 73)
