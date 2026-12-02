@@ -26,6 +26,8 @@ microsoftonline.us	the Azure Government identity endpoint
 azure.com	the Azure management endpoint
 vault.azure.net	the Azure Key Vault data-plane endpoints
 windows.net	the Azure Storage endpoints
+windows.com	the Windows Push Notification Services channel hosts (notify.windows.com) and its token scope
+live.com	the Windows Push Notification Services token endpoint for Microsoft Store apps
 microsoft.com	Microsoft documentation
 apple.com	Apple developer documentation
 pkg.dev	Google Artifact Registry's regional endpoints

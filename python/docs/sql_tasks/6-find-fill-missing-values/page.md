@@ -110,6 +110,6 @@ s.close();
 ## Related
 
 - [How do I drop rows with missing values?](../7-drop-rows-missing-values/page.md) (rank 7)
-- How do I replace specific values such as 'N/A' with null? (rank 55)
+- [How do I replace specific values such as 'N/A' with null?](../55-replace-values-with-null/page.md) (rank 55)
 - How do I change a column's data type? (rank 12)
-- How do I validate data: nulls, uniqueness, ranges? (rank 59)
+- [How do I validate data: nulls, uniqueness, ranges?](../59-validate-data-nulls-uniqueness-ranges/page.md) (rank 59)

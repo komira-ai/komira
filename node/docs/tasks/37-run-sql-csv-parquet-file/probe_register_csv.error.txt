@@ -1,0 +1,1 @@
+UnsupportedOperation: registerCsv is not supported yet: this package does not yet bind the call that registers a CSV file by name; registerParquet registers a Parquet file
