@@ -12,6 +12,12 @@ Comparisons, `+ - * /` (true division, as Python's), unary `-`,
 or one taken before `df["x"] = ...` changed its frame, raises
 `UnsupportedOperation`.
 
+`s.quantile(q=0.5)` (newer than 0.1.1623) is the one Series method that runs
+a query when called: as in pandas it answers a Python float, NaN when the
+column has no values, by linear interpolation (SQL's `quantile_cont`). It takes
+one `q` from 0 to 1; a list of fractions and an `interpolation` other than
+`"linear"` are refused by name.
+
 `s.value_counts()` (newer than 0.1.1623) is refused by name: pandas gives a
 Series indexed by the values, and a komira Series has no index. Count the rows
 per value with `df.groupby(column).size()`, and sort them with
