@@ -10,8 +10,6 @@ Apache ORC v1 files to and from Arrow record batches (`arrow`).
   keeps the ACID metadata columns too. `read_orc_bytes_schema` gives the
   schema `read_orc_bytes` would return, from the footer alone (no stripe is
   read), and `read_orc_tail` the PostScript and Footer of a file of any codec.
-  SQL reads a file with `read_orc('path')` (the README of the repository's
-  `src/tests/e2e/komira_read_orc_e2e` runs it).
 - **Writing.** `write_orc_bytes(batch, OrcWriterOptions(compression,
   row_index_stride, writer_timezone))` and `write_orc_file` write a file with
   column statistics, optionally row indexes and bloom filters, and several

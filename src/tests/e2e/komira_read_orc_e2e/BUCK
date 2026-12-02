@@ -18,13 +18,10 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #                      by name: a missing file, a file that is not ORC, an
 #                      option, a glob, a struct, list or timestamp column.
 #
-# The README's example (examples/read_orc_sql.mojo) writes a small ORC file
-# and runs read_orc in SQL over it; it runs as a welded test of its own.
-#
 # Nothing depends on this package.
 mojo_library(
     name = "komira_read_orc_e2e",
-    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo", "examples/**/*.mojo"]),
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
     deps = [
         "//src/agg:agg",
         "//src/agg_api:agg_api",
@@ -105,7 +102,6 @@ mojo_library(
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     conda = False,
-    readme_examples = glob(["examples/*.mojo"]),
     test_srcs = [
         "tests/test_read_orc_sql.mojo",
     ],
