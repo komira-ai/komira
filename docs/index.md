@@ -25,6 +25,7 @@ that each add a doc edit different lines.
 | Iceberg tables in the user's catalog (design, not built): the REST create and commit requests, one commit step by step (requirements, 409 retries, unknown outcomes, cleanup, idempotency), what komira writes (paths, field ids, types, transforms, metrics), pruning by partition and bounds, the Iceberg arm of the write target and who commits, the SQL and Python surface, the error tokens and the order of work | [design/iceberg_tables.md](design/iceberg_tables.md) |
 | Installing the Python package from PyPI: the platforms and what it needs, the first program and what it prints, what does not work yet, troubleshooting | [install.md](install.md) |
 | Logging, spans and metrics: record rings and drains, log levels, sinks, EXPLAIN ANALYZE and series metrics, and the access-gated log and metrics read routes | [design/logging_and_telemetry.md](design/logging_and_telemetry.md) |
+| Login system (design, not built): sessions, passwords, email codes, TOTP per organization, API keys, five-minute identity tokens, live permission checks with an allow-only cache, device login, users, organizations, memberships and invites; what goes to komira and what to komira-work, and the port slices | [design/login_system.md](design/login_system.md) |
 | Lowering and running a bound plan (built; the design as written, with what each step built): `lower(plan, host_profile, inputs)` and the cutter into pipelines, the target IR for the first slices, `lowering` and `pipeline_exec`, the batch driver, the closed registry of untyped sinks, `EngineContext` and `EngineOptions`, `run_sql` and the `read_parquet` footer reader, the MVP (TPC-H Q1 and Q6) and the order after it, testing against recorded answers | [design/lowering_and_pipeline.md](design/lowering_and_pipeline.md) |
 | Mojo safety: pointers, origins and the Mojo 1.0 spellings | [design/mojo_safety_and_idioms.md](design/mojo_safety_and_idioms.md) |
 | Native code in conda packages (plan, not built): each library ships its own shared library, how Mojo links them, per-library state, system codecs, built once and checked at install in beta, the ordered slices; supersedes the earlier plan of one shared library for all of komira's C | [design/native_packaging.md](design/native_packaging.md) |
@@ -93,6 +94,7 @@ Each row is one doc of a family, or one subsystem that has none yet.
 | connectors | [databases](design/databases.md) |
 | connectors | [HTTP authentication and authorization](design/http_auth.md) |
 | connectors | [HTTP](design/http.md) |
+| connectors | [login system](design/login_system.md) (design, not built) |
 | connectors | [object stores](design/object_store.md) |
 | connectors | [protobuf, gRPC and code generation](design/protobuf_grpc_and_codegen.md) |
 | core | [columnar memory and Arrow](design/columnar_memory_and_arrow.md) |
