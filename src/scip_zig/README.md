@@ -5,9 +5,13 @@
 A syntactic [SCIP](https://github.com/sourcegraph/scip) indexer for Zig: the
 definitions one Zig source file makes, read from its text alone, as a list and
 as a SCIP document of
-[`kg_scip`](https://github.com/komira-ai/komira/blob/main/src/kg_scip/README.md).
-It indexes sources; it is not build tooling, runs no compiler and resolves no
-import.
+[`kg_scip`](https://github.com/komira-ai/komira/blob/main/src/kg_scip/README.md);
+and for a set of files, the references of each, resolved through `@import`
+chains and const aliases to the definitions of the set, or marked unresolved
+with the reason, and counted. It indexes sources; it is not build tooling and
+runs no compiler, so a name only evaluating the code would resolve (a member
+of a generic type, of a `type` parameter) stays unresolved, and the index says
+so.
 
 The grammar it reads is that of Zig 0.12.0, `ZIG_LANGUAGE_VERSION`: the
 default `zig` that [buildrules](https://github.com/komira-ai/buildrules) pins
@@ -36,6 +40,27 @@ Everything is exported from `scip_zig`:
   (the indexer id and version a stored file index is keyed by), and
   `SCIP_ZIG_SCHEME`, the scheme of every symbol.
 - `SCIP_ZIG_SYNTAX` and `SCIP_ZIG_PATH`, the tokens the refusals begin with.
+- `zig_index_files(sources, manager="", package_name="")`: for a list of
+  `ZigSource` (`relative_path`, `text`), a `ZigFileIndex` per file in the
+  order given: `relative_path`, `definitions` (as `zig_definitions`),
+  `references` (a `ZigReference` each: `name`, `symbol`, `unresolved`,
+  `range`), `resolved_count()` and `unresolved_count(reason=0)`.
+- `ZIG_UNRESOLVED_COMPTIME`, `ZIG_UNRESOLVED_VALUE`,
+  `ZIG_UNRESOLVED_INFERRED`, `ZIG_UNRESOLVED_EXTERNAL`,
+  `ZIG_UNRESOLVED_UNDECLARED`: why a reference is unresolved;
+  `zig_unresolved_name` spells one.
+- `zig_file_document(index)`: one file's definitions and references as a
+  `ScipDocument`; `index_zig_files(sources, manager="", package_name="")`: the
+  document of each file of a set.
+- `zig_unresolved_report(indexes)`: a tab-separated table of each file's
+  references, resolved, unresolved, the unresolved share and the unresolved by
+  reason, with a total row.
+- `run_unresolved_report(args)`: the `unresolved_report` program's command
+  line (`--dir <dir> --prefix <prefix> --out <file>`, given without the
+  program name): the files `<dir>/files.txt` lists, indexed as one set under
+  `<prefix>`, and their `zig_unresolved_report` table written to `<file>`. A
+  missing flag or a file it cannot read raises an error beginning
+  `unresolved_report: ` that names it.
 
 ## Behaviour worth knowing
 
@@ -76,6 +101,42 @@ Everything is exported from `scip_zig`:
   `SCIP_ZIG_PATH`, and a manager or package name that is `.` or begins or
   ends with a space, or an empty quoted name `@""`, with kg_scip's
   `SCIP_SYMBOL_ID`. A UTF-8 byte order mark at the start is skipped.
+- A reference is a use of a name that is not a definition's name, a
+  binding's (a parameter, a local `const` or `var` that holds no container, a
+  `|payload|`) or a label, and not a use of a binding, a primitive (`u8`,
+  `type`, `true`, ...) or `_`. A bare name refers to what the innermost
+  scope holding it declares (blocks, parameter lists, payloads, then each
+  container literal around it, then the file), so a parameter named like a
+  declaration elsewhere is no reference to it, and a container's fields are no
+  bare names.
+- `X.name` is the member `name` of what `X` stands for, read from the syntax
+  alone: `@import("p.zig")` is the file at `p.zig` from the importing file's
+  directory when it is one of the set; `@This()` the container whose braces
+  hold it; a container itself; a const or var its declared type, else its
+  value when that is a chain of names, members, calls, indexes, `.?` and `.*`
+  (after an optional `try`) or `T{...}`; a field or parameter its declared
+  type through `*`, `?`, `const` and `align(...)`; a call of a function its
+  return type past the error set. `T{ .name = ... }` names a field of `T`.
+- An unresolved reference has an empty `symbol` and its reason, tried in this
+  order: comptime (a member of a call of a function returning `type`, of a
+  call of anything else, of a builtin other than `@import` and `@This`, of a
+  `type` or `anytype` parameter, of a container-level const whose value is no
+  chain), value (a member of a value whose type is no container by name: a
+  slice, a payload, a literal, a function), inferred (`.name` without `T{`
+  before it, and `error.Name`), external (through an import of a module such
+  as `std` or of a file not in the set) and undeclared (no scope or container
+  declares it; a name a `usingnamespace` brings in is undeclared). A member of
+  an unresolved name is unresolved for the same reason.
+- In `zig_file_document` the definitions come first, as in `index_zig_file`,
+  then one occurrence per reference with no role: a resolved one has its
+  definition's symbol, an unresolved one the local symbol
+  `local unresolved_<reason>`, and the document has one SymbolInformation for
+  each such symbol it uses, saying why. The counts can be read back from the
+  document.
+- A set refuses what `zig_definitions` refuses for any of its files, the
+  message followed by ` (in <relative_path>)`, and a path given twice, with
+  `SCIP_ZIG_PATH`. `index_zig_file` writes definitions only, as it did; the
+  indexer version is `0.2.0` since the references were added.
 
 ## Examples
 
@@ -136,7 +197,73 @@ assert_equal(doc.symbols[1].kind, scip_kind_of(ZIG_TEST))
 assert_equal(ZIG_LANGUAGE_VERSION, "0.12.0")
 assert_equal(SCIP_ZIG_SCHEME, "scip-zig")
 assert_equal(SCIP_ZIG_INDEXER, "scip-zig")
-assert_equal(SCIP_ZIG_INDEXER_VERSION, "0.1.0")
+assert_equal(SCIP_ZIG_INDEXER_VERSION, "0.2.0")
+```
+
+The references of a set of files: an `@import` chain through a const alias
+resolves to the file that defines the name, `std` is external and a member of
+a generic type is comptime; the counts and the report say how many resolved:
+
+<!-- mojo-hidden
+from std.testing import assert_equal, assert_true
+-->
+```mojo
+from scip_zig import (
+    ZIG_UNRESOLVED_COMPTIME,
+    ZIG_UNRESOLVED_EXTERNAL,
+    ZIG_UNRESOLVED_INFERRED,
+    ZIG_UNRESOLVED_UNDECLARED,
+    ZIG_UNRESOLVED_VALUE,
+    ZigFileIndex,
+    ZigReference,
+    ZigSource,
+    index_zig_files,
+    zig_file_document,
+    zig_index_files,
+    zig_unresolved_name,
+    zig_unresolved_report,
+)
+
+var sources: List[ZigSource] = [
+    ZigSource(
+        "app/main.zig",
+        "const std = @import(\"std\");\n"
+        + "const geo = @import(\"../lib/geo.zig\");\n"
+        + "fn List(comptime T: type) type {\n"
+        + "    return struct { items: []T };\n"
+        + "}\n"
+        + "pub fn main() void {\n"
+        + "    const p = geo.Point{ .x = 1 };\n"
+        + "    _ = p.x;\n"
+        + "    _ = List(u8).init;\n"
+        + "    std.debug.print(\"\", .{});\n"
+        + "}\n",
+    ),
+    ZigSource("lib/geo.zig", "pub const Point = struct { x: f32 };\n"),
+]
+var indexes = zig_index_files(sources)
+var app: ZigFileIndex = indexes[0].copy()
+var point: ZigReference = app.references[1].copy()
+assert_equal(point.name, "Point")
+assert_equal(point.symbol, "scip-zig . . . lib/`geo.zig`/Point#")
+assert_equal(app.references[2].symbol, "scip-zig . . . lib/`geo.zig`/Point#x.")
+assert_equal(app.references[3].symbol, "scip-zig . . . lib/`geo.zig`/Point#x.")
+assert_equal(app.references[5].name, "init")
+assert_equal(app.references[5].unresolved, ZIG_UNRESOLVED_COMPTIME)
+assert_equal(app.references[7].unresolved, ZIG_UNRESOLVED_EXTERNAL)
+assert_equal(app.resolved_count(), 6)
+assert_equal(app.unresolved_count(), 3)
+assert_equal(app.unresolved_count(ZIG_UNRESOLVED_EXTERNAL), 2)
+assert_equal(zig_unresolved_name(ZIG_UNRESOLVED_VALUE), "value")
+assert_equal(zig_unresolved_name(ZIG_UNRESOLVED_INFERRED), "inferred")
+assert_equal(zig_unresolved_name(ZIG_UNRESOLVED_UNDECLARED), "undeclared")
+
+var doc = zig_file_document(app)
+assert_equal(doc.occurrences[len(app.definitions) + 7].symbol, "local unresolved_external")
+assert_equal(index_zig_files(sources)[0].encode(), doc.encode())
+assert_true(
+    "app/main.zig\t9\t6\t3\t33.3%\t1\t0\t0\t2\t0\n" in zig_unresolved_report(indexes)
+)
 ```
 
 Text whose declarations cannot be read is refused by name:
@@ -152,3 +279,24 @@ with assert_raises(contains=SCIP_ZIG_SYNTAX + ": line 1 column 18: `{` is never 
 with assert_raises(contains=SCIP_ZIG_PATH):
     _ = zig_definitions("../a.zig", "const a = 1;")
 ```
+
+## Tests
+
+The welded tests in `tests/` run with the library
+(`//src/scip_zig:scip_zig[tests]`), and each file's header lists the cases it
+holds. Two of them read files the build stages:
+
+- `test_grammar_corpus_from_zig_langref_forms` reads
+  `tests/corpus/langref_forms.zig`, a hand-written corpus of the declaration
+  forms, which `:corpus_parses` checks with Zig's own parser.
+- `test_buildrules_sample_resolves` reads `:buildrules_sample`: the Zig files
+  `_BUILDRULES_SAMPLE` names in `BUCK`, taken from the `cli` package of the
+  pinned `buildrules` cell through its public `:scrub_files` target and staged
+  as one directory with `files.txt`. No file of it is copied here.
+
+`:buildrules_unresolved` runs the `unresolved_report` program
+(`unresolved_report/main.mojo`, which passes `--dir`, `--prefix` and `--out`
+to `run_unresolved_report`; `test_unresolved_report_cli` holds that function)
+over the same sample. Its output, `report.tsv`, is the table
+`zig_unresolved_report` writes: each file's references, how many resolved,
+how many are unresolved and for which reason, and the total.
