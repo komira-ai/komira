@@ -719,7 +719,8 @@ comptime PLAN_WIRE_FORMAT_VERSION: UInt32 = 4
 """THE VERSION A PLAIN (non-write) ENVELOPE DECLARES.
 
 ⚠ THIS IS NO LONGER "THE" VERSION — it is the FLOOR, and reading it as the only
-one is now a bug. A write-carrying envelope declares
+one is now a bug. A write with partition columns declares
+`PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION` (6); any other write-carrying envelope declares
 `PLAN_WIRE_WRITE_TARGET_MIN_VERSION` (5) instead; see
 `plan_wire_supported_versions()` for what this build READS, and
 `_envelope_version_for` for what it WRITES.
@@ -774,8 +775,8 @@ envelope by name instead of executing half of it.
 
 VERSIONS 4 AND 5 DELETE `WireScalar.error_code` (field 20; its number and name
 are reserved). Both envelope shapes carry scalars, so both move: a plain
-envelope declares 4 and a write-carrying one declares 5, and this build reads
-only `{4, 5}`. A reader of `{2, 3}` refuses either by
+envelope declares 4 and a write-carrying one declares 5, and until version 6
+this build read only `{4, 5}`. A reader of `{2, 3}` refuses either by
 `PLAN_WIRE_VERSION_MISMATCH`, and this build refuses 2 and 3 the same way.
 5 is still a minimum reader capability over 4: a write target under 4 is
 refused as understated.
@@ -802,7 +803,7 @@ def plan_wire_supported_versions() raises -> PlanWireVersionSet:
     ⚠ AND IT IS A SET, WHICH IS THE WHOLE POINT. `>=` would claim that any
     reader speaking a lower version can read a higher one, which is precisely
     false for the CHANGE-A-MEANING case this format's version field exists for.
-    A DELETE-a-field bump needs the same: this build reads `{4, 5}` and
+    A DELETE-a-field bump needs the same: this build reads `{4, 5, 6}` and
     refuses 2 and 3, which an ordering could not express.
     """
     return (
