@@ -664,6 +664,18 @@ BUILD speaks; what lives here is which version a given SHAPE requires, which is
 a property of the format and not of any build."""
 
 
+comptime PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION: UInt32 = 6
+"""The `format_version` floor of an envelope whose write target carries
+partition columns (`WireWriteTarget.partition_by`, field 5).
+
+The same argument as `PLAN_WIRE_WRITE_TARGET_MIN_VERSION`, one field down: a
+reader of `{4, 5}` that skipped field 5 would write ONE FILE at the path where
+the producer asked for a partitioned directory, and say nothing. Version 6 makes
+such a reader refuse the bytes by name instead. The field sits inside field 3,
+which this file's prescan does not parse, so the codec checks this floor once
+the target is decoded and before anything runs."""
+
+
 def plan_wire_admit(bytes: List[UInt8], accepted: PlanWireVersionSet) raises:
     """THE GATE. Refuse hostile or merely-broken bytes BEFORE they are parsed.
 

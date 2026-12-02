@@ -532,7 +532,9 @@ def plan_result(mut session: Session, var plan_bytes: List[UInt8]) raises -> Arr
     An envelope with a write target (`WirePlanEnvelope.write_target`) is run by
     `sdk_exec.engine_plan.run_plan_write` instead: the plan's rows are written
     to the destination as a local Parquet, CSV or newline-delimited JSON file,
-    all or nothing, and the answer is one row, the NOT NULL BIGINT column
+    all or nothing, or, when the target carries partition columns
+    (`WireWriteTarget.partition_by`), as a Hive-partitioned directory of
+    Parquet or CSV files, and the answer is one row, the NOT NULL BIGINT column
     `Count` holding the rows written. The destination is checked at `bind`
     before the plan runs, so a refused write touches no file.
 
@@ -544,7 +546,9 @@ def plan_result(mut session: Session, var plan_bytes: List[UInt8]) raises -> Arr
         not a plan this build runs (among them an envelope that carries UDFs,
         `PLAN_WIRE_UDFS_DROPPED`: the plan door runs no user function yet),
         `bind` when a write's destination or compression is refused
-        (`STORAGE_URL_REFUSED`, `COPY_COMPRESSION_UNSUPPORTED`), and otherwise
+        (`STORAGE_URL_REFUSED`, `COPY_COMPRESSION_UNSUPPORTED`, and for a
+        partitioned write `COPY_TARGET_EXISTS` and `STORAGE_NOT_FOUND`), and
+        otherwise
         the step of `run_plan` that refused (`optimize`, `lower` or `execute`;
         a destination that cannot be written, `STORAGE_NOT_FOUND`, is refused
         at `execute`); `<reason>` is that step's own message, unchanged. The

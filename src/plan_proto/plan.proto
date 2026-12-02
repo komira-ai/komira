@@ -1838,8 +1838,8 @@ message UdfResources {
 // ★ WHERE THE ROWS GO — `arrow.write_target.WriteTarget`
 // ===========================================================================
 
-// A DESTINATION. `COPY <query> TO '<path>' (FORMAT …, COMPRESSION …)`, and
-// nothing else.
+// A DESTINATION. `COPY <query> TO '<path>' (FORMAT …, COMPRESSION …,
+// PARTITION_BY (…))`, and nothing else.
 //
 // ★ WHY THIS IS AN ENVELOPE FIELD AND NOT A `PLAN_WRITE` ARM ON `WirePlan`'s
 // ONEOF. A oneof arm would make a SIDE EFFECT placeable anywhere in the tree —
@@ -1869,6 +1869,21 @@ message WireWriteTarget {
   string path = 1;
   WriteFormat format = 2;
   WriteCompression codec = 3;
+  // held: 4 (`access`, docs/design/credentials_and_writes.md) and 10 to 13
+  // (`iceberg`, `topic`, `delivery`, `late_rows`, docs/design/plan_models.md
+  // §2.2.6), numbers other designs give this message.
+  //
+  // The partition columns of a Hive-partitioned write, `COPY ... TO '<dir>'
+  // (PARTITION_BY (<columns>))`: one directory level per column, in this
+  // order, each named exactly as a column of the plan's output. EMPTY = one
+  // file at `path` (every envelope written before this field existed).
+  // Present, `path` is a directory, the format is Parquet or CSV, and the
+  // envelope declares format version 6: a reader that skipped this field would
+  // write one file where the producer asked for a tree, and say nothing. A
+  // name the plan's output does not have is refused on decode by name
+  // (`PLAN_WIRE_PARTITION_COLUMN_MISSING`), as are a name given twice and a
+  // list that covers every output column.
+  repeated string partition_by = 5;
 }
 
 // THE ENVELOPE. A bare `WirePlan` on the wire has no way to say which build
@@ -1890,7 +1905,10 @@ message WirePlanEnvelope {
   //   * a plan-only envelope declares 4
   //   * a WRITE-CARRYING envelope declares 5, and a reader that speaks only 4
   //     REFUSES IT BY NAME rather than silently returning rows
-  // The reader's check is SET MEMBERSHIP (`{4, 5}` today), never equality and
+  //   * a write whose target carries `partition_by` declares 6, by the same
+  //     argument one field down: a reader of `{4, 5}` refuses it by name
+  //     rather than writing one file where a tree was asked for
+  // The reader's check is SET MEMBERSHIP (`{4, 5, 6}` today), never equality and
   // never `>=`: a future version whose meaning genuinely changed must be able to
   // leave the set. See `PLAN_WIRE_FORMAT_VERSION` and `PlanWireVersionSet` in
   // plan_wire's codec and admission check.
@@ -1899,7 +1917,8 @@ message WirePlanEnvelope {
   // `format_version < 5`. Bumping the writer does not help against bytes the
   // writer did not write, and an understated write envelope is precisely the
   // shape an old reader mis-executes. Refusing it is what makes "declare 5" a
-  // rule a producer cannot skip rather than a convention it may forget.
+  // rule a producer cannot skip rather than a convention it may forget. The
+  // same holds for `partition_by` under `format_version < 6`.
   uint32 format_version = 1;
   WirePlan plan = 2;
   // ABSENT = return the rows (today's behaviour, unchanged).
