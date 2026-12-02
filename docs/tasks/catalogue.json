@@ -874,9 +874,9 @@
     "question": "How do I take the first or last N rows?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -887,9 +887,9 @@
     "question": "How do I reorder columns?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -900,9 +900,9 @@
     "question": "How do I turn a table into a list of dicts?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "no-tab", "reason": "a list of dicts is a value of the language that runs the statement (a Python list, a JavaScript array); a SQL statement returns rows to the SDK that runs it, and SQL text cannot make that SDK's values"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -913,9 +913,9 @@
     "question": "How do I loop over the rows of a table?",
     "status": "works",
     "forms": {
-      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "sql": {"status": "no-tab", "reason": "SQL has no loop over rows: a statement returns its rows to the SDK that runs it, and the loop over them is code of that SDK's language"},
       "python": {"status": "works"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
