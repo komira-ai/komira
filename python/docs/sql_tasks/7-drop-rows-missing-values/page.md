@@ -97,6 +97,6 @@ s.close();
 ## Related
 
 - [How do I find and fill missing values?](../6-find-fill-missing-values/page.md) (rank 6)
-- How do I replace specific values such as 'N/A' with null? (rank 55)
+- [How do I replace specific values such as 'N/A' with null?](../55-replace-values-with-null/page.md) (rank 55)
 - How do I remove duplicate rows? (rank 13)
 - How do I validate data: nulls, uniqueness, ranges? (rank 59)
