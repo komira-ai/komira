@@ -1,0 +1,93 @@
+# The committed list of //release:darwin_src_libs (darwin_src.bzl): every library target of //src less
+# DARWIN_SRC_EXCLUDED, one empty file per target under release/darwin_src/.
+#
+#   out=$(./buck2 bxl komira//release/darwin_src.bxl:generate) && [ -d "$out" ] && [ "$out" != / ] && git rm -rqf --ignore-unmatch release/darwin_src && git clean -fdq -- release/darwin_src && cp -rL --no-preserve=mode "$out"/. release/ && git add release/darwin_src
+#
+# A BXL script cannot write the source tree. `generate` builds the files into one directory of
+# buck-out (so a failed generation leaves the committed files as they are) and prints it; the command
+# deletes the committed files and copies the new ones in only once that succeeded. A change that adds
+# one library can add its one file by hand instead: the guard names it.
+#
+# `stale` is the guard: the failure text of darwin_src_findings over the graph and the committed files,
+# or "". release/darwin_analysis.bxl:check (pr.yml's last buck2 step) fails with it, and
+# tools/build/ci/cases.bxl runs `real_cases` (the query finds every kind it names, and the guard
+# passes the real tree and names a file taken out of it or added to it).
+
+load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
+load(":darwin_src.bzl", "DARWIN_SRC_DIR", "DARWIN_SRC_KINDS", "DARWIN_SRC_PATH", "DARWIN_SRC_SCOPE", "darwin_src_files", "darwin_src_findings")
+
+def libraries(ctx):
+    """The labels of the library targets of //src: `kind(DARWIN_SRC_KINDS, DARWIN_SRC_SCOPE)`, sorted."""
+    return sorted([str(t.label) for t in ctx.uquery().kind(DARWIN_SRC_KINDS, DARWIN_SRC_SCOPE)])
+
+def _files(ctx, dir, out):
+    if not ctx.fs.exists(dir):
+        return
+    for p in ctx.fs.list(dir):
+        if ctx.fs.is_file(p):
+            # `ctx.fs.list` names its entries `cell//path`
+            out.append(str(p).split("//", 1)[-1])
+        else:
+            _files(ctx, p, out)
+
+def committed(ctx):
+    """The cell-relative paths of the files under release/darwin_src/, listed from the source tree."""
+    out = []
+    _files(ctx, DARWIN_SRC_PATH, out)
+    return out
+
+def stale(ctx):
+    """The guard's failure text, or "" when the committed files are the graph's."""
+    return darwin_src_findings(libraries(ctx), committed(ctx))
+
+# One library of each kind the query names, so a query that stopped finding one fails `real_cases`.
+_ONE_OF_EACH = {
+    "_c_shared_lib": "komira//src/udf_python:komira_udf_python",
+    "_native_shared_library": "komira//src/async_rt:komira_async_native",
+    "cxx_library": "komira//src/async_rt:komira_async_posix",
+    "mojo_gated_lib_rule": "komira//src/atomic_alias:lib",
+    "mojo_library_rule": "komira//src/agg:agg",
+    "mojo_shared_lib_rule": "komira//src/so:libkomira",
+    "mojo_system_lib_rule": "komira//src/compression:syslib_bzip2",
+    "native_archive": "komira//src/awslc:awslc_native_archive",
+    "native_library_rule": "komira//src/awslc:awslc_native",
+}
+
+def real_cases(ctx):
+    """The guard over the real graph and tree: the failures, empty when every case holds."""
+    out = []
+    libs = libraries(ctx)
+    for kind, label in _ONE_OF_EACH.items():
+        if label not in libs:
+            out.append("darwin_src: the query {} does not list {} (a {}): it no longer finds that kind".format(DARWIN_SRC_KINDS, label, kind))
+    have = committed(ctx)
+    text = darwin_src_findings(libs, have)
+    if text:
+        out.append("darwin_src: the real tree: " + text)
+        return out
+    if not have:
+        out.append("darwin_src: the real tree holds no file, so these cases prove nothing")
+        return out
+    first = sorted(have)[0]
+    if first not in darwin_src_findings(libs, [p for p in have if p != first]):
+        out.append("darwin_src: the guard passed the real tree less {}".format(first))
+    extra = DARWIN_SRC_PATH + "/komira/src/no_such_library:no_such_library"
+    if extra not in darwin_src_findings(libs, have + [extra]):
+        out.append("darwin_src: the guard passed the real tree with {} added".format(extra))
+    return out
+
+def _generate(ctx):
+    actions = ctx.bxl_actions(exec_compatible_with = LINUX_X86_64).actions
+    files = {}
+    for path in darwin_src_files(libraries(ctx)):
+        rel = path.removeprefix("release/")
+        files[rel] = actions.write("darwin_src_gen/files/" + rel, "")
+    if not files:
+        fail("darwin_src: the query {} over {} lists no library to write".format(DARWIN_SRC_KINDS, DARWIN_SRC_SCOPE))
+    out = actions.symlinked_dir("darwin_src_gen/" + DARWIN_SRC_DIR + "_dir", files)
+    ctx.output.print(ctx.output.ensure(out).abs_path())
+
+generate = bxl_main(
+    impl = _generate,
+    cli_args = {},
+)

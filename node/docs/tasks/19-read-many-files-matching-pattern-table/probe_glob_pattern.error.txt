@@ -1,0 +1,1 @@
+KomiraError: bind: MmapRegion.open_readonly: open() failed for path 'sales_*.csv' (errno not surfaced)

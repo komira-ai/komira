@@ -1,0 +1,12 @@
+name	score
+Ana	8
+Bo	NULL
+Cy	6
+Di	-99
+name	score
+Ana	8
+Bo	NULL
+Cy	6
+Di	NULL
+n_rows	n_scores	min_raw	min_score	total
+4	2	-99	6	14

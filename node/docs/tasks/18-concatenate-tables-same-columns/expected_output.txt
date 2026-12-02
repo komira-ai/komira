@@ -1,0 +1,14 @@
+id	name	amt
+1	Ana	9
+2	Bo	7
+3	Cy	4
+4	Di	NULL
+month	id	name	amt
+jan	1	Ana	9
+jan	2	Bo	7
+feb	3	Cy	4
+feb	4	Di	NULL
+union_all_rows
+4
+union_rows
+2

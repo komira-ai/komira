@@ -26,8 +26,8 @@ configures logging.
 import logging as _logging
 from importlib import metadata as _metadata
 
-from . import _native
-from ._credentials import AMBIENT, ANONYMOUS, AwsKeys, AwsProfile, AzureKey, AzureSas, GcpServiceAccount, GcpToken
+from . import _credentials, _native
+from ._credentials import AwsKeys, AwsProfile, AzureKey, AzureSas, GcpServiceAccount, GcpToken
 from ._errors import (
     BindError,
     CredentialsError,
@@ -49,7 +49,16 @@ from ._sources import files
 
 _logging.getLogger("komira").addHandler(_logging.NullHandler())
 
+#: The built-in credential of whatever identity runs the plan: locally, the
+#: process's own, through the AWS and Google provider chains when a source
+#: naming it is first read.
+AMBIENT = _credentials.AMBIENT
+
+#: The built-in credential of no identity: requests are not signed.
+ANONYMOUS = _credentials.ANONYMOUS
+
 try:
+    #: The version of the installed distribution, `0.1.<N>` for a release.
     __version__: str = _metadata.version("komira")
 except _metadata.PackageNotFoundError:
     # Run from a source tree, with no installed distribution.

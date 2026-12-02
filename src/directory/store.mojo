@@ -9,7 +9,9 @@
 #
 # Users. `create_user` refuses an email another user holds, matched exactly as
 # stored (no normalization), before it inserts; it also refuses an id that
-# exists. The email column is UNIQUE as well (migrations.mojo).
+# exists. The email column is UNIQUE as well (migrations.mojo). A user made by
+# `create_user` is a person; `create_principal` makes an agent or a service
+# under its placeholder email (principal.mojo), with the same two refusals.
 #
 # Memberships. One row per (org, user) with one Role. `add_member` never
 # changes a membership that exists, so it can never demote anyone. A user with
@@ -77,6 +79,7 @@ from directory.errors import (
     ERR_ORG_EXISTS,
     ERR_USER_EXISTS,
 )
+from directory.principal import PRINCIPAL_HUMAN, principal_email
 from directory.role import Role
 from directory.rows import (
     INVITE_PENDING,
@@ -216,11 +219,48 @@ struct DirectoryStore[DB: Database](Movable):
         display_name: String,
         now_us: Int64,
     ) raises -> User:
-        """Insert a user at version 1. Raises ERR_EMAIL_TAKEN when another
-        user holds `email` exactly, and ERR_USER_EXISTS when `id` exists; in
-        both cases nothing is written. A user with the same email inserted
-        by another connection after the check is refused by the column's
-        `UNIQUE` constraint, and the backend's error is raised."""
+        """Insert a person (PRINCIPAL_HUMAN) at version 1. Raises
+        ERR_EMAIL_TAKEN when another user holds `email` exactly, and
+        ERR_USER_EXISTS when `id` exists; in both cases nothing is written. A
+        user with the same email inserted by another connection after the
+        check is refused by the column's `UNIQUE` constraint, and the
+        backend's error is raised."""
+        return self._insert_user[RT](reactor, id, email, display_name, PRINCIPAL_HUMAN, now_us)
+
+    def create_principal[
+        RT: Runtime
+    ](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        id: Uuid,
+        kind: Int,
+        slug: String,
+        org: Uuid,
+        display_name: String,
+        now_us: Int64,
+    ) raises -> User:
+        """Insert a machine principal of `kind` (PRINCIPAL_AGENT or
+        PRINCIPAL_SERVICE) at version 1, under the placeholder email
+        `principal_email(kind, slug, org)`. It gets no credential and no
+        membership here: the caller adds the memberships it is to have, and
+        mints its API keys. Raises what `principal_email` raises for a person's
+        kind or a bad slug, before anything is read, and otherwise refuses as
+        `create_user` does (a second principal with the same slug in `org` is
+        ERR_EMAIL_TAKEN)."""
+        var email = principal_email(kind, slug, org)
+        return self._insert_user[RT](reactor, id, email, display_name, kind, now_us)
+
+    def _insert_user[
+        RT: Runtime
+    ](
+        mut self,
+        mut reactor: Reactor[RT.Sink],
+        id: Uuid,
+        email: String,
+        display_name: String,
+        kind: Int,
+        now_us: Int64,
+    ) raises -> User:
         if self.get_user_by_email[RT](reactor, email):
             raise Error(String(ERR_EMAIL_TAKEN))
         var user = User(
@@ -230,6 +270,7 @@ struct DirectoryStore[DB: Database](Movable):
             created_at=now_us,
             updated_at=now_us,
             version=Int64(1),
+            kind=kind,
         )
         var won = self._db.create_if_absent[RT](
             reactor, String(USERS), String("id"), _uuid(id), user_cols(), user_to_row(user)

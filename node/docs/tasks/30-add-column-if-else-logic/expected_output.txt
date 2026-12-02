@@ -1,0 +1,12 @@
+order_id	amount	size
+1	120	large
+2	80	medium
+3	45	small
+4	200	large
+5	NULL	unknown
+order_id	amount	size
+1	120	large
+2	80	medium
+3	45	small
+4	200	large
+5	NULL	small

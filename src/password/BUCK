@@ -11,7 +11,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # The welded tests (each file's header says what each case holds):
 # - test_password_hash: create and verify, distinct salts, independent
 #   PBKDF2 values, the iteration count read from the stored value, the
-#   password as its unnormalized bytes, every malformed value refused, the
+#   count written held to the stored range (a count outside it does not
+#   build: tests//negative/password_iterations), the password as its
+#   unnormalized bytes, every malformed value refused, the
 #   dummy value.
 # - test_password_policy: the length floor in code points, each of the twenty
 #   refused in any ASCII case, only equality refused, ASCII-only case folding,
