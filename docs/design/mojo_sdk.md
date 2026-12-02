@@ -1,30 +1,36 @@
-# The Mojo SDK: a thin package over the shared library, and a surface for physical plans
+# The Mojo SDK: a polars-shaped package over the shared library, and a surface for physical plans
 
-Status: design, not built. **EXISTS** names code on `main`. **PROPOSED** is new. Statements the
-author deduced rather than read are marked *(inferred)*. The choices only the owner can make are
-collected under [Decisions for the owner](#decisions-for-the-owner).
+Status: design, partly built. Slice 1, the untyped SDK `komira` with its polars-shaped `LazyFrame`
+and SQL beside it, and the error package `komira_error`, is on `main` (komira-ai/komira#2578).
+Nothing of it is published yet, and the rest is not built. **EXISTS** names code on `main`.
+**PROPOSED** is new. Statements the author deduced rather than read are marked *(inferred)*. The
+owner's rulings are collected under [Decisions for the owner](#decisions-for-the-owner).
 
 ## What problem does this solve?
 
-A Python user runs `pip install komira` and gets SQL over their files. The TypeScript package offers
-the same over the Node addon ([python_package.md](python_package.md),
+A Python user runs `pip install komira` and gets SQL and frames over their files. The TypeScript
+package offers SQL over the Node addon ([python_package.md](python_package.md),
 [typescript_package.md](typescript_package.md)). Both reach the engine the same way: through the C
 interface of the shared library `libkomira` (`src/so`,
-[libkomira_run_abi.md](libkomira_run_abi.md)). A Mojo user has nothing equivalent. **EXISTS:**
-- 66 Mojo libraries are packages on mopm, the registry the release publishes to (the `PACKAGES` of
-  [release/readme_e2e/packages.bzl](../../release/readme_e2e/packages.bzl)). The other 197 are not
-  (the rows of [release/UNPUBLISHED.md](../../release/UNPUBLISHED.md)).
-- None of the 66 runs a query, and no mopm package carries `libkomira`.
-- No Mojo library has a public `Session` type. `src/so/session.mojo` has an internal `Session`: the
-  state behind libkomira's C handle, inside the shared library and exported by no package. The
-  `komira.Session` of this design shares its name in a different package, so a user never sees both.
+[libkomira_run_abi.md](libkomira_run_abi.md)). A Mojo user has the same now in the repository, and
+not yet from the registry. **EXISTS:**
+- `src/komira` is the untyped Mojo SDK: `scan_parquet` starts a polars-shaped `LazyFrame`, whose
+  `collect()` runs it as a logical plan through the shared library, and `Session` runs SQL text
+  beside it (§1). `src/komira_error` holds the one error type both Mojo SDKs raise.
+- Neither is a package on mopm, the registry the release publishes to: both are rows of
+  [release/UNPUBLISHED.md](../../release/UNPUBLISHED.md), and no mopm package carries `libkomira`
+  yet (§2, §4).
+- `src/so/session.mojo` has an internal `Session`: the state behind libkomira's C handle, inside the
+  shared library and exported by no package. `komira.Session` shares its name in a different
+  package, so a user never sees both.
 
 The owner has said what the Mojo SDKs are:
-- **The untyped Mojo SDK is the package `komira`.** It calls the shared library through its C
-  interface, as the Python and TypeScript packages do. The C interface has two ways in: SQL text
-  and a logical plan. SQL is turned into a logical plan inside the library. Asked whether the
-  untyped SDK calls the shared library and does not link the engine, the owner said: "yes we did
-  this because compiling the engine was so expensive that it didn't make sense for the untyped
+- **The untyped Mojo SDK is the package `komira`, and it looks like polars.** Its slice 1 is a
+  polars-shaped `LazyFrame` (`scan_parquet`, `filter`, `group_by`, `agg`, `collect`) over the C
+  interface's logical-plan entry, with SQL beside it. It calls the shared library through its C
+  interface, as the Python and TypeScript packages do, and does not link the engine. Asked whether
+  the untyped SDK calls the shared library and does not link the engine, the owner said: "yes we
+  did this because compiling the engine was so expensive that it didn't make sense for the untyped
   path to do that".
 - **Writing physical plans is a separate, Mojo-only surface.** It looks different from the untyped
   SDK, it has no counterpart in the C interface, and it is the one Mojo surface that links the
@@ -32,9 +38,13 @@ The owner has said what the Mojo SDKs are:
 - **The typed Mojo SDK is that surface, `komira_direct`.** Asked whether a typed SDK would exist
   beside the two, the owner said: "the typed mojo SDK is komira_direct". So there are two Mojo
   SDKs, not three.
+- **One Mojo.** Every Mojo package is built with the tree's one pinned compiler, and the owner ruled
+  that it is Mojo 1.2.0 only. `main` pins 1.1.0 today (`tools/build/platforms/table.bzl`);
+  komira-ai/komira#2296 moves the pin to 1.2.0 and drops 1.1.0. No package is built or published
+  for two Mojo versions (§7).
 
-This document designs both and computes what must be published for each. It adds no code and
-publishes nothing.
+This document records what slice 1 built, designs the rest of both SDKs, and computes what must be
+published for each. It adds no code and publishes nothing.
 
 Fixed before this design, and not reopened here:
 - **One C interface.** Every language's SDK uses the same calls
@@ -53,12 +63,13 @@ Fixed before this design, and not reopened here:
 
 - **the shared library**: `libkomira` (`libkomira.so` on Linux, `libkomira.dylib` on macOS), the
   engine built once as one library with a C interface. The Python wheel carries it today.
-- **C interface**: the 26 functions the shared library exports (`src/so/abi/komira.tsv`, ABI 1.10).
+- **C interface**: the functions the shared library exports, one row each in
+  `src/so/abi/komira.tsv` (ABI 1.11 on `main`).
 - **form**: one way to write a program: a language and the part of komira it uses. This is the word
-  of the task-examples design (komira-ai/komira#2495, `docs/design/task_examples_languages.md` on
-  its branch), which gives each form its own tree of task examples and its own tab on a task page.
-  Mojo has two forms in this design: **Mojo** (the untyped SDK, key `mojo`) and **Mojo physical
-  plan** (key `mojo_plan`).
+  of the task-examples design ([task_examples_languages.md](task_examples_languages.md)), which
+  gives each form its own tree of task examples and its own tab on a task page. Mojo has two forms
+  in this design: **Mojo** (the untyped SDK, key `mojo`) and **Mojo direct** (the physical-plan
+  surface, key `mojo_plan`).
 - **published**: a package on mopm. In the repository that means a member of `PACKAGES`.
 - **closure**: every library a library needs, directly or through the libraries it needs.
 - **wave**: a group of libraries that can be published together, because every library each of them
@@ -72,7 +83,8 @@ Fixed before this design, and not reopened here:
   installs the packages into an empty project, the way a user does, and runs the README examples
   against them (§9).
 - **logical plan**: the plan of what a query computes, before it is cut into pipelines
-  (`komira.plan.v1`). SQL is turned into one inside the shared library.
+  (`komira.plan.v1`). SQL is turned into one inside the shared library; a `LazyFrame` builds one in
+  Mojo and hands it over.
 - **Arrow C stream**: the standard C struct of the Arrow format (`ArrowArrayStream`) through which
   the library hands back a result in batches.
 - **sink**: the step that ends a pipeline and gathers its rows (aggregate, sort, collect, ...).
@@ -87,19 +99,49 @@ Fixed before this design, and not reopened here:
 
 | | Mojo: the untyped SDK, `komira` | Mojo direct, the typed SDK, `komira_direct` |
 |---|---|---|
-| what the user writes | files and SQL text, and later logical plans; reads rows back | the physical plan itself, in Mojo types (`PhysicalPlan`, `PipelineId`, its expressions and aggregates): pipelines, their operators and the step that ends each, run as written |
-| when names and types are checked | at run time, when the library binds the plan | the plan's shape when the user's program is compiled; its columns against the files' schemas when the plan is submitted (§5). Schemas as compile-time values are a later step of the same package (§6) |
+| what the user writes | a polars-shaped `LazyFrame` over files (`scan_parquet`, `filter`, `select`, `with_columns`, `group_by(...).agg(...)`, `sort`, `head`, `collect`), run as a logical plan; beside it, SQL text over bound files; reads rows back | the physical plan itself, in Mojo types (`PhysicalPlan`, `PipelineId`, its expressions and aggregates): pipelines, their operators and the step that ends each, run as written |
+| when names and types are checked | at run time: `collect` checks a frame's names and types against the files' schema before it sends the plan, and the library binds SQL | the plan's shape when the user's program is compiled; its columns against the files' schemas when the plan is submitted (§5). Schemas as compile-time values are the subject of komira-ai/komira#2560 (§6) |
 | what it rests on | the shared library's C interface (§1 to §3) | the engine's Mojo libraries, linked into the user's program (§5) |
 | what installing it compiles | `komira` and the 19 libraries of its closure (§4); no engine | `komira_direct` and the 88 libraries of its closure (`sdk_exec`, its 86 and `komira_error`), the engine among them; of these, 58 packages are still to publish (§5) |
-| built | first | second |
+| built | first: slice 1 is on `main`, not yet published | after `komira` (slices 6 to 10) |
 
-The untyped SDK comes first because the examples gate needs it and because it needs only four
-packages and one change to mopm (§4). The physical-plan surface needs the engine's closure
-published. The order of the work is not a question for the owner.
+The untyped SDK comes first because the task examples need it and because it needs only four
+packages and the shared-native support in mopm (§4). The physical-plan surface needs the engine's
+closure published.
 
 ## 1. The untyped SDK, `komira`: the page a stranger writes
 
-**PROPOSED.** The whole program:
+**EXISTS.** The whole program, the first example of
+[src/komira/README.md](../../src/komira/README.md) without the `COPY` that writes its input:
+
+```mojo
+from komira import col, scan_parquet
+
+def main() raises:
+    var trips = scan_parquet("trips.parquet")
+    print(
+        trips.filter(col("fare") > 5.0)
+        .group_by("city")
+        .agg(col("fare").sum().alias("total"), col("fare").count().alias("trips"))
+        .sort("city")
+        .collect()
+    )
+```
+
+It prints the answer as a table:
+
+```text
++-------+-------+-------+
+| city  | total | trips |
+| str   | f64   | i64   |
++-------+-------+-------+
+| Lyon  | 42.25 |     2 |
+| Paris |   8.5 |     1 |
++-------+-------+-------+
+2 rows
+```
+
+SQL sits beside the frame, over the same engine:
 
 ```mojo
 from komira import Session, files
@@ -107,18 +149,15 @@ from komira import Session, files
 def main() raises:
     var session = Session()
     session.add_sql_binding("trips", files("trips.parquet"))
-    var result = session.sql(
-        "SELECT city, count(*) AS trips FROM trips GROUP BY city ORDER BY city"
-    )
-    print(result)
+    print(session.sql("SELECT city, count(*) AS trips FROM trips GROUP BY city ORDER BY city"))
 ```
 
-The setup around it, on Linux x86_64 or macOS on Apple silicon (macOS is built, but the install test
-runs on Linux x86_64 only, so it is not yet proven there):
+**PROPOSED (slice 2a).** The setup around it, on Linux x86_64 or macOS on Apple silicon, once
+`komira-ai/komira` is published:
 
 ```sh
 mopm init --name hello
-# in the mopm.toml that init wrote, set: [toolchain] mojo = "1.1.0"
+# in the mopm.toml that init wrote, set [toolchain] mojo to the tree's one pinned Mojo (§7)
 mopm add komira-ai/komira
 mopm sync
 mopm build main.mojo -o main --prefix .mopm/.pixi/envs/default
@@ -133,46 +172,60 @@ The setup lines are sourced, not invented:
   installed source.
 
 *(inferred)* Building the user's own `main.mojo` the same way works too. The shared library comes
-with the package (§2), so the user installs nothing else.
+with the package (§2), so the user installs nothing else. Slice 2a's install test proves it.
 
 ### Its names, and the C calls each one makes
 
-The package is `komira-ai/komira`, imported as `komira`. It has three names of its own,
-`Session`, `files` and `Result`, and it raises `komira_error`'s `KomiraError`. `Session` has two
-methods, `add_sql_binding` and `sql`.
-Each one is a call the C interface already has. The Python package makes the same calls
-(`python/komira/_native.py`, `_session.py`, `_sources.py`).
+**EXISTS.** The package is `komira-ai/komira`, imported as `komira` (`src/komira/__init__.mojo`).
+Every call that can fail (`scan_parquet`, `files`, `Session()`, `add_sql_binding`, `sql` and
+`collect`) raises `komira_error`'s `KomiraError` by type (`raises KomiraError`). The frame's verbs,
+`Expr` and the `Result` accessors do not raise; `collect` reports what the verbs got wrong. Each C
+call is one the C interface already has.
 
-| name | what it is | the C calls (**EXISTS**, ABI version) |
+| name | what it is | the C calls (ABI version) |
 |---|---|---|
-| `Session(threads: Optional[Int] = None, memory_limit: Optional[Int] = None) raises` | one engine in the shared library; `Movable`, not `Copyable`; dropping it frees the context | `komira_ctx_new` (1.0), or `komira_ctx_new_with_options(threads, memory_limit)` (1.4) when either is given; `komira_ctx_free` (1.0) on drop |
-| `files(location: String) raises -> Files` | a source value; it does no I/O | none: it holds the location |
-| `session.add_sql_binding(name: String, source: Files) raises` | `name` reads `source` in later `sql` calls; binding a name again replaces it | `komira_add_sql_binding(ctx, name, source, len, KOMIRA_BIND_SESSION)` (1.10), with the source as `komira.plan.v1.WireBoundSource` bytes, encoded with the published `plan_proto` and `proto_codec` |
-| `session.sql(query: String) raises -> Result` | runs one statement, raises on any refusal | `komira_sql_stream(ctx, sql, &stream)` (1.3), then the stream is read into Mojo values (§3) |
-| `Result` | the answer: `num_rows()`, `num_columns()`, `column_names()`, `table()` (a `ref [self] Table`), and `Writable` for `print` | the stream's batches, read once and released (§3) |
-| `KomiraError` and `Stage`, from `komira_error` | what each call raises: `stage`, `step`, `code`, `status` and the message (Errors, below) | `komira_last_error` (1.0), `komira_last_error_code` and `komira_last_error_step` (1.7) |
+| `scan_parquet(source: String) -> LazyFrame` | a frame over local Parquet files: one file, a directory's files, or a glob, made absolute as `files` makes it. It reads nothing | none |
+| `LazyFrame`: `filter`, `select`, `with_columns`, `group_by` (to a `LazyGroupBy`, whose `agg` gives a frame), `sort`, `head` | each verb returns a new frame and reads nothing; a frame is a `Copyable` value | none |
+| `LazyFrame.collect() -> Result` | builds the frame's logical plan, a `komira.plan.v1.WirePlanEnvelope`, in Mojo from the published `plan_proto`, and runs it in a new `Session` of its own | `komira_parquet_source` (1.11), read by the two-call protocol, for the scan's schema and source; then `komira_plan_stream` (1.8) |
+| `Expr`, `col(name)`, `lit(value)` and `len()` | a value tree: `==` `!=` `<` `<=` `>` `>=`, `&` `\|` `~`, `+` `-` `*`, `alias`, and the aggregates `sum`, `mean`, `min`, `max` and `count`. An Int, Float64, String or Bool beside an `Expr` is a literal | none |
+| `Session(threads: Optional[Int] = None, memory_limit: Optional[Int] = None)` | one engine in the shared library; `Movable`, not `Copyable`; dropping it frees the context | `komira_ctx_new` (1.0), or `komira_ctx_new_with_options(threads, memory_limit)` (1.4) when either is given; `komira_ctx_free` (1.0) on drop |
+| `files(location: String) -> Files`, and `Files.location()` | a source value; it does no I/O | none: it holds the location |
+| `session.add_sql_binding(name: String, source: Files)` | `name` reads `source` in later `sql` calls; binding a name again replaces it | `komira_add_sql_binding(ctx, name, source, len, KOMIRA_BIND_SESSION)` (1.10), with the source as `komira.plan.v1.WireBoundSource` bytes, encoded with the published `plan_proto` and `proto_codec` |
+| `session.sql(query: String) -> Result` | runs one statement | `komira_sql_stream(ctx, sql, &stream)` (1.3), then the stream is read into Mojo values (§3) |
+| `Result`, and `Result(table)` | the answer: `num_rows()`, `num_columns()`, `column_names()`, `table()` (a `ref [self] Table`), and `Writable` for `print` | the stream's batches, read once and released (§3) |
+| `KomiraError`, `Stage`, `stage_of` and the codes, from `komira_error` | what each call raises: `stage`, `code`, `step`, `status` and `message` (Errors, below) | `komira_last_error` (1.0), `komira_last_error_code` and `komira_last_error_step` (1.7) |
 
-The behaviour:
+The behaviour, as the package README states it:
+- **The frame follows polars**, and komira's Python frames (`komira.pl`): output names (a column
+  keeps its name, an expression takes its leftmost input's, an aggregate its input's, `len()` is
+  `len`), `filter(a, b)` keeps the rows where every predicate is true, `with_columns` replaces in
+  place and adds after, `sum` over no values is 0, `sort` places NULLs first unless `nulls_last`,
+  and there is no row order without `sort`.
+- **What `collect` refuses**, at stage `BIND`, before the plan is sent: a column that is not there
+  (`COLUMN_NOT_FOUND`, naming the columns), an expression it builds no plan for
+  (`EXPRESSION_UNSUPPORTED`, spelled as the user wrote it), and two outputs of one verb with one
+  name (`NAME_DUPLICATED`). Operators and aggregates are over Int64, Float64, String and Bool
+  columns, `min` and `max` over numbers, and `/`, `//` and `%` are not offered; each such
+  expression is refused by name, never answered differently. Slice 3 adds the rest of komira.pl's
+  verbs and rules.
 - **Options.** `threads` and `memory_limit` mean what they mean in Python's `Session(threads=...,
-  memory_limit=...)`. Absent means the host's own value, and below 1 is refused before the call, as
-  Python's `_option` refuses it. The library returns NULL when the engine does not start, and
-  `Session()` then raises a fixed message, since there is no context to ask. Nothing reads an
-  environment variable: configuration is passed in code, not in the environment.
-- **`files`.**
-  - An empty location is refused. A leading `~` is expanded and a relative path is made absolute
-    against the working directory when `files` is called, as Python's `komira.files` does.
-  - The location may be a Parquet file or a glob, which is what the `files` arm of `WireBoundSource`
-    binds today (`src/so/bindings.mojo`).
-  - A location is passed to the library as written. The library refuses a scheme it does not read
-    (anything but `s3://`, `s3a://`, `az://`, `abfs://` and `abfss://`) with `STORAGE_URL_REFUSED`.
-    It refuses a readable remote scheme with no sealed credential with `CREDENTIALS_NOT_FOUND`
-    (`src/so/bindings.mojo`). `files` names no credential until slice 4.
-- **CSV and JSON.** The session runs SQL text, so it reads a CSV or JSON file through SQL's own
-  functions (`SELECT ... FROM read_csv('<file>')`), exactly as the SQL and TypeScript forms do.
-  That needs no `files`.
+  memory_limit=...)`. Absent means the host's own value, and below 1 is refused before the call
+  (`ARGUMENT_INVALID`). An engine that does not start is `CONTEXT_NOT_CREATED`. Nothing reads an
+  environment variable for configuration.
+- **`files` and `scan_parquet`.**
+  - An empty location and one holding a NUL byte are refused. A leading `~` or `~/` is expanded
+    through `HOME`, and a relative path is made absolute against the working directory and
+    normalized when `files` is called, as Python's `komira.files` does.
+  - A URL (`s3://`, `gs://`, `az://`, `abfs://`, `abfss://`) keeps its text, with its scheme
+    lower-cased. Binding one is refused with `CREDENTIALS_NOT_FOUND`, because `files` names no
+    credential until slice 4; the library refuses any other scheme when the source is bound.
+    `scan_parquet` reads local files only and refuses a URL.
+- **CSV and JSON.** A session reads a CSV or JSON file through SQL's own functions
+  (`SELECT ... FROM read_csv('<file>')`), as the SQL and TypeScript forms do. The frame's readers
+  for them come in slice 3.
 - **Threads.** The C interface allows one thread at a time per context (`libkomira_run_abi.md`,
   §7). `sql` and `add_sql_binding` take `mut self`, so the compiler holds a session to one caller
-  at a time. Two sessions share nothing.
+  at a time. Two sessions share nothing, and each `collect` has its own.
 - **Faults.** A fault the library treats as fatal ends the process. It does so for Python's and
   Node's callers too ([libkomira_run_abi.md](libkomira_run_abi.md), §8, the fail-fast list).
   Missing codec libraries are not such a fault: the library probes them before each run and
@@ -182,104 +235,87 @@ The behaviour:
 
 The owner asked for errors that say where a query failed: "is the error in logical plan parsing? Is
 it in logical plan optimization? Is it in building the physical plan? Or is it a runtime error?
-Like runtime error would be common to both komira and komira_direct sdk's." He then decided where
-they live: "we keep komira_error as a package and put all these in there ... It can be linked to
-both untyped and typed sdk's."
+Like runtime error would be common to both komira and komira_direct sdk's." The owner then decided
+where they live: "we keep komira_error as a package and put all these in there ... It can be linked
+to both untyped and typed sdk's."
 
-**The package.**
-- `komira_error` is one small package (`komira-ai/komira_error`). It holds every error a Mojo komira
-  package raises, each with the stage it belongs to. It imports nothing.
-- `komira` and `komira_direct` both import it. They are the owner's "untyped and typed sdk's".
+**The package (EXISTS).**
+- `komira_error` is one small package (`komira-ai/komira_error`, `src/komira_error`). It holds the
+  error type every Mojo komira package raises, each error with the stage it belongs to. It imports
+  nothing.
+- `komira` imports it, and `komira_direct` will. They are the owner's "untyped and typed sdk's".
 - So an error is one type wherever it comes from, and `komira_direct` does not depend on `komira` or
   on the shared library.
 
 **The stages, onto what the library already reports.** The library tells every refusal's step
 (`komira_last_error_step`, ABI 1.7: 1 parse, 2 bind, 3 optimize, 4 lower, 5 execute, 0 none;
-[libkomira_run_abi.md](libkomira_run_abi.md)). The owner's stages map onto those steps.
+[libkomira_run_abi.md](libkomira_run_abi.md)). `komira_error.stage_of(step, code)` maps them onto
+the owner's stages.
 
 | stage (`komira_error.Stage`) | the owner's words | the library's steps | examples of codes |
 |---|---|---|---|
-| `PARSE` | "logical plan parsing" | `parse`, and the decoding of a plan's bytes (step 0 with a `PLAN_WIRE_*` or decode code) | `SQL_SYNTAX_ERROR`, `PLAN_WIRE_UDFS_DROPPED` |
-| `BIND` | the second half of making the logical plan: names and types resolved | `bind`, which is also where a binding's refusals come (`add_sql_binding`) | `SQL_BIND_ERROR`, `BIND_SCOPE_NOT_A_TABLE`, `CREDENTIALS_NOT_FOUND`, `STORAGE_URL_REFUSED` |
+| `PARSE` | "logical plan parsing" | `parse`, and the decoding of a plan's bytes (no step, with a `PLAN_WIRE_*` code) | `SQL_SYNTAX_ERROR`, `PLAN_WIRE_UDFS_DROPPED` |
+| `BIND` | the second half of making the logical plan: names and types resolved | `bind`, which is also where a binding's refusals come (`add_sql_binding`); `collect`'s own checks | `SQL_BIND_ERROR`, `CREDENTIALS_NOT_FOUND`, `STORAGE_URL_REFUSED`, `COLUMN_NOT_FOUND` |
 | `OPTIMIZE` | "logical plan optimization" | `optimize` | `OPTIMIZE_UNRESOLVED_SCALAR` |
-| `PHYSICAL_PLAN` | "building the physical plan" | `lower`; in `komira_direct`, the checks at submit (§5) | `LOWERING_SINK_UNSERVED`, `PHYSICAL_PLAN_COLUMN_UNKNOWN` |
-| `RUNTIME` | "a runtime error" | `execute` | `MEMORY_BUDGET_EXCEEDED`, `QUERY_CANCELLED`, `STORAGE_IO`, `COPY_TYPE_UNSUPPORTED` |
-| `SETUP` | (before a query runs) | none: the library is not reached or a context is not made; and step 0 with any other code (a NULL or too-large argument, a codec library that cannot load) | `LIBRARY_VERSION_UNSUPPORTED`, `CPU_UNSUPPORTED`, a refused option |
+| `PHYSICAL_PLAN` | "building the physical plan" | `lower`; in `komira_direct`, the checks at submit (§5) | `LOWERING_SINK_UNSERVED`; **PROPOSED** for `komira_direct`: `PHYSICAL_PLAN_COLUMN_UNKNOWN` |
+| `RUNTIME` | "a runtime error" | `execute` | `MEMORY_BUDGET_EXCEEDED`, `QUERY_CANCELLED`, `STORAGE_IO` |
+| `SETUP` | (before a query runs) | none: the library is not reached or a context is not made; and no step with any other code | `LIBRARY_NOT_LOADED`, `LIBRARY_VERSION_UNSUPPORTED`, `CPU_UNSUPPORTED`, `ARGUMENT_INVALID` |
 
 `BIND` is a stage of its own, as Python has `BindError` beside `ParseError`. Together `PARSE` and
 `BIND` are the owner's "logical plan parsing".
 
-**The types.** **PROPOSED**, all in `komira_error`:
+**The types (EXISTS)**, all in `komira_error`
+([src/komira_error/README.md](../../src/komira_error/README.md)):
 - `Stage`: the six values above.
-- `KomiraError`: the one error type every Mojo komira package raises. It has:
-  - `stage: Stage`;
-  - `code: Optional[String]`;
-  - `step: Optional[String]`, the library's step name, when the error came from the library;
-  - `status: Optional[Int]`, the C call's status, when it came through the C interface;
-  - the message, which is its text.
+- `KomiraError`: the one error type every Mojo komira package raises, with `stage`, `code`, `step`,
+  `status` and `message`. `code`, `step` and `status` are none when there is nothing to say: an
+  error that never reached the C interface has no status. Printed, it is its message.
+- `stage_of(step, code)`: the table from the library's step and code to a stage.
+- The codes the Mojo packages raise themselves, as named constants: `ARGUMENT_INVALID`,
+  `COLUMN_NOT_FOUND`, `CONTEXT_NOT_CREATED`, `CPU_UNSUPPORTED`, `EXPRESSION_UNSUPPORTED`,
+  `LIBRARY_NOT_LOADED`, `LIBRARY_VERSION_UNSUPPORTED`, `NAME_DUPLICATED` and `RESULT_NOT_READ`.
+  **PROPOSED**, for `komira_direct` and the executor (slices 8 and 9):
+  `PHYSICAL_PLAN_SINK_UNSERVED`, `PHYSICAL_PLAN_RESULT_NOT_ROOT`, `PHYSICAL_PLAN_COLUMN_UNKNOWN` and
+  `PHYSICAL_PLAN_TYPE_MISMATCH`.
 
-  It is one type because a typed raise names one type *(inferred; slice 1's proof checks it)*. The
-  stage is what tells the errors apart.
-- The codes the Mojo packages raise themselves, each with its stage:
-  - `LIBRARY_VERSION_UNSUPPORTED` and `CPU_UNSUPPORTED` (`SETUP`), from `komira`;
-  - `PHYSICAL_PLAN_SINK_UNSERVED`, `PHYSICAL_PLAN_RESULT_NOT_ROOT`, `PHYSICAL_PLAN_COLUMN_UNKNOWN`
-    and `PHYSICAL_PLAN_TYPE_MISMATCH` (`PHYSICAL_PLAN`), from `komira_direct`.
-
-  The library's own codes keep their names. `komira_error` holds the one table from step and code
-  to stage. Its rule for reading a code from an engine error's text is the rule libkomira applies
-  (`error_code` in `src/so/session.mojo`), so `komira` and `komira_direct` name codes the same way.
+  The library's own codes keep their names.
 
 **Which package raises which stage.**
 
 | | `SETUP` | `PARSE` | `BIND` | `OPTIMIZE` | `PHYSICAL_PLAN` | `RUNTIME` |
 |---|---|---|---|---|---|---|
 | `komira` | yes | yes | yes | yes | yes (lowering, in the library) | yes |
-| `komira_direct` | yes (engine options) | no | no | no | yes (its checks at submit) | yes (the same executor, so the same codes) |
+| `komira_direct` (**PROPOSED**) | yes (engine options) | no | no | no | yes (its checks at submit) | yes (the same executor, so the same codes) |
 
-- **Where each field comes from in `komira`.** After a status other than 0, `komira` reads the three
-  last-error calls of the context before any other call on it. The message comes from
+- **Where each field comes from in `komira`.** After a status other than 0, `komira._lib` reads the
+  three last-error calls of the context before any other call on it. The message comes from
   `komira_last_error`, the code from `komira_last_error_code`, and the step from
-  `komira_last_error_step`; the stage comes from the table.
+  `komira_last_error_step`; the stage comes from `stage_of`.
 - **In `komira_direct`.** Its errors come from its own checks or from the engine's raised text. They
   have no `status`, since nothing crosses the C interface.
 
-**What a user writes.**
-
-To catch one stage and let the rest through:
+**What a user writes**, to catch one stage, as the package README's example does:
 
 ```mojo
 from komira import Session
-from komira_error import KomiraError, Stage
+from komira_error import Stage
 
 def main() raises:
     var session = Session()
     try:
-        print(session.sql("SELECT city, count(*) FROM trips GROUP BY city"))
+        print(session.sql("SELECT * FROM nosuch_table"))
     except e:   # a KomiraError
-        if e.stage == Stage.RUNTIME:
-            print("the query failed while running:", e)
+        if e.stage == Stage.BIND:
+            print("not bound:", e)
         else:
             raise e^
 ```
 
-To catch every error, from either package, the same way:
-
-```mojo
-from komira_direct import Engine, PhysicalPlan
-from komira_error import KomiraError
-
-def main() raises:
-    var engine = Engine()
-    var plan = PhysicalPlan()
-    # ... the plan of §5 ...
-    try:
-        print(engine.run(plan^))
-    except e:   # the same KomiraError type
-        print(e.stage, e.code, e)
-```
-
-*(inferred: that `except e:` gives `e` the raised type when the body raises one type is what typed
-raises provide; slice 1's standalone proof checks it.)*
+**Typed raises (EXISTS).** Every `komira` call that can fail is declared `raises KomiraError`, so `except e:`
+gives `e` that type. `tools/build/examples/typed_raises` holds, with no komira code, the uses the
+SDK makes of typed raises on the pinned compiler, as the repository asks of a claim about the
+compiler. One rule follows from them, and both READMEs state it: a `try` body that calls a komira
+function may call only functions that raise `KomiraError`.
 
 **How Python's and TypeScript's classes relate.**
 - **Python** picks a subclass by code, then by step:
@@ -294,135 +330,112 @@ raises provide; slice 1's standalone proof checks it.)*
 - **What Mojo keeps.** It keeps the code, the step and the message, so a program can match any of
   Python's distinctions. The stage is the owner's grouping.
 
-**Typed raises.**
-- `KomiraError` raised by type needs the pinned compiler's typed raises: `def sql(mut self, query:
-  String) raises KomiraError -> Result`.
-- No function under `src/` declares one yet. So slice 1 first proves them on the pinned Mojo with a
-  standalone program that uses no komira code, as the repository asks of a claim about the
-  compiler.
-- If they do not work there, every call raises a plain `Error` whose text starts with the stage and
-  the code. A later move to `KomiraError` would change the signatures, a public interface change,
-  so this is settled before the first release.
-
 ### `Result`, and `print(result)` when formatting fails
 
+**EXISTS** (`src/komira/result.mojo`, `src/komira/_display.mojo`).
 - **What it holds.** `Result` holds the `arrow.table.Table` read from the stream. `Table` is
   `Movable`, so `Result` lends it by `ref` and does not copy it.
 - **How `print(result)` looks.** It writes the result as a table between `+---+` rules: column
   names, a row of short type names, one line per row (at most 20), then the row count (`N rows`,
-  with `(showing 20, ... M more rows)` when rows were cut). A result with no columns prints `(empty:
-  0 columns, N rows)`.
-- **The printer.** It is `format_table`, which **EXISTS** in `sdk` (`src/sdk/table_display.mojo`)
-  and imports only `arrow`.
-  - It takes a `RecordBatch`, and a `Table` is chunked. So slice 1 moves it into `arrow` and gives
-    it a `Table` overload, which reads the first 20 rows across the chunks without consuming the
-    table.
-  - Its tests move with it: `src/sdk/tests/test_table_display_direct.mojo`,
-    `test_display_stats.mojo` and `test_display_width_non_ascii.mojo`, from `sdk`'s `test_srcs` to
-    `arrow`'s.
-  - `sdk`, its README and its other tests then import it from `arrow`. `komira` prints without
-    depending on `sdk`.
+  with `(showing 20, ... M more rows)` when rows were cut). A NULL prints as `NULL`.
+- **The printer.** `_display.mojo` has the layout of `sdk`'s `format_table`
+  (`src/sdk/table_display.mojo`), reading a chunked `Table` across its chunks. It is a copy, so
+  `komira` prints without depending on `sdk`. *(PROPOSED)* Moving `format_table` into `arrow`, so
+  that `sdk`, `komira` and `komira_direct` share one printer, is a change to `arrow` of its own.
 - **When formatting fails.**
-  - `format_table` is declared `raises`. A cell it cannot render raises, for example.
-  - `Writable`'s `write_to` cannot raise at the pinned compiler. Every one of the 67 `write_to`
-    methods under `src/` is declared without `raises` (`git grep -n "def write_to" --
-    'src/*.mojo'`), for example `def write_to[W: Writer](self, mut writer: W)` in
-    `src/arrow/schema.mojo`.
-  - So `Result` does not format inside `write_to`. `sql` formats the first 20 rows once, when it
-    builds the `Result`, and keeps the text.
-  - A query that ran is never lost to a printing failure. If formatting fails, `sql` still returns
-    the rows, and the `Result` keeps instead one fixed line naming the failure:
-    `komira: the result could not be printed: <format_table's message>`. The rows stay readable
+  - `Writable`'s `write_to` cannot raise at the pinned compiler, so `Result` does not format inside
+    `write_to`. It formats the first 20 rows once, when it is made, and keeps the text.
+  - A query that ran is never lost to a printing failure. If formatting fails (a date, binary or
+    decimal cell has no reader yet), the `Result` keeps the rows and, as its text, one fixed line
+    naming the failure: `komira: the result could not be printed: <why>`. The rows stay readable
     through `table()`.
   - `print(result)` writes the kept text, the table or that line, and cannot fail, so the user never
     sees a half-printed table.
-  - The cost is formatting at most 20 rows per query *(inferred: small next to running it)*.
 
 ### Logical plans
 
-The C interface's other way in is a logical plan: `komira_plan_stream(ctx, plan, len, &stream)`
-(1.8), with a `komira.plan.v1.WirePlanEnvelope`. Python's DataFrame terminals send one today.
+**EXISTS.** The C interface's other way in is a logical plan: `komira_plan_stream(ctx, plan, len,
+&stream)` (1.8), with a `komira.plan.v1.WirePlanEnvelope`. Python's DataFrame terminals send one,
+and so does `komira`'s `LazyFrame.collect()`:
+- `src/komira/_plan.mojo` builds the envelope (version 4) from the published `plan_proto` messages
+  and encodes it with `proto_codec`, with no I/O;
+- the library derives each node's output schema again and compares it
+  (`PLAN_WIRE_OUTPUT_SCHEMA_DIVERGED`), so `_plan.mojo` computes each node's schema by the rules
+  Python's `komira.pl` encodes, and its header states them;
+- `group_by(...).agg(...)` runs as an aggregate of slot columns under the projection that names
+  them, as Python's does.
 
-A Mojo logical-plan API over it rests only on what is published:
-- `plan_proto`'s `WirePlan` messages and `proto_codec`'s `encode_proto`;
-- the scan bindings `komira_parquet_schema`, `komira_csv_binding` and `komira_json_binding` (1.1),
-  which give each scan leaf its schema and fingerprint.
-
-It is the untyped SDK's frame API, not the physical-plan builder of §5. Its names belong with
-Python's two frame APIs ([dataframe_surface.md](dataframe_surface.md)), and it gets a design of its
-own (slice 5). It adds no library to publish.
+It is the untyped SDK's frame API, not the physical-plan builder of §5. Its names follow Python's
+polars-shaped skin ([dataframe_surface.md](dataframe_surface.md)). It adds no library to publish.
 
 ### What the C interface does not offer
 
 These are gaps in the C interface, listed for its own design. `komira` does not build around them
 in Mojo:
 - **`files` over CSV or JSON.** `WireFileSource` has no format field, so a `files` source is
-  Parquet. CSV and JSON register only one file at a time (`komira_register_csv`,
-  `komira_register_json`). SQL's `read_csv` and `read_json` cover the session meanwhile.
+  Parquet. SQL's `read_csv` and `read_json` cover the session meanwhile; the frame's readers of
+  slice 3 go through the plan entry.
 - **A spill directory.** A context takes only a worker count and a memory budget
   (`src/so/README.md`, "Not done").
 - **Cancel and progress for a plan run.** Only `komira_sql_stream_run` takes a run handle; there is
-  no `komira_plan_stream_run`.
+  no `komira_plan_stream_run`. So slice 4's cancel covers `sql`, and a frame's `collect` waits for
+  that call.
 - **A way to report which Mojo runtime the library was built with.** Python compares the runtime
   libraries' build ids itself (`python/komira/_runtime.py`). A call returning the build's Mojo
   version would let every binding check it the same way (§2).
-- **A printer of a result.** The library returns Arrow only. Each SDK prints in its own code. A
-  shared printer is the task-examples design's question (komira-ai/komira#2495, section 3).
+- **A printer of a result.** The library returns Arrow only. Each SDK prints in its own code.
 
 ## 2. How the shared library reaches a Mojo user
 
 **What the package carries, per platform.** The library already exists as the self-contained
 directory `//src/so:libkomira[dist]`, which the wheel copies whole into `komira/_lib/`
-(`python/BUCK`). `komira` carries the same files except the three Mojo runtime libraries, which the
-user's own Mojo already has (below).
+(`python/BUCK`). `komira`'s welded tests and README examples run against
+`//src/so:libkomira[mojo_host_dist]` (**EXISTS**), which is `[dist]` without the three Mojo
+runtime libraries the user's own Mojo already has (below). The published package carries the same
+files.
 
 | platform | files | built today |
 |---|---|---|
-| Linux x86_64 | `libkomira.so`, and the 11 native libraries it needs (`libkomira_<owner>_native.so.1`). Sizes: 3,752,832 bytes for the library, about 4.9 MB for the 11 (`src/so/README.md`, its size table) | yes |
+| Linux x86_64 | `libkomira.so`, and the native libraries it needs (`libkomira_<owner>_native.so.1`); slice 2a links them into the one file first (below) | yes |
 | macOS arm64 | `libkomira.dylib` alone: the native code is linked into it, with install name `@rpath/libkomira.dylib` | yes, on the farm's Macs |
 | Linux arm64 | none | no |
 
 Linux arm64, said for each package:
 - **`komira`** has no linux-arm64 build because the shared library has none. That is listed with
-  the gate's exceptions (the gate question of komira-ai/komira#2495).
+  the gate's exceptions ([task_examples_languages.md](task_examples_languages.md)).
 - **`komira_direct`** does not use the shared library, and it is not built for linux-arm64 either.
   No mopm package is built for linux-arm64 today ([docs/releases.md](../releases.md)), and its
   closure links `awslc`, whose static archive has no linux-arm64 build (`src/awslc/README.md`:
   "Not built: ... the linux arm64 assembly set"). It is outside the gate, so this is no gate
   exception.
 
-**mopm cannot carry it yet.** What a mopm package can declare today:
-- `[native.<id>]`: a static archive only, linked into the user's program (`mopm pack` refuses
-  anything else);
-- `[native-dependencies]`: a library from conda-forge, opened at run time (`mode = "load"`), as
-  `compression` opens libzstd.
+**How mopm carries it.** A mopm package used to declare only static archives (`[native.<id>]`,
+linked into the user's program) and conda-forge libraries opened at run time
+(`[native-dependencies]`). komira-ai/mopm#418 and komira-ai/mopm#419 let a package carry a
+provided shared native, a shared library the package builds itself, which mopm installs into the
+environment's `lib/`; komira-ai/buildrules#198 pins that mopm and lets `mojo_package` and
+`mojo_conda` carry one. What is left, in slice 2a:
+- **One file on Linux.** A package carries one shared native per platform. The macOS library is one
+  file already; the Linux one needs a separate shared library per native owner today. Slice 2a links
+  the native owners' code into `libkomira.so` as static archives, as on macOS, and the wheel and
+  the npm package take the same one file.
+- **The package.** `src/komira` gets its `mopm.toml`, `mopm-toolchain.toml` and `mopm.lock`, with
+  the one library as its shared native, as komira-ai/komira#2588 does for its three packages.
+- mopm's limits allow it *(inferred)*: the Linux package file is a few MB, under its 100 MB limit
+  per package file and 512 MiB unpacked.
 
-Both facts come from mopm's `docs/configuration.md` in komira-ai/mopm. Neither route carries a
-library komira builds itself as a shared library.
-
-**PROPOSED: a third kind in mopm.**
-- mopm's manifest already reads `[native.<id>] kind = "shared"`, but `mopm pack` and
-  `mopm publish` refuse it. komira-ai/mopm learns to pack and publish one: prebuilt shared
-  libraries that mopm installs into the environment's `lib/`, beside the conda-forge ones.
-- Whether the 11 native libraries land flat beside `libkomira.so` or in a `lib/` below it, as in
-  `[dist]`, is that design's choice. The run path `$ORIGIN/lib:$ORIGIN` finds either.
-- That is mopm's own pull request and design, then a bump of the mopm pin here.
-- mopm's limits allow it *(inferred)*. The Linux package file is about 9 MB, under its 100 MB
-  limit per package file and 512 MiB unpacked. The 12 libraries are files inside one package file,
-  so the limit of 20 package files per version does not count them.
-
-**How `komira` opens it.**
-- `komira` opens `libkomira.so` (`libkomira.dylib` on macOS) by name. That is the same way
-  `compression` opens `libzstd.so.1` from the environment's `lib/` *(inferred: through the same
-  search path mopm gives a `mode = "load"` library)*.
-- The 11 native libraries are found through its run path `$ORIGIN/lib:$ORIGIN`.
+**How `komira` opens it (EXISTS, `src/komira/_lib.mojo`).**
+- `komira` opens `libkomira.so` (`libkomira.dylib` on macOS) by name, from the loader's search
+  path. The installed package puts it in the environment's `lib/`, the way `compression` finds
+  `libzstd.so.1` there *(inferred: through the same search path mopm gives a `mode = "load"`
+  library; slice 2a's install test settles it)*.
 - The host's C++ runtime (`libstdc++.so.6`, `libgcc_s.so.1`), which `[dist]` leaves out for the
   host to give, must be in the environment or on the host. Which one gives it in a mopm project is
-  not verified yet *(inferred: the Mojo compiler's own environment has it)*, and slice 1's install
+  not verified yet *(inferred: the Mojo compiler's own environment has it)*, and slice 2a's install
   test settles it.
 - The user gives no path and sets no environment variable: configuration is passed in code, not
   in the environment.
-- The library is opened once per process and never closed:
+- Each `Session` opens the library, and it is never closed:
   - the library is linked `DF_1_NODELETE`, because the Mojo standard library's process-wide
     values must outlive it (`tools/build/mojo/shared_lib.bzl`);
   - the release callbacks of every stream it returns are its own code
@@ -432,65 +445,61 @@ library komira builds itself as a shared library.
 - The library needs `libKGENCompilerRTShared` and the two runtime libraries it needs in turn. A Mojo
   program has them loaded already.
 - The loader matches a needed library by name against the libraries already loaded. So the shared
-  library binds to the user's own runtime, and a second copy is never mapped *(inferred)*.
-- That is the first row of the measured table in
-  [mojo_runtime_pypi_vs_conda.md](mojo_runtime_pypi_vs_conda.md), which was measured in a Python
-  process with Modular's runtime loaded first. A Mojo program built by `mopm build` is not measured
-  yet. Slice 1's install test is that measurement.
+  library binds to the user's own runtime, and a second copy is never mapped. `komira`'s welded
+  tests run exactly that way, against `[mojo_host_dist]`: on Linux in the pull request check, and
+  on a farm Mac after merge (below, §9).
 - That is safe only for the same build of the runtime:
-  - `komira`'s `mopm.toml` says `mojo = ["1.1.0"]`, the pin the library is built with
-    (`tools/build/platforms/table.bzl`, every row);
+  - every package is built with the tree's one pinned Mojo (§7), and `komira`'s `mopm.toml` names
+    that one version;
   - `mopm add` resolves a package only for the project's Mojo.
   - So a program on another Mojo does not get this build of `komira`.
 - Python also compares the runtime's build ids before it loads the library (`_runtime.py`). The same
   check in Mojo waits on the C interface gap of §1: a call that reports the build's Mojo version.
 
 **The CPU.**
-- On Linux the library is built for x86-64-v3. `komira` reads the CPU's flags before it opens the
-  library. On a CPU without them it raises a `KomiraError` with code `CPU_UNSUPPORTED` naming the
-  missing flags, where Python raises `UnsupportedCpuError`.
+- On Linux the library is built for x86-64-v3. **EXISTS:** `komira` reads the CPU's flags before it
+  opens the library. On a CPU without them it raises a `KomiraError` with code `CPU_UNSUPPORTED`
+  naming the missing flags, where Python raises `UnsupportedCpuError`.
 - The variants directory of [isa_variants.md](isa_variants.md) (a `VARIANTS` manifest and an
-  x86-64-v2 floor) needs the same selector in Mojo as in Python. That is slice 3.
+  x86-64-v2 floor) is built for libkomira (komira-ai/komira#2149) and needs the same selector in
+  Mojo as in Python. That is slice 5.
 
 **Licences.**
 - `komira` carries no Modular runtime library, so no Modular licence file *(inferred)*.
-- It carries the notices of the third-party code inside the library and its native libraries, as
-  the wheel does ([wheel_licence_audit.md](wheel_licence_audit.md)).
+- It carries the notices of the third-party code inside the library, as the wheel does
+  ([wheel_licence_audit.md](wheel_licence_audit.md)).
 
 ## 3. The FFI boundary
 
-The FFI boundary is one private module, `komira._lib`. It owns every foreign pointer, and its
-`# FFI-BOUNDARY:` header says who owns and frees each one. Every `UnsafePointer` in it has an adjacent
-`# SAFETY:` comment saying why it is sound. The wildcard origins (`MutUntrackedOrigin`), which the
-repository allows only in a module's FFI internals, appear only there. So `komira._lib` takes a row
-in `tests/pointer_lint_ffi.tsv`, the pointer lint's list of FFI modules, naming the foreign resource
-it owns: "the libkomira shared library: its handle, the session's context, the C strings and buffers
-of each call, and the ArrowArrayStream each query returns". The repository already has the pattern
-in two places:
-- `src/so/tests/gate/*.mojo` and `src/tests/helpers/komira_plan_harness/door.mojo` open libkomira
-  from Mojo and call it;
-- `compression/codec_libraries.mojo` has a process-wide handle slot and a raising opener.
+**EXISTS.** The FFI boundary is one private module, `komira._lib` (`src/komira/_lib.mojo`). It owns
+every foreign pointer, and its `# FFI-BOUNDARY:` header says who owns and frees each one. Every
+`UnsafePointer` in it has an adjacent `# SAFETY:` comment saying why it is sound. It has its row in
+`tests/pointer_lint_ffi.tsv`, the pointer lint's list of FFI modules, and so does the stand-in
+library its tests open.
 
 | foreign thing | who owns it | who frees it, and when |
 |---|---|---|
-| the library handle (`OwnedDLHandle`) | `komira._lib`, in one process-wide slot, opened on the first `Session()` | never: the library stays open (§2) |
+| the library handle (`OwnedDLHandle`) | a heap slot the `Library` value owns, opened by each `Session` | the slot's memory when the `Library` is dropped; the handle is never closed (§2) |
 | the context (`void *` from `komira_ctx_new*`) | the `Session`, as a private `Int` word | `komira_ctx_free`, once, when the `Session` is dropped |
-| C strings (name, path, SQL text) | `komira._lib`: a NUL-terminated copy of the Mojo `String`, built for the call; a `String` holding a NUL is refused first, as Python refuses one | the copy is dropped after the call. The library copies what it keeps |
-| `WireBoundSource` bytes | `komira._lib`, a `List[UInt8]` from `encode_proto` | dropped after the call; the library copies them |
-| error text and code (the two-call protocol) | `komira._lib`: it asks for the length, then allocates exactly that and asks again | dropped once copied into the `KomiraError` |
-| the `ArrowArrayStream` struct | `komira._lib`, allocated on the heap and zeroed. `arrow_ipc/c_data_stream.mojo` records that a stack slot is unsound for its scratch schema and array structs, because the compiler may reuse the slot; the same holds for the stream struct *(inferred)* | the library fills it only on success. `arrow_ipc.c_stream_table.drain_record_batch_stream_table` copies every buffer into a `Table` and calls the stream's `release` once, on every path, unless the stream is already released. Then `komira._lib` frees the struct |
+| C strings (a table name, the SQL text, a Parquet path) | a NUL-terminated copy of the Mojo `String`, built for the call; a `String` holding a NUL is refused first, as Python refuses one | the copy is dropped after the call. The library copies what it keeps |
+| `WireBoundSource` and `WirePlanEnvelope` bytes | a `List[UInt8]` from `encode_proto` that the caller owns | dropped after the call; the library copies or decodes them before it returns |
+| `WireParquetSource` bytes, and the error text and code (the two-call protocol) | `komira._lib`: it asks for the length, then allocates exactly that and asks again | dropped once copied into a `String`, a `KomiraError` or the decoded source |
+| the `ArrowArrayStream` struct | `komira._lib`, allocated on the heap, since a stack slot is not kept alive across the callbacks (as `arrow_ipc`'s `c_data_stream.mojo` records for its scratch structs) | the library fills it only on success. `arrow_ipc`'s `drain_record_batch_stream_table` copies every buffer into a `Table` and calls the stream's `release` once, on every path. Then `komira._lib` frees the slot, on every path |
 
-The steps on the first `Session()`:
-1. Open the library.
-2. Resolve `komira_abi_version` alone and call it. A major other than 1 is refused. So is a minor
-   below 10, because `add_sql_binding` needs 1.10. The refusal is a `KomiraError` with code
-   `LIBRARY_VERSION_UNSUPPORTED` that names both versions.
-3. Resolve the other calls.
+The checks when a `Session` opens the library:
+1. On Linux x86_64, the CPU's flags against x86-64-v3 (`CPU_UNSUPPORTED`), before the library is
+   opened.
+2. Open the library (`LIBRARY_NOT_LOADED` when the loader cannot).
+3. Resolve `komira_abi_version` alone and call it. A major other than 1 is refused, and so is a
+   minor below 11, because `komira_parquet_source` is 1.11 (`LIBRARY_VERSION_UNSUPPORTED`, naming
+   both versions).
+4. Check that every call the package makes is there.
 
 No public name takes or returns a pointer:
-- `Session` holds an `Int`;
+- `Session` holds a `Library` value and an `Int`;
 - `Files` holds a `String`;
-- `Result` holds a `Table`;
+- `LazyFrame`, `LazyGroupBy` and `Expr` hold strings and value trees;
+- `Result` holds a `Table` and a `String`;
 - `KomiraError` holds strings and an `Int`.
 
 `arrow_ipc`'s `CArrowArrayStream` is a public struct with pointer fields, so `komira` imports it
@@ -498,46 +507,43 @@ only inside `komira._lib` and never names it in its own API.
 
 ## 4. What `komira` needs published
 
-`komira` imports `komira_error` (for `KomiraError`), `arrow` (for `Table` and `format_table`),
-`arrow_ipc` (to read the stream) and `plan_proto` with `proto_codec` (for `WireBoundSource`).
-`komira_error` is new and imports nothing. Their closures, from `./buck2 uquery
-"deps(//src/<name>:<name>)" --output-attribute deps` with the `deps` attribute walked and test
-dependencies left out:
-- `arrow` (11 libraries, with itself): `arrow`, `atomic_alias`, `byte_buffer`, `compression`,
-  `containers`, `counters`, `host_probe`, `libc`, `lz4`, `simd_ops` and `zlib`.
-- `arrow_ipc`: `arrow`'s closure, plus `async_api` and itself.
-- `plan_proto` (5 libraries, with itself): `encoding`, `json`, `plan_proto`, `proto_codec` and
-  `protobuf`.
+`komira` imports `komira_error` (for `KomiraError`), `arrow` (for `Table`), `arrow_ipc` (to read the
+stream) and `plan_proto` with `proto_codec` (for `WireBoundSource`, `WirePlanEnvelope` and
+`WireParquetSource`). `komira_error` imports nothing. **EXISTS:** `src/komira/BUCK`'s `deps` list
+the whole closure, 19 libraries:
+- `arrow`'s closure: `arrow`, `atomic_alias`, `byte_buffer`, `compression`, `containers`,
+  `counters`, `host_probe`, `libc`, `lz4`, `simd_ops` and `zlib`;
+- `arrow_ipc`: `arrow`'s closure, plus `async_api` and itself;
+- the `plan_proto` set: `encoding`, `json`, `plan_proto`, `proto_codec` and `protobuf`;
+- `komira_error`.
 
-Of those 18, all are published except two:
-- `arrow`: UNPUBLISHED.md's reason is "none". Its README has examples and every library it imports
-  is published.
-- `arrow_ipc`: its reason is "depends on an unpublished library", namely `arrow`.
+All are published except `arrow`, `arrow_ipc` and `komira_error`, which are rows of
+[release/UNPUBLISHED.md](../../release/UNPUBLISHED.md) on `main`. So the untyped SDK publishes
+**four packages**, in this order, each after the ones it imports:
+- `arrow`, then `arrow_ipc`, then `komira_error`: komira-ai/komira#2588 (open) moves them to the
+  package layout and into the release;
+- then `komira`, in slice 2a, once the Linux library is one file and the package carries it (§2).
 
-So the untyped SDK publishes **four packages**, `komira_error`, `arrow`, `arrow_ipc` and `komira`,
-plus the mopm change of §2. Notes on them:
-- **Coverage.** By the census of 2026-10-10 (each library's `coverage_census.tsv`), `arrow` has
-  67.8% line coverage of 7,042 lines and `arrow_ipc` 86.1% of 6,827. The repository holds every
-  package a pull request touches to 99% line and branch coverage, so both need tests first. The pull
-  request's check measures again.
+Notes on them:
+- **Coverage.** The repository holds every package a pull request touches to 99% line and branch
+  coverage. komira-ai/komira#2578 measured `komira` and `komira_error` above it, and
+  komira-ai/komira#2588's check measures `arrow` and `arrow_ipc` (its "Decisions" give the numbers
+  and the query); the pull request that publishes each measures again.
 - **Names.** All four are in the registry's `komira-ai` namespace. `arrow` and `arrow_ipc` are
-  listed in `release/prod_claimed_names.txt` already, as the flat names they were claimed under. The owner has created `komira-ai/komira` and
-  `komira-ai/komira_error` on beta and on prod, so slice 1 waits on no registry step. Slice 1 adds
-  the two names to that file, each on its own line in sorted order, because its check still holds
-  every release member to it (§5, "Names").
-- **Why a binding, not `komira_register_parquet`.** The first slice binds a file through
-  `komira_add_sql_binding`, with the source encoded as protobuf, although `komira_register_parquet`
-  (1.1) takes a bare path. Sources are values in every SDK (credentials_and_writes.md, decision 12),
-  and the same `files` value later carries a credential for a remote file, which
-  `komira_register_parquet` cannot. The encoding libraries are published already, and the logical
-  plans of slice 5 need them anyway. Their cost is the five libraries of the `plan_proto` set,
-  counted in the 19 below.
+  listed in `release/prod_claimed_names.txt` already. The owner created `komira-ai/komira` and
+  `komira-ai/komira_error` on beta and on prod, so publishing waits on no registry step. The pull
+  request that adds each to the release adds its name to that file, on its own line in sorted
+  order, because its check still holds every release member to it (§5, "Names").
+- **Why a binding, not `komira_register_parquet`.** `files` binds through `komira_add_sql_binding`,
+  with the source encoded as protobuf, although `komira_register_parquet` (1.1) takes a bare path.
+  Sources are values in every SDK (credentials_and_writes.md, decision 12), and the same `files`
+  value later carries a credential for a remote file, which `komira_register_parquet` cannot. The
+  frame's logical plans need the same encoding libraries, which are published already.
 
 The engine is compiled once, by the release, into the shared library, as it is for the wheel. A
 user's build of a program that imports `komira` compiles `komira` and the 19 libraries of its
-closure: `komira_error`, the 13 of `arrow` and `arrow_ipc`, and the 5 of the `plan_proto` set. None
-of them is an engine library *(inferred: a `.mojoc` holds no machine code, so the user's build
-compiles every library it imports)*.
+closure. None of them is an engine library *(inferred: a `.mojoc` holds no machine code, so the
+user's build compiles every library it imports)*.
 
 ## 5. Mojo direct: `komira_direct`
 
@@ -831,8 +837,8 @@ test dependency. The walk does not count it, and a package lists it under `[dev-
 
 #### The 56, in publishing order
 
-`arrow` and `arrow_ipc` (waves 1 and 2) are published by slice 1 for the untyped SDK (§4), so 54
-are left when this surface starts.
+`arrow` and `arrow_ipc` (waves 1 and 2) are published for the untyped SDK by
+komira-ai/komira#2588 (§4, slice 2a), so 54 are left when this surface starts.
 
 The wave of a library is one more than the highest wave among its unpublished BUCK `deps`. Wave 1
 needs only published libraries. Libraries in the same wave do not depend on each other, so they can
@@ -986,14 +992,15 @@ top-n stages, `expr`'s `ExprX` traits, `plan_expr.typed_schema` and `sdk.auto_sc
 execution path not kept", [port_audit/sdk_group.md](port_audit/sdk_group.md)), and no test runs
 such a program end to end. If it comes, it is more of `komira_direct`'s builder, raising the same
 `komira_error.KomiraError`, and it publishes the libraries it adds beyond the engine's closure
-(`eval`, `op_agg_stage` and `op_join_stage` among them). This design gives it no slice; it needs a
-design of its own after slice 10.
+(`eval`, `op_agg_stage` and `op_join_stage` among them). This design gives it no slice. That design
+is komira-ai/komira#2560 (open), which puts compile-time schemas in `komira_direct`'s first slice
+(§11).
 
 ## 7. The Mojo rules, and what a user's build needs
 
 How the two packages obey the rules:
 - **No pointer type in a public API.**
-  - `komira`'s public names hold values: an `Int`, a `String`, a `Table`, strings (§3).
+  - `komira`'s public names hold values: strings, value trees, an `Int` and a `Table` (§3).
   - `komira_direct` exposes its own values (`Engine`, `PhysicalPlan`, `PipelineId`, its
     expressions and aggregates) and `arrow`'s `Schema` and `RecordBatch`.
   - The IR it emits is pointer-free in its public fields too (`physical_plan.mojo`'s header says it
@@ -1004,8 +1011,9 @@ How the two packages obey the rules:
   no FFI of its own: native code stays in the engine libraries that own it. `//:pointer_lint` runs
   over both, like every library under `src/`.
 - **Packaging is `.mojoc`, and `deps` list the whole closure.**
-  - Both are `mojo_package`s from their first commit, so each library is a `.mojoc` and each
-    package a `.conda` with a `mopm.toml`.
+  - Each library is a `.mojoc`. `komira` and `komira_error` are `mojo_library` targets on `main`;
+    each becomes a package, a `.conda` with a `mopm.toml`, in slice 2a, as komira-ai/komira#2588
+    does for `komira_error`. `komira_direct` is a package from its first commit.
   - Their BUCK `deps` are their whole closures: 19 libraries for `komira`, with `komira_error`
     (§4); `komira_error`, `sdk_exec` and its 86 for `komira_direct` (§5).
   - Each `mopm.toml` `[dependencies]` names only what the package imports. mopm resolves the rest
@@ -1017,9 +1025,9 @@ A user's build needs:
 
 | | what | where it is fixed |
 |---|---|---|
-| Mojo | `1.1.0`, the one Mojo every package and the shared library are built for | `MOJO` in [packages.bzl](../../release/readme_e2e/packages.bzl), `mojo = ["1.1.0"]` in each `mopm.toml`, `tools/build/platforms/table.bzl` |
-| mopm | a mopm with pixi on `PATH`. `komira` needs the first mopm with shared natives (§2); the repository builds with mopm 0.0.138 today | `MOPM` in packages.bzl, `mopm-toolchain.toml` |
-| the project | `mopm init`, `[toolchain] mojo = "1.1.0"` (init writes mopm's own default, and `mopm add` resolves the newest build for the project's Mojo), `mopm add komira-ai/komira`, `mopm sync` | the `prod-add` job ([docs/ci.md](../ci.md)) |
+| Mojo | the tree's one pinned Mojo, which every package and the shared library are built with, and no other. The owner ruled it is Mojo 1.2.0 only; `main` pins 1.1.0 until komira-ai/komira#2296 moves the pin and drops 1.1.0, and `komira` is published after that | `tools/build/platforms/table.bzl`, `MOJO` in [packages.bzl](../../release/readme_e2e/packages.bzl), the Mojo version in each `mopm-toolchain.toml` and `mopm.toml` |
+| mopm | a mopm with pixi on `PATH`. `komira` needs a mopm that carries a provided shared native (komira-ai/mopm#418, komira-ai/mopm#419), pinned here through buildrules (§2) | `MOPM` in packages.bzl, `mopm-toolchain.toml` |
+| the project | `mopm init`, `[toolchain] mojo` set to that one pin (init writes mopm's own default, and `mopm add` resolves the newest build for the project's Mojo), `mopm add komira-ai/komira`, `mopm sync` | the `prod-add` job ([docs/ci.md](../ci.md)) |
 | platform | Linux on x86_64 or macOS on arm64. Neither Mojo package is built for linux-arm64 (§2 says why for each) | [docs/releases.md](../releases.md) |
 | host | what the Python wheel needs on Linux: glibc 2.35 or newer and an x86-64-v3 CPU, since the same shared library is inside it | [docs/install.md](../install.md) |
 | system libraries | `compression` opens libzstd, libbz2 and liblzma, and `zlib` and `lz4` open libz and liblz4, at run time. Each package declares them as `[native-dependencies]`, so `mopm sync` installs them from conda-forge | those packages' `mopm.toml`, `tools/build/package/system_libs.bzl` |
@@ -1027,14 +1035,17 @@ A user's build needs:
 ## 8. The relation to the C interface
 
 `komira` makes the same `komira_sql_stream` call as the Python and Node packages, and the same
-`komira_add_sql_binding` call as Python (Node registers with `komira_register_parquet`). So every
-language takes the same route from the C interface down:
+`komira_add_sql_binding` call as Python (Node registers with `komira_register_parquet`). Its frame
+makes the same `komira_plan_stream` call as Python's frames. So every language takes the same
+route from the C interface down:
 
 ```
-Python  Session.sql ──┐
-Node    Session.sql ──┼── komira_sql_stream ── libkomira: parse, bind, optimize, lower, execute ──
-Arrow C stream
-Mojo    Session.sql ──┘
+Python  Session.sql ─────┐
+Node    Session.sql ─────┼─ komira_sql_stream ─ libkomira: parse, bind, optimize, lower, execute
+Mojo    Session.sql ─────┘                                                      │
+                                                                     Arrow C stream back
+Python  komira.pl frames ─┐                                                     │
+Mojo    LazyFrame.collect ┴─ komira_plan_stream ─ libkomira: bind, optimize, lower, execute
 ```
 
 What differs for a Mojo caller, beside Python:
@@ -1046,6 +1057,7 @@ What differs for a Mojo caller, beside Python:
 | the result | the Arrow C stream handed to pyarrow, read once | the stream read into an `arrow` `Table`, released at once (§3) |
 | errors | `KomiraError` and its subclasses from code and step | `KomiraError` with the same code, step, status and message (§1) |
 | threads | a lock per session | the compiler holds it (`mut self`) |
+| the frame's plan | built in Python by `komira.pl` | built in Mojo by `komira._plan`, by the same schema rules (§1) |
 
 The physical-plan surface has no C counterpart, and it never crosses a process or a build. So the
 physical IR needs no wire form for it.
@@ -1057,19 +1069,28 @@ The two kinds of Mojo example follow the one documentation and test framework
 
 ### README examples
 
-Every README example of `komira` and of `komira_direct` runs twice in the pull request check.
+Every README example of `komira` and of `komira_direct` runs in the pull request check, and again
+against the installed packages.
 
-1. **The welded README gate** (**EXISTS** for every library). Each `mojo` fence of the README is
-   cut into a program, compiled against the library's `.mojoc` and its closure in the build, and
-   run ([tools/build/mojo/README.md](../../tools/build/mojo/README.md)). For `komira` the run needs
-   the shared library on the loader's path:
-   - **PROPOSED**: `komira`'s tests are given `//src/so:libkomira[dist]`'s directory the way
-     buildrules gives a package's conda-forge libraries to its tests, by a library directory
-     (`--lib-dir`).
-   - A test run is not a user's configuration, so this is not the configuration by environment
-     variable that the repository forbids *(inferred)*.
-2. **The install test** (**EXISTS**: `//release/readme_e2e/verify:<name>`). It is what a stranger
-   does, run offline ([tools/build/readme_e2e/README.md](../../tools/build/readme_e2e/README.md)):
+1. **The welded README gate** (**EXISTS**, for `komira` and `komira_error` among every library).
+   Each `mojo` fence of the README is cut into a program, compiled against the library's `.mojoc`
+   and its closure in the build, and run ([tools/build/mojo/README.md](../../tools/build/mojo/README.md)).
+   For `komira` the run needs the shared library on the loader's path:
+   - `mojo_library`'s `lib_dirs` names `//src/so:libkomira[mojo_host_dist]`, and its directory
+     reaches every run of the welded tests and README examples as `--lib-dir`, the way buildrules
+     gives a package's conda-forge libraries to its tests. A test run is not a user's
+     configuration, so this is not configuration by environment variable.
+   - `src/komira` and `src/komira_error` are in `//release:darwin_src_libs`, so after merge
+     release-macos.yml runs the same tests and examples on a farm Mac against the macOS library
+     ([docs/ci.md](../ci.md), "The macOS build of every //src library"). No pull request builds that
+     list. Once `komira` is published (slice 2a) it joins `//release:mopm_darwin_libs`, the macOS
+     part of the pull request check (AGENTS.md).
+   - A README example writes its own input first, with SQL's `COPY (SELECT ...) TO
+     'trips.parquet'`, which runs through the shared library like any query, and asserts the rows
+     it reads back, as documentation_tests.md judges README examples by exit status.
+2. **The install test** (**EXISTS** for the published packages:
+   `//release/readme_e2e/verify:<name>`). It is what a stranger does, run offline
+   ([tools/build/readme_e2e/README.md](../../tools/build/readme_e2e/README.md)):
    - it makes an empty project (`mopm.toml` with a name and version, `[toolchain] mojo` and an empty
      `[dependencies]`);
    - it runs `mopm add komira-ai/<name>@=<version> --overlay <staged set>`, the same `.conda` files
@@ -1078,160 +1099,182 @@ Every README example of `komira` and of `komira_direct` runs twice in the pull r
    - it compiles each README example with the pinned Mojo against the installed prefix only, and
      runs it with an empty working directory.
 
-   Today the tool links static archives only. For `komira`, **PROPOSED** in slice 1:
+   **PROPOSED**, in slice 2a, for `komira`:
    - the tool installs the shared native into the prefix's `lib/`, and the program finds it there;
-   - a scenario of the tool's own holds this, with a negative case: a package whose shared native is
-     missing fails at `run`, naming the library.
+   - beside the README examples, two scenarios run from the installed package on Linux and on a
+     farm Mac, each output compared byte for byte: one SQL query and one `LazyFrame` query
+     (`scan_parquet`, `filter`, `group_by` with `agg`, `sort`, `collect`) over one Parquet file;
+   - a negative case: a package whose shared native is missing fails the install test, naming the
+     library.
 
-A README example writes its own input first, with SQL's `COPY (SELECT ...) TO 'trips.parquet'`,
-which runs through the shared library like any query. It asserts the rows it reads back, as
-documentation_tests.md judges README examples by exit status. The release then adds `komira` to the
-packages the `prod-add` job installs from the prod registry ([docs/ci.md](../ci.md)). That runs in
-the release workflow, not in the pull request check, which runs only the build and unit tests.
+The release then adds `komira` to the packages the `prod-add` job installs from the prod registry
+([docs/ci.md](../ci.md)). That runs in the release workflow, not in the pull request check, which
+runs only the build and unit tests.
 
 ### Task-page examples
 
-The task pages ([docs/tasks/](../tasks/README.md)) follow komira-ai/komira#2495, which owns the
-runner.
-- **The runner.** komira-ai/komira#2495's `mojo_task_examples` builds each `example.mojo` in the
-  pull request's check, runs it from an empty directory, and compares what it prints with
-  `expected_output.txt`, byte for byte. It is given the shared library as the README gate is. After
-  merge, the release runs the same examples against the installed packages, with
-  komira-ai/komira#2495's exact compare added to the install test's phases (its slice 5).
-- **The output.** It is `format_table`'s text in both Mojo forms, since `print(result)` writes it
+The task pages ([docs/tasks/](../tasks/README.md)) follow
+[task_examples_languages.md](task_examples_languages.md), which owns the runner.
+- **The runner (PROPOSED, slice 2b).** That design's `mojo_task_examples` builds each
+  `example.mojo` against the installed `komira` package, runs it from an empty directory, and
+  compares what it prints with `expected_output.txt`, byte for byte, with a macOS twin of each.
+  Its six `refuses_*` targets show that it goes red, naming the line, on a wrong expected output,
+  an example that raises, one that does not compile, and the three ways a probe can be wrong.
+- **The output.** It is the `Result` table text in both Mojo forms, since `print(result)` writes it
   for `komira`'s `Result` and for `komira_direct`'s (§5).
 - **The trees, one per form, each in its package:**
   - Mojo (key `mojo`): `src/komira/docs/tasks/<rank>-<slug>/`;
   - Mojo direct (key `mojo_plan`): `src/komira_direct/docs/tasks/<rank>-<slug>/`.
 
   Each holds `example.mojo`, `expected_output.txt` and `page.md`. A form draws its tab only once its
-  package is published (komira-ai/komira#2495, section 1).
-- **How many of the 80 tasks the Mojo form can show.** The same range as the SQL form, because it
-  runs SQL text. The counts are komira-ai/komira#2495's ("What each form can show"), from the one
-  text search it writes out:
-  - "Cannot be shown in SQL today, for a reason other than work not yet done: 5. Ranks 31 and 93
-    read cloud storage with a credential, which SQL text cannot name. Ranks 22, 89 and 90 store rows
-    in a database with Python's `sqlite3`, and komira writes to no database."
-  - "Rank 60 ... has no SQL in its Python example ... That is not shown to be impossible in SQL, so
-    it is counted with the tasks whose SQL is written first."
-
-  For Mojo, ranks 31 and 93 leave the 5 once `files` names a credential (slice 4), so its floor is
-  then 3. This design does not count them again.
+  package is published. The first Mojo example is rank 75; every other task's `mojo` record stays
+  `not-shown` with its reason until its example is written.
+- **Frame or SQL.** A Mojo task example is written with the frame where the frame has the verbs it
+  needs, since the owner wants the SDK to look like polars, and with `sql` beside it where it does
+  not yet (slice 3 adds the verbs).
+- **How many of the catalogue's tasks the Mojo form can show.** At least the SQL form's, because
+  `sql` sits beside the frame. The counts are task_examples_languages.md's, from the one text search
+  it writes out. Of the tasks SQL cannot show for a reason other than work not yet done, ranks 31
+  and 93 read cloud storage with a credential, which SQL text cannot name, and ranks 22, 89 and 90
+  store rows in a database with Python's `sqlite3`, and komira writes to no database. For Mojo,
+  ranks 31 and 93 leave that list once `files` names a credential (slice 4). This design does not
+  count them again.
 
 ## 10. Tests of `komira` itself
 
-The welded tests in `src/komira/tests/`, each in `test_srcs`, cover the following.
+**EXISTS.** The welded tests in `src/komira/tests/`, each in `test_srcs` (`src/komira/BUCK` says what
+each holds):
+- `test_plan`: a frame's plan, its types and its refusals, with no library;
+- `test_frame`: `LazyFrame` queries that answer, and what `collect` refuses, against libkomira
+  itself; the README's first program prints its table, and the same query in SQL prints the same
+  text;
+- `test_session`: SQL queries that answer: one binding, a glob, a CSV file through `read_csv`, a
+  name bound again, two sessions, zero rows and more than twenty;
+- `test_refusals`: each refusal of libkomira itself, with its stage, code, step and status;
+- `test_library`: the checks before the library is used (a missing library, an old or foreign ABI,
+  a missing call, the CPU flags) and every way a refusal is read, against stand-in libraries the
+  test builds;
+- `test_files`: what `files` keeps, refuses and sends;
+- `test_working_directory`: a relative location with no working directory, and `~` with no `HOME`;
+- `test_display`: the printer's exact text, chunks, the row limit, every type name and reader, and
+  a `Result` whose cell cannot be printed.
 
-The happy path:
-- one session, one binding, one query, over a Parquet file the test writes with `COPY`;
-- a glob of two files;
-- a CSV file read through `read_csv` in the SQL;
-- binding a name again replaces it;
-- two sessions in one process share nothing;
-- `Result` over zero rows, and over more than 20 rows (the printer's "more rows" line).
+`src/komira_error/tests/test_komira_error.mojo` holds the step-to-stage table, the fields, and typed
+and plain catches, and `tools/build/examples/typed_raises` holds the compiler's typed raises with no
+komira code.
 
-Refusals, each asserted by its exact message and by the `stage`, `code`, `step` and `status` of its
-`KomiraError`:
-- a parse error, with the line and column;
-- an unknown table (`bind`);
-- a missing file;
-- a glob that matches nothing;
-- `files("")`;
-- `files("http://...")` (`STORAGE_URL_REFUSED`) and `files("s3://b/k.parquet")` with no credential
-  (`CREDENTIALS_NOT_FOUND`);
-- a NULL context from the library (the fixed message), and a library that cannot be opened, both
-  at stage `SETUP`;
-- a CPU without the x86-64-v3 flags (`CPU_UNSUPPORTED`), given stand-in flags by the test;
-- a cell `format_table` cannot render: `sql` returns the rows, `table()` reads them, and `print`
-  writes the fixed line;
-- the stage of a refusal at each library step: `parse` gives `PARSE`, `bind` gives `BIND`,
-  `optimize` gives `OPTIMIZE`, `lower` gives `PHYSICAL_PLAN`, `execute` gives `RUNTIME`, step 0 with
-  a plan-decode code gives `PARSE`, and step 0 with any other code gives `SETUP`;
-- a relative path and a `~` path made absolute by `files`;
-- `Session(threads=0)` and `Session(memory_limit=0)`;
-- a SQL text holding a NUL;
-- a library whose ABI major is not 1, or whose minor is below 10 (`LIBRARY_VERSION_UNSUPPORTED`),
-  given a stand-in library built for the test.
+Together they follow every place a call can fail, in call order: opening the library, the options,
+a context, a source, a frame's plan, each C call's refusal, each engine stage through real SQL, and
+printing. Everything below the C interface is libkomira's, already tested by its gate drivers.
 
-That list covers each branch of `komira`'s names and of `komira._lib`:
-- each argument's refusal;
-- each step at which a C call can fail;
-- each way the library can be refused.
-
-Everything below the C interface is libkomira's, already tested by its gate drivers.
+Each later slice adds welded tests of its own, named in §11: the frame's verbs against the same
+query through `Session.sql`, a credential that never appears in an error text, a cancelled query
+refused by name, and a selector table for the CPU variants.
 
 ## 11. Slices, in order
 
-| slice | what lands | ends with |
-|---|---|---|
-| 1 | the first query through the shared library, in this order: komira-ai/mopm gains `[native.<id>] kind = "shared"` and the mopm pin is bumped here; the install test learns to install and find a shared native, with its scenario and negative case; `arrow` (with `format_table` moved into it) and `arrow_ipc` published, tests to 99% first; a sub-target of `//src/so:libkomira` that leaves out the Mojo runtime; the standalone proof that the pinned compiler's typed raises work; then `komira_error` (`KomiraError`, `Stage` and the table from step and code to stage); then `komira`: `komira._lib` with its CPU check and its row in `tests/pointer_lint_ffi.tsv`, `Session`, `files`, `add_sql_binding`, `sql`, `Result`, `KomiraError`, its tests (§10) and its README example; `komira` and `komira_error` added to `release/prod_claimed_names.txt` (§4, "Names") | **the install test**: `//release/readme_e2e/verify:komira` installs `komira-ai/komira` into an empty project and runs one SQL query over one local Parquet file through the shared library. Then `prod-add` does `mopm add komira-ai/komira` from the prod registry on the next release |
-| 2 | Mojo task examples in `src/komira/docs/tasks/`, form `mojo`, run by komira-ai/komira#2495's `mojo_task_examples` with its byte-for-byte compare (komira-ai/komira#2495 slice 5) | every task SQL can answer shown in Mojo; the rest `not-shown` with a reason (§9) |
-| 3 | the CPU-level variants: the `VARIANTS` selector in `komira._lib`, as in [isa_variants.md](isa_variants.md) | `komira` runs on an x86-64-v2 CPU |
-| 4 | cancel and progress (`komira_run_*`, `komira_sql_stream_run`), and credentials with remote files (`komira_credential_*`, `files("s3://...", credential=...)`) | a cancelled query refused by name; a query over a bucket through a fake object store |
-| 5 | logical plans: a design for the Mojo frame API, then that API over `plan_proto` and `komira_plan_stream` | a plan run through the shared library gives the same rows as its SQL |
-| 6 | the physical-plan surface's first step: `so`'s `error_code` rule moves into `sdk_exec` for `komira_direct` to share; `engine_iceberg.mojo` and its test `sdk_exec/tests/test_run_sql_iceberg.mojo` move to `sdk_exec_iceberg`, and `sdk_exec`'s `deps` drop `iceberg_catalog` and gain the 4 libraries of the 86 they lack (a library's `deps` list its full closure). No behaviour changes | `sdk_exec`'s closure is the 86 of §5 |
-| 7 | the 54 libraries left of the engine's closure, in the waves of §5, then `sdk_exec` | `sdk_exec` published |
-| 8 | the executor's own checks: the sink capability table moves to `physical_plan` and `check_plan` refuses an unserved sink; `run_lowered_plan_with` refuses a missing result or a stray root, before any pipeline runs (§5) | a hand-made `LoweredPlan` with either fault refused by name |
-| 9 | `komira_direct`: `Engine`, `PhysicalPlan`, `parquet`, `filter`, `project`, `limit`, `hash_aggregate`, collect, the expressions and aggregates, the checks at submit, `run` and its README example. The `mojo_plan` tree and its first task examples land with komira-ai/komira#2495's slice 6, which owns the tree | the install test runs its README example; the same query through `komira` and `komira_direct` gives the same rows |
-| 10 | `sort`, `top_n`, `output_of` and `hash_join` in `komira_direct` | a two-pipeline join plan run as written |
+The order is the owner's: the polars-shaped frame first, with SQL beside it; then credentials and
+cancel; then the CPU variants; then the `komira_direct` chain. Publishing `komira` and its task
+pages (slices 2a and 2b) and the rest of the frame (slice 3) come between, because a stranger installs the
+first and the task examples need both.
 
-The order inside slice 1 is fixed by what each part needs. The slices after it go in any order the
-dependencies allow, and no slice waits on an answer about order:
-- 7 needs 6;
+**Done.**
+
+| slice | what landed | what ended it | carried by |
+|---|---|---|---|
+| 1 | `komira_error` (`KomiraError`, `Stage`, `stage_of`, the codes); `komira`: `komira._lib` with its CPU and ABI checks and its row in `tests/pointer_lint_ffi.tsv`, the `LazyFrame` (`scan_parquet`, `filter`, `select`, `with_columns`, `group_by(...).agg(...)`, `sort`, `head`, `collect` over `komira_plan_stream`), `col`, `lit` and `len`, SQL beside it (`Session`, `files`, `add_sql_binding`, `sql`), `Result` and its printer, the welded tests of §10 and the README examples; the typed-raises proof; `mojo_library`'s `lib_dirs` and `libkomira[mojo_host_dist]`; both packages in `//release:darwin_src_libs`, built on the farm's Macs after merge | the README's first program prints its table, and the same query in SQL prints the same text, welded on Linux in the pull request check and on a farm Mac after merge | komira-ai/komira#2578 |
+
+**Still to do.** Each row says what lands, what ends it, what it needs, and the change that carries
+it.
+
+| slice | what lands | what ends it | what it needs | carried by |
+|---|---|---|---|---|
+| 2a | **Publishing `komira`.** `arrow`, `arrow_ipc` and `komira_error` move to the package layout and into the release. The Linux libkomira becomes one file with its native libraries linked in, as the macOS one is, and the wheel and the npm package take it. `src/komira` gets its `mopm.toml`, `mopm-toolchain.toml`, `mopm.lock` and the buildrules files, with that one library as its shared native; `komira` joins `PACKAGES` and the native ids, its `UNPUBLISHED.md` row goes, and its name joins `release/prod_claimed_names.txt`. The install test learns to install and find a shared native, with the two scenarios and the negative case of §9 | the install test, `//release/readme_e2e/verify:komira`, runs one SQL query and one `LazyFrame` query over one local Parquet file in a stranger's empty project, on Linux and on a farm Mac, each output byte for byte; after merge, the release's beta install check is green on both | slice 1; mopm's provided shared native and buildrules' support for it (komira-ai/mopm#418, komira-ai/mopm#419, komira-ai/buildrules#198, merged); the tree on its one Mojo, 1.2.0 (komira-ai/komira#2296) | three changes: komira-ai/komira#2588 (the three libraries); the one-file Linux libkomira; the `komira` package and its install test |
+| 2b | **The Mojo task-page tree.** The `mojo` profile of the README examples tool, `mojo_task_examples` with its six `refuses_*` targets and a macOS twin of each example, `src/komira/docs/tasks/75-join-value-falls-two-bounds/`, and docs/tasks/README.md (task_examples_languages.md's slice 5) | rank 75 shown in Mojo, run against the installed package on Linux and on a farm Mac; every other task's `mojo` record `not-shown` with its reason; each `refuses_*` target red naming the line | slice 2a | the Mojo task-page tree |
+| 3 | **The rest of the frame**, in four parts, each with komira.pl's names, semantics and refusals: (a) `scan_csv`, `scan_ndjson`, and the writers `sink_parquet`, `sink_csv` and `sink_ndjson`; (b) `join` (inner, left, right, full, semi, anti, cross), `concat`, `unique`, `drop_nulls`, `fill_null`, `is_null` and `cast`; (c) the `.str` and `.dt` namespaces; (d) `when`/`then`/`otherwise` and `over`. What the plan entry refuses is refused by name, never emulated in Mojo | for each verb, the same data through `Session.sql` gives the same rows; each refusal komira.pl has is refused by the same code; a README example per verb group, run on Linux and on a farm Mac | slice 1; each part after the one before it, since they change the same files | four changes, in order: the frame's readers and writers; joins, concat and nulls; the `.str` and `.dt` namespaces; `when` and `over` |
+| 4 | **Credentials and cancel.** Credentials with remote files: credential values mirroring `komira.files`' (ambient, an AWS profile, explicit keys) over `komira_credential_*`, and `files("s3://...", credential=...)`; no credential in argv, an environment flag or a printed value. Cancel and progress: a query handle with `cancel()` and `progress()` over `komira_run_*` and `komira_sql_stream_run`, its FFI in `komira._lib` | a query over a bucket through a fake object store gives the rows of the local read, a wrong credential is refused by name, and no error text holds a credential value; a cancelled query raises `QUERY_CANCELLED` rather than returning partial rows, progress is monotonic and ends at the total, and the session answers after a cancel | slice 2a | two changes: credentials and remote files; cancel and progress |
+| 5 | **The CPU-level variants**: the `VARIANTS` selector of [isa_variants.md](isa_variants.md) in `komira._lib`, as Python's loader has it, with every variant in the one shared native | `komira` runs on an x86-64-v2 CPU: a selector table test (a CPU feature set in, a variant out) that fails when a v2 feature set gets the v3 variant, and the install test on a host without AVX2 or with the CPU probe injected | slice 2a | the CPU variants |
+| 6 | **The engine's closure, prepared** (no behaviour change): `so`'s `error_code` rule (`src/so/session.mojo`), which reads a code from an engine error's text, moves into `sdk_exec`, so `komira_direct` names codes as libkomira does; `engine_iceberg.mojo` and its test `sdk_exec/tests/test_run_sql_iceberg.mojo` move to `sdk_exec_iceberg`, and `sdk_exec`'s `deps` drop `iceberg_catalog` and gain the 4 libraries of the 86 they lack (a library's `deps` list its full closure) | `sdk_exec`'s closure is the 86 of §5, re-derived by the command §5 names, and a test fails when `sdk_exec`'s `deps` differ from the closure buck2 computes | this design | the engine closure preparation |
+| 7 | **The engine's closure, published**: the 54 libraries left of it, in the waves of §5, then `sdk_exec` | the 54 libraries and `sdk_exec` published | slices 2a and 6 | a pull request per wave or less (§5) |
+| 8 | **The executor's own checks**: the sink capability table moves to `physical_plan` and `check_plan` refuses an unserved sink; `run_lowered_plan_with` refuses a missing result or a stray root, before any pipeline runs (§5) | a hand-made `LoweredPlan` with either fault refused by name (`PHYSICAL_PLAN_SINK_UNSERVED`, `PHYSICAL_PLAN_RESULT_NOT_ROOT`) before any operator runs; every plan of the golden corpus runs unchanged | this design | the executor checks |
+| 9 | **`komira_direct`**: `Engine`, `PhysicalPlan`, `parquet`, `filter`, `project`, `limit`, `hash_aggregate`, collect, the expressions and aggregates, the checks at submit, `run` and its README example. The `mojo_plan` tree and its first task examples land with task_examples_languages.md's slice 6, which owns the tree | the install test runs its README example; the same query through `komira` and `komira_direct` gives the same rows | slices 7 and 8 | the `komira_direct` design, komira-ai/komira#2560 (open), and the slices it sets |
+| 10 | `sort`, `top_n`, `output_of` and `hash_join` in `komira_direct` | a two-pipeline join plan run as written | slice 9 | as slice 9 |
+
+Slice 2 has two parts because a stranger's first install (2a) and the first task page that runs on
+it (2b) are separate changes. Nothing waits on an answer about order:
+- 2a needs 1, and 2b needs 2a;
+- 3 needs 1;
+- 4 and 5 need 2a;
+- 6 and 8 need only this design;
+- 7 needs 2a and 6;
 - 9 needs 7 and 8;
-- 10 needs 9;
-- 2 to 5 need only 1.
+- 10 needs 9.
 
-Slice 1 uses the name `komira`, which the owner confirmed.
+komira-ai/komira#2560 designs `komira_direct` itself, with compile-time schemas from its first
+slice. When it lands, slices 9 and 10 here follow its slices, and the engine closure of §5 is what
+they publish.
 
 ## Decisions for the owner
 
 **Decided by the owner:**
-- The untyped Mojo SDK is named `komira`.
+- The untyped Mojo SDK is named `komira`, and it looks like polars: its slice 1 is a polars-shaped
+  `LazyFrame` (`scan_parquet`, `filter`, `group_by`, `agg`, `collect`) over the C interface's
+  logical-plan entry, with SQL beside it (§1). That set the order of §11: the frame first, then
+  credentials and cancel, the CPU variants, and the `komira_direct` chain.
+- Mojo 1.2 only: every Mojo package is built and published with the tree's one pinned compiler,
+  Mojo 1.2.0, and with no second version (§7).
 - The physical-plan package is named `komira_direct`. The name is the owner's ("I think that's a
   better name"). Its form's tab reads "Mojo direct"; its key stays `mojo_plan`.
 - `komira_direct` is the typed Mojo SDK ("the typed mojo SDK is komira_direct"). There is no third
-  Mojo SDK; compile-time schemas would be a later step of `komira_direct` (§6).
+  Mojo SDK.
 - Errors live in one package, `komira_error`, which `komira` and `komira_direct` both import (§1,
   Errors).
 - Names are in the registry's `komira-ai` namespace, and no name is claimed first. The
-  owner created `komira-ai/komira` and `komira-ai/komira_error` on beta and on prod ahead of
-  slice 1; every later package is created by its first publish (§5, "Names").
+  owner created `komira-ai/komira` and `komira-ai/komira_error` on beta and on prod; every later
+  package is created by its first publish (§5, "Names").
 
 No question is open for the owner in this design.
 
 The gate question, what the gate means for a task a language cannot show, is asked once, in
-komira-ai/komira#2495, with its table of ranks per language and its recommendation. The gate counts
-four languages, SQL, Python, TypeScript and Mojo, where Mojo is the untyped SDK `komira`, and the
-Mojo direct tab is outside it. For `komira` the answer decides whether ranks 22, 89, 90 (and 31 and
-93 until slice 4) and its missing linux-arm64 build are listed exceptions or must be done first.
-
-The order of the work is not a question for the owner.
+[task_examples_languages.md](task_examples_languages.md), with its table of ranks per language. The
+gate counts four languages, SQL, Python, TypeScript and Mojo, where Mojo is the untyped SDK
+`komira`, and the Mojo direct tab is outside it. For `komira` the answer decides whether ranks 22,
+89, 90 (and 31 and 93 until slice 4) and its missing linux-arm64 build are listed exceptions or
+must be done first.
 
 ## What the design decides, and why
 
 These are engineering choices, not the owner's. Each says what the design does and why.
 
 - **`komira` rests on the shared library, and adds no C call.** This is the owner's model. Each
-  gap the Mojo session meets is listed as a gap in the C interface (§1).
-- **The shared library reaches a Mojo user through a new mopm kind, a shared native, not through a
+  gap the Mojo package meets is listed as a gap in the C interface (§1).
+- **The frame runs as a logical plan built in Mojo**, through `komira_plan_stream`, not as SQL text
+  the package writes. The plan entry is the owner's "logical-plan entry", and the library checks
+  each node's schema against its own, so a schema the frame derives differently is refused by
+  name, not answered differently.
+- **The shared library reaches a Mojo user as a shared native of the package, not through a
   download.** A download at install or run time is what the TypeScript design refused for the same
   reason: binaries somewhere no test of the package ran
   ([typescript_package.md](typescript_package.md), section 3).
 - **The package carries no Mojo runtime.** The user's Mojo at the same pin already holds one, and a
   second copy would not be mapped anyway (§2).
-- **Errors name the owner's stages**, in one `KomiraError` type from `komira_error`, which every
-  Mojo komira package imports. It keeps Python's code and step, with plain `Error` as the fallback
-  if typed raises fail on the pinned compiler (§1).
-- **`format_table` moves into `arrow`.** Then `komira` can print without depending on `sdk`.
+- **Errors name the owner's stages**, in one `KomiraError` type from `komira_error`, raised by type.
+  It keeps Python's code and step (§1).
+- **The printer is a copy of `format_table`'s layout inside `komira`**, so `komira` prints without
+  depending on `sdk`. Moving it into `arrow` for every package to share is a change to `arrow` of
+  its own (§1).
 - **What is copied from Python as it ships:**
+  - the frame's names and rules from `komira.pl` (output names, `sum` of nothing, NULL placement,
+    refusals by name);
   - `add_sql_binding(name, files(...))`;
   - `Session(threads, memory_limit)`;
   - `files` making a local path absolute;
   - the result printed as a table.
 
-  Each is the behaviour of `python/komira/_session.py` and `_sources.py` on main, over the same C
-  calls.
+  Each is the behaviour of `python/komira` on `main`, over the same C calls.
+- **A Mojo task example uses the frame where the frame has the verbs**, and `sql` otherwise (§9).
+  The owner wants the SDK to look like polars, and `sql` keeps every task SQL can show within reach
+  meanwhile.
 - **The physical-plan surface is its own package, `komira_direct`, with its own `Engine`.** It is
   the only surface that links the engine, and a user of `komira` must not compile the engine.
 - **The physical-plan builder fills in the low-level plan fields.** The plan structures change
@@ -1248,14 +1291,15 @@ These are engineering choices, not the owner's. Each says what the design does a
 
 ## What this design does not change
 
-- No C call, no wire format, and no Python or TypeScript behaviour. The shared library gains only a
-  build sub-target without the Mojo runtime.
+- No C call, no wire format, and no Python or TypeScript behaviour. The shared library's Linux build
+  becomes one file (slice 2a); the wheel and the npm package take that file with their behaviour
+  unchanged.
 - No published package changes. Publishing goes on as it does today: every push to main publishes
   each member of `PACKAGES` ([docs/releases.md](../releases.md)).
 - Two documents disagree with the code they describe, and this design leaves them as they are:
   - [native_packaging.md](native_packaging.md) plans one shared library per native owner, while the
     published natives are static archives;
-  - [mojo_runtime_pypi_vs_conda.md](mojo_runtime_pypi_vs_conda.md) says toolchain 1.0.0 where the
-    pin is 1.1.0.
+  - [mojo_runtime_pypi_vs_conda.md](mojo_runtime_pypi_vs_conda.md) names an older toolchain than
+    the pin.
 
   Each is for its own document's owner to settle.

@@ -185,11 +185,11 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
     `arrow` has no blocker there; it is not yet in `release/readme_e2e/packages.bzl`. `komira`
     depends on neither `sdk` nor `sdk_exec`; it calls the shared library.
   - **What must be published before the first Mojo example runs**, as the Mojo SDK design
-    (komira-ai/komira#2496: its section 4 for the packages, section 2 for mopm, section 9 and slice 1
+    (komira-ai/komira#2496: its section 4 for the packages, section 2 for mopm, section 9 and slice 2a
     for the install test) lists it: four packages, `komira_error`,
-    `arrow`, `arrow_ipc` and `komira`; the package tool, mopm, learning to pack and publish a
-    shared library (`[native.<id>] kind = "shared"`), so that `komira` can carry `libkomira`; and
-    the install test learning to install and find that shared library. No Mojo package a user can
+    `arrow`, `arrow_ipc` and `komira`; `komira` carrying `libkomira` as a shared native, which
+    mopm and buildrules support now, once the Linux library is one file; and the install test
+    learning to install and find that shared library. No Mojo package a user can
     install runs a query until then.
   - How the shared library reaches a Mojo user, the boundary of its C calls, how errors and the
     Arrow C stream come back, and how `Result` prints, are the Mojo SDK design's to say. This
@@ -382,11 +382,10 @@ language would:
 | TypeScript | the values the example reads from the `Table`, with `console.log`. `Result` has no printer. Slice 1 fixed the form by running rank 75: a line of column names, then a line per row, tab-separated, each value written with `String(v)` and a null as `NULL` (an Int64 value is a `bigint`, which `String` writes without its `n`), the same lines the SQL form prints; [docs/tasks/README.md](../tasks/README.md#writing-an-example-whose-output-is-stable) holds it |
 | Mojo, and Mojo direct | `print(result)`, as the Mojo SDK design (komira-ai/komira#2496) proposes: how each form's result prints is that design's (its section on `Result` for `komira`, its section 5 for `komira_direct`) |
 
-The Mojo SDK design settles the Mojo printer: `print(result)` writes the table `format_table`
-makes (an ASCII box with a row of column names, a row of type labels such as `str` and `i64`, and
-a footer line `N rows`, held exactly by its unit test `test_exact_table_alignment`), after that
-design moves `format_table` into `arrow`. The text is made when `sql` returns, so `print(result)`
-cannot fail. A Mojo direct example prints the same text as a Mojo example, as the Mojo SDK
+The Mojo SDK design settles the Mojo printer: `print(result)` writes the table in the layout of
+`format_table` (an ASCII box with a row of column names, a row of type labels such as `str` and
+`i64`, and a footer line `N rows`), which `komira` carries as its own copy. The text is made when
+the `Result` is built, by `sql` or by `collect`, so `print(result)` cannot fail. A Mojo direct example prints the same text as a Mojo example, as the Mojo SDK
 design says in its sections 5 and 9, and its `expected_output.txt` holds that text. Slice 5 builds the one Mojo
 runner, `mojo_task_examples`, for both Mojo forms; slice 6 adds the Mojo direct tree and its
 examples to it, after the Mojo SDK design's slice 9 builds `komira_direct`.
@@ -675,7 +674,7 @@ has no `files` yet; its examples read files in the SQL text until it does.
 | `sql` | `python/docs/sql_tasks` (from slice 2) | `example.sql` | `probe_<name>.sql` | `sql` | `SQL` |
 | `python` | `python/docs/tasks` | `example.py` | `probe_<name>.py` | `python` | `py` |
 | `typescript` | `node/docs/tasks` | `example.ts` | `probe_<name>.ts` | `typescript` | `ts` |
-| `mojo` | none until the Mojo SDK design's slice 1 is done: `komira_error`, `arrow`, `arrow_ipc` and `komira` published, mopm packing a shared library, and the install test finding it (then `src/komira/docs/tasks`) | `example.mojo` | `probe_<name>.mojo` | `mojo` | `Mojo` |
+| `mojo` | none until the Mojo SDK design's slice 2a is done: `komira_error`, `arrow`, `arrow_ipc` and `komira` published, `komira` carrying the shared library, and the install test finding it (then `src/komira/docs/tasks`) | `example.mojo` | `probe_<name>.mojo` | `mojo` | `Mojo` |
 | `mojo_plan` | added with Mojo direct (then `src/komira_direct/docs/tasks`) | `example.mojo` | `probe_<name>.mojo` | `mojo` | `Mojo` |
 
 Every profile has `expected_output.txt` (`text`), `page.md` and `probe_<name>.error.txt`. The
@@ -796,7 +795,7 @@ would pass the pull request's check and fail for every reader.
 4. **SQL and TypeScript examples in batches**, for tasks the Python tree already shows. Each batch
    adds its folders, changes the records of the same entries, and moves the examples it touches to
    `files` where `files` reads their input. No batch touches the Python tree except for that move.
-5. **The Mojo tree**, after the Mojo SDK design's slice 1 publishes its four packages: the `mojo`
+5. **The Mojo tree**, after the Mojo SDK design's slice 2a publishes its four packages: the `mojo`
    profile's tree, `mojo_task_examples` (the runner both Mojo forms use) and its six `refuses_*`
    targets, the compare phase in the release's
    README e2e, the byte-for-byte compare of each output with its `expected_output.txt`, and the
@@ -848,7 +847,7 @@ tab: neither `komira` nor `komira_direct` is built there.
 launch forms, SQL, Python, TypeScript and Mojo: no `not-shown` record of those forms is left. The
 owner's launch rule is that the site does not wait for the Mojo direct tab. For the four forms the
 launch waits on writing the examples, on credentials in TypeScript and Mojo, on a SQLite library in
-Mojo, and on the Mojo SDK design's slice 1 (the four packages, mopm's change and the install test).
+Mojo, and on the Mojo SDK design's slice 2a (the four packages, the shared library in `komira` and the install test).
 
 **Mojo direct joins later.** Its tab waits on `komira_direct` itself, which exists only after the
 engine's packages are published: the Mojo SDK design's slices 6 to 9, the 54 engine libraries left
