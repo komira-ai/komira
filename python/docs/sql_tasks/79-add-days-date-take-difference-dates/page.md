@@ -1,0 +1,99 @@
+# How do I add days to a date or take the difference between dates?
+
+Take the difference in days with `date_diff('day', a, b)`; adding days with `+ INTERVAL '7' DAY` works on a constant date today, not yet on a date column.
+
+<!-- include example.sql -->
+```sql
+-- The input file, made by COPY over a query of literal rows: orders with
+-- the day each was placed and the day it shipped, as ISO text, which
+-- read_csv reads back as a date.
+COPY (
+  SELECT 1 AS id, '2024-01-30' AS order_date, '2024-02-02' AS ship_date
+  UNION ALL SELECT 2, '2024-02-27', '2024-03-01'
+  UNION ALL SELECT 3, '2024-03-05', '2024-03-05'
+  UNION ALL SELECT 4, '2023-12-30', '2024-01-03'
+) TO 'orders.csv' (FORMAT csv, HEADER true);
+
+-- date_diff('day', a, b) is the number of days from a to b, an integer.
+-- The days of each date print as integers too.
+SELECT id, month(order_date) AS month, day(order_date) AS day,
+  date_diff('day', order_date, ship_date) AS days
+FROM read_csv('orders.csv')
+ORDER BY id;
+
+-- Adding days works for a constant date: DATE '...' + INTERVAL is folded
+-- to a date when the query is bound. Here it ends a range: the orders that
+-- shipped in the week from 2024-02-27.
+SELECT id
+FROM read_csv('orders.csv')
+WHERE ship_date BETWEEN DATE '2024-02-27' AND DATE '2024-02-27' + INTERVAL '7' DAY
+ORDER BY id;
+```
+
+Output:
+
+<!-- include expected_output.txt -->
+```text
+Count
+4
+id	month	day	days
+1	1	30	3
+2	2	27	3
+3	3	5	0
+4	12	30	4
+id
+2
+3
+```
+
+To run the statements:
+
+1. Save them as `example.sql` in an empty folder.
+2. Python: run `pip install komira`, save the lines below as `run_sql.py` in that folder, and run `python run_sql.py` there.
+3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (the lines use top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save the lines below as `run_sql.ts`, and run `node run_sql.ts` there.
+
+<!-- include run_sql.py -->
+```python
+import komira
+
+with komira.Session() as s:
+    for statement in filter(str.strip, open("example.sql").read().split(";\n")):
+        table = s.sql(statement).to_arrow()
+        print("\t".join(table.column_names))
+        for row in table.to_pylist():
+            print("\t".join("NULL" if v is None else str(v) for v in row.values()))
+```
+
+<!-- include run_sql.ts -->
+```typescript
+import { readFileSync } from "node:fs";
+import { Session } from "@komira-ai/komira";
+
+const s = new Session();
+for (const statement of readFileSync("example.sql", "utf8").split(";\n").filter((q) => q.trim())) {
+  const table = await (await s.sql(statement)).toArrow();
+  const names = table.schema.fields.map((f) => f.name);
+  console.log(names.join("\t"));
+  for (const row of table) {
+    console.log(names.map((n) => { const v: unknown = row[n]; return v == null ? "NULL" : String(v); }).join("\t"));
+  }
+}
+s.close();
+```
+
+## Notes
+
+- This form is partial: it takes the difference between two date columns and adds days to a constant date, but cannot add days to a date column yet. `order_date + INTERVAL '7' DAY` is refused by name today, because the interval is folded into a constant date when the query is bound (komira-ai/komira#2388). `probe_column_plus_interval.sql` beside this page tries it and must fail with the line in `probe_column_plus_interval.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
+- The input file is made in the example itself: `COPY (<query of literal rows>) TO 'orders.csv' (FORMAT csv, HEADER true)` writes the dates as ISO text and answers one column, `Count`, with the number of rows it wrote (4). `read_csv` reads a column whose every value is `YYYY-MM-DD` back as a date.
+- `date_diff('day', a, b)` counts the day boundaries crossed from `a` to `b`, so it is negative when `b` is before `a`, and it counts across a month's or a year's end: 2024-02-27 to 2024-03-01 is 3 days in a leap year, and 2023-12-30 to 2024-01-03 is 4. It answers an integer, NULL when either date is NULL.
+- `DATE '2024-02-27' + INTERVAL '7' DAY` is 2024-03-05; the units day, week, month and year work the same way, and the second query uses the sum as the end of a `BETWEEN`, which keeps both ends.
+- The example prints the month and the day of a date, which are integers, and not the date itself: the Python lines and the TypeScript lines print a date differently, and no expression turns a date into text yet.
+- `date_add` is refused by name (it takes an interval), and there is no interval value in a query, so `date - date` giving an interval is not available: use `date_diff`.
+- Rows come back in no promised order unless the query sorts them, so both queries end in `ORDER BY`.
+
+## Related
+
+- [How do I parse strings into dates?](../23-parse-strings-dates/page.md) (rank 23)
+- [How do I extract year, month and weekday from a date column?](../39-extract-year-month-weekday-date-column/page.md) (rank 39)
+- [How do I compare each row with the previous row (lag, lead, change)?](../77-compare-row-previous-row/page.md) (rank 77)
+- How do I group by month or week? (rank 80)
