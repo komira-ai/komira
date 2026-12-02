@@ -22,7 +22,9 @@
 #      (catches: the qualifier dropping the last component; a wrong default)
 #   4. COPY options: FORMAT / COMPRESSION / CODEC / COMPRESSION_LEVEL /
 #      HEADER / ARRAY in any order, each value spelled quoted or bare, every
-#      codec word, every refusal of the validation pass. (catches: a codec
+#      codec word, HEADER false read as no header line, every refusal of the
+#      validation pass (the CSV options are test_sql_copy_options'); a bare
+#      HEADER or ARRAY (no value) is true, as in DuckDB. (catches: a codec
 #      word mapped to the wrong code; a level other than the wired one
 #      accepted; an option validated before FORMAT is known)
 #   5. CREATE [OR REPLACE] TABLE [IF NOT EXISTS] <name> AS [(]<query>[)] and
@@ -30,10 +32,13 @@
 #   6. WITH: several CTEs, WITH RECURSIVE refused, a keyword or a number as
 #      a CTE name refused, an unclosed body refused. (catches: a structural
 #      keyword accepted as a CTE name)
-#   7. DISTINCT and the refused DISTINCT ON; a column named `on`.
+#   7. DISTINCT, DISTINCT ON (k, ...) with its keys and an unclosed key list;
+#      a column named `on`.
 #   8. A FROM-less select list ends at every clause keyword DuckDB allows
 #      there, and the refused clause words are named. (catches: a missing
 #      clause word, which would fail on the missing FROM instead)
+#   8a. QUALIFY parses after HAVING and before ORDER BY, and is a syntax error
+#      after ORDER BY or LIMIT or written twice.
 #   9. GROUP BY / HAVING / ORDER BY with ASC / DESC and NULLS FIRST / LAST.
 #      (catches: NULLS FIRST and LAST swapped; a bare NULLS accepted)
 #  10. LIMIT / OFFSET / FETCH in either order with their noise words, each
@@ -427,9 +432,11 @@ def test_copy_options() raises:
         "(FORMAT 'csv', COMPRESSION 'snappy') — no wired write sink",
     )
     _refuses("COPY t TO 'o.parquet' (HEADER true)", "HEADER applies to FORMAT 'csv', not 'parquet'")
-    _refuses("COPY t TO 'o.parquet' (FORMAT csv, HEADER false)", "(HEADER false)")
-    _refuses("COPY t TO 'o.parquet' (FORMAT csv, HEADER 'off')", "(HEADER false)")
-    _refuses("COPY t TO 'o.parquet' (FORMAT csv, HEADER '0')", "(HEADER false)")
+    _copy_pair("(FORMAT csv, HEADER false)", WFMT_CSV, WCOMP_UNCOMPRESSED)
+    assert_false(_copy("(FORMAT csv, HEADER false)").csv.header)
+    assert_false(_copy("(HEADER 'off', FORMAT csv)").csv.header)
+    assert_false(_copy("(FORMAT csv, HEADER '0')").csv.header)
+    assert_true(_copy("(FORMAT csv, HEADER on)").csv.header)
     _refuses("COPY t TO 'o.parquet' (FORMAT csv, HEADER maybe)", "HEADER expects true/false, got 'maybe'")
     _refuses("COPY t TO 'o.parquet' (FORMAT csv, ARRAY false)", "ARRAY applies to FORMAT 'json', not 'csv'")
     _refuses("COPY t TO 'o.parquet' (FORMAT json, ARRAY true)", "(ARRAY true)")
@@ -448,6 +455,24 @@ def test_copy_options() raises:
         "the COPY option value 99999999999999999999 is out of range for BIGINT (DuckDB v1.5.3 raises a Conversion Error",
     )
     _refuses("COPY t TO 'o.parquet' (FORMAT csv", "')' to close COPY options")
+
+
+def test_copy_bare_boolean_option_is_true() raises:
+    # DuckDB reads a boolean COPY option written with no value as true:
+    # `(FORMAT csv, HEADER)` writes the header row, `(FORMAT json, ARRAY)`
+    # writes one JSON array. HEADER is accepted at the end of the list, before
+    # a comma and before FORMAT; bare ARRAY is ARRAY true, which the JSONL sink
+    # refuses by name. The validation pass still applies to a bare option.
+    _copy_pair("(FORMAT csv, HEADER)", WFMT_CSV, WCOMP_UNCOMPRESSED)
+    _copy_pair("(FORMAT csv, HEADER, COMPRESSION zstd)", WFMT_CSV, WCOMP_ZSTD)
+    _copy_pair("(HEADER, FORMAT 'csv')", WFMT_CSV, WCOMP_UNCOMPRESSED)
+    var st = _parse("COPY (SELECT a FROM t) TO 'out.csv' (HEADER)")
+    assert_equal(Int(st.kind), Int(STMT_COPY))
+    assert_equal(Int(st.fmt), Int(WFMT_CSV))
+    _refuses("COPY t TO 'o.parquet' (FORMAT json, ARRAY)", "(ARRAY true)")
+    _refuses("COPY t TO 'o.parquet' (HEADER)", "HEADER applies to FORMAT 'csv', not 'parquet'")
+    _refuses("COPY t TO 'o.parquet' (FORMAT csv, HEADER", "expected a COPY option value")
+    _refuses("COPY t TO 'o.parquet' (FORMAT csv, HEADER,)", "expected a COPY option (FORMAT")
 
 
 def test_create_table_as() raises:
@@ -488,7 +513,13 @@ def test_distinct_and_distinct_on() raises:
     var st = _parse("SELECT DISTINCT a FROM t")
     assert_true(st.query.distinct)
     assert_false(_parse("SELECT a FROM t").query.distinct)
-    _refuses("SELECT DISTINCT ON (a) a FROM t", "SELECT DISTINCT ON (...)")
+    var on = _parse("SELECT DISTINCT ON (a, b + 1) a, b FROM t ORDER BY a")
+    assert_false(on.query.distinct)
+    assert_equal(len(on.query.distinct_on), 2)
+    assert_equal(on.query.distinct_on[0].text, "a")
+    assert_equal(len(on.query.select_items), 2)
+    assert_equal(len(_parse("SELECT DISTINCT a FROM t").query.distinct_on), 0)
+    _refuses("SELECT DISTINCT ON (a a FROM t", "expected ')' to close DISTINCT ON")
     # `on` not followed by `(` is a column named `on`.
     var col = _parse("SELECT DISTINCT on FROM t")
     assert_true(col.query.distinct)
@@ -498,7 +529,7 @@ def test_distinct_and_distinct_on() raises:
 def test_from_less_select_ends_at_every_allowed_clause() raises:
     var tails: List[String] = [
         "", ";", " WHERE 1 = 0", " GROUP BY 1", " HAVING 1 = 1", " ORDER BY 1",
-        " LIMIT 1", " OFFSET 1", " FETCH FIRST 1 ROWS ONLY",
+        " LIMIT 1", " OFFSET 1", " FETCH FIRST 1 ROWS ONLY", " QUALIFY 1 = 1",
         " UNION ALL SELECT 2", " INTERSECT SELECT 2", " EXCEPT SELECT 2",
     ]
     for i in range(len(tails)):
@@ -508,7 +539,6 @@ def test_from_less_select_ends_at_every_allowed_clause() raises:
     var sub = _parse("SELECT (SELECT 1) AS one")
     assert_equal(sub.query.subqueries[0].body.from_tables[0].name, String(FROM_LESS_RELATION))
     _refuses("SELECT 1 WINDOW w AS (ORDER BY 1)", "a named WINDOW clause")
-    _refuses("SELECT 1 QUALIFY 1 = 1", "the QUALIFY clause")
     _refuses("SELECT a b c", "expected keyword 'from'")
 
 
@@ -559,11 +589,38 @@ def test_limit_offset_fetch() raises:
     _refuses("SELECT a FROM t LIMIT 1, 2", "unexpected trailing tokens after query")
 
 
+def test_qualify_parses_after_having_and_before_order_by() raises:
+    var st = _parse(
+        "SELECT a, row_number() OVER (ORDER BY a) AS rn FROM t WHERE a > 0"
+        " QUALIFY rn = 1 ORDER BY a LIMIT 3"
+    )
+    assert_true(Bool(st.query.qualify_pred))
+    assert_equal(len(st.query.order_by), 1)
+    assert_equal(st.query.limit.value(), 3)
+    var g = _parse("SELECT a FROM t GROUP BY a HAVING count(*) > 1 QUALIFY a = 1")
+    assert_true(Bool(g.query.having_pred))
+    assert_true(Bool(g.query.qualify_pred))
+    assert_false(Bool(_parse("SELECT a FROM t").query.qualify_pred))
+    _refuses(
+        "SELECT a FROM t ORDER BY a QUALIFY a = 1",
+        "SQL syntax error: QUALIFY is written once, before ORDER BY, LIMIT and OFFSET",
+    )
+    _refuses(
+        "SELECT a FROM t LIMIT 1 QUALIFY a = 1",
+        "SQL syntax error: QUALIFY is written once, before ORDER BY, LIMIT and OFFSET",
+    )
+    _refuses(
+        "SELECT a FROM t QUALIFY a = 1 QUALIFY a = 2",
+        "SQL syntax error: QUALIFY is written once, before ORDER BY, LIMIT and OFFSET",
+    )
+
+
 def test_unsupported_clause_words_are_named() raises:
-    _refuses("SELECT * FROM t QUALIFY a = 1", "the QUALIFY clause")
     _refuses("SELECT * FROM t WINDOW w AS (ORDER BY a)", "a named WINDOW clause")
-    _refuses("SELECT * FROM t PIVOT (sum(a) FOR b IN (1))", "SQL not supported: PIVOT (reshaping")
-    _refuses("SELECT * FROM t UNPIVOT (a FOR b IN (c))", "SQL not supported: UNPIVOT (reshaping")
+    # PIVOT / UNPIVOT parse after a FROM relation (test_sql_pivot); after
+    # any other clause they are named.
+    _refuses("SELECT * FROM t WHERE a = 1 PIVOT (sum(a) FOR b IN (1))", "SQL not supported: PIVOT here")
+    _refuses("SELECT * FROM t GROUP BY a UNPIVOT (a FOR b IN (c))", "SQL not supported: UNPIVOT here")
     _refuses("SELECT * FROM t TABLESAMPLE 10", "TABLESAMPLE / USING SAMPLE")
     _refuses("SELECT * FROM t USING SAMPLE 10", "TABLESAMPLE / USING SAMPLE")
     _refuses("SELECT * FROM t WHERE s GLOB 'a*'", "the GLOB pattern operator")

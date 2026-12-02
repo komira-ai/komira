@@ -17,8 +17,10 @@ this string, so a bound moved without them fails there.
 
 `PYARROW_WHEELS` is {the target suffix of a supported minor (python/pythons.bzl):
 the pin of that minor's pyarrow 25.0.1 wheel for linux x86_64}
-(third_party/python/pins.bzl), and `PYARROW_MACOS` the macOS arm64 one of
-CPython 3.13. python/tests/BUCK declares their downloads.
+(third_party/python/pins.bzl), `PYARROW_MACOS` the macOS arm64 one of
+CPython 3.13, and `PYARROW_MACOS_OTHER_WHEELS` the macOS arm64 ones of the
+other minors, by the same suffix.
+python/tests/BUCK declares their downloads.
 
 The wheel ships the plan modules and declares `PROTOBUF_REQUIREMENT`.
 `import komira` does not import protobuf: the first reader that makes a
@@ -44,7 +46,7 @@ arm64 one: the wheel's install tests install it beside komira's wheel, as
 their downloads.
 """
 
-load("@komira//third_party/python:pins.bzl", "MACOS_WHEELS", "PYARROW_311_312", "WHEELS", "WHEELS_314")
+load("@komira//third_party/python:pins.bzl", "MACOS_WHEELS", "PYARROW_311_312", "PYARROW_MACOS_OTHER", "WHEELS", "WHEELS_314")
 
 PROTOBUF_REQUIREMENT = "protobuf>=5.29.1,<8"
 
@@ -58,6 +60,12 @@ PYARROW_WHEELS = {
 }
 
 PYARROW_MACOS = MACOS_WHEELS["pyarrow"] | {"file": MACOS_WHEELS["pyarrow"]["url"].rsplit("/", 1)[1]}
+
+PYARROW_MACOS_OTHER_WHEELS = {
+    "_py311": PYARROW_MACOS_OTHER["cp311"],
+    "_py312": PYARROW_MACOS_OTHER["cp312"],
+    "_py314": PYARROW_MACOS_OTHER["cp314"],
+}
 
 PROTOBUF_WHEEL = [w for w in WHEELS if w["name"] == "protobuf"][0]
 

@@ -785,7 +785,7 @@ read for identity A.
 The three credential rows **EXIST** at ABI 1.2, with session scope only, the eight kinds and the
 thirteen fields below, the two error rows **EXIST** at ABI 1.7, and `komira_add_sql_binding`
 **EXISTS** at ABI 1.10, with session scope only and the `files` kind only (a local path, or
-Parquet objects of an `s3://` or `az://` location; see [Where is the code?](#where-is-the-code)),
+Parquet objects of an `s3://`, `az://` or `gs://` location; see [Where is the code?](#where-is-the-code)),
 in the golden's spelling ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)):
 
 ```text
@@ -876,6 +876,10 @@ komira_last_error_step	Int32	Handle	1.7
 
 ### 9. `https://` reads
 
+The full design, with its slices and one question for the owner (plaintext `http://` on a loopback
+address), is [http_sources.md](http_sources.md). If the owner accepts that exception, the plaintext
+and redirect bullets below change with it.
+
 - **PROPOSED** `FS_SCHEME_HTTPS` (4) is a new scheme code, added under rule B8, with its matrix row
   `scan_https`. `source_url` maps every `https://` URL whose host is not the Blob service's to it.
 - **Read-only, one file per URL.**
@@ -900,7 +904,7 @@ komira_last_error_step	Int32	Handle	1.7
 `komira_sql_stream` and `komira_plan_stream` are built. The pandas-shaped write terminals `to_parquet`,
 `to_csv` and `to_json` are **EXISTS**: each sends the plan through `komira_plan_stream` with
 `write_target` set and returns `None`. The polars-shaped `sink_parquet`, `sink_csv` and `sink_ndjson`
-of `komira.pl` are not built yet. `write_table` and the catalog statements are **PROPOSED**.
+of `komira.pl` are **EXISTS** the same way. `write_table` and the catalog statements are **PROPOSED**.
 
 **One spelling per door.** The SQL door writes with `COPY` and, into a bound catalog, with
 `CREATE TABLE ... AS` and `INSERT`. The DataFrame door writes with the write terminals and, into a
@@ -918,16 +922,28 @@ catalog, with `write_table`. There is no
 - **Both doors return the same stream.** A run with a write target answers its one-row `Count` stream,
   and the write terminals read it and return `None`.
 - **`COPY` options.**
-  - Accepted: `FORMAT`, `COMPRESSION`, `COMPRESSION_LEVEL`, `HEADER true` and `ARRAY false`, as the
-    parser accepts them today. The pairs are `write_target_supported`'s 13.
-  - Every other DuckDB option is refused by name with `COPY_OPTION_UNSUPPORTED`: `PARTITION_BY`,
-    `OVERWRITE`, `OVERWRITE_OR_IGNORE`, `APPEND`, `FILE_SIZE_BYTES`, `PER_THREAD_OUTPUT`,
-    `USE_TMP_FILE`, `RETURN_FILES`, `DELIMITER`, `HEADER false` and `ARRAY true`. Each can later become
-    an optional field of `WireWriteTarget` (rule B8).
-  - The Python write terminals take one keyword, `compression=`. A value they cannot honour raises
-    `UnsupportedOperation` by the DataFrame design's policy
-    ([dataframe_surface.md §6](dataframe_surface.md#6-how-a-skin-refuses)). A keyword they do not have
-    is Python's `TypeError`.
+  - Accepted: `FORMAT`, `COMPRESSION`, `COMPRESSION_LEVEL`, `HEADER true` (or bare `HEADER`) and
+    `ARRAY false`, as the parser accepts them today. The pairs are `write_target_supported`'s 13.
+  - `PARTITION_BY (<columns>)`, with `FORMAT parquet` or `csv`, writes a local Hive-partitioned
+    directory, the tree DuckDB writes (`sdk_exec/engine_write_partitioned.mojo` says what it holds).
+    The target must not exist or must be an empty directory; anything else is `COPY_TARGET_EXISTS`.
+    Only `COPY` writes a tree: `WireWriteTarget` has no partition columns, so the write terminals
+    (pandas' `partition_cols=`, polars' `sink_parquet(partition_by=)`) come with a later optional
+    field of it (rule B8).
+  - SQL `COPY` to CSV also takes DuckDB's CSV options: `DELIMITER` (`DELIM`, `SEP`), `QUOTE`,
+    `ESCAPE`, `NULL` (`NULLSTR`), `HEADER false`, `DATEFORMAT` and `TIMESTAMPFORMAT`
+    (`sql_copy_options`, `csv.csv_write_dialect`). They are not fields of `WireWriteTarget`: the plan
+    door writes DuckDB's default CSV dialect.
+  - Every other DuckDB option is refused by name with `COPY_OPTION_UNSUPPORTED`: `OVERWRITE`,
+    `OVERWRITE_OR_IGNORE`, `APPEND`, `WRITE_PARTITION_COLUMNS`, `FILE_SIZE_BYTES`,
+    `PER_THREAD_OUTPUT`, `FILENAME_PATTERN`, `USE_TMP_FILE`, `RETURN_FILES` and `ARRAY true` (bare
+    `ARRAY` included). Each can later become an optional field of `WireWriteTarget` (rule B8).
+  - The Python write terminals take `compression=`, and the CSV terminals also the keywords of the
+    options the CSV writer has one value of (`to_csv`'s `sep` and `header`; `sink_csv`'s `separator`,
+    `include_header`, `quote_char`, `null_value`, `line_terminator` and `include_bom`), at that value.
+    A value they cannot honour raises `UnsupportedOperation` naming the keyword, by the DataFrame
+    design's policy ([dataframe_surface.md §6](dataframe_surface.md#6-how-a-skin-refuses)). A keyword
+    they do not have is Python's `TypeError`.
 - **Format and codec follow DuckDB, or the write is refused.**
   - With no `FORMAT`, the format comes from the extension after one compression suffix is removed:
     `.parquet` is Parquet; `.csv` is CSV; `.json`, `.jsonl` and `.ndjson` are JSON.
@@ -1001,6 +1017,7 @@ is a `KomiraError` too and is **PROPOSED**.
 | `STORAGE_RANGE_NOT_SUPPORTED` | an `https://` server ignored `Range` | `execute` | `UnsupportedOperation` |
 | `COPY_TYPE_UNSUPPORTED`, `COPY_COMPRESSION_UNSUPPORTED` | a column type the file format cannot carry (BLOB, TIME, INTERVAL, nested), or lz4 for CSV or JSON, refused by name before any file is touched or replaced; `COPY` and the write terminals refuse alike | `bind` or `execute` | `UnsupportedOperation` |
 | `STORAGE_WRITE_UNSUPPORTED` | a `gs://`, `az://` or `https://` destination | `bind` | `UnsupportedOperation` |
+| `COPY_TARGET_EXISTS` | a `COPY ... (PARTITION_BY ...)` whose target is a file or a directory holding anything, refused before the query runs, as DuckDB refuses it without `OVERWRITE` | `bind` | `UnsupportedOperation` |
 | `PLAN_URL_QUERY_REFUSED` | a plan exported for a job manager has a URL with a query string | none: the export call is the job manager's milestone | `UnsupportedOperation` |
 | `SQL_STATEMENT_UNSUPPORTED`, `COPY_OPTION_UNSUPPORTED`, `COPY_FORMAT_NOT_INFERRED` | decision 10 | `parse` or `bind` | `UnsupportedOperation` |
 
@@ -1068,9 +1085,9 @@ var result = session.sql("SELECT * FROM sales_catalog.sales.orders LIMIT 10")
 |---|---|
 | first release (local only) | `COPY ... TO` a local Parquet, CSV or JSON file: `Count`, the all-or-nothing write, extension inference. `SQL_STATEMENT_UNSUPPORTED` for the refused statements. `komira_last_error_code` and `_step` (built, ABI 1.7). Every remote URL refused with `STORAGE_URL_REFUSED` |
 | bindings | `komira_add_sql_binding`, `Session.add_sql_binding`, `sql` with call bindings and the unnamed source, `komira.files` for local files and frames, `BIND_NAME_UNBOUND`. `register_parquet` becomes `add_sql_binding` underneath, which fixes its re-registration defect |
-| object stores | credentials and their ABI calls; `WireSourceAccess` on the wire; the S3 read arm with `ambient`; `https://` reads; the S3 write arm; GCS and Azure reads |
+| object stores | credentials and their ABI calls; `WireSourceAccess` on the wire; the S3 read arm with `ambient`; `https://` reads; the S3 write arm; GCS and Azure reads. Built: the credential calls, the S3 and Azure read arms of a bound `files` source at ABI 1.10 (S3 with `AwsKeys`, Azure with `AzureKey`, `AzureSas` or `anonymous`), and the GCS read arm with `GcpToken`, which adds no ABI row; not built: `ambient`, `AwsProfile`, `GcpServiceAccount`, `https://` reads and every write |
 | catalogs | `komira.iceberg` and the Iceberg statements ([the Iceberg design](#reconciling-with-the-iceberg-design)) |
-| DataFrame surface | built: the pandas-shaped write terminals (`to_parquet`, `to_csv`, `to_json`) with `compression=`, through `komira_plan_stream`, which no longer refuses a write target. To come: the polars-shaped `sink_*` with `komira.pl`, `write_table`, and readers taking `komira.files` sources |
+| DataFrame surface | built: the pandas-shaped write terminals (`to_parquet`, `to_csv`, `to_json`) with `compression=`, through `komira_plan_stream`, which no longer refuses a write target. Built too: the polars-shaped `sink_parquet`, `sink_csv` and `sink_ndjson` of `komira.pl`. To come: `write_table`, and readers taking `komira.files` sources |
 | job manager | the resolver interface of decision 5, with its header check, kind check and endpoint allow-list; `DeclaredNeeds.credentials`; `PLAN_URL_QUERY_REFUSED` |
 
 Every step is additive:
@@ -1358,14 +1375,22 @@ built and private until `add_sql_binding` exports them (`python/komira/_iceberg.
 `komira_add_sql_binding` is built at ABI 1.10 ([src/so](../../src/so/README.md), `bindings.mojo`):
 session scope only; `WireBoundSource` (`src/plan_proto/bound_source.proto`) with its `files` arm
 only; a local path, or Parquet objects (one key or a glob) of an `s3://`/`s3a://` location read with
-`AwsKeys`, or of an `az://`/`abfs://`/`abfss://` location read with `AzureKey`, `AzureSas` or
-`anonymous`, footers read through the store at the call; `komira_sql_stream` reads those tables
-through `so.store_fs`, revealing the sealed values for each statement. It refuses by name what is
-not built yet: other scopes (`BIND_SCOPE_UNSUPPORTED`), `gs://` and every other scheme
+`AwsKeys`, of an `az://`/`abfs://`/`abfss://` location read with `AzureKey`, `AzureSas` or
+`anonymous`, or of a `gs://`/`gcs://` location read with `GcpToken` (its token is each call's bearer
+token, over google.storage.v2 gRPC on TLS at Google's endpoint or an `https://host[:port]` endpoint
+of the source's own; `so.gcs_access`), footers read through the store at the call;
+`komira_sql_stream` reads those tables through `so.store_fs`, revealing the sealed values for each
+statement, and refuses a statement whose `gs://` table's credential name now holds another kind
+(`CREDENTIAL_KIND_MISMATCH`). It refuses by name what is not built yet: other scopes
+(`BIND_SCOPE_UNSUPPORTED`), every other scheme and an `http://` endpoint on `gs://`
 (`STORAGE_URL_REFUSED`), `ambient` or no credential (`CREDENTIALS_NOT_FOUND`), `anonymous` and
-`AwsProfile` on S3, Hive partitioning and a signing service (`BIND_SOURCE_UNSUPPORTED`), a scope as
-a table (`BIND_SCOPE_NOT_A_TABLE`), and a second table reading a bucket with other settings
+`AwsProfile` on S3, `anonymous` and `GcpServiceAccount` on GCS, a region or an addressing style on
+GCS, Hive partitioning, a signing service and a CSV or JSON object (`BIND_SOURCE_UNSUPPORTED`), a scope as a table
+(`BIND_SCOPE_NOT_A_TABLE`), and a second table reading a bucket with other settings
 (`BIND_STORE_CONFLICT`). `register_parquet` replaces a taken name.
+A URL given to `register_parquet`, `register_csv`, `register_json`, `komira_parquet_schema`, `komira_parquet_source`,
+`komira_csv_binding` or `komira_json_binding`, or written in SQL text (`FROM`, `read_parquet`, `read_csv`, `read_json`,
+`read_avro` and their variants), is refused by name with `STORAGE_URL_REFUSED` (`src/sql/sql_url_path.mojo`).
 No other surface, wire field or error code of this design is built. The parts it builds on are:
 - [src/sql](../../src/sql/sql_binder.mojo) (`sql_binder.mojo`, `sql_catalog.mojo`, `sql_parser.mojo`);
 - [src/so](../../src/so/README.md);
