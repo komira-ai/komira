@@ -876,7 +876,7 @@ def test_local_failures() raises:
     assert_equal(_construct_error("http://127.0.0.1:8080", "http://127.0.0.1:8080/token", "demo"), "ok ws://127.0.0.1:8080/v1/connect")
     var bad_relay = "relay: bad_relay_url"
     assert_equal(_construct_error("http://relay.example.test", token, "demo"), bad_relay, "plain http to another host")
-    assert_equal(_construct_error("http://10.0.0.1:80", token, "demo"), bad_relay)
+    assert_equal(_construct_error("http://192.0.2.1:80", token, "demo"), bad_relay)
     assert_equal(_construct_error("https://relay.example.test/", token, "demo"), bad_relay, "a trailing slash")
     assert_equal(_construct_error("https://relay.example.test/v1", token, "demo"), bad_relay, "a path")
     assert_equal(_construct_error("https://u@relay.example.test", token, "demo"), bad_relay, "a user")

@@ -76,7 +76,7 @@ def _page_error(body: String) -> String:
 
 def _grant_error(status: Int, body: String) -> String:
     try:
-        return String("ok ") + read_grant_reply(status, body, "ws://h/v1/connect").ticket_id().value()
+        return String("ok ") + read_grant_reply(status, body, "wss://relay.example.test/v1/connect").ticket_id().value()
     except e:
         return String(e)
 
