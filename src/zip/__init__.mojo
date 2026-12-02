@@ -22,6 +22,7 @@ from .archive import (
     ZIP_METHOD_DEFLATE,
     ZIP_METHOD_STORED,
     ZIP_TAIL_WINDOW,
+    ZIP_WHOLE_MEMBER_MAX,
     ZipArchive,
     ZipEntry,
     open_zip,

@@ -23,5 +23,6 @@ mojo_library(
     visibility = [
         "//release:",
         "//src/zip:",
+        "//tools/build/coverage:",
     ],
 )

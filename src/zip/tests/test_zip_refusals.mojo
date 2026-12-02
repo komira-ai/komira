@@ -200,6 +200,20 @@ def test_split_archive() raises:
         "XLSX_ZIP_CORRUPT: a split or spanned archive: directory entry 0"
         " starts on disk 1",
     )
+    # With zip64, an end-record disk number that is not the marker is read.
+    var zip64_disk = _zip64()
+    _set16(zip64_disk, 215 + 4, 1)
+    assert_equal(
+        _refusal(zip64_disk^),
+        "XLSX_ZIP_CORRUPT: a split or spanned archive: the end record on disk 1",
+    )
+    var zip64_dir_disk = _zip64()
+    _set16(zip64_dir_disk, 215 + 6, 2)
+    assert_equal(
+        _refusal(zip64_dir_disk^),
+        "XLSX_ZIP_CORRUPT: a split or spanned archive: the directory starts on"
+        " disk 2",
+    )
     var disks = _zip64()
     _set32(disks, 195 + 16, 2)
     assert_equal(
@@ -425,6 +439,24 @@ def test_size_mismatch() raises:
         ),
         "XLSX_ZIP_CORRUPT: member a.txt declares 7225 bytes from 7 compressed"
         " bytes, more than deflate can produce (1032 to 1)",
+    )
+
+
+def test_member_too_large_to_read_whole() raises:
+    # 4,200,000 compressed bytes may inflate to 4 GiB under the 1,032 to 1
+    # bound; a declared size of 4 GiB is refused before any buffer is made.
+    var noise = List[UInt8](capacity=4_200_000)
+    var x = 11
+    for _ in range(4_200_000):
+        x = (x * 1103515245 + 12345) % 2147483648
+        noise.append(UInt8((x >> 16) & 0xFF))
+    var a = TestZipArchive()
+    a.zip64 = True
+    a.add(TestZipMember.deflated("big.xml", noise^).with_declared_size(1 << 32))
+    assert_equal(
+        _refusal(a.bytes()),
+        "XLSX_ZIP_CORRUPT: member big.xml declares 4294967296 bytes, more than"
+        " one whole read inflates (4294967294)",
     )
 
 

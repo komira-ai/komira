@@ -10,8 +10,9 @@ reads only: it writes no archive.
   end of central directory record in its last `ZIP_END_SEARCH_BYTES` (the
   record and the longest comment, 65,557 bytes), the zip64 end record and its
   locator when there is one, and the central directory. A part the tail does
-  not hold (a large directory, a member far from the end) is read with one
-  exact `read_at`. It returns a `ZipArchive`.
+  not hold (the first 8 bytes of a file larger than the window, a large
+  directory, a member far from the end) is read with one exact `read_at`. It
+  returns a `ZipArchive`.
 - `ZipArchive` holds the directory: `len(archive)`, `entry(i)` (a
   `ZipEntry`: name, flags, method, CRC-32, sizes, local header offset),
   `find(name)` (the first member of that name, or None), and `read(i)`, which
@@ -28,7 +29,8 @@ What `read` checks before it returns a member's bytes:
   marker; the member's data ends before the directory starts;
 - a stored member's two sizes are equal; a deflate member declares at most
   1,032 bytes per compressed byte (`ZIP_DEFLATE_MAX_RATIO`, the most deflate
-  can produce), inflates to exactly its declared size, and its stream ends
+  can produce) and less than 4 GiB (`ZIP_WHOLE_MEMBER_MAX`, libz's limit for
+  one call; streaming is a later slice), inflates to exactly its declared size, and its stream ends
   exactly at its compressed size. The buffer is one byte longer than declared
   while it inflates, so a stream that goes on is seen doing so, and a member
   never costs more memory than it declares;

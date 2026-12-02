@@ -22,6 +22,8 @@ end-record search, the zip64 records and, for a small archive, the
 directory and members too."""
 comptime ZIP_DEFLATE_MAX_RATIO: Int = 1032
 """The most bytes deflate can produce from one compressed byte."""
+comptime ZIP_WHOLE_MEMBER_MAX: Int = 0xFFFFFFFF - 1
+"""The largest uncompressed size `ZipArchive.read` inflates."""
 
 struct ZipEntry(Copyable, Movable):
     """One member as the central directory describes it."""
