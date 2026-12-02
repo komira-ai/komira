@@ -1,7 +1,9 @@
 # Readers
 
 `komira.read_parquet(path)`, `komira.read_csv(path, *, sep=",",
-header="infer")` (`header=None` for a file with no header line) and
+header="infer")` (`header=None` for a file with no header line, whose
+columns are named `column0`, `column1`, ... as DuckDB names them; pandas
+would name them `0`, `1`, ...) and
 `komira.read_json(path, *, orient=None, lines=False)`: with `lines=False`
 (the default, as in pandas) a file that is one JSON array of records,
 `[{...}, {...}]`; with `lines=True` a file of one object per line. The file
@@ -11,7 +13,12 @@ struct column (one level; a nested array, or an object inside the object, is
 refused by name); a struct column is selected, sorted by another column and
 read with `to_arrow()` as dicts, and its fields are read in SQL with `s.field`
 or `unnest(s)`. Each reads the file's schema now, so a missing file raises at the
-reader; paths are taken as `register_parquet` takes them. `read_parquet`
+reader; paths are taken as `register_parquet` takes them. A URL (`s3://...`,
+`https://...`) is not a path: each reader, and `komira.pl.scan_*`, raises
+`UnsupportedOperation` (`STORAGE_URL_REFUSED`). For Parquet on `s3://`, `gs://`
+or `az://` the message says to bind the objects with `komira.files` and
+`Session.add_sql_binding` and query the name; CSV and JSON objects are not read
+from an object store yet. `read_parquet`
 also takes a glob (`"sales/*.parquet"`, `"ds/**/*.parquet"`), whose matching
 files read as one frame in sorted order of their paths, or a folder, whose
 `.parquet` files below it do; the `key=value` folders of their paths (any

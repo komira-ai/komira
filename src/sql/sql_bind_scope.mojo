@@ -720,7 +720,7 @@ def _star_out_names(item: SelectItem, scope: BindScope) raises -> List[String]:
 
 
 def _result_display_names(stmt: SelectStmt, scope: BindScope) raises -> List[String]:
-    """Per result column (a `*` expanded over the FROM scope), the name DuckDB
+    """Per result column (a `*` or `q.*` expanded over the FROM scope), the name DuckDB
     gives it — or "" where the plan's own name already is that name."""
     var out = List[String]()
     for i in range(len(stmt.select_items)):

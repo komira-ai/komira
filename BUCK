@@ -214,13 +214,15 @@ zig_test(
 )
 
 # The cases of npm.yml, the publish of the npm packages (.github/workflows/npm_workflow_test.zig says what
-# each catches): a push to main of code alone, top-level permissions {}, the five jobs build, test,
-# build-macos-arm64, publish and smoke on the hosted runner, each job's exact condition, needs, environment
-# and permissions (the environment npm and its id-token for the publish alone, the farm's for build, test and
-# the macOS job, nothing for the smoke), the publish and the smoke gated on the build job's output of
-# release/npm_publish.txt, the set with the macOS package taken exactly when the macOS job succeeded and
-# kept by that job alone after its install test, the publish command in the publish job alone, no checkout
-# or farm in the publish or the smoke, and no token or secret. A build action.
+# each catches): a push to main of code alone, top-level permissions {}, the jobs build, test,
+# build-macos-arm64, publish, smoke, staged-test, staged-test-macos-arm64 and promote on the hosted runner,
+# each job's exact condition, needs, environment and permissions (the environment npm and its id-token for the
+# publish and the promotion alone, the farm's for build, test, the macOS job and the two staged tests, nothing
+# for the smoke), every job after the build gated on its output of release/npm_publish.txt, the set with the
+# macOS package taken exactly when the macOS job succeeded and kept by that job alone after its install test,
+# the publish command in the publish job alone, the staged tests' download of the published version and their
+# examples against it, the promotion in the promote job alone after the smoke and both staged tests, no
+# checkout or farm in the publish, the smoke or the promotion, and no token or secret. A build action.
 zig_test(
     name = "npm_workflow_cases",
     exec_compatible_with = LINUX_X86_64,
@@ -261,8 +263,10 @@ zig_test(
 # builds hold up nothing, no workflow that runs on a pull request names a macOS platform outside
 # pr.yml's macOS part (which holds its contract: the macOS keys in a file only its build step names,
 # that step bounded and through the buck2-farm action), the check set holds no macOS build or macOS
-# wheel target, and the set's definition is one list; release-macos-result's script, run for each
-# result of the build job, passes only a build that succeeded. A build action.
+# wheel target, and the set's definition is one list; its last farm step builds every //src library
+# (//release:darwin_src_libs) for darwin-arm64 and is reported by name when it fails;
+# release-macos-result's script, run for each result of the build job, passes only a build that
+# succeeded. A build action.
 zig_test(
     name = "release_macos_cases",
     exec_compatible_with = LINUX_X86_64,
@@ -270,6 +274,7 @@ zig_test(
     imports = [
         ".github/workflows/release_macos_harness_test.zig",
         ".github/workflows/release_macos_result_test.zig",
+        ".github/workflows/release_macos_src_test.zig",
     ],
     data = dict(
         {
@@ -354,8 +359,10 @@ no_endpoint(
 # src/), so a new one is checked with no edit here. `map` is the module map:
 # every one of those packages has exactly one row there, and no row names a
 # directory that is not a package, so a new, moved or deleted package fails
-# here until the map says so. Declared in every checkout, so a repository
-# using komira as a cell builds it by name.
+# here until the map says so. The rows of each table of the map are in name
+# order, so two changes that each add a package edit different lines.
+# Declared in every checkout, so a repository using komira as a cell builds
+# it by name.
 src_layout(
     name = "src_layout",
     map = "docs/architecture.md",

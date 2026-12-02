@@ -1,0 +1,7 @@
+Date32<DAY>
+id	year	month	day	days
+2	2026	10	1	30
+3	2026	12	31	121
+id	year	month	day
+1	2026	9	15
+2	2026	10	20

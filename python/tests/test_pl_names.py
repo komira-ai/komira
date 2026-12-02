@@ -61,8 +61,9 @@ MODULE_TABLE = {
     "read_parquet": READ.format("parquet"),
     "read_csv": READ.format("csv"),
     "read_ndjson": READ.format("ndjson"),
-    "read_ipc": READ.format("ipc"),
-    "read_avro": READ.format("avro"),
+    "read_ipc": "komira does not read Arrow IPC files: read one with pyarrow.ipc and register its table "
+    "with Session.register(name, table)",
+    "read_avro": "komira does not read Avro files",
     "count": "komira.pl.count() is refused: it named both questions in polars; say komira.pl.len() "
     "for rows or komira.pl.col(name).count() for non-null values",
     "DataFrame": "komira.pl has no eager frame: a LazyFrame runs at .collect(), which returns a Result",
@@ -71,16 +72,16 @@ MODULE_TABLE = {
 PLAN = "a LazyFrame is a plan: run it with .collect(), then convert the Result"
 RUNS = ".{}() is not supported: komira runs a plan only at .collect()"
 FRAME_TABLE = {
+    "cache": RUNS.format("cache"),
+    "collect_async": RUNS.format("collect_async"),
+    "explode": ".explode() is not supported yet: the plan has no node for it",
+    "fetch": PLAN,
     "materialize": ".materialize() is the pandas-shaped skin's word; this frame runs at .collect()",
+    "profile": RUNS.format("profile"),
+    "to_arrow": PLAN,
     "to_pandas": PLAN,
     "to_polars": PLAN,
-    "to_arrow": PLAN,
-    "fetch": PLAN,
     "with_column": "with_column() is not a polars verb; use with_columns()",
-    "explode": ".explode() is not supported yet: the plan has no node for it",
-    "cache": RUNS.format("cache"),
-    "profile": RUNS.format("profile"),
-    "collect_async": RUNS.format("collect_async"),
 }
 
 EXPR_TABLE = {

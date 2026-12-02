@@ -78,6 +78,7 @@ from sql.sql_ast import (
     TvfOptions,
 )
 from sql.sql_tvf_bind import csv_tvf_schema, json_tvf_bind
+from sql.sql_url_path import refuse_url_path
 
 from .bindings import forget_table, store_opener
 from .session import Session, step_number
@@ -116,9 +117,12 @@ def register_parquet(mut session: Session, name: String, path: String) raises:
     it; a refused registration leaves it as it was.
 
     Raises:
+        `STORAGE_URL_REFUSED` when `path` is a URL (`s3://...`), before
+        anything is read;
         Error `compression: cannot load <soname>: <loader error>` when a codec
         library cannot be loaded, before anything is read.
     """
+    refuse_url_path(path, "Parquet")
     probe_codec_libraries()
     var source = resolve_parquet_source(
         session.engine.footers, path, HIVE_PARTITIONING_AUTO, True
@@ -145,16 +149,19 @@ def register_csv(
     with, and `all_varchar` makes every column a string. A query on the
     session then reads it by name, found without regard to case. The schema
     is the one inferred here: the file is read at it by every later query.
-    A query on a table registered with `has_header` False is refused at
-    `lower`, naming `header=false`, as one on `read_csv(..., header=false)` is.
+    With `has_header` False every line is a row and the columns are named
+    `column0`, `column1`, ... as DuckDB names them.
 
     Raises:
         `TABLE_NAME_EMPTY` for an empty `name`; `TABLE_ALREADY_REGISTERED`
         when the session already holds a table of that name (of any kind);
         the inference's own error for a file that is missing, unreadable or
         has no column; `compression: cannot load <soname>: <loader error>`
-        when a codec library cannot be loaded. Nothing is registered then.
+        when a codec library cannot be loaded; `STORAGE_URL_REFUSED` when
+        `path` is a URL (`s3://...`), before anything is read. Nothing is
+        registered then.
     """
+    refuse_url_path(path, "CSV")
     probe_codec_libraries()
     _check_name_free(session, name)
     session.engine.catalog.add_source(
@@ -177,6 +184,7 @@ def register_json(mut session: Session, name: String, path: String) raises:
         cannot load <soname>: <loader error>` when a codec library cannot be
         loaded. Nothing is registered then.
     """
+    refuse_url_path(path, "JSON")
     probe_codec_libraries()
     _check_name_free(session, name)
     session.engine.catalog.add_source(name, _json_source(path))
@@ -286,9 +294,12 @@ def parquet_schema_bytes(path: String) raises -> List[UInt8]:
     Read from the footer alone; no data page is touched.
 
     Raises:
+        `STORAGE_URL_REFUSED` when `path` is a URL (`s3://...`), before
+        anything is read;
         Error `compression: cannot load <soname>: <loader error>` when a codec
         library cannot be loaded, before anything is read.
     """
+    refuse_url_path(path, "Parquet")
     probe_codec_libraries()
     var footer = read_parquet_footer(path)
     var schema = footer.take_schema()
@@ -311,6 +322,8 @@ def parquet_source_bytes(
     none.
 
     Raises:
+        `STORAGE_URL_REFUSED` when `path` is a URL (`s3://...`), before
+        anything is read;
         `HIVE_PARTITIONING_UNKNOWN` for any other mode, before anything is
         read; the errors of `resolve_parquet_source` (among them
         `PARQUET_GLOB_NO_MATCH`, naming the pattern, and
@@ -318,6 +331,7 @@ def parquet_source_bytes(
         does not read; `compression: cannot load <soname>: <loader error>`
         when a codec library cannot be loaded, before anything is read.
     """
+    refuse_url_path(path, "Parquet")
     var mode: UInt8
     if hive_partitioning == KOMIRA_HIVE_AUTO:
         mode = HIVE_PARTITIONING_AUTO
@@ -364,9 +378,12 @@ def csv_binding_bytes(
     string.
 
     Raises:
+        `STORAGE_URL_REFUSED` when `path` is a URL (`s3://...`), before
+        anything is read;
         Error `compression: cannot load <soname>: <loader error>` when a codec
         library cannot be loaded, before anything is read.
     """
+    refuse_url_path(path, "CSV")
     probe_codec_libraries()
     # The binding is taken from the source variant, which owns the parameter
     # set that is the scan's identity.
@@ -382,9 +399,12 @@ def json_binding_bytes(path: String) raises -> List[UInt8]:
     the last complete line).
 
     Raises:
+        `STORAGE_URL_REFUSED` when `path` is a URL (`s3://...`), before
+        anything is read;
         Error `compression: cannot load <soname>: <loader error>` when a codec
         library cannot be loaded, before anything is read.
     """
+    refuse_url_path(path, "JSON")
     probe_codec_libraries()
     var variant = _json_source(path)
     return binding_to_bytes(variant.binding_ref(), variant.tag)

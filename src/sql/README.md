@@ -68,6 +68,14 @@ Any other extension is refused with `COPY_FORMAT_NOT_INFERRED` instead of
 being written as Parquet. With no `COMPRESSION`, Parquet is snappy and CSV and
 JSON take gzip from `.gz`, zstd from `.zst`, and none otherwise.
 
+`PARTITION_BY (<columns>)` (or one bare name) in a COPY's options is read
+into `SqlStatement.partition_by` (`sql.sql_copy_partition`); the binder
+resolves each name against the query's result columns without regard to case
+and keeps the result's spelling in `BoundStatement.partition_by`. A name the
+result does not have, or a list naming every column, is a bind error; an
+empty list, a name listed twice, the option given twice and the option with
+JSON are refused at parse.
+
 The parser recurses once per nested construct on the caller's thread, so it
 refuses a statement nested deeper than `MAX_SQL_NESTING` (100) levels with
 `SQL syntax error: the statement nests deeper than 100 levels`
@@ -113,31 +121,77 @@ refused (`the array has no records`).
 A record's nested object is a STRUCT column. `s.field` binds to a `StructField` over the column (a relation alias that has the column wins over a struct column of the same name), is named by the field, and a missing field is refused by name with the struct's fields. `unnest(s)` in a plain SELECT list expands to one column per field, named by the field; `unnest` of a non-struct, with an alias, or outside the SELECT list is refused by name. `s.field` in WHERE, ORDER BY, GROUP BY or inside an aggregate is not served: take the field out in a subquery and use that column.
 
 The expression binder (`sql_bind_expr`, `sql_bind_call`, `sql_bind_cast`,
-`sql_bind_fn_args`, `sql_bind_fn_nested`, `sql_bind_timestamp`) lowers one
-`SqlExpr` to a plan `Expr` against a schema and a `BindScope`. `sql_bind_expr`
-binds literals, columns, operators, `CASE` and a scalar subquery by index into
-the bodies the caller bound first; `sql_bind_call` resolves a function call
-through `sql_fn_table` (a declared UDF fills in for a name no row lowers) and
-enforces the arity of each row that does not check its own; the other four hold the desugars: `CAST` and
+`sql_bind_fn_args`, `sql_bind_fn_nested`, `sql_bind_timestamp`,
+`sql_bind_civil`) lowers one `SqlExpr` to a plan `Expr` against a schema and a
+`BindScope`. `sql_bind_expr` binds literals, columns, operators, `CASE` and a
+scalar subquery by index into the bodies the caller bound first;
+`sql_bind_call` resolves a function call through `sql_fn_table` (a declared
+UDF fills in for a name no row lowers) and enforces the arity of each row that
+does not check its own; the other five hold the desugars: `CAST` and
 `DECIMAL` literals, the argument-shape functions (`greatest`, `coalesce`,
 `date_part`, `left`, `substring` and the like), the nested-value and
-date-arithmetic functions, and `TIMESTAMP` literals and `make_timestamp`. A
+date-arithmetic functions, `TIMESTAMP` literals and `make_timestamp`, and the
+calendar-parts functions.
+
+`sql_bind_civil` serves `make_date(y, m, d)`, `last_day(x)` and the
+six-argument `make_timestamp(y, m, d, h, mi, s)` as DuckDB answers them,
+from a day count of the parts (Hinnant's days-from-civil on INT64, with the
+year shifted so every division is a floor) and DuckDB's own validity rules.
+When every argument is a number literal the call folds at bind to a DATE or
+TIMESTAMP literal, and an invalid one is refused at bind with DuckDB's message
+(`Conversion Error: Date out of range: 2024-13-1`). Over columns, a row whose
+arguments are invalid fails the query at execution with
+`i64_from_str: no digits in 'make_date: Date out of range'` (or the
+`last_day` / `make_timestamp` equivalent: `Date out of range`, `Time out of
+range`, `Date and time not in timestamp range`): the error names the function
+and what was out of range but not the values, where DuckDB's message carries
+the values. A row with a NULL argument is NULL and never fails. `last_day` of
+DuckDB's infinite DATE or TIMESTAMP is NULL, as in DuckDB. Refused by name:
+`make_date`'s one-argument overloads, a DOUBLE or DECIMAL `make_date` argument
+(DuckDB refuses those too), a VARCHAR argument (DuckDB casts a string
+literal), and `last_day` of a TIMESTAMP WITH TIME ZONE. A call over columns is
+a tree of `CASE` nodes, and a `WHERE` filter refuses at execution a predicate
+that holds one, with a message naming the `CASE` node, not the function
+(`batch_eval/predicate_null_scope.mojo`); a call of constants is a literal and
+filters. Two departures from DuckDB follow from raising outside a `CASE` arm
+and from folding at bind, and both fail the query rather than answer a wrong
+value: invalid constant arguments are refused at bind even where the call sits
+in a branch or a filter that DuckDB would not evaluate, and a call over columns
+inside a user's `CASE`, `COALESCE` or `IF` fails on an invalid row even when
+that row takes another branch (a `CASE` arm is evaluated over every row of the
+batch). A
 shape the engine cannot answer exactly raises an `Error` that names it:
 `SQL not supported` for an unsupported shape, `SQL bind error` for malformed
 input (an arity mismatch, a DECIMAL that does not fit), `SQL internal` for a
 table row the binder has no arm for.
 
-The aggregate, window and ORDER BY binders sit on top of the expression binder.
-`sql_bind_agg_expr` binds an aggregate call (`count`, `sum`, `avg`, `min`,
-`max`, `DISTINCT` forms and the statistical family) and hoists each aggregate
-inside a larger expression into a hidden output, one accumulator per distinct
-aggregate; an aggregate inside an aggregate, or in a position that cannot hold
-one, is refused. `sql_bind_aggregate` plans a `GROUP BY` and `HAVING` (keys by
-ordinal, alias or expression) and the plain projection. `sql_bind_window_order`
-binds window functions with their `PARTITION BY` and `ORDER BY` (each window
-order key may carry `NULLS FIRST` / `NULLS LAST`; an unwritten one is the
-derived default), and the statement-level `ORDER BY` (column, ordinal, output
-alias or expression, with explicit `NULLS FIRST` / `NULLS LAST`).
+The aggregate, DISTINCT ON, QUALIFY, window and ORDER BY binders sit on top of
+the expression binder, one module each, in name order:
+
+- `sql_bind_agg_expr` binds an aggregate call (`count`, `sum`, `avg`, `min`,
+  `max`, `DISTINCT` forms and the statistical family) and hoists each aggregate
+  inside a larger expression into a hidden output, one accumulator per distinct
+  aggregate; an aggregate inside an aggregate, or in a position that cannot hold
+  one, is refused.
+- `sql_bind_aggregate` plans a `GROUP BY` and `HAVING` (keys by ordinal, alias
+  or expression) and the plain projection.
+- `sql_bind_distinct_on` binds `SELECT DISTINCT ON (k, ...)` to a `ROW_NUMBER`
+  over the SELECT output, partitioned by the keys and ordered by the
+  statement's `ORDER BY`, filtered on 1: the first row of each key, as in
+  DuckDB.
+- `sql_bind_qualify` rewrites a `QUALIFY` predicate's SELECT aliases into
+  their items for the window binder.
+- `sql_bind_window_order` binds window functions with their `PARTITION BY` and
+  `ORDER BY` (each window order key may carry `NULLS FIRST` / `NULLS LAST`; an
+  unwritten one is the derived default), and the statement-level `ORDER BY`
+  (column, ordinal, output alias or expression, with explicit `NULLS FIRST` /
+  `NULLS LAST`). A window is a SELECT item, or sits inside a SELECT or ORDER BY
+  expression (`v * 100.0 / sum(v) OVER (PARTITION BY g)`), where it is computed
+  under a hidden column that `sql_window_text` names and the final projection
+  drops; `*` and `q.*` beside it expand to the FROM's or the relation's columns.
+  A window in WHERE, a join's ON, GROUP BY, HAVING or an aggregate's argument is
+  refused with DuckDB's reason. The `QUALIFY` filter sits between the windows and
+  the projection, its windows computed like nested ones.
 
 `sql.sql_binder` turns a parsed statement into a plan:
 `bind_statement(stmt, catalog, footers)` returns a `BoundStatement` whose
@@ -151,7 +205,8 @@ grouped query; a correlated scalar in a WHERE or the SELECT list of an
 ungrouped query, see below; `[NOT] EXISTS`; `[NOT] IN`, NULL-aware, its body
 either one table projecting one bare column or, uncorrelated, any query of
 one column),
-window functions, ORDER BY, LIMIT / OFFSET, DISTINCT, UNION ALL, UNION,
+window functions, QUALIFY, ORDER BY, LIMIT / OFFSET, DISTINCT, DISTINCT ON,
+UNION ALL, UNION,
 INTERSECT and EXCEPT; and
 raises an `Error` starting `SQL bind error` or `SQL not supported`, naming
 the construct, for what it does not bind. The parquet facts a binding needs
@@ -253,6 +308,26 @@ of one name are refused, since the grouping names its columns, and so is a
 column named as one of the helper columns (`#set_side`, `#set_lo`, `#set_hi`),
 which only a file's column can be.
 
+`FROM t PIVOT (agg(x) [AS a] FOR c IN (v [AS n], ...))` and
+`FROM t UNPIVOT [INCLUDE | EXCLUDE NULLS] (v FOR n IN (c [AS l], ...))`
+(`sql.sql_bind_pivot`, the parsed clause in `sql.sql_pivot_spec`) are DuckDB's
+SQL-standard reshaping clauses, lowered onto nodes the engine already runs. A
+PIVOT is one aggregation grouped by every column of `t` that neither `c` nor
+the aggregate names, with one `agg(CASE WHEN c = v THEN x END)` per listed
+value, named by the value (`<value>_<a>` with an aggregate alias): a group with
+no row for a value has NULL there (count: 0), and a value the list leaves out
+adds no column. An UNPIVOT is a UNION ALL of one SELECT per listed column: the
+other columns in `t`'s order, the column's name (or its `AS` label) as `n` and
+its value as `v`, filtered on `IS NOT NULL` unless INCLUDE NULLS. Refused by
+name: a PIVOT value that is neither BIGINT nor DOUBLE (an empty cell is a NULL
+of the value's type, and the plan's typed NULLs are INT64 and FLOAT64; count is
+served over any type), an aggregate other than sum, count, min, max and avg,
+more than one aggregate or FOR column, an IN entry that is not a string or
+integer literal (PIVOT) or a column name (UNPIVOT), UNPIVOT columns of two
+types, two output columns of one name, a qualified column inside the aggregate,
+and the `PIVOT t ON c USING agg(x)` / `UNPIVOT t ON ...` statements, whose
+columns come from the data.
+
 `sql.sql_position` holds `SqlPosition`, a place in a text, and imports nothing,
 so `sdk_exec.engine_plan` carries one without the front end;
 `sql.sql_parse_text` says where a text stopped parsing. `tokenize(sql, starts)`
@@ -262,6 +337,15 @@ before it raises the tokenizer's or parser's own `Error` unchanged, sets
 `stopped_at` (a `SqlPosition`, `line` and `column` from 1, the column counting
 characters) to the start of the token the tokenizer was lexing or the parser was
 looking at; `position_of(text, offset)` is that mapping from a byte offset.
+
+`sql.sql_url_path` holds the rule that tells a URL from a local path
+(`url_scheme`: `<letter>[letters, digits, + . -]*://` at the start, so
+`dir/a://b` is a path) and `refuse_url_path(path, format)`, which raises
+`STORAGE_URL_REFUSED` for a URL given to a `read_parquet`, `read_csv`,
+`read_json`, `read_avro` or `FROM '<path>'` relation. The binder's walk
+(`sql_bind_parquet`) calls it for every such relation, in a CTE, a subquery or
+a join as well, before any file is opened; `iceberg_scan` keeps its own refusal
+of a scheme.
 
 `sql.sql_frontend` is the text entry over the three steps.
 `statement_from_sql(sql, catalog, footers)` tokenizes, parses and binds in one

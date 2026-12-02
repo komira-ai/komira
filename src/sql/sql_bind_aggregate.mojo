@@ -37,9 +37,10 @@ comptime _KEYS_MISS_COLUMN = 1
 """A column the expression reads is not a group key; `missing` names it."""
 comptime _KEYS_MISS_NODE = 2
 """The expression holds a subquery or a window below its top, which a grouped
-SELECT item does not take apart. A nested window is refused by `_bind_scalar`'s
-own message (the trial bind runs first); a nested subquery by
-`_NESTED_SUBQUERY_REFUSAL`."""
+SELECT item does not take apart. A nested subquery is refused by
+`_NESTED_SUBQUERY_REFUSAL`; a SELECT holding a window never reaches the
+aggregate binder (the statement binder refuses a window beside GROUP BY /
+aggregation first)."""
 comptime _KEYS_EXPR_KEY = 3
 """A subtree of the expression is a computed key (`k + 1` inside `(k + 1) * 2`
 over `GROUP BY k + 1`); refused by `_EXPR_KEY_ITEM_REFUSAL`."""
@@ -613,8 +614,9 @@ def _bind_projection(stmt: SelectStmt, schema: Schema, scope: BindScope, var chi
     orders `SELECT v AS k FROM t ORDER BY k DESC` by the alias, not by the
     table column `k`, which the `_group_has(out_names, onm)` test keeps.
     """
-    # SELECT * -> pass the child through unchanged. Every input column is
-    # present, so no ORDER BY COLUMN key can be missing and nothing is carried.
+    # A lone plain SELECT * -> pass the child through unchanged. Every
+    # input column is present, so no ORDER BY COLUMN key can be missing and
+    # nothing is carried.
     # An ORDER BY EXPRESSION (`SELECT * FROM t ORDER BY -k`) is the one
     # thing a star still has to widen for: every column, then the hidden key.
     # A `q.*` or an EXCLUDE list projects its columns in the loop below,
