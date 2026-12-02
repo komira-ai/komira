@@ -1,0 +1,14 @@
+Count
+7
+rule	result	bad
+age is null	FAIL	1
+age outside 0..120	FAIL	2
+id repeated	FAIL	1
+name is null	ok	0
+id	name	age
+2	Bo	NULL
+3	Di	150
+6	Ed	-2
+id	name	age
+3	Cy	29
+3	Di	150

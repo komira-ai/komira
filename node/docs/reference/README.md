@@ -37,7 +37,7 @@ generator line (`disableSources`, `disableGit`, `hideGenerator`).
 
 ## The pins
 
-TypeDoc 0.28.20, TypeScript 5.9.3 and Node.js's types 20.19.43, the versions the package is compiled
+TypeDoc 0.28.20, TypeScript 5.9.3 and Node.js's types 22.20.5, the versions the package is compiled
 with, are in [`package.json`](package.json); npm owns [`package-lock.json`](package-lock.json), and
 [`pins.lock.bzl`](pins.lock.bzl) holds each tarball's URL, sha256 and size, which kpin writes
 ([tools/build/kpin](../../../tools/build/kpin/README.md)); [`pins.toml`](pins.toml) is empty, since
