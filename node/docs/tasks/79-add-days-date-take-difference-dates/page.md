@@ -67,4 +67,4 @@ id	days	week_on
 - [How do I parse strings into dates?](../23-parse-strings-dates/page.md) (rank 23)
 - [How do I extract year, month and weekday from a date column?](../39-extract-year-month-weekday-date-column/page.md) (rank 39)
 - [How do I compare each row with the previous row (lag, lead, change)?](../77-compare-row-previous-row/page.md) (rank 77)
-- How do I group by month or week? (rank 80)
+- [How do I group by month or week?](../80-group-month-week/page.md) (rank 80)

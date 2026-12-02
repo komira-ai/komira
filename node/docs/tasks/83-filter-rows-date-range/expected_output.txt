@@ -1,0 +1,12 @@
+order_date BETWEEN DATE '2026-09-03' AND DATE '2026-09-07'
+id	item	order_date
+2	ink	2026-09-03
+3	pad	2026-09-05
+4	pen	2026-09-07
+order_date >= DATE '2026-09-05' AND order_date < DATE '2026-09-05' + INTERVAL '7' DAY
+id	item	order_date
+3	pad	2026-09-05
+4	pen	2026-09-07
+5	cap	2026-09-10
+order_date BETWEEN DATE '2026-10-01' AND DATE '2026-10-31'
+id	item	order_date

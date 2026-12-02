@@ -1,0 +1,11 @@
+Count
+6
+id	item	day
+2	ink	3
+3	pad	5
+4	pen	7
+id
+3
+4
+5
+id

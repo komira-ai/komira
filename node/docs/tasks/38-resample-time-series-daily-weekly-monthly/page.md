@@ -90,6 +90,6 @@ year	month	day	total	n
 ## Related
 
 - [How do I extract year, month and weekday from a date column?](../39-extract-year-month-weekday-date-column/page.md) (rank 39)
-- How do I group by month or week? (rank 80)
+- [How do I group by month or week?](../80-group-month-week/page.md) (rank 80)
 - How do I fill gaps in a time series so every date is present? (rank 81)
 - [How do I parse strings into dates?](../23-parse-strings-dates/page.md) (rank 23)
