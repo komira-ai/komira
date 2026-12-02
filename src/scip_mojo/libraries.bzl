@@ -18,6 +18,7 @@ LEFT_OUT = {
     "//src/kg_code/tests/fixtures/repo:kgfix": "a test helper or fixture, visible only to the targets that test with it",
     "//src/proto_codec:copy_hazard_proto": "a test helper or fixture, visible only to the targets that test with it",
     "//src/proto_codec:implicit_presence_proto": "a test helper or fixture, visible only to the targets that test with it",
+    "//src/scip_mojo:scip_mojo": "this library: its tests cannot depend on its own target",
     "//src/tests/helpers/komira_test_arrow_c_consumer:komira_test_arrow_c_consumer": "a test helper or fixture, visible only to the targets that test with it",
     "//src/tests/helpers/komira_test_fake_azure:komira_test_fake_azure": "a test helper or fixture, visible only to the targets that test with it",
     "//src/tests/helpers/komira_test_fake_s3:komira_test_fake_s3": "a test helper or fixture, visible only to the targets that test with it",
@@ -26,7 +27,6 @@ LEFT_OUT = {
     "//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary": "a test helper or fixture, visible only to the targets that test with it",
     "//src/wkt:value_null_proto": "a test helper or fixture, visible only to the targets that test with it",
     "//src/zip_testing:zip_testing": "a test helper or fixture, visible only to the targets that test with it",
-    "//src/scip_mojo:scip_mojo": "this library: its tests cannot depend on its own target",
 }
 
 # One per line, sorted.

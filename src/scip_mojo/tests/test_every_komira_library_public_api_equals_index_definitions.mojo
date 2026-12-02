@@ -19,8 +19,9 @@
 #   every_komira_library_references_are_counted  every file of every
 #       library indexed in one workspace with its deps closure: each use is
 #       resolved, possible or unresolved exactly once (one range, one
-#       outcome), each reference and use names the text at its range, and
-#       the per-library counts are printed with the repository's ratios.
+#       outcome), each reference's range holds a name, each possible or
+#       unresolved use's range holds its name, and the per-library counts
+#       are printed with a total and the unresolved ratio.
 # =============================================================================
 
 from std.collections import Dict

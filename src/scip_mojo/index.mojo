@@ -1,5 +1,6 @@
 # =============================================================================
-# index -- one Mojo source file's definitions as a SCIP document.
+# index -- one Mojo source file's definitions as a SCIP document, and the
+#   MojoIndex refs.mojo adds the file's references and counts to.
 # =============================================================================
 #
 # The indexer reads the logical lines of the file (lexer.mojo) and keeps a
@@ -430,9 +431,14 @@ struct _Indexer:
     ) raises -> _Declared:
         ref t = line.tokens[at]
         var name = _name_of(self.text, t)
-        var d = ScipDescriptor(name, suffix)
+        # The destructor's earlier spelling, `__del__`, is the compiler's
+        # `__deinit__`: the id names it so, the display name keeps the text.
+        var id_name = name
+        if suffix == SCIP_SUFFIX_METHOD and self.scopes[owner].kind == _TYPE and name == "__del__":
+            id_name = "__deinit__"
+        var d = ScipDescriptor(id_name, suffix)
         if suffix == SCIP_SUFFIX_METHOD:
-            var count_key = self.scopes[owner].symbol + "\x00" + name
+            var count_key = self.scopes[owner].symbol + "\x00" + id_name
             var n = 0
             if count_key in self.overloads:
                 n = self.overloads[count_key]
@@ -440,7 +446,7 @@ struct _Indexer:
                 d.disambiguator = "+" + String(n)
             self.overloads[count_key] = n + 1
         var descriptors = self.scopes[owner].descriptors.copy()
-        var key_name = _key_part(name)
+        var key_name = _key_part(id_name)
         if d.disambiguator.byte_length() > 0:
             key_name += d.disambiguator
         var key = key_name
