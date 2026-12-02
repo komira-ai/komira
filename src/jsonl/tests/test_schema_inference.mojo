@@ -4,8 +4,8 @@
 #
 # Contract:
 #   1. Inference of the 5 scalar inferable types (Int64 / Float64 /
-#      Bool / NULL / String). LIST / STRUCT / MAP wide-default inference
-#      raises with a recovery hint.
+#      Bool / NULL / String), and one level of STRUCT. A LIST (an array
+#      member) raises with a recovery hint.
 #   2. Type promotion (Int64 + Float64 -> Float64; String + null ->
 #      String nullable; cross-family -> raises).
 #   3. Round-trip: inferred-schema-read of a JSONL fixture matches the
