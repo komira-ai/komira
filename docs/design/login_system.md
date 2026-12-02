@@ -211,6 +211,12 @@ extend its own window. Over budget answers `429`. The limiter fails open on an i
   SHA-256 and usable once. Confirming with a valid code turns the factor on; a pending factor counts as no factor.
   *Edge case:* a person belongs to many organizations, and a per-user factor forced one organization's policy onto
   all the others.
+- **Enrolling again.** A new enrolment replaces a pending or disabled factor. While a factor is enabled, enrolling is
+  refused until the person disables it, which takes a valid code or an unused recovery code. The earlier system
+  replaced an enabled factor too; the port departs from it here. *Edge case:* the enrolment routes are exempt from
+  the gate, so replacing an enabled factor let anyone holding a session swap in their own authenticator and enter.
+  For the same reason a recovery code is accepted only for an enabled factor; the earlier store also spent a code of
+  a pending or disabled one and left the check to its callers.
 - **Entering an organization**, `POST /orgs/{orgId}/enter`:
 
 | situation | answer |
@@ -232,10 +238,11 @@ extend its own window. Over budget answers `429`. The limiter fails open on an i
   system that default was chosen to match the then 365-day session; with 14-day sessions the session expires first,
   and the constant is kept as it was.
 - **Session policy.** `GET /orgs/{orgId}/session-policy` (any member) and `PUT` (admin) set
-  `sessionIdleTimeoutS`, `sessionAbsoluteTimeoutS` and `enforce2fa`. A negative value is `422`, a field left out keeps
-  its value, and 0 means no ceiling. The ceilings take effect only through the elevation lifetime, so they bind only
-  organizations that require 2FA. *Edge case:* an earlier ceiling taken across all of a person's organizations let
-  the strictest one sign them out of every other. It was neutralized, and the port does not bring it back.
+  `sessionIdleTimeoutS`, `sessionAbsoluteTimeoutS` and `enforce2fa`. A negative value is `422`, and so is one above
+  2147483647 seconds, which the earlier system cut to 32 bits; a field left out keeps its value, and 0 means no
+  ceiling. The ceilings take effect only through the elevation lifetime, so they bind only organizations that require
+  2FA. *Edge case:* an earlier ceiling taken across all of a person's organizations let the strictest one sign them
+  out of every other. It was neutralized, and the port does not bring it back.
 
 ## API keys
 
