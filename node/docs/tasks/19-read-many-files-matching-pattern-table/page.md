@@ -1,6 +1,6 @@
 # How do I read many files matching a pattern into one table?
 
-Put the pattern in the path: `FROM read_parquet('./sales_*.parquet')`, `registerParquet("sales", "./sales_*.parquet")` and `FROM read_csv('./sales_*.csv')` each read every file their pattern matches as one table, and `read_json` takes a pattern the same way.
+For Parquet, put the pattern in the path: `FROM read_parquet('./sales_*.parquet')` or `registerParquet("sales", "./sales_*.parquet")` reads every file it matches as one table. For CSV, the example names each file in `read_csv('<file>')` and stacks them with `UNION ALL`.
 
 <!-- include example.ts -->
 ```typescript
@@ -39,11 +39,10 @@ await print(await s.sql(
   "COPY (SELECT 9 AS id, 'skip' AS name, 90 AS amt) TO 'notes.parquet' (FORMAT parquet)",
 ));
 
-// The same rows in CSV files, and a CSV file that does not match.
+// The same rows in CSV files.
 writeFileSync("sales_jan.csv", "id,name,amt\n1,a,25\n2,b,35\n");
 writeFileSync("sales_feb.csv", "id,name,amt\n3,c,15\n4,d,10\n");
 writeFileSync("sales_mar.csv", "id,name,amt\n5,e,5\n6,f,45\n");
-writeFileSync("notes.csv", "note\nskip\n");
 
 // Parquet: the pattern goes in the path, and every file it matches reads as
 // one table. notes.parquet does not match.
@@ -60,10 +59,13 @@ await print(await s.sql(
 await s.registerParquet("sales", "./sales_*.parquet");
 await print(await s.sql("SELECT count(*) AS n FROM sales"));
 
-// CSV takes the same pattern: every CSV file it matches reads as one table.
-// notes.csv does not match.
+// CSV: name each file and stack them with UNION ALL.
 await print(await s.sql(
-  "SELECT id, name, amt FROM read_csv('./sales_*.csv') ORDER BY id",
+  "SELECT id, name, amt FROM (" +
+    "SELECT id, name, amt FROM read_csv('sales_jan.csv')" +
+    " UNION ALL SELECT id, name, amt FROM read_csv('sales_feb.csv')" +
+    " UNION ALL SELECT id, name, amt FROM read_csv('sales_mar.csv')" +
+    ") AS months ORDER BY id",
 ));
 
 s.close();
@@ -104,11 +106,11 @@ id	name	amt
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- The Parquet files are made in the example itself, with `COPY (<query of literal rows>) TO '<file>' (FORMAT parquet)`, which answers one column, `Count`, with the number of rows it wrote (2, 2, 2 and 1). The CSV files, and `notes.csv` that does not match, are written with `writeFileSync`, because the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
+- The Parquet files are made in the example itself, with `COPY (<query of literal rows>) TO '<file>' (FORMAT parquet)`, which answers one column, `Count`, with the number of rows it wrote (2, 2, 2 and 1). The CSV files are written with `writeFileSync`, because the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
 - `read_parquet('./sales_*.parquet')` reads every file the pattern matches as one table. `notes.parquet` sits beside them and is not read, because its name does not match. The files must have the same columns in the same types.
-- The pattern names its folder, `./`, here the working folder: a pattern with no folder part, `sales_*.parquet` or `sales_*.csv`, matches no file today and fails with `PARQUET_GLOB_NO_MATCH` or `CSV_GLOB_NO_MATCH`.
+- The pattern names its folder, `./`, here the working folder: a pattern with no folder part, `sales_*.parquet`, matches no file today and fails with `PARQUET_GLOB_NO_MATCH`.
 - `registerParquet("sales", "./sales_*.parquet")` takes the same pattern as one registered table, where the Python example binds it with `add_sql_binding` and `komira.files`, which the package does not have.
-- `read_csv('./sales_*.csv')` reads every CSV file the pattern matches as one table, and `notes.csv` is not read. The CSV files must have the same columns in the same order, else `CSV_FILES_SCHEMA_MISMATCH` names the file and how it differs; a column that is BIGINT in one file and DOUBLE in another reads as DOUBLE, and any other two types read as VARCHAR. `read_json('./*.jsonl')` reads JSON Lines files the same way, the table having the keys of every file.
+- `UNION ALL` stacks the rows of the CSV files, one `read_csv` per file. Its rows have no promised order, so the query sorts them.
 - `toArrow()` gives an `apache-arrow` `Table`. An integer column is a 64-bit integer, which a row gives as a `bigint`; `String` writes it without the `n`. `sum(amt)` of an integer column prints as its digits.
 - Rows come back in no promised order unless the query sorts them, so every query that returns more than one row ends in `ORDER BY`.
 

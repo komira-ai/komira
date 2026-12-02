@@ -1,7 +1,6 @@
 -- The input files, made by COPY over a query of literal rows: one Parquet
 -- file per month, all with the same columns, and a Parquet file that does
--- not match the pattern. The same rows go in CSV files too, beside a CSV file
--- that does not match.
+-- not match the pattern. The same rows go in CSV files too.
 COPY (
   SELECT 1 AS id, 'a' AS name, 25 AS amt
   UNION ALL SELECT 2, 'b', 35
@@ -36,10 +35,6 @@ COPY (
   UNION ALL SELECT 6, 'f', 45
 ) TO 'sales_mar.csv' (FORMAT csv, HEADER true);
 
-COPY (
-  SELECT 'skip' AS note
-) TO 'notes.csv' (FORMAT csv, HEADER true);
-
 -- Parquet: the pattern goes in the path, and every file it matches reads as
 -- one table. notes.parquet does not match.
 SELECT id, name, amt
@@ -50,8 +45,11 @@ ORDER BY id;
 SELECT count(*) AS n, sum(amt) AS total
 FROM read_parquet('./sales_*.parquet');
 
--- CSV takes the same pattern: every CSV file it matches reads as one table.
--- notes.csv does not match.
+-- CSV: name each file and stack them with UNION ALL.
 SELECT id, name, amt
-FROM read_csv('./sales_*.csv')
+FROM (
+  SELECT id, name, amt FROM read_csv('sales_jan.csv')
+  UNION ALL SELECT id, name, amt FROM read_csv('sales_feb.csv')
+  UNION ALL SELECT id, name, amt FROM read_csv('sales_mar.csv')
+) AS months
 ORDER BY id;

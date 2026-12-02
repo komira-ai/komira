@@ -357,9 +357,8 @@ and a filter on one prunes files. Rows come back in no promised order across
 files. Refused by name: no file matches (`PARQUET_GLOB_NO_MATCH`), a directory
 given to SQL `read_parquet` (`PARQUET_PATH_IS_DIRECTORY`), files whose schemas
 differ (`PARQUET_FILES_SCHEMA_MISMATCH`), and the Hive shapes the footer
-package lists (`HIVE_PARTITION_*`). `read_csv('<glob>')`, `read_json('<glob>')`
-and the `register_csv` / `register_json` of the C library take the same glob:
-the files are listed and inferred at bind (or registration), their schemas
+package lists (`HIVE_PARTITION_*`). `read_csv('<glob>')` and `read_json('<glob>')`
+take the same glob: the files are listed and inferred at bind, their schemas
 merged, and the scan is the UNION ALL of one scan per file in sorted order
 (`CSV_GLOB_NO_MATCH`, `JSON_GLOB_NO_MATCH`, `CSV_FILES_SCHEMA_MISMATCH`,
 `JSON_FILES_SCHEMA_MISMATCH`; `sql.sql_tvf_files`).

@@ -33,11 +33,10 @@ await print(await s.sql(
   "COPY (SELECT 9 AS id, 'skip' AS name, 90 AS amt) TO 'notes.parquet' (FORMAT parquet)",
 ));
 
-// The same rows in CSV files, and a CSV file that does not match.
+// The same rows in CSV files.
 writeFileSync("sales_jan.csv", "id,name,amt\n1,a,25\n2,b,35\n");
 writeFileSync("sales_feb.csv", "id,name,amt\n3,c,15\n4,d,10\n");
 writeFileSync("sales_mar.csv", "id,name,amt\n5,e,5\n6,f,45\n");
-writeFileSync("notes.csv", "note\nskip\n");
 
 // Parquet: the pattern goes in the path, and every file it matches reads as
 // one table. notes.parquet does not match.
@@ -54,10 +53,13 @@ await print(await s.sql(
 await s.registerParquet("sales", "./sales_*.parquet");
 await print(await s.sql("SELECT count(*) AS n FROM sales"));
 
-// CSV takes the same pattern: every CSV file it matches reads as one table.
-// notes.csv does not match.
+// CSV: name each file and stack them with UNION ALL.
 await print(await s.sql(
-  "SELECT id, name, amt FROM read_csv('./sales_*.csv') ORDER BY id",
+  "SELECT id, name, amt FROM (" +
+    "SELECT id, name, amt FROM read_csv('sales_jan.csv')" +
+    " UNION ALL SELECT id, name, amt FROM read_csv('sales_feb.csv')" +
+    " UNION ALL SELECT id, name, amt FROM read_csv('sales_mar.csv')" +
+    ") AS months ORDER BY id",
 ));
 
 s.close();

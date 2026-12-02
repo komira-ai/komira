@@ -246,11 +246,14 @@
     "slug": "read-many-files-matching-pattern-table",
     "category": "Read",
     "question": "How do I read many files matching a pattern into one table?",
-    "status": "works",
+    "status": "partial",
+    "issues": [
+      "komira-ai/komira#2385"
+    ],
     "forms": {
-      "sql": {"status": "works"},
-      "python": {"status": "partial", "issues": ["komira-ai/komira#2386"]},
-      "typescript": {"status": "works"},
+      "sql": {"status": "partial", "issues": ["komira-ai/komira#2385"]},
+      "python": {"status": "partial"},
+      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2385"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },

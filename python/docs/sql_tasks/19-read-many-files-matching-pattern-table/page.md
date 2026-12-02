@@ -1,13 +1,12 @@
 # How do I read many files matching a pattern into one table?
 
-Put the pattern in the path: `FROM read_parquet('./sales_*.parquet')` and `FROM read_csv('./sales_*.csv')` each read every file their pattern matches as one table, and `read_json` takes a pattern the same way.
+For Parquet, put the pattern in the path: `FROM read_parquet('./sales_*.parquet')` reads every file it matches as one table. For CSV, the example names each file in `read_csv('<file>')` and stacks them with `UNION ALL`.
 
 <!-- include example.sql -->
 ```sql
 -- The input files, made by COPY over a query of literal rows: one Parquet
 -- file per month, all with the same columns, and a Parquet file that does
--- not match the pattern. The same rows go in CSV files too, beside a CSV file
--- that does not match.
+-- not match the pattern. The same rows go in CSV files too.
 COPY (
   SELECT 1 AS id, 'a' AS name, 25 AS amt
   UNION ALL SELECT 2, 'b', 35
@@ -42,10 +41,6 @@ COPY (
   UNION ALL SELECT 6, 'f', 45
 ) TO 'sales_mar.csv' (FORMAT csv, HEADER true);
 
-COPY (
-  SELECT 'skip' AS note
-) TO 'notes.csv' (FORMAT csv, HEADER true);
-
 -- Parquet: the pattern goes in the path, and every file it matches reads as
 -- one table. notes.parquet does not match.
 SELECT id, name, amt
@@ -56,10 +51,13 @@ ORDER BY id;
 SELECT count(*) AS n, sum(amt) AS total
 FROM read_parquet('./sales_*.parquet');
 
--- CSV takes the same pattern: every CSV file it matches reads as one table.
--- notes.csv does not match.
+-- CSV: name each file and stack them with UNION ALL.
 SELECT id, name, amt
-FROM read_csv('./sales_*.csv')
+FROM (
+  SELECT id, name, amt FROM read_csv('sales_jan.csv')
+  UNION ALL SELECT id, name, amt FROM read_csv('sales_feb.csv')
+  UNION ALL SELECT id, name, amt FROM read_csv('sales_mar.csv')
+) AS months
 ORDER BY id;
 ```
 
@@ -81,8 +79,6 @@ Count
 2
 Count
 2
-Count
-1
 id	name	amt
 1	a	25
 2	b	35
@@ -138,11 +134,11 @@ s.close();
 
 ## Notes
 
-- The input files are made in the example itself: each `COPY (<query of literal rows>) TO '<file>' (FORMAT parquet)` or `(FORMAT csv, HEADER true)` writes one file and answers one column, `Count`, with the number of rows it wrote (2, 2, 2 and 1 for the Parquet files, then 2, 2, 2 and 1 for the CSV files).
+- The input files are made in the example itself: each `COPY (<query of literal rows>) TO '<file>' (FORMAT parquet)` or `(FORMAT csv, HEADER true)` writes one file and answers one column, `Count`, with the number of rows it wrote (2, 2, 2 and 1 for the Parquet files, then 2, 2 and 2 for the CSV files).
 - `read_parquet('./sales_*.parquet')` reads every file the pattern matches as one table. `notes.parquet` sits beside them and is not read, because its name does not match. The files must have the same columns in the same types.
-- The pattern names its folder, `./`, here the working folder: a pattern with no folder part, `sales_*.parquet` or `sales_*.csv`, matches no file today and fails with `PARQUET_GLOB_NO_MATCH` or `CSV_GLOB_NO_MATCH`.
+- The pattern names its folder, `./`, here the working folder: a pattern with no folder part, `sales_*.parquet`, matches no file today and fails with `PARQUET_GLOB_NO_MATCH`.
 - This page shows one pattern in one folder. A pattern over folders, such as `ds/**/*.parquet`, and a `FROM 'sales/*.parquet'` with no `read_parquet`, are described on the Python page of this question.
-- `read_csv('./sales_*.csv')` reads every CSV file the pattern matches as one table, and `notes.csv` is not read. The CSV files must have the same columns in the same order, else `CSV_FILES_SCHEMA_MISMATCH` names the file and how it differs; a column that is BIGINT in one file and DOUBLE in another reads as DOUBLE, and any other two types read as VARCHAR. `read_json('./*.jsonl')` reads JSON Lines files the same way, the table having the keys of every file.
+- `UNION ALL` stacks the rows of the CSV files, one `read_csv` per file. Its rows have no promised order, so the query sorts them.
 - `sum(amt)` of an integer column prints as its digits.
 - Every value the example prints is an integer or a string, so the Python lines and the TypeScript lines print the same bytes.
 - Rows come back in no promised order unless the query sorts them, so every query that returns more than one row ends in `ORDER BY`.
