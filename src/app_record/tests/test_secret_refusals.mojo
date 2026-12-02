@@ -239,7 +239,7 @@ def test_jwt_shaped_substring_in_a_description_is_refused() raises:
 
 
 def test_url_with_userinfo_in_a_setting_description_is_refused() raises:
-    var s = _setting("db_url", "url").replace("A setting.", "postgres://u:p@h/db")
+    var s = _setting("db_url", "url").replace("A setting.", "postgres://u:p@db.example/db")
     _expect(_record(settings=s), SECRET_VALUE_REFUSED, "/settings/0/description")
     _description_refused("a://u@h")
     _description_refused("x-y.z+w://u:p@h")
@@ -252,7 +252,7 @@ def test_secret_value_in_an_unknown_member_is_refused_before_unknown_field() rai
 
 def test_secret_value_in_a_string_inside_an_array_is_refused() raises:
     _expect(_record(root_extra=',"extra":["ok","eyJa.b.c"]'), SECRET_VALUE_REFUSED, "/extra/1")
-    _expect(_record(root_extra=',"extra":[["postgres://u:p@h"]]'), SECRET_VALUE_REFUSED, "/extra/0/0")
+    _expect(_record(root_extra=',"extra":[["postgres://u:p@db.example"]]'), SECRET_VALUE_REFUSED, "/extra/0/0")
 
 
 def test_near_misses_of_a_secret_value_are_accepted() raises:
