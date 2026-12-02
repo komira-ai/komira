@@ -105,6 +105,12 @@ NATIVE_OWNERS = [
 # handle of another store), StoreScanFs's add_gcs, the endpoints
 # GcsAccess.at reads and refuses word for word, LazyGcsBackend building on
 # its first verb, and the production backend built without dialing;
+# test_url_path_refused holds a URL given to register_parquet, register_csv,
+# register_json, parquet_schema_bytes, parquet_source_bytes, csv_binding_bytes
+# and json_binding_bytes: refused first as STORAGE_URL_REFUSED word for word
+# (Parquet on a store: bind with add_sql_binding; CSV and JSON on a store: not
+# read yet; any other scheme: no store reads it), before the mode, with no
+# table registered, and recorded at step bind;
 # test_store_fs holds StoreFs's delegation to an S3 bucket and an Azure
 # container (footers, sizes, ranges, listings, writes), a handle of the other
 # store refused, and StoreScanFs serving exactly the buckets it was given, each
@@ -236,6 +242,7 @@ mojo_library(
         "tests/test_sql_cancel.mojo",
         "tests/test_status.mojo",
         "tests/test_store_fs.mojo",
+        "tests/test_url_path_refused.mojo",
     ],
     test_deps = [
         "//src/tests/helpers/komira_test_fake_azure:komira_test_fake_azure",
@@ -249,6 +256,7 @@ mojo_library(
         "tests/test_register_arrow.mojo": ["tests/fixtures/two_columns.parquet"],
         "tests/test_register_text.mojo": ["tests/fixtures/two_columns.parquet"],
         "tests/test_sources.mojo": ["tests/fixtures/two_columns.parquet"],
+        "tests/test_url_path_refused.mojo": ["tests/fixtures/two_columns.parquet"],
     },
     visibility = ["PUBLIC"],
 )

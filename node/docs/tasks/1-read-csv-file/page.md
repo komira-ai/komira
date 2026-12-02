@@ -66,5 +66,5 @@ id	name
 
 - How do I read a Parquet file? (rank 15)
 - How do I read many files matching a pattern into one table? (rank 19)
-- How do I read a CSV with an odd delimiter, no header or extra lines? (rank 100)
+- [How do I read a CSV with an odd delimiter, no header or extra lines?](../100-read-csv-odd-delimiter-no-header/page.md) (rank 100)
 - [How do I look at the first rows, row count and columns of a dataset?](../5-look-at-first-rows-and-columns/page.md) (rank 5)
