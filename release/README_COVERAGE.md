@@ -305,6 +305,7 @@ Run by nobody:
 | [`test_run_id`](../src/test_run_id/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`test_verdict`](../src/test_verdict/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`textproto`](../src/textproto/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
+| [`totp`](../src/totp/README.md) | no | no | mojo_library | yes | build gate |
 | [`tpch_answers`](../src/tpch_answers/README.md) | no | no | mojo_library | yes | build gate |
 | [`trace`](../src/trace/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`tstr_codec`](../src/tstr_codec/README.md) | no | no | mojo_library | yes | build gate |
