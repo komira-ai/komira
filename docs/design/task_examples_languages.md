@@ -20,9 +20,9 @@ document uses what that design proposes and says where the two meet.
 ## The gate this design serves
 
 The owner's gate for publishing komira.dev: "we need to have the examples working in all 3
-languages: python, typescript, and mojo". He added SQL to it later. He has also asked for the Mojo direct
-tab (the package `komira_direct`) among them. On a task one of them cannot express he ruled: "Like
-the examples where we can't write sql, then we don't have that as an option." He has since taken
+languages: python, typescript, and mojo". He has also asked for the Mojo direct tab (the package
+`komira_direct`) among them. On a task a language cannot express he ruled that the language has no
+tab for it. He has since taken
 back the wait for every language: komira.dev launches with the Python SDK's examples, and
 TypeScript, then the untyped Mojo SDK (`komira`) and Mojo direct (`komira_direct`), join later as
 tabs on the same pages. So the rule is:
@@ -791,7 +791,8 @@ would pass the pull request's check and fail for every reader.
    If review asks for the checker change to land on its own first (rule P7 of AGENTS.md: one
    subject per pull request, refactors apart from behaviour changes), this is two pull requests: the profile and catalogue rules, then the
    runner and the task.
-2. **The SQL tree and rank 75's SQL example:** the `sql` profile's tree `python/docs/sql_tasks/`,
+2. **The SQL tree and rank 75's SQL example**, paused until the separate SQL process exists, whose
+   design then sets SQL's surface: the `sql` profile's tree `python/docs/sql_tasks/`,
    `run_sql.py` and `run_sql.ts`, the SQL modes of the Python runner and of `node_act`, their
    `refuses_*` targets, rank 75's `example.sql`, and rank 75's `sql` record set to `works`.
 3. **The site design follows main.** [komira_dev.md](komira_dev.md) takes the names of section 1
@@ -856,7 +857,7 @@ the other tabs join, not a wait: TypeScript joins with slice 1 and the batches o
 untyped Mojo SDK with slice 5, once the Mojo SDK design's slice 1 publishes its packages, and Mojo
 direct with slice 6, after `komira_direct` exists (the Mojo SDK design's slices 6 and 7, the 54 engine
 libraries left and `sdk_exec` among them, then [komira_direct.md](komira_direct.md)'s slices 2 to 5,
-the longest chain in either design). SQL joins with slice 2. Each form has a tab on exactly the tasks whose
+the longest chain in either design). Each form has a tab on exactly the tasks whose
 example in it passed; a task it does not show yet has no tab and no "not yet" tag.
 
 **What that means for the order of the work.** Nothing here waits on the site, and the site waits
