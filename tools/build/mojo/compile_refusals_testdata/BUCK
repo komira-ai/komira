@@ -1,0 +1,49 @@
+load("@komira//tools/build/mojo:compile_refusals.bzl", "mojo_compile_refusals")
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary")
+load("@komira//tools/build/mojo:run_check.bzl", "run_check_wired")
+
+# The probe of docs/design/komira_direct.md, section 2 ("The probe", "The
+# checks"): a toy typed plan (probe.mojo) whose builders check their arguments
+# at compile time. It uses no komira code. These are the first fixtures of
+# mojo_compile_refusals (tools/build/mojo/README.md, "Compile refusals").
+
+# The program that passes every check builds and prints its plan: so each
+# fixture below, this program with one line changed, is refused for that line.
+mojo_binary(
+    name = "probe_main",
+    srcs = [
+        "probe.mojo",
+        "probe_main.mojo",
+    ],
+    expected_stdout = """scan orders.csv fields=4
+scan customers.csv fields=2
+filter p0 (amount > 10.0)
+hash_aggregate p0 key=region sum(amount) as total
+join probe=p0 build=p1 on customer_id=customer_id
+""",
+    main = "probe_main.mojo",
+)
+
+run_check_wired(
+    name = "probe_main_run_check_wired",
+    binaries = [":probe_main"],
+)
+
+# Each fault of the design's table that the probe built, refused with the
+# message the pinned compiler gives for it.
+mojo_compile_refusals(
+    name = "probe",
+    srcs = ["probe.mojo"],
+    fixtures = {
+        "fixtures/aggregate_output_wrong_type.mojo": "constraint failed: komira_direct: output field 1 does not have the aggregate's type",
+        "fixtures/column_wrong_type.mojo": "constraint failed: komira_direct: the column does not have this type",
+        "fixtures/compare_two_types.mojo": "value passed to 'rhs' cannot be converted from 'Expr[Orders, Float64]' to 'Expr[Orders, String]'",
+        "fixtures/expression_of_another_pipeline.mojo": "invalid call to 'filter': value passed to 'pred' cannot be converted from 'Expr[Orders, Bool]' to 'Expr[Customers, Bool]'",
+        "fixtures/filter_on_non_boolean.mojo": "invalid call to 'filter': value passed to 'pred' cannot be converted from 'Expr[Orders, Float64]' to 'Expr[Orders, Bool]'",
+        "fixtures/join_keys_of_two_types.mojo": "invalid call to 'inner_join': value passed to 'build_key' cannot be converted from 'Expr[Customers, String]' to 'Expr[Customers, Int64]'",
+        "fixtures/join_output_not_in_input.mojo": "constraint failed: komira_direct: an output field is in neither input with that type",
+        "fixtures/literal_of_another_type.mojo": "no matching method in call to '__gt__'",
+        "fixtures/no_such_column.mojo": "constraint failed: komira_direct: the schema has no column of this name",
+        "fixtures/sum_of_non_number.mojo": "constraint failed: komira_direct: sum_of needs a numeric column",
+    },
+)

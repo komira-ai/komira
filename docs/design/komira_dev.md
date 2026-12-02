@@ -233,6 +233,9 @@ head names it with `<link rel="alternate" type="text/markdown">`. `llms.txt` lis
 and every example in rank order with its status and the link to its `index.md`. `sitemap.xml` lists
 every page.
 
+[komira.dev for machines](komira_dev_for_machines.md) refines this section: the files, how they are
+built from the task pages, and what is known to make assistants and coding agents read them.
+
 ## What the site's build takes from komira
 
 The site's build lives with its source, outside this repository. What it takes from komira, and the
