@@ -2,7 +2,8 @@
 # lexer -- Zig source text to tokens, with every bracket matched.
 # =============================================================================
 #
-# The tokens of the Zig grammar of ZIG_LANGUAGE_VERSION that the declaration
+# Private to the package (nothing here but SCIP_ZIG_SYNTAX is exported): the
+# tokens of the Zig grammar of ZIG_LANGUAGE_VERSION that the declaration
 # parser reads. Each token is a kind and a byte range of the source; its text
 # is the source's bytes in that range.
 #
@@ -26,17 +27,17 @@
 comptime SCIP_ZIG_SYNTAX: String = "ScipZigError.SYNTAX"
 """The token every refusal of Zig text begins with."""
 
-comptime TK_IDENT: Int = 1
-comptime TK_KEYWORD: Int = 2
-comptime TK_QUOTED_IDENT: Int = 3
-comptime TK_BUILTIN: Int = 4
-comptime TK_STRING: Int = 5
-comptime TK_MULTILINE_STRING: Int = 6
-comptime TK_CHAR: Int = 7
-comptime TK_NUMBER: Int = 8
-comptime TK_DOC_COMMENT: Int = 9
-comptime TK_CONTAINER_DOC_COMMENT: Int = 10
-comptime TK_PUNCT: Int = 11
+comptime _TK_IDENT: Int = 1
+comptime _TK_KEYWORD: Int = 2
+comptime _TK_QUOTED_IDENT: Int = 3
+comptime _TK_BUILTIN: Int = 4
+comptime _TK_STRING: Int = 5
+comptime _TK_MULTILINE_STRING: Int = 6
+comptime _TK_CHAR: Int = 7
+comptime _TK_NUMBER: Int = 8
+comptime _TK_DOC_COMMENT: Int = 9
+comptime _TK_CONTAINER_DOC_COMMENT: Int = 10
+comptime _TK_PUNCT: Int = 11
 
 # Zig's operators and punctuation, longest first, so the first match is the
 # longest one.
@@ -161,7 +162,7 @@ comptime _KEYWORDS: List[String] = [
 
 
 @fieldwise_init
-struct ZigToken(Copyable, Movable, ImplicitlyCopyable):
+struct _ZigToken(Copyable, Movable, ImplicitlyCopyable):
     """One token of Zig source.
 
     Fields:
@@ -188,7 +189,7 @@ def _is_name_byte(c: UInt8) -> Bool:
     return _is_letter(c) or _is_digit(c)
 
 
-def byte_text(b: Span[UInt8, _], start: Int, end: Int) -> String:
+def _byte_text(b: Span[UInt8, _], start: Int, end: Int) -> String:
     """The text of `b[start:end)`; the lexer cuts only at ASCII bytes, so a
     piece of valid UTF-8 is valid UTF-8."""
     var buf = List[UInt8](capacity=end - start)
@@ -197,7 +198,7 @@ def byte_text(b: Span[UInt8, _], start: Int, end: Int) -> String:
     return String(unsafe_from_utf8=Span(buf))
 
 
-def bytes_equal(b: Span[UInt8, _], start: Int, end: Int, word: String) -> Bool:
+def _bytes_equal(b: Span[UInt8, _], start: Int, end: Int, word: String) -> Bool:
     """Whether `b[start:end)` is the text `word`."""
     var w = word.as_bytes()
     if len(w) != end - start:
@@ -208,7 +209,7 @@ def bytes_equal(b: Span[UInt8, _], start: Int, end: Int, word: String) -> Bool:
     return True
 
 
-def line_starts(b: Span[UInt8, _]) -> List[Int]:
+def _line_starts(b: Span[UInt8, _]) -> List[Int]:
     """The offset of the first byte of each line."""
     var out: List[Int] = [0]
     for i in range(len(b)):
@@ -217,7 +218,7 @@ def line_starts(b: Span[UInt8, _]) -> List[Int]:
     return out^
 
 
-def line_of(starts: List[Int], offset: Int) -> Int:
+def _line_of(starts: List[Int], offset: Int) -> Int:
     """The 0-based line holding byte `offset`."""
     var lo = 0
     var hi = len(starts) - 1
@@ -230,9 +231,9 @@ def line_of(starts: List[Int], offset: Int) -> Int:
     return lo
 
 
-def syntax_error(starts: List[Int], offset: Int, var what: String) -> Error:
+def _syntax_error(starts: List[Int], offset: Int, var what: String) -> Error:
     """A refusal naming the 1-based line and column of byte `offset`."""
-    var line = line_of(starts, offset)
+    var line = _line_of(starts, offset)
     return Error(
         SCIP_ZIG_SYNTAX
         + ": line "
@@ -265,12 +266,12 @@ def _quoted_end(b: Span[UInt8, _], starts: List[Int], open: Int, quote: UInt8, w
         if c == quote:
             return i + 1
         i += 1
-    raise syntax_error(starts, open, what + " is not closed on its line")
+    raise _syntax_error(starts, open, what + " is not closed on its line")
 
 
 def _is_keyword(b: Span[UInt8, _], start: Int, end: Int, words: List[String]) -> Bool:
     for i in range(len(words)):
-        if bytes_equal(b, start, end, words[i]):
+        if _bytes_equal(b, start, end, words[i]):
             return True
     return False
 
@@ -279,12 +280,12 @@ def _punct_len(b: Span[UInt8, _], pos: Int, ops: List[String]) -> Int:
     """The length of the longest operator at `pos`, 0 when none starts there."""
     for i in range(len(ops)):
         var n = ops[i].byte_length()
-        if pos + n <= len(b) and bytes_equal(b, pos, pos + n, ops[i]):
+        if pos + n <= len(b) and _bytes_equal(b, pos, pos + n, ops[i]):
             return n
     return 0
 
 
-def lex_zig(source: String) raises -> List[ZigToken]:
+def _lex_zig(source: String) raises -> List[_ZigToken]:
     """The tokens of `source`, comments other than doc comments dropped.
 
     Raises:
@@ -292,10 +293,10 @@ def lex_zig(source: String) raises -> List[ZigToken]:
         literal or quoted name, a lone `@`, or a byte that starts no token.
     """
     var b = source.as_bytes()
-    var starts = line_starts(b)
+    var starts = _line_starts(b)
     var words = materialize[_KEYWORDS]()
     var ops = materialize[_PUNCTUATION]()
-    var out = List[ZigToken]()
+    var out = List[_ZigToken]()
     var n = len(b)
     var i = 0
     if n >= 3 and b[0] == 0xEF and b[1] == 0xBB and b[2] == 0xBF:
@@ -309,45 +310,45 @@ def lex_zig(source: String) raises -> List[ZigToken]:
         if c == 0x2F and i + 1 < n and b[i + 1] == 0x2F:  # //
             var e = _end_of_line(b, i)
             if i + 2 < n and b[i + 2] == 0x2F and not (i + 3 < n and b[i + 3] == 0x2F):
-                out.append(ZigToken(TK_DOC_COMMENT, i, e))
+                out.append(_ZigToken(_TK_DOC_COMMENT, i, e))
             elif i + 2 < n and b[i + 2] == 0x21:  # //!
-                out.append(ZigToken(TK_CONTAINER_DOC_COMMENT, i, e))
+                out.append(_ZigToken(_TK_CONTAINER_DOC_COMMENT, i, e))
             i = e
             continue
         if c == 0x5C and i + 1 < n and b[i + 1] == 0x5C:  # \\ multiline string line
             var e = _end_of_line(b, i)
-            out.append(ZigToken(TK_MULTILINE_STRING, i, e))
+            out.append(_ZigToken(_TK_MULTILINE_STRING, i, e))
             i = e
             continue
         if _is_letter(c):
             var e = i + 1
             while e < n and _is_name_byte(b[e]):
                 e += 1
-            out.append(ZigToken(TK_KEYWORD if _is_keyword(b, i, e, words) else TK_IDENT, i, e))
+            out.append(_ZigToken(_TK_KEYWORD if _is_keyword(b, i, e, words) else _TK_IDENT, i, e))
             i = e
             continue
         if c == 0x40:  # @
             if i + 1 < n and b[i + 1] == 0x22:
                 var e = _quoted_end(b, starts, i + 1, 0x22, "a quoted name")
-                out.append(ZigToken(TK_QUOTED_IDENT, i, e))
+                out.append(_ZigToken(_TK_QUOTED_IDENT, i, e))
                 i = e
                 continue
             if i + 1 < n and _is_letter(b[i + 1]):
                 var e = i + 2
                 while e < n and _is_name_byte(b[e]):
                     e += 1
-                out.append(ZigToken(TK_BUILTIN, i, e))
+                out.append(_ZigToken(_TK_BUILTIN, i, e))
                 i = e
                 continue
-            raise syntax_error(starts, i, "`@` is followed by neither a name nor `\"`")
+            raise _syntax_error(starts, i, "`@` is followed by neither a name nor `\"`")
         if c == 0x22:  # "
             var e = _quoted_end(b, starts, i, 0x22, "a string")
-            out.append(ZigToken(TK_STRING, i, e))
+            out.append(_ZigToken(_TK_STRING, i, e))
             i = e
             continue
         if c == 0x27:  # '
             var e = _quoted_end(b, starts, i, 0x27, "a character literal")
-            out.append(ZigToken(TK_CHAR, i, e))
+            out.append(_ZigToken(_TK_CHAR, i, e))
             i = e
             continue
         if _is_digit(c):
@@ -367,20 +368,20 @@ def lex_zig(source: String) raises -> List[ZigToken]:
                     e += 1
                 else:
                     break
-            out.append(ZigToken(TK_NUMBER, i, e))
+            out.append(_ZigToken(_TK_NUMBER, i, e))
             i = e
             continue
         var p = _punct_len(b, i, ops)
         if p == 0:
-            raise syntax_error(starts, i, "byte " + String(Int(c)) + " starts no token")
-        out.append(ZigToken(TK_PUNCT, i, i + p))
+            raise _syntax_error(starts, i, "byte " + String(Int(c)) + " starts no token")
+        out.append(_ZigToken(_TK_PUNCT, i, i + p))
         i += p
     return out^
 
 
-def _closer_of(b: Span[UInt8, _], t: ZigToken) -> UInt8:
+def _closer_of(b: Span[UInt8, _], t: _ZigToken) -> UInt8:
     """The closer of the opener `t`, 0 when `t` is not an opener."""
-    if t.kind != TK_PUNCT or t.end - t.start != 1:
+    if t.kind != _TK_PUNCT or t.end - t.start != 1:
         return 0
     var c = b[t.start]
     if c == 0x28:
@@ -392,14 +393,14 @@ def _closer_of(b: Span[UInt8, _], t: ZigToken) -> UInt8:
     return 0
 
 
-def _is_closer(b: Span[UInt8, _], t: ZigToken) -> Bool:
-    if t.kind != TK_PUNCT or t.end - t.start != 1:
+def _is_closer(b: Span[UInt8, _], t: _ZigToken) -> Bool:
+    if t.kind != _TK_PUNCT or t.end - t.start != 1:
         return False
     var c = b[t.start]
     return c == 0x29 or c == 0x5D or c == 0x7D
 
 
-def match_brackets(source: String, tokens: List[ZigToken]) raises -> List[Int]:
+def _match_brackets(source: String, tokens: List[_ZigToken]) raises -> List[Int]:
     """For each token, the index of the bracket it is matched with, or -1
     for a token that is not a bracket.
 
@@ -408,7 +409,7 @@ def match_brackets(source: String, tokens: List[ZigToken]) raises -> List[Int]:
         with no opener, or a closer of another kind than its opener.
     """
     var b = source.as_bytes()
-    var starts = line_starts(b)
+    var starts = _line_starts(b)
     var partner = List[Int](length=len(tokens), fill=-1)
     var open = List[Int]()
     for i in range(len(tokens)):
@@ -417,22 +418,22 @@ def match_brackets(source: String, tokens: List[ZigToken]) raises -> List[Int]:
             open.append(i)
         elif _is_closer(b, t):
             if len(open) == 0:
-                raise syntax_error(starts, t.start, "`" + byte_text(b, t.start, t.end) + "` closes nothing")
+                raise _syntax_error(starts, t.start, "`" + _byte_text(b, t.start, t.end) + "` closes nothing")
             var o = open.pop()
             if _closer_of(b, tokens[o]) != b[t.start]:
-                raise syntax_error(
+                raise _syntax_error(
                     starts,
                     t.start,
                     "`"
-                    + byte_text(b, t.start, t.end)
+                    + _byte_text(b, t.start, t.end)
                     + "` closes the `"
-                    + byte_text(b, tokens[o].start, tokens[o].end)
+                    + _byte_text(b, tokens[o].start, tokens[o].end)
                     + "` of line "
-                    + String(line_of(starts, tokens[o].start) + 1),
+                    + String(_line_of(starts, tokens[o].start) + 1),
                 )
             partner[o] = i
             partner[i] = o
     if len(open) > 0:
         var t = tokens[open[len(open) - 1]]
-        raise syntax_error(starts, t.start, "`" + byte_text(b, t.start, t.end) + "` is never closed")
+        raise _syntax_error(starts, t.start, "`" + _byte_text(b, t.start, t.end) + "` is never closed")
     return partner^

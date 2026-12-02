@@ -34,6 +34,8 @@
 #                byte order mark is skipped and counted in byte positions.
 #   kinds        every kind has a name and a SCIP kind; a number that is no
 #                kind has neither.
+#   empty        a ZigDefinition made with no arguments has every field
+#                empty, kind 0 (no kind) and is not public.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -411,6 +413,20 @@ def test_crlf_line_endings_and_doc_comment_lines() raises:
 def test_an_empty_file_has_no_definitions() raises:
     assert_equal(len(_defs("")), 0)
     assert_equal(len(_defs("//! only a container doc comment\n// and a comment\n")), 0)
+
+
+def test_a_new_definition_is_empty() raises:
+    var d = ZigDefinition()
+    assert_equal(d.name, "")
+    assert_equal(d.kind, 0)
+    assert_false(d.is_pub)
+    assert_equal(d.symbol, "")
+    assert_equal(d.enclosing_symbol, "")
+    assert_equal(len(d.range), 0)
+    assert_equal(len(d.enclosing_range), 0)
+    assert_equal(d.signature, "")
+    assert_equal(d.documentation, "")
+    assert_equal(zig_kind_name(d.kind), "?")
 
 
 def test_every_kind_has_a_name_and_a_scip_kind() raises:

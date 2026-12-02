@@ -55,21 +55,21 @@ from kg_scip import (
 )
 
 from .lexer import (
-    TK_DOC_COMMENT,
-    TK_CONTAINER_DOC_COMMENT,
-    TK_IDENT,
-    TK_KEYWORD,
-    TK_PUNCT,
-    TK_QUOTED_IDENT,
-    TK_STRING,
-    ZigToken,
-    byte_text,
-    bytes_equal,
-    lex_zig,
-    line_of,
-    line_starts,
-    match_brackets,
-    syntax_error,
+    _TK_DOC_COMMENT,
+    _TK_CONTAINER_DOC_COMMENT,
+    _TK_IDENT,
+    _TK_KEYWORD,
+    _TK_PUNCT,
+    _TK_QUOTED_IDENT,
+    _TK_STRING,
+    _ZigToken,
+    _byte_text,
+    _bytes_equal,
+    _lex_zig,
+    _line_of,
+    _line_starts,
+    _match_brackets,
+    _syntax_error,
 )
 
 comptime SCIP_ZIG_PATH: String = "ScipZigError.PATH"
@@ -225,7 +225,7 @@ def _path_descriptors(relative_path: String) raises -> List[ScipDescriptor]:
 
 struct _Parser:
     var src: String
-    var toks: List[ZigToken]
+    var toks: List[_ZigToken]
     var partner: List[Int]
     var starts: List[Int]
     var manager: String
@@ -233,12 +233,12 @@ struct _Parser:
     var defs: List[ZigDefinition]
 
     def __init__(out self, source: String, var manager: String, var package_name: String) raises:
-        var toks = lex_zig(source)
-        var partner = match_brackets(source, toks)
+        var toks = _lex_zig(source)
+        var partner = _match_brackets(source, toks)
         self.src = source
         self.toks = toks^
         self.partner = partner^
-        self.starts = line_starts(source.as_bytes())
+        self.starts = _line_starts(source.as_bytes())
         self.manager = manager^
         self.package_name = package_name^
         self.defs = List[ZigDefinition]()
@@ -254,34 +254,34 @@ struct _Parser:
         if self._kind(i) != kind:
             return False
         var t = self.toks[i]
-        return bytes_equal(self.src.as_bytes(), t.start, t.end, word)
+        return _bytes_equal(self.src.as_bytes(), t.start, t.end, word)
 
     def _kw(self, i: Int, word: String) -> Bool:
-        return self._is(i, TK_KEYWORD, word)
+        return self._is(i, _TK_KEYWORD, word)
 
     def _punct(self, i: Int, word: String) -> Bool:
-        return self._is(i, TK_PUNCT, word)
+        return self._is(i, _TK_PUNCT, word)
 
     def _is_name(self, i: Int) -> Bool:
         var k = self._kind(i)
-        return k == TK_IDENT or k == TK_QUOTED_IDENT
+        return k == _TK_IDENT or k == _TK_QUOTED_IDENT
 
     def _text(self, i: Int) -> String:
         var t = self.toks[i]
-        return byte_text(self.src.as_bytes(), t.start, t.end)
+        return _byte_text(self.src.as_bytes(), t.start, t.end)
 
     def _name(self, i: Int) -> String:
         """The name token `i` spells: a quoted name without `@"` and `"`."""
         var t = self.toks[i]
-        if t.kind == TK_QUOTED_IDENT:
-            return byte_text(self.src.as_bytes(), t.start + 2, t.end - 1)
-        return byte_text(self.src.as_bytes(), t.start, t.end)
+        if t.kind == _TK_QUOTED_IDENT:
+            return _byte_text(self.src.as_bytes(), t.start + 2, t.end - 1)
+        return _byte_text(self.src.as_bytes(), t.start, t.end)
 
     def _error(self, i: Int, var what: String) -> Error:
         var offset = len(self.src.as_bytes())
         if i < len(self.toks):
             offset = self.toks[i].start
-        return syntax_error(self.starts, offset, what^)
+        return _syntax_error(self.starts, offset, what^)
 
     def _skip(self, i: Int) -> Int:
         """The token after `i`, or after the bracket `i` opens."""
@@ -321,8 +321,8 @@ struct _Parser:
     def _range(self, start: Int, end: Int) -> List[Int32]:
         """The SCIP range of bytes `[start, end)`: three numbers on one line,
         four across lines."""
-        var sl = line_of(self.starts, start)
-        var el = line_of(self.starts, end)
+        var sl = _line_of(self.starts, start)
+        var el = _line_of(self.starts, end)
         var sc = Int32(start - self.starts[sl])
         var ec = Int32(end - self.starts[el])
         if sl == el:
@@ -338,7 +338,7 @@ struct _Parser:
             var t = self.toks[i]
             if i > a and t.start > self.toks[i - 1].end:
                 out += " "
-            out += byte_text(bytes, t.start, t.end)
+            out += _byte_text(bytes, t.start, t.end)
         return out^
 
     def _doc(self, a: Int, b: Int) -> String:
@@ -355,7 +355,7 @@ struct _Parser:
                 e -= 1
             if i > a:
                 out += "\n"
-            out += byte_text(bytes, s, e)
+            out += _byte_text(bytes, s, e)
         return out^
 
     def _define(
@@ -401,11 +401,11 @@ struct _Parser:
         var i = open + 1
         while i < close:
             var k = self._kind(i)
-            if k == TK_CONTAINER_DOC_COMMENT:
+            if k == _TK_CONTAINER_DOC_COMMENT:
                 i += 1
                 continue
             var doc_start = i
-            while self._kind(i) == TK_DOC_COMMENT:
+            while self._kind(i) == _TK_DOC_COMMENT:
                 i += 1
             var doc = self._doc(doc_start, i)
             if i >= close:
@@ -425,7 +425,7 @@ struct _Parser:
             j += 1
         elif self._kw(j, "extern"):
             j += 1
-            if self._kind(j) == TK_STRING:
+            if self._kind(j) == _TK_STRING:
                 j += 1
         if self._kw(j, "threadlocal"):
             j += 1
@@ -571,9 +571,9 @@ struct _Parser:
         var name = String()
         var meta: String
         var name_tok = kw
-        if self._kind(k) == TK_STRING:
+        if self._kind(k) == _TK_STRING:
             var t = self.toks[k]
-            name = byte_text(self.src.as_bytes(), t.start + 1, t.end - 1)
+            name = _byte_text(self.src.as_bytes(), t.start + 1, t.end - 1)
             meta = "test " + self._text(k)
             name_tok = k
             k += 1
@@ -662,7 +662,7 @@ struct _Parser:
         var i = open + 1
         while i < close:
             var doc_start = i
-            while self._kind(i) == TK_DOC_COMMENT:
+            while self._kind(i) == _TK_DOC_COMMENT:
                 i += 1
             var doc = self._doc(doc_start, i)
             if i >= close:
