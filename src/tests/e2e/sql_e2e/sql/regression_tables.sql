@@ -21,24 +21,37 @@ SELECT * FROM (VALUES
 ) AS t(id, val);
 
 -- The statistics cases' INTEGER column x with NULLs, in groups k: 1, 2 and
--- 3 with several values, NULL, 4 with one value and 5 with only NULLs. One
--- Parquet row group, so komira folds each variance in one pass, as the
--- pinned DuckDB does: a variance merged from partial folds rounds in
--- another order (docs/design/query_semantics.md 2.11).
+-- 3 with several values, NULL, 4 with one value and 5 with only NULLs. Its
+-- variance is exact in doubles on any split, as nulls.v's quarters make a
+-- float sum exact: there are 12 values and each is 27720 * d + 5, where
+-- 27720 is divisible by every count from 1 to 12, so the mean of any of the
+-- values is an integer and every step of Welford's update and of Chan's
+-- combine is an exact integer below 2^53. komira's partial folds give the
+-- pinned DuckDB's one-pass bits however the workers split the rows
+-- (docs/design/query_semantics.md 2.11).
 CREATE TABLE stat_groups AS
-SELECT * FROM (
-    SELECT
-        CAST(i AS BIGINT) AS id,
-        CASE WHEN i % 9 = 4 THEN NULL ELSE CAST(i % 3 + 1 AS BIGINT) END AS k,
-        CASE WHEN i % 7 = 3 THEN NULL ELSE CAST((i * 37) % 23 - 11 AS INTEGER) END AS x
-    FROM range(60) AS r(i)
-    UNION ALL
-    SELECT * FROM (VALUES
-        (CAST(60 AS BIGINT), CAST(4 AS BIGINT), CAST(9 AS INTEGER)),
-        (61, 5, NULL),
-        (62, 5, NULL)
-    ) AS t(id, k, x)
-);
+SELECT
+    CAST(id AS BIGINT) AS id,
+    CAST(k AS BIGINT) AS k,
+    CAST(27720 * d + 5 AS INTEGER) AS x
+FROM (VALUES
+    (0, 1, 1),
+    (1, 2, -2),
+    (2, 3, 3),
+    (3, 1, NULL),
+    (4, NULL, 2),
+    (5, 2, 0),
+    (6, 3, -1),
+    (7, 1, -3),
+    (8, 2, 1),
+    (9, NULL, -1),
+    (10, 3, 2),
+    (11, 1, 2),
+    (12, 4, 1),
+    (13, 5, NULL),
+    (14, 5, NULL),
+    (15, NULL, NULL)
+) AS t(id, k, d);
 
 -- A LEFT JOIN pair: customers, and orders of some of them (customer 4 has
 -- none, customer 6 only an order whose comment filters it out).
