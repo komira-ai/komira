@@ -133,3 +133,9 @@ def test_check_partial() raises:
         _partial_refusal(10, 13, "bytes 10-13/100", 5),
         "the 206 states 4 bytes and carries 5",
     )
+
+
+def main() raises:
+    test_content_range_forms()
+    test_check_partial()
+    print("OK: test_content_range")
