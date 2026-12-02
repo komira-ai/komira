@@ -594,18 +594,36 @@ assert_true(is_cancelled_error(refused))
 assert_true(refused.startswith("QUERY_CANCELLED: execute: "))
 ```
 
-`plan_result` takes a control the same way:
+`plan_result` takes a control the same way (a plan's scan reads a file: a
+plan over no table holds its rows in memory, which the wire refuses):
 
 ```mojo
+from arrow.arrow_types import ArrowType
+from arrow.column import Column
+from arrow.primitive_array import PrimitiveArray
+from arrow.schema import Field, RecordBatchBuilder, SchemaBuilder
+from parquet_writer.record_batch_writer import write_record_batch_to_parquet_bytes
 from plan_wire import plan_to_bytes
+from runtime_paths import test_tmpdir
 from sdk_exec.run_control import RunControl
-from so import KOMIRA_STEP_EXECUTE, Session, is_cancelled_error, plan_result
+from so import KOMIRA_STEP_EXECUTE, Session, is_cancelled_error, plan_result, register_parquet
 from sql.sql_frontend import plan_from_sql
 from std.testing import assert_equal, assert_true
 
+var path = test_tmpdir() + "/readme_plan_run.parquet"
+var ids = PrimitiveArray[DType.int64].allocate(1)
+ids.set(0, Scalar[DType.int64](1))
+var columns = SchemaBuilder()
+columns.add_field(Field("n", ArrowType.INT64, False))
+var rows = RecordBatchBuilder()
+rows.add_column(Column.from_primitive[DType.int64](ids^))
+with open(path, "w") as f:
+    f.write_bytes(Span(write_record_batch_to_parquet_bytes(rows.build(columns.build()))))
+
 var session = Session()
+register_parquet(session, "one", path)
 var bytes = plan_to_bytes(
-    plan_from_sql("select 1 as n", session.engine.catalog, session.engine.footers)
+    plan_from_sql("select n from one", session.engine.catalog, session.engine.footers)
 )
 var control = RunControl()
 var answer = plan_result(session, bytes.copy(), control)
