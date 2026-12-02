@@ -1,0 +1,63 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Five-minute ES256 identity tokens that say who is calling and nothing
+# about what the caller may do: the claim (`iss`, `sub`, `sub_kind`, `aud`,
+# `org`, `iat`, `exp`, with exp = iat + 300 fixed), the mint on jose's
+# Keyring with the EC key id as `kid`, verification against a published
+# key set with leeway 0, and a refreshing source for an app that calls
+# another app.
+#
+# The welded tests:
+# - test_identity_claim: the seven claims in order, the two kinds, the fixed
+#   300 s, the units guard on iat and the issuer checks.
+# - test_identity_token_verify: a minted token byte for byte, and each
+#   refusal of the verifier: expiry at exp, iat in the future, a longer
+#   lifetime, algorithm confusion, tampering, a wrong key, an unknown kid,
+#   iss and aud, sub_kind, sub and org.
+# - test_identity_keyring: the signer's EC key id, the publish lead, what
+#   the mint refuses, a key set with public members only, and a rotation
+#   through which every issued token keeps verifying.
+# - test_identity_token_source: the refreshing source: reuse, the refresh at
+#   60 s before exp, a clock stepping back, a failed refresh serving
+#   nothing, one audience.
+# - test_identity_token_anchor: http_auth's ES256 trust anchor verifies a
+#   minted token, refuses it at exp, and refuses a 301-second one.
+# - test_no_product_vocabulary: the sources name no product concept and
+#   hold no early date (komira_test_vocabulary).
+mojo_library(
+    name = "identity_token",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    deps = [
+        "//src/atomic_alias:atomic_alias",
+        "//src/awslc:awslc",
+        "//src/clock:clock",
+        "//src/crypto:crypto",
+        "//src/encoding:encoding",
+        "//src/jose:jose",
+        "//src/json:json",
+        "//src/jwks:jwks",
+        "//src/secret_store:secret_store",
+        "//src/uuid:uuid",
+    ],
+    test_srcs = [
+        "tests/test_identity_claim.mojo",
+        "tests/test_identity_keyring.mojo",
+        "tests/test_identity_token_anchor.mojo",
+        "tests/test_identity_token_source.mojo",
+        "tests/test_identity_token_verify.mojo",
+        "tests/test_no_product_vocabulary.mojo",
+    ],
+    test_deps = [
+        "//src/http_auth:http_auth",
+        "//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary",
+    ],
+    test_data = {
+        # The vocabulary test reads the library's own sources, staged at their
+        # repository paths.
+        "tests/test_no_product_vocabulary.mojo": glob(
+            ["**/*.mojo"],
+            exclude = ["tests/**/*.mojo"],
+        ),
+    },
+    visibility = ["PUBLIC"],
+)

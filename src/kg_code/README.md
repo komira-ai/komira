@@ -1,9 +1,9 @@
 # kg_code
 
-The code graph deriver: what the build already knows about Mojo code, as
-graph nodes and edges.
+The code graph deriver: what the build already knows about Mojo code, and
+what BUCK, RULES and `.bzl` files declare, as graph nodes and edges.
 
-`CodeGraphBuilder` takes four inputs, in any order, and `build()` returns
+`CodeGraphBuilder` takes five inputs, in any order, and `build()` returns
 a `CodeGraph`:
 
 - `add_uquery_json(text)`: the output of `buck2 uquery <targets> --json
@@ -18,19 +18,37 @@ a `CodeGraph`:
   struct, trait, module-level function, `comptime` and method is a node
   (overloads are one), with `declares` edges from its file (or its struct)
   and `conforms` edges to the traits of the graph it conforms to.
-- `add_source(file_id, text)`: a listed Mojo source. Its import lines give
+- `add_source(file_id, text)`: a Mojo source the uquery output lists (a
+  Starlark target's `srcs` do not count). Its import lines give
   `imports` edges to the libraries it imports, and it gives each
   declaration in it its line (the JSON has none).
+- `add_starlark(file_id, text)`: a BUCK, RULES or `.bzl` file
+  (`cell//path/to/BUCK`), read by its syntax alone. A RULES file is read
+  as a BUCK file: the same text gives the same graph. Each call in a BUCK
+  or RULES file with a `name = "..."` is a `target` node (the label
+  `<package>:<name>`, its line the call's) the file `declares`, with
+  `srcs` and `tests` edges to the paths of its `srcs` and `test_srcs`
+  list literals. Each top-level `def` of a `.bzl` file is a `macro` (a
+  `function` when its name starts with `_`) and each `<name> = rule(...)`
+  a `rule`, with the id `<file>%<name>`. A `load` is a `loads` edge to the
+  `.bzl` file and to each symbol it loads that the graph holds (a `_`
+  name is private to its file and loads nothing), and a
+  target is a `calls` edge to the loaded macro or rule it calls. A target
+  the uquery output has already is left as it gave it; the file only adds
+  edges. `add_starlark` returns the file's syntax errors (each a
+  `StarlarkSyntaxError`: line, column, message): a top-level statement
+  with one is left out, and the statements before and after it are read.
 - `add_markdown(path, text)`: a document, a `doc` node with `governs`
   edges to the targets and files its front matter lists.
 
 The graph holds each node once and each edge once, nodes sorted by id and
 edges by source, kind and destination, so equal inputs give equal bytes.
 An input added twice counts once. An input added again with other content
-is refused: a document, a source or a label's doc JSON with other text
-(byte for byte), a target with another rule (any `buck.type`, also one
+is refused: a document, a source, a Starlark file or a label's doc JSON
+with other text (byte for byte), a target with another rule (any `buck.type`, also one
 the deriver reads nothing from), `srcs`, `test_srcs`, `deps`
-or import name. So is a symbol two libraries declare in two files. Every
+or import name. So is a symbol two libraries declare in two files, and a
+target or `.bzl` symbol two Starlark statements define. Every
 edge any input gives is kept, so the order of adding never decides.
 `dump()` writes it as text, one line per node and edge; `node_batch()` and
 `edge_batch()` give it as Arrow record batches (`node_schema()`,
@@ -97,4 +115,85 @@ lb.add_mojo_doc_json(
 var lg = lb.build()
 assert_equal(lg.nodes[lg.node_index("lib.helper")].text, "def helper()\nHelps.")
 assert_true(lg.has_edge("c//q/lib/__init__.mojo", EDGE_DECLARES, "lib.helper"))
+```
+
+A BUCK or RULES file and the `.bzl` file it loads:
+
+```mojo
+from kg_code import CodeGraphBuilder, StarlarkSyntaxError
+from kg_code import EDGE_CALLS, EDGE_DECLARES, EDGE_LOADS, EDGE_SRCS
+from kg_code import NODE_MACRO, NODE_RULE, NODE_TARGET
+from std.testing import assert_equal, assert_true
+
+var b = CodeGraphBuilder()
+var errors: List[StarlarkSyntaxError] = b.add_starlark(
+    "c//p/RULES",
+    'load("//tools:defs.bzl", "mojo_library")\n'
+    + 'mojo_library(name = "lib", srcs = ["lib/__init__.mojo"])\n',
+)
+assert_equal(len(errors), 0)
+_ = b.add_starlark(
+    "c//tools/defs.bzl",
+    'def mojo_library(name, srcs = []):\n    """A Mojo library."""\n    pass\n'
+    + "mojo_rule = rule(impl = _impl)\n",
+)
+var g = b.build()
+assert_equal(g.nodes[g.node_index("c//p:lib")].kind, NODE_TARGET)
+assert_equal(g.nodes[g.node_index("c//p:lib")].line, 2)
+assert_true(g.has_edge("c//p/RULES", EDGE_DECLARES, "c//p:lib"))
+assert_true(g.has_edge("c//p:lib", EDGE_SRCS, "c//p/lib/__init__.mojo"))
+assert_true(g.has_edge("c//p/RULES", EDGE_LOADS, "c//tools/defs.bzl"))
+assert_true(g.has_edge("c//p/RULES", EDGE_LOADS, "c//tools/defs.bzl%mojo_library"))
+assert_true(g.has_edge("c//p:lib", EDGE_CALLS, "c//tools/defs.bzl%mojo_library"))
+var macro = g.nodes[g.node_index("c//tools/defs.bzl%mojo_library")].copy()
+assert_equal(macro.kind, NODE_MACRO)
+assert_equal(macro.text, "def mojo_library(name, srcs)\nA Mojo library.")
+assert_equal(g.nodes[g.node_index("c//tools/defs.bzl%mojo_rule")].kind, NODE_RULE)
+```
+
+A file with a syntax error is read in part:
+
+```mojo
+from kg_code import CodeGraphBuilder, EDGE_DECLARES
+from std.testing import assert_equal
+
+var b = CodeGraphBuilder()
+var errors = b.add_starlark("c//q/BUCK", 'cc(name = "a"\ncc(name = "b")\n')
+assert_equal(len(errors), 1)
+assert_equal(errors[0].line, 2)
+assert_equal(errors[0].column, 1)
+assert_equal(errors[0].message, "expected `)`, found `cc`")
+var declared = b.build().targets_of("c//q/BUCK", EDGE_DECLARES)
+assert_equal(len(declared), 1)
+assert_equal(declared[0], "c//q:b")
+```
+
+The parser and the lexer underneath `add_starlark` read one file, with no
+graph:
+
+```mojo
+from kg_code.starlark_lex import TOK_NAME, TOK_STRING, starlark_tokens
+from kg_code.starlark_parse import StarlarkFile, parse_starlark
+from std.testing import assert_equal
+
+var f: StarlarkFile = parse_starlark(
+    'load(":defs.bzl", lib = "mojo_library")\n'
+    + 'lib(name = "a", srcs = ["a.mojo"])\n'
+    + "def _helper(x, *args, **kwargs):\n    pass\n"
+    + "r = rule(impl = _helper, doc = 'Builds.')\n"
+)
+assert_equal(f.loads[0].module, ":defs.bzl")
+assert_equal(f.loads[0].symbols[0], "mojo_library")
+assert_equal(f.loads[0].locals[0], "lib")
+assert_equal(f.targets[0].rule, "lib")
+assert_equal(f.targets[0].name, "a")
+assert_equal(f.targets[0].srcs[0], "a.mojo")
+assert_equal(f.defs[0].signature, "def _helper(x, *args, **kwargs)")
+assert_equal(f.rules[0].doc, "Builds.")
+assert_equal(len(f.errors), 0)
+
+var toks = starlark_tokens("x = 'a'\n", 0)
+assert_equal(toks[0].kind, TOK_NAME)
+assert_equal(toks[2].kind, TOK_STRING)
+assert_equal(toks[2].text, "a")
 ```

@@ -24,6 +24,10 @@
 #   5. Window ORDER BY placement: each key records NULLS FIRST, NULLS LAST or
 #      unwritten on its own, after ASC or DESC and before a frame; a bare
 #      NULLS is refused.
+#   6. How a window was written, kept for its DuckDB name: the function's
+#      source name of every family, a written ASC per key, a written LAG /
+#      LEAD offset and a written NULL DEFAULT; each left unset when not
+#      written.
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -270,6 +274,29 @@ def test_window_without_order_by_has_no_nulls_placement() raises:
 def test_window_nulls_alone_is_refused() raises:
     _refuses("rank() OVER (ORDER BY k NULLS)", "ORDER BY ... NULLS expects FIRST or LAST")
     _refuses("rank() OVER (ORDER BY k DESC NULLS, j)", "ORDER BY ... NULLS expects FIRST or LAST")
+
+
+def test_window_records_how_it_was_written() raises:
+    assert_equal(_win("mean(v) OVER ()").func_text, "mean")
+    assert_equal(_win("avg(v) OVER ()").func_text, "avg")
+    assert_equal(_win("rank_dense() OVER ()").func_text, "rank_dense")
+    assert_equal(_win("lead(v) OVER ()").func_text, "lead")
+    assert_equal(_win("cume_dist() OVER ()").func_text, "cume_dist")
+    var asc = _win("sum(v) OVER (ORDER BY k ASC, g, h DESC)")
+    assert_equal(len(asc.asc_written), 3)
+    assert_true(asc.asc_written[0])
+    assert_false(asc.asc_written[1])
+    assert_false(asc.asc_written[2])
+    var plain = _win("lag(v) OVER (ORDER BY k)")
+    assert_false(plain.offset_written)
+    assert_false(plain.null_default)
+    var one = _win("lag(v, 1) OVER (ORDER BY k)")
+    assert_true(one.offset_written)
+    assert_false(one.null_default)
+    var nul = _win("lag(v, 1, NULL) OVER (ORDER BY k)")
+    assert_true(nul.offset_written)
+    assert_true(nul.null_default)
+    assert_false(nul.has_default)
 
 
 def main() raises:

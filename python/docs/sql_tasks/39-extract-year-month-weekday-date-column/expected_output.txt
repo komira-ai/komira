@@ -1,0 +1,15 @@
+Count
+4
+id	year	month	day	isodow	dayofweek
+1	2026	10	1	4	4
+2	2026	10	3	6	6
+3	2026	11	15	7	0
+4	2026	12	25	5	5
+id	kind
+1	weekday
+2	weekend
+3	weekend
+4	weekday
+id
+2
+3

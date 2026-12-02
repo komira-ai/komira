@@ -1,0 +1,27 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# SCIP documents on the protobuf wire, and the symbol id profile (README.md).
+# The welded tests:
+#   test_scip_document_roundtrip  a document with every modelled field decodes
+#       to what was encoded and encodes to the same bytes, and the bytes are
+#       the protobuf wire layout field by field.
+#   test_unknown_fields_preserved  a field this package does not model, at
+#       every message level, comes back byte for byte.
+#   test_scip_malformed  every truncation, a wrong wire type, a group, an
+#       illegal field number and text that is not UTF-8 are refused by name.
+#   test_symbol_id  the profile's goldens format and parse; a version is
+#       never held; every refusal of the formatter and the parser.
+mojo_library(
+    name = "kg_scip",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    deps = [
+        "//src/protobuf:protobuf",
+    ],
+    test_srcs = [
+        "tests/test_scip_document_roundtrip.mojo",
+        "tests/test_scip_malformed.mojo",
+        "tests/test_symbol_id.mojo",
+        "tests/test_unknown_fields_preserved.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

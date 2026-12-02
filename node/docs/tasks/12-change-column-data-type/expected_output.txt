@@ -1,0 +1,8 @@
+id_text	qty_big	qty_int
+1	3	3
+2	4	4
+3	5	5
+id	metres
+1	2
+2	4
+3	10
