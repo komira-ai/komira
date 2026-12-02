@@ -374,6 +374,23 @@ def test_records_that_differ_in_status_url_or_auth_are_not_equal() raises:
     assert_false(a == b)
 
 
+def test_two_credential_keys_render_in_order_and_round_trip() raises:
+    var second = '{"kty":"EC","crv":"P-256","x":"' + _repeat("a", 43) + '","y":"' + _repeat("b", 43) + '"}'
+    var text = String(_FULL).replace('a0"}]},', 'a0"},' + second + ']},')
+    var r = parse_record(text)
+    assert_equal(len(r.auth.value().credential_keys), 2)
+    assert_equal(r.auth.value().credential_keys[1].x, _repeat("a", 43))
+    assert_equal(render_record(r), text)
+
+
+def test_records_that_differ_only_in_a_credential_key_are_not_equal() raises:
+    var a = parse_record(String(_FULL))
+    var b = parse_record(String(_FULL).replace(String(_X), _repeat("c", 43)))
+    assert_true(Bool(a.auth) and Bool(b.auth))
+    assert_false(a == b)
+    assert_true(a == parse_record(String(_FULL)))
+
+
 def main() raises:
     test_full_record_with_all_settings_and_both_kinds_renders_to_its_own_bytes()
     test_pointer_only_record_renders_without_auth_and_without_status_url()
@@ -394,4 +411,6 @@ def main() raises:
     test_check_record_refuses_a_setting_name_outside_the_name_grammar()
     test_is_pointer_only_is_true_without_auth_and_false_with_it()
     test_records_that_differ_in_status_url_or_auth_are_not_equal()
+    test_two_credential_keys_render_in_order_and_round_trip()
+    test_records_that_differ_only_in_a_credential_key_are_not_equal()
     print("PASS app_record test_round_trip")

@@ -34,14 +34,14 @@ from app_record.errors import (
     RecordError,
     SECRET_SETTING_NOT_REF,
 )
-from app_record.nfc import is_nfc
+from app_record.nfc import NfcCheck
 from app_record.record import AppRecord, SETTING_SECRET_REF
 from app_record.text import code_points, is_control, is_white_space
 from app_record.words import RESERVED_KIND_NAME, is_reserved_setting, is_secret_looking
 
 
 def _check_text(
-    s: String, ptr: String, allow_line_feed: Bool, one_line: Bool
+    mut nfc: NfcCheck, s: String, ptr: String, allow_line_feed: Bool, one_line: Bool
 ) raises RecordError:
     var cps = code_points(s)
     for i in range(len(cps)):
@@ -58,17 +58,19 @@ def _check_text(
         raise RecordError(
             INVALID_VALUE, ptr, "the text starts or ends with white space"
         )
-    if not is_nfc(s):
+    if not nfc.is_nfc(s):
         raise RecordError(
             INVALID_VALUE, ptr, "the text is not in Unicode Normalization Form C"
         )
 
 
 def _check_texts(record: AppRecord) raises RecordError:
-    _check_text(record.display_name, "/display_name", False, True)
-    _check_text(record.description, "/description", True, False)
+    var nfc = NfcCheck()
+    _check_text(nfc, record.display_name, "/display_name", False, True)
+    _check_text(nfc, record.description, "/description", True, False)
     for i in range(len(record.notification_kinds)):
         _check_text(
+            nfc,
             record.notification_kinds[i].description,
             String("/notification_kinds/") + String(i) + "/description",
             False,
@@ -76,6 +78,7 @@ def _check_texts(record: AppRecord) raises RecordError:
         )
     for i in range(len(record.settings)):
         _check_text(
+            nfc,
             record.settings[i].description,
             String("/settings/") + String(i) + "/description",
             False,

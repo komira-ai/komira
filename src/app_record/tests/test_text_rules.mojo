@@ -296,6 +296,32 @@ def test_texts_are_checked_before_the_name_rules() raises:
     _assert_invalid_at(duplicate, _S)
 
 
+def test_every_white_space_code_point_is_refused_at_the_edges() raises:
+    var spaces = List[Int]()
+    spaces.append(0x1680)
+    spaces.append(0x2000)
+    spaces.append(0x2005)
+    spaces.append(0x200A)
+    spaces.append(0x202F)
+    spaces.append(0x205F)
+    for i in range(len(spaces)):
+        _assert_invalid_at(_with_display(chr(spaces[i]) + "Ledger"), _D)
+        _assert_invalid_at(_with_top(String("Expense reports.") + chr(spaces[i])), _T)
+
+
+def test_format_characters_that_are_not_white_space_are_accepted_at_the_edges() raises:
+    # U+200B and U+FEFF are format characters (Cf), U+1FFF and U+200B sit just
+    # outside the U+2000..U+200A run: none has the White_Space property.
+    _assert_accepted(_with_display(chr(0x200B) + "Ledger"))
+    _assert_accepted(_with_display(String("Ledger") + chr(0xFEFF)))
+    _assert_accepted(_with_display(chr(0x1FFF) + "Ledger"))
+
+
+def test_a_leading_jamo_before_a_combining_mark_is_nfc() raises:
+    # U+1100 composes only with a vowel jamo; before U+0301 it stays apart.
+    _assert_accepted(_with_top(chr(0x1100) + chr(0x0301) + "x"))
+
+
 def main() raises:
     test_base_record_with_plain_texts_is_accepted()
     test_precomposed_e_acute_is_accepted_in_every_text()
@@ -324,4 +350,7 @@ def main() raises:
     test_kinds_are_checked_in_order_and_before_settings()
     test_settings_are_checked_in_order()
     test_texts_are_checked_before_the_name_rules()
+    test_every_white_space_code_point_is_refused_at_the_edges()
+    test_format_characters_that_are_not_white_space_are_accepted_at_the_edges()
+    test_a_leading_jamo_before_a_combining_mark_is_nfc()
     print("PASS app_record test_text_rules")

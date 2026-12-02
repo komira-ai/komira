@@ -348,6 +348,35 @@ def test_refusal_messages_are_fixed_text_that_never_repeat_the_value() raises:
     )
 
 
+def test_secret_word_in_a_credential_key_or_a_kind_is_refused() raises:
+    _expect(_record(keys=_key(',"client_secret":"x"')), SECRET_FIELD_REFUSED, "/auth/credential_keys/0/client_secret")
+    var kind = _record().replace('{"name":"export_failed",', '{"name":"export_failed","api_key":"x",')
+    _expect(kind, SECRET_FIELD_REFUSED, "/notification_kinds/0/api_key")
+
+
+def test_userinfo_stops_at_ecma_white_space_and_not_at_next_line() raises:
+    # U+FEFF, U+00A0, U+2028 and U+3000 are ECMA-262 white space and end the
+    # userinfo run; U+0085 is not, so the `@` after it is still userinfo.
+    _description_passes(String("see a://u") + chr(0xFEFF) + "@h.example")
+    _description_passes(String("see a://u") + chr(0xA0) + "@h.example")
+    _description_passes(String("see a://u") + chr(0x2028) + "@h.example")
+    _description_passes(String("see a://u") + chr(0x3000) + "@h.example")
+    _description_refused(String("see a://u") + chr(0x85) + "@h.example")
+
+
+def test_a_long_run_of_jwt_starts_without_a_dot_is_no_secret() raises:
+    # Each `eyJ` starts a run that never reaches a `.`: no credential, so
+    # the body goes on to the schema, which refuses the unknown member.
+    var blob = String("")
+    for _ in range(85000):
+        blob += "eyJ"
+    _expect(_record(root_extra=',"blob":"' + blob + '"'), UNKNOWN_FIELD, "/blob")
+    var dotted = String("")
+    for _ in range(40000):
+        dotted += "eyJa.b"
+    _expect(_record(root_extra=',"blob":"' + dotted + '"'), SECRET_VALUE_REFUSED, "/blob")
+
+
 def main() raises:
     test_client_secret_at_the_root_is_refused_before_unknown_field()
     test_secret_word_spellings_are_refused()
@@ -378,4 +407,7 @@ def main() raises:
     test_setting_value_is_reported_before_a_secret_value()
     test_secret_value_is_reported_in_document_order()
     test_refusal_messages_are_fixed_text_that_never_repeat_the_value()
+    test_secret_word_in_a_credential_key_or_a_kind_is_refused()
+    test_userinfo_stops_at_ecma_white_space_and_not_at_next_line()
+    test_a_long_run_of_jwt_starts_without_a_dot_is_no_secret()
     print("PASS app_record test_secret_refusals")

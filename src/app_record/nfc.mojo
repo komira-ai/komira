@@ -3,15 +3,16 @@
 # =============================================================================
 #
 # The record's text members must be NFC, so two equal-looking texts are equal
-# code point for code point, which record equality rests on. `is_nfc(s)` is
-# exactly `NFC(s) == s` (UAX #15): the canonical decomposition of every code
-# point (the Hangul syllables by arithmetic), the canonical ordering of each
-# run of non-starters by combining class, then the canonical composition of
-# the primary composites. The data is Unicode 15.1.0's (nfc_data.mojo).
+# code point for code point, which record equality rests on.
+# `NfcCheck.is_nfc(s)` is exactly `NFC(s) == s` (UAX #15): the canonical
+# decomposition of every code point (the Hangul syllables by arithmetic), the
+# canonical ordering of each run of non-starters by combining class, then the
+# canonical composition of the primary composites. The data is Unicode 15.1.0's (nfc_data.mojo).
 #
 # A text whose code points are all below U+0300 is NFC without the tables: no
 # code point there has a decomposition that differs from itself under NFC or
-# combines with what precedes it. The tables are built only for other text.
+# combines with what precedes it. An `NfcCheck` builds the tables on the
+# first other text and keeps them, so one record's texts build them once.
 # =============================================================================
 
 from app_record.nfc_data import _COMBINING_CLASSES, _DECOMPOSITIONS
@@ -33,7 +34,7 @@ comptime _PAIR_SHIFT: Int = 21
 comptime _FIRST_NON_TRIVIAL: Int = 0x300
 
 
-struct _NfcTables(Movable):
+struct _NfcTables(Copyable, Movable):
     # code point -> (first << 21) | second, second 0 for a singleton.
     var decomposition: Dict[Int, Int]
     # (first << 21) | second -> the primary composite.
@@ -180,9 +181,8 @@ def _nfc(tables: _NfcTables, cps: List[Int]) -> List[Int]:
             d[j - 1] = d[j]
             d[j] = tmp
             j -= 1
-    if len(d) == 0:
-        return d^
-    # Canonical composition (UAX #15, section 1.3, as in its sample code).
+    # Canonical composition, as in the sample code of UAX #15, section 1.3.
+    # `d` is not empty: `cps` holds a code point at or above U+0300.
     var starter_pos = 0
     var starter = d[0]
     var last_class = tables.ccc(starter)
@@ -210,21 +210,31 @@ def _nfc(tables: _NfcTables, cps: List[Int]) -> List[Int]:
     return out^
 
 
-def is_nfc(s: String) -> Bool:
-    """True when `s` is in Normalization Form C: `NFC(s) == s`."""
-    var cps = code_points(s)
-    var trivial = True
-    for i in range(len(cps)):
-        if cps[i] >= _FIRST_NON_TRIVIAL:
-            trivial = False
-            break
-    if trivial:
-        return True
-    var tables = _NfcTables()
-    var normal = _nfc(tables, cps)
-    if len(normal) != len(cps):
-        return False
-    for i in range(len(cps)):
-        if normal[i] != cps[i]:
+struct NfcCheck(Movable):
+    """Whether texts are in Normalization Form C. The Unicode tables are built
+    on the first text that needs them and kept for the next ones."""
+
+    var _tables: Optional[_NfcTables]
+
+    def __init__(out self):
+        self._tables = Optional[_NfcTables]()
+
+    def is_nfc(mut self, s: String) -> Bool:
+        """True when `s` is in Normalization Form C: `NFC(s) == s`."""
+        var cps = code_points(s)
+        var trivial = True
+        for i in range(len(cps)):
+            if cps[i] >= _FIRST_NON_TRIVIAL:
+                trivial = False
+                break
+        if trivial:
+            return True
+        if not self._tables:
+            self._tables = Optional[_NfcTables](_NfcTables())
+        var normal = _nfc(self._tables.value(), cps)
+        if len(normal) != len(cps):
             return False
-    return True
+        for i in range(len(cps)):
+            if normal[i] != cps[i]:
+                return False
+        return True

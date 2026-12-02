@@ -1,7 +1,7 @@
 # The app integration framework: the registration record, the environment settings, the registry's v1 wire and its errors
 
-Status: design; only the record is built (the `app_record` package). This document is the contract for how an app hooks into an environment's central
-services. It defines:
+Status: design; only the record is built (the `app_record` package). This document is the contract for how an app
+hooks into an environment's central services. It defines:
 
 - the **registration record**: what an app declares about itself, with its JSON schema;
 - the **settings**: the four every app takes from its environment, and the ones an app declares, as flags;
@@ -19,7 +19,8 @@ restating them:
   acknowledge, resolve, history, subscriptions and push.
 
 None of the pieces is built but the record: the Mojo package `app_record` holds its types, its strict parser
-(steps 6 to 9 of [Validation order](#validation-order)) and its canonical form. They build on komira packages in the states [HTTP authentication](http_auth.md) gives:
+(steps 6 to 9 of [Validation order](#validation-order)) and its canonical form. The pieces build on komira packages
+in the states [HTTP authentication](http_auth.md) gives:
 `jwks`, `json` and `jose` (verify, sign, the key ring, the EC key id) are built, and so is `http_auth`'s ES256
 trust anchor with `typ` `JWT` and leeway 0.
 
@@ -151,8 +152,9 @@ holds:
 - `https://`, then a host of DNS labels: each label 1 to 63 of `a-z`, `0-9`, `-`, not starting or ending with `-`,
   labels joined by `.`, the last label starting with a letter. No IP literal, no userinfo, no uppercase.
 - An optional port `:1` to `:65535`, no leading zero.
-- An optional path from `/` and an optional query from `?`, both of printable ASCII from RFC 3986's unreserved,
-  reserved and `%HH` characters, except `#`, `@` and white space.
+- An optional path from `/` and an optional query from `?`, both of RFC 3986's unreserved characters, its reserved
+  characters but `#`, `@`, `[` and `]` (and `?` in the path), and `%`, exactly the classes of the schema's pattern:
+  a `%` is not checked for two hex digits after it.
 - At most 2048 characters; the grammar is ASCII, so that is also 2048 bytes.
 
 A URL is stored as sent and compared byte for byte; nothing is normalized. Nothing in a record names a cloud
@@ -245,10 +247,10 @@ something that does not take identity tokens (a static docs site, a service with
 ### The JSON schema
 
 The schema is JSON Schema 2020-12 (a validator reads it in that dialect; the block leaves out `$schema` so the
-document names no outside host) and holds the rules a schema can say. The rest are checked after it, in the order
-of [Validation order](#validation-order): the secret-looking checks, uniqueness of names within the kind and setting
-arrays, reserved names, `secret_setting_not_ref`, `pointer_only_field`, `environment_id` against the registry, and
-the [Text](#text) rules beyond length. How a schema failure becomes an error code is in
+document names no outside host) and holds the rules a schema can say. The rest are checked before or after it, in the order
+of [Validation order](#validation-order): before it, the secret-looking checks and the cloud-looking check; after
+it, the [Text](#text) rules beyond length, uniqueness of names within the kind and setting arrays, reserved names,
+`secret_setting_not_ref`, `pointer_only_field`, and `environment_id` against the registry. How a schema failure becomes an error code is in
 [Errors from the schema](#errors-from-the-schema).
 
 ```json
@@ -979,9 +981,9 @@ refuses. The login service's and the notification service's flags are in their o
 - The wire and the record follow [Versioning the record](#versioning-the-record): additive only under `/v1`;
   readers ignore unknown reply members; error codes and enum values only grow.
 - A shipped implementation names its cross-version test: the registry reads a corpus of every record shape any
-  release wrote, and an earlier library reads the replies of the current registry. This document ships no
-  implementation, so it names no test; the first registry change adds the corpus, with the records here as its
-  first entries.
+  release wrote, and an earlier library reads the replies of the current registry. No release has written a
+  record yet, so the record's package, `app_record`, names no such test; the first registry change adds the corpus,
+  with the records here as its first entries.
 - The `environment_id` on every record and reply lets a later system that spans environments tell them apart
   without a change to any app.
 

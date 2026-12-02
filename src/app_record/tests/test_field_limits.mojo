@@ -488,6 +488,11 @@ def test_refusal_messages_name_the_limit_and_never_the_value() raises:
     )
 
 
+def test_organization_id_with_a_hyphen_moved_is_refused() raises:
+    # 36 characters, but the first hyphen sits one place late.
+    _refused(_rec(organization_id=_q("5b0c2f8e3-d4a-4c71-9e2b-7a1f6d3c8e90")), _BAD, "/organization_id")
+
+
 def main() raises:
     test_the_valid_base_record_is_accepted()
     test_name_of_1_character_is_refused_and_2_accepted()
@@ -518,4 +523,5 @@ def main() raises:
     test_a_body_over_the_document_limit_is_body_too_large()
     test_a_wrong_json_type_for_a_scalar_member_is_invalid_value()
     test_refusal_messages_name_the_limit_and_never_the_value()
+    test_organization_id_with_a_hyphen_moved_is_refused()
     print("PASS app_record test_field_limits")

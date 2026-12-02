@@ -271,27 +271,40 @@ def _has_pem(cps: List[Int]) -> Bool:
     return False
 
 
-def _b64url_run(cps: List[Int], start: Int) -> Int:
-    # The end of the run of base64url characters from `start`.
-    var p = start
-    while p < len(cps) and _b64url(cps[p]):
-        p += 1
-    return p
+def _run_ends(cps: List[Int], userinfo: Bool) -> List[Int]:
+    # For each position k, the end of the run from k of base64url characters
+    # (`userinfo` false) or of userinfo characters, `[^/?#\s@]` (true): one
+    # pass from the right, so each pattern below is linear in the string.
+    var ends = List[Int](length=len(cps) + 1, fill=len(cps))
+    var k = len(cps) - 1
+    while k >= 0:
+        var c = cps[k]
+        var inside: Bool
+        if userinfo:
+            inside = not (
+                c == ord("/") or c == ord("?") or c == ord("#") or c == ord("@") or _is_ecma_space(c)
+            )
+        else:
+            inside = _b64url(c)
+        ends[k] = ends[k + 1] if inside else k
+        k -= 1
+    return ends^
 
 
 def _has_jwt(cps: List[Int]) -> Bool:
+    # `[A-Za-z0-9_-]+` excludes `.`, so each run ends at the first character
+    # outside it, which must be the `.`.
+    var ends = _run_ends(cps, False)
     for i in range(len(cps) - 2):
         if cps[i] != ord("e") or cps[i + 1] != ord("y") or cps[i + 2] != ord("J"):
             continue
-        # `[A-Za-z0-9_-]+` excludes `.`, so each run ends at the first
-        # character outside it, which must be the `.`.
-        var p = _b64url_run(cps, i + 3)
+        var p = ends[i + 3]
         if p == i + 3 or p >= len(cps) or cps[p] != ord("."):
             continue
-        var q = _b64url_run(cps, p + 1)
+        var q = ends[p + 1]
         if q == p + 1 or q >= len(cps) or cps[q] != ord("."):
             continue
-        if _b64url_run(cps, q + 1) > q + 1:
+        if ends[q + 1] > q + 1:
             return True
     return False
 
@@ -301,27 +314,27 @@ def _scheme_char(c: Int) -> Bool:
 
 
 def _has_userinfo_url(cps: List[Int]) -> Bool:
-    for i in range(1, len(cps) - 2):
-        if cps[i] != ord(":") or cps[i + 1] != ord("/") or cps[i + 2] != ord("/"):
-            continue
-        # A scheme ends right before `://`: some letter in the run of scheme
-        # characters before it can start one.
-        var has_letter = False
-        var k = i - 1
-        while k >= 0 and _scheme_char(cps[k]):
-            if _lower(cps[k]) or _upper(cps[k]):
-                has_letter = True
-            k -= 1
-        if not has_letter:
-            continue
-        var p = i + 3
-        while p < len(cps):
-            var c = cps[p]
-            if c == ord("/") or c == ord("?") or c == ord("#") or c == ord("@") or _is_ecma_space(c):
-                break
-            p += 1
-        if p > i + 3 and p < len(cps) and cps[p] == ord("@"):
-            return True
+    var ends = _run_ends(cps, True)
+    # Whether some letter lies in the run of scheme characters ending at k.
+    var letter_in_run = False
+    for i in range(len(cps)):
+        var c = cps[i]
+        if not _scheme_char(c):
+            if (
+                c == ord(":")
+                and letter_in_run
+                and i + 2 < len(cps)
+                and cps[i + 1] == ord("/")
+                and cps[i + 2] == ord("/")
+            ):
+                # A scheme ends right before `://`; a letter in the run
+                # before it can start one. Then `[^/?#\s@]+@`.
+                var p = ends[i + 3]
+                if p > i + 3 and p < len(cps) and cps[p] == ord("@"):
+                    return True
+            letter_in_run = False
+        elif _lower(c) or _upper(c):
+            letter_in_run = True
     return False
 
 
