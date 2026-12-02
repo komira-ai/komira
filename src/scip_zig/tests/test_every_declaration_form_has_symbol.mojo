@@ -21,16 +21,24 @@
 #                one in a parameter type under the function.
 #   paths        the file's path is a namespace per segment, the manager and
 #                package are in the symbol, and a path that is empty,
-#                absolute or has an empty, `.` or `..` segment is refused.
+#                absolute or has an empty, `.` or `..` segment is refused;
+#                so is a manager or package that cannot be in a symbol, and
+#                an empty quoted name.
+#   blocks       a comptime block in a function is not read; a local var
+#                holding a container is no definition; two unnamed
+#                containers under one function give their members one
+#                symbol, at two ranges.
 #   literals     braces and declarations inside strings, characters,
 #                multiline strings and comments are not read; numbers with
-#                exponents, ranges and operators lex; CRLF line endings.
+#                exponents, ranges and operators lex; CRLF line endings; a
+#                byte order mark is skipped and counted in byte positions.
 #   kinds        every kind has a name and a SCIP kind; a number that is no
 #                kind has neither.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from kg_scip import SCIP_SYMBOL_ID
 from scip_zig import (
     SCIP_ZIG_PATH,
     ZIG_CONST,
@@ -295,6 +303,55 @@ def test_a_path_that_names_no_file_is_refused() raises:
     )
 
 
+def _symbol_error(source: String, manager: String, package_name: String) -> String:
+    try:
+        _ = zig_definitions("a.zig", source, manager, package_name)
+    except e:
+        return String(e)
+    return "accepted"
+
+
+def test_a_symbol_that_cannot_be_written_is_refused() raises:
+    assert_equal(
+        _symbol_error("const a = 1;", ".", ""),
+        SCIP_SYMBOL_ID + ": manager `.` is the placeholder for an empty manager",
+    )
+    assert_equal(
+        _symbol_error("const a = 1;", "", " p"),
+        SCIP_SYMBOL_ID + ": package name ` p` begins or ends with a space",
+    )
+    assert_equal(_symbol_error('const @"" = 1;', "", ""), SCIP_SYMBOL_ID + ": a descriptor has an empty name")
+
+
+comptime _BLOCKS: String = (
+    "fn f() void {\n"
+    "    comptime {\n"
+    "        const H = struct { h: u8 };\n"
+    "        _ = H;\n"
+    "    }\n"
+    "    var S = struct { a: u8 }{ .a = 1 };\n"
+    "    _ = &S;\n"
+    "}\n"
+    "fn g(a: struct { x: u8 }, b: struct { x: u8 }) void {\n"
+    "    _ = a;\n"
+    "    _ = b;\n"
+    "}\n"
+)
+
+
+def test_blocks_comptime_local_var_and_unnamed_siblings() raises:
+    var defs = _defs(_BLOCKS)
+    # A comptime block in a function is not read; a local var is no
+    # definition, its container's members nest under the function; two
+    # unnamed containers under one function give their members one symbol.
+    assert_equal(
+        _listing(defs),
+        "fn f(). <>\nfield f().a. <f().>\nfn g(). <>\nfield g().x. <g().>\nfield g().x. <g().>\n",
+    )
+    assert_equal(defs[3].symbol, defs[4].symbol)
+    assert_true(defs[3].range != defs[4].range)
+
+
 comptime _LITERALS: String = (
     'const s = "not { a brace";\n'
     "const c = '{';\n"
@@ -332,6 +389,14 @@ def test_literals_and_comments_hide_no_definition_and_make_none() raises:
         + "const r. <>\nfn after(). <>\nconst `in\\\"q`. <>\nconst b. <>\n",
     )
     assert_equal(defs[9].name, 'in\\"q')
+
+
+def test_a_byte_order_mark_is_skipped() raises:
+    var defs = _defs(chr(0xFEFF) + "const a = 1;\n")
+    assert_equal(len(defs), 1)
+    assert_equal(defs[0].name, "a")
+    # The mark is three bytes of line 0; positions are bytes.
+    assert_equal(defs[0].range, [Int32(0), 9, 10])
 
 
 def test_crlf_line_endings_and_doc_comment_lines() raises:

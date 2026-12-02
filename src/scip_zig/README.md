@@ -45,9 +45,10 @@ Everything is exported from `scip_zig`:
   `noinline`, `threadlocal`; test blocks, named, doctests and unnamed;
   `usingnamespace`; fields, comptime fields and tuple fields (named `0`, `1`,
   ...), enum members (not the non-exhaustive `_`) and error names. A local
-  `const` or `var` in a block is a definition only when its value is a
-  container literal, so a generic type's members and a function's local types
-  are indexed and its other locals are not. A comptime block is not read.
+  `const` in a block is a definition only when its value is a container
+  literal, so a generic type's members and a function's local types are
+  indexed and its other locals are not. A comptime block, in a container or
+  in a block, is not read.
 - A `const` whose value is a container literal (after `extern` or `packed`)
   is that container's kind; any other is a constant.
 - `is_pub` is true when another file can reach the definition through its
@@ -58,7 +59,9 @@ Everything is exported from `scip_zig`:
   own: a function `name().`, a container `Name#`, anything else `name.`, a
   test block `` `test "name"`: ``, `` `test name`: `` or `` `test #n`: `` (the
   n-th unnamed test of its container, from 0) and a usingnamespace
-  `` `usingnamespace #n`: ``.
+  `` `usingnamespace #n`: ``. Two container literals with no name of their
+  own under one definition (two parameters `a: struct { x: u8 }` and
+  `b: struct { x: u8 }`) give their members the same symbol.
 - In the SCIP document each definition is an occurrence of its name (its
   `test` or `usingnamespace` keyword when it has none) with the role
   `SCIP_ROLE_DEFINITION`, and `SCIP_ROLE_TEST` too for a test block; the
@@ -70,7 +73,9 @@ Everything is exported from `scip_zig`:
   wrong (an unclosed literal or bracket, a byte that starts no token, a
   member that is not a declaration or a field). A relative path that is
   empty, absolute or has an empty, `.` or `..` segment is refused with
-  `SCIP_ZIG_PATH`.
+  `SCIP_ZIG_PATH`, and a manager or package name that is `.` or begins or
+  ends with a space, or an empty quoted name `@""`, with kg_scip's
+  `SCIP_SYMBOL_ID`. A UTF-8 byte order mark at the start is skipped.
 
 ## Examples
 
