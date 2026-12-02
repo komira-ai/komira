@@ -1,9 +1,8 @@
 //! `migrate`: a README of the inline model (examples.zig: each example a
-//! fence, its setup in hidden comments) made source-first (include.zig,
-//! source.zig): each example becomes a file, `examples/example_<n>.mojo` in
-//! README order, its fence and hidden comments become an include marker in
-//! `README.source.md`, and `README.md` is what generation writes from that
-//! source (docs/design/documentation_tests.md, "The migration of today's
+//! fence, its setup in hidden comments) made source-first (include.zig):
+//! each example becomes a file, `examples/example_<n>.mojo` in README order,
+//! and its fence and hidden comments become an include marker and the filled
+//! fence (docs/design/documentation_tests.md, "The migration of today's
 //! READMEs"). Pure: no I/O.
 //!
 //! The file is the program the README gate runs today for that fence
@@ -17,11 +16,11 @@
 //!     example that is all imports keeps them in `main`, as today.
 //!   - ```mojo module: its hidden lines and its body, as they are.
 //!
-//! Blank lines at the start and the end are dropped. The source keeps every
-//! other byte of the README: each example's lines, from the first line of its
-//! hidden comment before to the last of its hidden comment after, become the
-//! marker alone; generation then writes the header line, and the fence (word
-//! `mojo`) and the file's lines after each marker.
+//! Blank lines at the start and the end are dropped. The README keeps every
+//! other byte: each example's lines, from the first line of its hidden
+//! comment before to the last of its hidden comment after, become the marker,
+//! the fence (same character and length, longer when the file needs it,
+//! word `mojo`) and the file's lines.
 //!
 //! `migrate` refuses a README the inline reader refuses, one that already
 //! holds an include marker, an example indented in a list item (a marker
@@ -29,30 +28,22 @@
 //! file may not).
 //!
 //! `verify` is `migrate --verify`, the proof of a migration: the migrated
-//! README.md is what generation writes from the migrated README.source.md and
-//! the files (source.zig); the files are exactly
+//! README is fresh against the files (include.zig); the files are exactly
 //! `example_1` to `example_<n>`; each file is the program `generate` writes
 //! today for its fence, but for blank lines, the moved imports, the
 //! `def main() raises:` line and the four-space indent; and the README
-//! (after its header line) differs from the old one only inside the
-//! examples, where marker and fence stand for the hidden comments and the
-//! fence, holding the same code but for those same differences.
+//! differs from the old one only inside the examples, where marker and
+//! fence stand for the hidden comments and the fence, holding the same code
+//! but for those same differences.
 
 const std = @import("std");
 const md = @import("markdown");
 const examples = @import("examples.zig");
 const program = @import("program.zig");
 const include = @import("include.zig");
-const source = @import("source.zig");
 const Allocator = std.mem.Allocator;
 
-/// The source of a migrated README, beside it.
-pub const SOURCE = "README.source.md";
-
 pub const Migrated = struct {
-    /// README.source.md: the README with each example made its marker.
-    source: []const u8,
-    /// README.md, generated from `source`.
     readme: []const u8,
     /// `examples/example_<n>.mojo` and its bytes, in README order.
     files: []const include.Listed,
@@ -214,15 +205,8 @@ fn refuseLine(alloc: Allocator, out: *std.ArrayList(u8), display: []const u8, li
     try out.writer(alloc).print(f, args);
 }
 
-/// The source of README `display` (named beside it), whose header names
-/// `command`.
-fn sourceOf(alloc: Allocator, display: []const u8, text: []const u8, command: []const u8) Allocator.Error!source.Source {
-    return .{ .text = text, .display = try include.fileDisplay(alloc, display, SOURCE), .page = display, .command = command };
-}
-
-/// README `text` (named `display`) migrated, its README.md's header naming
-/// `command`, or every refusal of it.
-pub fn migrate(alloc: Allocator, text: []const u8, display: []const u8, command: []const u8) Allocator.Error!Result {
+/// README `text` (named `display`) migrated, or every refusal of it.
+pub fn migrate(alloc: Allocator, text: []const u8, display: []const u8) Allocator.Error!Result {
     const lines = try md.splitLines(alloc, text);
     const sp = try include.spans(alloc, text);
     const mask = try md.codeMask(alloc, lines);
@@ -238,8 +222,7 @@ pub fn migrate(alloc: Allocator, text: []const u8, display: []const u8, command:
         .refused => |r| return .{ .refused = r },
     };
     const found = try regions(alloc, lines, exs);
-    var src = std.ArrayList(u8).empty;
-    var next: usize = 0; // the next line of `text` the source has not taken
+    var fills = std.ArrayList(include.Fill).empty;
     var files = std.ArrayList(include.Listed).empty;
     for (exs, found, 0..) |ex, maybe, k| {
         const r = maybe orelse {
@@ -261,17 +244,21 @@ pub fn migrate(alloc: Allocator, text: []const u8, display: []const u8, command:
         const path = try fileName(alloc, k + 1);
         const data = try exampleFile(alloc, ex);
         try files.append(alloc, .{ .path = path, .data = data });
-        // The region's lines become the marker, ended as its last line was.
-        if (next < r.first) try src.appendSlice(alloc, text[sp[next].start..sp[r.first].start]);
-        const ending = text[sp[r.last].end..sp[r.last].next];
-        try src.writer(alloc).print("{s}{s}{s}{s}{s}", .{ include.MARKERS.open, include.MARKERS.include, path, include.MARKERS.close, if (ending.len == 0) "\n" else ending });
-        next = r.last + 1;
+        const body = try include.bodyOf(alloc, data);
+        const length = include.fenceLength(body, r.fence.char, r.fence.length);
+        const fence = try alloc.alloc(u8, length);
+        @memset(fence, r.fence.char);
+        // The region's lines become the marker, the fence and the file's lines.
+        try fills.append(alloc, .{
+            .open = r.first,
+            .close = r.last,
+            .open_text = try std.fmt.allocPrint(alloc, "{s}{s}{s}{s}\n{s}mojo", .{ include.MARKERS.open, include.MARKERS.include, path, include.MARKERS.close, fence }),
+            .body = body,
+            .close_text = fence,
+        });
     }
     if (why.items.len > 0) return .{ .refused = why.items };
-    if (next < sp.len) try src.appendSlice(alloc, text[sp[next].start..]);
-    const g = try source.generate(alloc, &include.README, try sourceOf(alloc, display, src.items, command), files.items);
-    if (!g.writable) return .{ .refused = try std.mem.join(alloc, "\n", g.refusals) };
-    return .{ .migrated = .{ .source = src.items, .readme = g.text, .files = files.items } };
+    return .{ .migrated = .{ .readme = try include.render(alloc, text, sp, fills.items), .files = files.items } };
 }
 
 // ---- verify -------------------------------------------------------------------
@@ -344,11 +331,10 @@ fn includesOf(alloc: Allocator, lines: []const []const u8) Allocator.Error![]con
     return out.toOwnedSlice(alloc);
 }
 
-/// Every refusal of the migration of `old` (named `display`) into the source
-/// `src`, the README `new` generated from it by `command`, and the files
-/// `files` (`examples/<name>`), one per line; empty when it is proven (see the
-/// header).
-pub fn verify(alloc: Allocator, old: []const u8, display: []const u8, command: []const u8, src: []const u8, new: []const u8, files: []const include.Listed) Allocator.Error![]const []const u8 {
+/// Every refusal of the migration of `old` (named `display`) into the README
+/// `new` and the files `files` (`examples/<name>`), one per line; empty when
+/// it is proven (see the header).
+pub fn verify(alloc: Allocator, old: []const u8, display: []const u8, new: []const u8, files: []const include.Listed) Allocator.Error![]const []const u8 {
     var out = std.ArrayList([]const u8).empty;
     const exs = switch (try examples.extract(alloc, old, display, false)) {
         .examples => |e| e,
@@ -357,14 +343,9 @@ pub fn verify(alloc: Allocator, old: []const u8, display: []const u8, command: [
             return out.toOwnedSlice(alloc);
         },
     };
-    // The new README is what generation writes from the source and the
-    // files, every file shown once.
-    const s = try sourceOf(alloc, display, src, command);
-    const g = try source.generate(alloc, &include.README, s, files);
-    try out.appendSlice(alloc, g.refusals);
-    if (g.writable) {
-        if (try source.stale(alloc, s, new, g.text)) |why| try out.append(alloc, why);
-    }
+    // The new README is fresh against the files, every file shown once.
+    const checked = try include.check(alloc, &include.README, new, display, files);
+    try out.appendSlice(alloc, checked.refusals);
 
     // The files are example_1 .. example_<n>, one per example.
     const by_example = try alloc.alloc(?include.Listed, exs.len);
@@ -415,7 +396,7 @@ pub fn verify(alloc: Allocator, old: []const u8, display: []const u8, command: [
         return out.toOwnedSlice(alloc);
     }
     var o: usize = 0; // the next old line outside a region
-    var p: usize = source.withoutHeader(new).lines; // the next new line outside an include
+    var p: usize = 0; // the next new line outside an include
     for (0..exs.len + 1) |k| {
         const old_end = if (k < exs.len) (if (found[k]) |r| r.first else old_lines.len) else old_lines.len;
         const new_end = if (k < exs.len) shows[k].first else new_lines.len;
@@ -438,22 +419,22 @@ pub fn verify(alloc: Allocator, old: []const u8, display: []const u8, command: [
             try out.append(alloc, try std.fmt.allocPrint(alloc, "{s}:{d}: the example's fence is not closed", .{ display, exs[k].line }));
             break;
         };
-        const sh = shows[k];
+        const s = shows[k];
         const want_path = try fileName(alloc, k + 1);
-        if (!std.mem.eql(u8, sh.path, want_path)) {
-            try out.append(alloc, try std.fmt.allocPrint(alloc, "{s}:{d}: the include of the example at old line {d} names {s}, not {s}", .{ display, sh.first + 1, exs[k].line, sh.path, want_path }));
+        if (!std.mem.eql(u8, s.path, want_path)) {
+            try out.append(alloc, try std.fmt.allocPrint(alloc, "{s}:{d}: the include of the example at old line {d} names {s}, not {s}", .{ display, s.first + 1, exs[k].line, s.path, want_path }));
         }
         const kind: Kind = if (exs[k].module) .module else .statements;
         const want = try normalize(alloc, exs[k].code, 1, .code);
         // The old code lines carry their own README lines; the new ones are
         // numbered from the fence's first body line.
-        const got = try normalize(alloc, sh.body, sh.body_first, kind);
+        const got = try normalize(alloc, s.body, s.body_first, kind);
         if (normDifference(got, want)) |n| {
-            const at = if (n < got.len) got[n].line else sh.last + 1;
+            const at = if (n < got.len) got[n].line else s.last + 1;
             try out.append(alloc, try std.fmt.allocPrint(alloc, "{s}:{d}: the example from old line {d} shows other code than it ran: `{s}` where the old README has `{s}`", .{ display, at, exs[k].line, shown(got, n), shown(want, n) }));
         }
         o = r.last + 1;
-        p = sh.last + 1;
+        p = s.last + 1;
     }
     return out.toOwnedSlice(alloc);
 }

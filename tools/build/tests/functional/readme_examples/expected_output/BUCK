@@ -5,8 +5,8 @@ load("@komira//tools/build/mojo:readme.bzl", "mojo_readme_example_failure")
 # (docs/design/documentation_tests.md, piece 4): `[tests][readme][greet]` runs
 # examples/greet.mojo and holds its stdout to
 # examples/greet.expected_output.txt byte for byte (the macro adds the file
-# to readme_examples; README.source.md shows it with the same include marker,
-# and README.md is generated from it). The target must build.
+# to readme_examples; the README shows it with the same include marker). The
+# target must build.
 mojo_library(
     name = "expected_output",
     srcs = ["__init__.mojo"],

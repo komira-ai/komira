@@ -14,17 +14,12 @@
 //!         mode (examples.zig); --includes refuse (the README of a library
 //!         still on the inline model) refuses include markers. Every flag
 //!         but --includes (allow when absent) is required.
-//!     tool check --kind readme|task [--profile <name>] --out <file> (--page <page> --display <name> [--source <file> --command <text>] [--example <path>=<file>]...)...
+//!     tool check --kind readme|task [--profile <name>] --out <file> (--page <page> --display <name> [--example <path>=<file>]...)...
 //!         The freshness check of documents that show files (include.zig),
 //!         one or more pages of the kind --kind names (`readme`: a package
 //!         README; `task`: a task page of the profile --profile names,
 //!         profiles.zig), each `--page` followed by its own --display and
-//!         --examples. --profile is for `task` and required there. A page of
-//!         `readme` is generated (source.zig): its --source (README.source.md,
-//!         named beside --display) and the --command that writes it are
-//!         required, the source is held to the rules, and the page must be
-//!         what generation writes from it, byte for byte; a `task` page takes
-//!         neither. Each
+//!         --examples. --profile is for `task` and required there. Each
 //!         --example is a file the page may show, <path> as an include names
 //!         it (relative to the page: `examples/<name>.mojo` from a README,
 //!         `example.py` from a task page of the python profile) and <file>
@@ -32,16 +27,12 @@
 //!         many files it shows, or `NO EXAMPLE` when it shows none (exit 0);
 //!         refused, prints each refusal of every page on its own line and
 //!         writes nothing (exit 1).
-//!     tool fill --kind readme|task [--profile <name>] --out <file> (--page <page> --display <name> [--source <file> --command <text>] [--example <path>=<file>]...)...
-//!         `readme`: writes to --out the one page --page names as generation
-//!         writes it from its --source (source.zig), whatever --page holds;
-//!         refused (exit 1), writing nothing, when the check refuses the
-//!         source.
-//!         `task`: writes to --out the patch that makes every page what `fill`
+//!     tool fill --kind readme|task [--profile <name>] --out <file> (--page <page> --display <name> [--example <path>=<file>]...)...
+//!         Writes to --out the patch that makes every page what `fill`
 //!         writes (each include's fence body rewritten from its file, nothing
 //!         else), as `git apply` takes it from the repository root (`a/` and
 //!         `b/` before each <display>); empty when every page is fresh.
-//!         A `task` fill is refused (exit 1) only when an include cannot be filled: its file is
+//!         Refused (exit 1) only when an include cannot be filled: its file is
 //!         not listed, its fence is missing, of another word, indented or not
 //!         closed, or the file may not be shown.
 //!     tool compare-output --expected <file> --display <name> --printed <file> --out <file>
@@ -51,15 +42,13 @@
 //!         printed ...` and both texts, and writes nothing (exit 1). The
 //!         build runs it on a README example that has
 //!         `examples/<name>.expected_output.txt` (tools/build/mojo/readme.bzl).
-//!     tool migrate --readme <README.md> --display <name> --command <text> --out-dir <dir>
-//!         Writes <dir>/README.source.md, <dir>/README.md (generated from it, its
-//!         header naming --command) and <dir>/examples/example_<n>.mojo: the
+//!     tool migrate --readme <README.md> --display <name> --out-dir <dir>
+//!         Writes <dir>/README.md and <dir>/examples/example_<n>.mojo: the
 //!         README made source-first (migrate.zig). Refused (exit 1), writes
 //!         nothing.
-//!     tool migrate --verify --readme <README.md> --display <name> --command <text> --migrated <dir> --out <file>
-//!         The proof of a migration of <README.md> into <dir> (its
-//!         README.source.md, README.md and every file of its examples/),
-//!         migrate.zig's `verify`. Passing,
+//!     tool migrate --verify --readme <README.md> --display <name> --migrated <dir> --out <file>
+//!         The proof of a migration of <README.md> into <dir> (its README.md
+//!         and every file of its examples/), migrate.zig's `verify`. Passing,
 //!         writes one line to --out (exit 0); refused, prints each refusal
 //!         (exit 1).
 //!     tool expect-failure --text <text> --out <file> -- <command>...
@@ -130,7 +119,6 @@ const include = @import("include.zig");
 const migrate_mod = @import("migrate.zig");
 const expect_failure = @import("expect_failure.zig");
 const output = @import("output.zig");
-const source = @import("source.zig");
 const unified_diff = @import("unified_diff");
 const Allocator = std.mem.Allocator;
 
@@ -139,10 +127,10 @@ const Allocator = std.mem.Allocator;
 pub const Outcome = struct { code: u8, stdout: []const u8 };
 
 const USAGE = "usage: tool generate --readme F --display NAME --package NAME --links allow|refuse --out-dir D --examples F [--includes allow|refuse]\n" ++
-    "       tool check --kind readme|task [--profile NAME] --out F (--page F --display NAME [--source F --command TEXT] [--example PATH=F]...)...\n" ++
-    "       tool fill --kind readme|task [--profile NAME] --out F (--page F --display NAME [--source F --command TEXT] [--example PATH=F]...)...\n" ++
+    "       tool check --kind readme|task [--profile NAME] --out F (--page F --display NAME [--example PATH=F]...)...\n" ++
+    "       tool fill --kind readme|task [--profile NAME] --out F (--page F --display NAME [--example PATH=F]...)...\n" ++
     "       tool compare-output --expected F --display NAME --printed F --out F\n" ++
-    "       tool migrate [--verify] --readme F --display NAME --command TEXT (--out-dir D | --migrated D --out F)\n" ++
+    "       tool migrate [--verify] --readme F --display NAME (--out-dir D | --migrated D --out F)\n" ++
     "       tool expect-failure --text TEXT --out F -- COMMAND...\n" ++
     "       tool map --package NAME --display NAME --report F\n" ++
     "       tool link --readme F --display NAME --out F\n" ++
@@ -556,9 +544,6 @@ const Page = struct {
     text: []const u8,
     display: []const u8,
     listed: []const include.Listed,
-    /// The page's source and the command that writes the page, for a kind
-    /// whose pages are generated (include.Kind.sourced); null otherwise.
-    source: ?source.Source = null,
 };
 
 /// The flags of `check` and `fill`: the kind (and, for a task page, the
@@ -573,8 +558,6 @@ const Pages = struct {
 const Group = struct {
     page: []const u8,
     display: ?[]const u8 = null,
-    source: ?[]const u8 = null,
-    command: ?[]const u8 = null,
     listed: std.ArrayList(include.Listed) = .empty,
 };
 
@@ -603,14 +586,12 @@ fn readPages(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8) union(
             groups.append(alloc, .{ .page = value }) catch oom();
             continue;
         }
-        const per_page = std.mem.eql(u8, name, "--display") or std.mem.eql(u8, name, "--source") or std.mem.eql(u8, name, "--command");
-        if (per_page or std.mem.eql(u8, name, "--example")) {
-            if (groups.items.len == 0) return .{ .failed = usage(alloc, fmt(alloc, "{s} before a --page: each page's --display, --source, --command and --example follow its --page", .{name})) };
+        if (std.mem.eql(u8, name, "--display") or std.mem.eql(u8, name, "--example")) {
+            if (groups.items.len == 0) return .{ .failed = usage(alloc, fmt(alloc, "{s} before a --page: each page's --display and --example follow its --page", .{name})) };
             const g = &groups.items[groups.items.len - 1];
-            if (per_page) {
-                const slot = if (std.mem.eql(u8, name, "--display")) &g.display else if (std.mem.eql(u8, name, "--source")) &g.source else &g.command;
-                if (slot.* != null) return .{ .failed = usage(alloc, fmt(alloc, "{s} given twice for --page {s}", .{ name, g.page })) };
-                slot.* = value;
+            if (std.mem.eql(u8, name, "--display")) {
+                if (g.display != null) return .{ .failed = usage(alloc, fmt(alloc, "--display given twice for --page {s}", .{g.page})) };
+                g.display = value;
                 continue;
             }
             const eq = std.mem.indexOfScalar(u8, value, '=') orelse return .{ .failed = usage(alloc, fmt(alloc, "--example {s} is not PATH=FILE", .{value})) };
@@ -645,34 +626,17 @@ fn readPages(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8) union(
     const kind = include.kindNamed(kn, profile) orelse return .{ .failed = usage(alloc, fmt(alloc, "--kind is readme or task, not {s}", .{kn})) };
     const out_path = out orelse return .{ .failed = usage(alloc, "--out is required") };
     if (groups.items.len == 0) return .{ .failed = usage(alloc, "--page is required") };
-    // Every page's name first: a usage error is told before any file is read.
+    var pages = std.ArrayList(Page).empty;
     for (groups.items, 0..) |g, k| {
         const display = g.display orelse return .{ .failed = usage(alloc, fmt(alloc, "--page {s} has no --display", .{g.page})) };
         for (groups.items[0..k]) |h| {
             if (std.mem.eql(u8, h.display.?, display)) return .{ .failed = usage(alloc, fmt(alloc, "--display {s} names two pages", .{display})) };
         }
-    }
-    var pages = std.ArrayList(Page).empty;
-    for (groups.items) |g| {
-        const display = g.display.?;
         const text = switch (readReadme(alloc, dir, g.page)) {
             .text => |x| x,
             .failed => |o| return .{ .failed = o },
         };
-        var src: ?source.Source = null;
-        if (kind.sourced) {
-            const path = g.source orelse return .{ .failed = usage(alloc, fmt(alloc, "--page {s} has no --source: a page of --kind {s} is generated from its source", .{ g.page, kind.name })) };
-            const command = g.command orelse return .{ .failed = usage(alloc, fmt(alloc, "--page {s} has no --command: a generated page names the command that writes it", .{g.page})) };
-            const src_text = switch (readReadme(alloc, dir, path)) {
-                .text => |x| x,
-                .failed => |o| return .{ .failed = o },
-            };
-            const src_display = include.fileDisplay(alloc, display, std.fs.path.basename(path)) catch oom();
-            src = .{ .text = src_text, .display = src_display, .page = display, .command = command };
-        } else if (g.source != null or g.command != null) {
-            return .{ .failed = usage(alloc, fmt(alloc, "--page {s}: --source and --command are for a generated page (--kind readme); a page of --kind {s} is its own source", .{ g.page, kind.name })) };
-        }
-        pages.append(alloc, .{ .text = text, .display = display, .listed = g.listed.items, .source = src }) catch oom();
+        pages.append(alloc, .{ .text = text, .display = display, .listed = g.listed.items }) catch oom();
     }
     return .{ .pages = .{ .kind = kind, .out = out_path, .pages = pages.items } };
 }
@@ -690,19 +654,6 @@ fn checkCmd(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8) Outcome
     var refusals = std.ArrayList([]const u8).empty;
     var lines = std.ArrayList(u8).empty;
     for (s.pages) |p| {
-        if (p.source) |src| {
-            const g = source.generate(alloc, s.kind, src, p.listed) catch oom();
-            refusals.appendSlice(alloc, g.refusals) catch oom();
-            if (g.writable) {
-                if (source.stale(alloc, src, p.text, g.text) catch oom()) |why| refusals.append(alloc, why) catch oom();
-            }
-            if (g.shown == 0) {
-                lines.writer(alloc).print("NO EXAMPLE {s}: it lists no file it shows and shows none, so nothing was compiled or run\n", .{p.display}) catch oom();
-            } else {
-                lines.writer(alloc).print("{s}: generated from {s}, {d} file(s) shown, each fence its file byte for byte\n", .{ p.display, src.display, g.shown }) catch oom();
-            }
-            continue;
-        }
         const r = include.check(alloc, s.kind, p.text, p.display, p.listed) catch oom();
         refusals.appendSlice(alloc, r.refusals) catch oom();
         if (r.shown == 0) {
@@ -723,18 +674,6 @@ fn fillCmd(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8) Outcome 
         .pages => |x| x,
         .failed => |o| return o,
     };
-    if (s.kind.sourced) {
-        if (s.pages.len != 1) return usage(alloc, fmt(alloc, "fill --kind {s} writes one generated page, and {d} --page were given", .{ s.kind.name, s.pages.len }));
-        const p = s.pages[0];
-        const g = source.generate(alloc, s.kind, p.source.?, p.listed) catch oom();
-        // A source the check refuses writes no page: the page would be
-        // refused in its turn.
-        if (!g.writable or g.refusals.len > 0) return refusedLines(alloc, g.refusals);
-        writeFile(dir, s.out, g.text) catch |e| {
-            return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: cannot write {s}: {s}\n", .{ s.out, @errorName(e) }) };
-        };
-        return .{ .code = 0, .stdout = "" };
-    }
     var refusals = std.ArrayList([]const u8).empty;
     var patch = std.ArrayList(u8).empty;
     for (s.pages) |p| {
@@ -811,7 +750,7 @@ fn migrateCmd(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8) Outco
         rest.append(alloc, a) catch oom();
     }
     if (!verify) {
-        const v = switch (flags(alloc, rest.items, &.{ "readme", "display", "command", "out-dir" })) {
+        const v = switch (flags(alloc, rest.items, &.{ "readme", "display", "out-dir" })) {
             .values => |v| v,
             .refused => |o| return o,
         };
@@ -819,16 +758,16 @@ fn migrateCmd(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8) Outco
             .text => |x| x,
             .failed => |o| return o,
         };
-        const m = switch (migrate_mod.migrate(alloc, text, v[1], v[2]) catch oom()) {
+        const m = switch (migrate_mod.migrate(alloc, text, v[1]) catch oom()) {
             .migrated => |m| m,
             .refused => |why| return .{ .code = 1, .stdout = fmt(alloc, "{s}\n", .{why}) },
         };
-        writeMigrated(alloc, dir, v[3], m) catch |e| {
-            return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: cannot write {s}: {s}\n", .{ v[3], @errorName(e) }) };
+        writeMigrated(alloc, dir, v[2], m) catch |e| {
+            return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: cannot write {s}: {s}\n", .{ v[2], @errorName(e) }) };
         };
         return .{ .code = 0, .stdout = "" };
     }
-    const v = switch (flags(alloc, rest.items, &.{ "readme", "display", "command", "migrated", "out" })) {
+    const v = switch (flags(alloc, rest.items, &.{ "readme", "display", "migrated", "out" })) {
         .values => |v| v,
         .refused => |o| return o,
     };
@@ -836,29 +775,24 @@ fn migrateCmd(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8) Outco
         .text => |x| x,
         .failed => |o| return o,
     };
-    const src = switch (readReadme(alloc, dir, fmt(alloc, "{s}/" ++ migrate_mod.SOURCE, .{v[3]}))) {
+    const new = switch (readReadme(alloc, dir, fmt(alloc, "{s}/README.md", .{v[2]}))) {
         .text => |x| x,
         .failed => |o| return o,
     };
-    const new = switch (readReadme(alloc, dir, fmt(alloc, "{s}/README.md", .{v[3]}))) {
-        .text => |x| x,
-        .failed => |o| return o,
+    const files = readExamples(alloc, dir, v[2]) catch |e| {
+        return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: cannot read {s}/examples: {s}\n", .{ v[2], @errorName(e) }) };
     };
-    const files = readExamples(alloc, dir, v[3]) catch |e| {
-        return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: cannot read {s}/examples: {s}\n", .{ v[3], @errorName(e) }) };
-    };
-    const refusals = migrate_mod.verify(alloc, old, v[1], v[2], src, new, files) catch oom();
+    const refusals = migrate_mod.verify(alloc, old, v[1], new, files) catch oom();
     if (refusals.len > 0) return refusedLines(alloc, refusals);
-    const line = fmt(alloc, "migrate --verify {s}: {d} example(s), each file the program the gate ran for its fence; README.md is generated from README.source.md and differs from the old README only inside them\n", .{ v[1], files.len });
-    writeFile(dir, v[4], line) catch |e| {
-        return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: cannot write {s}: {s}\n", .{ v[4], @errorName(e) }) };
+    const line = fmt(alloc, "migrate --verify {s}: {d} example(s), each file the program the gate ran for its fence; the README differs only inside them\n", .{ v[1], files.len });
+    writeFile(dir, v[3], line) catch |e| {
+        return .{ .code = 2, .stdout = fmt(alloc, "readme-examples: cannot write {s}: {s}\n", .{ v[3], @errorName(e) }) };
     };
     return .{ .code = 0, .stdout = "" };
 }
 
 fn writeMigrated(alloc: Allocator, dir: std.fs.Dir, out_dir: []const u8, m: migrate_mod.Migrated) !void {
     try dir.makePath(fmt(alloc, "{s}/examples", .{out_dir}));
-    try writeFile(dir, fmt(alloc, "{s}/" ++ migrate_mod.SOURCE, .{out_dir}), m.source);
     try writeFile(dir, fmt(alloc, "{s}/README.md", .{out_dir}), m.readme);
     for (m.files) |f| try writeFile(dir, fmt(alloc, "{s}/{s}", .{ out_dir, f.path }), f.data);
 }

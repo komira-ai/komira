@@ -121,7 +121,7 @@ load(":dlopen.bzl", "DLOPEN_ATTRS", "dlopen_closure", "dlopen_refusal", "dlopen_
 load(":native_facts.bzl", "native_facts")
 load(":opt_level.bzl", "TEST_OPT_LEVEL")
 load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "MojoToolchainInfo", "mojo_pkg_children", "welded_tests_info")
-load(":readme.bzl", "readme_gate", "source_kwargs")
+load(":readme.bzl", "readme_gate", "with_expected_outputs")
 load(":system_libs.bzl", "dep_system_libs", "merge_system_libs", "own_system_libs", "run_args")
 load(":test_limit.bzl", "HANG_LIMIT_ATTRS")
 
@@ -318,11 +318,8 @@ _adopted = rule(
         "native": attrs.option(attrs.label(), default = None),
         "native_static": attrs.bool(default = False),
         "readme": attrs.option(attrs.source(), default = None),
-        # The command that writes a generated README.md (readme.bzl, source_kwargs).
-        "readme_command": attrs.option(attrs.string(), default = None),
-        # A source-first README's example files, and its source README.source.md (readme.bzl).
+        # A source-first README's example files (readme.bzl).
         "readme_examples": attrs.option(attrs.list(attrs.source()), default = None),
-        "readme_source": attrs.option(attrs.source(), default = None),
         "readme_tool": attrs.option(attrs.exec_dep(providers = [RunInfo]), default = None),
         "srcs": attrs.list(attrs.source()),
         "test_optimization_level": attrs.string(default = TEST_OPT_LEVEL),
@@ -342,7 +339,7 @@ def _mojo_adopted_library(**kwargs):
         if "readme_tool" in kwargs:
             fail("{}: `readme_tool` is set by mojo_adopted_library with the README; do not pass it".format(kwargs.get("name", "mojo_adopted_library")))
         kwargs["readme_tool"] = _README_TOOL
-        source_kwargs(kwargs)
+        with_expected_outputs(kwargs)
     elif kwargs.get("readme_examples") != None:
         fail("{}: `readme_examples` lists the files a README shows, and there is no `readme`".format(kwargs.get("name", "mojo_adopted_library")))
     _adopted(**kwargs)

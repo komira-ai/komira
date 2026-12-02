@@ -120,8 +120,7 @@ test "usage: every flag required, none unknown or twice, a value for each; exit 
         try t.expect(std.mem.startsWith(u8, o.stdout, c.first));
         try t.expect(std.mem.indexOf(u8, o.stdout, "       tool release-check --out F [--expect-refusal TEXT] (--member NAME DISPLAY F | --no-readme NAME DISPLAY)...\n") != null);
         try t.expect(std.mem.endsWith(u8, o.stdout, "       tool tasks-check --profile NAME --catalogue F --catalogue-display NAME --root D --out F [--shared NAME=F]...\n"));
-        try t.expect(std.mem.indexOf(u8, o.stdout, "       tool check --kind readme|task [--profile NAME] --out F (--page F --display NAME [--source F --command TEXT] [--example PATH=F]...)...\n") != null);
-        try t.expect(std.mem.indexOf(u8, o.stdout, "       tool migrate [--verify] --readme F --display NAME --command TEXT (--out-dir D | --migrated D --out F)\n") != null);
+        try t.expect(std.mem.indexOf(u8, o.stdout, "       tool check --kind readme|task [--profile NAME] --out F (--page F --display NAME [--example PATH=F]...)...\n") != null);
     }
     // A README it cannot read.
     const args = generateArgs("missing.md", "allow");
@@ -576,108 +575,61 @@ test "generate reads an included fence as a whole program, and --includes refuse
     try t.expectEqual(@as(u8, 0), cli.run(a, tmp.dir, &allow).code);
 }
 
-/// The command a generated README of these tests names, and its header line.
-const CMD = "./buck2 build '//src/r:r[tests][readme][fill]' --out src/r/README.md";
-const HEAD = "<!-- GENERATED FILE - DO NOT EDIT. Source File: README.source.md. To change it, edit README.source.md, then run: " ++ CMD ++ " -->\n";
-/// The source of INCLUDED: its include, and no fence under it.
-const SRC = "# R\n\n<!-- include examples/a.mojo -->\n";
-
-fn shownArgs(verb: []const u8, out: []const u8) [16][]const u8 {
-    return .{ "tool", verb, "--kind", "readme", "--page", "README.md", "--display", "src/r/README.md", "--source", "README.source.md", "--command", CMD, "--example", "examples/a.mojo=examples/a.mojo", "--out", out };
+fn shownArgs(verb: []const u8, out: []const u8) [12][]const u8 {
+    return .{ "tool", verb, "--kind", "readme", "--page", "README.md", "--display", "src/r/README.md", "--example", "examples/a.mojo=examples/a.mojo", "--out", out };
 }
 
-/// A README of the source SRC in `tmp`: README.md holding `readme` and
-/// examples/a.mojo holding `example`.
-fn writeReadme(tmp: Scratch, readme: []const u8, example: []const u8) !void {
-    try tmp.dir.makePath("examples");
-    try tmp.dir.writeFile(.{ .sub_path = "README.source.md", .data = SRC });
-    try tmp.dir.writeFile(.{ .sub_path = "README.md", .data = readme });
-    try tmp.dir.writeFile(.{ .sub_path = "examples/a.mojo", .data = example });
-}
-
-test "check passes a README.md that is what generation writes from README.source.md; fill writes that README.md" {
+test "check writes its line for a fresh README; fill's patch is empty then" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     var tmp = try Scratch.init(a, "fresh");
     defer tmp.done();
-    try writeReadme(tmp, HEAD ++ INCLUDED, "def main():\n    print(1)\n");
+    try tmp.dir.makePath("examples");
+    try tmp.dir.writeFile(.{ .sub_path = "README.md", .data = INCLUDED });
+    try tmp.dir.writeFile(.{ .sub_path = "examples/a.mojo", .data = "def main():\n    print(1)\n" });
     const c = shownArgs("check", "fresh.passed");
     const o = cli.run(a, tmp.dir, &c);
     try t.expectEqualStrings("", o.stdout);
     try t.expectEqual(@as(u8, 0), o.code);
-    try t.expectEqualStrings("src/r/README.md: generated from src/r/README.source.md, 1 file(s) shown, each fence its file byte for byte\n", try tmp.dir.readFileAlloc(a, "fresh.passed", 1 << 20));
-    const f = shownArgs("fill", "generated.md");
+    try t.expectEqualStrings("src/r/README.md: 1 file(s) shown, each fence its file byte for byte\n", try tmp.dir.readFileAlloc(a, "fresh.passed", 1 << 20));
+    const f = shownArgs("fill", "fill.patch");
     try t.expectEqual(@as(u8, 0), cli.run(a, tmp.dir, &f).code);
-    try t.expectEqualStrings(HEAD ++ INCLUDED, try tmp.dir.readFileAlloc(a, "generated.md", 1 << 20));
+    try t.expectEqualStrings("", try tmp.dir.readFileAlloc(a, "fill.patch", 1 << 20));
 }
 
-test "check refuses a README.md its file changed under, naming README.source.md and the command; fill writes the README.md generation writes" {
+test "check refuses a stale README, writing nothing; fill writes the patch that mends it" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     var tmp = try Scratch.init(a, "stale");
     defer tmp.done();
-    try writeReadme(tmp, HEAD ++ INCLUDED, "def main():\n    print(2)\n");
+    try tmp.dir.makePath("examples");
+    try tmp.dir.writeFile(.{ .sub_path = "README.md", .data = INCLUDED });
+    try tmp.dir.writeFile(.{ .sub_path = "examples/a.mojo", .data = "def main():\n    print(2)\n" });
     const c = shownArgs("check", "fresh.passed");
     const o = cli.run(a, tmp.dir, &c);
     try t.expectEqual(@as(u8, 1), o.code);
-    try t.expectEqualStrings("src/r/README.md:7: README.md is generated from src/r/README.source.md, and this line is not what generation writes;" ++
-        " edit README.source.md, not README.md, then run " ++ CMD ++ "\n", o.stdout);
+    try t.expectEqualStrings("src/r/README.md:6: include examples/a.mojo is stale: this line is not line 2 of src/r/examples/a.mojo; " ++
+        "build the library's [tests][readme][fill] sub-target and apply the patch it writes with git apply\n", o.stdout);
     try t.expectError(error.FileNotFound, tmp.dir.access("fresh.passed", .{}));
-    const f = shownArgs("fill", "generated.md");
+    const f = shownArgs("fill", "fill.patch");
     try t.expectEqual(@as(u8, 0), cli.run(a, tmp.dir, &f).code);
-    try t.expectEqualStrings(HEAD ++ "# R\n\n<!-- include examples/a.mojo -->\n```mojo\ndef main():\n    print(2)\n```\n", try tmp.dir.readFileAlloc(a, "generated.md", 1 << 20));
+    try t.expectEqualStrings("--- a/src/r/README.md\n+++ b/src/r/README.md\n@@ -3,5 +3,5 @@\n" ++
+        " <!-- include examples/a.mojo -->\n ```mojo\n def main():\n-    print(1)\n+    print(2)\n ```\n", try tmp.dir.readFileAlloc(a, "fill.patch", 1 << 20));
 }
 
-test "check refuses a hand edit of README.md, and a README.md without its generated line" {
-    var arena = Arena.init(t.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    var tmp = try Scratch.init(a, "hand_edit");
-    defer tmp.done();
-    try writeReadme(tmp, HEAD ++ "# R, edited by hand\n\n<!-- include examples/a.mojo -->\n```mojo\ndef main():\n    print(1)\n```\n", "def main():\n    print(1)\n");
-    const c = shownArgs("check", "fresh.passed");
-    var o = cli.run(a, tmp.dir, &c);
-    try t.expectEqual(@as(u8, 1), o.code);
-    try t.expectEqualStrings("src/r/README.md:2: README.md is generated from src/r/README.source.md, and this line is not what generation writes;" ++
-        " edit README.source.md, not README.md, then run " ++ CMD ++ "\n", o.stdout);
-    try tmp.dir.writeFile(.{ .sub_path = "README.md", .data = INCLUDED });
-    o = cli.run(a, tmp.dir, &c);
-    try t.expectEqual(@as(u8, 1), o.code);
-    try t.expectEqualStrings("src/r/README.md:1: README.md is generated from src/r/README.source.md, and this line is not what generation writes;" ++
-        " edit README.source.md, not README.md, then run " ++ CMD ++ "\n", o.stdout);
-    try t.expectError(error.FileNotFound, tmp.dir.access("fresh.passed", .{}));
-}
-
-test "fill refuses a source whose include it cannot write, naming the source's line, and writes nothing" {
+test "fill refuses an include it cannot fill, writing nothing" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     var tmp = try Scratch.init(a, "unfillable");
     defer tmp.done();
-    try writeReadme(tmp, HEAD ++ INCLUDED, "def main():\n    print(1)\n");
-    for ([_][]const u8{ "check", "fill" }) |verb| {
-        const o = cli.run(a, tmp.dir, &.{ "tool", verb, "--kind=readme", "--page=README.md", "--display=src/r/README.md", "--source=README.source.md", "--command=" ++ CMD, "--out=out.md" });
-        try t.expectEqual(@as(u8, 1), o.code);
-        try t.expectEqualStrings("src/r/README.source.md:3: include examples/a.mojo: no such example: the library's readme_examples (its BUCK file) lists no examples/a.mojo\n", o.stdout);
-    }
-    try t.expectError(error.FileNotFound, tmp.dir.access("out.md", .{}));
-}
-
-test "fill writes no README.md from a source the check refuses, though every include can be written" {
-    var arena = Arena.init(t.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    var tmp = try Scratch.init(a, "refused_source");
-    defer tmp.done();
-    try writeReadme(tmp, HEAD ++ INCLUDED, "def main():\n    print(1)\n");
-    try tmp.dir.writeFile(.{ .sub_path = "README.source.md", .data = SRC ++ "\n```mojo\nprint(2)\n```\n" });
-    const f = shownArgs("fill", "generated.md");
-    const o = cli.run(a, tmp.dir, &f);
+    try tmp.dir.writeFile(.{ .sub_path = "README.md", .data = INCLUDED });
+    const o = cli.run(a, tmp.dir, &.{ "tool", "fill", "--kind=readme", "--page=README.md", "--display=src/r/README.md", "--out=fill.patch" });
     try t.expectEqual(@as(u8, 1), o.code);
-    try t.expectEqualStrings("src/r/README.source.md:5: a ```mojo fence that shows no file: every example of a source-first README is a file of examples/, shown by the line <!-- include examples/<name>.mojo --> under which generation writes its fence\n", o.stdout);
-    try t.expectError(error.FileNotFound, tmp.dir.access("generated.md", .{}));
+    try t.expectEqualStrings("src/r/README.md:3: include examples/a.mojo: no such example: the library's readme_examples (its BUCK file) lists no examples/a.mojo\n", o.stdout);
+    try t.expectError(error.FileNotFound, tmp.dir.access("fill.patch", .{}));
 }
 
 test "check and fill usage: the kind, each page's display, an --example is PATH=FILE, given once, and readable; exit 2" {
@@ -686,8 +638,7 @@ test "check and fill usage: the kind, each page's display, an --example is PATH=
     const a = arena.allocator();
     var tmp = try Scratch.init(a, "shown_usage");
     defer tmp.done();
-    try tmp.dir.writeFile(.{ .sub_path = "README.md", .data = "<!-- GENERATED FILE - DO NOT EDIT. Source File: README.source.md. To change it, edit README.source.md, then run: c -->\n" ++ INCLUDED });
-    try tmp.dir.writeFile(.{ .sub_path = "README.source.md", .data = SRC });
+    try tmp.dir.writeFile(.{ .sub_path = "README.md", .data = INCLUDED });
     try tmp.dir.writeFile(.{ .sub_path = "a.mojo", .data = "def main():\n    print(1)\n" });
     const cases = [_]struct { argv: []const []const u8, first: []const u8 }{
         .{ .argv = &.{ "tool", "check", "--kind", "readme", "--page", "README.md", "--display", "d", "--example", "examples/a.mojo", "--out", "o" }, .first = "readme-examples: --example examples/a.mojo is not PATH=FILE\n" },
@@ -701,24 +652,16 @@ test "check and fill usage: the kind, each page's display, an --example is PATH=
         .{ .argv = &.{ "tool", "check", "--kind", "wiki", "--page", "README.md", "--display", "d", "--out", "o" }, .first = "readme-examples: --kind is readme or task, not wiki\n" },
         .{ .argv = &.{ "tool", "check", "--kind", "readme", "--page", "README.md", "--display", "d" }, .first = "readme-examples: --out is required\n" },
         .{ .argv = &.{ "tool", "check", "--kind", "readme", "--out", "o" }, .first = "readme-examples: --page is required\n" },
-        .{ .argv = &.{ "tool", "check", "--kind", "readme", "--display", "d", "--page", "README.md", "--out", "o" }, .first = "readme-examples: --display before a --page: each page's --display, --source, --command and --example follow its --page\n" },
-        .{ .argv = &.{ "tool", "check", "--kind", "readme", "--example", "examples/a.mojo=a.mojo", "--out", "o" }, .first = "readme-examples: --example before a --page: each page's --display, --source, --command and --example follow its --page\n" },
+        .{ .argv = &.{ "tool", "check", "--kind", "readme", "--display", "d", "--page", "README.md", "--out", "o" }, .first = "readme-examples: --display before a --page: each page's --display and --example follow its --page\n" },
+        .{ .argv = &.{ "tool", "check", "--kind", "readme", "--example", "examples/a.mojo=a.mojo", "--out", "o" }, .first = "readme-examples: --example before a --page: each page's --display and --example follow its --page\n" },
         .{ .argv = &.{ "tool", "check", "--kind", "readme", "--page", "README.md", "--display", "d", "--display", "e", "--out", "o" }, .first = "readme-examples: --display given twice for --page README.md\n" },
         .{ .argv = &.{ "tool", "check", "--kind", "readme", "--page", "README.md", "--out", "o" }, .first = "readme-examples: --page README.md has no --display\n" },
         .{ .argv = &.{ "tool", "check", "--kind", "readme", "--page", "README.md", "--display", "d", "--page", "README.md", "--display", "d", "--out", "o" }, .first = "readme-examples: --display d names two pages\n" },
-        .{ .argv = &.{ "tool", "check", "--kind", "readme", "--page", "README.md", "--display", "d", "--out", "o" }, .first = "readme-examples: --page README.md has no --source: a page of --kind readme is generated from its source\n" },
-        .{ .argv = &.{ "tool", "fill", "--kind", "readme", "--page", "README.md", "--display", "d", "--source", "README.source.md", "--out", "o" }, .first = "readme-examples: --page README.md has no --command: a generated page names the command that writes it\n" },
-        .{ .argv = &.{ "tool", "check", "--kind", "readme", "--page", "README.md", "--display", "d", "--source", "README.source.md", "--source", "README.source.md", "--out", "o" }, .first = "readme-examples: --source given twice for --page README.md\n" },
-        .{ .argv = &.{ "tool", "check", "--kind", "readme", "--page", "README.md", "--display", "d", "--command", "c", "--command", "c", "--out", "o" }, .first = "readme-examples: --command given twice for --page README.md\n" },
-        .{ .argv = &.{ "tool", "check", "--kind", "readme", "--source", "README.source.md", "--out", "o" }, .first = "readme-examples: --source before a --page: each page's --display, --source, --command and --example follow its --page\n" },
-        .{ .argv = &.{ "tool", "check", "--kind", "task", "--profile", "python", "--page", "README.md", "--display", "d", "--source", "README.source.md", "--out", "o" }, .first = "readme-examples: --page README.md: --source and --command are for a generated page (--kind readme); a page of --kind task is its own source\n" },
-        .{ .argv = &.{ "tool", "fill", "--kind", "task", "--profile", "python", "--page", "README.md", "--display", "d", "--command", "c", "--out", "o" }, .first = "readme-examples: --page README.md: --source and --command are for a generated page (--kind readme); a page of --kind task is its own source\n" },
-        .{ .argv = &.{ "tool", "fill", "--kind", "readme", "--page", "README.md", "--display", "d", "--source", "README.source.md", "--command", "c", "--page", "README.md", "--display", "e", "--source", "README.source.md", "--command", "c", "--out", "o" }, .first = "readme-examples: fill --kind readme writes one generated page, and 2 --page were given\n" },
     };
     for (cases) |c| {
         const o = cli.run(a, tmp.dir, c.argv);
         try t.expectEqual(@as(u8, 2), o.code);
-        try t.expectEqualStrings(c.first, o.stdout[0..@min(c.first.len, o.stdout.len)]);
+        try t.expect(std.mem.startsWith(u8, o.stdout, c.first));
     }
     const missing = cli.run(a, tmp.dir, &.{ "tool", "check", "--kind", "readme", "--page", "README.md", "--display", "d", "--example", "examples/a.mojo=nope.mojo", "--out", "o" });
     try t.expectEqual(@as(u8, 2), missing.code);
@@ -726,12 +669,9 @@ test "check and fill usage: the kind, each page's display, an --example is PATH=
     const no_readme = cli.run(a, tmp.dir, &.{ "tool", "check", "--kind", "readme", "--page", "nope.md", "--display", "d", "--out", "o" });
     try t.expectEqual(@as(u8, 2), no_readme.code);
     try t.expectEqualStrings("readme-examples: cannot read nope.md: FileNotFound\n", no_readme.stdout);
-    const no_source = cli.run(a, tmp.dir, &.{ "tool", "check", "--kind", "readme", "--page", "README.md", "--display", "d", "--source", "nope.src.md", "--command", "c", "--out", "o" });
-    try t.expectEqual(@as(u8, 2), no_source.code);
-    try t.expectEqualStrings("readme-examples: cannot read nope.src.md: FileNotFound\n", no_source.stdout);
     // An output that cannot be written is exit 2 for both verbs.
     for ([_][]const u8{ "check", "fill" }) |verb| {
-        const o = cli.run(a, tmp.dir, &.{ "tool", verb, "--kind", "readme", "--page", "README.md", "--display", "d", "--source", "README.source.md", "--command", "c", "--example", "examples/a.mojo=a.mojo", "--out", "no/such/dir/o" });
+        const o = cli.run(a, tmp.dir, &.{ "tool", verb, "--kind", "readme", "--page", "README.md", "--display", "d", "--example", "examples/a.mojo=a.mojo", "--out", "no/such/dir/o" });
         try t.expectEqual(@as(u8, 2), o.code);
         try t.expectEqualStrings("readme-examples: cannot write no/such/dir/o: FileNotFound\n", o.stdout);
     }
@@ -743,9 +683,8 @@ test "check of a README that shows no example and lists none writes NO EXAMPLE" 
     const a = arena.allocator();
     var tmp = try Scratch.init(a, "check_none");
     defer tmp.done();
-    try tmp.dir.writeFile(.{ .sub_path = "README.source.md", .data = "# R\n" });
-    try tmp.dir.writeFile(.{ .sub_path = "README.md", .data = HEAD ++ "# R\n" });
-    const o = cli.run(a, tmp.dir, &.{ "tool", "check", "--kind", "readme", "--page", "README.md", "--display", "src/r/README.md", "--source", "README.source.md", "--command", CMD, "--out", "fresh.passed" });
+    try tmp.dir.writeFile(.{ .sub_path = "README.md", .data = "# R\n" });
+    const o = cli.run(a, tmp.dir, &.{ "tool", "check", "--kind", "readme", "--page", "README.md", "--display", "src/r/README.md", "--out", "fresh.passed" });
     try t.expectEqual(@as(u8, 0), o.code);
     try t.expectEqualStrings("NO EXAMPLE src/r/README.md: it lists no file it shows and shows none, so nothing was compiled or run\n", try tmp.dir.readFileAlloc(a, "fresh.passed", 1 << 20));
 }
@@ -926,38 +865,28 @@ test "compare-output passes output equal to its file byte for byte, and refuses 
     try t.expectEqualStrings("readme-examples: cannot write no/such/dir/o: FileNotFound\n", no_out.stdout);
 }
 
-test "migrate writes README.source.md, the README.md generated from it and its files; migrate --verify proves them and refuses an edited README" {
+test "migrate writes the README and its files; migrate --verify proves them and refuses an edited README" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     var tmp = try Scratch.init(a, "migrate");
     defer tmp.done();
     try tmp.dir.writeFile(.{ .sub_path = "README.md", .data = "```mojo\nprint(1)\n```\n" });
-    var o = cli.run(a, tmp.dir, &.{ "tool", "migrate", "--readme", "README.md", "--display", "src/r/README.md", "--command", CMD, "--out-dir", "m" });
+    var o = cli.run(a, tmp.dir, &.{ "tool", "migrate", "--readme", "README.md", "--display", "src/r/README.md", "--out-dir", "m" });
     try t.expectEqualStrings("", o.stdout);
     try t.expectEqual(@as(u8, 0), o.code);
-    const generated = "<!-- include examples/example_1.mojo -->\n```mojo\ndef main() raises:\n    print(1)\n```\n";
-    try t.expectEqualStrings("<!-- include examples/example_1.mojo -->\n", try tmp.dir.readFileAlloc(a, "m/README.source.md", 1 << 20));
-    try t.expectEqualStrings(HEAD ++ generated, try tmp.dir.readFileAlloc(a, "m/README.md", 1 << 20));
+    try t.expectEqualStrings("<!-- include examples/example_1.mojo -->\n```mojo\ndef main() raises:\n    print(1)\n```\n", try tmp.dir.readFileAlloc(a, "m/README.md", 1 << 20));
     try t.expectEqualStrings("def main() raises:\n    print(1)\n", try tmp.dir.readFileAlloc(a, "m/examples/example_1.mojo", 1 << 20));
-    const verify = [_][]const u8{ "tool", "migrate", "--verify", "--readme", "README.md", "--display", "src/r/README.md", "--command", CMD, "--migrated", "m", "--out", "proof" };
+    const verify = [_][]const u8{ "tool", "migrate", "--verify", "--readme", "README.md", "--display", "src/r/README.md", "--migrated", "m", "--out", "proof" };
     o = cli.run(a, tmp.dir, &verify);
     try t.expectEqualStrings("", o.stdout);
     try t.expectEqual(@as(u8, 0), o.code);
-    try t.expectEqualStrings("migrate --verify src/r/README.md: 1 example(s), each file the program the gate ran for its fence; README.md is generated from README.source.md and differs from the old README only inside them\n", try tmp.dir.readFileAlloc(a, "proof", 1 << 20));
+    try t.expectEqualStrings("migrate --verify src/r/README.md: 1 example(s), each file the program the gate ran for its fence; the README differs only inside them\n", try tmp.dir.readFileAlloc(a, "proof", 1 << 20));
     try tmp.dir.deleteFile("proof");
-    // The source edited and README.md generated again: the prose added is refused.
-    try tmp.dir.writeFile(.{ .sub_path = "m/README.source.md", .data = "<!-- include examples/example_1.mojo -->\nExtra.\n" });
-    try tmp.dir.writeFile(.{ .sub_path = "m/README.md", .data = HEAD ++ generated ++ "Extra.\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "m/README.md", .data = "<!-- include examples/example_1.mojo -->\n```mojo\ndef main() raises:\n    print(1)\n```\nExtra.\n" });
     o = cli.run(a, tmp.dir, &verify);
     try t.expectEqual(@as(u8, 1), o.code);
-    try t.expectEqualStrings("src/r/README.md:7: the migrated README differs from the old one outside the examples: `Extra.` where the old one has `(nothing)` (its line 4)\n", o.stdout);
-    // README.md edited alone: it is not what generation writes, too.
-    try tmp.dir.writeFile(.{ .sub_path = "m/README.source.md", .data = "<!-- include examples/example_1.mojo -->\n" });
-    o = cli.run(a, tmp.dir, &verify);
-    try t.expectEqual(@as(u8, 1), o.code);
-    try t.expectEqualStrings("src/r/README.md:7: README.md is generated from src/r/README.source.md, and this line is not what generation writes; edit README.source.md, not README.md, then run " ++ CMD ++ "\n" ++
-        "src/r/README.md:7: the migrated README differs from the old one outside the examples: `Extra.` where the old one has `(nothing)` (its line 4)\n", o.stdout);
+    try t.expectEqualStrings("src/r/README.md:6: the migrated README differs from the old one outside the examples: `Extra.` where the old one has `(nothing)` (its line 4)\n", o.stdout);
     try t.expectError(error.FileNotFound, tmp.dir.access("proof", .{}));
 }
 
@@ -968,34 +897,19 @@ test "migrate refuses a README it cannot migrate, writing nothing; its usage is 
     var tmp = try Scratch.init(a, "migrate_refused");
     defer tmp.done();
     try tmp.dir.writeFile(.{ .sub_path = "README.md", .data = "```mojo skip\n```\n" });
-    var o = cli.run(a, tmp.dir, &.{ "tool", "migrate", "--readme", "README.md", "--display", "R.md", "--command", "c", "--out-dir", "m" });
+    var o = cli.run(a, tmp.dir, &.{ "tool", "migrate", "--readme", "README.md", "--display", "R.md", "--out-dir", "m" });
     try t.expectEqual(@as(u8, 1), o.code);
     try t.expect(std.mem.startsWith(u8, o.stdout, "R.md:1: `mojo skip`"));
     try t.expectError(error.FileNotFound, tmp.dir.access("m", .{}));
     o = cli.run(a, tmp.dir, &.{ "tool", "migrate", "--verify", "--verify", "--readme", "README.md" });
     try t.expectEqual(@as(u8, 2), o.code);
     try t.expect(std.mem.startsWith(u8, o.stdout, "readme-examples: --verify given twice\n"));
-    o = cli.run(a, tmp.dir, &.{ "tool", "migrate", "--verify", "--readme", "README.md", "--display", "R.md", "--command", "c", "--out-dir", "m" });
+    o = cli.run(a, tmp.dir, &.{ "tool", "migrate", "--verify", "--readme", "README.md", "--display", "R.md", "--out-dir", "m" });
     try t.expectEqual(@as(u8, 2), o.code);
     try t.expect(std.mem.startsWith(u8, o.stdout, "readme-examples: unknown flag --out-dir\n"));
-    o = cli.run(a, tmp.dir, &.{ "tool", "migrate", "--readme", "README.md", "--display", "R.md", "--out-dir", "m" });
+    o = cli.run(a, tmp.dir, &.{ "tool", "migrate", "--verify", "--readme", "README.md", "--display", "R.md", "--migrated", "none", "--out", "p" });
     try t.expectEqual(@as(u8, 2), o.code);
-    try t.expect(std.mem.startsWith(u8, o.stdout, "readme-examples: --command is required\n"));
-    o = cli.run(a, tmp.dir, &.{ "tool", "migrate", "--verify", "--readme", "README.md", "--display", "R.md", "--command", "c", "--migrated", "none", "--out", "p" });
-    try t.expectEqual(@as(u8, 2), o.code);
-    try t.expectEqualStrings("readme-examples: cannot read none/README.source.md: FileNotFound\n", o.stdout);
-    // A migrated directory with its source and no README.md.
-    try tmp.dir.makePath("half");
-    try tmp.dir.writeFile(.{ .sub_path = "half/README.source.md", .data = "# R\n" });
-    o = cli.run(a, tmp.dir, &.{ "tool", "migrate", "--verify", "--readme", "README.md", "--display", "R.md", "--command", "c", "--migrated", "half", "--out", "p" });
-    try t.expectEqual(@as(u8, 2), o.code);
-    try t.expectEqualStrings("readme-examples: cannot read half/README.md: FileNotFound\n", o.stdout);
-    // A proven migration whose proof cannot be written names the --out file.
-    try tmp.dir.writeFile(.{ .sub_path = "half/README.md", .data = "<!-- GENERATED FILE - DO NOT EDIT. Source File: README.source.md. To change it, edit README.source.md, then run: c -->\n# R\n" });
-    try tmp.dir.writeFile(.{ .sub_path = "plain.md", .data = "# R\n" });
-    o = cli.run(a, tmp.dir, &.{ "tool", "migrate", "--verify", "--readme", "plain.md", "--display", "R.md", "--command", "c", "--migrated", "half", "--out", "no/such/dir/p" });
-    try t.expectEqual(@as(u8, 2), o.code);
-    try t.expectEqualStrings("readme-examples: cannot write no/such/dir/p: FileNotFound\n", o.stdout);
+    try t.expectEqualStrings("readme-examples: cannot read none/README.md: FileNotFound\n", o.stdout);
 }
 
 test "expect-failure passes only a command that fails with the text in its output" {

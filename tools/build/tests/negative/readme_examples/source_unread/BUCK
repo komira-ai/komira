@@ -1,8 +1,0 @@
-load(":cases.bzl", "readme_source_case")
-
-# Must FAIL loading with `-c readme_source.case=unread` (test 38): this package
-# holds README.source.md beside a README of the inline model (the library lists
-# no `readme_examples`), and nothing would read it
-# (tools/build/mojo/readme.bzl, source_kwargs). With no case set the package
-# declares only its doc_tree, so loading it never fails by accident.
-readme_source_case()

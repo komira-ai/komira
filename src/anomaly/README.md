@@ -1,4 +1,3 @@
-<!-- GENERATED FILE - DO NOT EDIT. Source File: README.source.md. To change it, edit README.source.md, then run: ./buck2 build '//src/anomaly:anomaly[tests][readme][fill]' --out src/anomaly/README.md -->
 # anomaly
 
 Regression detection over an abstract series of ordered numbers, with no
@@ -20,8 +19,7 @@ is the reference in-memory conformer.
 
 A series is checked before anything computes on it:
 
-<!-- include examples/validate_series.mojo -->
-```mojo
+```mojo module
 from std.testing import assert_equal
 from anomaly import SERIES_OK, SERIES_REJECT_UNORDERED, Series, series_reject_reason_name
 
@@ -42,8 +40,7 @@ def main() raises:
 A 25% step after twelve stable points is found at the ordinal where it starts,
 and the ANOMALY stays latched on the next evaluation:
 
-<!-- include examples/step_change.mojo -->
-```mojo
+```mojo module
 from std.testing import assert_equal, assert_true
 from anomaly import DetectorConfig, STATE_ANOMALY, STATE_NORMAL, Series, SeriesDetector
 
@@ -73,8 +70,7 @@ def main() raises:
 Post points one at a time; the running bounds judge each new point against the
 points before it:
 
-<!-- include examples/online_monitor.mojo -->
-```mojo
+```mojo module
 from std.testing import assert_equal, assert_true
 from anomaly import AnomalyMonitor, DetectorConfig, OnlineConfig, STATE_ANOMALY
 
@@ -96,8 +92,7 @@ def main() raises:
 
 A store is a series source, so what was written sweeps through the detector:
 
-<!-- include examples/store_sweep.mojo -->
-```mojo
+```mojo module
 from std.testing import assert_equal
 from anomaly import DetectorConfig, InMemoryPointStore, evaluate_source
 
