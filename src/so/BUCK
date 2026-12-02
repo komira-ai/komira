@@ -226,6 +226,7 @@ mojo_library(
         "tests/test_gcs_binding.mojo",
         "tests/test_gcs_store_fs.mojo",
         "tests/test_parquet_source.mojo",
+        "tests/test_plan_cancel.mojo",
         "tests/test_plan_result.mojo",
         "tests/test_register_arrow.mojo",
         "tests/test_register_text.mojo",
@@ -485,6 +486,7 @@ staged_files(
         "tests/c/abort_driver.c",
         "tests/c/binding_cases.h",
         "tests/c/plan_cases.h",
+        "tests/c/plan_run_cases.h",
     ],
 )
 
@@ -496,6 +498,7 @@ cxx_binary(
         "binding_cases.h": ":c_driver_files[tests/c/binding_cases.h]",
         "komira.h": ":komira_abi",
         "plan_cases.h": ":c_driver_files[tests/c/plan_cases.h]",
+        "plan_run_cases.h": ":c_driver_files[tests/c/plan_run_cases.h]",
     },
     header_namespace = "",
     # The run-handle cases call komira_run_cancel and komira_run_progress from
@@ -558,6 +561,18 @@ cxx_binary(
 # (KOMIRA_STEP_LOWER at lower, KOMIRA_STEP_NONE otherwise), and a good plan
 # follows on the same context with no step or code left; a plan's stream
 # outlives komira_ctx_free.
+# And it runs that plan through komira_plan_stream_run under a run handle
+# (plan_run_cases.h): NULL ctx -1, NULL plan, run or out -2 with the named last
+# error, a plan_len over the bound -5 unread, each counting nothing; a run
+# nobody cancels answers what komira_plan_stream answers (the three-row file
+# and the no-row fixture) with done equal to total, and a second run doubles
+# both; a handle cancelled before the call is -6 with the QUERY_CANCELLED last
+# error word for word, step execute and *out untouched, counting its segments
+# and finishing none; under it, bytes that are not a plan stay -3 at decode
+# and a missing file -3 at lower, counting nothing; the context answers after;
+# a second thread's run in flight is read with every reading at least the one
+# before and done at most total; a cancel while it is in flight gives 0 or -6
+# and the context answers after.
 komira_c_abi_check(
     name = "c_abi_check",
     driver = ":abi_driver",
