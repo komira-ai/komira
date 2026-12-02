@@ -86,4 +86,4 @@ order_id	customer
 
 - [How do I select columns and filter rows?](../2-select-columns-filter-rows/page.md) (rank 2)
 - [How do I add a column with if/else (case when) logic?](../30-add-column-if-else-logic/page.md) (rank 30)
-- How do I filter rows where a text column contains a substring? (rank 41)
+- [How do I filter rows where a text column contains a substring?](../41-filter-rows-text-column-contains-substring/page.md) (rank 41)
