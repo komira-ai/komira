@@ -160,8 +160,10 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`kg_capture`](../src/kg_capture/) | depends on an unpublished library | imports `async_rt`, `http_core`, `http_server`, `kg`, `kg_format`, `kg_sources`, `objectstore` |
 | [`kg_code`](../src/kg_code/) | depends on an unpublished library | imports `arrow` |
 | [`kg_enrich`](../src/kg_enrich/) | depends on an unpublished library | imports `objectstore` |
+| [`kg_fileindex`](../src/kg_fileindex/) | depends on an unpublished library | imports `kg_scip` |
 | [`kg_format`](../src/kg_format/) | depends on an unpublished library | imports `arrow`, `objectstore`, `parquet`, `parquet_writer` |
 | [`kg_llm`](../src/kg_llm/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `kg`, `kg_format` |
+| [`kg_scip`](../src/kg_scip/) | none | every library it imports is published, and its README.md holds 4 examples |
 | [`kg_sources`](../src/kg_sources/) | depends on an unpublished library | imports `kg`, `kg_format`, `objectstore` |
 | [`komira`](../src/komira/) | native dependency pending | opens libkomira, the engine built as a shared library, which a mopm package cannot carry yet (mopm packs only static archives); it also imports `arrow` and `arrow_ipc`, which are not published |
 | [`komira_error`](../src/komira_error/) | none | it imports no library, and its README.md holds 3 examples |
@@ -221,11 +223,15 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`push_fcm`](../src/push_fcm/) | depends on an unpublished library | imports `gcp_core`, `gcp_fcm`, `http_core`, `push_provider` |
 | [`push_provider`](../src/push_provider/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`rate_limit`](../src/rate_limit/) | none | every library it imports is published, and its README.md holds 2 examples |
+| [`relay`](../src/relay/) | depends on an unpublished library | imports `async_rt` |
 | [`resource_gate`](../src/resource_gate/) | depends on an unpublished library | imports `async_rt`, `authz_api`, `http_core`, `http_server` |
 | [`row_format`](../src/row_format/) | depends on an unpublished library | imports `arrow`, `scan_source`, `udf` |
 | [`scan_planning`](../src/scan_planning/) | depends on an unpublished library | imports `arrow`, `fs`, `plan_expr` |
 | [`scan_resolver`](../src/scan_resolver/) | depends on an unpublished library | imports `arrow`, `plan_expr`, `scan_source` |
 | [`scan_source`](../src/scan_source/) | native dependency pending | owns C (native/komira_scan_source_inmem_id.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
+| [`scip_mojo`](../src/scip_mojo/) | depends on an unpublished library | imports `kg_scip` |
+| [`scip_proto`](../src/scip_proto/) | depends on an unpublished library | imports `kg_scip` |
+| [`scip_zig`](../src/scip_zig/) | depends on an unpublished library | imports `kg_scip` |
 | [`sdk`](../src/sdk/) | depends on an unpublished library | imports `arrow`, `async_rt`, `fs`, `parquet`, `plan_expr`, `plan_ir`, `scan_source`, `udf` |
 | [`sdk_exec`](../src/sdk_exec/) | depends on an unpublished library | imports `arrow`, `arrow_ipc`, `async_rt`, `column_kernels`, `engine_runtime`, `fs`, `host_profile`, `iceberg_catalog`, `iceberg_scan`, `lowering`, `optimizer`, `parquet`, `parquet_footers`, `parquet_writer`, `phase_timers`, `physical_plan`, `pipeline_exec`, `plan_expr`, `plan_ir`, `plan_wire`, `scan_source`, `sdk`, `secret_registry`, `secret_store`, `sql` |
 | [`search`](../src/search/) | depends on an unpublished library | imports `arrow`, `plan_expr`, `scan_source` |
@@ -252,6 +258,10 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`telemetry_read`](../src/telemetry_read/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`telemetry_store`](../src/telemetry_store/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`tpch_answers`](../src/tpch_answers/) | test-only | the reference answers komira's benchmark queries are checked against |
+| [`tstr_codec`](../src/tstr_codec/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`udf`](../src/udf/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`viewport`](../src/viewport/) | depends on an unpublished library | imports `plan_expr` |
 | [`webpush`](../src/webpush/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `push_provider` |
+| [`wns`](../src/wns/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `oauth`, `push_provider` |
+| [`zip`](../src/zip/) | depends on an unpublished library | imports `fs` |
+| [`zip_testing`](../src/zip_testing/) | test-only | a zip archive writer and an in-memory file system for komira's own tests |

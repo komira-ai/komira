@@ -113,7 +113,7 @@ BindError BIND_SOURCE_UNSUPPORTED
 - `endpoint=` reaches a service that is not Azure's own, addressed by path as here; `http://` is plaintext. An `az://` source takes no `region=`.
 - The program above runs a stand-in for Azure Blob on this machine so that it needs no account; against Azure, leave the stand-in and `endpoint=` out.
 - `gs://bucket/object` (`gcs://` too) names the bucket and the object, which may be a glob. `komira.GcpToken(name, token=...)` holds an OAuth access token, which is sent over gRPC on TLS to `storage.googleapis.com`, or to the `https://host[:port]` given as `endpoint=`; there is no plaintext route, so an `http://` endpoint is refused by name. A `gs://` source takes no `region=` or `url_style=`. An unsigned read (`komira.ANONYMOUS`, the last line of the output) and `komira.GcpServiceAccount` are refused by name (`BIND_SOURCE_UNSUPPORTED`). The program reads Azure only: this page has no stand-in for Cloud Storage's gRPC service.
-- Not read yet, each refused by name: CSV and JSON blobs, a URL written in the SQL text (`FROM 'az://...'`), and the DataFrame readers on a URL. komira-ai/komira#2337 tracks them.
+- Not read yet, each refused by name: CSV and JSON blobs when the source is bound (`BIND_SOURCE_UNSUPPORTED`), a URL written in the SQL text (`FROM 'az://...'`) and a URL given to the DataFrame readers or `Session.register_parquet` (`STORAGE_URL_REFUSED`, with a message that points at `add_sql_binding`). The probes of [the S3 page](../31-read-parquet-csv-files-s3/page.md) try these forms. komira-ai/komira#2337 tracks them.
 - `Session.add_sql_binding`, `komira.files` and the credential classes are newer than the PyPI release 0.1.1623.
 
 ## Related

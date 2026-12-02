@@ -876,6 +876,10 @@ komira_last_error_step	Int32	Handle	1.7
 
 ### 9. `https://` reads
 
+The full design, with its slices and one question for the owner (plaintext `http://` on a loopback
+address), is [http_sources.md](http_sources.md). If the owner accepts that exception, the plaintext
+and redirect bullets below change with it.
+
 - **PROPOSED** `FS_SCHEME_HTTPS` (4) is a new scheme code, added under rule B8, with its matrix row
   `scan_https`. `source_url` maps every `https://` URL whose host is not the Blob service's to it.
 - **Read-only, one file per URL.**
@@ -926,11 +930,14 @@ catalog, with `write_table`. There is no
     Only `COPY` writes a tree: `WireWriteTarget` has no partition columns, so the write terminals
     (pandas' `partition_cols=`, polars' `sink_parquet(partition_by=)`) come with a later optional
     field of it (rule B8).
+  - SQL `COPY` to CSV also takes DuckDB's CSV options: `DELIMITER` (`DELIM`, `SEP`), `QUOTE`,
+    `ESCAPE`, `NULL` (`NULLSTR`), `HEADER false`, `DATEFORMAT` and `TIMESTAMPFORMAT`
+    (`sql_copy_options`, `csv.csv_write_dialect`). They are not fields of `WireWriteTarget`: the plan
+    door writes DuckDB's default CSV dialect.
   - Every other DuckDB option is refused by name with `COPY_OPTION_UNSUPPORTED`: `OVERWRITE`,
     `OVERWRITE_OR_IGNORE`, `APPEND`, `WRITE_PARTITION_COLUMNS`, `FILE_SIZE_BYTES`,
-    `PER_THREAD_OUTPUT`, `FILENAME_PATTERN`, `USE_TMP_FILE`, `RETURN_FILES`, `DELIMITER`,
-    `HEADER false` and `ARRAY true` (bare `ARRAY` included). Each can later become an optional field
-    of `WireWriteTarget` (rule B8).
+    `PER_THREAD_OUTPUT`, `FILENAME_PATTERN`, `USE_TMP_FILE`, `RETURN_FILES` and `ARRAY true` (bare
+    `ARRAY` included). Each can later become an optional field of `WireWriteTarget` (rule B8).
   - The Python write terminals take `compression=`, and the CSV terminals also the keywords of the
     options the CSV writer has one value of (`to_csv`'s `sep` and `header`; `sink_csv`'s `separator`,
     `include_header`, `quote_char`, `null_value`, `line_terminator` and `include_bom`), at that value.
@@ -1378,9 +1385,12 @@ statement, and refuses a statement whose `gs://` table's credential name now hol
 (`BIND_SCOPE_UNSUPPORTED`), every other scheme and an `http://` endpoint on `gs://`
 (`STORAGE_URL_REFUSED`), `ambient` or no credential (`CREDENTIALS_NOT_FOUND`), `anonymous` and
 `AwsProfile` on S3, `anonymous` and `GcpServiceAccount` on GCS, a region or an addressing style on
-GCS, Hive partitioning and a signing service (`BIND_SOURCE_UNSUPPORTED`), a scope as a table
+GCS, Hive partitioning, a signing service and a CSV or JSON object (`BIND_SOURCE_UNSUPPORTED`), a scope as a table
 (`BIND_SCOPE_NOT_A_TABLE`), and a second table reading a bucket with other settings
 (`BIND_STORE_CONFLICT`). `register_parquet` replaces a taken name.
+A URL given to `register_parquet`, `register_csv`, `register_json`, `komira_parquet_schema`, `komira_parquet_source`,
+`komira_csv_binding` or `komira_json_binding`, or written in SQL text (`FROM`, `read_parquet`, `read_csv`, `read_json`,
+`read_avro` and their variants), is refused by name with `STORAGE_URL_REFUSED` (`src/sql/sql_url_path.mojo`).
 No other surface, wire field or error code of this design is built. The parts it builds on are:
 - [src/sql](../../src/sql/sql_binder.mojo) (`sql_binder.mojo`, `sql_catalog.mojo`, `sql_parser.mojo`);
 - [src/so](../../src/so/README.md);

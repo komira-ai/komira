@@ -165,6 +165,9 @@ package, and each compares what it prints with that file, every line.
     names the file by its absolute path:
     `parquet footer '<path>': no such file, or it cannot be read`.
   - Registering a name again replaces the table.
+  - A URL (`s3://...`, `https://...`) is not a path: it raises
+    `komira.UnsupportedOperation` (`STORAGE_URL_REFUSED`) saying to bind the
+    objects with `add_sql_binding` and `komira.files` and query the name.
 - `register_csv(name, path, *, delimiter=",", header=True, all_varchar=False)`
   registers a CSV file as the table `name`, the table SQL's `read_csv` makes
   of the same file, and `register_json(name, path)` a newline-delimited JSON
@@ -183,7 +186,8 @@ package, and each compares what it prints with that file, every line.
     `all_varchar=True` makes every column a string. With `header=False`
     every line is a row and the columns are named `column0`, `column1`, ...
     as DuckDB names them.
-  - Paths are taken as `register_parquet` takes them.
+  - Paths are taken as `register_parquet` takes them, and a URL is refused
+    with `STORAGE_URL_REFUSED` as it does there.
   - A missing, empty or unreadable file raises `komira.KomiraError` with the
     engine's message, which names the file. So does a name the session
     already has a table under, in any case, and nothing is registered.
@@ -423,6 +427,7 @@ The package's layout and API are designed in
 | `komira/_native.py` | the `ctypes` loader: `load(lib_dir=None)` and the `Native` it returns, one method for each call of `_FUNCTIONS`, which names the minor version of ABI 1 that added each call |
 | `komira/_plan/` | the plan encoder: `encode_plan`, a plan of `komira/_ops` as the `komira.plan.v1` `WirePlanEnvelope` the plan door takes, every node with the output schema the engine derives for it and every scan reading a source libkomira described (`parquet_source`, `binding_source`); calls of user functions (`UdfCall`, `MapBatches`) as `WireUdfApply` and `WireMapBatchesNode` over the envelope's `UdfRef` list, one per distinct function, each with the komira/python descriptor; `encode_expr`, an expression node as a `WireExpr`; and `expr_field`, the output field the engine derives for it. It writes no SQL text. It imports the generated plan modules, which the wheel ships at `komira/plan/v1/`; `import komira` does not import it |
 | `komira/_refusals.py` | the refusal tables of the frame, the GroupBy, the Series, the `.str` and `.dt` accessors and the module ([docs/design/dataframe_surface_verbs.md](https://github.com/komira-ai/komira/blob/main/docs/design/dataframe_surface_verbs.md)) |
+| `komira/_replace.py` | `DataFrame.replace` and `Series.replace`: pandas' argument forms read into each column's (old, new) pairs, which values each column type can hold, and the CASE of each changed column, computed in int64 or float64 and cast back for an int32 or float32 one |
 | `komira/_run.py` | `run_sql`, which `Session.sql` runs a query with on ABI 1.6: the call `komira_sql_stream_run` on a helper thread under a run handle of its own, while the calling thread waits, reads the handle's progress for the `progress` callback, and cancels the handle when anything is raised on it (a Ctrl-C's `KeyboardInterrupt`, the callback's exception) |
 | `komira/_runtime.py` | `check_loaded_runtime`, called before libkomira is opened: it compares the Mojo runtime libraries already loaded in the process with komira's copies by build id, and the GNU build id reader it uses |
 | `komira/_series.py` | `Series`: an expression node over its frame's columns and the field the engine derives for it, bound to the frame and its generation |
