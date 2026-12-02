@@ -152,6 +152,24 @@ def test_zip64_fields_given_only_where_marked() raises:
     assert_equal(z.entry(0).compressed_size, 5)
     assert_equal(z.entry(0).uncompressed_size, 5)
     assert_equal(String(from_utf8=Span[UInt8](z.read(0))), "hello")
+    # Only the uncompressed size marked: the field's first value.
+    var uncompressed_only = _one_zip64()
+    _set32(uncompressed_only, 60 + 20, 5)
+    _set32(uncompressed_only, 60 + 42, 0)
+    z = _open(uncompressed_only^)
+    assert_equal(z.entry(0).compressed_size, 5)
+    assert_equal(z.entry(0).uncompressed_size, 5)
+    assert_equal(String(from_utf8=Span[UInt8](z.read(0))), "hello")
+    # The end record's two disk numbers as the 0xFFFF marker: the zip64
+    # record's are read instead.
+    var disks_marked = _one_zip64()
+    disks_marked[215 + 4] = 0xFF
+    disks_marked[215 + 5] = 0xFF
+    disks_marked[215 + 6] = 0xFF
+    disks_marked[215 + 7] = 0xFF
+    z = _open(disks_marked^)
+    assert_equal(len(z), 1)
+    assert_equal(String(from_utf8=Span[UInt8](z.read(0))), "hello")
     # The end record giving the true count, not the marker, agrees.
     var counted = _one_zip64()
     counted[215 + 10] = 1

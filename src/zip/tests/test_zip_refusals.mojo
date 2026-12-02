@@ -238,6 +238,20 @@ def test_zip64_records_disagree() raises:
         "XLSX_ZIP_CORRUPT: the end record holds a zip64 marker (0xFFFF or"
         " 0xFFFFFFFF) and no zip64 locator precedes it",
     )
+    var size_marked = _stored()
+    _set32(size_marked, 91 + 12, 0xFFFFFFFF)
+    assert_equal(
+        _refusal(size_marked^),
+        "XLSX_ZIP_CORRUPT: the end record holds a zip64 marker (0xFFFF or"
+        " 0xFFFFFFFF) and no zip64 locator precedes it",
+    )
+    var offset_marked = _stored()
+    _set32(offset_marked, 91 + 16, 0xFFFFFFFF)
+    assert_equal(
+        _refusal(offset_marked^),
+        "XLSX_ZIP_CORRUPT: the end record holds a zip64 marker (0xFFFF or"
+        " 0xFFFFFFFF) and no zip64 locator precedes it",
+    )
     var count = _zip64()
     _set16(count, 215 + 10, 5)
     assert_equal(
@@ -481,6 +495,18 @@ def test_deflate_stream_and_compressed_size_disagree() raises:
         _refusal(corrupt^),
         "XLSX_ZIP_CORRUPT: member a.txt: its deflate stream is corrupt (zlib"
         " inflate rc=-3)",
+    )
+    # An empty deflate member whose directory says it has no compressed
+    # bytes: inflate gets no input at all (libz answers Z_BUF_ERROR). Its
+    # directory entry starts at 30 + 5 + 2 (the empty stream) + 16.
+    var nothing = _one(
+        TestZipMember.deflated("e.txt", List[UInt8]()).with_data_descriptor()
+    )
+    _set32(nothing, 53 + 20, 0)
+    assert_equal(
+        _refusal(nothing^),
+        "XLSX_ZIP_CORRUPT: member e.txt: its 0 compressed bytes end before its"
+        " deflate stream does",
     )
 
 
