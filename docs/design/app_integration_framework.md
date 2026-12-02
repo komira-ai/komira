@@ -1,6 +1,6 @@
 # The app integration framework: the registration record, the environment settings, the registry's v1 wire and its errors
 
-Status: design, not built. This document is the contract for how an app hooks into an environment's central
+Status: design; only the record is built (the `app_record` package). This document is the contract for how an app hooks into an environment's central
 services. It defines:
 
 - the **registration record**: what an app declares about itself, with its JSON schema;
@@ -18,7 +18,8 @@ restating them:
 - **Notifications** are `docs/design/notification_service.md` (komira-ai/komira#2311): publish, the inbox,
   acknowledge, resolve, history, subscriptions and push.
 
-None of the pieces is built. They build on komira packages in the states [HTTP authentication](http_auth.md) gives:
+None of the pieces is built but the record: the Mojo package `app_record` holds its types, its strict parser
+(steps 6 to 9 of [Validation order](#validation-order)) and its canonical form. They build on komira packages in the states [HTTP authentication](http_auth.md) gives:
 `jwks`, `json` and `jose` (verify, sign, the key ring, the EC key id) are built, and so is `http_auth`'s ES256
 trust anchor with `typ` `JWT` and leeway 0.
 
@@ -206,6 +207,25 @@ The checks, by code (all 400):
 The message of each names the member's JSON pointer and never repeats the value. Adding a word or a pattern later
 is not additive, since a stored record could start to fail; the list grows only with a migration that re-checks
 every stored version, and a stored version is never refused on read. [the word list and patterns are decided here]
+
+### What the registry refuses as cloud-looking
+
+Nothing in a record names a cloud provider or a cloud account ([URLs](#urls)). A **cloud-looking word** is,
+exactly, one of `alibabacloud`, `aliyun`, `amazon`, `amazonaws`, `aws`, `azure`, `digitalocean`, `gcloud`, `gcp`,
+`googlecloud`, `ibmcloud`; or two adjacent words `alibaba cloud`, `cloud account`, `cloud project`,
+`cloud provider`, `cloud subscription`, `cloud tenant`, `google cloud`, `ibm cloud`, `oracle cloud`. Names are split
+into words as for secret-looking words: `aws_account_id`, `awsRegion` and `cloud-provider` each hold one; `laws`,
+`clouds` and `cloud_region` hold none.
+
+| code | refused | where it applies |
+|---|---|---|
+| `cloud_field_refused` | an object member with a cloud-looking name, defined or not; the app `name`, a kind `name` or a setting `name` whose value is cloud-looking | every object in a Register or Update body |
+
+URLs and free text are not checked: a URL is where the app is, and a description may say anything that is not a
+credential. The message names the member's JSON pointer and never repeats the value. The list grows as the
+secret-looking list does, only with a migration that re-checks every stored version. [decided here: the
+rule that a record names no cloud provider needs a code, and member names are where a deployment detail would
+be declared]
 
 ### Pointer-only entries
 
@@ -833,6 +853,7 @@ is additive.
 | 400 | `secret_field_refused` | an undefined member has a secret-looking name, or a credential key has a private member ([What the registry refuses](#what-the-registry-refuses-as-secret-looking)) |
 | 400 | `setting_value_refused` | a setting declaration carries a value |
 | 400 | `secret_value_refused` | a string looks like a credential |
+| 400 | `cloud_field_refused` | a member, or an app, kind or setting name, names a cloud provider or a cloud account ([What the registry refuses](#what-the-registry-refuses-as-cloud-looking)) |
 | 400 | `unknown_field` | a member the call does not define |
 | 400 | `missing_field` | a required member is absent |
 | 400 | `invalid_value` | a member has the wrong type, breaks its grammar or limits, or breaks a cross-member rule |
@@ -900,8 +921,8 @@ gets the same error:
    record has the name);
 5. the query parameters (`invalid_param`, `invalid_cursor`);
 6. the body: its content type (415), its size (413), then JSON and duplicate keys;
-7. the secret checks: `secret_field_refused`, then `setting_value_refused`, then `secret_value_refused`, each over
-   the body in document order;
+7. the secret checks: `secret_field_refused`, then `setting_value_refused`, then `secret_value_refused`, then the
+   cloud check, `cloud_field_refused`, each over the body in document order;
 8. the schema of the call, object by object from the root in document order: in each object, first its unknown
    members (in body order), then its missing required members (in the order of its table), then each present
    member in the order of its table (an object member or array item is checked fully before the next);
