@@ -84,6 +84,7 @@ from .definitions import (
 )
 from .document import _definitions_document
 from .lexer import _TK_BUILTIN, _TK_CHAR, _TK_KEYWORD, _TK_STRING, _byte_text
+from .scopes import _R_BLOCK, _R_CONTAINER, _R_FILE, _Scopes, _is_decl_kind
 
 comptime ZIG_UNRESOLVED_COMPTIME: Int = 1
 """Unresolved: a member of what only evaluating the code gives."""
@@ -229,6 +230,429 @@ struct ZigFileIndex(Copyable, Movable):
         return n
 
 
+# ---- targets ------------------------------------------------------------------
+
+comptime _T_SCOPE: Int = 1
+comptime _T_UNRESOLVED: Int = 2
+
+
+@fieldwise_init
+struct _Target(Copyable, Movable, ImplicitlyCopyable):
+    """What an expression stands for: the members of `symbol` in file `file`
+    (`symbol` empty for the file itself), or unresolved for `reason`."""
+
+    var kind: Int
+    var file: Int
+    var symbol: String
+    var reason: Int
+
+
+def _unresolved(reason: Int) -> _Target:
+    return _Target(_T_UNRESOLVED, -1, String(), reason)
+
+
+# What a name resolves to.
+comptime _N_DEF: Int = 1
+comptime _N_BINDING: Int = 2
+comptime _N_PRIMITIVE: Int = 3
+comptime _N_UNRESOLVED: Int = 4
+
+
+@fieldwise_init
+struct _Resolution(Copyable, Movable, ImplicitlyCopyable):
+    """A name's resolution: definition `index` of file `file`, binding
+    `index` of region `region`, a primitive, or unresolved for `reason`."""
+
+    var kind: Int
+    var file: Int
+    var region: Int
+    var index: Int
+    var reason: Int
+
+
+def _resolution_of(t: _Target) -> _Resolution:
+    """A member of an unresolved target: unresolved for its reason."""
+    return _Resolution(_N_UNRESOLVED, -1, -1, -1, t.reason)
+
+
+struct _File(Copyable, Movable):
+    var path: String
+    var p: _Parser
+    var s: _Scopes
+    var children: Dict[String, List[Int]]
+    var def_state: List[Int]
+    var def_target: List[_Target]
+
+    def __init__(out self, var path: String, var p: _Parser) raises:
+        var children = Dict[String, List[Int]]()
+        for d in range(len(p.defs)):
+            var e = p.defs[d].enclosing_symbol
+            if e not in children:
+                children[e] = List[Int]()
+            children[e].append(d)
+        self.s = _Scopes(p)
+        self.path = path^
+        self.children = children^
+        self.def_state = List[Int](length=len(p.defs), fill=0)
+        self.def_target = List[_Target](length=len(p.defs), fill=_unresolved(ZIG_UNRESOLVED_UNDECLARED))
+        self.p = p^
+
+
+def _is_container_kind(kind: Int) -> Bool:
+    return (
+        kind == ZIG_STRUCT
+        or kind == ZIG_ENUM
+        or kind == ZIG_UNION
+        or kind == ZIG_OPAQUE
+        or kind == ZIG_ERROR_SET
+    )
+
+
+def _import_path(importer: String, spec: String) -> String:
+    """The path of `spec` from the directory of `importer`; empty when it
+    climbs above the root."""
+    var parts = List[String]()
+    var dirs = importer.split("/")
+    for i in range(len(dirs) - 1):
+        parts.append(String(dirs[i]))
+    var steps = spec.split("/")
+    for i in range(len(steps)):
+        var s = String(steps[i])
+        if s == "" or s == ".":
+            continue
+        if s == "..":
+            if len(parts) == 0:
+                return String()
+            _ = parts.pop()
+            continue
+        parts.append(s)
+    var out = String()
+    for i in range(len(parts)):
+        if i > 0:
+            out += "/"
+        out += parts[i]
+    return out^
+
+
+struct _Workspace:
+    var files: List[_File]
+    var by_path: Dict[String, Int]
+    var primitives: List[String]
+    var depth: Int
+
+    def __init__(out self):
+        self.files = List[_File]()
+        self.by_path = Dict[String, Int]()
+        self.primitives = materialize[_PRIMITIVES]()
+        self.depth = 0
+
+    # ---- tokens --------------------------------------------------------------
+
+    def _is_primitive(self, name: String) -> Bool:
+        if name.byte_length() >= 2 and (name.startswith("u") or name.startswith("i")):
+            var digits = True
+            var b = name.as_bytes()
+            for k in range(1, len(b)):
+                if Int(b[k]) < 0x30 or Int(b[k]) > 0x39:
+                    digits = False
+            if digits:
+                return True
+        for k in range(len(self.primitives)):
+            if self.primitives[k] == name:
+                return True
+        return False
+
+    def _ends_expression(self, f: Int, i: Int) -> Bool:
+        """Whether token `i` can end an operand: a name, a string or
+        character literal, `)`, `]`, `.?` or `.*`."""
+        ref p = self.files[f].p
+        var k = p._kind(i)
+        return (
+            p._is_name(i)
+            or k == _TK_STRING
+            or k == _TK_CHAR
+            or p._punct(i, ")")
+            or p._punct(i, "]")
+            or p._punct(i, ".?")
+            or p._punct(i, ".*")
+        )
+
+    def _operand_ends(self, f: Int, i: Int) -> Bool:
+        """Whether an operand ends at token `i`, before a `.`: it can end
+        one, and it is neither the `)` of a head (`if (c) .a`) nor the label
+        of a `break :blk` or `continue :blk`."""
+        ref p = self.files[f].p
+        if not self._ends_expression(f, i):
+            return False
+        if p._punct(i, ")") and p._kind(p.partner[i] - 1) == _TK_KEYWORD:
+            return False
+        return not (p._punct(i - 1, ":") and (p._kw(i - 2, "break") or p._kw(i - 2, "continue")))
+
+    def _is_chain(self, f: Int, a: Int, b: Int) -> Bool:
+        """Whether tokens `[a, b)` are one operand: a name or a builtin call,
+        then any members, calls, indexes, `.?` and `.*`."""
+        ref p = self.files[f].p
+        var k = a
+        if p._is_name(k):
+            k += 1
+        elif p._kind(k) == _TK_BUILTIN and p._punct(k + 1, "("):
+            k = p.partner[k + 1] + 1
+        else:
+            return False
+        while k < b:
+            if p._punct(k, ".") and p._is_name(k + 1):
+                k += 2
+            elif p._punct(k, "(") or p._punct(k, "["):
+                k = p.partner[k] + 1
+            elif p._punct(k, ".?") or p._punct(k, ".*"):
+                k += 1
+            else:
+                return False
+        return k == b
+
+    def _typed_init(self, f: Int, o: Int) -> Bool:
+        """Whether the `{` at token `o` begins `T{...}`: a name or a call
+        before it, and it is no body and no block of a statement."""
+        ref p = self.files[f].p
+        if o in p.containers or o in p.bodies:
+            return False
+        if p._is_name(o - 1):
+            return True
+        if not p._punct(o - 1, ")"):
+            return False
+        return self._ends_expression(f, p.partner[o - 1] - 1)
+
+    # ---- targets -------------------------------------------------------------
+
+    def target_at(mut self, f: Int, i: Int) raises -> _Target:
+        """What the operand that ends at token `i` stands for."""
+        if self.depth >= _MAX_DEPTH:
+            return _unresolved(ZIG_UNRESOLVED_UNDECLARED)
+        self.depth += 1
+        try:
+            return self._target_at(f, i)
+        finally:
+            self.depth -= 1
+
+    def _target_at(mut self, f: Int, i: Int) raises -> _Target:
+        if self.files[f].p._is_name(i):
+            var r = self.resolve(f, i)
+            if r.kind == _N_DEF:
+                return self.def_target(r.file, r.index)
+            if r.kind == _N_BINDING:
+                return self.binding_target(f, r.region, r.index)
+            if r.kind == _N_PRIMITIVE:
+                if self.files[f].p._name(i) == "type":
+                    return _unresolved(ZIG_UNRESOLVED_COMPTIME)
+                return _unresolved(ZIG_UNRESOLVED_VALUE)
+            return _unresolved(r.reason)
+        if self.files[f].p._punct(i, ")"):
+            var o = self.files[f].p.partner[i]
+            var c = o - 1
+            if self.files[f].p._kind(c) == _TK_BUILTIN:
+                var builtin = self.files[f].p._text(c)
+                if builtin == "@import":
+                    return self.import_target(f, o)
+                if builtin == "@This":
+                    return self.this_target(f, c)
+                return _unresolved(ZIG_UNRESOLVED_COMPTIME)
+            if self._ends_expression(f, c):
+                return self.call_target(f, c)
+            return _unresolved(ZIG_UNRESOLVED_VALUE)
+        if self.files[f].p._punct(i, ".?") or self.files[f].p._punct(i, ".*"):
+            return self.target_at(f, i - 1)
+        return _unresolved(ZIG_UNRESOLVED_VALUE)
+
+    def import_target(self, f: Int, open: Int) raises -> _Target:
+        """The file `@import(` at token `open` names, or external."""
+        ref p = self.files[f].p
+        if p._kind(open + 1) != _TK_STRING or not p._punct(open + 2, ")"):
+            return _unresolved(ZIG_UNRESOLVED_EXTERNAL)
+        var t = p.toks[open + 1]
+        var spec = _byte_text(p.src.as_bytes(), t.start + 1, t.end - 1)
+        if not spec.endswith(".zig"):
+            return _unresolved(ZIG_UNRESOLVED_EXTERNAL)
+        var path = _import_path(self.files[f].path, spec)
+        if path not in self.by_path:
+            return _unresolved(ZIG_UNRESOLVED_EXTERNAL)
+        return _Target(_T_SCOPE, self.by_path[path], String(), 0)
+
+    def this_target(self, f: Int, at: Int) -> _Target:
+        """The container (or file) whose braces hold token `at`."""
+        ref s = self.files[f].s
+        var r = s.region_of[at]
+        while s.regions[r].kind != _R_CONTAINER and s.regions[r].kind != _R_FILE:
+            r = s.regions[r].parent
+        return _Target(_T_SCOPE, f, s.regions[r].symbol, 0)
+
+    def call_target(mut self, f: Int, callee: Int) raises -> _Target:
+        """What the call whose callee ends at token `callee` returns."""
+        if not self.files[f].p._is_name(callee):
+            return _unresolved(ZIG_UNRESOLVED_COMPTIME)
+        var r = self.resolve(f, callee)
+        if r.kind == _N_UNRESOLVED:
+            return _unresolved(r.reason)
+        if r.kind == _N_DEF and self.files[r.file].p.defs[r.index].kind == ZIG_FN:
+            return self.return_target(r.file, r.index)
+        return _unresolved(ZIG_UNRESOLVED_COMPTIME)
+
+    def return_target(mut self, f: Int, d: Int) raises -> _Target:
+        """What a call of function `d` of file `f` returns: its return type,
+        past any `align`, `addrspace`, `linksection` or `callconv` and any
+        error set before `!`."""
+        ref p = self.files[f].p
+        var a = p.syntax[d].type_start
+        var b = p.syntax[d].type_end
+        while (
+            a < b
+            and p._punct(a + 1, "(")
+            and (p._kw(a, "align") or p._kw(a, "addrspace") or p._kw(a, "linksection") or p._kw(a, "callconv"))
+        ):
+            a = p.partner[a + 1] + 1
+        var k = a
+        while k < b:
+            if p._punct(k, "!"):
+                a = k + 1
+            k = p._skip(k)
+        return self.type_target(f, a, b)
+
+    def type_target(mut self, f: Int, a: Int, b: Int) raises -> _Target:
+        """What a value of the type `[a, b)` stands for, through `*`, `?`,
+        `const`, `volatile`, `allowzero`, `align(...)`, `addrspace(...)`."""
+        var k = a
+        while k < b:
+            ref p = self.files[f].p
+            if (
+                p._punct(k, "*")
+                or p._punct(k, "?")
+                or p._kw(k, "const")
+                or p._kw(k, "volatile")
+                or p._kw(k, "allowzero")
+            ):
+                k += 1
+            elif (p._kw(k, "align") or p._kw(k, "addrspace")) and p._punct(k + 1, "("):
+                k = p.partner[k + 1] + 1
+            else:
+                break
+        if k < b and self.files[f].p._kw(k, "anytype"):
+            return _unresolved(ZIG_UNRESOLVED_COMPTIME)
+        if k >= b or not self._is_chain(f, k, b):
+            return _unresolved(ZIG_UNRESOLVED_VALUE)
+        return self.target_at(f, b - 1)
+
+    def value_target(mut self, f: Int, a: Int, b: Int, container_const: Bool) raises -> _Target:
+        """What the value `[a, b)` of a const or var stands for."""
+        var k = a
+        if self.files[f].p._kw(k, "try"):
+            k += 1
+        if k < b and self._is_chain(f, k, b):
+            return self.target_at(f, b - 1)
+        if b - 1 > k and self.files[f].p._punct(b - 1, "}"):
+            var o = self.files[f].p.partner[b - 1]
+            if o > k and self._typed_init(f, o) and self._is_chain(f, k, o):
+                return self.target_at(f, o - 1)
+        if container_const:
+            return _unresolved(ZIG_UNRESOLVED_COMPTIME)
+        return _unresolved(ZIG_UNRESOLVED_VALUE)
+
+    def def_target(mut self, f: Int, d: Int) raises -> _Target:
+        """What definition `d` of file `f` stands for, once."""
+        if self.files[f].def_state[d] == 2:
+            return self.files[f].def_target[d]
+        if self.files[f].def_state[d] == 1:
+            return _unresolved(ZIG_UNRESOLVED_UNDECLARED)
+        self.files[f].def_state[d] = 1
+        var t = self._def_target(f, d)
+        self.files[f].def_target[d] = t
+        self.files[f].def_state[d] = 2
+        return t^
+
+    def _def_target(mut self, f: Int, d: Int) raises -> _Target:
+        var kind = self.files[f].p.defs[d].kind
+        if _is_container_kind(kind):
+            return _Target(_T_SCOPE, f, self.files[f].p.defs[d].symbol, 0)
+        if kind != ZIG_CONST and kind != ZIG_VAR and kind != ZIG_FIELD:
+            return _unresolved(ZIG_UNRESOLVED_VALUE)
+        var syn = self.files[f].p.syntax[d]
+        if syn.type_end > syn.type_start:
+            return self.type_target(f, syn.type_start, syn.type_end)
+        if syn.value_start >= 0:
+            ref s = self.files[f].s
+            var container_const = kind == ZIG_CONST and s.regions[s.region_of[syn.name_tok]].kind != _R_BLOCK
+            return self.value_target(f, syn.value_start, syn.value_end, container_const)
+        return _unresolved(ZIG_UNRESOLVED_VALUE)
+
+    def binding_target(mut self, f: Int, r: Int, b: Int) raises -> _Target:
+        """What binding `b` of region `r` of file `f` stands for."""
+        var bd = self.files[f].s.regions[r].bindings[b]
+        if bd.type_end > bd.type_start:
+            return self.type_target(f, bd.type_start, bd.type_end)
+        if bd.value_start >= 0:
+            return self.value_target(f, bd.value_start, bd.value_end, False)
+        return _unresolved(ZIG_UNRESOLVED_VALUE)
+
+    # ---- names ---------------------------------------------------------------
+
+    def member(self, t: _Target, name: String) raises -> _Resolution:
+        """Member `name` of what `t` stands for: any definition directly in
+        it but a test block or a usingnamespace."""
+        if t.kind != _T_SCOPE:
+            return _resolution_of(t)
+        ref file = self.files[t.file]
+        if t.symbol in file.children:
+            ref kids = file.children[t.symbol]
+            for k in range(len(kids)):
+                ref d = file.p.defs[kids[k]]
+                if d.name == name and d.kind != ZIG_TEST and d.kind != ZIG_USINGNAMESPACE:
+                    return _Resolution(_N_DEF, t.file, -1, kids[k], 0)
+        return _Resolution(_N_UNRESOLVED, -1, -1, -1, ZIG_UNRESOLVED_UNDECLARED)
+
+    def resolve(mut self, f: Int, i: Int) raises -> _Resolution:
+        """What the name at token `i` of file `f` refers to."""
+        var name = self.files[f].p._name(i)
+        if self.files[f].p._punct(i - 1, "."):
+            if i >= 2 and self._operand_ends(f, i - 2):
+                return self.member(self.target_at(f, i - 2), name)
+            if self.files[f].p._punct(i + 1, "="):
+                var at = self.files[f].s.region_of[i]
+                var o = self.files[f].s.regions[at].open
+                if self.files[f].s.regions[at].kind == _R_BLOCK and self._typed_init(f, o):
+                    return self.member(self.target_at(f, o - 1), name)
+            return _Resolution(_N_UNRESOLVED, -1, -1, -1, ZIG_UNRESOLVED_INFERRED)
+        if name == "_" or self._is_primitive(name):
+            return _Resolution(_N_PRIMITIVE, -1, -1, -1, 0)
+        ref s = self.files[f].s
+        var r = s.region_of[i]
+        while r >= 0:
+            ref region = s.regions[r]
+            for b in range(len(region.bindings)):
+                if self.files[f].p._name(region.bindings[b].tok) == name:
+                    return _Resolution(_N_BINDING, f, r, b, 0)
+            for k in range(len(region.defs)):
+                ref d = self.files[f].p.defs[region.defs[k]]
+                if d.name == name and _is_decl_kind(d.kind):
+                    return _Resolution(_N_DEF, f, -1, region.defs[k], 0)
+            r = region.parent
+        return _Resolution(_N_UNRESOLVED, -1, -1, -1, ZIG_UNRESOLVED_UNDECLARED)
+
+    def references(mut self, f: Int) raises -> List[ZigReference]:
+        """The references of file `f`, in token order."""
+        var out = List[ZigReference]()
+        for i in range(len(self.files[f].p.toks)):
+            if not self.files[f].p._is_name(i) or self.files[f].s.not_ref[i]:
+                continue
+            var r = self.resolve(f, i)
+            if r.kind == _N_PRIMITIVE or r.kind == _N_BINDING:
+                continue
+            var t = self.files[f].p.toks[i]
+            var range = self.files[f].p._range(t.start, t.end)
+            if r.kind == _N_DEF:
+                out.append(ZigReference(self.files[f].p._name(i), self.files[r.file].p.defs[r.index].symbol, 0, range^))
+            else:
+                out.append(ZigReference(self.files[f].p._name(i), String(), r.reason, range^))
+        return out^
+
+
 def zig_index_files(
     sources: List[ZigSource], manager: String = String(), package_name: String = String()
 ) raises -> List[ZigFileIndex]:
@@ -240,18 +664,22 @@ def zig_index_files(
         <relative_path>)`; an Error beginning SCIP_ZIG_PATH when two files
         have one path.
     """
-    var seen = Dict[String, Int]()
-    var out = List[ZigFileIndex]()
+    var ws = _Workspace()
     for i in range(len(sources)):
         ref src = sources[i]
-        if src.relative_path in seen:
+        if src.relative_path in ws.by_path:
             raise Error(SCIP_ZIG_PATH + ": `" + src.relative_path + "` is given twice")
         try:
             var p = _parse_zig(src.relative_path, src.text, manager, package_name)
-            out.append(ZigFileIndex(src.relative_path, p.defs.copy()))
+            ws.files.append(_File(src.relative_path, p^))
         except e:
             raise Error(String(e) + " (in " + src.relative_path + ")")
-        seen[src.relative_path] = i
+        ws.by_path[src.relative_path] = i
+    var out = List[ZigFileIndex]()
+    for i in range(len(ws.files)):
+        var index = ZigFileIndex(ws.files[i].path, ws.files[i].p.defs.copy())
+        index.references = ws.references(i)
+        out.append(index^)
     return out^
 
 
