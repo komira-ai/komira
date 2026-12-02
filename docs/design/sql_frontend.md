@@ -88,9 +88,10 @@ New, before anything leaves (minor versions):
   and the SQL process get cancel and progress. Today only the SQL call has a run-handle form
   (`komira_sql_stream_run`); `komira_plan_stream` takes no run handle.
 - `komira_bind_source(ctx, name, source_bytes, len, scope)`: today's `komira_add_sql_binding`
-  under a name that does not say SQL. A plan scan refers to a bound source by name, so frames can
-  read object-store and HTTP sources with credentials
-  ([decision 2](#4-decisions), [decision 3](#4-decisions)).
+  under a name that does not say SQL ([decision 3](#4-decisions)). The binding name stays on the
+  session: a plan never carries it. A plan scan carries the source's location and its
+  `WireSourceAccess` (credential name, endpoint, region), so frames read object-store and HTTP
+  sources with credentials the session holds by name ([decision 2](#4-decisions)).
 
 Goes, in the one ABI major version of the last slice ([decision 4](#4-decisions)):
 
@@ -150,7 +151,7 @@ SQL library is Mojo and lives in this repository ([decision 1](#4-decisions)).
 |---|---|---|
 | table name to source and schema | `SqlCatalog` (`src/sql/sql_catalog.mojo`), held by the engine context | the SQL process owns the `SqlCatalog`; how sessions and catalogs are filled is defined by the endpoint design |
 | Parquet footers at bind time | read inside the engine | the SQL process reads them with the same `parquet_footers` library |
-| object-store and HTTP sources | bound by name through `komira_add_sql_binding`; the plan codec refuses a non-local file system at encode (`PLAN_WIRE_UNSUPPORTED_REMOTE_FS`) | a plan scan can carry a bound-source name; the codec accepts it; credentials stay sealed in the session ([decision 2](#4-decisions)) |
+| object-store and HTTP sources | bound by name through `komira_add_sql_binding`, whose input `WireBoundSource` (`src/plan_proto/bound_source.proto`) holds a location and a `WireSourceAccess` and is never part of a plan; the plan codec refuses a non-local file system at encode (`PLAN_WIRE_UNSUPPORTED_REMOTE_FS`) | the plan scan carries the location and a `WireSourceAccess` (credential name, endpoint, region), never a session binding name; the codec accepts it; the session holds the credentials by name ([decision 2](#4-decisions)) |
 | Hive-partitioned Parquet | the codec carries partition columns resolved up front, and refuses a lazy Hive scan (a directory scan or a Hive predicate) at encode (`PLAN_WIRE_UNSUPPORTED_HIVE_PARQUET`) | the codec accepts the lazy scan, using `komira_parquet_source` facts |
 | `COPY ... TO ... PARTITION_BY` | the partitioned write in `src/sdk_exec/engine_write_partitioned.mojo`, reached only from `run_sql`; `WireWriteTarget` holds a path, a format and a codec | add partition columns to `WireWriteTarget`; the engine writes them |
 | `CREATE TABLE AS` | the binder accepts it and records the table name, and `run_sql` refuses it at step `bind` (`STATEMENT_NOT_A_QUERY`): nothing registers the table; the plan has no create arm | runs in the SQL process, with no engine change and no create arm in the plan ([decision 6](#4-decisions)); how the process holds the table is defined by the endpoint design |
@@ -205,7 +206,7 @@ Other SQL-driven suites move with their subject:
 | `src/sql_shell` (new) | - | the SQL process (its interface as the endpoint design defines it) and the conformance runner |
 | `src/sdk_exec` | `engine_sql` (`run_sql`), `engine_catalog`, `engine_plan`, the partitioned write | keeps `engine_plan`, lowering, execute, write; `run_sql` and the catalog leave; the partitioned write stays and is driven by `WireWriteTarget` |
 | `src/so` | the exports of `src/so/abi/komira.tsv`, SQL helpers in `sources.mojo` and `bindings.mojo`, a dependency on `//src/sql` | plan-only exports; the `//src/sql` dependency removed |
-| `src/plan_wire`, `src/plan_proto` | shared | shared; gain the bound-source scan, the lazy Hive scan and partition columns on write |
+| `src/plan_wire`, `src/plan_proto` | shared | shared; gain the remote-source scan (a location and a `WireSourceAccess`), the lazy Hive scan and partition columns on write |
 | `src/optimizer`, `src/plan_ir`, `src/plan_expr`, `src/lowering` | shared | unchanged |
 | `python/komira` | `Session.sql`, `register_parquet`, `register_csv`, `register_json`, `register`, `add_sql_binding`, `ParseError`, `BindError`, `_run.run_sql` | frames only; sources by `komira.files` in readers; the SQL error classes are removed |
 | `node/` | `Session.sql`, `registerParquet`, `registerCsv`, `registerNdjson`, the addon's `run_sql` | a new frame API and a plan-door addon call; SQL removed |
@@ -227,7 +228,7 @@ pull request. Main stays green.
 |---|---|---|
 | 1 | `komira_plan_stream_run` in the ABI (minor version) | C driver test: start a plan, cancel it, see the cancel error; the progress callback fires. The same cases as the SQL cancel tests today (`src/so/tests/c/abi_driver.c`, `src/so/tests/test_sql_cancel.mojo`), run through a plan. |
 | 2 | Python and Mojo frame terminals take a run handle: cancel and progress for frames | the Python cancel and interrupt tests that use `sql` today (`python/tests/test_sql_cancel.py`, `test_sql_interrupt.py`), rewritten to a frame; each fails if the handle is not passed. |
-| 3 | A plan scan carries a bound-source name; the codec accepts bound object-store and HTTP sources and the lazy Hive scan; `komira_bind_source` added beside the old name | codec round-trip tests; a plan-door test that reads a fake object-store source with credentials; the existing binding tests pass through both names. |
+| 3 | A plan scan carries a location and a `WireSourceAccess`; the codec accepts object-store and HTTP sources and the lazy Hive scan; `komira_bind_source` added beside the old name | codec round-trip tests; a plan-door test that reads a fake object-store source with credentials; the existing binding tests pass through both names. |
 | 4 | `WireWriteTarget` gains partition columns; the engine writes by plan | a plan-door test writes a partitioned dataset and reads it back, with the same data as the SQL partition-by test (`src/sdk_exec/tests/test_run_sql_copy_partitioned.mojo`). |
 | 5 | `src/sql_shell` library: SQL text to plan bytes to the plan door, in process; catalog and footers owned by the library | new test: every case of a small corpus slice runs through the old `run_sql` and the new path, bytes equal. |
 | 6 | Differential test over the full corpus (old path against new path) | green over all cases; list lines equal. A binder change that alters any case's answer turns it red. |
@@ -273,13 +274,17 @@ gaps known today, in `python/komira`:
    `src/sql`, which becomes the library the process uses.** The binder needs the Mojo plan types and the `plan_wire`
    encoder the engine decodes with, so it cannot drift from the engine's type rules, and a package
    in another repository cannot depend on Mojo libraries here today.
-2. **A plan scan carries a bound-source name, never a secret; credentials stay sealed in the
-   session.** A plan can be rendered, stored and sent; a secret in it would travel with it. The
-   session already holds sealed credentials (`komira_credential_seal`), and a name is all a scan
-   needs to reach them.
+2. **A plan scan carries the source's location and a `WireSourceAccess` (credential name,
+   endpoint, region), never a secret and never a session binding name; the session holds the
+   credentials by name.** This is [decision 4 of sources, credentials and writes](credentials_and_writes.md#4-the-plan-a-location-and-a-credential-name-never-a-value). A plan can be rendered, stored and sent:
+   a secret in it would travel with it, and a binding name means different sources in different
+   sessions, so a reader of the plan could not tell which. The session already holds sealed
+   credentials (`komira_credential_seal`), and a credential name is all a scan needs to reach
+   them.
 3. **`komira_bind_source` is added, and `komira_add_sql_binding` is kept until the one ABI major
-   bump at the end.** A bound source is no longer a SQL thing, so the call gets a name that does
-   not say SQL; keeping the old name until the end keeps every caller working while the SDKs move.
+   bump at the end.** Binding a name to a source on the session is not a SQL thing, so the call
+   gets a name that does not say SQL; the binding name stays on the session and never enters a
+   plan (decision 2). Keeping the old name until the end keeps every caller working while the SDKs move.
 4. **There is one ABI major bump, last, when no SDK calls the old names.** All additive work lands
    first in minor versions; removing once means callers break once, and only after nothing calls
    what is removed.
