@@ -120,7 +120,7 @@ def _design_index_impl(ctx):
 
 design_index_rule = rule(
     impl = _design_index_impl,
-    doc = "`index` (a Markdown file: the docs index, docs/index.md) links every file of `docs` (the design docs, docs/design/*.md) by its path relative to the index's directory, as `](<path>)` or `](<path>#<heading>)`. A design doc the index does not link is a finding, so a new doc fails the build until its row is there.",
+    doc = "A table row of `index` (a Markdown file: the docs index, docs/index.md; a row is a line starting `|` outside a code fence) links every file of `docs` (the design docs, docs/design/*.md) by its path relative to the index's directory, as `](<path>)` or `](<path>#<heading>)`. A design doc no row links is a finding, so a new doc fails the build until its row is there.",
     attrs = _COMMON | {
         "docs": attrs.list(attrs.source()),
         "index": attrs.source(),
