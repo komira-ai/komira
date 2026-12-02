@@ -7,7 +7,7 @@ const t = std.testing;
 
 const Arena = std.heap.ArenaAllocator;
 
-const HEAD = "# komira\n\n> SQL and DataFrames over your files, from Python.\n\nInstall: `pip install komira`.\n\n\n";
+const HEAD = "# komira\n\n> DataFrames over your files, from Python.\n\nInstall: `pip install komira`.\n\n\n";
 
 // Rank 1 works, rank 2 is partial with an issue of its Python form, rank 3
 // is a gap, rank 4 works in another form only.
@@ -27,7 +27,7 @@ const CATALOGUE =
 const PAGE_1 =
     \\# How do I read a CSV file?
     \\
-    \\Register it with `Session.register_csv`, or see
+    \\Read it with `komira.read_csv`, or see
     \\[writing one](../2-write-csv/page.md).
     \\
     \\<!-- include example.py -->
@@ -73,7 +73,7 @@ const PAGE_2 =
 const COPY_1 =
     \\# How do I read a CSV file?
     \\
-    \\Register it with `Session.register_csv`, or see
+    \\Read it with `komira.read_csv`, or see
     \\[writing one](https://komira.dev/tasks/write-csv/).
     \\
     \\```python
@@ -117,13 +117,13 @@ const COPY_2 =
 const LLMS =
     \\# komira
     \\
-    \\> SQL and DataFrames over your files, from Python.
+    \\> DataFrames over your files, from Python.
     \\
     \\Install: `pip install komira`.
     \\
     \\## Tasks
     \\
-    \\- [How do I read a CSV file?](https://komira.dev/tasks/read-csv/index.md): Register it with `Session.register_csv`, or see [writing one](https://komira.dev/tasks/write-csv/).
+    \\- [How do I read a CSV file?](https://komira.dev/tasks/read-csv/index.md): Read it with `komira.read_csv`, or see [writing one](https://komira.dev/tasks/write-csv/).
     \\- [How do I write a CSV file?](https://komira.dev/tasks/write-csv/index.md): Call `write_csv`. Part of this works today; the page says which.
     \\
     \\## Not yet
@@ -136,7 +136,7 @@ const LLMS =
 const FULL =
     \\# komira
     \\
-    \\> SQL and DataFrames over your files, from Python.
+    \\> DataFrames over your files, from Python.
     \\
     \\Install: `pip install komira`.
     \\
@@ -144,7 +144,7 @@ const FULL =
     \\
     \\Page: https://komira.dev/tasks/read-csv/
     \\
-    \\Register it with `Session.register_csv`, or see
+    \\Read it with `komira.read_csv`, or see
     \\[writing one](https://komira.dev/tasks/write-csv/).
     \\
     \\```python
@@ -269,7 +269,7 @@ test "a catalogue with every entry shown has no Not yet section" {
     in.pages = &.{};
     const r = try st.build(a, in);
     try t.expectEqual(@as(usize, 0), r.refusals.len);
-    try t.expectEqualStrings("# komira\n\n> SQL and DataFrames over your files, from Python.\n\nInstall: `pip install komira`.\n\n## Tasks\n\n" ++
+    try t.expectEqualStrings("# komira\n\n> DataFrames over your files, from Python.\n\nInstall: `pip install komira`.\n\n## Tasks\n\n" ++
         "- [How do I read a CSV file?](https://komira.dev/tasks/read-csv/index.md): One line.\n", try output(r, "llms.txt"));
     try t.expectEqualStrings("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n" ++
         "  <url><loc>https://komira.dev/tasks/read-csv/</loc></url>\n</urlset>\n", try output(r, "sitemap.xml"));

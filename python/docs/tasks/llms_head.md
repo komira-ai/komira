@@ -1,6 +1,6 @@
 # komira
 
-> komira runs SQL and DataFrames over your files from Python, with no server: `pip install komira`, then register a CSV, Parquet or JSON file as a table and query it, or read it as a pandas-shaped or polars-shaped frame. Each task page below opens with a complete program that komira's tests run, and the exact output they hold it to; a fragment a page marks "Not run by komira's tests" is not run.
+> komira reads your CSV, Parquet and JSON files as pandas-shaped or polars-shaped frames from Python, with no server: `pip install komira`. Each task page below opens with a complete program that komira's tests run, and the exact output they hold it to; a fragment a page marks "Not run by komira's tests" is not run.
 
 Install it in a virtual environment of CPython 3.11, 3.12, 3.13 or 3.14, on Linux x86_64 (glibc 2.35 or newer, a CPU with AVX2) or macOS 11 or newer on Apple silicon: `pip install komira`. There is no Windows package, and Intel Macs are not supported.
 

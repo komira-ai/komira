@@ -112,12 +112,14 @@ The task pages are already what the goal asks for: each is titled with the quest
 output it prints, then notes and related tasks; the pages check holds the program and the output
 to the tested files. What this design adds and does not add:
 
-- **The variants are in the one tested program.** An `example.py` shows the task through SQL and
-  through the pandas-shaped frame, and many through the polars-shaped `komira.pl` too, one
-  labelled part after another, and the whole file is what the build runs. Cutting it into separate
-  fragments would show code that no test runs alone. Separate tabs per form come with the trees of
-  [the examples design](task_examples_languages.md) (the SQL tree is its slice 2), each of them run
-  by its own tests.
+- **The variants are in the one tested program.** An `example.py` shows the task through the
+  pandas-shaped frame and the polars-shaped `komira.pl`, one labelled part after another, and the
+  whole file is what the build runs. Cutting it into separate fragments would show code that no
+  test runs alone.
+- **The SQL surface is not part of this design**: it belongs to the separate SQL process design.
+- **The files follow the task pages.** llms.txt, llms-full.txt and the copies are made from the
+  task pages as they are, so they hold SQL exactly when a page does; a SQL-free llms-full.txt needs
+  SQL-free task pages, which are the task pages' own change.
 - **No JSON-LD.** The one controlled measurement found no gain and the HowTo and FAQ results are
   retired. When a measurement shows a gain for a kind of markup, it can be added from the same
   sources.
