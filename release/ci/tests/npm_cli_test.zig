@@ -303,19 +303,19 @@ test "fetch downloads the set from the command line into --out, the attempts and
     defer c.deinit();
     _ = try h.writeSet(c.a(), &c.tmp, "set", "0.1.7");
     const work = try c.p("w");
-    var fake = h.FakeNpm{ .alloc = c.a(), .work = work, .rules = &.{.{ .contains = " pack ", .code = 1, .times = 1 }} };
+    var fake = h.FakeNpm{ .alloc = c.a(), .work = work, .rules = &.{ .{ .contains = " pack ", .code = 1, .times = 1 }, SERVED } };
     const r = try c.exec(&fake, &.{ "fetch", "--set", try c.p("set/npm_set.json"), "--node", "/n/node", "--npm", "/m", "--work", work, "--out", try c.p("out"), "--attempts", "2", "--delay", "7" });
     try t.expectEqual(@as(u8, 0), r.code);
     try t.expectEqual(@as(usize, 1), c.pause.times);
     try t.expectEqual(@as(u64, 7000), c.pause.ms);
-    try t.expectEqual(@as(usize, 3), fake.calls.items.len);
+    try t.expectEqual(@as(usize, 5), fake.calls.items.len);
     try t.expect(h.exists(&c.tmp, "out/komira-ai-komira-0.1.7.tgz") and h.exists(&c.tmp, "out/komira-ai-komira-linux-x64-gnu-0.1.7.tgz"));
     try t.expect(std.mem.endsWith(u8, r.out, try std.fmt.allocPrint(c.a(), "npm_smoke: {s} holds the 2 tarballs the registry serves at 0.1.7\n", .{try c.p("out")})));
 
-    var other = h.FakeNpm{ .alloc = c.a(), .work = try c.p("w2"), .pack_bytes = "abc" };
+    var other = h.FakeNpm{ .alloc = c.a(), .work = try c.p("w2"), .pack_bytes = "abc", .rules = &.{SERVED} };
     const bad = try c.exec(&other, &.{ "fetch", "--set", try c.p("set/npm_set.json"), "--node", "/n/node", "--npm", "/m", "--work", try c.p("w2"), "--out", try c.p("out2") });
     try t.expectEqual(@as(u8, 1), bad.code);
-    try t.expect(std.mem.startsWith(u8, bad.out, "::error title=npm::the registry serves @komira-ai/komira-linux-x64-gnu@0.1.7 with the sha256 ba7816bf"));
+    try t.expect(std.mem.startsWith(u8, bad.out, "npm_smoke: the registry serves every package of the set at 0.1.7 (poll 1)\n::error title=npm::the registry serves @komira-ai/komira-linux-x64-gnu@0.1.7 with the sha256 ba7816bf"));
     try t.expect(!h.exists(&c.tmp, "out2"));
 }
 
