@@ -1,0 +1,10 @@
+# The definitions scip_mojo writes for legacy.mojo, written by hand, one per line
+# in file order: the form, the line:column of the name (1-based; the column
+# counts UTF-8 bytes), the kind, the symbol id and the enclosing symbol id.
+fn-legacy	5:4	Function	scip-mojo . . . corpus/legacy/legacy_function().	scip-mojo . . . corpus/legacy/
+param-plain	5:20	Parameter	local legacy_function$x	scip-mojo . . . corpus/legacy/legacy_function().
+alias-legacy	9:7	Constant	scip-mojo . . . corpus/legacy/LEGACY_ALIAS.	scip-mojo . . . corpus/legacy/
+struct-plain	12:8	Struct	scip-mojo . . . corpus/legacy/Legacy#	scip-mojo . . . corpus/legacy/
+alias-legacy-member	13:11	Constant	scip-mojo . . . corpus/legacy/Legacy#Member.	scip-mojo . . . corpus/legacy/Legacy#
+fn-legacy-method	15:8	Method	scip-mojo . . . corpus/legacy/Legacy#method().	scip-mojo . . . corpus/legacy/Legacy#
+param-self	15:15	SelfParameter	local Legacy$method$self	scip-mojo . . . corpus/legacy/Legacy#method().
