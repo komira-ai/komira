@@ -401,8 +401,8 @@ def test_a_bound_plan_renders_with_its_store() raises:
 
 def test_a_plan_reads_hive_parquet_from_komira_parquet_source_facts() raises:
     var dir = test_tmpdir() + "/bind_source_hive"
-    _ = _write(dir + "/year=2025", "a.parquet", _bytes_c())
-    _ = _write(dir + "/year=2026", "b.parquet", _bytes_b())
+    _ = _write(dir + "/year=2027", "a.parquet", _bytes_c())
+    _ = _write(dir + "/year=2028", "b.parquet", _bytes_b())
     var authoring = Session()
     var facts = decode_proto[WireParquetSource](
         parquet_source_bytes(authoring, dir, KOMIRA_HIVE_ON)
@@ -435,7 +435,7 @@ def test_a_plan_reads_hive_parquet_from_komira_parquet_source_facts() raises:
     var years = _sorted(_ints(result, 1))
     _same(
         years,
-        [2025, 2025, 2025, 2026, 2026, 2026, 2026, 2026, 2026, 2026, 2026, 2026],
+        [2027, 2027, 2027, 2028, 2028, 2028, 2028, 2028, 2028, 2028, 2028, 2028],
         "the partition column",
     )
 

@@ -212,10 +212,10 @@ def test_a_bound_scan_with_partition_columns_round_trips() raises:
     var pcols = List[Field]()
     pcols.append(Field("year", ArrowType.INT64, False))
     var pvals = List[List[String]]()
-    pvals.append([String("2025")])
-    pvals.append([String("2026")])
+    pvals.append([String("2027")])
+    pvals.append([String("2028")])
     var source = ParquetSource.partitioned(
-        [String("t/year=2025/a.parquet"), String("t/year=2026/b.parquet")],
+        [String("t/year=2027/a.parquet"), String("t/year=2028/b.parquet")],
         _schema(),
         pcols^,
         pvals^,
@@ -228,8 +228,8 @@ def test_a_bound_scan_with_partition_columns_round_trips() raises:
     assert_equal(len(p.partition_cols), 1)
     assert_equal(p.partition_cols[0].name, "year")
     assert_equal(len(p.partition_values), 2)
-    assert_equal(p.partition_values[0][0], "2025")
-    assert_equal(p.partition_values[1][0], "2026")
+    assert_equal(p.partition_values[0][0], "2027")
+    assert_equal(p.partition_values[1][0], "2028")
     assert_equal(p.bound_source, "trips")
     assert_false(p.hive_dir_scan)
 
@@ -312,9 +312,12 @@ def test_a_lazy_hive_scan_is_refused_with_or_without_a_name() raises:
         _ = plan_to_bytes(plan)
     except e:
         encoded = String(e)
-    assert_true(
-        encoded.startswith(String(PLAN_WIRE_UNSUPPORTED_HIVE_PARQUET) + ": 't'"),
+    assert_equal(
         encoded,
+        String(PLAN_WIRE_UNSUPPORTED_HIVE_PARQUET)
+        + ": 't' is a Hive-partitioned scan (hive_dir_scan=True,"
+        + " hive_predicate=False). The partition PREDICATE is a"
+        + " PartitionPredicatePod with no message arm yet.",
     )
 
     var env = _envelope(plan_to_bytes(_bound_scan(String("trips"))))

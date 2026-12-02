@@ -649,7 +649,6 @@ from arrow.write_target import WriteTarget, write_target_supported
 # refusal that runs BEFORE the parse, on the bytes themselves. Measured without
 # it, 901 bytes of nesting kill the process before any per-field refusal runs —
 # see that file's header for the table.
-from .plan_wire_bound import PlanBoundSources
 from .plan_wire_admit import (
     plan_wire_admit,
     plan_wire_apparent_depth,
@@ -665,6 +664,7 @@ from .plan_wire_admit import (
     PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED,
     _walk,
 )
+from .plan_wire_bound import PlanBoundSources
 
 # THE THIRD PASS. `plan_wire_admit` bounds FRAMING before the parse; the ledger
 # in this file refuses SHAPES the format cannot carry; this one refuses VALUES
