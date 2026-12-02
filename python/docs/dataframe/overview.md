@@ -39,6 +39,7 @@ again. The install test runs this program on the installed wheel.
   - `fillna`
   - `isna`
   - `notna`
+  - `replace`
 - [Names and types](names_and_types.md) (newer than 0.1.1623):
   - `add_prefix`
   - `add_suffix`

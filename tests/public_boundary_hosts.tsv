@@ -46,6 +46,7 @@ modular.com	the Mojo toolchain's distribution and documentation
 pypi.org	the Python package index
 pythonhosted.org	the Python package index's file host
 nodejs.org	the Node.js runtime's distribution (third_party/node)
+npmjs.com	npm's documentation (docs/ci.md: staged publishing and trusted publishers)
 npmjs.org	the npm package registry (third_party/node)
 anaconda.org	the conda package index
 mopm.dev	the mopm package registry: the channel the mopm.lock of a package built with buildrules names
@@ -65,6 +66,9 @@ context7.com	Context7, the documentation index coding agents query, cited by doc
 databricks.com	Databricks documentation cited by docs/design/storage_stack.md
 dremio.com	Dremio documentation cited by docs/design/storage_stack.md
 duckdb.org	DuckDB documentation cited by docs/design/storage_stack.md and docs/design/optimized_plan_udfs.md
+pydata.org	pandas documentation cited by docs/design/object_store_urls.md
+pola.rs	polars documentation cited by docs/design/object_store_urls.md
+readthedocs.io	the s3fs and gcsfs documentation cited by docs/design/object_store_urls.md
 ducklake.select	the DuckLake specification cited by docs/design/storage_stack.md
 estuary.dev	Estuary documentation cited by docs/design/storage_stack.md
 fivetran.com	Fivetran documentation cited by docs/design/storage_stack.md

@@ -1,0 +1,26 @@
+Count
+2
+Count
+2
+Count
+2
+Count
+1
+id	name	amt
+1	a	25
+2	b	35
+3	c	15
+4	d	10
+5	e	5
+6	f	45
+n	total
+6	135
+n
+6
+id	name	amt
+1	a	25
+2	b	35
+3	c	15
+4	d	10
+5	e	5
+6	f	45
