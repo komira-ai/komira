@@ -1,8 +1,9 @@
 # Environment relay: tickets, six calls, signals, limits, and the move into komira
 
-Status: design, not built. "Today" means the WebSocket multiplexer as it exists in the private repository it
-was written in (section 2). "Target" is what this document specifies. Statements marked *(inferred)* are reasoning,
-not facts read from code. Each limit in section 8 is a default that a flag can change, except where it says fixed.
+Status: design. Stage 1 of section 10.4 (the move) is built as [`src/relay`](../../src/relay/); stages 2 to 4 are
+not. "Today" means the WebSocket multiplexer as it exists in the private repository it was written in (section 2).
+"Target" is what this document specifies. Statements marked *(inferred)* are reasoning, not facts read from code.
+Each limit in section 8 is a default that a flag can change, except where it says fixed.
 
 Section numbers are stable, so the pull requests that build this can cite them:
 1. What it is for, and what is out of scope
