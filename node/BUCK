@@ -354,16 +354,19 @@ npm_tarball(
     **DIST_NATIVE_NEEDS["darwin-arm64"]
 )
 
-# The fixtures of the failing cases of the TypeScript common-task examples
-# (node/docs/tasks/BUCK): the wrong expected output they hold rank 75's example
-# to, an example that throws, one that does not type-check, and probes that run
-# to the end, throw another line than their recorded one, or throw a
-# SyntaxError.
+# The fixtures of the cases of the TypeScript common-task examples
+# (node/docs/tasks/BUCK): an example that opens a SQLite database with
+# node:sqlite and its output, which must pass; and, which must fail, the wrong
+# expected output they hold rank 75's example to, an example that throws, one
+# that does not type-check, and probes that run to the end, throw another line
+# than their recorded one, or throw a SyntaxError.
 [export_file(
     name = "tests/fixtures/" + f,
     src = "tests/fixtures/" + f,
     visibility = ["komira//node/docs/tasks:"],
 ) for f in [
+    "task_example_node_sqlite.ts",
+    "task_example_node_sqlite_expected_output.txt",
     "task_example_throws.ts",
     "task_example_type_error.ts",
     "task_probe_other_error.txt",

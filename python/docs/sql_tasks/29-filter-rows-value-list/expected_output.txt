@@ -1,0 +1,17 @@
+Count
+6
+order_id	region
+1	east
+3	east
+4	north
+order_id	region
+2	west
+5	west
+6	south
+order_id	customer
+2	Bo
+4	Cy
+6	Cy
+order_id	customer
+1	Ana
+3	Ana

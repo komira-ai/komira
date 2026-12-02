@@ -1,0 +1,18 @@
+Count
+7
+store	day	amount	running
+north	1	10	10
+north	2	30	40
+north	3	20	60
+north	4	NULL	60
+south	1	5	5
+south	2	15	20
+south	2	25	45
+store	day	amount	through_day
+north	1	10	10
+north	2	30	40
+north	3	20	60
+north	4	NULL	60
+south	1	5	5
+south	2	15	45
+south	2	25	45
