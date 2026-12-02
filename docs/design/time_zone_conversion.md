@@ -10,13 +10,18 @@ zones?" ([komira-ai/komira#2342](https://github.com/komira-ai/komira/issues/2342
 serve rank 82, Unix time ([komira-ai/komira#2344](https://github.com/komira-ai/komira/issues/2344)), and the mixing of
 TIMESTAMP with TIMESTAMPTZ ([komira-ai/komira#1221](https://github.com/komira-ai/komira/issues/1221)).
 
+The user-facing verbs are the frame ones: pandas `dt.tz_localize` and `dt.tz_convert`, and polars
+`dt.replace_time_zone` and `dt.convert_time_zone`. SQL `AT TIME ZONE` and `timezone()` are parser, binder and
+conformance work in `src/sql`, the SQL process's library. They are not an SDK surface, and no example shows them.
+
 The work has three layers, and no pull request mixes two of them (section 8 orders the pull requests):
 
 1. **Rule data and a lookup.** A zone name gives a `Zone` the engine can evaluate, with no network and no host
    files at run time.
 2. **A zone-aware value through the plan.** A literal, an expression result and a column can be an instant tagged
    with a zone, and every operator that reads a timestamp handles it on purpose.
-3. **The conversions.** SQL `AT TIME ZONE` and `timezone()`, then the Python verbs, sit on the two layers below them.
+3. **The conversions.** The frame verbs, and `AT TIME ZONE` and `timezone()` in `src/sql`, sit on the two layers
+   below them.
 
 "DuckDB" means v1.5.6, the oracle pinned by [query semantics](query_semantics.md). The oracle runs with
 `TimeZone = 'UTC'` (`tools/build/sql/defs.bzl:199`).
@@ -53,7 +58,9 @@ And a zoned Series with a zone other than UTC (one a UDF can return, `python/tes
 ## 1. Where the rules come from
 
 The answer must be the same on every host, with no network at run time and no environment variable (rule S2). The
-same SQL must give the same answer on Linux and macOS, in the wheel, in a bundle and on a worker.
+same SQL must give the same answer on Linux and macOS, in the wheel, in a bundle and on a worker. The rules serve two
+callers: the engine's kernels, which run the plans the frame verbs build, and the `src/sql` binder, which resolves
+the zone of `AT TIME ZONE` and `timezone()`. Neither is reached through an SDK `sql()` call.
 
 ### Options
 
@@ -438,20 +445,21 @@ in the hermetic venv. None is hand-copied from komira's own output.
   TIMESTAMPTZ literal or column stays green.
 - **(c1) Zone resolution.** Lowering resolves a known zone, refuses an unknown one by its full text, and resolves a
   column's `+05:30` zone; the kernels give the policy test's values below.
-- **(c2) SQL.** A new corpus `time_zones` in `src/tests/conformance/komira_sql_conformance`, whose answers the pinned
+- **(c2) SQL.** This slice tests the `src/sql` binder, not an SDK `sql()` call. A new corpus `time_zones` in
+  `src/tests/conformance/komira_sql_conformance`, whose answers the pinned
   DuckDB writes and holds byte for byte (`sql_oracle`). It has the table above as cases in both directions, with the
   zones New York, London, Sydney, Lord Howe (a 30-minute change), Kathmandu (+05:45) and UTC. At each change there is
   a case one second before it, at it, inside it, at its end and one second after it. There are also NULL `ts`, NULL
   zone, a zone column refused by name, the units `_S`, `_MS` and `_NS`, case-folded names, and `UTC+3`,
-  `UTC+05:30` and `UTC+0530`. komira is held
-  to the same answers by the corpus runners (README, "Runners") and by a Mojo runner, as `sdk_exec` does for
-  `order_by_limit`. The unknown-zone refusal is a `src/sql` test asserting the full text.
+  `UTC+05:30` and `UTC+0530`. komira is held to the same answers by a Mojo test that binds each case with the
+  `src/sql` binder and runs the plan it builds. The unknown-zone refusal is a `src/sql` test asserting the full
+  text.
 - **A test that fails on a wrong gap or fold rule.** A Mojo kernel test applies every policy to New York's 02:30 gap
   and its 01:30 fold. The expected instants are worked out from the zone's offsets, not from engine code:
   `GAP_OFFSET_BEFORE` 07:30Z, `GAP_TRANSITION` 07:00Z, `GAP_BEFORE_TRANSITION` one tick before 07:00Z, `FOLD_EARLIER`
   05:30Z and `FOLD_LATER` 06:30Z. The `*_NULL` policies give NULL, and the `*_ERROR` policies raise their full
   message. Each policy has a different expected value at one of these rows, so a swapped policy or a swapped offset
-  fails a row. The corpus holds the SQL door to DuckDB's pair on the same rows.
+  fails a row. The corpus holds the binder's plan to DuckDB's pair on the same rows.
 - **(d1, d2) Python.** Plan tests (`python/tests/plan`) assert the node each verb builds and every refusal's full text.
   Run tests (`python/tests/run`, and `python/tests/pl_oracle` for polars) compare komira with the pinned pandas and
   polars on the same rows, both directions and every argument value in section 4. pandas and polars read zones
@@ -472,12 +480,12 @@ case-folded and offset names; and the plan-version pairs.
 
 - **Rank 78, "How do I convert time zones?"** This is a gap today, with no directory under `python/docs/tasks`.
   Slice (e) adds the directory and the page, and sets the status in `docs/tasks/catalogue.json` in the same change.
-  `tasks-check` refuses a directory named after a gap entry (`docs/tasks/README.md:71-73`). The status becomes
-  `works` once SQL and pandas are served. If a form stays refused when (e) lands (for example the polars verbs), the
-  status is `partial` with a probe, `probe_<name>.py` and its one-line `.error.txt`, for that form. The same change
-  fixes the "(rank 78, gap; no page yet)" line of `python/docs/tasks/79-add-days-date-take-difference-dates/page.md:57`.
-  The example writes its own input and converts both ways in SQL and in pandas. It prints only naive wall clocks (a
-  to-local result), so its output does not depend on the venv having zone rules.
+  `tasks-check` refuses a directory named after a gap entry (`docs/tasks/README.md:71-73`). The example uses the
+  frame only: pandas `dt.tz_localize` and `dt.tz_convert`, and the polars verbs once slice (d2) lands. It has no
+  SQL. The status becomes `works` once the pandas verbs are served (slice (d1)). The same change fixes the "(rank
+  78, gap; no page yet)" line of `python/docs/tasks/79-add-days-date-take-difference-dates/page.md:57`. The example
+  writes its own input and converts both ways. It prints only naive wall clocks (a to-local result), so its output
+  does not depend on the venv having zone rules.
 - **Rank 82, Unix time (komira-ai/komira#2344).** `to_timestamp(seconds)` returns TIMESTAMPTZ in DuckDB, which is the
   missing value `_R_TSMINT` names. After slice (b1), `to_timestamp(x)` is the existing tick relabel (`make_timestamp`'s
   route, `sql_bind_timestamp.mojo:99-129`) followed by a localize in `"UTC"`, plus DuckDB's rounding of a DOUBLE,
@@ -532,14 +540,14 @@ Each slice is one pull request that a session can take cold. (a) does not depend
    (`canonical_name`, the `UTC±` mapping, the refusals); the `AT TIME ZONE` production; `timezone` with two
    arguments, and with one argument along with `timezone_hour` and `timezone_minute`, replacing `_R_TZFN`; the
    `time_zones` corpus and its runners; the `function_coverage.tsv` rows; and query semantics items for the rules of
-   section 3, including the rule-data departure.
+   section 3, including the rule-data departure. Its tests drive the `src/sql` binder, not an SDK `sql()` call.
 6. **(d1) pandas verbs.** Needs (c1). `dt.tz_localize`, `dt.tz_convert`, the zone-aware fields and `floor`, the
    refusal rows, the changelog line, the verbs table row, `python/docs/dataframe/dt_accessor.md`, the test-only
    `tzdata` wheel pin, and the tests of section 5 (d1, d2).
 7. **(d2) polars verbs.** Needs (d1). The `expr.dt` namespace with `replace_time_zone`, `convert_time_zone` and the
    fields, with the same pieces as (d1) for the polars skin.
-8. **(e) The rank 78 task.** Needs (c2) and (d1). The directory, the page, a probe for any form still refused, the
-   catalogue status, and the rank 79 Related line.
+8. **(e) The rank 78 task.** Needs (d1). The directory, the page with a frame-only example (no SQL), the catalogue
+   status `works`, and the rank 79 Related line.
 
 ## Sources
 
