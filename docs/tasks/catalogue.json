@@ -1051,7 +1051,7 @@
     "status": "works",
     "forms": {
       "sql": {"status": "works"},
-      "python": {"status": "works"},
+      "python": {"status": "partial"},
       "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
