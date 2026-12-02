@@ -385,7 +385,7 @@ language would:
 The Mojo SDK design settles the Mojo printer: `print(result)` writes the table in the layout of
 `format_table` (an ASCII box with a row of column names, a row of type labels such as `str` and
 `i64`, and a footer line `N rows`), which `komira` carries as its own copy. The text is made when
-the `Result` is built, by `sql` or by `collect`, so `print(result)` cannot fail. A Mojo direct example prints the same text as a Mojo example, as the Mojo SDK
+the `Result` is built, by `collect`, so `print(result)` cannot fail. A Mojo direct example prints the same text as a Mojo example, as the Mojo SDK
 design says in its sections 5 and 9, and its `expected_output.txt` holds that text. Slice 5 builds the one Mojo
 runner, `mojo_task_examples`, for both Mojo forms; slice 6 adds the Mojo direct tree and its
 examples to it, after `komira_direct` is published ([komira_direct.md](komira_direct.md), slice 5).
