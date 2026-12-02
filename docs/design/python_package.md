@@ -539,6 +539,7 @@ checks the annotations; the wheel rule's read-back check holds that `py.typed` i
 | the verbs of the two DataFrame surfaces, the refusal policy for verbs | the DataFrame surface design |
 | Python UDFs in worker processes | [udf_runtime_interface.md](udf_runtime_interface.md) and its Python design |
 | sources, credentials and binding them (`Session.add_sql_binding`, and `sql(query, **sources)` for one statement), `https://` reads, `COPY ... TO` and its result | [credentials_and_writes.md](credentials_and_writes.md) |
+| submitting a plan to a job manager: `JobManager`, `Session.submit`, `Run`, their exception classes, and the `run_id` attribute and codes they add to decision 9 (proposed, not built) | [submit_api.md](submit_api.md) |
 
 ## What must always hold?
 
