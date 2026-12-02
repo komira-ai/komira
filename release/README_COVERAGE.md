@@ -301,6 +301,7 @@ Run by nobody:
 | [`textproto`](../src/textproto/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`tpch_answers`](../src/tpch_answers/README.md) | no | no | mojo_library | yes | build gate |
 | [`trace`](../src/trace/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
+| [`tstr_codec`](../src/tstr_codec/README.md) | no | no | mojo_library | yes | build gate |
 | [`udf`](../src/udf/README.md) | no | no | mojo_library | yes | build gate |
 | [`udf_abi`](../src/udf_abi/README.md) | no | no | none | no | nobody |
 | [`udf_python`](../src/udf_python/README.md) | no | no | none | no | nobody |
