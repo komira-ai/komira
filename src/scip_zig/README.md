@@ -55,6 +55,12 @@ Everything is exported from `scip_zig`:
 - `zig_unresolved_report(indexes)`: a tab-separated table of each file's
   references, resolved, unresolved, the unresolved share and the unresolved by
   reason, with a total row.
+- `run_unresolved_report(args)`: the `unresolved_report` program's command
+  line (`--dir <dir> --prefix <prefix> --out <file>`, given without the
+  program name): the files `<dir>/files.txt` lists, indexed as one set under
+  `<prefix>`, and their `zig_unresolved_report` table written to `<file>`. A
+  missing flag or a file it cannot read raises an error beginning
+  `unresolved_report: ` that names it.
 
 ## Behaviour worth knowing
 
@@ -289,7 +295,8 @@ holds. Two of them read files the build stages:
   as one directory with `files.txt`. No file of it is copied here.
 
 `:buildrules_unresolved` runs the `unresolved_report` program
-(`unresolved_report/main.mojo`, which takes `--dir`, `--prefix` and `--out`)
+(`unresolved_report/main.mojo`, which passes `--dir`, `--prefix` and `--out`
+to `run_unresolved_report`; `test_unresolved_report_cli` holds that function)
 over the same sample. Its output, `report.tsv`, is the table
 `zig_unresolved_report` writes: each file's references, how many resolved,
 how many are unresolved and for which reason, and the total.

@@ -14,6 +14,8 @@
 #                resolved to a definition of the set or unresolved with a
 #                ZIG_UNRESOLVED_* reason; their SCIP documents and a table
 #                of the counts.
+#   report_cli   run_unresolved_report: the unresolved_report program's
+#                command line.
 # =============================================================================
 
 from .definitions import (
@@ -59,3 +61,4 @@ from .references import (
     zig_unresolved_name,
     zig_unresolved_report,
 )
+from .report_cli import run_unresolved_report

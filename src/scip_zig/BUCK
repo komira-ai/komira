@@ -59,7 +59,8 @@ _BUILDRULES_SAMPLE = [
     "src/workspace.zig",
 ]
 
-# A syntactic SCIP indexer for Zig: the definitions of one file (README.md).
+# A syntactic SCIP indexer for Zig: the definitions of a file and the
+# references of a set of files (README.md).
 # The welded tests:
 #   test_every_declaration_form_has_symbol  each declaration form (fn with
 #       every modifier, struct, enum, union, opaque, error set, const, var,
@@ -88,6 +89,10 @@ _BUILDRULES_SAMPLE = [
 #   test_buildrules_sample_resolves  the buildrules sample indexes as one set;
 #       every resolved reference names a definition of the set, at the text of
 #       its name, and known cross-file uses resolve.
+#   test_unresolved_report_cli  run_unresolved_report writes the table of the
+#       files a sample directory lists, and names a missing flag, an unread
+#       file and a refused one. It takes its scratch directory from
+#       runtime_paths' `test_tmpdir()`, a `test_deps` package.
 mojo_library(
     name = "scip_zig",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo", "unresolved_report/**/*.mojo"]),
@@ -105,7 +110,11 @@ mojo_library(
         "tests/test_reference_edges.mojo",
         "tests/test_shadowed_local_not_a_reference.mojo",
         "tests/test_test_block_symbols_have_test_role.mojo",
+        "tests/test_unresolved_report_cli.mojo",
         "tests/test_zig_syntax_refused.mojo",
+    ],
+    test_deps = [
+        "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     test_data = {
         "tests/test_buildrules_sample_resolves.mojo": {
@@ -130,7 +139,8 @@ zig_test(
     zig = "komira//tools/build/toolchains:zig",
 )
 
-# The program behind `:buildrules_unresolved` (unresolved_report/main.mojo).
+# The program behind `:buildrules_unresolved`: unresolved_report/main.mojo
+# passes its arguments to run_unresolved_report (report_cli.mojo).
 mojo_binary(
     name = "unresolved_report",
     srcs = ["unresolved_report/main.mojo"],
