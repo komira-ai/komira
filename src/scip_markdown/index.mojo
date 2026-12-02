@@ -332,21 +332,30 @@ def index_markdown(relative_path: String, text: String, symbols: MentionTable) r
 
 def _mention(mut ix: MarkdownIndex, symbols: MentionTable, span_text: String, at: List[Int32]) raises:
     """Matches one code span (mentions.mojo): edges for what it names, or an
-    unresolved entry when it names nothing. Its last name is matched in every
-    package of the table."""
+    unresolved entry when it names nothing."""
     var parts = mention_parts(span_text)
     if len(parts) == 0:
         return
     var name = String(".").join(parts)
-    var everywhere = List[String]()
-    for p in symbols._packages.keys():
-        everywhere.append(String(p))
-    var matched = symbols._matches([parts[len(parts) - 1]], everywhere)
+    var matched: List[String]
+    var rule: String
+    if len(parts) >= 2 and symbols._is_package(parts[0]):
+        var rest = List[String]()
+        for k in range(1, len(parts)):
+            rest.append(parts[k])
+        matched = symbols._matches(rest, [parts[0]])
+        rule = MENTION_QUALIFIED
+    else:
+        matched = symbols._matches(parts, ix.scope)
+        rule = MENTION_GOVERNS
+    if len(matched) == 0 and len(parts) == 1 and symbols._is_package(parts[0]):
+        # The name of a package, not of a symbol.
+        return
     if len(matched) == 0:
         ix.unresolved.append(MarkdownUnresolved(name, at.copy()))
         return
     for m in range(len(matched)):
-        ix.mentions.append(MarkdownMention(name, matched[m], MENTION_GOVERNS, at.copy()))
+        ix.mentions.append(MarkdownMention(name, matched[m], rule, at.copy()))
         ix.document.occurrences.append(ScipOccurrence(at.copy(), matched[m]))
 
 
