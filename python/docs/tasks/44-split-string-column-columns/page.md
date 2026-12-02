@@ -1,6 +1,6 @@
 # How do I split a string column into several columns?
 
-In SQL, take each part with `split_part(s, sep, n)`, or index the list `string_split(s, sep)` with `[n]`; both count from 1. On the pandas-shaped frame, `.str.split(sep, n=..., expand=True)` returns a frame of `n + 1` columns.
+In SQL, take each part with its own `regexp_extract`. On the pandas-shaped frame, `.str.split(sep, n=..., expand=True)` returns a frame of `n + 1` columns.
 
 <!-- include example.py -->
 ```python
@@ -10,14 +10,14 @@ import komira
 
 Path("people.csv").write_text("id,full_name\n1,Ana Smith\n2,Bo Lee\n3,Cy\n")
 
-# SQL: split_part takes the n-th part (1-based) of the string split on the
-# separator. A part the string lacks is ''.
+# SQL: one regexp_extract per part, each taking one capture group of the
+# same pattern. A part the string lacks is ''.
 with komira.Session() as s:
     s.register_csv("people", "people.csv")
     sql = (
         "SELECT id,"
-        " split_part(full_name, ' ', 1) AS first,"
-        " split_part(full_name, ' ', 2) AS last"
+        " regexp_extract(full_name, '^(\\S+) ?(.*)$', 1) AS first,"
+        " regexp_extract(full_name, '^(\\S+) ?(.*)$', 2) AS last"
         " FROM people ORDER BY id"
     )
     for row in s.sql(sql).to_arrow().to_pylist():
@@ -48,7 +48,7 @@ Output:
 - `.str.split(expand=True)` without `n=` is refused, and the message says to pass `n=`: its columns would depend on the data, which waits for the design of results whose columns depend on the data (the same question as pivot). `probe_split_expand.py` beside this page tries `.str.split(" ", expand=True)` and must fail with the line in `probe_split_expand.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it (komira-ai/komira#2375).
 - `.str.split(sep)` without `expand` gives a Series of lists, and `.str.get(i)` of that Series takes item `i` (counted from 0, or from the end when negative). `.str.split()` without a separator, which splits on whitespace, and `.str.split(sep, n=1)` without `expand=True` are refused by name.
 - The frame holds the split columns only, and a komira frame has no index to line it up with the rows it came from, so a column of it cannot be assigned into the frame it was made from: take the other columns with their own `.str.extract(..., expand=False)` or SQL.
-- The number of parts is fixed in the query: one `split_part` call per column, or `n` in `.str.split`. `split_part` gives `''` for a part the string lacks, not NULL; `string_split(s, sep)[n]` gives NULL there, and a negative `n` counts from the end in both.
+- The number of parts is fixed in the query: one `regexp_extract` call per column, each one regular expression with a capture group, or `n` in `.str.split`. In SQL a string with fewer parts than the pattern names gives `''` for the missing ones, not NULL.
 - `.str.partition()` and `.str.rsplit()` are refused by name, and `substr(full_name, 1, strpos(full_name, ' ') - 1)` is refused because `substr` takes only an integer literal as its length.
 
 ## Related

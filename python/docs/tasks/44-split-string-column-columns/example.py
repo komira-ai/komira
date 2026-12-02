@@ -4,14 +4,14 @@ import komira
 
 Path("people.csv").write_text("id,full_name\n1,Ana Smith\n2,Bo Lee\n3,Cy\n")
 
-# SQL: split_part takes the n-th part (1-based) of the string split on the
-# separator. A part the string lacks is ''.
+# SQL: one regexp_extract per part, each taking one capture group of the
+# same pattern. A part the string lacks is ''.
 with komira.Session() as s:
     s.register_csv("people", "people.csv")
     sql = (
         "SELECT id,"
-        " split_part(full_name, ' ', 1) AS first,"
-        " split_part(full_name, ' ', 2) AS last"
+        " regexp_extract(full_name, '^(\\S+) ?(.*)$', 1) AS first,"
+        " regexp_extract(full_name, '^(\\S+) ?(.*)$', 2) AS last"
         " FROM people ORDER BY id"
     )
     for row in s.sql(sql).to_arrow().to_pylist():
