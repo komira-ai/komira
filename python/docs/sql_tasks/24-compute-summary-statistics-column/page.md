@@ -88,5 +88,5 @@ s.close();
 
 - [How do I compute several aggregates at once with named outputs?](../25-compute-aggregates-once-named-outputs/page.md) (rank 25)
 - [How do I group by a column and sum another column?](../4-group-by-column-and-sum/page.md) (rank 4)
-- How do I count the rows of a table? (rank 62)
-- How do I get the distinct values of a column? (rank 63)
+- [How do I count the rows of a table?](../62-count-rows-table/page.md) (rank 62)
+- [How do I get the distinct values of a column?](../63-get-distinct-values-column/page.md) (rank 63)
