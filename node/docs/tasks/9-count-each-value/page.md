@@ -70,4 +70,4 @@ visits	cities
 - [How do I group by a column and sum another column?](../4-group-by-column-and-sum/page.md) (rank 4)
 - [How do I sort rows by one or more columns?](../8-sort-rows-by-columns/page.md) (rank 8)
 - How do I remove duplicate rows? (rank 13)
-- How do I compute several aggregates at once with named outputs? (rank 25)
+- [How do I compute several aggregates at once with named outputs?](../25-compute-aggregates-once-named-outputs/page.md) (rank 25)
