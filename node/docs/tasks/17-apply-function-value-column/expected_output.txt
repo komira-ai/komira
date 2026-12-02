@@ -1,0 +1,8 @@
+name	shout	letters	swapped	double_price	gap	band
+ana	ANA	3	4n4	2100	6	high
+bo	BO	2	bo	650	1	low
+cy	CY	2	cy	1600	6	high
+name
+ana
+total_gap	longest
+13	3

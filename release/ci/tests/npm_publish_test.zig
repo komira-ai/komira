@@ -35,7 +35,7 @@ const VIEW_LINUX = NODE ++ " " ++ NPM ++ "/bin/npm-cli.js view @komira-ai/komira
 const VIEW_MAIN = NODE ++ " " ++ NPM ++ "/bin/npm-cli.js view @komira-ai/komira@0.1.7 dist.integrity --json " ++ h.NPM_FLAGS;
 
 fn publishCall(a: std.mem.Allocator, dir: []const u8, file: []const u8) ![]const u8 {
-    return std.fmt.allocPrint(a, NODE ++ " " ++ NPM ++ "/bin/npm-cli.js publish {s}/{s} --access public " ++ h.NPM_FLAGS, .{ dir, file });
+    return std.fmt.allocPrint(a, NODE ++ " " ++ NPM ++ "/bin/npm-cli.js publish {s}/{s} --access public --tag next " ++ h.NPM_FLAGS, .{ dir, file });
 }
 
 test "every platform package is published before the main package, each after the registry was asked for its version" {
@@ -58,8 +58,8 @@ test "every platform package is published before the main package, each after th
     try t.expectEqualStrings("", try h.readAll(c.a(), &c.tmp, "work/npmrc"));
     try t.expectEqualStrings("", try h.readAll(c.a(), &c.tmp, "work/npmrc-global"));
     try t.expectEqualStrings(
-        "npm_smoke: published @komira-ai/komira-linux-x64-gnu@0.1.7 (komira-ai-komira-linux-x64-gnu-0.1.7.tgz, " ++ "sha512-LtT0FlofyOyx8ZU419cz0vQPyNS8ZUWlzzER6xuVTTdez86rozluCOo0/BLSn5V7ICBhDTcloiurJqftGbCDMg==" ++ ")\n" ++
-            "npm_smoke: published @komira-ai/komira@0.1.7 (komira-ai-komira-0.1.7.tgz, " ++ "sha512-diE/OX+DUO12yAHC8R03P9djzFzztm5Y92fG02tCjCA5v8RWpN7l3clwyS1G+pVXnBur05tx+c6AInN/wVbEPA==" ++ ")\n",
+        "npm_smoke: published @komira-ai/komira-linux-x64-gnu@0.1.7 under the tag next (komira-ai-komira-linux-x64-gnu-0.1.7.tgz, " ++ "sha512-LtT0FlofyOyx8ZU419cz0vQPyNS8ZUWlzzER6xuVTTdez86rozluCOo0/BLSn5V7ICBhDTcloiurJqftGbCDMg==" ++ ")\n" ++
+            "npm_smoke: published @komira-ai/komira@0.1.7 under the tag next (komira-ai-komira-0.1.7.tgz, " ++ "sha512-diE/OX+DUO12yAHC8R03P9djzFzztm5Y92fG02tCjCA5v8RWpN7l3clwyS1G+pVXnBur05tx+c6AInN/wVbEPA==" ++ ")\n",
         log.written(),
     );
 }
