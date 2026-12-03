@@ -211,8 +211,8 @@ Fixed before this design, and not reopened here:
     `WireBoundSource` (a Parquet location), replacing a table of that name.
   - `komira_parquet_source` (1.11) answers the `WireParquetSource` of the Parquet files a glob or
     a directory names: the sorted files, their schema and their Hive partition columns.
-  - On linux-x86_64 it is 3.8 MB, with run path `$ORIGIN/lib:$ORIGIN`, and it links its native owners in, one file like macOS
-    ([src/so/README.md](../../src/so/README.md)).
+  - On linux-x86_64 it is one file with its native owners' C linked in, as on macOS, with run path
+    `$ORIGIN/lib:$ORIGIN`; its size is in the table of [src/so/README.md](../../src/so/README.md).
   - It needs the three Mojo runtime libraries at load time: `libKGENCompilerRTShared`,
     `libAsyncRTRuntimeGlobals` and `libMSupportGlobals`
     ([mojo_runtime_pypi_vs_conda.md](mojo_runtime_pypi_vs_conda.md)). The self-contained directory

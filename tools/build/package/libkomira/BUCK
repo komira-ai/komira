@@ -233,7 +233,7 @@ libkomira_variants_load(
     libkomira_elf_report(
         name = "libkomira_elf_report_" + variant_label_name(v),
         lib = _LIBS[v["name"]],
-        )
+    )
     for v in _ROW["isa_variants"]
 ]
 

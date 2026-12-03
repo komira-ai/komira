@@ -15,9 +15,9 @@
  *   path;
  * - komira_abi_version() is the version komira.h states;
  * - the process maps libkomira.so from <dir> and each of the three Mojo
- *   runtime libraries from <dir>/lib, and none of them from anywhere else;
- * - no native owner's library (libkomira_*) is mapped: their C is linked
- *   into libkomira.so.
+ *   runtime libraries from <dir>/lib, and none of them from anywhere else.
+ *   libkomira links its native owners' C in, so it loads no owner library
+ *   (libkomira_single_file_test holds that).
  *
  * The first check that fails is one line, `dist_load: <reason>`, with the
  * directory written `<dir>`. Without --expect-failure, the run passes when no
@@ -116,28 +116,6 @@ static void check_mapped(const char *dir, const char *name, const char *want) {
     if (!seen) fail(dir, "dist_load: no %s is mapped", name);
 }
 
-/* Fails when the process maps any library whose file name starts with
- * `prefix`. */
-static void check_unmapped(const char *dir, const char *prefix) {
-    FILE *maps = fopen("/proc/self/maps", "r");
-    if (maps == NULL) {
-        fail(dir, "dist_load: cannot read /proc/self/maps");
-        return;
-    }
-    char line[PATH_MAX + 256];
-    while (fgets(line, sizeof line, maps) != NULL) {
-        char *path = strchr(line, '/');
-        if (path == NULL) continue;
-        path[strcspn(path, "\n")] = '\0';
-        const char *b = base_name(path);
-        if (strncmp(b, prefix, strlen(prefix)) == 0) {
-            fail(dir, "dist_load: %s is mapped from %s; libkomira.so links its native owners in", b, path);
-            break;
-        }
-    }
-    fclose(maps);
-}
-
 static void run(const char *dir, const char *const *host_libs, int n_host) {
     const char *vars[2] = {"LD_LIBRARY_PATH", "LD_PRELOAD"};
     for (int i = 0; i < 2; i++) {
@@ -180,7 +158,6 @@ static void run(const char *dir, const char *const *host_libs, int n_host) {
     char lib_dir[PATH_MAX + 64];
     snprintf(lib_dir, sizeof lib_dir, "%s/lib", dir_real);
     check_mapped(dir, "libkomira.so", dir_real);
-    check_unmapped(dir, "libkomira_");
     for (size_t i = 0; i < sizeof RUNTIME / sizeof RUNTIME[0]; i++) check_mapped(dir, RUNTIME[i], lib_dir);
 }
 

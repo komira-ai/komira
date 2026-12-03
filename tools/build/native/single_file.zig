@@ -149,7 +149,7 @@ pub fn listFiles(alloc: Alloc, path: []const u8) ![]const []const u8 {
 }
 
 /// The NEEDED entries of `<dir>/<lib>`, or null with `why` set.
-fn readNeeded(alloc: Alloc, dir: []const u8, lib: []const u8, why: *[]const u8) !?[]const []const u8 {
+pub fn readNeeded(alloc: Alloc, dir: []const u8, lib: []const u8, why: *[]const u8) !?[]const []const u8 {
     const path = try std.fs.path.join(alloc, &.{ dir, lib });
     const b = std.fs.cwd().readFileAlloc(alloc, path, 1 << 31) catch |err| {
         why.* = try std.fmt.allocPrint(alloc, "cannot be read ({s})", .{@errorName(err)});

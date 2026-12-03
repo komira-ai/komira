@@ -150,3 +150,21 @@ test "reader + judge: the NEEDED entries of a built shared object, its non-glibc
     const clean = try elf.readShared(A, fx.fixture(.{ .runpath = false, .rpath = false, .stray = false }));
     try t.expectEqual(@as(usize, 0), (try sf.judge(A, "libkomira_t.so.1", &.{"libkomira_t.so.1"}, clean.needed, "", &RUNTIME)).len);
 }
+
+test "readNeeded: a missing file, a file that is not ELF, and the NEEDED entries of a built object" {
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(.{ .sub_path = "text.so", .data = "not an object" });
+    try tmp.dir.writeFile(.{ .sub_path = "built.so", .data = fx.fixture(.{ .runpath = false, .rpath = false }) });
+    const dir = try tmp.dir.realpathAlloc(A, ".");
+    var why: []const u8 = "";
+    try t.expect((try sf.readNeeded(A, dir, "missing.so", &why)) == null);
+    try t.expectEqualStrings("cannot be read (FileNotFound)", why);
+    why = "";
+    try t.expect((try sf.readNeeded(A, dir, "text.so", &why)) == null);
+    try t.expect(std.mem.startsWith(u8, why, "is not an ELF shared library ("));
+    why = "";
+    const needed = (try sf.readNeeded(A, dir, "built.so", &why)).?;
+    try expectLines(&.{ "libpthread.so.0", "libstray.so.1", "libc.so.6" }, needed);
+    try t.expectEqualStrings("", why);
+}

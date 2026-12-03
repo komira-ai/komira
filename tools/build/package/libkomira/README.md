@@ -50,7 +50,7 @@ C API (`src/so`), and the check that installs it.
   of Modular's: the C caller opens the host's C++ runtime, then `libkomira.so` with
   `RTLD_NOW | RTLD_LOCAL`, requires `komira_abi_version()` to be the version of
   `komira.h`, and requires libkomira and each runtime library to be mapped
-  from the copy and no `libkomira_*` owner library to be mapped. `libkomira_dist_load_refuses_missing_runtime` is the same check on the
+  from the copy. `libkomira_dist_load_refuses_missing_runtime` is the same check on the
   directory with `libMSupportGlobals.so` left out (`picked_dir`): it passes only if the
   load fails with the loader's error naming that file.
 

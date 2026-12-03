@@ -932,13 +932,13 @@ only in the `libkomira.so` row; the runtime rows are the same files:
 
 | variant | size of `libkomira.so` (bytes) | RUNPATH | highest GLIBC |
 |---|---|---|---|
-| `x86-64-v2` (the floor) | 3543840 | `$ORIGIN/lib:$ORIGIN` | `GLIBC_2.34` |
-| `x86-64-v3` | 3524608 | `$ORIGIN/lib:$ORIGIN:$ORIGIN/../../lib` | `GLIBC_2.34` |
+| `x86-64-v2` (the floor) | 32077328 | `$ORIGIN/lib:$ORIGIN` | `GLIBC_2.34` |
+| `x86-64-v3` | 31967568 | `$ORIGIN/lib:$ORIGIN:$ORIGIN/../../lib` | `GLIBC_2.34` |
 
 x86-64-v3 is built with the toolchain and CPU of `:libkomira` (the row's `target_cpu`);
 the extra `$ORIGIN/../../lib` finds the one `lib/` of the variants directory from
 `variants/x86-64-v3/`. A second level adds one more `libkomira.so` to a native directory, about
-3.4 MiB (derived from the table: 3524608 bytes is 3.36 MiB); the runtime is shared.
+30.5 MiB (derived from the table: 31967568 bytes is 30.49 MiB); the runtime is shared.
 
 ## The header and the golden
 
