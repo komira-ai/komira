@@ -5,6 +5,14 @@ const std = @import("std");
 const lint = @import("lint.zig");
 const Ctx = lint.Ctx;
 
+/// The exit codes by which each tool gives a verdict: 0 a pass, 1 findings.
+/// shellcheck exits 2 when it cannot read a file and 3 or 4 on bad usage;
+/// actionlint exits 2 on bad usage and 3 on a fatal error, a workflow it
+/// cannot read among them; inspect exits 2 on an input it cannot read.
+pub const shellcheck_verdicts = [_]u32{ 0, 1 };
+pub const actionlint_verdicts = [_]u32{ 0, 1 };
+pub const inspect_verdicts = [_]u32{ 0, 1 };
+
 /// Whether shellcheck reads the file's shell from the file itself: a `#!`
 /// first line, or a `# shellcheck shell=` directive in its first five lines.
 pub fn namesShell(text: []const u8) bool {

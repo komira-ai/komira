@@ -155,6 +155,20 @@ fn readAll(a: A, dir: std.fs.Dir, path: []const u8) []u8 {
     return dir.readFileAlloc(a, path, 1 << 28) catch |e| die("cannot read {s}: {s}", .{ path, @errorName(e) });
 }
 
+/// Whether `path` under `dir` is a regular file.
+pub fn isFile(dir: std.fs.Dir, path: []const u8) !bool {
+    const st = dir.statFile(path) catch return false;
+    return st.kind == .file;
+}
+
+/// Whether the readme tool's `generate`, ended by `term`, refused the README.
+pub fn readmeRefused(term: std.process.Child.Term) error{ToolFailed}!bool {
+    return switch (term) {
+        .Exited => |c| c != 0,
+        else => true,
+    };
+}
+
 pub fn packagesUnder(a: A, tree: std.fs.Dir, root: []const u8) ![][]const u8 {
     var names = std.StringHashMap(void).init(a);
     var d = tree.openDir(root, .{ .iterate = true }) catch return &.{};
@@ -241,9 +255,7 @@ fn census(a: A, argv: []const []const u8) !void {
         const dir = try std.fmt.allocPrint(a, "{s}/{s}", .{ root, p });
         var init = false;
         const init_path = try std.fmt.allocPrint(a, "{s}/__init__.mojo", .{dir});
-        if (tree.statFile(init_path)) |st| {
-            init = st.kind == .file;
-        } else |_| {}
+        init = try isFile(tree, init_path);
         if (init) {
             const exps = try scan.exports(a, p, readAll(a, tree, init_path));
             for (exps) |e| {
@@ -255,7 +267,7 @@ fn census(a: A, argv: []const []const u8) !void {
         }
         var readme: []const u8 = "none";
         const readme_path = try std.fmt.allocPrint(a, "{s}/README.md", .{dir});
-        const has_readme = if (tree.statFile(readme_path)) |st| st.kind == .file else |_| false;
+        const has_readme = try isFile(tree, readme_path);
         if (has_readme) {
             const out_dir = try std.fmt.allocPrint(a, "{s}/gen/{s}", .{ scratch, p });
             const examples = try std.fmt.allocPrint(a, "{s}/gen/{s}.examples", .{ scratch, p });
@@ -270,7 +282,7 @@ fn census(a: A, argv: []const []const u8) !void {
                 .Signal => |s| 128 + s,
                 else => 255,
             };
-            if (rc != 0) {
+            if (try readmeRefused(r.term)) {
                 readme = "refused";
                 const log = try std.mem.concat(a, u8, &.{ r.stdout, r.stderr });
                 try notes.writer(a).print("{s}: the readme tool refused {s}/README.md (exit {d}): {s}\n", .{ p, dir, rc, try firstLines(a, log) });

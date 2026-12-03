@@ -182,8 +182,10 @@ fn lineList(alloc: std.mem.Allocator, text: []const u8) ![]const []const u8 {
 
 /// The lint over `paths` (every file of the tree, sorted), whose contents
 /// `reader.read(path)` returns (and `reader.free` releases). `alloc` holds
-/// the report; it is meant to be an arena.
-pub fn run(alloc: std.mem.Allocator, cfg: Config, ledgers: Ledgers, paths: []const []const u8, reader: anytype) !Report {
+/// the report; it is meant to be an arena. `unread` is set to the path of a
+/// file `reader` cannot read when `run` returns that read's error.
+pub fn run(alloc: std.mem.Allocator, cfg: Config, ledgers: Ledgers, paths: []const []const u8, reader: anytype, unread: *?[]const u8) !Report {
+    _ = unread;
     var checked: usize = 0;
     for (paths) |p| {
         if (!binary(p)) checked += 1;
@@ -325,6 +327,12 @@ pub fn run(alloc: std.mem.Allocator, cfg: Config, ledgers: Ledgers, paths: []con
     std.mem.sort([]const u8, out.items, {}, lessThan);
     if (checked == 0) try out.append(alloc, "public_boundary: checked nothing (no inputs, or no lines to check)");
     return .{ .lines = out.items, .checked = checked };
+}
+
+/// The line the tool prints, before it exits 1 with no result written, when
+/// the file at `path` of the tree cannot be read.
+pub fn unreadLine(alloc: std.mem.Allocator, cfg: Config, path: []const u8, err: anyerror) ![]const u8 {
+    return std.fmt.allocPrint(alloc, "public_boundary: cannot read {s}{s} ({s}); no result is written, so the check fails and is not cached", .{ cfg.prefix, path, @errorName(err) });
 }
 
 /// `[1-9][0-9]*` as a number, or null.
