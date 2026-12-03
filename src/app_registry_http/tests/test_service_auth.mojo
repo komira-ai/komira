@@ -595,7 +595,10 @@ def test_every_write_asks_its_action_on_the_app() raises:
     var svc = _service(Login(200, String(ALLOW)))
     var person = _bearer(_token())
     assert_equal(Int(_call(svc, _request(HttpMethod.post(), String("/v1/apps"), person, _record())).status), 201)
-    var updated = _call(svc, _request(HttpMethod.put(), String("/v1/apps/ledger"), person, _update_body(1, "Two.")))
+    # Register's allow is kept for its token and question, so Update asks with
+    # another token: its own question reaches the login service.
+    var other = _bearer(_token(iat=NOW - 1))
+    var updated = _call(svc, _request(HttpMethod.put(), String("/v1/apps/ledger"), other, _update_body(1, "Two.")))
     assert_equal(Int(updated.status), 200)
     var history = _call(svc, _request(HttpMethod.get(), String("/v1/apps/ledger/versions"), person))
     assert_equal(Int(history.status), 200)
