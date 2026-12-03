@@ -1,6 +1,6 @@
 # How do I extract year, month and weekday from a date column?
 
-Call `year(d)`, `month(d)` and `isodow(d)` in SQL, or read `.dt.year`, `.dt.month` and `.dt.weekday` of a date column on a pandas-shaped frame; `dayname(d)` and `monthname(d)` in SQL, and `.dt.day_name()` and `.dt.month_name()`, give the weekday and the month as a name.
+Call `year(d)`, `month(d)` and `isodow(d)` in SQL, or read `.dt.year`, `.dt.month` and `.dt.weekday` of a date column on a pandas-shaped frame; `.dt.day_name()` and `.dt.month_name()` give the weekday and the month as a name.
 
 <!-- include example.py -->
 ```python
@@ -16,13 +16,11 @@ Path("days.csv").write_text(
     "4,2026-12-25\n"
 )
 
-# SQL: year(), month() and isodow() (Monday is 1 ... Sunday is 7) read a date;
-# dayname() and monthname() name its weekday and month.
+# SQL: year(), month() and isodow() (Monday is 1 ... Sunday is 7) read a date.
 with komira.Session() as s:
     s.register_csv("days", "days.csv")
     parts = s.sql(
-        "SELECT d, year(d) AS yr, month(d) AS mon, isodow(d) AS dow,"
-        " dayname(d) AS day, monthname(d) AS month_name"
+        "SELECT d, year(d) AS yr, month(d) AS mon, isodow(d) AS dow"
         " FROM days ORDER BY id"
     )
     print(parts.to_arrow().to_pylist())
@@ -47,7 +45,7 @@ Output:
 
 <!-- include expected_output.txt -->
 ```text
-[{'d': datetime.date(2026, 10, 1), 'yr': 2026, 'mon': 10, 'dow': 4, 'day': 'Thursday', 'month_name': 'October'}, {'d': datetime.date(2026, 10, 3), 'yr': 2026, 'mon': 10, 'dow': 6, 'day': 'Saturday', 'month_name': 'October'}, {'d': datetime.date(2026, 11, 15), 'yr': 2026, 'mon': 11, 'dow': 7, 'day': 'Sunday', 'month_name': 'November'}, {'d': datetime.date(2026, 12, 25), 'yr': 2026, 'mon': 12, 'dow': 5, 'day': 'Friday', 'month_name': 'December'}]
+[{'d': datetime.date(2026, 10, 1), 'yr': 2026, 'mon': 10, 'dow': 4}, {'d': datetime.date(2026, 10, 3), 'yr': 2026, 'mon': 10, 'dow': 6}, {'d': datetime.date(2026, 11, 15), 'yr': 2026, 'mon': 11, 'dow': 7}, {'d': datetime.date(2026, 12, 25), 'yr': 2026, 'mon': 12, 'dow': 5}]
 [{'d': datetime.date(2026, 10, 1), 'year': 2026, 'month': 10, 'weekday': 3, 'day_name': 'Thursday', 'month_name': 'October'}, {'d': datetime.date(2026, 10, 3), 'year': 2026, 'month': 10, 'weekday': 5, 'day_name': 'Saturday', 'month_name': 'October'}, {'d': datetime.date(2026, 11, 15), 'year': 2026, 'month': 11, 'weekday': 6, 'day_name': 'Sunday', 'month_name': 'November'}, {'d': datetime.date(2026, 12, 25), 'year': 2026, 'month': 12, 'weekday': 4, 'day_name': 'Friday', 'month_name': 'December'}]
 [{'id': 2}, {'id': 3}]
 ```
@@ -58,7 +56,7 @@ Output:
 - The weekday number depends on the spelling: SQL `isodow` counts Monday as 1 and Sunday as 7, while `.dt.weekday` (also `.dt.dayofweek`) counts Monday as 0, as pandas does. SQL `dayofweek` counts Sunday as 0.
 - `.dt` also has `quarter`, `day` and `dayofyear`, and for a timestamp column `hour`, `minute` and `second`. Every part is an int64 column, except the names, which are string columns.
 - The example sorts by `id`; `ORDER BY d` and `sort_values("d")` sort by the date, earliest first, with NULLs last.
-- The names are English, as DuckDB's `dayname` and `monthname` are: `Monday` to `Sunday` and `January` to `December`. `.dt.day_name(locale=...)` and `.dt.month_name(locale=...)` are refused, since there is no other language to give. A missing date gives a missing name, and a timestamp gives the name of its date.
+- The names are English, as pandas' default and DuckDB's `dayname` and `monthname` are: `Monday` to `Sunday` and `January` to `December`. `.dt.day_name(locale=...)` and `.dt.month_name(locale=...)` are refused, since there is no other language to give. A missing date gives a missing name, and a timestamp gives the name of its date.
 
 ## Related
 

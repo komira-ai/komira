@@ -4,10 +4,17 @@
 //! npm registry.
 //!
 //! In `<work>/project`, made empty: a package.json that depends on `<main>` at exactly the set's version, and
-//! `npm install --ignore-scripts --engine-strict`, so npm resolves the platform package for this host from the
-//! main package's optionalDependencies and apache-arrow as its peer, as it does for a user. The install is tried
-//! up to `attempts` times, `delay_ms` apart, while the registry catches up with the publish. Then, with no
-//! command between the install and the query:
+//! `npm install --ignore-scripts --engine-strict --prefer-online`, so npm resolves the platform package for this
+//! host from the main package's optionalDependencies and apache-arrow as its peer, as it does for a user.
+//!
+//! The registry serves a version some minutes after its publish. So before the install the registry is asked
+//! for every package of the set (`npm view <name>@<version> version --prefer-online`, in the set's order) every
+//! `delay_ms`, for at most `wait_ms` (10 minutes unless the cases give another bound), until each has
+//! answered with the set's version; a package that answered is not asked again. One that has not answered by
+//! then is refused, naming each such package and npm's last answer for it. With `delay_ms` 0 the registry is
+//! asked once. The install is then tried up to `attempts` times, `delay_ms` apart, `--prefer-online` so that an
+//! attempt asks the registry again rather than reading the answer an earlier one cached. Then, with no command
+//! between the install and the query:
 //!  - package-lock.json holds the main package and at least one platform package of the set, each at the set's
 //!    version and with the set's integrity; it holds no other package of the scope and no package that has an
 //!    install script;
@@ -38,15 +45,21 @@ pub const program =
     \\
 ;
 
+/// The longest the smoke waits for the registry to serve every package of the set before it installs.
+pub const registry_wait_ms: u64 = 10 * std.time.ms_per_min;
+
 pub const Options = struct {
     tools: npm.Tools,
     attempts: u32,
     delay_ms: u64,
-    /// The pause between two install attempts (the cases pass one that only counts).
+    /// The bound of the wait for the registry (`registry_wait_ms`; the cases give another).
+    wait_ms: u64 = registry_wait_ms,
+    /// The pause between two polls of the registry and between two install attempts (the cases pass one that
+    /// only counts).
     pause: Pause,
 };
 
-/// Waits `ms` milliseconds between two install attempts.
+/// Waits `ms` milliseconds between two polls of the registry or two install attempts.
 pub const Pause = struct {
     ctx: *anyopaque,
     pauseFn: *const fn (ctx: *anyopaque, ms: u64) void,
@@ -111,6 +124,60 @@ pub fn checkLock(a: Allocator, why: *[]const u8, set: set_mod.Set, text: []const
     if (platforms == 0) return refuse(a, why, "npm installed no platform package of the set for this host ({d} in the set)", .{set.packages.len - 1});
 }
 
+/// How npm answered a package the registry does not serve yet: for the refusal after the last poll.
+fn lastAnswer(a: Allocator, r: npm.Ran) Error![]const u8 {
+    const out = std.mem.trim(u8, r.stdout, " \t\r\n");
+    if (r.code) |c| {
+        if (c != 0) return try std.fmt.allocPrint(a, "exit status {d}: {s}", .{ c, try common.lastLines(a, r.stderr, 2) });
+        if (out.len == 0) return "no version";
+        return try std.fmt.allocPrint(a, "\"{s}\"", .{out});
+    }
+    return try std.fmt.allocPrint(a, "no exit status (a signal): {s}", .{try common.lastLines(a, r.stderr, 2)});
+}
+
+/// Asks the registry for every package of `set` until each answers `npm view <name>@<version> version` with the
+/// set's version: every `opts.delay_ms`, at most `opts.wait_ms` in all (once when the delay is 0). Refused,
+/// naming each package not served and npm's last answer for it, when the bound is reached.
+pub fn waitForRegistry(a: Allocator, why: *[]const u8, runner: npm.Runner, opts: Options, set: set_mod.Set, log: *std.Io.Writer) !void {
+    const polls: u64 = if (opts.delay_ms == 0) 1 else 1 + opts.wait_ms / opts.delay_ms;
+    const served = try a.alloc(bool, set.packages.len);
+    @memset(served, false);
+    const last = try a.alloc([]const u8, set.packages.len);
+    var poll: u64 = 1;
+    while (true) : (poll += 1) {
+        var missing = std.ArrayList([]const u8).empty;
+        for (set.packages, 0..) |p, i| {
+            if (served[i]) continue;
+            const spec = try std.fmt.allocPrint(a, "{s}@{s}", .{ p.name, p.version });
+            const argv = try opts.tools.argv(a, &.{ "view", spec, "version", "--prefer-online" });
+            const r = try npm.run(a, why, runner, try std.fmt.allocPrint(a, "asking the registry for {s}", .{spec}), argv, opts.tools.work);
+            if (r.code != null and r.code.? == 0 and std.mem.eql(u8, std.mem.trim(u8, r.stdout, " \t\r\n"), p.version)) {
+                served[i] = true;
+                continue;
+            }
+            last[i] = try lastAnswer(a, r);
+            try missing.append(a, spec);
+        }
+        if (missing.items.len == 0) {
+            try log.print("npm_smoke: the registry serves every package of the set at {s} (poll {d})\n", .{ set.version, poll });
+            try log.flush();
+            return;
+        }
+        if (poll >= polls) {
+            var answers = std.ArrayList([]const u8).empty;
+            for (set.packages, 0..) |p, i| {
+                if (!served[i]) try answers.append(a, try std.fmt.allocPrint(a, "{s}@{s}: {s}", .{ p.name, p.version, last[i] }));
+            }
+            return refuse(a, why, "the registry did not serve {s} after a wait of {d} s (polls: {d}, {d} s apart); npm view's last answers: {s}", .{
+                try std.mem.join(a, ", ", missing.items), (polls - 1) * opts.delay_ms / 1000, polls, opts.delay_ms / 1000, try std.mem.join(a, "; ", answers.items),
+            });
+        }
+        try log.print("npm_smoke: the registry does not serve {s} yet (poll {d} of {d}), asking again in {d} s\n", .{ try std.mem.join(a, ", ", missing.items), poll, polls, opts.delay_ms / 1000 });
+        try log.flush();
+        opts.pause.wait(opts.delay_ms);
+    }
+}
+
 /// The install from the registry and the query, in `opts.tools.work`, which must not exist or be empty.
 pub fn run(a: Allocator, why: *[]const u8, runner: npm.Runner, opts: Options, set: set_mod.Set, log: *std.Io.Writer) !void {
     try common.requireFreeDir(a, why, "--work", opts.tools.work);
@@ -121,7 +188,8 @@ pub fn run(a: Allocator, why: *[]const u8, runner: npm.Runner, opts: Options, se
     try common.writeFile(a, why, try std.fs.path.join(a, &.{ project, "smoke.mjs" }), program);
 
     const spec = try std.fmt.allocPrint(a, "{s}@{s}", .{ set.main, set.version });
-    const install = try opts.tools.argv(a, &.{ "install", "--ignore-scripts", "--engine-strict" });
+    try waitForRegistry(a, why, runner, opts, set, log);
+    const install = try opts.tools.argv(a, &.{ "install", "--ignore-scripts", "--engine-strict", "--prefer-online" });
     const what = try std.fmt.allocPrint(a, "installing {s} from the registry", .{spec});
     var attempt: u32 = 1;
     while (true) : (attempt += 1) {

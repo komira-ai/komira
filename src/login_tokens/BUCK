@@ -1,0 +1,46 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Opaque bearer tokens for a login service: session tokens (64 lowercase hex
+# characters), API keys (`ak_` and 64 hex) and invite tokens (`oi_` and 64 hex),
+# each 32 random bytes, kept by a store only as `hash_token`, the SHA-256 of the
+# whole string; `is_api_key` picks the class by the prefix alone; and 6-digit
+# email codes, one random byte per digit with bytes of 250 or more drawn again,
+# so there is no modulo bias. Every generator draws from a `TokenEntropy`:
+# `SystemTokenEntropy` (the system CSPRNG) in production, a scripted one in the
+# tests. It stores nothing and reads no clock. See __init__.mojo.
+#
+# The welded tests:
+# - test_tokens: each class's exact string from pinned bytes; the SHA-256
+#   vectors; the hash never the plaintext, and a stored hash presented as a
+#   bearer finds a different hash; the same bytes under the three classes hash
+#   apart; `is_api_key` on the exact prefix; a short or failed draw makes no
+#   token; two system tokens differ.
+# - test_email_code: each byte below 250 one digit, leading zeros kept; each of
+#   250 to 255 drawn again wherever it falls; every digit reachable at every
+#   position; 25 bytes per digit; a wrong-length or failed draw makes no code.
+# - test_no_product_vocabulary: the sources name no product concept and hold
+#   no early date (komira_test_vocabulary).
+mojo_library(
+    name = "login_tokens",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The full transitive closure of the Mojo libraries this package builds on.
+    deps = [
+        "//src/crypto:crypto",
+        "//src/encoding:encoding",
+    ],
+    test_srcs = [
+        "tests/test_email_code.mojo",
+        "tests/test_no_product_vocabulary.mojo",
+        "tests/test_tokens.mojo",
+    ],
+    test_deps = ["//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary"],
+    test_data = {
+        # The vocabulary test reads the library's own sources, staged at their
+        # repository paths.
+        "tests/test_no_product_vocabulary.mojo": glob(
+            ["**/*.mojo"],
+            exclude = ["tests/**/*.mojo"],
+        ),
+    },
+    visibility = ["PUBLIC"],
+)

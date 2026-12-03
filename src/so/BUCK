@@ -62,7 +62,7 @@ NATIVE_OWNERS = [
 # test_register_text holds register_csv and
 # register_json: a CSV or JSON file registered by name and queried through
 # the session's engine, each CSV dialect argument equal to read_csv's (a
-# header-less table refused at lower as read_csv's is) and the JSON table
+# header-less table named column0, column1 as read_csv's is) and the JSON table
 # equal to read_json's, an unreadable file, an empty name and a
 # taken name refused with nothing registered;
 # test_plan_result holds plan_result, komira_plan_stream's
@@ -99,6 +99,12 @@ NATIVE_OWNERS = [
 # handle of another store), StoreScanFs's add_gcs, the endpoints
 # GcsAccess.at reads and refuses word for word, LazyGcsBackend building on
 # its first verb, and the production backend built without dialing;
+# test_url_path_refused holds a URL given to register_parquet, register_csv,
+# register_json, parquet_schema_bytes, parquet_source_bytes, csv_binding_bytes
+# and json_binding_bytes: refused first as STORAGE_URL_REFUSED word for word
+# (Parquet on a store: bind with add_sql_binding; CSV and JSON on a store: not
+# read yet; any other scheme: no store reads it), before the mode, with no
+# table registered, and recorded at step bind;
 # test_store_fs holds StoreFs's delegation to an S3 bucket and an Azure
 # container (footers, sizes, ranges, listings, writes), a handle of the other
 # store refused, and StoreScanFs serving exactly the buckets it was given, each
@@ -228,6 +234,7 @@ mojo_library(
         "tests/test_sql_cancel.mojo",
         "tests/test_status.mojo",
         "tests/test_store_fs.mojo",
+        "tests/test_url_path_refused.mojo",
     ],
     test_deps = [
         "//src/tests/helpers/komira_test_fake_azure:komira_test_fake_azure",
@@ -239,6 +246,7 @@ mojo_library(
         "tests/test_register_arrow.mojo": ["tests/fixtures/two_columns.parquet"],
         "tests/test_register_text.mojo": ["tests/fixtures/two_columns.parquet"],
         "tests/test_sources.mojo": ["tests/fixtures/two_columns.parquet"],
+        "tests/test_url_path_refused.mojo": ["tests/fixtures/two_columns.parquet"],
     },
     visibility = ["PUBLIC"],
 )
@@ -398,7 +406,17 @@ _LIBKOMIRA = dict(
 
 mojo_shared_lib(
     name = "libkomira",
-    visibility = ["komira//ci:", "komira//tools/build/package/libkomira:", "//node:", "//python:", "//python/tests:", "//src/tests/e2e/pandas_e2e:", "//src/tests/e2e/polars_e2e:"],
+    visibility = [
+        "komira//ci:",
+        "komira//release:",
+        "komira//tools/build/package/libkomira:",
+        "//node:",
+        "//python:",
+        "//python/tests:",
+        "//src/komira:",
+        "//src/tests/e2e/pandas_e2e:",
+        "//src/tests/e2e/polars_e2e:",
+    ],
     **_LIBKOMIRA
 )
 
@@ -505,8 +523,8 @@ cxx_binary(
 # (-1, INT64_MIN) is NULL. And it registers files it writes into
 # $TEST_TMPDIR with komira_register_csv (a `|` file, one with all_varchar)
 # and komira_register_json and queries each by name: the rows are the files'
-# own, and a file registered with no header is refused at lower when
-# queried; a taken name, an empty one and a missing file are refused with
+# own, and a file registered with no header answers under the names
+# column0, column1; a taken name, an empty one and a missing file are refused with
 # the named last error, and the first table keeps answering.
 # And it is a producer of struct ArrowArrayStream written in C, whose
 # callbacks count the library's releases: komira_register_arrow_stream drains

@@ -2,8 +2,8 @@
 # Row pins: every REFUSAL row of sql_scalar_fn_spec, grouped by its reason
 # =============================================================================
 #
-# What it proves: each of the 534 refused names resolves to an FNK_REFUSED
-# row that carries exactly its family's `_R_*` reason (76 families), lowers
+# What it proves: each refused name resolves to an FNK_REFUSED row that
+# carries exactly its family's `_R_*` reason, lowers
 # to no node (so a UDF may take the name) and has op 0 and the open arity
 # sentinels. Every refused name is called, so every one of those rows is
 # taken once.
