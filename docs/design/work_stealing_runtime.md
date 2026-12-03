@@ -68,6 +68,58 @@ point must be able to build it from that setting: the worker count, `max_tasks`,
 `max_registrations`, `blocking_threads` and `blocking_queue` come from the program's config, with
 defaults ([open questions](#open-questions)).
 
+### A library never picks or starts a runtime
+
+**Rule.** Only the final program or shared library picks the runtime, through its build setting. A
+library takes the runtime from its caller: it is generic over `[RT: Runtime]` and uses the reactor
+or `ReactorHandle` its caller passes in. A library never names a concrete runtime type
+(`PerCoreAsyncRuntime`, `BlockingRuntime`, `GcpCloudRunRuntime`, `AwsLambdaRuntime`,
+`WorkStealingRuntime`), and never builds one inside a call to drive its own I/O.
+
+**Because.** A library compiled against one runtime is wrong under every other: it brings the
+runtime the program did not choose into the program. A library that starts a private
+`BlockingRuntime` inside a call blocks the thread that called it. On a worker of
+`WorkStealingRuntime` that thread is a worker, so the call holds a worker and every task queued
+behind it. tokio refuses the same thing: `Runtime::block_on` on a thread that already drives a
+runtime panics with "Cannot start a runtime from within a runtime"
+([tokio `Runtime::block_on`][tokio-block-on]).
+
+**How it is enforced.**
+
+- **A build lint**, `//:runtime_choice_lint` (NEW, a Zig tool beside `//:pointer_lint`). It reads
+  every `.mojo` file of every library under `src/`, outside `tests/`, and refuses a concrete
+  runtime type name. Three kinds of package are not read: `async_rt`, which defines the runtimes;
+  the entry-point packages, which are the only places that build one (`engine_runtime` and
+  `sdk_exec` for the engine, and the komira entry point that the build setting drives); and
+  programs. The packages that break the rule today are rows of a known-uses file
+  (`tools/build/lint/runtime_choice_known.tsv`, one package per line in sorted order). The file only
+  shrinks: the lint fails on a row whose package no longer breaks the rule, so each fix removes its
+  row. Its negative cases are fixtures that name each runtime type in a library (rule T15).
+- **A run-time check**, as in tokio. The C shim of `async_rt` keeps a per-thread "drives a
+  runtime" mark. The worker threads of `PerCoreAsyncRuntime` and `WorkStealingRuntime` set it at
+  start. `BlockingRuntime.new` and `block_on` raise `NestedRuntimeError` ("cannot start a runtime
+  on a thread that drives one") on a marked thread, so a call that the lint cannot see still fails
+  by name instead of holding a worker.
+
+**The packages that break the rule today** (on main at the time of writing). These commands print
+them:
+
+```
+grep -rlE 'PerCoreAsyncRuntime\[' src --include=*.mojo | grep -vE '/tests/|/test_[^/]*\.mojo$|^src/async_rt/' | cut -d/ -f2 | sort -u
+grep -rlE 'BlockingRuntime\[' src --include=*.mojo | grep -vE '/tests/|/test_[^/]*\.mojo$|^src/async_rt/' | cut -d/ -f2 | sort -u
+```
+
+- Libraries that name `PerCoreAsyncRuntime`: `azure_blob`, `gcp_firestore`, `http_client`,
+  `log_index`, `objectstore_gcs`. (`engine_runtime` and `sdk_exec` also name it; they are the
+  engine's entry point and keep it.)
+- Libraries that start a private `BlockingRuntime` inside a call: `apns`, `aws_core`,
+  `broker_coordinator`, `db`, `db_postgres`, `gcp_core`, `gcp_fcm`, `gcp_firestore`,
+  `gcp_monitoring`, `gcp_secret_store`, `gcp_wif`, `http_auth`, `http_client`, `iceberg_catalog`,
+  `job_supervisor`, `kg_llm`, `notify_client`, `oci`, `secrets_azure`, `secrets_conjur`,
+  `smtp_client`, `webpush`, `wns`.
+
+Each is one step in the [order of work](#order-of-work).
+
 ### The Runtime trait: what is generic over it, and what must change
 
 `trait Runtime` (EXISTS, `src/async_rt/runtime/runtime_trait.mojo`) has the members `Sink`,
@@ -264,7 +316,7 @@ notify: the worker runs that task next. A push to the global queue always calls 
 
 **What we copy from tokio** ([`queue.rs`][tokio-queue], [`worker.rs`][tokio-worker],
 [`idle.rs`][tokio-idle], [inject `shared.rs`][tokio-inject], and the scheduler post on
-the [tokio blog][tokio-blog]): the 256-slot local ring, the head word with a separate steal position,
+the tokio blog): the 256-slot local ring, the head word with a separate steal position,
 steal-half, the overflow of 128 tasks plus the new one, the batch size from the global queue, the
 global queue as an intrusive list under a mutex with an atomic length, the LIFO slot and its limit
 of 3 polls (`MAX_LIFO_POLLS_PER_TICK`), the random start of a steal, the limit of half the workers
@@ -604,9 +656,10 @@ with it. The pool never adds a thread.
 - An idle pool thread waits on a wait word with no timeout. It does not spin.
 - What goes here: file reads and writes, file-system requests (`open`, `stat`, `fsync`), hashing a
   large buffer, and every call that parks its thread on its own reactor. That last group is the
-  `BlockingRuntime` calls that dozens of clients make today (for example
+  private `BlockingRuntime` calls that many libraries make today (for example
   `src/aws_core/aws_send.mojo`, `src/gcp_core/token_http.mojo` and `src/db/blocking.mojo`). On
-  the new runtime they run in the pool until they become step machines.
+  the new runtime they run in the pool until they take the runtime from their caller ([a library
+  never picks or starts a runtime](#a-library-never-picks-or-starts-a-runtime)).
 
 **What we do differently from tokio, and why.** tokio's pool starts threads when it needs them, up
 to `max_blocking_threads`, 512 by default, and keeps an idle thread for 10 s
@@ -674,10 +727,10 @@ change, or must stay off the new runtime, before a service uses it there.
 | `src/http_client/session_cache.mojo` (per-pthread TLS session cache) and the HTTP/2 client pool in `src/http_client/client.mojo` | The same: one thread per cache and per pool. | Shared with a lock, or one per task. |
 | `src/http_server/server.mojo`, `HttpServer` (one `Reactor[NoopSink]`, the connection slab and the descriptor map, "per-pthread state") | One thread owns the reactor and every connection on it. Its generic dispatch also asserts `RT.Sink == NoopSink`. | A server shape on the shared reactor, with one task per connection. |
 | `src/async_rt/runtime/tcp_stream.mojo` and `src/db_postgres/wire/pg_tls.mojo` (`poll_completions(-1)`), and `IoOp.wait` in `src/async_rt/ops/io_op.mojo` (`run_once`) | A wait drives the thread's own reactor and blocks the thread until the descriptor is ready. | A blocked worker cannot run other tasks. Such calls run on the blocking pool until they are step machines. |
-| The `BlockingRuntime` per call or per client (for example `src/db/blocking.mojo`, `src/aws_core/aws_send.mojo`, `src/gcp_core/token_http.mojo`, `src/http_auth/jwks_fetch.mojo`) | The call parks its own thread. | The same: on the blocking pool. |
+| The `BlockingRuntime` per call or per client (for example `src/db/blocking.mojo`, `src/aws_core/aws_send.mojo`, `src/gcp_core/token_http.mojo`, `src/http_auth/jwks_fetch.mojo`) | The call parks its own thread, and the library picks its own runtime. | Until its step in the order of work (step 15), the call runs on the blocking pool, whose threads are not marked, so `NestedRuntimeError` does not fire there. Then it takes the reactor handle from its caller. |
 | `src/async_rt/runtime/worker.mojo`, `Worker._ready_cache`; `src/async_rt/runtime/morsel_step_driver.mojo`; `src/async_rt/runtime/parked_morsel_slab.mojo` | A completion is routed only to the worker that owns the reactor. | Not used. The registration table replaces them. |
 | `src/async_rt/runtime/task_context.mojo`, `TaskContext` | A task holds its worker's address and its reactor's address. | Not allowed in a stealable task. |
-| `src/azure_blob/azure_fs.mojo` | Names `PerCoreAsyncRuntime[NoopSink]` as its runtime. | Made generic, or kept on the per-core runtime. |
+| `src/azure_blob/azure_fs.mojo`, `src/gcp_firestore/firestore_watch_source.mojo`, `src/http_client/response_body.mojo`, `src/log_index/idle_index_hook.mojo`, `src/objectstore_gcs/grpc_backend.mojo` | Name `PerCoreAsyncRuntime` in library code. | Made generic over `[RT: Runtime]` (step 14). |
 | `src/async_rt/runtime/runtime.mojo`, `PerCoreAsyncRuntime.poll_completions` | Workers 0 and 1 are "independent async universes", and two threads must not drive one worker. | No change; the new runtime does not share this. |
 | `src/async_rt/runtime/runtime_trait.mojo`, the docstrings of `MODEL_*` and `Runtime` | They say the client branches on the model and sizes pools by `worker_count()`. | Correct the text when the conformer lands. |
 
@@ -721,6 +774,8 @@ That is what the OS does to the thread when it gives the core to another process
 | thread safety | `test_every_step_on_a_new_thread` | Each `StealableTask` in `async_rt` gives the same result when each step runs on a different thread. |
 | thread safety | the negative cases of `//:steal_lint` | A `StealableTask` with each denied field type fails the lint. |
 | channels | `test_oneshot_receiver_never_takes_an_empty_slot`, `test_broadcast_lap_during_copy_is_detected` | The two cross-thread races in the channel table above. |
+| runtime choice | `test_blocking_runtime_on_a_worker_thread_raises_nested_runtime_error` | A task on `WorkStealingRuntime`, and a shard on `PerCoreAsyncRuntime`, that build a `BlockingRuntime` get `NestedRuntimeError` with the full message. |
+| runtime choice | the negative cases of `//:runtime_choice_lint`, and `test_known_use_row_for_a_clean_package_fails` | A library that names each runtime type fails the lint; a known-uses row for a package that no longer breaks the rule fails it too. |
 | conformance | `test_work_stealing_runtime_conforms_runtime` | `RUNTIME_MODEL == MODEL_WORK_STEALING`, `TASKS_ARE_THREAD_PINNED == False`, and generic code monomorphizes over it. |
 
 **The outside measurement that decides it.** A service's p99 request latency on a host where other
@@ -771,8 +826,29 @@ Each step is one pull request in this repository. Each lists its first tests fro
 12. **`http_client`: `SharedPool` and the model branch.** Then an HTTP server shape with one task
     per connection on the shared reactor.
 
-After step 7 a service can run on the runtime with its I/O on the blocking pool. After step 12 its
-HTTP traffic runs on the shared reactor.
+13. **`//:runtime_choice_lint`, its known-uses file, and the run-time `NestedRuntimeError`
+    check.** The file lists every package of the two lists in [A library never picks or starts a
+    runtime](#a-library-never-picks-or-starts-a-runtime).
+    Tests: the lint's negative cases; `test_known_use_row_for_a_clean_package_fails`;
+    `test_blocking_runtime_on_a_worker_thread_raises_nested_runtime_error`.
+14. **One step per library that names `PerCoreAsyncRuntime`:** `azure_blob`, `gcp_firestore`,
+    `http_client`, `log_index`, `objectstore_gcs`. Each becomes generic over `[RT: Runtime]` and
+    removes its row from the known-uses file.
+    Tests: each package's existing tests, run with the runtime the test passes in.
+15. **One step per library that starts a private `BlockingRuntime`:** `apns`, `aws_core`,
+    `broker_coordinator`, `db`, `db_postgres`, `gcp_core`, `gcp_fcm`, `gcp_firestore`,
+    `gcp_monitoring`, `gcp_secret_store`, `gcp_wif`, `http_auth`, `http_client`,
+    `iceberg_catalog`, `job_supervisor`, `kg_llm`, `notify_client`, `oci`, `secrets_azure`,
+    `secrets_conjur`, `smtp_client`, `webpush`, `wns`. Each call takes the reactor handle from its
+    caller instead, and the package removes its row. A synchronous caller passes the reactor of the
+    `BlockingRuntime` its program built.
+    Tests: each package's existing tests, run with a caller-supplied runtime; for each, a case
+    that calls it from a task on `WorkStealingRuntime` and finishes without `NestedRuntimeError`.
+
+Step 13 depends on nothing above, and can land first, so no new use appears while the rest land.
+Steps 14 and 15 come after step 9, so each library changes once, to take a `ReactorHandle`. After
+step 7 a service can run on the runtime with its I/O on the blocking pool. After step 12 its HTTP
+traffic runs on the shared reactor. After step 15 no library picks a runtime.
 
 ## Sources
 
@@ -784,7 +860,7 @@ HTTP traffic runs on the shared reactor.
   [`runtime/blocking/pool.rs`][tokio-blocking],
   [`runtime/builder.rs`][tokio-builder], [`RuntimeMetrics`][tokio-metrics],
   [`task::spawn`][tokio-spawn].
-- "Making the Tokio scheduler 10x faster", a post on the [tokio blog][tokio-blog] that describes
+- "Making the Tokio scheduler 10x faster", a post on the tokio blog that describes
   the local queue, steal-half, the LIFO slot and the searching limit.
 - [`std::thread::available_parallelism`][rust-available-parallelism].
 - In this repository: [async_runtime.md](async_runtime.md), `src/async_rt/runtime/` and
@@ -801,10 +877,10 @@ HTTP traffic runs on the shared reactor.
 [tokio-builder]: https://docs.rs/tokio/latest/tokio/runtime/struct.Builder.html
 [tokio-metrics]: https://docs.rs/tokio/latest/tokio/runtime/struct.RuntimeMetrics.html
 [tokio-spawn]: https://docs.rs/tokio/latest/tokio/task/fn.spawn.html
+[tokio-block-on]: https://docs.rs/tokio/latest/tokio/runtime/struct.Runtime.html#method.block_on
 [tokio-time]: https://github.com/tokio-rs/tokio/blob/master/tokio/src/runtime/time/mod.rs
 [tokio-scheduled-io]: https://github.com/tokio-rs/tokio/blob/master/tokio/src/runtime/io/scheduled_io.rs
 [tokio-coop]: https://github.com/tokio-rs/tokio/blob/master/tokio/src/task/coop/mod.rs
-[tokio-blog]: https://tokio.rs/blog
 [rust-available-parallelism]: https://doc.rust-lang.org/std/thread/fn.available_parallelism.html
 
 ## Open questions
