@@ -43,6 +43,7 @@ mojo_library(
         "//src/log:log",
         "//src/metrics:metrics",
         "//src/name_registry:name_registry",
+        "//src/net:net",
         "//src/secret_store:secret_store",
         "//src/spsc_ring:spsc_ring",
         "//src/trace:trace",

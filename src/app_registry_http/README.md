@@ -42,7 +42,7 @@ its own, `--environment-id` and `--organization-id`; neither has a default.
 ```mojo module
 from std.testing import assert_equal, assert_false
 from app_framework import AppFlags
-from app_registry_http import registry_config, registry_settings
+from app_registry_http import RegistryConfig, registry_config, registry_settings
 
 
 def main() raises:
@@ -55,8 +55,9 @@ def main() raises:
     line.append(String("--environment-id=demo"))
     line.append(String("--organization-id=5b0c2f8e-3d4a-4c71-9e2b-7a1f6d3c8e90"))
     var start = AppFlags.parse(line, registry_settings(), version=String("1"))
-    var config = registry_config(start.take_flags())
+    var config: RegistryConfig = registry_config(start.take_flags())
     assert_equal(config.environment_id, "demo")
+    assert_equal(config.organization_id, "5b0c2f8e-3d4a-4c71-9e2b-7a1f6d3c8e90")
     assert_equal(config.app_id.to_hyphenated(), "8c2d7e41-6a95-4f0b-b3d8-1e9a5c7f2b06")
 
     # Without --environment-id the registry does not start.
@@ -191,4 +192,76 @@ def main() raises:
     var anonymous = service.dispatch[Rt](reactor, HttpRequest(HttpMethod.get(), String("/v1/apps")))
     assert_equal(Int(anonymous.status), 401)
     assert_equal(parse_json_bytes(anonymous.body).get(String("error")).get(String("code")).as_string(), "missing_token")
+```
+
+## The parts around the calls
+
+The service reads time only through a `RegistryClock` and draws app ids only
+through an `AppIdSource`: `SystemRegistryClock` and `UuidV7AppIds` in a
+deployment, `FixedRegistryClock` in a test. The login service's check names
+an app by `resource_id`, a name-based UUID of the resource type, the
+environment and the name, so an app has its id before it is registered. The
+`HealthBoard` keeps the `Health` each app last reported, and every refusal is
+a `WireError`, whose `response()` is the reply on the wire.
+
+```mojo module
+from std.testing import assert_equal, assert_true
+from app_registry_http import (
+    AppIdSource,
+    FixedRegistryClock,
+    HEALTH_UNKNOWN,
+    Health,
+    HealthBoard,
+    RESOURCE_TYPE_APP,
+    RESOURCE_TYPE_APP_LIST,
+    RegistryClock,
+    SystemRegistryClock,
+    UuidV7AppIds,
+    WireError,
+    resource_id,
+)
+
+
+def stamp[K: RegistryClock](mut clock: K) -> Int64:
+    return clock.now_us()
+
+
+def two_ids[G: AppIdSource](mut ids: G) raises -> Bool:
+    return ids.next_app_id() != ids.next_app_id()
+
+
+def main() raises:
+    var fixed = FixedRegistryClock(1800000000000000)
+    assert_equal(stamp(fixed), 1800000000000000)
+    var wall = SystemRegistryClock()
+    assert_true(stamp(wall) > 0)
+    var ids = UuidV7AppIds()
+    assert_true(two_ids(ids))
+
+    # The same type, environment and name give the same id; any change does not.
+    var docs = resource_id(RESOURCE_TYPE_APP, String("demo"), String("docs")).to_hyphenated()
+    assert_equal(docs, resource_id(RESOURCE_TYPE_APP, String("demo"), String("docs")).to_hyphenated())
+    assert_true(docs != resource_id(RESOURCE_TYPE_APP, String("prod"), String("docs")).to_hyphenated())
+    assert_true(docs != resource_id(RESOURCE_TYPE_APP_LIST, String("demo"), String("")).to_hyphenated())
+
+    # Health: unknown since the board started, then the last state reported;
+    # the same state again keeps when it began.
+    var board = HealthBoard(started_us=100)
+    assert_equal(board.health_of(String("docs")).state, HEALTH_UNKNOWN)
+    board.report(String("docs"), String("ok"), now_us=200)
+    board.report(String("docs"), String("ok"), now_us=300)
+    var health: Health = board.health_of(String("docs"))
+    assert_equal(health.state, "ok")
+    assert_equal(health.since_us, 200)
+
+    # A refusal and its reply.
+    var refused = WireError("app_not_found", String("no app is named docs")).response()
+    assert_equal(Int(refused.status), 404)
+    assert_equal(
+        String(from_utf8=Span(refused.body)),
+        '{"error":{"code":"app_not_found","message":"no app is named docs"}}',
+    )
+    var later = WireError.unavailable(String("the store is down"), 900).response()
+    assert_equal(Int(later.status), 503)
+    assert_equal(later.headers[String("retry-after")], "300")
 ```
