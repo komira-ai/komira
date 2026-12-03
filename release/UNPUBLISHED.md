@@ -46,10 +46,13 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`agg`](../src/agg/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`agg_api`](../src/agg_api/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`apns`](../src/apns/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `push_provider`, `secret_store` |
+| [`app_framework`](../src/app_framework/) | depends on an unpublished library | imports `authz_live`, `http_auth`, `identity_token`, `secret_store` |
+| [`app_record`](../src/app_record/) | none | every library it imports is published, and its README.md holds 2 examples |
+| [`app_registry`](../src/app_registry/) | depends on an unpublished library | imports `async_rt`, `db` |
 | [`arrow`](../src/arrow/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`arrow_ipc`](../src/arrow_ipc/) | depends on an unpublished library | imports `arrow` |
 | [`async_rt`](../src/async_rt/) | native dependency pending | owns C (reactor/_posix_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
-| [`auth_store`](../src/auth_store/) | depends on an unpublished library | imports `async_rt`, `db`, `directory`, `login_tokens`, `password` |
+| [`auth_store`](../src/auth_store/) | depends on an unpublished library | imports `async_rt`, `db`, `directory`, `login_tokens`, `password`, `totp` |
 | [`authz_api`](../src/authz_api/) | depends on an unpublished library | imports `async_rt`, `http_server` |
 | [`authz_live`](../src/authz_live/) | depends on an unpublished library | imports `async_rt`, `authz_api`, `http_server`, `identity_token` |
 | [`avro`](../src/avro/) | depends on an unpublished library | imports `arrow`, `async_rt`, `fs`, `row_format` |
@@ -229,6 +232,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`scan_planning`](../src/scan_planning/) | depends on an unpublished library | imports `arrow`, `fs`, `plan_expr` |
 | [`scan_resolver`](../src/scan_resolver/) | depends on an unpublished library | imports `arrow`, `plan_expr`, `scan_source` |
 | [`scan_source`](../src/scan_source/) | native dependency pending | owns C (native/komira_scan_source_inmem_id.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
+| [`scip_markdown`](../src/scip_markdown/) | depends on an unpublished library | imports `kg_scip` |
 | [`scip_mojo`](../src/scip_mojo/) | depends on an unpublished library | imports `kg_scip` |
 | [`scip_proto`](../src/scip_proto/) | depends on an unpublished library | imports `kg_scip` |
 | [`scip_zig`](../src/scip_zig/) | depends on an unpublished library | imports `kg_scip` |
@@ -257,6 +261,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`table_store`](../src/table_store/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`telemetry_read`](../src/telemetry_read/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`telemetry_store`](../src/telemetry_store/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`totp`](../src/totp/) | none | every library it imports is published, and its README.md holds 3 examples |
 | [`tpch_answers`](../src/tpch_answers/) | test-only | the reference answers komira's benchmark queries are checked against |
 | [`tstr_codec`](../src/tstr_codec/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`udf`](../src/udf/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
