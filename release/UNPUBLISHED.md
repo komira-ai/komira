@@ -46,7 +46,9 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`agg`](../src/agg/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`agg_api`](../src/agg_api/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`apns`](../src/apns/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `push_provider`, `secret_store` |
+| [`app_framework`](../src/app_framework/) | depends on an unpublished library | imports `authz_live`, `http_auth`, `identity_token`, `secret_store` |
 | [`app_record`](../src/app_record/) | none | every library it imports is published, and its README.md holds 2 examples |
+| [`app_registry`](../src/app_registry/) | depends on an unpublished library | imports `async_rt`, `db` |
 | [`async_rt`](../src/async_rt/) | native dependency pending | owns C (reactor/_posix_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
 | [`auth_store`](../src/auth_store/) | depends on an unpublished library | imports `async_rt`, `db`, `directory`, `login_tokens`, `password`, `totp` |
 | [`authz_api`](../src/authz_api/) | depends on an unpublished library | imports `async_rt`, `http_server` |
