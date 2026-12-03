@@ -249,6 +249,9 @@ The package exports these names and nothing else. The test `exports_test` holds 
 | `session.registerParquet(name, path): Promise<void>` | `komira_register_parquet`. `path` is a `string` or a `file:` `URL`. A relative path resolves against the working directory when the call is made, as Node's `fs` does, and `~` is not expanded. Registering a name again replaces it |
 | `session.registerCsv(name, path, options?)`, `session.registerNdjson(name, path)` | CSV and newline-delimited JSON. They arrive with libkomira calls that register those formats by name. No design has those calls yet: [libkomira_run_abi.md](libkomira_run_abi.md) §7 says only "the later source calls", and today's `komira_csv_binding` and `komira_json_binding` return bindings, not registrations. The CSV options are the ones `komira_csv_binding` takes: `{ delimiter?: string, header?: boolean, allVarchar?: boolean }` |
 | `session.sql(query): Promise<Result>` | runs one SQL statement through `komira_sql_stream`. **The official door of the first release**. A later second argument, `sql(query, bindings?)`, binds sources for one statement ([credentials_and_writes.md](credentials_and_writes.md) decision 12) |
+| `session.addSqlBinding(name, source): Promise<void>` | binds a SQL name to a `files` source, replacing a table of that name, as Python's `add_sql_binding` (decision 12 of [credentials_and_writes.md](credentials_and_writes.md)). On the session's thread the source's credential is sealed under its name (`komira_credential_add`, `_set`, `_seal`), then `komira_add_sql_binding` (ABI 1.10) binds the `WireBoundSource` bytes, which carry the credential's name and never a value. A refusal rejects with the library's `KomiraError`, step `bind`, naming no secret |
+| `files(location, options?): FileSource` | Parquet files at a local path or glob, or at an `s3://`, `gs://` or `az://` location, as Python's `komira.files`. The options are `{ credential?, endpoint?, region?, urlStyle? }`; `credential` defaults to `AMBIENT`. A local path resolves as `registerParquet`'s does. A credential of another store, or a credential or setting on a local path, is a `RangeError` |
+| `AwsKeys`, `AwsProfile`, `GcpServiceAccount`, `GcpToken`, `AzureKey`, `AzureSas`, `AMBIENT`, `ANONYMOUS` | the credentials, as Python's: `new AwsKeys(name, { keyId, secret, sessionToken? })` and so on, the options in camelCase, and the two built-in values. The type they share is `Credential`. A credential's fields are held off the object, so it has no own property; `String` and `util.inspect` show each secret as `<set>`, and `JSON.stringify` gives `{}` |
 | `session.close()`, `session.closed`, `session[Symbol.dispose]()`, `session[Symbol.asyncDispose]()` | closing is idempotent, and `using` / `await using` close the session |
 | `Result` | the answer of one `sql` call: `toArrow(): Promise<Table>`, and `[Symbol.asyncIterator]()`, which yields `apache-arrow` `RecordBatch`es |
 | `sql(query)`, `registerParquet(name, path)` | the same calls on a default session (below) |
@@ -397,9 +400,9 @@ session's thread, so it is not offered.
   isolate. The plan door refuses an envelope with UDFs by name until then.
 - **Remote jobs.** These submit an `OptimizedPlan` to a job manager, after its codec exists
   ([optimized_plan.md](optimized_plan.md)).
-- **Also later:** object stores and credentials, bound as in every SDK
-  (`s.addSqlBinding(name, source)`, and `s.sql(query, { orders_table })` for one statement,
-  [credentials_and_writes.md](credentials_and_writes.md) decision 12); writes; progress; `explain()`
+- **Also later:** a source bound for one statement, `s.sql(query, { orders_table })`
+  ([credentials_and_writes.md](credentials_and_writes.md) decision 12; `s.addSqlBinding(name,
+  source)` binds one to the session, above); writes; progress; `explain()`
   through `komira_plan_render`.
 
 ## 3. Packaging

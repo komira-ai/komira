@@ -1,6 +1,6 @@
 // The calls over the real libkomira: the version, the error path with the
-// session's last error, the Parquet schema, the rendered plan and the
-// lifetime of a session. The library is loaded by path, as a host does. The
+// session's last error, the Parquet schema, the rendered plan, a credential
+// sealed and a source bound, and the lifetime of a session. The library is loaded by path, as a host does. The
 // calls on a session return Promises (the session thread, thread.test.mjs);
 // misuse of the addon throws before anything is queued.
 import assert from 'node:assert/strict';
@@ -230,4 +230,82 @@ test('a session whose calls ran on its thread and that is never freed is freed o
   const after = addon.sessionStats();
   assert.equal(after.created - before.created, 1);
   assert.equal(after.freed - before.freed, 1, 'the finalizer did not free the session exactly once');
+});
+
+// The WireBoundSource of a local location read with the credential named
+// `credential`: files { location, access { credential } } (src/files.ts).
+function boundSource(location, credential) {
+  const field = (n, bytes) => {
+    const out = [(n << 3) | 2];
+    for (let len = bytes.length; ; len >>>= 7) {
+      out.push(len > 0x7f ? (len & 0x7f) | 0x80 : len);
+      if (len <= 0x7f) break;
+    }
+    return [...out, ...bytes];
+  };
+  const text = (n, s) => field(n, [...Buffer.from(s)]);
+  return Uint8Array.from(field(1, [...text(1, location), ...field(2, text(1, credential))]));
+}
+
+test('addSqlBinding seals a credential and binds a source on the session thread, naming the call that failed', async () => {
+  const s = session();
+  try {
+    // AwsKeys (kind 1): KOMIRA_FIELD_KEY_ID and KOMIRA_FIELD_SECRET, sealed; then the local file, read now.
+    const SECRET = 'not-a-real-secret-value';
+    const keys = { kind: 1, name: 'lake', fields: [[1, 'AKIDEXAMPLE'], [2, SECRET]] };
+    assert.equal(await addon.addSqlBinding(s, 'two', boundSource(PARQUET, 'ambient'), keys), undefined);
+    assert.equal(await addon.addSqlBinding(s, 'two', boundSource(PARQUET, 'ambient'), null), undefined);
+    // Each refusal names the call that failed, and the library's text, which quotes no value.
+    const failed = async (source, credential) => {
+      const err = await addon.addSqlBinding(s, 't', source, credential).then(() => assert.fail('not refused'), (e) => e);
+      assert.deepEqual([err.status, err.code, err.message.includes(SECRET)], [-3, 'KOMIRA_ERR_ENGINE', false], err.message);
+      return err.message;
+    };
+    const local = boundSource(PARQUET, 'ambient');
+    assert.match(await failed(new Uint8Array(), null), /^komira_add_sql_binding failed \(status -3\): BIND_SOURCE_MALFORMED: /);
+    assert.equal(
+      await failed(local, { kind: 99, name: 'x', fields: [] }),
+      'komira_credential_add failed (status -3): CREDENTIALS_INVALID: add credential: kind 99 is not a KOMIRA_CRED_* kind',
+    );
+    assert.equal(
+      await failed(local, { kind: 1, name: 'x', fields: [[1, 'AKIDEXAMPLE'], [6, SECRET]] }),
+      'komira_credential_set failed (status -3): CREDENTIALS_INVALID: set credential=x: AwsKeys has no token=',
+    );
+    assert.equal(
+      await failed(local, { kind: 1, name: 'x', fields: [[1, 'AKIDEXAMPLE']] }),
+      'komira_credential_seal failed (status -3): CREDENTIALS_INVALID: seal credential=x: AwsKeys needs secret=',
+    );
+    // The session takes its next call.
+    assert.equal(await addon.registerParquet(s, 'two', PARQUET), undefined);
+  } finally {
+    await addon.freeSession(s);
+  }
+});
+
+test('addSqlBinding refuses arguments of the wrong kind before anything is queued', async () => {
+  const s = session();
+  const source = boundSource(PARQUET, 'ambient');
+  const cases = [
+    [[s, 'two', 'not bytes', null], 'the source must be a Uint8Array'],
+    [[s, 'two', source, 5], 'the credential must be an object or null'],
+    [[s, 'two', source, undefined], 'the credential must be an object or null'],
+    [[s, 'two', source, { kind: '1', name: 'x', fields: [] }], 'the credential kind must be an integer number'],
+    [[s, 'two', source, { kind: 1, name: 7, fields: [] }], 'the credential name must be a string'],
+    [[s, 'two', source, { kind: 1, name: 'a\0b', fields: [] }], 'the credential name must not contain a NUL byte'],
+    [[s, 'two', source, { kind: 1, name: 'x', fields: {} }], 'the credential fields must be an array'],
+    [[s, 'two', source, { kind: 1, name: 'x', fields: [5] }], 'a credential field must be a [field, value] pair'],
+    [[s, 'two', source, { kind: 1, name: 'x', fields: [['1', 'v']] }], 'a credential field must be an integer number'],
+    [[s, 'two', source, { kind: 1, name: 'x', fields: [[1.5, 'v']] }], 'a credential field must be an integer number'],
+    [[s, 'two', source, { kind: 2 ** 32 + 1, name: 'x', fields: [] }], 'the credential kind must be an integer number'],
+    [[s, 'two', source, { kind: NaN, name: 'x', fields: [] }], 'the credential kind must be an integer number'],
+    [[s, 'two', source, { kind: 1, name: 'x', fields: [[1, 'v'], [2, 7]] }], 'a credential value must be a string'],
+    [[s, 7, source, null], 'name must be a string'],
+    [[{}, 'two', source, null], 'session must be a value returned by newSession()'],
+  ];
+  for (const [args, message] of cases) {
+    assert.throws(() => addon.addSqlBinding(...args), { name: 'TypeError', code: 'KOMIRA_ARG', message });
+  }
+  assert.throws(() => addon.addSqlBinding(s, 'two', source), { name: 'TypeError', code: 'KOMIRA_ARG', message: 'too few arguments' });
+  await addon.freeSession(s);
+  assert.throws(() => addon.addSqlBinding(s, 'two', source, null), { code: 'KOMIRA_SESSION_FREED' });
 });
