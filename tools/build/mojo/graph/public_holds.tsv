@@ -1,2 +1,0 @@
-# The holds of the graph snapshot's public boundary check (`public` in BUCK; the format is that of
-# tests/public_boundary_holds.tsv). None: a finding in the snapshot fails the build.

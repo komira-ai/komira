@@ -118,7 +118,6 @@ load("@prelude//linking:link_info.bzl", "Archive", "ArchiveLinkable", "LibOutput
 load("@prelude//linking:types.bzl", "Linkage")
 load(":defs.bzl", "adopt_link_tail", "adopt_readme_test")
 load(":dlopen.bzl", "DLOPEN_ATTRS", "dlopen_closure", "dlopen_refusal", "dlopen_rows")
-load(":graph.bzl", "GRAPH_ATTRS", "library_graph", "tests_graph")
 load(":native_facts.bzl", "native_facts")
 load(":opt_level.bzl", "TEST_OPT_LEVEL")
 load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "MojoToolchainInfo", "mojo_pkg_children", "welded_tests_info")
@@ -273,11 +272,6 @@ def _impl(ctx):
     system_libs = merge_system_libs([own_system_libs(ctx.attrs.lib), dep_system_libs(deps)])
     gate = readme_gate(ctx, ctx.attrs.toolchain[MojoToolchainInfo], import_name, pkgs, adopt_link_tail(c_link), run_args([], system_libs), True, adopt_readme_test, owner = bool(native.c_direct), rerun = rerun_env(ctx))
     test_subtargets = {}
-    # The graph of the sources and of the test files (graph.bzl), as a mojo_library's.
-    lib_graph = library_graph(ctx, ctx.attrs.srcs, deps)
-    test_graph = tests_graph(ctx, lib_graph, ctx.attrs.test_srcs, deps)
-    if test_graph != None:
-        test_subtargets["graph"] = test_graph
     if gate != None:
         markers = markers + [gate.marker]
         test_subtargets["readme"] = [DefaultInfo(
@@ -291,7 +285,7 @@ def _impl(ctx):
             sub_targets = {
                 "src": [DefaultInfo(default_output = src_dir)],
                 "tests": [DefaultInfo(default_outputs = markers, sub_targets = test_subtargets)],
-            } | lib_graph,
+            },
         ),
         MojoInfo(
             c_link = c_link,
@@ -332,7 +326,7 @@ _adopted = rule(
         "test_srcs": attrs.list(attrs.source()),
         "test_runs": attrs.dep(),
         "toolchain": attrs.toolchain_dep(default = "toolchains//:mojo", providers = [MojoToolchainInfo]),
-    } | DLOPEN_ATTRS | GRAPH_ATTRS | HANG_LIMIT_ATTRS | RERUN_ATTRS,
+    } | DLOPEN_ATTRS | HANG_LIMIT_ATTRS | RERUN_ATTRS,
 )
 
 def _mojo_adopted_library(**kwargs):

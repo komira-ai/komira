@@ -95,11 +95,6 @@ mojo_library(
   exactly those sonames
   ([Conda packages](../../../packaging/conda/README.md#a-library-that-opens-a-shared-library-at-run-time)).
 
-- **`[graph]`** (every `mojo_library`, `mojo_test` and `mojo_adopted_library`): an index of the
-  target's `.mojo` sources, the symbols they make public and a key over its inputs; `[tests][graph]` is
-  that of a library's welded tests. `graph_indexer` (optional) names an indexer in place of the default
-  one. See [graph.md](graph.md).
-
 Output layout of a library `L` with import name `I`:
 
 ```
@@ -108,8 +103,6 @@ L/pkg/I.mojoc       the public package, gated on every test's PASS marker
 L/src/I/...         the staged package sources
 L/tests/<t>/...     one binary and one PASS marker per test
 L/tests/readme/...  the README's generated program, binary and marker
-L/L.graph/...       the library's [graph]: files/, public.syms, graph.key (graph.md)
-L/L.tests.graph/... the tests' [tests][graph], when there are test_srcs
 ```
 
 ### README examples

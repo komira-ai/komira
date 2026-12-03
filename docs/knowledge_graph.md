@@ -10,12 +10,6 @@ Its source of a library's declarations is in place: the build rule
 the pinned compiler's `mojo doc` on a library and makes the JSON a build
 output. That JSON holds no source locations.
 
-Each Mojo library has a `[graph]` sub-target
-([tools/build/mojo/graph.md](../tools/build/mojo/graph.md)): an index of its sources, the symbols it
-makes public, and a key that changes when its sources or its direct dependencies' public symbols change.
-`//tools/build/mojo/graph:repo` puts the graph of every library of `//src` in one directory. Nothing
-reads either yet.
-
 The library [`kg_code`](../src/kg_code/) derives the graph's nodes
 and edges from that JSON, `buck2 uquery` JSON, the import lines of the
 sources and the `governs:` front matter of documents. Nothing stores or

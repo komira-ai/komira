@@ -280,30 +280,6 @@ jobs:
         with:
           args: bxl komira//tools/build/readme_e2e/cases.bxl:run
           assert-remote: ${{ steps.assert.outputs.path }}
-      # Selector agreement (tools/build/mojo/graph/README.md): over the landed commits of
-      # agreement/commits.list, the tests whose `[graph]` key a commit changes are among those
-      # its graph inputs reach, and those among the ones the selector selects. The tool reads
-      # the commits from git (this checkout holds main's history) and writes their files.
-      - name: build the agreement tool
-        timeout-minutes: 30
-        id: agreement
-        run: echo "path=$(./buck2 build komira//tools/build/mojo/graph:agreement --show-full-simple-output)" >> "$GITHUB_OUTPUT"
-      - name: build the syntactic indexer
-        timeout-minutes: 30
-        id: syntactic
-        run: echo "path=$(./buck2 build komira//tools/build/mojo/graph:syntactic --show-full-simple-output)" >> "$GITHUB_OUTPUT"
-      - name: the files of the agreement commits
-        timeout-minutes: 10
-        env:
-          AGREEMENT: ${{ steps.agreement.outputs.path }}
-          SYNTACTIC: ${{ steps.syntactic.outputs.path }}
-        run: '"$AGREEMENT" --commits tools/build/mojo/graph/agreement/commits.list --git git --indexer "$SYNTACTIC" --work "$RUNNER_TEMP/agreement" --out "$RUNNER_TEMP/agreement.txt"'
-      - name: the selector agrees with the graph
-        timeout-minutes: 30
-        uses: ./.github/actions/buck2-farm
-        with:
-          args: bxl komira//tools/build/mojo/graph/agreement.bxl:check @tools/build/mojo/graph/agreement_changes.args @${{ runner.temp }}/agreement.txt
-          assert-remote: ${{ steps.assert.outputs.path }}
       # The standalone tests of the list (the tests cell is built, never run,
       # as `./buck2 build tests//functional/...` builds it). The step exists
       # when the list holds a target that is not of that cell.
