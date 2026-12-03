@@ -15,11 +15,13 @@
 # credential store also checks the email before it inserts, so a backend
 # without unique constraints refuses a second credential with an email too.
 # An API key is looked up by its key hash, which is UNIQUE, and listed by its
-# organization, which has an index of its own.
+# organization, which has an index of its own. A second factor, an elevation
+# and a session policy are each looked up by their whole primary key.
 #
 # Steps are only ever added at the end, so a database migrated by an earlier
 # chain takes the new steps and keeps its rows. The API key table came after
-# the first three steps.
+# the first three steps, and the second factor, elevation and session policy
+# tables after the API key's two.
 # =============================================================================
 
 from async_rt.reactor.reactor import Reactor
@@ -80,6 +82,37 @@ def auth_store_migrations() -> List[Migration]:
         out,
         String("CREATE INDEX IF NOT EXISTS api_key_org ON api_key (org)"),
         "auth_store_v2_api_key_by_org_index",
+    )
+    _step(
+        out,
+        String(
+            "CREATE TABLE IF NOT EXISTS user_2fa (user_id UUID NOT NULL,"
+            " org UUID NOT NULL, secret_b32 TEXT NOT NULL,"
+            " enabled BIGINT NOT NULL, recovery_hashes TEXT NOT NULL,"
+            " created_at BIGINT NOT NULL, confirmed_at BIGINT NOT NULL,"
+            " version BIGINT NOT NULL, PRIMARY KEY (user_id, org))"
+        ),
+        "auth_store_v3_user_2fa",
+    )
+    _step(
+        out,
+        String(
+            "CREATE TABLE IF NOT EXISTS session_org_elevation (session_id UUID NOT NULL,"
+            " org UUID NOT NULL, elevated_at BIGINT NOT NULL,"
+            " expires_at BIGINT NOT NULL, version BIGINT NOT NULL,"
+            " PRIMARY KEY (session_id, org))"
+        ),
+        "auth_store_v3_session_org_elevation",
+    )
+    _step(
+        out,
+        String(
+            "CREATE TABLE IF NOT EXISTS org_session_policy (org UUID PRIMARY KEY,"
+            " idle_timeout_s BIGINT NOT NULL, absolute_timeout_s BIGINT NOT NULL,"
+            " enforce_2fa BIGINT NOT NULL, updated_at BIGINT NOT NULL,"
+            " version BIGINT NOT NULL)"
+        ),
+        "auth_store_v3_org_session_policy",
     )
     return out^
 

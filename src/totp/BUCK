@@ -1,0 +1,46 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Second-factor codes: RFC 6238 time-based one-time codes over HMAC-SHA256
+# (6 digits, a 30-second step, one step of skew either side), the otpauth://
+# provisioning URI, and single-use recovery codes stored as a JSON array of
+# SHA-256 hashes. Pure: no clock, no state, no I/O. See __init__.mojo.
+#
+# The welded tests:
+# - test_rfc6238_sha256_vectors: RFC 6238 appendix B's SHA-256 codes at all
+#   six times, one code per step, negative time, a key over 64 bytes.
+# - test_totp_verify_window: steps -1, 0 and +1 accepted and -2 and +2
+#   refused, at both ends of a step; nothing before counter 0; exact match
+#   only; another secret's code refused.
+# - test_otpauth_uri: the whole URI, percent-encoding, the secret's base32
+#   and a generated secret.
+# - test_recovery_codes: codes from given bytes and from the system source,
+#   the stored form, a code used once, codes never issued, a duplicate hash,
+#   text that is not an array.
+# - test_no_product_vocabulary: the sources name no product concept and hold
+#   no early date (komira_test_vocabulary).
+mojo_library(
+    name = "totp",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The full transitive closure of the Mojo libraries this package builds on.
+    deps = [
+        "//src/crypto:crypto",
+        "//src/encoding:encoding",
+    ],
+    test_srcs = [
+        "tests/test_no_product_vocabulary.mojo",
+        "tests/test_otpauth_uri.mojo",
+        "tests/test_recovery_codes.mojo",
+        "tests/test_rfc6238_sha256_vectors.mojo",
+        "tests/test_totp_verify_window.mojo",
+    ],
+    test_deps = ["//src/tests/helpers/komira_test_vocabulary:komira_test_vocabulary"],
+    test_data = {
+        # The vocabulary test reads the library's own sources, staged at their
+        # repository paths.
+        "tests/test_no_product_vocabulary.mojo": glob(
+            ["**/*.mojo"],
+            exclude = ["tests/**/*.mojo"],
+        ),
+    },
+    visibility = ["PUBLIC"],
+)
