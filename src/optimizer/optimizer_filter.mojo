@@ -755,11 +755,11 @@ def _predicate_refs_in_schema(expr: Expr, schema: Schema) -> Bool:
     # DERIVED by counting each ladder's `if`/`elif expr.tag ==` tags:
     #
     # walker tags: 11
-    # sibling tags: 23
+    # sibling tags: 24
     # missing: EXPR_AGG_FN EXPR_CORRELATED_SUBQUERY EXPR_EXTRACT
     #   EXPR_JSON_EXTRACT EXPR_MAP_GET EXPR_MATH_FN EXPR_MATH_FN2
     #   EXPR_STRUCT_FIELD EXPR_STRUCT_FIELD_IDX EXPR_SUBSTRING EXPR_WHEN
-    #   EXPR_WINDOW_FN
+    #   EXPR_WINDOW_FN EXPR_ZONE_CONVERT
     # They are named here rather than fixed blind.
     return True
 
