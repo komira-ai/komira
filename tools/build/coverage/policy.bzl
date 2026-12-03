@@ -136,6 +136,7 @@ COVERAGE_NO_GATE = {
 # work, not done.
 COVERAGE_BRANCH_GATE = {
     "komira//src/agg:agg": "its ten tests' branches all classify (228 arms of 7 files)",
+    "komira//src/app_framework:app_framework": "its tests' branches all classify",
     "komira//src/async_api:async_api": "its test's branches all classify (2 arms of 1 file)",
     "komira//src/bench:bench": "its two tests' branches all classify (58 arms of 2 files, 2 of them `try` arms)",
     "komira//src/byte_buffer:byte_buffer": "its eighteen tests' branches all classify (314 arms of 8 files)",

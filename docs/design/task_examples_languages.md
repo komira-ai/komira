@@ -240,7 +240,7 @@ per language, which have no tab and which are not yet.
 |---|---|---|
 | Python | 80 (47 `works`, 33 `partial`) | 0. The 33 `partial` ones do part of their task |
 | SQL | 0 | no tab: 3 (22, 89, 90). Not yet: 2 (31, 93), and up to 64 to be written first *[est]* |
-| TypeScript | 0 | no tab: none. Not yet: the same 5, and the same 64 to write *[est]*. Ranks 31 and 93 come once the package passes on credentials to the shared library's binding call; 22, 89 and 90 with Node's own `node:sqlite` |
+| TypeScript | 0 | no tab: none. Not yet: the same 5, and the same 64 to write *[est]*. The package passes credentials to the shared library's binding call (`Session.addSqlBinding` with `files`): rank 31 is shown, and rank 93 is to be written; 22, 89 and 90 with Node's own `node:sqlite` |
 | Mojo | 0 | no tab: none. Not yet: the same 5 and 64 *[est]*. It hands SQL text (or a logical plan) to the shared library, so it can express what SQL and logical plans express, and reads CSV and JSON through `read_csv('<file>')` as SQL and TypeScript do. Ranks 31 and 93 come once `files` names a credential (the Mojo SDK design's slice 4); 22, 89 and 90 once a SQLite library is published for Mojo |
 | Mojo direct | 0 | all 80 not yet, until `komira_direct` exists (the Mojo SDK design); its no-tab list is set then |
 
@@ -841,7 +841,7 @@ The owner's rule (the start of this document), counted on main at commit 4371842
 |---|---|---|
 | SQL | 22, 89, 90: the task stores rows in a database, and the Python example does it with Python's own `sqlite3`; a `.sql` file runs only SQL, and komira's SQL writes to no database | 31, 93: they read cloud storage with a credential, which komira's SQL cannot name yet; and every task whose SQL is still to be written (up to 64, rank 60 among them) |
 | Python | none | none: all 80 are shown |
-| TypeScript | none | 22, 89, 90: Node has its own SQLite module, `node:sqlite`, as Python has `sqlite3`, so these can be written (whether it needs a flag on the pinned Node lines is not checked here); 31, 93: the package passes no credential to the shared library yet; and the examples still to be written |
+| TypeScript | none | 22, 89, 90: Node has its own SQLite module, `node:sqlite`, as Python has `sqlite3`, so these can be written (whether it needs a flag on the pinned Node lines is not checked here); 93: its example is to be written, since the package passes credentials (`Session.addSqlBinding` with `files`, which rank 31 shows); and the examples still to be written |
 | Mojo (`komira`) | none | 22, 89, 90: no SQLite library a Mojo user can install yet (`db_sqlite` is unpublished, its native dependency pending, [release/UNPUBLISHED.md](../../release/UNPUBLISHED.md)); 31, 93: `files` names no credential until the Mojo SDK design's slice 4; and the examples still to be written |
 | Mojo direct (`komira_direct`) | not known until the surface exists: its no-tab list is what its first builder cannot express, set when its tree lands | every task, until `komira_direct` exists |
 

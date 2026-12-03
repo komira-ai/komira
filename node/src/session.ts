@@ -13,8 +13,11 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { definitionOf } from "./credentials.ts";
 import { KomiraError, UnsupportedOperation } from "./errors.ts";
+import { sourceOf, type FileSource } from "./files.ts";
 import { call, callAsync, load, type Handle, type Native } from "./native.ts";
+import { optionsOf } from "./options.ts";
 import { resultOf, type Result } from "./result.ts";
 
 /**
@@ -45,22 +48,6 @@ export interface CsvOptions {
 
 /** A file to register: a path, or a `file:` URL. */
 export type FilePath = string | URL;
-
-/** The keys of `value`, an options object or undefined, checked against `known`. */
-function optionsOf(what: string, value: unknown, known: readonly string[]): Record<string, unknown> {
-  if (value === undefined) {
-    return {};
-  }
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new TypeError(`${what} must be an object`);
-  }
-  for (const key of Object.keys(value)) {
-    if (!known.includes(key)) {
-      throw new TypeError(`${what} has no option ${JSON.stringify(key)}; its options are ${known.join(", ")}`);
-    }
-  }
-  return value as Record<string, unknown>;
-}
 
 /** A positive integer option that may be left out (undefined). */
 function positiveInteger(name: string, value: unknown): number | undefined {
@@ -217,6 +204,49 @@ export class Session {
     const handle = this.#open();
     const native = this.#native;
     await callAsync(() => native.addon.registerParquet(handle, table, file));
+  }
+
+  /**
+   * Binds the SQL name `name` to `source`, a `files` source, so that `sql`
+   * reads it as a table; binding a name again replaces its table, of any
+   * kind, as registerParquet does.
+   *
+   * On the session's thread, the source's credential is sealed on the
+   * session first, as the session's value of its name
+   * (`komira_credential_add`, `_set` and `_seal`; nothing for AMBIENT and
+   * ANONYMOUS): every table bound with that name reads with the latest
+   * value. Then `komira_add_sql_binding` binds the source, reading the
+   * footers now: a local file, or the objects of an `s3://`, `gs://` or Azure
+   * location (a glob is listed now), through the store with the sealed value.
+   * No secret is in the bytes the source is bound with, and the package
+   * writes none to a message.
+   *
+   * Each refusal rejects with the library's KomiraError, status -3 and step
+   * "bind", and binds nothing: the name keeps the table it had. A remote
+   * source with AMBIENT is the code `CREDENTIALS_NOT_FOUND`; a location no
+   * store of the library reads (`https://` among them) is an
+   * UnsupportedOperation, `STORAGE_URL_REFUSED`; a store that refuses the
+   * credential is the store's refusal in the message
+   * (`StoreError[PERMISSION_DENIED] ...`), naming the location and no
+   * secret. A session reads a bucket or container one way: binding it again
+   * with another credential or other settings is the code
+   * `BIND_STORE_CONFLICT`. A refused binding still leaves its credential
+   * sealed. A `name`
+   * that is not a non-empty string, or holds a NUL byte or a lone surrogate,
+   * and a `source` that `files` did not make, are a TypeError or RangeError
+   * before the library is called. Needs libkomira ABI 1.10; an older one
+   * rejects with a KomiraError naming both versions, and seals nothing.
+   */
+  async addSqlBinding(name: string, source: FileSource): Promise<void> {
+    const table = tableName(name);
+    const bound = sourceOf(source);
+    if (bound === null) {
+      throw new TypeError("the source must be a source that files() made");
+    }
+    const handle = this.#open();
+    const native = this.#native;
+    const credential = definitionOf(bound.credential);
+    await callAsync(() => native.addon.addSqlBinding(handle, table, bound.wire, credential));
   }
 
   /**
