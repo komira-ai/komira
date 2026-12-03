@@ -3,15 +3,17 @@
     libkomira_elf_report(
         name = "libkomira_elf_report",
         lib = "//src/so:libkomira",
-        native_owners = [...],        # the `native_owners` of `lib`
     )
 
+`native_owners` lists the shared libraries of owners that `lib` links as
+separate files; libkomira links none, so it passes none.
+
 One action runs `so_report` (tools/build/native/so_report.zig) on the built
-library, each owner's shared library (and, through them, the owners they need)
-and the Mojo runtime libraries of the platform row's `runtime_libs`, taken from
+library, the shared library of each owner passed (and, through them, the owners
+they need) and the Mojo runtime libraries of the platform row's `runtime_libs`, taken from
 the toolchain. The output is a markdown file: size, SONAME, RUNPATH, DT_NEEDED
 and the highest GLIBC, GLIBCXX and CXXABI version of each file, which owners
-the library reaches, and the wheel tag its glibc floor allows. The report is a
+the library reaches (none for libkomira), and the wheel tag its glibc floor allows. The report is a
 record; the gates of `lib` and `libkomira_install` hold the behaviour. Linux
 x86_64 only (ELF files, glibc versions): another target platform skips it.
 """

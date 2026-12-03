@@ -1858,7 +1858,7 @@ darwin toolchain's bytes; `//python:wheel_same_macos_arm64` holds it to the Linu
 the same Python files, METADATA (so the same Requires-Python and classifiers) and licence files byte for
 byte, WHEEL differing only in its Tag's platform part (both `py3-none`), and the files only one wheel has
 are its native libraries: `libkomira.dylib` and the three runtime dylibs on macOS; `libkomira.so`, the
-eleven native owner libraries and the three runtime `.so` files on Linux.
+the three runtime `.so` files on Linux (the native owners are linked into `libkomira.so`).
 
 **What the macOS wheel takes from the host, before the merge.** The libraries libkomira opens at run time
 with `dlopen` are in neither wheel. `//tools/build/package/libkomira:dist_opens`, a Linux target of the pull

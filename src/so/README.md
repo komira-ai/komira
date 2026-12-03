@@ -837,14 +837,12 @@ more, one per line in name order:
   refused name stays free.
 
 `exports_exact` makes the names above the whole dynamic symbol table.
-On Linux the eleven C owners in the library's closure (async, async_api,
-compression, crypto, fs, http_core, libc, metrics, objectstore, parquet_codec,
-scan_source) are linked as their own shared libraries (`native_owners`), not
-embedded; on macOS arm64 there are none, and the C archives are linked
-statically into `libkomira.dylib`. On Linux the driver `gate_native_owners`
-reads the `DT_NEEDED` entries of the library's ELF dynamic section and requires
-the SONAME of each of the eleven (`libkomira_<owner>_native.so.1`); an owner
-dropped from `native_owners` leaves its C embedded, and that driver fails.
+The C owners in the library's closure (async, async_api, compression, crypto,
+fs, http_core, libc, metrics, objectstore, parquet_codec, scan_source) have
+their C archives linked statically into `libkomira.so` and `libkomira.dylib`,
+so each is one file; the version script keeps the owners' symbols out of the
+ABI. The check `libkomira_single_file_test` holds `[mojo_host_dist]` to one
+file whose `DT_NEEDED` entries are glibc or the Mojo runtime.
 The plan driver also refuses a `plan_len` of 64 MiB plus one and of
 `UINT64_MAX` (-5, nothing written), and accepts exactly 64 MiB as a length;
 `gate_parquet_schema` passes a path that is not valid UTF-8 and requires -3.
@@ -858,29 +856,18 @@ and finds the Mojo runtime in `lib/` beside it
 The table is the output of `komira//tools/build/package/libkomira:libkomira_elf_report`
 (linux-x86_64). One build action runs `so_report`
 (`tools/build/native/so_report.zig`, tested in `so_report_test.zig`) on the built
-`libkomira.so`, on each native owner's `.so.1`, and on the Mojo runtime libraries of
+`libkomira.so` and on the Mojo runtime libraries of
 the platform row's `runtime_libs`, and writes the table below; nothing is
 read by hand. It is a record of the library as it is now that `so` depends on
 `sdk_exec` (a session holds an engine), not a gate: the gates above and `libkomira_install` hold the
-exports, the owner SONAMEs, a version of at least 1000 and that every library is
+exports, that no owner library is mapped, a version of at least 1000 and that every library is
 mapped from the prefix. Each `RUNPATH` or `RPATH` entry is one backticked
 item; an entry holding colons is one string the loader splits itself. The `RPATH` values of
 the Mojo runtime libraries are the vendor's own.
 
 | file | role | size (bytes) | SONAME | RUNPATH | RPATH | highest GLIBC | highest GLIBCXX | highest CXXABI |
 |---|---|---|---|---|---|---|---|---|
-| `libkomira.so` | target | 3752832 | `libkomira.so` | `$ORIGIN/lib:$ORIGIN` | none | `GLIBC_2.34` | none | none |
-| `libkomira_async_api_native.so.1` | owner | 2760 | `libkomira_async_api_native.so.1` | none | none | none | none | none |
-| `libkomira_async_rt_native.so.1` | owner | 43992 | `libkomira_async_rt_native.so.1` | none | none | `GLIBC_2.17` | none | none |
-| `libkomira_compression_native.so.1` | owner | 244856 | `libkomira_compression_native.so.1` | none | none | `GLIBC_2.34` | none | none |
-| `libkomira_crypto_native.so.1` | owner | 3240416 | `libkomira_crypto_native.so.1` | none | none | `GLIBC_2.33` | none | none |
-| `libkomira_fs_native.so.1` | owner | 11192 | `libkomira_fs_native.so.1` | none | none | `GLIBC_2.33` | none | none |
-| `libkomira_http_core_native.so.1` | owner | 1180024 | `libkomira_http_core_native.so.1` | `$ORIGIN` | none | `GLIBC_2.33` | none | none |
-| `libkomira_libc_native.so.1` | owner | 11080 | `libkomira_libc_native.so.1` | none | none | `GLIBC_2.33` | none | none |
-| `libkomira_metrics_native.so.1` | owner | 2600 | `libkomira_metrics_native.so.1` | none | none | none | none | none |
-| `libkomira_objectstore_native.so.1` | owner | 8472 | `libkomira_objectstore_native.so.1` | none | none | `GLIBC_2.33` | none | none |
-| `libkomira_parquet_codec_native.so.1` | owner | 173736 | `libkomira_parquet_codec_native.so.1` | none | none | `GLIBC_2.14` | none | none |
-| `libkomira_scan_source_native.so.1` | owner | 2488 | `libkomira_scan_source_native.so.1` | none | none | none | none | none |
+| `libkomira.so` | target | 31977808 | `libkomira.so` | `$ORIGIN/lib:$ORIGIN` | none | `GLIBC_2.34` | none | none |
 | `libAsyncRTRuntimeGlobals.so` | runtime | 685176 | `libAsyncRTRuntimeGlobals.so` | none | `$ORIGIN:$ORIGIN/../lib:$ORIGIN/../_solib_k8/_USupport:$ORIGIN/libAsyncRTRuntimeGlobals.so.runfiles/_main/_solib_k8/_USupport` | `GLIBC_2.35` | `GLIBCXX_3.4.29` | `CXXABI_1.3.9` |
 | `libKGENCompilerRTShared.so` | runtime | 1267976 | `libKGENCompilerRTShared.so` | none | `$ORIGIN:$ORIGIN/../lib:$ORIGIN/../_solib_k8/_USupport:$ORIGIN/libKGENCompilerRTShared.so.runfiles/_main/_solib_k8/_USupport:$ORIGIN/../_solib_k8/_UAsyncRT:$ORIGIN/libKGENCompilerRTShared.so.runfiles/_main/_solib_k8/_UAsyncRT` | `GLIBC_2.34` | `GLIBCXX_3.4.30` | `CXXABI_1.3.11` |
 | `libMSupportGlobals.so` | runtime | 49296 | `libMSupportGlobals.so` | none | `$ORIGIN:$ORIGIN/../lib` | `GLIBC_2.34` | `GLIBCXX_3.4.14` | `CXXABI_1.3.11` |
@@ -889,18 +876,7 @@ the Mojo runtime libraries are the vendor's own.
 
 | file | DT_NEEDED, in order |
 |---|---|
-| `libkomira.so` | `libKGENCompilerRTShared.so`, `libkomira_async_rt_native.so.1`, `libkomira_async_api_native.so.1`, `libkomira_compression_native.so.1`, `libkomira_crypto_native.so.1`, `libkomira_fs_native.so.1`, `libkomira_http_core_native.so.1`, `libkomira_libc_native.so.1`, `libkomira_metrics_native.so.1`, `libkomira_objectstore_native.so.1`, `libkomira_parquet_codec_native.so.1`, `libkomira_scan_source_native.so.1`, `libpthread.so.0`, `libc.so.6` |
-| `libkomira_async_api_native.so.1` | none |
-| `libkomira_async_rt_native.so.1` | `libpthread.so.0`, `libc.so.6`, `ld-linux-x86-64.so.2` |
-| `libkomira_compression_native.so.1` | `libpthread.so.0`, `libc.so.6` |
-| `libkomira_crypto_native.so.1` | `libpthread.so.0`, `libc.so.6` |
-| `libkomira_fs_native.so.1` | `libpthread.so.0`, `libc.so.6` |
-| `libkomira_http_core_native.so.1` | `libkomira_crypto_native.so.1`, `libpthread.so.0`, `libc.so.6`, `ld-linux-x86-64.so.2` |
-| `libkomira_libc_native.so.1` | `libpthread.so.0`, `libc.so.6` |
-| `libkomira_metrics_native.so.1` | none |
-| `libkomira_objectstore_native.so.1` | `libpthread.so.0`, `libc.so.6` |
-| `libkomira_parquet_codec_native.so.1` | `libc.so.6` |
-| `libkomira_scan_source_native.so.1` | none |
+| `libkomira.so` | `libKGENCompilerRTShared.so`, `libm.so.6`, `libpthread.so.0`, `libc.so.6`, `ld-linux-x86-64.so.2` |
 | `libAsyncRTRuntimeGlobals.so` | `libm.so.6`, `libstdc++.so.6`, `libMSupportGlobals.so`, `libgcc_s.so.1`, `libc.so.6`, `ld-linux-x86-64.so.2` |
 | `libKGENCompilerRTShared.so` | `libm.so.6`, `libstdc++.so.6`, `libMSupportGlobals.so`, `libAsyncRTRuntimeGlobals.so`, `libgcc_s.so.1`, `libc.so.6`, `ld-linux-x86-64.so.2` |
 | `libMSupportGlobals.so` | `libm.so.6`, `libstdc++.so.6`, `libgcc_s.so.1`, `libc.so.6` |
@@ -909,42 +885,23 @@ the Mojo runtime libraries are the vendor's own.
 
 | library | role | reached from the target | target's undefined symbols it defines |
 |---|---|---|---|
-| `libkomira_async_api_native.so.1` | owner | needed (direct) | 1 |
-| `libkomira_async_rt_native.so.1` | owner | needed (direct) | 2 |
-| `libkomira_compression_native.so.1` | owner | needed (direct) | 1 |
-| `libkomira_crypto_native.so.1` | owner | needed (direct) | 0 |
-| `libkomira_fs_native.so.1` | owner | needed (direct) | 5 |
-| `libkomira_http_core_native.so.1` | owner | needed (direct) | 0 |
-| `libkomira_libc_native.so.1` | owner | needed (direct) | 6 |
-| `libkomira_metrics_native.so.1` | owner | needed (direct) | 0 |
-| `libkomira_objectstore_native.so.1` | owner | needed (direct) | 0 |
-| `libkomira_parquet_codec_native.so.1` | owner | needed (direct) | 1 |
-| `libkomira_scan_source_native.so.1` | owner | needed (direct) | 0 |
 | `libAsyncRTRuntimeGlobals.so` | runtime | needed (through another library) | 0 |
 | `libKGENCompilerRTShared.so` | runtime | needed (direct) | 6 |
 | `libMSupportGlobals.so` | runtime | needed (through another library) | 0 |
 | `libgcc_s.so.1` | runtime | needed (through another library) | 0 |
 | `libstdc++.so.6` | runtime | needed (through another library) | 0 |
 
-Owners needed: 11 of 11 (4921616 bytes); declared only: 0.
+Owners needed: 0 of 0 (0 bytes); declared only: 0.
 
 Wheel tag: `manylinux_2_34` (highest GLIBC of the target and the owners: `GLIBC_2.34`).
 
 Reading it:
 
-- **Owners.** All eleven are `DT_NEEDED` of libkomira (direct), none is embedded, and
-  together they weigh 4,921,616 bytes, of which crypto (aws-lc's libcrypto, 3,240,416)
-  and http_core (s2n-tls, 1,180,024; itself `DT_NEEDED` on crypto) are most. They are
-  needed at load time: the loader refuses a library with a missing `DT_NEEDED`. Six of
-  the eleven (async_api, async_rt, compression, fs, libc, parquet_codec) define a symbol
-  that libkomira's own undefined symbols name; the other five (crypto, http_core,
-  metrics, objectstore, scan_source) are `DT_NEEDED` with no symbol bound to them from
-  libkomira itself, so today they are declared and loaded but not called through
-  libkomira's own symbol table. They stay in the package because each is a
-  `native_owners` entry of the library's closure that the gate requires; a call that
-  runs a query reaches them, and then their C is never embedded in libkomira.
-- **glibc floor.** The highest `GLIBC_` version of libkomira and the eleven owners is
-  2.34 (libkomira and compression), so `manylinux_2_34` is honest for the files the package
+- **Owners.** The C of every owner is linked into `libkomira.so`; no owner is a
+  `DT_NEEDED` entry or a separate file of the library. The owners' own
+  `native_shared_library` targets still exist and ship in their own conda packages.
+- **glibc floor.** The highest `GLIBC_` version of libkomira is
+  2.34, so `manylinux_2_34` is honest for the files the package
   carries. No `GLIBCXX_` or `CXXABI_` version is needed by them. The Python wheel also
   carries the three Mojo runtime libraries (through `[dist]`); `libAsyncRTRuntimeGlobals.so`
   needs `GLIBC_2.35`, one above that floor, and `libKGENCompilerRTShared.so` needs
@@ -955,12 +912,12 @@ Reading it:
   other two of the three, and those need `libstdc++.so.6` and `libgcc_s.so.1`. Each
   carries its own `RPATH` that includes `$ORIGIN`, so the three are found beside one
   another; libkomira finds them through its `RUNPATH` entry `$ORIGIN/lib`. The `[dist]`
-  directory of this target holds them in `lib/` beside the eleven owners, and the Python
+  directory of this target holds them in `lib/`, and the Python
   wheel copies it whole; the C++ libraries are not in it, the host provides them.
 
 The `libkomira_install` check loads libkomira from an empty prefix with `RTLD_NOW`
 and the probe calls `komira_abi_version`; every library the loader mapped came from the
-prefix's `lib/`: the eleven owners, `libKGENCompilerRTShared.so`, and the runtime's
+prefix's `lib/`, and no owner library is mapped: `libKGENCompilerRTShared.so`, and the runtime's
 own dependencies of it (`libAsyncRTRuntimeGlobals.so`, `libMSupportGlobals.so`,
 `libgcc_s.so.1`, `libstdc++.so.6`).
 
@@ -971,7 +928,7 @@ level of the linux-x86_64 row's `isa_variants` (`tools/build/platforms/table.bzl
 `docs/design/isa_variants.md`), and
 `komira//tools/build/package/libkomira:libkomira_elf_report_x86_64_v2` and
 `:libkomira_elf_report_x86_64_v3` write the table above for each. They differ from it
-only in the `libkomira.so` row; the owners and runtime rows are the same files:
+only in the `libkomira.so` row; the runtime rows are the same files:
 
 | variant | size of `libkomira.so` (bytes) | RUNPATH | highest GLIBC |
 |---|---|---|---|
@@ -981,7 +938,7 @@ only in the `libkomira.so` row; the owners and runtime rows are the same files:
 x86-64-v3 is built with the toolchain and CPU of `:libkomira` (the row's `target_cpu`);
 the extra `$ORIGIN/../../lib` finds the one `lib/` of the variants directory from
 `variants/x86-64-v3/`. A second level adds one more `libkomira.so` to a native directory, about
-3.4 MiB (derived from the table: 3524608 bytes is 3.36 MiB); the owners and the runtime are shared.
+3.4 MiB (derived from the table: 3524608 bytes is 3.36 MiB); the runtime is shared.
 
 ## The header and the golden
 

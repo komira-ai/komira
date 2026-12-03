@@ -237,9 +237,8 @@ A `try` body that calls a komira function may call only functions that raise
   runtime is the one the library binds to.
 - Linux on x86_64 with an x86-64-v3 CPU (Haswell or newer), refused by name
   (`CPU_UNSUPPORTED`) otherwise, or macOS on Apple silicon.
-- `libkomira` on the loader's search path: `libkomira.so` and the
-  `libkomira_<owner>_native.so.1` libraries beside it in `lib/` on Linux,
-  `libkomira.dylib` on macOS. The library is opened once per session and never
+- `libkomira` on the loader's search path: `libkomira.so` on Linux,
+  with the Mojo runtime libraries in `lib/` beside it, or `libkomira.dylib` on macOS. The library is opened once per session and never
   closed.
 
 ## Build files

@@ -11,12 +11,13 @@
  *   (libstdc++, libgcc_s) a user's system provides and a build worker does
  *   not;
  * - <dir>/libkomira.so is opened with RTLD_NOW | RTLD_LOCAL, and nothing else
- *   is named: the loader finds the native owners and the Mojo runtime through
- *   the library's own run path;
+ *   is named: the loader finds the Mojo runtime through the library's own run
+ *   path;
  * - komira_abi_version() is the version komira.h states;
- * - the process maps libkomira.so from <dir>, and every native owner
- *   (libkomira_*) and each of the three Mojo runtime libraries from <dir>/lib,
- *   and none of them from anywhere else.
+ * - the process maps libkomira.so from <dir> and each of the three Mojo
+ *   runtime libraries from <dir>/lib, and none of them from anywhere else;
+ * - no native owner's library (libkomira_*) is mapped: their C is linked
+ *   into libkomira.so.
  *
  * The first check that fails is one line, `dist_load: <reason>`, with the
  * directory written `<dir>`. Without --expect-failure, the run passes when no
@@ -92,10 +93,9 @@ static int directly_in(const char *path, const char *dir) {
     return strncmp(path, dir, n) == 0 && path[n] == '/' && strchr(path + n + 1, '/') == NULL;
 }
 
-/* Holds every mapping of a file named `name`, or (with `prefix` set) of every
- * file whose name starts with `name`, to the directory `want`; at least one
- * must be mapped. */
-static void check_mapped(const char *dir, const char *name, int prefix, const char *want) {
+/* Holds every mapping of a file named `name` to the directory `want`; at
+ * least one must be mapped. */
+static void check_mapped(const char *dir, const char *name, const char *want) {
     FILE *maps = fopen("/proc/self/maps", "r");
     if (maps == NULL) {
         fail(dir, "dist_load: cannot read /proc/self/maps");
@@ -108,13 +108,34 @@ static void check_mapped(const char *dir, const char *name, int prefix, const ch
         if (path == NULL) continue;
         path[strcspn(path, "\n")] = '\0';
         const char *b = base_name(path);
-        int match = prefix ? strncmp(b, name, strlen(name)) == 0 : strcmp(b, name) == 0;
-        if (!match) continue;
+        if (strcmp(b, name) != 0) continue;
         seen = 1;
         if (!directly_in(path, want)) fail(dir, "dist_load: %s is mapped from %s, not from %s", b, path, want);
     }
     fclose(maps);
-    if (!seen) fail(dir, "dist_load: no %s%s is mapped", name, prefix ? "*" : "");
+    if (!seen) fail(dir, "dist_load: no %s is mapped", name);
+}
+
+/* Fails when the process maps any library whose file name starts with
+ * `prefix`. */
+static void check_unmapped(const char *dir, const char *prefix) {
+    FILE *maps = fopen("/proc/self/maps", "r");
+    if (maps == NULL) {
+        fail(dir, "dist_load: cannot read /proc/self/maps");
+        return;
+    }
+    char line[PATH_MAX + 256];
+    while (fgets(line, sizeof line, maps) != NULL) {
+        char *path = strchr(line, '/');
+        if (path == NULL) continue;
+        path[strcspn(path, "\n")] = '\0';
+        const char *b = base_name(path);
+        if (strncmp(b, prefix, strlen(prefix)) == 0) {
+            fail(dir, "dist_load: %s is mapped from %s; libkomira.so links its native owners in", b, path);
+            break;
+        }
+    }
+    fclose(maps);
 }
 
 static void run(const char *dir, const char *const *host_libs, int n_host) {
@@ -158,9 +179,9 @@ static void run(const char *dir, const char *const *host_libs, int n_host) {
     }
     char lib_dir[PATH_MAX + 64];
     snprintf(lib_dir, sizeof lib_dir, "%s/lib", dir_real);
-    check_mapped(dir, "libkomira.so", 0, dir_real);
-    check_mapped(dir, "libkomira_", 1, lib_dir);
-    for (size_t i = 0; i < sizeof RUNTIME / sizeof RUNTIME[0]; i++) check_mapped(dir, RUNTIME[i], 0, lib_dir);
+    check_mapped(dir, "libkomira.so", dir_real);
+    check_unmapped(dir, "libkomira_");
+    for (size_t i = 0; i < sizeof RUNTIME / sizeof RUNTIME[0]; i++) check_mapped(dir, RUNTIME[i], lib_dir);
 }
 
 static int usage(const char *msg) {

@@ -18,7 +18,7 @@
 //
 // Why the library is opened with dlopen at `load`, and is not a NEEDED
 // dependency with a run path. libkomira is a Mojo shared library: it needs the
-// Mojo runtime and its native owners beside it (lib/), and the build offers it
+// Mojo runtime beside it (lib/), and the build offers it
 // as a directory (`libkomira[runnable]`), not as a link input to a C target.
 // A NEEDED edge would fix the library's place at build time and make a missing
 // or wrong library a loader error before any JavaScript runs. With dlopen the
