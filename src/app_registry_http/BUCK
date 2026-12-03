@@ -1,0 +1,58 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The app registry's /v1/apps wire (docs/design/app_integration_framework.md,
+# "The v1 wire"): Register, Update, Retire, List, Get, History and Report
+# health over an app_registry RegistryStore. Each request is checked in the
+# design's validation order: the route, the token (http_auth's
+# BearerJwtMiddleware over app_framework's token_verifier), the name, the
+# query, the body, the record against the environment, the login service's
+# live permission check (app_framework's permission_check), then the store.
+# Every refusal is the JSON error envelope with a named code.
+mojo_library(
+    name = "app_registry_http",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The full transitive closure of the Mojo libraries this package imports:
+    # app_framework, app_record, app_registry, authz_live, http_auth,
+    # http_core, http_server and log, and everything their sources import.
+    deps = [
+        "//src/app_framework:app_framework",
+        "//src/app_record:app_record",
+        "//src/app_registry:app_registry",
+        "//src/async_api:async_api",
+        "//src/async_rt:async_rt",
+        "//src/atomic_alias:atomic_alias",
+        "//src/authz_api:authz_api",
+        "//src/authz_live:authz_live",
+        "//src/awslc:awslc",
+        "//src/clock:clock",
+        "//src/containers:containers",
+        "//src/crypto:crypto",
+        "//src/db:db",
+        "//src/encoding:encoding",
+        "//src/hashing:hashing",
+        "//src/host_probe:host_probe",
+        "//src/http_auth:http_auth",
+        "//src/http_client:http_client",
+        "//src/http_core:http_core",
+        "//src/http_server:http_server",
+        "//src/identity_token:identity_token",
+        "//src/jose:jose",
+        "//src/json:json",
+        "//src/jwks:jwks",
+        "//src/libc:libc",
+        "//src/log:log",
+        "//src/metrics:metrics",
+        "//src/name_registry:name_registry",
+        "//src/secret_store:secret_store",
+        "//src/spsc_ring:spsc_ring",
+        "//src/trace:trace",
+        "//src/uuid:uuid",
+    ],
+    test_srcs = [
+        "tests/test_bodies.mojo",
+        "tests/test_request_shape.mojo",
+        "tests/test_service_auth.mojo",
+        "tests/test_service_calls.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
