@@ -75,7 +75,7 @@ its own default session.
 | call | does |
 |---|---|
 | `load(path)` | opens `libkomira` from `path` with `dlopen`, requires `komira_abi_version()` to have major 1, and resolves the functions below. A function a later minor added (`komira_sql_stream` in 1.3, `komira_ctx_new_with_options` in 1.4, `komira_last_error_code` and `komira_last_error_step` in 1.7) must be there when the library's minor includes it, and may be missing from an older one. A second `load` of the same path does nothing; of another path is an error |
-| `abiVersion()` | `komira_abi_version()`: `major * 1000 + minor`, 1010 for ABI 1.10 |
+| `abiVersion()` | `komira_abi_version()`: `major * 1000 + minor`, 1011 for ABI 1.11 |
 | `newSession(threads?, memoryLimit?)` | `komira_ctx_new()`, as an N-API external (a handle that is not a number or an object); with either option given and not 0, `komira_ctx_new_with_options(threads, memoryLimit)`, 0 for the one left out. An option is an integer from 0 to 2**53 - 1 or `undefined`, else a `TypeError` `KOMIRA_ARG`. Options on a library older than 1.4 throw `KOMIRA_ABI_TOO_OLD`, naming both versions, and a NULL context `KOMIRA_CTX_REFUSED`, naming the options |
 | `freeSession(session)` | `komira_ctx_free()`, after the calls made before it (below). A Promise of `undefined`. Idempotent: a later call settles with the first |
 | `registerParquet(session, name, path)` | `komira_register_parquet`. A Promise of `undefined` |
@@ -225,17 +225,20 @@ stamped: unstamped, as in a pull request, it is `0.0.0` and stays private; the r
 `0.1.<N>`, the wheel's version, on the package and on every optional dependency it names.
 `package.json` lists every platform package; a main package names only those published with it
 (`optional_dependencies`): `:package` the linux-x64 one, and `:package_with_macos_arm64` (the same
-files) the linux-x64 and the darwin-arm64 ones. Nothing publishes them yet: the release sets
+files) the linux-x64 and the darwin-arm64 ones. The release sets
 `//release:npm_packages` (`:package` and `:package_linux_x64`) and
 `//release:npm_packages_macos_arm64` (`:package_with_macos_arm64`, `:package_linux_x64` and
 `:package_macos_arm64`) take them, and
 [`npm.yml`](../docs/ci.md#npmyml-publishing-the-npm-packages) builds and tests them on every push
 to `main`, takes the second when the macOS install test passed and the first when it did not, and
-publishes it only once `release/npm_publish.txt` says `publish: on` (it says off).
+publishes it while `release/npm_publish.txt` says `publish: on` (it does), under the dist-tag
+`next`; it moves `latest` to that version only after the TypeScript task examples passed against
+it as npmjs.com serves it, on Linux and on a farm Mac
+([Staged, then latest](../docs/ci.md#staged-then-latest)).
 `:package_macos_arm64` is built for darwin-arm64 on the farm's macOS workers by npm.yml's macOS job
 alone, never by a pull request.
 
-`:install_test` installs them as a user does: the pinned npm 11.20.0
+`:install_test` installs them as a user does: the pinned npm 11.21.3
 ([third_party/node](../third_party/node/README.md)) runs `npm install --offline --ignore-scripts
 --engine-strict` in an empty project whose `package.json` depends on `:package` alone and overrides
 every other name to its tarball, so npm resolves the platform package (from the main package's
@@ -253,6 +256,38 @@ macOS Node.js of each line, run by the macOS build of `node_act`. They load the 
 and `libkomira.dylib` from the files npm wrote, which the loader refuses if it will not run them (an
 invalid signature, or a quarantine Gatekeeper rejects): the load is the test of those files, not a
 read of their attributes.
+
+### Installing it as anyone does
+
+Once published, the package is installed the same way on Linux x86_64 (glibc) and on macOS arm64,
+with Node.js 22.12 or later and npm 7 or later, which installs the peer `apache-arrow` itself:
+
+```sh
+npm install @komira-ai/komira
+npm pkg set type=module
+```
+
+The second command makes the folder an ES module package: the package is ESM only, and its
+examples ([`docs/tasks/`](docs/tasks/)) use `import` and top-level `await`, which TypeScript
+refuses in a `.ts` file of a package with no `type` (`TS1295`). npm picks the platform package by the host's `os`, `cpu` and `libc` from the main package's
+`optionalDependencies`; no other step, flag or install script is needed. npm.yml publishes the
+packages on every push to `main` (`release/npm_publish.txt` says `publish: on`); until its first
+publish, the registry answers this command with `E404`.
+
+[`//node/docs/tasks:install_from_registry`](docs/tasks/BUCK) holds the command to what it gives a
+user: `node_act registry-install`
+([tools/build/node_tools](../tools/build/node_tools/README.md)) serves `:package`,
+`:package_linux_x64` and the pinned `apache-arrow` closure from a registry of its own on
+127.0.0.1, runs exactly `npm install @komira-ai/komira` and `npm pkg set type=module` in an
+empty folder with the pinned npm, and type-checks and runs every TypeScript task example of
+[`docs/tasks/`](docs/tasks/) there with the pinned Node.js 24, holding each one's output to its
+`expected_output.txt` byte for byte. Unlike `:install_test`, npm resolves every package by its
+name from a registry, as from registry.npmjs.org, and the project names nothing but what the
+command writes. A request for a package outside the set fails the run, so nothing comes from the
+network. `:install_from_registry_macos_arm64` is the same on a farm Mac, with
+`:package_with_macos_arm64` and `:package_macos_arm64`; its registry answers the linux-x64 package
+404, which npm skips as an optional dependency of another platform. npm.yml runs the first in its
+`test` job and the second in its macOS job, both with the release stamp, before the publish.
 
 | file | what it proves |
 |---|---|
@@ -307,7 +342,7 @@ The addon's own tests:
 
 | target | what it proves | the defect it catches |
 |---|---|---|
-| `:load_test` ([`load.test.mjs`](load.test.mjs), [`capacity.test.mjs`](capacity.test.mjs)) | the addon exposes exactly the thirteen calls; calls before `load` say not loaded; `load` refuses a non-string, a NUL byte, a missing file (with the loader's message), a library of ABI 2.0 and one of 0.999 (stand-ins built from [`tests/fake_libkomira.c`](tests/fake_libkomira.c)), one without `komira_plan_render`, one of 1.3 without `komira_sql_stream`, one of 1.4 without `komira_ctx_new_with_options` and one of 1.7 without `komira_last_error_code`, and each refusal leaves the addon unloaded; the real library loads, reports 1010, loads again as a no-op, and another path is then refused; with a stand-in that writes into each result the capacity it was given and the length it reported, `parquetSchema` and `planRender` pass exactly the reported length as the second call's capacity | an ABI check that is missing or accepts a higher major version, a missing symbol that is not named, a refused library that stays half-loaded, a second path ignored, a second call with more room than the reported length |
+| `:load_test` ([`load.test.mjs`](load.test.mjs), [`capacity.test.mjs`](capacity.test.mjs)) | the addon exposes exactly the thirteen calls; calls before `load` say not loaded; `load` refuses a non-string, a NUL byte, a missing file (with the loader's message), a library of ABI 2.0 and one of 0.999 (stand-ins built from [`tests/fake_libkomira.c`](tests/fake_libkomira.c)), one without `komira_plan_render`, one of 1.3 without `komira_sql_stream`, one of 1.4 without `komira_ctx_new_with_options` and one of 1.7 without `komira_last_error_code`, and each refusal leaves the addon unloaded; the real library loads, reports 1011, loads again as a no-op, and another path is then refused; with a stand-in that writes into each result the capacity it was given and the length it reported, `parquetSchema` and `planRender` pass exactly the reported length as the second call's capacity | an ABI check that is missing or accepts a higher major version, a missing symbol that is not named, a refused library that stays half-loaded, a second path ignored, a second call with more room than the reported length |
 | `:session_test` ([`session.test.mjs`](session.test.mjs)) | the version; a missing file rejects with an `Error` with status -3, code, `lastError`, `lastErrorCode`, `lastErrorStep` 2 (bind) and the message ending in it; `newSession` with no option, 0, either option and both makes a session that takes calls, and refuses an option that is not an integer from 0 to 2**53 - 1 with no context made; a good call on the same session after a refusal; `parquetSchema` of the fixture ([`src/so`](../src/so/tests/fixtures/two_columns.parquet)) is a `Buffer` equal to the bytes the C ABI returns (frozen as hex), twice; `planRender` of the scan plan the C gates render, from a `Buffer` and from a view with an offset; bytes that are not a plan (and an empty array) are status -3 with a last error; arguments of the wrong kind, another addon's external and a NUL byte are `TypeError`s without a status; `freeSession` twice calls `komira_ctx_free` once and a freed session is refused; five sessions never freed are each freed once by their finalizers, and five freed by `freeSession` are not freed again by theirs; a session whose calls ran on its thread and that is never freed is freed once by its finalizer | an error without its status or last error; a truncated or empty result; an offset ignored; a double free; no finalizer; a finalizer that frees again; a foreign external read as a session; a finalizer that never frees a session that made calls, or frees it twice |
 | `:thread_test` ([`thread.test.mjs`](thread.test.mjs)) | over a stand-in ([`tests/fake_latch.c`](tests/fake_latch.c)) that journals each call with its context and thread, holds a call at a gate until the test opens it (through the test addon [`tests/fake_control.c`](tests/fake_control.c)), and refuses a call on the JavaScript thread, two at once on one context and one from a second thread: four calls on one session run one at a time, in call order, on one thread that is not the JavaScript thread, and settle in that order, a failure among them included; a call after a failed one succeeds; a call on a second session settles while the first session's call is held, on another thread; `freeSession` while a call is held refuses later calls at once, frees nothing until the held call and the call queued behind it have run, settles after them (a second `freeSession` with it, a third at once) and frees once; `freeSession` of a session that made no call frees it on the JavaScript thread before it returns; a plan changed after its call was queued, and an empty plan, are rendered as they were when the call was made; a session dropped while its call is held is not finalized through 50 collections, and after the call settles is freed once, on the JavaScript thread; in a worker thread, a session runs on a thread of its own, its held call keeps the worker alive until its result is posted, and the worker then exits by itself with the session freed once; a worker terminated while its call is held exits and frees the context once | calls run on the JavaScript thread; two calls at once on one context; calls out of order; sessions that share a thread; a context freed under a running call or before a queued one; a second `freeSession` that settles before the free; a plan read after the caller changed it; a session finalized while its call is pending; a pending call that does not keep a worker alive; a session that keeps an idle worker alive or is not freed at the worker's exit |
 | `:arrow_test` ([`arrow_stream.test.mts`](arrow_stream.test.mts), [`arrow_import.test.mts`](arrow_import.test.mts)) | over streams of a stand-in producer ([`tests/arrow_stand_in.c`](tests/arrow_stand_in.c), an addon that builds a stream from a description and counts the releases of each stream's structs): the import releases the stream at once and holds the schema and batches; the schema and each batch are described exactly, every buffer at its exact length; a batch is released once, and not while its buffers are alive; a misaligned buffer is copied, and a batch of copies only is released when it is read; `get_schema` and `get_next` failures reject with the status and the last error (or the status alone), with everything released once; a released schema, a schema that is not a struct, eleven malformed arrays, a value that is not a capsule or a result, a capsule imported twice and a closed result are refused by name; a result never closed is released by its finalizer. Through `readArrowStream` ([`src/arrow_import.ts`](src/arrow_import.ts), whose lines and branches must each be at least 99% covered): every integer and float width, bool, dates, times, timestamps, durations, intervals, decimal128 and decimal256, utf8 and binary and their large forms, a dictionary whose memory two batches share, list, struct, map and both unions round-trip equal, with nulls; offsets in every kind of column and in the batch; names, nullability and metadata; an empty stream and a batch of NULL buffers; eleven formats the mapping does not know are refused with `UnsupportedOperation` by their full message, everything released; through `schemaOf` alone, a field with no name is the empty name at the top, nested and in a refusal's path, and `+us:` and `+ud:` are unions of no member; the pinned `apache-arrow` satisfies the peer range | a buffer of the wrong length or slot; an offset ignored, or not carried into a struct's children; a batch released early, twice or never; a misaligned typed array; a callback error lost or without its text; a column read as another type; a dictionary id or union type id mixed up |

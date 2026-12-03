@@ -69,7 +69,7 @@ Output:
 
 - `trim()` removes spaces and `lower()` fixes case, so `Books`, `  books` and `BOOKS ` become `books` and group together.
 - A lookup table (`fixes.csv`, joined with `LEFT JOIN` and `coalesce`) turns known misspellings into the right value and leaves every other value as cleaned; a `CASE` does the same for a few fixes.
-- On the pandas-shaped frame `.str.strip()` removes all whitespace, as Python's `str.strip()` does, and `.str.lower()` fixes case. That frame has no `Series.map` (komira-ai/komira#2370) or `replace` (komira-ai/komira#2401), so the misspelling `tys` stays a separate group in its output: map it in SQL.
+- On the pandas-shaped frame `.str.strip()` removes all whitespace, as Python's `str.strip()` does, and `.str.lower()` fixes case. That frame has no `Series.map` (komira-ai/komira#2370). After the clean-up, `df["category"].replace("tys", "toys")` maps a known misspelling by exact match ([rank 55](../55-replace-values-with-null/page.md)); the example leaves it out, so `tys` stays a separate group in its output.
 - The polars-shaped frame cleans the same way with `str.strip_chars()` and `str.to_lowercase()`; its `str.replace()` rewrites text by a pattern, not a value by a lookup, so the misspellings are mapped in SQL here too.
 
 ## Related

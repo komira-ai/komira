@@ -18,6 +18,10 @@ error. Nothing here holds a pointer.
   drains the stream.
 - `parquet_schema_bytes`: a Parquet file's schema as `komira.plan.v1`
   `WireSchema` bytes.
+- `parquet_source_bytes`: the Parquet files a path names (one file, a glob or
+  a directory), resolved as `register_parquet` resolves them, as
+  `WireParquetSource` bytes: the sorted files, their schema and the Hive
+  partition columns a `KOMIRA_HIVE_*` mode asks for.
 - `csv_binding_bytes`, `json_binding_bytes`: the whole `WireScanBinding` of a
   CSV or newline-delimited JSON file, schema inferred from a bounded prefix.
 - `plan_render_text`: a serialized plan decoded and printed, not run.
@@ -46,16 +50,19 @@ from byte_buffer.file_identity import FileIdentity
 from compression.codec_libraries import probe_codec_libraries
 from csv.csv_options import QUOTE_STYLE_TAG_RFC4180
 from http_core.transport.io_stream import Connector
+from objectstore_gcs import GcsStorageBackend
 from parquet_footers.parquet_files import resolve_parquet_source
 from plan_ir.logical_plan import LogicalPlan
 from plan_wire import (
     PLAN_WIRE_UDFS_DROPPED,
     binding_to_bytes,
+    parquet_source_to_bytes,
     plan_envelope_from_bytes,
     plan_from_bytes,
     schema_to_bytes,
 )
 from scan_source.csv_source import CsvSource
+from scan_source.parquet_source import ParquetSource
 from scan_source.json_source import JsonSource
 from scan_source.source_variant import SourceVariant
 from sdk.parquet_footer import read_parquet_footer
@@ -64,11 +71,18 @@ from sdk_exec.engine_plan import SqlOutcome, run_plan, run_plan_write
 from sdk_exec.engine_context import RegisteredTable
 from sdk_exec.engine_sql import STEP_BIND, STEP_EXECUTE, run_sql_with
 from sdk_exec.run_control import RunControl
-from sql.sql_ast import HIVE_PARTITIONING_AUTO, TvfOptions
+from sql.sql_ast import (
+    HIVE_PARTITIONING_AUTO,
+    HIVE_PARTITIONING_OFF,
+    HIVE_PARTITIONING_ON,
+    TvfOptions,
+)
 from sql.sql_tvf_bind import csv_tvf_schema, json_tvf_schema
+from sql.sql_url_path import refuse_url_path
 
 from .bindings import forget_table, store_opener
 from .session import Session, step_number
+from .status import KOMIRA_HIVE_AUTO, KOMIRA_HIVE_OFF, KOMIRA_HIVE_ON
 from .store_fs import StoreConnectors, StoreScanFs, kernel_store_connectors
 
 comptime TABLE_TYPE_UNSUPPORTED = "TABLE_TYPE_UNSUPPORTED"
@@ -79,6 +93,10 @@ as only flat Parquet files are (`register_parquet`)."""
 comptime QUERY_CANCELLED = "QUERY_CANCELLED"
 """The named error of a run its `RunControl` cancelled: `sql_result` raises
 `QUERY_CANCELLED: execute: <the engine's cancelled error>`."""
+
+comptime HIVE_PARTITIONING_UNKNOWN = "HIVE_PARTITIONING_UNKNOWN"
+"""Refusal of `parquet_source_bytes`: a Hive mode that is none of
+`KOMIRA_HIVE_AUTO`, `KOMIRA_HIVE_ON` and `KOMIRA_HIVE_OFF`."""
 
 comptime STEP_DECODE = "decode"
 """The step of `plan_result` that turns the plan's bytes into a plan; the
@@ -99,9 +117,12 @@ def register_parquet(mut session: Session, name: String, path: String) raises:
     it; a refused registration leaves it as it was.
 
     Raises:
+        `STORAGE_URL_REFUSED` when `path` is a URL (`s3://...`), before
+        anything is read;
         Error `compression: cannot load <soname>: <loader error>` when a codec
         library cannot be loaded, before anything is read.
     """
+    refuse_url_path(path, "Parquet")
     probe_codec_libraries()
     var source = resolve_parquet_source(
         session.engine.footers, path, HIVE_PARTITIONING_AUTO, True
@@ -128,16 +149,19 @@ def register_csv(
     with, and `all_varchar` makes every column a string. A query on the
     session then reads it by name, found without regard to case. The schema
     is the one inferred here: the file is read at it by every later query.
-    A query on a table registered with `has_header` False is refused at
-    `lower`, naming `header=false`, as one on `read_csv(..., header=false)` is.
+    With `has_header` False every line is a row and the columns are named
+    `column0`, `column1`, ... as DuckDB names them.
 
     Raises:
         `TABLE_NAME_EMPTY` for an empty `name`; `TABLE_ALREADY_REGISTERED`
         when the session already holds a table of that name (of any kind);
         the inference's own error for a file that is missing, unreadable or
         has no column; `compression: cannot load <soname>: <loader error>`
-        when a codec library cannot be loaded. Nothing is registered then.
+        when a codec library cannot be loaded; `STORAGE_URL_REFUSED` when
+        `path` is a URL (`s3://...`), before anything is read. Nothing is
+        registered then.
     """
+    refuse_url_path(path, "CSV")
     probe_codec_libraries()
     _check_name_free(session, name)
     session.engine.catalog.add_source(
@@ -160,6 +184,7 @@ def register_json(mut session: Session, name: String, path: String) raises:
         cannot load <soname>: <loader error>` when a codec library cannot be
         loaded. Nothing is registered then.
     """
+    refuse_url_path(path, "JSON")
     probe_codec_libraries()
     _check_name_free(session, name)
     session.engine.catalog.add_source(name, _json_source(path))
@@ -266,13 +291,76 @@ def parquet_schema_bytes(path: String) raises -> List[UInt8]:
     Read from the footer alone; no data page is touched.
 
     Raises:
+        `STORAGE_URL_REFUSED` when `path` is a URL (`s3://...`), before
+        anything is read;
         Error `compression: cannot load <soname>: <loader error>` when a codec
         library cannot be loaded, before anything is read.
     """
+    refuse_url_path(path, "Parquet")
     probe_codec_libraries()
     var footer = read_parquet_footer(path)
     var schema = footer.take_schema()
     return schema_to_bytes(schema)
+
+
+def parquet_source_bytes(
+    session: Session, path: String, hive_partitioning: Int32
+) raises -> List[UInt8]:
+    """The Parquet files at `path` as `WireParquetSource` bytes.
+
+    `path` is what `register_parquet` takes: one file, a glob (every file it
+    matches, sorted byte-wise) or a directory (every `.parquet` file under
+    it). The files and their footers are read now, through the session's
+    footer reader, and every file must have the first file's schema. The
+    source's schema is the files' columns; the Hive partition columns, which
+    a scan reads after them, are those `hive_partitioning` asks for:
+    `KOMIRA_HIVE_AUTO` when every file has the same keys,
+    `KOMIRA_HIVE_ON` refusing files whose keys differ, `KOMIRA_HIVE_OFF`
+    none.
+
+    Raises:
+        `STORAGE_URL_REFUSED` when `path` is a URL (`s3://...`), before
+        anything is read;
+        `HIVE_PARTITIONING_UNKNOWN` for any other mode, before anything is
+        read; the errors of `resolve_parquet_source` (among them
+        `PARQUET_GLOB_NO_MATCH`, naming the pattern, and
+        `PARQUET_FILES_SCHEMA_MISMATCH`); an error naming a file whose footer
+        does not read; `compression: cannot load <soname>: <loader error>`
+        when a codec library cannot be loaded, before anything is read.
+    """
+    refuse_url_path(path, "Parquet")
+    var mode: UInt8
+    if hive_partitioning == KOMIRA_HIVE_AUTO:
+        mode = HIVE_PARTITIONING_AUTO
+    elif hive_partitioning == KOMIRA_HIVE_ON:
+        mode = HIVE_PARTITIONING_ON
+    elif hive_partitioning == KOMIRA_HIVE_OFF:
+        mode = HIVE_PARTITIONING_OFF
+    else:
+        raise Error(
+            HIVE_PARTITIONING_UNKNOWN
+            + ": hive_partitioning "
+            + String(hive_partitioning)
+            + " is none of KOMIRA_HIVE_AUTO (0), KOMIRA_HIVE_ON (1) and"
+            + " KOMIRA_HIVE_OFF (2)"
+        )
+    probe_codec_libraries()
+    var resolved = resolve_parquet_source(session.engine.footers, path, mode, True)
+    # The files' schema as `parquet_schema_bytes` reads it, from the first
+    # file's footer: the footer cache's schema can carry a field whose DType
+    # the wire has no code for (a string column), and `resolve_parquet_source`
+    # has already held every file to the first one's schema.
+    var footer = read_parquet_footer(resolved.paths[0])
+    var schema = footer.take_schema()
+    if not resolved.is_multi_file() and not resolved.is_partitioned():
+        return parquet_source_to_bytes(ParquetSource(resolved.paths[0].copy(), schema^))
+    var source = ParquetSource.partitioned(
+        resolved.paths.copy(),
+        schema^,
+        resolved.partition_cols.copy(),
+        resolved.partition_values.copy(),
+    )
+    return parquet_source_to_bytes(source)
 
 
 def csv_binding_bytes(
@@ -287,9 +375,12 @@ def csv_binding_bytes(
     string.
 
     Raises:
+        `STORAGE_URL_REFUSED` when `path` is a URL (`s3://...`), before
+        anything is read;
         Error `compression: cannot load <soname>: <loader error>` when a codec
         library cannot be loaded, before anything is read.
     """
+    refuse_url_path(path, "CSV")
     probe_codec_libraries()
     # The binding is taken from the source variant, which owns the parameter
     # set that is the scan's identity.
@@ -304,9 +395,12 @@ def json_binding_bytes(path: String) raises -> List[UInt8]:
     the last complete line).
 
     Raises:
+        `STORAGE_URL_REFUSED` when `path` is a URL (`s3://...`), before
+        anything is read;
         Error `compression: cannot load <soname>: <loader error>` when a codec
         library cannot be loaded, before anything is read.
     """
+    refuse_url_path(path, "JSON")
     probe_codec_libraries()
     var variant = _json_source(path)
     return binding_to_bytes(variant.binding_ref(), variant.tag)
@@ -374,12 +468,15 @@ def sql_result(
 
 
 def sql_result_with[
-    S3C: Connector, AZC: Connector, K: AwsClock & Copyable & Deinitable
+    S3C: Connector,
+    AZC: Connector,
+    G: GcsStorageBackend,
+    K: AwsClock & Copyable & Deinitable,
 ](
     mut session: Session,
     sql: String,
     control: RunControl,
-    var connectors: StoreConnectors[S3C, AZC, K],
+    var connectors: StoreConnectors[S3C, AZC, G, K],
 ) raises -> ArrowResult:
     """`sql_result` under `control`, reading the session's bound object stores
     through the connectors and clock `connectors` gives: the file systems of
@@ -388,7 +485,7 @@ def sql_result_with[
     at step `bind` (`<step>: <reason>`, recorded on the session).
     """
     probe_codec_libraries()
-    var opener: StoreScanFs[S3C, AZC, K]
+    var opener: StoreScanFs[S3C, AZC, G, K]
     try:
         opener = store_opener(session, connectors^)
     except e:

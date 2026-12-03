@@ -1,0 +1,202 @@
+load("@komira//python:dependencies.bzl", "PROTOBUF_MACOS", "PROTOBUF_WHEEL", "PYARROW_MACOS", "PYARROW_WHEELS")
+load("@komira//python:install_test.bzl", "wheel_install_test")
+load("@komira//python:task_examples.bzl", "task_examples")
+load("@komira//tools/build/readme_examples:task_pages.bzl", "task_pages_check")
+
+# The SQL examples of the common tasks (docs/tasks/README.md): one directory
+# per task, `<rank>-<slug>/`, after an entry of docs/tasks/catalogue.json, each
+# holding example.sql, expected_output.txt and page.md. No program of its own
+# runs a .sql file: the SDKs' `sql()` does, from the few lines of `run_sql.py`
+# (here, at the top of the tree) and `run_sql.ts` (node/docs/BUCK), which every
+# page shows (docs/design/task_examples_languages.md, section 4).
+
+# Every file of every task directory, at its path below this package: the
+# tree the pages check reads, and each task's tests read their own part of.
+# The probes, `<task>/probe_<name>.sql`, are statements that show what komira
+# cannot do yet, each failing with the message of its `probe_<name>.error.txt`.
+_FILES = glob(["*/**"])
+
+filegroup(
+    name = "tree",
+    srcs = _FILES,
+)
+
+# The SQL and expected-output files alone: the tree the Node run reads
+# (komira//node/docs:sql_tasks). It holds no .py file, so //:python_closure
+# allows it.
+filegroup(
+    name = "node_tree",
+    srcs = [f for f in _FILES if f.endswith(".sql") or f.endswith(".txt")],
+    visibility = ["komira//node/docs:"],
+)
+
+# Rank 75's example, read by the Node run's refusal of a wrong expected output
+# (komira//node/docs:refuses_sql_wrong_expected_output), so that both runs hold
+# the same statements.
+export_file(
+    name = "75-join-value-falls-two-bounds/example.sql",
+    src = "75-join-value-falls-two-bounds/example.sql",
+    visibility = ["komira//node/docs:"],
+)
+
+# The catalogue against the directories (tools/build/readme_examples/task_pages.bzl):
+# each directory is a task whose sql form works or is partial, holds exactly
+# its three files, and its page shows example.sql and expected_output.txt byte
+# for byte, then the steps of the sql profile, then run_sql.py and run_sql.ts
+# byte for byte (the two `shared` files, which sit outside the task directories);
+# every such entry has its directory; every gap names its issues and every
+# other entry records each form. `:pages[check]` is the same commands' freshness
+# check of the pages that a package README has, `:pages[fill]` the patch that
+# mends a stale page (git apply it from the repository root).
+task_pages_check(
+    name = "pages",
+    profile = "sql",
+    catalogue = "komira//docs/tasks:catalogue.json",
+    catalogue_display = "docs/tasks/catalogue.json",
+    srcs = _FILES,
+    shared = {
+        "run_sql.py": "run_sql.py",
+        "run_sql.ts": "komira//node/docs:run_sql.ts",
+    },
+    tree = ":tree",
+    display = "python/docs/sql_tasks",
+)
+
+_WHEELS = [
+    "komira//python:komira_wheel",
+    "komira//python/tests:" + PYARROW_WHEELS[""]["file"],
+    "komira//python/tests:" + PROTOBUF_WHEEL["file"],
+]
+
+_DRIVER = "komira//python/tests:run_task_example.py"
+
+# Each task's example, one target per directory, named as the directory: the
+# wheel installed into an empty environment of the hermetic CPython 3.13 with
+# its pyarrow and protobuf and nothing else, no network, and `run_sql.py` run
+# there from a new empty directory holding a copy of example.sql, what it
+# prints held to expected_output.txt byte for byte
+# (python/tests/run_task_example.py, with `--run-sql`). And each probe,
+# `<task>__probe_<name>`: its statements, run the same way, must fail with
+# exactly the message of its .error.txt. A probe that runs to the end is red:
+# the feature exists, and the page, its catalogue status and the probe change
+# with it. Each reads its own task directory alone (`<task>__files`), so a
+# change to one directory reaches its own targets and no other.
+#
+# `:examples` is the aggregate of all of them (python/task_examples.bzl): the
+# one root of the check set (its file, ci/roots/komira/python/docs/sql_tasks:examples)
+# for them, so a task directory added or removed changes no file outside its
+# own. Building it, on linux-x86_64 in the pull request's check, builds every
+# example and probe, and one that fails is named by its own label. The Node
+# run of the same files is komira//node/docs:sql_tasks.
+#
+# Each of them has a macOS twin, `<target>_macos_arm64`, on the macOS arm64
+# wheel and the macOS CPython 3.13, and `:examples_macos_arm64` is their
+# aggregate. Only release-macos.yml builds it, after the merge
+# (DARWIN_PYTHON_HARNESS, release/darwin_libs.bzl): the pull request's macOS
+# part builds the twins of python/docs/tasks alone, and the Linux part leaves
+# these out (tools/build/ci/rules.bzl, EXCLUDED). The other CPython minors are
+# held by the Python tree: `run_sql.py` is the same few lines on every minor.
+task_examples(
+    name = "examples",
+    files = _FILES,
+    python = "komira//third_party/python:cpython",
+    wheels = _WHEELS,
+    script = _DRIVER,
+    probe_ext = ".sql",
+    extra_files = {"--run-sql": "run_sql.py"},
+    macos = struct(
+        python = "komira//third_party/python:cpython_macos",
+        wheels = [
+            "komira//python:komira_wheel_macos_arm64",
+            "komira//python/tests:" + PYARROW_MACOS["file"],
+            "komira//python/tests:" + PROTOBUF_MACOS["file"],
+        ],
+    ),
+)
+
+# The same run on rank 75's example held to an expected output that differs in
+# its second line: it must fail, naming the task and that line.
+filegroup(
+    name = "tree_wrong_expected_output",
+    srcs = {
+        "75-join-value-falls-two-bounds/example.sql": "75-join-value-falls-two-bounds/example.sql",
+        "75-join-value-falls-two-bounds/expected_output.txt": "komira//python/tests:fixtures/sql_task_wrong_expected_output.txt",
+    },
+)
+
+wheel_install_test(
+    name = "refuses_wrong_expected_output",
+    python = "komira//third_party/python:cpython",
+    wheels = _WHEELS,
+    script = _DRIVER,
+    args = ["--task", "75-join-value-falls-two-bounds"],
+    files = {
+        "--run-sql": "run_sql.py",
+        "--tasks-dir": ":tree_wrong_expected_output",
+    },
+    expect_failure = "AssertionError: python/docs/sql_tasks/75-join-value-falls-two-bounds/expected_output.txt:2: expected '6', printed '5'",
+)
+
+# An example whose statement fails (it reads a table that does not exist): the
+# run must fail naming the task and the engine's message.
+filegroup(
+    name = "tree_example_fails",
+    srcs = {
+        "75-join-value-falls-two-bounds/example.sql": "komira//python/tests:fixtures/sql_task_example_fails.sql",
+        "75-join-value-falls-two-bounds/expected_output.txt": "75-join-value-falls-two-bounds/expected_output.txt",
+    },
+)
+
+wheel_install_test(
+    name = "refuses_example_that_fails",
+    python = "komira//third_party/python:cpython",
+    wheels = _WHEELS,
+    script = _DRIVER,
+    args = ["--task", "75-join-value-falls-two-bounds"],
+    files = {
+        "--run-sql": "run_sql.py",
+        "--tasks-dir": ":tree_example_fails",
+    },
+    expect_failure = "AssertionError: python/docs/sql_tasks/75-join-value-falls-two-bounds/example.sql: failed: bind: SQL bind error: unknown table 'missing_table'",
+)
+
+# A probe that runs to the end, and a probe that fails with another message
+# than its recorded one: each run must fail, naming the probe's file.
+filegroup(
+    name = "tree_probes",
+    srcs = {
+        "75-join-value-falls-two-bounds/probe_other.error.txt": "komira//python/tests:fixtures/sql_task_probe_other_error.txt",
+        "75-join-value-falls-two-bounds/probe_other.sql": "komira//python/tests:fixtures/sql_task_probe_fails.sql",
+        "75-join-value-falls-two-bounds/probe_runs.error.txt": "komira//python/tests:fixtures/sql_task_probe_other_error.txt",
+        "75-join-value-falls-two-bounds/probe_runs.sql": "komira//python/tests:fixtures/sql_task_probe_runs.sql",
+    },
+)
+
+wheel_install_test(
+    name = "refuses_probe_that_runs",
+    python = "komira//third_party/python:cpython",
+    wheels = _WHEELS,
+    script = _DRIVER,
+    args = ["--probe", "75-join-value-falls-two-bounds/runs"],
+    files = {
+        "--run-sql": "run_sql.py",
+        "--tasks-dir": ":tree_probes",
+    },
+    expect_failure = "AssertionError: python/docs/sql_tasks/75-join-value-falls-two-bounds/probe_runs.sql: ran to the end, " +
+                     "but probe_runs.error.txt says it fails with 'bind: another refusal': " +
+                     "if komira does this now, update the page, its catalogue status and the probe",
+)
+
+wheel_install_test(
+    name = "refuses_probe_with_another_error",
+    python = "komira//third_party/python:cpython",
+    wheels = _WHEELS,
+    script = _DRIVER,
+    args = ["--probe", "75-join-value-falls-two-bounds/other"],
+    files = {
+        "--run-sql": "run_sql.py",
+        "--tasks-dir": ":tree_probes",
+    },
+    expect_failure = "AssertionError: python/docs/sql_tasks/75-join-value-falls-two-bounds/probe_other.error.txt:1: " +
+                     "expected 'bind: another refusal', failed with \"bind: SQL bind error: unknown table 'missing_table'\"",
+)

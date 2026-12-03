@@ -1,0 +1,204 @@
+# =============================================================================
+# notify_client/tests/test_token_transport.mojo -- `HttpTokenTransport`, and
+#   the production composition (`NotifyClient` over https with its token from
+#   `HttpTokenTransport`), over http_core's scripted connector: no socket,
+#   no DNS.
+# =============================================================================
+#
+# What each test proves:
+#   * test_the_token_request_on_the_wire: `post_form` sends
+#     `POST /token` with the form content type, `Accept: application/json`
+#     and the form as the body, and hands back the status and the body of
+#     the answer; a refusal (400) is an answer, not a raise.
+#   * test_what_the_token_transport_raises: a connection refused raises
+#     http_client's error, and a body that is not UTF-8 raises naming that,
+#     never a reply with a garbled body.
+#   * test_the_production_composition: a `NotifyClient` over a TLS connector
+#     with its token source over `HttpTokenTransport` gets the app's token
+#     from the token endpoint and then publishes over https with it: the
+#     token request carries the client-credentials grant, the publish carries
+#     `Bearer` and that token, and the outcome is read from the answer. A
+#     token endpoint that refuses the connection is a FAILED publish naming
+#     `no access token: OAuthError: the token request failed`, with nothing
+#     sent to the service.
+# =============================================================================
+
+from std.memory import ArcPointer
+from std.testing import assert_equal, assert_true
+
+from encoding import base64_url_decode_nopad
+from http_client.client import HttpClient
+from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+from jose import JwsSigner
+from oauth import ClientCredentialSource
+from secret_store import SecretValue
+
+from notify_client import (
+    NOTIFY_CREATED,
+    NOTIFY_FAILED,
+    HttpTokenTransport,
+    Notice,
+    NotifyClient,
+    NotifyEndpoint,
+    notice_json,
+    notify_outcome_name,
+)
+
+
+comptime _A3_D = "jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI"
+comptime _TOKEN_URL = "https://issuer.example/token"
+comptime _ECONNREFUSED: Int64 = 111
+# 2026-11-01T00:00:00Z.
+comptime _NOW_US: Int64 = 1_793_491_200_000_000
+
+
+def _bytes(s: String) -> List[UInt8]:
+    var out = List[UInt8]()
+    out.extend(Span(s.as_bytes()))
+    return out^
+
+
+def _response(status_line: String, body: String) -> List[UInt8]:
+    return _bytes(
+        String("HTTP/1.1 ") + status_line + "\r\nContent-Type: application/json\r\nContent-Length: "
+        + String(body.byte_length()) + "\r\n\r\n" + body
+    )
+
+
+def _scripted_tls(var script: List[UInt8], written: ArcPointer[List[UInt8]]) -> ScriptedConnector:
+    return ScriptedConnector.with_stream_tls(
+        ScriptedStream.from_read_script_with_capture(script^, written)
+    )
+
+
+def _wire(written: ArcPointer[List[UInt8]]) -> String:
+    return String(from_utf8_lossy=Span(written[].copy()))
+
+
+def _transport(var c: ScriptedConnector) raises -> HttpTokenTransport[ScriptedConnector]:
+    return HttpTokenTransport[ScriptedConnector](HttpClient[ScriptedConnector].with_defaults(c^))
+
+
+def test_the_token_request_on_the_wire() raises:
+    var written = ArcPointer[List[UInt8]](List[UInt8]())
+    var body = String('{"access_token":"tok-app","token_type":"Bearer","expires_in":3600}')
+    var t = _transport(_scripted_tls(_response("200 OK", body), written))
+    var reply = t.post_form(String(_TOKEN_URL), String("grant_type=client_credentials&x=1"))
+    assert_equal(reply.status, 200)
+    assert_equal(reply.body, body)
+    var wire = _wire(written)
+    assert_true(wire.startswith("POST /token HTTP/1.1\r\n"), wire)
+    var lower = wire.lower()
+    assert_true(lower.find("content-type: application/x-www-form-urlencoded\r\n") >= 0, wire)
+    assert_true(lower.find("accept: application/json\r\n") >= 0, wire)
+    assert_true(wire.endswith("\r\n\r\ngrant_type=client_credentials&x=1"), wire)
+
+    var refused = String('{"error":"invalid_client"}')
+    var written2 = ArcPointer[List[UInt8]](List[UInt8]())
+    var t2 = _transport(_scripted_tls(_response("400 Bad Request", refused), written2))
+    var r2 = t2.post_form(String(_TOKEN_URL), String("grant_type=client_credentials"))
+    assert_equal(r2.status, 400, "a refusal is an answer")
+    assert_equal(r2.body, refused)
+    print("  test_the_token_request_on_the_wire PASS")
+
+
+def test_what_the_token_transport_raises() raises:
+    var c = ScriptedConnector()
+    c.arm_connect_error(_ECONNREFUSED)
+    var t = _transport(c^)
+    var msg = String("<answered>")
+    try:
+        _ = t.post_form(String(_TOKEN_URL), String("grant_type=client_credentials"))
+    except e:
+        msg = String(e)
+    assert_true(msg.startswith("HttpError["), msg)
+
+    var script = _bytes("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n")
+    script.append(UInt8(0xFF))
+    script.append(UInt8(0xFE))
+    var written = ArcPointer[List[UInt8]](List[UInt8]())
+    var t2 = _transport(_scripted_tls(script^, written))
+    msg = String("<answered>")
+    try:
+        _ = t2.post_form(String(_TOKEN_URL), String("grant_type=client_credentials"))
+    except e:
+        msg = String(e)
+    assert_equal(msg, "notify_client: the token endpoint's body is not UTF-8 text")
+    print("  test_what_the_token_transport_raises PASS")
+
+
+def _tokens(var c: ScriptedConnector) raises -> ClientCredentialSource[HttpTokenTransport[ScriptedConnector]]:
+    var d = base64_url_decode_nopad(_A3_D)
+    return ClientCredentialSource[HttpTokenTransport[ScriptedConnector]](
+        _transport(c^),
+        JwsSigner.es256(SecretValue(Span(d))),
+        client_id="app-jobs",
+        token_endpoint=_TOKEN_URL,
+        assertion_audience="https://issuer.example",
+        resource="https://notify.example",
+        scope="",
+    )
+
+
+comptime _Production = NotifyClient[ScriptedConnector, HttpTokenTransport[ScriptedConnector]]
+
+
+def test_the_production_composition() raises:
+    var token_wire = ArcPointer[List[UInt8]](List[UInt8]())
+    var token_answer = _response(
+        "200 OK", '{"access_token":"tok-app-9","token_type":"Bearer","expires_in":3600}'
+    )
+    var publish_wire = ArcPointer[List[UInt8]](List[UInt8]())
+    var publish_answer = _response(
+        "201 Created", '{"notification":{"id":"env-1.n.1","state":"open"},"created":true}'
+    )
+    var client = _Production(
+        HttpClient[ScriptedConnector].with_defaults(_scripted_tls(publish_answer^, publish_wire)),
+        _tokens(_scripted_tls(token_answer^, token_wire)),
+        NotifyEndpoint.https(String("notify.example.com"), 443),
+    )
+    var notice = Notice(String("job_failed"), String("A job failed"), dedupe_key=String("job_failed:j-1"))
+    var o = client.publish(notice, _NOW_US)
+    assert_equal(notify_outcome_name(o.kind), notify_outcome_name(NOTIFY_CREATED))
+    assert_equal(o.notification_id, "env-1.n.1")
+    assert_equal(client.failures_named(), 0)
+
+    var tw = _wire(token_wire)
+    assert_true(tw.startswith("POST /token HTTP/1.1\r\n"), tw)
+    assert_true(tw.find("grant_type=client_credentials") >= 0, tw)
+    var pw = _wire(publish_wire)
+    assert_true(pw.startswith("POST /v1/notifications HTTP/1.1\r\n"), pw)
+    var lower = pw.lower()
+    assert_true(lower.find("host: notify.example.com\r\n") >= 0, pw)
+    assert_true(lower.find("authorization: bearer tok-app-9\r\n") >= 0, pw)
+    assert_true(lower.find("content-type: application/json; charset=utf-8\r\n") >= 0, pw)
+    assert_true(pw.endswith(String("\r\n\r\n") + notice_json(notice, False)), pw)
+
+    # The token endpoint refuses the connection: the publish fails, named,
+    # and the service is never dialled.
+    var down = ScriptedConnector()
+    down.arm_connect_error(_ECONNREFUSED)
+    var unused = ArcPointer[List[UInt8]](List[UInt8]())
+    var tokenless = _Production(
+        HttpClient[ScriptedConnector].with_defaults(_scripted_tls(List[UInt8](), unused)),
+        _tokens(down^),
+        NotifyEndpoint.https(String("notify.example.com"), 443),
+    )
+    var f = tokenless.publish(notice, _NOW_US)
+    assert_equal(notify_outcome_name(f.kind), notify_outcome_name(NOTIFY_FAILED))
+    assert_equal(f.http_status, 0)
+    assert_equal(tokenless.failures_named(), 1)
+    assert_equal(
+        tokenless.last_failure(),
+        "notify_client: publish of kind job_failed, key job_failed:j-1, failed:"
+        " no access token: OAuthError: the token request failed",
+    )
+    assert_equal(len(unused[]), 0, "nothing was sent to the service")
+    print("  test_the_production_composition PASS")
+
+
+def main() raises:
+    test_the_token_request_on_the_wire()
+    test_what_the_token_transport_raises()
+    test_the_production_composition()
+    print("PASS notify_client token transport")
