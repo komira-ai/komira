@@ -1,0 +1,13 @@
+id	year	month	day	isodow	dayofweek
+1	2026	10	1	4	4
+2	2026	10	3	6	6
+3	2026	11	15	7	0
+4	2026	12	25	5	5
+id	name
+1	Thursday
+2	Saturday
+3	Sunday
+4	Friday
+id
+2
+3

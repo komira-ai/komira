@@ -34,8 +34,11 @@ MODULE = {
     "read_parquet": _LAZY_ONLY.format(fmt="parquet"),
     "read_csv": _LAZY_ONLY.format(fmt="csv"),
     "read_ndjson": _LAZY_ONLY.format(fmt="ndjson"),
-    "read_ipc": _LAZY_ONLY.format(fmt="ipc"),
-    "read_avro": _LAZY_ONLY.format(fmt="avro"),
+    "read_ipc": (
+        "komira does not read Arrow IPC files: read one with pyarrow.ipc and register its "
+        "table with Session.register(name, table)"
+    ),
+    "read_avro": "komira does not read Avro files",
     "count": (
         "komira.pl.count() is refused: it named both questions in polars; say "
         "komira.pl.len() for rows or komira.pl.col(name).count() for non-null values"
@@ -48,22 +51,21 @@ MODULE = {
 # Each class: name -> message, `{name}` standing for the name looked up.
 TABLES = {
     "LazyFrame": {
+        "cache": _RUNS_AT,
+        "collect_async": _RUNS_AT,
+        "explode": _NO_NODE,
+        "fetch": _PLAN,
         "materialize": (
             ".materialize() is the pandas-shaped skin's word; this frame runs at .collect()"
         ),
+        "profile": _RUNS_AT,
+        "to_arrow": _PLAN,
         "to_pandas": _PLAN,
         "to_polars": _PLAN,
-        "to_arrow": _PLAN,
-        "fetch": _PLAN,
         "with_column": "with_column() is not a polars verb; use with_columns()",
-        "unpivot": _NO_NODE,
-        "explode": _NO_NODE,
-        "cache": _RUNS_AT,
-        "profile": _RUNS_AT,
-        "collect_async": _RUNS_AT,
         "write_csv": _EAGER_WRITE.replace("{sink}", "sink_csv"),
-        "write_parquet": _EAGER_WRITE.replace("{sink}", "sink_parquet"),
         "write_ndjson": _EAGER_WRITE.replace("{sink}", "sink_ndjson"),
+        "write_parquet": _EAGER_WRITE.replace("{sink}", "sink_parquet"),
     },
     "Expr": {
         "apply": "Expr.apply is not a polars verb; use map_elements(f, return_dtype=...)",
@@ -77,6 +79,13 @@ TABLES = {
     "LazyGroupBy": {
         "first": _ORDERED_KEY,
         "last": _ORDERED_KEY,
+    },
+    "ExprDateTimeNameSpace": {
+        name: (
+            ".dt.{name}() is not supported yet: komira.pl's dt has truncate(every); "
+            "the pandas-shaped frame's .dt has the date parts"
+        )
+        for name in ("year", "quarter", "month", "day", "weekday", "ordinal_day", "hour", "minute", "second")
     },
 }
 

@@ -7,7 +7,8 @@ as Arrow (pyarrow). `Session.add_sql_binding` binds a SQL name to a
 `files` source: Parquet objects of `s3://` or Azure, read with a named
 credential (`AwsKeys`, `AzureKey`, `AzureSas`, ...). The pandas-shaped `DataFrame` reads the same files
 (`read_parquet`, `read_csv`, `read_json`), groups and reduces them
-(`groupby`, `agg`), stacks frames (`concat`), and builds a plan that runs, with no SQL, at
+(`groupby`, `agg`), stacks frames (`concat`), melts wide columns into long
+rows (`melt`), and builds a plan that runs, with no SQL, at
 `materialize()` (docs/design/dataframe_surface.md). The public names
 are exactly `__all__`; every other module is private
 (docs/design/python_package.md). Importing the package does not load the
@@ -25,8 +26,8 @@ configures logging.
 import logging as _logging
 from importlib import metadata as _metadata
 
-from . import _native
-from ._credentials import AMBIENT, ANONYMOUS, AwsKeys, AwsProfile, AzureKey, AzureSas, GcpServiceAccount, GcpToken
+from . import _credentials, _native
+from ._credentials import AwsKeys, AwsProfile, AzureKey, AzureSas, GcpServiceAccount, GcpToken
 from ._errors import (
     BindError,
     CredentialsError,
@@ -38,7 +39,7 @@ from ._errors import (
     UnsupportedCpuError,
     UnsupportedOperation,
 )
-from ._frame import DataFrame, concat, read_csv, read_json, read_parquet
+from ._frame import DataFrame, concat, melt, read_csv, read_json, read_parquet
 from ._groupby import GroupBy
 from ._refusals import MODULE as _MODULE_REFUSALS
 from ._refusals import refused as _refused
@@ -48,7 +49,16 @@ from ._sources import files
 
 _logging.getLogger("komira").addHandler(_logging.NullHandler())
 
+#: The built-in credential of whatever identity runs the plan: locally, the
+#: process's own, through the AWS and Google provider chains when a source
+#: naming it is first read.
+AMBIENT = _credentials.AMBIENT
+
+#: The built-in credential of no identity: requests are not signed.
+ANONYMOUS = _credentials.ANONYMOUS
+
 try:
+    #: The version of the installed distribution, `0.1.<N>` for a release.
     __version__: str = _metadata.version("komira")
 except _metadata.PackageNotFoundError:
     # Run from a source tree, with no installed distribution.
@@ -96,6 +106,7 @@ __all__ = [
     "abi_version",
     "concat",
     "files",
+    "melt",
     "read_csv",
     "read_json",
     "read_parquet",

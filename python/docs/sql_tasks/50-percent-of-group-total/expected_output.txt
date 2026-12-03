@@ -1,0 +1,23 @@
+Count
+6
+region	rep	amount	total	pct
+east	Ana	120	200	60
+east	Bo	80	200	40
+north	Flo	200	200	100
+west	Cy	50	300	17
+west	Di	150	300	50
+west	Ed	100	300	33
+region	rep	pct
+east	Ana	60.0
+east	Bo	40.0
+north	Flo	100.0
+west	Cy	16.7
+west	Di	50.0
+west	Ed	33.3
+rep	amount	pct_of_all
+Ana	120	17
+Bo	80	11
+Cy	50	7
+Di	150	21
+Ed	100	14
+Flo	200	29

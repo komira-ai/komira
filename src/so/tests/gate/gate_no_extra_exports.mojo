@@ -81,6 +81,7 @@ def _exports() -> List[String]:
     names.append("komira_last_error_step")
     names.append("komira_register_parquet")
     names.append("komira_parquet_schema")
+    names.append("komira_parquet_source")
     names.append("komira_csv_binding")
     names.append("komira_json_binding")
     names.append("komira_plan_render")

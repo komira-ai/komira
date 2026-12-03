@@ -1,0 +1,19 @@
+Count
+4
+Count
+4
+key_id	kind	old_qty	new_qty
+1	removed	10	NULL
+3	changed	7	9
+4	added	NULL	3
+5	changed	NULL	4
+id
+3
+id	qty
+1	10
+3	7
+5	NULL
+id	qty
+3	9
+4	3
+5	4

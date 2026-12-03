@@ -415,7 +415,7 @@ def test_refusal_families_4() raises:
     _refused(
         _R_TSMINT,
         [
-            "make_date", "make_time", "make_timestamptz", "to_timestamp",
+            "make_time", "make_timestamptz", "to_timestamp",
         ],
     )
     _refused(
@@ -448,7 +448,7 @@ def test_refusal_families_4() raises:
     _refused(
         _R_DATEMINT,
         [
-            "julian", "last_day",
+            "julian",
         ],
     )
     _refused(

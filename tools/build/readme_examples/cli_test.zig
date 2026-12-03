@@ -3,6 +3,8 @@
 
 const std = @import("std");
 const cli = @import("cli.zig");
+const include = @import("include.zig");
+const profiles = @import("profiles.zig");
 const t = std.testing;
 
 const Arena = std.heap.ArenaAllocator;
@@ -117,7 +119,8 @@ test "usage: every flag required, none unknown or twice, a value for each; exit 
         try t.expectEqual(@as(u8, 2), o.code);
         try t.expect(std.mem.startsWith(u8, o.stdout, c.first));
         try t.expect(std.mem.indexOf(u8, o.stdout, "       tool release-check --out F [--expect-refusal TEXT] (--member NAME DISPLAY F | --no-readme NAME DISPLAY)...\n") != null);
-        try t.expect(std.mem.endsWith(u8, o.stdout, "       tool tasks-check --catalogue F --catalogue-display NAME --root D --display D --out F\n"));
+        try t.expect(std.mem.endsWith(u8, o.stdout, "       tool tasks-check --profile NAME --catalogue F --catalogue-display NAME --root D --out F [--shared NAME=F]...\n"));
+        try t.expect(std.mem.indexOf(u8, o.stdout, "       tool check --kind readme|task [--profile NAME] --out F (--page F --display NAME [--example PATH=F]...)...\n") != null);
     }
     // A README it cannot read.
     const args = generateArgs("missing.md", "allow");
@@ -286,12 +289,13 @@ test "release-check usage: --out once and required, a member needed, each member
 
 const TASKS_CATALOGUE =
     \\[
-    \\  {"rank": 1, "slug": "a", "category": "Read", "question": "How do I a?", "status": "works"},
-    \\  {"rank": 2, "slug": "b", "category": "Read", "question": "How do I b?", "status": "partial"},
+    \\  {"rank": 1, "slug": "a", "category": "Read", "question": "How do I a?", "status": "works", "forms": {"sql": {"status": "not-shown", "reason": "no SQL example yet"}, "python": {"status": "works"}, "typescript": {"status": "works"}, "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}}},
+    \\  {"rank": 2, "slug": "b", "category": "Read", "question": "How do I b?", "status": "partial", "forms": {"sql": {"status": "not-shown", "reason": "no SQL example yet"}, "python": {"status": "partial"}, "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"}, "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}}},
     \\  {"rank": 3, "slug": "c", "category": "Read", "question": "How do I c?", "status": "gap", "issues": ["komira-ai/komira#1"]}
     \\]
 ;
 
+/// A task directory `name` of `dir` for the python profile.
 fn writeTask(dir: std.fs.Dir, a: std.mem.Allocator, name: []const u8, question: []const u8) !void {
     try dir.makePath(name);
     var sub = try dir.openDir(name, .{});
@@ -302,7 +306,18 @@ fn writeTask(dir: std.fs.Dir, a: std.mem.Allocator, name: []const u8, question: 
     try sub.writeFile(.{ .sub_path = "page.md", .data = page });
 }
 
-const TASKS_ARGS = [_][]const u8{ "tool", "tasks-check", "--catalogue", "tasks/catalogue.json", "--catalogue-display", "docs/tasks/catalogue.json", "--root", "tasks", "--display", "python/docs/tasks", "--out", "report.txt" };
+/// A task directory `name` of `dir` for the typescript profile.
+fn writeTsTask(dir: std.fs.Dir, a: std.mem.Allocator, name: []const u8, question: []const u8) !void {
+    try dir.makePath(name);
+    var sub = try dir.openDir(name, .{});
+    defer sub.close();
+    try sub.writeFile(.{ .sub_path = "example.ts", .data = "console.log(1);\n" });
+    try sub.writeFile(.{ .sub_path = "expected_output.txt", .data = "1\n" });
+    const page = try std.fmt.allocPrint(a, "# {s}\n\n<!-- include example.ts -->\n```typescript\nconsole.log(1);\n```\n\n<!-- include expected_output.txt -->\n```text\n1\n```\n", .{question});
+    try sub.writeFile(.{ .sub_path = "page.md", .data = page });
+}
+
+const TASKS_ARGS = [_][]const u8{ "tool", "tasks-check", "--profile", "python", "--catalogue", "tasks/catalogue.json", "--catalogue-display", "docs/tasks/catalogue.json", "--root", "tasks", "--out", "report.txt" };
 
 test "tasks-check reads every subdirectory of the root, in name order, and writes the report" {
     var arena = Arena.init(t.allocator);
@@ -321,10 +336,45 @@ test "tasks-check reads every subdirectory of the root, in name order, and write
     const o = cli.run(a, tmp.dir, &TASKS_ARGS);
     try t.expectEqualStrings("", o.stdout);
     try t.expectEqual(@as(u8, 0), o.code);
-    try t.expectEqualStrings("1-a works\n2-b partial\n", try tmp.dir.readFileAlloc(a, "report.txt", 1 << 20));
+    try t.expectEqualStrings("1-a works\n2-b partial\n" ++
+        "rank 1 a: sql not-shown, python works, typescript works, mojo not-shown\n" ++
+        "rank 2 b: sql not-shown, python partial, typescript not-shown, mojo not-shown\n" ++
+        "sql: works 0, partial 0, not-shown 2, no-tab 0\n" ++
+        "python: works 1, partial 1, not-shown 0, no-tab 0\n" ++
+        "typescript: works 1, partial 0, not-shown 1, no-tab 0\n" ++
+        "mojo: works 0, partial 0, not-shown 2, no-tab 0\n", try tmp.dir.readFileAlloc(a, "report.txt", 1 << 20));
 }
 
-test "tasks-check refused is exit 1, names each file under --display, and writes no report" {
+test "tasks-check --profile typescript reads the same catalogue against the node tree's task directories, named under node/docs/tasks" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = try Scratch.init(a, "tasks_typescript");
+    defer tmp.done();
+    try tmp.dir.makePath("tasks");
+    try tmp.dir.writeFile(.{ .sub_path = "tasks/catalogue.json", .data = TASKS_CATALOGUE });
+    var root = try tmp.dir.openDir("tasks", .{});
+    defer root.close();
+    try writeTsTask(root, a, "1-a", "How do I a?");
+    const args = [_][]const u8{ "tool", "tasks-check", "--profile=typescript", "--catalogue", "tasks/catalogue.json", "--catalogue-display", "docs/tasks/catalogue.json", "--root", "tasks", "--out", "report.txt" };
+    const o = cli.run(a, tmp.dir, &args);
+    try t.expectEqualStrings("", o.stdout);
+    try t.expectEqual(@as(u8, 0), o.code);
+    try t.expectEqualStrings("1-a works\n" ++
+        "rank 1 a: sql not-shown, python works, typescript works, mojo not-shown\n" ++
+        "rank 2 b: sql not-shown, python partial, typescript not-shown, mojo not-shown\n" ++
+        "sql: works 0, partial 0, not-shown 2, no-tab 0\n" ++
+        "python: works 1, partial 1, not-shown 0, no-tab 0\n" ++
+        "typescript: works 1, partial 0, not-shown 1, no-tab 0\n" ++
+        "mojo: works 0, partial 0, not-shown 2, no-tab 0\n", try tmp.dir.readFileAlloc(a, "report.txt", 1 << 20));
+    // A .py file in the node tree is an extra file, named under node/docs/tasks.
+    try root.writeFile(.{ .sub_path = "1-a/example.py", .data = "print(1)\n" });
+    const refused = cli.run(a, tmp.dir, &args);
+    try t.expectEqual(@as(u8, 1), refused.code);
+    try t.expectEqualStrings("node/docs/tasks/1-a/example.py: a task directory holds only example.ts, expected_output.txt, page.md and probe_<name>.ts with probe_<name>.error.txt\n", refused.stdout);
+}
+
+test "tasks-check refused is exit 1, names each file under the profile's tree, and writes no report" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -337,11 +387,12 @@ test "tasks-check refused is exit 1, names each file under --display, and writes
     try writeTask(root, a, "1-a", "How do I a?");
     try root.writeFile(.{ .sub_path = "1-a/expected_output.txt", .data = "2\n" });
     try root.makePath("1-a/out");
+    try writeTask(root, a, "2-b", "How do I b?");
     try writeTask(root, a, "3-c", "How do I c?");
     const o = cli.run(a, tmp.dir, &TASKS_ARGS);
     try t.expectEqual(@as(u8, 1), o.code);
     try t.expectEqualStrings("python/docs/tasks/1-a/out/: a task directory holds no directory\n" ++
-        "python/docs/tasks/1-a/page.md:9: include expected_output.txt is stale (first difference at line 1 of expected_output.txt)\n" ++
+        "python/docs/tasks/1-a/page.md:10: include expected_output.txt is stale: this line is not line 1 of python/docs/tasks/1-a/expected_output.txt; " ++ include.TASK_FILL_HINT ++ "\n" ++
         "python/docs/tasks/3-c: rank 3 is a gap, which has no example\n", o.stdout);
     try t.expectError(error.FileNotFound, tmp.dir.access("report.txt", .{}));
 }
@@ -356,22 +407,145 @@ test "tasks-check with no catalogue or no root is exit 2, naming the path" {
     try t.expectEqual(@as(u8, 2), o.code);
     try t.expectEqualStrings("readme-examples: cannot read tasks/catalogue.json: FileNotFound\n", o.stdout);
     try tmp.dir.writeFile(.{ .sub_path = "catalogue.json", .data = TASKS_CATALOGUE });
-    const args = [_][]const u8{ "tool", "tasks-check", "--catalogue", "catalogue.json", "--catalogue-display", "c.json", "--root", "tasks", "--display", "d", "--out", "report.txt" };
+    const args = [_][]const u8{ "tool", "tasks-check", "--profile", "python", "--catalogue", "catalogue.json", "--catalogue-display", "c.json", "--root", "tasks", "--out", "report.txt" };
     o = cli.run(a, tmp.dir, &args);
     try t.expectEqual(@as(u8, 2), o.code);
     try t.expectEqualStrings("readme-examples: cannot read the task directories of tasks: FileNotFound\n", o.stdout);
 }
 
-test "tasks-check without a flag is the usage, exit 2" {
+test "tasks-check without a flag is the usage, exit 2; the display flag is gone, and a profile is required" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     var tmp = try Scratch.init(a, "tasks_usage");
     defer tmp.done();
-    const args = [_][]const u8{ "tool", "tasks-check", "--catalogue", "c.json", "--catalogue-display", "c.json", "--root", "r", "--display", "d" };
-    const o = cli.run(a, tmp.dir, &args);
+    const cases = [_]struct { argv: []const []const u8, first: []const u8 }{
+        .{ .argv = &.{ "tool", "tasks-check", "--profile", "python", "--catalogue", "c.json", "--catalogue-display", "c.json", "--root", "r" }, .first = "readme-examples: --out is required\n" },
+        .{ .argv = &.{ "tool", "tasks-check", "--catalogue", "c.json", "--catalogue-display", "c.json", "--root", "r", "--out", "o" }, .first = "readme-examples: --profile is required\n" },
+        .{ .argv = &.{ "tool", "tasks-check", "--profile=", "--catalogue", "c.json", "--catalogue-display", "c.json", "--root", "r", "--out", "o" }, .first = "readme-examples: --profile is required\n" },
+        .{ .argv = &.{ "tool", "tasks-check", "--profile", "python", "--catalogue", "c.json", "--catalogue-display", "c.json", "--root", "r", "--display", "d", "--out", "o" }, .first = "readme-examples: unknown flag --display\n" },
+        .{ .argv = &.{ "tool", "tasks-check", "--profile", "python", "--profile", "typescript", "--catalogue", "c.json", "--catalogue-display", "c.json", "--root", "r", "--out", "o" }, .first = "readme-examples: --profile given twice\n" },
+        .{ .argv = &.{ "tool", "tasks-check", "--profile", "go", "--catalogue", "c.json", "--catalogue-display", "c.json", "--root", "r", "--out", "o" }, .first = "readme-examples: --profile is sql, python, typescript or mojo, not go\n" },
+        .{ .argv = &.{ "tool", "tasks-check", "--profile", "Python", "--catalogue", "c.json", "--catalogue-display", "c.json", "--root", "r", "--out", "o" }, .first = "readme-examples: --profile is sql, python, typescript or mojo, not Python\n" },
+    };
+    for (cases) |c| {
+        const o = cli.run(a, tmp.dir, c.argv);
+        try t.expectEqual(@as(u8, 2), o.code);
+        try t.expect(std.mem.startsWith(u8, o.stdout, c.first));
+        try t.expect(std.mem.endsWith(u8, o.stdout, "       tool tasks-check --profile NAME --catalogue F --catalogue-display NAME --root D --out F [--shared NAME=F]...\n"));
+    }
+}
+
+test "tasks-check of a profile with no tree is exit 2, naming the profile, and reads no file" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = try Scratch.init(a, "tasks_treeless");
+    defer tmp.done();
+    for ([_][]const u8{"mojo"}) |name| {
+        const argv = [_][]const u8{ "tool", "tasks-check", "--profile", name, "--catalogue", "none.json", "--catalogue-display", "c.json", "--root", "none", "--out", "report.txt" };
+        const o = cli.run(a, tmp.dir, &argv);
+        try t.expectEqual(@as(u8, 2), o.code);
+        try t.expectEqualStrings(try std.fmt.allocPrint(a, "readme-examples: the {s} profile has no tree yet, so it has no task directories to check\n", .{name}), o.stdout);
+    }
+    try t.expectError(error.FileNotFound, tmp.dir.access("report.txt", .{}));
+}
+
+// ---- tasks-check of the sql profile ------------------------------------------
+
+const SQL_CATALOGUE =
+    \\[
+    \\  {"rank": 1, "slug": "a", "category": "Read", "question": "How do I a?", "status": "works", "forms": {"sql": {"status": "works"}, "python": {"status": "not-shown", "reason": "no Python example yet"}, "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"}, "mojo": {"status": "not-shown", "reason": "no Mojo example yet"}}}
+    \\]
+;
+
+/// The sql task directory `name` of `dir`, whose page shows the shared files and the steps.
+fn writeSqlTask(dir: std.fs.Dir, a: std.mem.Allocator, name: []const u8, question: []const u8) !void {
+    try dir.makePath(name);
+    var sub = try dir.openDir(name, .{});
+    defer sub.close();
+    try sub.writeFile(.{ .sub_path = "example.sql", .data = "SELECT 1;\n" });
+    try sub.writeFile(.{ .sub_path = "expected_output.txt", .data = "?column?\n1\n" });
+    const page = try std.fmt.allocPrint(a, "# {s}\n\n<!-- include example.sql -->\n```sql\nSELECT 1;\n```\n\nOutput:\n\n<!-- include expected_output.txt -->\n```text\n?column?\n1\n```\n\n{s}\n<!-- include run_sql.py -->\n```python\nimport komira\n```\n\n<!-- include run_sql.ts -->\n```typescript\nconsole.log(1);\n```\n", .{ question, profiles.SQL_STEPS });
+    try sub.writeFile(.{ .sub_path = "page.md", .data = page });
+}
+
+const SQL_ARGS = [_][]const u8{ "tool", "tasks-check", "--profile", "sql", "--catalogue", "tasks/catalogue.json", "--catalogue-display", "docs/tasks/catalogue.json", "--root", "tasks", "--out", "report.txt", "--shared", "run_sql.py=run_sql.py", "--shared=run_sql.ts=run_sql.ts" };
+
+test "tasks-check --profile sql reads the shared files, holds each page to them and to the steps, and names the files under python/docs/sql_tasks" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = try Scratch.init(a, "tasks_sql");
+    defer tmp.done();
+    try tmp.dir.makePath("tasks");
+    try tmp.dir.writeFile(.{ .sub_path = "tasks/catalogue.json", .data = SQL_CATALOGUE });
+    try tmp.dir.writeFile(.{ .sub_path = "run_sql.py", .data = "import komira\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "run_sql.ts", .data = "console.log(1);\n" });
+    var root = try tmp.dir.openDir("tasks", .{});
+    defer root.close();
+    try writeSqlTask(root, a, "1-a", "How do I a?");
+    const o = cli.run(a, tmp.dir, &SQL_ARGS);
+    try t.expectEqualStrings("", o.stdout);
+    try t.expectEqual(@as(u8, 0), o.code);
+    try t.expectEqualStrings("1-a works\n" ++
+        "rank 1 a: sql works, python not-shown, typescript not-shown, mojo not-shown\n" ++
+        "sql: works 1, partial 0, not-shown 0, no-tab 0\n" ++
+        "python: works 0, partial 0, not-shown 1, no-tab 0\n" ++
+        "typescript: works 0, partial 0, not-shown 1, no-tab 0\n" ++
+        "mojo: works 0, partial 0, not-shown 1, no-tab 0\n", try tmp.dir.readFileAlloc(a, "report.txt", 1 << 20));
+    // A run_sql.ts that differs from the page's fence is stale in every page.
+    try tmp.dir.writeFile(.{ .sub_path = "run_sql.ts", .data = "console.log(2);\n" });
+    const stale = cli.run(a, tmp.dir, &SQL_ARGS);
+    try t.expectEqual(@as(u8, 1), stale.code);
+    try t.expectEqualStrings("python/docs/sql_tasks/1-a/page.md:29: include run_sql.ts is stale: this line is not line 1 of python/docs/sql_tasks/1-a/run_sql.ts; " ++ include.TASK_FILL_HINT ++ "\n", stale.stdout);
+    // An example.sql that breaks a statement rule is refused under the tree.
+    try tmp.dir.writeFile(.{ .sub_path = "run_sql.ts", .data = "console.log(1);\n" });
+    try root.writeFile(.{ .sub_path = "1-a/example.sql", .data = "SELECT 1\n" });
+    const rule = cli.run(a, tmp.dir, &SQL_ARGS);
+    try t.expectEqual(@as(u8, 1), rule.code);
+    try t.expectEqualStrings("python/docs/sql_tasks/1-a/example.sql:1: the last line is not a line ended by ; and a line feed: a SQL example ends each statement with ; at the end of a line, and the file with a line feed\n" ++
+        "python/docs/sql_tasks/1-a/page.md:5: include example.sql is stale: this line is not line 1 of python/docs/sql_tasks/1-a/example.sql; " ++ include.TASK_FILL_HINT ++ "\n", rule.stdout);
+}
+
+test "tasks-check --shared is usage, exit 2, for a missing, unknown, repeated or malformed one, and a profile with no shared file takes none" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = try Scratch.init(a, "tasks_shared_usage");
+    defer tmp.done();
+    const base = [_][]const u8{ "tool", "tasks-check", "--profile", "sql", "--catalogue", "c.json", "--catalogue-display", "c.json", "--root", "r", "--out", "o" };
+    const python = [_][]const u8{ "tool", "tasks-check", "--profile", "python", "--catalogue", "c.json", "--catalogue-display", "c.json", "--root", "r", "--out", "o" };
+    const cases = [_]struct { argv: []const []const u8, first: []const u8 }{
+        .{ .argv = &base, .first = "readme-examples: the sql profile needs --shared run_sql.py=FILE\n" },
+        .{ .argv = &(base ++ [_][]const u8{ "--shared", "run_sql.py=a.py" }), .first = "readme-examples: the sql profile needs --shared run_sql.ts=FILE\n" },
+        .{ .argv = &(base ++ [_][]const u8{ "--shared", "run_sql.py=a.py", "--shared", "run_sql.ts=a.ts", "--shared", "run_sql.go=a.go" }), .first = "readme-examples: --shared run_sql.go: the sql profile has no shared file of that name\n" },
+        .{ .argv = &(base ++ [_][]const u8{ "--shared", "run_sql.py=a.py", "--shared=run_sql.py=b.py" }), .first = "readme-examples: --shared run_sql.py given twice\n" },
+        .{ .argv = &(base ++ [_][]const u8{ "--shared", "run_sql.py" }), .first = "readme-examples: --shared run_sql.py is not NAME=FILE\n" },
+        .{ .argv = &(base ++ [_][]const u8{ "--shared", "=a.py" }), .first = "readme-examples: --shared =a.py is not NAME=FILE\n" },
+        .{ .argv = &(base ++ [_][]const u8{ "--shared", "run_sql.py=" }), .first = "readme-examples: --shared run_sql.py= is not NAME=FILE\n" },
+        .{ .argv = &(base ++ [_][]const u8{"--shared"}), .first = "readme-examples: --shared needs a value\n" },
+        .{ .argv = &(python ++ [_][]const u8{ "--shared", "run_sql.py=a.py" }), .first = "readme-examples: --shared run_sql.py: the python profile has no shared file of that name\n" },
+    };
+    for (cases) |c| {
+        const o = cli.run(a, tmp.dir, c.argv);
+        try t.expectEqual(@as(u8, 2), o.code);
+        try t.expect(std.mem.startsWith(u8, o.stdout, c.first));
+        try t.expect(std.mem.endsWith(u8, o.stdout, "[--shared NAME=F]...\n"));
+    }
+}
+
+test "tasks-check names a shared file it cannot read, exit 2" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = try Scratch.init(a, "tasks_shared_io");
+    defer tmp.done();
+    try tmp.dir.makePath("tasks");
+    try tmp.dir.writeFile(.{ .sub_path = "tasks/catalogue.json", .data = SQL_CATALOGUE });
+    const o = cli.run(a, tmp.dir, &SQL_ARGS);
     try t.expectEqual(@as(u8, 2), o.code);
-    try t.expect(std.mem.startsWith(u8, o.stdout, "readme-examples: --out is required\n"));
+    try t.expectEqualStrings("readme-examples: cannot read run_sql.py: FileNotFound\n", o.stdout);
 }
 
 // ---- source-first READMEs: generate, check, fill, migrate ---------------------
@@ -401,8 +575,8 @@ test "generate reads an included fence as a whole program, and --includes refuse
     try t.expectEqual(@as(u8, 0), cli.run(a, tmp.dir, &allow).code);
 }
 
-fn shownArgs(verb: []const u8, out: []const u8) [10][]const u8 {
-    return .{ "tool", verb, "--readme", "README.md", "--display", "src/r/README.md", "--example", "examples/a.mojo=examples/a.mojo", "--out", out };
+fn shownArgs(verb: []const u8, out: []const u8) [12][]const u8 {
+    return .{ "tool", verb, "--kind", "readme", "--page", "README.md", "--display", "src/r/README.md", "--example", "examples/a.mojo=examples/a.mojo", "--out", out };
 }
 
 test "check writes its line for a fresh README; fill's patch is empty then" {
@@ -418,7 +592,7 @@ test "check writes its line for a fresh README; fill's patch is empty then" {
     const o = cli.run(a, tmp.dir, &c);
     try t.expectEqualStrings("", o.stdout);
     try t.expectEqual(@as(u8, 0), o.code);
-    try t.expectEqualStrings("src/r/README.md: 1 example(s), each fence its file byte for byte\n", try tmp.dir.readFileAlloc(a, "fresh.passed", 1 << 20));
+    try t.expectEqualStrings("src/r/README.md: 1 file(s) shown, each fence its file byte for byte\n", try tmp.dir.readFileAlloc(a, "fresh.passed", 1 << 20));
     const f = shownArgs("fill", "fill.patch");
     try t.expectEqual(@as(u8, 0), cli.run(a, tmp.dir, &f).code);
     try t.expectEqualStrings("", try tmp.dir.readFileAlloc(a, "fill.patch", 1 << 20));
@@ -452,13 +626,13 @@ test "fill refuses an include it cannot fill, writing nothing" {
     var tmp = try Scratch.init(a, "unfillable");
     defer tmp.done();
     try tmp.dir.writeFile(.{ .sub_path = "README.md", .data = INCLUDED });
-    const o = cli.run(a, tmp.dir, &.{ "tool", "fill", "--readme=README.md", "--display=src/r/README.md", "--out=fill.patch" });
+    const o = cli.run(a, tmp.dir, &.{ "tool", "fill", "--kind=readme", "--page=README.md", "--display=src/r/README.md", "--out=fill.patch" });
     try t.expectEqual(@as(u8, 1), o.code);
     try t.expectEqualStrings("src/r/README.md:3: include examples/a.mojo: no such example: the library's readme_examples (its BUCK file) lists no examples/a.mojo\n", o.stdout);
     try t.expectError(error.FileNotFound, tmp.dir.access("fill.patch", .{}));
 }
 
-test "check and fill usage: an --example is PATH=FILE, given once, and readable; each flag once; exit 2" {
+test "check and fill usage: the kind, each page's display, an --example is PATH=FILE, given once, and readable; exit 2" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -467,28 +641,40 @@ test "check and fill usage: an --example is PATH=FILE, given once, and readable;
     try tmp.dir.writeFile(.{ .sub_path = "README.md", .data = INCLUDED });
     try tmp.dir.writeFile(.{ .sub_path = "a.mojo", .data = "def main():\n    print(1)\n" });
     const cases = [_]struct { argv: []const []const u8, first: []const u8 }{
-        .{ .argv = &.{ "tool", "check", "--readme", "README.md", "--display", "d", "--example", "examples/a.mojo", "--out", "o" }, .first = "readme-examples: --example examples/a.mojo is not PATH=FILE\n" },
-        .{ .argv = &.{ "tool", "check", "--readme", "README.md", "--display", "d", "--example", "=a.mojo", "--out", "o" }, .first = "readme-examples: --example =a.mojo is not PATH=FILE\n" },
-        .{ .argv = &.{ "tool", "check", "--readme", "README.md", "--display", "d", "--example", "examples/a.mojo=a.mojo", "--example=examples/a.mojo=a.mojo", "--out", "o" }, .first = "readme-examples: --example examples/a.mojo given twice\n" },
-        .{ .argv = &.{ "tool", "fill", "--readme", "README.md", "--readme", "README.md" }, .first = "readme-examples: --readme given twice\n" },
-        .{ .argv = &.{ "tool", "fill", "--readme", "README.md", "--display", "d", "--outdir", "o" }, .first = "readme-examples: unknown flag --outdir\n" },
-        .{ .argv = &.{ "tool", "fill", "--readme", "README.md", "--display", "d", "--out" }, .first = "readme-examples: --out needs a value\n" },
-        .{ .argv = &.{ "tool", "fill", "--readme", "README.md", "--display=", "--out", "o" }, .first = "readme-examples: --display has an empty value\n" },
-        .{ .argv = &.{ "tool", "check", "--display", "d", "--out", "o" }, .first = "readme-examples: --readme is required\n" },
-        .{ .argv = &.{ "tool", "check", "--readme", "README.md", "--out", "o" }, .first = "readme-examples: --display is required\n" },
-        .{ .argv = &.{ "tool", "check", "--readme", "README.md", "--display", "d" }, .first = "readme-examples: --out is required\n" },
+        .{ .argv = &.{ "tool", "check", "--kind", "readme", "--page", "README.md", "--display", "d", "--example", "examples/a.mojo", "--out", "o" }, .first = "readme-examples: --example examples/a.mojo is not PATH=FILE\n" },
+        .{ .argv = &.{ "tool", "check", "--kind", "readme", "--page", "README.md", "--display", "d", "--example", "=a.mojo", "--out", "o" }, .first = "readme-examples: --example =a.mojo is not PATH=FILE\n" },
+        .{ .argv = &.{ "tool", "check", "--kind", "readme", "--page", "README.md", "--display", "d", "--example", "examples/a.mojo=a.mojo", "--example=examples/a.mojo=a.mojo", "--out", "o" }, .first = "readme-examples: --example examples/a.mojo given twice\n" },
+        .{ .argv = &.{ "tool", "fill", "--kind", "readme", "--kind", "task" }, .first = "readme-examples: --kind given twice\n" },
+        .{ .argv = &.{ "tool", "fill", "--kind", "readme", "--page", "README.md", "--display", "d", "--outdir", "o" }, .first = "readme-examples: unknown flag --outdir\n" },
+        .{ .argv = &.{ "tool", "fill", "--kind", "readme", "--page", "README.md", "--display", "d", "--out" }, .first = "readme-examples: --out needs a value\n" },
+        .{ .argv = &.{ "tool", "fill", "--kind", "readme", "--page", "README.md", "--display=", "--out", "o" }, .first = "readme-examples: --display has an empty value\n" },
+        .{ .argv = &.{ "tool", "check", "--page", "README.md", "--display", "d", "--out", "o" }, .first = "readme-examples: --kind is required\n" },
+        .{ .argv = &.{ "tool", "check", "--kind", "wiki", "--page", "README.md", "--display", "d", "--out", "o" }, .first = "readme-examples: --kind is readme or task, not wiki\n" },
+        .{ .argv = &.{ "tool", "check", "--kind", "readme", "--page", "README.md", "--display", "d" }, .first = "readme-examples: --out is required\n" },
+        .{ .argv = &.{ "tool", "check", "--kind", "readme", "--out", "o" }, .first = "readme-examples: --page is required\n" },
+        .{ .argv = &.{ "tool", "check", "--kind", "readme", "--display", "d", "--page", "README.md", "--out", "o" }, .first = "readme-examples: --display before a --page: each page's --display and --example follow its --page\n" },
+        .{ .argv = &.{ "tool", "check", "--kind", "readme", "--example", "examples/a.mojo=a.mojo", "--out", "o" }, .first = "readme-examples: --example before a --page: each page's --display and --example follow its --page\n" },
+        .{ .argv = &.{ "tool", "check", "--kind", "readme", "--page", "README.md", "--display", "d", "--display", "e", "--out", "o" }, .first = "readme-examples: --display given twice for --page README.md\n" },
+        .{ .argv = &.{ "tool", "check", "--kind", "readme", "--page", "README.md", "--out", "o" }, .first = "readme-examples: --page README.md has no --display\n" },
+        .{ .argv = &.{ "tool", "check", "--kind", "readme", "--page", "README.md", "--display", "d", "--page", "README.md", "--display", "d", "--out", "o" }, .first = "readme-examples: --display d names two pages\n" },
     };
     for (cases) |c| {
         const o = cli.run(a, tmp.dir, c.argv);
         try t.expectEqual(@as(u8, 2), o.code);
         try t.expect(std.mem.startsWith(u8, o.stdout, c.first));
     }
-    const missing = cli.run(a, tmp.dir, &.{ "tool", "check", "--readme", "README.md", "--display", "d", "--example", "examples/a.mojo=nope.mojo", "--out", "o" });
+    const missing = cli.run(a, tmp.dir, &.{ "tool", "check", "--kind", "readme", "--page", "README.md", "--display", "d", "--example", "examples/a.mojo=nope.mojo", "--out", "o" });
     try t.expectEqual(@as(u8, 2), missing.code);
     try t.expectEqualStrings("readme-examples: cannot read nope.mojo: FileNotFound\n", missing.stdout);
-    const no_readme = cli.run(a, tmp.dir, &.{ "tool", "check", "--readme", "nope.md", "--display", "d", "--out", "o" });
+    const no_readme = cli.run(a, tmp.dir, &.{ "tool", "check", "--kind", "readme", "--page", "nope.md", "--display", "d", "--out", "o" });
     try t.expectEqual(@as(u8, 2), no_readme.code);
     try t.expectEqualStrings("readme-examples: cannot read nope.md: FileNotFound\n", no_readme.stdout);
+    // An output that cannot be written is exit 2 for both verbs.
+    for ([_][]const u8{ "check", "fill" }) |verb| {
+        const o = cli.run(a, tmp.dir, &.{ "tool", verb, "--kind", "readme", "--page", "README.md", "--display", "d", "--example", "examples/a.mojo=a.mojo", "--out", "no/such/dir/o" });
+        try t.expectEqual(@as(u8, 2), o.code);
+        try t.expectEqualStrings("readme-examples: cannot write no/such/dir/o: FileNotFound\n", o.stdout);
+    }
 }
 
 test "check of a README that shows no example and lists none writes NO EXAMPLE" {
@@ -498,9 +684,185 @@ test "check of a README that shows no example and lists none writes NO EXAMPLE" 
     var tmp = try Scratch.init(a, "check_none");
     defer tmp.done();
     try tmp.dir.writeFile(.{ .sub_path = "README.md", .data = "# R\n" });
-    const o = cli.run(a, tmp.dir, &.{ "tool", "check", "--readme", "README.md", "--display", "src/r/README.md", "--out", "fresh.passed" });
+    const o = cli.run(a, tmp.dir, &.{ "tool", "check", "--kind", "readme", "--page", "README.md", "--display", "src/r/README.md", "--out", "fresh.passed" });
     try t.expectEqual(@as(u8, 0), o.code);
-    try t.expectEqualStrings("NO EXAMPLE src/r/README.md: it lists no readme_examples and shows none, so nothing was compiled or run\n", try tmp.dir.readFileAlloc(a, "fresh.passed", 1 << 20));
+    try t.expectEqualStrings("NO EXAMPLE src/r/README.md: it lists no file it shows and shows none, so nothing was compiled or run\n", try tmp.dir.readFileAlloc(a, "fresh.passed", 1 << 20));
+}
+
+const TASK_PAGE = "# How do I a?\n\n<!-- include example.py -->\n```python\nprint(1)\n```\n\n<!-- include expected_output.txt -->\n```text\n1\n```\n";
+
+/// The task directory `sub` of `dir`, holding `page`, `example` and `expected`.
+fn taskDir(dir: std.fs.Dir, sub: []const u8, page: []const u8, example: []const u8, expected: []const u8) !void {
+    try dir.makePath(sub);
+    var d = try dir.openDir(sub, .{});
+    defer d.close();
+    try d.writeFile(.{ .sub_path = "page.md", .data = page });
+    try d.writeFile(.{ .sub_path = "example.py", .data = example });
+    try d.writeFile(.{ .sub_path = "expected_output.txt", .data = expected });
+}
+
+fn taskArgs(a: std.mem.Allocator, verb: []const u8, subs: []const []const u8, out: []const u8) ![]const []const u8 {
+    var argv = std.ArrayList([]const u8).empty;
+    try argv.appendSlice(a, &.{ "tool", verb, "--kind", "task", "--profile", "python", "--out", out });
+    for (subs) |sub| {
+        try argv.appendSlice(a, &.{ "--page", try std.fmt.allocPrint(a, "{s}/page.md", .{sub}) });
+        try argv.appendSlice(a, &.{ "--display", try std.fmt.allocPrint(a, "python/docs/tasks/{s}/page.md", .{sub}) });
+        try argv.appendSlice(a, &.{ "--example", try std.fmt.allocPrint(a, "example.py={s}/example.py", .{sub}) });
+        try argv.appendSlice(a, &.{ "--example", try std.fmt.allocPrint(a, "expected_output.txt={s}/expected_output.txt", .{sub}) });
+    }
+    return argv.items;
+}
+
+test "check --kind task holds task pages by the same rules: fresh pages pass, a stale one is named as page.md:<line>" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = try Scratch.init(a, "task_check");
+    defer tmp.done();
+    try taskDir(tmp.dir, "1-a", TASK_PAGE, "print(1)\n", "1\n");
+    try taskDir(tmp.dir, "2-b", TASK_PAGE, "print(1)\n", "1\n");
+    const ok = cli.run(a, tmp.dir, try taskArgs(a, "check", &.{ "1-a", "2-b" }, "fresh.passed"));
+    try t.expectEqualStrings("", ok.stdout);
+    try t.expectEqual(@as(u8, 0), ok.code);
+    try t.expectEqualStrings("python/docs/tasks/1-a/page.md: 2 file(s) shown, each fence its file byte for byte\n" ++
+        "python/docs/tasks/2-b/page.md: 2 file(s) shown, each fence its file byte for byte\n", try tmp.dir.readFileAlloc(a, "fresh.passed", 1 << 20));
+    // The second page's example changed and its page did not.
+    try tmp.dir.writeFile(.{ .sub_path = "2-b/example.py", .data = "print(2)\n" });
+    const stale = cli.run(a, tmp.dir, try taskArgs(a, "check", &.{ "1-a", "2-b" }, "stale.passed"));
+    try t.expectEqual(@as(u8, 1), stale.code);
+    try t.expectEqualStrings("python/docs/tasks/2-b/page.md:5: include example.py is stale: this line is not line 1 of python/docs/tasks/2-b/example.py; " ++
+        "build the [fill] sub-target of the task pages' check (:pages of the tree's BUCK file) and apply the patch it writes with git apply\n", stale.stdout);
+    try t.expectError(error.FileNotFound, tmp.dir.access("stale.passed", .{}));
+}
+
+test "fill --kind task makes a stale task page its files, and a second fill changes nothing" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = try Scratch.init(a, "task_fill");
+    defer tmp.done();
+    try taskDir(tmp.dir, "1-a", TASK_PAGE, "print(1)\n", "1\n");
+    try taskDir(tmp.dir, "2-b", TASK_PAGE, "print(2)\nprint(3)\n", "2\n3\n");
+    const f = cli.run(a, tmp.dir, try taskArgs(a, "fill", &.{ "1-a", "2-b" }, "fill.patch"));
+    try t.expectEqualStrings("", f.stdout);
+    try t.expectEqual(@as(u8, 0), f.code);
+    // Only the stale page is in the patch, named from the repository root.
+    try t.expectEqualStrings("--- a/python/docs/tasks/2-b/page.md\n+++ b/python/docs/tasks/2-b/page.md\n@@ -2,10 +2,12 @@\n" ++
+        " \n <!-- include example.py -->\n ```python\n-print(1)\n+print(2)\n+print(3)\n ```\n \n <!-- include expected_output.txt -->\n ```text\n-1\n+2\n+3\n ```\n", try tmp.dir.readFileAlloc(a, "fill.patch", 1 << 20));
+    // The page as the patch leaves it: `fill` again writes an empty patch, and `check` passes.
+    try tmp.dir.writeFile(.{ .sub_path = "2-b/page.md", .data = "# How do I a?\n\n<!-- include example.py -->\n```python\nprint(2)\nprint(3)\n```\n\n<!-- include expected_output.txt -->\n```text\n2\n3\n```\n" });
+    try t.expectEqual(@as(u8, 0), cli.run(a, tmp.dir, try taskArgs(a, "fill", &.{ "1-a", "2-b" }, "again.patch")).code);
+    try t.expectEqualStrings("", try tmp.dir.readFileAlloc(a, "again.patch", 1 << 20));
+    try t.expectEqual(@as(u8, 0), cli.run(a, tmp.dir, try taskArgs(a, "check", &.{ "1-a", "2-b" }, "fresh.passed")).code);
+}
+
+test "fill --kind task refuses a page it cannot fill, naming it, and writes no patch" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = try Scratch.init(a, "task_unfillable");
+    defer tmp.done();
+    try taskDir(tmp.dir, "1-a", "# How do I a?\n\n<!-- include example.py -->\n```py\nprint(1)\n```\n\n<!-- include expected_output.txt -->\n```text\n1\n```\n", "print(1)\n", "1\n");
+    const o = cli.run(a, tmp.dir, try taskArgs(a, "fill", &.{"1-a"}, "fill.patch"));
+    try t.expectEqual(@as(u8, 1), o.code);
+    try t.expectEqualStrings("python/docs/tasks/1-a/page.md:4: include example.py is shown in a ```py fence; a .py file is shown in ```python\n", o.stdout);
+    try t.expectError(error.FileNotFound, tmp.dir.access("fill.patch", .{}));
+}
+
+test "check and fill --kind task need a known profile, and --kind readme takes none" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = try Scratch.init(a, "task_profile_usage");
+    defer tmp.done();
+    const known = "readme-examples: --profile is sql, python, typescript or mojo, not ";
+    const cases = [_]struct { argv: []const []const u8, first: []const u8 }{
+        .{ .argv = &.{ "tool", "check", "--kind", "task", "--page", "page.md", "--display", "d", "--out", "o" }, .first = "readme-examples: --kind task needs --profile\n" },
+        .{ .argv = &.{ "tool", "fill", "--kind", "task", "--page", "page.md", "--display", "d", "--out", "o" }, .first = "readme-examples: --kind task needs --profile\n" },
+        .{ .argv = &.{ "tool", "check", "--kind", "task", "--profile", "go", "--page", "page.md", "--display", "d", "--out", "o" }, .first = known ++ "go\n" },
+        .{ .argv = &.{ "tool", "fill", "--kind=task", "--profile=Python", "--page", "page.md", "--display", "d", "--out", "o" }, .first = known ++ "Python\n" },
+        .{ .argv = &.{ "tool", "check", "--kind", "readme", "--profile", "python", "--page", "README.md", "--display", "d", "--out", "o" }, .first = "readme-examples: --profile is for --kind task\n" },
+        .{ .argv = &.{ "tool", "fill", "--kind", "readme", "--profile", "typescript", "--page", "README.md", "--display", "d", "--out", "o" }, .first = "readme-examples: --profile is for --kind task\n" },
+        .{ .argv = &.{ "tool", "check", "--kind", "wiki", "--profile", "python", "--page", "page.md", "--display", "d", "--out", "o" }, .first = "readme-examples: --kind is readme or task, not wiki\n" },
+        .{ .argv = &.{ "tool", "check", "--kind", "task", "--profile", "python", "--profile", "typescript", "--page", "page.md", "--display", "d", "--out", "o" }, .first = "readme-examples: --profile given twice\n" },
+        .{ .argv = &.{ "tool", "check", "--kind", "task", "--profile=", "--page", "page.md", "--display", "d", "--out", "o" }, .first = "readme-examples: --profile has an empty value\n" },
+    };
+    for (cases) |c| {
+        const o = cli.run(a, tmp.dir, c.argv);
+        try t.expectEqual(@as(u8, 2), o.code);
+        try t.expect(std.mem.startsWith(u8, o.stdout, c.first));
+        try t.expect(std.mem.endsWith(u8, o.stdout, "       tool tasks-check --profile NAME --catalogue F --catalogue-display NAME --root D --out F [--shared NAME=F]...\n"));
+    }
+}
+
+test "check and fill --kind task hold a page to its profile's program and fence: typescript and sql pages pass, a page of another profile is refused" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = try Scratch.init(a, "task_profiles");
+    defer tmp.done();
+    try tmp.dir.writeFile(.{ .sub_path = "ts.md", .data = "# How do I a?\n\n<!-- include example.ts -->\n```typescript\nconsole.log(1);\n```\n\n<!-- include expected_output.txt -->\n```text\n1\n```\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "example.ts", .data = "console.log(1);\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "sql.md", .data = "# How do I a?\n\n<!-- include example.sql -->\n```sql\nSELECT 1;\n```\n\n<!-- include expected_output.txt -->\n```text\n1\n```\n\n<!-- include run_sql.py -->\n```python\nimport komira\n```\n\n<!-- include run_sql.ts -->\n```typescript\nconsole.log(1);\n```\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "run_sql.py", .data = "import komira\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "run_sql.ts", .data = "console.log(1);\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "example.sql", .data = "SELECT 1;\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "expected_output.txt", .data = "1\n" });
+    const ts_ok = cli.run(a, tmp.dir, &.{ "tool", "check", "--kind", "task", "--profile", "typescript", "--page", "ts.md", "--display", "node/docs/tasks/1-a/page.md", "--example", "example.ts=example.ts", "--example", "expected_output.txt=expected_output.txt", "--out", "ts.passed" });
+    try t.expectEqualStrings("", ts_ok.stdout);
+    try t.expectEqual(@as(u8, 0), ts_ok.code);
+    try t.expectEqualStrings("node/docs/tasks/1-a/page.md: 2 file(s) shown, each fence its file byte for byte\n", try tmp.dir.readFileAlloc(a, "ts.passed", 1 << 20));
+    // A sql page shows the two shared files beside its example and output.
+    const sql_args = [_][]const u8{ "tool", "check", "--kind", "task", "--profile", "sql", "--page", "sql.md", "--display", "x/page.md", "--example", "example.sql=example.sql", "--example", "expected_output.txt=expected_output.txt", "--example", "run_sql.py=run_sql.py", "--example", "run_sql.ts=run_sql.ts", "--out", "sql.passed" };
+    const sql_ok = cli.run(a, tmp.dir, &sql_args);
+    try t.expectEqualStrings("", sql_ok.stdout);
+    try t.expectEqual(@as(u8, 0), sql_ok.code);
+    try t.expectEqualStrings("x/page.md: 4 file(s) shown, each fence its file byte for byte\n", try tmp.dir.readFileAlloc(a, "sql.passed", 1 << 20));
+    // One changed byte of run_sql.py is stale in the page, naming the file beside the page.
+    try tmp.dir.writeFile(.{ .sub_path = "run_sql.py", .data = "import komira as k\n" });
+    const stale = cli.run(a, tmp.dir, &sql_args);
+    try t.expectEqual(@as(u8, 1), stale.code);
+    try t.expectEqualStrings("x/page.md:15: include run_sql.py is stale: this line is not line 1 of x/run_sql.py; " ++ include.TASK_FILL_HINT ++ "\n", stale.stdout);
+    // The same typescript page under the python profile: example.ts is no file a python task page shows.
+    for ([_][]const u8{ "check", "fill" }) |verb| {
+        const o = cli.run(a, tmp.dir, &.{ "tool", verb, "--kind", "task", "--profile", "python", "--page", "ts.md", "--display", "python/docs/tasks/1-a/page.md", "--example", "example.ts=example.ts", "--example", "expected_output.txt=expected_output.txt", "--out", "py.out" });
+        try t.expectEqual(@as(u8, 1), o.code);
+        try t.expectEqualStrings("python/docs/tasks/1-a/page.md:3: include \"example.ts\": a task page shows <name>.py or <name>.txt, a file beside it named alone\n", o.stdout);
+    }
+    try t.expectError(error.FileNotFound, tmp.dir.access("py.out", .{}));
+}
+
+test "compare-output passes output equal to its file byte for byte, and refuses another, naming the file's line" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = try Scratch.init(a, "compare_output");
+    defer tmp.done();
+    try tmp.dir.writeFile(.{ .sub_path = "want.txt", .data = "a\nb\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "same.txt", .data = "a\nb\n" });
+    try tmp.dir.writeFile(.{ .sub_path = "other.txt", .data = "a\nc\n" });
+    const D = "src/r/examples/x.expected_output.txt";
+    const ok = cli.run(a, tmp.dir, &.{ "tool", "compare-output", "--expected", "want.txt", "--display", D, "--printed", "same.txt", "--out", "ok.passed" });
+    try t.expectEqualStrings("", ok.stdout);
+    try t.expectEqual(@as(u8, 0), ok.code);
+    try t.expectEqualStrings(D ++ ": printed byte for byte\n", try tmp.dir.readFileAlloc(a, "ok.passed", 1 << 20));
+    const bad = cli.run(a, tmp.dir, &.{ "tool", "compare-output", "--expected", "want.txt", "--display", D, "--printed", "other.txt", "--out", "bad.passed" });
+    try t.expectEqual(@as(u8, 1), bad.code);
+    try t.expectEqualStrings(D ++ ":2: expected \"b\", printed \"c\"\n--- " ++ D ++ " expected ---\na\nb\n--- printed ---\na\nc\n--- end ---\n", bad.stdout);
+    try t.expectError(error.FileNotFound, tmp.dir.access("bad.passed", .{}));
+    // Usage, a file it cannot read, and an output it cannot write: exit 2.
+    const usage = cli.run(a, tmp.dir, &.{ "tool", "compare-output", "--expected", "want.txt", "--printed", "same.txt", "--out", "o" });
+    try t.expectEqual(@as(u8, 2), usage.code);
+    try t.expect(std.mem.startsWith(u8, usage.stdout, "readme-examples: --display is required\n"));
+    const no_want = cli.run(a, tmp.dir, &.{ "tool", "compare-output", "--expected", "nope.txt", "--display", D, "--printed", "same.txt", "--out", "o" });
+    try t.expectEqual(@as(u8, 2), no_want.code);
+    try t.expectEqualStrings("readme-examples: cannot read nope.txt: FileNotFound\n", no_want.stdout);
+    const no_got = cli.run(a, tmp.dir, &.{ "tool", "compare-output", "--expected", "want.txt", "--display", D, "--printed", "nope.txt", "--out", "o" });
+    try t.expectEqual(@as(u8, 2), no_got.code);
+    try t.expectEqualStrings("readme-examples: cannot read nope.txt: FileNotFound\n", no_got.stdout);
+    const no_out = cli.run(a, tmp.dir, &.{ "tool", "compare-output", "--expected", "want.txt", "--display", D, "--printed", "same.txt", "--out", "no/such/dir/o" });
+    try t.expectEqual(@as(u8, 2), no_out.code);
+    try t.expectEqualStrings("readme-examples: cannot write no/such/dir/o: FileNotFound\n", no_out.stdout);
 }
 
 test "migrate writes the README and its files; migrate --verify proves them and refuses an edited README" {

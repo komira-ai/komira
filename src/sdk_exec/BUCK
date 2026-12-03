@@ -31,6 +31,14 @@ _CSV_CASES = [
     "pipe_rows",
     "header_only_types",
     "header_only_count",
+    "no_header_types",
+    "no_header_rows",
+    "no_header_filter",
+    "no_header_varchar",
+    "no_header_pipe_types",
+    "no_header_pipe_rows",
+    "no_header_wide_types",
+    "no_header_wide_rows",
 ]
 
 _CSV_FILES = [
@@ -39,6 +47,8 @@ _CSV_FILES = [
     "nulls",
     "pipe",
     "header_only",
+    "no_header",
+    "no_header_wide",
 ]
 
 sql_oracle(
@@ -84,9 +94,26 @@ _COPY_FILES = [
     "times_default.parquet",
     "times_csv.csv",
     "times_json.json",
+    "quoted_semicolon_csv.csv",
+    "nulls_tab_csv.csv",
+    "quoted_escape_csv.csv",
+    "typed_dateformat_csv.csv",
+    "times_format_csv.csv",
 ]
 
-_COPY_CASES = [f.split(".")[0] for f in _COPY_FILES]
+# The cases that write a Hive-partitioned directory (PARTITION_BY), named like
+# a file: komira's tree is a directory input of the oracle, and DuckDB's an
+# output directory of it.
+_COPY_DIRS = [
+    "hive_years.parquet",
+    "hive_types.parquet",
+    "hive_nulls.parquet",
+    "hive_escaped.parquet",
+    "hive_csv.csv",
+    "hive_empty.parquet",
+]
+
+_COPY_CASES = [f.split(".")[0] for f in _COPY_FILES + _COPY_DIRS]
 
 # The timestamp and integer cases read a Parquet file the pinned DuckDB
 # writes (tests/copy/times.sql says what it holds).
@@ -96,9 +123,21 @@ sql_oracle(
     outputs = ["times.parquet"],
 )
 
+# The DECIMAL, BOOLEAN and DATE partition columns of the hive_types case
+# read a Parquet file the pinned DuckDB writes from typed.csv
+# (tests/copy/typed_decimal.sql says what it holds).
+sql_oracle(
+    name = "copy_typed_decimal_input",
+    srcs = ["tests/copy/typed_decimal.sql"],
+    inputs = {"typed.csv": "tests/csv/typed.csv"},
+    outputs = ["typed_decimal.parquet"],
+)
+
 _COPY_INPUTS = {f + ".csv": "tests/csv/" + f + ".csv" for f in ["typed", "nulls", "quoted"]}
 
 _COPY_INPUTS["times.parquet"] = ":copy_times_input[times.parquet]"
+
+_COPY_INPUTS["typed_decimal.parquet"] = ":copy_typed_decimal_input[typed_decimal.parquet]"
 
 # The program that runs each COPY line of a cases file through run_sql
 # (copy_runner/main.mojo says how).
@@ -113,24 +152,34 @@ copy_cases(
     name = "copy_komira",
     cases = "tests/copy/cases.sql",
     inputs = _COPY_INPUTS,
-    outputs = _COPY_FILES + ["counts.tsv"],
+    outputs = _COPY_FILES + _COPY_DIRS + ["counts.tsv"],
     runner = ":copy_runner",
 )
 
 _COPY_READBACK_INPUTS = dict(_COPY_INPUTS)
 
-_COPY_READBACK_INPUTS.update({"komira/" + f: ":copy_komira[" + f + "]" for f in _COPY_FILES})
+_COPY_READBACK_INPUTS.update({"komira/" + f: ":copy_komira[" + f + "]" for f in _COPY_FILES + _COPY_DIRS})
 
 sql_oracle(
     name = "copy_readback_oracle",
     srcs = ["tests/copy/cases.sql", "tests/copy/readback.sql"],
     inputs = _COPY_READBACK_INPUTS,
+    input_dirs = ["komira/" + d for d in _COPY_DIRS],
     outputs = _COPY_FILES + [c + ".check.tsv" for c in _COPY_CASES],
+    output_dirs = _COPY_DIRS,
 )
 
 _COPY_TEST_DATA = {"cases.sql": "tests/copy/cases.sql", "counts.tsv": ":copy_komira[counts.tsv]"}
 
 _COPY_TEST_DATA.update({c + ".check.tsv": ":copy_readback_oracle[" + c + ".check.tsv]" for c in _COPY_CASES})
+
+# The trees of two partitioned cases komira reads back itself, DuckDB's and
+# its own (test_copy_readback_duckdb).
+_READ_BACK_TREES = ["hive_years.parquet", "hive_types.parquet"]
+
+_COPY_TEST_DATA.update({"duckdb/" + d: ":copy_readback_oracle[" + d + "]" for d in _READ_BACK_TREES})
+
+_COPY_TEST_DATA.update({"komira/" + d: ":copy_komira[" + d + "]" for d in _READ_BACK_TREES})
 
 # DuckDB's answers for test_run_sql_cte: each line of tests/cte/cases.sql runs
 # one WITH query over the committed tests/cte/sales.csv and writes its answer.
@@ -233,6 +282,41 @@ _EXPR_BESIDE_AGG_TEST_DATA = {
 
 _EXPR_BESIDE_AGG_TEST_DATA.update({c + ".tsv": ":expr_beside_agg_oracle[" + c + ".tsv]" for c in _EXPR_BESIDE_AGG_CASES})
 
+# DuckDB's tables and answers for test_run_sql_star_exclude:
+# tests/star_exclude/data.sql writes orders.parquet and customers.parquet, and
+# each line of tests/star_exclude/cases.sql runs one SELECT of a star with an
+# EXCLUDE list or a table-qualified star and writes its answer.
+_STAR_EXCLUDE_CASES = [
+    "exclude_one",
+    "exclude_two_any_case",
+    "exclude_bare_name",
+    "exclude_under_where",
+    "exclude_order_by_dropped",
+    "exclude_distinct",
+    "exclude_in_cte",
+    "exclude_join_key",
+    "qualified_left_exclude",
+    "qualified_right",
+    "qualified_right_of_left_join",
+]
+
+sql_oracle(
+    name = "star_exclude_oracle",
+    srcs = [
+        "tests/star_exclude/data.sql",
+        "tests/star_exclude/cases.sql",
+    ],
+    outputs = ["orders.parquet", "customers.parquet"] + [c + ".tsv" for c in _STAR_EXCLUDE_CASES],
+)
+
+_STAR_EXCLUDE_TEST_DATA = {
+    "cases.sql": "tests/star_exclude/cases.sql",
+    "customers.parquet": ":star_exclude_oracle[customers.parquet]",
+    "orders.parquet": ":star_exclude_oracle[orders.parquet]",
+}
+
+_STAR_EXCLUDE_TEST_DATA.update({c + ".tsv": ":star_exclude_oracle[" + c + ".tsv]" for c in _STAR_EXCLUDE_CASES})
+
 # The cases of komira_sql_conformance's order_by_limit corpus with a LIMIT or an
 # OFFSET: test_run_sql_topn runs each SELECT and holds it to DuckDB's answer.
 _TOPN_CASES = [
@@ -289,6 +373,40 @@ _TOPN_TEST_DATA = {
 _TOPN_TEST_DATA.update({
     "duckdb/" + c + ".tsv": "//src/tests/conformance/komira_sql_conformance:order_by_limit/" + c
     for c in _TOPN_CASES
+})
+
+# The make_date, last_day and make_timestamp cases of komira_sql_conformance's
+# scalar_fn corpus: test_run_sql_make_date runs each SELECT over the corpus's
+# table T and holds it to DuckDB's answer.
+_MAKE_DATE_CASES = [
+    "last_day_date_column",
+    "last_day_literals",
+    "last_day_of_make_date",
+    "last_day_timestamp_columns",
+    "make_date_columns",
+    "make_date_from_k",
+    "make_date_in_where",
+    "make_date_integer_columns",
+    "make_date_literals",
+    "make_date_null_argument",
+    "make_timestamp_columns",
+    "make_timestamp_epoch_micros",
+    "make_timestamp_integer_seconds",
+    "make_timestamp_literals",
+]
+
+_MAKE_DATE_TEST_DATA = {
+    "scalar_fn_t.parquet": "//src/tests/conformance/komira_sql_conformance:scalar_fn_t[scalar_fn_t.parquet]",
+}
+
+_MAKE_DATE_TEST_DATA.update({
+    "sql/" + c + ".sql": "//src/tests/conformance/komira_sql_conformance:scalar_fn_sql/" + c
+    for c in _MAKE_DATE_CASES
+})
+
+_MAKE_DATE_TEST_DATA.update({
+    "duckdb/" + c + ".tsv": "//src/tests/conformance/komira_sql_conformance:scalar_fn/" + c
+    for c in _MAKE_DATE_CASES
 })
 
 # DuckDB's tables and answers for test_run_sql_join_kinds:
@@ -627,35 +745,42 @@ _SET_OPS_TEST_DATA.update({c + ".tsv": ":set_ops_oracle[" + c + ".tsv]" for c in
 # writes win.parquet, and each line of tests/window/cases.sql runs one window
 # query over it and writes its answer.
 _WINDOW_CASES = [
-    "row_number_g",
-    "row_number_s_desc",
-    "rank_dense_rank",
-    "percent_rank_cume_dist",
-    "ntile4",
-    "lag_lead_v",
-    "lag_lead_default",
-    "lag_lead_t",
-    "lag_f_default",
-    "running_sum_v",
-    "running_aggs_peers",
-    "running_sum_f",
-    "whole_partition_aggs",
-    "whole_partition_f",
-    "running_aggs_integer",
-    "whole_partition_integer",
-    "value_functions",
-    "last_value_whole_frame",
-    "no_partition",
-    "two_keys",
-    "several_windows",
-    "over_where",
-    "ordered_output",
-    "no_row",
-    "cte_window_twice",
-    "cte_window_split",
+    "cte_window_join_shared",
     "cte_window_over_group",
     "cte_window_over_union",
-    "cte_window_join_shared",
+    "cte_window_split",
+    "cte_window_twice",
+    "expr_order_by_window",
+    "expr_percent_of_total",
+    "expr_qualified_star_and_window",
+    "expr_star_and_window",
+    "expr_two_windows",
+    "expr_window_in_case",
+    "expr_window_in_function",
+    "lag_f_default",
+    "lag_lead_default",
+    "lag_lead_t",
+    "lag_lead_v",
+    "last_value_whole_frame",
+    "no_partition",
+    "no_row",
+    "ntile4",
+    "ordered_output",
+    "over_where",
+    "percent_rank_cume_dist",
+    "rank_dense_rank",
+    "row_number_g",
+    "row_number_s_desc",
+    "running_aggs_integer",
+    "running_aggs_peers",
+    "running_sum_f",
+    "running_sum_v",
+    "several_windows",
+    "two_keys",
+    "value_functions",
+    "whole_partition_aggs",
+    "whole_partition_f",
+    "whole_partition_integer",
 ]
 
 sql_oracle(
@@ -714,6 +839,42 @@ _WINDOW_FRAMES_TEST_DATA = {"cases.sql": "tests/window_frames/cases.sql"}
 _WINDOW_FRAMES_TEST_DATA.update({f + ".parquet": ":window_frames_oracle[" + f + ".parquet]" for f in _WINDOW_FRAMES_FILES})
 
 _WINDOW_FRAMES_TEST_DATA.update({c + ".tsv": ":window_frames_oracle[" + c + ".tsv]" for c in _WINDOW_FRAMES_CASES})
+
+# DuckDB's table and answers for test_run_sql_partition_topn:
+# tests/partition_topn/data.sql writes top.parquet, and each line of
+# tests/partition_topn/cases.sql runs one `WHERE rn <= N` query over it and
+# writes its answer.
+_PARTITION_TOPN_CASES = [
+    "rn_le_2",
+    "qualify_rn_le_2",
+    "rn_lt_3_kept",
+    "rn_one_int_key",
+    "rn_no_partition",
+    "rn_k_past_every_group",
+    "rank_le_2_ties",
+    "rank_ties_one_int_key",
+    "rank_lt_3_null_partition",
+    "rank_null_order_keys_last",
+    "rn_le_0",
+    "rank_lt_1",
+    "rn_over_where_ordered",
+]
+
+sql_oracle(
+    name = "partition_topn_oracle",
+    srcs = [
+        "tests/partition_topn/data.sql",
+        "tests/partition_topn/cases.sql",
+    ],
+    outputs = ["top.parquet"] + [c + ".tsv" for c in _PARTITION_TOPN_CASES],
+)
+
+_PARTITION_TOPN_TEST_DATA = {
+    "cases.sql": "tests/partition_topn/cases.sql",
+    "top.parquet": ":partition_topn_oracle[top.parquet]",
+}
+
+_PARTITION_TOPN_TEST_DATA.update({c + ".tsv": ":partition_topn_oracle[" + c + ".tsv]" for c in _PARTITION_TOPN_CASES})
 
 # The engine-execution layer of the SDK: twelve modules (ten leaves plus the
 # plan gate modules) and the engine context with its SQL door and its plan
@@ -841,12 +1002,15 @@ mojo_library(
         "tests/test_run_sql_cte.mojo": _CTE_TEST_DATA,
         "tests/test_run_sql_group_keys_mixed.mojo": _MIXED_TEST_DATA,
         "tests/test_run_sql_expr_beside_agg.mojo": _EXPR_BESIDE_AGG_TEST_DATA,
+        "tests/test_run_sql_make_date.mojo": _MAKE_DATE_TEST_DATA,
+        "tests/test_run_sql_partition_topn.mojo": _PARTITION_TOPN_TEST_DATA,
         "tests/test_run_sql_topn.mojo": _TOPN_TEST_DATA,
         "tests/test_run_sql_window.mojo": _WINDOW_TEST_DATA,
         "tests/test_run_sql_window_frames.mojo": _WINDOW_FRAMES_TEST_DATA,
         "tests/test_run_sql_join_kinds.mojo": _JOIN_KINDS_TEST_DATA,
         "tests/test_run_sql_subquery.mojo": _SUBQUERY_TEST_DATA,
         "tests/test_run_sql_set_ops.mojo": _SET_OPS_TEST_DATA,
+        "tests/test_run_sql_star_exclude.mojo": _STAR_EXCLUDE_TEST_DATA,
     },
     visibility = ["PUBLIC"],
 )
@@ -864,6 +1028,11 @@ mojo_library(
     # The package's README is sdk_exec's: its examples run as sdk_exec's.
     readme = False,
     test_srcs = ["tests/test_copy_readback_duckdb.mojo"],
+    # run_sql reads the trees back (test_komira_reads_both_trees_alike).
+    test_deps = [
+        ":sdk_exec",
+        "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+    ],
     test_data = {"tests/test_copy_readback_duckdb.mojo": _COPY_TEST_DATA},
     visibility = ["PUBLIC"],
 )
