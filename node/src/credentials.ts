@@ -220,7 +220,7 @@ export class GcpServiceAccount extends Credential {
       try {
         file = fileURLToPath(given);
       } catch (e) {
-        throw new RangeError(`file ${given.href} is not a file of this host: ${(e as Error).message}`);
+        throw new RangeError(`file is not a file of this host: ${(e as Error).message}`);
       }
     } else if (typeof given === "string") {
       file = given;

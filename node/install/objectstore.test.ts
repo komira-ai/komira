@@ -23,10 +23,10 @@
 //   again with the right value then reads the local file's rows.
 
 import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { inspect } from "node:util";
 
 import * as komira from "@komira-ai/komira";
@@ -55,6 +55,7 @@ for (const k of [0, 1]) {
   copyFileSync(SALES, path.join(LOCAL, "parts", `part-${k}.parquet`));
 }
 const PARTS = path.join(LOCAL, "parts", "*.parquet");
+after(() => rmSync(LOCAL, { recursive: true, force: true }));
 
 /** What every table is asked: all rows in a fixed order, and an aggregate. */
 const QUERIES = [

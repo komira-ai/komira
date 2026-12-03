@@ -17,7 +17,8 @@
 // is built: a wrong type is a TypeError, and a wrong value a RangeError: an
 // empty location or setting, a `urlStyle` other than the two, a credential of
 // another store than the location's, and any credential but AMBIENT or any
-// setting on a local path. What the library does not read yet (ANONYMOUS on
+// setting on a local path, and a user name or password in a location or an
+// endpoint (refused without quoting it). What the library does not read yet (ANONYMOUS on
 // `s3://`, AMBIENT on any store, an `https://` location) is refused by the
 // library when the source is bound, with its named code.
 
@@ -42,6 +43,9 @@ import { optionsOf } from "./options.ts";
 
 /** A URL: a scheme, then `://` (RFC 3986's scheme grammar). */
 const URL_TEXT = /^([A-Za-z][A-Za-z0-9+.-]*):\/\//;
+
+/** A URL whose authority holds a user name or password (`scheme://user:pass@host`). */
+const USERINFO = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/?#]*@/;
 
 /** `urlStyle`: DuckDB's URL_STYLE values, and the `AddressingStyleWire` number each is on the wire. */
 const URL_STYLES: Readonly<Record<string, number>> = { vhost: 1, path: 2 };
@@ -106,7 +110,7 @@ function locationOf(location: unknown): [string, string | null] {
       try {
         local = fileURLToPath(location);
       } catch (e) {
-        throw new RangeError(`the location ${location.href} is not a file of this host: ${(e as Error).message}`);
+        throw new RangeError(`the location is not a file of this host: ${(e as Error).message}`);
       }
       return [path.resolve(utf8("the location", local)), null];
     }
@@ -120,6 +124,9 @@ function locationOf(location: unknown): [string, string | null] {
     throw new RangeError("the location is empty");
   }
   utf8("the location", text);
+  if (USERINFO.test(text)) {
+    throw new RangeError("the location holds a user name or password; give a credential instead");
+  }
   const url = URL_TEXT.exec(text);
   if (url !== null) {
     return [text, (url[1] as string).toLowerCase()];
@@ -190,6 +197,9 @@ export function files(location: string | URL, options?: FilesOptions): FileSourc
     throw new TypeError("credential must be a komira credential: AwsKeys, AzureKey, ..., AMBIENT or ANONYMOUS");
   }
   const endpoint = setting("endpoint", o["endpoint"]);
+  if (endpoint !== undefined && USERINFO.test(endpoint)) {
+    throw new RangeError("endpoint holds a user name or password; give a credential instead");
+  }
   const region = setting("region", o["region"]);
   const urlStyle = setting("urlStyle", o["urlStyle"]);
   if (urlStyle !== undefined && !Object.hasOwn(URL_STYLES, urlStyle)) {

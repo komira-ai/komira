@@ -106,7 +106,7 @@ test("a credential's name and options are refused by type and by value, naming n
     [
       () => new GcpServiceAccount("n", { file: new URL("file://host/sa.json") }),
       RangeError,
-      "file file://host/sa.json is not a file of this host: File URL host must be \"localhost\" or empty on linux",
+      "file is not a file of this host: File URL host must be \"localhost\" or empty on linux",
     ],
   ];
   for (const [f, cls, message] of cases) {
@@ -158,8 +158,11 @@ test("files refuses a wrong location, option, credential or setting by type and 
     [
       () => files(new URL("file://host/t.parquet")),
       RangeError,
-      "the location file://host/t.parquet is not a file of this host: File URL host must be \"localhost\" or empty on linux",
+      "the location is not a file of this host: File URL host must be \"localhost\" or empty on linux",
     ],
+    [() => files("s3://user:pw@lake/t"), RangeError, "the location holds a user name or password; give a credential instead"],
+    [() => files(new URL("s3://user@lake/t")), RangeError, "the location holds a user name or password; give a credential instead"],
+    [() => files("s3://lake/t", { endpoint: "http://user:pw@127.0.0.1:9000" }), RangeError, "endpoint holds a user name or password; give a credential instead"],
     [() => files("s3://lake/t", "AMBIENT" as never), TypeError, "the files options must be an object"],
     [() => files("s3://lake/t", { secret: SECRET } as never), TypeError, 'the files options has no option "secret"; its options are credential, endpoint, region, urlStyle'],
     [() => files("s3://lake/t", { credential: { name: "lake" } } as never), TypeError, "credential must be a komira credential: AwsKeys, AzureKey, ..., AMBIENT or ANONYMOUS"],
@@ -216,10 +219,10 @@ test("a local Parquet file bound with files answers as the same file registered,
   assert.deepEqual(got.toArray().map((r) => r.toJSON()), want.toArray().map((r) => r.toJSON()));
   // A relative path is resolved against the working directory when files is called; a name bound again is replaced.
   const cwd = process.cwd();
-  process.chdir(path.dirname(parquet));
-  const relative = files(path.basename(parquet));
-  process.chdir(scratch());
   try {
+    process.chdir(path.dirname(parquet));
+    const relative = files(path.basename(parquet));
+    process.chdir(scratch());
     await s.addSqlBinding("bound", relative);
   } finally {
     process.chdir(cwd);

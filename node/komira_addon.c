@@ -1133,15 +1133,19 @@ static napi_value get_property(napi_env env, napi_value obj, const char *key) {
   return v;
 }
 
-// An int32 number, or 0 with an exception pending.
+// An integer number in int32 range (never a fraction, NaN or a wrapped
+// value), or 0 with an exception pending.
 static int get_int32(napi_env env, napi_value v, const char *what, int32_t *out) {
   napi_valuetype t;
-  if (napi_typeof(env, v, &t) != napi_ok || t != napi_number || napi_get_value_int32(env, v, out) != napi_ok) {
+  double d = 0;
+  if (napi_typeof(env, v, &t) != napi_ok || t != napi_number || napi_get_value_double(env, v, &d) != napi_ok ||
+      !(d >= INT32_MIN && d <= INT32_MAX) || d != (double)(int32_t)d) {
     char msg[96];
-    snprintf(msg, sizeof msg, "%s must be a number", what);
+    snprintf(msg, sizeof msg, "%s must be an integer number", what);
     fail_type(env, "KOMIRA_ARG", msg);
     return 0;
   }
+  *out = (int32_t)d;
   return 1;
 }
 
