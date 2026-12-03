@@ -9,7 +9,7 @@
 # request is built by the generated aws_s3 client's request builder, sent
 # where its endpoint resolver over S3's published ruleset says, and signed
 # and sent by aws_core's `send_sigv4_signed_request_with` (SigV4, S3's
-# rules) over http_client, as the client's `<op>_with` sends it (`_send`).
+# rules) over http_client, as the generated `<op>_with` sends do (`_send`).
 # There is no S3 wire code here. What is here is what an object store
 # decides: which status means what (errors.mojo), what a range answer must
 # say (ranges.mojo), how a listing is drained, when a write is conditional,
@@ -141,6 +141,12 @@ from objectstore.types import (
 
 from .config import S3Config
 from .errors import s3_malformed, s3_store_error
+from .ranges import (
+    S3ByteRange,
+    s3_check_partial,
+    s3_parse_content_range,
+    s3_suffix_range_header,
+)
 from .s3express import (
     S3EXPRESS_CREATE_SESSION_URI,
     S3ExpressSession,
@@ -151,12 +157,6 @@ from .s3express import (
     s3express_session_from_xml,
 )
 from .url_decode import s3_url_decode
-from .ranges import (
-    S3ByteRange,
-    s3_check_partial,
-    s3_parse_content_range,
-    s3_suffix_range_header,
-)
 
 
 comptime S3_MAX_PART_NUMBER = 10000
@@ -307,7 +307,8 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
         `<op>_with` signs it. A directory bucket's (`sigv4-s3express`) is
         signed with the bucket's S3 Express session; when S3 refuses it as
         expired, the session is renewed and the request sent ONCE more
-        (s3express.mojo). `s3_200_error`: a 200 whose body is an <Error> is
+        (s3express.mojo); a HEAD answer has no body to name the code, so a
+        HEAD refused so is raised, not resent. `s3_200_error`: a 200 whose body is an <Error> is
         S3's error (every operation but GetObject)."""
         var target = aws_signing_target(
             resolved,

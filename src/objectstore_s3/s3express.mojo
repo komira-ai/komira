@@ -38,6 +38,8 @@
 #     then use what it stored. Requests for other buckets do not wait. The
 #     wait is bounded by the CreateSession send itself, which runs under the
 #     store's retry policy (attempts and deadline) and HTTP client limits.
+#     The lock is a SpinMutex (sync's one lock): a waiter spins on its CPU
+#     for that time, which is the cost of one renewal every few minutes.
 #   * A failed CreateSession raises for the caller that sent it; the next
 #     caller tries again.
 #   * A request S3 refused with `ExpiredToken` (the session ran out early, a

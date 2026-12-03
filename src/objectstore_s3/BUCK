@@ -1,15 +1,15 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # Amazon S3, and S3-compatible services (MinIO, LocalStack), as a
-# objectstore store, on the generated aws_s3 client: every
-# request is that client's (its request builders, S3's endpoint ruleset, and
-# S3's endpoint ruleset, signed and sent by aws_core over http_client).
-# The one request built here is S3 Express One Zone's CreateSession
-# (`GET /?session`, resolved by the same ruleset), whose session signs
-# a directory bucket's requests (s3express.mojo: the session cache, one
-# renewal in flight per bucket, one resend after an expired session). What is here is what
-# an object store decides: S3Config (every setting a constructor parameter;
-# no environment read), the status taxonomy (a 412 and a 409
+# objectstore store, on the generated aws_s3 client: every request is
+# built by that client's request builders, resolved by its S3 endpoint
+# ruleset, and signed and sent by aws_core over http_client. The one
+# request built here is S3 Express One Zone's CreateSession (`GET
+# /?session`, resolved by the same ruleset), whose session signs a
+# directory bucket's requests (s3express.mojo: the session cache, one
+# renewal in flight per bucket, one resend after an expired session).
+# What is here is what an object store decides: S3Config (every setting a
+# constructor parameter; no environment read), the status taxonomy (a 412 and a 409
 # ConditionalRequestConflict are lost preconditions), the half-open to
 # closed range conversion and the checks a 206 must pass, listing drained
 # with a continuation guard and keys URL-decoded, the conditional PUT,

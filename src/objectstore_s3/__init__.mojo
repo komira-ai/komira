@@ -80,7 +80,6 @@ from .store import (
     S3UploadedPart,
     S3_MAX_PART_NUMBER,
 )
-from .url_decode import s3_url_decode
 from .s3express import (
     S3EXPRESS_CREATE_SESSION_URI,
     S3EXPRESS_EXPIRED_SESSION_CODE,
@@ -92,6 +91,7 @@ from .s3express import (
     s3express_session_expired,
     s3express_session_from_xml,
 )
+from .url_decode import s3_url_decode
 from .conditional_store import S3ConditionalStore
 from .presign import S3PresignSigner, S3_UNSIGNED_PAYLOAD
 from .inflight import InflightJobs, inflight_workers, run_bounded_inflight
