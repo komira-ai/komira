@@ -34,6 +34,14 @@ const PLATFORM = path.join(MODULES, "@komira-ai", PLATFORM_NAME);
 
 /** The package's public names, those exports.test.ts holds for its sources. */
 const PUBLIC_NAMES = [
+  "AMBIENT",
+  "ANONYMOUS",
+  "AwsKeys",
+  "AwsProfile",
+  "AzureKey",
+  "AzureSas",
+  "GcpServiceAccount",
+  "GcpToken",
   "KomiraError",
   "LibraryLoadError",
   "Result",
@@ -41,6 +49,7 @@ const PUBLIC_NAMES = [
   "UnsupportedCpuError",
   "UnsupportedOperation",
   "abiVersion",
+  "files",
   "registerParquet",
   "sql",
   "version",
