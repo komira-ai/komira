@@ -17,6 +17,9 @@ Output layout of a library `L` with import name `I`:
                            staged `.proto` inputs `[gen][proto]`)
     L/tests/<t>/...        per test: its binary, its staged tree `root/`
                            (bin/<t> and share/, see _test_root) and its marker
+    L/L.graph/...          the sub-target `[graph]`: the index of the sources,
+                           their public symbols and the key (graph.bzl); the
+                           welded tests' is `[tests][graph]`, in L.tests.graph/
 
 Each `-I` directory given to the compiler holds exactly one `.mojoc`, so a
 staged source directory can never shadow a package.
@@ -37,6 +40,7 @@ load(":native_facts.bzl", "NATIVE_ATTRS", "native_facts", "native_refusal")
 load(":native_reach.bzl", "NATIVE_REACH_ATTRS", "native_reach", "native_reach_kwargs")
 load(":opt_level.bzl", "MojoOptLevelInfo", "SHIPPED_OPT_LEVEL", "TEST_OPT_LEVEL", "opt_level_args")
 load(":dlopen.bzl", "DLOPEN_ATTRS", "dlopen_closure", "dlopen_refusal", "dlopen_rows")
+load(":graph.bzl", "GRAPH_ATTRS", "library_graph", "tests_graph")
 load(":helpers.bzl", "HELPER_ATTRS", "helper_files")
 load(":readme.bzl", "readme_gate", "readme_kwargs")
 load(":run_check.bzl", "run_check_validation")
@@ -255,6 +259,14 @@ def _library_impl(ctx):
         if cov_link:
             coverage_readme(ctx, tc, _build_executable, readme, ungated_tset, _link_tail(c_link), src_dir, import_name, root, env_args, cov_bins, cov_runs)
 
+    # The graph of the sources and of the test files (graph.bzl). No action of the build waits for either.
+    lib_graph = library_graph(ctx, ctx.attrs.srcs, ctx.attrs.deps)
+    test_graph = tests_graph(ctx, lib_graph, ctx.attrs.test_srcs, ctx.attrs.test_deps)
+    if test_graph != None:
+        if "graph" in test_subtargets:
+            fail("{}: a test_srcs file is named `graph.mojo`; `[tests][graph]` is the tests' graph".format(ctx.label))
+        test_subtargets["graph"] = test_graph
+
     # With coverage on, the README's run (above) and the gate (coverage.bzl);
     # only the conda package waits for them and the runs, never this package.
     cov_gate, cov_providers = coverage_gate(ctx, tc, cov_runs, cov_branch, src_dir, import_name, root) if cov_link else (None, [])
@@ -287,7 +299,7 @@ def _library_impl(ctx):
                 # gated package. The tests above use the ungated package
                 # in-rule, never through a label.
                 "ungated": [DefaultInfo(default_output = ungated)],
-            } | ({"gen": [ctx.attrs.gen[DefaultInfo]]} if ctx.attrs.gen else {}) | (coverage_sub_targets(cov_bins, cov_runs, cov_gate, cov_branch) if cov_link else {}) | mutation | reach[1],
+            } | ({"gen": [ctx.attrs.gen[DefaultInfo]]} if ctx.attrs.gen else {}) | (coverage_sub_targets(cov_bins, cov_runs, cov_gate, cov_branch) if cov_link else {}) | mutation | reach[1] | lib_graph,
         ),
         MojoInfo(
             c_link = c_link,
@@ -426,7 +438,7 @@ mojo_library_rule = rule(
         # A source-first README's example files, `glob(["examples/*.mojo"])`:
         # each a welded test of its own, the README held to them (readme.bzl).
         "readme_examples": attrs.option(attrs.list(attrs.source()), default = None),
-    } | COVERAGE_ATTRS | DLOPEN_ATTRS | MUTATION_ATTRS | NATIVE_ATTRS | NATIVE_REACH_ATTRS | LIBRARY_DEFINE_ATTRS | HANG_LIMIT_ATTRS | RERUN_ATTRS | _TOOLCHAIN_ATTR,
+    } | COVERAGE_ATTRS | DLOPEN_ATTRS | GRAPH_ATTRS | MUTATION_ATTRS | NATIVE_ATTRS | NATIVE_REACH_ATTRS | LIBRARY_DEFINE_ATTRS | HANG_LIMIT_ATTRS | RERUN_ATTRS | _TOOLCHAIN_ATTR,
 )
 
 # ---- mojo_binary / mojo_test ----------------------------------------------
@@ -539,13 +551,16 @@ def _test_impl(ctx):
     )
     run_dir, run_command = _runnable(ctx, tc, exe)
     cov_sub, cov_info = coverage_test(ctx, tc, _build_executable, _main_src(ctx), _dep_closure(ctx), _c_link(ctx), _exe_defines(ctx), data, env_args)
+    # The graph of the test's sources and main file (graph.bzl), keyed on the public symbols of its deps.
+    main = _main_src(ctx)
+    test_graph = library_graph(ctx, ctx.attrs.srcs if main in ctx.attrs.srcs else ctx.attrs.srcs + [main], ctx.attrs.deps)
     return [
         DefaultInfo(
             default_output = exe,
             sub_targets = {
                 "runnable": [DefaultInfo(default_output = run_dir), RunInfo(args = run_command)],
                 "testroot": [DefaultInfo(default_output = root)],
-            } | cov_sub,
+            } | cov_sub | test_graph,
         ),
         # `buck2 run` of a test runs its binary directly, from the runnable
         # directory; `buck2 test` runs it through the gate runner on RE.
@@ -564,7 +579,7 @@ def _test_impl(ctx):
 
 mojo_test_rule = rule(
     impl = _test_impl,
-    attrs = _EXECUTABLE_ATTRS | TEST_DEFINE_ATTRS | COVERAGE_TEST_ATTRS | TEST_LIMIT_ATTRS | {
+    attrs = _EXECUTABLE_ATTRS | TEST_DEFINE_ATTRS | COVERAGE_TEST_ATTRS | GRAPH_ATTRS | TEST_LIMIT_ATTRS | {
         "optimization_level": attrs.string(default = TEST_OPT_LEVEL),
         # Files staged under the test's share/, its current directory: a list
         # of sources (each at its path from the cell root) or {dest: source}.
