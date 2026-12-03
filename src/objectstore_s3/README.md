@@ -19,6 +19,14 @@ the generated `aws_s3` client:
 - `S3ByteRange` and the Content-Range checks: the one place a half-open byte
   window becomes HTTP's closed `Range` header, and the checks a 206 answer
   must pass.
+- `S3ExpressSessions`: S3 Express One Zone sessions. A directory bucket
+  (`<base>--<zone-id>--x-s3`) is reached at its zonal endpoint and signed
+  with a session made by CreateSession; `S3Store` keeps one session per
+  bucket in this cache, shared by every copy of the handle, renews it 45
+  seconds before it expires with one renewal in flight per bucket, and
+  resends a request S3 refused as `ExpiredToken` once with a new session.
+  A directory bucket lists its keys in no order: `S3Store.list`, `S3Fs.list`
+  and `list_with_delimiter` make no key-order promise for any bucket.
 - `S3PresignSigner`: presigned GET and PUT URLs (SigV4 query signing, only
   `host` signed).
 - `S3ScanFs`: fs's `ScanFsOpener` for S3, the value an engine is handed with a
@@ -29,7 +37,8 @@ the generated `aws_s3` client:
 
 Every verb that reaches S3 needs a network and credentials; the examples below
 are the parts that run offline: configuration, error mapping, ranges, URL
-presigning with a fixed clock, and opening a scan's file system, which dials
+presigning with a fixed clock, a directory bucket's zonal endpoint and
+session, and opening a scan's file system, which dials
 nothing.
 
 ## Examples
@@ -111,6 +120,35 @@ assert_equal(url.expires_unix_seconds, Int64(now + 3600))
 assert_true("&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20260921%2Fus-east-1%2Fs3%2Faws4_request" in url.url)
 assert_true("&X-Amz-SignedHeaders=host&X-Amz-Expires=3600" in url.url)
 assert_true(url.url.endswith("&X-Amz-Signature=6798df2c76303ed78e600fe26fee836b2fc1bbe2eb7209fd5c778b0d47d8a347"))
+```
+
+A directory bucket's zonal endpoint, and its CreateSession answer read as a
+session (`S3Store` sends the request; passing an `S3ExpressSessions` to
+several stores shares their sessions):
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false -->
+```mojo
+from aws_s3.aws_s3 import aws_s3_endpoint_rules
+from objectstore_s3 import S3Config, S3ExpressSessions, s3express_create_session_target, s3express_session_from_xml
+
+var target = s3express_create_session_target(
+    aws_s3_endpoint_rules(), S3Config.aws("us-west-2").endpoint_config(), "mybucket--usw2-az1--x-s3", "us-west-2"
+)
+assert_equal(target.endpoint.host, "mybucket--usw2-az1--x-s3.s3express-usw2-az1.us-west-2.amazonaws.com")
+assert_equal(target.signing_name, "s3express")
+assert_false(target.s3express_session)  # CreateSession itself is plain SigV4
+
+var answer = String(
+    "<CreateSessionResult><Credentials><SessionToken>tok</SessionToken>"
+    + "<SecretAccessKey>secret</SecretAccessKey><AccessKeyId>key</AccessKeyId>"
+    + "<Expiration>2026-09-21T14:18:20Z</Expiration></Credentials></CreateSessionResult>"
+)
+var body = List[UInt8]()
+body.extend(Span(answer.as_bytes()))
+var session = s3express_session_from_xml(body, "AKIDEXAMPLE")
+assert_equal(session.credential.session_token, "tok")
+assert_equal(session.expiry_unix_seconds, 1790000300)
+var shared = S3ExpressSessions()  # hand a copy to each store that shares
 ```
 
 The file system a scan of a bucket reads, opened from the plan's scheme code

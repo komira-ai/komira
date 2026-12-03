@@ -6,13 +6,25 @@
 # `S3Store[C, T, K]` is the bucket-agnostic object layer: HEAD, GET (whole,
 # ranged, suffix), ListObjectsV2 (one page, or every page), DELETE, the
 # conditional PUT, the multipart upload, and a coalesced range fetch. Every
-# request is the generated aws_s3 client's: its request builder, its
-# endpoint resolution over S3's published ruleset, and its `<op>_with` send,
-# which signs through aws_core (SigV4, S3's rules) and sends over
-# http_client. There is no S3 wire code here. What is here is what an
-# object store decides: which status means what (errors.mojo), what a range
-# answer must say (ranges.mojo), how a listing is drained, and when a write
-# is conditional.
+# request is built by the generated aws_s3 client's request builder, sent
+# where its endpoint resolver over S3's published ruleset says, and signed
+# and sent by aws_core's `send_sigv4_signed_request_with` (SigV4, S3's
+# rules) over http_client, as the client's `<op>_with` sends it (`_send`).
+# There is no S3 wire code here. What is here is what an object store
+# decides: which status means what (errors.mojo), what a range answer must
+# say (ranges.mojo), how a listing is drained, when a write is conditional,
+# and which credential signs.
+#
+# S3 EXPRESS ONE ZONE. A directory bucket (`<base>--<zone-id>--x-s3`) is
+# resolved by the same ruleset to its zonal endpoint and the auth scheme
+# `sigv4-s3express`: its requests are signed with a session CreateSession
+# made for the bucket (`create_s3express_session`), kept and renewed before
+# it expires by the `S3ExpressSessions` the store was given (shared with
+# the other stores of one file system or conditional store), and a request
+# S3 refuses as signed with an expired session is resent once with a new
+# one (s3express.mojo). Plain buckets are signed with the store's
+# credential, as before. A directory bucket lists keys in no particular
+# order (`list`).
 #
 # The parameters: `C` the http_core connector (TCP, TLS, or a
 # scripted one in tests), `T` the credential source (aws_core's
@@ -55,12 +67,20 @@ from std.memory import ArcPointer
 from aws_core import (
     AwsClock,
     AwsConnectorTransport,
+    AwsCredential,
     AwsCredsSource,
+    AwsRequest,
     AwsRetryQuota,
+    AwsSigningTarget,
+    EndpointRuleSet,
+    Header,
     HttpResult,
+    ResolvedEndpoint,
     aws_is_error_status,
+    aws_signing_target,
     aws_xml_body_is_error,
     aws_xml_error_info,
+    send_sigv4_signed_request_with,
 )
 from retry import system_retry_loop
 from aws_s3.aws_s3 import (
@@ -70,13 +90,24 @@ from aws_s3.aws_s3 import (
     S3CompletedPart,
     S3CreateMultipartUploadRequest,
     S3DeleteObjectRequest,
+    S3EndpointConfig,
     S3GetObjectRequest,
     S3HeadObjectRequest,
     S3ListObjectsV2Request,
     S3PutObjectRequest,
-    S3Client,
     S3UploadPartRequest,
     S3_ENCODING_TYPE_URL,
+    S3_SERVICE,
+    aws_s3_endpoint_rules,
+    build_abort_multipart_upload_request,
+    build_complete_multipart_upload_request,
+    build_create_multipart_upload_request,
+    build_delete_object_request,
+    build_get_object_request,
+    build_head_object_request,
+    build_list_objects_v2_request,
+    build_put_object_request,
+    build_upload_part_request,
     parse_complete_multipart_upload_response,
     parse_create_multipart_upload_response,
     parse_get_object_response,
@@ -84,6 +115,15 @@ from aws_s3.aws_s3 import (
     parse_list_objects_v2_response,
     parse_put_object_response,
     parse_upload_part_response,
+    resolve_abort_multipart_upload_endpoint,
+    resolve_complete_multipart_upload_endpoint,
+    resolve_create_multipart_upload_endpoint,
+    resolve_delete_object_endpoint,
+    resolve_get_object_endpoint,
+    resolve_head_object_endpoint,
+    resolve_list_objects_v2_endpoint,
+    resolve_put_object_endpoint,
+    resolve_upload_part_endpoint,
 )
 from byte_buffer.byte_view import ByteView
 from http_client.client import HttpClientConfig
@@ -101,6 +141,16 @@ from objectstore.types import (
 
 from .config import S3Config
 from .errors import s3_malformed, s3_store_error
+from .s3express import (
+    S3EXPRESS_CREATE_SESSION_URI,
+    S3ExpressSession,
+    S3ExpressSessionMaker,
+    S3ExpressSessions,
+    s3express_create_session_target,
+    s3express_session_expired,
+    s3express_session_from_xml,
+)
+from .url_decode import s3_url_decode
 from .ranges import (
     S3ByteRange,
     s3_check_partial,
@@ -166,45 +216,6 @@ struct S3SuffixRead(Movable, Deinitable):
         return self.bytes^
 
 
-def _hex(c: UInt8) -> Int:
-    var v = Int(c)
-    if v >= 48 and v <= 57:
-        return v - 48
-    if v >= 65 and v <= 70:
-        return v - 55
-    if v >= 97 and v <= 102:
-        return v - 87
-    return -1
-
-
-def s3_url_decode(s: String) raises -> String:
-    """A name S3 sent with `encoding-type=url`, decoded as botocore's
-    `decode_list_object_v2` does (`unquote_plus`): `%XX` is a byte and `+`
-    a space. Refuses a `%` not followed by two hex digits."""
-    var b = s.as_bytes()
-    var out = List[UInt8](capacity=len(b))
-    var i = 0
-    while i < len(b):
-        var c = b[i]
-        if c == UInt8(0x2B):
-            out.append(UInt8(0x20))
-            i += 1
-        elif c == UInt8(0x25):
-            if i + 2 >= len(b):
-                raise Error("a URL-encoded name ends inside an escape: " + s)
-            var hi = _hex(b[i + 1])
-            var lo = _hex(b[i + 2])
-            if hi < 0 or lo < 0:
-                raise Error("a URL-encoded name holds a bad escape: " + s)
-            out.append(UInt8(hi * 16 + lo))
-            i += 3
-        else:
-            out.append(c)
-            i += 1
-    # S3 keys are UTF-8, so the decoded bytes are the UTF-8 key S3 holds.
-    return String(unsafe_from_utf8=Span(out))
-
-
 def _unix_ms(seconds: Optional[Float64]) -> Int64:
     if not seconds:
         return Int64(-1)
@@ -218,7 +229,9 @@ def _failed(res: HttpResult) -> Bool:
     return aws_is_error_status(res.status) or aws_xml_body_is_error(res.to_response())
 
 
-struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitable](Movable):
+struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitable](
+    Movable, S3ExpressSessionMaker
+):
     """The object verbs over the generated S3 client (module header).
 
         var store = S3Store[KernelTcpConnector, ProcessCredsSource, SystemAwsClock](
@@ -231,11 +244,17 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
     """
 
     var _config: S3Config
-    var _client: S3Client[Self.C, Self.T]
+    var _creds: Self.T
+    # S3's endpoint ruleset, loaded once, and what this store asks of it.
+    var _rules: EndpointRuleSet
+    var _endpoint_config: S3EndpointConfig
     var _transport: AwsConnectorTransport[Self.C]
     var _clock: Self.K
     # The retry quota every request of this store spends from.
     var _retry_quota: AwsRetryQuota
+    # The S3 Express sessions of directory buckets, shared with the stores
+    # this one's owner builds from the same handle (s3express.mojo).
+    var _sessions: S3ExpressSessions
 
     def __init__(
         out self,
@@ -244,23 +263,25 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
         http_config: HttpClientConfig,
         var creds: Self.T,
         var clock: Self.K,
+        sessions: S3ExpressSessions = S3ExpressSessions(),
     ) raises:
         """A store over a connector `mk_connector` makes now, through an
         HTTP client built from `http_config` (the caller's; it has no
-        default). The client loads S3's endpoint ruleset once, here."""
+        default). S3's endpoint ruleset is loaded once, here. `sessions`
+        holds the S3 Express sessions of directory buckets: a copy of the
+        handle another store holds shares that store's sessions."""
         self._transport = AwsConnectorTransport[Self.C](
             http_config, mk_connector()
         )
-        self._client = S3Client[Self.C, Self.T](
-            mk_connector,
-            http_config,
-            creds^,
-            config.region,
-            config.endpoint_config(),
-        )
+        self._creds = creds^
+        self._rules = aws_s3_endpoint_rules()
+        self._endpoint_config = config.endpoint_config()
+        if not self._endpoint_config.region and config.region.byte_length() > 0:
+            self._endpoint_config.region = Optional[String](config.region)
         self._config = config^
         self._clock = clock^
         self._retry_quota = AwsRetryQuota()
+        self._sessions = sessions.copy()
 
     def config(self) -> S3Config:
         return self._config.copy()
@@ -270,6 +291,117 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
         `clock_cell` (microseconds) instead of the system clock. Production
         code never calls this."""
         self._transport.set_test_clock(clock_cell)
+
+    # ---- the send ---------------------------------------------------------
+
+    def _send(
+        mut self,
+        bucket: String,
+        req: AwsRequest,
+        resolved: ResolvedEndpoint,
+        s3_200_error: Bool = True,
+    ) raises -> HttpResult:
+        """`req` signed and sent where S3's endpoint ruleset `resolved` it,
+        under the store's retry policy and quota. A plain bucket's request
+        is signed with the store's credential, as the generated client's
+        `<op>_with` signs it. A directory bucket's (`sigv4-s3express`) is
+        signed with the bucket's S3 Express session; when S3 refuses it as
+        expired, the session is renewed and the request sent ONCE more
+        (s3express.mojo). `s3_200_error`: a 200 whose body is an <Error> is
+        S3's error (every operation but GetObject)."""
+        var target = aws_signing_target(
+            resolved,
+            self._config.region,
+            String(S3_SERVICE),
+            allow_s3express_session=True,
+        )
+        var account = self._creds.credentials()
+        if not target.s3express_session:
+            return self._send_signed(req, target, account, False, s3_200_error)
+        var session = self._s3express_session(bucket, account)
+        var res = self._send_signed(req, target, session, True, s3_200_error)
+        if not s3express_session_expired(res):
+            return res^
+        self._sessions.invalidate(bucket, session.session_token)
+        session = self._s3express_session(bucket, account)
+        return self._send_signed(req, target, session, True, s3_200_error)
+
+    def _send_signed(
+        mut self,
+        req: AwsRequest,
+        target: AwsSigningTarget,
+        cred: AwsCredential,
+        s3express_session: Bool,
+        s3_200_error: Bool,
+    ) raises -> HttpResult:
+        """One send of `req` to `target`, signed with `cred` (as an S3
+        Express session when `s3express_session`), retried under a fresh
+        retry loop. The headers are the generated client's `send_with`
+        headers: the endpoint's, then the request's, Content-Type passed on
+        its own."""
+        var extra = List[Header]()
+        for i in range(len(target.header_names)):
+            extra.append(Header(target.header_names[i].copy(), target.header_values[i].copy()))
+        var content_type = String("")
+        for i in range(len(req.header_names)):
+            var n = req.header_names[i].copy()
+            if n.lower() == String("content-type"):
+                content_type = req.header_values[i].copy()
+            else:
+                extra.append(Header(n^, req.header_values[i].copy()))
+        var loop = system_retry_loop(self._config.retry.copy())
+        return send_sigv4_signed_request_with(
+            self._transport,
+            self._clock,
+            loop,
+            self._retry_quota,
+            req.method.copy(),
+            cred,
+            target.signing_region.copy(),
+            target.signing_name.copy(),
+            target.endpoint.with_host_prefix(req.host_prefix),
+            req.uri.copy(),
+            content_type^,
+            req.body.copy(),
+            extra^,
+            s3_200_error=s3_200_error,
+            s3express_session=s3express_session,
+        )
+
+    def _s3express_session(
+        mut self, bucket: String, account: AwsCredential
+    ) raises -> AwsCredential:
+        # A copy of the handle (one shared table), so the cache can call
+        # back into this store to make a session.
+        var sessions = self._sessions.copy()
+        return sessions.session_for(bucket, account, self)
+
+    def create_s3express_session(
+        mut self, bucket: String, account: AwsCredential
+    ) raises -> S3ExpressSession:
+        """CreateSession on the directory bucket `bucket`: `GET /?session`
+        on its zonal endpoint, signed with SigV4 under `s3express` with
+        `account` (s3express.mojo). Raises the store's named error for a
+        failed answer (`StoreError[<KIND>] CreateSession s3://<bucket>/
+        ...`), and MALFORMED for a success whose body states no usable
+        session. Every request to a directory bucket calls it through the
+        session cache, which renews before expiry; a caller need not."""
+        var target = s3express_create_session_target(
+            self._rules, self._endpoint_config, bucket, self._config.region
+        )
+        var req = AwsRequest(String("GET"), String(S3EXPRESS_CREATE_SESSION_URI))
+        var res = self._send_signed(req, target, account, False, True)
+        if _failed(res):
+            raise self._fail("CreateSession", bucket, String(""), res)
+        try:
+            return s3express_session_from_xml(res.body, account.access_key_id)
+        except e:
+            raise s3_malformed("CreateSession", bucket, String(""), String(e))
+
+    def s3express_now_unix_seconds(mut self) -> Int:
+        """The signing clock's time: what a session's expiry is judged
+        at."""
+        return self._clock.now_unix_seconds()
 
     def _fail(self, op: String, bucket: String, key: String, res: HttpResult) -> Error:
         var status = res.status
@@ -285,13 +417,11 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
         """HeadObject: the size, the ETag (also the CAS handle in
         `version`) and the last-modified time. An absent key raises
         NOT_FOUND (S3 sends no body, so the code is "404")."""
-        var loop = system_retry_loop(self._config.retry.copy())
-        var res = self._client.head_object_with(
-            S3HeadObjectRequest(bucket, key),
-            self._transport,
-            self._clock,
-            loop,
-            self._retry_quota,
+        var input = S3HeadObjectRequest(bucket, key)
+        var res = self._send(
+            bucket,
+            build_head_object_request(input),
+            resolve_head_object_endpoint(self._rules, self._endpoint_config, input),
         )
         if _failed(res):
             raise self._fail("HeadObject", bucket, key, res)
@@ -319,9 +449,13 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
             input.set_range_(range_header)
         if if_match.byte_length() > 0:
             input.set_if_match(if_match)
-        var loop = system_retry_loop(self._config.retry.copy())
-        var res = self._client.get_object_with(
-            input, self._transport, self._clock, loop, self._retry_quota
+        # GetObject's body is the object, so a 200 is never read as an
+        # <Error> (the generated client's `get_object_with` sends it so too).
+        var res = self._send(
+            bucket,
+            build_get_object_request(input),
+            resolve_get_object_endpoint(self._rules, self._endpoint_config, input),
+            s3_200_error=False,
         )
         if aws_is_error_status(res.status):
             raise self._fail("GetObject", bucket, key, res)
@@ -550,7 +684,8 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
         ("" for none), from `continuation_token` ("" for the first page), of
         at most `max_keys` entries (0 for `S3Config.list_page_size`).
         Names are asked for URL-encoded (`encoding-type=url`), so a key
-        holding a byte XML 1.0 cannot carry survives, and are decoded here."""
+        holding a byte XML 1.0 cannot carry survives, and are decoded here.
+        A directory bucket's page is in no key order (`list`)."""
         if max_keys < 0:
             raise Error(String("S3Store.list_page: max_keys must be >= 0, got ") + String(max_keys))
         var input = S3ListObjectsV2Request(bucket)
@@ -562,9 +697,10 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
             input.set_continuation_token(continuation_token)
         input.set_encoding_type(String(S3_ENCODING_TYPE_URL))
         input.set_max_keys(Int32(max_keys if max_keys > 0 else self._config.list_page_size))
-        var loop = system_retry_loop(self._config.retry.copy())
-        var res = self._client.list_objects_v2_with(
-            input, self._transport, self._clock, loop, self._retry_quota
+        var res = self._send(
+            bucket,
+            build_list_objects_v2_request(input),
+            resolve_list_objects_v2_endpoint(self._rules, self._endpoint_config, input),
         )
         if _failed(res):
             raise self._fail("ListObjectsV2", bucket, prefix, res)
@@ -607,9 +743,13 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
     def list(
         mut self, bucket: String, prefix: String, delimiter: String
     ) raises -> ListResult:
-        """Every page of the listing, drained. Refuses a page that says it
-        is truncated but names no next token, a next token equal to the one
-        just sent (a server that would loop forever), and more pages than
+        """Every page of the listing, drained, in the order S3 sent it: key
+        order for a general purpose bucket, NO order for a directory bucket
+        (S3 Express One Zone), so a caller that needs an order sorts. A
+        directory bucket takes only `/` as a delimiter, and with it only a
+        prefix ending in `/`. Refuses a page that says it is truncated but
+        names no next token, a next token equal to the one just sent (a
+        server that would loop forever), and more pages than
         `S3Config.list_max_pages`: each would otherwise end in a listing
         that is silently short, or never ends."""
         var objects = List[ObjectMeta]()
@@ -654,13 +794,11 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
         without a body) is read the same way. Any other 404, such as
         NoSuchBucket, raises NOT_FOUND: the key was not deleted, the bucket
         or endpoint is wrong."""
-        var loop = system_retry_loop(self._config.retry.copy())
-        var res = self._client.delete_object_with(
-            S3DeleteObjectRequest(bucket, key),
-            self._transport,
-            self._clock,
-            loop,
-            self._retry_quota,
+        var input = S3DeleteObjectRequest(bucket, key)
+        var res = self._send(
+            bucket,
+            build_delete_object_request(input),
+            resolve_delete_object_endpoint(self._rules, self._endpoint_config, input),
         )
         if res.status == 404:
             if len(res.body) == 0:
@@ -715,9 +853,10 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
             if precond.etag.byte_length() == 0:
                 raise Error("S3Store.conditional_put: If-None-Match with an empty ETag")
             input.set_if_none_match(precond.etag)
-        var loop = system_retry_loop(self._config.retry.copy())
-        var res = self._client.put_object_with(
-            input, self._transport, self._clock, loop, self._retry_quota
+        var res = self._send(
+            bucket,
+            build_put_object_request(input),
+            resolve_put_object_endpoint(self._rules, self._endpoint_config, input),
         )
         if _failed(res):
             raise self._fail("PutObject", bucket, key, res)
@@ -739,13 +878,11 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
         """CreateMultipartUpload: the UploadId every later part, the
         completion and the abort name. An upload once created costs storage
         until it is completed or aborted."""
-        var loop = system_retry_loop(self._config.retry.copy())
-        var res = self._client.create_multipart_upload_with(
-            S3CreateMultipartUploadRequest(bucket, key),
-            self._transport,
-            self._clock,
-            loop,
-            self._retry_quota,
+        var input = S3CreateMultipartUploadRequest(bucket, key)
+        var res = self._send(
+            bucket,
+            build_create_multipart_upload_request(input),
+            resolve_create_multipart_upload_endpoint(self._rules, self._endpoint_config, input),
         )
         if _failed(res):
             raise self._fail("CreateMultipartUpload", bucket, key, res)
@@ -772,9 +909,10 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
             )
         var input = S3UploadPartRequest(bucket, key, Int32(part_number), upload_id)
         input.set_body(bytes.copy())
-        var loop = system_retry_loop(self._config.retry.copy())
-        var res = self._client.upload_part_with(
-            input, self._transport, self._clock, loop, self._retry_quota
+        var res = self._send(
+            bucket,
+            build_upload_part_request(input),
+            resolve_upload_part_endpoint(self._rules, self._endpoint_config, input),
         )
         if _failed(res):
             raise self._fail("UploadPart", bucket, key, res)
@@ -810,9 +948,10 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
         doc.set_parts(listed^)
         var input = S3CompleteMultipartUploadRequest(bucket, key, upload_id)
         input.set_multipart_upload(doc^)
-        var loop = system_retry_loop(self._config.retry.copy())
-        var res = self._client.complete_multipart_upload_with(
-            input, self._transport, self._clock, loop, self._retry_quota
+        var res = self._send(
+            bucket,
+            build_complete_multipart_upload_request(input),
+            resolve_complete_multipart_upload_endpoint(self._rules, self._endpoint_config, input),
         )
         if _failed(res):
             raise self._fail("CompleteMultipartUpload", bucket, key, res)
@@ -832,13 +971,11 @@ struct S3Store[C: Connector, T: AwsCredsSource, K: AwsClock & Movable & Deinitab
         """AbortMultipartUpload. An upload that is already gone (404
         NoSuchUpload) counts as aborted: it is gone either way. Any other
         404, such as NoSuchBucket, raises NOT_FOUND."""
-        var loop = system_retry_loop(self._config.retry.copy())
-        var res = self._client.abort_multipart_upload_with(
-            S3AbortMultipartUploadRequest(bucket, key, upload_id),
-            self._transport,
-            self._clock,
-            loop,
-            self._retry_quota,
+        var input = S3AbortMultipartUploadRequest(bucket, key, upload_id)
+        var res = self._send(
+            bucket,
+            build_abort_multipart_upload_request(input),
+            resolve_abort_multipart_upload_endpoint(self._rules, self._endpoint_config, input),
         )
         if res.status == 404:
             if aws_xml_error_info(404, res.body, String("")).code == "NoSuchUpload":
