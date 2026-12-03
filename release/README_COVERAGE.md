@@ -38,6 +38,7 @@ Run by nobody:
 | [`apns`](../src/apns/README.md) | no | no | mojo_library | yes | build gate |
 | [`app_framework`](../src/app_framework/README.md) | no | no | mojo_library | yes | build gate |
 | [`app_record`](../src/app_record/README.md) | no | no | mojo_library | yes | build gate |
+| [`app_registry`](../src/app_registry/README.md) | no | no | mojo_library | yes | build gate |
 | [`arrow`](../src/arrow/README.md) | no | no | mojo_library | yes | build gate |
 | [`arrow_ipc`](../src/arrow_ipc/README.md) | no | no | mojo_library | yes | build gate |
 | [`async_api`](../src/async_api/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
