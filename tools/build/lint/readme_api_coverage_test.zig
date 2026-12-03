@@ -302,7 +302,10 @@ test "isFile: a file is one, a directory or a missing path is not; a path that c
     try t.expect(try C.isFile(tmp.dir, "src/p/__init__.mojo"));
     try t.expect(!try C.isFile(tmp.dir, "src/p/README.md"));
     try t.expect(!try C.isFile(tmp.dir, "src/q/README.md"));
-    try t.expectError(error.NotDir, C.isFile(tmp.dir, "src/p/__init__.mojo/README.md"));
+    // A link to itself: the lookup fails (ELOOP), which is no answer to
+    // whether a file is there.
+    try tmp.dir.symLink("loop.md", "src/p/loop.md", .{});
+    try t.expectError(error.SymLinkLoop, C.isFile(tmp.dir, "src/p/loop.md"));
 }
 
 test "readmeRefused: exit 1 is a refusal and 0 is none; exit 2 (a file it cannot read or write) or a signal is the tool failing" {

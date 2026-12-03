@@ -45,6 +45,7 @@ pub fn shellcheck(c: *Ctx, tools: []const []const u8, args: []const []const u8) 
         if (!namesShell(try lint.readFile(c.alloc, f))) try argv.appendSlice(c.alloc, &.{ "-s", "busybox" });
         try argv.append(c.alloc, f);
         const r = try lint.runTool(c.alloc, argv.items, null);
+        try lint.expectVerdict("shellcheck", r, &shellcheck_verdicts);
         try c.appendOutput(r.stdout);
         try c.appendOutput(r.stderr);
     }
@@ -60,6 +61,7 @@ pub fn actionlint(c: *Ctx, tools: []const []const u8, args: []const []const u8) 
     try argv.appendSlice(c.alloc, &.{ try c.abs(tools[0]), "-no-color", "-config-file", tools[2], "-shellcheck", try c.abs(tools[1]) });
     try argv.appendSlice(c.alloc, args);
     const r = try lint.runTool(c.alloc, argv.items, null);
+    try lint.expectVerdict("actionlint", r, &actionlint_verdicts);
     try c.appendOutput(r.stdout);
     try c.appendOutput(r.stderr);
 }
@@ -113,6 +115,7 @@ pub fn docLinks(c: *Ctx, tools: []const []const u8, args: []const []const u8) !v
     try std.fs.cwd().writeFile(.{ .sub_path = list_path, .data = list.items });
 
     const r = try lint.runTool(c.alloc, &.{ inspect, "doc-links", tree, list_path }, null);
+    try lint.expectVerdict("inspect doc-links", r, &inspect_verdicts);
     const out = try std.mem.concat(c.alloc, u8, &.{ r.stdout, r.stderr });
     if (r.code == 0) {
         c.checked = countAfter(out, "PASS  doc links: all ", " relative links resolve") orelse 0;

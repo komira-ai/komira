@@ -5,6 +5,11 @@
 //! row of the holds ledger holds, and each defect of the two ledgers, are the
 //! report.
 //!
+//! A file larger than the lint reads (MAX_READ) is a finding: that is a
+//! property of its bytes, the same on every worker. Any other error reading a
+//! file is not: the check stops with that error and names the file, and
+//! writes no report, so the action fails and nothing is cached for the tree.
+//!
 //! The holds ledger: rows `<rule>\t<file>\t<count>\t<reason>`. <file> (a path
 //! of the tree, binary data included) must have exactly <count> findings of
 //! <rule>. More is a new finding; fewer is a row to lower or delete, so the
@@ -28,6 +33,10 @@
 
 const std = @import("std");
 const rules = @import("rules.zig");
+
+/// The most bytes of one file the lint reads: 1 GiB, as the finding for a
+/// larger file says.
+pub const MAX_READ = 1 << 30;
 
 /// Binary data, by suffix: its path is read, its contents are not.
 pub const BINARY = [_][]const u8{
@@ -182,10 +191,10 @@ fn lineList(alloc: std.mem.Allocator, text: []const u8) ![]const []const u8 {
 
 /// The lint over `paths` (every file of the tree, sorted), whose contents
 /// `reader.read(path)` returns (and `reader.free` releases). `alloc` holds
-/// the report; it is meant to be an arena. `unread` is set to the path of a
-/// file `reader` cannot read when `run` returns that read's error.
+/// the report; it is meant to be an arena. A file larger than MAX_READ
+/// (`reader.read` fails with FileTooBig) is a finding. Any other read error
+/// is returned, with `unread` set to the file's path, and no report.
 pub fn run(alloc: std.mem.Allocator, cfg: Config, ledgers: Ledgers, paths: []const []const u8, reader: anytype, unread: *?[]const u8) !Report {
-    _ = unread;
     var checked: usize = 0;
     for (paths) |p| {
         if (!binary(p)) checked += 1;
@@ -290,7 +299,11 @@ pub fn run(alloc: std.mem.Allocator, cfg: Config, ledgers: Ledgers, paths: []con
     for (paths) |p| {
         if (binary(p)) continue;
         const text = reader.read(p) catch |err| {
-            try scan.problem("{s}{s}: cannot be read ({s}); the lint read nothing of it", .{ cfg.prefix, p, @errorName(err) });
+            if (@as(anyerror, err) != error.FileTooBig) {
+                unread.* = p;
+                return err;
+            }
+            try scan.problem("{s}{s}: larger than the 1 GiB the lint reads; it read nothing of it", .{ cfg.prefix, p });
             continue;
         };
         defer reader.free(text);
@@ -378,7 +391,7 @@ pub const DirReader = struct {
     alloc: std.mem.Allocator,
 
     pub fn read(self: DirReader, p: []const u8) ![]const u8 {
-        return self.dir.readFileAlloc(self.alloc, p, 1 << 30);
+        return self.dir.readFileAlloc(self.alloc, p, MAX_READ);
     }
 
     pub fn free(self: DirReader, text: []const u8) void {

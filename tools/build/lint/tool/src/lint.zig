@@ -195,9 +195,11 @@ pub fn runTool(alloc: Alloc, argv: []const []const u8, cwd: ?[]const u8) !Ran {
 /// could not read, a crash): not a verdict on the inputs, so it fails the
 /// action, which is not cached, instead of becoming a finding or a pass.
 pub fn expectVerdict(name: []const u8, ran: Ran, verdicts: []const u32) error{ToolFailed}!void {
-    _ = name;
-    _ = ran;
-    _ = verdicts;
+    if (ran.code) |code| {
+        for (verdicts) |v| if (code == v) return;
+        std.debug.print("lint: {s} exited {d}, which is no verdict; it printed:\n{s}{s}\n", .{ name, code, ran.stdout, ran.stderr });
+    } else std.debug.print("lint: a signal ended {s}; it printed:\n{s}{s}\n", .{ name, ran.stdout, ran.stderr });
+    return error.ToolFailed;
 }
 
 /// The lines of the report shown in the result's message.
