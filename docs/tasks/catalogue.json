@@ -694,10 +694,7 @@
     "slug": "convert-unix-timestamp-datetime-back",
     "category": "Time",
     "question": "How do I convert a Unix timestamp to a datetime and back?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2342"
-    ]
+    "status": "works"
   },
   {
     "rank": 83,

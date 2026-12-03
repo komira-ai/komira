@@ -8,6 +8,7 @@ text). Checked against values worked out by hand (pandas'
   count, before 1970, after 2038 and at the epoch, and a missing count is a
   missing timestamp;
 - unit "ns" answers `timestamp[ns]` holding the count unchanged;
+- `astype("int64")` of the result gives the count back in microseconds;
 - a count of seconds too large for a microsecond timestamp raises the
   engine's overflow error at the terminal instead of wrapping.
 
@@ -81,6 +82,22 @@ def test_nanoseconds_keep_the_count():
         assert column.cast(pa.int64()).to_pylist() == want, column.cast(pa.int64()).to_pylist()
 
 
+def test_astype_int64_gives_the_count_back():
+    """The way back, as pandas spells it: the int64 count of a timestamp_us
+    column is its microseconds, so seconds, milliseconds and microseconds
+    come back times 1_000_000, times 1_000 and unchanged; NULL stays NULL."""
+    with tempfile.TemporaryDirectory() as work, komira.Session() as s:
+        df = komira.read_csv(write_csv(work, CSV_TEXT), session=s)
+        df["back_s"] = komira.to_datetime(df["unix_s"], unit="s").astype("int64")
+        df["back_ms"] = komira.to_datetime(df["unix_ms"], unit="ms").astype("int64")
+        df["back_us"] = komira.to_datetime(df["unix_us"], unit="us").astype("int64")
+        assert [df.dtypes[c] for c in ("back_s", "back_ms", "back_us")] == ["int64"] * 3, df.dtypes
+        t = sorted_table(df)
+        assert t.column("back_s").to_pylist() == [1788220800000000, -1000000, None, 4102444800000000, 0]
+        assert t.column("back_ms").to_pylist() == [1788220800123000, -1000, None, 4102444800000000, 0]
+        assert t.column("back_us").to_pylist() == [1788220800123456, -1, None, 4102444800000000, 0]
+
+
 def test_a_second_count_too_large_raises_at_the_terminal():
     with tempfile.TemporaryDirectory() as work, komira.Session() as s:
         df = komira.read_csv(write_csv(work, "id,unix_s\n1,9223372036855\n"), session=s)
@@ -96,6 +113,7 @@ def test_a_second_count_too_large_raises_at_the_terminal():
 TESTS = [
     test_seconds_milliseconds_and_microseconds,
     test_nanoseconds_keep_the_count,
+    test_astype_int64_gives_the_count_back,
     test_a_second_count_too_large_raises_at_the_terminal,
 ]
 

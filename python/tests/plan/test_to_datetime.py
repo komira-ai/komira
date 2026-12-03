@@ -12,7 +12,8 @@ the plan bytes it is given. Checked:
 - every refusal by class and full message: a non-integer Series, a value that
   is not a Series, an unknown unit, and each pandas argument for parsing text
   or for zones, a non-unix origin and errors other than "raise";
-- a stale Series is refused.
+- a stale Series is refused;
+- `astype("int64")` of a timestamp column, the way back, is a cast to int64.
 
     test_to_datetime.py
 """
@@ -132,6 +133,13 @@ def test_the_result_is_a_column_of_the_same_frame_and_runs_nothing():
     assert df.dtypes["ts"] == "timestamp_us"
     assert df["ts"].dt.year._node == _ops.Extract("year", ColRef("ts"))
     assert env.stub.calls == []
+
+
+def test_astype_int64_takes_a_timestamp_back_to_its_count():
+    df = Env().df
+    df["ts"] = komira.to_datetime(df["a"], unit="ms")
+    check(df["ts"].astype("int64"), Cast(ColRef("ts"), "int64"), "int64")
+    check(df["t"].astype("int64"), Cast(ColRef("t"), "int64"), "int64")
 
 
 def test_a_series_that_is_not_an_integer_count_is_refused_by_its_dtype():

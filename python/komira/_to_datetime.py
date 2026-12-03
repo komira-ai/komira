@@ -58,8 +58,8 @@ def to_datetime(
     cache: bool = True,
 ) -> Series:
     """The integers of the Series `arg` as timestamps: each a count of `unit`
-    ("s", "ms", "us" or "ns"; pandas' default "ns") since 1970-01-01
-    00:00:00, naive. "s", "ms" and "us" answer `timestamp_us` and "ns"
+    ("s", "ms", "us" or "ns"; pandas' default "ns") since the Unix epoch,
+    naive. "s", "ms" and "us" answer `timestamp_us` and "ns"
     answers `timestamp_ns`; a missing value stays missing. Runs nothing.
     `cache` is accepted and changes nothing."""
     if format is not None:
