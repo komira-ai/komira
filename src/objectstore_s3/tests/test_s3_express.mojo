@@ -32,7 +32,12 @@
 #     not a directory bucket's grammar is refused by the ruleset;
 #   * the CreateSession request on the wire (AwsEchoConnector): `GET
 #     /<bucket>?session`, signed under `s3express` with the account's key;
-#   * a failed CreateSession is the store's named error.
+#   * a failed CreateSession is the store's named error;
+#   * with `S3Config.s3express_session_auth` off, a directory bucket's
+#     requests are plain SigV4 under `s3express` with the account's key and
+#     STS token, no session is made, and reads, create-only and If-Match
+#     PUTs and listings behave as with sessions; on the wire and in the
+#     ruleset's answer.
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
 
@@ -61,6 +66,7 @@ from objectstore_s3 import (
     S3ExpressSessions,
     S3Fs,
     S3Store,
+    s3_standard_retry_policy,
     s3express_create_session_target,
     store_error_kind_from_message,
 )
@@ -83,9 +89,10 @@ def _text(b: List[UInt8]) -> String:
     return String(unsafe_from_utf8=Span(b))
 
 
-def _config() raises -> S3Config:
+def _config(session_auth: Bool = True) raises -> S3Config:
     return S3Config(
         "us-east-1",
+        s3express_session_auth=session_auth,
         endpoint="http://127.0.0.1:9000",
         addressing=AddressingStyle.path(),
         retry=RetryPolicy(
@@ -417,6 +424,88 @@ def test_a_failed_create_session_is_a_named_error() raises:
         )
 
 
+def _mk_plain_express() raises -> FakeS3Connector:
+    # Answers a directory bucket's request signed without a session too, as
+    # S3 does, when it is signed under s3express with the account's key.
+    var c = FakeS3Connector(key_id=_KEY, directory_plain_auth=True)
+    _seed(c)
+    return c^
+
+
+def _plain_store(mk: def () raises thin -> FakeS3Connector) raises -> _Store:
+    return _Store(
+        _config(session_auth=False), mk, HttpClientConfig.defaults(), _creds(token="STS-TOKEN"), FixedClock(_T0)
+    )
+
+
+def test_session_auth_off_signs_a_directory_bucket_with_the_account_key() raises:
+    var s = _plain_store(_mk_plain_express)
+    assert_equal(_text(s.get(_DIR, "a/k")), "v1")
+    assert_equal(s.head(_DIR, "b/n").size, 3)
+    _ = s.conditional_put(_DIR, "c", _bytes("1"), WritePrecondition.if_none_match_star())
+    try:
+        _ = s.conditional_put(_DIR, "c", _bytes("2"), WritePrecondition.if_none_match_star())
+        raise Error("a second create-only PUT won")
+    except e:
+        assert_equal(store_error_kind_from_message(String(e)), STORE_ERR_PRECONDITION)
+        assert_true(String(e).find("status=412") >= 0, String(e))
+    var all = s.list(_DIR, "", "")
+    assert_equal(len(all.objects), 4)
+    assert_equal(_sessions_made(s), "none")
+    # The same fake, with sessions on: the store makes one and signs with it.
+    var sessions_on = _store(_mk_plain_express)
+    assert_equal(_text(sessions_on.get(_DIR, "a/k")), "v1")
+    assert_equal(_sessions_made(sessions_on), "1")
+
+
+def test_session_auth_off_is_refused_by_a_bucket_that_needs_sessions() raises:
+    # The fake's default refuses a directory bucket's request without a
+    # session: what the plain form sends is told apart from a session's.
+    var s = _plain_store(_mk_express)
+    try:
+        _ = s.get(_DIR, "a/k")
+        raise Error("a plain-signed request passed a fake that needs a session")
+    except e:
+        assert_equal(
+            String(e),
+            "StoreError[PERMISSION_DENIED] GetObject s3://lake--use1-az4--x-s3/a/k status=403"
+            " s3_code=AccessDenied s3_message=fake",
+        )
+
+
+def test_session_auth_off_on_the_wire_and_in_the_ruleset() raises:
+    var s = _Echo(
+        _config(session_auth=False), _mk_echo, HttpClientConfig.defaults(), _creds(token="STS-TOKEN"), FixedClock(_T0)
+    )
+    try:
+        _ = s.get(_DIR, "a/k")
+        raise Error("the echo answered with a success")
+    except e:
+        var text = String(e)
+        var marker = String("StoreError[MALFORMED] GetObject s3://lake--use1-az4--x-s3/a/k status=400 s3_code=Echo s3_message=")
+        assert_true(text.startswith(marker), text)
+        var wire = String(text[byte = marker.byte_length() : text.byte_length()]).lower()
+        assert_true(wire.startswith("get /lake--use1-az4--x-s3/a/k http/1.1 | "), wire)
+        assert_true(wire.find("credential=akidexample/20260921/us-east-1/s3express/aws4_request") >= 0, wire)
+        assert_true(wire.find("x-amz-security-token: sts-token") >= 0, wire)
+        assert_true(wire.find("x-amz-s3session-token") < 0, wire)
+    # The ruleset's answer for AWS's own endpoint: the zonal host, plain
+    # SigV4 under s3express.
+    var off = S3Config("us-west-2", s3express_session_auth=False, retry=s3_standard_retry_policy())
+    var config = off.endpoint_config()
+    assert_true(config.disable_s3_express_session_auth.value())
+    assert_true(not S3Config.aws("us-west-2").endpoint_config().disable_s3_express_session_auth)
+    var data = aws_signing_target(
+        resolve_get_object_endpoint(aws_s3_endpoint_rules(), config, S3GetObjectRequest("mybucket--usw2-az1--x-s3", "a/k")),
+        "us-west-2",
+        String(S3_SERVICE),
+        allow_s3express_session=True,
+    )
+    assert_equal(data.endpoint.host, "mybucket--usw2-az1--x-s3.s3express-usw2-az1.us-west-2.amazonaws.com")
+    assert_true(not data.s3express_session)
+    assert_equal(data.signing_name, "s3express")
+
+
 def main() raises:
     test_a_directory_bucket_get_is_signed_with_its_session()
     test_a_plain_bucket_still_signs_with_the_account_key()
@@ -430,4 +519,7 @@ def main() raises:
     test_the_zonal_endpoint_of_a_directory_bucket()
     test_the_create_session_request_on_the_wire()
     test_a_failed_create_session_is_a_named_error()
+    test_session_auth_off_signs_a_directory_bucket_with_the_account_key()
+    test_session_auth_off_is_refused_by_a_bucket_that_needs_sessions()
+    test_session_auth_off_on_the_wire_and_in_the_ruleset()
     print("OK")

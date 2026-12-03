@@ -76,7 +76,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # one handle, a plain bucket still on the account key, an expired session
 # renewed once and the request resent, renewal before expiry, create-only
 # and If-Match PUTs, unordered listings, the zonal endpoint of a sample
-# name, CreateSession on the wire), test_s3_express_sessions (the session
+# name, CreateSession on the wire, and with session auth off the same
+# requests signed with the account key and no session),
+# test_s3_express_sessions (the session
 # cache alone: concurrent requests share one CreateSession, the renewal
 # boundary, one session per account key, invalidation, a failed
 # CreateSession, the CreateSession answer and the expired-session code),

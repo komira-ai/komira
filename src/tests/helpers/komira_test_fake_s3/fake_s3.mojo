@@ -37,7 +37,12 @@
 # fake-session-<n>`, an Authorization naming `Credential=FAKEEXPRESSKEY<n>/`
 # and the `s3express` signing name, and no `X-Amz-Security-Token`, or it is
 # answered 403 AccessDenied (`key_id` is not checked there: the session's
-# key signs). With `expire_session_after` set, a session has served that
+# key signs). With `directory_plain_auth` set, a directory bucket's request
+# with no session token is answered too, as S3 answers one, when it is
+# signed under `s3express` with the account's key (`key_id`): SigV4 without
+# a session, an STS token in `X-Amz-Security-Token` allowed; one signed
+# under another name is answered 403 AccessDenied. With
+# `expire_session_after` set, a session has served that
 # many requests and the next one it signs is answered 400 ExpiredToken (a
 # HEAD's answer has no body, as S3's). A session is told by its token, so a
 # token another fake issued is honoured too: the stores of one S3Fs dial
@@ -105,6 +110,9 @@ struct FakeS3State(Movable):
     var sessions_made: Int
     var session_uses: List[Int]
     var expire_session_after: Int
+    # Whether a directory bucket answers a request signed without a session
+    # (plain SigV4 under `s3express`).
+    var directory_plain_auth: Bool
     # Whether each write verb records what the write verbs did as the
     # object `~fake/writes` of bucket `lake` (note_writes).
     var record_writes: Bool
@@ -126,6 +134,7 @@ struct FakeS3State(Movable):
         var key_id: String,
         var session_expirations: List[String],
         expire_session_after: Int,
+        directory_plain_auth: Bool,
     ):
         self.names = List[String]()
         self.bodies = List[List[UInt8]]()
@@ -151,6 +160,7 @@ struct FakeS3State(Movable):
         self.sessions_made = 0
         self.session_uses = List[Int]()
         self.expire_session_after = expire_session_after
+        self.directory_plain_auth = directory_plain_auth
         self.puts = 0
         self.completed = 0
         self.aborted = 0
@@ -494,7 +504,12 @@ def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
     var slash = path.find("/", 1)
     var directory = _is_directory_bucket(_sub(path, 1, slash if slash >= 0 else path.byte_length()))
     var create_session = directory and slash < 0 and method == "GET" and query == "session"
-    if directory and not create_session:
+    var plain_directory = (
+        directory and not create_session and st.directory_plain_auth and session_token.byte_length() == 0
+    )
+    if plain_directory and authorization.find("/s3express/aws4_request") < 0:
+        return _error(403, "Forbidden", "AccessDenied", is_head)
+    if directory and not create_session and not plain_directory:
         var refused = _session_refusal(st, authorization, session_token, security_token, is_head)
         if refused:
             return refused.take()
@@ -742,6 +757,7 @@ struct FakeS3Connector(Connector, Movable, Deinitable):
         key_id: String = "",
         session_expirations: String = "2026-09-21T14:18:20Z",
         expire_session_after: Int = -1,
+        directory_plain_auth: Bool = False,
     ):
         """A fake S3 holding no object. Each argument is a fault or a
         record, off by default: see FakeS3State's fields.
@@ -763,6 +779,7 @@ struct FakeS3Connector(Connector, Movable, Deinitable):
                 key_id,
                 expirations^,
                 expire_session_after,
+                directory_plain_auth,
             )
         )
 

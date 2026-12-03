@@ -25,6 +25,9 @@ the generated `aws_s3` client:
   bucket in this cache, shared by every copy of the handle, renews it 45
   seconds before it expires with one renewal in flight per bucket, and
   resends a request S3 refused as `ExpiredToken` once with a new session.
+  `S3Config(..., s3express_session_auth=False)` signs a directory bucket's
+  requests with plain SigV4 under `s3express` and the caller's credential
+  instead, with no session, which S3 also accepts.
   A directory bucket lists its keys in no order: `S3Store.list`, `S3Fs.list`
   and `list_with_delimiter` make no key-order promise for any bucket.
 - `S3PresignSigner`: presigned GET and PUT URLs (SigV4 query signing, only

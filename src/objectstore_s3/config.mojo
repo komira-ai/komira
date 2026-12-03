@@ -81,6 +81,14 @@ struct S3Config(Copyable, Movable, Deinitable):
       own, one per thread).
     - `list_page_size`: `MaxKeys` of each ListObjectsV2 page.
     - `list_max_pages`: the pages one listing may read before it is refused.
+    - `s3express_session_auth`: an S3 Express One Zone directory bucket's
+      requests are signed with a session made by CreateSession (True, the
+      AWS SDKs' default), or with plain SigV4 under the signing name
+      `s3express` and the caller's own credential (False: S3's ruleset
+      parameter `DisableS3ExpressSessionAuth`, which the AWS SDKs expose as
+      `disable_s3_express_session_auth`). S3 accepts both; AWS documents a
+      session as lowering each request's authorization latency. No other
+      bucket is affected.
     """
 
     var region: String
@@ -92,6 +100,7 @@ struct S3Config(Copyable, Movable, Deinitable):
     var max_inflight: Int
     var list_page_size: Int
     var list_max_pages: Int
+    var s3express_session_auth: Bool
 
     def __init__(
         out self,
@@ -105,6 +114,7 @@ struct S3Config(Copyable, Movable, Deinitable):
         max_inflight: Int = S3_DEFAULT_MAX_INFLIGHT,
         list_page_size: Int = S3_DEFAULT_LIST_PAGE_SIZE,
         list_max_pages: Int = S3_DEFAULT_LIST_MAX_PAGES,
+        s3express_session_auth: Bool = True,
     ) raises:
         """Refuses an empty region, a `max_inflight` below 1, and a page size
         outside S3's 1..1000."""
@@ -134,6 +144,7 @@ struct S3Config(Copyable, Movable, Deinitable):
         self.max_inflight = max_inflight
         self.list_page_size = list_page_size
         self.list_max_pages = list_max_pages
+        self.s3express_session_auth = s3express_session_auth
 
     @staticmethod
     def aws(region: String) raises -> S3Config:
@@ -165,6 +176,8 @@ struct S3Config(Copyable, Movable, Deinitable):
             c.use_fips = Optional[Bool](True)
         if self.use_dual_stack:
             c.use_dual_stack = Optional[Bool](True)
+        if not self.s3express_session_auth:
+            c.disable_s3_express_session_auth = Optional[Bool](True)
         return c^
 
 
