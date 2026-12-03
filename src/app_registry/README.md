@@ -151,3 +151,74 @@ def main() raises:
     assert_equal(store.pass_on_retired[Rt](reactor, issuer, up), 0)
     assert_equal(issuer.disabled, 2)
 ```
+
+## List a page at a time
+
+`list` gives the current versions of one environment's apps in name order,
+`limit` at a time; `next_after` names where the next page starts and is
+empty on the last page. Retired apps are left out unless asked for.
+
+```mojo module
+from std.testing import assert_equal, assert_false
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from app_record import AppRecord, parse_record
+from db import from_hyphenated
+from app_registry import ChangedBy, MemoryRegistryStore
+
+comptime Rt = BlockingRuntime[NoopSink]
+
+
+def app(name: String) raises -> AppRecord:
+    return parse_record(
+        String('{"name":"')
+        + name
+        + '","environment_id":"demo",'
+        + '"organization_id":"5b0c2f8e-3d4a-4c71-9e2b-7a1f6d3c8e90",'
+        + '"display_name":"An app","description":"An app of the demo environment.",'
+        + '"url":"https://apps.demo.example/",'
+        + '"owner":{"team":"5b0c2f8e-3d4a-4c71-9e2b-7a1f6d3c8e90"},'
+        + '"notification_kinds":[],"health_url":"https://apps.demo.example/","settings":[]}'
+    )
+
+
+def main() raises:
+    var rt = Rt.new(NoopSink(_placeholder=UInt8(0)))
+    ref reactor = rt.reactor()
+    var store = MemoryRegistryStore()
+    var person = ChangedBy.person(String("0d6e4a2c-8f13-4b57-a9c0-2e7b5d1f4a68"))
+    var wiki = app("wiki")
+    var docs = app("docs")
+    var ledger = app("ledger")
+    _ = store.register[Rt](reactor, from_hyphenated("019a0000-0000-7000-8000-000000000003"), wiki, person, 1790000000000000)
+    _ = store.register[Rt](reactor, from_hyphenated("019a0000-0000-7000-8000-000000000001"), docs, person, 1790000000000000)
+    _ = store.register[Rt](reactor, from_hyphenated("019a0000-0000-7000-8000-000000000002"), ledger, person, 1790000000000000)
+
+    # Two at a time, in name order.
+    var first = store.list[Rt](reactor, String("demo"), False, None, 2)
+    assert_equal(len(first.apps), 2)
+    assert_equal(first.apps[0].record.name, String("docs"))
+    assert_equal(first.apps[1].record.name, String("ledger"))
+    assert_equal(first.next_after.value(), String("ledger"))
+    var second = store.list[Rt](reactor, String("demo"), False, first.next_after, 2)
+    assert_equal(len(second.apps), 1)
+    assert_equal(second.apps[0].record.name, String("wiki"))
+    assert_false(Bool(second.next_after))
+```
+
+## On a database
+
+`DbRegistryStore` takes any `db` `Database`: `db_postgres.PgDatabase` in a
+service, SQLite in the package's tests. `migrate` applies its tables once (a
+second run applies nothing); `database` borrows the database and
+`into_database` hands it back, so a new store over it reads every stored
+version. A sketch (this package does not depend on a driver, so it does not
+run here; `tests/test_db_store.mojo` runs the same calls on SQLite):
+
+```text
+var db = migrate[Rt, PgDatabase](pg_database, reactor)
+var store = DbRegistryStore[PgDatabase](db^)
+_ = store.register[Rt](reactor, app_id, record, changed_by, now_us)
+var page = store.list[Rt](reactor, String("demo"), False, None, 50)
+var again = DbRegistryStore[PgDatabase](store^.into_database())
+```

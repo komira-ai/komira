@@ -35,6 +35,9 @@
 #   test_write_gives_up_after_its_attempts
 #       another writer moves the app before every attempt: the Retire raises
 #       unavailable after WRITE_ATTEMPTS attempts and retires nothing
+#   test_into_database_keeps_every_version
+#       the database handed back by into_database holds every stored
+#       version; a new store over it reads them and appends after them
 #   test_failed_version_insert_writes_nothing
 #       the version row cannot be inserted: the head move is rolled back, so
 #       neither a new app nor a new version appears
@@ -635,6 +638,27 @@ def test_failed_version_insert_writes_nothing() raises:
     assert_equal(current.record.description, String("One."))
 
 
+def test_into_database_keeps_every_version() raises:
+    var rt = _rt()
+    ref reactor = rt.reactor()
+    var store = DbRegistryStore[SqliteDatabase](
+        migrate[Rt, SqliteDatabase](SqliteDatabase(String(":memory:")), reactor)
+    )
+    var v1 = store.register[Rt](reactor, _id(1), _record("One."), _by(), T0).envelope.copy()
+    var v2 = store.update[Rt](reactor, 1, _record("Two."), _by(), T1).envelope.copy()
+    var db = store^.into_database()
+    var rows = db_blocking_query(db, String("SELECT version FROM app_registry_version ORDER BY version"), List[DbValue]())
+    assert_equal(rows.__len__(), 2)
+    var again = DbRegistryStore[SqliteDatabase](db^)
+    var history = again.versions[Rt](reactor, _key(), 0, 10).versions.copy()
+    assert_equal(len(history), 2)
+    assert_true(history[0] == v1)
+    assert_true(history[1] == v2)
+    var v3 = again.update[Rt](reactor, 2, _record("Three."), _by(), T1)
+    assert_equal(v3.envelope.version, 3)
+    assert_true(v3.envelope.app_id == v1.app_id)
+
+
 def main() raises:
     test_migrations_apply_once()
     test_backend_failure_is_unavailable()
@@ -644,5 +668,6 @@ def main() raises:
     test_update_after_another_update()
     test_retire_after_another_update()
     test_write_gives_up_after_its_attempts()
+    test_into_database_keeps_every_version()
     test_failed_version_insert_writes_nothing()
     print("PASS app_registry test_db_store")

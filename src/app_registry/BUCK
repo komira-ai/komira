@@ -24,12 +24,26 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 mojo_library(
     name = "app_registry",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
-    # The full transitive closure of the Mojo libraries this package builds on.
+    # The full transitive closure of the Mojo libraries this package imports:
+    # app_record, async_rt and db, and everything their sources import.
     deps = [
         "//src/app_record:app_record",
+        "//src/async_api:async_api",
         "//src/async_rt:async_rt",
+        "//src/atomic_alias:atomic_alias",
+        "//src/clock:clock",
+        "//src/containers:containers",
         "//src/db:db",
+        "//src/hashing:hashing",
+        "//src/host_probe:host_probe",
         "//src/json:json",
+        "//src/libc:libc",
+        "//src/log:log",
+        "//src/metrics:metrics",
+        "//src/name_registry:name_registry",
+        "//src/spsc_ring:spsc_ring",
+        "//src/trace:trace",
+        "//src/uuid:uuid",
     ],
     test_deps = [
         "//src/db_sqlite:db_sqlite",
