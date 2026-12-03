@@ -25,6 +25,25 @@
 # DeleteObject and the multipart verbs as the object `~fake/writes` of
 # bucket `lake`, which a test reads back through the store.
 #
+# S3 Express One Zone. A bucket whose name ends `--x-s3` is a directory
+# bucket. `GET /<bucket>?session` is CreateSession: it must be signed under
+# the signing name `s3express` (`/s3express/aws4_request` in its
+# Authorization) and carry no session token, and the n-th one (from 1)
+# answers the access key id `FAKEEXPRESSKEY<n>`, the token `fake-session-<n>`
+# and the n-th of `session_expirations` as its Expiration (the last one
+# again once they run out); the count is recorded as the object
+# `~fake/sessions` of bucket `lake`. Every other request to a directory
+# bucket must be signed with a session: `x-amz-s3session-token:
+# fake-session-<n>`, an Authorization naming `Credential=FAKEEXPRESSKEY<n>/`
+# and the `s3express` signing name, and no `X-Amz-Security-Token`, or it is
+# answered 403 AccessDenied (`key_id` is not checked there: the session's
+# key signs). With `expire_session_after` set, a session has served that
+# many requests and the next one it signs is answered 400 ExpiredToken (a
+# HEAD's answer has no body, as S3's). A session is told by its token, so a
+# token another fake issued is honoured too: the stores of one S3Fs dial
+# fakes of their own and share one session. A directory bucket lists its
+# keys in reverse key order, as S3 lists them in no order.
+#
 # Test-only: objectstore_s3's welded tests name it in `test_deps`.
 from std.memory import ArcPointer
 
@@ -78,6 +97,14 @@ struct FakeS3State(Movable):
     var fail_complete: Bool
     # The access key id a request must be signed with. "" for any.
     var key_id: String
+    # S3 Express: the Expiration of the n-th session (the last repeated),
+    # the sessions made, the requests each session (by its number) has
+    # signed, and how many it signs before it is refused as expired (-1
+    # for never).
+    var session_expirations: List[String]
+    var sessions_made: Int
+    var session_uses: List[Int]
+    var expire_session_after: Int
     # Whether each write verb records what the write verbs did as the
     # object `~fake/writes` of bucket `lake` (note_writes).
     var record_writes: Bool
@@ -97,6 +124,8 @@ struct FakeS3State(Movable):
         fail_complete: Bool,
         record_writes: Bool,
         var key_id: String,
+        var session_expirations: List[String],
+        expire_session_after: Int,
     ):
         self.names = List[String]()
         self.bodies = List[List[UInt8]]()
@@ -118,6 +147,10 @@ struct FakeS3State(Movable):
         self.fail_complete = fail_complete
         self.record_writes = record_writes
         self.key_id = key_id^
+        self.session_expirations = session_expirations^
+        self.sessions_made = 0
+        self.session_uses = List[Int]()
+        self.expire_session_after = expire_session_after
         self.puts = 0
         self.completed = 0
         self.aborted = 0
@@ -306,12 +339,14 @@ def _list(mut st: FakeS3State, bucket: String, query: String) raises -> List[UIn
     var last = String("")
     var last_prefix = String("")
     var entries = String("")
-    for i in range(len(st.names)):
+    var reverse = _is_directory_bucket(bucket)
+    for j in range(len(st.names)):
+        var i = len(st.names) - 1 - j if reverse else j
         ref name = st.names[i]
         if not name.startswith(full_prefix):
             continue
         var key = _sub(name, skip, name.byte_length())
-        if after.byte_length() > 0 and key <= after:
+        if after.byte_length() > 0 and ((key >= after) if reverse else (key <= after)):
             continue
         var group = String("")
         if delimiter.byte_length() > 0:
@@ -349,6 +384,62 @@ def _list(mut st: FakeS3State, bucket: String, query: String) raises -> List[UIn
     return _response(200, "OK", "Content-Type: application/xml\r\n", _bytes(body), False)
 
 
+def _is_directory_bucket(bucket: String) -> Bool:
+    return bucket.endswith("--x-s3")
+
+
+def _create_session(mut st: FakeS3State, authorization: String, session_token: String) -> List[UInt8]:
+    """CreateSession (module header)."""
+    if authorization.find("/s3express/aws4_request") < 0 or session_token.byte_length() > 0:
+        return _error(403, "Forbidden", "AccessDenied", False)
+    st.sessions_made += 1
+    var n = st.sessions_made
+    var at = min(n, len(st.session_expirations)) - 1
+    var expiration = st.session_expirations[at] if at >= 0 else String("")
+    _ = st.put(String("lake/~fake/sessions"), _bytes(String(n)))
+    var body = (
+        String('<?xml version="1.0" encoding="UTF-8"?>')
+        + '<CreateSessionResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Credentials>'
+        + "<SessionToken>fake-session-"
+        + String(n)
+        + "</SessionToken><SecretAccessKey>fake-express-secret-"
+        + String(n)
+        + "</SecretAccessKey><AccessKeyId>FAKEEXPRESSKEY"
+        + String(n)
+        + "</AccessKeyId><Expiration>"
+        + expiration
+        + "</Expiration></Credentials></CreateSessionResult>"
+    )
+    return _response(200, "OK", "Content-Type: application/xml\r\n", _bytes(body), False)
+
+
+def _session_refusal(
+    mut st: FakeS3State, authorization: String, session_token: String, security_token: Bool, head: Bool
+) -> Optional[List[UInt8]]:
+    """The answer to a directory bucket's request not signed with a live
+    session, or None when it is (module header)."""
+    var prefix = String("fake-session-")
+    if security_token or not session_token.startswith(prefix):
+        return _error(403, "Forbidden", "AccessDenied", head)
+    var number = _sub(session_token, prefix.byte_length(), session_token.byte_length())
+    if (
+        authorization.find("Credential=FAKEEXPRESSKEY" + number + "/") < 0
+        or authorization.find("/s3express/aws4_request") < 0
+    ):
+        return _error(403, "Forbidden", "AccessDenied", head)
+    var n: Int
+    try:
+        n = Int(number)
+    except:
+        return _error(403, "Forbidden", "AccessDenied", head)
+    while len(st.session_uses) <= n:
+        st.session_uses.append(0)
+    if st.expire_session_after >= 0 and st.session_uses[n] >= st.expire_session_after:
+        return _error(400, "Bad Request", "ExpiredToken", head)
+    st.session_uses[n] += 1
+    return None
+
+
 def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
     """The answer to the one request in `written`."""
     st.requests += 1
@@ -376,6 +467,8 @@ def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
     var if_none_match = String("")
     var range_ = String("")
     var authorization = String("")
+    var session_token = String("")
+    var security_token = False
     for i in range(1, len(lines)):
         var line = String(lines[i])
         var colon = line.find(":")
@@ -391,12 +484,24 @@ def _serve(mut st: FakeS3State, written: List[UInt8]) raises -> List[UInt8]:
             range_ = value
         elif name == "authorization":
             authorization = value
-    if st.key_id.byte_length() > 0 and authorization.find("Credential=" + st.key_id + "/") < 0:
-        return _error(403, "Forbidden", "InvalidAccessKeyId", is_head)
+        elif name == "x-amz-s3session-token":
+            session_token = value
+        elif name == "x-amz-security-token":
+            security_token = True
     var q = target.find("?")
     var path = target if q < 0 else _sub(target, 0, q)
     var query = String("") if q < 0 else _sub(target, q + 1, target.byte_length())
     var slash = path.find("/", 1)
+    var directory = _is_directory_bucket(_sub(path, 1, slash if slash >= 0 else path.byte_length()))
+    var create_session = directory and slash < 0 and method == "GET" and query == "session"
+    if directory and not create_session:
+        var refused = _session_refusal(st, authorization, session_token, security_token, is_head)
+        if refused:
+            return refused.take()
+    elif st.key_id.byte_length() > 0 and authorization.find("Credential=" + st.key_id + "/") < 0:
+        return _error(403, "Forbidden", "InvalidAccessKeyId", is_head)
+    if create_session:
+        return _create_session(st, authorization, session_token)
     if slash < 0:
         var bucket = _sub(path, 1, path.byte_length())
         if method == "GET" and query.find("list-type=2") >= 0:
@@ -635,9 +740,17 @@ struct FakeS3Connector(Connector, Movable, Deinitable):
         fail_complete: Bool = False,
         record_writes: Bool = False,
         key_id: String = "",
+        session_expirations: String = "2026-09-21T14:18:20Z",
+        expire_session_after: Int = -1,
     ):
         """A fake S3 holding no object. Each argument is a fault or a
-        record, off by default: see FakeS3State's fields."""
+        record, off by default: see FakeS3State's fields.
+        `session_expirations` is the sessions' Expirations, comma-separated,
+        in the order they are made; the default is five minutes after
+        1790000000, the time the tests' fixed clock reads."""
+        var expirations = List[String]()
+        for part in session_expirations.split(","):
+            expirations.append(String(part))
         self._state = ArcPointer[FakeS3State](
             FakeS3State(
                 conflicts,
@@ -648,6 +761,8 @@ struct FakeS3Connector(Connector, Movable, Deinitable):
                 fail_complete,
                 record_writes,
                 key_id,
+                expirations^,
+                expire_session_after,
             )
         )
 
