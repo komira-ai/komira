@@ -9,7 +9,9 @@
 //!     a dependency's public.syms, and the `key` line the sha256 of every byte above it;
 //!   - the default indexer lists a library's public struct and function under the label without its cell
 //!     and nothing private, writes one KGFI object per source, and the tests' key follows the library's
-//!     public.syms.
+//!     public.syms;
+//!   - a `mojo_test` whose main file is not one of its `srcs` indexes both: a `src` line, a KGFI object and
+//!     public symbols for each, keyed on its dependency's public.syms.
 const std = @import("std");
 const t = std.testing;
 
@@ -146,4 +148,24 @@ test "the tests' key follows the library's public symbols" {
         "public.syms 1\nbuildrules . //functional/mojo_graph:graphreal[tests] . functional/mojo_graph/real/tests/test_graphreal/main().\n",
         w.read("real_tests.syms"),
     );
+}
+
+test "a mojo_test's graph indexes its main file beside its srcs" {
+    var w = try Work.init();
+    defer w.deinit();
+    const a = w.arena.allocator();
+    const ls = w.key("main.key");
+    try t.expectEqual(@as(usize, 7), ls.len);
+    try t.expectEqualStrings(try std.fmt.allocPrint(a, "src {s} functional/mojo_graph/graphmain/shape_check.mojo", .{w.sha(w.read("main_helper.mojo"))}), ls[2]);
+    try t.expectEqualStrings(try std.fmt.allocPrint(a, "src {s} functional/mojo_graph/graphmain/test_graphmain.mojo", .{w.sha(w.read("main_main.mojo"))}), ls[3]);
+    try t.expectEqualStrings(try std.fmt.allocPrint(a, "dep {s}", .{w.sha(w.read("real.syms"))}), ls[4]);
+    try t.expectEqualStrings(
+        "public.syms 1\n" ++
+            "buildrules . //functional/mojo_graph:graphmain . functional/mojo_graph/graphmain/shape_check/side().\n" ++
+            "buildrules . //functional/mojo_graph:graphmain . functional/mojo_graph/graphmain/test_graphmain/main().\n",
+        w.read("main.syms"),
+    );
+    for ([_][]const u8{ "main_files/functional/mojo_graph/graphmain/shape_check.mojo.kgfi", "main_files/functional/mojo_graph/graphmain/test_graphmain.mojo.kgfi" }) |f| {
+        try t.expect(std.mem.startsWith(u8, w.read(f), "KGFI\x01"));
+    }
 }

@@ -66,7 +66,12 @@ other Mojo rules are in [README.md](README.md).
   ([`graph_key_test.zig`](../tests/functional/mojo_graph/graph_key_test.zig)): the key follows the
   dependencies' public symbols and not their bodies. It also checks that every line of a key is the digest
   of what it names, the exact `public.syms` of a real library under the default indexer, and the tests'
-  key over the library's symbols.
+  key over the library's symbols. A `mojo_test` whose `main` is not one of its `srcs` gets a `src` line,
+  an index and public symbols for both.
+- `tests//functional/mojo_graph:graph_repo_layout`
+  ([`graph_repo_test.zig`](../tests/functional/mojo_graph/graph_repo_test.zig)): a snapshot of two
+  libraries holds `index.tsv` byte for byte, each library's and its tests' outputs in their directories,
+  and nothing else.
 - `tests//functional/mojo_graph:graph_public_refuses_a_leak`
   ([`graph_public_test.zig`](../tests/functional/mojo_graph/graph_public_test.zig)): the public
   boundary check run over the `[graph]` of a library that defines a word of a deny list fails, naming

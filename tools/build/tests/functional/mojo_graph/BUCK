@@ -1,4 +1,5 @@
-load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_test")
+load("@komira//tools/build/mojo:graph.bzl", "graph_repo")
 load("@komira//tools/build/mojo:toolchain.bzl", "zig_exe", "zig_test")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 
@@ -37,6 +38,23 @@ mojo_library(
     conda = False,
 )
 
+# A mojo_test whose main file is not one of its srcs: its `[graph]` indexes both.
+mojo_test(
+    name = "graphmain",
+    srcs = ["graphmain/shape_check.mojo"],
+    deps = [":graphreal"],
+    main = "graphmain/test_graphmain.mojo",
+)
+
+# A snapshot of two libraries, one with welded tests, one in a subpackage: graph_repo_test.zig.
+graph_repo(
+    name = "snapshot",
+    libs = [
+        ":graphreal",
+        "//functional/mojo_graph/t21b/a:dep",
+    ],
+)
+
 # graph_key_test.zig: the key follows a dependency's public symbols and not its body, each line is the
 # digest of what it names, the default indexer's public symbols, and the tests' key.
 zig_test(
@@ -48,6 +66,11 @@ zig_test(
         "b.key": "//functional/mojo_graph/t21b/b:dep[graph][key]",
         "b.syms": "//functional/mojo_graph/t21b/b:dep[graph][public.syms]",
         "c.syms": "//functional/mojo_graph/t21b/c:dep[graph][public.syms]",
+        "main.key": ":graphmain[graph][key]",
+        "main.syms": ":graphmain[graph][public.syms]",
+        "main_files": ":graphmain[graph]",
+        "main_helper.mojo": "graphmain/shape_check.mojo",
+        "main_main.mojo": "graphmain/test_graphmain.mojo",
         "real.key": ":graphreal[graph][key]",
         "real.syms": ":graphreal[graph][public.syms]",
         "real_files": ":graphreal[graph]",
@@ -63,6 +86,25 @@ zig_test(
         "user_c.key": "//functional/mojo_graph/t21b:user_c[graph][key]",
     },
     src = "graph_key_test.zig",
+    busybox = _BUSYBOX,
+    zig = _ZIG,
+)
+
+# graph_repo_test.zig: the snapshot's index names each library and its welded tests under the label's
+# package and name, and each directory holds exactly that unit's three outputs.
+zig_test(
+    name = "graph_repo_layout",
+    exec_compatible_with = LINUX_X86_64,
+    data = {
+        "a.key": "//functional/mojo_graph/t21b/a:dep[graph][key]",
+        "a.syms": "//functional/mojo_graph/t21b/a:dep[graph][public.syms]",
+        "real.key": ":graphreal[graph][key]",
+        "real.syms": ":graphreal[graph][public.syms]",
+        "real_tests.key": ":graphreal[tests][graph][key]",
+        "real_tests.syms": ":graphreal[tests][graph][public.syms]",
+        "snapshot": ":snapshot",
+    },
+    src = "graph_repo_test.zig",
     busybox = _BUSYBOX,
     zig = _ZIG,
 )
