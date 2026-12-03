@@ -1,14 +1,15 @@
 # =============================================================================
-# auth_store/rows.mojo -- a session, a credential and an API key, as stored.
+# auth_store/rows.mojo -- the auth stores' rows, as stored.
 # =============================================================================
 #
 # Plain values with the columns of schema.mojo, in the same order. Times are
 # microseconds since the epoch, given by the caller; the stores read no clock.
-# No row holds a usable secret: a session keeps the SHA-256 of its bearer, a
+# No row holds a usable bearer: a session keeps the SHA-256 of its bearer, a
 # credential the PBKDF2 form of its password, and an API key the SHA-256 of
 # the whole key. An API key is read back as an `ApiKeyInfo`, which has no
 # field for that hash: the store never reads the hash column back, so no
-# listing or lookup can show it.
+# listing or lookup can show it. A second factor keeps its TOTP secret, which
+# a code is verified against, and only the SHA-256 of each recovery code.
 # =============================================================================
 
 from db import DbRow, DbValue, Uuid
@@ -166,4 +167,143 @@ def api_key_info_from_row(r: DbRow) raises -> ApiKeyInfo:
         expires_at=r.get_int8(8),
         revoked=r.get_int8(9) != Int64(0),
         version=r.get_int8(10),
+    )
+
+
+@fieldwise_init
+struct SecondFactor(Copyable, Movable):
+    """A person's TOTP factor in one organization: the base32 secret codes
+    are verified against, whether it is enabled (confirmed) or still pending,
+    the stored form of its unused recovery codes (`totp.recovery_hashes_json`:
+    a JSON array of SHA-256 hex), when it was enrolled, when it was confirmed
+    (0 while pending), and its version (moved by one on every write)."""
+
+    var user_id: Uuid
+    var org: Uuid
+    var secret_b32: String
+    var enabled: Bool
+    var recovery_hashes: String
+    var created_at: Int64
+    var confirmed_at: Int64
+    var version: Int64
+
+    def is_enabled(self) -> Bool:
+        """True for a confirmed factor. A pending one counts as no factor."""
+        return self.enabled
+
+
+def second_factor_to_row(f: SecondFactor) -> List[DbValue]:
+    var out = List[DbValue]()
+    out.append(_uuid(f.user_id))
+    out.append(_uuid(f.org))
+    out.append(DbValue.text(String(f.secret_b32)))
+    out.append(_i64(Int64(1) if f.enabled else Int64(0)))
+    out.append(DbValue.text(String(f.recovery_hashes)))
+    out.append(_i64(f.created_at))
+    out.append(_i64(f.confirmed_at))
+    out.append(_i64(f.version))
+    return out^
+
+
+def second_factor_from_row(r: DbRow) raises -> SecondFactor:
+    """Any stored `enabled` other than 0 reads as enabled, so a value no
+    writer produced asks for a code rather than skipping one."""
+    return SecondFactor(
+        user_id=Uuid(r.get_uuid(0)),
+        org=Uuid(r.get_uuid(1)),
+        secret_b32=r.get_text(2),
+        enabled=r.get_int8(3) != Int64(0),
+        recovery_hashes=r.get_text(4),
+        created_at=r.get_int8(5),
+        confirmed_at=r.get_int8(6),
+        version=r.get_int8(7),
+    )
+
+
+@fieldwise_init
+struct Elevation(Copyable, Movable):
+    """That a session entered an organization: when it entered, when the
+    elevation lapses (`expires_at <= now` is lapsed), and its version (moved
+    by one on every write)."""
+
+    var session_id: Uuid
+    var org: Uuid
+    var elevated_at: Int64
+    var expires_at: Int64
+    var version: Int64
+
+    def is_live(self, now_us: Int64) -> Bool:
+        """True while `now_us < expires_at`."""
+        return now_us < self.expires_at
+
+
+def elevation_to_row(e: Elevation) -> List[DbValue]:
+    var out = List[DbValue]()
+    out.append(_uuid(e.session_id))
+    out.append(_uuid(e.org))
+    out.append(_i64(e.elevated_at))
+    out.append(_i64(e.expires_at))
+    out.append(_i64(e.version))
+    return out^
+
+
+def elevation_from_row(r: DbRow) raises -> Elevation:
+    return Elevation(
+        session_id=Uuid(r.get_uuid(0)),
+        org=Uuid(r.get_uuid(1)),
+        elevated_at=r.get_int8(2),
+        expires_at=r.get_int8(3),
+        version=r.get_int8(4),
+    )
+
+
+@fieldwise_init
+struct SessionPolicy(Copyable, Movable):
+    """An organization's session policy: an idle and an absolute timeout in
+    seconds (0 means no ceiling) and whether it requires a second factor.
+    `updated_at` and `version` are 0 for an organization that never set one,
+    whose policy is `off`."""
+
+    var org: Uuid
+    var idle_timeout_s: Int64
+    var absolute_timeout_s: Int64
+    var enforce_2fa: Bool
+    var updated_at: Int64
+    var version: Int64
+
+    @staticmethod
+    def off(org: Uuid) -> SessionPolicy:
+        """The policy of an organization that never set one: no idle and no
+        absolute ceiling, and no second factor required."""
+        return SessionPolicy(
+            org=org,
+            idle_timeout_s=Int64(0),
+            absolute_timeout_s=Int64(0),
+            enforce_2fa=False,
+            updated_at=Int64(0),
+            version=Int64(0),
+        )
+
+
+def session_policy_to_row(p: SessionPolicy) -> List[DbValue]:
+    var out = List[DbValue]()
+    out.append(_uuid(p.org))
+    out.append(_i64(p.idle_timeout_s))
+    out.append(_i64(p.absolute_timeout_s))
+    out.append(_i64(Int64(1) if p.enforce_2fa else Int64(0)))
+    out.append(_i64(p.updated_at))
+    out.append(_i64(p.version))
+    return out^
+
+
+def session_policy_from_row(r: DbRow) raises -> SessionPolicy:
+    """Any stored `enforce_2fa` other than 0 reads as required, so a value no
+    writer produced asks for a second factor rather than dropping it."""
+    return SessionPolicy(
+        org=Uuid(r.get_uuid(0)),
+        idle_timeout_s=r.get_int8(1),
+        absolute_timeout_s=r.get_int8(2),
+        enforce_2fa=r.get_int8(3) != Int64(0),
+        updated_at=r.get_int8(4),
+        version=r.get_int8(5),
     )
