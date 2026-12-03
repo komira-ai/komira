@@ -12,7 +12,8 @@ from std.testing import assert_equal, assert_true, assert_false
 from arrow.schema import Field
 from containers.slab import Slab
 from plan_expr.col_expr import col
-from plan_expr.expr import Expr
+from plan_expr.expr import Expr, BIN_GT
+from plan_expr.scalar_value import ScalarValue
 from plan_expr.fs_descriptor_pod import FsDescriptorPod, FS_SCHEME_S3
 from plan_ir.logical_plan import ExprArray
 from physical_plan.physical_plan import (
@@ -27,6 +28,7 @@ from pplan_wire import (
     pplan_fields_equal,
     pplan_from_bytes,
     pplan_to_bytes,
+    scalars_equal,
 )
 
 
@@ -159,6 +161,69 @@ def test_truncation_is_refused_by_name() raises:
     assert_true(_error_of(cut^).find(PPLAN_WIRE_TRUNCATED) >= 0)
 
 
+def _zoned_filter(zone: String) -> Slab[MorselOp]:
+    var ops = Slab[MorselOp]()
+    ops.append(
+        MorselOp.filter(
+            Expr.binary(
+                BIN_GT,
+                Expr.col_ref(String("t")),
+                Expr.literal(
+                    ScalarValue.timestamp_micros_tz(Int64(1700000000000000), zone)
+                ),
+            )
+        )
+    )
+    return ops^
+
+
+def _round_trips_with_zone(zone: String) raises:
+    var pq = _mk_rich()
+    var ops = _zoned_filter(zone)
+    var decoded = pplan_from_bytes(pplan_to_bytes(pq, ops))
+    assert_true(pplan_fields_equal(pq, ops, decoded.pq_data, decoded.ops))
+    var lit = decoded.ops[0].filter_predicate.value().binary_right_ref().literal_value()
+    assert_equal(lit.ts_tz, zone)
+    assert_equal(lit.ts_micros, Int64(1700000000000000))
+
+
+def test_zoned_literal_in_utc_round_trips() raises:
+    _round_trips_with_zone(String("UTC"))
+
+
+def test_zoned_literal_in_a_named_zone_round_trips() raises:
+    _round_trips_with_zone(String("America/New_York"))
+
+
+def test_naive_literal_round_trips_with_an_empty_zone() raises:
+    _round_trips_with_zone(String(""))
+
+
+def test_a_changed_zone_is_detected_by_the_plan_comparator() raises:
+    var pq = _mk_rich()
+    var ops = _zoned_filter(String("UTC"))
+    var decoded = pplan_from_bytes(pplan_to_bytes(pq, ops))
+    var other = _zoned_filter(String("America/New_York"))
+    assert_false(pplan_fields_equal(pq, other, decoded.pq_data, decoded.ops))
+    var naive = _zoned_filter(String(""))
+    assert_false(pplan_fields_equal(pq, naive, decoded.pq_data, decoded.ops))
+
+
+def test_scalars_equal_compares_the_zone() raises:
+    var utc = ScalarValue.timestamp_micros_tz(Int64(5), String("UTC"))
+    assert_true(
+        scalars_equal(utc, ScalarValue.timestamp_micros_tz(Int64(5), String("UTC")))
+    )
+    assert_false(
+        scalars_equal(
+            utc, ScalarValue.timestamp_micros_tz(Int64(5), String("America/New_York"))
+        )
+    )
+    assert_false(
+        scalars_equal(utc, ScalarValue.timestamp_micros_tz(Int64(5), String("")))
+    )
+
+
 def main() raises:
     test_rich_plan_round_trips_field_for_field()
     test_encoding_is_deterministic()
@@ -167,4 +232,9 @@ def main() raises:
     test_bad_magic_is_refused_by_name()
     test_trailing_byte_is_refused_by_name()
     test_truncation_is_refused_by_name()
+    test_zoned_literal_in_utc_round_trips()
+    test_zoned_literal_in_a_named_zone_round_trips()
+    test_naive_literal_round_trips_with_an_empty_zone()
+    test_a_changed_zone_is_detected_by_the_plan_comparator()
+    test_scalars_equal_compares_the_zone()
     print("ok")

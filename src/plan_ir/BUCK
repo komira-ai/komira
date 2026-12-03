@@ -44,6 +44,7 @@ mojo_library(
         "tests/test_udf_data_carrier.mojo",
         "tests/test_udf_handle_identity.mojo",
         "tests/test_udf_sites_correlated_subquery.mojo",
+        "tests/test_zone_convert_walks.mojo",
     ],
     visibility = ["PUBLIC"],
 )

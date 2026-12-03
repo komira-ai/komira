@@ -4,7 +4,7 @@
 #
 # THE CENSUS IS COMPLETE: every field and every enum value `komira.plan.v1`
 # declares (plan.proto, plan_vocabulary.proto, optimized_plan.proto,
-# bound_source.proto) has a row in one of the seven census ledgers, and every row names one that
+# bound_source.proto) has a row in one of the census ledgers, and every row names one that
 # exists. A field added to any of them without a census row fails here, so a
 # number no census pins cannot ship.
 #
@@ -142,6 +142,9 @@ from plan_proto.plan import (
     WireWhenCase,
     WireWindowFn,
     WireWriteTarget,
+    WireZoneConvert,
+    ZoneFoldPolicy,
+    ZoneGapPolicy,
 )
 from plan_proto.plan_vocabulary import (
     AggFn,
@@ -178,17 +181,6 @@ from plan_proto.plan_vocabulary import (
     WindowFn,
     WriteCompression,
     WriteFormat,
-)
-
-
-# The census files, staged under `census/`. The .proto files are staged
-# under `protos/` from the library's own `srcs` (BUCK), and every file there
-# is scanned.
-comptime _CENSUS = (
-    "test_plan_field_numbers_scan.mojo test_plan_field_numbers_expr.mojo"
-    + " test_plan_field_numbers_plan.mojo test_plan_enum_numbers_nodes.mojo"
-    + " test_plan_enum_numbers_functions.mojo test_optimized_plan_field_numbers.mojo"
-    + " test_plan_field_numbers_udf.mojo"
 )
 
 
@@ -554,6 +546,8 @@ def _fields_of(message: String) raises -> _Shape:
         return _vocabulary[WireFileSource]()
     elif message == "WireBoundSource":
         return _vocabulary[WireBoundSource]()
+    elif message == "WireZoneConvert":
+        return _vocabulary[WireZoneConvert]()
     raise Error("the census has no message " + message)
 
 
@@ -638,6 +632,10 @@ def _values_of(enum: String) raises -> String:
         return UdfNullMode.known_json_names()
     elif enum == "AddressingStyleWire":
         return AddressingStyleWire.known_json_names()
+    elif enum == "ZoneGapPolicy":
+        return ZoneGapPolicy.known_json_names()
+    elif enum == "ZoneFoldPolicy":
+        return ZoneFoldPolicy.known_json_names()
     raise Error("the census has no enum " + enum)
 
 
@@ -928,7 +926,9 @@ def main() raises:
     assert_true(protos > 0, "no .proto staged under protos/")
     var rows = List[String]()
     var one_hot = List[String]()
-    for f in _split(String(_CENSUS), " "):
+    # Every census file of BUCK's `_CENSUS`, staged under census/.
+    for name in listdir("census"):
+        var f = String(name)
         var source = Path("census/" + f).read_text()
         _append(rows, _ledger_rows(source, f))
         _append(one_hot, _block(source, "ONE_HOT", f, False))
