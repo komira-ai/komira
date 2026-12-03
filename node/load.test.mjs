@@ -14,9 +14,20 @@ const fake = (name) => path.join(here, 'fake', name);
 
 test('the addon exposes exactly its calls', () => {
   assert.deepEqual(Object.keys(addon).sort(), [
-    'abiVersion', 'arrowClose', 'arrowNextBatch', 'arrowSchema', 'freeSession',
-    'importArrowStream', 'load', 'newSession', 'parquetSchema', 'planRender',
-    'registerParquet', 'sessionStats', 'sql',
+    'abiVersion',
+    'addSqlBinding',
+    'arrowClose',
+    'arrowNextBatch',
+    'arrowSchema',
+    'freeSession',
+    'importArrowStream',
+    'load',
+    'newSession',
+    'parquetSchema',
+    'planRender',
+    'registerParquet',
+    'sessionStats',
+    'sql',
   ]);
 });
 

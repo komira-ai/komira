@@ -1031,12 +1031,14 @@ over a planted tree that must pass and one case per defect, each of which
 must be reported by its line: a finding of each rule with its file and line,
 a date in a `third_party/` BUCK file and C header, a date, home directory or
 deny-list word in a path, the path of binary data, one finding over a hold, a
-deny-list word, a file that cannot be read, each ledger defect (malformed,
-repeated, unknown-rule, zero-count or reasonless rows, a row for a missing
-file or for binary data, a count above the findings, a row for no finding, a
+deny-list word, a file larger than the lint reads, each ledger defect
+(malformed, repeated, unknown-rule, zero-count or reasonless rows, a row for
+a missing file or for binary data, a count above the findings, a row for no finding, a
 row holding a deny-list word, a hosts row that is reserved or unused), a
 window with month 13 or not ending on the first day of a month, and a tree
-with nothing to read.
+with nothing to read. A file that cannot be read is no finding: two cases
+hold that the check then returns the read's error naming the file, and no
+report, alone and among readable files with findings.
 
 [`functional/public_boundary:ok`](functional/public_boundary/BUCK) runs the
 rule end to end on a planted tree
