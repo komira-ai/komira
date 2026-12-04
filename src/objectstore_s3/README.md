@@ -154,6 +154,58 @@ assert_equal(session.expiry_unix_seconds, 1790000300)
 var shared = S3ExpressSessions()  # hand a copy to each store that shares
 ```
 
+The cache on its own, with a maker that answers offline (`S3Store` is the
+maker a store passes): a fresh session is reused, one within
+`S3EXPRESS_RENEW_BEFORE_SECONDS` of expiry is renewed, and `invalidate`
+drops a session S3 refused as expired, but only if it is still the cached
+one:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo module
+from aws_core import AwsCredential
+from objectstore_s3 import S3ExpressSession, S3ExpressSessionMaker, S3ExpressSessions
+
+
+struct OfflineMaker(S3ExpressSessionMaker, Movable):
+    var made: Int
+    var now: Int
+
+    def __init__(out self, now: Int):
+        self.made = 0
+        self.now = now
+
+    def create_s3express_session(
+        mut self, bucket: String, account: AwsCredential
+    ) raises -> S3ExpressSession:
+        self.made += 1
+        return S3ExpressSession(
+            AwsCredential("session-key", "session-secret", "tok" + String(self.made)),
+            self.now + 300,
+            account.access_key_id,
+        )
+
+    def s3express_now_unix_seconds(mut self) -> Int:
+        return self.now
+
+
+def main() raises:
+    var account = AwsCredential("AKIDEXAMPLE", "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", "")
+    var bucket = String("mybucket--usw2-az1--x-s3")
+    var sessions = S3ExpressSessions()
+    var maker = OfflineMaker(1790000000)
+    assert_equal(sessions.session_for(bucket, account, maker).session_token, "tok1")
+    var copy = sessions.copy()  # a copy shares the cache
+    assert_equal(copy.session_for(bucket, account, maker).session_token, "tok1")
+    assert_equal(maker.made, 1)
+    maker.now += 255  # 45 s before tok1 expires: renewed
+    assert_equal(sessions.session_for(bucket, account, maker).session_token, "tok2")
+    sessions.invalidate(bucket, "tok1")  # a stale token: tok2 is kept
+    assert_equal(sessions.session_for(bucket, account, maker).session_token, "tok2")
+    sessions.invalidate(bucket, "tok2")  # S3 refused tok2 as expired
+    assert_equal(sessions.session_for(bucket, account, maker).session_token, "tok3")
+    assert_equal(maker.made, 3)
+```
+
 The file system a scan of a bucket reads, opened from the plan's scheme code
 and bucket; nothing is dialed until the first read:
 

@@ -19,6 +19,8 @@
 #   * stores built from one `S3ExpressSessions` share a session, a store
 #     signing with another account key makes its own, and a store with a
 #     handle of its own makes its own;
+#   * an S3Fs's clone signs with the session its original's handle holds,
+#     making no CreateSession;
 #   * a create-only PUT and an If-Match PUT on a directory bucket win and
 #     lose (412, PRECONDITION) as on a plain bucket, and a create-only PUT
 #     refused as expired is resent with a new session and creates;
@@ -65,6 +67,7 @@ from objectstore_s3 import (
     S3ConditionalStore,
     S3ExpressSessions,
     S3Fs,
+    S3FsOptions,
     S3Store,
     s3_standard_retry_policy,
     s3express_create_session_target,
@@ -121,6 +124,7 @@ struct _CellClock(AwsClock, Copyable, Movable, Deinitable):
         return self.cell[]
 
 
+comptime _Fs = S3Fs[FakeS3Connector, StaticCredsSource, FixedClock]
 comptime _Store = S3Store[FakeS3Connector, StaticCredsSource, FixedClock]
 
 
@@ -411,6 +415,36 @@ def _mk_denied() raises -> FakeS3Connector:
     return c^
 
 
+def test_an_s3fs_clone_signs_with_the_session_it_shares() raises:
+    # The S3Fs's fakes refuse every CreateSession (_mk_denied), so it and its
+    # clone read the directory bucket only with a session already in their
+    # handle: a CreateSession from either fails the read.
+    var shared = S3ExpressSessions()
+    var maker = _store(_mk_express, _creds(), shared)
+    assert_equal(_text(maker.get(_DIR, "a/k")), "v1")
+    assert_equal(_sessions_made(maker), "1")
+    var fs = _Fs.built(
+        _DIR, _config(), _mk_denied, HttpClientConfig.defaults(), _creds(), FixedClock(_T0), S3FsOptions.standard(), shared
+    )
+    assert_equal(len(fs.list("a/")), 2)
+    var clone = fs.clone()
+    assert_equal(clone.stores_built(), 0)
+    assert_equal(len(clone.list("a/")), 2)
+    assert_equal(clone.stores_built(), 1)
+    # The same file system with a handle of its own makes a session, which
+    # its fake refuses: the clone's read was signed with the shared one.
+    var alone = _Fs.built(_DIR, _config(), _mk_denied, HttpClientConfig.defaults(), _creds(), FixedClock(_T0))
+    try:
+        _ = alone.list("a/")
+        raise Error("an S3Fs with a handle of its own read without a CreateSession")
+    except e:
+        assert_equal(
+            String(e),
+            "StoreError[PERMISSION_DENIED] CreateSession s3://lake--use1-az4--x-s3/ status=403"
+            " s3_code=InvalidAccessKeyId s3_message=fake",
+        )
+
+
 def test_a_failed_create_session_is_a_named_error() raises:
     var s = _store(_mk_denied)
     try:
@@ -518,6 +552,7 @@ def main() raises:
     test_a_directory_bucket_lists_in_no_order()
     test_the_zonal_endpoint_of_a_directory_bucket()
     test_the_create_session_request_on_the_wire()
+    test_an_s3fs_clone_signs_with_the_session_it_shares()
     test_a_failed_create_session_is_a_named_error()
     test_session_auth_off_signs_a_directory_bucket_with_the_account_key()
     test_session_auth_off_is_refused_by_a_bucket_that_needs_sessions()
