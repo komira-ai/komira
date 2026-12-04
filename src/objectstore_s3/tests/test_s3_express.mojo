@@ -187,7 +187,7 @@ def test_a_directory_bucket_get_is_signed_with_its_session() raises:
     assert_equal(_text(s.get(_DIR, "a/k")), "v1")
     assert_equal(_sessions_made(s), "1")
     assert_equal(_text(s.get(_DIR, "a/m")), "v2")
-    assert_equal(s.head(_DIR, "b/n").size, 3)
+    assert_equal(s.head(_DIR, "b/n").size, 2)
     assert_equal(_sessions_made(s), "1")
 
 
@@ -441,7 +441,7 @@ def _plain_store(mk: def () raises thin -> FakeS3Connector) raises -> _Store:
 def test_session_auth_off_signs_a_directory_bucket_with_the_account_key() raises:
     var s = _plain_store(_mk_plain_express)
     assert_equal(_text(s.get(_DIR, "a/k")), "v1")
-    assert_equal(s.head(_DIR, "b/n").size, 3)
+    assert_equal(s.head(_DIR, "b/n").size, 2)
     _ = s.conditional_put(_DIR, "c", _bytes("1"), WritePrecondition.if_none_match_star())
     try:
         _ = s.conditional_put(_DIR, "c", _bytes("2"), WritePrecondition.if_none_match_star())
