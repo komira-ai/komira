@@ -439,7 +439,7 @@ def test_scan_refuses_bad_fields():
     refused(
         lambda: Scan("x", "xlsx", f),
         ValueError,
-        "Scan format op 'xlsx' is not one of: arrow, avro, csv, json, ndjson, orc, parquet",
+        "Scan format op 'xlsx' is not one of: arrow, avro, csv, json, ndjson, orc, parquet, sqlite",
     )
     refused(lambda: Scan("x", None, f), TypeError, "Scan format op must be a str, not NoneType")
     refused(lambda: Scan("x", "csv", ()), ValueError, "Scan.schema must not be empty")

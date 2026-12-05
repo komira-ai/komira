@@ -37,6 +37,8 @@ mojo_library(
         "tests/test_mock_source.mojo",
         "tests/test_morsel_replace_batch.mojo",
         "tests/test_pipeline_execution_sink_seams.mojo",
+        "tests/test_scan_binding_learn_pass.mojo",
+        "tests/test_scan_binding_limit_hint.mojo",
         "tests/test_scan_binding_resolve_pass.mojo",
         "tests/test_scan_morsel_resolver.mojo",
         "tests/test_scan_resolver_c_box.mojo",

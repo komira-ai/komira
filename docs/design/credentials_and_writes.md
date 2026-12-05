@@ -232,7 +232,7 @@ because a session-local name never reaches the wire (decision 4).
 | a catalog | `komira.iceberg(uri, *, warehouse=None, credential=komira.AMBIENT, signing=None, access_delegation="vended-credentials")` | an Iceberg REST catalog of many tables: its location and the credential for it. Bound under a name, its tables are named in SQL as `name.namespace.table`. `access_delegation` is `"vended-credentials"` or `"none"`. Any other value, `"remote-signing"` among them, is refused by name; remote signing is a later, additive value |
 | one table of a catalog | `catalog.table(name)`, a method of the catalog object; `name` is `"namespace.table"`, or a tuple of namespace levels and the table name | that catalog, and one table in it. Bound under a name, SQL reads it by that name alone. It uses the catalog's credential, so the plan names the same credential |
 | a frame or a view | a komira `DataFrame` or `LazyFrame`, passed as it is | its plan, which the binder reads as a view |
-| later: a database | for example a `komira.postgres(host, database, *, credential=...)` | a connection's location and the credential for it. This design does not design it ([Fits later](#a-source-that-fits-later-a-customer-database)) |
+| later: a database | a connection string read by `komira.read_sql_table` and its siblings | a connection's location, and for a server engine the credential for it. [database_source.md](database_source.md) designs it ([Fits later](#a-source-that-fits-later-a-customer-database)) |
 
 - **`location` is a single file, a glob, or a prefix.**
   - A location ending in `/` is a **scope**. It is how a URL written in SQL gets its credential and
@@ -1097,17 +1097,23 @@ Every step is additive:
 
 ## A source that fits later: a customer database
 
-A pipeline that pulls from a customer's database fits the model without new machinery, so this design
-does not design it.
-- **Python.** The database is a source:
-  `crm = komira.postgres("db.internal", "crm", credential=komira.Password("crm-reader", ...))`. A
-  `Password` credential kind is a constant row added with it.
-- **SQL.** The pipeline is a statement, with `crm` and the catalog `sales_catalog` added as bindings:
-  `s.sql("INSERT INTO sales_catalog.crm.accounts SELECT * FROM crm.public.accounts")`.
-- **Plan.** It carries a `WireScanBinding` of a database kind, whose params hold the host, database and
-  table, and whose `access.credential` is `crm-reader`.
-- **Job manager.** It resolves `crm-reader` from the customer's secret store, inside the customer's
-  boundary when the row says so. It also resolves `catalog-etl` for the catalog.
+A pipeline that pulls from a customer's database fits the model without new machinery, and
+[database_source.md](database_source.md) designs it. It is not a source object with a credential
+argument: the connection string is the one spelling, and the readers take it.
+- **Python.** The readers of the pandas surface take a connection string:
+  `komira.read_sql_table("accounts", "sqlite:///crm.db")` is built today; `postgresql:` and `mysql:`
+  strings are refused until their slices. No `komira.postgres` and no `komira.Password` exist. When a
+  server engine is read, the SDK parses the password out of the string into a credential under a
+  generated name, so no value is in the plan.
+- **Plan.** It carries a `WireScanBinding` of a database kind (`komira.sqlite.table` and
+  `komira.sqlite.query` are built, and need no `access`); a server kind's params hold the host,
+  database and table, and its `access.credential` names the password credential
+  ([database_source.md](database_source.md#the-plan)).
+- **Job manager.** It resolves the credential name from the customer's secret store, inside the
+  customer's boundary when the row says so, as it does for any other source.
+
+The credential kind and the plan fields a server engine needs are rows of decisions 8 and 11 when
+that slice lands ([database_source.md](database_source.md#changes-to-other-documents)).
 
 ## Reconciling with the Iceberg design
 
@@ -1139,7 +1145,7 @@ columns, `INSERT`) and their `Count` result are decision 10's catalog row.
 | the write terminals' names, and the DataFrame readers | [dataframe_surface.md](dataframe_surface.md), [dataframe_surface_verbs.md](dataframe_surface_verbs.md) |
 | the REST protocol, commits and pruning for catalogs | the Iceberg design ([komira-ai/komira#2104](https://github.com/komira-ai/komira/pull/2104)) |
 | the job manager itself, which provides decision 5's interface | the job manager's design (later) |
-| a customer database source | its own design (later) |
+| a customer database source | [database_source.md](database_source.md) |
 
 ## What must always hold?
 

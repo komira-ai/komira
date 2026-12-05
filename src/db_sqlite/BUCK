@@ -6,7 +6,9 @@ load("@komira//tools/build/native:shared.bzl", "native_shared_library")
 # backend-generic `SqlDatabase` trait over the in-process libsqlite3 library,
 # reached through the FFI declarations in ffi.mojo. `SqliteTableReader`
 # (table_reader.mojo) opens a file read-only and reads a table or a query
-# result into Arrow record batches.
+# result into Arrow record batches, whole or projected, with bound arguments
+# and a row limit; its helpers are in reader_support.mojo and its argument value
+# type SqliteArg in sqlite_arg.mojo.
 #
 # The welded tests are the reader's (test_srcs, each building its database
 # files in the run's scratch directory); the driver's test is the standalone
@@ -40,6 +42,10 @@ mojo_library(
         # database, missing table, two statements, no result set, locked,
         # WAL database in a read-only directory, each result code).
         "tests/test_sqlite_reader_open.mojo",
+        # The projection (columns=, in the given order, an unknown column
+        # refused), every bound argument kind, the argument-count refusals,
+        # and the row limit (0 never steps the statement).
+        "tests/test_sqlite_reader_projection_args.mojo",
         # One read is one snapshot: a WAL writer's mid-read commit is not
         # seen; a rollback-journal writer is held off until the read ends.
         "tests/test_sqlite_reader_snapshot.mojo",

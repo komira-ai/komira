@@ -114,6 +114,8 @@ Run by nobody:
 | [`datetime`](../src/datetime/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`db`](../src/db/README.md) | no | no | mojo_library | yes | build gate |
 | [`db_postgres`](../src/db_postgres/README.md) | no | no | mojo_library | yes | build gate |
+| [`db_source`](../src/db_source/README.md) | no | no | mojo_library | yes | build gate |
+| [`db_source_sqlite`](../src/db_source_sqlite/README.md) | no | no | mojo_library | yes | build gate |
 | [`db_sqlite`](../src/db_sqlite/README.md) | no | no | mojo_library | yes | build gate |
 | [`decimal_literal`](../src/decimal_literal/README.md) | no | no | mojo_library | yes | build gate |
 | [`device_login`](../src/device_login/README.md) | no | no | mojo_library | yes | build gate |

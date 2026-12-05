@@ -45,7 +45,9 @@ db.execute("CREATE TABLE tier_history (customer INTEGER, tier INTEGER, valid_fro
 db.executemany("INSERT INTO tier_history VALUES (:customer, :tier, :valid_from, :valid_to)", history)
 db.commit()
 
-for row in db.execute("SELECT * FROM tier_history ORDER BY customer, valid_from"):
+# komira reads the history table back from the database file.
+history_back = komira.read_sql_table("tier_history", "sqlite:///history.db")
+for row in history_back.sort_values(["customer", "valid_from"]).materialize().to_arrow().to_pylist():
     print(row)
 print("current:", db.execute("SELECT customer, tier FROM tier_history WHERE valid_to IS NULL ORDER BY customer").fetchall())
 as_of = 20260903

@@ -102,6 +102,8 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`csv`](../src/csv/) | depends on an unpublished library | imports `arrow`, `async_rt`, `fs`, `row_format`, `scan_source` |
 | [`db`](../src/db/) | depends on an unpublished library | imports `async_rt` |
 | [`db_postgres`](../src/db_postgres/) | depends on an unpublished library | imports `async_rt`, `db`, `http_core`, `net` |
+| [`db_source`](../src/db_source/) | depends on an unpublished library | imports `arrow`, `scan_source` |
+| [`db_source_sqlite`](../src/db_source_sqlite/) | depends on an unpublished library | imports `arrow`, `db_source`, `db_sqlite`, `morsel`, `scan_source` |
 | [`db_sqlite`](../src/db_sqlite/) | native dependency pending | links SQLite, built from third_party/sqlite, through a native shared library; it is not yet the static archive a mopm package declares |
 | [`decimal_literal`](../src/decimal_literal/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`device_login`](../src/device_login/) | depends on an unpublished library | imports `async_rt`, `db`, `login_tokens`, `oauth` |
