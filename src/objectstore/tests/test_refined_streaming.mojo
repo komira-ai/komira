@@ -109,7 +109,7 @@ def kind(e: Error) -> Int:
 def read_all[S: RefinedStore](store: S, key: String, chunk: Int) raises -> List[UInt8]:
     var sink = Collect()
     _ = store.get_stream(Path.parse(key), None, chunk, sink)
-    return sink.bytes^
+    return sink.bytes.copy()
 
 
 def put_all[S: RefinedStore](
