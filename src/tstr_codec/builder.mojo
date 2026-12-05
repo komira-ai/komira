@@ -31,7 +31,9 @@
 # (`EMPTY_FILE_WITH_SOURCE`) or one whose range ends past 2^64
 # (`RANGE_OVERFLOW`); more entries than `max_entries`, counting the
 # directories the paths imply (`TOO_MANY_ENTRIES`); a directory of more than
-# `max_dir_entries` children (`DIRECTORY_TOO_LARGE`).
+# `max_dir_entries` children (`DIRECTORY_TOO_LARGE`). A mode with a bit above
+# 07777 (`MODE_TOO_LARGE`) and an entry kind other than the four
+# (`UNKNOWN_KIND`, only for an entry made field by field) are refused too.
 #
 # Pure, like the codec: it reads no file, opens no connection and reads no
 # clock. Walking a folder on disk into entries, and storing the records as

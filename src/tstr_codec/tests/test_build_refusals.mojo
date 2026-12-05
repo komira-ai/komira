@@ -337,8 +337,8 @@ def test_modes_above_07777_are_refused() raises:
     top.append(NewEntry.file("f", _sha("x"), 1, mode=UInt16(0o7777)))
     top.append(NewEntry.dir("d", mode=UInt16(0o7777)))
     _ = build_tree(UInt16(0o7777), top, TreeLimits())
-    # An entry made field by field, past the constructors' check, is refused
-    # by the record its build makes.
+    # An entry made field by field, past the constructors' check, is still
+    # refused: a file when its child is made, a directory when its record is.
     var file = NewEntry(
         NewKind.FILE, "f", UInt16(0o10000), _sha("x"), 1, None, String()
     )

@@ -64,7 +64,8 @@ child:  kind u8 (1 file, 2 dir, 3 symlink)  name_len uvarint  name
   Refused by name, with tierstore's message: `ROOT_TREE`, `TOO_DEEP`,
   `UNSUPPORTED_NAME` (with the entry's whole path), `FILE_AND_DIRECTORY`,
   `DUPLICATE`, `EMPTY_FILE_WITH_SOURCE`, `RANGE_OVERFLOW`,
-  `TOO_MANY_ENTRIES`, `DIRECTORY_TOO_LARGE` and `MODE_TOO_LARGE`.
+  `TOO_MANY_ENTRIES`, `DIRECTORY_TOO_LARGE`, `MODE_TOO_LARGE` (the root's
+  mode or an entry's) and `UNKNOWN_KIND` (an entry made field by field).
 
 The package is the pure codec. It reads no file, opens no connection and reads
 no clock: walking a folder on disk into entries, storing a record as
@@ -108,7 +109,9 @@ from tstr_codec import NewEntry, TreeDigest, TreeLimits, build_tree
 
 var entries = List[NewEntry]()
 entries.append(
-    NewEntry.file("bin/cc", TreeDigest.of("cc".as_bytes()), 2, mode=UInt16(0o755))
+    NewEntry.file(
+        "bin/cc", TreeDigest.of("cc".as_bytes()), 2, mode=UInt16(0o755)
+    )
 )
 entries.append(NewEntry.symlink("cc", "bin/cc"))
 entries.append(NewEntry.dir("tmp", mode=UInt16(0o1777)))
@@ -146,12 +149,16 @@ var toolchain = TreeDigest.of("an earlier tree's root record".as_bytes())
 var sha = TreeDigest.of("main".as_bytes())
 var entries = List[NewEntry]()
 entries.append(NewEntry.tree("toolchain", toolchain))
-entries.append(NewEntry.file("src/main", sha, 4, source=BlobSource("packs/1", 64)))
+entries.append(
+    NewEntry.file("src/main", sha, 4, source=BlobSource("packs/1", 64))
+)
 assert_true(entries[0].kind == NewKind.TREE)
 var built = build_tree(UInt16(0o750), entries, TreeLimits())
 assert_equal(len(built.records), 2)
 assert_true(built.records[1].record.children()[1].digest == toolchain)
-assert_true(built.files[0] == BuiltFile("src/main", sha, 4, BlobSource("packs/1", 64)))
+assert_true(
+    built.files[0] == BuiltFile("src/main", sha, 4, BlobSource("packs/1", 64))
+)
 
 var shallow = TreeLimits(max_depth=1)
 assert_equal(shallow.max_entries, MAX_ENTRIES)
