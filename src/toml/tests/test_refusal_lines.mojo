@@ -66,6 +66,9 @@ def test_duplicate_key_with_special_characters_is_shown_escaped() raises:
     assert_equal(
         String(e), 'line 2, column 1: "q\\"b\\\\s\\u0001" is defined twice'
     )
+    # DEL is a control character too: shown as an escape, never raw.
+    var d = _refusal('"\\u007f" = 1\n"\\u007f" = 2\n')
+    assert_equal(String(d), 'line 2, column 1: "\\u007F" is defined twice')
 
 
 def test_duplicate_key_column_counts_characters() raises:
@@ -105,6 +108,11 @@ def test_bad_escape_of_a_control_character_is_not_shown_raw() raises:
     assert_equal(
         String(e), "line 1, column 7: the escape \\ is not defined by TOML 1.0.0"
     )
+    # Nor half of a character that is not ASCII.
+    var u = _refusal('k = "\\é"\n')
+    assert_equal(
+        String(u), "line 1, column 6: the escape \\ is not defined by TOML 1.0.0"
+    )
 
 
 def test_bad_unicode_escapes_name_the_escape() raises:
@@ -118,6 +126,10 @@ def test_bad_unicode_escapes_name_the_escape() raises:
     )
     assert_equal(
         String(_refusal('a = "\\u12"\n')),
+        "line 1, column 6: the escape \\u needs 4 hex digits",
+    )
+    assert_equal(
+        String(_refusal('a = "\\u12g4"\n')),
         "line 1, column 6: the escape \\u needs 4 hex digits",
     )
     assert_equal(

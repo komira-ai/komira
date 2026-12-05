@@ -219,13 +219,15 @@ def _parse_float(
 ) raises TomlError -> TomlValue:
     # integer part, then an optional fraction, then an optional exponent;
     # at least one of the two.
+    # `_parse_bare` sends a token here only when a `.`, `e` or `E` stands in
+    # `digits..end`, so the scan stops at one before `end`.
     var i = digits
-    while i < end and s.b[i] != 0x2E and s.b[i] != 0x65 and s.b[i] != 0x45:
+    while s.b[i] != 0x2E and s.b[i] != 0x65 and s.b[i] != 0x45:
         i += 1
     var count = _digit_run(s, digits, i, 10, word, start)
     if count > 1 and s.b[digits] == 0x30:
         raise _bad_number(s, start, word, "a leading zero is not allowed")
-    if i < end and s.b[i] == 0x2E:
+    if s.b[i] == 0x2E:
         var f = i + 1
         i = f
         while i < end and s.b[i] != 0x65 and s.b[i] != 0x45:
@@ -262,11 +264,13 @@ def _parse_float(
 
 
 def _looks_like_datetime(s: _Scanner, start: Int, end: Int) -> Bool:
+    # `_parse_bare` asks only of a token whose first byte is a digit, so a `-`
+    # here always has a byte before it.
     for i in range(start, end):
         var c = s.b[i]
         if c == 0x3A:
             return True
-        if c == 0x2D and i > start:
+        if c == 0x2D:
             var p = s.b[i - 1]
             if p != 0x65 and p != 0x45:
                 return True

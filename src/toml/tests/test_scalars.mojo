@@ -67,6 +67,8 @@ def test_integers_at_the_ends_of_the_range_in_every_base() raises:
     assert_equal(_value("0b" + _repeat("1", 63)).as_int(), max)
     assert_equal(_value("-0").as_int(), 0)
     assert_equal(_value("0xff").as_int(), 255)
+    # Ten digits, the length of a date, are still an integer.
+    assert_equal(_value("1234567890").as_int(), 1234567890)
     assert_equal(_value("0o17").as_int(), 15)
     assert_equal(
         _value_refusal("0o1000000000000000000000"),
@@ -134,6 +136,7 @@ def test_each_malformed_number_says_why() raises:
 
 def test_floats_read_their_forms() raises:
     assert_equal(_value("1e2").as_float(), 100.0)
+    assert_equal(_value("1E-2").as_float(), 0.01)
     assert_equal(_value("-1.5E-1").as_float(), -0.15)
     assert_equal(_value("+0.25").as_float(), 0.25)
     assert_equal(_value("1_000.000_1").as_float(), 1000.0001)
@@ -204,6 +207,14 @@ def test_a_date_then_a_space_then_no_time_ends_at_the_date() raises:
         + " pair or a table header",
     )
     assert_equal(String(_value("2027-01-01 ").as_datetime()), "2027-01-01")
+    assert_equal(String(_value("2027-01-01 # c").as_datetime()), "2027-01-01")
+    var not_times: List[String] = ["v = 2027-01-01 1x\n", "v = 2027-01-01 12x\n"]
+    for i in range(len(not_times)):
+        assert_equal(
+            String(_refusal(not_times[i])),
+            "line 1, column 16: expected the end of the line after a key/value"
+            + " pair or a table header",
+        )
 
 
 def _quoted(middle: List[UInt8]) -> List[UInt8]:
@@ -306,6 +317,7 @@ def test_strings_read_line_ends_and_escapes_in_each_form() raises:
     assert_equal(_value('"""\r\na\r\nb"""').as_string(), "a\nb")
     assert_equal(_value("'''\r\na\r\nb'''").as_string(), "a\nb")
     assert_equal(_value('"""a\\\r\n  \r\n  b"""').as_string(), "ab")
+    assert_equal(_value('"""a \\\t\nb"""').as_string(), "a b")
     assert_equal(_value('"""a""""').as_string(), 'a"')
     assert_equal(_value("'''a'''''").as_string(), "a''")
     assert_equal(_value('"""a""b"""').as_string(), 'a""b')

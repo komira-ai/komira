@@ -103,6 +103,7 @@ def _cases() -> List[_Case]:
     c.append(_Case("header-empty", TomlRefusal.SYNTAX, 1, 2))
     c.append(_Case("header-text-after", TomlRefusal.SYNTAX, 1, 5))
     c.append(_Case("header-unterminated", TomlRefusal.SYNTAX, 1, 3))
+    c.append(_Case("inline-table-dotted-through-value", TomlRefusal.DUPLICATE_KEY, 1, 13))
     c.append(_Case("inline-table-duplicate-key", TomlRefusal.DUPLICATE_KEY, 1, 13))
     c.append(_Case("inline-table-extended-by-dotted", TomlRefusal.DUPLICATE_KEY, 2, 1))
     c.append(_Case("inline-table-extended-by-header", TomlRefusal.DUPLICATE_KEY, 2, 2))

@@ -289,6 +289,23 @@ def test_dates_and_times_keep_each_field() raises:
     assert_true(_dt("2027-05-27T07:32:09.5-08:30") == d)
     assert_false(_dt("2027-05-27T07:32:09.5-08:00") == d)
     assert_false(_dt("2027-05-27T07:32:09.5") == d)
+    # A value differing in any one field is not equal.
+    var others: List[String] = [
+        "2028-05-27T07:32:09.5-08:30",
+        "2027-06-27T07:32:09.5-08:30",
+        "2027-05-28T07:32:09.5-08:30",
+        "2027-05-27T08:32:09.5-08:30",
+        "2027-05-27T07:33:09.5-08:30",
+        "2027-05-27T07:32:10.5-08:30",
+        "2027-05-27T07:32:09.6-08:30",
+    ]
+    for i in range(len(others)):
+        assert_false(_dt(others[i]) == d, others[i])
+    assert_false(_dt("2027-05-27") == _dt("2027-05-27T00:00:00"))
+    assert_false(_dt("2027-05-27T07:32:00") == _dt("2027-05-27T07:32:00Z"))
+    var dated = TomlDateTime()
+    dated.has_date = True
+    assert_false(TomlDateTime() == dated)
 
 
 def main() raises:
