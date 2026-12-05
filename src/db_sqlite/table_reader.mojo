@@ -293,10 +293,13 @@ struct SqliteTableReader(Movable):
         self._bound = bound^
         self._path = path
         self._table = table.copy()
-        self._names = shape.names^
-        self._decls = shape.decls^
-        self._kinds = shape.kinds^
-        self._schema = shape.schema^
+        # Copied, not moved field by field: `shape` is assigned on several
+        # paths, and the compiler refuses a partial move of it past a call
+        # that raises.
+        self._names = shape.names.copy()
+        self._decls = shape.decls.copy()
+        self._kinds = shape.kinds.copy()
+        self._schema = shape.schema.copy()
         self._source_schema = source_schema^
         self._batch_rows = batch_rows
         self._remaining = limit

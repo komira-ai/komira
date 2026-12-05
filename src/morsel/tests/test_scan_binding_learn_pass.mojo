@@ -15,7 +15,7 @@ from std.memory import ArcPointer
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.record_batch import RecordBatch
-from arrow.schema import Field, Schema, SchemaBuilder
+from arrow.schema import Field, Schema
 from containers.slab import Slab
 from plan_expr.expr import Expr
 from plan_expr.scalar_value import ScalarValue
@@ -61,7 +61,7 @@ def _schema_ab() -> Schema:
 
 
 def _empty_schema() -> Schema:
-    return SchemaBuilder().build()
+    return Schema()
 
 
 struct _Stub(ScanMorselResolver, Movable, Deinitable):

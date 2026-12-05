@@ -33,7 +33,7 @@ from std.tempfile import mkdtemp
 from std.testing import TestSuite, assert_equal, assert_true
 
 from arrow.arrow_types import ArrowType
-from arrow.schema import Field, Schema, SchemaBuilder
+from arrow.schema import Field, Schema
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue
@@ -95,7 +95,7 @@ def _scan(
 def _probe_bytes(path: String, table: String) raises -> List[UInt8]:
     """The SDK's zero-row probe: LIMIT 0 over a scan with no columns."""
     return plan_to_bytes(
-        LogicalPlan.limit(0, _scan(path, table, SchemaBuilder().build()))
+        LogicalPlan.limit(0, _scan(path, table, Schema()))
     )
 
 

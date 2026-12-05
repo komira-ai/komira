@@ -403,7 +403,7 @@ def _frame(session: Session, binding: plan_pb2.WireScanBinding, columns: Sequenc
     own selection, in the order given."""
     key = f"{binding.name}#{binding.fingerprint:016x}"
     source = _encoder().binding_source(binding.SerializeToString())
-    frame = _scan_frame(session, key, "sqlite", binding.schema, source)
+    frame = _scan_frame(session, key, "database", binding.schema, source)
     return frame if columns is None else frame[list(columns)]
 
 

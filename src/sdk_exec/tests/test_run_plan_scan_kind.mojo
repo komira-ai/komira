@@ -25,7 +25,7 @@ from std.testing import TestSuite, assert_equal, assert_true
 from arrow.column import Column
 from arrow.primitive_array import PrimitiveArray
 from arrow.record_batch import RecordBatch
-from arrow.schema import Field, Schema, SchemaBuilder
+from arrow.schema import Field, Schema
 from containers.slab import Slab
 from plan_ir.logical_plan import LogicalPlan
 from scan_source.pushdown_gate import PushdownGate
@@ -171,7 +171,7 @@ def test_a_plan_with_no_columns_learns_them_and_reads_no_row() raises:
     var tally = ArcPointer(_Tally())
     var ctx = _context(tally)
     var outcome = run_plan(
-        ctx, LogicalPlan.limit(0, _scan(String(_KIND), SchemaBuilder().build()))
+        ctx, LogicalPlan.limit(0, _scan(String(_KIND), Schema()))
     )
     assert_true(outcome.ok(), "the probe runs")
     assert_equal(len(outcome.batches), 1)

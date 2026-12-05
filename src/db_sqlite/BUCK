@@ -36,6 +36,11 @@ mojo_library(
         # none".
         "//third_party/sqlite:sqlite3",
     ],
+    # The SQLite archive ships in this library's conda package as a static
+    # archive, as lz4's does, so a dependent's package (libkomira's among
+    # them) is not refused for native code no library ships; libkomira links
+    # it statically.
+    native_static = True,
     test_srcs = [
         # Opening a file read-only and preparing the one statement: every
         # refusal by its full message (file: path, missing file, not a

@@ -320,7 +320,7 @@ JOIN_HOWS = frozenset({"inner", "left", "right", "full", "semi", "anti", "cross"
 KEYLESS_HOWS = frozenset({"cross"})
 LEFT_ONLY_HOWS = frozenset({"semi", "anti"})
 
-SOURCE_FORMATS = frozenset({"parquet", "csv", "ndjson", "json", "orc", "avro", "arrow", "sqlite"})
+SOURCE_FORMATS = frozenset({"parquet", "csv", "ndjson", "json", "orc", "avro", "arrow", "database"})
 WRITE_FORMATS = frozenset({"parquet", "csv", "jsonl"})
 # The compressions a write target names; the formats that write each are in
 # komira/_ops/_rel.py (`WriteTarget`).

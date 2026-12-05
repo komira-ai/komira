@@ -42,7 +42,7 @@ _FORMAT_VARIANTS = {
     "orc": ("orc",),
     "avro": ("avro",),
     "arrow": ("arrow_uncompressed", "arrow_lz4_frame", "arrow_zstd"),
-    "sqlite": ("binding",),
+    "database": ("binding",),
 }
 
 _LAYOUTS = (vocab.SOURCE_KIND_COLUMNAR, vocab.SOURCE_KIND_ROW)

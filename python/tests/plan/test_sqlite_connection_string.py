@@ -179,7 +179,9 @@ def test_every_refusal_has_its_full_message_and_never_holds_the_string():
     ]
     for string, message in cases:
         e = refuses(lambda: parse(string), UnsupportedOperation, message, "DATABASE_LOCATION_REFUSED", "bind")
-        assert string not in str(e), (string, str(e))
+        # The message never echoes the string; the fixed spelling it advises,
+        # `sqlite:///<path>`, holds "sqlite://" itself, so it is read without it.
+        assert string not in str(e).replace(SPELLING, ""), (string, str(e))
         assert e.status is None, e.status
 
 
@@ -603,7 +605,7 @@ def test_a_frame_over_the_binding_has_the_learned_columns_and_a_scan_key_of_its_
     assert df.columns == ["id", "name", "total"]
     assert df.dtypes == {"id": "int64", "name": "string", "total": "float64"}
     key = "sqlite:/data/shop.db table=orders#" + "%016x" % TABLE_GOLDEN
-    assert df._plan == _ops.scan(key, "sqlite", (_ops.Field("id", "int64"), _ops.Field("name", "string"), _ops.Field("total", "float64")))
+    assert df._plan == _ops.scan(key, "database", (_ops.Field("id", "int64"), _ops.Field("name", "string"), _ops.Field("total", "float64")))
     assert list(df._sources) == [key]
     assert df._session is session
     encoded = encode_plan(df._plan, df._sources)
