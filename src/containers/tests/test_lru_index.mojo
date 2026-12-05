@@ -10,7 +10,7 @@
 #   2. the constructor refuses a count or byte budget below one, by its text
 #   3. keys come out least recently inserted first
 #   4. touch moves a key to newest; touch of a missing key changes nothing
-#   5. contains, oldest and the size lookups do not reorder
+#   5. contains does not reorder
 #   6. inserting a present key replaces its size and moves it to newest
 #   7. the count budget holds after every insert, evicting oldest first
 #   8. the byte budget holds after every insert, evicting oldest first, and
@@ -23,7 +23,7 @@
 #  13. a negative size is refused, by its text, and changes nothing
 #  14. remove of the oldest, the newest, a middle key, the only key, and a
 #      missing key
-#  15. pop_oldest and oldest on an empty index answer none
+#  15. pop_oldest on an empty index answers none
 #  16. insert appends the evicted keys to the caller's list
 #  17. zero-byte entries count against the count budget
 #  18. a full index reuses the slots of evicted and removed keys
@@ -68,7 +68,6 @@ def test_new_index_is_empty_and_reports_its_budgets() raises:
     assert_equal(index.used_bytes(), 0)
     assert_equal(index.max_count(), 3)
     assert_equal(index.max_bytes(), 100)
-    assert_false(index.oldest())
     assert_false(7 in index)
 
 
@@ -98,7 +97,6 @@ def test_keys_come_out_least_recently_inserted_first() raises:
     for key in [5, 3, 9, 1]:
         assert_true(index.insert(key, 10, evicted))
     assert_equal(len(evicted), 0)
-    assert_equal(index.oldest().value(), 5)
     _assert_keys(_drain(index), [5, 3, 9, 1], "insertion order")
     assert_equal(len(index), 0)
     assert_equal(index.used_bytes(), 0)
@@ -117,19 +115,16 @@ def test_touch_moves_a_key_to_newest() raises:
     _assert_keys(_drain(index), [2, 1, 3], "after touches")
 
 
-def test_lookups_do_not_reorder() raises:
+def test_contains_does_not_reorder() raises:
     var index = LruIndex[Int](8, 1000)
     var evicted = List[Int]()
     _ = index.insert(1, 11, evicted)
     _ = index.insert(2, 22, evicted)
     assert_true(1 in index)
+    assert_true(2 in index)
     assert_false(3 in index)
-    assert_equal(index.size_of(1).value(), 11)
-    assert_equal(index.size_of(2).value(), 22)
-    assert_false(index.size_of(3))
-    assert_equal(index.oldest().value(), 1)
-    assert_equal(index.oldest().value(), 1)  # a peek removes nothing
     assert_equal(len(index), 2)
+    assert_equal(index.used_bytes(), 33)
     _assert_keys(_drain(index), [1, 2], "after lookups")
 
 
@@ -143,7 +138,6 @@ def test_insert_of_a_present_key_replaces_its_size_and_moves_it_to_newest() rais
     assert_equal(len(evicted), 0)
     assert_equal(len(index), 3)
     assert_equal(index.used_bytes(), 50)
-    assert_equal(index.size_of(1).value(), 30)
     # A smaller size gives the bytes back.
     assert_true(index.insert(2, 4, evicted))
     assert_equal(index.used_bytes(), 44)
@@ -238,7 +232,6 @@ def test_an_entry_larger_than_the_byte_budget_is_refused() raises:
     # A present key asked to grow past the budget keeps its size and place.
     assert_false(index.insert(1, 101, evicted))
     assert_equal(len(evicted), 0)
-    assert_equal(index.size_of(1).value(), 50)
     assert_equal(index.used_bytes(), 100)
     _assert_keys(_drain(index), [1, 2], "unchanged by the refusals")
 
@@ -270,22 +263,20 @@ def test_remove() raises:
     assert_false(index.remove(42))  # never there
     assert_equal(len(index), 2)
     assert_equal(index.used_bytes(), 2 + 4)
-    assert_equal(index.oldest().value(), 2)
     assert_true(index.remove(2))
     assert_true(index.remove(4))  # the only key
     assert_equal(len(index), 0)
     assert_equal(index.used_bytes(), 0)
-    assert_false(index.oldest())
+    assert_false(index.pop_oldest())
     # The emptied index takes keys again, in order.
     _ = index.insert(7, 1, evicted)
     _ = index.insert(6, 1, evicted)
     _assert_keys(_drain(index), [7, 6], "after emptying by remove")
 
 
-def test_an_empty_index_has_no_oldest() raises:
+def test_pop_oldest_of_an_empty_index_is_none() raises:
     var index = LruIndex[Int](1, 1)
     assert_false(index.pop_oldest())
-    assert_false(index.oldest())
     var evicted = List[Int]()
     _ = index.insert(1, 1, evicted)
     assert_equal(index.pop_oldest().value(), 1)
@@ -333,7 +324,7 @@ def test_string_keys() raises:
     assert_equal(len(evicted), 1)
     assert_equal(evicted[0], "b")
     assert_true("a" in index)
-    assert_equal(index.oldest().value(), "a")
+    assert_false("b" in index)
     assert_true(index.remove("a"))
     assert_equal(index.pop_oldest().value(), "c")
     assert_false(index.pop_oldest())
@@ -440,8 +431,6 @@ def test_a_long_sequence_matches_the_list_model() raises:
         assert_equal(index.used_bytes(), model.used(), what + ": bytes")
         assert_true(len(index) <= 5, what + ": count budget")
         assert_true(index.used_bytes() <= 64, what + ": byte budget")
-        if len(model.keys) > 0:
-            assert_equal(index.oldest().value(), model.keys[0], what + ": oldest")
     var want = model.keys.copy()
     _assert_keys(_drain(index), want, "final order")
 
