@@ -1,8 +1,8 @@
 # Reading a CSV or Parquet file from an `https://` URL
 
-Status: design, not built. **EXISTS** names code on `main`; **PROPOSED** is new. Statements the author
-deduced rather than read are marked *(inferred)*. One question is the owner's to decide, and it is
-marked **OWNER**.
+Status: design; slice 1 is built, the others are not. **EXISTS** names code on `main`; **PROPOSED**
+is new. Statements the author deduced rather than read are marked *(inferred)*. One question is the
+owner's to decide, and it is marked **OWNER**.
 
 This document expands decision 9 of [credentials_and_writes.md](credentials_and_writes.md)
 ("`https://` reads") into a design that can be built in slices. Decision 9 stays the summary; where
@@ -105,13 +105,16 @@ Checked against `main`:
     `StoreError` kinds.
   - `objectstore_s3`: `S3Fs`, the model this design follows. It pins the first answer's `ETag` and
     sends `If-Match` on every later ranged read, and it parses and checks `Content-Range`
-    (`s3_parse_content_range`, `s3_check_partial` in `src/objectstore_s3/ranges.mojo`).
+    through `http_client` (`s3_parse_content_range`, `s3_check_partial` in
+    `src/objectstore_s3/ranges.mojo` call the functions slice 1 moved there).
+  - `http_client`'s `parse_content_range` and `check_partial` (`src/http_client/content_range.mojo`,
+    slice 1): a 206's `Content-Range` read and held against the range asked for, for any server.
   - `http_core`'s committed test authority and leaf certificate
     (`src/http_core/tests/fixtures/tls/`, the leaf names `localhost` and `127.0.0.1`), and the
     loopback serve loop of `//src/tests/e2e/komira_http_tls_e2e:komira_http_tls_e2e`
     (`serve_while`, `DispatchServeLoop`, `TlsServeLoop`).
-- **What `http_client` does not have.** It has no `Content-Range` parser of its own. `RetryLayer`
-  plans its backoff delays but does not sleep between attempts. It has no proxy (`CONNECT`) support.
+- **What `http_client` does not have.** `RetryLayer` plans its backoff delays but does not sleep
+  between attempts. It has no proxy (`CONNECT`) support.
 
 ## The decisions
 
@@ -191,8 +194,8 @@ literal 4, because `fs` cannot import `plan_expr`. `test_source_scheme_agrees` h
 
 **A ranged answer is checked before its body is used.**
 - 206: `Content-Range` must be present and must name exactly the bytes asked for, and its total
-  must equal the file's size. The body length must equal the range. This is `s3_check_partial`'s
-  rule. A mismatch is `STORAGE_MALFORMED`.
+  must equal the file's size. The body length must equal the range. This is `check_partial`'s
+  rule (`http_client`, slice 1). A mismatch is `STORAGE_MALFORMED`.
 - 200 to a ranged request: accepted only when the range asked for is the whole file, as when a
   footer window covers a small file, and `Content-Length` equals the size. Any other 200 is
   `STORAGE_RANGE_NOT_SUPPORTED`. The connection is closed without reading the body.
@@ -591,6 +594,8 @@ for an issue. Each names its tests by behaviour and its effect on the catalogue.
 - Tests: the existing `objectstore_s3` range tests, unchanged. `test_content_range_forms` (a range,
   a suffix, an unknown total `*`, and malformed headers each refused by name).
 - Catalogue: none.
+- Built: `src/http_client/content_range.mojo`; its tests `test_check_partial` and
+  `test_content_range_forms` are in `src/http_client/tests/test_content_range.mojo`.
 
 **2. `FS_SCHEME_HTTPS` and `HttpFs`: run_sql reads a Parquet file from an `https://` server**
 - Adds the scheme code in every place of decision 2's table, the package `http_fs` (`HttpFs`,
