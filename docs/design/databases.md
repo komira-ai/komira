@@ -188,7 +188,9 @@ Two operations serve handlers that must not block a worker. `PgQueryOp` (`pg_que
 | `src/db/sql_neutral_ops.mojo`, `sql_claim_ops.mojo` | SQL rendering of the ten operations (the claim in `sql_claim_ops.mojo`, re-exported) | `sql_op_query_rows`, `sql_op_claim_rows`, `render_where` |
 | `src/db/db_value.mojo`, `db_row.mojo`, `db_uuid.mojo`, `timestamptz.mojo`, `proto_json.mojo` | values, rows and nested-field JSON | `DbValue`, `DbRow`, `DbRows`, `Uuid`, `Timestamptz`, `to_proto_json` |
 | `src/db_sqlite/sqlite_driver.mojo`, `ffi.mojo` | the SQLite driver | `SqliteDatabase` |
-| `src/db_sqlite/table_reader.mojo` | the read-only read of a SQLite table or query into Arrow batches | `SqliteTableReader`, `SqliteArg` |
+| `src/db_sqlite/table_reader.mojo` | the read-only read of a SQLite table or query into Arrow batches | `SqliteTableReader` |
+| `src/db_sqlite/sqlite_arg.mojo` | one value bound to a query parameter | `SqliteArg` |
+| `src/db_sqlite/reader_support.mojo` | the private helpers of `SqliteTableReader` (declared-type kinds, column values, parsers) | none (internal to the package) |
 | `src/db_postgres/pg_driver.mojo`, `pg_pool.mojo` | the Postgres driver and its pool | `PgDatabase`, `PgPool` |
 | `src/db/pool.mojo` | the generic pool | `Pool`, `PooledResource` |
 | `src/db/migration.mojo`, `blocking.mojo` | migrations, and blocking wrappers that run a call on a one-shot runtime | `MigrationRunner`, `Migration`, `db_blocking_query` |

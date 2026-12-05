@@ -14,7 +14,6 @@ NATIVE_OWNERS = [
     "//src/async_api:komira_async_api_native",
     "//src/compression:komira_compression_native",
     "//src/crypto:komira_crypto_native",
-    "//src/db_sqlite:komira_db_sqlite_native",
     "//src/fs:komira_fs_native",
     "//src/http_core:komira_http_core_native",
     "//src/libc:komira_libc_native",
@@ -27,10 +26,11 @@ NATIVE_OWNERS = [
 # The C ABI of komira's one shared library, libkomira: the status codes, the
 # ABI version, the session behind a context handle (the last error, an
 # `sdk_exec` EngineContext, so `deps` is sdk_exec's closure and sdk_exec, and
-# the credentials; the session registers the two SQLite scan kinds
+# the credentials; the session registers the SQLite scan kinds
 # (`db_source_sqlite`) on its engine, so `deps` holds that package's closure
-# and libkomira links SQLite's shared library, `komira_db_sqlite_native`), the source and render operations (`sources.mojo`) the C
-# calls are made of, and the session's credentials (`credentials.mojo`), held
+# and libkomira links SQLite's archive, `//third_party/sqlite:sqlite3`, into
+# itself, as it links lz4's), the source and render operations
+# (`sources.mojo`) the C calls are made of, and the session's credentials (`credentials.mojo`), held
 # in a `SecretStore` (`secret_store`) and bound for a reveal in a
 # `SecretBindings` table (`secret_registry`), and the SQL bindings
 # (`bindings.mojo`): a name bound to a `WireBoundSource`, a local path or

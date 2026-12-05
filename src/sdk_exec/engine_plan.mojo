@@ -46,7 +46,6 @@ from arrow.write_target import WriteTarget
 from fs.scan_fs import ScanFsOpener
 from morsel.scan_binding_learn_pass import (
     learn_binding_columns,
-    plan_has_served_open_leaf,
 )
 from morsel.scan_binding_resolve_pass import (
     ResolvedScanSnapshot,
@@ -192,7 +191,9 @@ def run_plan_batch[
     # releases it on the unwind path too.
     var registry = ScanRegistry()
     var scope = registry.open_scan_bind_scope()
-    if plan_has_served_open_leaf(optimized, ctx.scan_kinds):
+    # The walk descends expression subqueries, so it runs whenever a kind is
+    # served; it replaces nothing when no open-kind leaf is in the plan.
+    if ctx.scan_kinds.num_kinds() > 0:
         step = String(STEP_EXECUTE)
         var snapshots = List[ResolvedScanSnapshot]()
         _ = resolve_plan_binding_leaves(

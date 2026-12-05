@@ -226,7 +226,8 @@ def test_verbs_run_on_the_rows_sqlite_gave():
         assert ids_of(df[df["cents"] > 1000]) == [1, 3]
         got = df.sort_values("cents", ascending=False).head(2).materialize().to_arrow().column("id").to_pylist()
         assert got == [3, 1], got
-        got = df[["id", "cents"]].assign(double=df["cents"] * 2).sort_values("id").materialize().to_arrow().to_pylist()
+        sub = df[["id", "cents"]]
+        got = sub.assign(double=sub["cents"] * 2).sort_values("id").materialize().to_arrow().to_pylist()
         assert got == [
             {"id": 1, "cents": 1500, "double": 3000},
             {"id": 2, "cents": 800, "double": 1600},
@@ -455,6 +456,17 @@ def test_a_relative_path_is_read_from_the_working_directory_of_the_call():
         finally:
             os.chdir(here)
         assert ids_of(df) == [1, 2, 3]
+
+
+def test_a_query_whose_result_repeats_a_column_name_is_refused_with_the_spelling_that_works():
+    with work() as (s, _, path):
+        refused(
+            lambda: komira.read_sql_query("SELECT id, id FROM orders", con(path), session=s),
+            "the database answered the column name 'id' more than once, which a frame does not hold: "
+            "give each its own name in the query (for example `id AS id_2`)",
+        )
+        df = komira.read_sql_query("SELECT id, id AS id_2 FROM orders", con(path), session=s)
+        assert df.columns == ["id", "id_2"]
 
 
 def test_a_value_that_is_not_its_columns_type_raises_only_when_the_frame_runs():
@@ -716,6 +728,7 @@ TESTS = [
     test_a_table_that_is_not_there_raises_at_the_reader_with_the_engines_message,
     test_a_file_that_is_not_there_is_a_storage_error_and_is_not_created,
     test_a_relative_path_is_read_from_the_working_directory_of_the_call,
+    test_a_query_whose_result_repeats_a_column_name_is_refused_with_the_spelling_that_works,
     test_a_value_that_is_not_its_columns_type_raises_only_when_the_frame_runs,
     test_a_text_that_is_not_utf8_fails_when_the_frame_runs_without_the_value,
     test_a_table_that_gained_or_lost_a_column_after_the_read_is_refused_when_the_frame_runs,

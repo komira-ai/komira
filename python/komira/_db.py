@@ -364,10 +364,18 @@ def probe_envelope(binding: plan_pb2.WireScanBinding) -> plan_pb2.WirePlanEnvelo
 def learned_fields(schema: Iterable[object]) -> list[plan_pb2.WireField]:
     """The scan's fields for the columns of the probe's Arrow schema (each with
     a `name`, a `type` and `nullable`). A column of a type the scan does not
-    read is `UnsupportedOperation`."""
+    read, and a name the result holds twice, are `UnsupportedOperation`."""
     wire = _wire()
     out = []
+    seen = set()
     for column in schema:
+        if column.name in seen:
+            raise UnsupportedOperation(
+                f"the database answered the column name '{column.name}' more than once, "
+                "which a frame does not hold: give each its own name in the query "
+                f"(for example `{column.name} AS {column.name}_2`)"
+            )
+        seen.add(column.name)
         arrow = _ARROW_NAMES.get(str(column.type))
         if arrow is None:
             raise UnsupportedOperation(
