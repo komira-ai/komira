@@ -7,7 +7,7 @@ CLOSURE_SHA256 = "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913
 MANIFEST_SHA256 = {
     "mopm-toolchain.toml": "6ce400c706ab5b64376ca561ee1f1eaf1edcea19279cce60fe7510fc218d7249",
     "mopm.lock": "ed0c1b0b3572d1403e257ac008e80cc3cc8cc9dfb3ce20600dc720d2bc943ede",
-    "mopm.toml": "ce9872d597a5b9d0e8d55e07d412ade7b1b791d5bf918dadaebe045b0f09c85b",
+    "mopm.toml": "4cddd3f0313756e748b870aba6e45e2983e366b2c4bb85c1640afc373b3598d8",
 }
 GRAPH_JSON = r'''{
   "unit_graph": 6,
@@ -42,6 +42,36 @@ GRAPH_JSON = r'''{
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["hashing.mojoc"],
       "key": "f41ca917839e3a6464b7e075221a86a1d09f5b53abfe8632d2b9e6ac1341ad87"
+    },
+    {
+      "id": "komira-ai/hashing@0.1.0#mojo1.1.0/test:src/hashing/tests/test_crc32c.mojo",
+      "package": "komira-ai/hashing",
+      "import": "hashing",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/hashing/tests/test_crc32c.mojo", "sha256": "f9d2fabb981416b9cd9ac482e1504539dd11c6ca5b3ce345cbc681846fdb26b8"}
+      ],
+      "deps": ["komira-ai/hashing@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_crc32c.pass"],
+      "key": "f8bf1879276b21006c56c2e232f8b6d792aad2c33ad7684f4af2b98561aac40f"
+    },
+    {
+      "id": "komira-ai/hashing@0.1.0#mojo1.1.0/test:src/hashing/tests/test_crc32c_l2_header.mojo",
+      "package": "komira-ai/hashing",
+      "import": "hashing",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/hashing/tests/test_crc32c_l2_header.mojo", "sha256": "e1578addb73e9197884c27064a38d322269285bf7d07fcefb3778f9a4d1999be"}
+      ],
+      "deps": ["komira-ai/hashing@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_crc32c_l2_header.pass"],
+      "key": "9a8d9dca3d0c28c1a9802500e9a536dfc6083b419f9c593e84c5530d50c8836b"
     },
     {
       "id": "komira-ai/hashing@0.1.0#mojo1.1.0/test:src/hashing/tests/test_fnv1a.mojo",
@@ -97,6 +127,36 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "key": "1133ad378975e1ad67022566f95f92aa9bad8ecf360e8dc08e10f0d6bf88aed8"
     },
     {
+      "id": "komira-ai/hashing@0.1.0#mojo1.1.0/test:src/hashing/tests/test_crc32c.mojo",
+      "package": "komira-ai/hashing",
+      "import": "hashing",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/hashing/tests/test_crc32c.mojo", "sha256": "f9d2fabb981416b9cd9ac482e1504539dd11c6ca5b3ce345cbc681846fdb26b8"}
+      ],
+      "deps": ["komira-ai/hashing@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_crc32c.pass"],
+      "key": "6f75decb96c62624052673670cf3b64c21a8233ba20dd94ca3a47cf9a856b920"
+    },
+    {
+      "id": "komira-ai/hashing@0.1.0#mojo1.1.0/test:src/hashing/tests/test_crc32c_l2_header.mojo",
+      "package": "komira-ai/hashing",
+      "import": "hashing",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/hashing/tests/test_crc32c_l2_header.mojo", "sha256": "e1578addb73e9197884c27064a38d322269285bf7d07fcefb3778f9a4d1999be"}
+      ],
+      "deps": ["komira-ai/hashing@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_crc32c_l2_header.pass"],
+      "key": "700068467d4c8c3eca6bd96bea33fe5b932c2a2b73c150bd0370a3aee6fe02a3"
+    },
+    {
       "id": "komira-ai/hashing@0.1.0#mojo1.1.0/test:src/hashing/tests/test_fnv1a.mojo",
       "package": "komira-ai/hashing",
       "import": "hashing",
@@ -145,6 +205,36 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["hashing.mojoc"],
       "key": "a648f2d86341224d6e966c95d1d2dc2304387e1958b0952a17ce1d32aa88746e"
+    },
+    {
+      "id": "komira-ai/hashing@0.1.0#mojo1.1.0/test:src/hashing/tests/test_crc32c.mojo",
+      "package": "komira-ai/hashing",
+      "import": "hashing",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/hashing/tests/test_crc32c.mojo", "sha256": "f9d2fabb981416b9cd9ac482e1504539dd11c6ca5b3ce345cbc681846fdb26b8"}
+      ],
+      "deps": ["komira-ai/hashing@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_crc32c.pass"],
+      "key": "f9fc1d155011a79383403defdf653a69e9ac821779660e1a66c991f399d0a35c"
+    },
+    {
+      "id": "komira-ai/hashing@0.1.0#mojo1.1.0/test:src/hashing/tests/test_crc32c_l2_header.mojo",
+      "package": "komira-ai/hashing",
+      "import": "hashing",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/hashing/tests/test_crc32c_l2_header.mojo", "sha256": "e1578addb73e9197884c27064a38d322269285bf7d07fcefb3778f9a4d1999be"}
+      ],
+      "deps": ["komira-ai/hashing@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_crc32c_l2_header.pass"],
+      "key": "1b6c054113641e134f579c44dea53878a1df1268ac58350f661f352b3bb47e55"
     },
     {
       "id": "komira-ai/hashing@0.1.0#mojo1.1.0/test:src/hashing/tests/test_fnv1a.mojo",
