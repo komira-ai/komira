@@ -34,7 +34,7 @@
 # COPY frame adds the operation, location and column.
 # =============================================================================
 
-from std.math import inf, isinf, nan
+from std.math import inf, nan
 from std.memory import bitcast
 
 from db_postgres.wire.pg_binary import read_i64_be
@@ -499,19 +499,64 @@ def decode_numeric_double(b: Span[UInt8, _]) raises -> Float64:
         raise _out_of_double()
     if top < -330:
         return 0.0
-    var text = String("-") if n.sign == _NUMERIC_NEG else String("")
-    text += String(n.digits[first])
+    # The significant digits, then the power of ten of the last of them.
+    var mant = String(n.digits[first])
     for i in range(first + 1, last):
         var d = String(n.digits[i])
         for _ in range(4 - len(d.as_bytes())):
-            text += "0"
-        text += d
-    text += "e" + String(4 * (n.weight - last + 1))
-    # A leading digit at 10^308 can still be past the largest double.
-    var v = atof(text)
-    if isinf(v):
+            mant += "0"
+        mant += d
+    var exp = 4 * (n.weight - last + 1)
+    var mb = mant.as_bytes()
+    # A leading digit at 10^308 is past the largest double,
+    # 1.7976931348623157e308, when its first 17 digits are.
+    if top == 308 and _digits_above(mb, "17976931348623157"):
         raise _out_of_double()
+    # atof refuses a long digit string, so the digits are read in two parts
+    # of at most 17: the first 17, and the next 17 after them, at their
+    # place. Each part is within half a step of its double, and the second
+    # is under 1e-16 of the first, so the sum is the nearest double, or its
+    # neighbour for a value that close to the middle between two.
+    var sign = String("-") if n.sign == _NUMERIC_NEG else String("")
+    var end = len(mb)
+    while mb[end - 1] == UInt8(ord("0")):
+        end -= 1
+        exp += 1
+    var keep = min(end, _ATOF_DIGITS)
+    var v = atof(_digit_text(sign, mb, 0, keep, exp + end - keep))
+    var start = keep
+    while start < end and mb[start] == UInt8(ord("0")):
+        start += 1
+    if start < end:
+        var more = min(end - start, _ATOF_DIGITS)
+        v += atof(
+            _digit_text(sign, mb, start, start + more, exp + end - start - more)
+        )
     return v
+
+
+def _digit_text(
+    sign: String, digits: Span[UInt8, _], start: Int, stop: Int, exp: Int
+) -> String:
+    """`<sign><digits[start:stop]>e<exp>`, for atof."""
+    var text = sign
+    for i in range(start, stop):
+        text += chr(Int(digits[i]))
+    return text + "e" + String(exp)
+
+
+comptime _ATOF_DIGITS = 17
+
+
+def _digits_above(digits: Span[UInt8, _], limit: String) -> Bool:
+    """Whether `digits`, read as the leading digits of a number with as many
+    digits as `limit` (missing ones are 0), is above `limit`."""
+    var lb = limit.as_bytes()
+    for i in range(len(lb)):
+        var d = digits[i] if i < len(digits) else UInt8(ord("0"))
+        if d != lb[i]:
+            return d > lb[i]
+    return False
 
 
 def _out_of_double() -> Error:

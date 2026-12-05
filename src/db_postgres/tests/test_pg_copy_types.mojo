@@ -434,10 +434,20 @@ def test_numeric_double_values() raises:
         POS, 9, 0, [123, 4567, 8901, 2345, 6789, 123, 4567, 8901, 2345, 6789]
     )
     assert_equal(
-        decode_numeric_double(Span[UInt8](big)), Float64(1.2345678901234568e38)
+        decode_numeric_double(Span[UInt8](big)),
+        Float64(123456789012345678901234567890123456789.0),
     )
     var v = _numeric(NEG, 1, 2, [1, 2345, 6700])
     assert_equal(decode_numeric_double(Span[UInt8](v)), Float64(-12345.67))
+    # 1 + 1e-20: the digits past the 17th start with zeros.
+    var past = _numeric(POS, 0, 20, [1, 0, 0, 0, 0, 1])
+    assert_equal(decode_numeric_double(Span[UInt8](past)), Float64(1.0))
+    # -0.0001234567890123456789: 19 significant digits, negative.
+    var neg_long = _numeric(NEG, -1, 22, [1, 2345, 6789, 123, 4567, 8900])
+    assert_equal(
+        decode_numeric_double(Span[UInt8](neg_long)),
+        Float64(-0.0001234567890123456789),
+    )
     var lead = _numeric(POS, 1, 0, [0, 5, 0])
     assert_equal(decode_numeric_double(Span[UInt8](lead)), Float64(5.0))
     var zero = _numeric(POS, 0, 0, List[Int]())
@@ -460,10 +470,20 @@ def test_numeric_double_values() raises:
         "DATABASE_VALUE_UNREPRESENTABLE: a value outside the DOUBLE range in a"
         + " numeric column read as DOUBLE",
     )
-    # 1e308 is a double.
+    # 1e308 is a double, and so is the largest one; one more in its 17th
+    # digit is not.
     assert_equal(
         decode_numeric_double(Span[UInt8](_numeric(POS, 77, 0, [1]))),
         Float64(1e308),
+    )
+    var dbl_max = _numeric(POS, 77, 0, [1, 7976, 9313, 4862, 3157])
+    assert_equal(
+        decode_numeric_double(Span[UInt8](dbl_max)), Float64(1.7976931348623157e308)
+    )
+    assert_equal(
+        _raised_double(_numeric(POS, 77, 0, [1, 7976, 9313, 4862, 3158])),
+        "DATABASE_VALUE_UNREPRESENTABLE: a value outside the DOUBLE range in a"
+        + " numeric column read as DOUBLE",
     )
     print("  ok: numeric as DOUBLE, its specials and its range")
 
