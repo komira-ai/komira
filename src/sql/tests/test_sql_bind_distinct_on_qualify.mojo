@@ -431,8 +431,7 @@ def test_qualify_without_a_window_is_duckdbs_binder_error() raises:
     _check("SELECT k, count(*) AS c FROM t GROUP BY k QUALIFY c > 1", want)
     _check(
         "SELECT k, count(*) AS c FROM t GROUP BY k QUALIFY row_number() OVER (ORDER BY k) = 1",
-        "ERR: SQL not supported: a window function combined with GROUP BY /"
-        " aggregation in the same SELECT"
+        "ERR: SQL not supported: QUALIFY in a SELECT that aggregates"
     )
 
 
