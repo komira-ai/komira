@@ -861,6 +861,10 @@ statically into `libkomira.dylib`. On Linux the driver `gate_native_owners`
 reads the `DT_NEEDED` entries of the library's ELF dynamic section and requires
 the SONAME of each of the eleven (`libkomira_<owner>_native.so.1`); an owner
 dropped from `native_owners` leaves its C embedded, and that driver fails.
+db_sqlite's C (SQLite, `//third_party/sqlite:sqlite3`, every symbol renamed
+`komira_sqlite3_*`) is not an owner here: no package ships
+`komira_db_sqlite_native` yet, so its archive is linked into libkomira
+statically on Linux too.
 The plan driver also refuses a `plan_len` of 64 MiB plus one and of
 `UINT64_MAX` (-5, nothing written), and accepts exactly 64 MiB as a length;
 `gate_parquet_schema` passes a path that is not valid UTF-8 and requires -3.

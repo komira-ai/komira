@@ -508,7 +508,14 @@ checks the annotations; the wheel rule's read-back check holds that `py.typed` i
     `LOWERING_SINK_UNSERVED`, `LOWERING_JOIN_UNSERVED`,
     `LOWERING_WINDOW_UNSERVED`, `LOWERING_UDF_UNSERVED`, `SQL_STATEMENT_UNSUPPORTED`,
     `COPY_OPTION_UNSUPPORTED`, `COPY_FORMAT_NOT_INFERRED`, `STORAGE_URL_REFUSED`,
-    `STORAGE_RANGE_NOT_SUPPORTED`, `STORAGE_WRITE_UNSUPPORTED`, `PLAN_URL_QUERY_REFUSED`.
+    `STORAGE_RANGE_NOT_SUPPORTED`, `STORAGE_WRITE_UNSUPPORTED`, `PLAN_URL_QUERY_REFUSED`,
+    `DATABASE_LOCATION_REFUSED`.
+  - `KomiraError` itself, by explicit rows, so that a `DATABASE_*` code raised at step `bind` is not
+    made a `BindError`: `DATABASE_BUSY`, `DATABASE_FILE_NOT_A_DATABASE`,
+    `DATABASE_QUERY_NOT_ONE_RESULT`, `DATABASE_SCHEMA_CHANGED`, `DATABASE_SERVER_ERROR`,
+    `DATABASE_TABLE_NOT_FOUND`, `DATABASE_VALUE_TYPE_MISMATCH` and
+    `DATABASE_VALUE_UNREPRESENTABLE`. A `DatabaseError` subclass for them awaits the owner's approval
+    ([database_source.md](database_source.md#invented-names)); until a yes they raise `KomiraError`.
   - `MemoryLimitError`: `MEMORY_BUDGET_EXCEEDED`, the engine's refusal at step `execute` when the
     memory budget (`Session(memory_limit=)`) denies an operator the bytes its state needs. The
     code is the first word of the engine's message, set by `pipeline_exec` at every site that
