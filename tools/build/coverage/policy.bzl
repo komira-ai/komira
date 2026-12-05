@@ -145,6 +145,8 @@ COVERAGE_BRANCH_GATE = {
     "komira//src/column_format:column_format": "its two tests' branches all classify (170 arms of 1 file)",
     "komira//src/compression:compression": "its four tests' branches all classify (100 arms of 6 files, 36 of them `try` arms)",
     "komira//src/counters:counters": "its six tests' branches all classify (80 arms of 3 files, 2 of them `try` arms)",
+    "komira//src/db_source:db_source": "its tests' branches all classify",
+    "komira//src/db_source_sqlite:db_source_sqlite": "its tests' branches all classify",
     "komira//src/device_login:device_login": "its tests' branches all classify",
     "komira//src/dynamic_filter:dynamic_filter": "its nine tests' branches all classify (76 arms of 5 files)",
     "komira//src/exec_types:exec_types": "its test's branches all classify (58 arms of 1 file)",
