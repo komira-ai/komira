@@ -154,8 +154,15 @@ def komira_csv_binding(
     separator: UInt8,
     has_header: Int32,
     all_varchar: Int32,
+    # SAFETY: the caller's buffer (komira._lib._source_call's List[UInt8]),
+    # alive for this call and writable for `cap` bytes; forwarded to
+    # komira_parquet_source, which writes at most `cap` bytes into it and keeps
+    # no pointer after it returns.
     buf: UnsafePointer[UInt8, MutUntrackedOrigin],
     cap: UInt64,
+    # SAFETY: the caller's one UInt64 length slot (a List[UInt64] of length 1),
+    # alive for this call; forwarded to komira_parquet_source, which writes it
+    # once and keeps no pointer after it returns.
     out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     return komira_parquet_source(ctx, path, 0, buf, cap, out_len)
@@ -165,8 +172,15 @@ def komira_csv_binding(
 def komira_json_binding(
     ctx: Int,
     path: Int,
+    # SAFETY: the caller's buffer (komira._lib._source_call's List[UInt8]),
+    # alive for this call and writable for `cap` bytes; forwarded to
+    # komira_parquet_source, which writes at most `cap` bytes into it and keeps
+    # no pointer after it returns.
     buf: UnsafePointer[UInt8, MutUntrackedOrigin],
     cap: UInt64,
+    # SAFETY: the caller's one UInt64 length slot (a List[UInt64] of length 1),
+    # alive for this call; forwarded to komira_parquet_source, which writes it
+    # once and keeps no pointer after it returns.
     out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     return komira_parquet_source(ctx, path, 0, buf, cap, out_len)
