@@ -23,6 +23,7 @@ where to read the environment the compiler sees) and
 | `komira_abi_golden(src, golden, header_name, constants_src)` ([`abi_golden.bzl`](abi_golden.bzl)) | `<header_name>` (default `<name>.h`): the C header of a golden list of C-ABI symbols and constants, built only if the `@export abi("C")` functions of `src` are exactly its rows, with the same types, and the constants match `constants_src` (see [The ABI golden and the C header](#the-abi-golden-and-the-c-header)). | [`abi_header`](../examples/abi_golden/BUCK) |
 | `komira_c_abi_check(driver, lib, native_owners, data)` ([`c_abi_check.bzl`](c_abi_check.bzl)) | `<name>.passed`: the marker of a C program (`driver`, a `cxx_binary` that includes the generated header, or a `mojo_binary` where no C program links, as on macOS arm64) run against the `mojo_shared_lib` `lib` from a staged tree, with the `data` files beside it; it exists only if the program exited 0. | [`c_abi_check`](../../../src/so/BUCK) |
 | `mojo_doc_json(lib, golden, symbols)` ([`doc.bzl`](doc.bzl)) | `<name>.json`: the `mojo doc` JSON of the `mojo_library` `lib`, optionally checked against a golden file and for named declarations (see [API JSON](doc.md)). | [`hellopkg_doc`](../examples/BUCK) |
+| `mojo_compile_refusals(fixtures, srcs)` ([`compile_refusals.bzl`](compile_refusals.bzl)) | a directory per fixture holding `refused.txt`, built only if the compiler refuses each fixture with its message (see [Compile refusals](#compile-refusals-mojo_compile_refusals)). | [`probe`](compile_refusals_testdata/BUCK) |
 
 ## Libraries and the `test_srcs` gate
 
@@ -704,6 +705,62 @@ mojo_test(
   `mojo_bundle` ships `data` files mode 0644, so a shipped script is run
   through its interpreter (`bash <path>`), not executed directly.
 
+## Compile refusals: mojo_compile_refusals
+
+```python
+load("@komira//tools/build/mojo:compile_refusals.bzl", "mojo_compile_refusals")
+
+mojo_compile_refusals(
+    name = "probe",
+    srcs = ["probe.mojo"],
+    fixtures = {
+        "fixtures/no_such_column.mojo": "constraint failed: komira_direct: the schema has no column of this name",
+        "fixtures/sum_of_non_number.mojo": "constraint failed: komira_direct: sum_of needs a numeric column",
+    },
+)
+```
+
+A check made at compile time (a `comptime assert`, a parameter's type) is
+tested by programs that must not compile. `fixtures` maps each such program,
+a path in the package, to text the compiler's refusal must hold; `srcs` are
+modules the fixtures import, staged beside them with the staged tree on `-I`.
+Each fixture is one action: `mojo build --emit object` of it through the
+compile wrapper (the hermetic environment and the [compile
+watchdog](#the-compile-watchdog)), run by the Zig tool
+[`tools/mojo_compile_refusals.zig`](tools/mojo_compile_refusals.zig). The
+action passes only when the compile is refused and its output (stdout or
+stderr) holds the fixture's text byte for byte. It fails, naming the target
+and the fixture and printing the last 40 lines of each output stream, when:
+
+| the compile | the line |
+|---|---|
+| exits 0 | `<fixture> compiled, but it must be refused with ...` |
+| is refused without the text | `<fixture> is refused (exit N), but its output does not hold ...` |
+| is stopped by the watchdog (exit 124) | `the compile watchdog stopped an idle compiler (exit 124), which is not a refusal` |
+| is killed by a signal, exits 128 or more, or prints LLVM's `Stack dump:` | `the compiler crashed (...), which is not a refusal` |
+| ends with an exit of the wrapper's own (2, 3, 4, 126, 127; see its header) | `the compile wrapper failed (exit N) before the compiler could refuse it` |
+
+A fixture is a source the passing action reads, not a target that fails, so a
+package of fixtures builds green in the pull request's check and a check that
+stops refusing turns it red. When two checks apply to one program the compiler
+reports the first it meets, so each fixture holds one fault. The target's
+output is a directory per fixture holding `refused.txt`, the line naming the
+fixture and its text. Analysis refuses a target with no fixture, a fixture
+with an empty text (every refusal would hold it), a fixture that is not a
+`.mojo` file, and a fixture that is also in `srcs`.
+
+The first fixtures are the probe of
+[komira_direct](../../../docs/design/komira_direct.md#2-what-the-compiler-checks)
+([`compile_refusals_testdata`](compile_refusals_testdata/BUCK)): a toy typed
+plan whose builders check their arguments with `reflect[S]` and `comptime
+assert`, its fault-free program (`probe_main`, whose printed plan is its
+`expected_stdout`), and that program with one line changed per fault. The
+rule's negative cases, a fixture that compiles and a fixture refused with
+another message, are
+[`tests//negative/mojo_compile_refusals`](../tests/negative/mojo_compile_refusals/BUCK),
+built by the scenario
+[`red_builds_mojo_compile_refusals`](../selftest/red_builds_mojo_compile_refusals.zig).
+
 ## Protobuf: mojo_proto_library
 
 ```python
@@ -1333,6 +1390,10 @@ rules, sub-targets, scope and fixtures are in [coverage.md](coverage.md).
 | ``komira_abi_golden: <target>: ... is not in the type map`` / ``since <v> is above the golden version <w>`` | [`abi_golden.bzl`](abi_golden.bzl) | a type with no C spelling, or a row newer than the golden |
 | `mojo_doc_json: <target>: the JSON differs from its golden <file>` | [`doc.bzl`](doc.bzl) | the library's `mojo doc` JSON changed; if on purpose, replace the golden with `[raw]` |
 | ``mojo_doc_json: <target>: the JSON declares no `<path>` `` | [`doc.bzl`](doc.bzl) | a `symbols` entry names no declaration of the JSON (or a private one, which `mojo doc` leaves out) |
+| ``mojo_compile_refusals: <target>: <fixture> compiled, but it must be refused with `<text>` `` | [`compile_refusals.bzl`](compile_refusals.bzl) | a fixture the compiler accepts: the check it tests no longer refuses it, or the fixture lost its fault |
+| ``mojo_compile_refusals: <target>: <fixture> is refused (exit N), but its output does not hold `<text>` `` | [`compile_refusals.bzl`](compile_refusals.bzl) | the fixture fails to compile for another reason than its fault (a mistake in the fixture, a check that reports another message, or another check met first); the compiler's last lines follow |
+| ``mojo_compile_refusals <target>: `fixtures` is empty ...`` / `fixture <f> has an empty message ...` / `fixture <f> is not a .mojo file` / `<f> is both a fixture and in` `` `srcs` `` | [`compile_refusals.bzl`](compile_refusals.bzl) | analysis refused the target: a target that would check nothing, a text every refusal holds, a fixture that is not a Mojo source, or a fixture also staged as a module |
+| `mojo_compile_refusals: <target>: <fixture>: the compile watchdog stopped an idle compiler (exit 124)` / `the compiler crashed (...)` / `the compile wrapper failed (exit N)` | [`compile_refusals.bzl`](compile_refusals.bzl) | the compile ended without a verdict on the fixture; none of these is a refusal |
 | `unable to locate module '<pkg>'` | the compiler | the importing target does not list that package in `deps` |
 
 ## Not yet supported

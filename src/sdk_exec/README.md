@@ -357,7 +357,11 @@ and a filter on one prunes files. Rows come back in no promised order across
 files. Refused by name: no file matches (`PARQUET_GLOB_NO_MATCH`), a directory
 given to SQL `read_parquet` (`PARQUET_PATH_IS_DIRECTORY`), files whose schemas
 differ (`PARQUET_FILES_SCHEMA_MISMATCH`), and the Hive shapes the footer
-package lists (`HIVE_PARTITION_*`).
+package lists (`HIVE_PARTITION_*`). `read_csv('<glob>')` and `read_json('<glob>')`
+take the same glob: the files are listed and inferred at bind, their schemas
+merged, and the scan is the UNION ALL of one scan per file in sorted order
+(`CSV_GLOB_NO_MATCH`, `JSON_GLOB_NO_MATCH`, `CSV_FILES_SCHEMA_MISMATCH`,
+`JSON_FILES_SCHEMA_MISMATCH`; `sql.sql_tvf_files`).
 
 **Refused here, by name.** The COPY refusals above, `CREATE TABLE ... AS`
 (`STATEMENT_NOT_A_QUERY`, step `bind`); the door also refuses with `OPTIMIZE_UNRESOLVED_SCALAR` a plan whose optimization
@@ -368,7 +372,9 @@ subquery being a CROSS join against its one-row aggregate; a join with a
 residual predicate, a SEMI or ANTI join that builds its left side and a join
 on keys the probe does not compare are `LOWERING_JOIN_UNSERVED` at `lower`;
 a window function of a kind, type or frame the window sink does not serve is
-`LOWERING_WINDOW_UNSERVED` at `lower`).
+`LOWERING_WINDOW_UNSERVED` at `lower`; an as-of join node, which no SQL builds
+yet, is served by `run_plan`, and one whose keys, ASOF columns or tolerance
+the as-of sink does not serve is `LOWERING_ASOF_UNSERVED` at `lower`).
 Lowering given fewer scan facts than
 the plan has scans refuses by name (`LOWERING_INPUTS_SCAN_COUNT`);
 `lowering_inputs` descends only these nodes, one per line in name order, and
@@ -376,6 +382,7 @@ gives a facts entry per scan it reaches; the cutter refuses any other node by
 name before it asks for the scans below it:
 
 - aggregate;
+- as-of join: its left child, then its right;
 - distinct;
 - filter;
 - join: its left child, then its right, for every join, so a join the cutter
@@ -512,9 +519,10 @@ together, since the result is returned whole.
   over a ROW_NUMBER or RANK window, which the optimizer fuses into one; RANK
   keeps every tied row);
 - projection;
-- `read_csv` scans of one local file (decoded whole before the first morsel;
-  with `header=false` every line is a row and the columns are named
-  `column0`, `column1`, ... as DuckDB names them);
+- `read_csv` scans of local files, one file or the UNION ALL of a glob's files
+  (decoded whole before the first morsel; with `header=false` every line is a
+  row and the columns are named `column0`, `column1`, ... as DuckDB names
+  them);
 - sort and top-n;
 - the one-row relation a SELECT with no FROM reads (an integer literal of the
   result's SELECT list or of a UNION ALL branch's is INT32 when it fits, as in
