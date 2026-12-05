@@ -377,7 +377,7 @@ def test_malformed_query() raises:
     bad.append(target.replace("X-Amz-SignedHeaders=host", "X-Amz-SignedHeaders=HOST"))
     for i in range(len(bad)):
         assert_equal(_get(bad[i], _verify_ctx(_T0)), _MALFORMED_QUERY, msg=bad[i])
-    var cut = target[byte = 0 : target.find("&X-Amz-Signature=")]
+    var cut = String(target[byte = 0 : target.find("&X-Amz-Signature=")])
     assert_equal(_get(cut, _verify_ctx(_T0)), _MALFORMED_QUERY)
 
 
