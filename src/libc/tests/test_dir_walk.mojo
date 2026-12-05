@@ -10,6 +10,11 @@
 # text; a directory whose records outgrow the first buffer is read again
 # whole, and one that keeps outgrowing it raises; a name that is not UTF-8
 # is refused by name.
+#
+# FFI-BOUNDARY: the test makes its fixtures with libc's `symlink`, `chmod`,
+# `creat` and `close`: each takes a NUL-terminated path in a list the
+# helper owns and frees, kept by no call; the one descriptor `creat` gives
+# is closed by the same test.
 # =============================================================================
 
 from std.ffi import external_call

@@ -18,6 +18,12 @@
 # fdatasync and gets fsync(2); `fallocate_keep_size` is F_PREALLOCATE and
 # `punch_hole` is F_PUNCHHOLE, which wants ranges in whole blocks of the
 # file system. A file system that cannot do the call answers ENOTSUP.
+#
+# FFI-BOUNDARY: `komira_libc_fdatasync`, `komira_libc_fallocate_keep_size`,
+# `komira_libc_punch_hole`, `komira_libc_flock_try` and
+# `komira_libc_flock_unlock` (native/komira_libc_posix.c) take the
+# descriptor and plain integers only: no pointer crosses. The descriptor
+# stays the caller's; no call here opens or closes one.
 # =============================================================================
 
 from std.ffi import external_call

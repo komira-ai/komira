@@ -10,6 +10,10 @@
 # as stored and refuses a file, a missing path and a target that is not
 # UTF-8; statvfs reports a consistent space and refuses a missing path.
 # Errors are compared by exact text.
+#
+# FFI-BOUNDARY: the test makes its fixtures with libc's `symlink`, `chmod`
+# and `mkfifo`: each takes a NUL-terminated path in a list the helper owns
+# and frees, kept by no call; none returns a resource.
 # =============================================================================
 
 from std.ffi import external_call

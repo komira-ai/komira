@@ -15,11 +15,13 @@
 #
 # FFI-BOUNDARY: `komira_libc_mmap_anon(long long length, int *out_errno) ->
 # void *` returns the start of a new mapping, or NULL with the errno in
-# `*out_errno`; `komira_munmap(void *addr, unsigned long length) -> int`
-# removes it. Both are in native/komira_libc_posix.c. The mapping is owned
-# by the `AnonymousMap` whose `__init__` made it, until its `__deinit__`
-# unmaps it; nothing else frees it. The errno slot is a local of
-# `__init__`, valid for the one call.
+# `*out_errno`; `komira_libc_munmap_anon(void *addr, long long length) ->
+# int` removes it; `komira_libc_anon_mapped_bytes() -> long long` reads the
+# bytes of the mappings alive now, which the two calls add and take away.
+# All three are in native/komira_libc_posix.c. The mapping is owned by the
+# `AnonymousMap` whose `__init__` made it, until its `__deinit__` unmaps
+# it; nothing else frees it. The errno slot is a local of `__init__`,
+# valid for the one call.
 # =============================================================================
 
 from std.ffi import external_call
@@ -78,7 +80,16 @@ struct AnonymousMap(Movable):
         its answer is not read."""
         # SAFETY: `_addr` and `_size` are the mapping `__init__` made, and
         # this is its one owner's one teardown; no view outlives `self`.
-        _ = external_call["komira_munmap", Int32](self._addr, self._size)
+        _ = external_call["komira_libc_munmap_anon", Int32](
+            self._addr, Int64(self._size)
+        )
+
+    @staticmethod
+    def mapped_bytes() -> Int:
+        """The bytes of every `AnonymousMap` alive in this process now: the
+        sizes asked for, not rounded up to pages. A pool that maps once at
+        start can check it never maps more."""
+        return Int(external_call["komira_libc_anon_mapped_bytes", Int64]())
 
     def size(self) -> Int:
         """The size asked for, in bytes."""

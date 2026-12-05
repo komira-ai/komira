@@ -22,7 +22,8 @@ each name from its module:
   dropped.
 - `libc.anonymous_map`: `AnonymousMap`, one anonymous, private,
   read-write mapping (mmap with `MAP_ANON`), zero when made and unmapped when
-  dropped; `bytes()` is a `Span` that lives no longer than the map.
+  dropped; `bytes()` is a `Span` that lives no longer than the map, and
+  `AnonymousMap.mapped_bytes()` is the total of the maps alive now.
 - `libc.dir_walk`: `list_dir`, the entries of one directory in byte
   order of their names, and `walk_dir`, every entry below a root by relative
   path, bottom-up; each `DirEntry` carries the `lstat` facts, and no symbolic
@@ -167,6 +168,7 @@ try:
     var arena = AnonymousMap(4096)
     var bytes = arena.bytes()
     bytes[0] = UInt8(9)
+    assert_true(AnonymousMap.mapped_bytes() >= 4096)  # until `arena` drops
     assert_equal(Int(arena.bytes()[1]), 0)  # the rest is zero
 
     var not_a_link = String()
@@ -227,7 +229,7 @@ assert_true(write_error.startswith("demo: write(2) returned -1 for a 4-byte call
 | `errno_text.mojo` | the errno text of this package's errors (private) |
 | `fd_calls.mojo` | `fdatasync`, `fallocate_keep_size`, `punch_hole`, `FlockMode`, `FlockAnswer`, `flock_try`, `flock_unlock` |
 | `path_calls.mojo` | `FsUsage`, `statvfs`, `LinkAnswer`, `link_create_only`, `FileKind`, `FileStat`, `lstat`, `readlink` |
-| `native/komira_libc_posix.c` | the C shim: the `komira_*` wrappers and the two memory-map counters |
+| `native/komira_libc_posix.c` | the C shim: the `komira_*` wrappers and the memory-map counters |
 
 ## Build files
 

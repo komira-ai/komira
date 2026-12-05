@@ -4,8 +4,10 @@
 #
 # A new mapping is exactly the size asked for and reads zeros; what is
 # written reads back; two mappings do not share bytes; a moved mapping keeps
-# its bytes; a size below 1 is refused before any call, and a size no
-# address space holds is refused with the errno's name, by exact text.
+# its bytes; dropping a map unmaps its whole length exactly once (the
+# mapped total comes back to where it was); a size below 1 is refused
+# before any call, and a size no address space holds is refused with the
+# errno's name, by exact text.
 # =============================================================================
 
 from std.sys.info import CompilationTarget
@@ -63,6 +65,34 @@ def test_a_moved_map_keeps_its_bytes() raises:
     assert_equal(Int(b.bytes()[99]), 7)
 
 
+def _mapped_while_alive(size: Int) raises -> Int:
+    """Map `size` bytes, move the map once, and give the mapped total while
+    it is alive; the map is dropped when this returns."""
+    var m = AnonymousMap(size)
+    var moved = m^
+    var during = AnonymousMap.mapped_bytes()
+    assert_equal(moved.size(), size)
+    return during
+
+
+def test_dropping_a_map_unmaps_its_whole_length_once() raises:
+    var before = AnonymousMap.mapped_bytes()
+    var size = 3 * 4096 + 5
+    assert_equal(
+        _mapped_while_alive(size),
+        before + size,
+        "a live map counts its whole size, once, also after a move",
+    )
+    assert_equal(
+        AnonymousMap.mapped_bytes(),
+        before,
+        "the drop unmapped the whole length exactly once",
+    )
+    # A map that fails to map counts nothing.
+    _ = _error_of_map(1 << 62)
+    assert_equal(AnonymousMap.mapped_bytes(), before)
+
+
 def test_a_size_below_one_is_refused() raises:
     assert_equal(
         _error_of_map(0), "AnonymousMap(0): the size must be at least 1 byte"
@@ -94,6 +124,7 @@ def main() raises:
     suite.test[test_written_bytes_read_back]()
     suite.test[test_two_maps_do_not_share_bytes]()
     suite.test[test_a_moved_map_keeps_its_bytes]()
+    suite.test[test_dropping_a_map_unmaps_its_whole_length_once]()
     suite.test[test_a_size_below_one_is_refused]()
     suite.test[test_a_size_no_address_space_holds_is_refused]()
     suite^.run()

@@ -9,9 +9,10 @@
 //
 // Every function takes plain integers or caller-owned buffers, and no
 // pointer argument is kept past the call; the memory-map calls return the
-// mapping, which the caller owns and unmaps with komira_munmap. The two memory-map counters are
-// process-resident statics updated with relaxed atomics: they carry no
-// happens-before guarantee and are only read as totals.
+// mapping, which the caller owns and unmaps (komira_munmap for a file
+// mapping, komira_libc_munmap_anon for an anonymous one). The memory-map
+// counters are process-resident statics updated with relaxed atomics: they
+// carry no happens-before guarantee and are only read as totals.
 //
 // This file is the only definition of these symbols. A package that needs one
 // of them depends on libc rather than defining its own copy.
@@ -630,9 +631,14 @@ int komira_libc_list_dir(const char *path, unsigned char *buf, long long cap,
     return used > cap ? ERANGE : 0;
 }
 
+// The bytes of the anonymous mappings komira_libc_mmap_anon made and
+// komira_libc_munmap_anon has not yet removed, in this process (relaxed
+// atomics, read only as a total).
+static _Atomic long long _anon_mapped_bytes = 0;
+
 // An anonymous, private, read-write mapping of `length` bytes, zero-filled.
 // Returns NULL on failure and writes the errno to `*out_errno` (0 on
-// success). The caller unmaps it with komira_munmap.
+// success). The caller removes it with komira_libc_munmap_anon.
 void *komira_libc_mmap_anon(long long length, int *out_errno) {
     *out_errno = 0;
     void *p = mmap(NULL, (size_t)length, PROT_READ | PROT_WRITE,
@@ -641,5 +647,24 @@ void *komira_libc_mmap_anon(long long length, int *out_errno) {
         *out_errno = errno;
         return NULL;
     }
+    atomic_fetch_add_explicit(&_anon_mapped_bytes, length,
+                              memory_order_relaxed);
     return p;
+}
+
+// munmap of a mapping komira_libc_mmap_anon made, with the length it was
+// made with. Returns 0 or the errno; the mapped-bytes total drops by
+// `length` only when munmap succeeds.
+int komira_libc_munmap_anon(void *addr, long long length) {
+    if (munmap(addr, (size_t)length) != 0) {
+        return errno;
+    }
+    atomic_fetch_sub_explicit(&_anon_mapped_bytes, length,
+                              memory_order_relaxed);
+    return 0;
+}
+
+// The bytes of anonymous mappings alive now (see _anon_mapped_bytes).
+long long komira_libc_anon_mapped_bytes(void) {
+    return atomic_load_explicit(&_anon_mapped_bytes, memory_order_relaxed);
 }

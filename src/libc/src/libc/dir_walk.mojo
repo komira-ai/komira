@@ -24,6 +24,13 @@
 # one record per entry into a buffer this module owns and says how many
 # bytes all records take; when they did not fit, the buffer is made that
 # large and the directory read again.
+#
+# FFI-BOUNDARY: `komira_libc_list_dir(const char *path, unsigned char *buf,
+# long long cap, long long *out_needed, long long *out_count) -> int`
+# (native/komira_libc_posix.c) takes the path and three out buffers, all
+# lists `_list_dir_reading` owns and frees each read; it writes into them
+# during the call and keeps no pointer. The directory it opens it also
+# closes, on every path.
 # =============================================================================
 
 from std.ffi import external_call

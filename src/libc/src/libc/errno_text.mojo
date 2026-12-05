@@ -8,6 +8,10 @@
 # their errors carry: the symbolic name and the number, "ENOENT (errno 2)".
 # The name comes from the C table `komira_libc_errno_name`, so no errno value
 # is spelled in Mojo (they differ between Linux and macOS).
+#
+# FFI-BOUNDARY: `komira_libc_errno_name(int e, char *buf, long long cap) ->
+# long long` (native/komira_libc_posix.c) writes the name into `buf`, a
+# list `_errno_name` owns and frees, and keeps no pointer.
 # =============================================================================
 
 from std.ffi import external_call

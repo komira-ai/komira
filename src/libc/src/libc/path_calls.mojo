@@ -17,6 +17,13 @@
 # A path is a `String`. Text that comes back from the kernel (a link's
 # target here, a name in `dir_walk`) becomes a `String` only when it is
 # UTF-8; anything else is refused by name rather than decoded loosely.
+#
+# FFI-BOUNDARY: `komira_libc_statvfs`, `komira_libc_link`,
+# `komira_libc_lstat` and `komira_libc_readlink` (native/komira_libc_posix.c)
+# take NUL-terminated paths and out buffers that the calling function owns
+# as locals and frees when it returns; the C side writes into them during
+# the call and keeps no pointer. `komira_libc_enoent` and
+# `komira_libc_eexist` take nothing.
 # =============================================================================
 
 from std.ffi import external_call
