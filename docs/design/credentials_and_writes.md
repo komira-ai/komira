@@ -203,7 +203,7 @@ Fixed before this design and not reopened:
 - **EXISTS, writes refused.** `COPY` and `CREATE TABLE ... AS` parse and bind, and `run_sql` refuses
   them at `bind` with `STATEMENT_NOT_A_QUERY` ([src/sdk_exec/engine_sql.mojo](../../src/sdk_exec/engine_sql.mojo)).
   The (format, codec) pairs a sink exists for are `write_target_supported`'s 13
-  ([src/arrow/write_target.mojo](../../src/arrow/write_target.mojo)). `WireWriteTarget` is `path` = 1,
+  ([src/arrow/src/arrow/write_target.mojo](../../src/arrow/src/arrow/write_target.mojo)). `WireWriteTarget` is `path` = 1,
   `format` = 2, `codec` = 3.
 - **FIXED.** With no `FORMAT`, the `COPY` parser takes the format from the extension as DuckDB does
   (`sql.sql_copy_format`), and `run_sql` writes Parquet, CSV and newline-delimited JSON
@@ -1402,4 +1402,4 @@ No other surface, wire field or error code of this design is built. The parts it
 - [src/objectstore_s3](../../src/objectstore_s3/README.md), [src/objectstore_gcs](../../src/objectstore_gcs/README.md)
   and [src/azure_blob](../../src/azure_blob/README.md);
 - [src/http_client](../../src/http_client/README.md) and [src/source_url](../../src/source_url/README.md);
-- [src/parquet_footers](../../src/parquet_footers) and [src/arrow/write_target.mojo](../../src/arrow/write_target.mojo).
+- [src/parquet_footers](../../src/parquet_footers) and [src/arrow/src/arrow/write_target.mojo](../../src/arrow/src/arrow/write_target.mojo).

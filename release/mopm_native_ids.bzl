@@ -10,6 +10,8 @@ A package of the list needs its `load` below and its row; `mopm_artifacts` refus
 """
 
 load("//src/anomaly:buildrules.mojo.lock.bzl", anomaly = "GRAPH")
+load("//src/arrow:buildrules.mojo.lock.bzl", arrow = "GRAPH")
+load("//src/arrow_ipc:buildrules.mojo.lock.bzl", arrow_ipc = "GRAPH")
 load("//src/async_api:buildrules.mojo.lock.bzl", async_api = "GRAPH")
 load("//src/atomic_alias:buildrules.mojo.lock.bzl", atomic_alias = "GRAPH")
 load("//src/awslc:buildrules.mojo.lock.bzl", awslc = "GRAPH")
@@ -42,6 +44,7 @@ load("//src/json:buildrules.mojo.lock.bzl", json = "GRAPH")
 load("//src/kafka_server:buildrules.mojo.lock.bzl", kafka_server = "GRAPH")
 load("//src/kg_mode:buildrules.mojo.lock.bzl", kg_mode = "GRAPH")
 load("//src/kg_spec:buildrules.mojo.lock.bzl", kg_spec = "GRAPH")
+load("//src/komira_error:buildrules.mojo.lock.bzl", komira_error = "GRAPH")
 load("//src/libc:buildrules.mojo.lock.bzl", libc = "GRAPH")
 load("//src/log:buildrules.mojo.lock.bzl", log = "GRAPH")
 load("//src/lz4:buildrules.mojo.lock.bzl", lz4 = "GRAPH")
@@ -93,6 +96,8 @@ def declared_natives(graph):
 
 _GRAPHS = {
     "anomaly": anomaly,
+    "arrow": arrow,
+    "arrow_ipc": arrow_ipc,
     "async_api": async_api,
     "atomic_alias": atomic_alias,
     "awslc": awslc,
@@ -125,6 +130,7 @@ _GRAPHS = {
     "kafka_server": kafka_server,
     "kg_mode": kg_mode,
     "kg_spec": kg_spec,
+    "komira_error": komira_error,
     "libc": libc,
     "log": log,
     "lz4": lz4,

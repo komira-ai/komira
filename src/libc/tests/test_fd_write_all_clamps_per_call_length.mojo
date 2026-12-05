@@ -26,7 +26,7 @@
 # `max_call_bytes` and turn this test into a guaranteed pass — a checker whose
 # elements go false when the subject shrinks.
 #
-# ⚠ THE >2 GiB LEG lives in `test_large_writes.mojo` (a manual target). It is
+# ⚠ THE >2 GiB LEG lives in arrow_ipc's `large_writes_check.mojo` (a manual target). It is
 # NOT the falsifier: on linux it is green with the clamp and green without it,
 # because linux short-writes instead of refusing. Its value is that it drives a
 # genuinely >INT_MAX payload through the REAL function against a REAL fd.

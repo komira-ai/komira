@@ -40,8 +40,8 @@ Run by nobody:
 | [`app_record`](../src/app_record/README.md) | no | no | mojo_library | yes | build gate |
 | [`app_registry`](../src/app_registry/README.md) | no | no | mojo_library | yes | build gate |
 | [`app_registry_http`](../src/app_registry_http/README.md) | no | no | mojo_library | yes | build gate |
-| [`arrow`](../src/arrow/README.md) | no | no | mojo_library | yes | build gate |
-| [`arrow_ipc`](../src/arrow_ipc/README.md) | no | no | mojo_library | yes | build gate |
+| [`arrow`](../src/arrow/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
+| [`arrow_ipc`](../src/arrow_ipc/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`async_api`](../src/async_api/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`async_rt`](../src/async_rt/README.md) | no | no | mojo_library | yes | build gate |
 | [`atomic_alias`](../src/atomic_alias/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
@@ -192,7 +192,7 @@ Run by nobody:
 | [`kg_sources`](../src/kg_sources/README.md) | no | no | mojo_library | yes | build gate |
 | [`kg_spec`](../src/kg_spec/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`komira`](../src/komira/README.md) | no | no | mojo_library | yes | build gate |
-| [`komira_error`](../src/komira_error/README.md) | no | no | mojo_library | yes | build gate |
+| [`komira_error`](../src/komira_error/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`libc`](../src/libc/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`log`](../src/log/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`log_index`](../src/log_index/README.md) | no | no | mojo_library | yes | build gate |

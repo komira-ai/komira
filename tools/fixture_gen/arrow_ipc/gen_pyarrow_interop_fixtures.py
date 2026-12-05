@@ -11,7 +11,8 @@ The high-value check: nullable STRING / INT64 / FLOAT64 / BOOL columns that
 CONTAIN nulls must come back with all N rows and the nulls at their exact
 positions, not N-K rows and not packed to the front.
 
-USAGE (from this directory, with pyarrow installed):
+USAGE (from tools/fixture_gen/arrow_ipc/, with pyarrow installed; it writes
+into src/arrow_ipc/tests/fixtures/arrow_ipc/):
     python3 gen_pyarrow_interop_fixtures.py
 
 Reproducibility: deterministic, no random seeds. The committed files were
@@ -37,7 +38,12 @@ if pa.__version__ != PYARROW_VERSION:
         f"found {pa.__version__}"
     )
 
-FIXTURE_DIR = os.path.dirname(os.path.abspath(__file__))
+# The fixtures live in the arrow_ipc package; this script sits outside it
+# (tools/fixture_gen/arrow_ipc/), so the package holds no Python file.
+FIXTURE_DIR = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "..", "..", "..", "src", "arrow_ipc", "tests", "fixtures", "arrow_ipc",
+)
 
 
 def _write_file(name: str, rb_or_table, *, compression=None) -> None:
