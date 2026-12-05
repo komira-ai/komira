@@ -7,8 +7,8 @@
 #
 # The signed example is the one of the S3 documentation "Signature
 # calculations for the Authorization header: transferring payload in
-# multiple chunks": a PUT of 66560 bytes of `a`, signed at
-# 2013-05-24T00:00:00Z with the documentation's example key, whose head
+# multiple chunks": a PUT of 66560 bytes of `a`, signed at the
+# documentation's own time (_NOW) with its example key, whose head
 # signature (the seed) is 4f232c43... and whose chunks are signed ad80c730...,
 # 0055627c... and b6c6ea8a.... The head is verified here, and its chain
 # checks the body. The trailer example ("... including trailing headers")
@@ -33,6 +33,7 @@ from aws_core import (
     SigV4ChunkChain,
     SigV4SigningContext,
     SigV4VerifyContext,
+    amz_date_from_unix,
     aws_chunked_framing,
     derive_signing_key,
     sigv4_claim,
@@ -41,9 +42,9 @@ from aws_core import (
 
 comptime _KEY = "AKIAIOSFODNN7EXAMPLE"
 comptime _SECRET = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
-comptime _DATE = "20130524T000000Z"
+# The examples' signing time, as a Unix time; their X-Amz-Date and the day
+# of their scope are written from it.
 comptime _NOW = 1369353600
-comptime _SCOPE = "20130524/us-east-1/s3/aws4_request"
 comptime _TARGET = "/examplebucket/chunkObject.txt"
 
 comptime _SEED = "4f232c4386841ef735655705268965c44a0e4690baa4adea153f7db9fa80a0a9"
@@ -62,6 +63,14 @@ comptime _MISMATCH = (
     "SignatureDoesNotMatch: The request signature does not match the one"
     " calculated from the request."
 )
+
+
+def _date() raises -> String:
+    return amz_date_from_unix(_NOW)
+
+
+def _scope() raises -> String:
+    return String(_date()[byte = 0:8]) + "/us-east-1/s3/aws4_request"
 
 
 def _malformed(text: String) -> String:
@@ -126,11 +135,11 @@ def _wire(text: String) -> List[UInt8]:
 # -----------------------------------------------------------------------------
 
 
-def _doc_headers() -> List[Header]:
+def _doc_headers() raises -> List[Header]:
     """The head of the documentation's signed PUT."""
     var h = List[Header]()
     h.append(Header(String("Host"), String("s3.amazonaws.com")))
-    h.append(Header(String("x-amz-date"), String(_DATE)))
+    h.append(Header(String("x-amz-date"), _date()))
     h.append(Header(String("x-amz-storage-class"), String("REDUCED_REDUNDANCY")))
     h.append(
         Header(
@@ -138,7 +147,7 @@ def _doc_headers() -> List[Header]:
             "AWS4-HMAC-SHA256 Credential="
             + String(_KEY)
             + "/"
-            + _SCOPE
+            + _scope()
             + ",SignedHeaders=content-encoding;content-length;host;"
             + "x-amz-content-sha256;x-amz-date;x-amz-decoded-content-length;"
             + "x-amz-storage-class,Signature="
@@ -182,13 +191,13 @@ def _key() raises -> Array[UInt8, 32]:
             AwsCredential(String(_KEY), String(_SECRET), String("")),
             String("us-east-1"),
             String("s3"),
-            String(_DATE),
+            _date(),
         )
     )
 
 
 def _trailer_chain() raises -> SigV4ChunkChain:
-    return SigV4ChunkChain(_key(), String(_DATE), String(_SCOPE), String(_T_SEED))
+    return SigV4ChunkChain(_key(), _date(), _scope(), String(_T_SEED))
 
 
 def _framing(signed: Bool, trailer: String, length: Int = 66560) -> AwsChunkedFraming:

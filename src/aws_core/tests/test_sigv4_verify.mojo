@@ -36,8 +36,9 @@ from crypto import hex_lower_array_32, sha256
 from aws_core import (
     AwsRefusal,
     Header,
-    canonical_uri,
     SigV4VerifyContext,
+    amz_date_from_unix,
+    canonical_uri,
     sigv4_claim,
     sigv4_verify,
 )
@@ -46,8 +47,8 @@ from aws_core import (
 comptime _ROOT = "aws_c_auth/tests/aws-signing-test-suite/v4/"
 comptime _EXPECTED_CASES = 38
 
-# Every case is signed at 2015-08-30T12:36:00Z.
-comptime _TIMESTAMP = "2015-08-30T12:36:00Z"
+# Every case is signed at one time; this is it as a Unix time, and
+# _load_case checks each case's timestamp is this one.
 comptime _NOW = 1440938160
 
 
@@ -123,8 +124,9 @@ struct _Case(Movable):
 
 
 def _load_case(text: String) raises -> _Case:
-    if _json_str(text, "timestamp") != _TIMESTAMP:
-        raise Error("a case is not signed at " + String(_TIMESTAMP))
+    var stamp = _json_str(text, "timestamp").replace("-", "").replace(":", "")
+    if stamp != amz_date_from_unix(_NOW):
+        raise Error("a case is signed at " + stamp + ", not at the suite's time")
     return _Case(
         _json_str(text, "access_key_id"),
         _json_str(text, "secret_access_key"),
