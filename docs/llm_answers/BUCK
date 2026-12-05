@@ -1,0 +1,13 @@
+# What assistants answer to the fixed data-task questions (README.md): the
+# questions, each round of answers under rounds/, and `:check`, which holds
+# them to their format (tools/build/llms/answers.zig) and writes the summary
+# of every round (`./buck2 build //docs/llm_answers:check --show-output`).
+load("@komira//tools/build/llms:defs.bzl", "answers_check")
+
+answers_check(
+    name = "check",
+    questions = "questions.tsv",
+    catalogue = "komira//docs/tasks:catalogue.json",
+    catalogue_display = "docs/tasks/catalogue.json",
+    rounds = glob(["rounds/*.tsv"]),
+)
