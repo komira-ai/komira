@@ -7,6 +7,8 @@ Byte inputs are `Span[UInt8, _]`; fixed-size outputs are `Array[UInt8, N]`.
 - Hashes: `sha256`, `Sha256` / `Sha384` / `Sha512` (the streaming `Hash`
   trait), `blake2b_256`, and the streaming `Sha1` plus one-shot `sha1` (kept for
   checksums a protocol demands; `Sha1` is not a `Hash` conformer).
+  The streaming `Md5` is kept for the same reason (S3's Content-MD5 and
+  single-part ETag) and is not a `Hash` conformer either.
 - MACs and KDFs: `hmac_sha256`, the generic `Hmac[H]`, `Hkdf[H]` (extract,
   expand, the TLS 1.3 `hkdf_expand_label`), `pbkdf2_hmac_sha256`.
 - AEADs: `AesGcm128`, `AesGcm256`, `ChaCha20Poly1305`, sealing and opening
@@ -54,6 +56,21 @@ assert_equal(
     hex_lower(Span(dk)),
     "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b",
 )
+```
+
+A streaming MD5 (RFC 1321, appendix A.5): the digest does not depend on how
+the bytes are cut into updates.
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from crypto import Md5, hex_lower
+
+var h = Md5()
+h.update("message ".as_bytes())
+h.update("digest".as_bytes())
+var digest = Array[UInt8, 16](fill=0)
+h.finalize_into(digest)
+assert_equal(hex_lower(Span(digest)), "f96b697d7cb7938d525a2f31aaf161d0")
 ```
 
 Ed25519 (RFC 8032 section 7.1, test 1) and X25519 key agreement (RFC 7748
