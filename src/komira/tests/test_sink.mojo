@@ -14,12 +14,16 @@ What it holds:
 - a path is made absolute as `files` makes it, a URL is kept as written for
   the library to refuse, and an empty path or one holding a NUL byte is
   refused, also when it is a URL;
-- scan_csv refuses a separator that is not one ASCII character.
+- scan_csv refuses a separator that is not one ASCII character;
+- each public sink refuses a keyword before it opens the library, naming
+  itself, so no file is written.
 """
 
-from std.testing import TestSuite, assert_equal, assert_true
+from std.os import getenv
+from std.os.path import exists
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
-from komira import scan_csv
+from komira import LazyFrame, scan_csv
 from komira._sink import (
     csv_options,
     parquet_codec,
@@ -183,6 +187,52 @@ def test_scan_csv_takes_one_ascii_separator() raises:
     _refused(_scan_csv_refusal(";;"), 'scan_csv separator must be one ASCII character, not ";;"')
     _refused(_scan_csv_refusal(""), 'scan_csv separator must be one ASCII character, not ""')
     _refused(_scan_csv_refusal("é"), 'scan_csv separator must be one ASCII character, not "é"')
+
+
+def _out(name: String) raises -> String:
+    var d = getenv("TEST_TMPDIR", "")
+    if d == "":
+        raise Error("TEST_TMPDIR is not set; the test runner sets it")
+    return d + "/" + name
+
+
+def _sink_refusal(frame: LazyFrame, kind: Int, path: String) -> KomiraError:
+    try:
+        if kind == 0:
+            frame.sink_parquet(path, mkdir=True)
+        elif kind == 1:
+            frame.sink_ndjson(path, compression_level=3)
+        elif kind == 2:
+            frame.sink_csv(path, include_bom=True)
+        elif kind == 3:
+            frame.sink_csv(path, null_value=String("NA"))
+        elif kind == 4:
+            frame.sink_csv(path, lazy=True)
+        elif kind == 5:
+            frame.sink_parquet(path, compression="brotli")
+        else:
+            frame.sink_ndjson(path, compression="snappy")
+    except e:
+        return e^
+    return KomiraError(Stage.RUNTIME, "written")
+
+
+def test_each_sink_refuses_before_the_library() raises:
+    # The file is not there; scan_csv reads nothing until a frame runs.
+    var frame = scan_csv(_out("never.csv"))
+    var want: List[String] = [
+        "sink_parquet(mkdir=True) is not supported: komira writes into a directory that exists",
+        "sink_ndjson(compression_level=3) is not supported: komira writes each codec at its default level",
+        "sink_csv(include_bom=True) is not supported: komira writes no byte order mark",
+        'sink_csv(null_value="NA") is not supported: komira writes NULL as an empty cell',
+        "sink_csv(lazy=True) is not supported: komira writes the file at the call and returns None",
+        'sink_parquet(compression="brotli") is not supported: komira writes \'zstd\', \'snappy\', \'gzip\', \'lz4\' or \'uncompressed\'',
+        'sink_ndjson(compression="snappy") is not supported: komira writes \'uncompressed\', \'gzip\' or \'zstd\'',
+    ]
+    for kind in range(len(want)):
+        var path = _out("refused_" + String(kind))
+        _refused(_sink_refusal(frame, kind, path), want[kind])
+        assert_false(exists(path))
 
 
 def main() raises:

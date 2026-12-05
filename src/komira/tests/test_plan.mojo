@@ -293,8 +293,9 @@ def test_a_binding_scan_reads_its_columns_in_its_layout() raises:
 
 def test_a_binding_with_no_layout_is_refused() raises:
     var why = String("")
+    var b = _binding(0)
     try:
-        _ = scan_binding(_binding(0))
+        _ = scan_binding(b^)
     except e:
         assert_true(e.stage == Stage.BIND)
         assert_equal(e.code.value(), "RESULT_NOT_READ")

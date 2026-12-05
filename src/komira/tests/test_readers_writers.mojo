@@ -136,6 +136,9 @@ def test_sink_parquet_writes_every_codec() raises:
     var out = dir + "/default.parquet"
     trips.sink_parquet(out)
     assert_equal(_table(scan_parquet(out)), _table(trips))
+    # maintain_order takes either value.
+    trips.sink_parquet(out, maintain_order=False)
+    assert_equal(_table(scan_parquet(out)), _TRIPS)
 
 
 def test_sink_csv_writes_a_header_and_reads_back() raises:
