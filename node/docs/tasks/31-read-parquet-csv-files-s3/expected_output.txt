@@ -1,0 +1,7 @@
+AwsKeys("sales-reader", { keyId: <set>, secret: <set> })
+orders	total
+2	165
+region	total
+east	165
+west	230
+UnsupportedOperation STORAGE_URL_REFUSED

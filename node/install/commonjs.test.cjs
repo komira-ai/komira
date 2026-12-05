@@ -9,6 +9,14 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 
 const PUBLIC_NAMES = [
+  "AMBIENT",
+  "ANONYMOUS",
+  "AwsKeys",
+  "AwsProfile",
+  "AzureKey",
+  "AzureSas",
+  "GcpServiceAccount",
+  "GcpToken",
   "KomiraError",
   "LibraryLoadError",
   "Result",
@@ -16,6 +24,7 @@ const PUBLIC_NAMES = [
   "UnsupportedCpuError",
   "UnsupportedOperation",
   "abiVersion",
+  "files",
   "registerParquet",
   "sql",
   "version",
