@@ -50,6 +50,7 @@ from arrow.arrow_types import ArrowType
 from aws_core import AwsClock
 from arrow.table import Table
 from arrow.write_target import WriteTarget
+from byte_buffer.file_identity import FileIdentity
 from compression.codec_libraries import probe_codec_libraries
 from http_core.transport.io_stream import Connector
 from objectstore_gcs import GcsStorageBackend
