@@ -19,6 +19,10 @@
 #   6. A struct column and a list column are refused naming the path, the column
 #      and the type; so are timestamp, decimal and binary columns.
 #   7. A glob path is refused by name, before any file is read.
+#   7b. A URL path is refused by STORAGE_URL_REFUSED naming ORC, before any
+#      file is read: an object-store URL says ORC objects are not read from a
+#      store yet (never the Parquet binding spelling), any other scheme that no
+#      store reads it.
 #   7a. A Hive ACID file (whose `row.*` columns are primitive, so every type
 #      check would pass), a file of no column, and a file naming two columns
 #      alike up to case are each refused naming the path (and the column).
@@ -468,6 +472,27 @@ def test_a_glob_path_is_refused_by_name() raises:
     )
     assert_true("glob" in _refusal_of_bind("data/f?.orc"), "question mark")
     assert_true("glob" in _refusal_of_bind("data/f[12].orc"), "bracket")
+
+
+def _refusal_of_plan(sql: String) raises -> String:
+    try:
+        _ = plan_from_sql(sql, SqlCatalog(), NoParquetFooters())
+    except e:
+        return String(e)
+    return String("")
+
+
+def test_a_url_path_is_refused_naming_orc() raises:
+    assert_equal(
+        _refusal_of_plan("SELECT a FROM read_orc('s3://b/k.orc')"),
+        "STORAGE_URL_REFUSED: 's3://b/k.orc' is a URL, and a local file path"
+        " is read here; ORC objects are not read from an object store yet",
+    )
+    assert_equal(
+        _refusal_of_plan("SELECT a FROM read_orc('ftp://h/k.orc')"),
+        "STORAGE_URL_REFUSED: 'ftp://h/k.orc' is a URL, and a local file path"
+        " is read here; no store of this library reads 'ftp://' locations",
+    )
 
 
 def test_unreadable_files_are_refused_with_the_footer_message() raises:

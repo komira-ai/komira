@@ -128,6 +128,8 @@ def _tvf_format(kind: UInt8) -> String:
         return String("JSON")
     if kind == TVF_AVRO:
         return String("Avro")
+    if kind == TVF_ORC:
+        return String("ORC")
     return String("Parquet")
 
 
