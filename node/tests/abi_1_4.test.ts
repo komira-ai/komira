@@ -3,11 +3,14 @@
 // code and step. Session options reach the library; a refusal is a plain
 // KomiraError with its status and message, and no code and no step, even when
 // the stand-in holds a code that would make it an UnsupportedOperation.
+// addSqlBinding, which needs ABI 1.10, is refused naming both versions.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { AwsKeys } from "../src/credentials.ts";
 import { KomiraError } from "../src/errors.ts";
+import { files } from "../src/files.ts";
 import { loadFrom, setHost } from "../src/native.ts";
 import { Session } from "../src/session.ts";
 import { ADDON_FILE, LINUX_X64, fake, rejected } from "./helpers.ts";
@@ -33,4 +36,15 @@ test("a refusal has no code and no step before ABI 1.7, and is not classified by
     [e.message, e.status, e.code, e.step],
     ["stand-in refusal status -3 step 1 code SQL_NOT_SUPPORTED", -3, null, null],
   );
+});
+
+test("addSqlBinding needs ABI 1.10: on ABI 1.4 it rejects naming both versions, and seals nothing", async () => {
+  await using s = new Session();
+  const source = files("s3://lake/t.parquet", { credential: new AwsKeys("lake", { keyId: "AKID", secret: "s3cr3t" }) });
+  assert.equal(
+    await rejected(s.addSqlBinding("t", source), KomiraError),
+    `komira_add_sql_binding needs libkomira ABI version 1.10; the library at ${native.library} is 1.4`,
+  );
+  // The session takes its next call: nothing was queued.
+  assert.equal(await rejected(s.registerParquet("ctx", "/x.parquet"), KomiraError), "komira_ctx_new()");
 });
