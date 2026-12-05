@@ -1,6 +1,7 @@
 # The package reads no environment: the Lambda platform's own variables
-# (AWS_LAMBDA_RUNTIME_API and the rest) are the binary's Runtime API client's
-# to read, and everything else arrives as a parameter. The package's sources
+# (AWS_LAMBDA_RUNTIME_API and the rest) are the program's to read, which
+# passes the Runtime API's address in as a LambdaRuntimeApiAddress, and
+# everything else arrives as a parameter. The package's sources
 # are staged as this test's data, at src/<file>; the test reads each one and
 # fails if any names a way to read the environment or the FFI a read would go
 # through, and checks that the files it read are every staged one. Every

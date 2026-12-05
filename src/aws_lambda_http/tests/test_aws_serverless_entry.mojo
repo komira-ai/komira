@@ -448,6 +448,16 @@ def test_next_reads_a_chunked_event() raises:
     assert_equal(log.outcome, 'id=rid-3 event={"a": "chunked"}')
 
 
+def test_next_reads_a_chunk_size_written_in_upper_case_hex() raises:
+    var answer = String(
+        "HTTP/1.1 200 OK\r\nLambda-Runtime-Aws-Request-Id: rid-8\r\n"
+        "Transfer-Encoding: chunked\r\n\r\n"
+        "C\r\n{\"c\": \"up\"}\r\n0\r\n\r\n"
+    )
+    var log = _run(_MODE_NEXT, _one(answer))
+    assert_equal(log.outcome, 'id=rid-8 event={"c": "up"}')
+
+
 def test_next_reads_an_event_delimited_by_the_close() raises:
     """No Content-Length and no chunking: the body runs to the close."""
     var answer = String(
@@ -485,6 +495,16 @@ def test_next_refuses_a_chunk_size_that_is_not_hex() raises:
         String(
             "HTTP/1.1 200 OK\r\nLambda-Runtime-Aws-Request-Id: rid-6\r\n"
             "Transfer-Encoding: chunked\r\n\r\nzz\r\n{}\r\n0\r\n\r\n"
+        ),
+        String("a chunked body with a malformed or unterminated chunk-size line"),
+    )
+
+
+def test_next_refuses_a_chunk_size_line_the_close_cuts_off() raises:
+    _next_failure(
+        String(
+            "HTTP/1.1 200 OK\r\nLambda-Runtime-Aws-Request-Id: rid-9\r\n"
+            "Transfer-Encoding: chunked\r\n\r\n1f"
         ),
         String("a chunked body with a malformed or unterminated chunk-size line"),
     )
@@ -676,9 +696,11 @@ def main() raises:
     test_next_returns_the_request_id_and_the_event()
     test_next_reads_an_event_larger_than_one_read()
     test_next_reads_a_chunked_event()
+    test_next_reads_a_chunk_size_written_in_upper_case_hex()
     test_next_reads_an_event_delimited_by_the_close()
     test_next_refuses_a_body_shorter_than_its_content_length()
     test_next_refuses_a_chunk_size_that_is_not_hex()
+    test_next_refuses_a_chunk_size_line_the_close_cuts_off()
     test_next_refuses_a_chunked_body_cut_short()
     test_next_refuses_an_answer_that_is_not_http()
     test_next_refuses_an_answer_without_a_request_id()
