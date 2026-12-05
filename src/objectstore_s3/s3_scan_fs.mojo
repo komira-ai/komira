@@ -23,6 +23,7 @@ from plan_expr.fs_descriptor_pod import FS_SCHEME_S3, FsDescriptorPod
 from .config import S3Config
 from .s3_fs import S3Fs
 from .s3_fs_options import S3FsOptions
+from .s3express import S3ExpressSessions
 
 
 struct S3ScanFs[
@@ -42,6 +43,8 @@ struct S3ScanFs[
     var _creds: Self.T
     var _clock: Self.K
     var _options: S3FsOptions
+    # Shared by every file system this opener opens (s3express.mojo).
+    var _sessions: S3ExpressSessions
 
     def __init__(
         out self,
@@ -51,15 +54,17 @@ struct S3ScanFs[
         var creds: Self.T,
         var clock: Self.K,
         options: S3FsOptions = S3FsOptions.standard(),
+        sessions: S3ExpressSessions = S3ExpressSessions(),
     ):
         """An opener whose file systems take these arguments (`S3Fs`'s,
-        less the bucket)."""
+        less the bucket); they share `sessions`."""
         self._config = config^
         self._mk_connector = mk_connector
         self._http_config = http_config.copy()
         self._creds = creds^
         self._clock = clock^
         self._options = options
+        self._sessions = sessions.copy()
 
     def open_scan_fs(self, scheme: UInt8, bucket: String) raises -> Self.FS:
         """An `S3Fs` on `bucket`, built but not dialed.
@@ -83,4 +88,5 @@ struct S3ScanFs[
             self._creds.copy(),
             self._clock.copy(),
             self._options,
+            self._sessions,
         )

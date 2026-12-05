@@ -2,8 +2,9 @@
 clients.
 
 - `credential.mojo`: the `AwsCredential` value.
-- `sigv4.mojo`: AWS Signature Version 4: header signing, query signing
-  (presigned URLs) and a signing key cache.
+- `sigv4.mojo`: AWS Signature Version 4: header signing (with an S3 Express
+  One Zone session's token as `x-amz-s3session-token`, `s3express_session`),
+  query signing (presigned URLs) and a signing key cache.
 - `credential_chain.mojo`: the AWS SDK default credential provider chain and
   region resolution, reading the STANDARD AWS SDK environment variables and
   shared files only, through the seams of `sources.mojo` (environment, files,
@@ -67,7 +68,9 @@ clients.
   its `aws.partition` reads.
 - `endpoint_signing.mojo`: `aws_signing_target`, a resolved endpoint as the
   signer takes it (`AwsSigningTarget`: the `AwsEndpoint`, signing name and
-  region, and headers), refusing an auth scheme this core cannot sign.
+  region, and headers, and whether it is signed with an S3 Express session),
+  refusing an auth scheme this core cannot sign, and `sigv4-s3express`
+  unless the caller holds S3 Express sessions (`allow_s3express_session`).
 - `aws_send.mojo`: `send_sigv4_signed_request`, the transport half of a
   send a generated client calls: signed, sent over http_client
   through a `Connector`, and retried; `send_sigv4_signed_request_with`

@@ -101,9 +101,10 @@ def parse_nonneg_i64(what: String, s: String) raises -> Int64:
 
 
 def sort_strings(mut keys: List[String]):
-    """Sort `keys` ascending by insertion. A listing from an object store is
-    already in key order, which is the best case (one pass); the sort is there
-    so the order never depends on the store."""
+    """Sort `keys` ascending by insertion. A listing from an object store
+    promises no order (an S3 directory bucket's is in none); one that is in
+    key order is the best case (one pass), and the sort makes the order the
+    same on every store."""
     var n = len(keys)
     for i in range(1, n):
         var j = i
