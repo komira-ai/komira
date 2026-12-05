@@ -13,6 +13,7 @@
 # byte-order mark is not taken for whitespace.
 # =============================================================================
 
+from std.math import inf
 from std.testing import TestSuite, assert_equal, assert_true
 
 from toml import TomlError, TomlRefusal, TomlValue, parse_toml
@@ -137,6 +138,21 @@ def test_floats_read_their_forms() raises:
     assert_equal(_value("+0.25").as_float(), 0.25)
     assert_equal(_value("1_000.000_1").as_float(), 1000.0001)
     assert_true(_value("-inf").as_float() < 0)
+    # Correctly rounded whatever the number of digits.
+    assert_equal(
+        _value("0." + _repeat("0", 79) + "1").as_float(), 1e-80
+    )
+    assert_equal(
+        _value("3.14159265358979323846264338327950288419716939937510582097494459").as_float(),
+        3.141592653589793,
+    )
+    assert_equal(_value("9007199254740993.0").as_float(), 9007199254740992.0)
+    assert_equal(_value("9007199254740995.0").as_float(), 9007199254740996.0)
+    assert_equal(_value("4.9e-324").as_float(), 5e-324)
+    assert_equal(_value("1e-400").as_float(), 0.0)
+    # Past the largest double: an infinity of the value's sign.
+    assert_true(_value("1e400").as_float() == inf[DType.float64]())
+    assert_true(_value("-1_0e4_00").as_float() == -inf[DType.float64]())
     assert_true(_value("+inf").as_float() > 0)
 
 

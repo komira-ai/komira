@@ -67,6 +67,7 @@ def test_each_kind_writes_its_name() raises:
     var names = List[String]()
     for i in range(len(keys)):
         names.append(String(doc.get(keys[i]).kind()))
+    assert_equal(len(names), 10)
     assert_equal(names[0], "string")
     assert_equal(names[1], "integer")
     assert_equal(names[2], "float")
@@ -273,7 +274,7 @@ def test_dates_and_times_write_their_rfc_3339_text() raises:
 
 def test_dates_and_times_keep_each_field() raises:
     var d = _dt("2027-05-27T07:32:09.5-08:30")
-    assert_equal(d.year, 1979)
+    assert_equal(d.year, 2027)
     assert_equal(d.month, 5)
     assert_equal(d.day, 27)
     assert_equal(d.hour, 7)

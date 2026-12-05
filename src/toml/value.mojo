@@ -13,8 +13,9 @@
 # the value, so reading a nested table copies nothing.
 #
 # Encapsulation: an owned recursive value over owned `String` and `List`
-# storage; no pointers. The parser (parse.mojo) builds it through the
-# package-private `_make_*` functions below; the public API only reads it.
+# storage; no pointers. The parser (parse.mojo and numbers.mojo) builds it
+# with `TomlValue(kind)` and fills its underscore-named fields; the public API
+# only reads it.
 # =============================================================================
 
 from toml.datetime import TomlDateTime

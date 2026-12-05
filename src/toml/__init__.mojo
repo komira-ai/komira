@@ -15,7 +15,8 @@
 # The package reads text it is given: it opens no file and reads no clock. It
 # does not write TOML.
 #
-# Deps: none.
+# Deps: `proto_codec` (its correctly rounded decimal-to-double reader), and
+# the rest of its closure: `encoding`, `json`, `protobuf`.
 # =============================================================================
 
 from toml.datetime import TomlDateTime

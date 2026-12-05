@@ -11,8 +11,11 @@ the specification does not allow.
   date-time, local date, local time, array, table). `as_string()`,
   `as_int()`, `as_float()`, `as_bool()` and `as_datetime()` read a scalar;
   `get(key)`, `has(key)`, `keys()` and `at(index)` read tables and arrays;
-  `len()` counts their members. `get` and `at` return references into the
-  tree, so reading a nested table copies nothing. A table's keys come back in
+  `len()` counts their members. A float is the nearest double to its text
+  (ties to even) whatever its number of digits, read with `proto_codec`'s
+  decimal reader, and an infinity of its sign past the largest double. `get`
+  and `at` return references into the tree, so reading a nested table copies
+  nothing. A table's keys come back in
   the order each was first defined.
 - `TomlDateTime` holds the four date and time kinds: the fields, which of
   date, time and offset are present, and its RFC 3339 text when written.

@@ -57,9 +57,34 @@ def parse_toml(text: Span[UInt8, _]) raises TomlError -> TomlValue:
     names the refusal and its line and column for any text that is not a valid
     document: not UTF-8, a syntax error, a key or table defined twice, a bad
     escape, number or date, or nesting past `MAX_NESTING`."""
-    # Not written yet: every document reads as an empty table.
-    _ = len(text)
-    return TomlValue(TomlKind.TABLE)
+    var s = _Scanner(text)
+    var bad = _first_bad_utf8(s.b)
+    if bad >= 0:
+        raise s.error(
+            TomlRefusal.NOT_UTF8, bad, "the document is not valid UTF-8"
+        )
+    var doc = _Doc()
+    var section = 0
+    while True:
+        _skip_ws(s)
+        if s.at_end():
+            break
+        var c = s.peek()
+        if c == 0x23:  # #
+            _skip_comment(s)
+        elif _take_line_end(s):
+            continue
+        elif c == 0x5B:  # [
+            doc.end_section()
+            if s.peek_at(1) == 0x5B:
+                section = _array_table_header(s, doc)
+            else:
+                section = _table_header(s, doc)
+            _expect_line_end(s)
+        else:
+            _key_value(s, doc, section)
+            _expect_line_end(s)
+    return doc.build(0)
 
 
 # =============================================================================

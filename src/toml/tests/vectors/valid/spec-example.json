@@ -6,7 +6,7 @@
  "owner": {
   "name": {
    "type": "string",
-   "value": "Tom Preston-Werner"
+   "value": "Example Owner"
   },
   "dob": {
    "type": "datetime",

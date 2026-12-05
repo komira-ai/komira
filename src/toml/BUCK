@@ -4,6 +4,7 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # `TomlValue` tree (tables keep document order), and refuses every document
 # the specification does not allow with a `TomlError` that names the refusal
 # and its line and column. Tables and arrays nest at most `MAX_NESTING` deep.
+# Floats are read with `proto_codec`'s correctly rounded decimal reader.
 # It reads only the text it is given: no file, network or clock, and no
 # writer. See __init__.mojo.
 #
@@ -30,7 +31,12 @@ mojo_library(
     name = "toml",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
     # The full transitive closure of the Mojo libraries this package builds on.
-    deps = [],
+    deps = [
+        "//src/encoding:encoding",
+        "//src/json:json",
+        "//src/proto_codec:proto_codec",
+        "//src/protobuf:protobuf",
+    ],
     test_srcs = [
         "tests/test_conformance_invalid.mojo",
         "tests/test_conformance_valid.mojo",
@@ -38,10 +44,6 @@ mojo_library(
         "tests/test_refusal_lines.mojo",
         "tests/test_scalars.mojo",
         "tests/test_value.mojo",
-    ],
-    # The valid vectors' expected values are JSON, read with `json`.
-    test_deps = [
-        "//src/json:json",
     ],
     test_data = {
         "tests/test_conformance_invalid.mojo": glob(["tests/vectors/invalid/*.toml"]),

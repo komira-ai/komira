@@ -12,13 +12,16 @@
 #   * a token with a `:`, or a `-` that does not follow an exponent's `e`: a
 #     date or time (TOML 1.0.0 "Offset Date-Time" to "Local Time");
 #   * `0x`, `0o`, `0b` and digits: an integer in that base, never signed;
-#   * a `.`, `e` or `E`: a float;
+#   * a `.`, `e` or `E`: a float, read to the nearest double (ties to even)
+#     whatever its number of digits, and to an infinity past the largest;
 #   * otherwise a decimal integer.
 # A token that starts with neither a sign nor a digit and is none of the words
 # above is not a value at all (SYNTAX). Integers must fit 64 bits signed.
 # =============================================================================
 
 from std.math import inf, nan
+
+from proto_codec import parse_decimal_f64
 
 from toml.datetime import TomlDateTime
 from toml.error import TomlError, TomlRefusal
@@ -241,9 +244,15 @@ def _parse_float(
             clean.append(c)
     var v = TomlValue(TomlKind.FLOAT)
     try:
-        v._float = atof(String(unsafe_from_utf8=Span(clean)))
+        # The nearest double, ties to even, for any number of digits.
+        v._float = parse_decimal_f64(String(unsafe_from_utf8=Span(clean)))
     except:
-        raise _bad_number(s, start, word, "it is not a float")
+        # The grammar is checked above, so the one refusal left is a value
+        # past the largest double: it reads as an infinity of its sign, as
+        # IEEE 754 rounding gives it.
+        v._float = inf[DType.float64]()
+        if s.b[start] == 0x2D:
+            v._float = -v._float
     return v^
 
 

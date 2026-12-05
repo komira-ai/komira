@@ -9,7 +9,7 @@
  },
  "quoted": {
   "type": "string",
-  "value": "Tom \"Dubs\" Preston-Werner"
+  "value": "Example \"Dubs\" Owner"
  },
  "regex": {
   "type": "string",

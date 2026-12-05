@@ -14,7 +14,7 @@
   }
  },
  "site": {
-  "google.com": {
+  "example.com": {
    "type": "bool",
    "value": "true"
   }

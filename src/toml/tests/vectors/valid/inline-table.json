@@ -2,11 +2,11 @@
  "name": {
   "first": {
    "type": "string",
-   "value": "Tom"
+   "value": "Example"
   },
   "last": {
    "type": "string",
-   "value": "Preston-Werner"
+   "value": "Owner"
   }
  },
  "point": {
