@@ -149,4 +149,4 @@ s.close();
 - [How do I read a CSV file?](../1-read-csv-file/page.md) (rank 1)
 - [How do I read a Parquet file?](../15-read-parquet-file/page.md) (rank 15)
 - [How do I concatenate (stack) tables with the same columns?](../18-concatenate-tables-same-columns/page.md) (rank 18)
-- How do I convert a folder of CSV files to Parquet? (rank 99)
+- [How do I convert a folder of CSV files to Parquet?](../99-convert-folder-csv-files-parquet/page.md) (rank 99)

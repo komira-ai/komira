@@ -61,7 +61,13 @@ def _hex_value(c: UInt8) -> Int:
 
 
 def _encode_into(mut buf: List[UInt8], s: String):
-    var b = s.as_bytes()
+    _encode_bytes_into(buf, s.as_bytes())
+
+
+def _encode_bytes_into(mut buf: List[UInt8], b: Span[UInt8, _]):
+    """`b` percent-encoded into `buf` as `encode()` writes a name or a
+    value (client_secret.mojo writes a secret's bytes with it, so the secret
+    is never held in a `String` of its own)."""
     for i in range(len(b)):
         var c = b[i]
         if _is_unreserved(c):

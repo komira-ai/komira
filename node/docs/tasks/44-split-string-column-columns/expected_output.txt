@@ -1,0 +1,4 @@
+id	first	last	full_name
+1	Ana	Smith	Ana Smith
+2	Bo	Lee	Bo Lee
+3	Cy		Cy
