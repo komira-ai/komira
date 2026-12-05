@@ -389,7 +389,7 @@ def test_unrepresentable_text_is_refused_without_the_value() raises:
         String("INSERT INTO bad_utf8 VALUES (CAST(x'61ff62' AS TEXT))"),
     ]
     var dates: List[String] = [
-        "2026-02-30", "2026-13-01", "2026-1-01", "2026/12/04", "2026-12-04x",
+        "2027-02-30", "2026-13-01", "2026-1-01", "2026/12/04", "2026-12-04x",
         "x026-12-04", "2026-12-04 10:00:00",
     ]
     for i in range(len(dates)):
@@ -401,7 +401,7 @@ def test_unrepresentable_text_is_refused_without_the_value() raises:
         "2026-12-04 24:00:00", "2026-12-04 10:60:00", "2026-12-04 10:00:60",
         "2026-12-04 10:00:00.1234567", "2026-12-04 10:00:00.", "2026-12-04X10:00",
         "2026-12-04 10", "2026-12-04 10:00:00Z", "2026-12-04 1a:00",
-        "2026-12-04 10:00:0", "2026-02-29 00:00", "",
+        "2026-12-04 10:00:0", "2027-02-29 00:00", "",
     ]
     for i in range(len(stamps)):
         ddl.append(String("CREATE TABLE s") + String(i) + " (c TIMESTAMP)")

@@ -180,7 +180,8 @@ def test_table_name_in_another_case_reads_the_one_table() raises:
 
 def test_table_name_case_folds_ascii_only() raises:
     """As in SQLite, only A-Z fold: "Été" and "été" are two tables, and a
-    name matches the one whose non-ASCII letters it spells the same."""
+    name matches the one whose non-ASCII letters it spells the same. "ÉTÉ"
+    spells its last letter differently from both, so it matches neither."""
     var path = mkdtemp() + "/accents.db"
     var ddl: List[String] = [
         String('CREATE TABLE "Été" (a INTEGER)'),
@@ -190,8 +191,12 @@ def test_table_name_case_folds_ascii_only() raises:
         String('INSERT INTO "été" VALUES (2)'),
     ]
     _exec_all(path, ddl)
-    assert_equal(_row_count(path, "ÉTÉ"), 1)
+    assert_equal(_row_count(path, "ÉTé"), 1)
     assert_equal(_row_count(path, "éTé"), 2)
+    assert_equal(
+        _table_error(path, "ÉTÉ"),
+        String("DATABASE_TABLE_NOT_FOUND: read sqlite:") + path + " table=ÉTÉ",
+    )
     assert_equal(
         _table_error(path, "ete"),
         String("DATABASE_TABLE_NOT_FOUND: read sqlite:") + path + " table=ete",
