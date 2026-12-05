@@ -174,7 +174,8 @@ try:
     assert_equal(frame.byte_count, 1)
     var received = frame.descriptor.take()  # a new descriptor, same file
     var text = List[UInt8](length=5, fill=0)
-    _ = FileDescriptor(Int(received.raw())).read_bytes(Span(text))
+    var reader = FileDescriptor(Int(received.raw()))
+    _ = reader.read_bytes(Span(text))
     assert_equal(String(StringSlice(unsafe_from_utf8=Span(text))), "hello")
     _ = received^
     assert_false(Bool(recv_frame(pair.second.raw(), Span(buf)).descriptor))
