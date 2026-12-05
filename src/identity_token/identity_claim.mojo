@@ -10,7 +10,9 @@
 #
 #   iss       the issuer, a non-empty string;
 #   sub       the principal, a hyphenated UUID;
-#   sub_kind  "user" or "service": whether `sub` is a person or an app;
+#   sub_kind  "user", "service" or "agent": whether `sub` is a person, an
+#             app, or an agent acting as its own principal (never as the
+#             person who started it);
 #   aud       the audience (the app the token is for), a hyphenated UUID;
 #   org       the organization, a hyphenated UUID;
 #   iat, exp  seconds since the epoch (RFC 7519 NumericDate).
@@ -21,17 +23,23 @@
 # are checked live, on each call; the token says only who is calling.
 #
 # The lifetime is fixed: `exp = iat + IDENTITY_TOKEN_LIFETIME_S` (300 s),
-# computed inside `IdentityClaim.for_user` and `IdentityClaim.for_service`,
-# the constructors callers use (the parts constructor is private by naming
-# convention only; Mojo has no private constructors). Neither takes a
-# lifetime. Both refuse an `iat` that is not a plausible time in seconds
+# computed inside `IdentityClaim.for_user`, `IdentityClaim.for_service` and
+# `IdentityClaim.for_agent`, the constructors callers use (the parts
+# constructor is private by naming convention only; Mojo has no private
+# constructors). None takes a lifetime. All three refuse an `iat` that is not a plausible time in seconds
 # (`iat <= 0` or `iat >= IDENTITY_TOKEN_IAT_CEILING_S`): a time in
 # microseconds would make `exp` a date far in the future, a token no expiry
 # check refuses.
 #
-# The two constructors name the kind in the call: there is no constructor
+# The three constructors name the kind in the call: there is no constructor
 # that takes the kind as a value, so a mint cannot label a person's token
-# as an app's by passing the wrong ordinal.
+# as an app's or an agent's by passing the wrong ordinal.
+#
+# An agent's claim has the same seven members, lifetime and checks as a
+# person's; only `sub_kind` differs. A verified claim exposes the kind
+# (`subject_kind()`), so an app that reserves an operation for people
+# refuses any caller whose kind is not `SubjectKind.user()`, from the token
+# alone, before it asks anything live.
 #
 # Every refusal raises `IdentityTokenError: <fixed text>`; no text carries
 # any byte of a claim value.
@@ -50,14 +58,18 @@ comptime IDENTITY_TOKEN_LIFETIME_S: Int64 = 300
 # The units guard: an `iat` at or above this is not a time in seconds (1e11
 # seconds is after the year 5000; 1e11 microseconds is a day after the epoch).
 comptime IDENTITY_TOKEN_IAT_CEILING_S: Int64 = 100_000_000_000
-# The private claim that says what kind of principal `sub` is, and its two
+# The private claim that says what kind of principal `sub` is, and its three
 # values.
 comptime SUB_KIND_CLAIM: String = "sub_kind"
 comptime SUB_KIND_USER: String = "user"
 comptime SUB_KIND_SERVICE: String = "service"
+comptime SUB_KIND_AGENT: String = "agent"
 
 comptime _KIND_USER: Int = 1
 comptime _KIND_SERVICE: Int = 2
+comptime _KIND_AGENT: Int = 3
+# The refusal of any other `sub_kind`.
+comptime _KIND_REFUSED: String = "claim sub_kind is not user, service or agent"
 
 
 def _refuse(reason: String) raises:
@@ -65,11 +77,12 @@ def _refuse(reason: String) raises:
 
 
 struct SubjectKind(ImplicitlyCopyable, Movable, Equatable):
-    """Whether a token's `sub` is a person (`user`) or an app (`service`).
-    It says what the principal is, not what it may do, and it cannot change
-    within the token's lifetime. `user()` and `service()` are the two values;
-    the code constructor is private by naming convention only. A payload
-    that names neither is refused."""
+    """Whether a token's `sub` is a person (`user`), an app (`service`) or
+    an agent acting as its own principal (`agent`). It says what the
+    principal is, not what it may do, and it cannot change within the
+    token's lifetime. `user()`, `service()` and `agent()` are the three
+    values; the code constructor is private by naming convention only. A
+    payload that names none of them is refused."""
 
     var _code: Int
 
@@ -87,20 +100,30 @@ struct SubjectKind(ImplicitlyCopyable, Movable, Equatable):
         return SubjectKind(_code=_KIND_SERVICE)
 
     @staticmethod
+    def agent() -> SubjectKind:
+        """An agent acting as its own principal, not as the person who
+        started it."""
+        return SubjectKind(_code=_KIND_AGENT)
+
+    @staticmethod
     def from_wire(wire: String) raises -> SubjectKind:
-        """The kind `wire` spells: exactly `user` or `service`. Raises
-        `IdentityTokenError: ...` for anything else, the empty string and
-        other spellings of the two included."""
+        """The kind `wire` spells: exactly `user`, `service` or `agent`.
+        Raises `IdentityTokenError: ...` for anything else, the empty string
+        and other spellings of the three included."""
         if wire == SUB_KIND_USER:
             return SubjectKind.user()
         if wire == SUB_KIND_SERVICE:
             return SubjectKind.service()
-        raise Error("IdentityTokenError: claim sub_kind is not user or service")
+        if wire == SUB_KIND_AGENT:
+            return SubjectKind.agent()
+        raise Error(String("IdentityTokenError: ") + _KIND_REFUSED)
 
     def wire(self) -> String:
-        """`user` or `service`."""
+        """`user`, `service` or `agent`."""
         if self._code == _KIND_USER:
             return String(SUB_KIND_USER)
+        if self._code == _KIND_AGENT:
+            return String(SUB_KIND_AGENT)
         return String(SUB_KIND_SERVICE)
 
     def __eq__(self, other: Self) -> Bool:
@@ -143,15 +166,15 @@ def _check_iat(iat: Int64) raises:
 struct IdentityClaim(Copyable, Movable):
     """Who is calling (`sub`, `sub_kind`), for which app (`aud`), in which
     organization (`org`), issued by whom (`iss`), from `iat` until `exp`
-    (seconds). Built by `for_user` or `for_service`, which fix
+    (seconds). Built by `for_user`, `for_service` or `for_agent`, which fix
     `exp = iat + 300`, or returned by `IdentityTokenVerifier.verify`."""
 
     var _p: _ClaimParts
 
     def __init__(out self, *, var _parts: _ClaimParts):
         """Takes parts as given and runs no check. The parts type is private
-        by naming convention only: callers use `for_user` or `for_service`,
-        or the verifier, which check first."""
+        by naming convention only: callers use `for_user`, `for_service` or
+        `for_agent`, or the verifier, which check first."""
         self._p = _parts^
 
     @staticmethod
@@ -207,6 +230,22 @@ struct IdentityClaim(Copyable, Movable):
         `exp = iat + 300`. Raises as `for_user` does."""
         return IdentityClaim._fixed(
             issuer, subject, SubjectKind.service(), org, audience, iat
+        )
+
+    @staticmethod
+    def for_agent(
+        *,
+        issuer: String,
+        subject: Uuid,
+        org: Uuid,
+        audience: Uuid,
+        iat: Int64,
+    ) raises -> IdentityClaim:
+        """An agent's claim: `sub` is the agent principal's id (not the
+        person who started it), `sub_kind` `agent`, and `exp = iat + 300`.
+        Raises as `for_user` does."""
+        return IdentityClaim._fixed(
+            issuer, subject, SubjectKind.agent(), org, audience, iat
         )
 
     def issuer(self) -> String:
@@ -287,7 +326,7 @@ def _claim_from_verified(
     var sub = _uuid_claim(claims, "sub")
     var at = _member(claims, SUB_KIND_CLAIM)
     if at < 0 or claims.children[at].kind != JSON_STRING:
-        _refuse("claim sub_kind is not user or service")
+        _refuse(_KIND_REFUSED)
     var kind = SubjectKind.from_wire(claims.children[at].text)
     var org = _uuid_claim(claims, "org")
     return IdentityClaim(
