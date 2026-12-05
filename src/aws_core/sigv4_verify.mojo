@@ -368,12 +368,15 @@ def _digits_value(text: String) -> Int:
     return v
 
 
-def _header_claim(text: String, headers: List[Header]) raises AwsRefusal -> SigV4Claim:
+def _header_claim(
+    text: String, headers: List[Header]
+) raises AwsRefusal -> SigV4Claim:
     var prefix = String(SIGV4_ALGORITHM) + " "
     if not text.startswith(prefix):
         raise _header_malformed()
     var tb = text.as_bytes()
-    var fields = _split_on(_bytes_text(tb[prefix.byte_length() : len(tb)]), _COMMA)
+    var rest = _bytes_text(tb[prefix.byte_length() : len(tb)])
+    var fields = _split_on(rest, _COMMA)
     var credential = Optional[String]()
     var signed = Optional[String]()
     var signature = Optional[String]()
@@ -618,7 +621,9 @@ def _canonical_request(
     return cr^
 
 
-def _string_to_sign(amz_date: String, scope: String, canonical: String) -> String:
+def _string_to_sign(
+    amz_date: String, scope: String, canonical: String
+) -> String:
     var sts = String(SIGV4_ALGORITHM)
     sts += "\n"
     sts += amz_date

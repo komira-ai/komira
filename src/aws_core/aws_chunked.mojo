@@ -280,7 +280,7 @@ struct AwsChunkedDecoder(Movable):
         self._phase = _HEADER
         self._left = 0
         self._decoded = 0
-        self._line = List[UInt8](capacity=max(0, max_line_bytes))
+        self._line = List[UInt8]()
         self._hash = Sha256()
         self._wanted = Array[UInt8, 32](fill=0)
         self._value = None
@@ -289,9 +289,9 @@ struct AwsChunkedDecoder(Movable):
 
     def next_data[
         origin: Origin[mut=False]
-    ](mut self, piece: Span[UInt8, origin], mut at: Int) raises AwsRefusal -> Span[
-        UInt8, origin
-    ]:
+    ](
+        mut self, piece: Span[UInt8, origin], mut at: Int
+    ) raises AwsRefusal -> Span[UInt8, origin]:
         """Reads `piece` from `at` on, and gives the next run of data in it
         (empty when the rest of the piece held none), moving `at` past what
         was read. Call it until `at` is `len(piece)`.
@@ -392,7 +392,8 @@ struct AwsChunkedDecoder(Movable):
     def _read_header(mut self, b: Span[UInt8, _]) raises AwsRefusal:
         var size_end = len(b)
         if self._chain:
-            var mark = String(_CHUNK_SIGNATURE).as_bytes()
+            var mark_text = String(_CHUNK_SIGNATURE)
+            var mark = mark_text.as_bytes()
             var at = -1
             for i in range(len(b) - len(mark) + 1):
                 var same = True
@@ -450,7 +451,10 @@ struct AwsChunkedDecoder(Movable):
             self._trailer_signature = _signature(value.as_bytes())
         else:
             raise _malformed(
-                String("a line of the trailer is not the one x-amz-trailer announced")
+                String(
+                    "a line of the trailer is not the one x-amz-trailer"
+                    " announced"
+                )
             )
 
     def _end_trailer(mut self) raises AwsRefusal:
