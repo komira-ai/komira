@@ -52,3 +52,17 @@ COPY (SELECT id, g, abs(v - coalesce(lag(v) OVER (PARTITION BY g ORDER BY id), 0
 COPY (SELECT *, sum(v) OVER (PARTITION BY g) AS tot FROM (SELECT id, g, v FROM read_parquet('win.parquet')) w) TO 'expr_star_and_window.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
 COPY (SELECT w.*, count(*) OVER (PARTITION BY w.g) AS cnt FROM (SELECT id, g, s FROM read_parquet('win.parquet')) w) TO 'expr_qualified_star_and_window.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
 COPY (SELECT id, g FROM read_parquet('win.parquet') ORDER BY sum(v) OVER (PARTITION BY g) DESC, id LIMIT 40) TO 'expr_order_by_window.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+-- A DECIMAL order key, and windows over the groups of a GROUP BY: ranked by
+-- count(*) and by an integer sum (DuckDB's HUGEINT, a DECIMAL(38, 0) here)
+-- written in the OVER clause, the same sum computed in a subquery, a sum key
+-- beside a BOOLEAN partition key, and windows beside a HAVING.
+COPY (SELECT id, g, m, rank() OVER (PARTITION BY g ORDER BY m) AS rk FROM read_parquet('win.parquet')) TO 'rank_decimal_m.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT g, count(*) AS cnt, rank() OVER (ORDER BY count(*) DESC, g) AS rk FROM read_parquet('win.parquet') GROUP BY g) TO 'group_rank_by_count.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT s, sum(i) AS units, dense_rank() OVER (ORDER BY sum(i) DESC) AS dr FROM read_parquet('win.parquet') GROUP BY s) TO 'group_rank_by_sum.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT s, g, units, rank() OVER (PARTITION BY s ORDER BY units DESC, g) AS rk FROM (SELECT s, g, sum(i) AS units FROM read_parquet('win.parquet') GROUP BY s, g) t) TO 'subquery_rank_by_sum.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT b, g, rank() OVER (PARTITION BY b ORDER BY sum(v) DESC, g) AS rk FROM read_parquet('win.parquet') GROUP BY b, g) TO 'group_partition_rank_by_sum.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT g, count(*) AS cnt, row_number() OVER (ORDER BY g) AS rn, count(*) OVER () AS cnv FROM read_parquet('win.parquet') GROUP BY g HAVING count(*) > 600) TO 'group_windows_having.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+-- Windows over the groups under an outer ORDER BY the SELECT list does not
+-- produce: an unselected count(*), and an unselected group key.
+COPY (SELECT g, rank() OVER (ORDER BY sum(v) DESC, g) AS rk FROM read_parquet('win.parquet') GROUP BY g ORDER BY count(*) DESC, g) TO 'group_order_by_unselected_count.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
+COPY (SELECT s, count(*) AS cnt, dense_rank() OVER (PARTITION BY s ORDER BY count(*) DESC) AS dr FROM read_parquet('win.parquet') GROUP BY s, g ORDER BY s, g) TO 'group_order_by_unselected_key.tsv' (FORMAT csv, DELIMITER E'\t', HEADER true);
