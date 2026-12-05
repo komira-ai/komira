@@ -18,9 +18,7 @@
 #   * DuckDB's other star modifiers, `REPLACE (...)` and `RENAME (...)`, which
 #     would otherwise stop at "expected keyword 'from'" naming neither.
 
-from .sql_token import (
-    TK_COMMA, TK_DOT, TK_IDENT, TK_LPAREN, TK_RPAREN, Token, _tok_is_kw
-)
+from .sql_token import TK_COMMA, TK_DOT, TK_IDENT, TK_LPAREN, TK_RPAREN, Token
 
 
 # Every `pos += 1` below steps off a token that is not the last one (an
@@ -29,9 +27,7 @@ from .sql_token import (
 
 
 def _star_is_word(tokens: List[Token], pos: Int, word: String) -> Bool:
-    """`tokens[pos]` is the unquoted keyword `word`; a double-quoted
-    `"exclude"` is a name, as everywhere in the parser."""
-    return _tok_is_kw(tokens[pos], word)
+    return tokens[pos].kind == TK_IDENT and tokens[pos].text == word
 
 
 def _star_exclude_name(
