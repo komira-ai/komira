@@ -10,8 +10,8 @@ load(":buildrules.mojo.bzl", "mojo_package")
 #
 # Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build files"). `:lib` is the library
 # file and exists only once every test of tests/ has passed. The C it owns, native/komira_libc_posix.c
-# (fixed-arity wrappers over the POSIX file and memory-map calls: 19 symbols, the only definition of each, and
-# the two memory-map counters), is `[native.komira_libc_posix]` of mopm.toml: `mojo_package` compiles it
+# (fixed-arity wrappers over the POSIX file, directory, lock and memory-map calls, the only definition of each, and
+# the memory-map counters), is `[native.komira_libc_posix]` of mopm.toml: `mojo_package` compiles it
 # into `:native_komira_libc_posix` (`libkomira_libc_posix.a`), links it into every test of the package and
 # of the packages that depend on it, and packs it into `:conda` (`lib/libkomira_libc_posix.a`).
 mojo_package(path = ".")

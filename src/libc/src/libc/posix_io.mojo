@@ -285,6 +285,11 @@ struct RawWriteFd(Movable):
         sentinel."""
         return Int(self._fd) < 0
 
+    def raw(self) -> Int32:
+        """The descriptor, lent and not given away (-1 once closed): for the
+        calls of `libc.fd_calls`. The handle still closes it."""
+        return self._fd
+
     def seek_to_end(mut self) raises -> Int:
         """`lseek(fd, 0, SEEK_END)` — re-sync this fd's offset to the
         current inode EOF.
