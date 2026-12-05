@@ -1,0 +1,20 @@
+{
+ "bool1": {
+  "type": "bool",
+  "value": "true"
+ },
+ "bool2": {
+  "type": "bool",
+  "value": "false"
+ },
+ "in-array": [
+  {
+   "type": "bool",
+   "value": "true"
+  },
+  {
+   "type": "bool",
+   "value": "false"
+  }
+ ]
+}
