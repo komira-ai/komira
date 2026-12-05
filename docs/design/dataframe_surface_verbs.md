@@ -603,7 +603,7 @@ Engine today: cut (`SOURCE_CSV`, one local file); a file with no header row (`he
 
 pandas-shaped (`km`):
 
-- `km.read_csv(path, sep=",", header="infer")`
+- `km.read_csv(path, sep=",", header="infer", skiprows=None)`
 
 polars-shaped (`kpl`):
 

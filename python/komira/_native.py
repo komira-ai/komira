@@ -64,7 +64,10 @@ held in memory, which `Session.register` hands it from a frame or any object
 with the Arrow PyCapsule stream interface.
 `add_sql_binding` (ABI 1.10) binds a SQL name to the bytes of a
 `WireBoundSource`, which `Session.add_sql_binding` makes of a `komira.files`
-source after it seals the source's credential.
+source after it seals the source's credential. `csv_binding` takes a `skip`
+of lines to skip at the start of the file: 0 calls `komira_csv_binding`, which
+every library has, and a positive one `komira_csv_binding_with_skip` of ABI
+1.12.
 """
 
 from __future__ import annotations
@@ -184,6 +187,11 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
         10,
         ctypes.c_int32,
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.c_int32],
+    ),
+    "komira_csv_binding_with_skip": (
+        12,
+        ctypes.c_int32,
+        [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint8, ctypes.c_int32, ctypes.c_int32, ctypes.c_int64] + _Out,
     ),
 }
 
@@ -476,6 +484,15 @@ def _flag(what: str, value: object) -> int:
     return int(value)
 
 
+def _skip(value: object) -> int:
+    """A CSV skip argument: the number of lines to skip at the start of the file."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError("skip must be an int, not {}".format(type(value).__name__))
+    if value < 0 or value > 2**63 - 1:
+        raise ValueError("skip must be 0 or more, and fit in 64 bits, not {}".format(value))
+    return int(value)
+
+
 class Native:
     """The calls of one loaded libkomira. `path` is the file it was loaded
     from and `abi_version` its komira_abi_version(). A context is the integer
@@ -606,12 +623,23 @@ class Native:
         )
 
     def csv_binding(
-        self, ctx: int, path: str | os.PathLike[str], *, delimiter: str, has_header: bool, all_varchar: bool
+        self,
+        ctx: int,
+        path: str | os.PathLike[str],
+        *,
+        delimiter: str,
+        has_header: bool,
+        all_varchar: bool,
+        skip: int = 0,
     ) -> bytes:
-        """The `WireScanBinding` bytes of the CSV file at `path`."""
+        """The `WireScanBinding` bytes of the CSV file at `path`, read after
+        its first `skip` lines; a non-zero `skip` needs ABI 1.12."""
+        k = _skip(skip)
         c_path = _c_path(path)
         d, h, a = _delimiter(delimiter), _flag("has_header", has_header), _flag("all_varchar", all_varchar)
-        return self._out("komira_csv_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, d, h, a, b, c, n))
+        if k == 0:
+            return self._out("komira_csv_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, d, h, a, b, c, n))
+        return self._out("komira_csv_binding_with_skip", ctx, lambda fn, b, c, n: fn(ctx, c_path, d, h, a, k, b, c, n))
 
     def json_binding(self, ctx: int, path: str | os.PathLike[str]) -> bytes:
         """The `WireScanBinding` bytes of the newline-delimited JSON file at `path`."""

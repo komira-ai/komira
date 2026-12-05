@@ -26,6 +26,8 @@
 #      files: the merged schema, and a UNION ALL of three CSV scans in sorted
 #      order, each at the merged schema with the relation's dialect.
 #  10. A CSV pattern matching one file is a plain scan, no union.
+#  10a. A CSV pattern read with `skip = 1`: the schema is inferred after each
+#      file's first line, and every branch's scan carries the skip.
 #  11. A JSON Lines pattern over two files: the union of keys, and a UNION ALL
 #      of two JSON scans in sorted order.
 #  12. A CSV and a JSON pattern matching nothing raise CSV_GLOB_NO_MATCH and
@@ -345,6 +347,30 @@ def test_csv_pattern_of_one_file_is_a_scan() raises:
     var plan = tvf_relation_scan(_rel(d + "/*.csv", TVF_CSV))
     assert_true(plan.is_scan(), "one file is a plain scan")
     assert_equal(plan.scan_data_ref().source.binding_ref().name, d + "/only.csv")
+
+
+def test_csv_pattern_with_skip_skips_in_every_file() raises:
+    var d = _dir("pat_csv_skip")
+    _ = _put(d, "k_b.csv", "export of b, run 2\nid;amt\n3;1.5\n")
+    _ = _put(d, "k_a.csv", "export of a\nid;amt\n1;2\n")
+    var opts = TvfOptions()
+    opts.delimiter = UInt8(ord(";"))
+    opts.skip = 1
+    var rel = FromRelation.tvf_of(d + "/k_*.csv", TVF_CSV, opts^)
+    var schema = tvf_relation_schema(rel)
+    assert_equal(schema.num_columns(), 2)
+    assert_equal(schema.field_name(0), String("id"))
+    assert_equal(schema.field_name(1), String("amt"))
+    assert_true(schema.field_arrow_type(1) == ArrowType.FLOAT64, "amt widened")
+    var plan = tvf_relation_scan(rel)
+    assert_true(plan.is_union(), "two files are a union")
+    ref kids = plan.union_data_ref().children
+    assert_equal(len(kids), 2)
+    var names: List[String] = [String("k_a.csv"), String("k_b.csv")]
+    for i in range(2):
+        ref source = kids[i][].scan_data_ref().source
+        assert_equal(source.binding_ref().name, d + "/" + names[i])
+        assert_equal(source.binding_ref().params.get_i64("skip", 0), Int64(1))
 
 
 def test_json_pattern_is_a_union_of_scans() raises:

@@ -265,13 +265,15 @@ def _check_name_free(session: Session, name: String) raises:
 
 
 def _csv_options(
-    delimiter: UInt8, has_header: Bool, all_varchar: Bool
+    delimiter: UInt8, has_header: Bool, all_varchar: Bool, skip: Int = 0
 ) -> TvfOptions:
-    """The `read_csv` options of a registration's dialect."""
+    """The `read_csv` options of a registration's dialect, reading each file
+    after its first `skip` lines."""
     var opts = TvfOptions()
     opts.delimiter = delimiter
     opts.has_header = has_header
     opts.all_varchar = all_varchar
+    opts.skip = skip
     return opts^
 
 
@@ -299,10 +301,15 @@ def _json_sources(path: String) raises -> List[SourceVariant]:
 
 
 def _csv_source(
-    path: String, delimiter: UInt8, has_header: Bool, all_varchar: Bool
+    path: String,
+    delimiter: UInt8,
+    has_header: Bool,
+    all_varchar: Bool,
+    skip: Int = 0,
 ) raises -> SourceVariant:
-    """The source of the one CSV file `path`, as `read_csv` binds it."""
-    var opts = _csv_options(delimiter, has_header, all_varchar)
+    """The source of the one CSV file `path`, as `read_csv` binds it: its
+    schema inferred and its rows read after the first `skip` lines."""
+    var opts = _csv_options(delimiter, has_header, all_varchar, skip)
     var files = List[String]()
     files.append(path.copy())
     var sources = csv_file_sources(files, csv_tvf_schema(path, opts), opts)
@@ -397,7 +404,11 @@ def parquet_source_bytes(
 
 
 def csv_binding_bytes(
-    path: String, delimiter: UInt8, has_header: Bool, all_varchar: Bool
+    path: String,
+    delimiter: UInt8,
+    has_header: Bool,
+    all_varchar: Bool,
+    skip: Int = 0,
 ) raises -> List[UInt8]:
     """The `WireScanBinding` of the CSV file at `path`, as bytes.
 
@@ -405,7 +416,8 @@ def csv_binding_bytes(
     compressed file is read whole). `delimiter`, `has_header` and
     `all_varchar` change what the cells mean, so they are inputs: the first
     two enter the binding's identity, and `all_varchar` makes every column a
-    string.
+    string. `skip` is the number of lines skipped at the start of the file; a
+    non-zero one enters the identity too.
 
     Raises:
         `STORAGE_URL_REFUSED` when `path` is a URL (`s3://...`), before
@@ -417,7 +429,9 @@ def csv_binding_bytes(
     probe_codec_libraries()
     # The binding is taken from the source variant, which owns the parameter
     # set that is the scan's identity.
-    var variant = _csv_source(path, delimiter, has_header, all_varchar)
+    var variant = _csv_source(
+        path, delimiter, has_header, all_varchar, skip
+    )
     return binding_to_bytes(variant.binding_ref(), variant.tag)
 
 

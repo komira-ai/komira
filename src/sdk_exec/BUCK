@@ -22,6 +22,14 @@ _CSV_CASES = [
     "pipe_rows",
     "header_only_types",
     "header_only_count",
+    "skip_types",
+    "skip_rows",
+    "skip_agg",
+    "skip_pipe_rows",
+    "skip_quote_rows",
+    "skip0_rows",
+    "skip_no_header_types",
+    "skip_no_header_rows",
     "no_header_types",
     "no_header_rows",
     "no_header_filter",
@@ -32,7 +40,7 @@ _CSV_CASES = [
     "no_header_wide_rows",
 ]
 
-_CSV_FILES = ["typed", "quoted", "nulls", "pipe", "header_only", "no_header", "no_header_wide"]
+_CSV_FILES = ["typed", "quoted", "nulls", "pipe", "header_only", "no_header", "no_header_wide", "skip", "skip_pipe", "skip_quote"]
 
 sql_oracle(
     name = "csv_oracle",

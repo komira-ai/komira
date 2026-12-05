@@ -1,4 +1,4 @@
-version	1.11
+version	1.12
 # The C ABI of libkomira. One row per export: symbol, return type, argument types, the version that added it.
 # Types are Mojo's, origins dropped; see tools/build/mojo/abi_golden.bzl. Adding a row raises the minor version.
 # Changing or removing one raises the major version (status.mojo: ABI_MAJOR, ABI_MINOR).
@@ -73,3 +73,4 @@ constant	KOMIRA_HIVE_AUTO	0	1.11
 constant	KOMIRA_HIVE_ON	1	1.11
 constant	KOMIRA_HIVE_OFF	2	1.11
 komira_add_sql_binding	Int32	Handle,CStr,ConstBytes,UInt64,Int32	1.10
+komira_csv_binding_with_skip	Int32	Handle,CStr,UInt8,Int32,Int32,Int64,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.12
