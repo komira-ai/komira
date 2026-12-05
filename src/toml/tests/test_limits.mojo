@@ -54,7 +54,8 @@ def test_arrays_nest_up_to_the_bound() raises:
     )
     var v = ok.get("a").copy()
     for _ in range(MAX_NESTING - 1):
-        v = v.at(0).copy()
+        var inner = v.at(0).copy()
+        v = inner^
     assert_equal(len(v), 0)
     var e = _refusal(
         String(

@@ -168,22 +168,22 @@ def test_every_invalid_vector_is_refused_where_expected() raises:
     var cases = _cases()
     var failures = List[String]()
     for i in range(len(cases)):
-        ref case = cases[i]
-        var want = String(case.refusal, " at ", case.line, ":", case.column)
+        ref row = cases[i]
+        var want = String(row.refusal, " at ", row.line, ":", row.column)
         var bytes = List[UInt8]()
         try:
-            bytes = _read(String(_DIR, case.name, ".toml"))
+            bytes = _read(String(_DIR, row.name, ".toml"))
         except e:
-            failures.append(String(case.name, ": not staged: ", e))
+            failures.append(String(row.name, ": not staged: ", e))
             continue
         try:
             _ = parse_toml(Span(bytes))
-            failures.append(String(case.name, ": accepted; ", want, " expected"))
+            failures.append(String(row.name, ": accepted; ", want, " expected"))
         except e:
             var got = String(e.refusal, " at ", e.line, ":", e.column)
             if got != want:
                 failures.append(
-                    String(case.name, ": ", got, " (", e, "); ", want, " expected")
+                    String(row.name, ": ", got, " (", e, "); ", want, " expected")
                 )
     var report = String()
     for i in range(len(failures)):

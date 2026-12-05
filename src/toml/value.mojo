@@ -69,7 +69,7 @@ struct TomlKind(Equatable, ImplicitlyCopyable, Writable):
             writer.write("table")
 
 
-struct TomlValue(Copyable, Movable):
+struct TomlValue(Copyable, Movable, Sized):
     """One TOML value: a string, integer, float, boolean, one of the four date
     and time kinds, an array or a table. `parse_toml` returns the document,
     a table."""
