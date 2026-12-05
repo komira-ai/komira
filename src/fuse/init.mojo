@@ -114,7 +114,7 @@ struct InitFlags(Equatable, ImplicitlyCopyable, Writable):
         for bit in range(64):
             var flag = InitFlags(UInt64(1) << UInt64(bit))
             var name = _flag_name(bit)
-            if self.contains(flag) and len(name) > 0:
+            if self.contains(flag) and name.byte_length() > 0:
                 if not first:
                     writer.write(" | ")
                 writer.write(name)
