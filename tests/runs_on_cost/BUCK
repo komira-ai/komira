@@ -1,0 +1,50 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary")
+
+# One request router (app_router.mojo, two routes) built two ways, so the
+# cost of compiling every place's runtime and request entry into one program
+# can be measured against a program built for one place (README.md has the
+# commands):
+#
+#   one_place    Cloud Run only: GcpServerlessEntry on GcpCloudRunRuntime.
+#   every_place  one main that reads AWS_LAMBDA_RUNTIME_API and K_SERVICE at
+#                start and serves with the Lambda pump on AwsLambdaRuntime,
+#                GcpServerlessEntry, or an HTTP listener with
+#                PerCoreAsyncRuntime or BlockingRuntime.
+#
+# Both are built at the shipped optimization level (3, mojo_binary's
+# default). A measurement, not a test: nothing here asserts a size or a time,
+# and neither program is run. `./buck2 build //...` builds both, so a change
+# that breaks either program fails the build.
+
+mojo_binary(
+    name = "every_place",
+    srcs = [
+        "app_router.mojo",
+        "every_place.mojo",
+        "lambda_client.mojo",
+    ],
+    main = "every_place.mojo",
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/aws_lambda_http:aws_lambda_http",
+        "//src/http_client:http_client",
+        "//src/http_core:http_core",
+        "//src/http_server:http_server",
+        "//src/json:json",
+        "//src/libc:libc",
+    ],
+)
+
+mojo_binary(
+    name = "one_place",
+    srcs = [
+        "app_router.mojo",
+        "one_place.mojo",
+    ],
+    main = "one_place.mojo",
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/http_core:http_core",
+        "//src/http_server:http_server",
+    ],
+)
