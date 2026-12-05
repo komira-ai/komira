@@ -26,6 +26,7 @@ Run by a build gate and not by the release e2e: the rows whose `run by` is `buil
 Run by nobody:
 
 - [`udf_abi`](../src/udf_abi/README.md)
+- [`udf_host`](../src/udf_host/README.md)
 - [`udf_python`](../src/udf_python/README.md)
 
 ## The READMEs
@@ -316,6 +317,7 @@ Run by nobody:
 | [`tstr_codec`](../src/tstr_codec/README.md) | no | no | mojo_library | yes | build gate |
 | [`udf`](../src/udf/README.md) | no | no | mojo_library | yes | build gate |
 | [`udf_abi`](../src/udf_abi/README.md) | no | no | none | no | nobody |
+| [`udf_host`](../src/udf_host/README.md) | no | no | mojo_library | no | nobody |
 | [`udf_python`](../src/udf_python/README.md) | no | no | none | no | nobody |
 | [`uuid`](../src/uuid/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`validation_run`](../src/validation_run/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |

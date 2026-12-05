@@ -44,8 +44,9 @@ under Modular's licence. The wheel carries libkomira in `komira/_lib/` and, in `
 its native owner libraries (Linux only: on macOS they are linked into the
 dylib) and those three Mojo runtime libraries, with Modular's licence and
 third-party notices beside komira's own. The Linux wheel also carries, beside
-libkomira, `libkomira_udf_python.so`, the runtime that will run Python UDFs in
-worker processes; no query opens it yet. It requires two other
+libkomira, `libkomira_udf_python.so`, the runtime that runs Python UDFs in
+worker processes; the engine opens it the first time a plan with UDFs runs on a
+session, and no public verb builds such a plan yet. It requires two other
 distributions, which `pip install komira` installs: `pyarrow>=25.0.1`, which a
 result is read as, and `protobuf>=5.29.1,<8`, which a DataFrame's plan is
 encoded with (the generated plan modules are in the wheel, at
@@ -70,7 +71,7 @@ import pyarrow.parquet as pq
 import komira
 
 print(komira.__version__)     # the installed version
-print(komira.abi_version())   # the engine's C ABI version: 1011 is 1.11
+print(komira.abi_version())   # the engine's C ABI version: 1012 is 1.12
 
 # A small Parquet file to query: six days of weather in three cities.
 weather = pa.table({
@@ -117,7 +118,7 @@ It prints:
 
 ```text
 0.1.1623
-1011
+1012
 [{'days': 6, 'rain': 9.5}]
 city: string
 days: int64 not null
@@ -391,7 +392,7 @@ by `import komira`.
   on a URL, `COPY ... TO` a URL, the process's own identity (`AMBIENT`),
   `ANONYMOUS` or `AwsProfile` on `s3://`, and `ANONYMOUS` or
   `GcpServiceAccount` on `gs://` (komira-ai/komira#2337).
-- Python user functions: no verb takes one and no query runs one yet.
+- Python user functions: no verb takes one. The engine runs a plan that carries one (private `komira/_capture/` and `komira/_udf_runtime.py`), but no public call builds it.
 
 The DataFrame verbs not built yet come in later releases of this same package.
 
@@ -408,7 +409,7 @@ The package's layout and API are designed in
 | `komira/__init__.py` | the public names, exactly `__all__`, and the module's `__getattr__`, which refuses the pandas names of `_refusals.MODULE` with their message |
 | `komira/_accessors.py` | `s.str` and `s.dt`: each method one expression node (`StringFn`, `StringOp`, `StringFnN`, `Substring`, `Regexp`, `Extract`) over the Series' node |
 | `komira/_arrow.py` | the Arrow C stream of a query: `ArrowArrayStream`, the C struct for `ctypes`, and `import_stream`, which hands a filled stream to pyarrow's public `RecordBatchReader.from_stream` through a PyCapsule with no destructor, and releases it itself if pyarrow did not take it |
-| `komira/_capture/` | the capture of Python user functions (private; no query runs them yet): `udf`, the decorator that records a function's call shape (`scalar`, `map_batches_column`, `row`, `map_batches_frame`), its return type (`return_dtype=`, `schema=` or the type hints) and, for `row` and `map_batches_frame`, its read set (`columns=`, a `TypedDict` or dataclass annotation, or for `row` a scan of the function's bytecode, refused with `UDF_READ_SET_REQUIRED` when the reads are not bounded); `Udf.spec()`, the `UdfSpec` the plan encodes, with the function's code as a bundle named by its sha256 or as a reference into an installed distribution; and `write_code`, which writes each code object under its digest. Calling a decorated function calls the function, which is how the komira/python worker runs it. It imports no `ctypes` |
+| `komira/_capture/` | the capture of Python user functions (private; no public verb takes one, though the engine runs a plan that carries one): `udf`, the decorator that records a function's call shape (`scalar`, `map_batches_column`, `row`, `map_batches_frame`), its return type (`return_dtype=`, `schema=` or the type hints) and, for `row` and `map_batches_frame`, its read set (`columns=`, a `TypedDict` or dataclass annotation, or for `row` a scan of the function's bytecode, refused with `UDF_READ_SET_REQUIRED` when the reads are not bounded); `Udf.spec()`, the `UdfSpec` the plan encodes, with the function's code as a bundle named by its sha256 or as a reference into an installed distribution; and `write_code`, which writes each code object under its digest. Calling a decorated function calls the function, which is how the komira/python worker runs it. It imports no `ctypes` |
 | `komira/_cast.py` | the dtype names `astype` takes (the design's table, pandas' spellings, Python's types and pyarrow types) and the `Cast` node of each |
 | `komira/_credentials.py` | the credential objects, which `komira.files` takes (public: those a file source takes; `BearerToken` and `OAuth2ClientCredentials`, for a catalog, stay private): `AwsKeys`, `AwsProfile`, `GcpServiceAccount`, `GcpToken`, `AzureKey`, `AzureSas`, `BearerToken` and `OAuth2ClientCredentials`, each a name and its fields, checked when built (the name's grammar and reserved names; each value a non-empty `str` of at most 4096 bytes of UTF-8), with every secret shown as `<set>` by `repr` and no pickle or copy; and the built-in `AMBIENT` and `ANONYMOUS` ([docs/design/credentials_and_writes.md](https://github.com/komira-ai/komira/blob/main/docs/design/credentials_and_writes.md), decision 1) |
 | `komira/_display.py` | the HTML of the notebook display (`_repr_html_`): a frame's column names over their types, and the first ten rows a result read (`python/docs/dataframe/display.md`). It reads no stream and calls no library |
@@ -647,8 +648,9 @@ The Linux wheel is `./buck2 build //python:komira_wheel`: the package and, in
 native owner libraries and the three Mojo runtime libraries, taken from the
 toolchain's Mojo package so that runtime and compiler are one build; beside
 `libkomira.so`, the komira/python UDF runtime `libkomira_udf_python.so`
-(`//src/udf_python:komira_udf_python`), which no query opens yet
-(`//python:udf_installed_test` runs a UDF through it from the installed wheel). It is
+(`//src/udf_python:komira_udf_python`), which the engine opens when a plan with UDFs
+runs (`//python:udf_installed_test` runs a UDF through it from the installed wheel and
+checks the engine's answer against a Python loop). It is
 tagged `py3-none-manylinux_2_35_x86_64`, declares the `Requires-Dist` lines
 `pyarrow>=25.0.1` and `protobuf>=5.29.1,<8` (`PYARROW_REQUIREMENT` and
 `PROTOBUF_REQUIREMENT`, `dependencies.bzl`), carries the generated plan
