@@ -1,6 +1,6 @@
 # libc
 
-The libc and POSIX layer every package shares: one getenv, the access probes and pthread_self, file and memory-map syscall wrappers with the C shim symbols they call, chunked large writes, RAII file descriptor.
+The libc and POSIX layer every package shares: one getenv, the access probes and pthread_self, file and memory-map syscall wrappers with the C shim symbols they call, chunked large writes, RAII file descriptor, Unix sockets with descriptor passing, pipes and splice.
 
 `getenv` is declared here and nowhere else, so a program never links two
 conflicting declarations of it, and the `komira_*` C shim symbols are defined
@@ -20,13 +20,29 @@ each name from its module:
   which write to a standard-library `FileHandle` in 64 MiB pieces.
 - `libc.owned_fd`: `OwnedFd`, which closes a descriptor it owns when
   dropped.
+- `libc.unix_socket`: AF_UNIX sockets: `unix_socketpair` (a `SocketPair`
+  of `SocketKind.STREAM` or `SocketKind.DATAGRAM`), `unix_listen`,
+  `unix_accept` and `unix_connect` on a socket file, and `send_frame` and
+  `recv_frame`, which send and receive one frame with at most one
+  descriptor riding along (SCM_RIGHTS; a `ReceivedFrame` holds the byte
+  count and the descriptor, if one came). Every socket is close-on-exec,
+  and a send to a closed peer fails with EPIPE rather than raising
+  SIGPIPE.
+- `libc.pipe`: `make_pipe` (a close-on-exec `Pipe`), `pipe_capacity` and
+  `set_pipe_capacity` (F_GETPIPE_SZ, F_SETPIPE_SZ), and `splice`, which
+  moves bytes between a pipe and another descriptor in the kernel. The
+  capacity calls and `splice` are Linux system calls; on macOS they raise
+  ENOSYS.
+- `libc.errno_text`: `errno_text`, the `<strerror text> (errno N)` form in
+  which `libc.unix_socket` and `libc.pipe` name a failed system call.
 - `libc.posix`: the one `getenv` (`_read_env`, and `_read_env_into`
   for secrets), the one `unsetenv` (`_unset_env`, which removes a secret's
   variable once it is read), the `access(2)` probes `_path_is_directory` and
   `_path_is_executable`, and `_thread_self`.
 - The C shim (`native/komira_libc_posix.c`) holds the fixed-arity wrappers
   over the variadic and platform-width POSIX calls, including the read-only
-  memory-map, `munmap` and `madvise` wrappers `byte_buffer` calls.
+  memory-map, `munmap` and `madvise` wrappers `byte_buffer` calls, and the
+  socket, pipe and splice wrappers, which return `-errno` on failure.
 
 ## Examples
 
@@ -112,6 +128,84 @@ except e:
 assert_true(write_error.startswith("demo: write(2) returned -1 for a 4-byte call"))
 ```
 
+Send a descriptor over a socket pair: the receiver gets a descriptor of its
+own for the same open file, and a frame sent with no descriptor gets none.
+On Linux, `splice` moves the file's bytes through a pipe into a socket
+without copying them through the program's memory. A listener on a socket
+file takes a connection; socket addresses hold short paths (at most 107
+bytes on Linux, 103 on macOS), so the example names its socket relative to
+the directory it enters:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from std.io import FileDescriptor
+from std.os import chdir, remove, rmdir
+from std.os.path import exists
+from std.pathlib import cwd
+from std.sys.info import CompilationTarget
+from std.tempfile import mkdtemp
+from libc.pipe import make_pipe, pipe_capacity, set_pipe_capacity, splice
+from libc.unix_socket import (
+    SocketKind,
+    recv_frame,
+    send_frame,
+    unix_accept,
+    unix_connect,
+    unix_listen,
+    unix_socketpair,
+)
+
+var home = String(cwd())
+var dir = mkdtemp()
+var path = dir + "/data.txt"
+with open(path, "w") as f:
+    f.write("hello, world")
+chdir(dir)
+try:
+    var file = open(path, "r")
+    var fd = Int32(FileDescriptor(file).value)
+    var pair = unix_socketpair()
+    var tag = List[UInt8]("F".as_bytes())
+    _ = send_frame(pair.first.raw(), Span(tag), Optional(fd))
+    _ = send_frame(pair.first.raw(), Span(tag))
+
+    var buf = List[UInt8](length=1, fill=0)
+    var frame = recv_frame(pair.second.raw(), Span(buf))
+    assert_equal(frame.byte_count, 1)
+    var received = frame.descriptor.take()  # a new descriptor, same file
+    var text = List[UInt8](length=5, fill=0)
+    _ = FileDescriptor(Int(received.raw())).read_bytes(Span(text))
+    assert_equal(String(StringSlice(unsafe_from_utf8=Span(text))), "hello")
+    assert_false(Bool(recv_frame(pair.second.raw(), Span(buf)).descriptor))
+
+    var dgram = unix_socketpair(SocketKind.DATAGRAM)
+    _ = send_frame(dgram.first.raw(), Span(tag))
+    assert_equal(recv_frame(dgram.second.raw(), Span(text)).byte_count, 1)
+
+    comptime if CompilationTarget.is_linux():
+        var pipe = make_pipe()
+        assert_equal(set_pipe_capacity(pipe.write_end.raw(), 1 << 20), 1 << 20)
+        assert_equal(pipe_capacity(pipe.read_end.raw()), 1 << 20)
+        # Bytes 7 to 11 of the file, read at an offset, into the pipe, then
+        # from the pipe into the socket.
+        assert_equal(splice(fd, Optional(7), pipe.write_end.raw(), None, 5), 5)
+        assert_equal(splice(pipe.read_end.raw(), None, pair.first.raw(), None, 5), 5)
+        assert_equal(recv_frame(pair.second.raw(), Span(text)).byte_count, 5)
+        assert_equal(String(StringSlice(unsafe_from_utf8=Span(text))), "world")
+
+    var listener = unix_listen("s.sock")
+    var client = unix_connect("s.sock")
+    var server = unix_accept(listener.raw())
+    _ = send_frame(client.raw(), Span(tag))
+    assert_equal(recv_frame(server.raw(), Span(buf)).byte_count, 1)
+finally:
+    if exists(dir + "/s.sock"):
+        remove(dir + "/s.sock")
+    chdir(home)
+    remove(path)
+    rmdir(dir)
+```
+
 ## Files
 
 | file | what it holds |
@@ -121,6 +215,9 @@ assert_true(write_error.startswith("demo: write(2) returned -1 for a 4-byte call
 | `fd_write_all.mojo` | `write_all_fd` |
 | `chunked_write.mojo` | `write_chunked` and `write_chunked_string` |
 | `owned_fd.mojo` | `OwnedFd` |
+| `unix_socket.mojo` | `SocketKind`, `SocketPair`, `ReceivedFrame`, `unix_socketpair`, `unix_listen`, `unix_accept`, `unix_connect`, `send_frame`, `recv_frame` |
+| `pipe.mojo` | `Pipe`, `make_pipe`, `pipe_capacity`, `set_pipe_capacity`, `splice` |
+| `errno_text.mojo` | `errno_text` |
 | `native/komira_libc_posix.c` | the C shim: the `komira_*` wrappers and the two memory-map counters |
 
 ## Build files
