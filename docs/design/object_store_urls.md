@@ -412,7 +412,7 @@ stay refused with `SQL_STATEMENT_UNSUPPORTED` (the credentials design, decision 
   credential's name, never its value. In process, this is the `FsDescriptorPod` and `BoundStore`
   that exist. On the wire it is the credentials design's `WireParquetSource.access = 11`,
   `WireScanBinding.access = 17` and `WireWriteTarget.access = 4`. An envelope carrying any of them
-  declares format version 6, so an older reader refuses it by name instead of reading a remote
+  declares format version 7 (6 is a write with partition columns), so an older reader refuses it by name instead of reading a remote
   source as a local one. Slice 4 adds them for scans and slice 6b for writes. Each is a new optional
   field (rule B8). The version raise is the deliberate exception the credentials design's decision 4
   makes and gives its reason for, the one `plan.proto` already makes for `write_target`: an older
@@ -455,7 +455,7 @@ the same plan node (Q4).
 - **The plan node.** No glob node exists in the plan today; a read's glob is expanded into the files
   `WireParquetSource.paths` carries. Slice 7 adds a listing source to the plan: the pattern, its
   `WireSourceAccess`, and the files it listed (decision 9). This is a new scan-source kind, added
-  under rule B8, with the envelope at format version 6. The SQL binder builds it for `glob(...)` in a
+  under rule B8, with the envelope at format version 7. The SQL binder builds it for `glob(...)` in a
   `FROM` clause.
 - **The SDK verb.** `komira.glob(pattern, *, storage_options=None, session=None)` and
   `Session.glob(pattern, *, storage_options=None)` return a frame of that node. `pattern` is a path, a
@@ -842,7 +842,7 @@ except where the table at the end says so.
   change: CSV is not read yet.
 - **Slice 4: DataFrame readers over URLs, for Parquet.** `komira.read_parquet` and
   `komira.pl.scan_parquet` take a URL or a `komira.files` source (Q1). This adds
-  `WireParquetSource.access` and `WireScanBinding.access` with envelope format version 6 (decision
+  `WireParquetSource.access` and `WireScanBinding.access` with envelope format version 7 (decision
   5). Tests: the plan carries the credential's name and no key bytes (every byte of the encoded plan
   checked); the two cross-release tests; a bare URL reads with the chain while a scope bound for SQL
   changes nothing for it; a frame of a glob keeps its files after an object is added, and an object
@@ -899,11 +899,11 @@ except where the table at the end says so.
   32 may become `works`.**
 - **Slice 6b: The DataFrame write terminals on `s3://`.** `to_parquet`, `to_csv` and `to_json` of an
   `s3://` URL, bare or with `storage_options=` (decision 8, Q2), through `run_plan_write`. This adds
-  `WireWriteTarget.access` with format version 6. A `komira.files` destination is not in this slice
+  `WireWriteTarget.access` with format version 7. A `komira.files` destination is not in this slice
   (Q2). Tests: slice 6a's, through the plan door; slice 4b's key cases on a writer; the two
   cross-release tests. Moves: page 32 gains `to_parquet`. No status change.
 - **Slice 7: Listing: the `glob` table function and `komira.glob`** (decisions 7 and 9, Q4, Q6),
-  over local paths, `s3://` and `az://`. This adds the plan's listing source with format version 6,
+  over local paths, `s3://` and `az://`. This adds the plan's listing source with format version 7,
   the `komira_list_source` C ABI row, `komira.glob` and `Session.glob`, and List Blobs in the in-memory
   Azure fake. Tests:
   - `*`, `?`, `[...]` and `**` over a stand-in equal DuckDB's `glob` over the same local tree;

@@ -146,7 +146,7 @@ The `DataFrame` verb `frame.write_table(sales_catalog, "sales.orders", mode="app
 | Parquet writer | `src/parquet_writer` | Arrow batches to file bytes (`write_record_batch_to_parquet_bytes`). It refuses unsigned and narrow integers, BINARY and nested types. It writes no timestamp annotation, writes decimals as FIXED(16), and cuts row groups by row count (`src/parquet_writer/README.md`). `SchemaElement.field_id` is written and read, and the record-batch entry points take `field_ids` (`parquet_writer/README.md`) |
 | SQL writes | `src/sql`, `src/sdk_exec` | `COPY ... TO` and `CREATE TABLE ... AS` parse and bind, and `run_sql` refuses both (`STATEMENT_NOT_A_QUERY`, `engine_sql.mojo:90-98`) until lowering's writes slice lands (`lowering_and_pipeline.md`, slice 7). The file sinks are `SinkVariant` arms in `sdk_exec` (`sink_variant_tags.mojo`). There is no `INSERT` and no qualified table names: the parser keeps only the last part of `s.t` (`sql_parser.mojo:1045-1054`) |
 | write sink below SQL | `src/iceberg_catalog` (`iceberg_write_sink.mojo`, `iceberg_store_writer.mojo`, `iceberg_table_files.mojo`) | `write_table`: the batches map to the table's schema by position, one Parquet file per non-empty batch under `write.data.path` or `<location>/data`, one manifest per statement, one manifest list per attempt, then `commit_append`, appending or overwriting (`AppendCommit.overwrite`: operation `overwrite`, `deleted-*` and `removed-*` counters). An append over a manifest list another writer wrote is refused (`ICEBERG_MANIFEST_LIST_UNSUPPORTED`). No partitions, no decimal, timestamp, time, binary or uuid, no string-bound truncation, no file roll-over, no DELETED manifest entries for the files an overwrite drops |
-| write target | `src/arrow/write_target.mojo`, `src/plan_proto/plan.proto:1848`, `src/plan_wire/plan_wire_codec.mojo` | `WriteTarget` and `WireWriteTarget {path, format, codec}`. A write-carrying envelope declares format version 5. There is no Iceberg arm; `plan_models.md` §2.2.6 sketches one with APPEND and UPSERT only |
+| write target | `src/arrow/write_target.mojo`, `src/plan_proto/plan.proto:1848`, `src/plan_wire/plan_wire_codec.mojo` | `WriteTarget` and `WireWriteTarget {path, format, codec, partition_by}`. A write-carrying envelope declares format version 5, and 6 when the target carries partition columns. There is no Iceberg arm; `plan_models.md` §2.2.6 sketches one with APPEND and UPSERT only |
 | Iceberg scan kind and pin | `optimized_plan_sources.md` §15.3, §15.4.1 | the scan is built for local files: `komira.iceberg.table` is a `ScanBinding` (`src/iceberg_scan/table_ref.mojo`) that pins a snapshot of a local metadata file, planned into files and deletes when the plan is lowered (`scan_planner.mojo`) and read by the `SOURCE_ICEBERG` source. `IcebergTableRef` on the wire, `IcebergPin` and catalog-carrying plans are designed, not built |
 | request signing and OAuth2 | `src/aws_core/signed_request.mojo:203` (`build_sigv4_signed_request`); `src/azure_core/creds_service_principal.mojo` (a client-credentials POST with token caching) | exist, for other services |
 
@@ -576,6 +576,7 @@ message WireWriteTarget {
   WriteFormat      format = 2;     // path only; must be the default with iceberg
   WriteCompression codec  = 3;     // path only; must be the default with iceberg
   WireSourceAccess access = 4;     // path only; absent = a local destination; must be absent with iceberg
+  repeated string  partition_by = 5; // exists; path only; must be empty with iceberg
 }
 
 message IcebergTableRef {          // moves here from optimized_plan_sources.md §15.3.1
@@ -627,7 +628,7 @@ enum IcebergWriteModeWire {
 
 The party that commits decodes the body, and derives them from it ([Who commits](#who-commits)). A header copy would be a duplicate that a scheduler, which never decodes the body, could not check. The commit id and every credential value are not on the wire either ([Commit semantics](#commit-semantics)). The credential names are, in the body and in `DeclaredNeeds.credentials`, as the binding model requires: the catalog's (`IcebergTableRef.catalog.access`) and the table files' (`IcebergTableRef.catalog.data_access`).
 
-**How `access = 4` and the Iceberg arm fit together.** There is one `WireWriteTarget`, written the same in both designs: this document's `oneof destination { path = 1; iceberg = 10 }`, `format = 2` and `codec = 3`, plus the binding model's `WireSourceAccess access = 4`. `access` belongs to a `path` destination only, and the decoder refuses it beside `iceberg`. An Iceberg write takes every credential name from its table's catalog: `catalog.access` for the catalog's API and `catalog.data_access` for the table's files. That keeps the names in one place for a scan and a write of the same table, because a scan has no write target. Both designs raise the envelope to the same version, 6, by the rule below.
+**How `access = 4` and the Iceberg arm fit together.** There is one `WireWriteTarget`, written the same in both designs: this document's `oneof destination { path = 1; iceberg = 10 }`, `format = 2` and `codec = 3`, plus the binding model's `WireSourceAccess access = 4`. `access` belongs to a `path` destination only, and the decoder refuses it beside `iceberg`. An Iceberg write takes every credential name from its table's catalog: `catalog.access` for the catalog's API and `catalog.data_access` for the table's files. That keeps the names in one place for a scan and a write of the same table, because a scan has no write target. Both designs raise the envelope to the same version, 7, by the rule below.
 
 **`IcebergTableRef.catalog` is re-typed, not renumbered.** `IcebergTableRef` has never shipped: it exists only in `optimized_plan_sources.md` §15.3.1. Re-typing field 1 from a name to a `WireIcebergCatalog` therefore breaks no plan anyone wrote (rule B8 applies to shipped formats).
 
@@ -636,11 +637,11 @@ The party that commits decodes the body, and derives them from it ([Who commits]
 - `path` returns the rows it wrote;
 - `iceberg` returns one row, `Count BIGINT`, matching what DuckDB returns for the statement.
 
-**Version.** One number serves both designs. An envelope declares **format version 6** when it carries any `WireSourceAccess`, or the Iceberg write arm. A `WireSourceAccess` is carried by a file source's or a scan binding's `access`, by `WireWriteTarget.access`, and by every `IcebergTableRef`, whose catalog holds one. So a scan-only Iceberg plan declares 6, a `COPY ... TO 's3://...'` declares 6, and an Iceberg write declares 6. The accepted set becomes `{4, 5, 6}`. The existing rules carry over:
+**Version.** One number serves both designs. An envelope declares **format version 7** when it carries any `WireSourceAccess`, or the Iceberg write arm; 6 is what a write with `WireWriteTarget.partition_by` declares. A `WireSourceAccess` is carried by a file source's or a scan binding's `access`, by `WireWriteTarget.access`, and by every `IcebergTableRef`, whose catalog holds one. So a scan-only Iceberg plan declares 7, a `COPY ... TO 's3://...'` declares 7, and an Iceberg write declares 7. The accepted set becomes `{4, 5, 6, 7}`. The existing rules carry over:
 
-- A decoder refuses an *understated* version: any of those fields with a declared version below 6, as it refuses a write target below 5 today.
+- A decoder refuses an *understated* version: any of those fields with a declared version below 7, as it refuses a write target below 5 and partition columns below 6 today.
 - An *overstated* version stays accepted, as today (`plan_wire_admit.mojo`, "IT IS NOT SYMMETRIC, DELIBERATELY").
-- A reader that speaks only `{4, 5}` refuses version 6 by name, before it reaches any of those fields, so it never runs a remote or catalog source as if it were local.
+- A reader that speaks only `{4, 5, 6}` refuses version 7 by name, before it reaches any of those fields, so it never runs a remote or catalog source as if it were local.
 
 `_envelope_version_for` derives the version from the fields present, and the minimum-version constant becomes per feature.
 
@@ -862,7 +863,7 @@ A loopback variant serves the same logic over `http_server`, for the HTTP transp
 
 ## Compatibility
 
-- **Wire.** Additive: a new oneof arm, new messages and a new enum, and version 6 added to the accepted set. `path` keeps field number 1, so every existing envelope decodes unchanged. `IcebergTableRef.catalog` is re-typed, which B8 allows only because the message has never shipped. The B8 tests are the last two named under Wire in [Tests](#tests).
+- **Wire.** Additive: a new oneof arm, new messages and a new enum, and version 7 added to the accepted set. `path` keeps field number 1, so every existing envelope decodes unchanged. `IcebergTableRef.catalog` is re-typed, which B8 allows only because the message has never shipped. The B8 tests are the last two named under Wire in [Tests](#tests).
 - **Tables.** komira writes plain Iceberg v2. On a table it did not create, it writes data files, manifests and snapshot summaries, and nothing else, except under `CREATE OR REPLACE`, which by definition replaces schema, spec and sort order. Other engines read the tables with no komira code (rule B21).
 - **The file-based writer** and its tables are unchanged.
 
