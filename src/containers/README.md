@@ -141,7 +141,7 @@ def main() raises:
     assert_false("d" in index)
     assert_true(index.remove("c"))
     assert_equal(index.pop_oldest().value(), "a")
-    assert_false(index.pop_oldest())  # empty
+    assert_false(Bool(index.pop_oldest()))  # empty
 ```
 
 One value of any type, stored inline, and read back only as that type. `DynValue[MAX_SIZE]` holds one value of any `Movable` type of at most

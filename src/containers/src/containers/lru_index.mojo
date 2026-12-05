@@ -17,12 +17,13 @@
 # was, so the key just inserted is never its own victim.
 #
 # Layout. Each key lives in a slot; the slot arrays (`_keys`, `_sizes`,
-# `_older`, `_newer`) are reserved at `max_count` when the index is made and
-# never grow past it. `_older` and `_newer` link the slots into one list from
+# `_older`, `_newer`, `_free`) are reserved at `max_count` when the index is
+# made and never grow past it. `_older` and `_newer` link the slots into one list from
 # `_oldest` to `_newest` by slot number (`_NIL` ends it). A slot freed by an
 # eviction or a removal goes on `_free` and is the next one used. `_slot_of`
-# maps each key to its slot and holds at most `max_count` keys. Every call is
-# O(1) apart from the hashing of the key; an insert is O(1) per key it
+# maps each key to its slot; it is not reserved up front, and grows as a
+# `Dict` does to hold at most `max_count` keys. Every call is O(1) amortized
+# apart from the hashing of the key, and an insert is O(1) more per key it
 # evicts.
 #
 # Invariants, after every public call:

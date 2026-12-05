@@ -141,10 +141,12 @@ def test_insert_of_a_present_key_replaces_its_size_and_moves_it_to_newest() rais
     # A smaller size gives the bytes back.
     assert_true(index.insert(2, 4, evicted))
     assert_equal(index.used_bytes(), 44)
-    # Growing a present key evicts others, never the key itself.
-    assert_true(index.insert(3, 90, evicted))
+    # Growing a present key evicts others, oldest first, never the key
+    # itself: the order is 3, 1, 2, and key 3 at 100 bytes leaves room for
+    # no other key.
+    assert_true(index.insert(3, 100, evicted))
     _assert_keys(evicted, [1, 2], "evicted by the grown key")
-    assert_equal(index.used_bytes(), 90)
+    assert_equal(index.used_bytes(), 100)
     _assert_keys(_drain(index), [3], "after replacing")
 
 
@@ -267,7 +269,7 @@ def test_remove() raises:
     assert_true(index.remove(4))  # the only key
     assert_equal(len(index), 0)
     assert_equal(index.used_bytes(), 0)
-    assert_false(index.pop_oldest())
+    assert_false(Bool(index.pop_oldest()))
     # The emptied index takes keys again, in order.
     _ = index.insert(7, 1, evicted)
     _ = index.insert(6, 1, evicted)
@@ -276,11 +278,11 @@ def test_remove() raises:
 
 def test_pop_oldest_of_an_empty_index_is_none() raises:
     var index = LruIndex[Int](1, 1)
-    assert_false(index.pop_oldest())
+    assert_false(Bool(index.pop_oldest()))
     var evicted = List[Int]()
     _ = index.insert(1, 1, evicted)
     assert_equal(index.pop_oldest().value(), 1)
-    assert_false(index.pop_oldest())
+    assert_false(Bool(index.pop_oldest()))
     assert_equal(index.used_bytes(), 0)
 
 
@@ -327,7 +329,7 @@ def test_string_keys() raises:
     assert_false("b" in index)
     assert_true(index.remove("a"))
     assert_equal(index.pop_oldest().value(), "c")
-    assert_false(index.pop_oldest())
+    assert_false(Bool(index.pop_oldest()))
 
 
 # --- A list model --------------------------------------------------------------
@@ -423,7 +425,7 @@ def test_a_long_sequence_matches_the_list_model() raises:
         else:
             var got = index.pop_oldest()
             if len(model.keys) == 0:
-                assert_false(got, what + ": pop of empty")
+                assert_false(Bool(got), what + ": pop of empty")
             else:
                 assert_equal(got.value(), model.keys[0], what + ": pop")
                 model.take(0)
