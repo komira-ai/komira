@@ -380,6 +380,25 @@ def test_other_types_date_timestamp_int_and_boolean() raises:
     assert_false(_kept(trues, _cmp("b", BIN_EQ, ScalarValue.from_bool(False))))
 
 
+def test_zoned_timestamp_literal_prunes_exactly_like_the_naive_literal() raises:
+    var ts = IcebergFileEntry()
+    var lo = Int64(1788300000000000)
+    var hi = Int64(1788300001000000)
+    _set_bounds(ts, 5, fixture_long_bytes(lo), fixture_long_bytes(hi))
+    var ops = [BIN_GT, BIN_GE, BIN_EQ, BIN_LT]
+    var ticks = [hi, hi, lo - 1, lo]
+    for i in range(4):
+        var naive = _kept(ts, _cmp("ts", ops[i], ScalarValue.timestamp_micros(ticks[i])))
+        var zoned = _kept(
+            ts,
+            _cmp("ts", ops[i], ScalarValue.timestamp_micros_tz(ticks[i], String("UTC"))),
+        )
+        assert_equal(zoned, naive, "op " + String(i))
+    assert_false(_kept(ts, _cmp("ts", BIN_GT, ScalarValue.timestamp_micros_tz(hi, String("UTC")))))
+    assert_true(_kept(ts, _cmp("ts", BIN_GE, ScalarValue.timestamp_micros_tz(hi, String("UTC")))))
+    assert_false(_kept(ts, _cmp("ts", BIN_EQ, ScalarValue.timestamp_micros_tz(lo - 1, String("UTC")))))
+
+
 def test_conjuncts_the_evaluator_does_not_understand_are_ignored() raises:
     assert_equal(len(_preds(_cmp("id", BIN_EQ, ScalarValue.from_string("x")))), 0)
     assert_equal(len(_preds(_cmp("name", BIN_EQ, _long(5)))), 0)
@@ -569,6 +588,7 @@ def main() raises:
     suite.test[test_nan_is_never_a_bound_and_greater_than_needs_a_nan_count_of_zero]()
     suite.test[test_string_bounds_compare_as_unsigned_bytes_and_may_be_truncated]()
     suite.test[test_other_types_date_timestamp_int_and_boolean]()
+    suite.test[test_zoned_timestamp_literal_prunes_exactly_like_the_naive_literal]()
     suite.test[test_conjuncts_the_evaluator_does_not_understand_are_ignored]()
     suite.test[test_identity_partition_values_skip_entries]()
     suite.test[test_partition_summaries_skip_manifests]()

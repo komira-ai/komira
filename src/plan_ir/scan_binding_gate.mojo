@@ -107,6 +107,7 @@ from plan_expr.expr import (
     EXPR_STRING_FN_N,
     EXPR_UDF_CALL,
     EXPR_UDF_APPLY,
+    EXPR_ZONE_CONVERT,
     expr_tag_name,
 )
 from plan_ir.logical_plan import (
@@ -485,6 +486,12 @@ def check_expr_scan_bindings[
         if not expr._extract:
             return 0
         return check_expr_scan_bindings(resolver, expr.extract_child_ref())
+    if tag == EXPR_ZONE_CONVERT:
+        if not expr._zone_convert:
+            return 0
+        return check_expr_scan_bindings(
+            resolver, expr.zone_convert_child_ref()
+        )
     if tag == EXPR_MATH_FN:
         if not expr._math_fn:
             return 0

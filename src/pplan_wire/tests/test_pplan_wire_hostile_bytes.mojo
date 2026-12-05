@@ -31,14 +31,19 @@
 #                byte that is neither 0 nor 1, a negative LIMIT or
 #                row window, a non-UTF-8 identifier, an Int32 scalar field
 #                (date32, interval months/days) outside Int32.
-#   VERSION GATE versions 0, 1 and 3 refused; and refused BEFORE the body is
-#                read (`version_1` is `scan_full` in the version-1 layout and
-#                `version_3_truncated_body` is truncated: each names the
-#                version, not the misparse or truncation behind it).
+#   ZONE         a scalar's `ts_tz` (version 3) that is not UTF-8, has a
+#                negative length or is cut short.
+#   VERSION GATE versions 0, 1 and 4 refused (2 and 3 are read); and refused
+#                BEFORE the body is read (`version_1` is `scan_full` in the
+#                version-1 layout and `version_4_truncated_body` is truncated:
+#                each names the version, not the misparse or truncation behind
+#                it). The fixtures that are not named `version_*` are version 2
+#                bytes (still read), except `bool_byte_two` and the
+#                `scalar_ts_tz_*` ones, which are version 3.
 #   ENCODER      the encoder refuses a non-UTF-8 path or column name and a
 #                PROJECT count mismatch with the decoder's own message, so no
 #                plan encodes to bytes the decoder refuses.
-#   CONTROLS     the version-3 fixture with its version byte set back to 2 is
+#   CONTROLS     the version-4 fixture with its version byte set back to 3 is
 #                byte-identical to the `scan_full` golden and decodes; a
 #                64-deep expression decodes and a 65-deep one is refused; a
 #                BINARY literal's non-UTF-8 bytes are carried, not refused.
@@ -50,6 +55,7 @@ from arrow.schema import Field
 from containers.slab import Slab
 from plan_expr.expr import Expr
 from plan_expr.fs_descriptor_pod import FsDescriptorPod
+from plan_expr.scalar_value import ScalarValue
 from plan_ir.logical_plan import ExprArray
 from physical_plan.physical_plan import MorselOp, ParquetSourceData
 from pplan_wire import pplan_from_bytes, pplan_to_bytes
@@ -224,10 +230,18 @@ def test_hostile_fixtures_are_refused_by_exact_message() raises:
     # more byte. Read under the current layout it would misparse; the version
     # gate refuses it first.
     _check("version_1", "PPLAN_WIRE_BAD_VERSION: 1", f)
-    _check("version_3", "PPLAN_WIRE_BAD_VERSION: 3", f)
+    _check("version_4", "PPLAN_WIRE_BAD_VERSION: 4", f)
     # The body after this version is TRUNCATED. A gate that ran after (or
     # instead of) the parse would name the truncation; the version must win.
-    _check("version_3_truncated_body", "PPLAN_WIRE_BAD_VERSION: 3", f)
+    _check("version_4_truncated_body", "PPLAN_WIRE_BAD_VERSION: 4", f)
+    # ---- a scalar's ts_tz (version 3): the last string of the scalar -------
+    _check("scalar_ts_tz_invalid_utf8", "PPLAN_WIRE_BAD_UTF8: string at 218", f)
+    _check(
+        "scalar_ts_tz_length_negative",
+        "PPLAN_WIRE_NEGATIVE_COUNT: string length -1",
+        f,
+    )
+    _check("scalar_ts_tz_truncated", "PPLAN_WIRE_TRUNCATED: need 5 at 218", f)
     # ---- memory safety: LAST, because before the bound was overflow-safe this
     # fixture read past the buffer, and a crash here must not hide the
     # verdicts above.
@@ -243,14 +257,14 @@ def test_hostile_fixtures_are_refused_by_exact_message() raises:
         raise Error(msg)
 
 
-def test_version_3_is_scan_full_with_one_byte_changed() raises:
-    """The version-gate control. Setting the version byte of `version_3` back
-    to 2 yields the `scan_full` golden EXACTLY, and that decodes: so the
-    version, and nothing else, is what `version_3` is refused for."""
-    var hostile = _hostile(String("version_3"))
+def test_version_4_is_scan_full_with_one_byte_changed() raises:
+    """The version-gate control. Setting the version byte of `version_4` back
+    to 3 yields the `scan_full` golden EXACTLY, and that decodes: so the
+    version, and nothing else, is what `version_4` is refused for."""
+    var hostile = _hostile(String("version_4"))
     var golden = _read_hex(_GOLDEN_DIR + "scan_full.hex")
-    assert_equal(hostile[4], UInt8(3))
-    hostile[4] = UInt8(2)
+    assert_equal(hostile[4], UInt8(4))
+    hostile[4] = UInt8(3)
     assert_equal(len(hostile), len(golden))
     for i in range(len(golden)):
         assert_equal(hostile[i], golden[i], "byte " + String(i))
@@ -331,6 +345,23 @@ def test_encoder_refuses_a_non_utf8_path() raises:
     )
 
 
+def test_encoder_refuses_a_non_utf8_scalar_zone() raises:
+    # A bare filter literal: the zone's length prefix sits at byte 191, so its
+    # payload is at 199.
+    var ops = Slab[MorselOp]()
+    ops.append(
+        MorselOp.filter(
+            Expr.literal(
+                ScalarValue.timestamp_micros_tz(Int64(0), _not_utf8(0xFF, "UTC"))
+            )
+        )
+    )
+    assert_equal(
+        _encode_error(_source(String("bare.parquet")), ops),
+        "PPLAN_WIRE_BAD_UTF8: string at 199",
+    )
+
+
 def test_encoder_refuses_a_non_utf8_column_name() raises:
     var ops = Slab[MorselOp]()
     ops.append(MorselOp.filter(Expr.col_ref(_not_utf8(0xC3, "("))))
@@ -355,7 +386,7 @@ def test_encoder_refuses_a_project_name_count_mismatch() raises:
 
 
 def main() raises:
-    test_version_3_is_scan_full_with_one_byte_changed()
+    test_version_4_is_scan_full_with_one_byte_changed()
     test_bool_byte_two_is_scan_bare_with_one_byte_changed()
     test_expression_depth_bound_is_exact()
     test_binary_literal_bytes_are_carried_not_refused()
@@ -367,6 +398,11 @@ def main() raises:
     except e:
         print("FAIL encode non-UTF-8 path: " + String(e))
         failed.append(String("encode_path"))
+    try:
+        test_encoder_refuses_a_non_utf8_scalar_zone()
+    except e:
+        print("FAIL encode non-UTF-8 scalar zone: " + String(e))
+        failed.append(String("encode_scalar_zone"))
     try:
         test_encoder_refuses_a_non_utf8_column_name()
     except e:

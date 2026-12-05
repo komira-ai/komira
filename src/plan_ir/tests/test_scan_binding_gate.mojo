@@ -611,6 +611,14 @@ def test_two_child_expressions_descend_both_sides() raises:
     _gate_expr(Expr.map_get(_subq(5), _subq(6)), 2, _hs(5, 6))
 
 
+def test_zone_convert_descends_its_child() raises:
+    _gate_expr(
+        Expr.zone_convert(_subq(7), String("UTC"), String("UTC")),
+        1,
+        _hs(7),
+    )
+
+
 def test_when_walks_every_condition_result_and_default() raises:
     var cases = List[WhenCaseData]()
     cases.append(WhenCaseData(_subq(1), _subq(2)))

@@ -352,6 +352,11 @@ message WireScalar {
   ScalarTimeUnit time_unit = 17;
   int64 dec256_high_lo = 18;
   int64 dec256_high_hi = 19;
+  // The zone tag of a TIMESTAMP scalar (`ScalarValue.ts_tz`, Arrow's
+  // `Field._tz`): absent or empty for a naive timestamp, which is what a plan
+  // written before this field meant. `ts_micros` holds UTC ticks either way.
+  // `optional`, so a naive scalar is written as before, byte for byte.
+  optional string ts_tz = 21;
   // Field number 20 and the name `error_code` are reserved: no field may
   // use either.
   reserved 20;
@@ -697,6 +702,59 @@ message WireExtract {
   // exist rather than failing.
   ExtractField unit = 1;
   WireExpr child = 2;
+}
+
+// `ZoneConvertData` — `EXPR_ZONE_CONVERT`, a timestamp read or written in a
+// time zone (docs/design/time_zone_conversion.md, section 2). The child's
+// type and `result_tz` pick the shape: a naive child with `result_tz` set is
+// a LOCALIZE in `zone`; a zoned child with `result_tz` empty is a TO-LOCAL in
+// `zone`; a zoned child with `zone` empty is a RETAG to `result_tz`. Every
+// other combination is refused when the plan is checked. The codec checks
+// only the policies' vocabularies; an engine refuses a zone it does not
+// serve, by name, before it reads a row.
+message WireZoneConvert {
+  WireExpr child = 1;
+  // The zone whose wall clock is read or written; "" only for a retag.
+  string zone = 2;
+  // The result's `Field._tz`; "" for a naive result.
+  string result_tz = 3;
+  // Read by a localize only; a to-local or a retag carries GAP_ERROR.
+  ZoneGapPolicy gap = 4;
+  // Read by a localize only; a to-local or a retag carries FOLD_ERROR.
+  ZoneFoldPolicy fold = 5;
+}
+
+// How a localize settles a wall clock the zone's clock skipped. The engine's
+// `ZONE_GAP_*` (`plan_expr/zone_policy.mojo`), wire = engine + 1. Wire 0 is
+// refused.
+enum ZoneGapPolicy {
+  GAP_WIRE_UNSPECIFIED = 0;
+  // Raise, naming the zone and the local time.
+  GAP_ERROR = 1;
+  // The row is NULL.
+  GAP_NULL = 2;
+  // Read in the offset before the gap (DuckDB).
+  GAP_OFFSET_BEFORE = 3;
+  // The transition instant (pandas `shift_forward`).
+  GAP_TRANSITION = 4;
+  // One tick of the child's unit before the transition (pandas
+  // `shift_backward`).
+  GAP_BEFORE_TRANSITION = 5;
+}
+
+// How a localize settles a wall clock the zone's clock showed twice. The
+// engine's `ZONE_FOLD_*` (`plan_expr/zone_policy.mojo`), wire = engine + 1.
+// Wire 0 is refused.
+enum ZoneFoldPolicy {
+  FOLD_WIRE_UNSPECIFIED = 0;
+  // Raise, naming the zone and the local time.
+  FOLD_ERROR = 1;
+  // The row is NULL.
+  FOLD_NULL = 2;
+  // The earlier of the two instants.
+  FOLD_EARLIER = 3;
+  // The later of the two instants (DuckDB).
+  FOLD_LATER = 4;
 }
 
 // `MathFnData` — `EXPR_MATH_FN`, UNARY scalar math (sin / cos / sqrt / asin /
@@ -1155,6 +1213,10 @@ message WireExpr {
     // Field 27, ARM 26. The design's arm for a UDF call by `UdfRef` index
     // (optimized_plan_udfs.md §10.4).
     WireUdfApply udf_apply = 27;
+    // Field 28, ARM 27. APPENDED, so the field number and the arm ordinal
+    // stay one apart exactly as every arm above does — see the ordinal
+    // warning on the `extract` arm.
+    WireZoneConvert zone_convert = 28;
   }
 }
 

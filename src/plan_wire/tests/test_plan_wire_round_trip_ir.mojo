@@ -158,7 +158,7 @@ from plan_expr.expr import (
     EXPR_SUBSTRING,
     EXPR_STRING_OP, EXPR_REGEXP, EXPR_STRUCT_FIELD, EXPR_STRUCT_FIELD_IDX,
     EXPR_MAP_GET, EXPR_JSON_EXTRACT, EXPR_WINDOW_FN,
-    EXPR_BETWEEN, EXPR_SORT_KEY, EXPR_UDF_CALL,
+    EXPR_BETWEEN, EXPR_SORT_KEY, EXPR_UDF_CALL, EXPR_ZONE_CONVERT,
     MATH_SIN, MATH_COS, MATH_SQRT, MATH_ASIN, MATH_RADIANS,
     MATH_CEIL, MATH_FLOOR, MATH_LN, MATH_EXP, MATH_LOG10, MATH_LOG2,
     MATH_TAN, MATH_ATAN, MATH_ACOS, MATH_COT, MATH_DEGREES, MATH_CBRT,
@@ -654,7 +654,7 @@ def _schema_ir(s: Schema) raises -> String:
 
 
 def _scalar_ir(v: ScalarValue) -> String:
-    """All TWENTY `var`s on `ScalarValue`. It is a flat union whose live arm is
+    """All TWENTY-ONE `var`s on `ScalarValue`. It is a flat union whose live arm is
     (`_kind`, `dtype`) and every other slot is zero — which is exactly why a
     single-kind corpus leaves seventeen of them untested."""
     return (
@@ -677,6 +677,7 @@ def _scalar_ir(v: ScalarValue) -> String:
         + " time_unit=" + String(Int(v.time_unit))
         + " dec256_high_lo=" + String(Int(v.dec256_high_lo))
         + " dec256_high_hi=" + String(Int(v.dec256_high_hi))
+        + " ts_tz=" + v.ts_tz
         + ")"
     )
 
@@ -789,6 +790,15 @@ def _expr_ir(e: Expr) raises -> String:
         return (
             String("E:extract(unit=") + String(Int(e.extract_unit()))
             + "," + _expr_ir(e.extract_child_ref()) + ")"
+        )
+    if e.tag == EXPR_ZONE_CONVERT:
+        # `ZoneConvertData`'s four `var`s and the child.
+        return (
+            String("E:zone(zone=") + e.zone_convert_zone()
+            + ",result_tz=" + e.zone_convert_result_tz()
+            + ",gap=" + String(Int(e.zone_convert_gap()))
+            + ",fold=" + String(Int(e.zone_convert_fold()))
+            + "," + _expr_ir(e.zone_convert_child_ref()) + ")"
         )
     if e.tag == EXPR_MATH_FN:
         return (

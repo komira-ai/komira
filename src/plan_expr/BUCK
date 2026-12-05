@@ -19,7 +19,9 @@ mojo_library(
         "tests/test_expr_render_value_identity.mojo",
         "tests/test_expr_walk_field.mojo",
         "tests/test_expr_walk_refs.mojo",
+        "tests/test_expr_zone_convert.mojo",
         "tests/test_fs_descriptor_url_prefix.mojo",
+        "tests/test_scalar_value_zone.mojo",
         "tests/test_sdk_expr.mojo",
         "tests/test_temporal_delta.mojo",
         "tests/test_typed_schema_builders.mojo",
@@ -27,6 +29,7 @@ mojo_library(
         "tests/test_typed_schema_or_returns.mojo",
         "tests/test_typed_schema_tags.mojo",
         "tests/test_udf_apply_expr.mojo",
+        "tests/test_zone_convert_rules.mojo",
     ],
     visibility = ["PUBLIC"],
 )

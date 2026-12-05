@@ -28,6 +28,7 @@ from plan_expr.expr import (
     EXPR_SUBSTRING,
     EXPR_UDF_CALL,
     EXPR_UNARY_OP,
+    EXPR_ZONE_CONVERT,
     Expr,
     UN_IS_NOT_NULL,
     UN_IS_NULL,
@@ -200,6 +201,15 @@ def _collect_predicate_col_refs(
             _collect_predicate_col_refs(
                 expr.string_fn_child_ref(), schema, out, unhandled_tag
             )
+        return
+    # ZONE_CONVERT is NULL exactly where its child is NULL for every gap and
+    # fold policy except the `*_NULL` ones, and those fire only in a zone with
+    # a gap or a fold. Only "UTC" is served, and UTC has neither, so the
+    # child's columns are this node's input validity.
+    if expr.tag == EXPR_ZONE_CONVERT:
+        _collect_predicate_col_refs(
+            expr.zone_convert_child_ref(), schema, out, unhandled_tag
+        )
         return
     # No arm: reported, not guessed. Among the tags without one are `WHEN`
     # (nullity depends on the branch taken), `AGG_FN`, `BETWEEN`,

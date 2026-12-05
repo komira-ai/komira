@@ -3,7 +3,7 @@
 # =============================================================================
 #
 # THE FIELD-NUMBER CENSUS of `komira.plan.v1`, part 2 of 3: the expression
-# messages (WireColRef to WireWindowFn, WireExpr and its 25 arms, and
+# messages (WireColRef to WireWindowFn, WireExpr and its arms, and
 # WireAggExpr). How a message is pinned, and why, is in the header of
 # test_plan_field_numbers_scan.mojo (part 1); the same helpers are restated
 # here, since a welded test is one source file.
@@ -46,6 +46,7 @@ from plan_proto.plan import (
     WireWhen,
     WireWhenCase,
     WireWindowFn,
+    WireZoneConvert,
 )
 
 
@@ -499,7 +500,7 @@ def test_when(mut L: _Ledger) raises:
 
 def test_functions_of_one_child(mut L: _Ledger) raises:
     """WireAggFn, WireExtract, WireMathFn and WireStringFn: 1 op (or unit),
-    2 child."""
+    2 child. WireZoneConvert: 1 child, 2 zone, 3 result_tz, 4 gap, 5 fold."""
     var b = List[UInt8]()
     _u(L, b, "WireAggFn.op", 4)
     _m(L, b, "WireAggFn.child", _expr(L, 24))
@@ -531,6 +532,20 @@ def test_functions_of_one_child(mut L: _Ledger) raises:
     assert_equal(sf.op.number(), 8, "WireStringFn: sf.op.number()")
     assert_equal(_idx(sf.child[0]), 29, "WireStringFn: _idx(sf.child[0])")
     _same(encode_proto(sf), s, "WireStringFn")
+
+    var zb = List[UInt8]()
+    _m(L, zb, "WireZoneConvert.child", _expr(L, 27))
+    _s(L, zb, "WireZoneConvert.zone", "Europe/Paris")
+    _s(L, zb, "WireZoneConvert.result_tz", "UTC")
+    _u(L, zb, "WireZoneConvert.gap", 4)
+    _u(L, zb, "WireZoneConvert.fold", 3)
+    var z = decode_proto[WireZoneConvert](zb.copy())
+    assert_equal(_idx(z.child[0]), 27, "WireZoneConvert: _idx(z.child[0])")
+    assert_equal(z.zone, "Europe/Paris", "WireZoneConvert: z.zone")
+    assert_equal(z.result_tz, "UTC", "WireZoneConvert: z.result_tz")
+    assert_equal(z.gap.number(), 4, "WireZoneConvert: z.gap.number()")
+    assert_equal(z.fold.number(), 3, "WireZoneConvert: z.fold.number()")
+    _same(encode_proto(z), zb, "WireZoneConvert")
 
 
 def test_math_fn2_and_string_fn_n(mut L: _Ledger) raises:
@@ -754,6 +769,8 @@ def _arm_of(e: WireExpr) -> String:
         out.append("udf_call")
     if len(e.udf_apply) > 0:
         out.append("udf_apply")
+    if len(e.zone_convert) > 0:
+        out.append("zone_convert")
     var joined = String("")
     for i in range(len(out)):
         joined += (String(",") if i > 0 else String("")) + out[i]
@@ -761,13 +778,14 @@ def _arm_of(e: WireExpr) -> String:
 
 
 def test_expr_arms(mut L: _Ledger) raises:
-    """oneof node { 2 col_ref .. 27 udf_apply } (1 is reserved): each arm,
+    """oneof node { 2 col_ref .. 28 zone_convert } (1 is reserved): each arm,
     written under its ledger number, decodes as that arm by name."""
     var arms = _names(
         "col_ref col_idx literal binary_op unary_op alias in_list cast"
         + " correlated_subquery when agg_fn extract math_fn math_fn2 substring"
         + " string_op regexp struct_field struct_field_idx map_get json_extract"
         + " window_fn string_fn string_fn_n udf_call udf_apply"
+        + " zone_convert"
     )
     for k in range(len(arms)):
         var q = "WireExpr." + arms[k]
@@ -876,6 +894,11 @@ WireAggFn.op 1
 WireAggFn.child 2
 WireExtract.unit 1
 WireExtract.child 2
+WireZoneConvert.child 1
+WireZoneConvert.zone 2
+WireZoneConvert.result_tz 3
+WireZoneConvert.gap 4
+WireZoneConvert.fold 5
 WireMathFn.op 1
 WireMathFn.child 2
 WireMathFn2.op 1
@@ -950,6 +973,7 @@ WireExpr.string_fn 24
 WireExpr.string_fn_n 25
 WireExpr.udf_call 26
 WireExpr.udf_apply 27
+WireExpr.zone_convert 28
 WireAggExpr.func 1
 WireAggExpr.has_child0 2
 WireAggExpr.child0 3
