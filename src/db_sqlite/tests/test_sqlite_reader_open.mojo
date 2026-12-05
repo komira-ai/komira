@@ -178,6 +178,26 @@ def test_table_name_in_another_case_reads_the_one_table() raises:
     assert_equal(_row_count(path, "orders"), 1)
 
 
+def test_table_name_case_folds_ascii_only() raises:
+    """As in SQLite, only A-Z fold: "Été" and "été" are two tables, and a
+    name matches the one whose non-ASCII letters it spells the same."""
+    var path = mkdtemp() + "/accents.db"
+    var ddl: List[String] = [
+        String('CREATE TABLE "Été" (a INTEGER)'),
+        String('INSERT INTO "Été" VALUES (1)'),
+        String('CREATE TABLE "été" (a INTEGER)'),
+        String('INSERT INTO "été" VALUES (1)'),
+        String('INSERT INTO "été" VALUES (2)'),
+    ]
+    _exec_all(path, ddl)
+    assert_equal(_row_count(path, "ÉTÉ"), 1)
+    assert_equal(_row_count(path, "éTé"), 2)
+    assert_equal(
+        _table_error(path, "ete"),
+        String("DATABASE_TABLE_NOT_FOUND: read sqlite:") + path + " table=ete",
+    )
+
+
 def test_table_name_with_quotes_is_read_as_a_name() raises:
     var path = mkdtemp() + "/quoted.db"
     var ddl: List[String] = [

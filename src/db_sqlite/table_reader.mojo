@@ -82,7 +82,6 @@ from db_sqlite.ffi import (
     sqlite3_prepare_v2,
     sqlite3_step,
     sqlite3_finalize,
-    sqlite3_bind_text,
     sqlite3_column_count,
     sqlite3_column_type,
     sqlite3_column_int64,
@@ -391,24 +390,29 @@ struct _Connection(Movable):
 
 struct _Statement(Movable):
     # SAFETY (FFI-POD opaque handle): `handle` is a `sqlite3_stmt*`, never
-    # dereferenced on the Mojo side. NULL marks a statement already finalized
-    # (or the empty statement of blank SQL); `finalize` and `__deinit__`
-    # finalize a non-NULL handle exactly once and leave NULL behind.
+    # dereferenced on the Mojo side. `live` says whether it holds a statement
+    # to finalize: it is set only from a handle sqlite wrote (non-NULL after a
+    # successful prepare), and `finalize` and `__deinit__` finalize a live
+    # handle exactly once. The handle's value is never read once `live` is
+    # False, so no NULL sentinel is relied on.
     var handle: SqliteHandle
+    var live: Bool
 
-    def __init__(out self, handle: SqliteHandle):
-        self.handle = handle
+    def __init__(out self):
+        """A statement slot that holds no statement yet."""
+        self.handle = sqlite_null_handle()
+        self.live = False
 
     def finished(self) -> Bool:
-        return Int(self.handle) == 0
+        return not self.live
 
     def finalize(mut self):
-        if Int(self.handle) != 0:
+        if self.live:
             _ = sqlite3_finalize(self.handle)
-            self.handle = sqlite_null_handle()
+            self.live = False
 
     def __deinit__(deinit self):
-        if Int(self.handle) != 0:
+        if self.live:
             _ = sqlite3_finalize(self.handle)
 
 
@@ -439,7 +443,10 @@ def _prepare(
             _FFI_ORIGIN
         ](),
     )
+    # sqlite writes the out-slot on every call: the statement, or NULL for blank
+    # text and for a failure.
     stmt.handle = stmt_local
+    stmt.live = rc == SQLITE_OK and Int(stmt_local) != 0
     if rc != SQLITE_OK:
         return (rc, start)
     return (rc, Int(tail_local) - Int(base))
@@ -455,13 +462,13 @@ def _prepare_one(
     """Prepare `sql`, which must hold exactly one statement: anything after the
     first statement except blank space, semicolons and comments is refused."""
     var sql_buf = _nul_terminated(sql)
-    var first = _Statement(sqlite_null_handle())
+    var first = _Statement()
     var at = _prepare(conn, sql_buf, 0, first)
     if at[0] != SQLITE_OK:
         raise _read_failure(
             path, table, sqlite3_extended_errcode(conn.handle), busy_timeout_ms
         )
-    var rest = _Statement(sqlite_null_handle())
+    var rest = _Statement()
     var after = _prepare(conn, sql_buf, at[1], rest)
     if after[0] != SQLITE_OK or not rest.finished():
         raise Error(
@@ -478,37 +485,24 @@ def _resolve_table(
     table: Optional[String],
     busy_timeout_ms: Int,
 ) raises -> String:
-    """The name `table` has in the database: SQLite matches a table or view
-    name without case, and cannot hold two that differ only in case."""
+    """The name `table` has in the database. SQLite matches a table or view
+    name ignoring ASCII case (and so cannot hold two that differ only in
+    case); the names are compared here the same way, byte for byte."""
     var stmt = _prepare_one(
         conn,
-        "SELECT name FROM sqlite_schema WHERE type IN ('table', 'view') AND"
-        " name = ?1 COLLATE NOCASE",
+        "SELECT name FROM sqlite_schema WHERE type IN ('table', 'view')",
         path,
         table,
         busy_timeout_ms,
     )
-    var name_buf = _nul_terminated(table.value())
-    # SAFETY: `name_buf` outlives the step below (keepalive after it); the
-    # byte count excludes the NUL, so a name holding a NUL is compared whole.
-    # The NULL destructor is SQLITE_STATIC: sqlite reads the bytes in place
-    # during the step and keeps no pointer after the statement is finalized.
-    _ = sqlite3_bind_text(
-        stmt.handle,
-        Int32(1),
-        name_buf.unsafe_ptr().unsafe_mut_cast[False]().unsafe_origin_cast[
-            _FFI_ORIGIN
-        ](),
-        Int32(len(name_buf) - 1),
-        _ffi_null_byte(),
-    )
+    var want = table.value()
     var rc = sqlite3_step(stmt.handle)
-    if rc == SQLITE_ROW:
+    while rc == SQLITE_ROW:
         var p = sqlite3_column_text(stmt.handle, Int32(0))
         var raw = _copy_bytes(p, Int(sqlite3_column_bytes(stmt.handle, Int32(0))))
-        _ = name_buf
-        return String(unsafe_from_utf8=Span(raw))
-    _ = name_buf
+        if _same_name(raw, want):
+            return String(unsafe_from_utf8=Span(raw))
+        rc = sqlite3_step(stmt.handle)
     if rc == SQLITE_DONE:
         raise Error(
             String("DATABASE_TABLE_NOT_FOUND: read ") + _location(path, table)
@@ -516,6 +510,23 @@ def _resolve_table(
     raise _read_failure(
         path, table, sqlite3_extended_errcode(conn.handle), busy_timeout_ms
     )
+
+
+def _same_name(stored: List[UInt8], asked: String) -> Bool:
+    """SQLite's name rule: equal bytes after folding ASCII A-Z to a-z."""
+    var b = asked.as_bytes()
+    if len(stored) != len(b):
+        return False
+    for i in range(len(b)):
+        if _ascii_lower(stored[i]) != _ascii_lower(b[i]):
+            return False
+    return True
+
+
+def _ascii_lower(c: UInt8) -> UInt8:
+    if c >= UInt8(ord("A")) and c <= UInt8(ord("Z")):
+        return c + UInt8(32)
+    return c
 
 
 # =============================================================================
