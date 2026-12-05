@@ -113,6 +113,7 @@ from plan_expr.expr import (
 )
 from sql.sql_fn_table import (
     CAST_DESUGAR_NAME,
+    LIST_GET_DESUGAR_NAME,
     CONST_FALSE,
     CONST_INT_ZERO,
     CONST_TRUE,
@@ -140,6 +141,7 @@ from sql.sql_fn_table import (
     DSG_LEAST,
     DSG_LAST_DAY,
     DSG_LEFT,
+    DSG_LIST_GET,
     DSG_MAKE_DATE,
     DSG_MAKE_TS_MS,
     DSG_MAKE_TS_NS,
@@ -150,6 +152,7 @@ from sql.sql_fn_table import (
     DSG_NULLIF,
     DSG_PI,
     DSG_RIGHT,
+    DSG_SPLIT_PART,
     DSG_STRING_SPLIT,
     DSG_STRUCT_EXTRACT,
     DSG_STRUCT_EXTRACT_AT,
@@ -266,6 +269,11 @@ def test_lowering_rows_2() raises:
     _lowers("str_split", FNK_DESUGAR, DSG_STRING_SPLIT, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("string_to_array", FNK_DESUGAR, DSG_STRING_SPLIT, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("split", FNK_DESUGAR, DSG_STRING_SPLIT, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    _lowers("split_part", FNK_DESUGAR, DSG_SPLIT_PART, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    _lowers(LIST_GET_DESUGAR_NAME, FNK_DESUGAR, DSG_LIST_GET, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    _lowers("list_extract", FNK_DESUGAR, DSG_LIST_GET, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    _lowers("list_element", FNK_DESUGAR, DSG_LIST_GET, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
+    _lowers("array_extract", FNK_DESUGAR, DSG_LIST_GET, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("json_extract", FNK_DESUGAR, DSG_JSON_EXTRACT, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("json_extract_path", FNK_DESUGAR, DSG_JSON_EXTRACT, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("json_extract_string", FNK_DESUGAR, DSG_JSON_EXTRACT_TEXT, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)

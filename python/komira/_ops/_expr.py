@@ -372,6 +372,20 @@ class StructField:
 
 
 @dataclass(frozen=True, slots=True)
+class ListGet:
+    """The element of a list value at the 1-based `index`: from the start when
+    the index is above 0, from the end when it is below 0 (-1 is the last);
+    0, an index past either end, a missing list or index give a missing value."""
+
+    parent: "Node"
+    index: "Node"
+
+    def __post_init__(self):
+        _need_node(self.parent, "parent", "ListGet")
+        _need_node(self.index, "index", "ListGet")
+
+
+@dataclass(frozen=True, slots=True)
 class Alias:
     """An expression with an explicit output name."""
 
@@ -508,6 +522,7 @@ Node = (
     | MathFn2
     | Extract
     | StructField
+    | ListGet
     | Alias
     | UdfCall
 )
@@ -530,6 +545,7 @@ EXPR_NODES = (
     MathFn2,
     Extract,
     StructField,
+    ListGet,
     Alias,
     UdfCall,
 )

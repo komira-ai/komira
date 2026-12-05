@@ -157,7 +157,7 @@ from plan_expr.expr import (
     EXPR_WHEN, EXPR_AGG_FN, EXPR_EXTRACT, EXPR_MATH_FN, EXPR_MATH_FN2,
     EXPR_SUBSTRING,
     EXPR_STRING_OP, EXPR_REGEXP, EXPR_STRUCT_FIELD, EXPR_STRUCT_FIELD_IDX,
-    EXPR_MAP_GET, EXPR_JSON_EXTRACT, EXPR_WINDOW_FN,
+    EXPR_MAP_GET, EXPR_LIST_GET, EXPR_JSON_EXTRACT, EXPR_WINDOW_FN,
     EXPR_BETWEEN, EXPR_SORT_KEY, EXPR_UDF_CALL,
     MATH_SIN, MATH_COS, MATH_SQRT, MATH_ASIN, MATH_RADIANS,
     MATH_CEIL, MATH_FLOOR, MATH_LN, MATH_EXP, MATH_LOG10, MATH_LOG2,
@@ -926,6 +926,13 @@ def _expr_ir(e: Expr) raises -> String:
         return (
             String("E:mapget(parent=") + _expr_ir(e.map_get_parent_ref())
             + ",key=" + _expr_ir(e.map_get_key_ref()) + ")"
+        )
+    if e.tag == EXPR_LIST_GET:
+        # Two children of the same type in a non-interchangeable order; the
+        # text names each slot so a crossed pair is a diff.
+        return (
+            String("E:listget(parent=") + _expr_ir(e.list_get_parent_ref())
+            + ",index=" + _expr_ir(e.list_get_index_ref()) + ")"
         )
     if e.tag == EXPR_JSON_EXTRACT:
         # ★ `output_type` IS READ BY NO OTHER LEG AT ANY VALUE ON ANY OP. The
@@ -3212,6 +3219,49 @@ def test_a_map_get_round_trips_with_asymmetric_children() raises:
     _assert_round_trips(
         String("project(mp[lit(\"city\")], mp[col(s)])"),
         LogicalPlan.project(e^, _scan(String("t"), String("/x.orc"))),
+    )
+
+
+def test_a_list_get_round_trips_with_asymmetric_children() raises:
+    """A list subscript keeps its parent and its index in their own slots.
+
+    `ListGetData.parent` and `.index` are both `Expr`, carried as two separate
+    recursion boxes, so a codec that wrote one into the other's slot emits a
+    structurally valid message. A constant index and a per-row (column) index
+    are both here, over a `LIST<INT64>` column, and the projection's inferred
+    field is the list's element type, so the schema leg also sees the parent."""
+    var sb = SchemaBuilder()
+    sb.add_field(Field("a", ArrowType.INT64, False))
+    sb.add_field(Field.list_of("ls", ArrowType.INT64, True))
+    var scan = LogicalPlan.scan_from_source(
+        SourceVariant(
+            tag=SOURCE_VARIANT_ORC,
+            binding=_binding(String("t"), String("/x.orc")),
+        ),
+        sb.build(),
+    )
+    var const_index = Expr.list_get(
+        Expr.col_ref("ls"), Expr.literal(ScalarValue.from_int64(Int64(-1)))
+    )
+    var row_index = Expr.list_get(Expr.col_ref("ls"), Expr.col_ref("a"))
+    assert_true(
+        _expr_ir(row_index.list_get_parent_ref())
+        != _expr_ir(row_index.list_get_index_ref()),
+        "the per-row ListGet's parent and index compare EQUAL, so a crossed"
+        + " pair would be invisible. Both slots are `Expr`; only an asymmetric"
+        + " corpus can tell them apart.",
+    )
+    var e = ExprArray()
+    e.append(Expr.alias(const_index^, String("lc")))
+    e.append(Expr.alias(row_index^, String("lr")))
+    var plan = LogicalPlan.project(e^, scan^)
+    assert_true(
+        plan.output_schema.field_arrow_type(0) == ArrowType.INT64
+        and plan.output_schema.field_nullable(0),
+        "the projection's inferred field is not the nullable element type",
+    )
+    _assert_round_trips(
+        String("project(ls[lit(-1)], ls[col(a)])"), plan^
     )
 
 
@@ -5774,6 +5824,7 @@ def _wire_slot_registry() -> List[String]:
     r.append(String("WireExpr|24|string_fn|WireStringFn|"))
     r.append(String("WireExpr|25|string_fn_n|WireStringFnN|"))
     r.append(String("WireExpr|26|udf_call|WireUdfCall|"))
+    r.append(String("WireExpr|28|list_get|WireListGet|"))
     r.append(String("WireExtract|1|unit||ExtractField"))
     r.append(String("WireExtract|2|child|WireExpr|"))
     r.append(String("WireField|1|name||"))
@@ -5818,6 +5869,8 @@ def _wire_slot_registry() -> List[String]:
     r.append(String("WireLimitNode|1|n||"))
     r.append(String("WireLimitNode|2|offset||"))
     r.append(String("WireLimitNode|3|child|WirePlan|"))
+    r.append(String("WireListGet|1|parent|WireExpr|"))
+    r.append(String("WireListGet|2|index|WireExpr|"))
     r.append(String("WireMapGet|1|parent|WireExpr|"))
     r.append(String("WireMapGet|2|key|WireExpr|"))
     r.append(String("WireMathFn|1|op||MathFn1"))
@@ -7653,7 +7706,10 @@ def _parquet_leaf_b() raises -> LogicalPlan:
     )
 
 
-comptime _WIRE_SLOTS_REACHED_FLOOR: Int = 289
+# 289 -> 292: the three slots of the list subscript, `WireExpr.list_get`,
+# `WireListGet.parent` and `WireListGet.index`, which the corpus's `list_get`
+# row reaches.
+comptime _WIRE_SLOTS_REACHED_FLOOR: Int = 292
 # ⚠ `WireExpr.col_idx` AND `WireColIdx.index` ARE NOT REACHED, AND THE FORMAT
 # DID NOT LOSE THEM — the encoder still writes both and `plan.proto` still
 # declares them. A DECODED plan carrying one is refused by the value gate
@@ -8080,6 +8136,7 @@ def _obs_exprs(v: Int) raises -> ExprArray:
     e.append(Expr.alias(Expr.struct_field(Expr.col_ref("st"), String("k") if v == 0 else String("v")), String("sf")))
     e.append(Expr.alias(Expr.struct_field_idx(Expr.col_ref("st"), v), String("sfi")))
     e.append(Expr.alias(Expr.map_get(Expr.col_ref("mp"), Expr.col_ref("s") if v == 0 else Expr.literal(ScalarValue.from_string(String("k")))), String("mg")))
+    e.append(Expr.alias(Expr.list_get(Expr.col_ref("s") if v == 0 else Expr.col_ref("js"), Expr.col_ref("a") if v == 0 else Expr.literal(ScalarValue.from_int64(Int64(-1)))), String("lg")))
     e.append(Expr.alias(Expr.json_extract_string(Expr.col_ref("js"), String("$.a") + String(v)) if v == 0 else Expr.json_extract_json(Expr.col_ref("js"), String("$.b")), String("jx")))
     return e^
 
@@ -8630,7 +8687,9 @@ moves."""
 
 # 2794 -> 2796: the corpus holds two joins, and each now writes the new
 # `WireJoinNode.build_side` slot (JoinBuildSide), one enum site apiece.
-comptime _ENUM_MUTATION_SITES_PIN: Int = 2796
+# 2796 -> 2805: the corpus's `list_get` row, whose parent and index children
+# write enum slots of their own in both variants (the census's measured count).
+comptime _ENUM_MUTATION_SITES_PIN: Int = 2805
 """How many perturbation sites `_census` mutated with the ENUM operator.
 
 The reach is per-column, not per-node: `WireField.dtype_code` IS ON EVERY
@@ -9070,6 +9129,7 @@ def main() raises:
         test_the_struct_field_twins_round_trip_as_two_different_nodes
     ]()
     suite.test[test_a_map_get_round_trips_with_asymmetric_children]()
+    suite.test[test_a_list_get_round_trips_with_asymmetric_children]()
     suite.test[
         test_the_json_extract_field_no_render_reads_deviates_and_round_trips
     ]()

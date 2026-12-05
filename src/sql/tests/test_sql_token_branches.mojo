@@ -71,6 +71,8 @@ from sql.sql_token import (
     TK_LIKE_SYM,
     TK_TILDE,
     TK_NTILDE,
+    TK_LBRACK,
+    TK_RBRACK,
 )
 
 
@@ -255,6 +257,19 @@ def test_token_fields() raises:
     assert_equal(u.text, "7")
     assert_equal(u.int_val, Int64(7))
     assert_equal(u.float_val, 0.5)
+
+
+def test_brackets_lex_as_subscript_tokens() raises:
+    """`[` and `]` are their own tokens, and a lone colon inside a subscript
+    stays refused with a message that names list slices as unsupported."""
+    _assert_kinds(
+        "s[1]",
+        [Int(TK_IDENT), Int(TK_LBRACK), Int(TK_INT), Int(TK_RBRACK), Int(TK_EOF)],
+    )
+    _assert_kinds("[]", [Int(TK_LBRACK), Int(TK_RBRACK), Int(TK_EOF)])
+    var slice = _error_of("s[1:2]")
+    assert_true(slice.startswith("SQL syntax error: unexpected character ':'"), slice)
+    assert_true("list slices `x[a:b]` are not supported" in slice, slice)
 
 
 def main() raises:

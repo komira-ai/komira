@@ -677,7 +677,9 @@ def test_every_row_of_the_string_and_datetime_tables_raises_its_message():
     assert _refusals.refused(_refusals.STRING, "strip") == (
         ".str.strip() is not supported yet: the engine trims spaces only, and pandas trims all whitespace"
     )
-    assert _refusals.refused(_refusals.STRING, "split") == ".str.split() is not supported yet: the plan has no node for it"
+    assert _refusals.refused(_refusals.STRING, "rsplit") == ".str.rsplit() is not supported yet: the plan has no node for it"
+    assert _refusals.refused(_refusals.STRING, "split") is None
+    assert _refusals.refused(_refusals.STRING, "get") is None
     assert _refusals.refused(_refusals.DATETIME, "strftime") == (
         ".dt.strftime() is not supported yet: the engine does not format a timestamp as text"
     )
@@ -718,7 +720,22 @@ def test_an_accessor_refuses_every_attribute_assignment_and_construction():
 def test_dir_lists_only_the_defined_members_of_each_accessor():
     s, t = series("s"), series("t")
     assert dir(s.str) == sorted(
-        ["contains", "endswith", "extract", "fullmatch", "len", "lower", "match", "pad", "replace", "slice", "startswith", "upper"]
+        [
+            "contains",
+            "endswith",
+            "extract",
+            "fullmatch",
+            "get",
+            "len",
+            "lower",
+            "match",
+            "pad",
+            "replace",
+            "slice",
+            "split",
+            "startswith",
+            "upper",
+        ]
     )
     assert dir(t.dt) == sorted(
         [

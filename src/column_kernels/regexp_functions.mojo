@@ -531,9 +531,11 @@ def eval_regexp_match(col: StringArray[HeapRegion], prog: RegexProgram) raises -
 #   - consecutive matches -> empty-string element between them.
 #   - empty input ''      -> 1-element list [''] (DuckDB).
 #   - empty pattern ''    -> the pattern matches a zero-width position at every
-#     byte boundary; DuckDB splits between every byte: 'abc' -> ['a','b','c']
-#     (NO leading/trailing '' for the empty pattern — DuckDB collapses the
-#     zero-width match at offsets 0 and len).  We match that.
+#     byte boundary; DuckDB splits between every CHARACTER: 'abc' ->
+#     ['a','b','c'], 'Ün' -> ['Ü','n'] (NO leading/trailing '' for the empty
+#     pattern — DuckDB collapses the zero-width match at offsets 0 and len).
+#     A zero-width match on a UTF-8 continuation byte is inside a character
+#     and is skipped.  We match that.
 #   - NULL input row      -> NULL list element.
 # ---------------------------------------------------------------------------
 
@@ -558,6 +560,8 @@ def eval_regexp_split_to_array(col: StringArray[HeapRegion], prog: RegexProgram)
             # DuckDB's empty-pattern split: collapse the zero-width match at
             # offset 0 (no leading '') and at offset slen (no trailing '').
             if ms == me and (ms == 0 or ms == slen):
+                continue
+            if ms == me and (subj[ms] & UInt8(0xC0)) == UInt8(0x80):
                 continue
             row.append(_bytes_to_str(subj, cursor, ms))
             cursor = me

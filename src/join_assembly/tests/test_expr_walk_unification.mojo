@@ -98,6 +98,7 @@ from plan_expr.expr import (
     EXPR_REGEXP,
     EXPR_STRUCT_FIELD,
     EXPR_STRUCT_FIELD_IDX,
+    EXPR_LIST_GET,
     EXPR_MAP_GET,
     EXPR_JSON_EXTRACT,
     EXPR_EXTRACT,
@@ -154,6 +155,8 @@ def _schema() raises -> Schema:
     sb.add_field(Field(String("j"), ArrowType.STRING, True))
     sb.add_field(Field(String("st"), ArrowType.INT64, True))
     sb.add_field(Field(String("m"), ArrowType.INT64, True))
+    sb.add_field(Field.list_of(String("l"), ArrowType.INT64, True))
+    sb.add_field(Field(String("ix"), ArrowType.INT64, True))
     return sb.build()
 
 
@@ -262,6 +265,8 @@ def _corpus_expr(t: Int) raises -> Expr:
         return Expr.map_get(
             Expr.col_ref("m"), Expr.literal(ScalarValue.from_string("k"))
         )
+    elif tag == EXPR_LIST_GET:
+        return Expr.list_get(Expr.col_ref("l"), Expr.col_ref("ix"))
     elif tag == EXPR_JSON_EXTRACT:
         return Expr.json_extract_string(Expr.col_ref("j"), "$.a")
     elif tag == EXPR_EXTRACT:
@@ -448,6 +453,23 @@ def test_known_unarmed_shapes_collect_their_column() raises:
         "EXPR_STRING_FN must collect its child's column -- its absence made"
         " the late-mat route decode a ZERO-column batch",
     )
+
+
+def test_list_get_collects_parent_and_index_columns_and_types_as_element() raises:
+    """`EXPR_LIST_GET` collects the column of its parent AND the column of its
+    index, and both field-inference entry points give the list's element type,
+    always nullable."""
+    var e = _corpus_expr(Int(EXPR_LIST_GET))
+    var cols = _unique_names(e)
+    assert_true("l" in cols, "EXPR_LIST_GET must collect the parent's column")
+    assert_true("ix" in cols, "EXPR_LIST_GET must collect the index's column")
+    var schema = _schema()
+    var exec_field = field_for_expr(e, schema)
+    var plan_field = _infer_expr_field(e, schema)
+    assert_true(exec_field.arrow_type == ArrowType.INT64, "element type")
+    assert_true(plan_field.arrow_type == ArrowType.INT64, "element type")
+    assert_true(exec_field.nullable, "an out-of-range index gives NULL")
+    assert_true(plan_field.nullable, "an out-of-range index gives NULL")
 
 
 def test_window_fn_collects_all_three_name_channels() raises:
@@ -791,6 +813,7 @@ def main() raises:
     ts.test[test_corpus_refuses_an_unmodelled_tag]()
     ts.test[test_both_name_sinks_agree_on_every_tag]()
     ts.test[test_known_unarmed_shapes_collect_their_column]()
+    ts.test[test_list_get_collects_parent_and_index_columns_and_types_as_element]()
     ts.test[test_window_fn_collects_all_three_name_channels]()
     ts.test[test_late_mat_column_order_is_first_seen_left_to_right]()
     ts.test[test_ordered_sink_keeps_duplicates_and_unique_sink_folds_them]()

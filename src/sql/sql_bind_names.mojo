@@ -17,7 +17,8 @@ from sql.sql_ast import (
 from sql.sql_bind_ops import _sx_is_big_int
 from sql.sql_bind_scope import _schema_has_col
 from sql.sql_fn_table import (
-    CAST_DESUGAR_NAME, POSITION_IN_DESUGAR_NAME, TRY_CAST_DESUGAR_NAME,
+    CAST_DESUGAR_NAME, LIST_GET_DESUGAR_NAME, POSITION_IN_DESUGAR_NAME,
+    TRY_CAST_DESUGAR_NAME,
 )
 from sql.sql_window_text import window_duckdb_text
 
@@ -340,6 +341,10 @@ def _duckdb_expr_text(sx: SqlExpr) raises -> String:
             if len(kargs) == 2 and kargs[1].tag == SX_STRING:
                 kw += _duckdb_expr_text(kargs[0]) + " AS " + kargs[1].text.upper() + ")"
                 return kw^
+        if sx.text == LIST_GET_DESUGAR_NAME and len(sx._call.value().args) == 2:
+            # A subscript prints as written: `s[1]`, `string_split(s, ',')[2]`.
+            ref gargs = sx._call.value().args
+            return _duckdb_expr_text(gargs[0]) + "[" + _duckdb_expr_text(gargs[1]) + "]"
         if sx.text == POSITION_IN_DESUGAR_NAME:
             # DuckDB v1.5.3: `POSITION('b' IN s)` prints
             # `main."position"(s, 'b')`, haystack first, the order the parser

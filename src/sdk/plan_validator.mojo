@@ -37,6 +37,7 @@ from plan_expr.expr import (
     EXPR_REGEXP,
     EXPR_STRUCT_FIELD,
     EXPR_STRUCT_FIELD_IDX,
+    EXPR_LIST_GET,
     EXPR_MAP_GET,
     EXPR_JSON_EXTRACT,
     EXPR_EXTRACT,
@@ -951,6 +952,15 @@ def _validate_expr_columns(
             expr.map_get_parent_ref(), schema, context, report
         )
         _validate_expr_columns(expr.map_get_key_ref(), schema, context, report)
+
+    elif expr.tag == EXPR_LIST_GET:
+        # BOTH sides: the index is itself an Expr and may be a column.
+        _validate_expr_columns(
+            expr.list_get_parent_ref(), schema, context, report
+        )
+        _validate_expr_columns(
+            expr.list_get_index_ref(), schema, context, report
+        )
 
     # ---- 5. N children. ------------------------------------------------------
     elif expr.tag == EXPR_WHEN:

@@ -13,7 +13,7 @@
 #   2. Operators: each binary operator prints DuckDB's output token (`<>` as
 #      `!=`, LIKE as `~~`, ILIKE as `~~*`), parenthesised; unary minus and
 #      `@` print a prefix and the operand's parens.
-#   3. Calls: the CAST desugars print as CAST syntax, POSITION as DuckDB's
+#   3. Calls: a list subscript prints as `s[1]`, the CAST desugars print as CAST syntax, POSITION as DuckDB's
 #      internal call, aggregates by their source token (`mean`, not `avg`),
 #      `count(*)` as `count_star()`, a subquery `(SELECT ...)`.
 #   4. Windows print as DuckDB v1.5.5 prints them, as written: each
@@ -28,6 +28,9 @@
 
 from std.testing import TestSuite, assert_equal
 
+from containers.slab import Slab
+from sql.sql_ast import SqlExpr
+from sql.sql_fn_table import LIST_GET_DESUGAR_NAME
 from sql.sql_token import tokenize
 from sql.sql_parser import parse_sql
 from sql.sql_bind_names import _duckdb_expr_text
@@ -211,6 +214,23 @@ def test_hidden_window_names_spell_every_field() raises:
         _hidden("sum(n) OVER (ORDER BY k RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)"),
         "__window sum(n) OVER (ORDER BY k RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)",
     )
+
+
+def test_list_subscript_names() raises:
+    """A subscript is named as written, `s[1]`, nested and over a call;
+    the named functions and `split_part` keep the generic call spelling."""
+    _n("s[1]", "s[1]")
+    _n("s[-1]", "s[-1]")
+    _n("s[1][2]", "s[1][2]")
+    _n("string_split(s, ',')[2]", "string_split(s, ',')[2]")
+    _n("list_extract(s, 1)", "list_extract(s, 1)")
+    _n("array_extract(s, 1)", "array_extract(s, 1)")
+    _n("split_part(s, ',', 2)", "split_part(s, ',', 2)")
+    # A subscript node with one operand falls back to the generic call shape.
+    var one = Slab[SqlExpr]()
+    one.append(SqlExpr.column(String("s")))
+    var odd = SqlExpr.call(String(LIST_GET_DESUGAR_NAME), one^)
+    assert_equal(_duckdb_expr_text(odd), String(LIST_GET_DESUGAR_NAME) + "(s)")
 
 
 def main() raises:

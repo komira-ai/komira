@@ -71,6 +71,7 @@ from plan_expr.expr import (
     EXPR_IN_LIST,
     EXPR_JSON_EXTRACT,
     EXPR_LITERAL,
+    EXPR_LIST_GET,
     EXPR_MAP_GET,
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
@@ -532,6 +533,9 @@ def _walk_expr(
     elif tag == EXPR_MAP_GET:
         _walk_expr(e.map_get_parent_ref(), input, udfs, where, check, calls)
         _walk_expr(e.map_get_key_ref(), input, udfs, where, check, calls)
+    elif tag == EXPR_LIST_GET:
+        _walk_expr(e.list_get_parent_ref(), input, udfs, where, check, calls)
+        _walk_expr(e.list_get_index_ref(), input, udfs, where, check, calls)
     elif tag == EXPR_WHEN:
         for i in range(e.when_num_cases()):
             _walk_expr(e.when_case_condition_ref(i), input, udfs, where, check, calls)

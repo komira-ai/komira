@@ -102,6 +102,7 @@ from plan_proto.plan import (
     WireJoinNode,
     WireJsonExtract,
     WireLimitNode,
+    WireListGet,
     WireMapBatchesNode,
     WireMapGet,
     WireMathFn,
@@ -444,6 +445,8 @@ def _fields_of(message: String) raises -> _Shape:
         return _vocabulary[WireStructField]()
     elif message == "WireStructFieldIdx":
         return _vocabulary[WireStructFieldIdx]()
+    elif message == "WireListGet":
+        return _vocabulary[WireListGet]()
     elif message == "WireMapGet":
         return _vocabulary[WireMapGet]()
     elif message == "WireJsonExtract":

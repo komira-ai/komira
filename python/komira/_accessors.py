@@ -19,7 +19,9 @@ regexp_extract does, where pandas gives NaN).
 - `pad`, which never cuts a string longer than `width` (the engine's padding
   does, so the node keeps a longer string as it is);
 - `extract(pat, expand=False)` of the one capture group; a string that does
-  not match gives '', not a missing value.
+  not match gives '', not a missing value;
+- `split(pat, n=, expand=, regex=)` of a separator the call names, and `get(i)`
+  of a Series of lists (the result of `split` with `expand=False`).
 
 `.dt` builds `year`, `quarter`, `month`, `day`, `dayofweek` (Monday is 0),
 `dayofyear` of a timestamp or a date, `hour`, `minute`, `second` and
@@ -42,6 +44,7 @@ from . import _ops, _refusals
 from ._errors import UnsupportedOperation
 
 if TYPE_CHECKING:
+    from ._frame import DataFrame
     from ._series import Series
 
 __all__ = ["DatetimeMethods", "StringMethods", "accessor_message", "is_datetimelike", "is_string"]
@@ -55,6 +58,13 @@ def is_string(dtype: str) -> bool:
 def is_datetimelike(dtype: str) -> bool:
     """Whether a column of the Arrow type `dtype` has the `.dt` accessor."""
     return dtype == "date32" or dtype.startswith("timestamp")
+
+
+def is_string_list(dtype: str, item: str | None) -> bool:
+    """Whether a column of the Arrow type `dtype` whose list items are of the
+    Arrow type `item` (None when it is no list) has the `.str` accessor: a
+    list of strings, as `str.split` returns."""
+    return dtype == "list" and item is not None and is_string(item)
 
 
 def accessor_message(name: str, dtype: str) -> str:
@@ -95,6 +105,105 @@ def _check_flags(flags: object, verb: str, spelling: str) -> None:
 
 _NO_FLAGS = "the engine's regular expressions take no Python flags"
 _FLAGS_WITH_CASE = f"{_NO_FLAGS}; pass case=False to ignore case"
+
+
+# The most repetitions of a separator the engine's regular expressions take.
+_MAX_SPLITS = 1000
+
+
+def _escape_literal(text: str) -> str:
+    """`text` as a regular expression that matches exactly it: every ASCII
+    character but a letter, a digit and '_' behind a backslash (RE2's
+    QuoteMeta, the rule of the engine's regexp_escape), other characters as
+    they are."""
+    return "".join(
+        c if not c.isascii() or c.isalnum() or c == "_" else "\\" + c for c in text
+    )
+
+
+_CLASS_REFUSED = (
+    "{verb}() of a pattern with {what} is not supported: the engine reads it differently from Python's re "
+    "and would split elsewhere than pandas does; {fix}"
+)
+
+
+def _dialect_difference(pat: str) -> tuple[str, str] | None:
+    """What of `pat`, a pattern Python's `re` compiled, the engine reads
+    differently from `re` (what it is, and what to write instead), or None. The
+    scan follows `re`'s own reading of a character class."""
+    i = 0
+    n = len(pat)
+    in_class = False
+    while i < n:
+        c = pat[i]
+        if c == "\\":
+            nxt = pat[i + 1] if i + 1 < n else ""
+            if nxt in ("x", "u", "U", "N") or nxt.isdigit():
+                return (
+                    f"the escape \\{nxt}",
+                    "write the character itself, or pass the separator as text with regex=False",
+                )
+            i += 2
+            continue
+        if in_class:
+            if c == "[" and pat[i + 1 : i + 2] == ":":
+                return ("a POSIX class [:name:]", "write the class out, as [a-zA-Z] for [[:alpha:]]")
+            if c == "]":
+                in_class = False
+        elif c == "[":
+            in_class = True
+            if pat[i + 1 : i + 2] == "^":
+                i += 1
+            if pat[i + 1 : i + 2] == "]":
+                i += 1
+        elif c == "$":
+            return (
+                "a $",
+                "Python's $ also matches before a final newline and the engine's only at the very end: "
+                "leave it out, or write the separator as text with regex=False",
+            )
+        elif c == "{" and pat[i + 1 : i + 2] == ",":
+            return ("a repetition {,m}", "write {0,m}")
+        i += 1
+    return None
+
+
+def _regex_separator(pat: str, verb: str) -> str:
+    """`pat` as the engine's separator, once it is known to split as Python's
+    `re.split` does: compiled as pandas compiles it (a bad pattern raises
+    `re.error`), refused when it has a capture group (`re.split` puts the
+    group's text in the result and the engine's split does not), can match the
+    empty string (`re.split` splits there and the engine's split does not), or
+    uses a spelling the engine reads differently from `re`."""
+    compiled = re.compile(pat)
+    if compiled.groups:
+        raise UnsupportedOperation(
+            f"{verb}() of a pattern with a capture group is not supported: re.split keeps the group's text "
+            "in the result, and the engine's split drops it; write the group as (?:...)"
+        )
+    try:
+        shortest = re._parser.parse(pat).getwidth()[0]
+    except AttributeError as e:
+        raise UnsupportedOperation(
+            f"{verb}() of a regular expression is not supported on this Python: the check that it cannot "
+            "match the empty string reads a private part of re that is not here; pass the separator as text "
+            "with regex=False"
+        ) from e
+    if shortest == 0:
+        raise UnsupportedOperation(
+            f"{verb}() of a pattern that can match the empty string is not supported: re.split splits "
+            "there, and the engine's split does not; pass a separator of at least one character"
+        )
+    if compiled.flags & re.VERBOSE:
+        raise UnsupportedOperation(
+            f"{verb}() of a pattern with the verbose flag (?x) is not supported: the engine's reading of "
+            "spaces and # comments is not Python's; write the pattern without it"
+        )
+    found = _dialect_difference(pat)
+    if found is not None:
+        what, fix = found
+        raise UnsupportedOperation(_CLASS_REFUSED.format(verb=verb, what=what, fix=fix))
+    return pat
 
 
 class _Accessor:
@@ -144,10 +253,20 @@ class _Accessor:
 
 
 class StringMethods(_Accessor):
-    """`s.str` of a string Series."""
+    """`s.str` of a string Series, or of a Series of lists of strings, which
+    only `get` reads."""
 
     __slots__ = ()
     _TABLE = _refusals.STRING
+
+    def _child(self) -> _ops.Node:
+        node = super()._child()
+        if self._series._type == "list":
+            raise UnsupportedOperation(
+                "this Series holds lists of strings, and of the .str methods only str.get(i) reads a list: "
+                "take one piece with str.get(i), or work on the strings before str.split"
+            )
+        return node
 
     def lower(self) -> Series:
         """Each string in lower case (Unicode-aware)."""
@@ -327,6 +446,107 @@ class StringMethods(_Accessor):
                 "use a pattern with exactly one, and extract each group in its own call"
             )
         return self._derive(_ops.Regexp("extract", child, pat, group=1))
+
+    def split(
+        self,
+        pat: str | None = None,
+        *,
+        n: int | None = -1,
+        expand: bool = False,
+        regex: bool | None = None,
+    ) -> Series | DataFrame:
+        """Each string split at the separator `pat`, as pandas: a Series of
+        lists (`expand=False`, every split), or a frame of `n + 1` columns
+        (`expand=True` with `n` of 1 or more), the last holding the rest of the
+        string after the `n`-th separator. `regex=True` reads `pat` as a regular
+        expression, `regex=False` as the text itself, and `regex=None` as the
+        text when it is one character and as a regular expression otherwise.
+
+        Differences from pandas:
+
+        - `pat` is required, and a compiled pattern is refused;
+        - a bool for `n` is refused (pandas takes it as 0 or 1), and a `expand` that is no bool raises `TypeError` (pandas: `ValueError`);
+        - `expand=True` without `n=` waits for the design of results whose columns depend on the data, the same question as pivot;
+        - `expand=False` takes every split only, and `expand=True` takes `n` up to 1000;
+        - the frame's columns are named "0", "1", ... "n", where pandas names them 0, 1, ... n;
+        - the frame has `n + 1` columns always, padded with nulls, where pandas has as many as the widest row has, up to `n + 1`;
+        - a regular expression separator is run by the engine's dialect, which matches bytes: `.`, a negated class and \\s, \\w and \\d match a byte, so `.` splits a non-ASCII character in pieces, where pandas matches the character;
+        - a regular expression separator with a capture group, one that can match the empty string, one with the verbose flag, and one with a `$`, a `\\x`, `\\u`, `\\U`, `\\N` or digit escape, a POSIX class `[:name:]` or `{,m}` (which the engine reads differently from `re`) are refused;
+        - the frame holds the split columns only, and cannot be assigned into the frame it came from."""
+        verb = "str.split"
+        child = self._child()
+        if pat is None:
+            raise UnsupportedOperation(
+                f"{verb}(pat=None) splits on runs of whitespace and drops leading and trailing whitespace, "
+                "which a plan cannot do: pass the separator, as str.split(' ')"
+            )
+        if isinstance(pat, re.Pattern):
+            raise UnsupportedOperation(
+                f"{verb}() of a compiled regular expression is not supported: pass the pattern text, "
+                "as str.split(pattern.pattern)"
+            )
+        _check_text(pat, "pat", f"{verb}()")
+        if n is not None:
+            _check_int(n, "n", f"{verb}()")
+        _check_bool(expand, "expand", f"{verb}()")
+        if regex is not None:
+            _check_bool(regex, "regex", f"{verb}()")
+        if n is not None and n < -1:
+            raise UnsupportedOperation(
+                f"{verb}(n={n}) gives pandas' literal split every split and its regular expression split none: "
+                "use n=-1 for every split"
+            )
+        every = n is None or n in (0, -1)
+        if regex is True or (regex is None and len(pat) != 1):
+            pattern = _regex_separator(pat, verb)
+        elif pat == "":
+            raise ValueError("empty separator")
+        else:
+            pattern = _escape_literal(pat)
+        if expand and every:
+            raise UnsupportedOperation(
+                f"{verb}(expand=True) needs n=: the columns of the result are fixed in the plan, "
+                f"so pass the number of splits, as str.split({pat!r}, n=1, expand=True)"
+            )
+        if not expand and not every:
+            raise UnsupportedOperation(
+                f"{verb}(n={n}) with expand=False keeps the rest of the string in the last item of the list, "
+                f"and the engine's split has no limit: use expand=True with n={n}, or n=-1 for every split"
+            )
+        if not expand:
+            return self._derive(_ops.Regexp("split_to_array", child, pattern))
+        if n > _MAX_SPLITS:
+            raise UnsupportedOperation(
+                f"{verb}(n={n}, expand=True) needs more repetitions of the separator than the engine's regular "
+                f"expressions take ({_MAX_SPLITS}): use n of {_MAX_SPLITS} or less"
+            )
+        pieces = _ops.Regexp("split_to_array", child, pattern)
+        items = [(str(i), _ops.ListGet(pieces, _ops.Lit(i + 1))) for i in range(n)]
+        # The last column is what follows the n-th separator, which is the
+        # (n + 1)-th piece only when no limit applies; a row with fewer than n
+        # separators has no such piece, and the column is missing there.
+        last = _ops.ListGet(pieces, _ops.Lit(n + 1))
+        rest = _ops.Regexp("extract", child, f"^(?:(?s:.*?)(?:{pattern})){{{n}}}((?s:.*))$", group=1)
+        items.append((str(n), _ops.When(((_ops.Unary("is_not_null", last), rest),), last)))
+        return self._series._to_frame(tuple(items))
+
+    def get(self, i: int) -> Series:
+        """The item `i` of each list of a Series of lists, counted from 0, or
+        from the end when `i` is negative; a list with no item `i` gives a
+        missing value. A bool for `i` is refused (pandas takes it as 0 or 1). A
+        Series of strings is refused, since pandas gives the `i`-th character
+        there."""
+        verb = "str.get"
+        _check_int(i, "i", f"{verb}()")
+        series = self._series
+        series._check_current()
+        if series._type != "list":
+            raise UnsupportedOperation(
+                f"{verb}() of a string Series is not supported: pandas gives the i-th character and a missing "
+                f"value past the end, and str.slice(i, i + 1) gives '' past the end; {verb}(i) reads the lists "
+                "str.split returns"
+            )
+        return self._derive(_ops.ListGet(series._node, _ops.Lit(i + 1 if i >= 0 else i)))
 
 
 # The frequencies floor() takes, each one fixed unit (pandas' spellings, and

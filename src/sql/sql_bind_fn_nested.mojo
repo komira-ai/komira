@@ -11,6 +11,7 @@ from plan_expr.expr import (
     BIN_DIV, BIN_EQ, BIN_MUL, BIN_SUB, EXPR_ALIAS, EXPR_COL_REF, EXPR_JSON_EXTRACT,
     EXPR_LITERAL, EXTRACT_TRUNC_DAY, Expr, MATH_FLOOR, WhenCaseData, parse_json_path,
 )
+from plan_expr.expr_walk import PlanColRefFields, walk_expr_field
 from plan_expr.scalar_desugar import (
     days_in_month_of, even_of,
 )
@@ -23,12 +24,12 @@ from sql.sql_bind_cast import _bound_expr_is_string
 from sql.sql_bind_expr import (
     _bound_expr_is_float, _promote_int_literal_to_float, _bind_scalar,
 )
-from sql.sql_bind_fn_args import _date_diff_days
+from sql.sql_bind_fn_args import _date_diff_days, _require_integer_index
 from sql.sql_bind_scope import (
     CteScope, _date_to_days, BindScope,
 )
 from sql.sql_catalog import SqlCatalog
-from sql.sql_fn_table import DSG_FDIV, sql_date_trunc_unit
+from sql.sql_fn_table import DSG_FDIV, LIST_GET_DESUGAR_NAME, sql_date_trunc_unit
 
 
 def _bind_json_extract(
@@ -224,6 +225,41 @@ def _bind_map_get(
     var parent = _bind_scalar(margs[0], schema, scope, catalog, cte_scope, prebound)
     var key = _bind_scalar(margs[1], schema, scope, catalog, cte_scope, prebound)
     return Expr.map_get(parent^, key^)
+
+
+def _bind_list_get(
+    sx: SqlExpr,
+    schema: Schema,
+    scope: BindScope,
+    catalog: SqlCatalog,
+    cte_scope: CteScope,
+    prebound: List[Expr],
+) raises -> Expr:
+    """`list[i]`, `list_extract(l, i)`, `list_element(l, i)` and
+    `array_extract(l, i)` -> `EXPR_LIST_GET`.
+
+    The subscript is 1-based; a negative index counts from the end, and an
+    index of 0, one past either end, a NULL list, a NULL index or a NULL
+    element all give NULL. The parent must be a LIST and the index an integer
+    type; either other type is refused by name.
+    """
+    ref largs = sx._call.value().args
+    var shown = String("a list subscript") if sx.text == LIST_GET_DESUGAR_NAME else sx.text + "()"
+    if len(largs) != 2:
+        raise Error(
+            "SQL bind error: " + shown + " expects exactly 2 operands"
+            " (list, index) — got " + String(len(largs))
+        )
+    var parent = _bind_scalar(largs[0], schema, scope, catalog, cte_scope, prebound)
+    var index = _bind_scalar(largs[1], schema, scope, catalog, cte_scope, prebound)
+    var missing = String("")
+    if walk_expr_field[PlanColRefFields](parent, schema, missing).arrow_type != ArrowType.LIST:
+        raise Error(
+            "SQL not supported: " + shown + " indexes a LIST value; its first"
+            " operand is not a list"
+        )
+    _require_integer_index(index, schema, shown)
+    return Expr.list_get(parent^, index^)
 
 
 def _date_sub_days(sx: SqlExpr) raises -> Int64:

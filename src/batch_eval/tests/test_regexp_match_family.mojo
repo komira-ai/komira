@@ -20,7 +20,8 @@
 #     and per the Phase-2a brief).  The overall list / row validity is
 #     unaffected.
 #   - `regexp_split_to_array(s, '')` (empty pattern): DuckDB splits between
-#     every byte with NO leading/trailing '' ('abc' -> ['a','b','c']); we
+#     every character with NO leading/trailing '' ('abc' -> ['a','b','c'],
+#     'Ün' -> ['Ü','n']); we
 #     collapse the zero-width match at offsets 0 and len the same way.
 #
 # The engine-dispatch cases run `_eval_column_expr` (the same compute path
@@ -216,8 +217,15 @@ def test_split_regex_delim() raises:
 
 
 def test_split_empty_pattern() raises:
-    # DuckDB: empty pattern splits between every byte, no leading/trailing ''.
+    # DuckDB: empty pattern splits between every character, no leading/trailing ''.
     assert_equal(_split_row("abcd", ""), "['a', 'b', 'c', 'd']")
+
+
+def test_split_empty_pattern_keeps_multibyte_characters_whole() raises:
+    # DuckDB: the empty pattern splits between characters, not bytes, so a
+    # two-byte 'Ü' or 'ï' is one element.
+    assert_equal(_split_row("Ünï", ""), "['Ü', 'n', 'ï']")
+    assert_equal(_split_row("aé", ""), "['a', 'é']")
 
 
 def test_split_empty_input() raises:

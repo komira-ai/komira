@@ -278,7 +278,6 @@ functions is the `common = yes` lines whose `row` is `FNK_REFUSED` or
 - `now`
 - `position`
 - `random`
-- `split_part`
 - `strftime`
 - `strptime`
 - `to_timestamp`

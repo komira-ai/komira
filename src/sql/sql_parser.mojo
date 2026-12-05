@@ -47,9 +47,10 @@ from .sql_token import (
     TK_COMMA, TK_SEMI, TK_STAR, TK_DOT, TK_PLUS, TK_MINUS, TK_SLASH,
     TK_EQ, TK_NE, TK_LT, TK_LE, TK_GT, TK_GE, TK_DCOLON, TK_DSLASH, TK_PERCENT,
     TK_CARET, TK_CARET_AT, TK_AT, TK_DPIPE, TK_LIKE_SYM, TK_TILDE, TK_NTILDE,
+    TK_LBRACK, TK_RBRACK,
     signed_decimal_f64,
 )
-from .sql_fn_table import CAST_DESUGAR_NAME as _CAST_DESUGAR_NAME, TRY_CAST_DESUGAR_NAME as _TRY_CAST_DESUGAR_NAME
+from .sql_fn_table import LIST_GET_DESUGAR_NAME as _LIST_GET_DESUGAR_NAME, CAST_DESUGAR_NAME as _CAST_DESUGAR_NAME, TRY_CAST_DESUGAR_NAME as _TRY_CAST_DESUGAR_NAME
 from .sql_fn_table import POSITION_IN_DESUGAR_NAME as _POSITION_IN_DESUGAR_NAME
 from .sql_pivot_spec import PivotSpec
 from .sql_tvf_options import (
@@ -2528,7 +2529,12 @@ struct _Parser(Movable):
         return self._parse_cast_suffix(base^)
 
     def _parse_cast_suffix(mut self, var base: SqlExpr) raises -> SqlExpr:
-        """`<expr>::<type>` — the POSTFIX cast operator.
+        """`<expr>::<type>` — the POSTFIX cast operator — and `<expr>[<index>]`,
+        the POSTFIX list subscript, which share this loop.
+
+        A subscript desugars to a call named `LIST_GET_DESUGAR_NAME` over
+        (list, index); `x[1][2]` and `x[1]::INT` chain through the loop. A
+        slice `x[a:b]` stops at the tokenizer's refusal of the lone colon.
 
         ⭐ IT BINDS TIGHTER THAN EVERYTHING, INCLUDING UNARY MINUS, which is
         why the two negative-literal arms above route through it as well
@@ -2550,7 +2556,18 @@ struct _Parser(Movable):
         `EXTRACT(DOW FROM x)` and `date_part('dow', x)` could be.
         """
         var e = base^
-        while self._kind() == TK_DCOLON:
+        while self._kind() == TK_DCOLON or self._kind() == TK_LBRACK:
+            if self._kind() == TK_LBRACK:
+                self._advance()  # '['
+                enter_sql_nesting(self.nesting)
+                var index = self._parse_expr()
+                self.nesting -= 1
+                self._expect(TK_RBRACK, "']' to close the list subscript")
+                var sargs = Slab[SqlExpr]()
+                sargs.append(e^)
+                sargs.append(index^)
+                e = SqlExpr.call(String(_LIST_GET_DESUGAR_NAME), sargs^)
+                continue
             self._advance()  # '::'
             var ty = self._parse_sql_type_name(String("the '::' cast operator"))
             var cargs = Slab[SqlExpr]()

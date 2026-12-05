@@ -1976,6 +1976,12 @@ def test_every_expr_slot_descends_to_an_open_leaf() raises:
         Expr.map_get(_c(), _exists(set)), set, "MAP_GET.key", seen
     )
     _assert_expr_descends(
+        Expr.list_get(_exists(set), _c()), set, "LIST_GET.parent", seen
+    )
+    _assert_expr_descends(
+        Expr.list_get(_c(), _exists(set)), set, "LIST_GET.index", seen
+    )
+    _assert_expr_descends(
         Expr.json_extract_from_parts(
             _exists(set), _names("k"), ArrowType.STRING, False
         ),

@@ -53,6 +53,7 @@ mojo_library(
         "tests/test_integer_div_zero_no_trap.mojo",
         "tests/test_integer_div_zero_no_trap_part2.mojo",
         "tests/test_json_extract_projection.mojo",
+        "tests/test_list_get_eval.mojo",
         "tests/test_lower_untyped_expr_in_list_e2e.mojo",
         "tests/test_null_literal_comparison_is_null.mojo",
         "tests/test_null_test_computed_child.mojo",

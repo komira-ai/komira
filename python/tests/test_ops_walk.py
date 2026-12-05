@@ -19,6 +19,7 @@ from komira._ops import (
     ColRef,
     Compare,
     Extract,
+    ListGet,
     Lit,
     MathFn,
     MathFn2,
@@ -77,6 +78,7 @@ def one_of_each():
         MathFn2: MathFn2("pow", A, B),
         Extract: Extract("year", A),
         StructField: StructField(A, "f"),
+        ListGet: ListGet(A, B),
         Alias: Alias(A, "out"),
         UdfCall: UdfCall(SCALAR, (A, B)),
     }
@@ -124,6 +126,12 @@ def test_children_of_one_operand_nodes_is_the_child():
     ):
         assert children(node) == (A,), node
         assert children(node)[0] is node.child, node
+
+
+def test_children_of_list_get_are_the_parent_then_the_index():
+    node = ListGet(A, B)
+    assert children(node) == (A, B), children(node)
+    assert children(ListGet(ListGet(A, B), C)) == (ListGet(A, B), C)
 
 
 def test_children_of_struct_field_is_the_parent():
@@ -231,6 +239,11 @@ def test_column_refs_look_inside_when_and_string_fn_n_and_struct_field():
     assert column_refs(node) == (A, B, C), column_refs(node)
 
 
+def test_column_refs_of_list_get_walk_the_parent_then_the_index():
+    node = ListGet(Arith("add", A, B), When(((Compare("eq", C, ONE), Lit(1)),), A))
+    assert column_refs(node) == (A, B, C, A), column_refs(node)
+
+
 def test_referenced_columns_is_the_set_of_names():
     node = Compare("lt", Arith("add", A, B), Arith("mul", A, C))
     got = referenced_columns(node)
@@ -323,6 +336,8 @@ def test_substitute_keeps_the_other_fields_of_a_rebuilt_node():
     assert got == Alias(B, "out"), got
     got = substitute(StructField(A, "f"), {"a": B})
     assert got == StructField(B, "f"), got
+    got = substitute(ListGet(A, B), {"a": C, "b": A})
+    assert got == ListGet(C, A), got
     got = substitute(Extract("trunc_day", A), {"a": B})
     assert got == Extract("trunc_day", B), got
 

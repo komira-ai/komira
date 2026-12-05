@@ -198,6 +198,20 @@ def test_registered_calls_inside_a_udf_apply_are_collected() raises:
     assert_equal(Int(sites[0].tag), Int(EXPR_UDF_CALL), "it is the registered call")
 
 
+def test_registered_calls_in_both_children_of_a_list_get_are_collected() raises:
+    """Defect: the collector walking only the list of `l[i]`, so a call in
+    the index is never materialized, or raising on the tag."""
+    var e = Expr.list_get(
+        Expr.udf_call("split", Optional(1), ArrowType.STRING, ArrowType.LIST, Expr.col_ref("s")),
+        Expr.udf_call("pick", Optional(2), ArrowType.INT64, ArrowType.INT64, Expr.col_ref("a")),
+    )
+    var sites = List[Expr]()
+    collect_udf_calls(e, sites)
+    assert_equal(len(sites), 2, "one call in the list, one in the index")
+    assert_equal(sites[0].udf_call_name(), "split", "the list's call first")
+    assert_equal(sites[1].udf_call_name(), "pick", "then the index's")
+
+
 def test_udf_ref_copy_is_deep() raises:
     """Defect: a `UdfRef.copy()` that drops a field, or keeps `None` and
     `Some([])` apart in the original and not in the copy."""

@@ -232,7 +232,7 @@ def test_walker_raises_on_a_tag_it_does_not_model() raises:
 
 def test_gate_finds_a_subquery_under_every_container_a_fail_open_walk_skips() raises:
     """`flatten_dependent_joins._expr_contains_correlated_subquery` models 9 of
-    the 27 tags and returns False for the rest. Each case below hides the SAME
+    the 29 tags and returns False for the rest. Each case below hides the SAME
     `EXISTS (subquery)` under a container. The three `EXPR_WHEN` cases (the
     condition, the result, the default) are ones that walk also descends;
     every other case is under a container it does not descend, is False under
@@ -289,6 +289,16 @@ def test_gate_finds_a_subquery_under_every_container_a_fail_open_walk_skips() ra
     assert_equal(
         _walk(Expr.map_get(Expr.col_ref(String("m")), _corr())), String("T"),
         "MAP_GET key",
+    )
+
+    # EXPR_LIST_GET — the parent AND the index, which is itself an `Expr`.
+    assert_equal(
+        _walk(Expr.list_get(_corr(), _plain())), String("T"),
+        "LIST_GET parent",
+    )
+    assert_equal(
+        _walk(Expr.list_get(_plain(), _corr())), String("T"),
+        "LIST_GET index",
     )
 
     # EXPR_STRUCT_FIELD / EXPR_STRUCT_FIELD_IDX / EXPR_JSON_EXTRACT — the
