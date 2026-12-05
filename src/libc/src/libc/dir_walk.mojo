@@ -178,24 +178,23 @@ def _list_dir_reading(
     var cap = first_buffer
     for _ in range(max_reads):
         var buf = List[UInt8](length=cap, fill=UInt8(0))
-        var sizes = List[Int64](length=2, fill=Int64(0))
-        # SAFETY: `p` owns its NUL-terminated buffer, `buf` its `cap` bytes
-        # and `sizes` its two slots; all are locals that outlive the
-        # synchronous call, which writes at most `cap` bytes into `buf` and
-        # two values into `sizes` (one through each of the two pointers into
-        # it, both inside its two slots), and keeps no pointer.
-        var sizes_ptr = sizes.unsafe_ptr()
+        var needed_out = List[Int64](length=1, fill=Int64(0))
+        var count_out = List[Int64](length=1, fill=Int64(0))
+        # SAFETY: `p` owns its NUL-terminated buffer, `buf` its `cap` bytes,
+        # and `needed_out` and `count_out` one slot each; all are locals that
+        # outlive the synchronous call, which writes at most `cap` bytes into
+        # `buf` and one value into each slot, and keeps no pointer.
         var e = external_call["komira_libc_list_dir", Int32](
             p.as_c_string_slice().unsafe_ptr(),
             buf.unsafe_ptr(),
             Int64(cap),
-            sizes_ptr,
-            sizes_ptr + 1,
+            needed_out.unsafe_ptr(),
+            count_out.unsafe_ptr(),
         )
-        var needed = Int(sizes[0])
+        var needed = Int(needed_out[0])
         if e == 0:
             return _sorted_by_name(
-                _parse_records(buf, needed, Int(sizes[1]), path)
+                _parse_records(buf, needed, Int(count_out[0]), path)
             )
         if needed > cap:
             # The records did not fit (ERANGE): read again into a buffer
