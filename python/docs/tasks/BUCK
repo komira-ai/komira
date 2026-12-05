@@ -2,6 +2,7 @@ load("@komira//python:dependencies.bzl", "PROTOBUF_MACOS", "PROTOBUF_WHEEL", "PY
 load("@komira//python:install_test.bzl", "wheel_install_test")
 load("@komira//python:pythons.bzl", "PYTHONS")
 load("@komira//python:task_examples.bzl", "macos_twin", "task_examples")
+load("@komira//tools/build/llms:defs.bzl", "site_text")
 load("@komira//tools/build/platforms:defs.bzl", "DARWIN_ARM64")
 load("@komira//tools/build/readme_examples:task_pages.bzl", "task_dirs", "task_pages_check", "task_probes")
 
@@ -40,6 +41,35 @@ task_pages_check(
     display = "python/docs/tasks",
 )
 
+# The site's text for machines (docs/design/komira_dev_for_machines.md;
+# tools/build/llms/defs.bzl): llms.txt, llms-full.txt, the Markdown copy of
+# each task page at tasks/<slug>/index.md, sitemap.xml and robots.txt, the
+# files of komira.dev at their paths from its root. The head of llms.txt and
+# llms-full.txt is llms_head.md. It is written only when the pages check and
+# every example's run (`:examples`) built, so what llms_head.md says of the
+# programs is a fact of this build. The directory is for the site's build to
+# copy into the site; `pages` are the site's other pages, for the sitemap.
+site_text(
+    name = "llms",
+    base = "https://komira.dev",
+    pages = [
+        "/",
+        "/install/",
+        "/reference/",
+        "/tasks/",
+    ],
+    head = "llms_head.md",
+    head_display = "python/docs/tasks/llms_head.md",
+    catalogue = "komira//docs/tasks:catalogue.json",
+    catalogue_display = "docs/tasks/catalogue.json",
+    tree = ":tree",
+    tree_display = "python/docs/tasks",
+    checks = [
+        ":examples",
+        ":pages",
+    ],
+)
+
 _WHEELS = [
     "komira//python:komira_wheel",
     "komira//python/tests:" + PYARROW_WHEELS[""]["file"],
@@ -59,8 +89,9 @@ _DRIVER = "komira//python/tests:run_task_example.py"
 # directory alone (`<task>__files`), so a change to one directory reaches its
 # own targets and no other.
 #
-# `:examples` is the aggregate of all of them (python/task_examples.bzl): the
-# one root of the check set (its file, ci/roots/komira/python/docs/tasks:examples) for them, so a
+# `:examples` is the aggregate of all of them (python/task_examples.bzl), and
+# `:llms` above depends on it: `:llms` is the one root of the check set (its
+# file, ci/roots/komira/python/docs/tasks:llms) for them and for `:pages`, so a
 # task directory added or removed changes no file outside its own. Building
 # it, on linux-x86_64 in the pull request's check, builds every example and
 # probe, and one that fails is named by its own label.

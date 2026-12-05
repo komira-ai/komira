@@ -15,7 +15,8 @@ accepts is what git must write and accept. The target is a directory
 
 It is test input: nothing ships it and no library or binary links it. A test
 names `komira//third_party/git:git` (and `komira//third_party/git-lfs:git-lfs[git-lfs]`)
-and runs it as a child process. Its checks are build actions that `:git`
+and runs it as a child process; any package may, as may a repository that
+uses komira as a cell (a build worker has no git of its own). Its checks are build actions that `:git`
 depends on, so no build that uses the oracle succeeds unless they pass
 ([Checks](#checks)). It is built and checked on linux-x86_64 only (every
 target carries `target_compatible_with = LINUX_X86_64` with the marker
