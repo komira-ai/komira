@@ -594,7 +594,7 @@ def test_wrong_password_is_auth_failed() raises:
     _upto_tls(rig.fake)
     rig.fake.recv()
     rig.fake.send(
-        _packet(3, _err(1045, "28000", "Access denied for user 'app'@'10.0.0.9' (using password: YES)"))
+        _packet(3, _err(1045, "28000", "Access denied for user 'app'@'192.0.2.9' (using password: YES)"))
     )
     var r: UInt8 = 0
     var code = String("")

@@ -247,7 +247,7 @@ struct MysqlConnection(Movable):
         self._row = MysqlTextRow()
         self._affected = 0
 
-    def __del__(deinit self):
+    def __deinit__(deinit self):
         """Wipe a send buffer still holding a credential (a connection
         dropped before its login was written)."""
         var out = self._out^
@@ -339,7 +339,7 @@ struct MysqlConnection(Movable):
             )
         if self._in_pos != len(self._in):
             raise self._fail(STORAGE_MALFORMED)
-        self._nonce = greeting.nonce^
+        swap(self._nonce, greeting.nonce)
         self._caps = client_capabilities(self._location.database)
         var request = ssl_request(self._caps)
         self._queue(Span(request))
