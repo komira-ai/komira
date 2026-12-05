@@ -24,9 +24,10 @@
 # the bytes the head read took past the head. A body is bounded in time by
 # the deadline the driver stamps on it (`RecvRingBody.set_deadline_us`); the
 # reader refuses a body with none, because it would wait on a silent peer
-# forever. A failed read raises the body's error (`HttpError[<detail>]`)
-# then and on every later call, and the piece it was filling goes back to
-# the window, so a failure never leaves a piece lent out.
+# forever. A failed read (an error frame, the body's deadline, a park that
+# fails) raises the body's error (`HttpError[<detail>]`) then and on every
+# later call, and the piece it was filling goes back to the window, so a
+# failure never leaves a piece lent out.
 #
 # Pointer discipline: no pointer in any signature, no wildcard origin. A
 # piece's bytes are a `Span` over the piece's own buffer.
@@ -183,6 +184,29 @@ struct BodyPieceReader[S: IoStream](Movable, Deinitable):
         if self._ended and self._frame_at == len(self._frame):
             return None
         var buf = window._lend()
+        var filled: Int
+        try:
+            filled = self._fill[RT](buf, reactor, token)
+        except e:
+            # Every failure, an error frame, a deadline or a park that
+            # raises, gives the piece back and stays the reader's answer.
+            self._failed = String(e)
+            window._return(buf^)
+            raise Error(self._failed)
+        if filled == 0:
+            window._return(buf^)
+            return None
+        self._delivered += filled
+        return BodyPiece(buf^, filled)
+
+    def _fill[RT: Runtime](
+        mut self,
+        mut buf: List[UInt8],
+        mut reactor: Reactor[RT.Sink],
+        ref token: CancellationToken,
+    ) raises -> Int:
+        """Fill `buf` from the body: to its size, or with what is left at
+        the end. Returns the bytes filled; raises the body's error."""
         var want = len(buf)
         var filled = 0
         var pending_run = 0
@@ -202,15 +226,13 @@ struct BodyPieceReader[S: IoStream](Movable, Deinitable):
                 self._ended = True
                 continue
             if frame.is_error():
-                self._failed = (
+                raise Error(
                     "HttpError["
                     + frame.error_detail()
                     + "]: the response body failed after "
                     + String(self._delivered + filled)
                     + " bytes"
                 )
-                window._return(buf^)
-                raise Error(self._failed)
             if frame.is_data():
                 pending_run = 0
                 self._frame = frame.take_data_chunk()
@@ -233,8 +255,4 @@ struct BodyPieceReader[S: IoStream](Movable, Deinitable):
                             ),
                         )
             # A trailers frame carries no body bytes: read on.
-        if filled == 0:
-            window._return(buf^)
-            return None
-        self._delivered += filled
-        return BodyPiece(buf^, filled)
+        return filled

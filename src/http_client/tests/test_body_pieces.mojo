@@ -10,11 +10,12 @@
 # (the cap still refuses the same body read whole); at most N pieces are held
 # at once, and asking for one more is refused by name without losing a byte;
 # reads that wait (Pending) lose nothing; an empty body gives no piece; a
-# short body and a cancelled read raise and give the piece being filled back;
-# a body with no deadline is refused; the window refuses a size of zero, a
-# piece it did not lend and a piece of another size.
+# short body, a cancelled read and a passed deadline raise and give the piece
+# being filled back; a body with no deadline is refused; the window refuses a
+# size of zero, a piece it did not lend and a piece of another size.
 # =============================================================================
 
+from std.memory import ArcPointer
 from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
@@ -268,6 +269,31 @@ def test_a_cancelled_read_raises_and_gives_its_piece_back() raises:
     assert_equal(window.held(), 0)
 
 
+def test_a_passed_deadline_raises_and_gives_its_piece_back() raises:
+    # The body's deadline is read from a clock the test holds; it is past
+    # before the first read, so the body raises (it sends no error frame).
+    var body = RecvRingBody[ScriptedStream].new_content_length(
+        ScriptedStream.from_read_script(_pattern(100)),
+        cl_total=100,
+        pre_body_bytes=List[UInt8](),
+        max_body_bytes=_CAP,
+    )
+    var clock = ArcPointer(1_000)
+    body.set_test_clock(Optional[ArcPointer[Int]](clock))
+    body.set_deadline_us(100)
+    var reader = BodyPieceReader(body^)
+    var window = BodyPieceWindow(pieces=1, piece_bytes=64)
+    var reactor = _reactor()
+    var tok = CancellationToken.never()
+    with assert_raises(contains="HttpError[TIMEOUT]"):
+        _ = reader.next_piece[_RT](window, reactor, tok)
+    assert_equal(window.held(), 0)
+    # The failure stays the answer, and the window keeps every piece.
+    with assert_raises(contains="HttpError[TIMEOUT]"):
+        _ = reader.next_piece[_RT](window, reactor, tok)
+    assert_equal(window.held(), 0)
+
+
 def test_a_body_with_no_deadline_is_refused() raises:
     var body = RecvRingBody[ScriptedStream].new_content_length(
         ScriptedStream.from_read_script(_text("abc")),
@@ -343,6 +369,7 @@ def main() raises:
     test_an_empty_body_gives_no_piece()
     test_a_short_body_raises_and_gives_its_piece_back()
     test_a_cancelled_read_raises_and_gives_its_piece_back()
+    test_a_passed_deadline_raises_and_gives_its_piece_back()
     test_a_body_with_no_deadline_is_refused()
     test_the_reader_lifts_the_cap_it_was_given()
     test_the_window_refusals()
