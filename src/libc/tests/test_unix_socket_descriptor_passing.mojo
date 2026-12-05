@@ -23,6 +23,7 @@ from std.tempfile import mkdtemp
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from libc.errno_text import errno_text
+from libc.owned_fd import OwnedFd
 from libc.unix_socket import (
     SocketKind,
     recv_frame,
@@ -76,6 +77,18 @@ def _failure_of_recv(sock: Int32, size: Int) -> String:
     except e:
         return String(e)
     return "no error"
+
+
+def _one_end_with_its_peer_closed(keep_second: Bool) raises -> OwnedFd:
+    """One end of a fresh stream pair whose other end is closed: the end is
+    duplicated, then the pair (both of its descriptors) is dropped."""
+    var pair = unix_socketpair()
+    var end = pair.second.raw() if keep_second else pair.first.raw()
+    var kept = external_call["dup", Int32](end)
+    _ = pair^
+    if kept < 0:
+        raise Error("dup(2) failed")
+    return OwnedFd(kept)
 
 
 def _errno(code: ErrNo) -> Int:
@@ -233,9 +246,7 @@ def test_a_non_blocking_send_past_the_buffer_returns_the_count_sent() raises:
 
 
 def test_a_closed_peer_reads_as_end_of_stream_with_no_descriptor() raises:
-    var pair = unix_socketpair()
-    # Taking one end out ends the pair's life here, which closes the other.
-    var reader = pair.second^
+    var reader = _one_end_with_its_peer_closed(keep_second=True)
     var buf = List[UInt8](length=8, fill=0)
     var frame = recv_frame(reader.raw(), Span(buf))
     assert_equal(frame.byte_count, 0)
@@ -244,9 +255,7 @@ def test_a_closed_peer_reads_as_end_of_stream_with_no_descriptor() raises:
 
 
 def test_a_send_to_a_closed_peer_is_epipe_and_no_signal() raises:
-    var pair = unix_socketpair()
-    # Taking one end out ends the pair's life here, which closes the other.
-    var writer = pair.first^
+    var writer = _one_end_with_its_peer_closed(keep_second=False)
     # A SIGPIPE would end this process here, and the test with it.
     assert_equal(
         _failure_of_send(writer.raw(), _bytes("lost"), None),
