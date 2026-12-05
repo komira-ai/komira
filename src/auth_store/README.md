@@ -2,10 +2,11 @@
 
 ## Responsibility
 
-The sessions, password credentials and API keys of a login service, stored on
-any `db` `Database`. The stores read no clock: ids, times (microseconds) and
-lifetimes come from the caller, and the 32 bytes of a session bearer or an API
-key from the caller's `login_tokens.TokenEntropy`.
+The sessions, password credentials, API keys, second factors, elevations and
+organization session policies of a login service, stored on any `db`
+`Database`. The stores read no clock: ids, times (microseconds) and lifetimes
+come from the caller, and the 32 bytes of a session bearer or an API key from
+the caller's `login_tokens.TokenEntropy`.
 
 - `SessionStore[DB]`:
   - `mint` makes a bearer (`login_tokens.SessionToken`, 64 lowercase hex
@@ -78,6 +79,45 @@ key from the caller's `login_tokens.TokenEntropy`.
   principal, and removing the membership ends what every key of it can do at
   the next call, with no key written. `mask_allows` is false for a stored
   mask no mint wrote.
+- `SecondFactorStore[DB]`: a TOTP second factor per person and organization,
+  so one organization's policy never binds the person's others. The caller
+  makes the secret and the recovery codes (`totp`) and verifies a code before
+  it confirms or disables; the store checks no code.
+  - `enrol` stores a pending factor with the secret (base32) and the stored
+    form of its recovery codes (`totp.recovery_hashes_json`, the SHA-256 of
+    each, never a code). Over a pending or disabled factor it takes that one's
+    place. While the factor is enabled it is refused
+    (`ERR_SECOND_FACTOR_ENABLED`): the person disables it first, which takes a
+    code, so a session alone can never swap in another authenticator.
+  - `confirm` enables it and stamps `confirmed_at`. A pending factor counts
+    as no factor (`SecondFactor.is_enabled`).
+  - `disable` turns it off and keeps the row.
+  - `consume_recovery` answers True for an unused recovery code of an
+    enabled factor and removes it, so it works once; any other code, and any
+    code of a pending or disabled factor, is False and writes nothing.
+  - `get` reads the factor of a person in an organization.
+- `ElevationStore[DB]`: that a session entered an organization, and until
+  when; one per session and organization.
+  - `elevate` records the entry from `now` until `now + lifetime`; entering
+    again replaces it with a new lifetime.
+  - `is_elevated` is true while `now < expires_at`. `revoke` ends it now.
+  - `elevation_lifetime_us` is the lifetime: the smaller non-zero one of the
+    organization's idle and absolute timeouts, or
+    `ELEVATION_DEFAULT_LIFETIME_US` (365 days) when it sets neither. That is
+    the only place the timeouts bind, so they bind only an organization that
+    requires a second factor, and only its own elevations.
+- `SessionPolicyStore[DB]`: an organization's session policy, an idle and an
+  absolute timeout in seconds (0 means no ceiling) and whether it requires a
+  second factor.
+  - `get` answers `SessionPolicy.off` (0, 0, not required) for an
+    organization that never set one.
+  - `set` changes the fields given and keeps those left out. A timeout below
+    0 or above `SESSION_TIMEOUT_MAX_S` is refused
+    (`ERR_SESSION_POLICY_TIMEOUT`) before anything is written.
+- Every write of these three stores is guarded on the version it read: one
+  that another call overtook writes nothing and raises
+  `ERR_SECOND_FACTOR_CONFLICT`, `ERR_ELEVATION_CONFLICT` or
+  `ERR_SESSION_POLICY_CONFLICT`, so one recovery code is never accepted twice.
 - `auth_store_migrations()` and `migrate`: the SQL tables, one statement per
   step, recorded in `_komira_auth_store_migrations`; a second run applies
   nothing. The chain shares a database with the `directory` chain, so a
@@ -90,8 +130,10 @@ The stores answer; the HTTP shapes are the caller's. These include a bare
 failure that never fails a request, the password policy checked before
 `create_credential` or `set_password`, picking the session or the API key
 store by the bearer's `ak_` prefix (`login_tokens.is_api_key`), which role
-each capability needs, and who may mint, list or revoke a key. Postgres is
-not tested.
+each capability needs, who may mint, list or revoke a key, the
+organization-entry answers (`enroll_required`, `totp_required`), the
+`org_2fa_required` gate and the routes it exempts, and the `422` for a
+negative timeout. Postgres is not tested.
 
 ## API
 
@@ -101,11 +143,14 @@ not tested.
 | `ApiKeyStore`, `API_KEY_MAX_LIFETIME_US`, `API_KEY_DISPLAY_HEX`, `api_key_display_prefix`, `lifetime_is_valid` | [api_key_store.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/api_key_store.mojo) | the API key store, its lifetime limit and its display prefix |
 | `key_decision` | [authority.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/authority.mojo) | what a key may do: the membership, then the constraints |
 | `KeyConstraints`, `KeyDecision`, `KEY_MASK_UNCONSTRAINED`, `CAPABILITY_COUNT`, `mask_allows`, `mask_is_valid` | [constraints.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/constraints.mojo) | a key's narrowing, the mask rules, and a decision's answers |
+| `SecondFactorStore` | [second_factor_store.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/second_factor_store.mojo) | a TOTP factor per person and organization, and its recovery codes |
+| `ElevationStore`, `ELEVATION_DEFAULT_LIFETIME_US`, `elevation_lifetime_us` | [elevation_store.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/elevation_store.mojo) | a session's entry into an organization, and how long it lasts |
+| `SessionPolicyStore`, `SESSION_TIMEOUT_MAX_S`, `timeout_is_valid` | [session_policy_store.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/session_policy_store.mojo) | an organization's session policy |
 | `CredentialStore`, `sign_in_hash` | [credential_store.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/credential_store.mojo) | the credential store, and the hash a sign-in verifies against |
-| `Session`, `UserCredential`, `ApiKeyInfo`, `SESSION_LIFETIME_US` | [rows.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/rows.mojo) | the rows, and the interactive session lifetime |
-| `SESSIONS`, `CREDENTIALS`, `API_KEYS`, `auth_store_tables` | [schema.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/schema.mojo) | the tables |
+| `Session`, `UserCredential`, `ApiKeyInfo`, `SecondFactor`, `Elevation`, `SessionPolicy`, `SESSION_LIFETIME_US` | [rows.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/rows.mojo) | the rows, and the interactive session lifetime |
+| `SESSIONS`, `CREDENTIALS`, `API_KEYS`, `SECOND_FACTORS`, `ELEVATIONS`, `SESSION_POLICIES`, `auth_store_tables` | [schema.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/schema.mojo) | the tables |
 | `auth_store_migrations`, `migrate`, `AUTH_STORE_MIGRATION_LEDGER` | [migrations.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/migrations.mojo) | the SQL migration chain |
-| `ERR_API_KEY_LIFETIME`, `ERR_API_KEY_MASK`, `ERR_API_KEY_NIL_SCOPE`, `ERR_CREDENTIAL_EMAIL_TAKEN`, `ERR_CREDENTIAL_EXISTS` | [errors.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/errors.mojo) | the refusal texts |
+| `ERR_API_KEY_LIFETIME`, `ERR_API_KEY_MASK`, `ERR_API_KEY_NIL_SCOPE`, `ERR_CREDENTIAL_EMAIL_TAKEN`, `ERR_CREDENTIAL_EXISTS`, `ERR_ELEVATION_CONFLICT`, `ERR_SECOND_FACTOR_CONFLICT`, `ERR_SECOND_FACTOR_ENABLED`, `ERR_SESSION_POLICY_CONFLICT`, `ERR_SESSION_POLICY_TIMEOUT` | [errors.mojo](https://github.com/komira-ai/komira/blob/main/src/auth_store/errors.mojo) | the refusal texts |
 
 ## Example
 
@@ -149,6 +194,43 @@ assert_false(read_only.permits(org, Optional[Uuid](), 1))
 assert_false(read_only.permits(other, Optional[Uuid](), 0))
 ```
 
+An organization's policy is off until it sets one, an elevation lasts until
+its ceiling or 365 days, and a pending factor counts as none:
+
+```mojo
+from auth_store import ELEVATION_DEFAULT_LIFETIME_US, SESSION_TIMEOUT_MAX_S, Elevation, SecondFactor
+from auth_store import SessionPolicy, elevation_lifetime_us, timeout_is_valid
+from db import from_hyphenated
+from std.testing import assert_equal, assert_false, assert_true
+
+var org = from_hyphenated("019a0000-0000-7000-8000-000000000020")
+var off = SessionPolicy.off(org)
+assert_equal(off.idle_timeout_s, Int64(0))
+assert_equal(off.absolute_timeout_s, Int64(0))
+assert_false(off.enforce_2fa)
+assert_equal(elevation_lifetime_us(off), ELEVATION_DEFAULT_LIFETIME_US)
+assert_equal(ELEVATION_DEFAULT_LIFETIME_US, Int64(365 * 24 * 3600) * 1_000_000)
+
+var strict = SessionPolicy(
+    org=org, idle_timeout_s=900, absolute_timeout_s=3600, enforce_2fa=True, updated_at=0, version=1
+)
+assert_equal(elevation_lifetime_us(strict), Int64(900) * 1_000_000)
+assert_false(timeout_is_valid(-1))
+assert_false(timeout_is_valid(SESSION_TIMEOUT_MAX_S + 1))
+
+var session = from_hyphenated("019a0000-0000-7000-8000-000000000001")
+var entered = Elevation(session_id=session, org=org, elevated_at=0, expires_at=10, version=1)
+assert_true(entered.is_live(9))
+assert_false(entered.is_live(10))
+
+var person = from_hyphenated("019a0000-0000-7000-8000-000000000010")
+var pending = SecondFactor(
+    user_id=person, org=org, secret_b32="JBSWY3DPEHPK3PXP", enabled=False,
+    recovery_hashes="[]", created_at=0, confirmed_at=0, version=1,
+)
+assert_false(pending.is_enabled())
+```
+
 The stores on SQLite (the shape of a call; `db_sqlite` is not a dependency of
 this package):
 
@@ -175,4 +257,18 @@ var membership = people.get_membership[RT](reactor, org_id, robot_id)
 var decision = key_decision(live.value(), membership, Role.developer(), org_id,
     Optional[Uuid](), capability)
 keys.revoke[RT](reactor, key_id)  # by id; a second revoke writes nothing
+
+var factors = SecondFactorStore[SqliteDatabase](keys^.into_database())
+var codes = recovery_codes_generate()  # shown to the person once
+_ = factors.enrol[RT](reactor, ann_id, org_id, totp_secret_b32(Span(secret)),
+    recovery_hashes_json(codes), now_us)
+# after totp_verify of the code the person typed:
+_ = factors.confirm[RT](reactor, ann_id, org_id, now_us)
+var policies = SessionPolicyStore[SqliteDatabase](factors^.into_database())
+var policy = policies.set[RT](reactor, org_id, Optional[Int64](900), Optional[Int64](),
+    Optional[Bool](True), now_us)
+var elevations = ElevationStore[SqliteDatabase](policies^.into_database())
+# at organization entry, after a valid code or factors.consume_recovery:
+_ = elevations.elevate[RT](reactor, session_id, org_id, now_us, elevation_lifetime_us(policy))
+# the gate: elevations.is_elevated[RT](reactor, session_id, org_id, now_us)
 ```

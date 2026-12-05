@@ -27,8 +27,11 @@ need no second build), with `apache-arrow ^21.2.0` as its peer dependency. The n
 | [`package.json`](package.json) | the manifest npm reads: `exports` and `types` point at `dist/`, `engines`, the peer dependency, and the platform packages as optional dependencies at the package's own version. No `bin`, no scripts, no dependency of its own. Its `version` is `0.0.0` and it is `"private": true`: `:package` stamps it ([below](#the-npm-packages)) |
 | [`platforms/linux-x64-gnu/package.json`](platforms/linux-x64-gnu/package.json) | the manifest of the linux-x64 platform package, `@komira-ai/komira-linux-x64-gnu`: its `os`, `cpu` and `libc`, the wheel's licence expression, and the files it packs; stamped the same way by `:package_linux_x64` |
 | [`platforms/darwin-arm64/package.json`](platforms/darwin-arm64/package.json) | the same for the macOS arm64 platform package, `@komira-ai/komira-darwin-arm64` (`os` and `cpu`, no `libc`); stamped by `:package_macos_arm64` |
-| [`src/index.ts`](src/index.ts) | the one entry, and the public names: `Session`, `Result`, `registerParquet`, `sql`, `abiVersion`, `version`, `KomiraError`, `LibraryLoadError`, `UnsupportedCpuError`, `UnsupportedOperation`, and the types `SessionOptions`, `CsvOptions`, `FilePath`, `KomiraErrorFields`, `Step` |
-| [`src/session.ts`](src/session.ts) | `Session`: `registerParquet(name, path)` (a path or a `file:` URL, a relative one resolved against the working directory when called), `registerCsv` and `registerNdjson` (their arguments checked, then refused with `UnsupportedOperation`: this package does not yet bind the call that registers those formats by name), `sql(query)`, which runs one statement through `komira_sql_stream` and resolves with its `Result`, `close()`, `closed`, `Symbol.dispose` and `Symbol.asyncDispose`; the options `threads` and `memoryLimit` (positive integers, checked before the library is loaded), passed to `komira_ctx_new_with_options` when either is given. The default session of the module-level `registerParquet` and `sql`, one per JavaScript environment |
+| [`src/index.ts`](src/index.ts) | the one entry, and the public names, which [`tests/exports.test.ts`](tests/exports.test.ts) holds |
+| [`src/session.ts`](src/session.ts) | `Session`: `registerParquet(name, path)` (a path or a `file:` URL, a relative one resolved against the working directory when called), `registerCsv` and `registerNdjson` (their arguments checked, then refused with `UnsupportedOperation`: this package does not yet bind the call that registers those formats by name), `sql(query)`, which runs one statement through `komira_sql_stream` and resolves with its `Result`, `close()`, `closed`, `Symbol.dispose` and `Symbol.asyncDispose`; the options `threads` and `memoryLimit` (positive integers, checked before the library is loaded), passed to `komira_ctx_new_with_options` when either is given. The default session of the module-level `registerParquet` and `sql`, one per JavaScript environment. `addSqlBinding(name, source)` binds a name to a `files` source ([below](#object-stores-and-credentials)) |
+| [`src/credentials.ts`](src/credentials.ts) | the credentials: `AwsKeys`, `AwsProfile`, `GcpServiceAccount`, `GcpToken`, `AzureKey` and `AzureSas`, each `new Kind(name, { ...options })`, and `AMBIENT` and `ANONYMOUS`; the type `Credential` they share |
+| [`src/files.ts`](src/files.ts) | `files(location, { credential?, endpoint?, region?, urlStyle? })`, a `FileSource`, and the `WireBoundSource` bytes it is bound with |
+| [`src/options.ts`](src/options.ts) | the check of an options object that the modules above share |
 | [`src/errors.ts`](src/errors.ts) | `KomiraError` (`status`, `code`, `step`, each `null` unless the engine gave one: `code` is the engine's named code, `SQL_SYNTAX_ERROR`, ..., and `step` one of `parse`, `bind`, `optimize`, `lower`, `execute`) and its subclasses; the error table's rows that are an `UnsupportedOperation` (`errorClass`) and the step names (`stepOf`) |
 | [`src/result.ts`](src/result.ts) | `Result`, the answer of one `sql` call, read once: `toArrow()`, a promise of one `apache-arrow` `Table`, or `for await`, its `RecordBatch`es in order; a second read rejects with `KomiraError("the result was already read")`. It reads after its session is closed |
 | [`src/arrow_import.ts`](src/arrow_import.ts) | the private Arrow import ([below](#the-arrow-import)): the addon's descriptions of a drained stream as `apache-arrow` data |
@@ -37,6 +40,7 @@ need no second build), with `apache-arrow ^21.2.0` as its peer dependency. The n
 | [`src/native.ts`](src/native.ts) | the load, once per JavaScript environment, and the conversion of the addon's errors |
 | [`src/version.ts`](src/version.ts) | `version`, read from the package's own `package.json` |
 | [`tsconfig.json`](tsconfig.json), [`tsconfig.build.json`](tsconfig.build.json) | `strict` over the sources and tests (`:typecheck`); the build of `dist/`, a `.js` and a `.d.ts` per source (`:dist`). Both read the pinned `apache-arrow`'s declarations, staged by the two targets, with `skipLibCheck`: those declarations name web stream types (`ByteLengthQueuingStrategy`) the pinned Node.js types do not declare as globals, so only the package's own files are checked |
+| [`types_test/`](types_test/files.types.ts) | the declarations `dist/` ships, as a user's TypeScript reads them (`:types_test`): the package imported by its name, the calls of credentials, `files` and `addSqlBinding` a user writes checked under `strict`, and each line marked `@ts-expect-error` (a missing secret, an option a kind does not take, a plain object as a credential, a location as a source, an assignment to `name`, ...) refused, so a type that lets one through fails the target |
 | [`devtools/`](devtools/README.md) | the pinned TypeScript compiler and Node.js types the two targets run |
 
 Every call that takes a table or runs a query returns a promise, and every error, an argument's
@@ -45,6 +49,124 @@ session's own ([below](#the-session-thread)), so the event loop never waits on t
 is synchronous: it refuses later calls at once, and the context is freed after the calls already
 made have run; `await using` (`Symbol.asyncDispose`) settles once it is freed. A wrong argument type
 is a `TypeError` and a wrong value a `RangeError`, both before the library is called.
+
+### Object stores and credentials
+
+`Session.addSqlBinding(name, files(location, options))` binds a SQL name to Parquet files: a local
+path or glob, or the objects of `s3://`, `gs://` or `az://` (`s3a://`, `gcs://`, `abfs://` and
+`abfss://` too), read with a credential. It mirrors the Python package's `add_sql_binding`,
+`komira.files` and credential classes, their options in camelCase, and binds through the same
+library calls.
+
+- **A credential** is a value the user builds: `new AwsKeys("lake", { keyId, secret })`. Building
+  one does no I/O. Its fields sit in a module-private `WeakMap`, so it has no own property:
+  `String(c)` and `console.log(c)` show its kind, its name and the settings that are not secret,
+  each secret as `<set>`, and `JSON.stringify(c)` is `{}`. No error message quotes a name or a value
+  the package refuses.
+- **A source** is `files(location, options)`: a URL kept as written, or a local path resolved
+  against the working directory when `files` is called (`~` is not expanded). Its bytes are a
+  `komira.plan.v1.WireBoundSource` that carries the credential's name and the store's settings,
+  never a value. A credential of another store than the location's, and any credential but
+  `AMBIENT` or any setting on a local path, is a `RangeError`.
+- **Binding** queues one call on the session's thread ([below](#the-calls)): the credential is
+  sealed on the session under its name (`komira_credential_add`, `_set` for each field, `_seal`;
+  nothing for `AMBIENT` and `ANONYMOUS`), then `komira_add_sql_binding` binds the source, reading
+  its footers, and a glob's listing, now. A secret leaves JavaScript only as the bytes the addon
+  copies for `komira_credential_set`, zeroed on the session's thread once the library has its own
+  copy; a JavaScript string cannot be wiped, and the package does not claim to.
+- **Refusals** reject with the library's `KomiraError`, status -3 and step `bind`, and bind nothing:
+  `AMBIENT` on a store is `CREDENTIALS_NOT_FOUND`; a location no store reads, `https://` among them,
+  is an `UnsupportedOperation`, `STORAGE_URL_REFUSED`; a store that refuses the credential is the
+  store's refusal in the message, `StoreError[PERMISSION_DENIED] ...`, naming the location and no
+  secret. A library older than ABI 1.10 is refused naming both versions, sealing nothing.
+
+The example is the TypeScript task example of rank 31
+([`docs/tasks/31-read-parquet-csv-files-s3`](docs/tasks/31-read-parquet-csv-files-s3/page.md)),
+which the pull request's check runs from the installed package with its output held to
+`expected_output.txt`; `:package_test` holds this copy to it byte for byte. It serves two Parquet
+files from a stand-in for S3 in the same process, which the engine reads from its own thread:
+
+```typescript
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+
+import { ANONYMOUS, AwsKeys, KomiraError, Session, files, type Result } from "@komira-ai/komira";
+
+// Prints a result: a line of its column names, then a line per row, the
+// values separated by a tab.
+async function print(result: Result): Promise<void> {
+  const table = await result.toArrow();
+  const names = table.schema.fields.map((f) => f.name);
+  console.log(names.join("\t"));
+  for (const row of table) {
+    console.log(names.map((n) => { const v: unknown = row[n]; return v == null ? "NULL" : String(v); }).join("\t"));
+  }
+}
+
+const s = new Session();
+
+// Two small Parquet files, made by COPY over a query of literal rows.
+await s.sql("COPY (SELECT 'east' AS region, 120 AS amount UNION ALL SELECT 'east', 45) TO 'east.parquet' (FORMAT parquet)");
+await s.sql("COPY (SELECT 'west' AS region, 80 AS amount UNION ALL SELECT 'west', 150) TO 'west.parquet' (FORMAT parquet)");
+
+// A stand-in for S3 on this machine, so the program runs with no account and
+// no network: it serves the two files by path, as an S3 emulator does.
+// Against real S3, leave it out and drop endpoint below.
+const objects = new Map([
+  ["/sales/2026/east.parquet", readFileSync("east.parquet")],
+  ["/sales/2026/west.parquet", readFileSync("west.parquet")],
+]);
+const server = createServer((req, res) => {
+  const [path = "", query = ""] = (req.url ?? "").split("?");
+  const whole = objects.get(path);
+  let status = 200;
+  let body = whole ?? Buffer.from("<Error><Code>NoSuchKey</Code></Error>");
+  const headers: Record<string, string> = { Connection: "close" };
+  if (query.includes("list-type=2")) { // ListObjectsV2: every key; the client filters
+    const keys = [...objects].map(([k, v]) => `<Contents><Key>${k.slice("/sales/".length)}</Key><Size>${v.length}</Size></Contents>`);
+    body = Buffer.from(`<ListBucketResult><IsTruncated>false</IsTruncated>${keys.join("")}</ListBucketResult>`);
+  } else if (whole === undefined) {
+    status = 404;
+  } else {
+    headers["ETag"] = `"${whole.length.toString(16)}"`;
+    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? ""); // bytes=a-b, bytes=a-, bytes=-n
+    if (req.method === "GET" && range !== null) {
+      const [, a = "", b = ""] = range;
+      const first = a === "" ? Math.max(whole.length - Number(b), 0) : Number(a);
+      const last = a === "" || b === "" ? whole.length - 1 : Math.min(Number(b), whole.length - 1);
+      [status, body] = [206, whole.subarray(first, last + 1)];
+      headers["Content-Range"] = `bytes ${first}-${last}/${whole.length}`;
+    }
+  }
+  res.writeHead(status, { ...headers, "Content-Length": String(body.length) });
+  res.end(req.method === "HEAD" ? undefined : body);
+});
+await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+// The credential: its name is yours to choose; its values come from where you
+// keep secrets (these are the stand-in's, which checks none).
+const keys = new AwsKeys("sales-reader", { keyId: "AKIDEXAMPLE", secret: "stand-in-secret" });
+console.log(String(keys));
+
+// One object, or a glob of objects, under a SQL name.
+await s.addSqlBinding("east", files("s3://sales/2026/east.parquet", { credential: keys, region: "eu-west-1", endpoint }));
+await s.addSqlBinding("sales", files("s3://sales/2026/*.parquet", { credential: keys, region: "eu-west-1", endpoint }));
+await print(await s.sql("SELECT count(*) AS orders, sum(amount) AS total FROM east"));
+await print(await s.sql("SELECT region, sum(amount) AS total FROM sales GROUP BY region ORDER BY region"));
+
+// What komira does not read yet is refused by name when you bind it.
+try {
+  await s.addSqlBinding("events", files("https://example.com/sales/2026.parquet", { credential: ANONYMOUS }));
+} catch (e) {
+  if (!(e instanceof KomiraError)) throw e;
+  console.log(e.name, e.code);
+}
+
+s.close();
+server.close();
+```
 
 ### How it finds libkomira
 
@@ -74,13 +196,14 @@ its own default session.
 
 | call | does |
 |---|---|
-| `load(path)` | opens `libkomira` from `path` with `dlopen`, requires `komira_abi_version()` to have major 1, and resolves the functions below. A function a later minor added (`komira_sql_stream` in 1.3, `komira_ctx_new_with_options` in 1.4, `komira_last_error_code` and `komira_last_error_step` in 1.7) must be there when the library's minor includes it, and may be missing from an older one. A second `load` of the same path does nothing; of another path is an error |
+| `load(path)` | opens `libkomira` from `path` with `dlopen`, requires `komira_abi_version()` to have major 1, and resolves the functions below. A function a later minor added (`komira_sql_stream` in 1.3, `komira_ctx_new_with_options` in 1.4, `komira_last_error_code` and `komira_last_error_step` in 1.7, `komira_add_sql_binding` in 1.10 with the three credential calls of 1.2 that only it uses) must be there when the library's minor includes it, and may be missing from an older one. A second `load` of the same path does nothing; of another path is an error |
 | `abiVersion()` | `komira_abi_version()`: `major * 1000 + minor`, 1011 for ABI 1.11 |
 | `newSession(threads?, memoryLimit?)` | `komira_ctx_new()`, as an N-API external (a handle that is not a number or an object); with either option given and not 0, `komira_ctx_new_with_options(threads, memoryLimit)`, 0 for the one left out. An option is an integer from 0 to 2**53 - 1 or `undefined`, else a `TypeError` `KOMIRA_ARG`. Options on a library older than 1.4 throw `KOMIRA_ABI_TOO_OLD`, naming both versions, and a NULL context `KOMIRA_CTX_REFUSED`, naming the options |
 | `freeSession(session)` | `komira_ctx_free()`, after the calls made before it (below). A Promise of `undefined`. Idempotent: a later call settles with the first |
 | `registerParquet(session, name, path)` | `komira_register_parquet`. A Promise of `undefined` |
 | `parquetSchema(session, path)` | `komira_parquet_schema`: a Promise of a `Buffer` of the file's schema as `komira.plan.v1` `WireSchema` bytes (a protobuf message, not an Arrow IPC stream), through the two-call protocol inside the addon |
 | `planRender(session, plan)` | `komira_plan_render`: a Promise of the text of a serialized plan (a `Uint8Array`, a `Buffer` included; its bytes are copied when the call is made), as a string. The plan is not run |
+| `addSqlBinding(session, name, source, credential)` | on the session's thread: `credential` (`{ kind, name, fields: [[field, value], ...] }`, the `KOMIRA_CRED_*` and `KOMIRA_FIELD_*` numbers, or `null`) opened with `komira_credential_add`, each field set with `komira_credential_set` and sealed with `komira_credential_seal` in the session scope, then `komira_add_sql_binding` of `source`, the `WireBoundSource` bytes (a `Uint8Array`, copied when the call is made). A Promise of `undefined`; a rejection names the first call that failed. The values are copied out of JavaScript when the call is made and zeroed once the library has them. On a library older than ABI 1.10 it throws `KOMIRA_ABI_TOO_OLD`, naming both versions |
 | `sql(session, text)` | `komira_sql_stream` on the session's thread into a zeroed stream, which the thread then drains (below): a Promise of a result the Arrow calls read, which needs neither the context nor the session. On a library older than ABI 1.3 it throws `KOMIRA_ABI_TOO_OLD`, naming both versions |
 | `sessionStats()` | `{ created, freed }`: how many contexts the addon made and destroyed, for the tests of the session's lifetime |
 | `importArrowStream(capsule)` | a promise of a result: the Arrow C stream in `capsule` drained (below). It needs no library loaded |
@@ -246,7 +369,13 @@ every other name to its tarball, so npm resolves the platform package (from the 
 to `:package_linux_x64` and the pinned tarballs, and reaches no registry
 ([tools/build/node/README.md](../tools/build/node/README.md), `npm_install_test`). A package npm
 marks as having an install script fails it. Then the files of [`install/`](install/) run in that
-project and import the package by its name. Each pinned Node.js line, 22.23.5, 24.21.0 and
+project and import the package by its name. Among them,
+[`install/objectstore.test.ts`](install/objectstore.test.ts) binds Parquet objects of loopback
+stand-ins for S3 and Azure Blob ([`install/store_fakes.ts`](install/store_fakes.ts), which check
+each request's SigV4 or Shared Key signature, or its SAS) with `files` and `addSqlBinding`: one
+object and a glob of two answer the rows and column types of the same bytes read locally, no request
+carries a secret, and a wrong S3 secret or key id, Azure key or SAS is refused at bind as the store's
+refusal, naming no secret, until the same credential name is sealed again with the right value. Each pinned Node.js line, 22.23.5, 24.21.0 and
 26.13.1, is its own action (`[node_22]`, `[node_24]`, `[node_26]`).
 
 `:install_test_macos_arm64` is the same test on macOS arm64, on a macOS worker, in npm.yml's macOS
@@ -324,7 +453,8 @@ target platform they still stage the Linux library, which the Linux-executed nod
 | [`register_args.test.ts`](tests/register_args.test.ts) | against a stand-in whose refusal is the name and path `komira_register_parquet` received: each call passes its own table name unchanged; a string path as given, a `file:` URL as its decoded path, a relative path resolved against the working directory at the call (two directories, `..`, and `~` not expanded); the module-level call through the default session |
 | [`options.test.ts`](tests/options.test.ts) | against a stand-in of ABI 1.9 whose contexts hold the call that made them: no option is `komira_ctx_new`, and `threads` and `memoryLimit` reach `komira_ctx_new_with_options` as its arguments (0 for one left out), at 1 and at 2**53 - 1; a session with options is freed once; an engine that cannot start with the options is a `KomiraError` naming them, making no session; a wrong option is refused with the library loaded, making no context |
 | [`engine_errors.test.ts`](tests/engine_errors.test.ts) | against a stand-in of ABI 1.9 that refuses with a scripted status, step and code: every code of the error table (the Python package's) rejects with its class (`UnsupportedOperation` for that row, else `KomiraError`), its code and no step; the code picks the class before the step; `MEMORY_BUDGET_EXCEEDED` at `execute`; each step with no code; an unknown code kept and an unknown step null; a status other than -3 unclassified but keeping its code and step; a good call after a refusal. Each by its whole message |
-| [`abi_1_4.test.ts`](tests/abi_1_4.test.ts) | against a stand-in of ABI 1.4: the options reach `komira_ctx_new_with_options`; a refusal has no code and no step, and is not classified |
+| [`abi_1_4.test.ts`](tests/abi_1_4.test.ts) | against a stand-in of ABI 1.4: the options reach `komira_ctx_new_with_options`; a refusal has no code and no step, and is not classified; `addSqlBinding` is refused naming ABI 1.10 and 1.4, and the session takes its next call |
+| [`files.test.ts`](tests/files.test.ts) | each credential kind, `AMBIENT` and `ANONYMOUS`, and each `files` source show their secrets as `<set>` in `String` and `util.inspect` and have no own property (`JSON.stringify` is `{}`, `structuredClone` carries nothing); every wrong name, option, location and setting refused by type and value with its whole message, quoting no value, at the bounds (128-character names, 4096 bytes of UTF-8); a `GcpServiceAccount` file and a local location resolved at the call; a credential of another store refused; the `WireBoundSource` bytes exactly, a two-byte length among them, with no secret; on the real library a local file bound with `files` answers the same rows and column types as the same file registered, and binding the name again replaces it; a wrong name or source and a closed session refused before the library; the library's refusals (a plaintext `gs://` endpoint, `AMBIENT` on `s3://`, an `https://` location) with their class, status, code and step, quoting no secret; the README's object-store example is the rank-31 task example byte for byte |
 | [`unknown_status.test.ts`](tests/unknown_status.test.ts) | a status libkomira does not define rejects with that number, no code and the addon's message |
 | [`package.test.ts`](tests/package.test.ts) | the real library loads from the staged platform package's `native/` with the planted host; the real engine opens the Parquet file by path, URL and relative path against the working directory at the call, and again under one name; a session with `threads` and `memoryLimit` takes calls and is freed; a missing file is status -3 at the `bind` step, with the code and text the library's last-error calls give, and the session still works; the module-level call makes one default session and never closes it; a Parquet file of three rows the engine writes with `COPY` from a CSV file, registered and queried, answers its BIGINT values as an `apache-arrow` `Table` (and batch by batch), and `COPY` its `Count`; `SELEC 1` is status -3 `SQL_SYNTAX_ERROR` at `parse` and an unknown table `SQL_BIND_ERROR` at `bind` with the engine's exact text, the session answering the next query; an answer reads after its session is closed; the module-level `sql` runs on the default session |
 | [`sql.test.ts`](tests/sql.test.ts) | against a stand-in of ABI 1.9 ([`tests/fake_sql.c`](tests/fake_sql.c)) whose `komira_sql_stream` answers fixed queries: `toArrow` is one `Table` of the user's `apache-arrow`, with its schema and its two batches in order, and `for await` yields the same `RecordBatch`es; every second read, whichever way each reads, rejects with "the result was already read", and so does a read after a loop left early; an answer of no batch is an empty `Table` with its schema; an answer reads after its session is closed; a batch that breaks the C Data Interface rejects the read with a `KomiraError` naming the column, and an Arrow type the package does not read is an `UnsupportedOperation`, both ways of reading; a failing `get_next` rejects `sql` with the stream's text and no status, and the session answers the next query; refusals carry -3, the engine's text, the code and step the library gives and the class the code picks, each step by name, none for 0 or 9, and an unknown code as it is spelt; `registerParquet`'s refusal its step and no code; the module-level `sql` makes one default session and never closes it |
@@ -342,8 +472,8 @@ The addon's own tests:
 
 | target | what it proves | the defect it catches |
 |---|---|---|
-| `:load_test` ([`load.test.mjs`](load.test.mjs), [`capacity.test.mjs`](capacity.test.mjs)) | the addon exposes exactly the thirteen calls; calls before `load` say not loaded; `load` refuses a non-string, a NUL byte, a missing file (with the loader's message), a library of ABI 2.0 and one of 0.999 (stand-ins built from [`tests/fake_libkomira.c`](tests/fake_libkomira.c)), one without `komira_plan_render`, one of 1.3 without `komira_sql_stream`, one of 1.4 without `komira_ctx_new_with_options` and one of 1.7 without `komira_last_error_code`, and each refusal leaves the addon unloaded; the real library loads, reports 1011, loads again as a no-op, and another path is then refused; with a stand-in that writes into each result the capacity it was given and the length it reported, `parquetSchema` and `planRender` pass exactly the reported length as the second call's capacity | an ABI check that is missing or accepts a higher major version, a missing symbol that is not named, a refused library that stays half-loaded, a second path ignored, a second call with more room than the reported length |
-| `:session_test` ([`session.test.mjs`](session.test.mjs)) | the version; a missing file rejects with an `Error` with status -3, code, `lastError`, `lastErrorCode`, `lastErrorStep` 2 (bind) and the message ending in it; `newSession` with no option, 0, either option and both makes a session that takes calls, and refuses an option that is not an integer from 0 to 2**53 - 1 with no context made; a good call on the same session after a refusal; `parquetSchema` of the fixture ([`src/so`](../src/so/tests/fixtures/two_columns.parquet)) is a `Buffer` equal to the bytes the C ABI returns (frozen as hex), twice; `planRender` of the scan plan the C gates render, from a `Buffer` and from a view with an offset; bytes that are not a plan (and an empty array) are status -3 with a last error; arguments of the wrong kind, another addon's external and a NUL byte are `TypeError`s without a status; `freeSession` twice calls `komira_ctx_free` once and a freed session is refused; five sessions never freed are each freed once by their finalizers, and five freed by `freeSession` are not freed again by theirs; a session whose calls ran on its thread and that is never freed is freed once by its finalizer | an error without its status or last error; a truncated or empty result; an offset ignored; a double free; no finalizer; a finalizer that frees again; a foreign external read as a session; a finalizer that never frees a session that made calls, or frees it twice |
+| `:load_test` ([`load.test.mjs`](load.test.mjs), [`capacity.test.mjs`](capacity.test.mjs)) | the addon exposes exactly its calls; calls before `load` say not loaded; `load` refuses a non-string, a NUL byte, a missing file (with the loader's message), a library of ABI 2.0 and one of 0.999 (stand-ins built from [`tests/fake_libkomira.c`](tests/fake_libkomira.c)), one without `komira_plan_render`, one of 1.3 without `komira_sql_stream`, one of 1.4 without `komira_ctx_new_with_options` and one of 1.7 without `komira_last_error_code`, and each refusal leaves the addon unloaded; the real library loads, reports 1011, loads again as a no-op, and another path is then refused; with a stand-in that writes into each result the capacity it was given and the length it reported, `parquetSchema` and `planRender` pass exactly the reported length as the second call's capacity | an ABI check that is missing or accepts a higher major version, a missing symbol that is not named, a refused library that stays half-loaded, a second path ignored, a second call with more room than the reported length |
+| `:session_test` ([`session.test.mjs`](session.test.mjs)) | the version; a missing file rejects with an `Error` with status -3, code, `lastError`, `lastErrorCode`, `lastErrorStep` 2 (bind) and the message ending in it; `newSession` with no option, 0, either option and both makes a session that takes calls, and refuses an option that is not an integer from 0 to 2**53 - 1 with no context made; a good call on the same session after a refusal; `parquetSchema` of the fixture ([`src/so`](../src/so/tests/fixtures/two_columns.parquet)) is a `Buffer` equal to the bytes the C ABI returns (frozen as hex), twice; `planRender` of the scan plan the C gates render, from a `Buffer` and from a view with an offset; bytes that are not a plan (and an empty array) are status -3 with a last error; arguments of the wrong kind, another addon's external and a NUL byte are `TypeError`s without a status; `freeSession` twice calls `komira_ctx_free` once and a freed session is refused; five sessions never freed are each freed once by their finalizers, and five freed by `freeSession` are not freed again by theirs; a session whose calls ran on its thread and that is never freed is freed once by its finalizer; `addSqlBinding` seals a credential and binds a local source, and names `komira_credential_add`, `_set`, `_seal` or `komira_add_sql_binding` when that call fails, with the library's text, quoting no value; each argument of the wrong kind is a `TypeError` before anything is queued | an error without its status or last error; a credential call that fails unnamed or quoting a value; a truncated or empty result; an offset ignored; a double free; no finalizer; a finalizer that frees again; a foreign external read as a session; a finalizer that never frees a session that made calls, or frees it twice |
 | `:thread_test` ([`thread.test.mjs`](thread.test.mjs)) | over a stand-in ([`tests/fake_latch.c`](tests/fake_latch.c)) that journals each call with its context and thread, holds a call at a gate until the test opens it (through the test addon [`tests/fake_control.c`](tests/fake_control.c)), and refuses a call on the JavaScript thread, two at once on one context and one from a second thread: four calls on one session run one at a time, in call order, on one thread that is not the JavaScript thread, and settle in that order, a failure among them included; a call after a failed one succeeds; a call on a second session settles while the first session's call is held, on another thread; `freeSession` while a call is held refuses later calls at once, frees nothing until the held call and the call queued behind it have run, settles after them (a second `freeSession` with it, a third at once) and frees once; `freeSession` of a session that made no call frees it on the JavaScript thread before it returns; a plan changed after its call was queued, and an empty plan, are rendered as they were when the call was made; a session dropped while its call is held is not finalized through 50 collections, and after the call settles is freed once, on the JavaScript thread; in a worker thread, a session runs on a thread of its own, its held call keeps the worker alive until its result is posted, and the worker then exits by itself with the session freed once; a worker terminated while its call is held exits and frees the context once | calls run on the JavaScript thread; two calls at once on one context; calls out of order; sessions that share a thread; a context freed under a running call or before a queued one; a second `freeSession` that settles before the free; a plan read after the caller changed it; a session finalized while its call is pending; a pending call that does not keep a worker alive; a session that keeps an idle worker alive or is not freed at the worker's exit |
 | `:arrow_test` ([`arrow_stream.test.mts`](arrow_stream.test.mts), [`arrow_import.test.mts`](arrow_import.test.mts)) | over streams of a stand-in producer ([`tests/arrow_stand_in.c`](tests/arrow_stand_in.c), an addon that builds a stream from a description and counts the releases of each stream's structs): the import releases the stream at once and holds the schema and batches; the schema and each batch are described exactly, every buffer at its exact length; a batch is released once, and not while its buffers are alive; a misaligned buffer is copied, and a batch of copies only is released when it is read; `get_schema` and `get_next` failures reject with the status and the last error (or the status alone), with everything released once; a released schema, a schema that is not a struct, eleven malformed arrays, a value that is not a capsule or a result, a capsule imported twice and a closed result are refused by name; a result never closed is released by its finalizer. Through `readArrowStream` ([`src/arrow_import.ts`](src/arrow_import.ts), whose lines and branches must each be at least 99% covered): every integer and float width, bool, dates, times, timestamps, durations, intervals, decimal128 and decimal256, utf8 and binary and their large forms, a dictionary whose memory two batches share, list, struct, map and both unions round-trip equal, with nulls; offsets in every kind of column and in the batch; names, nullability and metadata; an empty stream and a batch of NULL buffers; eleven formats the mapping does not know are refused with `UnsupportedOperation` by their full message, everything released; through `schemaOf` alone, a field with no name is the empty name at the top, nested and in a refusal's path, and `+us:` and `+ud:` are unions of no member; the pinned `apache-arrow` satisfies the peer range | a buffer of the wrong length or slot; an offset ignored, or not carried into a struct's children; a batch released early, twice or never; a misaligned typed array; a callback error lost or without its text; a column read as another type; a dictionary id or union type id mixed up |
 

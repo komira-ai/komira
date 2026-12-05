@@ -14,6 +14,15 @@
 #       three steps), with a session and a credential in it, takes only the
 #       new steps; the session and the credential still read back, and an API
 #       key mints and resolves on it
+#   test_api_key_chain_takes_the_second_factor_steps
+#       a database migrated by the chain up to the API key steps (its first
+#       five), with a session and an API key in it, takes only the second
+#       factor, elevation and session policy steps; the session and the key
+#       still resolve, and a factor, an elevation and a policy write and read
+#       back on it
+#   test_rerun_keeps_the_second_factor_rows
+#       a factor, an elevation and a policy written before a second `migrate`
+#       read back unchanged after it
 #   test_shares_one_database_with_the_directory
 #       the directory's chain and this one apply to one database, each under
 #       its own ledger; a directory user and its credential written in one
@@ -24,6 +33,7 @@
 from std.testing import assert_equal, assert_false, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from db import DbValue, Migration, MigrationRunner, Uuid, from_hyphenated
 from db.blocking import db_blocking_query
@@ -36,9 +46,12 @@ from auth_store import (
     AUTH_STORE_MIGRATION_LEDGER,
     ApiKeyStore,
     CredentialStore,
+    ElevationStore,
     KEY_MASK_UNCONSTRAINED,
     KeyConstraints,
     SESSION_LIFETIME_US,
+    SecondFactorStore,
+    SessionPolicyStore,
     SessionStore,
     auth_store_migrations,
     auth_store_tables,
@@ -50,6 +63,9 @@ comptime T0: Int64 = 1790000000000000
 comptime DAY_US: Int64 = 24 * 3600 * 1_000_000
 # The steps of the chain before the API key table.
 comptime EARLIER_STEPS: Int = 3
+# The steps of the chain before the second factor table: the API key steps
+# came last.
+comptime API_KEY_CHAIN_STEPS: Int = 5
 
 
 struct _Zeros(TokenEntropy):
@@ -179,6 +195,70 @@ def test_earlier_chain_takes_the_api_key_steps() raises:
     assert_true(old_credentials.get[Rt](reactor, _id(10)).__bool__(), "the earlier credential is kept")
 
 
+def _second_factor_rows(var db: SqliteDatabase, mut reactor: Reactor[Rt.Sink]) raises -> SqliteDatabase:
+    """Write a pending factor of `_id(10)` in `_id(20)`, an elevation of
+    session `_id(1)` there, and the organization's policy."""
+    var factors = SecondFactorStore[SqliteDatabase](db^)
+    _ = factors.enrol[Rt](reactor, _id(10), _id(20), "JBSWY3DPEHPK3PXP", "[]", T0)
+    var elevations = ElevationStore[SqliteDatabase](factors^.into_database())
+    _ = elevations.elevate[Rt](reactor, _id(1), _id(20), T0, DAY_US)
+    var policies = SessionPolicyStore[SqliteDatabase](elevations^.into_database())
+    _ = policies.set[Rt](reactor, _id(20), Optional[Int64](900), Optional[Int64](0), Optional[Bool](True), T0)
+    return policies^.into_database()
+
+
+def _assert_second_factor_rows(var db: SqliteDatabase, mut reactor: Reactor[Rt.Sink]) raises -> SqliteDatabase:
+    """The rows `_second_factor_rows` wrote read back as written."""
+    var factors = SecondFactorStore[SqliteDatabase](db^)
+    var f = factors.get[Rt](reactor, _id(10), _id(20))
+    assert_true(f.__bool__(), "the factor reads back")
+    assert_equal(f.value().secret_b32, "JBSWY3DPEHPK3PXP")
+    assert_false(f.value().is_enabled())
+    var elevations = ElevationStore[SqliteDatabase](factors^.into_database())
+    assert_true(elevations.is_elevated[Rt](reactor, _id(1), _id(20), T0), "the elevation reads back")
+    var policies = SessionPolicyStore[SqliteDatabase](elevations^.into_database())
+    var p = policies.get[Rt](reactor, _id(20))
+    assert_equal(p.idle_timeout_s, Int64(900), "the policy reads back")
+    assert_true(p.enforce_2fa)
+    assert_equal(p.version, Int64(1))
+    return policies^.into_database()
+
+
+def test_api_key_chain_takes_the_second_factor_steps() raises:
+    var rt = _rt()
+    ref reactor = rt.reactor()
+    var steps = auth_store_migrations()
+    var earlier = List[Migration]()
+    for i in range(API_KEY_CHAIN_STEPS):
+        earlier.append(steps[i].copy())
+    var runner = MigrationRunner[SqliteDatabase](
+        SqliteDatabase(String(":memory:")), String(AUTH_STORE_MIGRATION_LEDGER)
+    )
+    assert_equal(runner.run[Rt](reactor, earlier), API_KEY_CHAIN_STEPS)
+    var sessions = SessionStore[SqliteDatabase](runner^.into_db())
+    var entropy = _Zeros()
+    var token = sessions.mint[Rt, _Zeros](reactor, entropy, _id(1), _id(10), T0, SESSION_LIFETIME_US)
+    var keys = ApiKeyStore[SqliteDatabase](sessions^.into_database())
+    var key = keys.mint[Rt, _Zeros](reactor, entropy, _id(2), _id(10), _wide(), "script", T0, DAY_US)
+    var upgrade = MigrationRunner[SqliteDatabase](keys^.into_database(), String(AUTH_STORE_MIGRATION_LEDGER))
+    assert_equal(upgrade.run[Rt](reactor, steps), len(steps) - API_KEY_CHAIN_STEPS, "only the new steps apply")
+    assert_equal(_tables(upgrade.db()), _lines(auth_store_tables()), "every table is there after the upgrade")
+    var db = _assert_second_factor_rows(_second_factor_rows(upgrade^.into_db(), reactor), reactor)
+    var old_sessions = SessionStore[SqliteDatabase](db^)
+    assert_true(old_sessions.resolve[Rt](reactor, token.as_str(), T0).is_valid(), "the earlier session is kept")
+    var old_keys = ApiKeyStore[SqliteDatabase](old_sessions^.into_database())
+    assert_true(old_keys.resolve[Rt](reactor, key.as_str(), T0).__bool__(), "the earlier API key is kept")
+
+
+def test_rerun_keeps_the_second_factor_rows() raises:
+    var rt = _rt()
+    ref reactor = rt.reactor()
+    var db = _second_factor_rows(migrate[Rt, SqliteDatabase](SqliteDatabase(String(":memory:")), reactor), reactor)
+    var runner = MigrationRunner[SqliteDatabase](db^, String(AUTH_STORE_MIGRATION_LEDGER))
+    assert_equal(runner.run[Rt](reactor, auth_store_migrations()), 0, "a second run applies nothing")
+    _ = _assert_second_factor_rows(runner^.into_db(), reactor)
+
+
 def test_shares_one_database_with_the_directory() raises:
     var rt = _rt()
     ref reactor = rt.reactor()
@@ -226,5 +306,7 @@ def main() raises:
     test_chain_applies_once()
     test_rerun_keeps_the_rows()
     test_earlier_chain_takes_the_api_key_steps()
+    test_api_key_chain_takes_the_second_factor_steps()
+    test_rerun_keeps_the_second_factor_rows()
     test_shares_one_database_with_the_directory()
     print("PASS auth_store test_migrations")
