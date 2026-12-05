@@ -225,8 +225,8 @@ struct SqliteTableReader(Movable):
 
     def next_batch(mut self) raises -> Optional[RecordBatch]:
         """The next at most `batch_rows` rows, or None once every row has been
-        read. A failing value or step ends the read (the statement is
-        finalized when the reader is destroyed).
+        read. A failing value or step ends the read: its statement is
+        finalized, its lock released, and every later call returns None.
 
         Raises:
             DATABASE_VALUE_TYPE_MISMATCH, DATABASE_VALUE_UNREPRESENTABLE,
@@ -250,8 +250,12 @@ struct SqliteTableReader(Movable):
                 raise _read_failure(
                     self._path, self._table, code, self._busy_timeout_ms
                 )
-            for c in range(ncols):
-                self._read_value(cols[c], c)
+            try:
+                for c in range(ncols):
+                    self._read_value(cols[c], c)
+            except e:
+                self._stmt.finalize()
+                raise e^
             rows += 1
         if rows == 0:
             return None

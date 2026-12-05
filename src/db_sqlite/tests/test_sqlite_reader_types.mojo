@@ -182,7 +182,7 @@ def test_values_of_every_type_read_back() raises:
 
     var dbl = batch.column_at(1).as_primitive[DType.float64]()
     assert_equal(dbl.get(0), Float64(2.5))
-    # An INTEGER stored in a DOUBLE column reads as that number.
+    # A REAL-affinity column stored the 7 as REAL 7.0.
     assert_equal(dbl.get(1), Float64(7))
     assert_equal(dbl.get(2), Float64(0))
     assert_true(dbl.is_null(3))
@@ -342,7 +342,9 @@ def test_storage_class_mismatch_is_refused_per_type() raises:
         String("INSERT INTO d_txt VALUES ('secret')"),
         String("CREATE TABLE d_blob (c REAL)"),
         String("INSERT INTO d_blob VALUES (x'01')"),
-        String("CREATE TABLE v_int (c VARCHAR(5))"),
+        # A CHAR column would store 42 as text; JSON has NUMERIC affinity, so
+        # the 42 stays an integer, and JSON reads as VARCHAR.
+        String("CREATE TABLE v_int (c JSON)"),
         String("INSERT INTO v_int VALUES (42)"),
         String("CREATE TABLE v_real (c BOOLEAN)"),
         String("INSERT INTO v_real VALUES (0.5)"),
@@ -350,6 +352,12 @@ def test_storage_class_mismatch_is_refused_per_type() raises:
         String("INSERT INTO v_blob VALUES (x'01')"),
         String("CREATE TABLE dt_int (c DATE)"),
         String("INSERT INTO dt_int VALUES (20261204)"),
+        String("CREATE TABLE dt_real (c DATE)"),
+        String("INSERT INTO dt_real VALUES (2026.5)"),
+        String("CREATE TABLE dt_blob (c DATE)"),
+        String("INSERT INTO dt_blob VALUES (x'01')"),
+        String("CREATE TABLE ts_int (c TIME)"),
+        String("INSERT INTO ts_int VALUES (5)"),
         String("CREATE TABLE ts_real (c TIMESTAMP)"),
         String("INSERT INTO ts_real VALUES (1.5)"),
         String("CREATE TABLE ts_blob (c DATETIME)"),
@@ -362,10 +370,13 @@ def test_storage_class_mismatch_is_refused_per_type() raises:
     assert_equal(_read_error(path, "i_blob"), _mismatch_message(loc, "i_blob", "BIGINT", "BIGINT", "blob"))
     assert_equal(_read_error(path, "d_txt"), _mismatch_message(loc, "d_txt", "DOUBLE", "DOUBLE", "text"))
     assert_equal(_read_error(path, "d_blob"), _mismatch_message(loc, "d_blob", "REAL", "DOUBLE", "blob"))
-    assert_equal(_read_error(path, "v_int"), _mismatch_message(loc, "v_int", "VARCHAR(5)", "VARCHAR", "integer"))
+    assert_equal(_read_error(path, "v_int"), _mismatch_message(loc, "v_int", "JSON", "VARCHAR", "integer"))
     assert_equal(_read_error(path, "v_real"), _mismatch_message(loc, "v_real", "BOOLEAN", "VARCHAR", "real"))
     assert_equal(_read_error(path, "v_blob"), _mismatch_message(loc, "v_blob", "TEXT", "VARCHAR", "blob"))
     assert_equal(_read_error(path, "dt_int"), _mismatch_message(loc, "dt_int", "DATE", "DATE", "integer"))
+    assert_equal(_read_error(path, "dt_real"), _mismatch_message(loc, "dt_real", "DATE", "DATE", "real"))
+    assert_equal(_read_error(path, "dt_blob"), _mismatch_message(loc, "dt_blob", "DATE", "DATE", "blob"))
+    assert_equal(_read_error(path, "ts_int"), _mismatch_message(loc, "ts_int", "TIME", "TIMESTAMP", "integer"))
     assert_equal(_read_error(path, "ts_real"), _mismatch_message(loc, "ts_real", "TIMESTAMP", "TIMESTAMP", "real"))
     assert_equal(_read_error(path, "ts_blob"), _mismatch_message(loc, "ts_blob", "DATETIME", "TIMESTAMP", "blob"))
 
@@ -378,7 +389,7 @@ def test_unrepresentable_text_is_refused_without_the_value() raises:
         String("INSERT INTO bad_utf8 VALUES (CAST(x'61ff62' AS TEXT))"),
     ]
     var dates: List[String] = [
-        "2026-02-30", "2026-13-01", "2026-1-01", "20261204", "2026-12-04x",
+        "2026-02-30", "2026-13-01", "2026-1-01", "2026/12/04", "2026-12-04x",
         "x026-12-04", "2026-12-04 10:00:00",
     ]
     for i in range(len(dates)):
@@ -425,6 +436,50 @@ def test_unrepresentable_text_is_refused_without_the_value() raises:
             + " column=c: a TIMESTAMP value is not a timestamp written"
             + " YYYY-MM-DD[ HH:MM[:SS[.ffffff]]]",
         )
+
+
+def test_integer_in_a_numeric_column_reads_as_double() raises:
+    """NUMERIC and DECIMAL columns keep an integer as INTEGER; DOUBLE takes
+    it and reads the number."""
+    var path = _db_file("numeric.db")
+    var ddl: List[String] = [
+        String("CREATE TABLE t (n NUMERIC, d DECIMAL(10,2))"),
+        String("INSERT INTO t VALUES (3, -9007199254740993)"),
+        String("INSERT INTO t VALUES (0.25, 1.5)"),
+    ]
+    _exec_all(path, ddl)
+    var batch = _read_all(path, "t")
+    var n = batch.column_at(0).as_primitive[DType.float64]()
+    var d = batch.column_at(1).as_primitive[DType.float64]()
+    assert_equal(n.get(0), Float64(3))
+    # Past 2^53 the conversion rounds, as SQLite's own does.
+    assert_equal(d.get(0), Float64(-9007199254740992))
+    assert_equal(n.get(1), Float64(0.25))
+    assert_equal(d.get(1), Float64(1.5))
+
+
+def test_a_refused_value_ends_the_read() raises:
+    """After a refusal the statement is finalized: no later call resumes past
+    the bad row."""
+    var path = _db_file("ends.db")
+    var ddl: List[String] = [
+        String("CREATE TABLE t (c INTEGER)"),
+        String("INSERT INTO t VALUES (1)"),
+        String("INSERT INTO t VALUES ('two')"),
+        String("INSERT INTO t VALUES (3)"),
+    ]
+    _exec_all(path, ddl)
+    var r = SqliteTableReader(path, table=String("t"), batch_rows=10, busy_timeout_ms=0)
+    var refused = String("<no error>")
+    try:
+        _ = r.next_batch()
+    except e:
+        refused = String(e)
+    assert_equal(
+        refused,
+        _mismatch_message(String("sqlite:") + path, "t", "INTEGER", "BIGINT", "text"),
+    )
+    assert_false(Bool(r.next_batch()), "the read stays ended")
 
 
 def test_query_columns_without_a_declared_type_read_as_blob() raises:

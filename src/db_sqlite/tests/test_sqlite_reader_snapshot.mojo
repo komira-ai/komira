@@ -28,6 +28,22 @@ def _fill(mut db: SqliteDatabase, mut reactor: Reactor[RT.Sink], n: Int) raises:
         )
 
 
+def _values(mut r: SqliteTableReader) raises -> String:
+    """The rest of the read's values of column `a`, comma-separated."""
+    var out = String()
+    while True:
+        var b = r.next_batch()
+        if not b:
+            break
+        var batch = b.take()
+        var col = batch.column_at(0).as_primitive[DType.int64]()
+        for i in range(batch.num_rows()):
+            if len(out) > 0:
+                out += ","
+            out += String(col.get(i))
+    return out^
+
+
 def _drain(mut r: SqliteTableReader) raises -> Int:
     var n = 0
     while True:
@@ -49,7 +65,8 @@ def test_wal_read_keeps_its_snapshot_while_a_writer_commits() raises:
     var r = SqliteTableReader(path, table=String("t"), batch_rows=2, busy_timeout_ms=0)
     var first = r.next_batch()
     assert_equal(first.take().num_rows(), 2)
-    # The writer commits mid-read; WAL lets it, with no wait.
+    # The writer commits mid-read (a new last row, and row 4 deleted); WAL
+    # lets it, with no wait.
     assert_equal(
         w.execute[RT](reactor, "INSERT INTO t VALUES (100)", List[DbValue]()),
         UInt64(1),
@@ -58,11 +75,12 @@ def test_wal_read_keeps_its_snapshot_while_a_writer_commits() raises:
         w.execute[RT](reactor, "DELETE FROM t WHERE a = 4", List[DbValue]()),
         UInt64(1),
     )
-    # The rest of the read is the table as it was before the write.
-    assert_equal(_drain(r), 3)
+    # The rest of the read is the table as it was before the write: row 4
+    # still there, row 100 not.
+    assert_equal(_values(r), "2,3,4")
     # A new read sees the write.
     var again = SqliteTableReader(path, table=String("t"), batch_rows=2, busy_timeout_ms=0)
-    assert_equal(_drain(again), 5)
+    assert_equal(_values(again), "0,1,2,3,100")
 
 
 def test_rollback_journal_writer_waits_for_the_read() raises:
