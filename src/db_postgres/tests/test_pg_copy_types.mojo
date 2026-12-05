@@ -454,6 +454,17 @@ def test_numeric_double_values() raises:
         "DATABASE_VALUE_UNREPRESENTABLE: a value outside the DOUBLE range in a"
         + " numeric column read as DOUBLE",
     )
+    # 9e308: its leading digit is at 10^308, past the largest double.
+    assert_equal(
+        _raised_double(_numeric(POS, 77, 0, [9])),
+        "DATABASE_VALUE_UNREPRESENTABLE: a value outside the DOUBLE range in a"
+        + " numeric column read as DOUBLE",
+    )
+    # 1e308 is a double.
+    assert_equal(
+        decode_numeric_double(Span[UInt8](_numeric(POS, 77, 0, [1]))),
+        Float64(1e308),
+    )
     print("  ok: numeric as DOUBLE, its specials and its range")
 
 

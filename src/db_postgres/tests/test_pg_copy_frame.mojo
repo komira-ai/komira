@@ -15,7 +15,9 @@ What each test holds:
   2. The same answer fed one byte at a time, with the COPY stream cut into
      3-byte CopyData messages, decodes to the same rows.
   3. Five rows in batches of two arrive as two full batches, then the last
-     row with ReadyForQuery; a batch size of 0 is read as 1.
+     row with ReadyForQuery; a batch size of 0 is read as 1. A COPY of
+     about 100 KB in one CopyData, read past the point where the frame
+     drops what it has read, gives every row.
   4. A header flag in bits 16 to 31 is refused by name, naming the lowest
      set bit; flags in bits 0 to 15 and a header extension are skipped.
   5. Malformed COPY bytes are refused as STORAGE_MALFORMED and end the frame
@@ -437,6 +439,19 @@ def test_batches_of_two() raises:
     print("  ok: batches of two, and a batch size of 0 read as 1")
 
 
+def test_a_long_copy_reads_through() raises:
+    # 10000 rows of one integer: one CopyData of about 100 KB, past the
+    # point where the frame drops the bytes it has read from its buffers.
+    var frame = PgCopyFrame(_int4_cols(1), _site(), 20000)
+    assert_equal(_drain_all(frame, _answer(_int_rows(10000, 1), 1)), PG_COPY_READY)
+    var b = frame.take_batch()
+    assert_equal(b.row_count(), 10000)
+    assert_equal(b.get_int64(0, 0), 0)
+    assert_equal(b.get_int64(6600, 0), 66000)
+    assert_equal(b.get_int64(9999, 0), 99990)
+    print("  ok: a COPY of about 100 KB in one CopyData reads through")
+
+
 # =============================================================================
 # 4. Header flags and extension
 # =============================================================================
@@ -638,7 +653,9 @@ def test_value_refusal_names_the_column() raises:
     var d = List[ColumnDesc]()
     d.append(ColumnDesc("amount", num[0], Int16(1), num_mod[0]))
     assert_equal(
-        _raised(PgCopyFrame(pg_copy_columns(d, req), req, 10), _answer(nan, 1)),
+        _raised(
+            PgCopyFrame(pg_copy_columns(d, req), req.copy(), 10), _answer(nan, 1)
+        ),
         "fatal DATABASE_VALUE_UNREPRESENTABLE: copy"
         + " postgres://192.0.2.10:6432/crm column=amount tls=require: NaN in a"
         + " numeric column read as DECIMAL(12, 3)",
@@ -659,6 +676,7 @@ def main() raises:
     test_every_type_and_a_row_of_nulls()
     test_one_byte_at_a_time()
     test_batches_of_two()
+    test_a_long_copy_reads_through()
     test_critical_header_flag_is_refused()
     test_low_flags_and_extension_are_skipped()
     test_malformed_copy_bytes()

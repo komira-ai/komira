@@ -162,12 +162,12 @@ def _auth(sub: Int32, extra: Int) -> List[UInt8]:
 
 
 def _startup_bytes() -> List[UInt8]:
-    """The StartupMessage for user `ana` and database `crm`, spelled out:
+    """The StartupMessage for user `app` and database `crm`, spelled out:
     length, protocol 3.0, then user, database and client_encoding UTF8."""
     var body = List[UInt8]()
     put_i32_be(body, Int32(196608))
     var kvs: List[String] = [
-        "user", "ana", "database", "crm", "client_encoding", "UTF8"
+        "user", "app", "database", "crm", "client_encoding", "UTF8"
     ]
     for kv in kvs:
         for c in kv.as_bytes():
@@ -208,7 +208,7 @@ def _startup_refusal(mode: PgTlsMode, sub: Int32, extra: Int) raises -> String:
     var raised = String("")
     try:
         conn.startup_and_auth[BRT](
-            rt.reactor(), String("ana"), String("not sent"), String("crm")
+            rt.reactor(), String("app"), String("not sent"), String("crm")
         )
     except e:
         raised = String(e)
@@ -340,7 +340,7 @@ def test_config_defaults_and_mode_names() raises:
     var config = PgConfig(
         String("db.example.com"),
         UInt16(6432),
-        String("ana"),
+        String("app"),
         String("a password no message holds"),
         String("crm"),
     )

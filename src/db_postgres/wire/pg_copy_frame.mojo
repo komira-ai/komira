@@ -106,6 +106,17 @@ comptime _AFTER_SERVER_ERROR: UInt8 = 5
 
 comptime _SIGNATURE_LEN: Int = 11
 comptime _HEADER_FIXED_LEN: Int = 19  # signature, flags, extension length
+# A buffer's consumed prefix is dropped once it passes this many bytes, so a
+# long COPY never keeps what it has read (as PgReadFrame does).
+comptime _COMPACT_AT: Int = 65536
+
+
+def _tail(buf: List[UInt8], pos: Int) -> List[UInt8]:
+    """The bytes of `buf` from `pos` on."""
+    var out = List[UInt8](capacity=len(buf) - pos)
+    for i in range(pos, len(buf)):
+        out.append(buf[i])
+    return out^
 
 
 def _signature() -> List[UInt8]:
@@ -373,6 +384,9 @@ struct PgCopyFrame(Movable):
                 if self._rpos == len(self._rbuf):
                     self._rbuf = List[UInt8]()
                     self._rpos = 0
+                elif self._rpos > _COMPACT_AT:
+                    self._rbuf = _tail(self._rbuf, self._rpos)
+                    self._rpos = 0
                 self._on_message(m)
         return self._state
 
@@ -534,6 +548,9 @@ struct PgCopyFrame(Movable):
         self._cpos = off
         if self._cpos == n:
             self._cbuf = List[UInt8]()
+            self._cpos = 0
+        elif self._cpos > _COMPACT_AT:
+            self._cbuf = _tail(self._cbuf, self._cpos)
             self._cpos = 0
         return True
 

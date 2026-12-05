@@ -17,8 +17,9 @@
 #   <CODE>: <operation> postgres://<host>:<port>/<database> [column=<c>]
 #           [sqlstate=<s>] [tls=require][: <reason>]
 #
-# A message never holds a user name, a password, a server's own error text or
-# a value read from a row. `tls=require` appears in every message of a
+# A message `PgSite` builds never holds a user name, a password, a server's
+# own error text or a value read from a row. (The older query and startup
+# paths of `PgConnection` still raise `PgError[...]` with the server's text.) `tls=require` appears in every message of a
 # `require` connection, so a reader of the message knows the server's
 # certificate was not checked.
 # =============================================================================

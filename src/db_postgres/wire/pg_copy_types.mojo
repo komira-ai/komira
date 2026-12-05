@@ -34,7 +34,7 @@
 # COPY frame adds the operation, location and column.
 # =============================================================================
 
-from std.math import inf, nan
+from std.math import inf, isinf, nan
 from std.memory import bitcast
 
 from db_postgres.wire.pg_binary import read_i64_be
@@ -496,9 +496,7 @@ def decode_numeric_double(b: Span[UInt8, _]) raises -> Float64:
     # The decimal exponent of the leading digit.
     var top = 4 * (n.weight - first) + _decimal_digits(n.digits[first]) - 1
     if top > 308:
-        raise _unrepresentable(
-            "a value outside the DOUBLE range in a numeric column read as DOUBLE"
-        )
+        raise _out_of_double()
     if top < -330:
         return 0.0
     var text = String("-") if n.sign == _NUMERIC_NEG else String("")
@@ -509,4 +507,14 @@ def decode_numeric_double(b: Span[UInt8, _]) raises -> Float64:
             text += "0"
         text += d
     text += "e" + String(4 * (n.weight - last + 1))
-    return atof(text)
+    # A leading digit at 10^308 can still be past the largest double.
+    var v = atof(text)
+    if isinf(v):
+        raise _out_of_double()
+    return v
+
+
+def _out_of_double() -> Error:
+    return _unrepresentable(
+        "a value outside the DOUBLE range in a numeric column read as DOUBLE"
+    )
