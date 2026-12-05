@@ -7,22 +7,6 @@ load("@komira//tools/build/platforms:isa_variants.bzl", "floor_variant", "varian
 load("@komira//tools/build/platforms:table.bzl", "row")
 load("@komira//tools/build/toolchains:defs.bzl", "variant_toolchain")
 
-# The shared libraries of the C code the library owns; libkomira links each as
-# NEEDED, and the C driver below stages the same ones beside it.
-NATIVE_OWNERS = [
-    "//src/async_rt:komira_async_native",
-    "//src/async_api:komira_async_api_native",
-    "//src/compression:komira_compression_native",
-    "//src/crypto:komira_crypto_native",
-    "//src/fs:komira_fs_native",
-    "//src/http_core:komira_http_core_native",
-    "//src/libc:komira_libc_native",
-    "//src/metrics:komira_metrics_native",
-    "//src/objectstore:komira_objectstore_native",
-    "//src/parquet_codec:komira_parquet_codec_native",
-    "//src/scan_source:komira_scan_source_native",
-]
-
 # The C ABI of komira's one shared library, libkomira: the status codes, the
 # ABI version, the session behind a context handle (the last error, an
 # `sdk_exec` EngineContext, so `deps` is sdk_exec's closure and sdk_exec, and
@@ -287,10 +271,6 @@ mojo_library(
 #   gate_register_parquet  a Parquet file is registered by name; NULL ctx -1,
 #                      NULL name or path -2, a missing or non-Parquet file -3
 #                      with the reader's message as the last error;
-#   gate_native_owners (Linux) the library's DT_NEEDED entries (ELF dynamic
-#                      section) name each native_owners SONAME; an owner
-#                      dropped from the list is embedded silently and fails
-#                      here;
 #   gate_parquet_schema, gate_csv_binding, gate_json_binding, gate_plan_render
 #                      a good input through the two-call protocol, NULL ctx -1,
 #                      NULL input or out_len -2, a bad file or plan -3 with a
@@ -389,20 +369,15 @@ _LIBKOMIRA = dict(
         "tests/gate/gate_register_parquet.mojo",
         "tests/gate/gate_two_call.mojo",
         "tests/gate/gate_version.mojo",
-    ] + select({
-        "DEFAULT": ["tests/gate/gate_native_owners.mojo"],
-        "prelude//os/constraints:macos": [],
-    }),
+    ],
+    # No `native_owners`: on every platform the C archives of the closure are
+    # linked into the one library (libkomira.so, libkomira.dylib), whose
+    # version script (exported symbols list on macOS) keeps them out of its
+    # ABI, so a package carries it as one shared native.
+    # //tools/build/package/libkomira:libkomira_single_file_test holds the
+    # Linux `[mojo_host_dist]` to that one file and its NEEDED entries to
+    # glibc and the Mojo runtime.
     deps = [":so"],
-    # macOS arm64: no owner libraries. A native owner is an ELF shared
-    # library (tools/build/native/shared.bzl); on macOS the C archives of the
-    # closure are linked into libkomira.dylib, whose exported symbols list
-    # keeps them out of its ABI, and gate_native_owners, which reads the ELF
-    # dynamic section, is not one of its gates.
-    native_owners = select({
-        "DEFAULT": NATIVE_OWNERS,
-        "prelude//os/constraints:macos": [],
-    }),
 )
 
 mojo_shared_lib(
@@ -563,7 +538,6 @@ komira_c_abi_check(
     name = "c_abi_check",
     driver = ":abi_driver",
     lib = ":libkomira",
-    native_owners = NATIVE_OWNERS,
     data = {"two_columns.parquet": "tests/fixtures/two_columns.parquet"},
 )
 
@@ -592,5 +566,4 @@ komira_c_abi_check(
     name = "abort_check",
     driver = ":abort_driver",
     lib = ":libkomira",
-    native_owners = NATIVE_OWNERS,
 )

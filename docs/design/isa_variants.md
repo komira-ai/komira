@@ -98,7 +98,7 @@ below it.
 The self-contained native directory is the one build output that the wheel's `komira/_lib/` and the
 npm platform packages copy ([typescript_package.md](typescript_package.md), "The package is
 self-contained"). That directory is itself not on `main` yet: it lands with the change that makes the
-wheel self-contained, and today's wheel carries `libkomira.so` and the owners in `lib/` and takes the
+wheel self-contained, and today's wheel carries `libkomira.so` (its native owners linked in) and takes the
 Mojo runtime from `mojo-compiler` (**EXISTS:** [python/BUCK](../../python/BUCK)). The variants build on
 that change. The layout for linux-x86_64 (**EXISTS** as a directory of its own:
 `//tools/build/package/libkomira:libkomira_variants`, [variants.bzl](../../tools/build/package/libkomira/variants.bzl);
@@ -109,19 +109,19 @@ VARIANTS                               the manifest (below)
 libkomira.so                           the floor variant: x86-64-v2
 variants/x86-64-v3/libkomira.so        RUNPATH $ORIGIN/../../lib
 variants/x86-64-v4/libkomira.so        (when built)
-lib/...                                native owners and the Mojo runtime libraries, one copy
+lib/...                                the Mojo runtime libraries, one copy
 ```
 
 - **The floor keeps today's path.** A reader that knows nothing of variants still opens
   `<dir>/libkomira.so` and gets a library that runs on every CPU the package supports.
-- **One copy of everything else.** The native owners and the three Mojo runtime libraries are shared
-  by all variants. Each variant's run path reaches the directory's `lib/` from two levels down.
+- **One copy of everything else.** The three Mojo runtime libraries are shared
+  by all variants. The native owners are linked into each variant's `libkomira.so`, one file like macOS. Each variant's run path reaches the directory's `lib/` from two levels down.
   - Today `libkomira`'s run path is `$ORIGIN/lib:$ORIGIN` ([src/so/README.md](../../src/so/README.md)).
     The link target of a variant takes `$ORIGIN/../../lib` instead, and the gates that hold the run
     path and "every library is mapped from the prefix" (`libkomira_elf_report`, `libkomira_install`)
     accept it for a variant.
   - The runtime libraries are the vendor's files, and they are the same for every variant.
-  - The owners are built once, at the floor CPU (see 3).
+  - The owners' C archives are built once, at the floor CPU (see 3), and linked into every variant.
 - **One directory naming for every row:** `variants/<name>/`, not `glibc-hwcaps/<level>/`.
   - glibc's hwcaps search would not help the packages, because both loaders open the library by
     absolute path. **EXISTS:** `ctypes.CDLL(path)` in `_native.py`; `dlopen(path, ...)` in
@@ -187,7 +187,7 @@ lib/...                                native owners and the Mojo runtime librar
   - Variants therefore differ in `--target-cpu` and target features only, never in a `-D` define.
   - This is why the v4 variant does not set `KOMIRA_SIMD_ALLOW_AVX512`.
 - **C is compiled at the floor, once.**
-  - The native owners are separate shared libraries in the shared `lib/`, so they must run on the
+  - The native owners' C archives are linked into every variant, so they must run on the
     floor CPU.
   - The C toolchain's CPU becomes its own setting, the row's floor variant (`x86-64-v2` on
     linux-x86_64). Today it reuses the Mojo `target_cpu` (`tools/build/toolchains/defs.bzl`).
@@ -197,8 +197,8 @@ lib/...                                native owners and the Mojo runtime librar
   - The aquery golden of the C actions changes once. The configuration hash does not.
   - It is a cost for x86-64-v3 users: the owners lose whatever the compiler auto-vectorized with AVX2.
     The build task measures the owners with hot loops (`compression`, `parquet_codec`) at both
-    levels. If one is slower at v2, that owner gets one build per variant in the variant's own
-    `lib/`, instead of moving the whole directory's C to v3.
+    levels. If one is slower at v2, that owner gets one build per variant, linked into the variant's own
+    `libkomira.so`, instead of moving the whole directory's C to v3.
 - **`target_features` is wired into the compile.** No rule passes it to a compile today: only the
   table, its checks and its README read it, so the generic arm64 row's `+outline-atomics` is not
   applied yet, and the table refuses a variant other than the row's own build that sets it
@@ -297,7 +297,7 @@ each zip member on its own, so near-identical variants do not compress against e
 compressed size also grows by about one library per variant.
 
 Measured: the `so_report` table in [src/so/README.md](../../src/so/README.md) gives the sizes, in
-bytes, of `libkomira` as it is linked today (against `sdk`, not the whole engine).
+bytes, of `libkomira` as it was linked when this was measured (the owners were separate libraries then; they are now linked into `libkomira.so`) (against `sdk`, not the whole engine).
 
 | part | bytes |
 |---|---|
