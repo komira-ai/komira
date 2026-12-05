@@ -18,7 +18,8 @@
 // buffer or out-param that must stay valid for the duration of the call only.
 // The fd returned by `komira_objstore_open_for_read` is owned by the caller
 // until it is passed to `komira_objstore_read_exact_close`, which closes it on
-// every path.
+// every path, or to `komira_objstore_close` after any number of
+// `komira_objstore_read_some` calls.
 // `komira_objstore_write_new_file` opens and closes its own fd; no descriptor
 // outlives any call except the one `komira_objstore_open_for_read` returns.
 // =============================================================================
@@ -116,6 +117,59 @@ int32_t komira_objstore_read_exact_close(int32_t fd, uint8_t *buf, int64_t n,
     *out_got = got;
     close(fd);
     return rc;
+}
+
+// Read up to `n` bytes from `fd` into `buf` (retrying EINTR and partial
+// reads) and leave `fd` open: the chunked reads of the refining verbs
+// (local_fs_refined.mojo) call it once per chunk, then
+// `komira_objstore_close`. Writes the byte count read; a count below `n`
+// with a 0 return means end of file came first.
+int32_t komira_objstore_read_some(int32_t fd, uint8_t *buf, int64_t n,
+                                  int64_t *out_got) {
+    int64_t got = 0;
+    while (got < n) {
+        ssize_t r = read(fd, buf + got, (size_t)(n - got));
+        if (r < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            *out_got = got;
+            return (int32_t)errno;
+        }
+        if (r == 0) {
+            break;
+        }
+        got += (int64_t)r;
+    }
+    *out_got = got;
+    return 0;
+}
+
+// close(2) a descriptor `komira_objstore_open_for_read` returned. Returns 0
+// or the errno.
+int32_t komira_objstore_close(int32_t fd) {
+    if (close(fd) == 0) {
+        return 0;
+    }
+    return (int32_t)errno;
+}
+
+// rename(2) `from` over `to`. Returns 0, or the errno read immediately after
+// the failing call.
+int32_t komira_objstore_rename(const char *from, const char *to) {
+    if (rename(from, to) == 0) {
+        return 0;
+    }
+    return (int32_t)errno;
+}
+
+// mkdir(2) `path` with mode 0700. Returns 0, or the errno (EEXIST when the
+// name exists).
+int32_t komira_objstore_mkdir(const char *path) {
+    if (mkdir(path, 0700) == 0) {
+        return 0;
+    }
+    return (int32_t)errno;
 }
 
 // Classify `path` with stat(2) (symlinks followed, as open(2) follows them).

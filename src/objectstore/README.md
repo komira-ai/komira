@@ -12,6 +12,17 @@ A vendor-neutral object-storage layer, with no network code of its own:
 - The traits a backend conforms to: `ObjectStore` (head, delimiter listing),
   `ConditionalWriteStore` (put, get, ranged get, delete, conditional put and
   compare-and-swap by etag), and the async CAS seam.
+- The refining traits, gathered in `RefinedStore`: `StreamingStore` (a get
+  into a `ChunkSink` and a put from a `ChunkSource`, in chunks),
+  `PagedListStore` (a flat listing in pages, resumed from a `ListCursor`),
+  `ConditionalDeleteStore` (`delete_if_match`), `MultipartStore` (create,
+  upload a part, complete, abort) and `CopyStore`. `StoreError` tells a
+  create that lost (`ALREADY_EXISTS`) from a stale If-Match (`PRECONDITION`)
+  and from a concurrent change (`CONFLICT`), and names `BAD_DIGEST`,
+  `TOO_LARGE`, `INVALID_PART` and `INVALID_KEY`.
+- Test wrappers over a `RefinedStore`: `FaultStore` fails the calls it is
+  told to and counts every call; `GateStore` holds one call before or after
+  the wrapped store answers until the test releases it.
 - `plan_coalesce`, which merges nearby byte ranges into fewer requests under a
   `CoalescePolicy` (largest gap to bridge, largest single request) and
   records where each original range lands in the merged buffers.
@@ -22,7 +33,8 @@ A vendor-neutral object-storage layer, with no network code of its own:
   helpers.
 - Conformers that need no network: `InMemoryConditionalStore` (and shared,
   slow and latency-injecting variants, for tests) and
-  `LocalFsConditionalStore` over a local directory.
+  `LocalFsConditionalStore` over a local directory. The shared in-memory
+  store and the local store are `RefinedStore`s.
 
 The S3, GCS and Azure backends are packages of their own (for example
 `objectstore_s3`).
@@ -125,4 +137,135 @@ try:
 except:
     missing = True  # not found: the file shim's open reported ENOENT
 assert_true(missing)
+```
+
+The refining verbs on the shared in-memory store: a streamed put and a ranged
+streamed read, a create that loses, a paged listing, a multipart upload, a
+copy and a conditional delete; then a `FaultStore` that fails planned calls
+(any key, one key prefix, or every call while down) and counts and logs
+each, and a `GateStore` gate that took no call. A gate that took one is
+waited for with `wait_parked` on another thread and released with
+`release`, `release_with(error)` or `fail_post`
+(`tests/test_gate_store.mojo` runs those races):
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo module
+from objectstore import (
+    ChunkSink,
+    ChunkSource,
+    CompletedPart,
+    FaultStore,
+    GATE_PRE,
+    GateStore,
+    GetRange,
+    Path,
+    STORE_ERR_ALREADY_EXISTS,
+    STORE_ERR_CONFLICT,
+    STORE_ERR_TRANSPORT,
+    STORE_OP_GET,
+    STORE_OP_HEAD,
+    SharedInMemoryConditionalStore,
+    StoreError,
+    WritePrecondition,
+)
+
+
+struct Bytes(ChunkSource, Movable):
+    var data: List[UInt8]
+    var at: Int
+
+    def __init__(out self, var data: List[UInt8]):
+        self.data = data^
+        self.at = 0
+
+    def read_chunk[o: Origin[mut=True]](mut self, dst: Span[UInt8, o]) raises -> Int:
+        var n = min(len(dst), len(self.data) - self.at)  # 0: the body ended
+        for i in range(n):
+            dst[i] = self.data[self.at + i]
+        self.at += n
+        return n
+
+
+struct Collect(ChunkSink, Movable):
+    var bytes: List[UInt8]
+
+    def __init__(out self):
+        self.bytes = List[UInt8]()
+
+    def take_chunk[o: Origin](mut self, chunk: Span[UInt8, o]) raises:
+        self.bytes.extend(chunk)
+
+
+def main() raises:
+    var store = SharedInMemoryConditionalStore()
+    var key = Path.parse("tables/a")
+    var body = Bytes([1, 2, 3, 4, 5])
+    var meta = store.put_stream(key, WritePrecondition.if_none_match_star(), 2, body)
+    var tail = Collect()
+    _ = store.get_stream(key, GetRange.suffix(2), 2, tail)
+    assert_equal(tail.bytes, [4, 5])
+
+    var again = Bytes([9])
+    var kind = UInt8(0)
+    try:  # a second create of the same key
+        _ = store.put_stream(key, WritePrecondition.if_none_match_star(), 2, again)
+    except e:
+        kind = StoreError.kind_of(String(e))
+    assert_equal(kind, STORE_ERR_ALREADY_EXISTS)
+
+    var upload = store.create_upload(Path.parse("tables/b"))
+    var part = Bytes([7, 8])
+    var etag = store.upload_part(Path.parse("tables/b"), upload, 1, 2, part)
+    var parts = List[CompletedPart]()
+    parts.append(CompletedPart(1, etag))
+    _ = store.complete_upload(Path.parse("tables/b"), upload, parts, WritePrecondition.none())
+    var copied = store.copy_object(key, meta.etag, Path.parse("tables/c"))
+
+    var page = store.list_page(Path.parse("tables/"), None, 2)
+    assert_equal(len(page.objects), 2)
+    var rest = store.list_page(Path.parse("tables/"), page.next, 2)
+    assert_equal(len(rest.objects), 1)
+    assert_true(not rest.next)  # the last page
+
+    store.delete_if_match(Path.parse("tables/c"), copied.etag)
+
+    var faulty = FaultStore[SharedInMemoryConditionalStore](store.clone())
+    faulty.fail_next(STORE_OP_GET, 1)
+    var failed = False
+    try:
+        _ = faulty.get(key)
+    except e:
+        failed = StoreError.kind_of(String(e)) == STORE_ERR_TRANSPORT
+    assert_true(failed)
+    assert_equal(faulty.calls(STORE_OP_GET), 1)
+    faulty.fail_next_on(STORE_OP_GET, String("tables/b"), StoreError.conflict(String("raced")))
+    _ = faulty.get(key)  # outside the planned prefix: passes
+    kind = UInt8(0)
+    try:
+        _ = faulty.get(Path.parse("tables/b"))
+    except e:
+        kind = StoreError.kind_of(String(e))
+    assert_equal(kind, STORE_ERR_CONFLICT)
+    faulty.fail_next_with(STORE_OP_HEAD, StoreError.too_large(String("planned")))
+    faulty.set_down(True)  # every call fails with TRANSPORT, a planned one is used up
+    kind = UInt8(0)
+    try:
+        _ = faulty.head(key)
+    except e:
+        kind = StoreError.kind_of(String(e))
+    assert_equal(kind, STORE_ERR_TRANSPORT)
+    faulty.set_down(False)
+    assert_equal(faulty.head(key).size, 5)
+    assert_equal(faulty.calls_on(STORE_OP_GET, String("tables/b")), 1)
+    var log = faulty.call_log()
+    assert_equal(log[len(log) - 1].op, STORE_OP_HEAD)
+    assert_equal(log[len(log) - 1].key, String("tables/a"))
+
+    var gated = GateStore[SharedInMemoryConditionalStore](store.clone())
+    var gate = gated.gate(STORE_OP_GET, String("other/"), GATE_PRE)
+    assert_equal(len(gated.get(key)), 5)  # another key: not held
+    assert_false(gate.is_parked())
+    assert_false(gate.release())  # nothing to release
+    assert_false(gate.release_with(StoreError.conflict(String("x"))))
+    assert_false(gate.fail_post())
 ```

@@ -125,7 +125,27 @@ from objectstore.local_fs_file_read import (
     _root_is_listable,
     _stage_name,
 )
+from objectstore.local_fs_refined import (
+    local_abort_upload,
+    local_complete_upload,
+    local_copy_object,
+    local_create_upload,
+    local_delete_if_match,
+    local_get_stream,
+    local_list_page,
+    local_put_stream,
+    local_upload_part,
+)
 from objectstore.path import Path
+from objectstore.refined_store import (
+    ChunkSink,
+    ChunkSource,
+    CompletedPart,
+    ListCursor,
+    ListPage,
+    RefinedStore,
+    UploadId,
+)
 from objectstore.store import (
     CloneableConditionalWriteStore,
     ConditionalWriteStore,
@@ -133,6 +153,7 @@ from objectstore.store import (
 )
 from objectstore.types import (
     CoalescePolicy,
+    GetRange,
     ListResult,
     ObjectMeta,
     WritePrecondition,
@@ -542,6 +563,7 @@ struct LocalFsConditionalStore(
     CloneableConditionalWriteStore,
     ConditionalWriteStore,
     ObjectStore,
+    RefinedStore,
     Movable,
     Deinitable,
 ):
@@ -786,6 +808,43 @@ struct LocalFsConditionalStore(
         """DELETE — idempotent (an absent key, ENOENT, succeeds: S3
         semantics). Any other remove(3) failure raises naming the errno."""
         _remove_object_file(self._path_for_key(path.raw()))
+
+    # Refining verbs (refined_store.mojo), in local_fs_refined.mojo.
+
+    def get_stream[K: ChunkSink](
+        self, path: Path, byte_range: Optional[GetRange], chunk_bytes: Int, mut sink: K
+    ) raises -> ObjectMeta:
+        return local_get_stream(self._root, path, byte_range, chunk_bytes, sink)
+
+    def put_stream[S: ChunkSource](
+        self, path: Path, precond: WritePrecondition, chunk_bytes: Int, mut body: S
+    ) raises -> ObjectMeta:
+        return local_put_stream(self._root, path, precond, chunk_bytes, body)
+
+    def list_page(self, prefix: Path, start: Optional[ListCursor], max_keys: Int) raises -> ListPage:
+        return local_list_page(self._root, prefix, start, max_keys)
+
+    def delete_if_match(self, path: Path, etag: String) raises:
+        local_delete_if_match(self._root, path, etag)
+
+    def create_upload(self, path: Path) raises -> UploadId:
+        return local_create_upload(self._root, path)
+
+    def upload_part[S: ChunkSource](
+        self, path: Path, upload: UploadId, number: Int, chunk_bytes: Int, mut body: S
+    ) raises -> String:
+        return local_upload_part(self._root, path, upload, number, chunk_bytes, body)
+
+    def complete_upload(
+        self, path: Path, upload: UploadId, parts: List[CompletedPart], precond: WritePrecondition
+    ) raises -> ObjectMeta:
+        return local_complete_upload(self._root, path, upload, parts, precond)
+
+    def abort_upload(self, path: Path, upload: UploadId) raises:
+        local_abort_upload(self._root, path, upload)
+
+    def copy_object(self, source: Path, source_etag: String, dest: Path) raises -> ObjectMeta:
+        return local_copy_object(self._root, source, source_etag, dest)
 
 
 # =============================================================================

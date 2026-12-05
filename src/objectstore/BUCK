@@ -10,14 +10,16 @@ load("@komira//tools/build/native:shared.bzl", "native_shared_library")
 # signing seam. (The distributed shuffle lives in `shuffle`, which depends
 # on this package.) It depends on the core packages, async_rt
 # (the reactor and its C shim, which also carries the CAS-manifest gate lock),
-# atomic_alias, metrics (the escalation metrics sink) and
+# atomic_alias, metrics (the escalation metrics sink),
 # counters (cas_backoff_probe: the CAS append's backoff draws, counted
-# so a contention test can check them), and fs, whose C shim
+# so a contention test can check them), sync (the SpinMutex of the fault and
+# gate test wrappers), and fs, whose C shim
 # (`komira_free`, `komira_fs_enoent`, `komira_fs_errno_name`) the local
 # filesystem store calls, so fs's package is required with this one
 # (tools/build/mojo/README.md, "Native reach").
 # runtime_paths is declared because several tests take their scratch
-# directory from `test_tmpdir()`.
+# directory from `test_tmpdir()`. fork_join is a test dependency only: the
+# gate tests run a parked call on a thread of its own.
 
 # The errno-surfacing file primitives behind LocalFsConditionalStore's reads
 # (`local_fs_file_read.mojo`), delete and create-if-absent (temp write +
@@ -50,7 +52,11 @@ mojo_library(
         "//src/fs:fs",
         "//src/libc:libc",
         "//src/metrics:metrics",
+        "//src/sync:sync",
         "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    test_deps = [
+        "//src/fork_join:fork_join",
     ],
     test_srcs = [
         "tests/test_cas_gate_released_once_offline.mojo",
@@ -73,9 +79,12 @@ mojo_library(
         "tests/test_cov_seams.mojo",
         "tests/test_cov_sublineage.mojo",
         "tests/test_delimiter_listing_byte_faithful.mojo",
+        "tests/test_fault_store.mojo",
+        "tests/test_gate_store.mojo",
         "tests/test_idempotent_scan_missing_chunk_offline.mojo",
         "tests/test_local_fs_conditional_store.mojo",
         "tests/test_local_fs_read_errno.mojo",
+        "tests/test_local_fs_refined.mojo",
         "tests/test_local_fs_store_create_write_failure.mojo",
         "tests/test_local_fs_store_delete_errno.mojo",
         "tests/test_local_fs_store_list_bytes_non_ascii.mojo",
@@ -86,8 +95,11 @@ mojo_library(
         "tests/test_objectstore_bytes_non_ascii.mojo",
         "tests/test_path_uri.mojo",
         "tests/test_precondition_is_anchored.mojo",
+        "tests/test_refined_multipart.mojo",
+        "tests/test_refined_streaming.mojo",
         "tests/test_sharded_lineage_kernel.mojo",
         "tests/test_slow_cas_store_start_412_abi.mojo",
+        "tests/test_store_error_kinds.mojo",
         "tests/test_sublineage_base_fold.mojo",
         "tests/test_sublineage_read_errors_offline.mojo",
     ],
