@@ -285,8 +285,38 @@ def build_tree(
     lists every other refusal. The order of `entries`, the grouping of a
     subtree as entries or as a tree entry, and every source leave each digest
     as it is."""
-    # Not written yet: the tests come first.
-    return BuiltTree(TreeDigest(), List[BuiltRecord](), List[BuiltFile]())
+    if root_mode:
+        _check_mode(root_mode.value())
+    var dirs = List[_Node]()
+    dirs.append(_Node(root_mode, True))
+    var files = List[BuiltFile]()
+    var count = UInt64(0)
+    for i in range(len(entries)):
+        _place(dirs, files, count, entries[i], limits)
+
+    var paths = List[String](capacity=len(files))
+    for i in range(len(files)):
+        paths.append(files[i].path)
+    var file_order = _order(paths)
+    var sorted_files = List[BuiltFile](capacity=len(files))
+    for i in range(len(file_order)):
+        sorted_files.append(files[file_order[i]].copy())
+
+    # A directory's number is below its children's, so from the last number
+    # down every child's digest is known before its parent's record is made.
+    var digests = List[TreeDigest](length=len(dirs), fill=TreeDigest())
+    var records = List[BuiltRecord]()
+    var seen = Set[String]()
+    for k in range(len(dirs)):
+        var index = len(dirs) - 1 - k
+        var record = _record_of(dirs[index], digests)
+        var digest = record.digest()
+        digests[index] = digest
+        var key = digest.hex()
+        if key not in seen:
+            seen.add(key)
+            records.append(BuiltRecord(digest, record^))
+    return BuiltTree(digests[0], records^, sorted_files^)
 
 
 # --- the directories while a tree is built -----------------------------------
