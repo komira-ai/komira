@@ -152,25 +152,25 @@ def _base() raises -> List[NewEntry]:
 def test_tree_digest_covers_every_name_kind_mode_target_digest_and_size() raises:
     var base = _root(_base())
     var changed = List[List[NewEntry]]()
-    for case in range(10):
+    for variant in range(10):
         var entries = _base()
-        if case == 0:
+        if variant == 0:
             entries[0] = _file("b", "x")
-        elif case == 1:
+        elif variant == 1:
             entries[0] = _file("a", "y")
-        elif case == 2:
+        elif variant == 2:
             entries[0] = _file_with("a", "x", UInt16(0o600), None)
-        elif case == 3:
+        elif variant == 3:
             entries[1] = _link("l", "u")
-        elif case == 4:
+        elif variant == 4:
             entries[1] = _link("m", "t")
-        elif case == 5:
+        elif variant == 5:
             entries[2] = _dir("d", UInt16(0o700))
-        elif case == 6:
+        elif variant == 6:
             entries[2] = _dir("e")
-        elif case == 7:
+        elif variant == 7:
             entries[2] = _file("d", "")
-        elif case == 8:
+        elif variant == 8:
             _ = entries.pop()
         else:
             # The right content digest with the wrong size.
