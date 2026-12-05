@@ -284,7 +284,8 @@ where there is no such row, as polars’ API reference documents
 <dl class="py method">
 <dt class="sig sig-object py" id="komira.pl.Expr.std">
 <span class="sig-name descname"><span class="pre">std</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ddof</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.Expr.std" title="Link to this definition">¶</a></dt>
-<dd><p>The sample standard deviation (<code class="docutils literal notranslate"><span class="pre">ddof=1</span></code>).</p>
+<dd><p>The standard deviation: the sample one (<code class="docutils literal notranslate"><span class="pre">ddof=1</span></code>) or the population
+one (<code class="docutils literal notranslate"><span class="pre">ddof=0</span></code>); null over no values, and over one value for ddof=1.</p>
 </dd></dl>
 
 <dl class="py property">
@@ -304,7 +305,8 @@ type is not supported yet.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="komira.pl.Expr.var">
 <span class="sig-name descname"><span class="pre">var</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ddof</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.Expr.var" title="Link to this definition">¶</a></dt>
-<dd><p>The sample variance (<code class="docutils literal notranslate"><span class="pre">ddof=1</span></code>).</p>
+<dd><p>The variance: the sample one (<code class="docutils literal notranslate"><span class="pre">ddof=1</span></code>) or the population one
+(<code class="docutils literal notranslate"><span class="pre">ddof=0</span></code>); null over no values, and over one value for ddof=1.</p>
 </dd></dl>
 
 </dd></dl>

@@ -1,6 +1,6 @@
 # How do I compute summary statistics of a column?
 
-Aggregate the column in one `SELECT`: `count`, `count(DISTINCT ...)`, `min`, `max`, `sum` and `avg`. The median is not run yet.
+Aggregate the column in one `SELECT`: `count`, `count(DISTINCT ...)`, `min`, `max`, `sum`, `avg`, `median`, `quantile_cont`, `stddev_samp` and `var_samp`.
 
 <!-- include example.sql -->
 ```sql
@@ -27,6 +27,18 @@ FROM (
   SELECT count(price) AS n, avg(price) AS mean
   FROM read_csv('prices.csv')
 );
+
+-- The median and the quartiles, and the sample standard deviation and
+-- variance, are DOUBLEs too, turned into whole hundredths the same way.
+SELECT CAST(m * 100 AS BIGINT) AS median_x100,
+  CAST(q1 * 100 AS BIGINT) AS q1_x100, CAST(q3 * 100 AS BIGINT) AS q3_x100,
+  CAST(sd * 100 AS BIGINT) AS sd_x100, CAST(v * 100 AS BIGINT) AS var_x100
+FROM (
+  SELECT median(price) AS m, quantile_cont(price, 0.25) AS q1,
+    quantile_cont(price, 0.75) AS q3, stddev_samp(price) AS sd,
+    var_samp(price) AS v
+  FROM read_csv('prices.csv')
+);
 ```
 
 Output:
@@ -39,6 +51,8 @@ rows	n	distinct_n	lo	hi	total
 6	5	4	10	51	131
 n	mean_x100
 5	2620
+median_x100	q1_x100	q3_x100	sd_x100	var_x100
+2000	2000	3000	1556	24220
 ```
 
 To run the statements:
@@ -78,10 +92,10 @@ s.close();
 
 ## Notes
 
-- This form is partial: `median` is not run yet (komira-ai/komira#2367). `probe_median.sql` beside this page asks for the median and must fail with the line in `probe_median.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
 - A missing value (an empty cell of the CSV file) is skipped by every statistic: `count(*)` counts the 6 rows, `count(price)` the 5 values.
+- `median(x)` is `quantile_cont(x, 0.5)`: both interpolate between the two middle values, and `quantile_cont(x, q)` takes one constant `q` from 0 to 1. They run over integer and double columns and give a `DOUBLE`. `stddev` and `variance` are the sample ones, the same as `stddev_samp` and `var_samp`; `stddev_pop` and `var_pop` are the population ones. Over one value the sample ones are NULL and the population ones 0.
 - `sum` of an integer column is a `DECIMAL(38, 0)` (DuckDB's is a 128-bit integer, which Arrow has no type for), and both runs print its digits.
-- `avg` is a `DOUBLE`. The Python lines print a whole double as `26.0` and the TypeScript lines as `26`, and a cast around an aggregate (`CAST(avg(price) AS BIGINT)`) or from a `DOUBLE` to `VARCHAR` is refused today. So the example takes the mean in an inner query and casts it in the outer one, to whole hundredths, which both runs print the same: 2620 is a mean of 26.20. The cast rounds half to even.
+- `avg` is a `DOUBLE`, and so are `median`, `quantile_cont`, `stddev_samp` and `var_samp`. The Python lines print a whole double as `26.0` and the TypeScript lines as `26`, and a cast around an aggregate (`CAST(avg(price) AS BIGINT)`) or from a `DOUBLE` to `VARCHAR` is refused today. So the example takes the statistics in an inner query and casts them in the outer one, to whole hundredths, which both runs print the same: 2620 is a mean of 26.20, and 1556 a standard deviation of 15.56. The cast rounds half to even.
 - The query of a single row needs no `ORDER BY`.
 
 ## Related

@@ -1,2 +1,4 @@
 rows	n	distinct_n	lo	hi	total	mean
 6	5	4	10	51	131	26.2
+median	q1	q3	sd	var
+20.00	20.00	30.00	15.56	242.20
