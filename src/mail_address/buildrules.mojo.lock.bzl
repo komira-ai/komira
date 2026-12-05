@@ -2,32 +2,32 @@
 # The unit graph of this package for the Mojo version of mopm-toolchain.toml: mopm's own output (docs/contract.md, section 12).
 SCHEMA = 1
 MOPM = {"version": "0.0.138", "origin": "builtin", "workspace_root": True}
-MOJO = "1.1.0"
-CLOSURE_SHA256 = "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6"
+MOJO = "1.2.0"
+CLOSURE_SHA256 = "67e41f2db7895607f242b096a49154945287105d70edb7ace34e92e334ab8e58"
 MANIFEST_SHA256 = {
-    "mopm-toolchain.toml": "6ce400c706ab5b64376ca561ee1f1eaf1edcea19279cce60fe7510fc218d7249",
-    "mopm.lock": "ed0c1b0b3572d1403e257ac008e80cc3cc8cc9dfb3ce20600dc720d2bc943ede",
-    "mopm.toml": "17cd23617317d858e3002f9089b149e8242db8aa339273c37ca0cdbfbb7e97be",
+    "mopm-toolchain.toml": "5fa7bb45f6f79e08e26142ef30875f8c0a63b164d6f815741e57c6d0a1d0fbd4",
+    "mopm.lock": "138f24d3538504d2fe52d17c04225834a246b848118df366eb624f87ca167c2f",
+    "mopm.toml": "6b8a052ebec7831bbe453fbb6cc0e4b4e6cce860b59201f2a6d7acb76af02e58",
 }
 GRAPH_JSON = r'''{
   "unit_graph": 6,
   "package": "komira-ai/mail_address@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.2.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.2.0",
     "subdir": "linux-64",
     "cc_target": "x86_64-linux-gnu.2.34",
-    "closure_sha256": "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6",
+    "closure_sha256": "67e41f2db7895607f242b096a49154945287105d70edb7ace34e92e334ab8e58",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-x86_64-0.12.0.tar.xz", "sha256": "c7ae866b8a76a568e2d5cfd31fe89cdb629bdd161fdd5018b29a4a0a17045cad", "size": 45480516},
     "components": [
       {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_7.conda", "sha256": "e031634c3a928f9594eba868bc46ef5230d6571a364a0c63215b06c4563bfcea", "size": 1058444},
       {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_7.conda", "sha256": "fa7018298629fc429971fffd6ecba3d27a7b02e4e890d6a93ea01ffebe8cb745", "size": 6615436},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.1.0-release.conda", "sha256": "1ff52b39a0d2a1bedb8c4705aadc460205ca62fc19f63426bc545e4b60a31aa0", "size": 69781261}
+      {"name": "mojo-compiler", "version": "1.2.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.2.0-release.conda", "sha256": "a746d7db173a9882e7073ae6d905acfe383a754faecb4a53710b7b90db377e6b", "size": 71258238}
     ]
   },
   "units": [
     {
-      "id": "komira-ai/mail_address@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/mail_address@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/mail_address",
       "import": "mail_address",
       "version": "0.1.0",
@@ -44,10 +44,10 @@ GRAPH_JSON = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["mail_address.mojoc"],
-      "key": "89c982bcc9a21961352a26bc677804d5a04c4c35fcf42e6da6542309b039c599"
+      "key": "25a81a41e344471d0c8aef021a5243d345a79bc8337e7ac201d09831c56c69a2"
     },
     {
-      "id": "komira-ai/mail_address@0.1.0#mojo1.1.0/test:src/mail_address/tests/test_normalization.mojo",
+      "id": "komira-ai/mail_address@0.1.0#mojo1.2.0/test:src/mail_address/tests/test_normalization.mojo",
       "package": "komira-ai/mail_address",
       "import": "mail_address",
       "version": "0.1.0",
@@ -55,14 +55,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/mail_address/tests/test_normalization.mojo", "sha256": "a2600553ef622ac7ccae6f8af093bf07b3aefb2ab10abaf4f80c37dd89c7d72d"}
       ],
-      "deps": ["komira-ai/mail_address@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_address@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_normalization.pass"],
-      "key": "8408b83476ea6e5ac27b26c142dfcec648b87fd9d2e558d2fd3aae4dfd46a137"
+      "key": "e761ab04391d20ce9cf246ba753c3e39a4e68e21574cb905884d1ffa0ea7f40c"
     },
     {
-      "id": "komira-ai/mail_address@0.1.0#mojo1.1.0/test:src/mail_address/tests/test_refusals.mojo",
+      "id": "komira-ai/mail_address@0.1.0#mojo1.2.0/test:src/mail_address/tests/test_refusals.mojo",
       "package": "komira-ai/mail_address",
       "import": "mail_address",
       "version": "0.1.0",
@@ -70,14 +70,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/mail_address/tests/test_refusals.mojo", "sha256": "fd9d690512c9c9e7104f98f1f32732540a32acf74759a30fe901ee329a7343e7"}
       ],
-      "deps": ["komira-ai/mail_address@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_address@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_refusals.pass"],
-      "key": "29485930e615d65b6f8b5f143d8c75a818118fc2edbf8efb79c51579b45a3f95"
+      "key": "56de8e52f38b721ee9af657f0c26d045652e3c5d3a75b149c1b2e2fd3b0a3caa"
     },
     {
-      "id": "komira-ai/mail_address@0.1.0#mojo1.1.0/test:src/mail_address/tests/test_rfc5321_path.mojo",
+      "id": "komira-ai/mail_address@0.1.0#mojo1.2.0/test:src/mail_address/tests/test_rfc5321_path.mojo",
       "package": "komira-ai/mail_address",
       "import": "mail_address",
       "version": "0.1.0",
@@ -85,26 +85,26 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/mail_address/tests/test_rfc5321_path.mojo", "sha256": "448f09a2513f06fa95c9a63e50cd8637ab38af18bb2551e9bb422e1a49815f6d"}
       ],
-      "deps": ["komira-ai/mail_address@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_address@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rfc5321_path.pass"],
-      "key": "d433bd3b7420df8292eabd374013c96f218f8f8bea000ebfcfdf35658ea0b950"
+      "key": "ed50bce5c65d977b9b9dbcc65ba179147d4428fcea81264baaefc47190cade21"
     },
     {
-      "id": "komira-ai/mail_address@0.1.0#mojo1.1.0/test:src/mail_address/tests/test_rfc5322_examples.mojo",
+      "id": "komira-ai/mail_address@0.1.0#mojo1.2.0/test:src/mail_address/tests/test_rfc5322_examples.mojo",
       "package": "komira-ai/mail_address",
       "import": "mail_address",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/mail_address/tests/test_rfc5322_examples.mojo", "sha256": "7cebd1ff6ada239dc87275cd837b04fe75cb2b4738ec825bf6a274c8c5b1d42b"}
+        {"path": "src/mail_address/tests/test_rfc5322_examples.mojo", "sha256": "b82d542b840507a12e3c472923cb2a4ed58522377d18d6084edf61438e2301ef"}
       ],
-      "deps": ["komira-ai/mail_address@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_address@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rfc5322_examples.pass"],
-      "key": "8b9cb16ff3ef57587af0d92062d89f1b90b8121b7f983e3872c4db36bc14b89a"
+      "key": "6e20bf76833899f686666941fb72b5f74e600845a0cc5c1cb361e09d4dbaf88b"
     }
   ]
 }
@@ -113,22 +113,22 @@ GRAPH = json.decode(GRAPH_JSON)
 GRAPH_JSON_LINUX_AARCH64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/mail_address@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.2.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.2.0",
     "subdir": "linux-aarch64",
     "cc_target": "aarch64-linux-gnu.2.34",
-    "closure_sha256": "9178cc89625b91870bf333edfd63d3c363e1c1504abb62e69c9a4bcf71f7263a",
+    "closure_sha256": "b895737110c2a8703e386e9b2131f45722c6a1ca4fbc833db34c1356072afed6",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-aarch64-0.12.0.tar.xz", "sha256": "754f1029484079b7e0ca3b913a0a2f2a6afd5a28990cb224fe8845e72f09de63", "size": 41849060},
     "components": [
       {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-16.2.0-h205dda4_7.conda", "sha256": "eae7a3449d5a3b5351c5427137c076cc3fc826645c7bfc42dc10772b783826f1", "size": 627793},
       {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libstdcxx-16.2.0-hef695bb_7.conda", "sha256": "b241a3acfa9cdb1359112864a1241225533c92642de3000d52ae65ef5d3a9786", "size": 6236630},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.1.0-release.conda", "sha256": "6d764a80411401b0e04ef4c8e779d7b09564cb0011d382986aefe189378451d1", "size": 67816551}
+      {"name": "mojo-compiler", "version": "1.2.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.2.0-release.conda", "sha256": "a10c210e81877d47369f53b918a2b82da635908d44088ef52ffeb7035b297f23", "size": 69162897}
     ]
   },
   "units": [
     {
-      "id": "komira-ai/mail_address@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/mail_address@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/mail_address",
       "import": "mail_address",
       "version": "0.1.0",
@@ -145,10 +145,10 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["mail_address.mojoc"],
-      "key": "5fac941fa65a87e5abff6d24a831f99cee61bb087318a659c0ffc11f7d935dfc"
+      "key": "bc2b9fc0702db76d700b6697128f0b3f0babdfaaad6065082747121d1273f11e"
     },
     {
-      "id": "komira-ai/mail_address@0.1.0#mojo1.1.0/test:src/mail_address/tests/test_normalization.mojo",
+      "id": "komira-ai/mail_address@0.1.0#mojo1.2.0/test:src/mail_address/tests/test_normalization.mojo",
       "package": "komira-ai/mail_address",
       "import": "mail_address",
       "version": "0.1.0",
@@ -156,14 +156,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/mail_address/tests/test_normalization.mojo", "sha256": "a2600553ef622ac7ccae6f8af093bf07b3aefb2ab10abaf4f80c37dd89c7d72d"}
       ],
-      "deps": ["komira-ai/mail_address@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_address@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_normalization.pass"],
-      "key": "d92cf04e7f7ac8651f580f018527c551b93ac454b0dae38b84d5d0ab22a6f29b"
+      "key": "d3c2e61469268ec211a6b705662d2c3012843f6c023529088bd2d27e41acb48a"
     },
     {
-      "id": "komira-ai/mail_address@0.1.0#mojo1.1.0/test:src/mail_address/tests/test_refusals.mojo",
+      "id": "komira-ai/mail_address@0.1.0#mojo1.2.0/test:src/mail_address/tests/test_refusals.mojo",
       "package": "komira-ai/mail_address",
       "import": "mail_address",
       "version": "0.1.0",
@@ -171,14 +171,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/mail_address/tests/test_refusals.mojo", "sha256": "fd9d690512c9c9e7104f98f1f32732540a32acf74759a30fe901ee329a7343e7"}
       ],
-      "deps": ["komira-ai/mail_address@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_address@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_refusals.pass"],
-      "key": "00688a3c8a54691343cfc649814d294be4ef12e2cb63c79ab9260a8025a2fc17"
+      "key": "dff6ed77039915de94d3ab2fbc358f35d98f7b41984650b5ad2f936178f0af6e"
     },
     {
-      "id": "komira-ai/mail_address@0.1.0#mojo1.1.0/test:src/mail_address/tests/test_rfc5321_path.mojo",
+      "id": "komira-ai/mail_address@0.1.0#mojo1.2.0/test:src/mail_address/tests/test_rfc5321_path.mojo",
       "package": "komira-ai/mail_address",
       "import": "mail_address",
       "version": "0.1.0",
@@ -186,26 +186,26 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/mail_address/tests/test_rfc5321_path.mojo", "sha256": "448f09a2513f06fa95c9a63e50cd8637ab38af18bb2551e9bb422e1a49815f6d"}
       ],
-      "deps": ["komira-ai/mail_address@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_address@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rfc5321_path.pass"],
-      "key": "710f907e190df9ffc212735332ad86b36b511b6bd436ab56bf247ded0f4c6ac0"
+      "key": "9b397a8838c116296d84c60538ae8916ec5110bafd007ddb18a374a689ee0fe1"
     },
     {
-      "id": "komira-ai/mail_address@0.1.0#mojo1.1.0/test:src/mail_address/tests/test_rfc5322_examples.mojo",
+      "id": "komira-ai/mail_address@0.1.0#mojo1.2.0/test:src/mail_address/tests/test_rfc5322_examples.mojo",
       "package": "komira-ai/mail_address",
       "import": "mail_address",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/mail_address/tests/test_rfc5322_examples.mojo", "sha256": "7cebd1ff6ada239dc87275cd837b04fe75cb2b4738ec825bf6a274c8c5b1d42b"}
+        {"path": "src/mail_address/tests/test_rfc5322_examples.mojo", "sha256": "b82d542b840507a12e3c472923cb2a4ed58522377d18d6084edf61438e2301ef"}
       ],
-      "deps": ["komira-ai/mail_address@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_address@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rfc5322_examples.pass"],
-      "key": "611437e236edd54742e3a2e4ec6f5d7a052df6be8957b3bbb28eff404b0372ea"
+      "key": "7f1097afe1e55f91bf5372e7306c919f5d597c34723df788d7e300e37344ae48"
     }
   ]
 }
@@ -213,20 +213,20 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
 GRAPH_JSON_OSX_ARM64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/mail_address@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.2.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.2.0",
     "subdir": "osx-arm64",
     "cc_target": "aarch64-macos.11.0",
-    "closure_sha256": "be2708aa44a3f2af7a3baac8b5c0aa9b71c35c54d41c198327af54095a09871c",
+    "closure_sha256": "310d34abf4021e1f8e9381ebf8aba1920a8c2acaaec2c0a0c50c1db26bd42d89",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-macos-aarch64-0.12.0.tar.xz", "sha256": "294e224c14fd0822cfb15a35cf39aa14bd9967867999bf8bdfe3db7ddec2a27f", "size": 43447724},
     "components": [
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.1.0-release.conda", "sha256": "6b0bac64c58040eed477c77a998ee685168b52f34256397867e85e1024d7f0a9", "size": 62368467}
+      {"name": "mojo-compiler", "version": "1.2.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.2.0-release.conda", "sha256": "1f5811bc7ff86dc8a684ddab6d9612a966529935fa184e204990323e573228de", "size": 63449264}
     ]
   },
   "units": [
     {
-      "id": "komira-ai/mail_address@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/mail_address@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/mail_address",
       "import": "mail_address",
       "version": "0.1.0",
@@ -243,10 +243,10 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["mail_address.mojoc"],
-      "key": "cb35d46a8dfef664c445d51def1e222da8bf58e0eeace1732da2afff7639ac03"
+      "key": "136ba2c2aba5a885bdc1c6e306c09d9c06f7619e5cb48ef4b104cc8c90c2ba36"
     },
     {
-      "id": "komira-ai/mail_address@0.1.0#mojo1.1.0/test:src/mail_address/tests/test_normalization.mojo",
+      "id": "komira-ai/mail_address@0.1.0#mojo1.2.0/test:src/mail_address/tests/test_normalization.mojo",
       "package": "komira-ai/mail_address",
       "import": "mail_address",
       "version": "0.1.0",
@@ -254,14 +254,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/mail_address/tests/test_normalization.mojo", "sha256": "a2600553ef622ac7ccae6f8af093bf07b3aefb2ab10abaf4f80c37dd89c7d72d"}
       ],
-      "deps": ["komira-ai/mail_address@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_address@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_normalization.pass"],
-      "key": "99b32c7cac38c777c19d6ed33071381e17b4b88ddd74af60c6509623a4444740"
+      "key": "8f9624e8549c31abe640d21ac37fdc5762f082639251fe3bb6efb10a421507ec"
     },
     {
-      "id": "komira-ai/mail_address@0.1.0#mojo1.1.0/test:src/mail_address/tests/test_refusals.mojo",
+      "id": "komira-ai/mail_address@0.1.0#mojo1.2.0/test:src/mail_address/tests/test_refusals.mojo",
       "package": "komira-ai/mail_address",
       "import": "mail_address",
       "version": "0.1.0",
@@ -269,14 +269,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/mail_address/tests/test_refusals.mojo", "sha256": "fd9d690512c9c9e7104f98f1f32732540a32acf74759a30fe901ee329a7343e7"}
       ],
-      "deps": ["komira-ai/mail_address@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_address@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_refusals.pass"],
-      "key": "b9a8d430415d112dea0b162e8cc2e76ed26dc82235ff6c0313446dbfd02937da"
+      "key": "b88e873938cdb96892096e5a167bf0083e59aaf670fd51a87149f98758e97456"
     },
     {
-      "id": "komira-ai/mail_address@0.1.0#mojo1.1.0/test:src/mail_address/tests/test_rfc5321_path.mojo",
+      "id": "komira-ai/mail_address@0.1.0#mojo1.2.0/test:src/mail_address/tests/test_rfc5321_path.mojo",
       "package": "komira-ai/mail_address",
       "import": "mail_address",
       "version": "0.1.0",
@@ -284,26 +284,26 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/mail_address/tests/test_rfc5321_path.mojo", "sha256": "448f09a2513f06fa95c9a63e50cd8637ab38af18bb2551e9bb422e1a49815f6d"}
       ],
-      "deps": ["komira-ai/mail_address@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_address@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rfc5321_path.pass"],
-      "key": "8305bca475c18d124773c1a5f96b88a9f4285c9235b5db858ff30ecc9cadb1aa"
+      "key": "27258143584aa13a39a9687731c4f080c3547d6a7e1e404074d6c0262db77538"
     },
     {
-      "id": "komira-ai/mail_address@0.1.0#mojo1.1.0/test:src/mail_address/tests/test_rfc5322_examples.mojo",
+      "id": "komira-ai/mail_address@0.1.0#mojo1.2.0/test:src/mail_address/tests/test_rfc5322_examples.mojo",
       "package": "komira-ai/mail_address",
       "import": "mail_address",
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/mail_address/tests/test_rfc5322_examples.mojo", "sha256": "7cebd1ff6ada239dc87275cd837b04fe75cb2b4738ec825bf6a274c8c5b1d42b"}
+        {"path": "src/mail_address/tests/test_rfc5322_examples.mojo", "sha256": "b82d542b840507a12e3c472923cb2a4ed58522377d18d6084edf61438e2301ef"}
       ],
-      "deps": ["komira-ai/mail_address@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_address@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rfc5322_examples.pass"],
-      "key": "3ddbbd38fa0291b378d067c8d0e7093dd4e06286059118d430e16893d5067e00"
+      "key": "04430b540f94930113a6b37ec02017a19d3212bbed7ce2461a2a80135ec70dec"
     }
   ]
 }

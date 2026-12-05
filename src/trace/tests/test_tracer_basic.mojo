@@ -28,6 +28,23 @@ def test_construct() raises:
     print("  test_construct PASS")
 
 
+def _construct_error(num_workers: Int) -> String:
+    try:
+        _ = Tracer(num_workers=num_workers)
+    except e:
+        return String(e)
+    return String("OK")
+
+
+def test_construct_refuses_no_workers() raises:
+    """A Tracer needs at least one worker: zero and a negative count are
+    refused with the exact message, and one worker is accepted."""
+    assert_equal(_construct_error(0), "Tracer: num_workers must be > 0")
+    assert_equal(_construct_error(-1), "Tracer: num_workers must be > 0")
+    assert_equal(_construct_error(1), "OK")
+    print("  test_construct_refuses_no_workers PASS")
+
+
 def test_start_span_emits_open_record() raises:
     """start_span pushes onto the worker stack and into the ring."""
     var t = Tracer(num_workers=1)
@@ -229,6 +246,7 @@ def main() raises:
     print("test_tracer_basic")
     print("=================")
     test_construct()
+    test_construct_refuses_no_workers()
     test_start_span_emits_open_record()
     test_start_end_balanced()
     test_nested_spans()

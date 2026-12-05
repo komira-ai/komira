@@ -31,7 +31,7 @@ load(":buildrules.mojo.bzl", "mojo_package")
 #
 # `:conda` (made by `mojo_package`, since the package has a native library of its own) is the mopm
 # package, `mopm pack` over `:lib`: the `.conda` a mopm registry serves
-# (`mojo-komira-ai.lz4-0.1.0-mojo1.1.0_0.conda`), holding `lib/libkomira_lz4.a`.
+# (`mojo-komira-ai.lz4-0.1.0-mojo1.2.0_0.conda`), holding `lib/libkomira_lz4.a`.
 mojo_package(
     path = ".",
     natives = {"libkomira_lz4.a": "//third_party/lz4:lz4_native"},

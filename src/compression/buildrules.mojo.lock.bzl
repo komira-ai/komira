@@ -2,29 +2,29 @@
 # The unit graph of this package for the Mojo version of mopm-toolchain.toml: mopm's own output (docs/contract.md, section 12).
 SCHEMA = 1
 MOPM = {"version": "0.0.138", "origin": "builtin", "workspace_root": True}
-MOJO = "1.1.0"
-CLOSURE_SHA256 = "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6"
+MOJO = "1.2.0"
+CLOSURE_SHA256 = "67e41f2db7895607f242b096a49154945287105d70edb7ace34e92e334ab8e58"
 MANIFEST_SHA256 = {
-    "../lz4/mopm.toml": "04e9190c6b2a76ac7c5880572cd9f3258f2e967c6438aa08510ac93a09c70eb1",
-    "../zlib/mopm.toml": "a338fc1e70e8358cc44ca242020d77926c3d46ab02a5f0b47c36c7d7f46c96ea",
-    "mopm-toolchain.toml": "6ce400c706ab5b64376ca561ee1f1eaf1edcea19279cce60fe7510fc218d7249",
-    "mopm.lock": "6b338c1162e0bb8df4c950e1b36f2702ccfe7d36816691803834663f2b54a2d4",
-    "mopm.toml": "d31801681163388686fc1b8767f8d00ff063f3f14a1381fd1e2a8a91a0b6fe1e",
+    "../lz4/mopm.toml": "5abdef2adfdc01b7d007cd02437c8e9d1ed677c52c7f443bbc6defff5ae1092a",
+    "../zlib/mopm.toml": "25578d0d14ae0db60f4dc783f31a235731f7afa00a226fb35bd75592e76e4b7e",
+    "mopm-toolchain.toml": "5fa7bb45f6f79e08e26142ef30875f8c0a63b164d6f815741e57c6d0a1d0fbd4",
+    "mopm.lock": "c05c6d0a8ffb2eb24ff447867ae5fcb26a417aa1a1bb247ad4f7bf456499a3d2",
+    "mopm.toml": "722e8315a93fbd6602f1094623c31115d207b11348dfeb939f52613919d67253",
 }
 GRAPH_JSON = r'''{
   "unit_graph": 6,
   "package": "komira-ai/compression@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.2.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.2.0",
     "subdir": "linux-64",
     "cc_target": "x86_64-linux-gnu.2.34",
-    "closure_sha256": "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6",
+    "closure_sha256": "67e41f2db7895607f242b096a49154945287105d70edb7ace34e92e334ab8e58",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-x86_64-0.12.0.tar.xz", "sha256": "c7ae866b8a76a568e2d5cfd31fe89cdb629bdd161fdd5018b29a4a0a17045cad", "size": 45480516},
     "components": [
       {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_7.conda", "sha256": "e031634c3a928f9594eba868bc46ef5230d6571a364a0c63215b06c4563bfcea", "size": 1058444},
       {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_7.conda", "sha256": "fa7018298629fc429971fffd6ecba3d27a7b02e4e890d6a93ea01ffebe8cb745", "size": 6615436},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.1.0-release.conda", "sha256": "1ff52b39a0d2a1bedb8c4705aadc460205ca62fc19f63426bc545e4b60a31aa0", "size": 69781261}
+      {"name": "mojo-compiler", "version": "1.2.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.2.0-release.conda", "sha256": "a746d7db173a9882e7073ae6d905acfe383a754faecb4a53710b7b90db377e6b", "size": 71258238}
     ]
   },
   "system_libs": [
@@ -34,7 +34,7 @@ GRAPH_JSON = r'''{
   ],
   "units": [
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -53,7 +53,7 @@ GRAPH_JSON = r'''{
         {"path": "src/compression/src/compression/zlib.mojo", "sha256": "7fb3d087fd5d121b942768996a24bc5cd9b657734d6466da99c446cbbfa0c7d1"},
         {"path": "src/compression/src/compression/zstd_frame.mojo", "sha256": "7265c3d985eb1452e1eb12c766caa09ba1a0974eb373e1941e236e872f778815"}
       ],
-      "deps": ["komira-ai/lz4@0.1.0#mojo1.1.0/lib", "komira-ai/zlib@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/lz4@0.1.0#mojo1.2.0/lib", "komira-ai/zlib@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -64,7 +64,7 @@ GRAPH_JSON = r'''{
       "outputs": ["compression.mojoc"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_codec_block_api.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_codec_block_api.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -72,7 +72,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_codec_block_api.mojo", "sha256": "b840000abf90cd3ced8eccbefb6553288bbaa94121c018c42550ef303ec9ab22"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -84,7 +84,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_codec_block_api.pass"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_codec_block_guards.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_codec_block_guards.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -92,7 +92,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_codec_block_guards.mojo", "sha256": "255a6a8ec6dcd34bec6a3c798242d6667db1f7778663416d39d01e35f7509ee8"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -104,7 +104,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_codec_block_guards.pass"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_codec_conformers.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_codec_conformers.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -112,7 +112,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_codec_conformers.mojo", "sha256": "bf08e802b2aba72682a5526e4d342a7037a150e609c8b6087c60a2da75dbaa78"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -124,7 +124,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_codec_conformers.pass"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_codec_edges.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_codec_edges.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -132,7 +132,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_codec_edges.mojo", "sha256": "7f1595152f3e62c89eec2aa07d4696f468ba67e9566cecbf94757d66977cb711"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -144,7 +144,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_codec_edges.pass"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_codec_libraries.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_codec_libraries.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -152,7 +152,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_codec_libraries.mojo", "sha256": "123c50571500e8ad5670212c0805684d4468906ced3b3a740a6d64004994f1bb"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -164,7 +164,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_codec_libraries.pass"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_codecs_linked.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_codecs_linked.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -172,7 +172,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_codecs_linked.mojo", "sha256": "d2b2f5574aae5347b754371fd534f99a9f11a9538a477bae522d704e7c88d503"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -184,7 +184,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_codecs_linked.pass"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_gzip_lz4_frame_conformers.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_gzip_lz4_frame_conformers.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -192,7 +192,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_gzip_lz4_frame_conformers.mojo", "sha256": "8d5af5b5d9d1b92b210a85955faed13864aaf2949422cbd1562b035e675c193a"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -204,7 +204,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_gzip_lz4_frame_conformers.pass"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_lz4_raw_conformer_roundtrip.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_lz4_raw_conformer_roundtrip.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -212,7 +212,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_lz4_raw_conformer_roundtrip.mojo", "sha256": "ae38d0ebd284dc357f371d75ff3e947128b664c3651dee8c12aa89c19be3821a"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -224,7 +224,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_lz4_raw_conformer_roundtrip.pass"]
     },
     {
-      "id": "komira-ai/lz4@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/lz4@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/lz4",
       "import": "lz4",
       "version": "0.1.0",
@@ -238,7 +238,7 @@ GRAPH_JSON = r'''{
       "outputs": ["lz4.mojoc"]
     },
     {
-      "id": "komira-ai/zlib@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/zlib@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/zlib",
       "import": "zlib",
       "version": "0.1.0",
@@ -260,7 +260,7 @@ GRAPH_JSON = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_zstd.a"],
-      "key": "bec5b12972fb12c202df71367ca4e2e62bd8e96cab4e99656d014cc56ca00178"
+      "key": "3965be5464c47aeb4d2b2935308e0dda4a1919e9d7e6322435a30d552e50250b"
     },
     {
       "id": "native:komira-ai/compression/snappy",
@@ -273,7 +273,7 @@ GRAPH_JSON = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libsnappy.a"],
-      "key": "d39d1172848d732c8dbf3330bd028a3babba5bf4426af5106408bf3907f41394"
+      "key": "26e31c33a17b6ce25b5c7374636581a5cd6588c65f571a238b884df34a9d2f34"
     },
     {
       "id": "native:komira-ai/lz4/komira_lz4",
@@ -286,7 +286,7 @@ GRAPH_JSON = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_lz4.a"],
-      "key": "846e76c5def60aa34665ecd0b69bbe3b588c94313f8559d29ffff9e1275a05fd"
+      "key": "b272ffe6e6e2c0a053ee8b47c3a621eaa62e14b8d36d317f18a342ab92d39426"
     }
   ]
 }
@@ -295,17 +295,17 @@ GRAPH = json.decode(GRAPH_JSON)
 GRAPH_JSON_LINUX_AARCH64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/compression@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.2.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.2.0",
     "subdir": "linux-aarch64",
     "cc_target": "aarch64-linux-gnu.2.34",
-    "closure_sha256": "9178cc89625b91870bf333edfd63d3c363e1c1504abb62e69c9a4bcf71f7263a",
+    "closure_sha256": "b895737110c2a8703e386e9b2131f45722c6a1ca4fbc833db34c1356072afed6",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-aarch64-0.12.0.tar.xz", "sha256": "754f1029484079b7e0ca3b913a0a2f2a6afd5a28990cb224fe8845e72f09de63", "size": 41849060},
     "components": [
       {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-16.2.0-h205dda4_7.conda", "sha256": "eae7a3449d5a3b5351c5427137c076cc3fc826645c7bfc42dc10772b783826f1", "size": 627793},
       {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libstdcxx-16.2.0-hef695bb_7.conda", "sha256": "b241a3acfa9cdb1359112864a1241225533c92642de3000d52ae65ef5d3a9786", "size": 6236630},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.1.0-release.conda", "sha256": "6d764a80411401b0e04ef4c8e779d7b09564cb0011d382986aefe189378451d1", "size": 67816551}
+      {"name": "mojo-compiler", "version": "1.2.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.2.0-release.conda", "sha256": "a10c210e81877d47369f53b918a2b82da635908d44088ef52ffeb7035b297f23", "size": 69162897}
     ]
   },
   "system_libs": [
@@ -315,7 +315,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
   ],
   "units": [
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -334,7 +334,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"path": "src/compression/src/compression/zlib.mojo", "sha256": "7fb3d087fd5d121b942768996a24bc5cd9b657734d6466da99c446cbbfa0c7d1"},
         {"path": "src/compression/src/compression/zstd_frame.mojo", "sha256": "7265c3d985eb1452e1eb12c766caa09ba1a0974eb373e1941e236e872f778815"}
       ],
-      "deps": ["komira-ai/lz4@0.1.0#mojo1.1.0/lib", "komira-ai/zlib@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/lz4@0.1.0#mojo1.2.0/lib", "komira-ai/zlib@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -345,7 +345,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["compression.mojoc"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_codec_block_api.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_codec_block_api.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -353,7 +353,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_codec_block_api.mojo", "sha256": "b840000abf90cd3ced8eccbefb6553288bbaa94121c018c42550ef303ec9ab22"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -365,7 +365,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_codec_block_api.pass"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_codec_block_guards.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_codec_block_guards.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -373,7 +373,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_codec_block_guards.mojo", "sha256": "255a6a8ec6dcd34bec6a3c798242d6667db1f7778663416d39d01e35f7509ee8"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -385,7 +385,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_codec_block_guards.pass"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_codec_conformers.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_codec_conformers.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -393,7 +393,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_codec_conformers.mojo", "sha256": "bf08e802b2aba72682a5526e4d342a7037a150e609c8b6087c60a2da75dbaa78"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -405,7 +405,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_codec_conformers.pass"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_codec_edges.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_codec_edges.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -413,7 +413,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_codec_edges.mojo", "sha256": "7f1595152f3e62c89eec2aa07d4696f468ba67e9566cecbf94757d66977cb711"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -425,7 +425,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_codec_edges.pass"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_codec_libraries.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_codec_libraries.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -433,7 +433,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_codec_libraries.mojo", "sha256": "123c50571500e8ad5670212c0805684d4468906ced3b3a740a6d64004994f1bb"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -445,7 +445,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_codec_libraries.pass"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_codecs_linked.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_codecs_linked.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -453,7 +453,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_codecs_linked.mojo", "sha256": "d2b2f5574aae5347b754371fd534f99a9f11a9538a477bae522d704e7c88d503"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -465,7 +465,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_codecs_linked.pass"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_gzip_lz4_frame_conformers.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_gzip_lz4_frame_conformers.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -473,7 +473,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_gzip_lz4_frame_conformers.mojo", "sha256": "8d5af5b5d9d1b92b210a85955faed13864aaf2949422cbd1562b035e675c193a"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -485,7 +485,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_gzip_lz4_frame_conformers.pass"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_lz4_raw_conformer_roundtrip.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_lz4_raw_conformer_roundtrip.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -493,7 +493,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_lz4_raw_conformer_roundtrip.mojo", "sha256": "ae38d0ebd284dc357f371d75ff3e947128b664c3651dee8c12aa89c19be3821a"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -505,7 +505,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_lz4_raw_conformer_roundtrip.pass"]
     },
     {
-      "id": "komira-ai/lz4@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/lz4@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/lz4",
       "import": "lz4",
       "version": "0.1.0",
@@ -519,7 +519,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["lz4.mojoc"]
     },
     {
-      "id": "komira-ai/zlib@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/zlib@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/zlib",
       "import": "zlib",
       "version": "0.1.0",
@@ -541,7 +541,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_zstd.a"],
-      "key": "3b058ef8e773a8c7ce6040e0b5239c47192e9cf5560a04845c7cd34871b23258"
+      "key": "ccd7b13f55975a583f0515ae9fab5442203d1c9e7469f47eb7eaa1fac5d2bed8"
     },
     {
       "id": "native:komira-ai/compression/snappy",
@@ -554,7 +554,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libsnappy.a"],
-      "key": "f9fc6561af281f91d97c6e5260cbe0b7631a4158ded2e7007bf5fcab4544e166"
+      "key": "e51c9cc79d11adbdc30696e57e155f03aa3a3b8dadc1022250cd5a193ef6a2e2"
     },
     {
       "id": "native:komira-ai/lz4/komira_lz4",
@@ -567,7 +567,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_lz4.a"],
-      "key": "d3bf9e851344032be341ae9d4d30d4e31f01716c7d72024376cd661a48d7f1b9"
+      "key": "cf1636c4956e9ce8ae88df4a71d27d39df747fb9c30293f72c8db5560b81ab66"
     }
   ]
 }
@@ -575,15 +575,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
 GRAPH_JSON_OSX_ARM64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/compression@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.2.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.2.0",
     "subdir": "osx-arm64",
     "cc_target": "aarch64-macos.11.0",
-    "closure_sha256": "be2708aa44a3f2af7a3baac8b5c0aa9b71c35c54d41c198327af54095a09871c",
+    "closure_sha256": "310d34abf4021e1f8e9381ebf8aba1920a8c2acaaec2c0a0c50c1db26bd42d89",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-macos-aarch64-0.12.0.tar.xz", "sha256": "294e224c14fd0822cfb15a35cf39aa14bd9967867999bf8bdfe3db7ddec2a27f", "size": 43447724},
     "components": [
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.1.0-release.conda", "sha256": "6b0bac64c58040eed477c77a998ee685168b52f34256397867e85e1024d7f0a9", "size": 62368467}
+      {"name": "mojo-compiler", "version": "1.2.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.2.0-release.conda", "sha256": "1f5811bc7ff86dc8a684ddab6d9612a966529935fa184e204990323e573228de", "size": 63449264}
     ]
   },
   "system_libs": [
@@ -593,7 +593,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
   ],
   "units": [
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -612,7 +612,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"path": "src/compression/src/compression/zlib.mojo", "sha256": "7fb3d087fd5d121b942768996a24bc5cd9b657734d6466da99c446cbbfa0c7d1"},
         {"path": "src/compression/src/compression/zstd_frame.mojo", "sha256": "7265c3d985eb1452e1eb12c766caa09ba1a0974eb373e1941e236e872f778815"}
       ],
-      "deps": ["komira-ai/lz4@0.1.0#mojo1.1.0/lib", "komira-ai/zlib@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/lz4@0.1.0#mojo1.2.0/lib", "komira-ai/zlib@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -623,7 +623,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["compression.mojoc"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_codec_block_api.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_codec_block_api.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -631,7 +631,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_codec_block_api.mojo", "sha256": "b840000abf90cd3ced8eccbefb6553288bbaa94121c018c42550ef303ec9ab22"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -643,7 +643,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_codec_block_api.pass"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_codec_block_guards.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_codec_block_guards.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -651,7 +651,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_codec_block_guards.mojo", "sha256": "255a6a8ec6dcd34bec6a3c798242d6667db1f7778663416d39d01e35f7509ee8"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -663,7 +663,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_codec_block_guards.pass"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_codec_conformers.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_codec_conformers.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -671,7 +671,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_codec_conformers.mojo", "sha256": "bf08e802b2aba72682a5526e4d342a7037a150e609c8b6087c60a2da75dbaa78"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -683,7 +683,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_codec_conformers.pass"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_codec_edges.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_codec_edges.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -691,7 +691,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_codec_edges.mojo", "sha256": "7f1595152f3e62c89eec2aa07d4696f468ba67e9566cecbf94757d66977cb711"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -703,7 +703,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_codec_edges.pass"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_codec_libraries.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_codec_libraries.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -711,7 +711,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_codec_libraries.mojo", "sha256": "123c50571500e8ad5670212c0805684d4468906ced3b3a740a6d64004994f1bb"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -723,7 +723,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_codec_libraries.pass"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_codecs_linked.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_codecs_linked.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -731,7 +731,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_codecs_linked.mojo", "sha256": "d2b2f5574aae5347b754371fd534f99a9f11a9538a477bae522d704e7c88d503"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -743,7 +743,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_codecs_linked.pass"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_gzip_lz4_frame_conformers.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_gzip_lz4_frame_conformers.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -751,7 +751,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_gzip_lz4_frame_conformers.mojo", "sha256": "8d5af5b5d9d1b92b210a85955faed13864aaf2949422cbd1562b035e675c193a"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -763,7 +763,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_gzip_lz4_frame_conformers.pass"]
     },
     {
-      "id": "komira-ai/compression@0.1.0#mojo1.1.0/test:src/compression/tests/test_lz4_raw_conformer_roundtrip.mojo",
+      "id": "komira-ai/compression@0.1.0#mojo1.2.0/test:src/compression/tests/test_lz4_raw_conformer_roundtrip.mojo",
       "package": "komira-ai/compression",
       "import": "compression",
       "version": "0.1.0",
@@ -771,7 +771,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/compression/tests/test_lz4_raw_conformer_roundtrip.mojo", "sha256": "ae38d0ebd284dc357f371d75ff3e947128b664c3651dee8c12aa89c19be3821a"}
       ],
-      "deps": ["komira-ai/compression@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/compression@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_lz4", "soname": "libkomira_lz4.a", "package": "komira-ai/lz4", "kind": "static", "built": "native:komira-ai/lz4/komira_lz4"},
         {"id": "komira_zstd", "soname": "libkomira_zstd.a", "package": "komira-ai/compression", "kind": "static", "built": "native:komira-ai/compression/komira_zstd"},
@@ -783,7 +783,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_lz4_raw_conformer_roundtrip.pass"]
     },
     {
-      "id": "komira-ai/lz4@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/lz4@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/lz4",
       "import": "lz4",
       "version": "0.1.0",
@@ -797,7 +797,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["lz4.mojoc"]
     },
     {
-      "id": "komira-ai/zlib@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/zlib@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/zlib",
       "import": "zlib",
       "version": "0.1.0",
@@ -819,7 +819,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_zstd.a"],
-      "key": "c88fcb7c620f61ff93e638e43d24fef7dc860b95e86cde2d336138bc41c51bd8"
+      "key": "08d24298cf364746462925808614d0c1b1559feb0d94d8b2288b8eaeb0856aed"
     },
     {
       "id": "native:komira-ai/compression/snappy",
@@ -832,7 +832,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libsnappy.a"],
-      "key": "a1417991a5537860584bec79addcb0bb3143c89ce56528e2c3cc79f135e38202"
+      "key": "e719a2db52ee5c4a134140cab302306c05c0df92179cc404f419c94818e902bf"
     },
     {
       "id": "native:komira-ai/lz4/komira_lz4",
@@ -845,7 +845,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_lz4.a"],
-      "key": "572c6c288386f0781f408237f1bc29aa61bf8d07b5de8f68213bb7f62a82e2bb"
+      "key": "ef55c4e06ca8ea206ffcd473b970d19840f35a5441cfd23982c6867e14591d57"
     }
   ]
 }

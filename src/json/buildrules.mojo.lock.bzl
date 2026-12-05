@@ -2,32 +2,32 @@
 # The unit graph of this package for the Mojo version of mopm-toolchain.toml: mopm's own output (docs/contract.md, section 12).
 SCHEMA = 1
 MOPM = {"version": "0.0.138", "origin": "builtin", "workspace_root": True}
-MOJO = "1.1.0"
-CLOSURE_SHA256 = "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6"
+MOJO = "1.2.0"
+CLOSURE_SHA256 = "67e41f2db7895607f242b096a49154945287105d70edb7ace34e92e334ab8e58"
 MANIFEST_SHA256 = {
-    "mopm-toolchain.toml": "6ce400c706ab5b64376ca561ee1f1eaf1edcea19279cce60fe7510fc218d7249",
-    "mopm.lock": "ed0c1b0b3572d1403e257ac008e80cc3cc8cc9dfb3ce20600dc720d2bc943ede",
-    "mopm.toml": "7cca5a2e36734233b459f459c5834d170f268d72fabafdc92b3b0f346f95b782",
+    "mopm-toolchain.toml": "5fa7bb45f6f79e08e26142ef30875f8c0a63b164d6f815741e57c6d0a1d0fbd4",
+    "mopm.lock": "138f24d3538504d2fe52d17c04225834a246b848118df366eb624f87ca167c2f",
+    "mopm.toml": "01569c82870f0ae1265aa6b8c19106805f70d5a2115b7c2208d201f6daea3482",
 }
 GRAPH_JSON = r'''{
   "unit_graph": 6,
   "package": "komira-ai/json@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.2.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.2.0",
     "subdir": "linux-64",
     "cc_target": "x86_64-linux-gnu.2.34",
-    "closure_sha256": "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6",
+    "closure_sha256": "67e41f2db7895607f242b096a49154945287105d70edb7ace34e92e334ab8e58",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-x86_64-0.12.0.tar.xz", "sha256": "c7ae866b8a76a568e2d5cfd31fe89cdb629bdd161fdd5018b29a4a0a17045cad", "size": 45480516},
     "components": [
       {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_7.conda", "sha256": "e031634c3a928f9594eba868bc46ef5230d6571a364a0c63215b06c4563bfcea", "size": 1058444},
       {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_7.conda", "sha256": "fa7018298629fc429971fffd6ecba3d27a7b02e4e890d6a93ea01ffebe8cb745", "size": 6615436},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.1.0-release.conda", "sha256": "1ff52b39a0d2a1bedb8c4705aadc460205ca62fc19f63426bc545e4b60a31aa0", "size": 69781261}
+      {"name": "mojo-compiler", "version": "1.2.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.2.0-release.conda", "sha256": "a746d7db173a9882e7073ae6d905acfe383a754faecb4a53710b7b90db377e6b", "size": 71258238}
     ]
   },
   "units": [
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -44,10 +44,10 @@ GRAPH_JSON = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["json.mojoc"],
-      "key": "add6b8081cc7d269a7fc90c741ad03eef588d77892cf190cd6ea70ccedbaacf6"
+      "key": "633b2f1b13a62a615a09bfea73532ca10857c3e59b91083aaaf8e94820fca8ae"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_duplicate_keys.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_duplicate_keys.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -55,14 +55,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_duplicate_keys.mojo", "sha256": "0386b1cc9636f30a324229c26376c345793522ef16dee6dd0f42e7d77f3f1d67"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_duplicate_keys.pass"],
-      "key": "d865a35481d10eaadeade7cc5c73eca4a3912e2ba5571d88d48272006a669c72"
+      "key": "24c3b344acd6cb60c4d34209a7f250385c25ee7bc57b964fe167a254e2210402"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_list_copy.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_list_copy.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -70,14 +70,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_list_copy.mojo", "sha256": "f4d16c4738dfe7f7a32b726625878ec2999d2204398684479b084e4570d38278"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_list_copy.pass"],
-      "key": "42eb7f7f3a886783bfcf5c09fa9414d8e7394b1612ccfab40211d60ee82aee9f"
+      "key": "70aadf66c10893c5cb74609e7a35feb321c96d7ac780c11a17af2c8a48b4f978"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_nonascii_roundtrip.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_nonascii_roundtrip.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -85,14 +85,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_nonascii_roundtrip.mojo", "sha256": "44e0f8aab338869d5b0bd17845c85f7a054de4e9f1d712eb9962a61792282429"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_nonascii_roundtrip.pass"],
-      "key": "d94f16c775ba0c8c1a1e6b1c54ba614765be8b0e0f3ed2dc529833a3521bbe40"
+      "key": "67bd497cd848e95fbeb72b62ac07215c2603e49981ba3288f2244073bef4267e"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_parse_edges.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_parse_edges.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -100,14 +100,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_parse_edges.mojo", "sha256": "f5733fa6b61d6f6bbfaf4451dc4e382b12f0cac7c4844d367cf55f93110cb8fa"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_parse_edges.pass"],
-      "key": "ab8bbb33774a29f3ea97b78f32b8632fab9b4fe532345487ed5a795851131cb4"
+      "key": "6b83d81b8b0cd5c544d1fa8ea8246c8c48cfb4f35398e191ae77594744ec1a2b"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_parse_malformed.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_parse_malformed.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -115,14 +115,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_parse_malformed.mojo", "sha256": "69d4a8882b86a22d55cdeeb4527810e79c515eb60c9951e71d34f1834a98d0d1"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_parse_malformed.pass"],
-      "key": "b130734630c96f51b2f342f65aa36f9bb463fd8965b6f06bb36016ac9227a1f2"
+      "key": "1a7c44c324d9ad8631c2a5eeea10edb07acc1ae92b88149b0f80866c72b6dedc"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_parse_rfc8259.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_parse_rfc8259.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -130,14 +130,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_parse_rfc8259.mojo", "sha256": "7ddf2abd6bb3697940dbe6ca6d5edd2a068020a09a9e944e383a6aef7014adfc"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_parse_rfc8259.pass"],
-      "key": "480206b55d0ba7c5b61a4bbdef36bbda5b8a3544c33656c2d867536ade72a5a3"
+      "key": "73478a52590082085a76ef9e1e5048c52cc3fe2d0fa64641dfb38c33b2bb480b"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_value.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_value.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -145,14 +145,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_value.mojo", "sha256": "1afdf1d65c7089901942f33b1715e65fc6a6b1120f43a8d9f760417f50691b06"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_value.pass"],
-      "key": "a521e7edee697a56c23b27c272f28ae2aa34c6dab7edfac3ae94a223a6e21d1a"
+      "key": "f72c6c2a4fcafbd76924c9ae470f6eec93b2043c4cda2fe8e7dbdde42024bb86"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_value_edges.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_value_edges.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -160,14 +160,14 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_value_edges.mojo", "sha256": "a5c7bb2f5bb8937cdd7ca21bd0eacc152b4d48ab791898a188c877d1d85220b9"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_value_edges.pass"],
-      "key": "715e95f2d9322ee24d307a6e6bdd0be15446f135a8f834e12dfdea56312bbea3"
+      "key": "eac7d09cb99659b4f89e15c3337ca2115c653680e69422828abf2f44860706ab"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_write.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_write.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -175,11 +175,11 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_write.mojo", "sha256": "be39d9de56309e625ff3cc1e5e8a2033890fdb549eb22c7943e53cfa2835db87"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_write.pass"],
-      "key": "fb6b550696903b41af315b82255602926de4e85ad4fe37081e6fe560f95fb672"
+      "key": "a75e585a4f74f1e861d71d594fa2a5a50a732b00497345451f0164415d6b6063"
     }
   ]
 }
@@ -188,22 +188,22 @@ GRAPH = json.decode(GRAPH_JSON)
 GRAPH_JSON_LINUX_AARCH64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/json@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.2.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.2.0",
     "subdir": "linux-aarch64",
     "cc_target": "aarch64-linux-gnu.2.34",
-    "closure_sha256": "9178cc89625b91870bf333edfd63d3c363e1c1504abb62e69c9a4bcf71f7263a",
+    "closure_sha256": "b895737110c2a8703e386e9b2131f45722c6a1ca4fbc833db34c1356072afed6",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-aarch64-0.12.0.tar.xz", "sha256": "754f1029484079b7e0ca3b913a0a2f2a6afd5a28990cb224fe8845e72f09de63", "size": 41849060},
     "components": [
       {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-16.2.0-h205dda4_7.conda", "sha256": "eae7a3449d5a3b5351c5427137c076cc3fc826645c7bfc42dc10772b783826f1", "size": 627793},
       {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libstdcxx-16.2.0-hef695bb_7.conda", "sha256": "b241a3acfa9cdb1359112864a1241225533c92642de3000d52ae65ef5d3a9786", "size": 6236630},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.1.0-release.conda", "sha256": "6d764a80411401b0e04ef4c8e779d7b09564cb0011d382986aefe189378451d1", "size": 67816551}
+      {"name": "mojo-compiler", "version": "1.2.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.2.0-release.conda", "sha256": "a10c210e81877d47369f53b918a2b82da635908d44088ef52ffeb7035b297f23", "size": 69162897}
     ]
   },
   "units": [
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -220,10 +220,10 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["json.mojoc"],
-      "key": "e9d7b2aa656bd00024b258e6fa1240c863cce1746cd0a48723e4da53665edef0"
+      "key": "9608fdfe1c55be2ab3d0c2380e24c7816d22ee4f7c2bcfc9bfba9749579fbc19"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_duplicate_keys.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_duplicate_keys.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -231,14 +231,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_duplicate_keys.mojo", "sha256": "0386b1cc9636f30a324229c26376c345793522ef16dee6dd0f42e7d77f3f1d67"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_duplicate_keys.pass"],
-      "key": "a6125f759539b49f978fe56028d26411d0624d8cb2cc30e55afc78ef3bd16b23"
+      "key": "6361a7613ce8f4c03cacb57ad76bbf4630124a942b878c2002255554fe367006"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_list_copy.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_list_copy.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -246,14 +246,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_list_copy.mojo", "sha256": "f4d16c4738dfe7f7a32b726625878ec2999d2204398684479b084e4570d38278"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_list_copy.pass"],
-      "key": "af15ebe119779604959b1a8074b62fbcc1a7fae1b43013fc5189bffae6ea3ec5"
+      "key": "ea08d7a36fd65d42d9479f388c6a3b5cd63d0e23374d4b5aafaa78e9c717ef96"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_nonascii_roundtrip.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_nonascii_roundtrip.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -261,14 +261,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_nonascii_roundtrip.mojo", "sha256": "44e0f8aab338869d5b0bd17845c85f7a054de4e9f1d712eb9962a61792282429"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_nonascii_roundtrip.pass"],
-      "key": "01dba70948c6ee0be997454668aa30de757c1f3b9257953c5327b0fc80cd4d3b"
+      "key": "25317a18221dae7cdd06ec5c63ac8202a69f23f9744de6544cc731515db8df4d"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_parse_edges.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_parse_edges.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -276,14 +276,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_parse_edges.mojo", "sha256": "f5733fa6b61d6f6bbfaf4451dc4e382b12f0cac7c4844d367cf55f93110cb8fa"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_parse_edges.pass"],
-      "key": "a9204f9b18b36357457e190d3437c1149146b7bc6ce85e6da1c250fd3eabe136"
+      "key": "1b55cafb5ac2056c785396bbc92de8c5814bcecea6f5ed520b7c1fe45c5ff6ed"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_parse_malformed.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_parse_malformed.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -291,14 +291,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_parse_malformed.mojo", "sha256": "69d4a8882b86a22d55cdeeb4527810e79c515eb60c9951e71d34f1834a98d0d1"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_parse_malformed.pass"],
-      "key": "acec1e18a1fb9999150258cffe326be54aee160585ddd9060084356a958b51ef"
+      "key": "c2dd58cda202377f5ee27327a442e166039747edf6c2268bbfcc86a63219baa3"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_parse_rfc8259.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_parse_rfc8259.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -306,14 +306,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_parse_rfc8259.mojo", "sha256": "7ddf2abd6bb3697940dbe6ca6d5edd2a068020a09a9e944e383a6aef7014adfc"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_parse_rfc8259.pass"],
-      "key": "09bcadafff8f347725570eff9a5cf35474d2ba910be92c89c0000132b265cb32"
+      "key": "0668b094c587cb68a920f004b65592d9ff7d3a82081cbfdb79dd76b4ca3cffd3"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_value.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_value.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -321,14 +321,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_value.mojo", "sha256": "1afdf1d65c7089901942f33b1715e65fc6a6b1120f43a8d9f760417f50691b06"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_value.pass"],
-      "key": "57a4ff52659ec7660a60526dc8b275d532db833e94a6d67e980f263871a5a6c2"
+      "key": "863d1f18b63114e4bca323adbbba4f4ebb7a666b570d2a0fb2c10ca1f83d5ead"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_value_edges.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_value_edges.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -336,14 +336,14 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_value_edges.mojo", "sha256": "a5c7bb2f5bb8937cdd7ca21bd0eacc152b4d48ab791898a188c877d1d85220b9"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_value_edges.pass"],
-      "key": "09001399bd5c4133100a2f83bddd61ceb653c78b314ab61acabaa7f6dc11637a"
+      "key": "bbf5ba7b89f0ccbe3f0109428c7cee6e8ba1d8eb64ee57ca0a4ce5e7228568bf"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_write.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_write.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -351,11 +351,11 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_write.mojo", "sha256": "be39d9de56309e625ff3cc1e5e8a2033890fdb549eb22c7943e53cfa2835db87"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_write.pass"],
-      "key": "34bf97f869b0f2f9e4ba4d3c134bc0904895ec082f3faef17ff2fc7386606b93"
+      "key": "80b264e8c0cbf51b90219dd2d512a466bcbab0866e0397132bcc1fc56521cc98"
     }
   ]
 }
@@ -363,20 +363,20 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
 GRAPH_JSON_OSX_ARM64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/json@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.2.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.2.0",
     "subdir": "osx-arm64",
     "cc_target": "aarch64-macos.11.0",
-    "closure_sha256": "be2708aa44a3f2af7a3baac8b5c0aa9b71c35c54d41c198327af54095a09871c",
+    "closure_sha256": "310d34abf4021e1f8e9381ebf8aba1920a8c2acaaec2c0a0c50c1db26bd42d89",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-macos-aarch64-0.12.0.tar.xz", "sha256": "294e224c14fd0822cfb15a35cf39aa14bd9967867999bf8bdfe3db7ddec2a27f", "size": 43447724},
     "components": [
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.1.0-release.conda", "sha256": "6b0bac64c58040eed477c77a998ee685168b52f34256397867e85e1024d7f0a9", "size": 62368467}
+      {"name": "mojo-compiler", "version": "1.2.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.2.0-release.conda", "sha256": "1f5811bc7ff86dc8a684ddab6d9612a966529935fa184e204990323e573228de", "size": 63449264}
     ]
   },
   "units": [
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -393,10 +393,10 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["json.mojoc"],
-      "key": "f500f604a308b731efb2e24c15d85044d07dd107b7088308bd8fcc7841c5579b"
+      "key": "74fb1555f3073f2dcf7abfad1e82e1df4ce720515867ee2c23e5ab18b59c9cc1"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_duplicate_keys.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_duplicate_keys.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -404,14 +404,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_duplicate_keys.mojo", "sha256": "0386b1cc9636f30a324229c26376c345793522ef16dee6dd0f42e7d77f3f1d67"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_duplicate_keys.pass"],
-      "key": "21f2fbf3454926f2e3a9944e38b483234c82801adf326b9133e268dd8cbd074b"
+      "key": "eddd938b655c17b657092417a41729df316d16281926d666a55c60405f4eaef7"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_list_copy.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_list_copy.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -419,14 +419,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_list_copy.mojo", "sha256": "f4d16c4738dfe7f7a32b726625878ec2999d2204398684479b084e4570d38278"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_list_copy.pass"],
-      "key": "0ead9071cf8953efc80b1cc6629d3007fbb43589a443fc1f9927d5f19937d147"
+      "key": "124768d8fcdd3b45094ac38b906ca07b4069b8077b8cef531724c266771f6d39"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_nonascii_roundtrip.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_nonascii_roundtrip.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -434,14 +434,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_nonascii_roundtrip.mojo", "sha256": "44e0f8aab338869d5b0bd17845c85f7a054de4e9f1d712eb9962a61792282429"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_nonascii_roundtrip.pass"],
-      "key": "9b876336c0f5617137a71a68a105a719d04e43d7fc415e31ce37ae7c09b0afd5"
+      "key": "66fb90a092b5d1184b8947fa4f4e8cb61d4059b21f993c3acb0a7fa667afb1d1"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_parse_edges.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_parse_edges.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -449,14 +449,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_parse_edges.mojo", "sha256": "f5733fa6b61d6f6bbfaf4451dc4e382b12f0cac7c4844d367cf55f93110cb8fa"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_parse_edges.pass"],
-      "key": "8e99449d8ea272f09e9e53649fe2d44d7f92281b1a4ca1f72db15e49abb1349a"
+      "key": "095a8e7da5a93857cfa667f3e34b2b7936a6526327ceda365492a534299f2b46"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_parse_malformed.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_parse_malformed.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -464,14 +464,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_parse_malformed.mojo", "sha256": "69d4a8882b86a22d55cdeeb4527810e79c515eb60c9951e71d34f1834a98d0d1"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_parse_malformed.pass"],
-      "key": "3fdfd238eedf06d14536b8ec249b964e969238852c32ae724579fbcc10d681ad"
+      "key": "dc6045d9e1d882375f393c004bae81c68f542278da14be0a913425006fc6ef7e"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_parse_rfc8259.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_parse_rfc8259.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -479,14 +479,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_parse_rfc8259.mojo", "sha256": "7ddf2abd6bb3697940dbe6ca6d5edd2a068020a09a9e944e383a6aef7014adfc"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_parse_rfc8259.pass"],
-      "key": "61cf25394ef155f6a579d08783b0e4cd402d52984820c8ba8c14550daf318291"
+      "key": "5e5c40e8ce7f969661c8385aed8af6b3a642cdadc2a04d6f15fe443914a1788e"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_value.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_value.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -494,14 +494,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_value.mojo", "sha256": "1afdf1d65c7089901942f33b1715e65fc6a6b1120f43a8d9f760417f50691b06"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_value.pass"],
-      "key": "a7a19633d8a885f1e8083545c7d05d092d723ce1fda1767dde62d35417a8c4ff"
+      "key": "e2295a29908aaf626e2cc1cade58bd8062add465cb1e4d75df190b2c843e7011"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_value_edges.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_value_edges.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -509,14 +509,14 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_value_edges.mojo", "sha256": "a5c7bb2f5bb8937cdd7ca21bd0eacc152b4d48ab791898a188c877d1d85220b9"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_value_edges.pass"],
-      "key": "639632f13d22f8859f51ec616cdd23cb0a70adad72c07a36acdebc55c8b1a7de"
+      "key": "06276bf6cb39815ef19e9bae6d3fe797a9fb1f173c7c0db89a95e6cb76149c15"
     },
     {
-      "id": "komira-ai/json@0.1.0#mojo1.1.0/test:src/json/tests/test_json_write.mojo",
+      "id": "komira-ai/json@0.1.0#mojo1.2.0/test:src/json/tests/test_json_write.mojo",
       "package": "komira-ai/json",
       "import": "json",
       "version": "0.1.0",
@@ -524,11 +524,11 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/json/tests/test_json_write.mojo", "sha256": "be39d9de56309e625ff3cc1e5e8a2033890fdb549eb22c7943e53cfa2835db87"}
       ],
-      "deps": ["komira-ai/json@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/json@0.1.0#mojo1.2.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_json_write.pass"],
-      "key": "b9707a9f31e52bee4deb0992a6074a178e2dd806b7c7f57572c14635e6620e93"
+      "key": "936ec1f5dc9b9a377852ddea4dd75a90aab48888d93bbde506bc64ed7eccce4c"
     }
   ]
 }

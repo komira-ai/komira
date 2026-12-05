@@ -376,7 +376,7 @@ jobs:
       # gitignored input of //release/staged_set. A version the registry holds
       # with other bytes, or has yanked, makes the step fail.
       - name: mopm stage
-        run: '"$RUNNER_TEMP/mopm-publish/mopm" stage --workspace-root src --artifacts "$RUNNER_TEMP/mopm-publish/artifacts" --compiler 1.1.0 --out release/staged_set --registry prod'
+        run: '"$RUNNER_TEMP/mopm-publish/mopm" stage --workspace-root src --artifacts "$RUNNER_TEMP/mopm-publish/artifacts" --compiler 1.2.0 --out release/staged_set --registry prod'
       # WHOLE. The plan just written stages every package of the release, each with one file for every
       # platform it builds for and none other (`release_staged_verify expect`, every difference listed
       # at once), so a set that lost a platform or a package stops here, before `prod-stage` opens a

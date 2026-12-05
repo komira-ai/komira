@@ -2,45 +2,45 @@
 # The unit graph of this package for the Mojo version of mopm-toolchain.toml: mopm's own output (docs/contract.md, section 12).
 SCHEMA = 1
 MOPM = {"version": "0.0.138", "origin": "builtin", "workspace_root": True}
-MOJO = "1.1.0"
-CLOSURE_SHA256 = "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6"
+MOJO = "1.2.0"
+CLOSURE_SHA256 = "67e41f2db7895607f242b096a49154945287105d70edb7ace34e92e334ab8e58"
 MANIFEST_SHA256 = {
-    "../byte_buffer/mopm.toml": "269f3f9a12df23cdf8cdfe25a4002e39ce664bda21f50122999f9e3de2c7eda0",
-    "../datetime/mopm.toml": "e6f1de668b2838cb2fd2c6bf0b6ca84fbce036b8ea8db30633c64939e8c1def1",
-    "../encoding/mopm.toml": "d9564875ec708dbd9ca97c063141eb88cb3e382ce7b1dfd1bc64a2a0917f8e35",
-    "../host_probe/mopm.toml": "420afc534dca76710fb278af369b7829eeea599e7959ad95c8d07316f3c9f33a",
-    "../libc/mopm.toml": "7536db87cec8e40e3c514afe4830af8035f7052481feb535737a8778a52cf84c",
-    "../mail_address/mopm.toml": "17cd23617317d858e3002f9089b149e8242db8aa339273c37ca0cdbfbb7e97be",
-    "../simd_ops/mopm.toml": "247b0195039f9478b16cf99fc3e4c13adeebd7c6a468301a2e0c372d63a6420d",
-    "mopm-toolchain.toml": "6ce400c706ab5b64376ca561ee1f1eaf1edcea19279cce60fe7510fc218d7249",
-    "mopm.lock": "4ab268a03875cba5303da0ebad2bc8cad7f06ec7198989ffe533c23eb9b2bde7",
-    "mopm.toml": "7f68cf54b98909d295225a167ff1b03a898d5dff6816b636f98f98d38989ffba",
+    "../byte_buffer/mopm.toml": "c5b4ae2955d6efb9c43d793a64e863daee244fc14f7c68e82494dff16323c3d6",
+    "../datetime/mopm.toml": "2ff62d714139693e992f45ca8fd39d709f93a0dbed8b86bd0ae22689f825d9fa",
+    "../encoding/mopm.toml": "3d814e332d6930d3304d228724393ca1e495dd0776b0f48b3a5498e52488e995",
+    "../host_probe/mopm.toml": "9757b32caaf8b73eb92285d72b485a366434d9777ee9c17f2ba80c648cfbb147",
+    "../libc/mopm.toml": "07ac8adbf35222b088c662a465efc19cd431f9d6335f0a61be676e50b4ca31d1",
+    "../mail_address/mopm.toml": "6b8a052ebec7831bbe453fbb6cc0e4b4e6cce860b59201f2a6d7acb76af02e58",
+    "../simd_ops/mopm.toml": "998bee4565941b9816f1b13b750dee6517d5361f1826dc51545c8baa16095c6d",
+    "mopm-toolchain.toml": "5fa7bb45f6f79e08e26142ef30875f8c0a63b164d6f815741e57c6d0a1d0fbd4",
+    "mopm.lock": "4d36dbdb35b15916d25ae1685bd74c20fd4810375e3d19006c3592450b79378a",
+    "mopm.toml": "c145b50d16693c36935fa5bef1e33119643d75287aa53ddc8c9292668647e481",
 }
 GRAPH_JSON = r'''{
   "unit_graph": 6,
   "package": "komira-ai/mail_message@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.2.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.2.0",
     "subdir": "linux-64",
     "cc_target": "x86_64-linux-gnu.2.34",
-    "closure_sha256": "c5ce2a54915da765db89f9efd0feef92ffc2e883d183fd2088b59afe8f7913c6",
+    "closure_sha256": "67e41f2db7895607f242b096a49154945287105d70edb7ace34e92e334ab8e58",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-x86_64-0.12.0.tar.xz", "sha256": "c7ae866b8a76a568e2d5cfd31fe89cdb629bdd161fdd5018b29a4a0a17045cad", "size": 45480516},
     "components": [
       {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libgcc-16.2.0-ha9f2e26_7.conda", "sha256": "e031634c3a928f9594eba868bc46ef5230d6571a364a0c63215b06c4563bfcea", "size": 1058444},
       {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_7.conda", "sha256": "fa7018298629fc429971fffd6ecba3d27a7b02e4e890d6a93ea01ffebe8cb745", "size": 6615436},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.1.0-release.conda", "sha256": "1ff52b39a0d2a1bedb8c4705aadc460205ca62fc19f63426bc545e4b60a31aa0", "size": 69781261}
+      {"name": "mojo-compiler", "version": "1.2.0", "url": "https://conda.modular.com/max/linux-64/mojo-compiler-1.2.0-release.conda", "sha256": "a746d7db173a9882e7073ae6d905acfe383a754faecb4a53710b7b90db377e6b", "size": 71258238}
     ]
   },
   "units": [
     {
-      "id": "komira-ai/byte_buffer@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/byte_buffer@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/byte_buffer",
       "import": "byte_buffer",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/byte_buffer/src/byte_buffer",
-      "deps": ["komira-ai/host_probe@0.1.0#mojo1.1.0/lib", "komira-ai/libc@0.1.0#mojo1.1.0/lib", "komira-ai/simd_ops@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/host_probe@0.1.0#mojo1.2.0/lib", "komira-ai/libc@0.1.0#mojo1.2.0/lib", "komira-ai/simd_ops@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -48,7 +48,7 @@ GRAPH_JSON = r'''{
       "outputs": ["byte_buffer.mojoc"]
     },
     {
-      "id": "komira-ai/datetime@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/datetime@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/datetime",
       "import": "datetime",
       "version": "0.1.0",
@@ -60,7 +60,7 @@ GRAPH_JSON = r'''{
       "outputs": ["datetime.mojoc"]
     },
     {
-      "id": "komira-ai/encoding@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/encoding@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/encoding",
       "import": "encoding",
       "version": "0.1.0",
@@ -72,7 +72,7 @@ GRAPH_JSON = r'''{
       "outputs": ["encoding.mojoc"]
     },
     {
-      "id": "komira-ai/host_probe@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/host_probe@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/host_probe",
       "import": "host_probe",
       "version": "0.1.0",
@@ -84,7 +84,7 @@ GRAPH_JSON = r'''{
       "outputs": ["host_probe.mojoc"]
     },
     {
-      "id": "komira-ai/libc@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/libc@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/libc",
       "import": "libc",
       "version": "0.1.0",
@@ -98,7 +98,7 @@ GRAPH_JSON = r'''{
       "outputs": ["libc.mojoc"]
     },
     {
-      "id": "komira-ai/mail_address@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/mail_address@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/mail_address",
       "import": "mail_address",
       "version": "0.1.0",
@@ -110,7 +110,7 @@ GRAPH_JSON = r'''{
       "outputs": ["mail_address.mojoc"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -130,7 +130,7 @@ GRAPH_JSON = r'''{
         {"path": "src/mail_message/src/mail_message/parse.mojo", "sha256": "ee59883e908b67466d024ae434e119cc358102f8b99990244b149c5813425150"},
         {"path": "src/mail_message/src/mail_message/quoted_printable.mojo", "sha256": "6bc2f0652e9496ce5667a1d0a0d4068c4bd823aa81bbae29dbb0e699c9dbd034"}
       ],
-      "deps": ["komira-ai/byte_buffer@0.1.0#mojo1.1.0/lib", "komira-ai/datetime@0.1.0#mojo1.1.0/lib", "komira-ai/encoding@0.1.0#mojo1.1.0/lib", "komira-ai/mail_address@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/byte_buffer@0.1.0#mojo1.2.0/lib", "komira-ai/datetime@0.1.0#mojo1.2.0/lib", "komira-ai/encoding@0.1.0#mojo1.2.0/lib", "komira-ai/mail_address@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -138,7 +138,7 @@ GRAPH_JSON = r'''{
       "outputs": ["mail_message.mojoc"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_build_golden.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_build_golden.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -146,7 +146,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_build_golden.mojo", "sha256": "88ceaf9c6e4ded68f65d387e0202d251e24ecbc79c7d7cdd07ba8ce9e7d1b8a4"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -154,7 +154,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_build_golden.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_build_paths.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_build_paths.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -162,7 +162,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_build_paths.mojo", "sha256": "6926918a4ba3184243ad7a24503e545bbb7d95869c576f68b79d061a2a7a7024"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -170,7 +170,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_build_paths.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_date_parse.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_date_parse.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -178,7 +178,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_date_parse.mojo", "sha256": "bf571dbedd58168b5c59969b0d9604a98ae3c92e5144c85516c78297b9c53f9f"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -186,7 +186,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_date_parse.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_folding.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_folding.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -194,7 +194,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_folding.mojo", "sha256": "10dfbe98479bac40a5db625dc391e8d6bd192bec1cde7fa1c049ea735f157f2c"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -202,7 +202,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_folding.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_imap_gaps.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_imap_gaps.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -210,7 +210,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_imap_gaps.mojo", "sha256": "a14a7696588f4dc143802f5bdd5b10be0475636b7108b30ad918750afe40e8c9"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -218,7 +218,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_imap_gaps.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_mime_values.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_mime_values.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -226,7 +226,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_mime_values.mojo", "sha256": "442df61419d0253ef933c23b5e20d21e74f2529e38db8d4e59afa64a406c8f8f"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -234,7 +234,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_mime_values.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_parse_corpus.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_parse_corpus.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -242,7 +242,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_parse_corpus.mojo", "sha256": "c9a00692cf4dd2f5e00194bfeb60e015035214b03284f5cef8d1971d34753599"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -250,7 +250,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_parse_corpus.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_refusals.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_refusals.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -258,7 +258,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_refusals.mojo", "sha256": "4b07fd4b4b6e9213939d99492222c23f34bea0fea40e29944c85a95745a6554e"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -266,7 +266,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_refusals.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_rfc2047.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_rfc2047.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -274,7 +274,7 @@ GRAPH_JSON = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_rfc2047.mojo", "sha256": "d6494b0b56556dee1cf6615c274d8986d604f038fa2246a81ab7391e450e7530"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -282,7 +282,7 @@ GRAPH_JSON = r'''{
       "outputs": ["test_rfc2047.pass"]
     },
     {
-      "id": "komira-ai/simd_ops@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/simd_ops@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/simd_ops",
       "import": "simd_ops",
       "version": "0.1.0",
@@ -306,7 +306,7 @@ GRAPH_JSON = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_libc_posix.a"],
-      "key": "5a02f873132e56ab0d2108a8833b4a2bc3e18f1ede25d09dfecb9bb125441206"
+      "key": "cf999f64bdecac4774d0205cbd5a8f5de3538479d0e0d9e3e10792926ea0027c"
     }
   ]
 }
@@ -315,28 +315,28 @@ GRAPH = json.decode(GRAPH_JSON)
 GRAPH_JSON_LINUX_AARCH64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/mail_message@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.2.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.2.0",
     "subdir": "linux-aarch64",
     "cc_target": "aarch64-linux-gnu.2.34",
-    "closure_sha256": "9178cc89625b91870bf333edfd63d3c363e1c1504abb62e69c9a4bcf71f7263a",
+    "closure_sha256": "b895737110c2a8703e386e9b2131f45722c6a1ca4fbc833db34c1356072afed6",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-linux-aarch64-0.12.0.tar.xz", "sha256": "754f1029484079b7e0ca3b913a0a2f2a6afd5a28990cb224fe8845e72f09de63", "size": 41849060},
     "components": [
       {"name": "libgcc", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libgcc-16.2.0-h205dda4_7.conda", "sha256": "eae7a3449d5a3b5351c5427137c076cc3fc826645c7bfc42dc10772b783826f1", "size": 627793},
       {"name": "libstdcxx", "version": "16.2.0", "url": "https://conda.anaconda.org/conda-forge/linux-aarch64/libstdcxx-16.2.0-hef695bb_7.conda", "sha256": "b241a3acfa9cdb1359112864a1241225533c92642de3000d52ae65ef5d3a9786", "size": 6236630},
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.1.0-release.conda", "sha256": "6d764a80411401b0e04ef4c8e779d7b09564cb0011d382986aefe189378451d1", "size": 67816551}
+      {"name": "mojo-compiler", "version": "1.2.0", "url": "https://conda.modular.com/max/linux-aarch64/mojo-compiler-1.2.0-release.conda", "sha256": "a10c210e81877d47369f53b918a2b82da635908d44088ef52ffeb7035b297f23", "size": 69162897}
     ]
   },
   "units": [
     {
-      "id": "komira-ai/byte_buffer@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/byte_buffer@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/byte_buffer",
       "import": "byte_buffer",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/byte_buffer/src/byte_buffer",
-      "deps": ["komira-ai/host_probe@0.1.0#mojo1.1.0/lib", "komira-ai/libc@0.1.0#mojo1.1.0/lib", "komira-ai/simd_ops@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/host_probe@0.1.0#mojo1.2.0/lib", "komira-ai/libc@0.1.0#mojo1.2.0/lib", "komira-ai/simd_ops@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -344,7 +344,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["byte_buffer.mojoc"]
     },
     {
-      "id": "komira-ai/datetime@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/datetime@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/datetime",
       "import": "datetime",
       "version": "0.1.0",
@@ -356,7 +356,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["datetime.mojoc"]
     },
     {
-      "id": "komira-ai/encoding@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/encoding@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/encoding",
       "import": "encoding",
       "version": "0.1.0",
@@ -368,7 +368,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["encoding.mojoc"]
     },
     {
-      "id": "komira-ai/host_probe@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/host_probe@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/host_probe",
       "import": "host_probe",
       "version": "0.1.0",
@@ -380,7 +380,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["host_probe.mojoc"]
     },
     {
-      "id": "komira-ai/libc@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/libc@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/libc",
       "import": "libc",
       "version": "0.1.0",
@@ -394,7 +394,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["libc.mojoc"]
     },
     {
-      "id": "komira-ai/mail_address@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/mail_address@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/mail_address",
       "import": "mail_address",
       "version": "0.1.0",
@@ -406,7 +406,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["mail_address.mojoc"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -426,7 +426,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"path": "src/mail_message/src/mail_message/parse.mojo", "sha256": "ee59883e908b67466d024ae434e119cc358102f8b99990244b149c5813425150"},
         {"path": "src/mail_message/src/mail_message/quoted_printable.mojo", "sha256": "6bc2f0652e9496ce5667a1d0a0d4068c4bd823aa81bbae29dbb0e699c9dbd034"}
       ],
-      "deps": ["komira-ai/byte_buffer@0.1.0#mojo1.1.0/lib", "komira-ai/datetime@0.1.0#mojo1.1.0/lib", "komira-ai/encoding@0.1.0#mojo1.1.0/lib", "komira-ai/mail_address@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/byte_buffer@0.1.0#mojo1.2.0/lib", "komira-ai/datetime@0.1.0#mojo1.2.0/lib", "komira-ai/encoding@0.1.0#mojo1.2.0/lib", "komira-ai/mail_address@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -434,7 +434,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["mail_message.mojoc"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_build_golden.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_build_golden.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -442,7 +442,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_build_golden.mojo", "sha256": "88ceaf9c6e4ded68f65d387e0202d251e24ecbc79c7d7cdd07ba8ce9e7d1b8a4"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -450,7 +450,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_build_golden.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_build_paths.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_build_paths.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -458,7 +458,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_build_paths.mojo", "sha256": "6926918a4ba3184243ad7a24503e545bbb7d95869c576f68b79d061a2a7a7024"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -466,7 +466,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_build_paths.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_date_parse.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_date_parse.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -474,7 +474,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_date_parse.mojo", "sha256": "bf571dbedd58168b5c59969b0d9604a98ae3c92e5144c85516c78297b9c53f9f"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -482,7 +482,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_date_parse.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_folding.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_folding.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -490,7 +490,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_folding.mojo", "sha256": "10dfbe98479bac40a5db625dc391e8d6bd192bec1cde7fa1c049ea735f157f2c"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -498,7 +498,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_folding.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_imap_gaps.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_imap_gaps.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -506,7 +506,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_imap_gaps.mojo", "sha256": "a14a7696588f4dc143802f5bdd5b10be0475636b7108b30ad918750afe40e8c9"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -514,7 +514,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_imap_gaps.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_mime_values.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_mime_values.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -522,7 +522,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_mime_values.mojo", "sha256": "442df61419d0253ef933c23b5e20d21e74f2529e38db8d4e59afa64a406c8f8f"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -530,7 +530,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_mime_values.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_parse_corpus.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_parse_corpus.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -538,7 +538,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_parse_corpus.mojo", "sha256": "c9a00692cf4dd2f5e00194bfeb60e015035214b03284f5cef8d1971d34753599"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -546,7 +546,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_parse_corpus.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_refusals.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_refusals.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -554,7 +554,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_refusals.mojo", "sha256": "4b07fd4b4b6e9213939d99492222c23f34bea0fea40e29944c85a95745a6554e"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -562,7 +562,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_refusals.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_rfc2047.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_rfc2047.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -570,7 +570,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_rfc2047.mojo", "sha256": "d6494b0b56556dee1cf6615c274d8986d604f038fa2246a81ab7391e450e7530"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -578,7 +578,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_rfc2047.pass"]
     },
     {
-      "id": "komira-ai/simd_ops@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/simd_ops@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/simd_ops",
       "import": "simd_ops",
       "version": "0.1.0",
@@ -602,7 +602,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_libc_posix.a"],
-      "key": "c5eef99b0c5f7640c04805658bdefacce23441a3b6ef2e63d9dc26b6876ee776"
+      "key": "3c3134af6ad936c5c8018446a7757e784527494753d8df774a52f54829b6d194"
     }
   ]
 }
@@ -610,26 +610,26 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
 GRAPH_JSON_OSX_ARM64 = r'''{
   "unit_graph": 6,
   "package": "komira-ai/mail_message@0.1.0",
-  "mojo": "1.1.0",
+  "mojo": "1.2.0",
   "toolchain": {
-    "mojo": "1.1.0",
+    "mojo": "1.2.0",
     "subdir": "osx-arm64",
     "cc_target": "aarch64-macos.11.0",
-    "closure_sha256": "be2708aa44a3f2af7a3baac8b5c0aa9b71c35c54d41c198327af54095a09871c",
+    "closure_sha256": "310d34abf4021e1f8e9381ebf8aba1920a8c2acaaec2c0a0c50c1db26bd42d89",
     "zig": {"version": "0.12.0", "url": "https://ziglang.org/download/0.12.0/zig-macos-aarch64-0.12.0.tar.xz", "sha256": "294e224c14fd0822cfb15a35cf39aa14bd9967867999bf8bdfe3db7ddec2a27f", "size": 43447724},
     "components": [
-      {"name": "mojo-compiler", "version": "1.1.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.1.0-release.conda", "sha256": "6b0bac64c58040eed477c77a998ee685168b52f34256397867e85e1024d7f0a9", "size": 62368467}
+      {"name": "mojo-compiler", "version": "1.2.0", "url": "https://conda.modular.com/max/osx-arm64/mojo-compiler-1.2.0-release.conda", "sha256": "1f5811bc7ff86dc8a684ddab6d9612a966529935fa184e204990323e573228de", "size": 63449264}
     ]
   },
   "units": [
     {
-      "id": "komira-ai/byte_buffer@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/byte_buffer@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/byte_buffer",
       "import": "byte_buffer",
       "version": "0.1.0",
       "kind": "lib",
       "root": "src/byte_buffer/src/byte_buffer",
-      "deps": ["komira-ai/host_probe@0.1.0#mojo1.1.0/lib", "komira-ai/libc@0.1.0#mojo1.1.0/lib", "komira-ai/simd_ops@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/host_probe@0.1.0#mojo1.2.0/lib", "komira-ai/libc@0.1.0#mojo1.2.0/lib", "komira-ai/simd_ops@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -637,7 +637,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["byte_buffer.mojoc"]
     },
     {
-      "id": "komira-ai/datetime@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/datetime@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/datetime",
       "import": "datetime",
       "version": "0.1.0",
@@ -649,7 +649,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["datetime.mojoc"]
     },
     {
-      "id": "komira-ai/encoding@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/encoding@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/encoding",
       "import": "encoding",
       "version": "0.1.0",
@@ -661,7 +661,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["encoding.mojoc"]
     },
     {
-      "id": "komira-ai/host_probe@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/host_probe@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/host_probe",
       "import": "host_probe",
       "version": "0.1.0",
@@ -673,7 +673,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["host_probe.mojoc"]
     },
     {
-      "id": "komira-ai/libc@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/libc@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/libc",
       "import": "libc",
       "version": "0.1.0",
@@ -687,7 +687,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["libc.mojoc"]
     },
     {
-      "id": "komira-ai/mail_address@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/mail_address@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/mail_address",
       "import": "mail_address",
       "version": "0.1.0",
@@ -699,7 +699,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["mail_address.mojoc"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -719,7 +719,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"path": "src/mail_message/src/mail_message/parse.mojo", "sha256": "ee59883e908b67466d024ae434e119cc358102f8b99990244b149c5813425150"},
         {"path": "src/mail_message/src/mail_message/quoted_printable.mojo", "sha256": "6bc2f0652e9496ce5667a1d0a0d4068c4bd823aa81bbae29dbb0e699c9dbd034"}
       ],
-      "deps": ["komira-ai/byte_buffer@0.1.0#mojo1.1.0/lib", "komira-ai/datetime@0.1.0#mojo1.1.0/lib", "komira-ai/encoding@0.1.0#mojo1.1.0/lib", "komira-ai/mail_address@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/byte_buffer@0.1.0#mojo1.2.0/lib", "komira-ai/datetime@0.1.0#mojo1.2.0/lib", "komira-ai/encoding@0.1.0#mojo1.2.0/lib", "komira-ai/mail_address@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -727,7 +727,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["mail_message.mojoc"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_build_golden.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_build_golden.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -735,7 +735,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_build_golden.mojo", "sha256": "88ceaf9c6e4ded68f65d387e0202d251e24ecbc79c7d7cdd07ba8ce9e7d1b8a4"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -743,7 +743,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_build_golden.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_build_paths.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_build_paths.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -751,7 +751,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_build_paths.mojo", "sha256": "6926918a4ba3184243ad7a24503e545bbb7d95869c576f68b79d061a2a7a7024"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -759,7 +759,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_build_paths.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_date_parse.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_date_parse.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -767,7 +767,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_date_parse.mojo", "sha256": "bf571dbedd58168b5c59969b0d9604a98ae3c92e5144c85516c78297b9c53f9f"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -775,7 +775,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_date_parse.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_folding.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_folding.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -783,7 +783,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_folding.mojo", "sha256": "10dfbe98479bac40a5db625dc391e8d6bd192bec1cde7fa1c049ea735f157f2c"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -791,7 +791,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_folding.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_imap_gaps.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_imap_gaps.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -799,7 +799,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_imap_gaps.mojo", "sha256": "a14a7696588f4dc143802f5bdd5b10be0475636b7108b30ad918750afe40e8c9"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -807,7 +807,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_imap_gaps.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_mime_values.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_mime_values.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -815,7 +815,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_mime_values.mojo", "sha256": "442df61419d0253ef933c23b5e20d21e74f2529e38db8d4e59afa64a406c8f8f"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -823,7 +823,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_mime_values.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_parse_corpus.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_parse_corpus.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -831,7 +831,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_parse_corpus.mojo", "sha256": "c9a00692cf4dd2f5e00194bfeb60e015035214b03284f5cef8d1971d34753599"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -839,7 +839,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_parse_corpus.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_refusals.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_refusals.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -847,7 +847,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_refusals.mojo", "sha256": "4b07fd4b4b6e9213939d99492222c23f34bea0fea40e29944c85a95745a6554e"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -855,7 +855,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_refusals.pass"]
     },
     {
-      "id": "komira-ai/mail_message@0.1.0#mojo1.1.0/test:src/mail_message/tests/test_rfc2047.mojo",
+      "id": "komira-ai/mail_message@0.1.0#mojo1.2.0/test:src/mail_message/tests/test_rfc2047.mojo",
       "package": "komira-ai/mail_message",
       "import": "mail_message",
       "version": "0.1.0",
@@ -863,7 +863,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "srcs": [
         {"path": "src/mail_message/tests/test_rfc2047.mojo", "sha256": "d6494b0b56556dee1cf6615c274d8986d604f038fa2246a81ab7391e450e7530"}
       ],
-      "deps": ["komira-ai/mail_message@0.1.0#mojo1.1.0/lib"],
+      "deps": ["komira-ai/mail_message@0.1.0#mojo1.2.0/lib"],
       "natives": [
         {"id": "komira_libc_posix", "soname": "libkomira_libc_posix.a", "package": "komira-ai/libc", "kind": "static", "built": "native:komira-ai/libc/komira_libc_posix"}
       ],
@@ -871,7 +871,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "outputs": ["test_rfc2047.pass"]
     },
     {
-      "id": "komira-ai/simd_ops@0.1.0#mojo1.1.0/lib",
+      "id": "komira-ai/simd_ops@0.1.0#mojo1.2.0/lib",
       "package": "komira-ai/simd_ops",
       "import": "simd_ops",
       "version": "0.1.0",
@@ -895,7 +895,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_libc_posix.a"],
-      "key": "e6c4f8eb2241cba1336097795cd77f6fb0e8dfd40883c259ae9490795b0652fc"
+      "key": "222f2a6e74d4b0380ea980b2cf9d2af60b98432f7be764be68bc30ae58c2d783"
     }
   ]
 }
