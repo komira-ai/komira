@@ -1,5 +1,5 @@
-// Non-variadic C wrappers over the POSIX file and memory-map calls the
-// libc package makes.
+// Non-variadic C wrappers over the POSIX file, directory, lock and
+// memory-map calls the libc package makes.
 //
 // Why wrappers: `open`, `openat` and `fcntl` are variadic in C, and a Mojo
 // `external_call` cannot pass arguments through a C variadic ABI safely; each
@@ -7,8 +7,9 @@
 // widths at the boundary (`off_t`, `size_t`, `mode_t` differ by platform) so
 // the Mojo side always passes `Int64`/`UInt64`/`Int32`.
 //
-// Every function takes and returns plain integers or a caller-owned buffer;
-// no pointer is retained past the call. The two memory-map counters are
+// Every function takes plain integers or caller-owned buffers, and no
+// pointer argument is kept past the call; the memory-map calls return the
+// mapping, which the caller owns and unmaps with komira_munmap. The two memory-map counters are
 // process-resident statics updated with relaxed atomics: they carry no
 // happens-before guarantee and are only read as totals.
 //
@@ -20,6 +21,10 @@
 #define _DARWIN_C_SOURCE 1
 #endif
 #endif
+// fallocate(2) and its FALLOC_FL_* modes are GNU extensions of glibc.
+#if defined(__linux__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE 1
+#endif
 #ifndef _DEFAULT_SOURCE
 #define _DEFAULT_SOURCE 1
 #endif
@@ -27,11 +32,17 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 
+#include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <stdatomic.h>
 #include <stdint.h>
+#include <string.h>
+#include <sys/file.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/uio.h>
 #include <time.h>
 #include <unistd.h>
@@ -241,4 +252,394 @@ int komira_prefetch_file(const char *path, long long max_bytes) {
     }
     close(fd);
     return 0;
+}
+
+// ---------------------------------------------------------------------------
+// Calls that answer with errno.
+//
+// Each function below returns 0 on success or the POSITIVE errno of the
+// failing call, read immediately after that call on the same thread, so no
+// errno number is spelled in Mojo. A call interrupted by a signal (EINTR) is
+// made again. Pointer arguments are caller-owned buffers, valid for the
+// duration of the call only; none is kept.
+// ---------------------------------------------------------------------------
+
+// The symbolic name of errno `e` ("ENOENT", "EACCES", ...), written
+// NUL-terminated into `buf` (capacity `cap`, truncated to fit). Returns the
+// length written. An errno this table does not name is written as "E?".
+// An if-chain, not a switch: EAGAIN and EWOULDBLOCK, and ENOTSUP and
+// EOPNOTSUPP, are one value on Linux, and the first name listed wins.
+long long komira_libc_errno_name(int e, char *buf, long long cap) {
+    const char *name = "E?";
+#define KOMIRA_LIBC_ERRNO(x) else if (e == (x)) name = #x;
+    if (0) {
+    }
+    KOMIRA_LIBC_ERRNO(EACCES)
+    KOMIRA_LIBC_ERRNO(EAGAIN)
+    KOMIRA_LIBC_ERRNO(EBADF)
+    KOMIRA_LIBC_ERRNO(EBUSY)
+    KOMIRA_LIBC_ERRNO(EDQUOT)
+    KOMIRA_LIBC_ERRNO(EEXIST)
+    KOMIRA_LIBC_ERRNO(EFAULT)
+    KOMIRA_LIBC_ERRNO(EFBIG)
+    KOMIRA_LIBC_ERRNO(EILSEQ)
+    KOMIRA_LIBC_ERRNO(EINTR)
+    KOMIRA_LIBC_ERRNO(EINVAL)
+    KOMIRA_LIBC_ERRNO(EIO)
+    KOMIRA_LIBC_ERRNO(EISDIR)
+    KOMIRA_LIBC_ERRNO(ELOOP)
+    KOMIRA_LIBC_ERRNO(EMFILE)
+    KOMIRA_LIBC_ERRNO(EMLINK)
+    KOMIRA_LIBC_ERRNO(ENAMETOOLONG)
+    KOMIRA_LIBC_ERRNO(ENFILE)
+    KOMIRA_LIBC_ERRNO(ENODEV)
+    KOMIRA_LIBC_ERRNO(ENOENT)
+    KOMIRA_LIBC_ERRNO(ENOLCK)
+    KOMIRA_LIBC_ERRNO(ENOMEM)
+    KOMIRA_LIBC_ERRNO(ENOSPC)
+    KOMIRA_LIBC_ERRNO(ENOSYS)
+    KOMIRA_LIBC_ERRNO(ENOTDIR)
+    KOMIRA_LIBC_ERRNO(ENOTSUP)
+    KOMIRA_LIBC_ERRNO(EOPNOTSUPP)
+    KOMIRA_LIBC_ERRNO(EOVERFLOW)
+    KOMIRA_LIBC_ERRNO(EPERM)
+    KOMIRA_LIBC_ERRNO(ERANGE)
+    KOMIRA_LIBC_ERRNO(EROFS)
+    KOMIRA_LIBC_ERRNO(ESPIPE)
+    KOMIRA_LIBC_ERRNO(ETXTBSY)
+    KOMIRA_LIBC_ERRNO(EWOULDBLOCK)
+    KOMIRA_LIBC_ERRNO(EXDEV)
+#undef KOMIRA_LIBC_ERRNO
+    if (buf == NULL || cap <= 0) {
+        return 0;
+    }
+    size_t len = strlen(name);
+    if ((long long)len > cap - 1) {
+        len = (size_t)(cap - 1);
+    }
+    memcpy(buf, name, len);
+    buf[len] = '\0';
+    return (long long)len;
+}
+
+// The platform's ENOENT and EEXIST, the two errnos the Mojo side answers
+// with a value rather than an error (a missing path, a taken name).
+int komira_libc_enoent(void) { return ENOENT; }
+
+int komira_libc_eexist(void) { return EEXIST; }
+
+// fdatasync(2): the file's data, and the metadata needed to read it back,
+// reach the device. macOS declares no fdatasync, so it gets fsync(2), which
+// does at least as much.
+int komira_libc_fdatasync(int fd) {
+    int rc;
+    do {
+#if defined(__APPLE__)
+        rc = fsync(fd);
+#else
+        rc = fdatasync(fd);
+#endif
+    } while (rc != 0 && errno == EINTR);
+    return rc == 0 ? 0 : errno;
+}
+
+// Allocate the blocks of [offset, offset + length) without changing the
+// file's size (Linux: fallocate with FALLOC_FL_KEEP_SIZE). macOS: F_PREALLOCATE
+// counts from the physical end of the file (the allocated blocks), so the
+// request is the part of offset + length past it; space already allocated
+// is enough. ENOTSUP where neither call exists.
+int komira_libc_fallocate_keep_size(int fd, long long offset,
+                                    long long length) {
+#if defined(__linux__)
+    int rc;
+    do {
+        rc = fallocate(fd, FALLOC_FL_KEEP_SIZE, (off_t)offset, (off_t)length);
+    } while (rc != 0 && errno == EINTR);
+    return rc == 0 ? 0 : errno;
+#elif defined(__APPLE__) && defined(F_PREALLOCATE)
+    struct stat st;
+    if (fstat(fd, &st) != 0) {
+        return errno;
+    }
+    if (length > LLONG_MAX - offset) {
+        return EFBIG;  // offset + length does not fit an off_t
+    }
+    long long physical_end = (long long)st.st_blocks * 512LL;
+    long long want_end = offset + length;
+    if (want_end <= physical_end) {
+        return 0;
+    }
+    fstore_t store;
+    memset(&store, 0, sizeof(store));
+    store.fst_flags = F_ALLOCATEALL;
+    store.fst_posmode = F_PEOFPOSMODE;
+    store.fst_offset = 0;
+    store.fst_length = (off_t)(want_end - physical_end);
+    int rc;
+    do {
+        rc = fcntl(fd, F_PREALLOCATE, &store);
+    } while (rc == -1 && errno == EINTR);
+    return rc == -1 ? errno : 0;
+#else
+    (void)fd;
+    (void)offset;
+    (void)length;
+    return ENOTSUP;
+#endif
+}
+
+// Free the blocks of [offset, offset + length): the range reads as zeros
+// and the file keeps its size (Linux: fallocate with FALLOC_FL_PUNCH_HOLE |
+// FALLOC_FL_KEEP_SIZE; macOS: F_PUNCHHOLE). ENOTSUP where neither exists, or
+// where the file system cannot punch holes.
+int komira_libc_punch_hole(int fd, long long offset, long long length) {
+#if defined(__linux__)
+    int rc;
+    do {
+        rc = fallocate(fd, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE,
+                       (off_t)offset, (off_t)length);
+    } while (rc != 0 && errno == EINTR);
+    return rc == 0 ? 0 : errno;
+#elif defined(__APPLE__) && defined(F_PUNCHHOLE)
+    fpunchhole_t hole;
+    memset(&hole, 0, sizeof(hole));
+    hole.fp_offset = (off_t)offset;
+    hole.fp_length = (off_t)length;
+    int rc;
+    do {
+        rc = fcntl(fd, F_PUNCHHOLE, &hole);
+    } while (rc == -1 && errno == EINTR);
+    return rc == -1 ? errno : 0;
+#else
+    (void)fd;
+    (void)offset;
+    (void)length;
+    return ENOTSUP;
+#endif
+}
+
+// flock(2) without waiting: 0 when the lock is taken, -1 when another open
+// file description holds a lock that conflicts (EWOULDBLOCK), else the errno.
+int komira_libc_flock_try(int fd, int exclusive) {
+    int op = (exclusive ? LOCK_EX : LOCK_SH) | LOCK_NB;
+    int rc;
+    do {
+        rc = flock(fd, op);
+    } while (rc != 0 && errno == EINTR);
+    if (rc == 0) {
+        return 0;
+    }
+    int e = errno;
+    if (e == EWOULDBLOCK || e == EAGAIN) {
+        return -1;
+    }
+    return e;
+}
+
+// flock(fd, LOCK_UN).
+int komira_libc_flock_unlock(int fd) {
+    int rc;
+    do {
+        rc = flock(fd, LOCK_UN);
+    } while (rc != 0 && errno == EINTR);
+    return rc == 0 ? 0 : errno;
+}
+
+// statvfs(3) of the file system holding `path`. out6: {fragment size, total
+// bytes, free bytes, bytes available to an unprivileged user, total inodes,
+// free inodes}. Byte counts are block counts times the fragment size.
+int komira_libc_statvfs(const char *path, long long *out6) {
+    struct statvfs s;
+    int rc;
+    do {
+        rc = statvfs(path, &s);
+    } while (rc != 0 && errno == EINTR);
+    if (rc != 0) {
+        return errno;
+    }
+    unsigned long long unit =
+        (s.f_frsize != 0) ? (unsigned long long)s.f_frsize
+                          : (unsigned long long)s.f_bsize;
+    out6[0] = (long long)unit;
+    out6[1] = (long long)((unsigned long long)s.f_blocks * unit);
+    out6[2] = (long long)((unsigned long long)s.f_bfree * unit);
+    out6[3] = (long long)((unsigned long long)s.f_bavail * unit);
+    out6[4] = (long long)s.f_files;
+    out6[5] = (long long)s.f_ffree;
+    return 0;
+}
+
+// A second name `new_path` for the file `existing` (linkat with no flags,
+// so a symbolic link `existing` is not followed). link never replaces a
+// name: an existing `new_path` answers EEXIST.
+int komira_libc_link(const char *existing, const char *new_path) {
+    int rc;
+    do {
+        rc = linkat(AT_FDCWD, existing, AT_FDCWD, new_path, 0);
+    } while (rc != 0 && errno == EINTR);
+    return rc == 0 ? 0 : errno;
+}
+
+// The kinds the stat facts report (`FileKind` in path_calls.mojo).
+#define KOMIRA_LIBC_KIND_REGULAR 1
+#define KOMIRA_LIBC_KIND_DIRECTORY 2
+#define KOMIRA_LIBC_KIND_SYMLINK 3
+#define KOMIRA_LIBC_KIND_OTHER 4
+
+// The stat facts, in the order the Mojo side reads them: {kind, permission
+// bits (st_mode & 07777), size, mtime in ns, inode, device, link count}.
+#define KOMIRA_LIBC_STAT_FACTS 7
+
+static void _fill_stat_facts(const struct stat *st, long long *out) {
+    long long kind = KOMIRA_LIBC_KIND_OTHER;
+    if (S_ISREG(st->st_mode)) {
+        kind = KOMIRA_LIBC_KIND_REGULAR;
+    } else if (S_ISDIR(st->st_mode)) {
+        kind = KOMIRA_LIBC_KIND_DIRECTORY;
+    } else if (S_ISLNK(st->st_mode)) {
+        kind = KOMIRA_LIBC_KIND_SYMLINK;
+    }
+    long long mtime_ns;
+#if defined(__APPLE__)
+    mtime_ns = (long long)st->st_mtimespec.tv_sec * 1000000000LL +
+               (long long)st->st_mtimespec.tv_nsec;
+#else
+    mtime_ns = (long long)st->st_mtim.tv_sec * 1000000000LL +
+               (long long)st->st_mtim.tv_nsec;
+#endif
+    out[0] = kind;
+    out[1] = (long long)(st->st_mode & 07777);
+    out[2] = (long long)st->st_size;
+    out[3] = mtime_ns;
+    out[4] = (long long)st->st_ino;
+    out[5] = (long long)st->st_dev;
+    out[6] = (long long)st->st_nlink;
+}
+
+// lstat(2) of `path` (a symbolic link is described, not followed), as the
+// seven stat facts in `out7`.
+int komira_libc_lstat(const char *path, long long *out7) {
+    struct stat st;
+    int rc;
+    do {
+        rc = fstatat(AT_FDCWD, path, &st, AT_SYMLINK_NOFOLLOW);
+    } while (rc != 0 && errno == EINTR);
+    if (rc != 0) {
+        return errno;
+    }
+    _fill_stat_facts(&st, out7);
+    return 0;
+}
+
+// readlink(2) of `path` into `buf` (capacity `cap`, no NUL added). A target
+// that fills the whole buffer may have been cut, so it answers ENAMETOOLONG.
+int komira_libc_readlink(const char *path, char *buf, long long cap,
+                         long long *out_len) {
+    *out_len = 0;
+    ssize_t n;
+    do {
+        n = readlink(path, buf, (size_t)cap);
+    } while (n < 0 && errno == EINTR);
+    if (n < 0) {
+        return errno;
+    }
+    if ((long long)n >= cap) {
+        return ENAMETOOLONG;
+    }
+    *out_len = (long long)n;
+    return 0;
+}
+
+// One level of the directory `path`: every entry but "." and "..", each
+// described with fstatat(AT_SYMLINK_NOFOLLOW) relative to the directory, so
+// no symbolic link is followed. Each entry is one record in `buf`:
+//   4 bytes   the name's length in bytes (host order)
+//   n bytes   the name
+//   56 bytes  the seven stat facts, 8 bytes each (host order)
+// Records are written while they fit in `cap`; `*out_needed` is the size all
+// of them take and `*out_count` their number. Answers ERANGE when they did
+// not all fit (the caller grows its buffer and asks again). An entry removed
+// between readdir and fstatat (ENOENT) is skipped: it is gone. Any other
+// failure fails the listing.
+int komira_libc_list_dir(const char *path, unsigned char *buf, long long cap,
+                         long long *out_needed, long long *out_count) {
+    *out_needed = 0;
+    *out_count = 0;
+    int dfd;
+    do {
+        dfd = openat(AT_FDCWD, path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    } while (dfd < 0 && errno == EINTR);
+    if (dfd < 0) {
+        return errno;
+    }
+    DIR *dp = fdopendir(dfd);
+    if (dp == NULL) {
+        int e = errno;
+        close(dfd);
+        return e;
+    }
+    long long used = 0;
+    long long count = 0;
+    int rc = 0;
+    for (;;) {
+        errno = 0;
+        struct dirent *ent = readdir(dp);
+        if (ent == NULL) {
+            if (errno != 0) {
+                rc = errno;
+            }
+            break;
+        }
+        const char *name = ent->d_name;
+        if (name[0] == '.' &&
+            (name[1] == '\0' || (name[1] == '.' && name[2] == '\0'))) {
+            continue;
+        }
+        struct stat st;
+        int src;
+        do {
+            src = fstatat(dfd, name, &st, AT_SYMLINK_NOFOLLOW);
+        } while (src != 0 && errno == EINTR);
+        if (src != 0) {
+            int e = errno;
+            if (e == ENOENT) {
+                continue;
+            }
+            rc = e;
+            break;
+        }
+        uint32_t name_len = (uint32_t)strlen(name);
+        long long record = 4LL + (long long)name_len +
+                           8LL * KOMIRA_LIBC_STAT_FACTS;
+        if (used + record <= cap) {
+            long long facts[KOMIRA_LIBC_STAT_FACTS];
+            _fill_stat_facts(&st, facts);
+            memcpy(buf + used, &name_len, 4);
+            memcpy(buf + used + 4, name, name_len);
+            memcpy(buf + used + 4 + name_len, facts, sizeof(facts));
+        }
+        used += record;
+        count += 1;
+    }
+    closedir(dp);  // closes dfd too
+    if (rc != 0) {
+        return rc;
+    }
+    *out_needed = used;
+    *out_count = count;
+    return used > cap ? ERANGE : 0;
+}
+
+// An anonymous, private, read-write mapping of `length` bytes, zero-filled.
+// Returns NULL on failure and writes the errno to `*out_errno` (0 on
+// success). The caller unmaps it with komira_munmap.
+void *komira_libc_mmap_anon(long long length, int *out_errno) {
+    *out_errno = 0;
+    void *p = mmap(NULL, (size_t)length, PROT_READ | PROT_WRITE,
+                   MAP_PRIVATE | MAP_ANON, -1, (off_t)0);
+    if (p == MAP_FAILED) {
+        *out_errno = errno;
+        return NULL;
+    }
+    return p;
 }

@@ -34,6 +34,7 @@ src/http_client/tests/test_L2_tls_starttls_upgrade.mojo	the socketpair and pthre
 src/job_supervisor/tests/test_s3_transport_first_byte.mojo	the socket and pthread FFI of its one-shot 127.0.0.1 listener: the listener thread's heap argument and the C NULLs it passes
 src/komira/_lib.mojo	the libkomira shared library: its handle, the session's context, the C strings and buffers of each call, and the ArrowArrayStream each query returns
 src/komira/tests/standin/modes.mojo	a stand-in libkomira for src/komira's test_library: the buffers komira passes it to write the last error into
+src/libc/src/libc/anonymous_map.mojo	anonymous mmap and munmap, through the komira_libc_mmap_anon and komira_munmap C shims
 src/lz4/src/lz4/frame.mojo	lz4's frame calls, linked statically
 src/morsel/tests/test_vtable_source_failure_paths.mojo	the scan vtable C ABI of a stand-in connector: the connector state and scratch buffers it hands the engine through abi("C") thunks
 src/objectstore/local_fs_conditional_store.mojo	the filesystem C shim (komira_fs_enoent, komira_fs_errno_name)
