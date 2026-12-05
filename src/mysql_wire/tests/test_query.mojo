@@ -34,7 +34,8 @@ What each test holds:
      resetting the connection instead of answering, and a socket that
      refuses the query; the connection is broken after.
   8. Sequence ids wrap from 255 to 0 in a resultset of 300 rows.
-  9. A socket whose send buffer is full makes the connect return
+  9. A socket whose send buffer is full (one end of a Unix-domain pair, so
+     it stays full) makes the connect return
      MYSQL_WANT_WRITE instead of blocking.
  10. A location writes an IPv6 host in brackets.
 """
@@ -891,23 +892,40 @@ def test_sequence_ids_wrap_past_255() raises:
     print("  ok: sequence ids wrap from 255 to 0")
 
 
+def _unix_pair() raises -> Array[Int32, 2]:
+    """A connected Unix-domain stream pair. A write on one end is in the
+    other's queue when it returns, so a socket found full stays full while
+    its peer reads nothing (over loopback TCP, bytes still on their way could
+    free room later)."""
+    var pair = Array[Int32, 2](fill=Int32(-1))
+    # SAFETY: `pair` is a local of two int32 that outlives the call; the
+    # kernel writes the two fds into it and keeps no pointer.
+    var rc = external_call["socketpair", Int32](
+        Int32(1), Int32(1), Int32(0), pair.unsafe_ptr()
+    )
+    assert_equal(rc, Int32(0), "socketpair failed")
+    return pair^
+
+
 def test_a_full_socket_waits_for_write() raises:
-    var rig = _Rig()
-    # Fill the client's send buffer and the fake's receive buffer: the fake
-    # reads nothing yet.
+    var pair = _unix_pair()
+    var conn = MysqlConnection(
+        TcpStream(pair[1]),
+        MysqlLocation(String("localhost"), UInt16(3306), String("shop")),
+        String("app"),
+        String(CRED),
+    )
+    var greeting = _greeting()
+    assert_equal(try_send(pair[0], Span(greeting)), Int64(len(greeting)))
+    # Fill the client's end: large writes, then single bytes, until a write
+    # of any size would block. The server's end reads nothing.
     var junk = List[UInt8](length=65536, fill=UInt8(0))
-    while try_send(rig.conn.fd(), Span(junk)) > Int64(0):
+    while try_send(pair[1], Span(junk)) > Int64(0):
         pass
-    rig.fake.send(_greeting())
-    _ = rig.fake.step()
-    var r = MYSQL_WANT_READ
-    for _ in range(100000):
-        r = rig.conn.poll_connect(String("s3cret").as_bytes())
-        if r == MYSQL_WANT_WRITE:
-            break
-        _ = wait_readable(Int32(-1), rig.conn.fd(), -1)
-    assert_equal(r, MYSQL_WANT_WRITE)
-    rig.fake.close()
+    while try_send(pair[1], Span(junk)[0:1]) > Int64(0):
+        pass
+    assert_equal(conn.poll_connect(String("s3cret").as_bytes()), MYSQL_WANT_WRITE)
+    close_fd(pair[0])
     print("  ok: a full socket waits for write")
 
 
