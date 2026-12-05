@@ -20,8 +20,8 @@
 #     the producer collected, a third segment sees the second's, and a published
 #     output nobody reads is returned.
 #   * Sources, operators and sinks the builder does not serve are refused by
-#     name, a concatenation of no segment is refused, a top-n or
-#     partition top-n segment naming sink data the builder does not hold is
+#     name, a concatenation of no segment is refused, a top-n, partition
+#     top-n or as-of join segment naming sink data the builder does not hold is
 #     refused, a resident batch the builder does not hold is refused, and a
 #     predicate the evaluator cannot scope fails the query with the refusal.
 
@@ -51,6 +51,7 @@ from physical_plan.physical_plan import (
     SINK_TOPN,
     SINK_ASOF_JOIN,
     SINK_PARTITION_TOPN,
+    SINK_SMJ_BUILD,
     SOURCE_BATCH,
     SOURCE_CONCAT,
     SOURCE_SINK_OUTPUT,
@@ -400,12 +401,22 @@ def test_what_the_builder_does_not_serve_is_refused_by_name() raises:
     ):
         _ = run_plan(_one(probe^), builder, dispatch, 1, CancellationToken.new())
 
+    var smj = SegmentDescPod(
+        0, SOURCE_BATCH, SourceSpecPod.batch(handle), Slab[MorselOp](),
+        SINK_SMJ_BUILD, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR, -1, 0,
+        List[Int](), List[UInt8](),
+    )
+    with assert_raises(contains="the sink of segment 0 is not served"):
+        _ = run_plan(_one(smj^), builder, dispatch, 1, CancellationToken.new())
+
     var asof = SegmentDescPod(
         0, SOURCE_BATCH, SourceSpecPod.batch(handle), Slab[MorselOp](),
         SINK_ASOF_JOIN, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR, -1, 0,
         List[Int](), List[UInt8](),
     )
-    with assert_raises(contains="the sink of segment 0 is not served"):
+    with assert_raises(
+        contains="segment 0 names as-of join sink data -1, and the builder holds 0"
+    ):
         _ = run_plan(_one(asof^), builder, dispatch, 1, CancellationToken.new())
 
     var ptopn = SegmentDescPod(

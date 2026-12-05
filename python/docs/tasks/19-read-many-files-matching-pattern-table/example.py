@@ -38,7 +38,7 @@ print(lf.sort("id").collect().to_arrow().to_pylist())
 print(komira.read_parquet("by_month").sort_values("id").materialize().to_arrow().to_pylist())
 print(pl.scan_parquet("by_month").sort("id").collect().to_arrow().to_pylist())
 
-# CSV has no pattern yet: Python matches the files, komira reads each one.
+# CSV: Python matches the files, komira reads each one.
 files = sorted(Path("sales").glob("sales_*.csv"))
 print(len(files), "csv files")
 
