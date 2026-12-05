@@ -184,7 +184,7 @@ COVERAGE_BRANCH_GATE = {
     "komira//src/sync:sync": "its test's branches all classify (4 arms of 1 file)",
     "komira//src/test_run_id:test_run_id": "its two tests' branches all classify (16 arms of 2 files, 4 of them `try` arms)",
     "komira//src/trace:trace": "its eight tests' branches all classify (102 arms of 2 files)",
-    "komira//src/tstr_codec:tstr_codec": "its three tests' branches all classify (254 arms of 3 files)",
+    "komira//src/tstr_codec:tstr_codec": "its tests' branches all classify",
     "komira//src/udf:udf": "its four tests' branches all classify (36 arms of 1 file)",
     "komira//src/uuid:uuid": "its test's branches all classify (84 arms of 2 files)",
     "komira//src/wkt:wkt": "its eight tests' branches all classify (556 arms of 6 files, 2 of them `try` arms)",
