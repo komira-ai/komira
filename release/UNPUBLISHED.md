@@ -229,6 +229,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`scan_planning`](../src/scan_planning/) | depends on an unpublished library | imports `fs`, `plan_expr` |
 | [`scan_resolver`](../src/scan_resolver/) | depends on an unpublished library | imports `plan_expr`, `scan_source` |
 | [`scan_source`](../src/scan_source/) | native dependency pending | owns C (native/komira_scan_source_inmem_id.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
+| [`scip_markdown`](../src/scip_markdown/) | depends on an unpublished library | imports `kg_scip` |
 | [`scip_mojo`](../src/scip_mojo/) | depends on an unpublished library | imports `kg_scip` |
 | [`scip_proto`](../src/scip_proto/) | depends on an unpublished library | imports `kg_scip` |
 | [`scip_zig`](../src/scip_zig/) | depends on an unpublished library | imports `kg_scip` |

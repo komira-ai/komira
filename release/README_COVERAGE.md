@@ -272,6 +272,7 @@ Run by nobody:
 | [`scan_planning`](../src/scan_planning/README.md) | no | no | mojo_library | yes | build gate |
 | [`scan_resolver`](../src/scan_resolver/README.md) | no | no | mojo_library | yes | build gate |
 | [`scan_source`](../src/scan_source/README.md) | no | no | mojo_library | yes | build gate |
+| [`scip_markdown`](../src/scip_markdown/README.md) | no | no | mojo_library | yes | build gate |
 | [`scip_mojo`](../src/scip_mojo/README.md) | no | no | mojo_library | yes | build gate |
 | [`scip_proto`](../src/scip_proto/README.md) | no | no | mojo_library | yes | build gate |
 | [`scip_zig`](../src/scip_zig/README.md) | no | no | mojo_library | yes | build gate |
