@@ -311,7 +311,7 @@ struct Family(Movable):
                 le = format_sample_value(self._bounds[b])
             var labels = String()
             labels += pairs
-            if len(pairs) > 0:
+            if pairs.byte_length() > 0:
                 labels += ","
             _write_pair(labels, "le", le)
             _write_sample(out, self._name, "_bucket", labels, String(total))

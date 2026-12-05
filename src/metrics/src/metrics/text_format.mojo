@@ -274,7 +274,7 @@ def _write_sample(
     are none, and `value`."""
     out += name
     out += suffix
-    if len(pairs) > 0:
+    if pairs.byte_length() > 0:
         out += "{"
         out += pairs
         out += "}"

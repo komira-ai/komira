@@ -104,13 +104,13 @@ GRAPH_JSON = r'''{
         {"path": "src/metrics/src/metrics/attr_set.mojo", "sha256": "e23b80ea82658e8f6442524d27c129b4ad03a72112ba62a1f53f54b7047b6fb5"},
         {"path": "src/metrics/src/metrics/explain_analyze.mojo", "sha256": "1379380e8859796de8ffbb6903da89c5d420936a3aead7e0fa8d2d99e28d764f"},
         {"path": "src/metrics/src/metrics/explain_analyze_collect.mojo", "sha256": "7c14cfcff0f1788158275dfac58b444a9de782eac9e64feef604798aa49fac08"},
-        {"path": "src/metrics/src/metrics/family.mojo", "sha256": "a101c01d50834e68fde9676e06f988ddf3469f252e633ace1407161457aa5819"},
+        {"path": "src/metrics/src/metrics/family.mojo", "sha256": "43a7b8204044ccb74856bcc83685496b3e567606acd77368090701d896e825c8"},
         {"path": "src/metrics/src/metrics/histogram.mojo", "sha256": "543c53a1834a8ce1c8b3498afaabfb766fbd6f6ec8e9dffdad7759bef302ee2a"},
         {"path": "src/metrics/src/metrics/metric_point.mojo", "sha256": "76aa9747823ebfed1044f9b29760cbc9f16444e5b11cf2f4a198c385fee3f922"},
         {"path": "src/metrics/src/metrics/metric_sweep.mojo", "sha256": "3af44ae7bc3d582e5ee1a399ff98247b1b0e33a061c3164daa219344a24819cf"},
         {"path": "src/metrics/src/metrics/metrics_set.mojo", "sha256": "4134f2339e7c680e5a734720863330cc582c24acb748a5a4e61684cbab716d4a"},
         {"path": "src/metrics/src/metrics/series_table.mojo", "sha256": "ad7df467e91829d42a0fba50d94767e6b52a7abff2ac625a2f96a2ba02fe9e83"},
-        {"path": "src/metrics/src/metrics/text_format.mojo", "sha256": "b715c7c92c713d100085a5dbd343de0a99b7d4652ef9c92c7461ea5f5884654a"}
+        {"path": "src/metrics/src/metrics/text_format.mojo", "sha256": "860cd9b996c296517a531847554cc59c8ea5eb8fb6331743779338a39494e639"}
       ],
       "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib", "komira-ai/clock@0.1.0#mojo1.1.0/lib", "komira-ai/containers@0.1.0#mojo1.1.0/lib", "komira-ai/hashing@0.1.0#mojo1.1.0/lib", "komira-ai/name_registry@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -447,13 +447,13 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"path": "src/metrics/src/metrics/attr_set.mojo", "sha256": "e23b80ea82658e8f6442524d27c129b4ad03a72112ba62a1f53f54b7047b6fb5"},
         {"path": "src/metrics/src/metrics/explain_analyze.mojo", "sha256": "1379380e8859796de8ffbb6903da89c5d420936a3aead7e0fa8d2d99e28d764f"},
         {"path": "src/metrics/src/metrics/explain_analyze_collect.mojo", "sha256": "7c14cfcff0f1788158275dfac58b444a9de782eac9e64feef604798aa49fac08"},
-        {"path": "src/metrics/src/metrics/family.mojo", "sha256": "a101c01d50834e68fde9676e06f988ddf3469f252e633ace1407161457aa5819"},
+        {"path": "src/metrics/src/metrics/family.mojo", "sha256": "43a7b8204044ccb74856bcc83685496b3e567606acd77368090701d896e825c8"},
         {"path": "src/metrics/src/metrics/histogram.mojo", "sha256": "543c53a1834a8ce1c8b3498afaabfb766fbd6f6ec8e9dffdad7759bef302ee2a"},
         {"path": "src/metrics/src/metrics/metric_point.mojo", "sha256": "76aa9747823ebfed1044f9b29760cbc9f16444e5b11cf2f4a198c385fee3f922"},
         {"path": "src/metrics/src/metrics/metric_sweep.mojo", "sha256": "3af44ae7bc3d582e5ee1a399ff98247b1b0e33a061c3164daa219344a24819cf"},
         {"path": "src/metrics/src/metrics/metrics_set.mojo", "sha256": "4134f2339e7c680e5a734720863330cc582c24acb748a5a4e61684cbab716d4a"},
         {"path": "src/metrics/src/metrics/series_table.mojo", "sha256": "ad7df467e91829d42a0fba50d94767e6b52a7abff2ac625a2f96a2ba02fe9e83"},
-        {"path": "src/metrics/src/metrics/text_format.mojo", "sha256": "b715c7c92c713d100085a5dbd343de0a99b7d4652ef9c92c7461ea5f5884654a"}
+        {"path": "src/metrics/src/metrics/text_format.mojo", "sha256": "860cd9b996c296517a531847554cc59c8ea5eb8fb6331743779338a39494e639"}
       ],
       "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib", "komira-ai/clock@0.1.0#mojo1.1.0/lib", "komira-ai/containers@0.1.0#mojo1.1.0/lib", "komira-ai/hashing@0.1.0#mojo1.1.0/lib", "komira-ai/name_registry@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -787,13 +787,13 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"path": "src/metrics/src/metrics/attr_set.mojo", "sha256": "e23b80ea82658e8f6442524d27c129b4ad03a72112ba62a1f53f54b7047b6fb5"},
         {"path": "src/metrics/src/metrics/explain_analyze.mojo", "sha256": "1379380e8859796de8ffbb6903da89c5d420936a3aead7e0fa8d2d99e28d764f"},
         {"path": "src/metrics/src/metrics/explain_analyze_collect.mojo", "sha256": "7c14cfcff0f1788158275dfac58b444a9de782eac9e64feef604798aa49fac08"},
-        {"path": "src/metrics/src/metrics/family.mojo", "sha256": "a101c01d50834e68fde9676e06f988ddf3469f252e633ace1407161457aa5819"},
+        {"path": "src/metrics/src/metrics/family.mojo", "sha256": "43a7b8204044ccb74856bcc83685496b3e567606acd77368090701d896e825c8"},
         {"path": "src/metrics/src/metrics/histogram.mojo", "sha256": "543c53a1834a8ce1c8b3498afaabfb766fbd6f6ec8e9dffdad7759bef302ee2a"},
         {"path": "src/metrics/src/metrics/metric_point.mojo", "sha256": "76aa9747823ebfed1044f9b29760cbc9f16444e5b11cf2f4a198c385fee3f922"},
         {"path": "src/metrics/src/metrics/metric_sweep.mojo", "sha256": "3af44ae7bc3d582e5ee1a399ff98247b1b0e33a061c3164daa219344a24819cf"},
         {"path": "src/metrics/src/metrics/metrics_set.mojo", "sha256": "4134f2339e7c680e5a734720863330cc582c24acb748a5a4e61684cbab716d4a"},
         {"path": "src/metrics/src/metrics/series_table.mojo", "sha256": "ad7df467e91829d42a0fba50d94767e6b52a7abff2ac625a2f96a2ba02fe9e83"},
-        {"path": "src/metrics/src/metrics/text_format.mojo", "sha256": "b715c7c92c713d100085a5dbd343de0a99b7d4652ef9c92c7461ea5f5884654a"}
+        {"path": "src/metrics/src/metrics/text_format.mojo", "sha256": "860cd9b996c296517a531847554cc59c8ea5eb8fb6331743779338a39494e639"}
       ],
       "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib", "komira-ai/clock@0.1.0#mojo1.1.0/lib", "komira-ai/containers@0.1.0#mojo1.1.0/lib", "komira-ai/hashing@0.1.0#mojo1.1.0/lib", "komira-ai/name_registry@0.1.0#mojo1.1.0/lib"],
       "natives": [
