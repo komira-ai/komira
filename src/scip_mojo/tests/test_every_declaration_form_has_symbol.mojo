@@ -76,6 +76,7 @@ def _catalog() -> List[String]:
         "def-unnamed-param",
         "def-variadic",
         "def-where-clause",
+        "del-legacy",
         "field",
         "field-parametric-type",
         "fn-legacy",

@@ -36,6 +36,9 @@ Run by nobody:
 | [`agg_api`](../src/agg_api/README.md) | no | no | mojo_library | yes | build gate |
 | [`anomaly`](../src/anomaly/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`apns`](../src/apns/README.md) | no | no | mojo_library | yes | build gate |
+| [`app_framework`](../src/app_framework/README.md) | no | no | mojo_library | yes | build gate |
+| [`app_record`](../src/app_record/README.md) | no | no | mojo_library | yes | build gate |
+| [`app_registry`](../src/app_registry/README.md) | no | no | mojo_library | yes | build gate |
 | [`arrow`](../src/arrow/README.md) | no | no | mojo_library | yes | build gate |
 | [`arrow_ipc`](../src/arrow_ipc/README.md) | no | no | mojo_library | yes | build gate |
 | [`async_api`](../src/async_api/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
@@ -269,6 +272,7 @@ Run by nobody:
 | [`scan_planning`](../src/scan_planning/README.md) | no | no | mojo_library | yes | build gate |
 | [`scan_resolver`](../src/scan_resolver/README.md) | no | no | mojo_library | yes | build gate |
 | [`scan_source`](../src/scan_source/README.md) | no | no | mojo_library | yes | build gate |
+| [`scip_markdown`](../src/scip_markdown/README.md) | no | no | mojo_library | yes | build gate |
 | [`scip_mojo`](../src/scip_mojo/README.md) | no | no | mojo_library | yes | build gate |
 | [`scip_proto`](../src/scip_proto/README.md) | no | no | mojo_library | yes | build gate |
 | [`scip_zig`](../src/scip_zig/README.md) | no | no | mojo_library | yes | build gate |
