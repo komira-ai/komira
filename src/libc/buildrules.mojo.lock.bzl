@@ -229,7 +229,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/libc/tests/test_unix_socket_descriptor_passing.mojo", "sha256": "363621f4f7ff4941e605e1fe1f84da80ca4fa9c6b9c911570073fda441a25139"}
+        {"path": "src/libc/tests/test_unix_socket_descriptor_passing.mojo", "sha256": "5812f586749757cdbf243e66a5cacc3399e731b3e4f16aa194a60e139058efa6"}
       ],
       "deps": ["komira-ai/libc@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -237,7 +237,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_unix_socket_descriptor_passing.pass"],
-      "key": "77a46395f685b5b6a38b04aaeaee04ce5e61d5cce11c851851ede043136f60d8"
+      "key": "34b98b3d6fd91308241fe7433353fd77a5a9c702a5f35c24fba5bdaea42b7bfe"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_unix_socket_listen.mojo",
@@ -495,7 +495,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/libc/tests/test_unix_socket_descriptor_passing.mojo", "sha256": "363621f4f7ff4941e605e1fe1f84da80ca4fa9c6b9c911570073fda441a25139"}
+        {"path": "src/libc/tests/test_unix_socket_descriptor_passing.mojo", "sha256": "5812f586749757cdbf243e66a5cacc3399e731b3e4f16aa194a60e139058efa6"}
       ],
       "deps": ["komira-ai/libc@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -503,7 +503,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_unix_socket_descriptor_passing.pass"],
-      "key": "98ed4c630eda00b2be788235cc714be0df4e410953affa41141be703c367ac8e"
+      "key": "7908d661bf1614eb8b3e85cdfb15e4e802c28cb0cc770a141be5f2589b7d34e4"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_unix_socket_listen.mojo",
@@ -758,7 +758,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/libc/tests/test_unix_socket_descriptor_passing.mojo", "sha256": "363621f4f7ff4941e605e1fe1f84da80ca4fa9c6b9c911570073fda441a25139"}
+        {"path": "src/libc/tests/test_unix_socket_descriptor_passing.mojo", "sha256": "5812f586749757cdbf243e66a5cacc3399e731b3e4f16aa194a60e139058efa6"}
       ],
       "deps": ["komira-ai/libc@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -766,7 +766,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_unix_socket_descriptor_passing.pass"],
-      "key": "8c2d2a4b799e355eb82eb0fb4037b50ca60e361b81c1d0ba31f2c279b3399aac"
+      "key": "194c357bde0e771e2cd39c8d8f9a02c1df23c110bbdbb438528a00845934979e"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_unix_socket_listen.mojo",

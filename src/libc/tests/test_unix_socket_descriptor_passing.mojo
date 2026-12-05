@@ -234,8 +234,8 @@ def test_a_non_blocking_send_past_the_buffer_returns_the_count_sent() raises:
 
 def test_a_closed_peer_reads_as_end_of_stream_with_no_descriptor() raises:
     var pair = unix_socketpair()
+    # Taking one end out ends the pair's life here, which closes the other.
     var reader = pair.second^
-    _ = pair.first^
     var buf = List[UInt8](length=8, fill=0)
     var frame = recv_frame(reader.raw(), Span(buf))
     assert_equal(frame.byte_count, 0)
@@ -245,8 +245,8 @@ def test_a_closed_peer_reads_as_end_of_stream_with_no_descriptor() raises:
 
 def test_a_send_to_a_closed_peer_is_epipe_and_no_signal() raises:
     var pair = unix_socketpair()
+    # Taking one end out ends the pair's life here, which closes the other.
     var writer = pair.first^
-    _ = pair.second^
     # A SIGPIPE would end this process here, and the test with it.
     assert_equal(
         _failure_of_send(writer.raw(), _bytes("lost"), None),
