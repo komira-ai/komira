@@ -19,7 +19,10 @@
 //! (tools/build/lint/pointer_lint.zig, tools/build/lint/public_boundary).
 //!
 //! Exit status: 0 the result is written (either status); 1 an input cannot be
-//! read, a tool cannot be run or the result cannot be written; 2 bad usage.
+//! read, a tool cannot be run, a tool exits with a code that is no verdict
+//! (lint.expectVerdict: it could not read an input, or crashed) or the result
+//! cannot be written, and no result is written; 2 bad usage. So an error
+//! reading an input fails the action and is never cached as the result.
 //!
 //! A static executable: it runs no shell and reads no PATH. Only the pinned
 //! tools passed in run.
