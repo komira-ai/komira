@@ -215,7 +215,7 @@ built is in [Layers still to come](#layers-still-to-come).
 |---|---|
 | [`db`](../src/db/) | the backend-generic, schema-driven database layer generated `DbStorable` code compiles against: the `Database` and `SqlDatabase` traits, the backend-neutral structured ops and their shared SQL rendering, the typed `Store`, the value and row types, the migration runner and a generic connection pool. |
 | [`db_postgres`](../src/db_postgres/) | the Postgres driver for `db`: `PgDatabase` and `PgPool` over a native pgwire-v3 client (SCRAM-SHA-256 over TLS 1.3, the simple and extended query protocols, binary codecs for a closed set of types) driven by a `async_rt` reactor. |
-| [`db_sqlite`](../src/db_sqlite/) | the SQLite driver for `db`: `SqliteDatabase` over the in-process libsqlite3, its FFI declarations internal to the package. Its test is the standalone `test_dbstorable_sqlite_crud`, not a welded one. |
+| [`db_sqlite`](../src/db_sqlite/) | the SQLite driver for `db`: `SqliteDatabase` over the in-process libsqlite3, and `SqliteTableReader`, a read-only read of a table or query result into Arrow record batches; its FFI declarations internal to the package. The reader's tests are welded; the driver's is the standalone `test_dbstorable_sqlite_crud`. |
 
 ### Async runtime, networking and RPC
 

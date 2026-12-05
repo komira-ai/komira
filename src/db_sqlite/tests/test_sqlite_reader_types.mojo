@@ -132,7 +132,7 @@ def test_declared_type_is_matched_without_case() raises:
     assert_true(batch.schema.field_arrow_type(1) == ArrowType.STRING)
     assert_true(batch.schema.field_arrow_type(2) == ArrowType.DATE32)
     assert_true(batch.schema.field_arrow_type(3) == ArrowType.BINARY)
-    assert_equal(batch.column_at(0).as_primitive[DType.int64]().get(0), 7)
+    assert_equal(batch.column_at(0).as_primitive[DType.int64]().get(0), Int64(7))
     assert_equal(batch.column_at(1).as_string().get(0), "x")
     assert_equal(
         batch.column_at(2).as_primitive[DType.int32]().get(0), Int32(20791)

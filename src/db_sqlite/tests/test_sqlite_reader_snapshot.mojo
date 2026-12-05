@@ -75,7 +75,8 @@ def test_rollback_journal_writer_waits_for_the_read() raises:
     assert_equal(mode.get_text(0), "delete")
 
     var r = SqliteTableReader(path, table=String("t"), batch_rows=2, busy_timeout_ms=0)
-    assert_equal(r.next_batch().take().num_rows(), 2)
+    var first = r.next_batch()
+    assert_equal(first.take().num_rows(), 2)
     # The read holds its shared lock: the writer cannot commit. Its busy
     # timeout is 0, so it is refused at once instead of waiting.
     var refused = String("<no error>")

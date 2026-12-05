@@ -246,7 +246,8 @@ def test_query_reads_rows() raises:
     )
     assert_equal(r.schema().field_name(0), "b")
     assert_true(r.schema().field_arrow_type(1) == ArrowType.INT64)
-    var batch = r.next_batch().take()
+    var b = r.next_batch()
+    var batch = b.take()
     assert_equal(batch.num_rows(), 1)
     assert_equal(batch.column_at(0).as_string().get(0), "y")
     assert_false(Bool(r.next_batch()))
@@ -321,11 +322,11 @@ def test_wal_database_in_read_only_directory_is_refused() raises:
 
 def test_every_result_code_the_reader_names() raises:
     """The classification of each SQLite result code, by full message."""
-    var p = String("/data/shop.db")
+    var p = String("shop/orders.db")
     var t = Optional[String](String("orders"))
     var none = Optional[String]()
     var busy = (
-        String("DATABASE_BUSY: read sqlite:/data/shop.db table=orders: the")
+        String("DATABASE_BUSY: read sqlite:shop/orders.db table=orders: the")
         + " database stayed locked past the busy timeout of 5000 ms"
     )
     assert_equal(String(_read_failure(p, t, Int32(5), 5000)), busy)  # BUSY
@@ -333,12 +334,12 @@ def test_every_result_code_the_reader_names() raises:
     assert_equal(String(_read_failure(p, t, Int32(6), 5000)), busy)  # LOCKED
     assert_equal(
         String(_read_failure(p, none, Int32(26), 0)),
-        "DATABASE_FILE_NOT_A_DATABASE: read sqlite:/data/shop.db: the file is"
+        "DATABASE_FILE_NOT_A_DATABASE: read sqlite:shop/orders.db: the file is"
         " not a SQLite database",
     )
     var shm = (
-        String("STORAGE_ACCESS_DENIED: read sqlite:/data/shop.db: the WAL")
-        + " database's shared-memory file '/data/shop.db-shm' does not exist"
+        String("STORAGE_ACCESS_DENIED: read sqlite:shop/orders.db: the WAL")
+        + " database's shared-memory file 'shop/orders.db-shm' does not exist"
         + " and cannot be created: its directory is read-only"
     )
     assert_equal(String(_read_failure(p, none, Int32(1544), 0)), shm)  # READONLY_DIRECTORY
@@ -347,15 +348,15 @@ def test_every_result_code_the_reader_names() raises:
     assert_equal(String(_read_failure(p, none, Int32(526), 0)), shm)  # CANTOPEN_ISDIR
     assert_equal(
         String(_read_failure(p, none, Int32(8), 0)),
-        "DATABASE_SERVER_ERROR: read sqlite:/data/shop.db rc=8",
+        "DATABASE_SERVER_ERROR: read sqlite:shop/orders.db rc=8",
     )
     assert_equal(
         String(_read_failure(p, t, Int32(11), 0)),
-        "DATABASE_SERVER_ERROR: read sqlite:/data/shop.db table=orders rc=11",
+        "DATABASE_SERVER_ERROR: read sqlite:shop/orders.db table=orders rc=11",
     )
     assert_equal(
         String(_open_failure(p, Int32(14))),
-        "STORAGE_ACCESS_DENIED: open sqlite:/data/shop.db: the file cannot be"
+        "STORAGE_ACCESS_DENIED: open sqlite:shop/orders.db: the file cannot be"
         " opened for reading (rc=14)",
     )
 
