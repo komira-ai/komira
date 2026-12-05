@@ -288,7 +288,7 @@ polars-shaped (`kpl`):
 
 Plan: ASOF_JOIN.
 
-Engine today: refused at lower.
+Engine today: cut (`cut_asof`); the verb that builds the node is not built.
 
 pandas-shaped (`km`):
 
