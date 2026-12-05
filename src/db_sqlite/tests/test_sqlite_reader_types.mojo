@@ -389,7 +389,7 @@ def test_unrepresentable_text_is_refused_without_the_value() raises:
         String("INSERT INTO bad_utf8 VALUES (CAST(x'61ff62' AS TEXT))"),
     ]
     var dates: List[String] = [
-        "2027-02-30", "2026-13-01", "2026-1-01", "2026/12/04", "2026-12-04x",
+        "2027-02-30", "2026-13-01", "2027-1-01", "2026/12/04", "2026-12-04x",
         "x026-12-04", "2026-12-04 10:00:00",
     ]
     for i in range(len(dates)):
