@@ -25,6 +25,9 @@ error. Nothing here holds a pointer.
   partition columns a `KOMIRA_HIVE_*` mode asks for.
 - `csv_binding_bytes`, `json_binding_bytes`: the whole `WireScanBinding` of a
   CSV or newline-delimited JSON file, schema inferred from a bounded prefix.
+- `arrow_binding_bytes`: the whole `WireScanBinding` of an Arrow IPC file (the
+  File format, `ARROW1` magic), its schema read from the footer at exact
+  types and its codec spelling from the first record batch.
 - `plan_render_text`: a serialized plan decoded and printed, not run.
 - `sql_result`: one SQL statement run on a session's engine, its answer as
   batches checked to cross the Arrow C Stream Interface; in its second form,
@@ -47,9 +50,11 @@ from arrow.arrow_types import ArrowType
 from aws_core import AwsClock
 from arrow.table import Table
 from arrow.write_target import WriteTarget
+from byte_buffer.file_identity import FileIdentity
 from compression.codec_libraries import probe_codec_libraries
 from http_core.transport.io_stream import Connector
 from objectstore_gcs import GcsStorageBackend
+from op_sources.arrow_ipc_file_facts import read_arrow_ipc_file_facts
 from parquet_footers.parquet_files import resolve_parquet_source
 from plan_ir.logical_plan import LogicalPlan
 from plan_wire import (
@@ -60,6 +65,7 @@ from plan_wire import (
     plan_from_bytes,
     schema_to_bytes,
 )
+from scan_source.arrow_source import ArrowSource
 from scan_source.parquet_source import ParquetSource
 from scan_source.source_variant import SourceVariant
 from sdk.parquet_footer import read_parquet_footer
@@ -436,6 +442,43 @@ def json_binding_bytes(path: String) raises -> List[UInt8]:
     refuse_url_path(path, "JSON")
     probe_codec_libraries()
     var variant = _json_source(path)
+    return binding_to_bytes(variant.binding_ref(), variant.tag)
+
+
+def arrow_binding_bytes(path: String) raises -> List[UInt8]:
+    """The `WireScanBinding` of the Arrow IPC file at `path`.
+
+    The schema is the footer's, at exact types (unit, width and timezone), and
+    the binding's codec spelling is the body codec of the file's first record
+    batch (none when the file has no batch). Only the head, the footer and
+    that batch's metadata are read, no body. A file that is not an Arrow IPC
+    File (an Arrow IPC stream among them) and a column of a type a scan does
+    not read are refused by name.
+
+    Raises:
+        `STORAGE_URL_REFUSED` when `path` is a URL (`s3://...`), before
+        anything is read;
+        Error `compression: cannot load <soname>: <loader error>` when a codec
+        library cannot be loaded, before anything is read.
+
+        Error `arrow ipc: '<path>' ...` naming the path, from
+        `read_arrow_ipc_file_facts`, for a file it refuses.
+    """
+    refuse_url_path(path, "Arrow IPC")
+    probe_codec_libraries()
+    var facts = read_arrow_ipc_file_facts(path)
+    var source = ArrowSource(
+        String(path),
+        facts.schema.copy(),
+        mtime_ns=UInt64(FileIdentity.stat_path(path).mtime_ns),
+    )
+    var variant: SourceVariant
+    if facts.codec_id == 0:
+        variant = SourceVariant.from_arrow_lz4_frame(source^)
+    elif facts.codec_id == 1:
+        variant = SourceVariant.from_arrow_zstd(source^)
+    else:
+        variant = SourceVariant.from_arrow_uncompressed(source^)
     return binding_to_bytes(variant.binding_ref(), variant.tag)
 
 

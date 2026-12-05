@@ -38,6 +38,12 @@ NATIVE_OWNERS = [
 # Mojo with no pointer in it; `_c_abi.mojo`, the one file that holds pointers,
 # is not part of it but the source of the `libkomira` target below.
 #
+# test_arrow_binding holds arrow_binding_bytes: the binding of an Arrow IPC file is
+# the one an ArrowSource over its path, footer schema and mtime makes, at the codec
+# of its first record batch (none, lz4, zstd; none for a file of no batch), an
+# Arrow IPC stream and a text file are refused as not an Arrow IPC file, a
+# missing file is refused naming the path, and a URL is refused by name
+# (STORAGE_URL_REFUSED) before anything is read;
 # test_status holds the six codes, the six steps, the input-length bound, the version scheme (major * 1000 + minor)
 # and buffer_status, the two-call protocol's capacity test; test_session holds
 # the last error of a Session (text, step and code: fresh, set, replaced, cleared, moved), `error_code` and `step_number`
@@ -222,6 +228,7 @@ mojo_library(
     ],
     test_srcs = [
         "tests/test_add_sql_binding.mojo",
+        "tests/test_arrow_binding.mojo",
         "tests/test_credentials.mojo",
         "tests/test_credentials_reveal.mojo",
         "tests/test_gcs_binding.mojo",
@@ -253,7 +260,7 @@ mojo_library(
     visibility = ["PUBLIC"],
 )
 
-# libkomira.so (libkomira.dylib on macOS arm64): twenty-seven exports, and nothing else
+# libkomira.so (libkomira.dylib on macOS arm64): twenty-eight exports, and nothing else
 # in the dynamic symbol table (`exports_exact`). Every context it creates owns
 # an engine (sdk_exec's EngineContext) whose workers start in komira_ctx_new.
 # komira_sql_stream runs SQL on that engine and answers an Arrow C stream; the
@@ -263,6 +270,8 @@ mojo_library(
 # run is in flight.
 # komira_plan_stream runs a serialized plan on the same engine, with no SQL
 # front end, and answers the same way.
+# komira_arrow_binding answers the scan binding of an Arrow IPC file (the File
+# format; a stream is refused) as komira_json_binding does for a JSON Lines file.
 # komira_register_arrow_stream goes the other way: it drains a caller's
 # Arrow C stream into a table the session holds, and releases it.
 # komira_add_sql_binding binds a table name to the bytes of a WireBoundSource:
@@ -271,7 +280,7 @@ mojo_library(
 # then reads them through the object store.
 # It is published only if every gate driver passes, each of which dlopens it
 # with RTLD_NOW and calls it as a foreign host would:
-#   gate_version       the version is 1011 (1.11);
+#   gate_version       the version is 1012 (1.12);
 #   gate_new_free      handles are non-NULL, distinct and hold separate sessions,
 #                      freeing NULL is a no-op, and a context (with its
 #                      engine's workers) is created and freed again;
@@ -292,7 +301,8 @@ mojo_library(
 #                      section) name each native_owners SONAME; an owner
 #                      dropped from the list is embedded silently and fails
 #                      here;
-#   gate_parquet_schema, gate_csv_binding, gate_json_binding, gate_plan_render
+#   gate_parquet_schema, gate_csv_binding, gate_json_binding, gate_arrow_binding,
+#                      gate_plan_render
 #                      a good input through the two-call protocol, NULL ctx -1,
 #                      NULL input or out_len -2, a bad file or plan -3 with a
 #                      last error, and a good call afterwards leaves no error.
@@ -368,10 +378,12 @@ _LIBKOMIRA = dict(
         "komira_plan_stream",
         "komira_register_arrow_stream",
         "komira_add_sql_binding",
+        "komira_arrow_binding",
     ],
     exports_exact = True,
     gate_srcs = [
         "tests/gate/gate_add_sql_binding.mojo",
+        "tests/gate/gate_arrow_binding.mojo",
         "tests/gate/gate_credentials.mojo",
         "tests/gate/gate_fresh_error.mojo",
         "tests/gate/gate_new_free.mojo",

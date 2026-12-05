@@ -25,6 +25,7 @@ again. The install test runs this program on the installed wheel.
 
 - [Readers](readers.md):
   - `read_csv`
+  - `read_feather` (newer than 0.1.1623)
   - `read_json`
   - `read_parquet`
 - [Verbs](verbs.md):

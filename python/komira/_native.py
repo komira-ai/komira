@@ -46,7 +46,7 @@ does not support unloading, so a refused library stays mapped too, and ctypes
 never closes one.
 
 The calls that return protobuf bytes or plan text (`parquet_schema`,
-`csv_binding`, `json_binding`, `plan_render`) are private: they have no
+`csv_binding`, `json_binding`, `arrow_binding`, `plan_render`) are private: they have no
 Python type yet and no stability promise. So are the three credential calls
 (`credential_add`, `credential_set`, `credential_seal`), which
 `Session._seal_credential` makes; the engine refusing one of them
@@ -185,6 +185,7 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
         ctypes.c_int32,
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.c_int32],
     ),
+    "komira_arrow_binding": (12, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
 }
 
 _log = logging.getLogger("komira")
@@ -617,6 +618,11 @@ class Native:
         """The `WireScanBinding` bytes of the newline-delimited JSON file at `path`."""
         c_path = _c_path(path)
         return self._out("komira_json_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, b, c, n))
+
+    def arrow_binding(self, ctx: int, path: str | os.PathLike[str]) -> bytes:
+        """The `WireScanBinding` bytes of the Arrow IPC file at `path` (ABI 1.12)."""
+        c_path = _c_path(path)
+        return self._out("komira_arrow_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, b, c, n))
 
     def plan_render(self, ctx: int, plan: bytes) -> str:
         """The text of the serialized plan `plan` (which may hold NUL bytes)."""

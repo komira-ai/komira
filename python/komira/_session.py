@@ -398,6 +398,13 @@ class Session:
             self._seal(ctx, source._credential)
             self._native.add_sql_binding(ctx, name, wire)
 
+    def _arrow_binding(self, path: str) -> bytes:
+        """The `WireScanBinding` bytes of the local Arrow IPC file at the
+        absolute `path` (`komira_arrow_binding`, ABI 1.12): its columns at the
+        footer's types, read now."""
+        with self._held():
+            return self._native.arrow_binding(self._live(), path)
+
     def _seal_credential(self, credential: _Credential | _BuiltIn) -> None:
         """Makes `credential` the session's value of its name, replacing any
         earlier one (src/so/README.md, Credentials): `komira_credential_add`,

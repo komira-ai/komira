@@ -1,7 +1,7 @@
-# The dynamic symbol table defines exactly the twenty-seven exports, and nothing else.
+# The dynamic symbol table defines exactly the twenty-eight exports, and nothing else.
 #
 # A gate driver of //src/so:libkomira. It has no dependency. The
-# exports check proves the twenty-seven names resolve; this proves no other name is
+# exports check proves the twenty-eight names resolve; this proves no other name is
 # defined. On Linux it reads ./libkomira.so as an ELF64 file, walks the
 # SHT_DYNSYM section and lists every defined symbol: an `@export` the BUCK
 # `exports` list omits, a symbol of a static C dependency, or a linker marker
@@ -96,6 +96,7 @@ def _is_export(name: String) -> Bool:
         or name == "komira_plan_stream"
         or name == "komira_register_arrow_stream"
         or name == "komira_add_sql_binding"
+        or name == "komira_arrow_binding"
     )
 
 
@@ -118,8 +119,8 @@ def main() raises:
             else:
                 print("UNEXPECTED EXPORT: " + name)
                 extra += 1
-        if seen != 27:
-            raise Error("expected 27 defined exports, the symbol table has " + String(seen))
+        if seen != 28:
+            raise Error("expected 28 defined exports, the symbol table has " + String(seen))
     if extra != 0:
-        raise Error(String(extra) + " symbol(s) outside the twenty-seven exports are defined")
+        raise Error(String(extra) + " symbol(s) outside the twenty-eight exports are defined")
     print("ok")
