@@ -265,6 +265,43 @@ _EXPR_BESIDE_AGG_TEST_DATA = {
 
 _EXPR_BESIDE_AGG_TEST_DATA.update({c + ".tsv": ":expr_beside_agg_oracle[" + c + ".tsv]" for c in _EXPR_BESIDE_AGG_CASES})
 
+# DuckDB's table and answers for test_run_sql_date_shift:
+# tests/date_shift/data.sql writes orders.parquet (two DATE columns), and each
+# line of tests/date_shift/cases.sql shifts a DATE column by an INTERVAL or by
+# an integer and writes DuckDB's answer.
+_DATE_SHIFT_CASES = [
+    "date_add_form",
+    "filter_on_integer_shift",
+    "integer_on_left",
+    "interval_chain",
+    "interval_on_left",
+    "minus_integer",
+    "minus_month_interval",
+    "minus_year_clamps",
+    "negative_count_interval",
+    "negative_integer",
+    "plus_days_interval",
+    "plus_integer",
+    "plus_month_clamps",
+    "probe_ship_after_a_week",
+]
+
+sql_oracle(
+    name = "date_shift_oracle",
+    srcs = [
+        "tests/date_shift/data.sql",
+        "tests/date_shift/cases.sql",
+    ],
+    outputs = ["orders.parquet"] + [c + ".tsv" for c in _DATE_SHIFT_CASES],
+)
+
+_DATE_SHIFT_TEST_DATA = {
+    "cases.sql": "tests/date_shift/cases.sql",
+    "orders.parquet": ":date_shift_oracle[orders.parquet]",
+}
+
+_DATE_SHIFT_TEST_DATA.update({c + ".tsv": ":date_shift_oracle[" + c + ".tsv]" for c in _DATE_SHIFT_CASES})
+
 # DuckDB's tables and answers for test_run_sql_star_exclude:
 # tests/star_exclude/data.sql writes orders.parquet and customers.parquet, and
 # each line of tests/star_exclude/cases.sql runs one SELECT of a star with an
@@ -983,6 +1020,7 @@ mojo_library(
         "tests/test_run_sql_correlated.mojo": _CORRELATED_TEST_DATA,
         "tests/test_run_sql_csv.mojo": _CSV_TEST_DATA,
         "tests/test_run_sql_cte.mojo": _CTE_TEST_DATA,
+        "tests/test_run_sql_date_shift.mojo": _DATE_SHIFT_TEST_DATA,
         "tests/test_run_sql_group_keys_mixed.mojo": _MIXED_TEST_DATA,
         "tests/test_run_sql_expr_beside_agg.mojo": _EXPR_BESIDE_AGG_TEST_DATA,
         "tests/test_run_sql_make_date.mojo": _MAKE_DATE_TEST_DATA,

@@ -17,8 +17,9 @@ import { CONFORMANCE, loadEngine, runOnEngine } from "./staged.ts";
 
 loadEngine();
 
-/** The corpus's case count (its README, "The corpora"): a corpus staged in part is a failure, not a smaller run. */
-const CASES = 6435;
+// The corpus's case count, which `ls cases/*/*.sql | grep -vc '/tables\.sql$'` gives in
+// src/tests/conformance/komira_sql_conformance: a corpus staged in part is a failure, not a smaller run.
+const CASES = 6455;
 const CORPORA = 89;
 
 test("every corpus case answers as DuckDB, or is refused or differs as the lists say", async () => {
