@@ -134,6 +134,7 @@ Run by nobody:
 | [`flight_server`](../src/flight_server/README.md) | no | no | mojo_library | yes | build gate |
 | [`fork_join`](../src/fork_join/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`fs`](../src/fs/README.md) | no | no | mojo_library | yes | build gate |
+| [`fuse`](../src/fuse/README.md) | no | no | mojo_library | yes | build gate |
 | [`gcp_apigateway`](../src/gcp_apigateway/README.md) | no | no | mojo_library | yes | build gate |
 | [`gcp_artifactregistry`](../src/gcp_artifactregistry/README.md) | no | no | mojo_library | yes | build gate |
 | [`gcp_cloudresourcemanager`](../src/gcp_cloudresourcemanager/README.md) | no | no | mojo_library | yes | build gate |
