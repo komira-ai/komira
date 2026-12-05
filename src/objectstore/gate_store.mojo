@@ -113,6 +113,9 @@ struct _GateHub(Movable):
 
 def _pause():
     """Yield the thread between two reads of a gate's state."""
+    # FFI-BOUNDARY: libc usleep(3), a synchronous call that takes one
+    # integer and returns one; no pointer crosses and nothing is owned or
+    # freed on either side.
     _ = external_call["usleep", Int32](_POLL_US)
 
 

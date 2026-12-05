@@ -421,6 +421,8 @@ trait RefinedStore(
     and gate wrappers (`fault_store.mojo`, `gate_store.mojo`) wrap, and what
     the in-memory and local stores conform to."""
 
+    pass
+
 
 # -----------------------------------------------------------------------------
 # Shared helpers of the in-process conformers

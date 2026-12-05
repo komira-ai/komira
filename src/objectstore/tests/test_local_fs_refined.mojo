@@ -57,7 +57,7 @@ struct Collect(ChunkSink, Movable):
         self.bytes.extend(chunk)
 
 
-def fresh_root(tag: String) -> String:
+def fresh_root(tag: String) raises -> String:
     return test_tmpdir() + "/local_fs_refined_" + tag + "_" + String(UInt64(perf_counter_ns()))
 
 

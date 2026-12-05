@@ -141,8 +141,12 @@ assert_true(missing)
 
 The refining verbs on the shared in-memory store: a streamed put and a ranged
 streamed read, a create that loses, a paged listing, a multipart upload, a
-copy and a conditional delete; then a `FaultStore` that fails the next get
-and counts it, and a `GateStore` gate that took no call:
+copy and a conditional delete; then a `FaultStore` that fails planned calls
+(any key, one key prefix, or every call while down) and counts and logs
+each, and a `GateStore` gate that took no call. A gate that took one is
+waited for with `wait_parked` on another thread and released with
+`release`, `release_with(error)` or `fail_post`
+(`tests/test_gate_store.mojo` runs those races):
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
 ```mojo module
@@ -156,8 +160,10 @@ from objectstore import (
     GetRange,
     Path,
     STORE_ERR_ALREADY_EXISTS,
+    STORE_ERR_CONFLICT,
     STORE_ERR_TRANSPORT,
     STORE_OP_GET,
+    STORE_OP_HEAD,
     SharedInMemoryConditionalStore,
     StoreError,
     WritePrecondition,
@@ -232,10 +238,34 @@ def main() raises:
         failed = StoreError.kind_of(String(e)) == STORE_ERR_TRANSPORT
     assert_true(failed)
     assert_equal(faulty.calls(STORE_OP_GET), 1)
+    faulty.fail_next_on(STORE_OP_GET, String("tables/b"), StoreError.conflict(String("raced")))
+    _ = faulty.get(key)  # outside the planned prefix: passes
+    kind = UInt8(0)
+    try:
+        _ = faulty.get(Path.parse("tables/b"))
+    except e:
+        kind = StoreError.kind_of(String(e))
+    assert_equal(kind, STORE_ERR_CONFLICT)
+    faulty.fail_next_with(STORE_OP_HEAD, StoreError.too_large(String("planned")))
+    faulty.set_down(True)  # every call fails with TRANSPORT, a planned one is used up
+    kind = UInt8(0)
+    try:
+        _ = faulty.head(key)
+    except e:
+        kind = StoreError.kind_of(String(e))
+    assert_equal(kind, STORE_ERR_TRANSPORT)
+    faulty.set_down(False)
+    assert_equal(faulty.head(key).size, 5)
+    assert_equal(faulty.calls_on(STORE_OP_GET, String("tables/b")), 1)
+    var log = faulty.call_log()
+    assert_equal(log[len(log) - 1].op, STORE_OP_HEAD)
+    assert_equal(log[len(log) - 1].key, String("tables/a"))
 
     var gated = GateStore[SharedInMemoryConditionalStore](store.clone())
     var gate = gated.gate(STORE_OP_GET, String("other/"), GATE_PRE)
     assert_equal(len(gated.get(key)), 5)  # another key: not held
     assert_false(gate.is_parked())
     assert_false(gate.release())  # nothing to release
+    assert_false(gate.release_with(StoreError.conflict(String("x"))))
+    assert_false(gate.fail_post())
 ```
