@@ -439,7 +439,7 @@ def test_numeric_double_values() raises:
     )
     var v = _numeric(NEG, 1, 2, [1, 2345, 6700])
     assert_equal(decode_numeric_double(Span[UInt8](v)), Float64(-12345.67))
-    # 1 + 1e-20: the digits past the 17th start with zeros.
+    # 1 + 1e-20: the digits past the 19th are dropped.
     var past = _numeric(POS, 0, 20, [1, 0, 0, 0, 0, 1])
     assert_equal(decode_numeric_double(Span[UInt8](past)), Float64(1.0))
     # -0.0001234567890123456789: 19 significant digits, negative.
@@ -470,8 +470,8 @@ def test_numeric_double_values() raises:
         "DATABASE_VALUE_UNREPRESENTABLE: a value outside the DOUBLE range in a"
         + " numeric column read as DOUBLE",
     )
-    # 1e308 is a double, and so is the largest one; one more in its 17th
-    # digit is not.
+    # 1e308 is a double, and so is the largest one; 1.7976931348623158e308
+    # rounds down to it; 1.797693134862315810e308 is past it.
     assert_equal(
         decode_numeric_double(Span[UInt8](_numeric(POS, 77, 0, [1]))),
         Float64(1e308),
@@ -480,8 +480,19 @@ def test_numeric_double_values() raises:
     assert_equal(
         decode_numeric_double(Span[UInt8](dbl_max)), Float64(1.7976931348623157e308)
     )
+    var rounds_down = _numeric(POS, 77, 0, [1, 7976, 9313, 4862, 3158])
     assert_equal(
-        _raised_double(_numeric(POS, 77, 0, [1, 7976, 9313, 4862, 3158])),
+        decode_numeric_double(Span[UInt8](rounds_down)),
+        Float64(1.7976931348623157e308),
+    )
+    # 1.797693134862315807e308, the last 19 digits that still round down.
+    var last_down = _numeric(POS, 77, 0, [1, 7976, 9313, 4862, 3158, 700])
+    assert_equal(
+        decode_numeric_double(Span[UInt8](last_down)),
+        Float64(1.7976931348623157e308),
+    )
+    assert_equal(
+        _raised_double(_numeric(POS, 77, 0, [1, 7976, 9313, 4862, 3158, 1000])),
         "DATABASE_VALUE_UNREPRESENTABLE: a value outside the DOUBLE range in a"
         + " numeric column read as DOUBLE",
     )

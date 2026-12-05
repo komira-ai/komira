@@ -508,31 +508,20 @@ def decode_numeric_double(b: Span[UInt8, _]) raises -> Float64:
         mant += d
     var exp = 4 * (n.weight - last + 1)
     var mb = mant.as_bytes()
-    # A leading digit at 10^308 is past the largest double,
-    # 1.7976931348623157e308, when its first 17 digits are.
-    if top == 308 and _digits_above(mb, "17976931348623157"):
+    # A value from 2^1024 - 2^970 = 1.797693134862315807937...e308 on
+    # rounds past the largest double. atof reads the first 19 digits (see
+    # below), which round to the largest double up to 1797693134862315807.
+    if top == 308 and _digits_above(mb, "1797693134862315807"):
         raise _out_of_double()
-    # atof refuses a long digit string, so the digits are read in two parts
-    # of at most 17: the first 17, and the next 17 after them, at their
-    # place. Each part is within half a step of its double, and the second
-    # is under 1e-16 of the first, so the sum is the nearest double, or its
-    # neighbour for a value that close to the middle between two.
+    # atof reads at most 19 significant digits (its mantissa is a UInt64)
+    # and rounds them correctly; the digits past the 19th are dropped. That
+    # moves the value by under 1e-18 of itself, a hundredth of a double's
+    # rounding step, so the result is the nearest double unless the value
+    # lies that close to the middle between two, where it can be the one
+    # below.
     var sign = String("-") if n.sign == _NUMERIC_NEG else String("")
-    var end = len(mb)
-    while mb[end - 1] == UInt8(ord("0")):
-        end -= 1
-        exp += 1
-    var keep = min(end, _ATOF_DIGITS)
-    var v = atof(_digit_text(sign, mb, 0, keep, exp + end - keep))
-    var start = keep
-    while start < end and mb[start] == UInt8(ord("0")):
-        start += 1
-    if start < end:
-        var more = min(end - start, _ATOF_DIGITS)
-        v += atof(
-            _digit_text(sign, mb, start, start + more, exp + end - start - more)
-        )
-    return v
+    var keep = min(len(mb), _ATOF_DIGITS)
+    return atof(_digit_text(sign, mb, 0, keep, exp + len(mb) - keep))
 
 
 def _digit_text(
@@ -545,7 +534,7 @@ def _digit_text(
     return text + "e" + String(exp)
 
 
-comptime _ATOF_DIGITS = 17
+comptime _ATOF_DIGITS = 19
 
 
 def _digits_above(digits: Span[UInt8, _], limit: String) -> Bool:
