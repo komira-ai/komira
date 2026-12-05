@@ -100,16 +100,6 @@ cross_bool/agg_min_bool_empty	execute: pipeline_exec: MIN (output column 1) cann
 cross_bool/agg_min_bool_full	execute: pipeline_exec: MIN (output column 1) cannot produce the declared output type bool of column 1
 cross_bool/agg_min_bool_nulls	execute: pipeline_exec: MIN (output column 1) cannot produce the declared output type bool of column 1
 cross_bool/agg_min_bool_single	execute: pipeline_exec: MIN (output column 1) cannot produce the declared output type bool of column 1
-cross_bool/join_composite_kv_bool_allnull	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (bool) = v (bool)) is not served by the hash join
-cross_bool/join_composite_kv_bool_empty	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (bool) = v (bool)) is not served by the hash join
-cross_bool/join_composite_kv_bool_full	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (bool) = v (bool)) is not served by the hash join
-cross_bool/join_composite_kv_bool_nulls	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (bool) = v (bool)) is not served by the hash join
-cross_bool/join_composite_kv_bool_single	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (bool) = v (bool)) is not served by the hash join
-cross_bool/join_inner_on_v_bool_allnull	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (bool) = v (bool)) is not served by the hash join
-cross_bool/join_inner_on_v_bool_empty	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (bool) = v (bool)) is not served by the hash join
-cross_bool/join_inner_on_v_bool_full	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (bool) = v (bool)) is not served by the hash join
-cross_bool/join_inner_on_v_bool_nulls	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (bool) = v (bool)) is not served by the hash join
-cross_bool/join_inner_on_v_bool_single	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (bool) = v (bool)) is not served by the hash join
 cross_date32/agg_median_0key_date32_full	execute: pipeline_exec: the aggregation sink of segment 0 does not serve aggregate tag 10 (SUM, COUNT, COUNT(DISTINCT), MIN, MAX and AVG are)
 cross_date32/join_composite_kv_date32_full	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (date32) = v (date32)) is not served by the hash join
 cross_date32/join_inner_on_v_date32_full	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (date32) = v (date32)) is not served by the hash join
