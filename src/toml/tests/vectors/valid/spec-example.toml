@@ -15,9 +15,9 @@ temp_targets = { cpu = 79.5, case = 72.0 }
 [servers]
 
 [servers.alpha]
-ip = "10.0.0.1"
+ip = "192.0.2.1"
 role = "frontend"
 
 [servers.beta]
-ip = "10.0.0.2"
+ip = "192.0.2.2"
 role = "backend"

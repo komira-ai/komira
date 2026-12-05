@@ -163,7 +163,9 @@ struct TomlValue(Copyable, Movable):
             return False
         return self._find(key) >= 0
 
-    def get(self, key: String) raises TomlError -> ref [self._items] TomlValue:
+    def get(
+        self, key: String
+    ) raises TomlError -> ref [origin_of(self._items[0])] TomlValue:
         """The value of `key` in a table."""
         self._expect(TomlKind.TABLE)
         var i = self._find(key)
@@ -176,7 +178,9 @@ struct TomlValue(Copyable, Movable):
             )
         return self._items[i]
 
-    def at(self, index: Int) raises TomlError -> ref [self._items] TomlValue:
+    def at(
+        self, index: Int
+    ) raises TomlError -> ref [origin_of(self._items[0])] TomlValue:
         """Element `index` (from 0) of an array."""
         self._expect(TomlKind.ARRAY)
         if index < 0 or index >= len(self._items):
@@ -193,6 +197,16 @@ struct TomlValue(Copyable, Movable):
                 ),
             )
         return self._items[index]
+
+    # `List.__getitem__` returns a reference whose origin is the list's
+    # element origin, not the list's own, so the accessors above spell it as
+    # `origin_of(self._items[0])`: a compile-time projection, no index is read.
+
+    # An explicit destructor breaks the Deinitable check on the recursive
+    # `List[TomlValue]` field (as in `json.JsonValue`). Field destructors
+    # still run.
+    def __deinit__(deinit self):
+        pass
 
     # =========================================================================
     # Internals.

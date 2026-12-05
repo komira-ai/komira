@@ -1,6 +1,6 @@
 # toml
 
-A reader of [TOML 1.0.0](https://toml.io/en/v1.0.0): a document's text to a
+A reader of TOML 1.0.0: a document's text to a
 tree of values, and a refusal, with its line and column, for every document
 the specification does not allow.
 

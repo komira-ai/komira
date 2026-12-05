@@ -65,7 +65,7 @@
   "alpha": {
    "ip": {
     "type": "string",
-    "value": "10.0.0.1"
+    "value": "192.0.2.1"
    },
    "role": {
     "type": "string",
@@ -75,7 +75,7 @@
   "beta": {
    "ip": {
     "type": "string",
-    "value": "10.0.0.2"
+    "value": "192.0.2.2"
    },
    "role": {
     "type": "string",

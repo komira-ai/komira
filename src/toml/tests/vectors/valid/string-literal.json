@@ -1,7 +1,7 @@
 {
  "winpath": {
   "type": "string",
-  "value": "C:\\Users\\nodejs\\templates"
+  "value": "C:\\Tools\\app\\templates"
  },
  "winpath2": {
   "type": "string",
