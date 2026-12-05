@@ -423,7 +423,7 @@ def test_batch_forget_yields_count_nodes_and_refuses_fewer() raises:
     )
     assert_equal(
         _refusal(42, BatchForgetIn(count=UInt32.MAX).encode()),
-        _short("BATCH_FORGET", 8, 8 + Int(UInt32.MAX) * 16),
+        _short("BATCH_FORGET", 8, 8 + 0xFFFF_FFFF * 16),
     )
     var none = _frame(42, BatchForgetIn(count=0).encode())
     assert_equal(len(_parse(Span(none)).forget_nodes()), 0)

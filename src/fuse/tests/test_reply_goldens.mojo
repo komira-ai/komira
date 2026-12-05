@@ -269,7 +269,7 @@ def test_every_golden_payload_decodes_back_to_its_value() raises:
 def test_a_reply_header_counts_itself_and_negates_the_errno() raises:
     assert_equal(OutHeader.success(7, 0).len, 16)
     assert_equal(OutHeader.success(7, 4096).len, 4112)
-    var top = Int(UInt32.MAX)
+    var top: Int = 0xFFFF_FFFF  # UInt32.MAX; `Int(UInt32.MAX)` gives -1
     assert_equal(OutHeader.success(7, top - 17).len, UInt32.MAX - 1)
     assert_equal(OutHeader.success(7, top - 16).len, UInt32.MAX)
     assert_equal(OutHeader.success(7, top - 15).len, UInt32.MAX)

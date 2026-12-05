@@ -187,8 +187,12 @@ struct OutHeader(Equatable, ImplicitlyCopyable):
         return self.encode() == other.encode()
 
 
+# `UInt32.MAX` as an `Int`, written out: `Int(UInt32.MAX)` gives -1.
+comptime _U32_MAX: Int = 0xFFFF_FFFF
+
+
 def _reply_len(payload_len: Int) -> UInt32:
     var total = OUT_HEADER_LEN + payload_len
-    if total > Int(UInt32.MAX):
+    if total > _U32_MAX:
         return UInt32.MAX
     return UInt32(total)
