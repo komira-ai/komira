@@ -99,7 +99,9 @@ def test_a_command_past_its_limit_is_killed() raises:
         assert_equal(r.exit.shell_code, Int32(137))
 
 
-comptime _NO_SUBREAPER = "  SKIP (no child subreaper off Linux, so the helper cannot be reaped here)"
+comptime _NO_SUBREAPER = (
+    "  SKIP (no child subreaper off Linux, so the helper cannot be reaped here)"
+)
 
 
 def test_a_command_past_its_limit_is_killed_with_its_group() raises:
@@ -111,9 +113,11 @@ def test_a_command_past_its_limit_is_killed_with_its_group() raises:
 
 def _killed_with_its_group() raises:
     assert_true(adopt_orphans(), "this process is a child subreaper")
-    # The helper's pid is printed right after the fork, well before 1 s.
+    # The helper's pid is printed right after the fork; the limit is far
+    # beyond that, and the command never ends before it (it waits for a
+    # helper that sleeps 30 s).
     var r = run_with_timeout(
-        ChildSpec.shell("sleep 30 & echo $!; wait"), 1000, 4096
+        ChildSpec.shell("sleep 30 & echo $!; wait"), 5000, 4096
     )
     assert_true(r.timed_out)
     assert_equal(r.exit.signal, SIGKILL, "the command was killed")

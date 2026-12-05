@@ -16,7 +16,8 @@
 #
 # If the run is not complete `limit_ms` after the start, the whole group is
 # killed with SIGKILL, the command is reaped, and the output read until then
-# is returned with `timed_out` set. The limit is on the monotonic clock.
+# (and what the killed group left in the pipes) is returned with `timed_out`
+# set. The limit is on the monotonic clock.
 #
 # Memory is bounded by construction: one read buffer of `_CHUNK` bytes, and
 # at most `max_output_bytes` kept per stream.
@@ -37,10 +38,12 @@ from .proc_ffi import (
 from .supervisor import ChildSpec, ExitInfo, Supervisor, _sleep_ms
 
 # The size of the one read buffer.
-comptime _CHUNK = 65536
+comptime _CHUNK: Int = 65536
 # The longest one wait for output or for the exit lasts, in milliseconds: the
 # exit is looked at at least this often.
-comptime _TICK_MS = 5
+comptime _TICK_MS: Int = 5
+# The most reads after a timeout: a pipe buffer's worth of reads, many times.
+comptime _LAST_READS: Int = 64
 
 
 struct RunOutput(Movable):
@@ -50,7 +53,8 @@ struct RunOutput(Movable):
     `stdout` and `stderr` hold the first `max_output_bytes` bytes of each
     stream, byte for byte (a cut may split a multi-byte character; nothing is
     decoded). `stdout_bytes` and `stderr_bytes` count every byte the command
-    wrote, kept or not, so `stdout_cut()` and `stderr_cut()` say whether a
+    wrote that was read, kept or not (on a timeout, what was read up to
+    the kill), so `stdout_cut()` and `stderr_cut()` say whether a
     stream was cut."""
 
     var exit: ExitInfo
@@ -175,9 +179,7 @@ def run_with_timeout(
         var progressed = out.read_once(buf)
         progressed = err.read_once(buf) or progressed
         if not exited:
-            var st = sup.try_wait()
-            # An error (the child is not ours to wait for) ends the wait too.
-            if st.collected or st.error:
+            if sup.try_wait().collected:
                 exited = True
                 progressed = True
                 # What it left running holds the pipes open: it goes now.
@@ -195,9 +197,18 @@ def run_with_timeout(
                 _ = proc_wait_readable(fd, wait_ms)
             else:
                 _sleep_ms(wait_ms)
-    if timed_out:
+    if timed_out and not exited:
         _ = proc_kill_group(group, SIGKILL)
+        # The command itself too, in case it left its group: the reap below
+        # must not wait for it.
+        _ = sup.signal(SIGKILL)
     var info = sup.wait_exit()
+    if timed_out:
+        # What the killed group wrote before it died is read, bounded: a
+        # writer that left the group cannot keep this loop going.
+        for _ in range(_LAST_READS):
+            if not (out.read_once(buf) or err.read_once(buf)):
+                break
     sup.close()
     return RunOutput(
         info, timed_out, out.text(), err.text(), out.total, err.total
