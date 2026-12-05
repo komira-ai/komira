@@ -53,7 +53,7 @@ await print(await s.sql(
 await s.registerParquet("sales", "./sales_*.parquet");
 await print(await s.sql("SELECT count(*) AS n FROM sales"));
 
-// CSV has no pattern yet: name each file and stack them with UNION ALL.
+// CSV: name each file and stack them with UNION ALL.
 await print(await s.sql(
   "SELECT id, name, amt FROM (" +
     "SELECT id, name, amt FROM read_csv('sales_jan.csv')" +
