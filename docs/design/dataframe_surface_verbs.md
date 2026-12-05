@@ -571,7 +571,7 @@ polars-shaped (`kpl`):
 
 Plan: SCAN, `SOURCE_AVRO`.
 
-Engine today: refused at lower.
+Engine today: cut (`SOURCE_AVRO`, one local file).
 
 pandas-shaped (`km`):
 
