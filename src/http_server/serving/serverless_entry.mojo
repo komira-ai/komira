@@ -33,16 +33,13 @@
 #     the live reactor (the runtime stores NO reactor of its own on this path).
 #     This is the ONE conformer built in this file.
 #
-#   * AWS Lambda     — NO inbound TCP. The Lambda container uses the Runtime
-#     Interface Client model: a small SYNCHRONOUS loop (or the RIC) owns
-#     `GET /next -> handle -> POST /response` against the local
-#     AWS_LAMBDA_RUNTIME_API endpoint. OUR handler is PLAIN SYNCHRONOUS —
-#     event JSON -> HttpRequest -> `router.dispatch[Self.RT](reactor, req)` ->
-#     proxy response. There is NO async long-poll park through a non-blocking
-#     stack. So `LambdaRuntime` is basically `BlockingRuntime` + a MODEL_LAMBDA
-#     sentinel (for a flush-before-freeze gate), and `AwsServerlessEntry.serve`
-#     is a simple synchronous handler-run — NOT an event-poll loop that parks on
-#     our reactor. (Docstring sketch on `ServerlessEntry` below; NOT built here.)
+#   * AWS Lambda     — NO inbound TCP. A loop polls the Lambda Runtime API:
+#     `GET /invocation/next -> event JSON -> HttpRequest ->
+#     router.dispatch[Self.RT](reactor, req) -> POST /response`. That conformer
+#     is `AwsServerlessEntry` in `aws_lambda_http`, on `AwsLambdaRuntime[NoopSink]`
+#     (one inline reactor, MODEL_AWS_LAMBDA) and that package's
+#     `run_api_gateway_pump` and `LambdaRuntimeApiClient`. It lives there, not
+#     in this file, because `aws_lambda_http` depends on `http_server`.
 #
 #   * Azure Container Apps / Functions — an inbound accept-loop like Cloud Run
 #     (Azure Functions custom handlers front the container with an HTTP server).
@@ -114,10 +111,10 @@ trait ServerlessEntry(Movable, Deinitable):
     `RT: Runtime`
         The runtime TYPE this cloud runs on. For Cloud Run this is
         `GcpCloudRunRuntime[NoopSink]` (request-driven CPU, MODEL_CLOUD_RUN);
-        for Lambda it would be a `LambdaRuntime` (synchronous, MODEL_LAMBDA).
+        for Lambda it is `AwsLambdaRuntime[NoopSink]` (MODEL_AWS_LAMBDA).
         The conformer threads it into the server's
-        `serve_one_iteration_dispatch[D, RT]` (or into the synchronous
-        `router.dispatch[Self.RT]` on the Lambda path). `Runtime` already
+        `serve_one_iteration_dispatch[D, RT]` (or, on Lambda, into the invoke
+        loop's `dispatcher.dispatch[RT]`). `Runtime` already
         requires `Movable & Deinitable`, so the bound carries those.
 
     Method
@@ -136,33 +133,16 @@ trait ServerlessEntry(Movable, Deinitable):
         an rvalue: `GcpServerlessEntry().serve(build_my_app_router())` (Mojo
         1.0.0b2 rejects a `mut self` method call on a temporary rvalue).
 
-    Future conformers (NOT built in this file)
+    Conformers
     ------------------------------------------------------------------
-    `AwsServerlessEntry` (Lambda, RT = LambdaRuntime, MODEL_LAMBDA). Its `serve`
-    is a SIMPLE SYNCHRONOUS handler-run — Lambda has NO inbound TCP, so there is
-    no `HttpServer` accept-loop. Instead a ~20-line blocking loop (or the AWS
-    Runtime Interface Client) owns the event lifecycle against the local
-    AWS_LAMBDA_RUNTIME_API endpoint:
-
-        def serve[R: RequestDispatcher](mut self, var router: R) raises:
-            var rt = LambdaRuntime.new(...)   # BlockingRuntime + MODEL_LAMBDA
-            ref reactor = rt.reactor()
-            while True:
-                var ev = _lambda_get_next()             # blocking GET /next
-                var req = _event_to_request(ev)         # event JSON -> HttpRequest
-                var resp = router.dispatch[Self.RT](reactor, req^)  # SYNCHRONOUS
-                _lambda_post_response(ev.request_id, _response_to_proxy(resp))
-                # (a flush-before-freeze gate reads Self.RT.RUNTIME_MODEL ==
-                #  MODEL_LAMBDA here, mirroring the Cloud Run freeze gate.)
-
-    Note the handler line is IDENTICAL to the Cloud Run per-request leaf:
-    `router.dispatch[Self.RT](reactor, req)`. Only the request SOURCE differs
-    (an inbound accept-loop vs. an outbound RIC poll). The trait admits this
-    conformer with NO change — `serve[R]` never assumed an inbound listener or
-    an async/park reactor model; the reactor is threaded synchronously and only
-    a no-I/O handler ever touches it on the Lambda path. `AzureServerlessEntry`
-    (Azure Container Apps / Functions custom handler) mirrors the Cloud Run
-    accept-loop shape with an Azure runtime sentinel.
+    `GcpServerlessEntry` (below) is Cloud Run's inbound accept loop.
+    `AwsServerlessEntry` (`aws_lambda_http.serverless_entry`) is Lambda's: no
+    listener, a loop that polls the Lambda Runtime API at an address the
+    caller passes in and hands each event to `router.dispatch[Self.RT]`, the
+    same per-request leaf the accept loop uses. Only the request SOURCE
+    differs, and the trait admits both with no change. An Azure conformer
+    (Container Apps / a Functions custom handler) would mirror the Cloud Run
+    accept-loop shape; none is built.
     """
 
     comptime RT: Runtime

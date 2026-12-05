@@ -32,6 +32,8 @@ comptime _FILES: List[String] = [
     "authorizer_pump.mojo",
     "eventbridge_tick.mojo",
     "pump.mojo",
+    "runtime_api_client.mojo",
+    "serverless_entry.mojo",
 ]
 
 

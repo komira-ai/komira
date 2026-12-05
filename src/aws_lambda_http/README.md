@@ -26,9 +26,19 @@ converts between Lambda's event payloads and the `HttpRequest` /
   `LambdaPostResponseFlush` (a drain run after the result is posted and
   before the next poll).
 
-It contains no Lambda Runtime API client and no `Runtime` conformer
-(`AwsLambdaRuntime` is in `async_rt`); a binary supplies those. It reads
-no environment variable.
+- `LambdaRuntimeApiClient`: the Lambda Runtime API over HTTP/1.1 at a
+  `LambdaRuntimeApiAddress` (`host:port`) the caller passes in, as a
+  `LambdaInvocationTransport`: the poll for the next event, the result, the
+  invocation error and the init error. Each call opens one connection and
+  reads the answer to its close; every failure raises, naming the request.
+- `AwsServerlessEntry`: the `http_server` `ServerlessEntry` for Lambda. Its
+  `serve(router)` runs `run_api_gateway_pump` over the client on an
+  `AwsLambdaRuntime`, with the authorizer header prefix the caller names and
+  no post-response drain, until a poll or a post fails.
+
+The `Runtime` conformer, `AwsLambdaRuntime`, is in `async_rt`. The package
+reads no environment variable: a program passes the Runtime API's address
+in.
 
 ## Examples
 
@@ -135,4 +145,23 @@ assert_equal(req.method.code, HTTP_METHOD_POST)
 assert_equal(req.path, "/tick/reconcile")
 assert_equal(req.query_string, "full=1")
 assert_equal(len(req.body), 0)
+```
+
+The Runtime API's address is a value, refused unless it is `host:port`; the
+entry takes it and the authorizer header prefix, and a program's `main` calls
+`serve(router)`, which polls until a poll or a post fails:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_raises -->
+```mojo
+from aws_lambda_http import AuthorizerHeaderPrefix, AwsServerlessEntry, LambdaRuntimeApiAddress
+
+var api = LambdaRuntimeApiAddress(String("127.0.0.1:9001"))
+assert_equal(api.host, "127.0.0.1")
+assert_equal(Int(api.port), 9001)
+assert_equal(api.authority(), "127.0.0.1:9001")
+with assert_raises(contains="is not host:port with a port from 1 to 65535"):
+    _ = LambdaRuntimeApiAddress(String("127.0.0.1"))
+
+var entry = AwsServerlessEntry(api^, AuthorizerHeaderPrefix(String("x-example-authz-")))
+_ = entry^  # entry^.serve(router) would poll the Runtime API at 127.0.0.1:9001
 ```
