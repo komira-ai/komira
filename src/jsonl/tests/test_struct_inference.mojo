@@ -10,6 +10,10 @@
 #     in some records leaves the column a STRUCT, whichever record is first.
 #   * test_all_null_field_reads_as_string_nulls -- a field null in every
 #     record infers STRING and reads NULL in every row, beside a typed field.
+#   * test_all_null_field_kept_null_until_made_string -- with
+#     `null_fields_as_string=False` that field infers NULL, and
+#     `struct_null_fields_as_string` makes it STRING, leaving the typed field,
+#     a top-level NULL column and a scalar column as they were.
 #   * test_escaped_field_key_named_by_spelling -- a field key with an escape
 #     is named by the text it spells.
 #   * test_malformed_struct_value_refused_at_its_token -- inside an object
@@ -61,6 +65,7 @@ from jsonl.inference_lattice import (
 from jsonl.nested_inference import (
     StructChildren,
     merge_partial_with_children_into,
+    struct_null_fields_as_string,
 )
 from jsonl.schema_inference import (
     _infer_partial_into,
@@ -166,6 +171,21 @@ def test_all_null_field_reads_as_string_nulls() raises:
     assert_equal(_cell(sa.child_at(0), 1), "NULL")
     assert_equal(_cell(sa.child_at(1), 0), "1")
     assert_equal(_cell(sa.child_at(1), 1), "NULL")
+
+
+def test_all_null_field_kept_null_until_made_string() raises:
+    var text = String('{"id":1,"n":null,"u":{"a":null,"b":1}}\n')
+    var kept = infer_jsonl_schema(Span(_b(text)), null_fields_as_string=False)
+    assert_equal(kept.num_columns(), 3)
+    assert_equal(kept.field_at(2).num_children(), 2)
+    _assert_child(kept, 2, 0, "a", ArrowType.NULL)
+    _assert_child(kept, 2, 1, "b", ArrowType.INT64)
+    var made = struct_null_fields_as_string(kept)
+    _assert_same_schema(made, _infer(text))
+    assert_true(made.field_arrow_type(0) == ArrowType.INT64)
+    assert_true(made.field_arrow_type(1) == ArrowType.NULL)
+    _assert_child(made, 2, 0, "a", ArrowType.STRING)
+    _assert_child(made, 2, 1, "b", ArrowType.INT64)
 
 
 def test_escaped_field_key_named_by_spelling() raises:
@@ -533,6 +553,7 @@ def main() raises:
     test_struct_fields_union_in_first_seen_order()
     test_null_and_absent_struct_keep_struct()
     test_all_null_field_reads_as_string_nulls()
+    test_all_null_field_kept_null_until_made_string()
     test_escaped_field_key_named_by_spelling()
     test_malformed_struct_value_refused_at_its_token()
     test_refusals_name_column_field_and_byte()

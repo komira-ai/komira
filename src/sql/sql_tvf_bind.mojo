@@ -40,6 +40,13 @@
 #    owns the option allowlist. By the time a `TvfOptions` reaches this file
 #    every option in the text has been either recorded, proven neutral, or
 #    raised on.
+#
+# 4. A CSV OR JSON NAME MAY BE A PATTERN. `sql_tvf_files.tvf_files` lists
+#    the files it matches, sorted; each is inferred, the schemas merge into one
+#    (`merge_csv_schema` / `merge_json_schema`), and the relation is the UNION
+#    ALL of one scan leaf per file, every leaf at the merged schema. Each JSON
+#    file is JSON Lines or one array of records on its own, checked against
+#    `format`. One file is one leaf with no union. `read_avro` takes one file.
 # =============================================================================
 
 from arrow.arrow_types import ArrowType
@@ -55,12 +62,18 @@ from avro import decode_ocf_header, ResolutionTable
 from csv.csv_options import CsvReadOptions, QUOTE_STYLE_TAG_RFC4180
 from csv.reader import read_csv_bytes_to_schema_dynamic
 from jsonl.array_records import json_array_to_lines, json_text_is_array
+from jsonl.nested_inference import struct_null_fields_as_string
 from jsonl.schema_inference import infer_jsonl_schema
 from parquet_codec.text_decompress import (
     is_compressed_text_path, read_text_source_to_heap_buffer,
 )
 
 from .sql_ast import FromRelation, TvfOptions, TVF_CSV, TVF_JSON, TVF_AVRO
+from .sql_catalog import scan_of_sources
+from .sql_tvf_files import (
+    CSV_GLOB_NO_MATCH, JSON_GLOB_NO_MATCH, merge_csv_schema,
+    merge_json_schema, tvf_files,
+)
 from .sql_tvf_options import (
     JSON_FORMAT_ARRAY, JSON_FORMAT_AUTO, JSON_FORMAT_NEWLINE_DELIMITED,
 )
@@ -193,7 +206,8 @@ def _json_bind_text(
 ) raises -> JsonBinding:
     """Check `json_format` against the file's first character and infer the
     schema over a bounded prefix of its records (an array's elements, as
-    lines)."""
+    lines). A STRUCT field null in every record read stays NULL here, for
+    `json_files_bind` to merge across files."""
     var is_array = json_text_is_array(full)
     if json_format == JSON_FORMAT_ARRAY and not is_array:
         raise Error(
@@ -218,9 +232,13 @@ def _json_bind_text(
                 "SQL bind error: read_json('" + path + "'): " + String(e)
             )
         var span = Span(lines)
-        inferred = infer_jsonl_schema(span[0:_jsonl_prefix_end(span)])
+        inferred = infer_jsonl_schema(
+            span[0:_jsonl_prefix_end(span)], null_fields_as_string=False
+        )
     else:
-        inferred = infer_jsonl_schema(full[0:_jsonl_prefix_end(full)])
+        inferred = infer_jsonl_schema(
+            full[0:_jsonl_prefix_end(full)], null_fields_as_string=False
+        )
     if inferred.num_columns() == 0:
         if is_array:
             raise Error(
@@ -235,18 +253,9 @@ def _json_bind_text(
     return JsonBinding(inferred^, is_array)
 
 
-def json_tvf_bind(
-    path: String, json_format: UInt8 = JSON_FORMAT_AUTO
-) raises -> JsonBinding:
-    """Bind `read_json('path', format = ...)`: infer the schema from a bounded
-    leading-record prefix and say whether the file is one JSON array of
-    records. A file that is an array is read whole (it is converted to lines to
-    be inferred over); a JSON Lines file is read through a bounded prefix.
-
-    Raises:
-        `SQL bind error` naming the path when `json_format` names the other
-        shape than the file's first character, when the array is malformed
-        (the `json array:` problem), or when no column is inferred."""
+def _json_file_bind(path: String, json_format: UInt8) raises -> JsonBinding:
+    """`json_tvf_bind` with a STRUCT field null in every record read still
+    NULL (`_json_bind_text`)."""
     if is_compressed_text_path(path):
         var buf = read_text_source_to_heap_buffer(path)
         var full = buf.view_range_ro(0, buf.len()).into_span()
@@ -258,6 +267,23 @@ def json_tvf_bind(
     var mout = _json_bind_text(path, mfull, json_format)
     _ = mbuf^
     return mout^
+
+
+def json_tvf_bind(
+    path: String, json_format: UInt8 = JSON_FORMAT_AUTO
+) raises -> JsonBinding:
+    """Bind `read_json('path', format = ...)`: infer the schema from a bounded
+    leading-record prefix and say whether the file is one JSON array of
+    records. A file that is an array is read whole (it is converted to lines to
+    be inferred over); a JSON Lines file is read through a bounded prefix. A
+    STRUCT field null in every record read is STRING.
+
+    Raises:
+        `SQL bind error` naming the path when `json_format` names the other
+        shape than the file's first character, when the array is malformed
+        (the `json array:` problem), or when no column is inferred."""
+    var bound = _json_file_bind(path, json_format)
+    return JsonBinding(struct_null_fields_as_string(bound.schema), bound.is_array)
 
 
 def json_tvf_schema(
@@ -286,6 +312,109 @@ def avro_tvf_schema(path: String) raises -> Schema:
     return table.out_schema.copy()
 
 
+def csv_files_schema(files: List[String], imm opts: TvfOptions) raises -> Schema:
+    """The one schema the CSV `files` (in this order, at least one) read at:
+    each file's `csv_tvf_schema`, merged in file order (`merge_csv_schema`)."""
+    var merged = csv_tvf_schema(files[0], opts)
+    for i in range(1, len(files)):
+        merged = merge_csv_schema(
+            merged, files[0], csv_tvf_schema(files[i], opts), files[i]
+        )
+    return merged^
+
+
+struct JsonFilesBinding(Movable):
+    """What binding the JSON `files` of one `read_json` finds: the one
+    `schema` they read at, and for each file, in order, whether it is one JSON
+    array of records (`is_array`)."""
+
+    var schema: Schema
+    var is_array: List[Bool]
+
+    def __init__(out self, var schema: Schema, var is_array: List[Bool]):
+        self.schema = schema^
+        self.is_array = is_array^
+
+
+def json_files_bind(
+    files: List[String], json_format: UInt8 = JSON_FORMAT_AUTO
+) raises -> JsonFilesBinding:
+    """Bind the JSON `files` (in this order, at least one): each file bound
+    as `json_tvf_bind` binds it (so each is checked against `json_format` and
+    is JSON Lines or one array on its own), the schemas merged in file order
+    (`merge_json_schema`). A STRUCT field null in every record of every file
+    is STRING; one null in one file takes another file's type."""
+    var first = _json_file_bind(files[0], json_format)
+    var merged = first.schema.copy()
+    var is_array = List[Bool]()
+    is_array.append(first.is_array)
+    for i in range(1, len(files)):
+        var bound = _json_file_bind(files[i], json_format)
+        merged = merge_json_schema(merged, files[0], bound.schema, files[i])
+        is_array.append(bound.is_array)
+    return JsonFilesBinding(struct_null_fields_as_string(merged), is_array^)
+
+
+def json_files_schema(
+    files: List[String], json_format: UInt8 = JSON_FORMAT_AUTO
+) raises -> Schema:
+    """The one schema the JSON `files` read at; see `json_files_bind`."""
+    return json_files_bind(files, json_format).schema.copy()
+
+
+def csv_file_sources(
+    files: List[String], schema: Schema, imm opts: TvfOptions
+) raises -> List[SourceVariant]:
+    """One `CsvSource` per file of `files`, in order, each read at `schema`
+    with the dialect of `opts` and pinned to its own mtime (a failed stat pins
+    0, the honest "no pin")."""
+    var o = _csv_read_options(opts)
+    var out = List[SourceVariant]()
+    for i in range(len(files)):
+        out.append(
+            SourceVariant(
+                CsvSource(
+                    String(files[i]),
+                    schema.copy(),
+                    mtime_ns=UInt64(FileIdentity.stat_path(files[i]).mtime_ns),
+                    quote_style_tag=Int(o.quote_style_tag),
+                    delimiter=o.delimiter,
+                    has_header=o.has_header,
+                )
+            )
+        )
+    return out^
+
+
+def json_file_sources(
+    files: List[String], imm bound: JsonFilesBinding
+) -> List[SourceVariant]:
+    """One `JsonSource` per file of `files`, in order, each read at
+    `bound.schema` as JSON Lines or as one array (`bound.is_array`) and pinned
+    to its own mtime."""
+    var out = List[SourceVariant]()
+    for i in range(len(files)):
+        out.append(
+            SourceVariant(
+                JsonSource(
+                    String(files[i]),
+                    bound.schema.copy(),
+                    mtime_ns=UInt64(FileIdentity.stat_path(files[i]).mtime_ns),
+                    is_array=bound.is_array[i],
+                )
+            )
+        )
+    return out^
+
+
+def _scan_of(
+    var sources: List[SourceVariant], schema: Schema
+) raises -> LogicalPlan:
+    """The scan of the first of `sources`, or the UNION ALL of all of them."""
+    var first = sources.pop(0)
+    return scan_of_sources(first, sources, schema)
+
+
 def tvf_relation_schema(imm rel: FromRelation) raises -> Schema:
     """The bind-time schema of a non-footer TVF relation (CSV / JSONL / AVRO).
 
@@ -294,14 +423,20 @@ def tvf_relation_schema(imm rel: FromRelation) raises -> Schema:
     container header. The CSV/JSONL arms infer; the avro arm READS."""
     var path = rel.tvf_path.value()
     if rel.tvf_kind == TVF_CSV:
-        return csv_tvf_schema(path, rel.tvf_opts)
+        return csv_files_schema(
+            tvf_files(path, CSV_GLOB_NO_MATCH), rel.tvf_opts
+        )
     if rel.tvf_kind == TVF_AVRO:
         return avro_tvf_schema(path)
-    return json_tvf_schema(path, rel.tvf_opts.json_format)
+    return json_files_schema(
+        tvf_files(path, JSON_GLOB_NO_MATCH), rel.tvf_opts.json_format
+    )
 
 
 def tvf_relation_scan(imm rel: FromRelation) raises -> LogicalPlan:
-    """The LAZY scan leaf of a non-footer TVF relation (CSV / JSONL / AVRO).
+    """The LAZY scan leaf of a non-footer TVF relation (CSV / JSONL / AVRO),
+    or, for a CSV or JSON pattern matching several files, the UNION ALL of one
+    leaf per file in sorted order (see the module note, item 4).
 
     ALL THREE arms build a binding-backed `SourceVariant` and go through
     `scan_from_source`. Each carries `source_kind == SOURCE_KIND_ROW`, DECLARED
@@ -326,27 +461,13 @@ def tvf_relation_scan(imm rel: FromRelation) raises -> LogicalPlan:
     if rel.tvf_kind == TVF_AVRO:
         return _avro_tvf_scan(path)
     if rel.tvf_kind == TVF_CSV:
-        var o = _csv_read_options(rel.tvf_opts)
-        var schema = csv_tvf_schema(path, rel.tvf_opts)
-        var cs = CsvSource(
-            String(path),
-            schema.copy(),
-            mtime_ns=UInt64(FileIdentity.stat_path(String(path)).mtime_ns),
-            quote_style_tag=Int(o.quote_style_tag),
-            delimiter=o.delimiter,
-            has_header=o.has_header,
-        )
-        return LogicalPlan.scan_from_source(SourceVariant(cs^), schema^)
-    var jb = json_tvf_bind(path, rel.tvf_opts.json_format)
-    var jschema = jb.schema.copy()
-    var js = JsonSource(
-        String(path),
-        jschema.copy(),
-        mtime_ns=UInt64(FileIdentity.stat_path(String(path)).mtime_ns),
-        is_array=jb.is_array,
-    )
-    var sv = SourceVariant(js^)
-    return LogicalPlan.scan_from_source(sv^, jschema^)
+        var files = tvf_files(path, CSV_GLOB_NO_MATCH)
+        var schema = csv_files_schema(files, rel.tvf_opts)
+        return _scan_of(csv_file_sources(files, schema, rel.tvf_opts), schema)
+    var jfiles = tvf_files(path, JSON_GLOB_NO_MATCH)
+    var jbound = json_files_bind(jfiles, rel.tvf_opts.json_format)
+    var jschema = jbound.schema.copy()
+    return _scan_of(json_file_sources(jfiles, jbound), jschema)
 
 
 def _avro_tvf_scan(path: String) raises -> LogicalPlan:

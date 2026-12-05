@@ -25,6 +25,7 @@
 # Each refusal says to pass an explicit schema via ctx.read_json_batch.
 # =============================================================================
 
+from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema, SchemaBuilder
 
 from json_index.input_limits import check_json_column_count
@@ -279,10 +280,13 @@ def build_inferred_schema(
     names: List[String],
     inferred: List[UInt8],
     children: List[StructChildren],
+    null_fields_as_string: Bool = True,
 ) raises -> Schema:
     """The schema of the inferred columns: one nullable field per column, in
     order. A STRUCT column carries its fields as children (a field null in
-    every record is STRING); one that never held a key is refused."""
+    every record is STRING, or NULL with `null_fields_as_string=False`, for a
+    caller that merges it with other files' schemas first); one that never
+    held a key is refused."""
     var sb = SchemaBuilder()
     for i in range(len(names)):
         var f = Field(names[i].copy(), _inferred_to_arrow(inferred[i]), True)
@@ -302,8 +306,28 @@ def build_inferred_schema(
                 # reader holds no NULL-typed field, and DuckDB's JSON type
                 # has no counterpart here).
                 var kt = kids.tags[c]
-                if kt == INF_NULL:
+                if kt == INF_NULL and null_fields_as_string:
                     kt = INF_STRING
                 f.add_child(kids.names[c], _inferred_to_arrow(kt), True)
         sb.add_field(f)
+    return sb.build()
+
+
+def struct_null_fields_as_string(schema: Schema) -> Schema:
+    """`schema` with every NULL field of a STRUCT column made STRING, as
+    `build_inferred_schema` types a field null in every record; every other
+    column is unchanged."""
+    var sb = SchemaBuilder()
+    for i in range(schema.num_columns()):
+        var f = schema.field_at_unchecked(i)
+        if f.arrow_type != ArrowType.STRUCT:
+            sb.add_field(f)
+            continue
+        var g = Field(f.name, ArrowType.STRUCT, f.nullable)
+        for c in range(f.num_children()):
+            var t = f.child_arrow_type(c)
+            if t == ArrowType.NULL:
+                t = ArrowType.STRING
+            g.add_child(f.child_name(c), t, f.child_nullable(c))
+        sb.add_field(g)
     return sb.build()

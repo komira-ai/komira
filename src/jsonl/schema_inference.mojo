@@ -114,13 +114,18 @@ from json_index.structural_index import (
 # =============================================================================
 
 
-def infer_jsonl_schema(bytes: Span[UInt8, _]) raises -> Schema:
+def infer_jsonl_schema(
+    bytes: Span[UInt8, _], null_fields_as_string: Bool = True
+) raises -> Schema:
     """Wide-default schema inferrer for a JSONL byte stream.
 
     Walks the Stage 1 structural index once, collecting per-key
     observed types and merging via the lattice (`_promote_pair`).
     Emits a Schema whose fields are first-seen-key insertion order,
     all nullable=True, with the lattice-resolved Arrow type per column.
+    A STRUCT column's field null in every record is STRING, or NULL with
+    `null_fields_as_string=False`, for a caller that merges the schema with
+    other files' first (`nested_inference.build_inferred_schema`).
 
     Algorithm (wide-default):
       1. Build structural index over `bytes`.
@@ -162,7 +167,7 @@ def infer_jsonl_schema(bytes: Span[UInt8, _]) raises -> Schema:
     into `materialize_jsonl_to_batch` and skip the second full-file
     Stage-1 SIMD walk (one full pass over the input saved)."""
     var idx = build_structural_index(bytes)
-    return _infer_jsonl_schema_from_index(bytes, idx)
+    return _infer_jsonl_schema_from_index(bytes, idx, null_fields_as_string)
 
 
 def infer_jsonl_schema_with_index(
@@ -533,7 +538,9 @@ def _infer_parallel_into_impl[
 
 
 def _infer_jsonl_schema_from_index(
-    bytes: Span[UInt8, _], ref idx: StructuralIndex
+    bytes: Span[UInt8, _],
+    ref idx: StructuralIndex,
+    null_fields_as_string: Bool = True,
 ) raises -> Schema:
     """Core inferrer over an already-built structural index. Shared by
     `infer_jsonl_schema` (builds the index, discards it) and
@@ -549,7 +556,7 @@ def _infer_jsonl_schema_from_index(
     # Build the Schema. All fields are nullable=True (inference cannot prove
     # non-null from a sample).
     return build_inferred_schema(
-        column_names, column_inferred, column_children
+        column_names, column_inferred, column_children, null_fields_as_string
     )
 
 
