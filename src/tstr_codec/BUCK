@@ -1,0 +1,37 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The TSTR folder record of a tree, version 1, as komira-ai/tierstore defines
+# it (docs/design/node-local-trees.md, section 4): `FolderRecord` encodes one
+# directory to its one canonical byte form, decodes a record and refuses every
+# other form by name (`TstrError`, `TstrRefusal`), and gives its digest, the
+# SHA-256 of those bytes; the root's digest names the tree. The pure codec: no
+# file, network or clock. See __init__.mojo.
+#
+# The welded tests:
+# - test_golden_records: tierstore's two version 1 fixtures, byte for byte:
+#   each hashes to its pinned digest, decodes to the values tierstore's test
+#   states, and those values encode back to the same bytes.
+# - test_sorting_and_digest: children strictly sorted by name, bytewise, with
+#   a duplicate or an out-of-order name refused by the constructor and by
+#   decode; the digest is the SHA-256 of the stored bytes; digest text
+#   (lowercase only); equality by every field; what each type writes.
+# - test_refusals: every refusal by name: a record cut at every length, a
+#   count above MAX_DIR_ENTRIES (and the limit itself not refused), bad magic,
+#   version, mode, kind (by decode and the constructor), varints, UTF-8 at
+#   every edge of RFC 3629, names, trailing bytes; names escaped in messages;
+#   the constructor drops a field a child's kind does not carry.
+mojo_library(
+    name = "tstr_codec",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The full transitive closure of the Mojo libraries this package builds on.
+    deps = [
+        "//src/crypto:crypto",
+        "//src/encoding:encoding",
+    ],
+    test_srcs = [
+        "tests/test_golden_records.mojo",
+        "tests/test_refusals.mojo",
+        "tests/test_sorting_and_digest.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

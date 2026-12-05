@@ -1,8 +1,8 @@
 # =============================================================================
 # src/relay/ws_handshake.mojo
 #   The RFC 6455 section 4 opening handshake, server side: the accept key, the
-#   share id, role and token read from the upgrade request, and the 101 and
-#   error responses.
+#   connect request's checks with its ticket read from the subprotocols, and
+#   the 101 and error responses.
 # =============================================================================
 #
 # RFC 6455 section 4.2.2 has the server answer with
@@ -11,16 +11,16 @@
 # handshake's fixed digest, not a security primitive; it and base64 come from
 # `crypto` and `encoding`.
 #
-# The upgrade request head is the only request the relay parses. It reads the
-# routing metadata (share id, role, token) and the key; after the 101 the relay
-# routes opaque frame bodies and never parses a payload.
+# The upgrade request head is the only request the relay parses on this
+# listener. It reads the key and the ticket; the ticket's checks are
+# relay_ticket's. After the 101 the relay never parses a payload.
 #
 # Bytes cross the public surface as String and List[UInt8]; no pointer type
 # appears in it.
 # =============================================================================
 
 from crypto import sha1
-from encoding import base64_encode
+from encoding import base64_decode, base64_encode
 
 
 # =============================================================================
@@ -44,36 +44,38 @@ def compute_accept_key(sec_websocket_key: String) -> String:
 
 
 # =============================================================================
-# Section 2: parse the HTTP upgrade request: the request target (whose query
-# carries the share id, role and token) and the Sec-WebSocket-Key header.
-#
-# The request has this shape:
-#     GET /relay?share=<share-id>&role=<host|joiner>&token=<token> HTTP/1.1
+# Section 2: parse the connect request (docs/design/environment_relay.md,
+# section 4.3, rows 1 to 3). The request has this shape:
+#     GET /v1/connect HTTP/1.1
 #     Upgrade: websocket
 #     Connection: Upgrade
 #     Sec-WebSocket-Key: <base64 of 16 bytes>
 #     Sec-WebSocket-Version: 13
+#     Sec-WebSocket-Protocol: komira-relay.v1, ticket.<JWS>
 #
-# The path, `Connection` and `Origin` are not checked; the version is read into
-# `version_ok` and nothing refuses on it; the token is read and not checked.
+# The ticket rides in the subprotocol list because a browser cannot set
+# `Authorization` on a WebSocket and a query string is logged; the query
+# string is ignored. `Origin` is not checked.
 # =============================================================================
-comptime ROLE_HOST: UInt8 = 0
-comptime ROLE_JOINER: UInt8 = 1
+comptime RELAY_SUBPROTOCOL: String = "komira-relay.v1"
+comptime _TICKET_PREFIX: String = "ticket."
+comptime CONNECT_PATH: String = "/v1/connect"
 
 
 @fieldwise_init
-struct HandshakeRequest(Movable, Deinitable):
-    """The routing metadata read from the upgrade request. `valid` is False when
-    the request is not a well-formed WebSocket upgrade (no request line, not a
-    GET, no key, `Upgrade` not `websocket`, or no share id); the relay then
-    answers 400 and closes. A `role` other than `host` reads as ROLE_JOINER."""
+struct ConnectRequest(Movable, Deinitable):
+    """What the connect request carries. `code` is `ok`, or the refusal of
+    the first check that failed: `bad_upgrade` (not a GET of
+    `/v1/connect`, no `Upgrade: websocket`, no `upgrade` in `Connection`, or
+    a `Sec-WebSocket-Key` that is not base64 of 16 bytes), `bad_version` (a
+    `Sec-WebSocket-Version` other than 13) or `ticket_missing` (the
+    subprotocols do not offer `komira-relay.v1` and exactly one
+    `ticket.<JWS>` of 1 to `max_ticket_bytes` bytes). `ticket` is the JWS
+    when `code` is `ok`, else empty."""
 
-    var valid: Bool
-    var share_id: String
-    var role: UInt8
-    var token: String
+    var code: String
     var sec_key: String
-    var version_ok: Bool
+    var ticket: String
 
 
 # -----------------------------------------------------------------------------
@@ -152,8 +154,12 @@ def _to_lower(s: String) -> String:
 
 
 def _header_value(req: String, name_lower: String) -> String:
-    """Case-insensitive lookup of an HTTP header's value; "" when absent."""
+    """Case-insensitive lookup of an HTTP header: the values of every field
+    of that name, in order, joined by `, ` (RFC 9110 section 5.3); "" when
+    absent."""
     var lines = req.split("\r\n")
+    var out = String("")
+    var found = False
     for ref line in lines:
         var line_s = String(line)
         var colon = _index_of(line_s, String(":"))
@@ -161,69 +167,80 @@ def _header_value(req: String, name_lower: String) -> String:
             continue
         var hname = _to_lower(_trim(_substr(line_s, 0, colon)))
         if hname == name_lower:
-            return _trim(_substr(line_s, colon + 1, len(line_s.as_bytes())))
-    return String("")
+            if found:
+                out += ", "
+            out += _trim(_substr(line_s, colon + 1, len(line_s.as_bytes())))
+            found = True
+    return out^
 
 
-def _query_param(target: String, key: String) -> String:
-    """The value of `key` in the `?a=b&c=d` query of a request target; "" when
-    absent. No percent-decoding is done."""
-    var qpos = _index_of(target, String("?"))
-    if qpos < 0:
-        return String("")
-    var query = _substr(target, qpos + 1, len(target.as_bytes()))
-    var pairs = query.split("&")
-    for ref pair in pairs:
-        var pair_s = String(pair)
-        var eq = _index_of(pair_s, String("="))
-        if eq < 0:
-            continue
-        if _substr(pair_s, 0, eq) == key:
-            return _substr(pair_s, eq + 1, len(pair_s.as_bytes()))
-    return String("")
+def _list_elements(value: String) -> List[String]:
+    """The elements of a comma-separated header value, each trimmed; empty
+    elements are left out."""
+    var out = List[String]()
+    for ref part in value.split(","):
+        var e = _trim(String(part))
+        if e.byte_length() > 0:
+            out.append(e^)
+    return out^
 
 
-def parse_handshake(req: String) -> HandshakeRequest:
-    """Parse the upgrade request head (the bytes up to and including the blank
-    line): the share id, role and token from the request target's query, the
-    Sec-WebSocket-Key and the version. Reads no body bytes."""
-    # The request line: METHOD SP TARGET SP VERSION.
+def _key_is_16_bytes(key: String) -> Bool:
+    try:
+        return len(base64_decode(key)) == 16
+    except:
+        return False
+
+
+def _refuse(code: String) -> ConnectRequest:
+    return ConnectRequest(code.copy(), String(""), String(""))
+
+
+def parse_connect(req: String, max_ticket_bytes: Int) -> ConnectRequest:
+    """Check the connect request head (the bytes up to and including the
+    blank line) as section 4.3 rows 1 to 3 say, in that order, and read the
+    key and the ticket. Reads no body bytes."""
     var first_nl = _index_of(req, String("\r\n"))
     if first_nl < 0:
-        return HandshakeRequest(
-            False, String(""), ROLE_JOINER, String(""), String(""), False
-        )
-    var request_line = _substr(req, 0, first_nl)
-    var parts = request_line.split(" ")
-    if len(parts) < 3:
-        return HandshakeRequest(
-            False, String(""), ROLE_JOINER, String(""), String(""), False
-        )
-    var method = String(parts[0])
+        return _refuse("bad_upgrade")
+    var parts = _substr(req, 0, first_nl).split(" ")
+    if len(parts) != 3 or String(parts[0]) != "GET":
+        return _refuse("bad_upgrade")
     var target = String(parts[1])
-    if method != "GET":
-        return HandshakeRequest(
-            False, String(""), ROLE_JOINER, String(""), target, False
-        )
-
+    var qpos = _index_of(target, String("?"))
+    var path = target if qpos < 0 else _substr(target, 0, qpos)
+    if path != CONNECT_PATH:
+        return _refuse("bad_upgrade")
+    if _to_lower(_header_value(req, String("upgrade"))) != "websocket":
+        return _refuse("bad_upgrade")
+    var has_upgrade = False
+    for ref e in _list_elements(_header_value(req, String("connection"))):
+        if _to_lower(e) == "upgrade":
+            has_upgrade = True
+    if not has_upgrade:
+        return _refuse("bad_upgrade")
     var sec_key = _header_value(req, String("sec-websocket-key"))
-    var upgrade = _header_value(req, String("upgrade")).lower()
-    var version = _header_value(req, String("sec-websocket-version"))
-    var version_ok = version == "13"
+    if not _key_is_16_bytes(sec_key):
+        return _refuse("bad_upgrade")
+    if _header_value(req, String("sec-websocket-version")) != "13":
+        return _refuse("bad_version")
 
-    var share_id = _query_param(target, String("share"))
-    var role_s = _query_param(target, String("role"))
-    var token = _query_param(target, String("token"))
-    var role = ROLE_HOST if role_s == "host" else ROLE_JOINER
-
-    var valid = (
-        sec_key.byte_length() > 0
-        and upgrade == "websocket"
-        and share_id.byte_length() > 0
-    )
-    return HandshakeRequest(
-        valid, share_id, role, token, sec_key, version_ok
-    )
+    var offers_relay = False
+    var tickets = 0
+    var ticket = String("")
+    var prefix = len(_TICKET_PREFIX.as_bytes())
+    for ref e in _list_elements(
+        _header_value(req, String("sec-websocket-protocol"))
+    ):
+        if e == RELAY_SUBPROTOCOL:
+            offers_relay = True
+        elif _substr(e, 0, prefix) == _TICKET_PREFIX:
+            tickets += 1
+            ticket = _substr(e, prefix, e.byte_length())
+    var n = ticket.byte_length()
+    if not offers_relay or tickets != 1 or n == 0 or n > max_ticket_bytes:
+        return _refuse("ticket_missing")
+    return ConnectRequest(String("ok"), sec_key^, ticket^)
 
 
 def build_accept_response(accept_key: String) -> List[UInt8]:
@@ -232,6 +249,7 @@ def build_accept_response(accept_key: String) -> List[UInt8]:
     s += String("Upgrade: websocket\r\n")
     s += String("Connection: Upgrade\r\n")
     s += String("Sec-WebSocket-Accept: ") + accept_key + String("\r\n")
+    s += String("Sec-WebSocket-Protocol: ") + RELAY_SUBPROTOCOL + "\r\n"
     s += String("\r\n")
     var bytes = s.as_bytes()
     var out = List[UInt8]()
@@ -243,9 +261,12 @@ def build_accept_response(accept_key: String) -> List[UInt8]:
     return out^
 
 
-def build_reject_response(status_line: String, reason: String) -> List[UInt8]:
+def build_reject_response(
+    status_line: String, reason: String, extra_header: String = ""
+) -> List[UInt8]:
     """A small HTTP error response with `reason` as a text/plain body and
-    `Connection: close`, for a refused upgrade."""
+    `Connection: close`, for a refused upgrade. `extra_header`, when not
+    empty, is one more header line without its CRLF (`Retry-After: 5`)."""
     var body = reason
     var s = String("HTTP/1.1 ") + status_line + String("\r\n")
     s += String("Content-Type: text/plain\r\n")
@@ -253,6 +274,8 @@ def build_reject_response(status_line: String, reason: String) -> List[UInt8]:
         "\r\n"
     )
     s += String("Connection: close\r\n")
+    if extra_header.byte_length() > 0:
+        s += extra_header + "\r\n"
     s += String("\r\n")
     s += body
     var bytes = s.as_bytes()

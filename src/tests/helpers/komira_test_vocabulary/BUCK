@@ -35,5 +35,6 @@ mojo_library(
         "//src/resource_gate:",
         "//src/tests/helpers/komira_test_issuer:",
         "//src/tests/helpers/komira_test_pdp:",
+        "//src/totp:",
     ],
 )

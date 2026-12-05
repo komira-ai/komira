@@ -1,0 +1,166 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
+load("@komira//tools/build/mojo:toolchain.bzl", "zig_test")
+load("@komira//tools/build/platforms:defs.bzl", "TOOL_EXEC")
+load(":zig_sample.bzl", "zig_sample", "zig_unresolved_report")
+
+# The buildrules files test_buildrules_sample_resolves and the unresolved
+# report read: every file of buildrules' `cli/src` (Zig 0.15 code, at the
+# commit .buckconfig pins) but its tests, and five of its tests.
+_BUILDRULES_SAMPLE = [
+    "src/all_test.zig",
+    "src/autopin.zig",
+    "src/autopin_api.zig",
+    "src/autopin_check.zig",
+    "src/autopin_compute.zig",
+    "src/autopin_event.zig",
+    "src/autopin_gh.zig",
+    "src/autopin_inflate.zig",
+    "src/autopin_json.zig",
+    "src/autopin_lock.zig",
+    "src/autopin_manifest.zig",
+    "src/autopin_oom_test.zig",
+    "src/autopin_push.zig",
+    "src/autopin_safe.zig",
+    "src/autopin_safe_test.zig",
+    "src/autopin_sets.zig",
+    "src/autopin_table.zig",
+    "src/autopin_verify.zig",
+    "src/autopin_zip.zig",
+    "src/buckgen.zig",
+    "src/cargo_cmd.zig",
+    "src/cargo_lock.zig",
+    "src/check.zig",
+    "src/contract.zig",
+    "src/ctx.zig",
+    "src/diag.zig",
+    "src/fetch.zig",
+    "src/git_archive.zig",
+    "src/git_source.zig",
+    "src/init.zig",
+    "src/lockfile.zig",
+    "src/main.zig",
+    "src/mojo_cmd.zig",
+    "src/mojo_generated_test.zig",
+    "src/mojo_lock.zig",
+    "src/mojo_plan.zig",
+    "src/mojo_versions.zig",
+    "src/mopm_pins.zig",
+    "src/npm_cmd.zig",
+    "src/pins_toml.zig",
+    "src/rust_project.zig",
+    "src/sync.zig",
+    "src/testkit.zig",
+    "src/toml.zig",
+    "src/toolchain.zig",
+    "src/unitgen.zig",
+    "src/val.zig",
+    "src/valid.zig",
+    "src/version_test.zig",
+    "src/workspace.zig",
+]
+
+# A syntactic SCIP indexer for Zig: the definitions of a file and the
+# references of a set of files (README.md).
+# The welded tests:
+#   test_every_declaration_form_has_symbol  each declaration form (fn with
+#       every modifier, struct, enum, union, opaque, error set, const, var,
+#       fields of every kind) is one definition with its symbol, kind,
+#       ranges, signature and doc comment; containers nest under the
+#       definition that holds them; literals and comments hide nothing.
+#   test_pub_vs_private_marked  `pub` makes a declaration public, fields are
+#       always public, tests never; the SCIP signature shows `pub`.
+#   test_test_block_symbols_have_test_role  named, doctest and unnamed test
+#       blocks have the test role and nothing else does.
+#   test_grammar_corpus_from_zig_langref_forms  the hand-written corpus of the
+#       language reference's forms indexes to the list written by hand, and
+#       names the Zig release ZIG_LANGUAGE_VERSION names.
+#   test_zig_syntax_refused  text whose declarations cannot be read is refused
+#       at its line and column, by name.
+#   test_import_chain_resolves  a name reached through `@import` chains, const
+#       aliases, typed values and `T{ .field = }` resolves to the definition
+#       in the file that makes it; other imports are external.
+#   test_comptime_name_goes_unresolved  a member of a generic type, a builtin's
+#       result or a `type` or `anytype` parameter is unresolved, comptime.
+#   test_shadowed_local_not_a_reference  a parameter, local, payload or label
+#       named like a declaration elsewhere is no reference to it, and the
+#       declaration in scope is what a name refers to.
+#   test_reference_edges  every reason, the counts, the report, the SCIP
+#       document of the references and the refusals of a set of files.
+#   test_buildrules_sample_resolves  the buildrules sample indexes as one set;
+#       every resolved reference names a definition of the set, at the text of
+#       its name, and known cross-file uses resolve.
+#   test_unresolved_report_cli  run_unresolved_report writes the table of the
+#       files a sample directory lists, and names a missing flag, an unread
+#       file and a refused one. It takes its scratch directory from
+#       runtime_paths' `test_tmpdir()`, a `test_deps` package.
+mojo_library(
+    name = "scip_zig",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo", "unresolved_report/**/*.mojo"]),
+    deps = [
+        "//src/kg_scip:kg_scip",
+        "//src/protobuf:protobuf",
+    ],
+    test_srcs = [
+        "tests/test_buildrules_sample_resolves.mojo",
+        "tests/test_comptime_name_goes_unresolved.mojo",
+        "tests/test_every_declaration_form_has_symbol.mojo",
+        "tests/test_grammar_corpus_from_zig_langref_forms.mojo",
+        "tests/test_import_chain_resolves.mojo",
+        "tests/test_pub_vs_private_marked.mojo",
+        "tests/test_reference_edges.mojo",
+        "tests/test_shadowed_local_not_a_reference.mojo",
+        "tests/test_test_block_symbols_have_test_role.mojo",
+        "tests/test_unresolved_report_cli.mojo",
+        "tests/test_zig_syntax_refused.mojo",
+    ],
+    test_deps = [
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    test_data = {
+        "tests/test_buildrules_sample_resolves.mojo": {
+            "buildrules": ":buildrules_sample",
+        },
+        "tests/test_grammar_corpus_from_zig_langref_forms.mojo": {
+            "langref_forms.zig": "tests/corpus/langref_forms.zig",
+        },
+    },
+    visibility = ["PUBLIC"],
+)
+
+# The corpus is Zig of the release it names: the zig buildrules pins as its
+# default (0.12.0, `toolchains:zig`) says that version, and its own parser
+# (std.zig.Ast) reads the corpus with no error.
+zig_test(
+    name = "corpus_parses",
+    exec_compatible_with = TOOL_EXEC,
+    src = "tests/corpus/corpus_parses_test.zig",
+    imports = ["tests/corpus/langref_forms.zig"],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig",
+)
+
+# The program behind `:buildrules_unresolved`: unresolved_report/main.mojo
+# passes its arguments to run_unresolved_report (report_cli.mojo).
+mojo_binary(
+    name = "unresolved_report",
+    srcs = ["unresolved_report/main.mojo"],
+    main = "unresolved_report/main.mojo",
+    deps = [":scip_zig"],
+)
+
+# The buildrules sample as one directory, for test_buildrules_sample_resolves
+# and the report.
+zig_sample(
+    name = "buildrules_sample",
+    files = _BUILDRULES_SAMPLE,
+    package = "buildrules//cli:scrub_files",
+)
+
+# The table of each sampled file's references, resolved and unresolved by
+# reason (README.md, "Tests").
+zig_unresolved_report(
+    name = "buildrules_unresolved",
+    prefix = "cli/",
+    runner = ":unresolved_report",
+    sample = ":buildrules_sample",
+)
