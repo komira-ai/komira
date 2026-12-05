@@ -46,6 +46,7 @@ from arrow.write_target import WriteTarget
 from fs.scan_fs import ScanFsOpener
 from morsel.scan_binding_learn_pass import (
     learn_binding_columns,
+    plan_has_served_open_leaf,
 )
 from morsel.scan_binding_resolve_pass import (
     ResolvedScanSnapshot,
@@ -191,9 +192,12 @@ def run_plan_batch[
     # releases it on the unwind path too.
     var registry = ScanRegistry()
     var scope = registry.open_scan_bind_scope()
-    # The walk descends expression subqueries, so it runs whenever a kind is
-    # served; it replaces nothing when no open-kind leaf is in the plan.
-    if ctx.scan_kinds.num_kinds() > 0:
+    # Gated on a served leaf among the plan's children: the walk refuses an
+    # open leaf no registered kind serves (an Iceberg table, which lowering
+    # serves itself), so a plan without a served leaf never enters it. A
+    # served leaf inside an expression's subquery is not reached here and is
+    # refused by name at `lower` (LOWERING_SCAN_NOT_TOTAL).
+    if plan_has_served_open_leaf(optimized, ctx.scan_kinds):
         step = String(STEP_EXECUTE)
         var snapshots = List[ResolvedScanSnapshot]()
         _ = resolve_plan_binding_leaves(

@@ -126,8 +126,7 @@ def plan_has_served_open_leaf(
 ) -> Bool:
     """True iff `plan` holds a scan leaf over an open kind that `resolvers`
     serves, reached through plan children (an expression's subquery is not
-    descended, which `resolve_plan_binding_leaves` does; a caller that must
-    resolve a leaf inside a subquery does not gate on this)."""
+    descended)."""
     var tag = plan.tag
     if tag == PLAN_SCAN:
         return _is_served_open_leaf(plan, resolvers)

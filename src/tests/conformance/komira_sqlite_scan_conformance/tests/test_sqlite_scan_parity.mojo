@@ -44,7 +44,7 @@ from runtime_paths import data_path, read_data
 from scan_source.scan_params import ScanParams
 
 
-def _params() -> ScanParams:
+def _params() raises -> ScanParams:
     var p = ScanParams()
     p.put_str(String("path"), data_path("types.db"))
     p.put_str(String("table"), String("t"))

@@ -121,8 +121,8 @@ def test_table_binding_has_the_golden_fingerprint_and_its_fields() raises:
     assert_equal(b.snapshot_token, UInt64(0))
     assert_equal(b.orientation, SCAN_ORIENTATION_COLUMNAR)
     assert_equal(b.legacy_source_type, SCAN_LEGACY_SOURCE_TYPE_NONE)
-    assert_equal(b.gate.mode, GATE_SHAPED)
-    assert_false(b.gate.require_stat_friendly_col)
+    assert_equal(b.pushdown_gate.mode, GATE_SHAPED)
+    assert_false(b.pushdown_gate.require_stat_friendly_col)
 
 
 def test_query_binding_has_the_golden_fingerprint_with_every_arg_type() raises:
