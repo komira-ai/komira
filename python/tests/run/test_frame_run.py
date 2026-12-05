@@ -29,6 +29,9 @@ rows are compared with the rows worked out by hand:
   KomiraError "the session is closed" at each reader and at the terminal of a
   frame made before the close; the readers without `session=` share the
   process's default session; a Series of another frame is refused in a verb;
+  bytes that are not a plan envelope reach the engine, which refuses them
+  with status -3 and its `decode: ` last error (not a protobuf DecodeError
+  raised before the call);
 - an ABI 1.7 stand-in (in a new interpreter) refuses the plan door, and
   `Session.register` of Arrow data (ABI 1.9), with the message that names the
   call, the version it needs and the library; the refused registration has
@@ -951,6 +954,19 @@ def test_series_of_another_frame_refused(lib_dir):
             assert [r["v"] for r in got] == [2, 3, 4, 5, 6, 7], got
 
 
+def test_malformed_plan_refused_by_the_engine(lib_dir):
+    """Bytes that are not a plan envelope reach the engine, which refuses them with its last error, not a DecodeError."""
+    with workspace() as (s, p):
+        native = _native.load()
+        for plan in (b"plan", b"\xff"):
+            e = raised(lambda: s._plan_stream(plan))
+            assert isinstance(e, KomiraError) and e.status == -3, (plan, repr(e))
+            assert str(e) == native.last_error(s._ctx) and str(e).startswith("decode: "), (plan, str(e))
+            assert s._udf.root is None, (plan, s._udf.root)
+        # The session still answers.
+        assert by_id(rows_of(komira.read_parquet(p.parquet, session=s))) == ROWS
+
+
 def test_stand_in_refuses_plan_stream(lib_dir):
     """On an ABI 1.7 library the plan door and register refuse with the version message, and nothing else is refused."""
     assert child("stand_in", lib_dir) == "stand-in: done\n"
@@ -985,6 +1001,7 @@ TESTS = [
     test_closed_session,
     test_default_session,
     test_series_of_another_frame_refused,
+    test_malformed_plan_refused_by_the_engine,
     test_stand_in_refuses_plan_stream,
 ]
 

@@ -5,8 +5,9 @@ by path (`komira_udf_runtime_set`, ABI 1.12).
 
 `UdfRuntime` is a session's private scratch tree (`code/`, the code root, and
 `rt/`, the runtime's scratch) and the one-time `komira_udf_runtime_set`.
-`prepare` runs before each plan call: on the first plan with UDFs it sets the
-runtime, and for each UdfRef it writes the code objects the process captured
+`prepare` runs before each plan call: bytes it cannot parse as a
+`WirePlanEnvelope` are left to the engine to refuse; on the first plan with
+UDFs it sets the runtime, and for each UdfRef it writes the code objects the process captured
 under the code root. A runtime library the package does not carry (macOS) is
 not set, so the engine refuses the plan by name; so is a code object this
 process never captured.
@@ -56,11 +57,18 @@ class UdfRuntime:
 
     def prepare(self, native: _native.Native, ctx: int, plan: bytes) -> None:
         """Gets the session ready to run `plan`: nothing when its envelope
-        names no UDF."""
+        names no UDF, or when its bytes are not an envelope at all; the
+        engine then refuses them with its own error (on a library older than
+        the plan door, the error naming the version it needs)."""
+        from google.protobuf.message import DecodeError
+
         from .plan.v1 import plan_pb2
 
         envelope = plan_pb2.WirePlanEnvelope()
-        envelope.ParseFromString(plan)
+        try:
+            envelope.ParseFromString(plan)
+        except DecodeError:
+            return
         if not envelope.udfs:
             return
         if self._root is None:
