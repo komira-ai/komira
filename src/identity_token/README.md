@@ -12,8 +12,9 @@ nothing in that time. Signing and verification are `jose`'s.
 the claims, exactly these seven, in this order: `iss`, `sub`, `sub_kind`
 (`user`, `service` or `agent`), `aud`, `org`, `iat`, `exp`. An agent is its
 own principal: its `sub` is the agent's id, never the person who started
-it, and its claim is a person's in every member but `sub_kind`. `sub`, `aud` and `org` are `Uuid`s, written hyphenated and
-lower case; `iat` and `exp` are seconds since the epoch.
+it, and its claim is a person's in every member but `sub_kind`. `sub`,
+`aud` and `org` are `Uuid`s, written hyphenated and lower case; `iat` and
+`exp` are seconds since the epoch.
 
 - `exp = iat + 300` is computed inside the three constructors; none takes a
   lifetime.

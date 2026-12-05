@@ -6,8 +6,7 @@
 # =============================================================================
 #
 #   * `IdentityClaim.for_user` / `.for_service` / `.for_agent` — the seven
-#     claims `iss`,
-#     `sub`, `sub_kind`, `aud`, `org`, `iat`, `exp`, with
+#     claims `iss`, `sub`, `sub_kind`, `aud`, `org`, `iat`, `exp`, with
 #     `exp = iat + 300` fixed and an `iat` in microseconds refused
 #     (identity_claim.mojo);
 #   * `identity_signer`, `identity_keyring` and `mint_identity_token` — an

@@ -26,10 +26,10 @@
 # computed inside `IdentityClaim.for_user`, `IdentityClaim.for_service` and
 # `IdentityClaim.for_agent`, the constructors callers use (the parts
 # constructor is private by naming convention only; Mojo has no private
-# constructors). None takes a lifetime. All three refuse an `iat` that is not a plausible time in seconds
-# (`iat <= 0` or `iat >= IDENTITY_TOKEN_IAT_CEILING_S`): a time in
-# microseconds would make `exp` a date far in the future, a token no expiry
-# check refuses.
+# constructors). None takes a lifetime. All three refuse an `iat` that is
+# not a plausible time in seconds (`iat <= 0` or
+# `iat >= IDENTITY_TOKEN_IAT_CEILING_S`): a time in microseconds would make
+# `exp` a date far in the future, a token no expiry check refuses.
 #
 # The three constructors name the kind in the call: there is no constructor
 # that takes the kind as a value, so a mint cannot label a person's token
