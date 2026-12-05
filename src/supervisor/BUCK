@@ -6,7 +6,8 @@ load("@komira//tools/build/native:shared.bzl", "native_shared_library")
 # drain its output byte-for-byte, observe its exit through the reactor
 # (kqueue EVFILT_PROC on macOS, pidfd + epoll on Linux) and stop it with
 # SIGTERM -> grace -> SIGKILL. It depends on async_rt for the reactor's
-# kqueue / epoll subsystems.
+# kqueue / epoll subsystems, and on clock for run_with_timeout's monotonic
+# limit.
 
 # The C side: posix_spawnp with two pipes (optionally a new process group and
 # default signal dispositions), the environment reader, the waitpid decode,
@@ -36,6 +37,7 @@ mojo_library(
     deps = [
         ":komira_supervisor_proc",
         "//src/async_rt:async_rt",
+        "//src/clock:clock",
     ],
     test_srcs = [
         "tests/test_child_probe.mojo",
