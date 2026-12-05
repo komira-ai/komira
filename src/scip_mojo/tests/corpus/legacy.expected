@@ -8,3 +8,5 @@ struct-plain	12:8	Struct	scip-mojo . . . corpus/legacy/Legacy#	scip-mojo . . . c
 alias-legacy-member	13:11	Constant	scip-mojo . . . corpus/legacy/Legacy#Member.	scip-mojo . . . corpus/legacy/Legacy#
 fn-legacy-method	15:8	Method	scip-mojo . . . corpus/legacy/Legacy#method().	scip-mojo . . . corpus/legacy/Legacy#
 param-self	15:15	SelfParameter	local Legacy$method$self	scip-mojo . . . corpus/legacy/Legacy#method().
+del-legacy	18:8	Method	scip-mojo . . . corpus/legacy/Legacy#__deinit__().	scip-mojo . . . corpus/legacy/Legacy#
+param-self	18:22	SelfParameter	local Legacy$__deinit__$self	scip-mojo . . . corpus/legacy/Legacy#__deinit__().
