@@ -644,6 +644,13 @@ class Expr:
 
         return ExprDateTimeNameSpace(self)
 
+    @property
+    def struct(self):
+        """The field access of a struct expression (komira/pl/_struct.py)."""
+        from ._struct import ExprStructNameSpace
+
+        return ExprStructNameSpace(self)
+
 
 def _same(ref: Node) -> Node:
     return ref

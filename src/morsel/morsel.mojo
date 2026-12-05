@@ -56,6 +56,7 @@ from containers.slab import Slab
 from arrow.batch_format import BatchFormat, FormatKind
 
 from .bypass_ref import ParquetBypassRef
+from .struct_slice import struct_window
 from .varlen_slice import (
     _payload_window_shareable,
     _slice_variable_width,
@@ -1049,20 +1050,19 @@ def _slice_column(
             null_count=bool_null_count,
             offset=0,
         )
+    elif arrow_type == ArrowType.STRUCT:
+        var kids = Slab[Column[HeapRegion]].create(len(col._children))
+        for k in range(len(col._children)):
+            ref kid = col._children[k]
+            kids.append(_slice_column(kid, col._offset + start, length, kid.arrow_type))
+        return struct_window(col, start, length, kids^)
     else:
         # For other types, fall back to the 8-byte fixed-width path.
         # BOOL used to land here and is handled by its own arm above.
-        #
-        # ⚠ GUARD (string_t S0): the DICTIONARY arm immediately
-        # above was added because "without this branch the DICTIONARY column
-        # hits the 8-byte fixed-width fallback, which reads past the int32
-        # index buffer and drops _dict_data / _dict_size entirely". That is
-        # EXACTLY what still happens here to LARGE_STRING / LARGE_BINARY
-        # (Int64 offsets) and LIST / LARGE_LIST / MAP / STRUCT / UNION_* —
-        # the STRING/BINARY arm above does not match them, `_slice_fixed_width`
-        # reads length*8 bytes of UTF-8/child payload and returns
-        # `offsets=None` while copying `arrow_type` through. The DICTIONARY
-        # fix was never swept to its siblings; this is that sweep.
+        # ⚠ GUARD: the DICTIONARY arm above exists because this width-based
+        # copy drops what a layout carries beyond one value buffer. That holds
+        # for LARGE_STRING / LARGE_BINARY (Int64 offsets) and LIST / LARGE_LIST
+        # / MAP / UNION_* too, so the guard below refuses them (STRUCT has its arm).
         #
         # ⛔ THE WIDTH IS ASKED OF THE ONE TABLE; IT IS NOT THE CONSTANT 8.
         #    (, 2026-09-20)

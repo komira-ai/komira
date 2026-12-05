@@ -258,6 +258,15 @@ class Series:
             raise AttributeError(_accessors.accessor_message("dt", self._type), name="dt", obj=self)
         return _accessors.DatetimeMethods._of(self)
 
+    @property
+    def struct(self) -> _accessors.StructMethods:
+        """The field access of a struct Series (komira/_accessors.py);
+        `AttributeError` for a Series of another type."""
+        self._check_current()
+        if not _accessors.is_struct(self._type):
+            raise AttributeError(_accessors.accessor_message("struct", self._type), name="struct", obj=self)
+        return _accessors.StructMethods._of(self)
+
     def isin(self, values: object) -> Series:
         """Whether each value equals one of `values`, a list or tuple of at
         most 64 literals, as the OR of one comparison per value (each widened
@@ -630,9 +639,9 @@ class Series:
     # ---- attributes never fall through ----------------------------------
 
     def __getattr__(self, name: str) -> object:
-        # Python calls this after the `str` or `dt` property raised its
-        # AttributeError: the message is the accessor's, not "no attribute".
-        if name in ("str", "dt"):
+        # Python calls this after the `str`, `dt` or `struct` property raised
+        # its AttributeError: the message is the accessor's, not "no attribute".
+        if name in ("str", "dt", "struct"):
             raise AttributeError(_accessors.accessor_message(name, self._type), name=name, obj=self)
         message = None if name.startswith("_") else _refusals.refused(_refusals.SERIES, name)
         if message is None:

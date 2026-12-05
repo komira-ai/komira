@@ -1,6 +1,6 @@
 # =============================================================================
 # sql.sql_tvf_files and the pattern arms of sql.sql_tvf_bind and
-# sql.sql_catalog: a CSV or JSON Lines name that is a glob pattern.
+# sql.sql_catalog: a CSV or JSON name that is a glob pattern.
 # =============================================================================
 #
 # Every input file is written under $TEST_TMPDIR, in a folder of the test's
@@ -33,6 +33,18 @@
 #  13. SqlCatalog.add_sources: one source is a plain scan; two are a UNION ALL
 #      whose second branch is the second source, kept by table_of; none is
 #      refused.
+#  14. merge_json_schema of two STRUCT keys: the fields of both in first-seen
+#      order, BIGINT and DOUBLE fields make DOUBLE, a NULL field takes the
+#      other type in either order, and a field of two other types is refused
+#      word for word, named `key.field`.
+#  15. A JSON pattern over a file that is one array of records and a JSON
+#      Lines file: one schema whose STRUCT key has the fields of both, the
+#      array file's scan read as an array (`format=array` in its binding) and
+#      the lines file's not; `format='newline_delimited'` refuses the array
+#      file of the pattern by name.
+#  16. A JSON pattern whose STRUCT field is null in every record of one file
+#      and BIGINT in another reads it as BIGINT; null in every file, as
+#      VARCHAR, as one file reads it.
 
 from std.os import makedirs
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -48,6 +60,7 @@ from scan_source.source_variant import (
 )
 
 from sql.sql_ast import FromRelation, TvfOptions, TVF_CSV, TVF_JSON
+from sql.sql_tvf_options import JSON_FORMAT_NEWLINE_DELIMITED
 from sql.sql_catalog import SqlCatalog
 from sql.sql_tvf_bind import tvf_relation_scan, tvf_relation_schema
 from sql.sql_tvf_files import (
@@ -303,6 +316,73 @@ def test_json_merge_refuses_two_types() raises:
     )
 
 
+def _struct(name: String, var fields: List[String], var types: List[ArrowType]) -> Schema:
+    var f = Field(name, ArrowType.STRUCT, True)
+    for i in range(len(fields)):
+        f.add_child(fields[i], types[i], True)
+    var sb = SchemaBuilder()
+    sb.add_field(f)
+    return sb.build()
+
+
+def test_json_merge_unions_struct_fields() raises:
+    var a = _struct(
+        "u",
+        [String("name"), String("age")],
+        [ArrowType.STRING, ArrowType.INT64],
+    )
+    var b = _struct(
+        "u",
+        [String("email"), String("age")],
+        [ArrowType.STRING, ArrowType.FLOAT64],
+    )
+    var m = merge_json_schema(a, "f1", b, "f2")
+    assert_equal(m.num_columns(), 1)
+    var u = m.field_at_unchecked(0)
+    assert_true(u.arrow_type == ArrowType.STRUCT, "the key stays a struct")
+    assert_equal(u.num_children(), 3)
+    assert_equal(u.child_name(0), String("name"))
+    assert_true(u.child_arrow_type(0) == ArrowType.STRING, "name")
+    assert_equal(u.child_name(1), String("age"))
+    assert_true(u.child_arrow_type(1) == ArrowType.FLOAT64, "int then double")
+    assert_equal(u.child_name(2), String("email"))
+    assert_true(u.child_arrow_type(2) == ArrowType.STRING, "a new field")
+    var null_first = merge_json_schema(
+        _struct("u", [String("a")], [ArrowType.NULL]),
+        "f1",
+        _struct("u", [String("a")], [ArrowType.INT64]),
+        "f2",
+    )
+    assert_true(
+        null_first.field_at_unchecked(0).child_arrow_type(0) == ArrowType.INT64,
+        "null then int",
+    )
+    var null_last = merge_json_schema(
+        _struct("u", [String("a")], [ArrowType.BOOL]),
+        "f1",
+        _struct("u", [String("a")], [ArrowType.NULL]),
+        "f2",
+    )
+    assert_true(
+        null_last.field_at_unchecked(0).child_arrow_type(0) == ArrowType.BOOL,
+        "bool then null",
+    )
+
+
+def test_json_merge_refuses_a_struct_field_of_two_types() raises:
+    assert_equal(
+        _message_of_json_merge(
+            _struct("u", [String("age")], [ArrowType.INT64]),
+            _struct("u", [String("age")], [ArrowType.STRING]),
+        ),
+        "JSON_FILES_SCHEMA_MISMATCH: column 'u.age' is "
+        + String(ArrowType.STRING)
+        + " in 'f2.jsonl' and "
+        + String(ArrowType.INT64)
+        + " in the files before it, from 'f1.jsonl'",
+    )
+
+
 # =============================================================================
 # tvf_relation_schema / tvf_relation_scan over a pattern
 # =============================================================================
@@ -366,6 +446,55 @@ def test_json_pattern_is_a_union_of_scans() raises:
     assert_equal(first.binding_ref().name, d + "/a.jsonl")
     assert_equal(kids[1][].scan_data_ref().source.binding_ref().name, d + "/b.jsonl")
     assert_equal(kids[1][].output_schema.num_columns(), 3)
+
+
+def test_json_pattern_reads_an_array_file_and_a_lines_file() raises:
+    var d = _dir("pat_json_array")
+    _ = _put(d, "a.json", '[{"id": 1, "u": {"name": "ana"}}]')
+    _ = _put(d, "b.json", '{"id": 2, "u": {"age": 30}}\n')
+    var rel = _rel(d + "/*.json", TVF_JSON)
+    var schema = tvf_relation_schema(rel)
+    assert_equal(schema.num_columns(), 2)
+    var u = schema.field_at_unchecked(1)
+    assert_true(u.arrow_type == ArrowType.STRUCT, "u is a struct")
+    assert_equal(u.num_children(), 2)
+    assert_equal(u.child_name(0), String("name"))
+    assert_equal(u.child_name(1), String("age"))
+    var plan = tvf_relation_scan(rel)
+    assert_true(plan.is_union(), "two files are a union")
+    ref kids = plan.union_data_ref().children
+    ref first = kids[0][].scan_data_ref().source.binding_ref()
+    assert_equal(first.name, d + "/a.json")
+    assert_equal(first.params.get_str(String("format")), String("array"))
+    ref second = kids[1][].scan_data_ref().source.binding_ref()
+    assert_equal(second.name, d + "/b.json")
+    assert_false(second.params.has(String("format")), "lines has no format")
+    var opts = TvfOptions()
+    opts.json_format = JSON_FORMAT_NEWLINE_DELIMITED
+    var nd = FromRelation.tvf_of(d + "/*.json", TVF_JSON, opts^)
+    assert_equal(
+        _message_of_scan(nd),
+        "SQL bind error: read_json('" + d + "/a.json',"
+        + " format='newline_delimited'): the file is one JSON array, not"
+        + " one record per line; use format='auto' or 'array'",
+    )
+
+
+def test_json_pattern_types_a_field_null_in_one_file() raises:
+    var d = _dir("pat_json_null_field")
+    _ = _put(d, "a.jsonl", '{"u": {"a": null}}\n')
+    _ = _put(d, "b.jsonl", '{"u": {"a": 1}}\n')
+    var typed = tvf_relation_schema(_rel(d + "/*.jsonl", TVF_JSON))
+    var u = typed.field_at_unchecked(0)
+    assert_equal(u.num_children(), 1)
+    assert_true(u.child_arrow_type(0) == ArrowType.INT64, "takes b's type")
+    _ = _put(d, "n1.json", '{"u": {"a": null}}\n')
+    _ = _put(d, "n2.json", '[{"u": {"a": null}}]')
+    var untyped = tvf_relation_schema(_rel(d + "/n*.json", TVF_JSON))
+    assert_true(
+        untyped.field_at_unchecked(0).child_arrow_type(0) == ArrowType.STRING,
+        "null in every file",
+    )
 
 
 def test_pattern_matching_nothing_is_refused() raises:

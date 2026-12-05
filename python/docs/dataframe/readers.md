@@ -4,8 +4,15 @@
 header="infer")` (`header=None` for a file with no header line, whose
 columns are named `column0`, `column1`, ... as DuckDB names them; pandas
 would name them `0`, `1`, ...) and
-`komira.read_json(path, lines=True)` (one object per line; `lines=False` is
-refused). Each reads the file's schema now, so a missing file raises at the
+`komira.read_json(path, *, orient=None, lines=False)`: with `lines=False`
+(the default, as in pandas) a file that is one JSON array of records,
+`[{...}, {...}]`; with `lines=True` a file of one object per line. The file
+of the other kind is refused by name, and only the records orientation is
+read (`orient` is None or `"records"`). A record's nested object reads as a
+struct column (one level; a nested array, or an object inside the object, is
+refused by name); a struct column is selected, sorted by another column and
+read with `to_arrow()` as dicts, and `df["s"].struct.field("name")` takes one
+of its fields out as a column ([Series](series.md)). Each reads the file's schema now, so a missing file raises at the
 reader; paths are taken as `register_parquet` takes them. A URL (`s3://...`,
 `https://...`) is not a path: each reader, and `komira.pl.scan_*`, raises
 `UnsupportedOperation` (`STORAGE_URL_REFUSED`). For Parquet on `s3://`, `gs://`

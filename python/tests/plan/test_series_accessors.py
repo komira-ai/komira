@@ -710,8 +710,8 @@ def test_an_accessor_refuses_every_attribute_assignment_and_construction():
             assert e.args[0] == (
                 f"cannot set the attribute '{name}' of a komira {cls}: an accessor is part of a plan and does not change"
             ), e.args[0]
-    refuses(lambda: StringMethods(s), TypeError, "an accessor is taken from a Series: s.str or s.dt")
-    refuses(lambda: DatetimeMethods(), TypeError, "an accessor is taken from a Series: s.str or s.dt")
+    refuses(lambda: StringMethods(s), TypeError, "an accessor is taken from a Series: s.str, s.dt or s.struct")
+    refuses(lambda: DatetimeMethods(), TypeError, "an accessor is taken from a Series: s.str, s.dt or s.struct")
     assert raised(lambda: setattr(s, "str", 1)).args[0].startswith("cannot set the attribute 'str' of a komira Series")
 
 

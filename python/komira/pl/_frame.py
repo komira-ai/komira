@@ -43,6 +43,7 @@ from komira._ops import (
     Project,
     Sort,
     SortKey,
+    StructField,
     TopN,
     WindowExpr,
     and_all,
@@ -72,6 +73,7 @@ from ._dt import truncate_unit
 from ._expr import Expr, col, lit
 from ._group import LazyGroupBy, group_keys
 from ._scope import Broadcast, Scope, Windows
+from ._struct import struct_fields
 
 __all__ = ["LazyFrame", "LazyGroupBy", "concat", "scan_csv", "scan_ndjson", "scan_parquet"]
 
@@ -547,6 +549,31 @@ class LazyFrame:
         kept = filter_(_window.windowed(base, windows), Compare("eq", ref, Lit(1)))
         return self._with(Project(kept, tuple((c, ColRef(c)) for c in base.columns)), None)
 
+    def unnest(self, columns: str | list[str], *more_columns: str) -> LazyFrame:
+        """The frame with each named struct column replaced, in its place, by
+        its fields, each a column named by the field (a null struct gives a
+        null in each). A name that is not a struct column is refused, and so
+        is a field named like another column of the result."""
+        names = _names_of("unnest", (columns, *more_columns))
+        require_columns(names, self._plan.columns)
+        fields = {f.name: f for f in self._wire_fields()}
+        items = []
+        for c in self._plan.columns:
+            if c in names:
+                for name in struct_fields("unnest", fields[c]):
+                    items.append((name, StructField(ColRef(c), name)))
+            else:
+                items.append((c, ColRef(c)))
+        seen = set()
+        for name, _ in items:
+            if name in seen:
+                raise UnsupportedOperation(
+                    f"unnest: the column '{name}' would appear twice; rename the column or the "
+                    "struct's field first"
+                )
+            seen.add(name)
+        return self._row_verb(_project(self._plan, tuple(items)))
+
     def unpivot(
         self,
         on: str | list[str] | tuple[str, ...] | None = None,
@@ -916,6 +943,12 @@ def scan_ndjson(source: str | os.PathLike[str], *, session: Session | None = Non
     s = _session_of(session)
     path = _path_of("scan_ndjson", source)
     src = _encoder().binding_source(s._json_binding(path))
+    if _encoder().json_binding_is_array(src.binding):
+        name = os.path.basename(os.fspath(source)) or os.fspath(source)
+        raise UnsupportedOperation(
+            f"scan_ndjson reads one JSON object per line, and '{name}' is one JSON array of "
+            "records: read it with komira.read_json(path, lines=False)"
+        )
     return _scan_frame(s, path, "ndjson", src, src.binding.schema)
 
 

@@ -35,6 +35,7 @@ from sql.sql_bind_ops import (
 )
 from sql.sql_bind_scope import (
     CteScope, _date_to_days, BindScope, _resolve_col, _schema_has_col,
+    _bind_struct_field_ref, _is_struct_field_ref,
 )
 from sql.sql_bind_timestamp import _timestamp_literal_micros
 from sql.sql_catalog import SqlCatalog
@@ -229,6 +230,8 @@ def _bind_scalar(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: SqlCata
     subquery operand (SX_SUBQUERY) resolves its already-bound body by index
     in `prebound`."""
     if sx.tag == SX_COLUMN:
+        if _is_struct_field_ref(sx, schema, scope):
+            return _bind_struct_field_ref(sx, schema)
         return Expr.col_ref(_resolve_col(sx, schema, scope))
     if sx.tag == SX_INT:
         if _sx_is_big_int(sx):

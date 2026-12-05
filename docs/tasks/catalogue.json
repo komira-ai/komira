@@ -175,12 +175,12 @@
     "question": "How do I read a JSON file into a table?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2338"
+      "komira-ai/komira#2515"
     ],
     "forms": {
-      "sql": {"status": "partial", "issues": ["komira-ai/komira#2338"]},
+      "sql": {"status": "partial", "issues": ["komira-ai/komira#2515"]},
       "python": {"status": "partial"},
-      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2338"]},
+      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2515"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -284,8 +284,7 @@
     "question": "How do I read a JSON file and write the records to a database?",
     "status": "partial",
     "issues": [
-      "komira-ai/komira#2335",
-      "komira-ai/komira#2338"
+      "komira-ai/komira#2335"
     ],
     "forms": {
       "sql": {"status": "no-tab", "reason": "the task stores rows in a database, and komira's SQL writes to no database"},
@@ -600,10 +599,16 @@
     "slug": "flatten-nested-json-columns",
     "category": "Nested/JSON",
     "question": "How do I flatten nested JSON into columns?",
-    "status": "gap",
+    "status": "partial",
     "issues": [
-      "komira-ai/komira#2338"
-    ]
+      "komira-ai/komira#2515"
+    ],
+    "forms": {
+      "sql": {"status": "not-shown", "reason": "no SQL example yet"},
+      "python": {"status": "partial", "issues": ["komira-ai/komira#2515"]},
+      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+    }
   },
   {
     "rank": 46,

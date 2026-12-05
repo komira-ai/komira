@@ -1,7 +1,7 @@
 """`Session`: one engine context of libkomira and the tables registered on it,
 and `Result`, the answer of one `Session.sql` call.
 
-A session registers Parquet, CSV and newline-delimited JSON files as tables,
+A session registers Parquet, CSV and JSON files (one object per line, or one array of records) as tables,
 and the rows of a frame or of an object with the Arrow C stream interface
 (`register`, which copies them into a table the library holds), runs SQL
 over them (`komira_sql_stream`:
@@ -149,9 +149,10 @@ class Session:
             )
 
     def register_json(self, name: str, path: str | os.PathLike[str]) -> None:
-        """Registers the local newline-delimited JSON file at `path` (one
-        object per line) as the table `name`, the table SQL's `read_json`
-        makes of the same file.
+        """Registers the local JSON file at `path` (one object per line, or
+        one JSON array of objects) as the table `name`, the table SQL's
+        `read_json` makes of the same file. A record's nested object is a
+        STRUCT column.
 
         The engine infers the column names and types now, from the leading
         records, and every later query reads the file with them; a key a
@@ -348,8 +349,8 @@ class Session:
             )
 
     def _json_binding(self, path: str) -> bytes:
-        """The `WireScanBinding` bytes of the local newline-delimited JSON
-        file at the absolute `path` (`komira_json_binding`)."""
+        """The `WireScanBinding` bytes of the local JSON file (lines or an
+        array) at the absolute `path` (`komira_json_binding`)."""
         with self._held():
             return self._native.json_binding(self._live(), path)
 
