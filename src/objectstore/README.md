@@ -213,7 +213,7 @@ def main() raises:
     var parts = List[CompletedPart]()
     parts.append(CompletedPart(1, etag))
     _ = store.complete_upload(Path.parse("tables/b"), upload, parts, WritePrecondition.none())
-    _ = store.copy_object(key, meta.etag, Path.parse("tables/c"))
+    var copied = store.copy_object(key, meta.etag, Path.parse("tables/c"))
 
     var page = store.list_page(Path.parse("tables/"), None, 2)
     assert_equal(len(page.objects), 2)
@@ -221,7 +221,7 @@ def main() raises:
     assert_equal(len(rest.objects), 1)
     assert_true(not rest.next)  # the last page
 
-    store.delete_if_match(Path.parse("tables/c"), meta.etag)
+    store.delete_if_match(Path.parse("tables/c"), copied.etag)
 
     var faulty = FaultStore[SharedInMemoryConditionalStore](store.clone())
     faulty.fail_next(STORE_OP_GET, 1)

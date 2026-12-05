@@ -514,11 +514,22 @@ def _open_upload(root: String, key: String, upload: UploadId, verb: String) rais
 
 
 def _remove_upload(dir: String) raises:
-    """Remove an upload's files, then its directory."""
+    """Remove an upload: its `key` file first, which closes it (no verb finds
+    it after that), then its parts, then its directory."""
+    _remove_object_file(dir + "/key")
     var fnames = _list_dir_fnames(dir)
     for i in range(len(fnames)):
         _remove_object_file(dir + "/" + fnames[i])
     _remove_object_file(dir)
+
+
+def _drop_upload(dir: String):
+    """`_remove_upload` where the caller's answer is already decided: a part
+    renamed in after the listing leaves the directory behind, closed."""
+    try:
+        _remove_upload(dir)
+    except:
+        pass
 
 
 def local_create_upload(root: String, path: Path) raises -> UploadId:
@@ -538,7 +549,11 @@ def local_create_upload(root: String, path: Path) raises -> UploadId:
         if rc == 0:
             var key_bytes = List[UInt8]()
             key_bytes.extend(Span(key.as_bytes()))
-            _write_atomic(dir, dir + "/key", key_bytes)
+            try:
+                _write_atomic(dir, dir + "/key", key_bytes)
+            except e:
+                _drop_upload(dir)
+                raise e^
             return UploadId(id^)
         if rc != _eexist():
             raise _errno_error("mkdir", dir, rc)
@@ -602,7 +617,7 @@ def local_complete_upload(
         st.abandon()
         raise e^
     var meta = _publish(st, key, fpath, precond, verb)
-    _remove_upload(dir)
+    _drop_upload(dir)  # the object is written: completion has succeeded
     return meta^
 
 
