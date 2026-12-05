@@ -417,7 +417,21 @@ def test_expressions_over_aggregates() raises:
     )
     _check(
         "SELECT k, max(s) || 'x' AS c FROM t GROUP BY k",
-        "ERR: SQL not supported: the `||` string-concatenation operator. DuckDB's `||` PROPAGATES NULL (`'a' || NULL` is NULL) where this engine's only concatenation, `concat()`, SKIPS a NULL operand (`concat('a', NULL)` is 'a'), and answering one for the other would be wrong on every row with a NULL. The missing primitive is a STRING-typed NULL value in the plan (the CASE that would propagate the NULL has no string NULL to return). `concat(a, b)` is served for the NULL-skipping answer, and is EXACT wherever neither operand can be NULL."
+        "Project(exprs=[ColRef(k), Alias(When(WHEN UnaryOp(IS_NULL, ColRef(_agg_x0)) THEN Literal(ScalarValue(null, utf8)), ELSE StringFnN(op=0, n=2, ColRef(_agg_x0), Literal(ScalarValue(utf8, \"x\")))), \"c\")])\n"
+        "  Aggregate(group_by=[ColRef(k)], aggs=[MAX(ColRef(s)).alias(\"_agg_x0\")])\n"
+        "    Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+    _check(
+        "SELECT k, max(s) || NULL AS c FROM t GROUP BY k",
+        "Project(exprs=[ColRef(k), Alias(When(WHEN BinaryOp(OR, UnaryOp(IS_NULL, ColRef(_agg_x0)), UnaryOp(IS_NULL, Literal(ScalarValue(null, utf8)))) THEN Literal(ScalarValue(null, utf8)), ELSE StringFnN(op=0, n=2, ColRef(_agg_x0), Literal(ScalarValue(null, utf8)))), \"c\")])\n"
+        "  Aggregate(group_by=[ColRef(k)], aggs=[MAX(ColRef(s)).alias(\"_agg_x0\")])\n"
+        "    Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+    _check(
+        "SELECT k, NULL || max(s) AS c FROM t GROUP BY k",
+        "Project(exprs=[ColRef(k), Alias(When(WHEN BinaryOp(OR, UnaryOp(IS_NULL, Literal(ScalarValue(null, utf8))), UnaryOp(IS_NULL, ColRef(_agg_x0))) THEN Literal(ScalarValue(null, utf8)), ELSE StringFnN(op=0, n=2, Literal(ScalarValue(null, utf8)), ColRef(_agg_x0))), \"c\")])\n"
+        "  Aggregate(group_by=[ColRef(k)], aggs=[MAX(ColRef(s)).alias(\"_agg_x0\")])\n"
+        "    Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
     )
     _check(
         "SELECT k, max(s) ^@ 'a' AS c FROM t GROUP BY k",

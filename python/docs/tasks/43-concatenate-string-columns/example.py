@@ -2,6 +2,7 @@ from pathlib import Path
 
 import komira
 
+# Bo has no middle initial: an empty field, which read_csv reads as missing.
 Path("people.csv").write_text(
     "id,first,middle,last\n"
     "1,Ana,Q,Diaz\n"
@@ -9,15 +10,17 @@ Path("people.csv").write_text(
     "3,Cy,R,Ito\n"
 )
 
-with komira.Session() as s:
-    s.register_csv("people", "people.csv")
+df = komira.read_csv("people.csv")
 
-    # concat joins the values as they are.
-    full = s.sql("SELECT id, concat(first, ' ', last) AS name FROM people ORDER BY id")
-    print(full.to_arrow().to_pylist())
+# + joins string columns and text row by row.
+df["name"] = df["first"] + " " + df["last"]
 
-    # concat_ws puts a separator between the values and skips a missing one.
-    spaced = s.sql(
-        "SELECT id, concat_ws(' ', first, middle, last) AS name FROM people ORDER BY id"
-    )
-    print(spaced.to_arrow().to_pylist())
+# str.cat joins a column with others, sep between them. A missing value on
+# any side gives a missing result, as in pandas.
+df["full"] = df["first"].str.cat([df["middle"], df["last"]], sep=" ")
+
+# na_rep stands in for a missing value.
+df["full_or_dash"] = df["first"].str.cat([df["middle"], df["last"]], sep=" ", na_rep="-")
+
+for row in df.sort_values("id").materialize().to_arrow().to_pylist():
+    print(row)

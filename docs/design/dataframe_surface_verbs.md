@@ -723,7 +723,9 @@ Engine today: in its node.
 
 pandas-shaped (`km`):
 
-- `+` of strings, which builds an arithmetic `add`, not a concatenation
+- `+` of strings, which concatenates: a NULL on either side gives NULL, and a string plus a non-string raises `TypeError`
+- `s.str.cat()` with no `others` (not built), refused by name
+- `s.str.cat(others, sep=None, na_rep=None)`, `others` a Series or a list of Series of the same frame
 - `s.str.contains(p, regex=False)`
 - `s.str.endswith`
 - `s.str.len`

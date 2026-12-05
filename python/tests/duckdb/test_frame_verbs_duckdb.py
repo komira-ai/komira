@@ -1120,6 +1120,35 @@ STRS = [
 ]
 
 
+# ---- string + and Series.str.cat ----------------------------------------------
+# u is k cast to a string, so it is NULL on other rows than s is: each side has
+# NULLs, and s holds an empty string. A NULL on either side is a NULL in r,
+# as DuckDB's || has it.
+
+
+def cat_case(name, make, expr):
+    def program(d):
+        f = d[["n", "s", "k"]]
+        f = f.assign(u=f["k"].astype("string"))
+        return f.assign(r=make(f["s"], f["u"]))
+
+    return Case(name, program, "SELECT n, s, k, CAST(k AS VARCHAR) AS u, {} AS r FROM t".format(expr))
+
+
+CATS = [
+    cat_case("string + string", lambda s, u: s + u, "s || CAST(k AS VARCHAR)"),
+    cat_case("string + literal + string", lambda s, u: s + " " + u, "s || ' ' || CAST(k AS VARCHAR)"),
+    cat_case("literal + string", lambda s, u: ">" + s, "'>' || s"),
+    cat_case("string + literal", lambda s, u: s + "<", "s || '<'"),
+    cat_case("str.cat with a separator", lambda s, u: s.str.cat(u, sep="-"), "s || '-' || CAST(k AS VARCHAR)"),
+    cat_case(
+        "str.cat with na_rep",
+        lambda s, u: s.str.cat(u, na_rep="?"),
+        "coalesce(s, '?') || coalesce(CAST(k AS VARCHAR), '?')",
+    ),
+]
+
+
 # ---- Series.dt ---------------------------------------------------------------
 
 
@@ -1375,6 +1404,10 @@ def test_str_methods_equal_duckdb_string_functions(path):
     run_cases(path, STRS)
 
 
+def test_string_plus_and_str_cat_equal_duckdb_concatenation(path):
+    run_cases(path, CATS)
+
+
 def test_dt_fields_equal_duckdb_date_parts(path):
     run_cases(path, DTS)
 
@@ -1573,6 +1606,7 @@ def main(args):
     assert not FAILED, "{} cases failed:\n".format(len(FAILED)) + "\n".join(FAILED)
     lists = (
         CASTS,
+        CATS,
         CONCATS,
         COUNTS_BY_GROUP,
         DROPS,

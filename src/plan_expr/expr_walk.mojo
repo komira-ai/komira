@@ -788,6 +788,13 @@ def walk_expr_field[P: ColRefFieldPolicy](
             # ⚠ NULLABILITY IS `False`, matching every other literal here and
             # matching `broadcast_scalar`'s non-nullable `StringArray`.
             return Field("literal", ArrowType.STRING, False)
+        # ⚠ A STRING-TYPED NULL IS A STRING TOO. No DType names Utf8, so its
+        # type is `null_kind`, which `from_dtype` below never reads: without
+        # this arm it would be declared `ArrowType.NULL` while
+        # `broadcast_scalar` builds a STRING column of NULLs. Non-nullable,
+        # like every literal here.
+        if sv.is_null_string():
+            return Field("literal", ArrowType.STRING, False)
         # A typed NULL now
         # carries `dtype == DTYPE_NONE`; its declared logical type lives in
         # `null_type()`. Read it so a null-literal keeps its column type.

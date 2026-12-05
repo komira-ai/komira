@@ -171,7 +171,6 @@ STRING = _rows(
     ),
     (
         (
-            "cat",
             "extractall",
             "findall",
             "get",

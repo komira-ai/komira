@@ -39,7 +39,7 @@ comptime PPLAN_EQ_UNCOMPARABLE_OP: String = "PPLAN_EQ_UNCOMPARABLE_OP"
 
 
 def scalars_equal(a: ScalarValue, b: ScalarValue) -> Bool:
-    """Every one of the 19 fields. No kind-dependent shortcut: a field that is
+    """Every one of the 20 fields. No kind-dependent shortcut: a field that is
     "not meaningful for this kind" is still a field the codec either carried or
     lost, and a comparator that skips it cannot see the loss."""
     if a.dtype != b.dtype:
@@ -67,6 +67,8 @@ def scalars_equal(a: ScalarValue, b: ScalarValue) -> Bool:
     if a.ts_micros != b.ts_micros:
         return False
     if a.null_dtype != b.null_dtype:
+        return False
+    if a.null_kind != b.null_kind:
         return False
     if a.iv_months != b.iv_months or a.iv_days != b.iv_days:
         return False

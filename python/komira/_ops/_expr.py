@@ -118,6 +118,12 @@ class Lit:
 
 
 @dataclass(frozen=True, slots=True)
+class StringNull:
+    """A NULL whose type is string. `Lit(None)` is an int64 NULL; this is the
+    NULL a string CASE branch needs so that the branch has the CASE's type."""
+
+
+@dataclass(frozen=True, slots=True)
 class Compare:
     """A comparison of two values; the result is a predicate."""
 
@@ -510,6 +516,7 @@ Node = (
     | StructField
     | Alias
     | UdfCall
+    | StringNull
 )
 
 EXPR_NODES = (
@@ -532,6 +539,7 @@ EXPR_NODES = (
     StructField,
     Alias,
     UdfCall,
+    StringNull,
 )
 
 
@@ -572,6 +580,49 @@ def and_all(preds: tuple[Node, ...]) -> Node | None:
 def or_all(preds: tuple[Node, ...]) -> Node | None:
     """The predicates joined by `or`, left to right; None when there are none."""
     return _chain("or", preds) if preds else None
+
+
+def _is_text_literal(node: Node) -> bool:
+    return isinstance(node, Lit) and isinstance(node.value, str)
+
+
+def _is_null_propagating_concat(node: Node) -> bool:
+    """Whether `node` has the shape `concat_null_propagating` builds: one case
+    whose branch is a string NULL, over a `concat`."""
+    return (
+        isinstance(node, When)
+        and len(node.cases) == 1
+        and isinstance(node.cases[0][1], StringNull)
+        and isinstance(node.default, StringFnN)
+        and node.default.op == "concat"
+    )
+
+
+def _concat_part(node: Node) -> tuple[tuple[Node, ...], tuple[Node, ...]]:
+    """The NULL tests and the concat arguments an operand of
+    `concat_null_propagating` contributes."""
+    if _is_null_propagating_concat(node):
+        return (node.cases[0][0],), node.default.args
+    if _is_text_literal(node):
+        return (), (node,)
+    return (Unary("is_null", node),), (node,)
+
+
+def concat_null_propagating(left: Node, right: Node) -> Node:
+    """`left || right` as SQL has it: NULL when either operand is NULL, and
+    otherwise their concatenation. It is a CASE over the NULL tests with a
+    string NULL branch and a `concat` as the default (`concat` itself never
+    gives NULL). An operand that is such a CASE gives its test and its
+    arguments to this one, so `a + " " + b` is one CASE over three arguments;
+    a str literal needs no test. With no test to make, the answer is the
+    `concat` alone."""
+    tests_left, args_left = _concat_part(left)
+    tests_right, args_right = _concat_part(right)
+    concat = StringFnN("concat", args_left + args_right)
+    test = or_all(tests_left + tests_right)
+    if test is None:
+        return concat
+    return When(((test, StringNull()),), concat)
 
 
 def is_in(child: Node, values) -> Node:

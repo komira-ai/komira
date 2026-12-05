@@ -69,5 +69,5 @@ id	before	after
 ## Related
 
 - How do I filter rows where a text column contains a substring? (rank 41)
-- [How do I concatenate string columns?](../43-concatenate-string-columns/page.md) (rank 43)
+- How do I concatenate string columns? (rank 43)
 - [How do I split a string column into several columns?](../44-split-string-column-columns/page.md) (rank 44)

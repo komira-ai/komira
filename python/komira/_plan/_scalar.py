@@ -17,6 +17,9 @@ that kind builds (src/plan_expr/scalar_value.mojo):
     datetime.time      a time of day in microseconds (naive only)
     datetime.timedelta an interval of days and nanoseconds
 
+A NULL of type string has no Python value: the `StringNull` node is encoded
+by `string_null`, a NULL (`kind` DTYPE) whose `null_kind` is the string kind.
+
 Every scalar carries `kind` and `time_unit` (microseconds), the two enums the
 reader refuses at zero.
 """
@@ -149,13 +152,23 @@ def scalar(value: object, as_float: bool = False) -> pb.WireScalar:
     return s
 
 
+def string_null() -> pb.WireScalar:
+    """The `WireScalar` of a NULL whose type is string: an untyped NULL with
+    `null_kind` set to the string kind (the engine's `ScalarValue.null_string`)."""
+    s = pb.WireScalar(kind=vocab.SCALAR_KIND_DTYPE, time_unit=vocab.SCALAR_TIME_UNIT_MICRO)
+    s.null_kind = vocab.SCALAR_KIND_STRING
+    return s
+
+
 def literal_field(s: pb.WireScalar) -> pb.WireField:
     """The field the engine types a literal with (`walk_expr_field`,
     src/plan_expr/expr_walk.mojo): named `literal`, never nullable; a decimal
     keeps its precision (never 0 here) and scale, a string, date and timestamp have their own
-    types, and every other kind is typed by its DType (a NULL by the type it
-    stands for), which time, interval and binary do not have, so they are typed
+    types, a string-typed NULL is a string, and every other kind is typed by its
+    DType (a NULL by the type it stands for), which time, interval and binary do not have, so they are typed
     `null` as the engine types them."""
+    if s.kind == vocab.SCALAR_KIND_DTYPE and s.null_kind == vocab.SCALAR_KIND_STRING:
+        return field("literal", arrow_id("string"), False)
     if s.kind == vocab.SCALAR_KIND_DECIMAL128:
         f = field("literal", arrow_id("decimal128"), False)
         f.decimal_precision = s.dec128_precision
