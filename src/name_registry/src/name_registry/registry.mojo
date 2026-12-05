@@ -152,8 +152,8 @@ struct NameRegistry(Deinitable):
         name: StringLiteral, W: _ClaimWindow
     ](mut self, mut window: W) -> Bool:
         """`try_register`, with `window.in_window(self)` run in each claim
-        window: after a probe has seen a slot empty and before the
-        compare-and-swap that claims it. Tests put a second registration
+        window: after a probe has seen a slot empty and before the store
+        that claims it. Tests put a second registration
         there; `try_register` passes `_NoClaimWindow`, which runs nothing.
         """
         comptime h = _name_id_compute(name)
@@ -176,16 +176,11 @@ struct NameRegistry(Deinitable):
             var claimed = False
             if existing == UInt32(0):
                 window.in_window(self)
-                # Claim the slot only if it is still empty: the check and the
-                # claim are this one compare-and-swap. On failure `existing`
-                # becomes the id the slot now holds, which is never 0.
-                # SAFETY: as for the load above; the pointer is made after
-                # `in_window` returns and does not outlive the statement.
-                claimed = Atomic[UInt32].compare_exchange(
-                    UnsafePointer(to=self.entries[idx].name_id),
-                    existing,
-                    name_id,
-                )
+                # Claim the slot with a plain store, as main does: the check
+                # above and this store are two steps, so a registration that
+                # runs between them is overwritten.
+                self.entries[idx].name_id = name_id
+                claimed = True
             if existing == name_id:
                 return False
             if claimed:
