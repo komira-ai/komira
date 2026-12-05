@@ -18,6 +18,9 @@
 # Higher-level surfaces: HttpClient, request_writer, response_parser,
 # state_machine, Service/Layer.
 #
+# Ranged answers: ContentRange, parse_content_range and check_partial read a
+# 206's Content-Range and hold it against the range asked for.
+#
 # Connectors: TlsConnector, and SchemeConnector (plaintext or TLS, fixed
 # when it is made) with its production form KernelSchemeConnector.
 # =============================================================================
@@ -138,6 +141,11 @@ from .client import (
     build_delete_request,
     build_request_with_body,
     build_streaming_request,
+)
+from .content_range import (
+    ContentRange,
+    check_partial,
+    parse_content_range,
 )
 from .h2_client import (
     H2C_FLAG_GOAWAY_RECEIVED,
