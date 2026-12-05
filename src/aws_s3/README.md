@@ -22,6 +22,12 @@ UploadPart, CompleteMultipartUpload, AbortMultipartUpload):
   attempt and sends it over the http_core `Connector` it is given,
   retried as the AWS SDKs' standard mode retries.
 
+Three more operations serve a multipart upload that is resumed, cleaned up
+or assembled from existing objects: ListParts (the parts of one upload, in
+pages), ListMultipartUploads (the uploads in progress in a bucket) and
+UploadPartCopy (a part copied server side from a range of an existing
+object, with no body sent).
+
 Beyond the model, as botocore does: a 200 whose body is an `<Error>` is
 raised as an HTTP 500 on the operations where S3 answers that way;
 PutObject, UploadPart and DeleteObjects carry a CRC32 request checksum; an
@@ -122,6 +128,36 @@ var missing = AwsResponse.of_text(
 var info = aws_rest_xml_error(missing)
 assert_equal(info.status, 404)
 assert_equal(info.code, "NoSuchKey")
+```
+
+List the parts of an upload from a marker, and copy a range of an existing
+object in as its next part:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from aws_core import s3_copy_source
+from aws_s3.aws_s3 import S3ListPartsRequest, build_list_parts_request
+from aws_s3.aws_s3 import S3UploadPartCopyRequest, build_upload_part_copy_request
+
+var parts = S3ListPartsRequest(String("lake"), String("big.bin"), String("u1"))
+parts.set_part_number_marker(Int32(2))
+var list_req = build_list_parts_request(parts)
+assert_equal(list_req.method, "GET")
+assert_equal(list_req.uri, "/big.bin?part-number-marker=2&uploadId=u1")
+
+var copy = S3UploadPartCopyRequest(
+    String("lake"),
+    s3_copy_source(String("lake"), String("old.bin")),
+    String("big.bin"),
+    Int32(3),
+    String("u1"),
+)
+copy.set_copy_source_range(String("bytes=0-5242879"))
+var copy_req = build_upload_part_copy_request(copy)
+assert_equal(copy_req.method, "PUT")
+assert_equal(copy_req.uri, "/big.bin?partNumber=3&uploadId=u1")
+assert_equal(copy_req.header(String("x-amz-copy-source")), "lake/old.bin")
+assert_equal(copy_req.header(String("x-amz-copy-source-range")), "bytes=0-5242879")
 ```
 
 Resolve where a request goes: virtual-host addressing by default, path style
