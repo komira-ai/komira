@@ -12,6 +12,12 @@ Public surface:
   * PgError        — server ErrorResponse / transport error.
   * PgQueryOp / PgTxAsyncOp — poll-shaped query and transaction operations
     for a reactor-driven caller.
+  * PgCopyOutOp    — a poll-shaped `COPY ... TO STDOUT (FORMAT binary)`
+    decoded into PgCopyBatch rows, with `pg_describe_columns` and
+    `pg_copy_columns` (the column types it reads, refusing the others by
+    name) and `pg_cancel` (CancelRequest).
+  * PgTlsMode      — verify-full (the default) or require; PgSite builds
+    the named refusals (`DATABASE_*`, `STORAGE_MALFORMED`).
 
 Substrate: async_rt (TCP, reactor, DNS), komira_http's TLS layer (s2n),
 crypto (SHA-256 / HMAC / PBKDF2 / CSPRNG) and encoding (base64).
@@ -33,10 +39,49 @@ from .pg_types import (
     OID_TIMESTAMPTZ,
     OID_TEXT_ARRAY,
 )
-from .connection import PgConfig, PgConnection, PreparedStatement
+from .connection import (
+    PgConfig,
+    PgConnection,
+    PreparedStatement,
+    pg_refuse_auth_method,
+)
+from .pg_config import PgCancelKey, PgSite, PgTlsMode
+from .pg_copy_frame import (
+    PgCopyBatch,
+    PgCopyFrame,
+    PG_COPY_BATCH,
+    PG_COPY_ERR,
+    PG_COPY_PENDING,
+    PG_COPY_READY,
+)
+from .pg_copy_op import (
+    PgCopyOutOp,
+    pg_cancel,
+    pg_describe_columns,
+    pg_send_cancel,
+)
+from .pg_copy_types import (
+    PgCopyColumn,
+    pg_copy_columns,
+    PG_COL_BIGINT,
+    PG_COL_BLOB,
+    PG_COL_BOOLEAN,
+    PG_COL_DATE,
+    PG_COL_DECIMAL,
+    PG_COL_DOUBLE,
+    PG_COL_FLOAT,
+    PG_COL_INTEGER,
+    PG_COL_SMALLINT,
+    PG_COL_TIME,
+    PG_COL_TIMESTAMP,
+    PG_COL_TIMESTAMPTZ,
+    PG_COL_VARCHAR,
+)
 from .pg_tls import (
     PgReactorStream,
+    PgTlsHandshake,
     pg_reactor_connect,
+    pg_ssl_reply_check,
     PG_RECV_DONE,
     PG_RECV_PENDING,
     PG_RECV_EOF,

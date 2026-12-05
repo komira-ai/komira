@@ -7,7 +7,7 @@ Services keep durable state in tables, such as job queues, sessions and deployme
 This doc governs two libraries:
 
 - `db` (`src/db`): the `Database` and `SqlDatabase` traits, the operation value types and their shared SQL rendering, the `DbStorable` row-type contract and `Store`, `MigrationRunner`, the generic `Pool`, and the value carriers. It holds no driver and depends on neither backend.
-- `db_postgres` (`src/db_postgres`): the Postgres driver, `PgDatabase` and `PgPool`, and its wire client under `wire/`: a Postgres client for wire protocol version 3. It does SSLRequest and TLS, SCRAM-SHA-256, the extended query protocol with a binary codec, and poll-shaped query and transaction operations. It depends on `db`.
+- `db_postgres` (`src/db_postgres`): the Postgres driver, `PgDatabase` and `PgPool`, and its wire client under `wire/`: a Postgres client for wire protocol version 3. It does SSLRequest and TLS, SCRAM-SHA-256, the extended query protocol with a binary codec, poll-shaped query and transaction operations, and a poll-shaped binary COPY reader for reading a table or a query result into a frame. It depends on `db`.
 - `db_sqlite` (`src/db_sqlite`): the SQLite driver, `SqliteDatabase`, over `libsqlite3`. It depends on `db`.
 
 Out of scope:
@@ -88,11 +88,15 @@ Table names, column names and phase values are spliced into the SQL text. Only `
 
 ### How does the Postgres client connect and run a query?
 
-`PgConnection.connect` (`db_postgres/wire/connection.mojo`) opens TCP on the caller's reactor and sends an SSLRequest. On an `'S'` reply, `pg_reactor_connect` (`pg_tls.mojo`) runs a TLS handshake under s2n's `default_tls13` policy, through the s2n client in `komira_http`. The connection then sends a StartupMessage and completes SCRAM-SHA-256 (`scram.mojo`). The client nonce is 24 bytes from the system CSPRNG, base64-encoded, and the server nonce must start with it. The client proof uses PBKDF2-HMAC-SHA-256, and the server signature is compared in constant time. A server that refuses TLS, answers the startup with anything other than an SASL request, or sends a wrong signature makes `connect` raise.
+`PgConnection.connect` (`db_postgres/wire/connection.mojo`) opens TCP on the caller's reactor and sends an SSLRequest. On an `'S'` reply, `pg_reactor_connect` (`pg_tls.mojo`) runs a TLS handshake under s2n's `default_tls13` policy, through the s2n client in `komira_http`, in the `PgConfig`'s `tls` mode: `verify-full` (the default) checks the server's certificate chain against the trust store and its host name against the configured host, and a certificate that fails is `DATABASE_TLS_VERIFY_FAILED`; `require` encrypts without the check. The connection then sends a StartupMessage (with `client_encoding` `UTF8`) and completes SCRAM-SHA-256 (`scram.mojo`). A server that asks for an MD5 or a cleartext password is refused by name, `DATABASE_AUTH_METHOD_UNSUPPORTED` with `method=md5` or `method=cleartext`. The startup's tail keeps the server's BackendKeyData as a `PgCancelKey`. The client nonce is 24 bytes from the system CSPRNG, base64-encoded, and the server nonce must start with it. The client proof uses PBKDF2-HMAC-SHA-256, and the server signature is compared in constant time. A server that refuses TLS (`DATABASE_TLS_REQUIRED`), answers the startup with anything other than an SASL request, or sends a wrong signature makes `connect` raise.
 
 `PgDatabase.execute` and `query` run each statement through the extended protocol. `prepare` sends Parse and Describe, `execute_prepared` or `query_prepared` sends Bind, Execute and Sync, and `close_prepared` closes the statement, all on each call. Bind sends every parameter in binary format and requests every result column in binary, and the codec covers ten type OIDs (`pg_types.mojo`): BOOL, BYTEA, INT4, INT8, TEXT, VARCHAR, UUID, JSONB, TIMESTAMPTZ and TEXT[]. Parse declares no parameter types, so the server infers each `$N` type from the statement. `_oid_for_logical` maps each logical type to one of the ten, and tags a float or text value TEXT. `_render_pg_cell` decodes the ten and returns any other column's raw binary body as text (see limits). `begin`, `commit` and `rollback` run `BEGIN`, `COMMIT` and `ROLLBACK` through the simple-query path.
 
 Two operations serve handlers that must not block a worker. `PgQueryOp` (`pg_query_op.mojo`) runs one Bind, Execute and Sync round trip on a prepared statement as a start, poll and take state machine, with a framing cursor that resumes a message split across reads. `PgTxAsyncOp` (`pg_tx_op.mojo`) runs `BEGIN`, an ordered list of steps and `COMMIT` on one connection it owns, and switches to `ROLLBACK` on the first error. `PgDatabase.into_conn` moves the connection out of the driver for them.
+
+### How does the Postgres client read a table or a query result?
+
+The database sources ([database_source.md](database_source.md)) read through three functions of `db_postgres.wire`. `pg_describe_columns` (`pg_copy_op.mojo`) sends Parse and Describe for the SELECT on the unnamed statement and returns its columns with their type modifiers; `pg_copy_columns` (`pg_copy_types.mojo`) maps each type OID to the type it reads as, a numeric of precision 38 or less to DECIMAL and any other numeric to DOUBLE, and refuses an unmapped OID by name (`DATABASE_TYPE_UNSUPPORTED`) before any row is read. `PgCopyOutOp` then sends `COPY (SELECT ...) TO STDOUT (FORMAT binary)` and reads its answer as a start, poll and take state machine over a connection it owns. Its `PgCopyFrame` (`pg_copy_frame.mojo`) checks the binary COPY header (a critical flag bit is `DATABASE_PROTOCOL_UNSUPPORTED`), decodes each field with the decoder of its column's type, and fills `PgCopyBatch`es of a set number of rows, so the reader never holds the whole result. A malformed COPY (`STORAGE_MALFORMED`), a value its column's type cannot hold (`DATABASE_VALUE_UNREPRESENTABLE`, such as a numeric NaN read as DECIMAL or a date outside DuckDB's range) and a connection that ends mid-COPY (`DATABASE_TRANSPORT`) close the connection; a server error (`DATABASE_SERVER_ERROR` with its SQLSTATE) leaves it at ReadyForQuery. `pg_cancel` sends a CancelRequest with the session's `PgCancelKey` on a connection of its own, in the same TLS mode.
 
 ### How are connection pools and migrations handled?
 
@@ -161,7 +165,7 @@ Two operations serve handlers that must not block a worker. `PgQueryOp` (`pg_que
 **Alternatives weighed.**
 
 - Text format: a second parse path and the server's text-parse ambiguity for timestamps.
-- A general type system (NUMERIC, ranges, enums, composite types), COPY, LISTEN/NOTIFY and other authentication methods: the client was scoped to what its tables and queries use.
+- A general type system (ranges, enums, composite types), LISTEN/NOTIFY and other authentication methods: the client was scoped to what its tables and queries use. The binary COPY reader decodes its own set of types, the database source's (NUMERIC among them); it reads and never binds them.
 
 **Revisit if.** A consumer needs a type outside the set, or a server without SCRAM.
 
@@ -169,7 +173,7 @@ Two operations serve handlers that must not block a worker. `PgQueryOp` (`pg_que
 
 - **`conditional_update` returns 0, not an error, when the guard fails.** Stores turn 0 into their own concurrent-modification error. Nothing in this tree tests it.
 - **A backend without a SQL evaluator never drops a raw-expression term it cannot evaluate.** `classify_raw_expr` marks it unevaluable and the driver raises `raw_expr_refusal`. Nothing in this tree tests it, and no driver in this tree calls it.
-- **The Postgres client checks the server's SCRAM signature.** `connect` raises when `verify_server_signature` fails. `test_scram_and_pgwire` tests the RFC 7677 exchange and the nonce generator. No test drives `connect` against a wrong signature, and none tests that the client never falls back to plaintext.
+- **The Postgres client checks the server's SCRAM signature.** `connect` raises when `verify_server_signature` fails. `test_scram_and_pgwire` tests the RFC 7677 exchange and the nonce generator. No test drives `connect` against a wrong signature. `test_pg_tls_and_auth` tests that an `N` answer to SSLRequest, an MD5 request and a cleartext request are refused.
 - **Each driver owns its connection by value.** `PgDatabase(conn^)` moves a connection in and `into_conn` moves it out. `SqliteDatabase` holds its `sqlite3*` handle privately and passes it only to `libsqlite3`. Enforced by the move-only types.
 - **A pool never holds a resource across an idle park, and reuse does not reconnect.** Enforced by `test_no_resource_held_across_idle_park_generic` and `test_reacquire_does_not_reconnect_generic`, which read `connects_made()`.
 
@@ -188,6 +192,8 @@ Two operations serve handlers that must not block a worker. `PgQueryOp` (`pg_que
 | `src/db/pool.mojo` | the generic pool | `Pool`, `PooledResource` |
 | `src/db/migration.mojo`, `blocking.mojo` | migrations, and blocking wrappers that run a call on a one-shot runtime | `MigrationRunner`, `Migration`, `db_blocking_query` |
 | `src/db_postgres/wire/connection.mojo`, `pg_tls.mojo`, `scram.mojo`, `pgwire.mojo` | connect, TLS, SCRAM, framing | `PgConfig`, `PgConnection`, `pg_reactor_connect`, `verify_server_signature` |
+| `src/db_postgres/wire/pg_config.mojo`, `pg_statement.mojo` | connection parameters, TLS modes, refusal messages, the cancel key; prepared statements | `PgConfig`, `PgTlsMode`, `PgSite`, `PgCancelKey`, `PreparedStatement` |
+| `src/db_postgres/wire/pg_copy_types.mojo`, `pg_copy_frame.mojo`, `pg_copy_op.mojo` | the binary COPY reader: type mapping and decoders, framing and batches, the operation, describe and cancel | `pg_copy_columns`, `PgCopyFrame`, `PgCopyBatch`, `PgCopyOutOp`, `pg_describe_columns`, `pg_cancel` |
 | `src/db_postgres/wire/pg_types.mojo`, `pg_binary.mojo`, `pg_query_op.mojo`, `pg_tx_op.mojo` | types, binary codec, poll-shaped operations | `PgValue`, `PgRow`, `PgQueryOp`, `PgTxAsyncOp` |
 
 Entry points:
@@ -205,7 +211,9 @@ Each library lists its test files in `test_srcs` in its `BUCK` file, so building
 | `src/db/tests/test_due_claim` | `DueQueue` over a recording database in the Postgres and SQLite dialects: the exact read and guarded updates, the earliest due row claimed first, a lost update moving on to the next row, a claimant that loses every row getting None, a stale release changing nothing, a release with and without a next due time, an integer key bound as an integer, and the refusals (a lease that is not positive or overflows, a NULL key or version, an update of the due or version column) |
 | `src/tests/conformance/komira_db_conformance` (`due_checks.mojo`) | `DueQueue` against a real SQLite database and the Firestore driver over its mock: claims in due order that skip a row due later and a NULL row, a live lease that is not claimable and a lapsed one that is, two claimants of one row where one wins, and a stale release that changes nothing. The Postgres target compiles these checks but does not run them without a server |
 | `src/db_postgres/tests/test_scram_and_pgwire`, `test_binary_codec`, `test_pgrow_accumulation` | the RFC 7677 SCRAM vector, PBKDF2, the CSPRNG nonce, message framing and parsing, the binary codec, row accumulation |
+| `src/db_postgres/tests/test_pg_copy_frame`, `test_pg_copy_op`, `test_pg_copy_types` | the binary COPY reader: every mapped type's decoder at its boundaries (integer limits, numeric of 38 and 39 digits, NaN and the infinities, DuckDB's date and timestamp ranges), the header's critical flag, a wrong field count and other malformed COPY bytes, an unmapped OID, batches, a reset mid-COPY, a server error, describe and the CancelRequest bytes, over a loopback TLS session |
 | `src/db_postgres/tests/test_pg_query_op_poll`, `test_pg_tx_op_sequence`, `test_dns_resolve_pg_host` | the poll-shaped query and transaction operations, host name resolution |
+| `src/db_postgres/tests/test_pg_tls_and_auth` | the TLS modes (`verify-full` refusing an untrusted certificate, `require` completing), a reset during the handshake, the SSLRequest answer, and the refusal of MD5 and cleartext passwords |
 | `src/db_sqlite/tests/test_dbstorable_sqlite_crud` (a standalone `mojo_test`, `:test_dbstorable_sqlite_crud`) | a `.proto` through `mojo_db_proto_library` to a generated `DbStorable`, stored through `Store[SqliteDatabase]` on an in-memory database: the generated `column_types()`, DDL, INSERT, `to_row` and `from_row` for each column kind except float, nested message, repeated enum or message, and serial (`tests/records.proto` says why), NULL and present optional columns, a renamed column, the DEFAULT, UNIQUE, PRIMARY KEY and NOT NULL constraints, get by key, update, list and delete; and `put`, `create_if_absent`, `conditional_update`, `query_rows` and `delete_where` against SQLite. It also links the static SQLite |
 
 Run: `./buck2 build //src/db:db //src/db_postgres:db_postgres //src/db_sqlite:db_sqlite` and `./buck2 test //src/db_sqlite:test_dbstorable_sqlite_crud`.
@@ -214,8 +222,8 @@ Not tested: no test in this tree reaches a Postgres server. Nothing tests `PgDat
 
 ## What are its limits and open questions?
 
-- **Limit: certificate checks are off by default.** `PgConfig` sets `verify_cert = False`, and it has no field for a CA bundle. When `verify_cert = True`, the handshake keeps s2n's default certificate verification.
-- **Limit: no plaintext Postgres.** `pg_reactor_connect` raises when the server refuses TLS, even with `require_tls = False`.
+- **Limit: no CA bundle.** `PgConfig` has no field for one: `verify-full` checks the server's certificate against s2n's default trust store, and a server whose certificate it cannot check is reached only with `require`.
+- **Limit: no plaintext Postgres.** `pg_reactor_connect` raises `DATABASE_TLS_REQUIRED` when the server refuses TLS.
 - **Limit: every statement is prepared and closed on each call.** `PgDatabase` has no statement cache.
 - **Limit: `claim_rows` ignores its filter and order.** Both SQL drivers claim by `phase_col == from_phase` in `created_at` order, on the key column `id`.
 - **Limit: `DbRow` has no boolean or float getter.** Those values come back as canonical text.
