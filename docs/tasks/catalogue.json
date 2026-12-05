@@ -572,7 +572,7 @@
     "forms": {
       "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "works"},
+      "typescript": {"status": "no-tab", "reason": "the TypeScript package takes no SQL and has no frame, so it has no verb that joins string columns"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },

@@ -1,6 +1,6 @@
 # How do I concatenate string columns?
 
-In SQL, `concat(a, ' ', b)` joins columns, `concat_ws(' ', a, b, c)` joins them with a separator and skips a missing one, and `a || b` joins them and gives NULL if either is NULL; on the pandas-shaped frame, `+` and `Series.str.cat` do the same as pandas.
+On the pandas-shaped frame, `+` joins string columns and text row by row, and `Series.str.cat` joins a column with others and a separator; a missing value gives a missing result, as in pandas.
 
 <!-- include example.py -->
 ```python
@@ -8,6 +8,7 @@ from pathlib import Path
 
 import komira
 
+# Bo has no middle initial: an empty field, which read_csv reads as missing.
 Path("people.csv").write_text(
     "id,first,middle,last\n"
     "1,Ana,Q,Diaz\n"
@@ -15,55 +16,37 @@ Path("people.csv").write_text(
     "3,Cy,R,Ito\n"
 )
 
-with komira.Session() as s:
-    s.register_csv("people", "people.csv")
-
-    # concat joins the values as they are.
-    full = s.sql("SELECT id, concat(first, ' ', last) AS name FROM people ORDER BY id")
-    print(full.to_arrow().to_pylist())
-
-    # concat_ws puts a separator between the values and skips a missing one.
-    spaced = s.sql(
-        "SELECT id, concat_ws(' ', first, middle, last) AS name FROM people ORDER BY id"
-    )
-    print(spaced.to_arrow().to_pylist())
-
-    # || gives NULL if either side is NULL (as in DuckDB), unlike concat.
-    piped = s.sql("SELECT id, first || ' ' || last AS name FROM people ORDER BY id")
-    print(piped.to_arrow().to_pylist())
-
-    # The empty middle on row 2 is NULL, so that whole row is None here.
-    piped_mid = s.sql(
-        "SELECT id, first || ' ' || middle || ' ' || last AS name FROM people ORDER BY id"
-    )
-    print(piped_mid.to_arrow().to_pylist())
-
-# pandas-shaped: + joins string columns, and a missing value gives a missing result.
 df = komira.read_csv("people.csv")
+
+# + joins string columns and text row by row.
 df["name"] = df["first"] + " " + df["last"]
-df["with_middle"] = df["first"].str.cat(df["middle"], sep=" ")
-print(df.sort_values("id").materialize().to_arrow().to_pylist())
+
+# str.cat joins a column with others, sep between them. A missing value on
+# any side gives a missing result, as in pandas.
+df["full"] = df["first"].str.cat([df["middle"], df["last"]], sep=" ")
+
+# na_rep stands in for a missing value.
+df["full_or_dash"] = df["first"].str.cat([df["middle"], df["last"]], sep=" ", na_rep="-")
+
+for row in df.sort_values("id").materialize().to_arrow().to_pylist():
+    print(row)
 ```
 
 Output:
 
 <!-- include expected_output.txt -->
 ```text
-[{'id': 1, 'name': 'Ana Diaz'}, {'id': 2, 'name': 'Bo Lee'}, {'id': 3, 'name': 'Cy Ito'}]
-[{'id': 1, 'name': 'Ana Q Diaz'}, {'id': 2, 'name': 'Bo Lee'}, {'id': 3, 'name': 'Cy R Ito'}]
-[{'id': 1, 'name': 'Ana Diaz'}, {'id': 2, 'name': 'Bo Lee'}, {'id': 3, 'name': 'Cy Ito'}]
-[{'id': 1, 'name': 'Ana Q Diaz'}, {'id': 2, 'name': None}, {'id': 3, 'name': 'Cy R Ito'}]
-[{'id': 1, 'first': 'Ana', 'middle': 'Q', 'last': 'Diaz', 'name': 'Ana Diaz', 'with_middle': 'Ana Q'}, {'id': 2, 'first': 'Bo', 'middle': None, 'last': 'Lee', 'name': 'Bo Lee', 'with_middle': None}, {'id': 3, 'first': 'Cy', 'middle': 'R', 'last': 'Ito', 'name': 'Cy Ito', 'with_middle': 'Cy R'}]
+{'id': 1, 'first': 'Ana', 'middle': 'Q', 'last': 'Diaz', 'name': 'Ana Diaz', 'full': 'Ana Q Diaz', 'full_or_dash': 'Ana Q Diaz'}
+{'id': 2, 'first': 'Bo', 'middle': None, 'last': 'Lee', 'name': 'Bo Lee', 'full': None, 'full_or_dash': 'Bo - Lee'}
+{'id': 3, 'first': 'Cy', 'middle': 'R', 'last': 'Ito', 'name': 'Cy Ito', 'full': 'Cy R Ito', 'full_or_dash': 'Cy R Ito'}
 ```
 
 ## Notes
 
-- `concat` and `concat_ws` both skip a NULL value, as in DuckDB: `concat('Cy', NULL)` is `'Cy'`. `concat_ws` also leaves out the separator for it, which is why the second row above has no double space.
-- `||` gives NULL if either side is NULL, as in DuckDB, which differs from `concat` and `concat_ws`: they skip a NULL. A chain such as `first || ' ' || middle || ' ' || last` is NULL when any one value is NULL. The CSV reader reads an empty field as NULL, which is why `concat_ws` leaves out row 2's middle (`'Bo Lee'`, one space) and `||` gives `None` for that row.
-- `+` on string Series and `str.cat(others, sep=...)` give a missing value where either side is missing, as pandas does, so `df["first"].str.cat(df["middle"], sep=" ")` is `None` on row 2. `str.cat`'s `na_rep` fills a missing value with the given text instead.
-- `str.cat()` with no `others` would reduce a whole column to one string, and is refused by name.
-- `+` of a string and a number is refused (`TypeError`), as in pandas. A non-string operand of `||` is refused at bind; cast it to text first.
-- `concat` takes string columns only: `concat(1, first)` is refused, so cast a number to text first.
+- `+` on string Series and `str.cat(others, sep=...)` give a missing value where any side is missing, as pandas does. The CSV reader reads Bo's empty middle field as missing, so his `full` is `None`.
+- `str.cat`'s `na_rep` puts the given text in place of a missing value, so Bo's `full_or_dash` is `'Bo - Lee'`.
+- `others` is a Series of the same frame, or a list of them. `str.cat()` with no `others` would reduce a whole column to one string, and is refused by name.
+- `+` of a string Series and a number raises `TypeError`, as in pandas. Convert the number to text first.
 
 ## Related
 

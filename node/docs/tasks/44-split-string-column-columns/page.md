@@ -63,4 +63,4 @@ id	first	last	full_name
 
 - How do I filter rows where a text column contains a substring? (rank 41)
 - [How do I lowercase, trim and replace text in a column?](../42-lowercase-trim-replace-text-column/page.md) (rank 42)
-- [How do I concatenate string columns?](../43-concatenate-string-columns/page.md) (rank 43)
+- How do I concatenate string columns? (rank 43)
