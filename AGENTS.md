@@ -263,6 +263,17 @@ holds M1 and M4 to M8.
     refuses a row that follows one that sorts after it.
   - `docs/index.md`: both tables are in the order `LC_ALL=C sort -f` gives their lines, one design
     doc per row (no check reads it).
+- **P13 in Mojo and BUCK.** How the code keeps P13:
+  - A total that changes when a member is added is derived from what it counts: a comptime sum of
+    the constants it adds up, or `len(...)` of the list in BUCK passed to the test as a define. A
+    test asserts what the total protected (the members agree with their other copy, nothing staged
+    is lost), not the number.
+  - A block that is not sorted yet is not re-sorted to make room: a new entry goes on its own line
+    directly after the existing entry that sorts last before it (first when none does). Two entries
+    that sort into the same gap still conflict; the second to merge keeps both lines.
+  - Order that has meaning stays as it is: dispatch tables, the slots of a variant, match arms,
+    `PERF-CRITICAL` blocks, and numbered vocabularies, where a new member takes the next free number
+    and the pull request says which numbers it took.
 
 ## Keeping the shared core
 
