@@ -107,7 +107,7 @@ Fixed before this design, and not reopened here:
 | | Mojo: the untyped SDK, `komira` | Mojo direct, the typed SDK, `komira_direct` |
 |---|---|---|
 | what the user writes | a polars-shaped `LazyFrame` over files (`scan_parquet`, `filter`, `select`, `with_columns`, `group_by(...).agg(...)`, `sort`, `head`, `collect`), run as a logical plan; reads rows back | the physical plan itself, in Mojo types (`PhysicalPlan`, `PipelineId`, its expressions and aggregates): pipelines, their operators and the step that ends each, run as written |
-| when names and types are checked | at run time: `collect` checks a frame's names and types against the files' schema before it sends the plan, and the library binds the plan | the plan's shape when the user's program is compiled; its columns against the files' schemas when the plan is submitted (§5). Schemas as compile-time values are the subject of komira-ai/komira#2560 (§6) |
+| when names and types are checked | at run time: `collect` checks a frame's names and types against the files' schema before it sends the plan, and the library binds the plan | the plan's shape when the user's program is compiled; its columns against the files' schemas when the plan is submitted (§5). Schemas as compile-time values are the subject of [komira_direct.md](komira_direct.md) (§6) |
 | what it rests on | the shared library's C interface (§1 to §3) | the engine's Mojo libraries, linked into the user's program (§5) |
 | what installing it compiles | `komira` and the 19 libraries of its closure (§4); no engine | `komira_direct` and the 88 libraries of its closure (`sdk_exec`, its 86 and `komira_error`), the engine among them; of these, 58 packages are still to publish (§5) |
 | built | first: slice 1 is on `main`, not yet published | after `komira` (slices 6 to 10) |
@@ -988,7 +988,7 @@ execution path not kept", [port_audit/sdk_group.md](port_audit/sdk_group.md)), a
 such a program end to end. If it comes, it is more of `komira_direct`'s builder, raising the same
 `komira_error.KomiraError`, and it publishes the libraries it adds beyond the engine's closure
 (`eval`, `op_agg_stage` and `op_join_stage` among them). This design gives it no slice. That design
-is komira-ai/komira#2560 (open), which puts compile-time schemas in `komira_direct`'s first slice
+is [komira_direct.md](komira_direct.md), which puts compile-time schemas in `komira_direct`'s first slice
 (§11).
 
 ## 7. The Mojo rules, and what a user's build needs
@@ -1195,7 +1195,7 @@ it.
 | 6 | **The engine's closure, prepared** (no behaviour change): `so`'s `error_code` rule (`src/so/session.mojo`), which reads a code from an engine error's text, moves into `sdk_exec`, so `komira_direct` names codes as libkomira does; `engine_iceberg.mojo` and its test `sdk_exec/tests/test_run_sql_iceberg.mojo` move to `sdk_exec_iceberg`, and `sdk_exec`'s `deps` drop `iceberg_catalog` and gain the 4 libraries of the 86 they lack (a library's `deps` list its full closure) | `sdk_exec`'s closure is the 86 of §5, re-derived by the command §5 names, and a test fails when `sdk_exec`'s `deps` differ from the closure buck2 computes | this design | the engine closure preparation |
 | 7 | **The engine's closure, published**: the 54 libraries left of it, in the waves of §5, then `sdk_exec` | the 54 libraries and `sdk_exec` published | slices 2a and 6 | a pull request per wave or less (§5) |
 | 8 | **The executor's own checks**: the sink capability table moves to `physical_plan` and `check_plan` refuses an unserved sink; `run_lowered_plan_with` refuses a missing result or a stray root, before any pipeline runs (§5) | a hand-made `LoweredPlan` with either fault refused by name (`PHYSICAL_PLAN_SINK_UNSERVED`, `PHYSICAL_PLAN_RESULT_NOT_ROOT`) before any operator runs; every plan of the golden corpus runs unchanged | this design | the executor checks |
-| 9 | **`komira_direct`**: `Engine`, `PhysicalPlan`, `parquet`, `filter`, `project`, `limit`, `hash_aggregate`, collect, the expressions and aggregates, the checks at submit, `run` and its README example. The `mojo_plan` tree and its first task examples land with task_examples_languages.md's slice 6, which owns the tree | the install test runs its README example; the same query through `komira` and `komira_direct` gives the same rows | slices 7 and 8 | the `komira_direct` design, komira-ai/komira#2560 (open), and the slices it sets |
+| 9 | **`komira_direct`**: `Engine`, `PhysicalPlan`, `parquet`, `filter`, `project`, `limit`, `hash_aggregate`, collect, the expressions and aggregates, the checks at submit, `run` and its README example. The `mojo_plan` tree and its first task examples land with task_examples_languages.md's slice 6, which owns the tree | the install test runs its README example; the same query through `komira` and `komira_direct` gives the same rows | slices 7 and 8 | the `komira_direct` design, [komira_direct.md](komira_direct.md), and the slices it sets |
 | 10 | `sort`, `top_n`, `output_of` and `hash_join` in `komira_direct` | a two-pipeline join plan run as written | slice 9 | as slice 9 |
 
 Slice 2 has two parts because a stranger's first install (2a) and the first task page that runs on
@@ -1208,8 +1208,8 @@ it (2b) are separate changes. Nothing waits on an answer about order:
 - 9 needs 7 and 8;
 - 10 needs 9.
 
-komira-ai/komira#2560 designs `komira_direct` itself, with compile-time schemas from its first
-slice. When it lands, slices 9 and 10 here follow its slices, and the engine closure of §5 is what
+[komira_direct.md](komira_direct.md) designs `komira_direct` itself, with compile-time schemas from
+its first slice. Slices 9 and 10 here follow its slices, and the engine closure of §5 is what
 they publish.
 
 ## Decisions for the owner
