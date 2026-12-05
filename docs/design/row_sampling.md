@@ -1,4 +1,4 @@
-# Row sampling: DataFrame.sample, LazyFrame.sample and a repeatable train/test split
+# Row sampling: DataFrame.sample, LazyFrame.sample and a repeatable random split
 
 Status: design, not built. **EXISTS** marks code on `main`. **PROPOSED** marks something new.
 *(inferred)* marks a statement the author deduced rather than read. *(to confirm)* marks a fact the
@@ -20,14 +20,19 @@ The rest of the document follows these recommendations.
 - Sampling ships on the frames only: pandas `df.sample`, and polars `sample` on `LazyFrame` and on
   `DataFrame`.
 - The SQL surface (`USING SAMPLE`, `TABLESAMPLE`) is left to the SQL library's own design.
+- The split verb is Spark's: `frame.random_split(weights, seed=None)`, a method of both frames, with
+  the meaning of Spark's `DataFrame.randomSplit`. Weights are normalised to sum 1, each row lands in
+  exactly one split, and the same seed gives the same splits
+  ([decision 5](#5-three-sizes-and-the-operators-they-become)).
+  It is not scikit-learn's `train_test_split`, and the question this document asked about that
+  name (Q2) is closed.
 
 **Open:**
 
-| # | question | pandas / polars / scikit-learn | recommendation |
+| # | question | pandas / polars | recommendation |
 |---|---|---|---|
 | Q1 | Does komira return the library's rows for the same seed? | pandas draws from NumPy's generator, and polars from its own. Neither generator is repeatable across thread counts in a plan that runs in parallel. | **No.** komira promises a repeatable sample of its own. The same seed over the same data gives the same rows on every run, at every thread count, on every platform and in every later release. The user docs say so in one sentence (see [What the user sees](#what-the-user-sees)), and a ruling of [dataframe_surface.md](dataframe_surface.md) §8 lists the departure ([decision 7](#7-the-departure-from-the-libraries)). |
-| Q2 | May komira add the split verb `komira.train_test_split`, a name neither pandas nor polars has? | scikit-learn has `train_test_split(*arrays, test_size, train_size, random_state, shuffle, stratify)`. pandas users write `test = df.drop(train.index)`, and komira frames have no index. | **Yes.** `komira.train_test_split(frame, *, test_size=None, train_size=None, random_state=None, shuffle=True, stratify=None)`, with scikit-learn's name and argument meanings. It takes a frame of either skin and returns `(train, test)`. It is the only spelling of a complement, so it adds no second way to do anything. Every `train_test_split` item in this document is marked (Q2). If the answer is no, those items, the `complement` field and the split's rounding are dropped, and rank 64 becomes `partial` ([Order of work](#order-of-work)). |
-| Q3 | Is `df.sample(frac=0.2)` an exact count? | pandas returns `round(frac * len(df))` rows. polars returns `int(fraction * height)` rows. Both counts are exact. | **Yes, exact.** It costs a sort of the whole input by sample key ([decision 5](#5-two-sizes-and-the-operators-they-become)). An approximate share that streams is not offered, so the frames have one meaning for a fraction. |
+| Q3 | Is `df.sample(frac=0.2)` an exact count? | pandas returns `round(frac * len(df))` rows. polars returns `int(fraction * height)` rows. Both counts are exact. | **Yes, exact.** It costs a sort of the whole input by sample key ([decision 5](#5-three-sizes-and-the-operators-they-become)). `sample` offers no approximate share, so a fraction has one meaning there. The only approximate sizes are `random_split`'s, which are Spark's meaning. |
 
 ## What the user sees
 
@@ -40,20 +45,20 @@ from komira import pl
 df = komira.read_parquet("events.parquet")
 five = df.sample(n=5, random_state=7)              # exactly 5 rows
 fifth = df.sample(frac=0.2, random_state=7)        # exactly round(0.2 * len) rows
-train, test = komira.train_test_split(df, test_size=0.2, random_state=7)    # (Q2)
+train, test = df.random_split([0.8, 0.2], seed=7)  # each row in exactly one
 
 lf = pl.scan_parquet("events.parquet")
 lf.sample(n=5, seed=7).collect()
 lf.sample(fraction=0.2, seed=7).collect()
-train, test = komira.train_test_split(lf, test_size=0.2, random_state=7)    # (Q2)
+train, test = lf.random_split([0.8, 0.2], seed=7)
 ```
 
 The sentence the user docs carry, word for word:
 
 > komira's sample is repeatable: with the same seed, over the same files with the same rows in
 > each, it returns the same rows on every run, with any number of threads, and in later releases.
-> It does not return the rows pandas or polars return for that seed. Without a seed, each `sample`
-> call picks a new seed, and `explain()` shows the seed it picked.
+> It does not return the rows pandas, polars or Spark return for that seed. Without a seed, each
+> `sample` or `random_split` call picks a new seed, and `explain()` shows the seed it picked.
 
 What does not change: every sample form that [Out of scope](#out-of-scope) lists stays refused by
 name.
@@ -118,8 +123,18 @@ split. Its sample hash is then
 H(seed, id) = xxh3_64(seed, le64(id))          (sample version 1)
 ```
 
-`le64` is the little-endian 8-byte encoding. A sample keeps the rows with the smallest
-`(H, id)`:
+`le64` is the little-endian 8-byte encoding. A row's fate depends on its `H` in one of two ways.
+
+**By a range of `H` (`random_split`).** A split keeps a row when `lo ≤ H < hi`:
+
+- `lo` and `hi` are integers the producer computes from the normalised weights (decision 5).
+- A row's fate depends only on its own identity, so the answer is the same however the rows are
+  split.
+- Splits with adjacent ranges are disjoint and together hold every row.
+- A split commutes with any filter: filtering then splitting keeps the same rows as splitting then
+  filtering.
+
+**By rank (`sample`).** A sample keeps the rows with the smallest `(H, id)`:
 
 - `H` is compared unsigned and `id` as an `Int64`.
 - `ROWS(n)` keeps the first `n` rows in that order, and `FRACTION_EXACT` keeps the first `g(N)`
@@ -138,7 +153,7 @@ everything that decides which rows are kept:
 - the encoding of group keys for an aggregate's identity, which is defined for this purpose and
   not borrowed from `src/row_format`, whose encoding may change;
 - the outer-join constant;
-- the rounding rules.
+- the rounding rules and the split's boundary rule.
 
 A reader refuses a version it does not know, and no release changes what version 1 means. A later
 change to any of these is version 2. This is what lets a seeded plan from one release return the
@@ -214,17 +229,16 @@ expr tag 29.
 
 | field | meaning |
 |---|---|
-| `size` | one of `ROWS(n)`, `FRACTION_EXACT(fraction, rounding)` (decision 5), a oneof so a later size is an additive case |
+| `size` | one of `ROWS(n)`, `FRACTION_EXACT(fraction, rounding)`, `HASH_RANGE(lo, hi)` (decision 5), a oneof so a later size is an additive case |
 | `seed` | `UInt64`, always set: an unseeded sample is given a seed by its producer (decision 6) |
 | `sample_version` | 1 (decision 1) |
-| `complement` | keep the rows the sample drops: the train half of a split (Q2) |
 
 The producers write only this node:
 
 - the pandas-shaped skin;
 - the polars-shaped skin;
 - the Mojo plan builder in `src/sdk`, which the Mojo frame API uses;
-- `komira.train_test_split` (Q2).
+- `random_split` on both frames, which writes one node per split, all with the same seed.
 
 A new optimizer pass, `expand_row_samples`, runs as the first step of the optimizer driver
 (`src/optimizer/optimizer_driver.mojo`). That is after the caller's `view_resolution_pass` and before
@@ -238,18 +252,24 @@ each `PLAN_SAMPLE` into nodes the engine already runs:
    decision 2's table, adding a projection of `mix(...)` above a join.
 3. It replaces the sample:
    - `ROWS(n)` becomes `TOPN([row_sample_key(seed, id), id], n)`.
-   - `FRACTION_EXACT`, and the complement of either size, become `SORT([row_sample_key(seed, id),
-     id])` under a count-relative range (decision 5).
+   - `FRACTION_EXACT` becomes `SORT([row_sample_key(seed, id), id])` under a count-relative range
+     (decision 5).
+   - `HASH_RANGE(lo, hi)` becomes `FILTER(row_sample_in_range(seed, lo, hi, id))`.
 4. It adds a projection on top that drops the helper columns.
 
-`row_sample_key` and `mix` are the two ops of one **PROPOSED** expression kind, `EXPR_ROW_SAMPLE`.
+`row_sample_key`, `row_sample_in_range` and `mix` are the three ops of one **PROPOSED** expression
+kind, `EXPR_ROW_SAMPLE`.
 `row_sample_key` returns `H xor 2^63` as `Int64`, so signed order is `H`'s unsigned order, and no
 unsigned column type is needed.
 
-After the expansion, the other rules see a TopN or a sort under a range, and they are already right:
+After the expansion, the other rules see a TopN, a sort under a range or a filter, and they are
+already right:
 
-- **No filter moves below either.** An exact sample needs that: a filter above a sample is not the
-  same as a sample of the filtered rows.
+- **No filter moves below a TopN or a sort.** An exact sample needs that: a filter above a sample is
+  not the same as a sample of the filtered rows.
+- **Filter pushdown may move other predicates past a split's filter.** That is correct, because a
+  split commutes with filters (decision 1). The predicate cannot be pushed into a Parquet reader, so
+  it stays a fused filter above the scan.
 - **Lowering never sees `PLAN_SAMPLE`.** It follows the rule `PLAN_VIEW_REF` follows: a sample node
   that reaches the cutter is a bug, refused as `LOWERING_UNCUTTABLE_NODE`.
 
@@ -257,8 +277,8 @@ The node, not a desugar in each producer, is the choice because the identity rul
 then live in one place, the Mojo pass. If each producer desugared, both Python skins, the Mojo
 builder and any later SDK would each carry the identity rules for joins and aggregates, and they
 could drift apart. A desugar would also lose the user's words in `explain`. The node renders as
-`Sample(rows 5, seed=7)` in the logical plan, and the optimized plan shows the TopN or sort it
-became.
+`Sample(rows 5, seed=7)` in the logical plan, and the optimized plan shows the TopN, sort or filter
+it became.
 
 **The wire, additive only (B8):**
 
@@ -275,7 +295,8 @@ became.
 - Rejected: a desugar in each producer, onto a seeded hash and then a TopN. It needs the same
   expression kind and scan field, and it puts the identity rules in every producer.
 - Rejected: an engine operator with its own sink. Exact `n` reuses `SINK_TOPN`, which is already
-  deterministic, and an exact fraction reuses `SINK_SORT`. A new sink would repeat that work.
+  deterministic, an exact fraction reuses `SINK_SORT`, and a split is a fused filter. A new sink
+  would repeat that work.
 - Rejected: optional sample fields on `WireScanNode`. They would cover a sample of a table, but not
   a frame sampled after a filter or a join.
 
@@ -283,7 +304,8 @@ became.
 
 The sample applies where the verb stands in the chain: `df[df.x > 0].sample(n=5)` samples the
 filtered rows, and `df.sample(n=5)[df.x > 0]` filters a sample of five rows. The skin keeps that
-order, and the TopN keeps the optimizer from changing it.
+order, and the TopN keeps the optimizer from changing it. A split's position does not change its
+rows, since it commutes with filters.
 
 The row-order rule of [dataframe_surface.md](dataframe_surface.md) §7 carries over:
 
@@ -291,14 +313,14 @@ The row-order rule of [dataframe_surface.md](dataframe_surface.md) §7 carries o
   does.
 - A sample of an unordered frame promises no order.
 
-### 5. Two sizes and the operators they become
+### 5. Three sizes and the operators they become
 
 | spelling | size | rows returned | operator after expansion | memory |
 |---|---|---|---|---|
 | `df.sample(n=)`, `lf.sample(n=)` | `ROWS(n)` | exactly `n`; an error when the input has fewer (decision 9) | `SINK_TOPN` | `n` rows per worker |
 | `df.sample(frac=)` | `FRACTION_EXACT`, pandas' rounding | exactly `round(f × N)`, Python's `round` (half to even) | `SINK_SORT` with a range set at `combine` | the whole input, spilled as a sort spills |
 | `lf.sample(fraction=)` | `FRACTION_EXACT`, polars' rounding | exactly `floor(f × N)` | as above | as above |
-| `train_test_split(test_size=t)` (Q2) | test: `FRACTION_EXACT` with the split's rounding (ceiling); train: its complement | test `ceil(t × N)`, train the rest (scikit-learn's sizes) | as above | as above |
+| `df.random_split(weights, seed=)`, `lf.random_split(weights, seed=)` | `HASH_RANGE(lo, hi)`, one node per split | each row in exactly one split, split `i` with chance `w_i / Σw`; the counts are not exact, as in Spark | fused filter | none |
 
 The pandas and polars roundings are *(to confirm against the pinned pandas 3.0.6 and polars 1.44.2 in
 slice 7)*.
@@ -319,33 +341,33 @@ the sort's `combine` has every row. So **PROPOSED** `LimitData` gains an optiona
 - It is cut only over a sort, as a `SINK_SORT` range resolved at `combine`.
 - It is admitted only in the OPTIMIZED plan.
 
-The complement of a sample is the rest of the same sort: `[n, N)` for `ROWS(n)`, and `[g(N), N)`
-for `FRACTION_EXACT`. So a complement costs a sort of the whole input, not a TopN. Only the split
-writes a complement.
+**The split.** `random_split(weights, seed=None)` follows Spark's `DataFrame.randomSplit`:
 
-**The split (Q2).** `train_test_split` builds two plans over the same sort of sample keys. One half
-is a sample, and the other is its complement:
+- **Weights are normalised.** With `S = Σ w_i`, the cumulative boundaries are `c_0 = 0` and
+  `c_k = c_(k-1) + w_k / S`, computed in IEEE doubles in that order, as Spark computes them.
+- **Each split is a range of `H`.** Split `k` is `HASH_RANGE(lo_k, hi_k)`, where
+  `lo_k = floor(c_(k-1) × 2^64)` and `hi_k = floor(c_k × 2^64)`. The last split has no upper bound,
+  so a rounding error in the last boundary cannot drop a row.
+  - Multiplying a double by `2^64` is exact, so both bounds are exact integers.
+  - The Python skins and the Mojo builder compute the same bounds, and the bytes test holds them
+    equal.
+- **Every row lands in exactly one split,** because the ranges are adjacent and cover `[0, 2^64)`.
+  Split `k` holds about `w_k / S` of the rows. The counts are not exact, which is also true of
+  Spark's.
+- **The same seed gives the same splits.** All splits of one call share one seed, drawn once when the
+  call has none.
+- **The splits are separate plans.** Each is a frame that runs on its own, so the promise that they
+  are disjoint and cover the input holds only while the files do not change between their runs.
+  Spark says the same of its splits.
+- **The result is a Python list of frames,** one per weight, in the order of the weights, each a frame
+  of the same kind as the one called.
 
-- **`test_size=t`, a float in `(0, 1)`:** test is `FRACTION_EXACT(t, ceiling)`, the range
-  `[0, ceil(t × N))`, and train is its complement.
-- **`test_size=k`, an `int`:** test is `ROWS(k)`, and train is its complement. A `k` larger than the
-  input raises `SAMPLE_LARGER_THAN_INPUT`.
-- **`train_size` only:** train is the sample, `FRACTION_EXACT(s, floor)` for a float or `ROWS(k)`
-  for an `int`, and test is its complement.
-- **Neither:** `test_size` is 0.25, as in scikit-learn.
-- **Both:** refused with `UnsupportedOperation`, saying to pass one of them. scikit-learn's answer
-  for both can leave rows in neither half, which a split of two complements cannot express.
-- **A float outside `(0, 1)`, or an `int` below 1:** `ValueError`, scikit-learn's message.
-- **`shuffle=False` and `stratify=`:** refused with `UnsupportedOperation`. A plan has no first rows
-  to split off, and stratified sampling is out of scope.
-
-So over the same data, the halves are disjoint and together hold every row, whatever `N` is. The
-two plans run separately, so the promise holds only while the files do not change between the two
-runs.
-
-- Rejected: an approximate share that streams, keeping a row when `H` is under a threshold. It needs
-  no sort, but neither library's `frac` or `fraction` means that, so it would be a near miss
-  (dataframe_surface.md §6).
+- Rejected: scikit-learn's `train_test_split`, ruled out by the owner.
+- Rejected: exact split sizes. They would cost a sort of the whole input, and Spark's meaning is
+  approximate.
+- Rejected: an approximate share for `sample`'s `frac` or `fraction`. Neither library's argument
+  means that, so it would be a near miss (dataframe_surface.md §6). The hash range is used only by
+  `random_split`, whose Spark meaning it is.
 
 ### 6. Seeds, unseeded samples and the plan cache
 
@@ -404,14 +426,17 @@ shuffle=None, seed=None)`, the signature of polars' `DataFrame.sample`:
 - `komira.pl` has no `DataFrame` today, so `DataFrame.sample` comes with that class, with the same
   signature and the same node.
 
-**The split (Q2).** `komira.train_test_split(frame, *, test_size=None, train_size=None,
-random_state=None, shuffle=True, stratify=None)` (Q2):
+**The split.** `random_split(weights, seed=None)` on `komira.DataFrame` and on
+`komira.pl.LazyFrame`, with Spark's name in snake case and Spark's meaning:
 
-- It is a module function of `komira`.
-- It takes a `komira.DataFrame` or a `komira.pl.LazyFrame` and returns two frames of the same kind.
+- The owner ruled the name. The verb tables mark it as following Spark, since neither pandas nor
+  polars has a split verb.
+- `weights` is a list or tuple of non-negative numbers, at least one of them positive.
+- `seed` takes an `int` in the same range as `sample`'s seed.
+- It returns a list of frames of the same kind, one per weight.
 
-**Mojo.** The plan builder in `src/sdk` gains `sample(n=, fraction=, seed=)` in the polars shape, the
-builder the Mojo frame API uses. Its plan is the bytes the Python skins must equal
+**Mojo.** The plan builder in `src/sdk` gains `sample(n=, fraction=, seed=)` in the polars shape, and
+`random_split(weights, seed=)`. It is the builder the Mojo frame API uses. Its plan is the bytes the Python skins must equal
 (dataframe_surface.md §11).
 
 **TypeScript.** Not in this document. Its frame API can write the same node later, with no change to
@@ -434,8 +459,9 @@ The capability matrix (`tests/surface_capability_matrix.bzl`) gains a `sample` r
 | `random_state=` a `Generator`, `RandomState` or array; a seed outside `[0, 2**64)` | `UnsupportedOperation`, saying to pass an `int` in that range |
 | `axis=1` | `UnsupportedOperation` |
 | polars `shuffle=True` | `UnsupportedOperation`, saying "a plan has no random row order; sort the sample" |
-| `train_test_split` (Q2) with both sizes, `shuffle=False` or `stratify=` | `UnsupportedOperation` |
-| `train_test_split` (Q2) with a float size outside `(0, 1)` or an `int` size below 1 | `ValueError`, scikit-learn's message |
+| `random_split` with an empty `weights`, a negative weight, or weights that sum to 0 | `ValueError`, with the meaning of Spark's messages *(to confirm the wording in slice 8)* |
+| `random_split` with a non-numeric weight | `TypeError` |
+| `random_split` with a seed that is not an `int` in `[0, 2**64)` | `UnsupportedOperation`, saying to pass an `int` in that range |
 
 - `shuffle=None` and `shuffle=False` are accepted. False keeps an ordered frame ordered (decision 4).
 - pandas `ignore_index` is accepted and does nothing, as in `sort_values`, since a frame has no index.
@@ -468,11 +494,14 @@ The capability matrix (`tests/surface_capability_matrix.bzl`) gains a `sample` r
 - **Repeatability.** For a plan with seed `s`, over the same files with the same rows in each, the
   sampled rows are the same on every run, at every worker count and morsel size, on every release
   platform, and in every later release.
-- **The size is exact.** `ROWS(n)` returns `n` rows or raises `SAMPLE_LARGER_THAN_INPUT`.
-  `FRACTION_EXACT` returns `g(N)` rows, where `g` is the rounding rule the plan names (decision 5).
+- **The size is exact where the verb says so.** `ROWS(n)` returns `n` rows or raises
+  `SAMPLE_LARGER_THAN_INPUT`. `FRACTION_EXACT` returns `g(N)` rows, where `g` is the rounding rule
+  the plan names (decision 5). A split's size is approximate, as in Spark.
 - **A sample is a subset of its input.** As a multiset, every sampled row is a row of the input.
-- **A sample and its complement split the input.** With the same seed and size, a sample and its
-  complement are disjoint and together hold every input row.
+- **The splits of one `random_split` partition the input.** Over the same data, every input row is
+  in exactly one split.
+- **A split commutes with a filter.** `Split(Filter(X))` and `Filter(Split(X))` keep the same rows,
+  because a filter preserves identity.
 - **The seed is in the render.** Plans that differ only in seed have different `structural_hash`
   values.
 - **The engine never sees the node.** No `PLAN_SAMPLE` reaches lowering, and no RAW plan carries
@@ -489,13 +518,17 @@ source that the test replaces. Every check is one of the following.
    - **The hash.** `H`, `mix` and `fnv1a_64` on fixed inputs, held to xxHash's and FNV's published
      vectors.
    - **The recorded results.** For seeds 0, 7 and `2**64 - 1`, over a 1000-row fixture, the test
-     records the ids that `ROWS(10)` and `FRACTION_EXACT(0.2)` keep, under each rounding.
+     records the ids that `ROWS(10)` and `FRACTION_EXACT(0.2)` keep, under each rounding, and the
+     ids in each split of `random_split([0.7, 0.2, 0.1])`.
+   - **The split's bounds.** The `lo` and `hi` integers for fixed weight lists, among them `[1, 1]`,
+     `[0.8, 0.2]`, `[1, 2, 3]` and `[0.1] * 10`.
    - **What changing the hash costs.** Changing the hash's bits fails these recorded results, and
      the golden corpus of optimized_plan.md §9.4 then holds them across releases.
 2. **Properties on fixed seeds.** Each holds for every seed in a fixed list of 32:
    - exact `n`, and the exact count of each rounding rule;
    - the result is a subset of the input;
-   - a sample and its complement are disjoint and together hold the input;
+   - the splits of one call are disjoint and together hold the input;
+   - a split commutes with a filter;
    - a sample over a filter keeps only rows that pass the filter.
 3. **The same rows however the work is split.** The same plan is run:
    - with 1, 2 and 8 workers, and with three morsel sizes;
@@ -509,6 +542,8 @@ source that the test replaces. Every check is one of the following.
 4. **Boundary cases:**
    - **Sizes:** `n = 0`, `n = N`, `n > N` (`SAMPLE_LARGER_THAN_INPUT`), `frac = 0`, `frac = 1`, and
      each rounding's ties at one half.
+   - **Weights:** one weight, which keeps every row; a zero weight, which gives an empty split;
+     weights scaled by a power of two, which give the same bounds; many small weights.
    - **Inputs:** an empty input; one row; duplicate rows, which are sampled independently; rows
      that are all NULL.
    - **Seeds:** 0 and `2**64 - 1`.
@@ -521,7 +556,8 @@ source that the test replaces. Every check is one of the following.
      `structural_hash` values. This is the shape of
      `test_same_name_different_params_do_not_share_a_plan_cache_key`.
    - **Each unseeded draw is new.** Two unseeded `sample` calls, with the entropy replaced by two
-     different values, give two plans, and `explain` shows each seed.
+     different values, give two plans, and `explain` shows each seed. The splits of one unseeded
+     `random_split` share one drawn seed.
    - **The skins agree.** The pandas skin, the polars skin and the Mojo builder give equal bytes for
      the same sample (dataframe_surface.md §11).
    - **The wire round trips.** RAW and OPTIMIZED both round trip, and RAW refuses the three
@@ -543,7 +579,7 @@ source that the test replaces. Every check is one of the following.
 
 These cases cover each input that decides which rows a sample keeps:
 
-- each size, rounding and seed range;
+- each size, rounding, weight list and seed range;
 - an empty, short or exact input, duplicates and NULLs;
 - each relation of decision 2's table;
 - each way the work can be split: workers, morsels, row groups and file order.
@@ -558,10 +594,11 @@ catalogue.
    - A move with no change in behaviour, so that an expression kernel does not depend on the row
      format *(to confirm the layering in the slice)*. Its existing tests move with it and stay green.
 2. **The hash and `EXPR_ROW_SAMPLE`** (`hashing`, `plan_expr`, `plan_proto`, `plan_wire`):
-   - A public seeded xxh3 entry, `H`, `mix`, and the key and mix ops.
+   - A public seeded xxh3 entry, `H`, and the key, in-range and mix ops.
    - The expression kind with its render, its evaluation, and its OPTIMIZED-only wire arm.
    - The new `format_version`.
-   - Fails first: the known-answer vectors (nonzero seeds included), the render-in-hash test, RAW
+   - Fails first: the known-answer vectors (nonzero seeds included), the in-range bounds, the
+     render-in-hash test, RAW
      refusing the arm, and the two compatibility tests of
      [How is it tested?](#how-is-it-tested) item 7.
 3. **Row identity at the scans** (`plan_ir`, `parquet_scan`, `op_sources`, `pipeline_exec`,
@@ -570,13 +607,13 @@ catalogue.
    - Fails first: the ids are equal across worker counts, morsel sizes, row-group layouts, pruned
      row groups, skipped pages, a skipped malformed record and file order.
 4. **`PLAN_SAMPLE` and `expand_row_samples`** for chains of scans, filters and projections, with
-   `ROWS` (`plan_ir`, `optimizer`, `plan_proto`, `plan_wire`, `sdk`, `tests`):
+   `ROWS` and `HASH_RANGE` (`plan_ir`, `optimizer`, `plan_proto`, `plan_wire`, `sdk`, `tests`):
    - The node, its wire arm and its census rows.
-   - The Mojo builder's `sample(n=, seed=)`.
+   - The Mojo builder's `sample(n=, seed=)` and `random_split(weights, seed=)`.
    - The `sample` row of `tests/surface_capability_matrix.bzl`.
    - Until slice 5, a sample over a join or an aggregate is refused with `SAMPLE_NO_ROW_IDENTITY`.
    - Fails first:
-     - the properties on fixed seeds;
+     - the properties on fixed seeds, the splits' partition among them;
      - the same rows on any worker count, end to end through `run_plan`;
      - `SAMPLE_LARGER_THAN_INPUT`;
      - the identity census;
@@ -585,15 +622,11 @@ catalogue.
    - The remaining rows of decision 2's table.
    - Fails first: a sample of a joined plan and of an aggregated plan, an outer join's unmatched
      rows, and the same rows on any worker count for each.
-6. **`FRACTION_EXACT`, the complement and the count-relative range** (`plan_ir`, `optimizer`,
-   `lowering`, `pipeline_exec`, `plan_wire`, `sdk`):
+6. **`FRACTION_EXACT` and the count-relative range** (`plan_ir`, `optimizer`, `lowering`,
+   `pipeline_exec`, `plan_wire`, `sdk`):
    - The Mojo builder's `sample(fraction=)`.
-   - The `complement` field and the floor and ceiling roundings are for the split. If the owner
-     says no to Q2, they are left out, and the slice keeps pandas' and polars' roundings.
    - Fails first:
-     - exact counts for each rounding, including the ties at one half;
-     - a `ROWS(n)` sample and a `FRACTION_EXACT` sample each hold the input between them with
-       their complement;
+     - exact counts for pandas' and polars' rounding, including the ties at one half;
      - RAW refuses `count_relative`.
 7. **`DataFrame.sample` and `komira.pl` `LazyFrame.sample`** (`python`):
    - Narrows the `sample` refusal row from both `DataFrame` and `Series` to `Series` only, in
@@ -608,22 +641,21 @@ catalogue.
      - the refusals of decision 9 and `SAMPLE_LARGER_THAN_INPUT` at the terminal;
      - the unseeded draw with the entropy replaced;
      - end-to-end tests against the pinned libraries on count and subset.
-8. **`komira.train_test_split`** (`python`), only after the owner's yes (Q2):
+8. **`random_split` on both frames** (`python`):
+   - The verb rows of both skins, marked as following Spark, and the pages
+     `python/docs/dataframe/sample.md` and `python/docs/pl/frames.md`.
    - Fails first:
-     - the halves are disjoint and together hold the input;
-     - the sizes match scikit-learn's for float, `int` and default sizes;
-     - the refusals of `shuffle=False` and `stratify=`;
-     - both skins give equal bytes.
+     - node-structure tests, and bytes equal to the Mojo builder's;
+     - the splits are disjoint and together hold the input, end to end;
+     - the refusals of decision 9;
+     - one drawn seed shared by the splits of an unseeded call, with the entropy replaced.
 9. **The catalogue task, rank 64** (`python/docs/tasks`, `docs/tasks`):
    - `python/docs/tasks/64-sample-random-rows-split-train-test/` with `example.py`,
      `expected_output.txt` and `page.md`, using the include markers of
      [docs/tasks/README.md](../tasks/README.md).
    - The example shows `df.sample(n=, random_state=)`, `lf.sample(fraction=, seed=)` and
-     `train_test_split`, each seeded, and it prints sorted rows.
+     `random_split`, each seeded, and it prints sorted rows.
    - The rank 64 entry of `catalogue.json` becomes `works` and drops its `issues`.
-   - **If the owner says no to Q2:** slice 8 is dropped, and the page shows the two `sample` verbs.
-     The entry becomes `partial`, keeps its issue, and gains a probe pair, `probe_split.py` and
-     `probe_split.error.txt`, that shows a split cannot be written.
    - Fails first: the `//python/docs/tasks:64-sample-random-rows-split-train-test` target and
      `//python/docs/tasks:pages`.
 
@@ -634,7 +666,7 @@ Dependencies:
 - Slices 5 and 6 need slice 4.
 - Slice 7 needs slices 4 and 6.
 - Slice 8 needs slice 7.
-- Slice 9 needs slice 7, and slice 8 when it lands.
+- Slice 9 needs slices 7 and 8.
 
 ## What are the limits and open questions?
 
@@ -642,7 +674,9 @@ Dependencies:
   changes the sample, and so does renaming a file below the scan root. Rewriting a file with the
   same rows in the same order and another row-group layout does not.
 - **An exact fraction costs a sort of the whole input.** `FRACTION_EXACT` sorts every row by its
-  sample key. An exact `n` holds only `n` rows per worker.
+  sample key. An exact `n` holds only `n` rows per worker, and a split holds none.
+- **A split's sizes are approximate.** `random_split([0.8, 0.2])` over 10 rows can give 7 and 3, as
+  Spark's can. A user who needs exact sizes takes `sample(n=)` for one side.
 - **The polars `DataFrame.sample` waits for the class.** The owner ruled it, but `komira.pl` has no
   `DataFrame` today, and this document does not design one. When that class is designed, its
   `sample` takes polars' signature and writes `PLAN_SAMPLE`, as `LazyFrame.sample` does.
