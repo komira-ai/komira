@@ -1,6 +1,6 @@
 # How do I read many files matching a pattern into one table?
 
-For Parquet, put the pattern in the path: `FROM read_parquet('./sales_*.parquet')` reads every file it matches as one table. For CSV there is no pattern yet: name each file in `read_csv('<file>')` and stack them with `UNION ALL`.
+For Parquet, put the pattern in the path: `FROM read_parquet('./sales_*.parquet')` reads every file it matches as one table. For CSV, the example names each file in `read_csv('<file>')` and stacks them with `UNION ALL`.
 
 <!-- include example.sql -->
 ```sql
@@ -51,7 +51,7 @@ ORDER BY id;
 SELECT count(*) AS n, sum(amt) AS total
 FROM read_parquet('./sales_*.parquet');
 
--- CSV has no pattern yet: name each file and stack them with UNION ALL.
+-- CSV: name each file and stack them with UNION ALL.
 SELECT id, name, amt
 FROM (
   SELECT id, name, amt FROM read_csv('sales_jan.csv')
@@ -138,7 +138,6 @@ s.close();
 - `read_parquet('./sales_*.parquet')` reads every file the pattern matches as one table. `notes.parquet` sits beside them and is not read, because its name does not match. The files must have the same columns in the same types.
 - The pattern names its folder, `./`, here the working folder: a pattern with no folder part, `sales_*.parquet`, matches no file today and fails with `PARQUET_GLOB_NO_MATCH`.
 - This page shows one pattern in one folder. A pattern over folders, such as `ds/**/*.parquet`, and a `FROM 'sales/*.parquet'` with no `read_parquet`, are described on the Python page of this question.
-- CSV and JSON Lines take no pattern today: `read_csv('sales_*.csv')` reads one file, and a pattern fails as a file that cannot be opened. DuckDB reads the whole set: komira-ai/komira#2385. `probe_glob_pattern.sql` beside this page tries that statement and must fail with the line in `probe_glob_pattern.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
 - `UNION ALL` stacks the rows of the CSV files, one `read_csv` per file. Its rows have no promised order, so the query sorts them.
 - `sum(amt)` of an integer column prints as its digits.
 - Every value the example prints is an integer or a string, so the Python lines and the TypeScript lines print the same bytes.
