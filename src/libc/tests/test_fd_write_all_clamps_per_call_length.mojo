@@ -212,6 +212,9 @@ def _write_and_observe(
         pair.first.raw(), Span(payload), String("test"), max_call_bytes
     )
     _drain(pair.second.raw(), lengths, got)
+    # Keep both ends open until here: the pair's last use would otherwise be
+    # the `.raw()` above, and Mojo would close it before `_drain` runs.
+    _ = pair^
     return claimed
 
 
@@ -302,6 +305,7 @@ def test_production_default_clamp_is_used_when_omitted() raises:
     var got = List[UInt8]()
     var claimed = write_all_fd(pair.first.raw(), Span(payload), String("test"))
     _drain(pair.second.raw(), lengths, got)
+    _ = pair^
     assert_equal(claimed, 333)
     assert_equal(len(lengths), 1)
     assert_equal(lengths[0], 333)

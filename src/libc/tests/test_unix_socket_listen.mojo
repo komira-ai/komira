@@ -7,6 +7,11 @@
 # 107 path bytes on Linux and 103 on macOS, and a scratch directory's
 # absolute path can be longer, so each case enters its directory and names
 # its sockets relative to it, then returns to the directory it started in.
+#
+# Mojo ends a value's life at its last use, and `owner.raw()` is a use that
+# returns a plain number, so each case ends with `_ = owner^` for every socket
+# whose descriptor it passed: otherwise the socket would be closed before the
+# call that takes the number.
 # =============================================================================
 
 from std.ffi import ErrNo
@@ -117,6 +122,11 @@ def test_a_listener_accepts_a_connection_that_passes_a_descriptor() raises:
         assert_equal(got.byte_count, 2)
         assert_equal(buf[0], UInt8(ord("o")))
         assert_equal(buf[1], UInt8(ord("k")))
+        _ = listener^
+        _ = client^
+        _ = server^
+        _ = passed^
+        _ = pair^
     finally:
         scratch.leave(_names("s.sock"))
 
@@ -134,6 +144,7 @@ def test_listening_on_a_path_that_exists_is_eaddrinuse() raises:
         var client = unix_connect("s.sock")
         var server = unix_accept(first.raw())
         assert_true(client.is_valid() and server.is_valid())
+        _ = first^
     finally:
         scratch.leave(_names("s.sock"))
 
@@ -198,6 +209,7 @@ def test_accept_on_a_socket_that_does_not_listen_is_einval() raises:
         _ = unix_accept(pair.first.raw())
     except e:
         message = String(e)
+    _ = pair^
     assert_equal(
         message,
         "unix_accept: accept(2) failed: " + errno_text(_errno(ErrNo.EINVAL)),

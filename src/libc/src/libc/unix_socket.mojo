@@ -13,6 +13,12 @@
 # descriptor that arrives is close-on-exec and owned by the `OwnedFd` that
 # carries it.
 #
+# A function here that takes a descriptor as an `Int32` borrows it: the
+# caller keeps its owner (an `OwnedFd`, a `FileHandle`) alive across the
+# call. Mojo ends a value's life at its last use, so when `owner.raw()` is
+# the owner's last use the descriptor is closed before the call runs; end
+# the owner's life after the call with `_ = owner^`.
+#
 # Every failure raises an `Error` naming the call, the system call that
 # failed and its errno, as `<strerror text> (errno N)`.
 #

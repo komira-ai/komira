@@ -8,6 +8,11 @@
 #
 # Every case works on real sockets and, where a file is needed, on a file in
 # its own fresh directory (mkdtemp), which it removes.
+#
+# Mojo ends a value's life at its last use, and `owner.raw()` is a use that
+# returns a plain number: a socket pair or file whose last use is `.raw()`
+# would be closed before the call that takes the number. So each case ends
+# with `_ = owner^` for every owner whose descriptor it passed.
 # =============================================================================
 
 from std.ffi import ErrNo, external_call
@@ -49,7 +54,8 @@ def _raw(handle: FileHandle) -> Int32:
 def _read_text(fd: Int32, count: Int) raises -> String:
     """Read up to `count` bytes at `fd`'s own offset (which this advances)."""
     var buf = List[UInt8](length=count, fill=0)
-    var n = FileDescriptor(Int(fd)).read_bytes(Span(buf))
+    var reader = FileDescriptor(Int(fd))
+    var n = reader.read_bytes(Span(buf))
     return _text(buf, n)
 
 
@@ -111,6 +117,9 @@ def test_a_descriptor_sent_over_a_socketpair_reads_the_same_file() raises:
         assert_equal(_read_text(received.raw(), 5), "hello")
         assert_equal(_read_text(_raw(original), 7), ", world")
         assert_equal(_read_text(received.raw(), 7), "", "both at the end")
+        _ = received^
+        _ = original^
+        _ = pair^
     finally:
         remove(path)
         rmdir(dir)
@@ -152,6 +161,8 @@ def test_a_frame_with_no_descriptor_gets_none() raises:
             Bool(third.descriptor),
             "the frame after a descriptor's frame gets none",
         )
+        _ = file^
+        _ = pair^
     finally:
         remove(path)
         rmdir(dir)
@@ -185,6 +196,9 @@ def test_a_datagram_pair_keeps_each_frame_and_its_descriptor() raises:
     var got = recv_frame(other.second.raw(), Span(buf))
     assert_equal(got.byte_count, 4)
     assert_equal(_text(buf, 4), "ping")
+    _ = sock^
+    _ = pair^
+    _ = other^
 
 
 def test_a_non_blocking_send_past_the_buffer_returns_the_count_sent() raises:
@@ -209,6 +223,8 @@ def test_a_non_blocking_send_past_the_buffer_returns_the_count_sent() raises:
     var frame = recv_frame(pair.second.raw(), Span(buf))
     assert_true(frame.byte_count > 0)
     assert_true(Bool(frame.descriptor), "the first bytes carry the descriptor")
+    _ = pair^
+    _ = carried^
 
 
 # -----------------------------------------------------------------------------
@@ -224,6 +240,7 @@ def test_a_closed_peer_reads_as_end_of_stream_with_no_descriptor() raises:
     var frame = recv_frame(reader.raw(), Span(buf))
     assert_equal(frame.byte_count, 0)
     assert_false(Bool(frame.descriptor))
+    _ = reader^
 
 
 def test_a_send_to_a_closed_peer_is_epipe_and_no_signal() raises:
@@ -235,6 +252,7 @@ def test_a_send_to_a_closed_peer_is_epipe_and_no_signal() raises:
         _failure_of_send(writer.raw(), _bytes("lost"), None),
         "send_frame: sendmsg(2) failed: " + errno_text(_errno(ErrNo.EPIPE)),
     )
+    _ = writer^
 
 
 def test_a_descriptor_with_no_bytes_is_refused() raises:
@@ -245,6 +263,7 @@ def test_a_descriptor_with_no_bytes_is_refused() raises:
         ),
         "send_frame: a descriptor needs at least one byte to travel with",
     )
+    _ = pair^
 
 
 def test_a_negative_descriptor_is_refused() raises:
@@ -254,6 +273,7 @@ def test_a_negative_descriptor_is_refused() raises:
         "send_frame: descriptor -1 is not a descriptor; send no descriptor"
         " instead",
     )
+    _ = pair^
 
 
 def test_a_descriptor_that_is_not_open_is_ebadf() raises:
@@ -265,6 +285,7 @@ def test_a_descriptor_that_is_not_open_is_ebadf() raises:
         ),
         "send_frame: sendmsg(2) failed: " + errno_text(_errno(ErrNo.EBADF)),
     )
+    _ = pair^
 
 
 def test_an_empty_receive_buffer_is_refused() raises:
@@ -273,6 +294,7 @@ def test_an_empty_receive_buffer_is_refused() raises:
         _failure_of_recv(pair.second.raw(), 0),
         "recv_frame: the buffer is empty",
     )
+    _ = pair^
 
 
 def test_a_receive_on_a_file_is_enotsock() raises:
@@ -287,6 +309,7 @@ def test_a_receive_on_a_file_is_enotsock() raises:
             "recv_frame: recvmsg(2) failed: "
             + errno_text(_errno(ErrNo.ENOTSOCK)),
         )
+        _ = file^
     finally:
         remove(path)
         rmdir(dir)

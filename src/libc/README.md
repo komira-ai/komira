@@ -176,11 +176,13 @@ try:
     var text = List[UInt8](length=5, fill=0)
     _ = FileDescriptor(Int(received.raw())).read_bytes(Span(text))
     assert_equal(String(StringSlice(unsafe_from_utf8=Span(text))), "hello")
+    _ = received^
     assert_false(Bool(recv_frame(pair.second.raw(), Span(buf)).descriptor))
 
     var dgram = unix_socketpair(SocketKind.DATAGRAM)
     _ = send_frame(dgram.first.raw(), Span(tag))
     assert_equal(recv_frame(dgram.second.raw(), Span(text)).byte_count, 1)
+    _ = dgram^
 
     comptime if CompilationTarget.is_linux():
         var pipe = make_pipe()
@@ -192,12 +194,20 @@ try:
         assert_equal(splice(pipe.read_end.raw(), None, pair.first.raw(), None, 5), 5)
         assert_equal(recv_frame(pair.second.raw(), Span(text)).byte_count, 5)
         assert_equal(String(StringSlice(unsafe_from_utf8=Span(text))), "world")
+        _ = pipe^
 
     var listener = unix_listen("s.sock")
     var client = unix_connect("s.sock")
     var server = unix_accept(listener.raw())
     _ = send_frame(client.raw(), Span(tag))
     assert_equal(recv_frame(server.raw(), Span(buf)).byte_count, 1)
+    # A value lives until its last use, and `.raw()` hands out a plain
+    # number: keep each owner until the last call that takes its descriptor.
+    _ = listener^
+    _ = client^
+    _ = server^
+    _ = pair^
+    _ = file^
 finally:
     if exists(dir + "/s.sock"):
         remove(dir + "/s.sock")
