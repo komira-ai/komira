@@ -452,7 +452,7 @@ def test_next_reads_a_chunk_size_written_in_upper_case_hex() raises:
     var answer = String(
         "HTTP/1.1 200 OK\r\nLambda-Runtime-Aws-Request-Id: rid-8\r\n"
         "Transfer-Encoding: chunked\r\n\r\n"
-        "C\r\n{\"c\": \"up\"}\r\n0\r\n\r\n"
+        "B\r\n{\"c\": \"up\"}\r\n0\r\n\r\n"
     )
     var log = _run(_MODE_NEXT, _one(answer))
     assert_equal(log.outcome, 'id=rid-8 event={"c": "up"}')
