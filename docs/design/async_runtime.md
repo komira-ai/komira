@@ -93,7 +93,7 @@ In `Reactor` (`src/async_rt/reactor/reactor.mojo`), `register_read(fd, op_id, co
 | `GcpCloudRunRuntime` (`src/async_rt/runtime/gcp_cloud_run_runtime.mojo`) | `MODEL_CLOUD_RUN` | a server on Cloud Run that handles one request at a time per instance and scales by instances |
 | `AwsLambdaRuntime` (`src/async_rt/runtime/aws_lambda_runtime.mojo`) | `MODEL_AWS_LAMBDA` | a server on AWS Lambda |
 
-The last three each own one `Reactor` by value, drive it on the calling thread, start no thread, and return 1 from `worker_count()`. The two cloud runtimes are separate models because their platforms take the CPU away differently: Cloud Run throttles a running process between requests, and Lambda freezes the whole environment between invocations. `MODEL_WORK_STEALING` is reserved, and no type declares it.
+The last three each own one `Reactor` by value, drive it on the calling thread, start no thread, and return 1 from `worker_count()`. The two cloud runtimes are separate models because their platforms take the CPU away differently: Cloud Run throttles a running process between requests, and Lambda freezes the whole environment between invocations. `MODEL_WORK_STEALING` is reserved, and no type declares it. [work_stealing_runtime.md](work_stealing_runtime.md) is the design of the runtime that will declare it (not built).
 
 ### How does the runtime read files?
 
@@ -117,7 +117,7 @@ The last three each own one `Reactor` by value, drive it on the calling thread, 
 
 - Work stealing: a steal moves a task with state (frame, parked operations, registrations), so parking needs a cross-worker protocol. The runtime moves stateless work instead: claimed task ids, `parallel_steal`'s counter, `MorselPool`.
 
-**Revisit if.** Long-lived tasks of very different cost skew load in a way data-level balancing cannot fix. `MODEL_WORK_STEALING` is reserved in the `Runtime` trait for such a runtime.
+**Revisit if.** Long-lived tasks of very different cost skew load in a way data-level balancing cannot fix. `MODEL_WORK_STEALING` is reserved in the `Runtime` trait for such a runtime, and [work_stealing_runtime.md](work_stealing_runtime.md) designs it for a service that shares its host with other processes.
 
 ### Why do the dispatcher and the spawner share one queue per worker?
 
