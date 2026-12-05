@@ -1,6 +1,6 @@
 # How do I extract year, month and weekday from a date column?
 
-`year(d)`, `month(d)` and `isodow(d)` (Monday is 1, Sunday 7) in the SQL text read the parts of a date column; map the number to a weekday name in TypeScript, since SQL `dayname` is not available yet.
+`year(d)`, `month(d)` and `isodow(d)` (Monday is 1, Sunday 7) in the SQL text read the parts of a date column; map the number to a weekday name in TypeScript.
 
 <!-- include example.ts -->
 ```typescript
@@ -31,8 +31,7 @@ await print(await s.sql(
     " FROM read_csv('days.csv') ORDER BY id",
 ));
 
-// The weekday as a name: komira's SQL has no dayname() yet, so map the
-// isodow number to a name in TypeScript.
+// The weekday as a name: map the isodow number to a name in TypeScript.
 const NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const table = await (await s.sql("SELECT id, isodow(d) AS isodow FROM read_csv('days.csv') ORDER BY id")).toArrow();
 console.log("id\tname");
@@ -68,7 +67,7 @@ id
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- This form is partial: komira's SQL cannot yet give the weekday as a name. `dayname()` and `monthname()` are refused by name (komira-ai/komira#2393); `probe_dayname.ts` beside this page tries `dayname` and must throw the line of `probe_dayname.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it. Until then the example maps `isodow` to a name with an array in TypeScript.
+- This form is partial: the TypeScript package has no frame with a `.dt` accessor yet, the form in which a weekday name is shown, so the example maps `isodow` to a name with an array in TypeScript.
 - The CSV file is read in the query, with `read_csv('days.csv')`, where the Python example registers it with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
 - A CSV column whose every value is `YYYY-MM-DD` is read as a date, so no conversion is needed first.
 - The weekday number depends on the spelling: `isodow` counts Monday as 1 and Sunday as 7, while `dayofweek` (also `weekday`) counts Sunday as 0 and Saturday as 6. JavaScript's `Date.prototype.getDay` counts as `dayofweek` does.

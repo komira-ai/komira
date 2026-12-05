@@ -770,6 +770,7 @@ Engine today: in its node.
 pandas-shaped (`km`):
 
 - `s.dt.day`
+- `s.dt.day_name()`: the English name of the weekday, a string; `locale=` refused
 - `s.dt.dayofweek`
 - `s.dt.dayofyear`
 - `s.dt.floor(freq)` for one fixed unit; `floor("W")` and the other calendar rules refused, as pandas refuses them (use `df.resample`)
@@ -777,6 +778,7 @@ pandas-shaped (`km`):
 - `s.dt.microsecond`
 - `s.dt.minute`
 - `s.dt.month`
+- `s.dt.month_name()`: the English name of the month, a string; `locale=` refused
 - `s.dt.quarter`
 - `s.dt.second`
 - `s.dt.year`
