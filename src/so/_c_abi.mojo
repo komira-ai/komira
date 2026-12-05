@@ -2,7 +2,7 @@
 # FFI-BOUNDARY: the C ABI of libkomira, the one file of so that holds
 # pointers.
 # =============================================================================
-# Twenty-seven `@export abi("C")` functions are the library's whole surface today. Their C
+# The `@export abi("C")` functions are the library's whole surface today. Their C
 # prototypes are komira.h, which `//src/so:komira_abi` makes from the golden `abi/komira.tsv`
 # (one row per export, with its types and the version that added it) and builds only while this
 # file's exports are exactly the golden's rows; `src/so/README.md` lists them in prose.
@@ -42,7 +42,7 @@
 # the call; it is copied first, and one that is not valid UTF-8 is `KOMIRA_ERR_ENGINE` with a
 # last error, never used. The SQL text of `komira_sql_stream` looks for its NUL in at most
 # `KOMIRA_MAX_INPUT_BYTES + 1` bytes; none there is `KOMIRA_ERR_TOO_LARGE`. The bytes of
-# `komira_plan_render`, `komira_plan_stream` and `komira_add_sql_binding` are `ptr[0..len]`, the
+# `komira_plan_render`, `komira_plan_stream` and the two binding calls are `ptr[0..len]`, the
 # length an argument because a serialized message holds NUL bytes; they are copied in full
 # before anything is decoded. Above `KOMIRA_MAX_INPUT_BYTES` (64 MiB) the call returns
 # `KOMIRA_ERR_TOO_LARGE` with a last error, before any byte is read or memory allocated for it.
@@ -61,7 +61,7 @@ from std.memory import OwnedPointer, unsafe_memcpy
 from arrow_ipc.c_data_stream import CArrowArrayStream, build_record_batch_stream, consumer_release_c_stream
 from arrow_ipc.c_stream_table import drain_record_batch_stream_table
 
-from so.bindings import add_sql_binding
+from so.bindings import add_sql_binding, plan_bound_sources
 from so.session import Session, session_options, try_new_session
 from sdk_exec.run_control import RunControl
 from so.sources import (
@@ -521,8 +521,9 @@ def komira_plan_render(
     (two-call protocol). The plan is not run.
 
     The text is UTF-8, not NUL-terminated, and is the plan as authored, before
-    any optimizer rule. A malformed or hostile plan is refused by the decoder
-    as `KOMIRA_ERR_ENGINE`. Returns `KOMIRA_ERR_NULL_CTX` for a NULL `ctx` and
+    any optimizer rule; a scan of a bound source prints its store. A malformed
+    or hostile plan, or a scan naming no source the context binds, is refused as
+    `KOMIRA_ERR_ENGINE`. Returns `KOMIRA_ERR_NULL_CTX` for a NULL `ctx` and
     `KOMIRA_ERR_NULL_ARG` for a NULL `plan` or `out_len`, and
     `KOMIRA_ERR_TOO_LARGE` for a `plan_len` above `KOMIRA_MAX_INPUT_BYTES`
     (64 MiB), checked before the plan is read.
@@ -532,14 +533,10 @@ def komira_plan_render(
         return refused
     var session = _session(ctx)
     if input_length_status(plan_len) != KOMIRA_OK:
-        session[].set_error(
-            String("komira_plan_render: plan_len is above ")
-            + String(KOMIRA_MAX_INPUT_BYTES)
-            + String(" bytes")
-        )
+        session[].set_error("komira_plan_render: plan_len is above " + String(KOMIRA_MAX_INPUT_BYTES) + " bytes")
         return KOMIRA_ERR_TOO_LARGE
     try:
-        var text = plan_render_text(_copy_in(plan, plan_len))
+        var text = plan_render_text(_copy_in(plan, plan_len), plan_bound_sources(session[]))
         return _emit(session, text.as_bytes(), out_buf, out_cap, out_len)
     except e:
         session[].set_error(String(e))
@@ -675,12 +672,7 @@ def _sql_stream(
     `KOMIRA_ERR_ENGINE`."""
     var n = _c_text_length(sql)
     if not n:
-        session[].set_error(
-            call
-            + String(": sql is above ")
-            + String(KOMIRA_MAX_INPUT_BYTES)
-            + String(" bytes")
-        )
+        session[].set_error(call + ": sql is above " + String(KOMIRA_MAX_INPUT_BYTES) + " bytes")
         return KOMIRA_ERR_TOO_LARGE
     var bytes = _copy_in(sql, UInt64(n.value()))
     var text: String
@@ -974,30 +966,38 @@ def komira_register_arrow_stream(
         return _bind_refusal(session[], e)
 
 
-@export
-def komira_add_sql_binding(
-    ctx: Handle, name: CStr, source: ConstBytes, source_len: UInt64, scope: Int32
-) abi("C") -> Int32:
-    """Bind the table `name` to the `WireBoundSource` bytes `source[0..source_len]`,
-    replacing the session's table of that name (`so.add_sql_binding`). -1 NULL
-    `ctx`, -2 NULL `name` or `source`, -5 `source_len` above the bound (not
-    read), else -3 with a last error (step `bind`): `scope` other than
-    `KOMIRA_BIND_SESSION`, an empty or non-UTF-8 name, a source that is not a
-    `WireBoundSource` or names no kind, or a source the reader refuses; nothing
-    is bound or replaced then (src/so/README.md lists each)."""
-    var refused = _nulls(ctx, Int(name), Int(source), "komira_add_sql_binding: name or source is NULL")
+def _bind_source(export: String, ctx: Handle, name: CStr, source: ConstBytes, source_len: UInt64, scope: Int32) -> Int32:
+    var refused = _nulls(ctx, Int(name), Int(source), export + ": name or source is NULL")
     if refused != KOMIRA_OK:
         return refused
     var session = _session(ctx)
     if input_length_status(source_len) != KOMIRA_OK:
-        session[].set_error(
-            String("komira_add_sql_binding: source_len is above ")
-            + String(KOMIRA_MAX_INPUT_BYTES)
-            + String(" bytes")
-        )
+        session[].set_error(export + ": source_len is above " + String(KOMIRA_MAX_INPUT_BYTES) + " bytes")
         return KOMIRA_ERR_TOO_LARGE
     try:
         add_sql_binding(session[], _c_string(name), _copy_in(source, source_len), scope)
         return KOMIRA_OK
     except e:
         return _bind_refusal(session[], e)
+
+
+@export
+def komira_bind_source(ctx: Handle, name: CStr, source: ConstBytes, source_len: UInt64, scope: Int32) abi("C") -> Int32:
+    """Bind the table `name` to the `WireBoundSource` bytes `source[0..source_len]`,
+    replacing the session's table of that name (`so.add_sql_binding`); a plan's
+    scan reads it by that name (`WireParquetSource.bound_source`). -1 NULL
+    `ctx`, -2 NULL `name` or `source`, -5 `source_len` above the bound (not
+    read), else -3 with a last error (step `bind`): `scope` other than
+    `KOMIRA_BIND_SESSION`, an empty or non-UTF-8 name, a source that is not a
+    `WireBoundSource` or names no kind, or a source the reader refuses; nothing
+    is bound or replaced then (src/so/README.md lists each)."""
+    return _bind_source("komira_bind_source", ctx, name, source, source_len, scope)
+
+
+@export
+def komira_add_sql_binding(
+    ctx: Handle, name: CStr, source: ConstBytes, source_len: UInt64, scope: Int32
+) abi("C") -> Int32:
+    """`komira_bind_source` under its first name (ABI 1.10), naming itself in
+    the last error of a NULL argument or a length above the bound."""
+    return _bind_source("komira_add_sql_binding", ctx, name, source, source_len, scope)
