@@ -330,20 +330,27 @@ def test_splice_arguments_out_of_range_are_refused_before_the_call() raises:
     )
 
 
+def _rlimit_nofile() -> Int32:
+    """RLIMIT_NOFILE: 8 on macOS (where 7 is RLIMIT_NPROC), 7 on Linux."""
+    comptime if CompilationTarget.is_macos():
+        return Int32(8)
+    else:
+        return Int32(7)
+
+
 def test_out_of_descriptors_is_emfile() raises:
-    # RLIMIT_NOFILE is 7 on Linux and on macOS; `struct rlimit` is two
-    # 64-bit values (soft, hard) on both.
+    # `struct rlimit` is two 64-bit values (soft, hard) on Linux and macOS.
     var limits = Array[UInt64, 2](fill=UInt64(0))
     # SAFETY: `limits` is a local that outlives the call; getrlimit(2) writes
     # its two values and keeps no pointer.
     assert_equal(
-        external_call["getrlimit", Int32](Int32(7), limits.unsafe_ptr()), 0
+        external_call["getrlimit", Int32](_rlimit_nofile(), limits.unsafe_ptr()), 0
     )
     var none = Array[UInt64, 2](fill=UInt64(0))
     none[1] = limits[1]
     # SAFETY: `none` is a local that outlives the call; setrlimit(2) reads it.
     assert_equal(
-        external_call["setrlimit", Int32](Int32(7), none.unsafe_ptr()), 0
+        external_call["setrlimit", Int32](_rlimit_nofile(), none.unsafe_ptr()), 0
     )
     var message = String("no error")
     try:
@@ -351,7 +358,7 @@ def test_out_of_descriptors_is_emfile() raises:
     except e:
         message = String(e)
     # SAFETY: as above; this puts the soft limit back.
-    _ = external_call["setrlimit", Int32](Int32(7), limits.unsafe_ptr())
+    _ = external_call["setrlimit", Int32](_rlimit_nofile(), limits.unsafe_ptr())
     assert_equal(
         message, "make_pipe: pipe(2) failed: " + errno_text(_errno(ErrNo.EMFILE))
     )

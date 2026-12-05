@@ -53,6 +53,12 @@ struct _Scratch(Movable):
         rmdir(self.dir)
 
 
+def _names(name: String) -> List[String]:
+    var names = List[String]()
+    names.append(name)
+    return names^
+
+
 def _errno(code: ErrNo) -> Int:
     return Int(code.value)
 
@@ -112,7 +118,7 @@ def test_a_listener_accepts_a_connection_that_passes_a_descriptor() raises:
         assert_equal(buf[0], UInt8(ord("o")))
         assert_equal(buf[1], UInt8(ord("k")))
     finally:
-        scratch.leave(List[String]("s.sock"))
+        scratch.leave(_names("s.sock"))
 
 
 def test_listening_on_a_path_that_exists_is_eaddrinuse() raises:
@@ -129,7 +135,7 @@ def test_listening_on_a_path_that_exists_is_eaddrinuse() raises:
         var server = unix_accept(first.raw())
         assert_true(client.is_valid() and server.is_valid())
     finally:
-        scratch.leave(List[String]("s.sock"))
+        scratch.leave(_names("s.sock"))
 
 
 def test_connecting_to_a_missing_path_is_enoent() raises:
@@ -154,7 +160,7 @@ def test_connecting_to_a_socket_file_nobody_listens_on_is_econnrefused() raises:
             + errno_text(_errno(ErrNo.ECONNREFUSED)),
         )
     finally:
-        scratch.leave(List[String]("gone.sock"))
+        scratch.leave(_names("gone.sock"))
 
 
 def test_the_longest_path_an_address_holds_is_accepted_and_one_more_refused() raises:
@@ -176,7 +182,7 @@ def test_the_longest_path_an_address_holds_is_accepted_and_one_more_refused() ra
         )
         assert_false(exists(too_long), "nothing was bound at the long path")
     finally:
-        scratch.leave(List[String](longest))
+        scratch.leave(_names(longest))
 
 
 def test_an_empty_path_is_einval() raises:

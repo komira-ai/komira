@@ -110,7 +110,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/libc/tests/test_pipe_splice.mojo", "sha256": "7f571a258aa645e6313b2920c829e15cff43b1d299391464056162178a065d09"}
+        {"path": "src/libc/tests/test_pipe_splice.mojo", "sha256": "ed68685d22311cc736213eb0302c20ffeb4595529a15ed4c1e0058ad849caa74"}
       ],
       "deps": ["komira-ai/libc@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -118,7 +118,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_pipe_splice.pass"],
-      "key": "0dd56366c26840f86fc6bb66b121472a994efc8267eece91c9a47552bbf929db"
+      "key": "f378cc06be24177d97f3a70f76df8bad19c90abbaa9901ee57704e50cb5037e8"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_posix_io_relative_path_open.mojo",
@@ -229,7 +229,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/libc/tests/test_unix_socket_descriptor_passing.mojo", "sha256": "81e6fc99aff985cb78ef6a9ef4f28c21b941bc79f1df97a1eae9a0d189dddba6"}
+        {"path": "src/libc/tests/test_unix_socket_descriptor_passing.mojo", "sha256": "5c9c969e0c65ab6d47c27841bde71f871c132d87610d5a83179692aefd2c10fd"}
       ],
       "deps": ["komira-ai/libc@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -237,7 +237,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_unix_socket_descriptor_passing.pass"],
-      "key": "3e25041e899b475ed8907f22cca80149f5b54aa8ae11bb8674c1cc815b732686"
+      "key": "e872b131d2548a4f540a987b4a0ac1ed7cc53aaa0efdef55945332a20e366a8a"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_unix_socket_listen.mojo",
@@ -246,7 +246,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/libc/tests/test_unix_socket_listen.mojo", "sha256": "f902cf579ad284e9f16771142e96a3d8bdb39cb8f84382a18b9c9e6491fdcf84"}
+        {"path": "src/libc/tests/test_unix_socket_listen.mojo", "sha256": "b4696a51d58a2225bf8df4129ac32598bdccf8c037bf8d53496614c83a9ad45e"}
       ],
       "deps": ["komira-ai/libc@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -254,7 +254,7 @@ GRAPH_JSON = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_unix_socket_listen.pass"],
-      "key": "3d78794fa524a6db36dfce40090b97f24857b9b3f2e61cfff3f128461361dae8"
+      "key": "650be057075464381c94c54360770c1334f027193920f25db5eaa02303d4ed8e"
     },
     {
       "id": "native:komira-ai/libc/komira_libc_posix",
@@ -376,7 +376,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/libc/tests/test_pipe_splice.mojo", "sha256": "7f571a258aa645e6313b2920c829e15cff43b1d299391464056162178a065d09"}
+        {"path": "src/libc/tests/test_pipe_splice.mojo", "sha256": "ed68685d22311cc736213eb0302c20ffeb4595529a15ed4c1e0058ad849caa74"}
       ],
       "deps": ["komira-ai/libc@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -384,7 +384,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_pipe_splice.pass"],
-      "key": "bb8ee66934b7bfd6d6cdf579f0a39046d73429306c010dfea201b703c9344af6"
+      "key": "0c3c6fbad7c9c104eeeaa8a1af568a2ba68c5448faafe3b692102237169f970e"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_posix_io_relative_path_open.mojo",
@@ -495,7 +495,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/libc/tests/test_unix_socket_descriptor_passing.mojo", "sha256": "81e6fc99aff985cb78ef6a9ef4f28c21b941bc79f1df97a1eae9a0d189dddba6"}
+        {"path": "src/libc/tests/test_unix_socket_descriptor_passing.mojo", "sha256": "5c9c969e0c65ab6d47c27841bde71f871c132d87610d5a83179692aefd2c10fd"}
       ],
       "deps": ["komira-ai/libc@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -503,7 +503,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_unix_socket_descriptor_passing.pass"],
-      "key": "a98d32a05235a72ae5667e9a014fbf4874f279eea8d4c3335655e516a0dab8e1"
+      "key": "e3ddd4948743555b53486bfd67203edb11deab59cd3131c0231a037f1ef1991d"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_unix_socket_listen.mojo",
@@ -512,7 +512,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/libc/tests/test_unix_socket_listen.mojo", "sha256": "f902cf579ad284e9f16771142e96a3d8bdb39cb8f84382a18b9c9e6491fdcf84"}
+        {"path": "src/libc/tests/test_unix_socket_listen.mojo", "sha256": "b4696a51d58a2225bf8df4129ac32598bdccf8c037bf8d53496614c83a9ad45e"}
       ],
       "deps": ["komira-ai/libc@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -520,7 +520,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_unix_socket_listen.pass"],
-      "key": "320dc1333a4defe870a35fb702af5b4f4439628cf608756e0552de398865805e"
+      "key": "62cdc48946891a629f26c4032bc0c57e8329b88ce9b7e92bd41ae7ac0550fb9c"
     },
     {
       "id": "native:komira-ai/libc/komira_libc_posix",
@@ -639,7 +639,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/libc/tests/test_pipe_splice.mojo", "sha256": "7f571a258aa645e6313b2920c829e15cff43b1d299391464056162178a065d09"}
+        {"path": "src/libc/tests/test_pipe_splice.mojo", "sha256": "ed68685d22311cc736213eb0302c20ffeb4595529a15ed4c1e0058ad849caa74"}
       ],
       "deps": ["komira-ai/libc@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -647,7 +647,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_pipe_splice.pass"],
-      "key": "3509a2aa21044f0a18796c2efd204f78ae789e23a7377220dd89ef9c30ec35a5"
+      "key": "330b21d0bb192c67ffb8a945fb02ab75a58f6bb43789c63c706857fa17af54ea"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_posix_io_relative_path_open.mojo",
@@ -758,7 +758,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/libc/tests/test_unix_socket_descriptor_passing.mojo", "sha256": "81e6fc99aff985cb78ef6a9ef4f28c21b941bc79f1df97a1eae9a0d189dddba6"}
+        {"path": "src/libc/tests/test_unix_socket_descriptor_passing.mojo", "sha256": "5c9c969e0c65ab6d47c27841bde71f871c132d87610d5a83179692aefd2c10fd"}
       ],
       "deps": ["komira-ai/libc@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -766,7 +766,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_unix_socket_descriptor_passing.pass"],
-      "key": "67167e90870162a5bf763997c2657f4b55d6792d0c1ad5da05eadca2a862039c"
+      "key": "197988fe407a3a99c6f626efc18ab59e8bb63ece314a2dffc142bcda2d7cb4d9"
     },
     {
       "id": "komira-ai/libc@0.1.0#mojo1.1.0/test:src/libc/tests/test_unix_socket_listen.mojo",
@@ -775,7 +775,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/libc/tests/test_unix_socket_listen.mojo", "sha256": "f902cf579ad284e9f16771142e96a3d8bdb39cb8f84382a18b9c9e6491fdcf84"}
+        {"path": "src/libc/tests/test_unix_socket_listen.mojo", "sha256": "b4696a51d58a2225bf8df4129ac32598bdccf8c037bf8d53496614c83a9ad45e"}
       ],
       "deps": ["komira-ai/libc@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -783,7 +783,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_unix_socket_listen.pass"],
-      "key": "7c5e5a9240e5afd0df7319e0845448277197f00ab0a40c49869061d6fee2119a"
+      "key": "bada79c79492dc0cd7d9cf36c25620905e538afd3c47c63f1850d662b9032bd5"
     },
     {
       "id": "native:komira-ai/libc/komira_libc_posix",
