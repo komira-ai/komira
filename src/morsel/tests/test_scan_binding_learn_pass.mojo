@@ -8,18 +8,32 @@ built plans, nothing executed. What it pins:
     above it restates its output schema from its child;
   * a leaf that already has columns, a leaf of a kind nothing serves and a
     leaf below a filter are left as they are, and the kind is not asked;
-  * `plan_has_served_open_leaf` finds a served leaf and nothing else.
+  * a learned leaf keeps its projection and its pushed filter;
+  * `plan_has_served_open_leaf` finds a served leaf under every node kind it
+    reads, on either side of a two-child node, and nothing else: an in-memory
+    scan, a leaf of a kind nothing serves and a union with no served child are
+    not one.
 """
 
-from std.memory import ArcPointer
+from std.memory import ArcPointer, OwnedPointer
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.record_batch import RecordBatch
 from arrow.schema import Field, Schema
 from containers.slab import Slab
+from plan_expr.agg_expr import AggExpr, AGG_SUM
 from plan_expr.expr import Expr
+from plan_expr.partition_expr import PartitionExpr
 from plan_expr.scalar_value import ScalarValue
-from plan_ir.logical_plan import JOIN_INNER, LogicalPlan, PLAN_SCAN
+from plan_ir.logical_plan import (
+    ASOF_BACKWARD,
+    AsofTolerance,
+    EXCHANGE_KIND_GATHER,
+    JOIN_INNER,
+    LogicalPlan,
+    PLAN_SCAN,
+)
+from scan_source.in_memory_source import InMemorySource
 from scan_source.pushdown_gate import PushdownGate
 from scan_source.scan_binding import (
     ScanBinding,
@@ -253,6 +267,164 @@ def test_a_served_open_leaf_is_found_through_plan_children() raises:
     assert_true(plan_has_served_open_leaf(joined, set))
 
 
+def _names(*names: String) -> List[String]:
+    var out = List[String]()
+    for n in names:
+        out.append(String(n))
+    return out^
+
+
+def _served() raises -> LogicalPlan:
+    return _leaf(String(_KIND_A), _schema_ab(), String("t"))
+
+
+def _in_memory() raises -> LogicalPlan:
+    return LogicalPlan.scan_from_source(
+        SourceVariant(
+            InMemorySource.from_record_batch(
+                RecordBatch.empty_from_schema(_schema_ab())
+            )
+        ),
+        _schema_ab(),
+    )
+
+
+def _found(var plan: LogicalPlan, set: ScanMorselResolvers, what: String) raises:
+    assert_true(plan_has_served_open_leaf(plan, set), what)
+
+
+def test_a_learned_leaf_keeps_its_projection_and_its_pushed_filter() raises:
+    var tally = ArcPointer(_Tally())
+    var set = _set_of(tally)
+    var p = ScanParams()
+    p.put_str(String("topic"), String("orders"))
+    var fp = p.hash_into(UInt64(scan_kind_id(String(_KIND_A))))
+    var binding = ScanBinding(
+        kind_id=scan_kind_id(String(_KIND_A)),
+        kind_name=String(_KIND_A),
+        name=String("orders"),
+        params=p^,
+        schema=_empty_schema(),
+        fingerprint=fp,
+        structural_id=fp,
+        gate=PushdownGate.reject_all(),
+        snapshot_policy=SNAPSHOT_LIVE,
+    )
+    var plan = LogicalPlan.scan_from_source(
+        SourceVariant.from_binding(binding^),
+        _empty_schema(),
+        Optional(_names("b")),
+        Optional(
+            Expr.col_ref(String("a"))
+            > Expr.literal(ScalarValue.from_int64(Int64(0)))
+        ),
+    )
+    assert_equal(learn_binding_columns(plan, set), 1)
+    assert_equal(tally[].builds, 1)
+    ref sd = plan.scan_data_ref()
+    assert_true(Bool(sd.projection), "the projection is kept")
+    assert_equal(len(sd.projection.value()), 1)
+    assert_equal(sd.projection.value()[0], String("b"))
+    assert_true(Bool(sd.filter), "the pushed filter is kept")
+    assert_equal(sd.source.binding_ref().schema.num_columns(), 2)
+
+
+def test_the_gate_finds_a_served_leaf_under_every_node_kind_it_reads() raises:
+    var tally = ArcPointer(_Tally())
+    var set = _set_of(tally)
+    _found(
+        LogicalPlan.filter(
+            Expr.col_ref(String("a"))
+            > Expr.literal(ScalarValue.from_int64(Int64(0))),
+            _served(),
+        ),
+        set,
+        "FILTER",
+    )
+    var pe = Slab[Expr]()
+    pe.append(Expr.col_ref(String("a")))
+    _found(LogicalPlan.project(pe^, _served()), set, "PROJECT")
+    var aggs = Slab[AggExpr]()
+    aggs.append(
+        AggExpr(
+            AGG_SUM,
+            Optional(Expr.col_ref(String("a"))),
+            Optional[String](String("s")),
+        )
+    )
+    _found(
+        LogicalPlan.aggregate(Slab[Expr](), aggs^, _served()), set, "AGGREGATE"
+    )
+    _found(LogicalPlan.sort(_names("a"), [False], _served()), set, "SORT")
+    _found(LogicalPlan.limit(3, _served()), set, "LIMIT")
+    _found(LogicalPlan.distinct(None, _served()), set, "DISTINCT")
+    _found(LogicalPlan.topn(_names("a"), [False], 3, _served()), set, "TOPN")
+    _found(
+        LogicalPlan.partition_by(
+            _names("a"),
+            _names("b"),
+            [False],
+            List[PartitionExpr](),
+            _served(),
+        ),
+        set,
+        "PARTITION_BY",
+    )
+    _found(
+        LogicalPlan.partition_topn(
+            _names("a"), _names("b"), [False], 2, _served()
+        ),
+        set,
+        "PARTITION_TOPN",
+    )
+    _found(LogicalPlan.cast_to_varchar(_served()), set, "CAST_TO_VARCHAR")
+    _found(
+        LogicalPlan.exchange(_served(), EXCHANGE_KIND_GATHER), set, "EXCHANGE"
+    )
+    _found(
+        LogicalPlan.map_batches(_served(), 0, List[Expr](), _schema_ab()),
+        set,
+        "MAP_BATCHES",
+    )
+    # The right side is read when the left holds no served leaf.
+    _found(
+        LogicalPlan.asof_join(
+            _in_memory(),
+            _served(),
+            List[String](),
+            List[String](),
+            String("a"),
+            String("a"),
+            ASOF_BACKWARD,
+            AsofTolerance.none(),
+        ),
+        set,
+        "ASOF_JOIN.right",
+    )
+    var u = List[OwnedPointer[LogicalPlan]]()
+    u.append(OwnedPointer(_in_memory()))
+    u.append(OwnedPointer(_served()))
+    _found(LogicalPlan.union(u^, _schema_ab()), set, "UNION.children[1]")
+
+
+def test_the_gate_reports_no_leaf_where_none_is_served() raises:
+    var tally = ArcPointer(_Tally())
+    var set = _set_of(tally)
+    assert_false(plan_has_served_open_leaf(_in_memory(), set))
+    assert_false(
+        plan_has_served_open_leaf(LogicalPlan.limit(3, _in_memory()), set)
+    )
+    var u = List[OwnedPointer[LogicalPlan]]()
+    u.append(OwnedPointer(_in_memory()))
+    u.append(
+        OwnedPointer(_leaf(String(_KIND_B), _schema_ab(), String("x")))
+    )
+    assert_false(
+        plan_has_served_open_leaf(LogicalPlan.union(u^, _schema_ab()), set)
+    )
+    assert_equal(tally[].builds, 0)
+
+
 def main() raises:
     var suite = TestSuite()
     suite.test[test_an_unlearned_leaf_is_replaced_and_its_limit_restates_its_schema]()
@@ -262,4 +434,7 @@ def main() raises:
     suite.test[test_a_kind_nothing_serves_is_left_alone]()
     suite.test[test_a_leaf_below_a_filter_is_left_alone]()
     suite.test[test_a_served_open_leaf_is_found_through_plan_children]()
+    suite.test[test_a_learned_leaf_keeps_its_projection_and_its_pushed_filter]()
+    suite.test[test_the_gate_finds_a_served_leaf_under_every_node_kind_it_reads]()
+    suite.test[test_the_gate_reports_no_leaf_where_none_is_served]()
     suite^.run()

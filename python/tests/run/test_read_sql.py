@@ -196,7 +196,7 @@ def test_read_sql_table_columns_are_the_frames_own_selection_in_the_order_given(
         assert got == [{"price": 2.5, "id": 1}, {"price": 3.25, "id": 2}, {"price": None, "id": 3}], got
         assert [list(r) for r in got] == [["price", "id"]] * 3
         df = komira.read_sql_table("orders", con(path), columns=("name",), session=s)
-        assert sorted(df.materialize().to_arrow().to_pylist(), key=lambda r: str(r["name"])) == [
+        assert sorted(df.materialize().to_arrow().to_pylist(), key=lambda r: (r["name"] is None, r["name"] or "")) == [
             {"name": "ann"},
             {"name": "bob"},
             {"name": None},

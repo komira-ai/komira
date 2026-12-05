@@ -46,15 +46,13 @@ from morsel.scan_morsel_resolver import ScanMorselResolvers
 
 
 def _is_open_leaf(plan: LogicalPlan) -> Bool:
-    """True iff `plan` is a PLAN_SCAN over an open kind: binding-backed with no
-    legacy source type."""
-    if plan.tag != PLAN_SCAN or not plan._scan:
-        return False
-    ref sd = plan._scan.value()[]
-    if not sd.source.is_binding_backed():
+    """True iff `plan`, a PLAN_SCAN (both callers check the tag), is over an
+    open kind: binding-backed with no legacy source type. A scan with no
+    payload is not one."""
+    if not plan._scan or not plan._scan.value()[].source.is_binding_backed():
         return False
     return (
-        sd.source.binding_ref().legacy_source_type
+        plan._scan.value()[].source.binding_ref().legacy_source_type
         == SCAN_LEGACY_SOURCE_TYPE_NONE
     )
 
