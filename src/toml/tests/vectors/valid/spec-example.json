@@ -1,0 +1,86 @@
+{
+ "title": {
+  "type": "string",
+  "value": "TOML Example"
+ },
+ "owner": {
+  "name": {
+   "type": "string",
+   "value": "Tom Preston-Werner"
+  },
+  "dob": {
+   "type": "datetime",
+   "value": "2027-05-27T07:32:00-08:00"
+  }
+ },
+ "database": {
+  "enabled": {
+   "type": "bool",
+   "value": "true"
+  },
+  "ports": [
+   {
+    "type": "integer",
+    "value": "8000"
+   },
+   {
+    "type": "integer",
+    "value": "8001"
+   },
+   {
+    "type": "integer",
+    "value": "8002"
+   }
+  ],
+  "data": [
+   [
+    {
+     "type": "string",
+     "value": "delta"
+    },
+    {
+     "type": "string",
+     "value": "phi"
+    }
+   ],
+   [
+    {
+     "type": "float",
+     "value": "3.14"
+    }
+   ]
+  ],
+  "temp_targets": {
+   "cpu": {
+    "type": "float",
+    "value": "79.5"
+   },
+   "case": {
+    "type": "float",
+    "value": "72.0"
+   }
+  }
+ },
+ "servers": {
+  "alpha": {
+   "ip": {
+    "type": "string",
+    "value": "10.0.0.1"
+   },
+   "role": {
+    "type": "string",
+    "value": "frontend"
+   }
+  },
+  "beta": {
+   "ip": {
+    "type": "string",
+    "value": "10.0.0.2"
+   },
+   "role": {
+    "type": "string",
+    "value": "backend"
+   }
+  }
+ }
+}

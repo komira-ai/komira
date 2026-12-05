@@ -1,0 +1,38 @@
+{
+ "name": {
+  "type": "string",
+  "value": "Orange"
+ },
+ "physical": {
+  "color": {
+   "type": "string",
+   "value": "orange"
+  },
+  "shape": {
+   "type": "string",
+   "value": "round"
+  }
+ },
+ "site": {
+  "google.com": {
+   "type": "bool",
+   "value": "true"
+  }
+ },
+ "fruit": {
+  "flavor": {
+   "type": "string",
+   "value": "banana"
+  },
+  "name": {
+   "type": "string",
+   "value": "tab around the dot"
+  }
+ },
+ "3": {
+  "14159": {
+   "type": "string",
+   "value": "pi"
+  }
+ }
+}

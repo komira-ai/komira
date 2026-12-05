@@ -1,0 +1,9 @@
+name = { first = "Tom", last = "Preston-Werner" }
+point = { x = 1, y = 2 }
+animal = { type.name = "pug" }
+empty = {}
+empty-space = { }
+nested = { a = { b = { c = 1 } }, d = [ { e = 2 } ] }
+dotted-siblings = { a.b = 1, a.c = 2, d = 3 }
+no-space={x=1,y=2}
+quoted-keys = { "a b" = 1, 'c.d' = 2 }
