@@ -106,7 +106,7 @@ Fixed before this design, and not reopened here:
 
 | | Mojo: the untyped SDK, `komira` | Mojo direct, the typed SDK, `komira_direct` |
 |---|---|---|
-| what the user writes | a polars-shaped `LazyFrame` over files (`scan_parquet`, `filter`, `select`, `with_columns`, `group_by(...).agg(...)`, `sort`, `head`, `collect`), run as a logical plan; reads rows back | the physical plan itself, in Mojo types (`PhysicalPlan`, `PipelineId`, its expressions and aggregates): pipelines, their operators and the step that ends each, run as written |
+| what the user writes | a polars-shaped `LazyFrame` over files (`scan_parquet`, `scan_csv`, `scan_ndjson`, `filter`, `select`, `with_columns`, `group_by(...).agg(...)`, `sort`, `head`, `collect`, `sink_parquet`, `sink_csv`, `sink_ndjson`), run as a logical plan; reads rows back or writes them to a file | the physical plan itself, in Mojo types (`PhysicalPlan`, `PipelineId`, its expressions and aggregates): pipelines, their operators and the step that ends each, run as written |
 | when names and types are checked | at run time: `collect` checks a frame's names and types against the files' schema before it sends the plan, and the library binds the plan | the plan's shape when the user's program is compiled; its columns against the files' schemas when the plan is submitted (§5). Schemas as compile-time values are the subject of [komira_direct.md](komira_direct.md) (§6) |
 | what it rests on | the shared library's C interface (§1 to §3) | the engine's Mojo libraries, linked into the user's program (§5) |
 | what installing it compiles | `komira` and the 19 libraries of its closure (§4); no engine | `komira_direct` and the 88 libraries of its closure (`sdk_exec`, its 86 and `komira_error`), the engine among them; of these, 58 packages are still to publish (§5) |
@@ -218,7 +218,12 @@ its credential. The behaviour, as the package README states it:
   - A URL (`s3://`, `gs://`, `az://`, `abfs://`, `abfss://`) keeps its text, with its scheme
     lower-cased. `files` names no credential until slice 4, and `scan_parquet` reads local files
     only and refuses a URL until then.
-- **CSV and JSON.** The frame readers of slice 3 read them (`scan_csv`, `scan_ndjson`).
+- **CSV and JSON, and writing files.** **EXISTS** (slice 3's readers and writers). `scan_csv`
+  and `scan_ndjson` read them, with the column types the library infers (`komira_csv_binding`,
+  `komira_json_binding`); `sink_parquet`, `sink_csv` and `sink_ndjson` write a frame's rows
+  through `komira_plan_stream` with a write target. Names, defaults and refusals are komira.pl's;
+  a keyword at a value komira does not write is `ARGUMENT_INVALID` before the call, and what the
+  library refuses (a URL, a missing directory) keeps the library's code.
 - **Threads.** The C interface allows one thread at a time per context (`libkomira_run_abi.md`,
   §7). Each `collect` opens a `Session` of its own, and a session's calls take `mut self`, so the
   compiler holds a session to one caller at a time. Two sessions share nothing.
@@ -368,8 +373,7 @@ polars-shaped skin ([dataframe_surface.md](dataframe_surface.md)). It adds no li
 These are gaps in the C interface, listed for its own design. `komira` does not build around them
 in Mojo:
 - **`files` over CSV or JSON.** `WireFileSource` has no format field, so a `files` source is
-  Parquet. The frame's readers of slice 3 (`scan_csv`, `scan_ndjson`) go through the plan entry
-  instead.
+  Parquet. The frame's readers (`scan_csv`, `scan_ndjson`) go through the plan entry instead.
 - **A spill directory.** A context takes only a worker count and a memory budget
   (`src/so/README.md`, "Not done").
 - **Cancel and progress for a plan run.** Only `komira_sql_stream_run` takes a run handle; there is
