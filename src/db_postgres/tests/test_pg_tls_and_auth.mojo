@@ -13,11 +13,10 @@ What each test holds:
      name: DATABASE_TLS_VERIFY_FAILED, with no `tls=` field.
   2. `require` completes the same handshake; the session it hands out
      carries a StartupMessage (with client_encoding UTF8) to the server, and
-     a server asking for an MD5 password is refused by name with
-     `method=md5 tls=require`.
-  3. A server asking for a cleartext password is refused with
-     `method=cleartext`; any other authentication request than SASL is
-     refused with its subcode.
+     the server's request for an MD5 password, read back over it, is refused
+     by name with `method=md5 tls=require`.
+  3. A request for a cleartext password is refused with
+     `method=cleartext`; a request for SASL passes.
   4. A connection reset during the handshake is DATABASE_TRANSPORT, in
      either mode, never a verify failure.
   5. The SSLRequest answer: `S` goes on, `N` is DATABASE_TLS_REQUIRED.
@@ -46,7 +45,7 @@ from http_core.tls import (
 from db_postgres.wire.connection import PgConnection, pg_refuse_auth_method
 from db_postgres.wire.pg_config import PgConfig, PgSite, PgTlsMode
 from db_postgres.wire.pg_tls import PgTlsHandshake, pg_ssl_reply_check
-from db_postgres.wire.pgwire import BackendMessage, put_i32_be
+from db_postgres.wire.pgwire import BackendMessage, encode_startup, put_i32_be
 
 comptime BRT = BlockingRuntime[NoopSink]
 comptime LOC = "postgres://localhost:5432/crm"
@@ -188,9 +187,14 @@ def _auth_msg(sub: Int32) -> BackendMessage:
 
 
 def _startup_refusal(mode: PgTlsMode, sub: Int32, extra: Int) raises -> String:
-    """Run a `mode` handshake, have the server ask for authentication
-    subcode `sub`, and return what startup_and_auth raised. Also checks the
-    StartupMessage the server received."""
+    """Run a `mode` handshake, send the StartupMessage over it, have the
+    server ask for authentication subcode `sub`, and return what
+    `pg_refuse_auth_method` raised on the request the connection read (""
+    when it passed). Also checks the StartupMessage the server received.
+
+    The steps are startup_and_auth's up to its refusal; startup_and_auth
+    itself goes on to SCRAM, which a single-threaded fake server cannot
+    answer."""
     tls_init()
     var fds = _tcp_pair()
     var server_config = _server_config()
@@ -207,9 +211,11 @@ def _startup_refusal(mode: PgTlsMode, sub: Int32, extra: Int) raises -> String:
     var rt = BRT.new(NoopSink(_placeholder=UInt8(0)))
     var raised = String("")
     try:
-        conn.startup_and_auth[BRT](
-            rt.reactor(), String("app"), String("not sent"), String("crm")
+        conn.send_bytes[BRT](
+            rt.reactor(),
+            Span[UInt8](encode_startup(String("app"), String("crm"))),
         )
+        pg_refuse_auth_method(conn.read_message[BRT](rt.reactor()), conn.site())
     except e:
         raised = String(e)
     var sent = _recv_all(server)
@@ -259,18 +265,15 @@ def test_require_connects_and_md5_is_refused() raises:
     print("  ok: require connects; an MD5 request is refused by name")
 
 
-def test_cleartext_and_other_subcodes_are_refused() raises:
+def test_cleartext_is_refused_and_sasl_passes() raises:
     assert_equal(
         _startup_refusal(PgTlsMode.require(), Int32(3), 0),
         "DATABASE_AUTH_METHOD_UNSUPPORTED: connect "
         + LOC
         + " method=cleartext tls=require",
     )
-    assert_equal(
-        _startup_refusal(PgTlsMode.require(), Int32(7), 0),
-        "expected AuthenticationSASL, got auth subcode 7",
-    )
-    print("  ok: a cleartext request is refused by name; subcode 7 too")
+    assert_equal(_startup_refusal(PgTlsMode.require(), Int32(10), 0), "")
+    print("  ok: a cleartext request is refused by name; a SASL one passes")
 
 
 def test_reset_during_handshake_is_a_transport_failure() raises:
@@ -357,7 +360,7 @@ def main() raises:
     print("== db_postgres.wire TLS modes and authentication refusals ==")
     test_verify_full_refuses_an_untrusted_certificate()
     test_require_connects_and_md5_is_refused()
-    test_cleartext_and_other_subcodes_are_refused()
+    test_cleartext_is_refused_and_sasl_passes()
     test_reset_during_handshake_is_a_transport_failure()
     test_ssl_request_answer()
     test_refuse_auth_method_passes_the_rest()

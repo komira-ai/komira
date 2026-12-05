@@ -484,6 +484,21 @@ def test_low_flags_and_extension_are_skipped() raises:
     var frame = PgCopyFrame(_int4_cols(1), _site(), 10)
     assert_equal(_drain_all(frame, _answer(s, 1)), PG_COPY_READY)
     assert_equal(frame.take_batch().get_int64(0, 0), 7)
+    # The same stream in 3-byte CopyData: the header waits for the whole
+    # extension before the first tuple is read.
+    var out = List[UInt8]()
+    _copy_out(out, 1, 1)
+    _copy_data(out, s, 3)
+    _tail(out)
+    var cut = PgCopyFrame(_int4_cols(1), _site(), 10)
+    var st = PG_COPY_PENDING
+    for i in range(len(out)):
+        assert_equal(st, PG_COPY_PENDING, "pending before byte " + String(i))
+        var one: List[UInt8] = [out[i]]
+        cut.feed(one)
+        st = cut.drain()
+    assert_equal(st, PG_COPY_READY)
+    assert_equal(cut.take_batch().get_int64(0, 0), 7)
     print("  ok: flags 0 to 15 and a header extension are skipped")
 
 

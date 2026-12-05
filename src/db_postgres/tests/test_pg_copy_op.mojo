@@ -16,6 +16,8 @@ What each test holds:
   2. A connection reset mid-COPY (the server closes its socket with the
      client's bytes unread, after a header and a row) ends the op with
      DATABASE_TRANSPORT and closes the connection; the op was pending before.
+     An orderly TLS close (close_notify) before the trailer is the same
+     failure; send_simple_query on the closed connection raises.
   3. A value the column's type cannot hold ends the op with the refusal and
      closes the connection, since the server is mid-stream.
   4. A cancelled COPY: the startup tail keeps the BackendKeyData, the op
@@ -403,6 +405,36 @@ def test_reset_mid_copy_is_a_transport_failure() raises:
     print("  ok: a reset mid-COPY is DATABASE_TRANSPORT and closes")
 
 
+def test_close_notify_mid_copy_is_a_transport_failure() raises:
+    var rig = _Rig()
+    var r = List[UInt8]()
+    _copy_out(r, 1)
+    _msg(r, "d", _header())
+    _send(rig.server, r)
+    # An orderly TLS close (close_notify) before the COPY's trailer.
+    _ = rig.server.shutdown()
+
+    var rt = _new_rt()
+    ref reactor = rt.reactor()
+    var op = PgCopyOutOp(rig.conn.take(), _cols(23), 100)
+    assert_equal(op.start[BRT](reactor, COPY_SQL), PG_COPY_ERR)
+    assert_equal(
+        op.err_text(),
+        "DATABASE_TRANSPORT: copy " + LOC + ": the connection ended mid-COPY",
+    )
+    rig.conn = Optional[PgConnection](op.into_connection())
+    assert_true(rig.conn.value().closed())
+    var raised = String("")
+    try:
+        rig.conn.value().send_simple_query[BRT](reactor, String("SELECT 1"))
+    except e:
+        raised = String(e)
+    assert_equal(raised, "PgConnection.send_simple_query: connection is closed")
+    _done(rig^)
+    _ = rt^
+    print("  ok: a close_notify mid-COPY is DATABASE_TRANSPORT and closes")
+
+
 # =============================================================================
 # 3. A value refusal closes the connection
 # =============================================================================
@@ -677,6 +709,7 @@ def main() raises:
     print("== db_postgres.wire PgCopyOutOp, describe, cancel ==")
     test_op_reads_a_copy_in_batches()
     test_reset_mid_copy_is_a_transport_failure()
+    test_close_notify_mid_copy_is_a_transport_failure()
     test_value_refusal_closes_the_connection()
     test_cancel_sends_the_cancel_request()
     test_describe_returns_columns_with_type_modifiers()
