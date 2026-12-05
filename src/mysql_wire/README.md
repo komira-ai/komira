@@ -56,6 +56,7 @@ capability flag except `CLIENT_SSL` (0x800).
 from std.testing import assert_equal
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.socket_io import try_send
+from async_rt.reactor.socket_setup import close_fd
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.tcp_stream import TcpListener, TcpStream
 from mysql_wire import (
@@ -70,6 +71,11 @@ ref reactor = rt.reactor()
 var listener = TcpListener.bind_loopback(port=UInt16(0), backlog=Int32(1))
 var client = TcpStream.connect_loopback[NoopSink](reactor, listener.local_port())
 var server = listener.accept[NoopSink](reactor)
+# Both ends as bare fds, taken before the runtime goes: the client's goes
+# to the connection, the server's is closed at the end.
+var server_fd = server.release_fd()
+var client_fd = client.release_fd()
+_ = rt^
 
 var greeting: List[UInt8] = [
     0x49, 0x00, 0x00, 0x00, 0x0A, 0x38, 0x2E, 0x34, 0x2E, 0x33, 0x00, 0x07, 0x00, 0x00, 0x00, 0x01,
@@ -78,10 +84,10 @@ var greeting: List[UInt8] = [
     0x0F, 0x10, 0x11, 0x12, 0x13, 0x14, 0x00, 0x63, 0x61, 0x63, 0x68, 0x69, 0x6E, 0x67, 0x5F, 0x73,
     0x68, 0x61, 0x32, 0x5F, 0x70, 0x61, 0x73, 0x73, 0x77, 0x6F, 0x72, 0x64, 0x00,
 ]
-assert_equal(try_send(server.fd(), Span(greeting)), Int64(len(greeting)))
+assert_equal(try_send(server_fd, Span(greeting)), Int64(len(greeting)))
 
 var conn = MysqlConnection(
-    client^,
+    TcpStream(client_fd),
     MysqlLocation("localhost", 3306, "shop"),
     "app",
     "uri.0123456789abcdef",
@@ -96,6 +102,7 @@ except e:
     message = String(e)
 assert_equal(code, String(DATABASE_TLS_REQUIRED))
 assert_equal(message, "DATABASE_TLS_REQUIRED: connect mysql://localhost:3306/shop at=greeting tls=verify-full")
+close_fd(server_fd)
 ```
 
 With a server that offers TLS, the same loop runs until `MYSQL_CONNECTED`

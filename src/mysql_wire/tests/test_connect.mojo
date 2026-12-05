@@ -58,7 +58,11 @@ from std.testing import assert_equal, assert_false, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.socket_io import errno_is_would_block, try_recv, try_send
-from async_rt.reactor.socket_setup import close_fd, wait_readable
+from async_rt.reactor.socket_setup import (
+    close_fd,
+    socket_unsent_bytes,
+    wait_readable,
+)
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.tcp_stream import TcpListener, TcpStream
 from http_core.tls import (
@@ -309,9 +313,13 @@ def _turn(mut fake: _Fake, client_fd: Int32, want: UInt8) raises:
     var cfd = client_fd if want == MYSQL_WANT_READ else Int32(-1)
     if server_fd < 0 and cfd < 0:
         return
-    if server_fd < 0 and fake.at == len(fake.kinds):
+    if server_fd < 0 and fake.at == len(fake.kinds) and fake.fd >= 0:
         # The script has ended: only bytes already on their way can wake
-        # the client, so a client still waiting is a script that is wrong.
+        # the client, so a client still waiting once they have all arrived
+        # is a script that is wrong. Loopback delivery is not instant: wait
+        # until the client's end has every byte the fake sent.
+        while socket_unsent_bytes(fake.fd) > 0:
+            _ = wait_readable(Int32(-1), cfd, 0)
         assert_true(
             wait_readable(Int32(-1), cfd, 0),
             "the fake's script ended while the client waits to read",
