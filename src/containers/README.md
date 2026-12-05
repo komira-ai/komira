@@ -14,6 +14,12 @@ fixed size inline, without a heap allocation. `HyperLogLog`
 seen in a fixed 4 KiB sketch, and two sketches merge into the sketch of their
 union.
 
+`LruIndex[K]` (`containers.lru_index`) keeps keys in the order they were last
+used, each with a size in bytes, within a count budget and a byte budget fixed
+when it is made. It holds no values: a cache keeps those itself, and `insert`
+hands the cache the keys it evicts, least recently used first, so it can drop
+their values.
+
 ## Examples
 
 A slab of values that cannot be copied:
@@ -108,6 +114,36 @@ var both = evens.estimate()
 assert_true(both > 9_500 and both < 10_500)
 ```
 
+A recency index within two budgets. `insert` evicts the least recently used
+keys until the new key fits both, and refuses an entry larger than the whole
+byte budget; `touch` makes a key the most recently used:
+
+```mojo module
+from containers.lru_index import LruIndex
+from std.testing import assert_equal, assert_false, assert_true
+
+
+def main() raises:
+    var index = LruIndex[String](3, 100)  # at most 3 keys and 100 bytes
+    var evicted = List[String]()
+    _ = index.insert("a", 40, evicted)
+    _ = index.insert("b", 40, evicted)
+    assert_true(index.touch("a"))  # "b" is now the least recently used
+    assert_true(index.insert("c", 30, evicted))  # 110 bytes: "b" goes
+    assert_equal(len(evicted), 1)
+    assert_equal(evicted[0], "b")
+    assert_equal(len(index), 2)
+    assert_equal(index.used_bytes(), 70)
+    assert_equal(index.max_count(), 3)
+    assert_equal(index.max_bytes(), 100)
+
+    assert_false(index.insert("d", 101, evicted))  # larger than the budget
+    assert_false("d" in index)
+    assert_true(index.remove("c"))
+    assert_equal(index.pop_oldest().value(), "a")
+    assert_false(index.pop_oldest())  # empty
+```
+
 One value of any type, stored inline, and read back only as that type. `DynValue[MAX_SIZE]` holds one value of any `Movable` type of at most
 `MAX_SIZE` bytes, with no heap allocation, and destroys it when dropped.
 `get[T]()` returns a reference to the value, mutable when the `DynValue` is.
@@ -145,8 +181,8 @@ def main() raises:
 ## Build files
 
 This package is built with buildrules' `mojo_package` and packaged for mopm as `containers`, version 0.1.0
-(`mopm.toml`). The library is `src/containers/` (`slab.mojo`, `dyn_value.mojo`, `variadic_pack.mojo`,
-`hyperloglog.mojo` and the `__init__.mojo` that ties them together), its tests are `tests/`. It depends on one
+(`mopm.toml`). The library is `src/containers/` (a module per type, named after it, and the `__init__.mojo` that
+ties them together), its tests are `tests/`. It depends on one
 package, `atomic_alias`, a sibling directory (`[dependencies]` of `mopm.toml`: `{ path =
 "../atomic_alias", version = "0.1" }`), so the `.conda` of this package records
 `mojo-komira-ai.atomic_alias >=0.1,<0.2` as a dependency and holds none of that package's files: installing

@@ -47,9 +47,10 @@ GRAPH_JSON = r'''{
       "kind": "lib",
       "root": "src/containers/src/containers",
       "srcs": [
-        {"path": "src/containers/src/containers/__init__.mojo", "sha256": "23fc12220005de7b1cdd30f8f531be8d7323493ab2c4c4fd33501e077fc06770"},
+        {"path": "src/containers/src/containers/__init__.mojo", "sha256": "7efeea80b54143376469c10881c8e3d107e7019f17bd33b1eb9e215420368940"},
         {"path": "src/containers/src/containers/dyn_value.mojo", "sha256": "cd34da63a580b740703601b8fd76b0a329fb2f1f2a1e925768c814bf1686882c"},
         {"path": "src/containers/src/containers/hyperloglog.mojo", "sha256": "6103e72b8f00edda53a7ed82fac7be510854ebfa1cdea08b23a74f0809689da4"},
+        {"path": "src/containers/src/containers/lru_index.mojo", "sha256": "417a8f7918fc061f4783981c34e49f41b821c057eebde6ad43d4763e29d937cc"},
         {"path": "src/containers/src/containers/slab.mojo", "sha256": "3b7e4ec3d6988f9bd8b12958292fb8d8cb2b1a42b3136b4a5e1e3d2d9dd6082b"},
         {"path": "src/containers/src/containers/variadic_pack.mojo", "sha256": "8a49aa207d1044fcb81864b34f601f43c525a1fdbe82ed952e68c3333f33ef57"}
       ],
@@ -211,9 +212,10 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "kind": "lib",
       "root": "src/containers/src/containers",
       "srcs": [
-        {"path": "src/containers/src/containers/__init__.mojo", "sha256": "23fc12220005de7b1cdd30f8f531be8d7323493ab2c4c4fd33501e077fc06770"},
+        {"path": "src/containers/src/containers/__init__.mojo", "sha256": "7efeea80b54143376469c10881c8e3d107e7019f17bd33b1eb9e215420368940"},
         {"path": "src/containers/src/containers/dyn_value.mojo", "sha256": "cd34da63a580b740703601b8fd76b0a329fb2f1f2a1e925768c814bf1686882c"},
         {"path": "src/containers/src/containers/hyperloglog.mojo", "sha256": "6103e72b8f00edda53a7ed82fac7be510854ebfa1cdea08b23a74f0809689da4"},
+        {"path": "src/containers/src/containers/lru_index.mojo", "sha256": "417a8f7918fc061f4783981c34e49f41b821c057eebde6ad43d4763e29d937cc"},
         {"path": "src/containers/src/containers/slab.mojo", "sha256": "3b7e4ec3d6988f9bd8b12958292fb8d8cb2b1a42b3136b4a5e1e3d2d9dd6082b"},
         {"path": "src/containers/src/containers/variadic_pack.mojo", "sha256": "8a49aa207d1044fcb81864b34f601f43c525a1fdbe82ed952e68c3333f33ef57"}
       ],
@@ -372,9 +374,10 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "kind": "lib",
       "root": "src/containers/src/containers",
       "srcs": [
-        {"path": "src/containers/src/containers/__init__.mojo", "sha256": "23fc12220005de7b1cdd30f8f531be8d7323493ab2c4c4fd33501e077fc06770"},
+        {"path": "src/containers/src/containers/__init__.mojo", "sha256": "7efeea80b54143376469c10881c8e3d107e7019f17bd33b1eb9e215420368940"},
         {"path": "src/containers/src/containers/dyn_value.mojo", "sha256": "cd34da63a580b740703601b8fd76b0a329fb2f1f2a1e925768c814bf1686882c"},
         {"path": "src/containers/src/containers/hyperloglog.mojo", "sha256": "6103e72b8f00edda53a7ed82fac7be510854ebfa1cdea08b23a74f0809689da4"},
+        {"path": "src/containers/src/containers/lru_index.mojo", "sha256": "417a8f7918fc061f4783981c34e49f41b821c057eebde6ad43d4763e29d937cc"},
         {"path": "src/containers/src/containers/slab.mojo", "sha256": "3b7e4ec3d6988f9bd8b12958292fb8d8cb2b1a42b3136b4a5e1e3d2d9dd6082b"},
         {"path": "src/containers/src/containers/variadic_pack.mojo", "sha256": "8a49aa207d1044fcb81864b34f601f43c525a1fdbe82ed952e68c3333f33ef57"}
       ],
