@@ -22,6 +22,8 @@ mojo_library(
         # Arrow: the reader's schema, column builders and record batches.
         "//src/arrow:arrow",
         "//src/async_rt:async_rt",
+        # byte_buffer: HeapRegion, the region of the reader's Arrow columns.
+        "//src/byte_buffer:byte_buffer",
         # datetime: days_from_date, for DATE and TIMESTAMP text.
         "//src/datetime:datetime",
         "//src/db:db",

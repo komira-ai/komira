@@ -52,6 +52,7 @@ from arrow.column_builder import ColumnBuilder
 from arrow.record_batch import RecordBatch, RecordBatchBuilder
 from arrow.schema import Field, Schema, SchemaBuilder
 from arrow.string_builder import ArrowStringBuilder
+from byte_buffer.heap_region import HeapRegion
 from datetime import days_from_date
 
 from db_sqlite.ffi import (
@@ -264,28 +265,28 @@ struct SqliteTableReader(Movable):
             rbb.add_column(cols[c].build())
         return Optional[RecordBatch](rbb.build(self._schema.copy()))
 
-    def _read_value(self, mut out: _ColumnValues, c: Int) raises:
-        """Append the current row's value of column `c` to `out`."""
+    def _read_value(self, mut dst: _ColumnValues, c: Int) raises:
+        """Append the current row's value of column `c` to `dst`."""
         var stmt = self._stmt.handle
         var col = Int32(c)
         var cls = sqlite3_column_type(stmt, col)
         if cls == SQLITE_NULL_TYPE:
-            out.append_null()
+            dst.append_null()
             return
-        var kind = out.kind
+        var kind = dst.kind
         if kind == _BLOB:
             # Any storage class: SQLite's bytes of the value (an INTEGER or a
             # REAL as its text). The pointer is read before the length.
             var p = sqlite3_column_blob(stmt, col)
-            out.append_bytes(_copy_bytes(p, Int(sqlite3_column_bytes(stmt, col))))
+            dst.append_bytes(_copy_bytes(p, Int(sqlite3_column_bytes(stmt, col))))
         elif kind == _BIGINT:
             if cls != SQLITE_INTEGER:
                 raise self._mismatch(c, cls)
-            out.append_int(sqlite3_column_int64(stmt, col))
+            dst.append_int(sqlite3_column_int64(stmt, col))
         elif kind == _DOUBLE:
             if cls != SQLITE_FLOAT and cls != SQLITE_INTEGER:
                 raise self._mismatch(c, cls)
-            out.append_float(sqlite3_column_double(stmt, col))
+            dst.append_float(sqlite3_column_double(stmt, col))
         else:
             # VARCHAR, DATE and TIMESTAMP take TEXT only.
             if cls != SQLITE_TEXT:
@@ -297,14 +298,14 @@ struct SqliteTableReader(Movable):
                     _ = StringSlice(from_utf8=Span(raw))
                 except:
                     raise self._unrepresentable(c, "a TEXT value is not valid UTF-8")
-                out.append_bytes(raw^)
+                dst.append_bytes(raw^)
             elif kind == _DATE:
                 var days = _parse_date(raw) if len(raw) == 10 else Optional[Int]()
                 if not days:
                     raise self._unrepresentable(
                         c, "a DATE value is not a date written YYYY-MM-DD"
                     )
-                out.append_day(Int32(days.value()))
+                dst.append_day(Int32(days.value()))
             else:
                 var micros = _parse_timestamp(raw)
                 if not micros:
@@ -313,7 +314,7 @@ struct SqliteTableReader(Movable):
                         "a TIMESTAMP value is not a timestamp written"
                         " YYYY-MM-DD[ HH:MM[:SS[.ffffff]]]",
                     )
-                out.append_int(micros.value())
+                dst.append_int(micros.value())
 
     def _mismatch(self, c: Int, cls: Int32) -> Error:
         return Error(
@@ -563,7 +564,7 @@ struct _ColumnValues(Copyable, Movable):
     def append_bytes(mut self, v: List[UInt8]):
         self.bytes.push_bytes(Span(v))
 
-    def build(self) raises -> Column:
+    def build(self) raises -> Column[HeapRegion]:
         if self.kind == _VARCHAR:
             return self.bytes.copy().build()
         if self.kind == _BLOB:
@@ -609,7 +610,7 @@ def _kind_of_declared_type(decl: String) -> Int:
         return _BIGINT
     if "CHAR" in t or "CLOB" in t or "TEXT" in t:
         return _VARCHAR
-    if "BLOB" in t or len(t) == 0:
+    if "BLOB" in t or t.byte_length() == 0:
         return _BLOB
     if "REAL" in t or "FLOA" in t or "DOUB" in t or "DEC" in t or "NUM" in t:
         return _DOUBLE

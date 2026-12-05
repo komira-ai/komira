@@ -38,7 +38,7 @@ def _values(mut r: SqliteTableReader) raises -> String:
         var batch = b.take()
         var col = batch.column_at(0).as_primitive[DType.int64]()
         for i in range(batch.num_rows()):
-            if len(out) > 0:
+            if out.byte_length() > 0:
                 out += ","
             out += String(col.get(i))
     return out^
