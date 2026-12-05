@@ -32,6 +32,11 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #     environment: every input is a parameter
 #   - endpoint_signing.mojo, which turns an endpoint the ruleset chose into
 #     what the signer takes, refusing an auth scheme it cannot sign
+#   - aws_stream.mojo, the streaming transport: a request body drawn from
+#     a http_client RequestBody in pieces, a 2xx response body read into
+#     the pieces of a BodyPieceWindow (at most its count held at once,
+#     whatever the body's size), an error answer read whole up to the
+#     caller's cap; one signed send, never retried
 #   - s3_wire.mojo: the S3 header values no model states, and the CRC32
 #     request checksum
 #
@@ -77,6 +82,12 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # the connector-factory entry point; and one dial to a closed loopback
 # port through the kernel connector, so the classifier reads the text the
 # production dial raises.
+# test_aws_streaming sends over http_client and a scripted connector (no
+# socket) with a response cap smaller than every body it streams: a 2xx body
+# passes whole in pieces while the buffered transport refuses it, at most N
+# pieces are held and one more is refused, a request body goes out in
+# pieces with its stated length and payload hash, an error answer is read
+# whole up to the cap, and the refusals of a send it cannot make.
 # test_idempotency_token checks the token a generated client fills an
 # unset idempotencyToken member with: a version 4 UUID as Python's
 # str(uuid.uuid4()) writes it, fresh on each call.
@@ -150,6 +161,7 @@ mojo_library(
         "tests/test_aws_retry.mojo",
         "tests/test_aws_send.mojo",
         "tests/test_aws_send_unsigned.mojo",
+        "tests/test_aws_streaming.mojo",
         "tests/test_aws_text.mojo",
         "tests/test_aws_xml_codec.mojo",
         "tests/test_credential_chain.mojo",
