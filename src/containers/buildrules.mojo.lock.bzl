@@ -101,6 +101,20 @@ GRAPH_JSON = r'''{
       "outputs": ["test_hyperloglog.pass"]
     },
     {
+      "id": "komira-ai/containers@0.1.0#mojo1.1.0/test:src/containers/tests/test_lru_index.mojo",
+      "package": "komira-ai/containers",
+      "import": "containers",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/containers/tests/test_lru_index.mojo", "sha256": "4f8172eff198d7a6624297b121fb1555093e51bdef7dace91598477edf90c3a2"}
+      ],
+      "deps": ["komira-ai/containers@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_lru_index.pass"]
+    },
+    {
       "id": "komira-ai/containers@0.1.0#mojo1.1.0/test:src/containers/tests/test_owned_slab.mojo",
       "package": "komira-ai/containers",
       "import": "containers",
@@ -251,6 +265,20 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_hyperloglog.pass"]
     },
     {
+      "id": "komira-ai/containers@0.1.0#mojo1.1.0/test:src/containers/tests/test_lru_index.mojo",
+      "package": "komira-ai/containers",
+      "import": "containers",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/containers/tests/test_lru_index.mojo", "sha256": "4f8172eff198d7a6624297b121fb1555093e51bdef7dace91598477edf90c3a2"}
+      ],
+      "deps": ["komira-ai/containers@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_lru_index.pass"]
+    },
+    {
       "id": "komira-ai/containers@0.1.0#mojo1.1.0/test:src/containers/tests/test_owned_slab.mojo",
       "package": "komira-ai/containers",
       "import": "containers",
@@ -396,6 +424,20 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_hyperloglog.pass"]
+    },
+    {
+      "id": "komira-ai/containers@0.1.0#mojo1.1.0/test:src/containers/tests/test_lru_index.mojo",
+      "package": "komira-ai/containers",
+      "import": "containers",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/containers/tests/test_lru_index.mojo", "sha256": "4f8172eff198d7a6624297b121fb1555093e51bdef7dace91598477edf90c3a2"}
+      ],
+      "deps": ["komira-ai/containers@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_lru_index.pass"]
     },
     {
       "id": "komira-ai/containers@0.1.0#mojo1.1.0/test:src/containers/tests/test_owned_slab.mojo",
