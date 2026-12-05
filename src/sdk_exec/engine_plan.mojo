@@ -196,7 +196,7 @@ def run_plan_batch[
     # open leaf no registered kind serves (an Iceberg table, which lowering
     # serves itself), so a plan without a served leaf never enters it. A
     # served leaf inside an expression's subquery is not reached here and is
-    # refused by name at `lower` (LOWERING_SCAN_NOT_TOTAL).
+    # refused by name at `lower` (LOWERING_UNCUTTABLE_NODE).
     if plan_has_served_open_leaf(optimized, ctx.scan_kinds):
         step = String(STEP_EXECUTE)
         var snapshots = List[ResolvedScanSnapshot]()

@@ -18,7 +18,8 @@
 #     answers the kind's three rows, the kind opened with no limit.
 #   * test_a_scan_of_a_kind_nothing_serves_takes_the_old_path: a scan of
 #     another kind on a context that serves the stub is refused at `lower`
-#     (`LOWERING_SCAN_NOT_TOTAL`) and the stub is never built or opened.
+#     (`LOWERING_UNCUTTABLE_NODE`, naming the kind) and the stub is never built
+#     or opened.
 from std.memory import ArcPointer
 from std.testing import TestSuite, assert_equal, assert_true
 
@@ -204,7 +205,11 @@ def test_a_scan_of_a_kind_nothing_serves_takes_the_old_path() raises:
     assert_true(not outcome.ok(), "nothing runs a scan of an unserved kind")
     assert_equal(outcome.refusal.value().step, String(STEP_LOWER))
     assert_true(
-        "LOWERING_SCAN_NOT_TOTAL" in outcome.refusal.value().reason,
+        "LOWERING_UNCUTTABLE_NODE" in outcome.refusal.value().reason,
+        outcome.refusal.value().reason,
+    )
+    assert_true(
+        String(_OTHER) in outcome.refusal.value().reason,
         outcome.refusal.value().reason,
     )
     assert_equal(tally[].builds, 0)
