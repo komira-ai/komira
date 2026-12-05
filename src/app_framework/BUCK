@@ -1,0 +1,67 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The library an app links to hook into its environment's central services
+# (docs/design/app_integration_framework.md, "The framework library"): the
+# command line (the four environment settings, the app id, the credential
+# key reference and the app's declared settings, all as flags), the verifier
+# of the identity tokens that reach the app's API (http_auth's ES256 anchor
+# for the login service's issuer and this app's id), the live permission
+# check bound to this app (authz_live), and the app's service tokens for the
+# central services, fetched from the login service with the app's own
+# credential (identity_token) and refreshed 60 s before they expire. No new
+# cryptography: signing and verifying are jose's, through those packages.
+#
+# The welded tests:
+# - test_app_flags: the grammar of the line and each refusal with its exact
+#   line and exit status 2; each missing environment setting; --help and
+#   --version; each value type at its boundaries; the typed getters.
+# - test_environment_urls: the https URL grammar of the four settings, each
+#   refusal at its boundary, and the issuer's no-path rule.
+# - test_credential: the key read through --credential-key-ref and each
+#   refusal; the credential's claims, verified by identity_token.
+# - test_token_verifier: the anchor taken from the flags: a token from
+#   another issuer, for another app, past its exp or living 301 s refused;
+#   the key set URL; the principal's claims.
+# - test_permission_check: the check asked for this app with this app's
+#   credential; a missing app id refused.
+# - test_service_tokens: over a scripted login service, the call on the
+#   wire, the refresh 60 s before expiry, one token per target, a failed
+#   refresh serving nothing, each refused reply, invalidate.
+# - test_example_app: a small app that uses every piece against an in-test
+#   login service: its start line, a token from another issuer, a token
+#   and a permission for another app, and its service token's refresh.
+mojo_library(
+    name = "app_framework",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The Mojo libraries this package imports and the ones they list.
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/atomic_alias:atomic_alias",
+        "//src/authz_api:authz_api",
+        "//src/authz_live:authz_live",
+        "//src/awslc:awslc",
+        "//src/clock:clock",
+        "//src/crypto:crypto",
+        "//src/encoding:encoding",
+        "//src/http_auth:http_auth",
+        "//src/http_client:http_client",
+        "//src/http_core:http_core",
+        "//src/http_server:http_server",
+        "//src/identity_token:identity_token",
+        "//src/jose:jose",
+        "//src/json:json",
+        "//src/jwks:jwks",
+        "//src/secret_store:secret_store",
+        "//src/uuid:uuid",
+    ],
+    test_srcs = [
+        "tests/test_app_flags.mojo",
+        "tests/test_credential.mojo",
+        "tests/test_environment_urls.mojo",
+        "tests/test_example_app.mojo",
+        "tests/test_permission_check.mojo",
+        "tests/test_service_tokens.mojo",
+        "tests/test_token_verifier.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

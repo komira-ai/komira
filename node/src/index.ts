@@ -1,4 +1,4 @@
-// komira: SQL over local files, with libkomira, the komira query engine, in
+// komira: SQL over local files and object stores, with libkomira, the komira query engine, in
 // process (docs/design/typescript_package.md).
 //
 // This is the package's one entry. Its public names are exactly the ones
@@ -8,8 +8,29 @@
 
 import { call, load } from "./native.ts";
 
+export {
+  AMBIENT,
+  ANONYMOUS,
+  AwsKeys,
+  AwsProfile,
+  AzureKey,
+  AzureSas,
+  GcpServiceAccount,
+  GcpToken,
+} from "./credentials.ts";
+export type {
+  AwsKeysOptions,
+  AwsProfileOptions,
+  AzureKeyOptions,
+  AzureSasOptions,
+  Credential,
+  GcpServiceAccountOptions,
+  GcpTokenOptions,
+} from "./credentials.ts";
 export { KomiraError, LibraryLoadError, UnsupportedCpuError, UnsupportedOperation } from "./errors.ts";
 export type { KomiraErrorFields, Step } from "./errors.ts";
+export { files } from "./files.ts";
+export type { FileSource, FilesOptions } from "./files.ts";
 export { Result } from "./result.ts";
 export { Session, registerParquet, sql } from "./session.ts";
 export type { CsvOptions, FilePath, SessionOptions } from "./session.ts";
