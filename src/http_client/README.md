@@ -20,6 +20,9 @@ and a deadline on every phase. What it offers:
 - `TlsConnector.upgrade`: STARTTLS, a TLS client handshake over an
   already-connected plaintext stream; it refuses a stream that still holds
   bytes the peer sent before the handshake;
+- ranged answers: `parse_content_range` reads a 206's `Content-Range`
+  (`ContentRange`; a total of `*` is -1) and `check_partial` holds it
+  against the closed range asked for and the body's length, for any server;
 - `ObjectStoreHttp`: ranged GETs over an object store's HTTP API, with a
   scripted double for tests;
 - `Clock` / `Rng` seams (`MockClock`, `DeterministicRng`) so retry timing is
@@ -97,4 +100,25 @@ assert_equal(len(full) - response.headers_end_off, 9)  # the body
 assert_true(is_idempotent_method(method_get()))
 assert_true(is_idempotent_method(method_put()))
 assert_false(is_idempotent_method(method_post()))
+```
+
+Read a 206's `Content-Range` and check it against the range that was asked
+for. Each malformed form is refused with a message that names what is wrong:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_raises -->
+```mojo
+from http_client import check_partial, parse_content_range
+
+var answered = parse_content_range("bytes 10-13/100")
+assert_equal(answered.first, 10)
+assert_equal(answered.last, 13)
+assert_equal(answered.total, 100)
+assert_equal(parse_content_range("bytes 0-0/*").total, -1)  # length unknown
+
+check_partial(10, 13, answered, 4)  # asked `bytes=10-13`, four bytes came
+check_partial(10, 13, parse_content_range("bytes 10-11/12"), 2)  # the file ended first
+with assert_raises(contains="starts at byte 9, not the 10 asked for"):
+    check_partial(10, 13, parse_content_range("bytes 9-12/100"), 4)
+with assert_raises(contains="has no '/length'"):
+    _ = parse_content_range("bytes 0-1")
 ```
