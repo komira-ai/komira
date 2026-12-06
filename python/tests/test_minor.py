@@ -36,7 +36,7 @@ def main(args):
     assert _native._FUNCTIONS["komira_sql_stream"][0] == 3
     assert _native._FUNCTIONS["komira_register_csv"][0] == 5
     assert _native._FUNCTIONS["komira_register_json"][0] == 5
-    assert _native._FUNCTIONS["komira_arrow_binding"][0] == 12
+    assert _native._FUNCTIONS["komira_arrow_binding"][0] == 13
 
     with komira.Session() as s:
         if version % 1000 == 0:

@@ -2,54 +2,26 @@
 # FFI-BOUNDARY: the C ABI of libkomira, the one file of so that holds
 # pointers.
 # =============================================================================
-# The `@export abi("C")` functions are the library's whole surface. Their C
-# prototypes are komira.h, which `//src/so:komira_abi` makes from the golden `abi/komira.tsv`
-# (one row per export, with its types and the version that added it) and builds only while this
-# file's exports are exactly the golden's rows; `src/so/README.md` lists them in prose.
+# The `@export abi("C")` functions are the library's whole surface. `//src/so:komira_abi` makes
+# their prototypes, komira.h, from the golden `abi/komira.tsv` (one row per export, with its types
+# and the version that added it), and builds only while they are exactly the golden's rows.
 #
-# Ownership. `komira_ctx_new` (and `_with_options`) creates a `Session` (the last error and the
-# engine, whose workers start here) in an `OwnedPointer`, relinquishes its free (`unsafe_leak`)
-# and hands the address out as `void *`; when the engine does not start it returns NULL, allocates
-# nothing and drops the message. The caller owns the handle until `komira_ctx_free`, which
-# rebuilds the one `OwnedPointer` and destroys the session, stopping its workers. Freeing twice,
-# or using a handle after `komira_ctx_free`, is undefined, as for `free(3)`; freeing NULL does
-# nothing. A run handle (`komira_run_new`) is a `RunControl` (a cancel token and a progress
-# counter) held the same way until `komira_run_free`. Unlike a context it is used from several
-# threads at once: `komira_run_cancel` and `komira_run_progress` may run while
-# `komira_sql_stream_run` or `komira_plan_stream_run` given the same handle runs on another. They
-# touch only atomic cells and the token's shared slot (written before the flag), and the run works
-# on a second handle of its own (`share`), so the caller's `RunControl` is never written while
-# another thread reads it. A run handle is freed only once no call given it is running. Every
-# other pointer is the caller's: this library reads or writes it during the call and keeps none.
+# Ownership. `komira_ctx_new` (and `_with_options`) puts a `Session` in an `OwnedPointer`,
+# relinquishes its free (`unsafe_leak`) and hands the address out as `void *`, or NULL, allocating
+# nothing, when the engine does not start; `komira_ctx_free` rebuilds that `OwnedPointer` and
+# destroys the session. A run handle (`komira_run_new`) is a `RunControl` held the same way until
+# `komira_run_free`, which comes only once no call given it runs. Freeing twice or using a handle
+# after its free is undefined, as for `free(3)`; freeing NULL does nothing. A run handle is used
+# from two threads at once: `komira_run_cancel` and `komira_run_progress` touch only atomic cells
+# and the token's shared slot (written before the flag), and a `_run` call works on a second
+# handle of its own (`share`), so the caller's `RunControl` is never written while another thread
+# reads it. A `struct ArrowArrayStream` filled on `KOMIRA_OK` is the caller's to release once; its
+# callbacks are this library's code. `komira_register_arrow_stream` releases the caller's stream
+# once before it returns. Every other pointer is the caller's, read or written during the call
+# and kept by none.
 #
-# The Arrow stream. `komira_sql_stream`, `komira_plan_stream` and their `_run` forms fill the
-# caller's `struct ArrowArrayStream` only on `KOMIRA_OK`; otherwise it is left as the caller wrote
-# it. Then the caller owns the stream and calls its `release` once; the stream owns the answer's
-# batches (`arrow_ipc.build_record_batch_stream`) and no reference to the session, so
-# `komira_ctx_free` may come first. Its callbacks are code of this library, which must stay loaded
-# until every stream from it is released. `komira_register_arrow_stream` copies a caller's stream
-# into a table the session holds and calls its `release` once before it returns, whatever the
-# status (unless NULL or released); the caller frees the struct.
-#
-# Errors. A call returns `KOMIRA_OK` (0) or a negative `KOMIRA_ERR_*` code (status.mojo). A run
-# its run handle's cancel stopped is `KOMIRA_ERR_CANCELLED` with a `QUERY_CANCELLED: ` last
-# error; the run handle calls touch no context and store no last error. `KOMIRA_ERR_NULL_ARG`
-# on a live context stores its refusal as the last error; `KOMIRA_ERR_BUFFER_TOO_SMALL` stores
-# nothing. Every source and render call first clears the last error and stores the engine's
-# message on `KOMIRA_ERR_ENGINE`. `komira_last_error` does not clear what it reads.
-#
-# Strings and byte inputs. A `const char *` is NUL-terminated UTF-8 the caller keeps alive for the
-# call; it is copied first, and one that is not valid UTF-8 is `KOMIRA_ERR_ENGINE` with a last
-# error, never used. The SQL text of `komira_sql_stream` looks for its NUL in at most
-# `KOMIRA_MAX_INPUT_BYTES + 1` bytes; none there is `KOMIRA_ERR_TOO_LARGE`. The bytes of
-# `komira_plan_render`, `komira_plan_stream` (and `_run`) and `komira_add_sql_binding` are
-# `ptr[0..len]`, the length an argument because a serialized message holds NUL bytes; they are
-# copied in full before anything is decoded. Above `KOMIRA_MAX_INPUT_BYTES` (64 MiB) the call
-# returns `KOMIRA_ERR_TOO_LARGE` with a last error, before any byte is read or memory allocated
-# for it. Exactly 64 MiB is accepted.
-#
-# The session options, the two-call output protocol, the error's code and step and the
-# credential values are described in src/so/README.md, with each export's docstring below.
+# The status codes, the last error, string and byte inputs (UTF-8, `KOMIRA_MAX_INPUT_BYTES`), the
+# session options, the two-call protocol, cancel and progress and the credentials: src/so/README.md.
 #
 # Pointer types. Only the `comptime` aliases below name a wildcard origin: a `void *` that lives
 # in the host between calls has no Mojo origin, and the Mojo side takes none except through them.
