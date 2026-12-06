@@ -1,0 +1,18 @@
+{
+ "product": {
+  "type": {
+   "name": {
+    "type": "string",
+    "value": "Nail"
+   }
+  }
+ },
+ "product2": {
+  "type": {
+   "name": {
+    "type": "string",
+    "value": "Nail"
+   }
+  }
+ }
+}

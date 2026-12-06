@@ -13,8 +13,8 @@ Every example below runs as a test when the package is built.
 
 `scan_parquet(path)` starts a `LazyFrame` over Parquet files: one file, a
 directory's files, or a glob. Its verbs are polars': `filter`, `select`,
-`with_columns`, `group_by(...).agg(...)`, `sort` and `head`, over expressions
-built with `col` and `lit`. Each verb returns a new frame and reads nothing;
+`with_columns`, `group_by(...).agg(...)`, `sort`, `head`, `unique` and
+`drop_nulls`, over expressions built with `col` and `lit`. Each verb returns a new frame and reads nothing;
 `collect()` runs the query and returns its answer, a `Result`, which prints as
 a table.
 
@@ -189,6 +189,58 @@ except e:
 assert_equal(why, 'sink_csv(separator="\\t") is not supported: komira writes \',\' between cells')
 ```
 
+## Rows and NULLs
+
+`unique`, `drop_nulls` and the expressions `is_null()`, `is_not_null()`,
+`fill_null(value)` and `cast(dtype)` take polars' names and do what komira's
+Python frames do:
+
+- `unique()` keeps one row of each distinct row, `unique("a")` or
+  `unique(["a", "b"])` one row of each value of those columns, and
+  `keep="none"` only the rows whose value no other row has. A NULL equals a
+  NULL here. The rows come out in no order. `keep="first"` and `"last"`, and
+  `maintain_order=True`, need a row order a plan does not have, and are
+  refused (`EXPRESSION_UNSUPPORTED`).
+- `drop_nulls()` drops the rows with a NULL in any column; `drop_nulls("a")`
+  and `drop_nulls(["a", "b"])` those with one in the columns named (an empty
+  list drops none). A NaN is not NULL.
+- `is_null()` and `is_not_null()` are Booleans that are never NULL.
+- `fill_null(value)` fills a NULL with a literal or an expression. Over
+  numbers the answer is polars' common type (an Int or Float64 literal takes
+  the column's type), over strings a string; mixing the two, or another type,
+  is refused, and so is a fill from neighbouring rows (`strategy=`, `limit=`).
+- `cast("int64")` takes the dtype names `"int32"`, `"int64"`, `"float32"`,
+  `"float64"` and `"string"`, or the column's own type. A float becomes an
+  integer by truncation; a value that does not convert fails the query, or
+  is NULL with `strict=False`.
+
+```mojo
+from komira import col, scan_csv
+from std.testing import assert_equal
+
+with open("visits.csv", "w") as f:
+    f.write("user,page,secs\nana,home,30\nbo,home,\nana,home,30\nbo,cart,12.5\n")
+var visits = scan_csv("visits.csv")
+assert_equal(visits.unique().collect().num_rows(), 3)
+var once = visits.unique(["user", "page"], keep="none").sort("page").collect()
+assert_equal(once.num_rows(), 2)
+assert_equal(once.table().value_str(1, 0), "cart")
+assert_equal(visits.drop_nulls().collect().num_rows(), 3)
+assert_equal(visits.drop_nulls(["user", "page"]).collect().num_rows(), 4)
+assert_equal(visits.filter(col("secs").is_null()).collect().num_rows(), 1)
+assert_equal(visits.filter(col("secs").is_not_null()).collect().num_rows(), 3)
+assert_equal(visits.select(col("user").cast("int64", strict=False).is_null().alias("x")).filter(col("x")).collect().num_rows(), 4)
+var bo = visits.with_columns(col("secs").fill_null(0).cast("int64")).filter(col("user") == "bo").sort("page").collect()
+assert_equal(bo.table().value_i64(2, 0), 12)
+assert_equal(bo.table().value_i64(2, 1), 0)
+var why = String("")
+try:
+    _ = visits.unique(keep="first").collect()
+except e:
+    why = String(e)
+assert_equal(why, "unique: keep='first' picks a row by row order, which a plan does not have; use keep='any'")
+```
+
 ## SQL
 
 `Session()` starts an engine. `files(location)` names Parquet files as
@@ -295,9 +347,8 @@ A `try` body that calls a komira function may call only functions that raise
   runtime is the one the library binds to.
 - Linux on x86_64 with an x86-64-v3 CPU (Haswell or newer), refused by name
   (`CPU_UNSUPPORTED`) otherwise, or macOS on Apple silicon.
-- `libkomira` on the loader's search path: `libkomira.so` and the
-  `libkomira_<owner>_native.so.1` libraries beside it in `lib/` on Linux,
-  `libkomira.dylib` on macOS. The library is opened once per session and never
+- `libkomira` on the loader's search path: `libkomira.so` on Linux,
+  with the Mojo runtime libraries in `lib/` beside it, or `libkomira.dylib` on macOS. The library is opened once per session and never
   closed.
 
 ## Build files
