@@ -193,12 +193,13 @@ Fixed before this design, and not reopened here:
 
 ### The library under it
 
-- **EXISTS** `libkomira` is at ABI 1.12, with twenty-eight exports
+- **EXISTS** `libkomira` is at ABI 1.13, with the exports of its golden
   ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)).
   - `komira_sql_stream` (1.3) runs SQL text and answers an Arrow C stream.
     `komira_sql_stream_run` (1.6) runs it under a run handle that another thread cancels
     (`komira_run_cancel`, status -6) and reads the progress of (`komira_run_progress`).
   - `komira_plan_stream` (1.8) runs a serialized logical plan and answers the same way.
+    `komira_plan_stream_run` (1.12) runs it under a run handle, as `komira_sql_stream_run` runs SQL.
   - `komira_ctx_new_with_options` (1.4) creates a context with the engine's worker count and
     memory budget as arguments (0 is the host's own value).
   - `komira_register_csv` and `komira_register_json` (1.5) bind a CSV or newline-delimited JSON
@@ -211,7 +212,7 @@ Fixed before this design, and not reopened here:
     `WireBoundSource` (a Parquet location), replacing a table of that name.
   - `komira_parquet_source` (1.11) answers the `WireParquetSource` of the Parquet files a glob or
     a directory names: the sorted files, their schema and their Hive partition columns.
-  - `komira_udf_runtime_set` (1.12) gives the session a UDF runtime library to run the UDFs of a
+  - `komira_udf_runtime_set` (1.13) gives the session a UDF runtime library to run the UDFs of a
     plan on; the addon does not bind it.
   - On linux-x86_64 it is one file with its native owners' C linked in, as on macOS, with run path
     `$ORIGIN/lib:$ORIGIN`; its size is in the table of [src/so/README.md](../../src/so/README.md).
@@ -399,7 +400,7 @@ session's thread, so it is not offered.
 - **UDFs written in TypeScript.** They run in Node worker processes, the `komira/node` runtime of
   [udf_runtime_interface.md](udf_runtime_interface.md), never in the engine's process or in an
   isolate. The plan door runs the UDFs of an envelope on the session's UDF runtime
-  (`komira_udf_runtime_set`, ABI 1.12) and refuses one by name when the session holds none;
+  (`komira_udf_runtime_set`, ABI 1.13) and refuses one by name when the session holds none;
   no `komira/node` runtime exists yet, so none could be set.
 - **Remote jobs.** These submit an `OptimizedPlan` to a job manager, after its codec exists
   ([optimized_plan.md](optimized_plan.md)).

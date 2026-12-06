@@ -24,6 +24,10 @@
 # (`optimize`, `lower` or `execute`) and the step's own message unchanged.
 # `run_plan`, `run_plan_with` and `run_plan_write` raise nothing; `optimize_for_run` and
 # `run_plan_batch` raise, and their callers turn the raise into an outcome.
+# `run_plan_with` and `run_plan_write` each have a form that takes a
+# `RunControl`, whose cancel stops the run at step `execute` and whose progress
+# counts its segments, as `run_sql`'s form does; without one nothing cancels
+# the run.
 #
 # `run_plan_write` is the same route for a plan that has a destination (a
 # `WriteTarget`, the envelope's `write_target`): it checks the destination and
@@ -229,10 +233,40 @@ def run_plan_with[
     system `opener` opens on its bucket. Nothing cancels the run. Nothing
     raises.
     """
+    return run_plan_with(ctx, plan^, opener^, RunControl(), udfs)
+
+
+def run_plan_with[
+    R: ScanFsOpener
+](
+    mut ctx: EngineContext,
+    var plan: LogicalPlan,
+    var opener: R,
+    control: RunControl,
+) -> SqlOutcome:
+    """`run_plan_with` under `control` of a plan that calls no UDF."""
+    return run_plan_with(ctx, plan^, opener^, control, ArcPointer(UdfBinding()))
+
+
+def run_plan_with[
+    R: ScanFsOpener
+](
+    mut ctx: EngineContext,
+    var plan: LogicalPlan,
+    var opener: R,
+    control: RunControl,
+    udfs: ArcPointer[UdfBinding],
+) -> SqlOutcome:
+    """`run_plan_with` under `control`: a cancel on it stops the plan's run at
+    its next check, refused at step `execute` with `pipeline_exec`'s cancelled
+    error, and the run counts its segments into the control's progress. A plan
+    refused before it runs (`optimize`, `lower`) is refused as without a
+    control. Nothing raises.
+    """
     ctx.begin_query()
     var step = String(STEP_OPTIMIZE)
     try:
-        var batch = run_plan_batch(ctx, plan^, opener^, step, RunControl(), udfs)
+        var batch = run_plan_batch(ctx, plan^, opener^, step, control, udfs)
         var outcome = SqlOutcome()
         outcome.batches.append(batch^)
         return outcome^
@@ -290,13 +324,44 @@ def run_plan_write[
     then runs (`optimize`, `lower`, `execute`) and the file is written at step
     `execute`, all or nothing, replacing a file already there; a destination
     that cannot be written (a missing directory, `STORAGE_NOT_FOUND`) is
-    refused at `execute`. Nothing raises.
+    refused at `execute`. Nothing cancels the run. Nothing raises.
+    """
+    return run_plan_write(ctx, plan^, target, opener^, RunControl(), udfs)
+
+
+def run_plan_write[
+    R: ScanFsOpener
+](
+    mut ctx: EngineContext,
+    var plan: LogicalPlan,
+    target: WriteTarget,
+    var opener: R,
+    control: RunControl,
+) -> SqlOutcome:
+    """`run_plan_write` under `control` of a plan that calls no UDF."""
+    return run_plan_write(ctx, plan^, target, opener^, control, ArcPointer(UdfBinding()))
+
+
+def run_plan_write[
+    R: ScanFsOpener
+](
+    mut ctx: EngineContext,
+    var plan: LogicalPlan,
+    target: WriteTarget,
+    var opener: R,
+    control: RunControl,
+    udfs: ArcPointer[UdfBinding],
+) -> SqlOutcome:
+    """`run_plan_write` under `control`: the plan's run is cancelled and
+    counted as `run_plan_with`'s is. A destination refused at `bind` is
+    refused as without a control, and a run the cancel stopped writes no file;
+    the write, after the run, is not polled. Nothing raises.
     """
     ctx.begin_query()
     var step = String(STEP_BIND)
     try:
         check_copy_target(target.path, target.fmt, target.codec)
-        var batch = run_plan_batch(ctx, plan^, opener^, step, RunControl(), udfs)
+        var batch = run_plan_batch(ctx, plan^, opener^, step, control, udfs)
         var rows = write_copy_result(
             batch^, target.path, target.fmt, target.codec
         )
