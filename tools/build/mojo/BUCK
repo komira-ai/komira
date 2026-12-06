@@ -313,18 +313,10 @@ zig_test(
 )
 
 # unified_diff (tools/unified_diff.zig) as a module other packages import by name.
-# The README examples tool imports it, so a repository that uses komira as a
-# cell loads this package; it has no tests cell, and a label naming that cell
-# fails to load there, so the tests cell is named only where the root
-# configuration has it.
 zig_module(
     name = "unified_diff",
     src = "tools/unified_diff.zig",
-    visibility = [
-        "//tools/build/lint:",
-        "//tools/build/readme_examples:",
-        "//tools/build/toolchains/kcov:",
-    ] + (["tests//tools:"] if read_root_config("cells", "tests") else []),
+    visibility = ["//tools/build/lint:", "//tools/build/readme_examples:", "//tools/build/toolchains/kcov:", "tests//tools:"],
 )
 
 zig_exe(
