@@ -24,7 +24,15 @@
 #      to the SAME fd the TcpStream owns.
 #   4. handshake loop parking on the reactor on BLOCKED (the same shape as
 #      komira_http's `TlsConnector.connect`: alloc_op_id → register_read/write
-#      → poll_completions(-1) → deregister).
+#      → poll_completions(-1) → deregister), one `PgTlsHandshake.step` per
+#      round.
+#
+# A reply other than 'S' is refused (`DATABASE_TLS_REQUIRED`): there is no
+# plaintext connection. The handshake runs in the site's `PgTlsMode`:
+# `verify-full` keeps s2n's certificate verification (the chain against the
+# default trust store, the host name against the configured host) and a
+# certificate it refuses is `DATABASE_TLS_VERIFY_FAILED`; `require` turns the
+# verification off. Any other handshake failure is `DATABASE_TRANSPORT`.
 #
 # TLS 1.3 is required: `set_cipher_preferences("default_tls13")` makes the
 # client offer it (a fresh s2n config defaults to TLS 1.2 only in s2n 1.5.6,
@@ -64,6 +72,12 @@ from http_core.tls.s2n_shim import (
     s2n_strerror_message,
 )
 
+from db_postgres.wire.pg_config import (
+    PgSite,
+    DATABASE_TLS_REQUIRED,
+    DATABASE_TLS_VERIFY_FAILED,
+    DATABASE_TRANSPORT,
+)
 from db_postgres.wire.pgwire import encode_ssl_request
 
 
@@ -344,6 +358,72 @@ struct PgReactorStream(Movable, Deinitable):
 
 
 # =============================================================================
+# The TLS upgrade, in steps a caller (or a test) can drive.
+# =============================================================================
+def pg_ssl_reply_check(reply: UInt8, site: PgSite) raises:
+    """The server's one-byte answer to SSLRequest: `S` goes on to TLS; any
+    other answer (`N`: the server will not do TLS) is refused, since komira
+    never sends a password or a row in plaintext."""
+    if reply != UInt8(ord("S")):
+        raise Error(site.message(DATABASE_TLS_REQUIRED, "connect"))
+
+
+struct PgTlsHandshake(Movable):
+    """The client half of a TLS handshake for `site`'s mode, on a socket
+    already past SSLRequest. `verify-full` keeps s2n's certificate
+    verification (the chain against the trust store, the host name against
+    `server_name`); `require` turns it off. `step` runs one round of the
+    handshake; `into_stream` hands the finished session to a
+    `PgReactorStream`.
+
+    Field order is load-bearing: `_conn` is declared after `_config`, so it
+    is destroyed first (s2n's config must outlive every connection on it)."""
+
+    var _config: TlsConfig
+    var _conn: TlsConnection
+    var _site: PgSite
+
+    def __init__(out self, site: PgSite, server_name: String, fd: Int32) raises:
+        var config = TlsConfig()
+        config.set_cipher_preferences(String("default_tls13"))
+        if not site.tls.verifies():
+            config.disable_verify()
+        var conn = TlsConnection.new_client(config)
+        conn.bind_fd(fd)
+        if len(server_name.as_bytes()) > 0:
+            conn.set_server_name(server_name)
+        self._config = config^
+        self._conn = conn^
+        self._site = site.copy()
+
+    def step(mut self) raises -> UInt8:
+        """One round of the handshake: `TLS_OUTCOME_DONE`, or the direction
+        (`TLS_OUTCOME_BLOCKED_ON_READ` / `_WRITE`) to wait for before the next
+        round. A failure raises: `DATABASE_TLS_VERIFY_FAILED` when
+        `verify-full` refused the server's certificate (s2n fails while it
+        reads the server's Certificate message), `DATABASE_TRANSPORT`
+        otherwise."""
+        var outcome = self._conn.handshake()
+        if outcome != TLS_OUTCOME_ERROR:
+            return outcome
+        if (
+            self._site.tls.verifies()
+            and self._conn.last_handshake_message_name() == "SERVER_CERT"
+        ):
+            raise Error(self._site.message(DATABASE_TLS_VERIFY_FAILED, "connect"))
+        raise Error(
+            self._site.message(
+                DATABASE_TRANSPORT, "connect", reason="the TLS handshake failed"
+            )
+        )
+
+    def into_stream(deinit self, var tcp: TcpStream) -> PgReactorStream:
+        """The finished session, over `tcp` (the socket the handshake ran
+        on)."""
+        return PgReactorStream(self._config^, self._conn^, tcp^)
+
+
+# =============================================================================
 # pg_reactor_connect[RT] — TCP -> SSLRequest -> 'S' -> TLS, all over the reactor.
 # =============================================================================
 def pg_reactor_connect[
@@ -352,84 +432,41 @@ def pg_reactor_connect[
     mut reactor: Reactor[RT.Sink],
     host: String,
     port: UInt16,
-    server_name: String,
-    require_tls: Bool,
-    verify_cert: Bool,
+    site: PgSite,
 ) raises -> PgReactorStream:
     """Connect to host:port over the shared reactor, perform the Postgres
     SSLRequest preamble on the CLEARTEXT TcpStream, and complete the s2n TLS
-    1.3 handshake on the same fd — parking on the reactor at every would-block.
+    1.3 handshake on the same fd in `site`'s TLS mode, parking on the reactor
+    at every would-block. The server name sent and checked is `host`.
 
-    Returns a `PgReactorStream[RT]` ready for the StartupMessage.
-
-    `set_cipher_preferences("default_tls13")` makes the client offer TLS 1.3.
-    `verify_cert=False` skips X.509 verification (self-signed dev certs).
-    `verify_cert=True` keeps the s2n config's default verification; a
-    caller-supplied CA is not wired."""
+    Returns a `PgReactorStream` ready for the StartupMessage."""
     # ── Step 1: TCP connect over the reactor (parks on EINPROGRESS). ──
     var ip_be = _resolve_host_be(host)
     var stream = TcpStream.connect[RT.Sink](reactor, ip_be, port)
 
     # ── Step 2: SSLRequest preamble on the CLEARTEXT TcpStream. ──
-    # The 8-byte SSLRequest then a single 'S'/'N' reply byte, parking on the
-    # reactor on would-block. `_write_all` / `_read_exact` own their own bytes.
     var ssl_req = encode_ssl_request()
     _write_all[RT](stream, reactor, Span[UInt8](ssl_req))
-    var reply = _read_one_byte[RT](stream, reactor)
-    if reply != UInt8(ord("S")):
-        if require_tls:
-            raise Error(
-                "pg_tls: server refused TLS (SSLRequest reply='"
-                + chr(Int(reply)) + "' != 'S'); require_tls=True"
-            )
-        raise Error(
-            "pg_tls: server refused TLS and plaintext fallback is not "
-            "implemented"
-        )
+    pg_ssl_reply_check(_read_one_byte[RT](stream, reactor), site)
 
-    # ── Step 3: s2n client-mode TLS bound to the SAME fd (TLS 1.3). ──
-    var config = TlsConfig()
-    config.set_cipher_preferences(String("default_tls13"))  # THE fix
-    if not verify_cert:
-        config.disable_verify()  # self-signed dev cert
-    var conn = TlsConnection.new_client(config)
-    conn.bind_fd(stream.fd())
-    if len(server_name.as_bytes()) > 0:
-        conn.set_server_name(server_name)
-
-    # ── Step 4: handshake to DONE, PARKING on the reactor on BLOCKED. ──
-    # The reactor park: register the fd for the awaited
-    # direction, poll_completions(-1), deregister, re-attempt.
+    # ── Steps 3 and 4: the handshake on the same fd, parking on BLOCKED. ──
     var fd = stream.fd()
-    var iters = 0
-    while iters < _HANDSHAKE_ITER_CAP:
-        var outcome = conn.handshake()
+    var handshake = PgTlsHandshake(site, host, fd)
+    for _ in range(_HANDSHAKE_ITER_CAP):
+        var outcome = handshake.step()
         if outcome == TLS_OUTCOME_DONE:
-            return PgReactorStream(config^, conn^, stream^)
-        if outcome == TLS_OUTCOME_ERROR:
-            var en = last_s2n_errno()
-            raise Error(
-                "pg_tls: TLS handshake ERROR at iter " + String(iters)
-                + " (s2n_errno=" + String(Int(en)) + " '"
-                + s2n_strerror_message(en) + "')"
-            )
-        # BLOCKED_ON_READ / BLOCKED_ON_WRITE — park the calling thread on the
-        # fd until ready, then re-attempt. The fd is owned by `stream` (alive
-        # for this scope); we never close it here.
-        if fd >= Int32(0):
-            var op_id = reactor.alloc_op_id()
-            if outcome == TLS_OUTCOME_BLOCKED_ON_WRITE:
-                reactor.register_write(fd, op_id, UInt16(0))
-            else:
-                reactor.register_read(fd, op_id, UInt16(0))
-            var _drained = reactor.poll_completions(timeout_us=Int32(-1))
-            reactor.deregister(op_id)
-        iters += 1
-
-    var en = last_s2n_errno()
+            return handshake^.into_stream(stream^)
+        var op_id = reactor.alloc_op_id()
+        if outcome == TLS_OUTCOME_BLOCKED_ON_WRITE:
+            reactor.register_write(fd, op_id, UInt16(0))
+        else:
+            reactor.register_read(fd, op_id, UInt16(0))
+        var _drained = reactor.poll_completions(timeout_us=Int32(-1))
+        reactor.deregister(op_id)
     raise Error(
-        "pg_tls: TLS handshake exceeded " + String(_HANDSHAKE_ITER_CAP)
-        + " iterations (s2n_errno=" + String(Int(en)) + ")"
+        site.message(
+            DATABASE_TRANSPORT, "connect", reason="the TLS handshake did not finish"
+        )
     )
 
 

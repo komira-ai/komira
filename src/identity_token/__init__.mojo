@@ -5,8 +5,8 @@
 #   another app.
 # =============================================================================
 #
-#   * `IdentityClaim.for_user` / `.for_service` — the seven claims `iss`,
-#     `sub`, `sub_kind`, `aud`, `org`, `iat`, `exp`, with
+#   * `IdentityClaim.for_user` / `.for_service` / `.for_agent` — the seven
+#     claims `iss`, `sub`, `sub_kind`, `aud`, `org`, `iat`, `exp`, with
 #     `exp = iat + 300` fixed and an `iat` in microseconds refused
 #     (identity_claim.mojo);
 #   * `identity_signer`, `identity_keyring` and `mint_identity_token` — an
@@ -32,6 +32,7 @@
 from identity_token.identity_claim import (
     IDENTITY_TOKEN_IAT_CEILING_S,
     IDENTITY_TOKEN_LIFETIME_S,
+    SUB_KIND_AGENT,
     SUB_KIND_CLAIM,
     SUB_KIND_SERVICE,
     SUB_KIND_USER,
