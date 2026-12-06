@@ -1,7 +1,7 @@
 // The package as npm lays it out: the main package resolves its platform
 // package by name, and loads libkomira from the self-contained native
-// directory in it (//src/so:libkomira[dist]: the library, its native owners
-// and the Mojo runtime libraries) with nothing else on the library path; then
+// directory in it (//src/so:libkomira[dist]: the library and
+// the Mojo runtime libraries) with nothing else on the library path; then
 // the real engine registers Parquet files and runs SQL over them. The host is
 // planted (Linux x64 with glibc, the x86-64-v3 cpuinfo fixture) so that no
 // real /proc/cpuinfo is read.

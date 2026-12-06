@@ -1,0 +1,22 @@
+{
+ "fruit": {
+  "apple": {
+   "x": {
+    "type": "integer",
+    "value": "1"
+   }
+  },
+  "orange": {
+   "z": {
+    "type": "integer",
+    "value": "3"
+   }
+  }
+ },
+ "animal": {
+  "y": {
+   "type": "integer",
+   "value": "2"
+  }
+ }
+}
