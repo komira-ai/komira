@@ -37,7 +37,7 @@
 # The script lives in this cell because the library answers for the cell of the
 # script that is run: `ctx.cell_root()` and the owner query are this cell's.
 
-load("@buildrules//rules/affected:defs.bzl", "affected_config", "affected_impl", "held_config")
+load("@buildrules//rules/affected:defs.bzl", "affected_answer", "affected_config", "affected_output", "held_config", "make_graph", "without_left_out")
 load(":rules.bzl", "AGGREGATE", "DEFAULT", "EXCLUDED", "HEAVY", "INERT", "UNIVERSE", "WIDEN")
 
 CONFIG = affected_config(
@@ -55,8 +55,38 @@ CONFIG = affected_config(
     where = struct(excluded = "rules.bzl EXCLUDED", heavy = "rules.bzl HEAVY"),
 )
 
+# The library's `--format` values (its README, "Output").
+FORMATS = ["labels", "json"]
+
+def selector_graph(g):
+    """The graph the selector answers over: the library's facade `g`. cases.bxl runs the
+    configuration over it."""
+    return g
+
 def _impl(ctx):
-    affected_impl(ctx, CONFIG)
+    # The library's `affected_impl`, over `selector_graph` of its graph.
+    a = ctx.cli_args
+    if a.format not in FORMATS:
+        fail("affected: --format is `labels` or `json`, not `{}`".format(a.format))
+    aggregate = a.aggregate or CONFIG.aggregate
+    g = selector_graph(make_graph(ctx, a.scope or CONFIG.universe, aggregate.split(":")[0] + ":"))
+    left_out = [p for p, _ in CONFIG.excluded]
+    r = affected_answer(
+        CONFIG,
+        [c for c in a.changed if c],
+        g,
+        lambda targets: without_left_out(ctx, targets, left_out),
+        [l for l in a.held if l],
+        a.head,
+        aggregate,
+    )
+    out = affected_output(r, a.format)
+    for line in out.log:
+        print(line)
+    if out.failure:
+        fail(out.failure)
+    for line in out.stdout:
+        ctx.output.print(line)
 
 affected = bxl_main(
     impl = _impl,

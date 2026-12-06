@@ -35,6 +35,7 @@ load(":darwin.bzl", "DARWIN_TWIN_SETS")
 load(":darwin_cases.bzl", "darwin_answer_cases", "darwin_real_cases", "darwin_table_cases")
 load(":heavy_cases.bzl", "heavy_cases")
 load(":python_platform_cases.bzl", "python_platform_cases")
+load(":root_marker_cases.bxl", "root_marker_cases")
 load(":rust_platform_cases.bzl", "rust_platform_cases")
 load(":tasks_cases.bzl", "task_tree_cases")
 load(":rules.bzl", "EXCLUDED", "INERT", "WIDEN")
@@ -790,6 +791,7 @@ def _run(ctx):
     table = _root_file_cases() + _python_cases(ctx) + _roots_cases() + _shipped_rules_cases() + _shipped_config_cases() + heavy_cases() + _registration_cases(ctx) + _cxx_toolchain_cases(ctx) + _proto_toolchain_cases(ctx) + _adopted_darwin_cases(ctx) + darwin_table_cases() + python_tests_cases() + python_platform_cases(ctx) + rust_platform_cases(ctx)
     real = _real_cases(ctx) + darwin_real_cases(ctx, DARWIN_PACKAGES, "komira//release:mopm_darwin_libs", DARWIN_TWIN_SETS, ["komira//python/docs/tasks:examples"]) + darwin_answer_cases(ctx, DARWIN_PACKAGES, "komira//release:mopm_darwin_libs", DARWIN_TWIN_SETS) + darwin_src_real_cases(ctx) + task_tree_cases(ctx)
     failures = table + real
+    failures += root_marker_cases(ctx)
     if failures:
         fail("{} case(s) failed:\n  ".format(len(failures)) + "\n  ".join(failures))
     ctx.output.print("cases: table and real cases all passed")

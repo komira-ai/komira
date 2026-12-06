@@ -1,0 +1,187 @@
+# The cases of a root marker change (root_markers.bzl), run by cases.bxl:run.
+#
+# A change that adds or deletes a root marker of the aggregate's package
+# (ci/roots/, ci/test_roots/) selects the root it names and the checks that read
+# the markers, and never widens to the whole check set; any other file of `ci/`
+# still widens. Held here over a table graph, through affected.bxl's own
+# configuration and graph (`CONFIG`, `selector_graph`), by the exact lines a run
+# prints, and over the real graph of this cell.
+#
+# The table graph:
+#
+#   ci (the aggregate's package)  k//ci:pr, k//ci:pr_default (the aggregates),
+#                                 k//ci:doc_tree, k//ci:root_files (they own the markers)
+#   k//ci:doc_tree    <- k//:doc_tree <- k//:docs     (the doc tree and its check)
+#   k//ci:root_files  <- k//:release_cases
+#   k//src/b:b        <- k//src/c:c                    (a root and what depends on it)
+#   k//src/d:test_d                                    (a test root)
+
+load("@buildrules//rules/affected:defs.bzl", "AFFECTED", "WIDENED", "affected_answer", "affected_output", "make_graph", "select")
+load(":affected.bxl", "CONFIG", "selector_graph")
+load(":roots.bzl", "root_label")
+load(":rules.bzl", "UNIVERSE")
+
+_MARKER = "ci/roots/k/src/b:b"
+_TEST_MARKER = "ci/test_roots/k/src/d:test_d"
+
+_FILES = [
+    "ci/BUCK",
+    _MARKER,
+    _TEST_MARKER,
+    "src/b/BUCK",
+    "src/b/b.mojo",
+    "src/d/BUCK",
+]
+
+_OWNERS = {
+    _MARKER: ["k//ci:doc_tree", "k//ci:root_files"],
+    _TEST_MARKER: ["k//ci:doc_tree", "k//ci:root_files"],
+    "src/b/b.mojo": ["k//src/b:b"],
+}
+
+_DEPENDENTS = {
+    "k//:doc_tree": ["k//:docs"],
+    "k//ci:doc_tree": ["k//:doc_tree"],
+    "k//ci:root_files": ["k//:release_cases"],
+    "k//src/b:b": ["k//src/c:c"],
+}
+
+_CI = ["k//ci:doc_tree", "k//ci:pr", "k//ci:pr_default", "k//ci:root_files"]
+
+def _table(ci = _CI):
+    def rdeps(seeds):
+        seen = {}
+        todo = list(seeds)
+        for _ in range(100):
+            if not todo:
+                break
+            t = todo.pop()
+            if t not in seen:
+                seen[t] = True
+                todo += _DEPENDENTS.get(t, [])
+        return seen.keys()
+
+    packages = {"ci": ci, "src/b": ["k//src/b:b"], "src/d": ["k//src/d:test_d"]}
+    return struct(
+        exists = lambda p: p in _FILES,
+        owners = lambda p: _OWNERS.get(p, []),
+        package_targets = lambda d: packages.get(d, []),
+        including = lambda p: [],
+        rdeps = rdeps,
+    )
+
+def _keep(targets):
+    return list(targets)
+
+_READERS = ["k//:doc_tree", "k//:docs", "k//:release_cases"]
+
+def _counts(files, targets):
+    return "affected: AFFECTED: {} file(s), {} target(s), 0 left out (EXCLUDED), 0 left out (HEAVY)".format(files, targets)
+
+_WIDENED_CI = "affected: WIDENED: 'k//ci:doc_tree' is in the aggregate's own package: its list changed"
+
+def _table_cases():
+    out = []
+
+    def case(name, changed, log, failure, stdout, g = None):
+        graph = g if g != None else selector_graph(_table())
+        got = affected_output(affected_answer(CONFIG, changed, graph, _keep, [], "HEAD"), "labels")
+        if got.log != log or got.failure != failure or got.stdout != stdout:
+            out.append("root markers: {}: log {}, failure '{}', stdout {}; wanted log {}, failure '{}', stdout {}".format(name, got.log, got.failure, got.stdout, log, failure, stdout))
+
+    case(
+        "an added root marker selects its root, what depends on it, and the readers of the markers",
+        [_MARKER],
+        [_counts(1, 5)],
+        "",
+        _READERS + ["k//src/b:b", "k//src/c:c"],
+    )
+    case(
+        "an added test-root marker selects its test and the readers",
+        [_TEST_MARKER],
+        [_counts(1, 4)],
+        "",
+        _READERS + ["k//src/d:test_d"],
+    )
+    case(
+        "a deleted root marker selects the readers alone: its root has left the list",
+        ["ci/roots/k/src/gone:x"],
+        [_counts(1, 3)],
+        "",
+        _READERS,
+    )
+    case(
+        "a marker beside its root's own change selects the union, once each",
+        [_MARKER, "src/b/b.mojo"],
+        [_counts(2, 5)],
+        "",
+        _READERS + ["k//src/b:b", "k//src/c:c"],
+    )
+    case(
+        "a marker beside a file of the package that is no marker widens to the aggregate",
+        [_MARKER, "ci/BUCK"],
+        [_WIDENED_CI],
+        "",
+        ["komira//ci:pr"],
+    )
+    case(
+        "the package's BUCK file widens to the aggregate",
+        ["ci/BUCK"],
+        [_WIDENED_CI],
+        "",
+        ["komira//ci:pr"],
+    )
+    case(
+        "a file of a marker tree whose path names no label widens to the aggregate",
+        ["ci/roots/k/src/b_no_label"],
+        [_WIDENED_CI],
+        "",
+        ["komira//ci:pr"],
+    )
+    case(
+        "a deleted marker of a package that holds only the aggregates maps to nothing and widens",
+        ["ci/roots/k/src/gone:x"],
+        ["affected: warning: no target owns: ci/roots/k/src/gone:x", "affected: WIDENED: no target owns 'ci/roots/k/src/gone:x' and no inert row names it"],
+        "",
+        ["komira//ci:pr"],
+        selector_graph(_table(["k//ci:pr", "k//ci:pr_default"])),
+    )
+
+    return out
+
+def _real_cases(ctx):
+    """affected.bxl's graph of this cell: a present marker and a deleted one, over the
+    whole check set's universe."""
+    out = []
+    g = selector_graph(make_graph(ctx, UNIVERSE, "komira//ci:"))
+    rules = struct(widen = [], inert = [])
+    # `ctx.fs.list` names its entries `cell//path`; the first file of the tree is a marker
+    present = sorted([str(p).split("//", 1)[-1] for p in ctx.fs.list("ci/roots/komira/src") if ctx.fs.is_file(p)])
+    if not present:
+        return ["root markers: real: ci/roots/komira/src holds no marker"]
+    marker = present[0]
+    label = root_label(marker.removeprefix("ci/roots/"))
+    readers = ["komira//:docs", "komira//:release_macos_cases"]
+    for name, changed, root in [
+        ("a present marker", marker, label),
+        ("a deleted marker", "ci/roots/komira/src/gone_from_the_list:x", None),
+    ]:
+        v = select(rules, [changed], g, "ci")
+        if v.kind != AFFECTED:
+            out.append("root markers: real: {} ({}): {} ({}), wanted AFFECTED".format(name, changed, v.kind, v.reason))
+            continue
+        missing = [t for t in readers if t not in v.targets]
+        if missing:
+            out.append("root markers: real: {} ({}) must select the readers of the markers, missing {}".format(name, changed, missing))
+        in_ci = [t for t in v.targets if t.startswith("komira//ci:")]
+        if in_ci:
+            out.append("root markers: real: {} ({}) must select nothing of the aggregate's package, selected {}".format(name, changed, in_ci))
+        if root != None and root not in v.targets:
+            out.append("root markers: real: {} ({}) must select its root {}".format(name, changed, root))
+    v = select(rules, ["ci/BUCK"], g, "ci")
+    if v.kind != WIDENED:
+        out.append("root markers: real: ci/BUCK must widen, got {}".format(v.kind))
+    return out
+
+def root_marker_cases(ctx):
+    return _table_cases() + _real_cases(ctx)
