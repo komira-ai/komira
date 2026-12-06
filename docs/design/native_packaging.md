@@ -2,6 +2,8 @@
 
 > **kci is retired and removed.** Where this document names kci, its libraries (`src/kci_*`), `bin/kci`, `kci.yml` or `kci run`, it describes a design that no longer exists in the tree; it is kept as a record. The release today is `.github/workflows/release.yml`, and the pull request check is the `check` job of `pr.yml` ([docs/ci.md](../ci.md)).
 
+> **`libkomira` is one file.** On Linux, as on macOS, `//src/so:libkomira` links its owners' C archives in and no longer links the owners' shared libraries as `NEEDED`. The owners' `native_shared_library` targets and their conda packages still exist, and the sections below describe them.
+
 Status: plan, built in part (part of slice 9, #1391; slice 11, the beta wiring). Each item is marked **EXISTS** (with the
 path on `main` that does it) or **PROPOSED**. "On #NNN" means the code is on that open pull request and not on `main`. Scope:
 linux-64 (ELF) for packaging; on macOS (osx-arm64) each owner's shared library is linked and checked

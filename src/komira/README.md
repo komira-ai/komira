@@ -131,6 +131,64 @@ assert_equal(stats.column_names()[2], "high")
 assert_equal(stats.table().value_i64(2, 0), 3)
 ```
 
+## Reading and writing files
+
+`scan_csv(path, separator=",", has_header=True)` and `scan_ndjson(path)` start
+a `LazyFrame` over a CSV or a newline-delimited JSON file, as `scan_parquet`
+does over Parquet; each column's type is the one the engine infers. A frame's
+`sink_parquet(path)`, `sink_csv(path)` and `sink_ndjson(path)` run it and
+write its rows to a file, which the engine writes whole or not at all: an
+existing file is replaced. Names and defaults are polars':
+
+- `sink_parquet(compression=...)` takes `"zstd"` (the default), `"snappy"`,
+  `"gzip"`, `"lz4"` and `"uncompressed"`; `sink_csv` and `sink_ndjson` take
+  `"uncompressed"` (the default), `"gzip"` and `"zstd"`. The file's extension
+  is not read.
+- `sink_csv` writes a header line, cells between commas and NULL as an empty
+  cell. A keyword komira writes otherwise (`separator=";"`,
+  `include_header=False`, `compression_level`, `mkdir=True`, `lazy=True`, ...)
+  is refused by name before anything runs (`ARGUMENT_INVALID`).
+- A local path is made absolute as `files` makes it. A URL is refused by the
+  engine (`STORAGE_URL_REFUSED`), and so is a sink into a directory that is
+  not there (`STORAGE_NOT_FOUND`).
+
+```mojo
+from komira import col, scan_csv, scan_parquet
+from std.testing import assert_equal
+
+with open("orders.csv", "w") as f:
+    f.write("order_id,customer,amount\n1,Ana,120\n2,Bo,40\n3,Ana,75\n")
+var orders = scan_csv("orders.csv")
+orders.filter(col("amount") > 50).sink_parquet("big_orders.parquet")
+var big = scan_parquet("big_orders.parquet").sort("order_id").collect()
+assert_equal(big.num_rows(), 2)
+assert_equal(big.table().value_str(1, 1), "Ana")
+assert_equal(big.table().value_i64(2, 1), 75)
+```
+
+JSON Lines in, CSV and compressed JSON Lines out, and a refused keyword:
+
+```mojo
+from komira import col, scan_csv, scan_ndjson
+from std.testing import assert_equal
+
+with open("events.ndjson", "w") as f:
+    f.write('{"user":"ana","clicks":3}\n{"user":"bo","clicks":5}\n{"user":"ana","clicks":1}\n')
+var events = scan_ndjson("events.ndjson")
+events.group_by("user").agg(col("clicks").sum()).sink_csv("clicks.csv")
+events.sink_ndjson("events.ndjson.zst", compression="zstd")
+var clicks = scan_csv("clicks.csv").sort("user").collect()
+assert_equal(clicks.column_names()[1], "clicks")
+assert_equal(clicks.table().value_i64(1, 0), 4)
+assert_equal(scan_ndjson("events.ndjson.zst").collect().num_rows(), 3)
+var why = String("")
+try:
+    events.sink_csv("clicks.tsv", separator="\t")
+except e:
+    why = String(e)
+assert_equal(why, 'sink_csv(separator="\\t") is not supported: komira writes \',\' between cells')
+```
+
 ## SQL
 
 `Session()` starts an engine. `files(location)` names Parquet files as
@@ -182,8 +240,8 @@ assert_equal(files("/data/./2026/../trips/*.parquet").location(), "/data/trips/*
 assert_equal(files("S3://bucket/trips.parquet").location(), "s3://bucket/trips.parquet")
 ```
 
-A session reads CSV and JSON files through SQL's own functions, with no `files`:
-`SELECT * FROM read_csv('trips.csv')`.
+A frame reads CSV and newline-delimited JSON files with `scan_csv` and
+`scan_ndjson` (see Reading and writing files).
 
 ## Results
 
@@ -237,9 +295,8 @@ A `try` body that calls a komira function may call only functions that raise
   runtime is the one the library binds to.
 - Linux on x86_64 with an x86-64-v3 CPU (Haswell or newer), refused by name
   (`CPU_UNSUPPORTED`) otherwise, or macOS on Apple silicon.
-- `libkomira` on the loader's search path: `libkomira.so` and the
-  `libkomira_<owner>_native.so.1` libraries beside it in `lib/` on Linux,
-  `libkomira.dylib` on macOS. The library is opened once per session and never
+- `libkomira` on the loader's search path: `libkomira.so` on Linux,
+  with the Mojo runtime libraries in `lib/` beside it, or `libkomira.dylib` on macOS. The library is opened once per session and never
   closed.
 
 ## Build files
