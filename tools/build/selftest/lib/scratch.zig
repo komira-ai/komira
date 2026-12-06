@@ -2,7 +2,8 @@
 //! `.buckconfig.local`, the farm configuration on a developer's machine)
 //! under the scenario's work directory, where a scenario plants a defect without
 //! touching the checkout; or an empty tree (`empty`), a repository of its
-//! own whose files the scenario writes.
+//! own whose files the scenario writes, with a `.buckconfig` of its root cell
+//! only until it does.
 //!
 //! The trees lie inside the checkout, under buck-out/selftest_tmp (lib.zig).
 //! Without a `.buckroot`, buck2 would take the checkout's root as the
@@ -85,8 +86,10 @@ pub fn create(a: std.mem.Allocator, r: *Runner, tmp: []const u8, name: []const u
     return tree;
 }
 
-/// An empty tree `<tmp>/<name>` holding only a `.buckroot`: a repository of
-/// its own, whose files the scenario writes.
+/// An empty tree `<tmp>/<name>` holding only a `.buckroot` and a
+/// `.buckconfig` that declares its root cell (buck2 takes as a project root
+/// only a directory with a `.buckconfig`): a repository of its own, whose
+/// files, its `.buckconfig` too, the scenario writes.
 pub fn empty(a: std.mem.Allocator, r: *Runner, tmp: []const u8, name: []const u8, why: *[]const u8) !Tree {
     const root = try std.fs.path.join(a, &.{ tmp, name });
     std.fs.deleteTreeAbsolute(root) catch {};
@@ -100,9 +103,16 @@ pub fn empty(a: std.mem.Allocator, r: *Runner, tmp: []const u8, name: []const u8
         why.* = try std.fmt.allocPrint(a, "cannot write {s}/.buckroot: {s}", .{ root, @errorName(e) });
         return error.Scratch;
     };
+    dst.writeFile(.{ .sub_path = ".buckconfig", .data = EMPTY_BUCKCONFIG }) catch |e| {
+        why.* = try std.fmt.allocPrint(a, "cannot write {s}/.buckconfig: {s}", .{ root, @errorName(e) });
+        return error.Scratch;
+    };
     try ownRoot(a, r, root, why);
     return .{ .root = root, .files = 0 };
 }
+
+/// The `.buckconfig` of an empty tree: its root cell and nothing else.
+const EMPTY_BUCKCONFIG = "[cells]\n  root = .\n";
 
 /// Refuses (error.Scratch) a tree that is not its own project root. `buck2
 /// root` starts no daemon, and the tree's daemon is tracked (stopped at the
