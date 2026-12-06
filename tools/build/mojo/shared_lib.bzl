@@ -340,7 +340,7 @@ def _shared_lib_impl(ctx):
         sub_targets["mojo_host_dist"] = [DefaultInfo(default_output = ctx.actions.copied_dir(out_name + ".mojo_host_dist", host))]
     return [DefaultInfo(
         default_output = public,
-        sub_targets = sub_targets | coverage_shared_lib(ctx, tc, _build_executable, srcs, main, _dep_closure(ctx), _c_link(ctx), link_extra, so_file, defines = setting),
+        sub_targets = sub_targets | coverage_shared_lib(ctx, tc, _build_executable, srcs, main, _dep_closure(ctx), _c_link(ctx), link_extra, so_file, defines = setting, define_record = defines_seen),
     ), MojoDefinesInfo(defines = defines_seen), rerun_info(ctx)]
 
 mojo_shared_lib_rule = rule(

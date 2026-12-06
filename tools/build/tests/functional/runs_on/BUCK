@@ -87,6 +87,26 @@ mojo_shared_lib(
     mopm_runs_on = "cloud-run",
 )
 
+# The same with coverage builds (a fixture may name the coverage link
+# directory): the library's coverage compile carries the setting as its
+# release compile does; the coverage compile of its driver carries none.
+mojo_shared_lib(
+    name = "so_cov_machine_owned",
+    srcs = ["probe.mojo"],
+    coverage_debug = "komira//tools/build/coverage/kcov:cov_link",
+    exports = ["runs_on_probe"],
+    gate_srcs = ["so_driver.mojo"],
+    host = "owned",
+    runs_on = "machine",
+)
+
+mojo_shared_lib(
+    name = "so_cov_none",
+    srcs = ["probe.mojo"],
+    coverage_debug = "komira//tools/build/coverage/kcov:cov_link",
+    exports = ["runs_on_probe"],
+)
+
 mojo_shared_lib(
     name = "so_machine_owned",
     srcs = ["probe.mojo"],
@@ -179,6 +199,10 @@ mojo_defines_check(
         (":plain_lib", "mojo_build_test", ""),
         (":so_cfg_cloud_run", "mojo_build_gate_driver", ""),
         (":so_cfg_cloud_run", "mojo_build_shared_lib", "-D MOPM_RUNS_ON=cloud-run"),
+        (":so_cov_machine_owned", "mojo_build_cov_driver", ""),
+        (":so_cov_machine_owned", "mojo_build_cov_shared_lib", "-D MOPM_RUNS_ON=machine -D MOPM_HOST=owned"),
+        (":so_cov_machine_owned", "mojo_build_shared_lib", "-D MOPM_RUNS_ON=machine -D MOPM_HOST=owned"),
+        (":so_cov_none", "mojo_build_cov_shared_lib", ""),
         (":so_machine_owned", "mojo_build_gate_driver", ""),
         (":so_machine_owned", "mojo_build_shared_lib", "-D MOPM_RUNS_ON=machine -D MOPM_HOST=owned"),
         (":so_none", "mojo_build_shared_lib", ""),
