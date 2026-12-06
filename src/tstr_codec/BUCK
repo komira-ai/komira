@@ -4,10 +4,27 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # it (docs/design/node-local-trees.md, section 4): `FolderRecord` encodes one
 # directory to its one canonical byte form, decodes a record and refuses every
 # other form by name (`TstrError`, `TstrRefusal`), and gives its digest, the
-# SHA-256 of those bytes; the root's digest names the tree. The pure codec: no
-# file, network or clock. See __init__.mojo.
+# SHA-256 of those bytes; the root's digest names the tree. `build_tree` makes
+# the records of a whole tree, bottom-up, from the entries of a request. The
+# pure codec: no file, network or clock. See __init__.mojo.
 #
 # The welded tests:
+# - test_build_fixture_tree: copies of tierstore's two version 1 fixtures
+#   (tests/fixtures/README.md names their origin and SHA-256) hash to their
+#   pinned digests; a request for that tree, in each of its 720 entry orders,
+#   with `bin` sent as a tree entry, and with the default modes written out,
+#   builds the same root digest and the two records, byte for byte.
+# - test_build_tree: what the tree digest depends on (every name, kind, mode,
+#   target, content digest and size) and what it does not (entry order,
+#   sources, grouping); mode defaults; records bottom-up, each once, read back
+#   by decode; files sorted by path with their sources; equal directories
+#   share a record; a tree entry has no record here; bytewise order of a
+#   thousand names; whiteout names; the default limits.
+# - test_build_refusals: every refusal of the builder by name and whole
+#   message (a tree entry at the root, bad names, duplicates, a file that is
+#   also a directory, an empty file's source, a source range past 2^64, a
+#   mode above 07777, an unknown kind), and the depth, entry and
+#   per-directory limits at their edge.
 # - test_golden_records: tierstore's two version 1 fixtures, byte for byte:
 #   each hashes to its pinned digest, decodes to the values tierstore's test
 #   states, and those values encode back to the same bytes.
@@ -28,7 +45,17 @@ mojo_library(
         "//src/crypto:crypto",
         "//src/encoding:encoding",
     ],
+    # The fixture copies, staged at the paths the test opens.
+    test_data = {
+        "tests/test_build_fixture_tree.mojo": [
+            "tests/fixtures/tree_record_v1_child.bin",
+            "tests/fixtures/tree_record_v1_root.bin",
+        ],
+    },
     test_srcs = [
+        "tests/test_build_fixture_tree.mojo",
+        "tests/test_build_refusals.mojo",
+        "tests/test_build_tree.mojo",
         "tests/test_golden_records.mojo",
         "tests/test_refusals.mojo",
         "tests/test_sorting_and_digest.mojo",

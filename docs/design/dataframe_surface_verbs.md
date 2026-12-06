@@ -144,10 +144,10 @@ pandas-shaped (`km`):
 - `df["x"] = ...`
 - `isnull`, the alias of `isna`
 - `notnull`, the alias of `notna`
-- `round()` (not built)
 - `s.isna()`
 - `s.notna()`
 - `s.replace`
+- `s.round(decimals)`, halves to even, int and float columns
 - `|`
 - `~`
 - comparisons
@@ -288,7 +288,7 @@ polars-shaped (`kpl`):
 
 Plan: ASOF_JOIN.
 
-Engine today: refused at lower.
+Engine today: cut (`cut_asof`); the verb that builds the node is not built.
 
 pandas-shaped (`km`):
 
@@ -1050,14 +1050,16 @@ A verb that does exist but refuses some arguments, or an unordered frame, is not
 |---|---|
 | `count` | `komira.pl.count() is refused: it named both questions in polars; say komira.pl.len() for rows or komira.pl.col(name).count() for non-null values` |
 | `DataFrame` | `komira.pl has no eager frame: a LazyFrame runs at .collect(), which returns a Result` |
-| `read_avro` | `komira.pl frames are lazy: use komira.pl.scan_<format>(...) and run it with .collect()` |
+| `read_avro` | `komira does not read Avro files` |
 | `read_csv` | `komira.pl frames are lazy: use komira.pl.scan_<format>(...) and run it with .collect()` |
-| `read_ipc` | `komira.pl frames are lazy: use komira.pl.scan_<format>(...) and run it with .collect()` |
+| `read_ipc` | `komira does not read Arrow IPC files: read one with pyarrow.ipc and register its table with Session.register(name, table)` |
 | `read_ndjson` | `komira.pl frames are lazy: use komira.pl.scan_<format>(...) and run it with .collect()` |
 | `read_parquet` | `komira.pl frames are lazy: use komira.pl.scan_<format>(...) and run it with .collect()` |
 
-In the `read_*` message, `<format>` is the format of the name looked up (`parquet`, `csv`, `ndjson`,
-`ipc`, `avro`).
+In the lazy `read_*` message, `<format>` is the format of the name looked up (`parquet`, `csv`,
+`ndjson`). `read_avro` and `read_ipc` name no `scan_*`, since `komira.pl` has none for those formats:
+the first says komira does not read Avro files (SQL's `read_avro` binds, and lowering refuses its
+scan), the second points at `Session.register` of a table pyarrow reads.
 
 ### `DataFrame` and `Series`
 

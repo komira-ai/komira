@@ -15,15 +15,17 @@
 # - The context (`void *` from komira_ctx_new or komira_ctx_new_with_options):
 #   carried as an Int word by the Session, freed once by `free_context` with
 #   komira_ctx_free when the Session is dropped. 0 is NULL and is never freed.
-# - C strings (a table name, the SQL text, a Parquet path): `c_string` copies the Mojo String
+# - C strings (a table name, the SQL text, a Parquet, CSV or JSON path): `c_string` copies the Mojo String
 #   into a List[UInt8] with a NUL after it; the caller keeps the list alive
 #   across the one call, and drops it after. The library copies what it keeps.
 # - WireBoundSource and WirePlanEnvelope bytes: a List[UInt8] the caller owns,
 #   borrowed for the one komira_add_sql_binding or komira_plan_stream call,
 #   dropped after; the library copies or decodes them before it returns.
-# - WireParquetSource bytes (the two-call protocol of komira_parquet_source):
-#   `parquet_source` asks for the length into a List[UInt64] it owns, then for
-#   the bytes into a List[UInt8] of exactly that length, which it returns.
+# - WireParquetSource and WireScanBinding bytes (the two-call protocol of
+#   komira_parquet_source, komira_csv_binding and komira_json_binding):
+#   `_source_bytes` asks for the length into a List[UInt64] it owns, with an
+#   empty List[UInt8] and a capacity of 0, then for the bytes into a
+#   List[UInt8] of exactly that length, which it returns.
 # - Error text and code (the two-call protocol of komira_last_error and
 #   komira_last_error_code): `_two_call` asks for the length into a List[UInt64]
 #   it owns, then for the bytes into a List[UInt8] of exactly that length, and
@@ -44,7 +46,8 @@ on macOS, from the loader's search path; the native libraries it needs on
 Linux are found through its own run path. Before it is opened, on Linux x86_64,
 the CPU is checked against x86-64-v3, the level the library is built for. After
 it is opened, its ABI version must be 1.11 or a later 1.x (`komira_parquet_source`
-is 1.11), and every call this package makes must be there.
+is 1.11; `komira_csv_binding` and `komira_json_binding` are 1.1), and every call
+this package makes must be there.
 
 After a call returns a status other than KOMIRA_OK, `refusal` reads the three
 last-error calls of the context before any other call on it, and makes the
@@ -89,6 +92,12 @@ comptime KOMIRA_BIND_SESSION: Int32 = 1
 # komira_parquet_source: partition columns when every file has the same keys.
 comptime KOMIRA_HIVE_AUTO: Int32 = 0
 
+# The calls that answer a source's bytes by the two-call protocol
+# (`_source_bytes`).
+comptime PARQUET_SOURCE = 0
+comptime CSV_BINDING = 1
+comptime JSON_BINDING = 2
+
 
 def calls() -> List[String]:
     """Every call of the C interface this package makes, in the order a
@@ -104,6 +113,8 @@ def calls() -> List[String]:
         "komira_add_sql_binding",
         "komira_sql_stream",
         "komira_parquet_source",
+        "komira_csv_binding",
+        "komira_json_binding",
         "komira_plan_stream",
     ]
 
@@ -531,50 +542,95 @@ def _read_stream(
         )
 
 
-def parquet_source(lib: Library, ctx: Int, path: String) raises KomiraError -> List[UInt8]:
-    """The WireParquetSource bytes of the Parquet file, glob or directory at
-    `path` (komira_parquet_source with Hive partitioning detected), by the
-    two-call protocol. The library's refusal is raised as its KomiraError; an
-    answer whose length changes between the calls is RESULT_NOT_READ at stage
-    BIND."""
-    var c_path = c_string("path", path)
-    var need = List[UInt64](length=1, fill=0)
-    # SAFETY: `c_path` and `need` are lists this frame owns, borrowed for the
-    # call, which reads the path, writes `need` and keeps no pointer; both are
-    # read below, so they live past it. The buffer is NULL with a capacity of 0.
-    var rc = Int(
-        lib.handle[].call["komira_parquet_source", Int32](
-            ctx, c_path.unsafe_ptr(), KOMIRA_HIVE_AUTO, Int(0), UInt64(0), need.unsafe_ptr()
+def _source_call(
+    lib: Library, ctx: Int, call: Int, c_path: List[UInt8], separator: UInt8, has_header: Bool, mut buf: List[UInt8], mut got: List[UInt64]
+) -> Int:
+    """One call of the two-call protocol of `call` (PARQUET_SOURCE,
+    CSV_BINDING or JSON_BINDING) for the path `c_path`: `buf` and its length
+    are the buffer and its capacity, and the call writes the length it needs
+    into `got`. Returns the call's status."""
+    # SAFETY: `c_path`, `buf` and `got` are lists the caller owns and keeps
+    # alive across this call, borrowed for it; the library reads the path,
+    # writes at most len(buf) bytes into `buf` and one UInt64 into `got`, and
+    # keeps no pointer. An empty `buf` goes with a capacity of 0, so nothing is
+    # written into it.
+    if call == PARQUET_SOURCE:
+        return Int(
+            lib.handle[].call["komira_parquet_source", Int32](
+                ctx, c_path.unsafe_ptr(), KOMIRA_HIVE_AUTO, buf.unsafe_ptr(), UInt64(len(buf)), got.unsafe_ptr()
+            )
+        )
+    if call == CSV_BINDING:
+        return Int(
+            lib.handle[].call["komira_csv_binding", Int32](
+                ctx,
+                c_path.unsafe_ptr(),
+                separator,
+                Int32(1) if has_header else Int32(0),
+                Int32(0),
+                buf.unsafe_ptr(),
+                UInt64(len(buf)),
+                got.unsafe_ptr(),
+            )
+        )
+    return Int(
+        lib.handle[].call["komira_json_binding", Int32](
+            ctx, c_path.unsafe_ptr(), buf.unsafe_ptr(), UInt64(len(buf)), got.unsafe_ptr()
         )
     )
-    _ = len(c_path)
-    _ = len(need)
+
+
+def _source_bytes(
+    lib: Library, ctx: Int, call: Int, op: String, path: String, separator: UInt8, has_header: Bool
+) raises KomiraError -> List[UInt8]:
+    """The bytes the call `call` (named `op`) answers for `path`, by the
+    two-call protocol: the length first, then exactly that many bytes. The
+    library's refusal is raised as its KomiraError; an answer whose length
+    changes between the calls is RESULT_NOT_READ at stage BIND."""
+    var c_path = c_string("path", path)
+    var buf = List[UInt8]()
+    var need = List[UInt64](length=1, fill=0)
+    var rc = _source_call(lib, ctx, call, c_path, separator, has_header, buf, need)
     if rc == KOMIRA_OK:
         return List[UInt8]()
     if rc != KOMIRA_ERR_BUFFER_TOO_SMALL:
-        raise refusal(lib, ctx, "komira_parquet_source", rc)
+        raise refusal(lib, ctx, op, rc)
     var n = Int(need[0])
-    var buf = List[UInt8](length=n, fill=0)
+    buf = List[UInt8](length=n, fill=0)
     var got = List[UInt64](length=1, fill=0)
-    # SAFETY: `buf` holds exactly n bytes and `got` one UInt64, both owned by
-    # this frame and borrowed for the call with `c_path`, which writes at most n
-    # bytes and keeps no pointer; all three are read below.
-    rc = Int(
-        lib.handle[].call["komira_parquet_source", Int32](
-            ctx, c_path.unsafe_ptr(), KOMIRA_HIVE_AUTO, buf.unsafe_ptr(), UInt64(n), got.unsafe_ptr()
-        )
-    )
-    _ = len(c_path)
+    rc = _source_call(lib, ctx, call, c_path, separator, has_header, buf, got)
     if rc != KOMIRA_OK:
-        raise refusal(lib, ctx, "komira_parquet_source", rc)
+        raise refusal(lib, ctx, op, rc)
     if Int(got[0]) != n:
         raise KomiraError(
             Stage.BIND,
-            "komira_parquet_source changed its length between the two calls",
+            op + " changed its length between the two calls",
             code=String(RESULT_NOT_READ),
             status=rc,
         )
     return buf^
+
+
+def parquet_source(lib: Library, ctx: Int, path: String) raises KomiraError -> List[UInt8]:
+    """The WireParquetSource bytes of the Parquet file, glob or directory at
+    `path` (komira_parquet_source with Hive partitioning detected), read as
+    `_source_bytes` reads them."""
+    return _source_bytes(lib, ctx, PARQUET_SOURCE, "komira_parquet_source", path, 0, False)
+
+
+def csv_binding(lib: Library, ctx: Int, path: String, separator: UInt8, has_header: Bool) raises KomiraError -> List[UInt8]:
+    """The WireScanBinding bytes of the CSV file at `path`, its cells between
+    `separator` bytes and its first line a header when `has_header`, every
+    column typed as the library infers it (komira_csv_binding, not all
+    VARCHAR), read as `_source_bytes` reads them."""
+    return _source_bytes(lib, ctx, CSV_BINDING, "komira_csv_binding", path, separator, has_header)
+
+
+def json_binding(lib: Library, ctx: Int, path: String) raises KomiraError -> List[UInt8]:
+    """The WireScanBinding bytes of the newline-delimited JSON file at `path`,
+    every column typed as the library infers it (komira_json_binding), read as
+    `_source_bytes` reads them."""
+    return _source_bytes(lib, ctx, JSON_BINDING, "komira_json_binding", path, 0, False)
 
 
 def working_directory() raises KomiraError -> String:

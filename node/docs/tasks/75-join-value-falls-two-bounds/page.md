@@ -73,4 +73,4 @@ id	band
 - [How do I cross join two tables?](../71-cross-join-two-tables/page.md) (rank 71)
 - How do I match each row to the nearest earlier timestamp (as-of join)? (rank 72, gap; no page yet)
 - [How do I join on multiple columns?](../73-join-multiple-columns/page.md) (rank 73)
-- How do I join many tables in one query? (rank 74)
+- [How do I join many tables in one query?](../74-join-many-tables-query/page.md) (rank 74)

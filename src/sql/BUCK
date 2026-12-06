@@ -11,7 +11,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # the PARTITION_BY column list of a COPY ... TO and the result columns it names (sql_copy_partition),
 # the parser's limit on nesting (sql_nesting) and the EXCLUDE list after a star (sql_parse_star),
 # the line and column where a text stopped parsing (sql_position, a plain value) and the parse that finds it (sql_parse_text),
-# and the text entry over all three (sql_frontend: statement_from_sql, plan_from_sql).
+# and the text entry over all three (sql_frontend: statement_from_sql, plan_from_sql),
+# and the refusal of a URL given where a local file path is read (sql_url_path).
 mojo_library(
     name = "sql",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
@@ -121,6 +122,8 @@ mojo_library(
         "tests/test_sql_token_branches.mojo",
         "tests/test_sql_token_number_shapes.mojo",
         "tests/test_sql_tvf_bind_direct.mojo",
+        "tests/test_sql_tvf_patterns.mojo",
+        "tests/test_sql_url_path.mojo",
     ],
     visibility = ["PUBLIC"],
 )
