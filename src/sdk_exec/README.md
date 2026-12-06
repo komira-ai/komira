@@ -372,7 +372,9 @@ subquery being a CROSS join against its one-row aggregate; a join with a
 residual predicate, a SEMI or ANTI join that builds its left side and a join
 on keys the probe does not compare are `LOWERING_JOIN_UNSERVED` at `lower`;
 a window function of a kind, type or frame the window sink does not serve is
-`LOWERING_WINDOW_UNSERVED` at `lower`).
+`LOWERING_WINDOW_UNSERVED` at `lower`; an as-of join node, which no SQL builds
+yet, is served by `run_plan`, and one whose keys, ASOF columns or tolerance
+the as-of sink does not serve is `LOWERING_ASOF_UNSERVED` at `lower`).
 Lowering given fewer scan facts than
 the plan has scans refuses by name (`LOWERING_INPUTS_SCAN_COUNT`);
 `lowering_inputs` descends only these nodes, one per line in name order, and
@@ -380,6 +382,7 @@ gives a facts entry per scan it reaches; the cutter refuses any other node by
 name before it asks for the scans below it:
 
 - aggregate;
+- as-of join: its left child, then its right;
 - distinct;
 - filter;
 - join: its left child, then its right, for every join, so a join the cutter
