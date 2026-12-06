@@ -20,6 +20,10 @@ comptime ARROW_UINT32: UInt32 = 8
 comptime ARROW_FLOAT32: UInt32 = 11
 comptime ARROW_FLOAT64: UInt32 = 12
 comptime ARROW_STRING: UInt32 = 13
+comptime ARROW_DATE32: UInt32 = 15
+comptime ARROW_TIMESTAMP: UInt32 = 17
+comptime ARROW_TIMESTAMP_S: UInt32 = 22
+comptime ARROW_TIMESTAMP_NS: UInt32 = 25
 comptime ARROW_LARGE_STRING: UInt32 = 26
 
 
@@ -55,6 +59,11 @@ def arrow_name(arrow: UInt32) -> String:
     ]
     if Int(arrow) < len(names):
         return names[Int(arrow)]
+    if arrow == ARROW_TIMESTAMP:
+        return "timestamp"
+    if is_timestamp(arrow):
+        var units: List[String] = ["s", "ms", "us", "ns"]
+        return "timestamp_" + units[Int(arrow - ARROW_TIMESTAMP_S)]
     if arrow == ARROW_LARGE_STRING:
         return "large_string"
     return String("arrow type ") + String(arrow)
@@ -69,6 +78,11 @@ comptime DYN_FLOAT: UInt32 = 1001
 
 def is_string(arrow: UInt32) -> Bool:
     return arrow == ARROW_STRING or arrow == ARROW_LARGE_STRING
+
+
+def is_timestamp(arrow: UInt32) -> Bool:
+    """Whether `arrow` is a Datetime: a timestamp of any unit."""
+    return arrow == ARROW_TIMESTAMP or (arrow >= ARROW_TIMESTAMP_S and arrow <= ARROW_TIMESTAMP_NS)
 
 
 def is_num4(arrow: UInt32) -> Bool:

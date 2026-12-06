@@ -241,6 +241,63 @@ except e:
 assert_equal(why, "unique: keep='first' picks a row by row order, which a plan does not have; use keep='any'")
 ```
 
+## Strings and dates
+
+The string functions are under `.str` and the temporal ones under `.dt`, with
+polars' names, and do what komira's Python frames do. Each keeps its input's
+output name, and a NULL gives NULL:
+
+- `str.to_lowercase()` and `str.to_uppercase()` change Unicode letters too;
+  `str.len_chars()` counts characters, not bytes, as an Int64 (polars:
+  UInt32).
+- `str.starts_with(text)`, `str.ends_with(text)` and
+  `str.contains(text, literal=True)` are Booleans; every string starts with,
+  ends with and contains the empty text. `str.contains` with a regular
+  expression (polars' default, `literal=False`) is refused
+  (`EXPRESSION_UNSUPPORTED`).
+- `dt.truncate("1d")`, `("1w")` and `("1mo")` cut a Date or a Datetime down
+  to the start of its day, of its week from Monday, or of its month, keeping
+  its type. A multiple (`"2d"`), another unit (`"1h"`), and a Datetime with a
+  time zone are refused (`EXPRESSION_UNSUPPORTED`).
+
+A string function of a column that is not a String, and a truncation of one
+that is not a Date or a Datetime, are refused when the frame is collected
+(`EXPRESSION_UNSUPPORTED`).
+
+```mojo
+from komira import col, scan_csv, scan_ndjson
+from std.testing import assert_equal
+
+with open("people.ndjson", "w") as f:
+    f.write('{"name":"Ana"}\n{"name":"bo"}\n{"name":"Émile"}\n{"name":null}\n')
+var people = scan_ndjson("people.ndjson")
+var loud = people.select(col("name").str.to_uppercase(), col("name").str.len_chars().alias("letters")).sort("name").collect()
+assert_equal(loud.table().value_str(0, 1), "ANA")
+assert_equal(loud.table().value_i64(1, 3), 5)
+assert_equal(people.filter(col("name").str.contains("mi", literal=True)).collect().num_rows(), 1)
+assert_equal(people.filter(col("name").str.to_lowercase().str.starts_with("b")).collect().num_rows(), 1)
+
+with open("sales.csv", "w") as f:
+    f.write("day,amount\n2026-11-04,10\n2026-11-08,5\n2026-11-09,7\n2026-12-01,3\n")
+var weekly = (
+    scan_csv("sales.csv")
+    .with_columns(col("day").dt.truncate("1w").alias("week"))
+    .group_by("week")
+    .agg(col("amount").sum())
+    .sort("week")
+    .select("amount")
+    .collect()
+)
+assert_equal(weekly.num_rows(), 3)
+assert_equal(weekly.table().value_i64(0, 0), 15)
+var why = String("")
+try:
+    _ = people.filter(col("name").str.contains("a.e")).collect()
+except e:
+    why = String(e)
+assert_equal(why, "str.contains: a regular expression pattern is not supported yet; match the text itself with str.contains(pattern, literal=True)")
+```
+
 ## SQL
 
 `Session()` starts an engine. `files(location)` names Parquet files as
