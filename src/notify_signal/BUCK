@@ -1,0 +1,65 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# How the notification service tells open browsers that a person's inbox
+# changed: `InboxSignal`, the port, and `RelayInboxSignal`, the port over
+# relay_sdk's `RelayClient`. One stale signal (`ref` `inbox`, no cursor, no
+# notification) on each distinct person's inbox share,
+# `<app>/inbox/<segment of the sub>`; never raising into the publish or
+# transition that called it, and naming each call that failed anyone in one
+# log line.
+#
+# Welded tests:
+#   test_share_and_port      the share of a sub (verbatim, hashed at each
+#                            edge of the segment grammar, never colliding) and
+#                            its refusals; the publish body and the relay's
+#                            frame hold no notification; distinct people;
+#                            the report and the failure line; the recording
+#                            stand-in.
+#   test_signal_fake_relay   the port over a socket on 127.0.0.1 against a
+#                            scripted fake relay: one request per distinct
+#                            person and its exact bytes; a refusal, a reply
+#                            that is not the relay's, a bad sub, no listener
+#                            and no service token never raise, stop the round
+#                            where relay_signal.mojo says, report the first
+#                            failure, and are named once per call; a bad app name refused at construction.
+#   test_signal_live_relay   the port against the real `relay.Relay` in this
+#                            process: the stale frame reaches every tab of the
+#                            people named, byte for byte, and no other
+#                            person's, app's or share's socket.
+#
+# The loopback tests step the server on one thread while the port runs on
+# another (komira_http_tls_e2e's `serve_while`); the relay's clock is a
+# FixedAuthClock, and no test reads the wall clock.
+mojo_library(
+    name = "notify_signal",
+    srcs = glob(["*.mojo"]),
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/clock:clock",
+        "//src/containers:containers",
+        "//src/crypto:crypto",
+        "//src/encoding:encoding",
+        "//src/http_auth:http_auth",
+        "//src/http_client:http_client",
+        "//src/http_core:http_core",
+        "//src/http_server:http_server",
+        "//src/jose:jose",
+        "//src/json:json",
+        "//src/jwks:jwks",
+        "//src/log:log",
+        "//src/oauth:oauth",
+        "//src/relay:relay",
+        "//src/relay_sdk:relay_sdk",
+        "//src/secret_store:secret_store",
+    ],
+    test_srcs = [
+        "tests/test_share_and_port.mojo",
+        "tests/test_signal_fake_relay.mojo",
+        "tests/test_signal_live_relay.mojo",
+    ],
+    test_deps = [
+        "//src/tests/e2e/komira_http_tls_e2e:komira_http_tls_e2e",
+        "//src/tests/helpers/komira_test_issuer:komira_test_issuer",
+    ],
+    visibility = ["PUBLIC"],
+)
