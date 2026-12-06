@@ -11,8 +11,8 @@ rows `collect` answers or a sink writes to a file.
 A LazyFrame is a value: each verb returns a new frame and reads nothing.
 `collect()` reads the files' schema, checks the names and types of every verb,
 builds the plan and runs it, and returns the `Result`. The verbs are polars':
-`filter`, `select`, `with_columns`, `group_by(...).agg(...)`, `sort` and
-`head`. As in komira's Python frames, there is no row order unless `sort`
+`filter`, `select`, `with_columns`, `group_by(...).agg(...)`, `sort`,
+`head`, `unique` and `drop_nulls`. As in komira's Python frames, there is no row order unless `sort`
 gives one, so `head` on an unsorted frame returns some `n` rows.
 
 `scan_parquet`, `scan_csv` and `scan_ndjson` start a frame; `sink_parquet`,
@@ -28,7 +28,20 @@ from plan_proto.plan import WireWriteTarget
 
 from plan_proto.plan_vocabulary import WriteFormat
 
-from ._plan import AGG, FILTER, HEAD, SELECT, SORT, Verb, WITH_COLUMNS, verb, write_target
+from ._plan import (
+    AGG,
+    DROP_NULLS,
+    FILTER,
+    HEAD,
+    Options,
+    SELECT,
+    SORT,
+    UNIQUE,
+    Verb,
+    WITH_COLUMNS,
+    verb,
+    write_target,
+)
 from ._run import CSV, NDJSON, Scan, parquet_scan, run_frame, write_frame
 from ._sink import csv_options, parquet_codec, path_of, shown, text_codec, write_options
 from .expr import Expr, col
@@ -103,6 +116,39 @@ struct LazyFrame(Copyable, Movable):
         """At most `n` rows: the first `n` of a sorted frame, some `n` of
         another. A negative `n` is refused by `collect` (ARGUMENT_INVALID)."""
         return self._then(verb(HEAD, List[Expr](), n=n))
+
+    def unique(self, subset: List[String] = List[String](), *, keep: String = "any", maintain_order: Bool = False) -> LazyFrame:
+        """One row for each distinct value of the columns `subset` (every
+        column when it is empty): `keep="any"` keeps any one of the rows of
+        a value, `keep="none"` the rows whose value no other row has; a NULL
+        equals a NULL here. The frame is unordered. `collect` refuses
+        `keep="first"` and `"last"`, and `maintain_order=True`, which need
+        row order (EXPRESSION_UNSUPPORTED), another `keep` and a column named
+        twice (ARGUMENT_INVALID)."""
+        var subset_given: Optional[List[String]] = None
+        if len(subset) > 0:
+            subset_given = subset.copy()
+        return self._then(verb(UNIQUE, List[Expr](), options=Options(subset_given^, keep, maintain_order)))
+
+    def unique(self, subset: String, *, keep: String = "any", maintain_order: Bool = False) -> LazyFrame:
+        """`unique` over the one column `subset`."""
+        var names = List[String]()
+        names.append(subset)
+        return self.unique(names, keep=keep, maintain_order=maintain_order)
+
+    def drop_nulls(self, subset: List[String] = List[String]()) -> LazyFrame:
+        """The rows with no NULL in the columns `subset`, every column when it
+        is empty. A NaN is not NULL."""
+        var subset_given: Optional[List[String]] = None
+        if len(subset) > 0:
+            subset_given = subset.copy()
+        return self._then(verb(DROP_NULLS, List[Expr](), options=Options(subset_given^, "any", False)))
+
+    def drop_nulls(self, subset: String) -> LazyFrame:
+        """The rows where the column `subset` is not NULL."""
+        var names = List[String]()
+        names.append(subset)
+        return self.drop_nulls(names)
 
     def collect(self) raises KomiraError -> Result:
         """Runs the query in a new Session and returns its answer."""
