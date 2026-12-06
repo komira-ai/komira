@@ -38,6 +38,9 @@ from std.testing import TestSuite, assert_equal, assert_true, assert_false
 
 from hashing.xxh3 import (
     xxh3_64_scalar_bytes,
+    xxh3_64_scalar_span,
+    _read_le32_secret,
+    _read_le64_secret,
     _xxh3_k_secret,
     XXH3_MAX_KEY_LEN,
 )
@@ -141,6 +144,18 @@ def test_xxh3_kat_len_80() raises -> None:
     var buf = _fill_test_buffer(80)
     var h = xxh3_64_scalar_bytes(buf)
     assert_equal(h, UInt64(0xBCDEFBBB2C47C90A))
+
+
+def test_xxh3_kat_len_112() raises -> None:
+    """xxh3-64(byteGen[0..112], seed=0) == 0xD13D8F57931EEF19.
+
+    Covers the 97..128 sub-branch of len_17to128 (all four mix16B pairs
+    fired). The value is upstream libxxhash 0.8.3's `XXH3_64bits` over the
+    same byteGen input; that library gives every vector above too.
+    """
+    var buf = _fill_test_buffer(112)
+    var h = xxh3_64_scalar_bytes(buf)
+    assert_equal(h, UInt64(0xD13D8F57931EEF19))
 
 
 def test_xxh3_kat_len_195() raises -> None:
@@ -332,6 +347,63 @@ def test_xxh3_at_cap_240() raises -> None:
     var h1 = xxh3_64_scalar_bytes(buf)
     var h2 = xxh3_64_scalar_bytes(buf)
     assert_equal(h1, h2)
+
+
+def test_xxh3_kat_len_240() raises -> None:
+    """xxh3-64(byteGen[0..240], seed=0) == 0x81C3C2B67F568CCF.
+
+    The largest input the cap admits: the 129..240 loop runs its last round
+    (secret offset 99). The value is upstream libxxhash 0.8.3's
+    `XXH3_64bits` over the same byteGen input.
+    """
+    var buf = _fill_test_buffer(240)
+    assert_equal(xxh3_64_scalar_bytes(buf), UInt64(0x81C3C2B67F568CCF))
+
+
+# =============================================================================
+# The Span entry
+# =============================================================================
+
+def test_xxh3_span_equals_bytes_at_every_length() raises -> None:
+    """`xxh3_64_scalar_span` gives `xxh3_64_scalar_bytes`'s value at every
+    length the cap admits, 0 through 240, so both entries are one hash."""
+    var buf = _fill_test_buffer(XXH3_MAX_KEY_LEN)
+    for n in range(XXH3_MAX_KEY_LEN + 1):
+        var prefix = List[UInt8](capacity=n)
+        for i in range(n):
+            prefix.append(buf[i])
+        assert_equal(
+            xxh3_64_scalar_span(Span(prefix)), xxh3_64_scalar_bytes(prefix)
+        )
+
+
+def test_xxh3_span_cap_at_240() raises -> None:
+    """241 bytes are refused by the Span entry, naming the length and cap."""
+    var buf = List[UInt8](length=XXH3_MAX_KEY_LEN + 1, fill=0)
+    var message = String("")
+    try:
+        _ = xxh3_64_scalar_span(Span(buf))
+    except e:
+        message = String(e)
+    assert_equal(message, "xxh3_64_scalar_span: len 241 exceeds 240")
+
+
+# =============================================================================
+# kSecret reads off the precomputed offsets
+# =============================================================================
+
+def test_xxh3_k_secret_below_zero_is_zero() raises -> None:
+    """A negative index into `_xxh3_k_secret` returns 0 (safety fallback)."""
+    assert_equal(_xxh3_k_secret(-1), UInt8(0))
+
+
+def test_xxh3_secret_reads_off_the_table() raises -> None:
+    """At an offset with no precomputed constant, the secret reads fall back
+    to the byte table and still give the little-endian value of upstream
+    `XXH3_kSecret`: bytes 8..11 are 7C 01 81 2C, bytes 1..8 are
+    FE 6C 39 23 A4 4B BE 7C."""
+    assert_equal(_read_le32_secret(8), UInt32(0x2C81017C))
+    assert_equal(_read_le64_secret(1), UInt64(0x7CBE4BA423396CFE))
 
 
 def main() raises:
