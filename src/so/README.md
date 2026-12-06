@@ -15,7 +15,7 @@ answer over as an Arrow C stream; and the run handle, a cancel token and a
 progress counter that `komira_sql_stream_run` runs a statement under and that
 another thread cancels and reads while it runs; `komira_plan_stream`,
 which runs a serialized logical plan the same way, with no SQL text on the
-way; and
+way, and `komira_plan_stream_run`, which runs it under a run handle; and
 `komira_register_arrow_stream`, which drains a host's Arrow C stream into a
 table the session holds in memory, which SQL on the session reads by name; and
 `komira_add_sql_binding`, which binds a table name to the protobuf bytes of a
@@ -95,6 +95,9 @@ int32_t  komira_plan_render(void *ctx, const uint8_t *plan, uint64_t plan_len,
                             uint64_t *out_len);
 int32_t  komira_plan_stream(void *ctx, const uint8_t *plan, uint64_t plan_len,
                             struct ArrowArrayStream *out);
+int32_t  komira_plan_stream_run(void *ctx, const uint8_t *plan,
+                                uint64_t plan_len, void *run,
+                                struct ArrowArrayStream *out);
 int32_t  komira_register_arrow_stream(void *ctx, const char *name,
                                       struct ArrowArrayStream *stream);
 int32_t  komira_register_csv(void *ctx, const char *name, const char *path,
@@ -167,7 +170,7 @@ from so import ABI_MAJOR, ABI_MINOR, abi_version
 from std.testing import assert_equal
 
 assert_equal(abi_version(), ABI_MAJOR * 1000 + ABI_MINOR)
-assert_equal(abi_version(), Int32(1011))
+assert_equal(abi_version(), Int32(1012))
 ```
 
 **The handle.** `komira_ctx_new` returns a context the caller owns until it
@@ -497,7 +500,8 @@ the plan needs no table registered on the session.
 `plan_result` is the call on values: the plan's bytes in, an `ArrowResult` out,
 or a raise with the `<step>: <reason>` text, which it records on the session
 as the last error with its step and code. The route from the optimizer down
-is `sdk_exec.engine_plan.run_plan`, the one `run_sql` takes after it binds; an
+is `sdk_exec.engine_plan.run_plan_with` over the local file system (what
+`run_plan` runs), the one `run_sql` takes after it binds; an
 envelope with a write target takes `sdk_exec.engine_plan.run_plan_write`, the
 route `run_sql` takes for `COPY ... TO`.
 
@@ -555,6 +559,19 @@ last error `komira_sql_stream_run: sql, run or out is NULL`); its other
 refusals are those of `komira_sql_stream`. A `COPY` whose run was cancelled
 writes no file; its write, after the run, is not polled.
 
+`komira_plan_stream_run(ctx, plan, plan_len, run, out)` (ABI 1.12) is
+`komira_plan_stream` under a run handle, as `komira_sql_stream_run` is
+`komira_sql_stream` under one: the same polls, the same progress, -6 with the
+same `QUERY_CANCELLED: execute: <reason>` last error (step `execute`, code
+`QUERY_CANCELLED`) and `*out` untouched. A plan refused before it runs keeps
+its own refusal under a cancelled handle (`decode`, `bind`, `optimize`,
+`lower`), and counts nothing. It refuses a NULL `run` with -2 (the last error
+`komira_plan_stream_run: plan, run or out is NULL`); a `plan_len` above the
+bound is -5 (`komira_plan_stream_run: plan_len is above 67108864 bytes`), and
+its other refusals are those of `komira_plan_stream`. An envelope with a write
+target whose run was cancelled writes no file. A run nobody cancels answers
+what `komira_plan_stream` answers.
+
 ```mojo
 from sdk_exec.run_control import RunControl
 from so import Session, is_cancelled_error, sql_result
@@ -575,6 +592,52 @@ except e:
     refused = String(e)
 assert_true(is_cancelled_error(refused))
 assert_true(refused.startswith("QUERY_CANCELLED: execute: "))
+```
+
+`plan_result` takes a control the same way (a plan's scan reads a file: a
+plan over no table holds its rows in memory, which the wire refuses):
+
+```mojo
+from arrow.arrow_types import ArrowType
+from arrow.column import Column
+from arrow.primitive_array import PrimitiveArray
+from arrow.schema import Field, RecordBatchBuilder, SchemaBuilder
+from parquet_writer.record_batch_writer import write_record_batch_to_parquet_bytes
+from plan_wire import plan_to_bytes
+from runtime_paths import test_tmpdir
+from sdk_exec.run_control import RunControl
+from so import KOMIRA_STEP_EXECUTE, Session, is_cancelled_error, plan_result, register_parquet
+from sql.sql_frontend import plan_from_sql
+from std.testing import assert_equal, assert_true
+
+var path = test_tmpdir() + "/readme_plan_run.parquet"
+var ids = PrimitiveArray[DType.int64].allocate(1)
+ids.set(0, Scalar[DType.int64](1))
+var columns = SchemaBuilder()
+columns.add_field(Field("n", ArrowType.INT64, False))
+var rows = RecordBatchBuilder()
+rows.add_column(Column.from_primitive[DType.int64](ids^))
+with open(path, "w") as f:
+    f.write_bytes(Span(write_record_batch_to_parquet_bytes(rows.build(columns.build()))))
+
+var session = Session()
+register_parquet(session, "one", path)
+var bytes = plan_to_bytes(
+    plan_from_sql("select n from one", session.engine.catalog, session.engine.footers)
+)
+var control = RunControl()
+var answer = plan_result(session, bytes.copy(), control)
+assert_equal(answer.batches[0].num_rows(), 1)
+assert_equal(control.snapshot().done, control.snapshot().total)
+
+control.cancel()
+var refused = String()
+try:
+    _ = plan_result(session, bytes^, control)
+except e:
+    refused = String(e)
+assert_true(is_cancelled_error(refused))
+assert_equal(session.last_error_step(), KOMIRA_STEP_EXECUTE)
 ```
 
 **Credentials.** A credential is defined in three calls and then belongs to
@@ -958,7 +1021,7 @@ the extra `$ORIGIN/../../lib` finds the one `lib/` of the variants directory fro
 
 ## The header and the golden
 
-`abi/komira.tsv` is the golden of the ABI: the version (1.11), one row per export
+`abi/komira.tsv` is the golden of the ABI: the version (1.12), one row per export
 with its return type, argument types and the version that added it, and one row
 per status code, limit and credential kind, field and scope (`constant`). `komira_abi_golden` checks it on every
 build against the `@export abi("C")` functions of `_c_abi.mojo` (names, return and
@@ -1047,7 +1110,18 @@ garbage, an envelope of version 3 and exactly 64 MiB of garbage are -3 at
 `plan` or `out` is -2, and a `plan_len` of 64 MiB plus one and `UINT64_MAX` are
 -5 with a 3-byte buffer unread, each leaving `*out` as written and followed by
 a good plan on the same context; a NULL `ctx` is -1; and a plan's stream is read
-whole after its context was freed. And it is a producer of Arrow C streams, in
+whole after its context was freed. It runs that plan through
+`komira_plan_stream_run` too (the cases are in `tests/c/plan_run_cases.h`), the
+run-handle cases above through the plan door: NULL `ctx` -1, NULL `plan`, `run`
+or `out` -2 with the named last error and a `plan_len` over the bound -5, each
+counting nothing; a run nobody cancels answers what `komira_plan_stream`
+answers (the three-row file and the no-row fixture) with done equal to total,
+and a second run doubles both; a handle cancelled before the call is -6 with the
+`QUERY_CANCELLED` last error word for word, step `execute` and `*out`
+untouched; under it, bytes that are not a plan stay -3 at `decode` and a
+missing file -3 at `lower`, counting nothing; a second thread's run in flight
+is read with rising readings; a cancel while it is in flight gives the answer
+or -6, and the context answers after either. And it is a producer of Arrow C streams, in
 C, whose callbacks count the library's releases: a stream of two chunks
 registered with `komira_register_arrow_stream` answers a sort, filters, an
 aggregate and a join with a registered CSV file after the producer overwrote
@@ -1096,7 +1170,7 @@ reach one, so that it comes back as a status:
   initializer that cannot raise, is opened first by a probe that can, at the
   start of every call that can reach a codec (the Parquet, CSV
   and JSON register and describe calls, `komira_sql_stream`,
-  `komira_sql_stream_run` and `komira_plan_stream`;
+  `komira_sql_stream_run`, `komira_plan_stream` and `komira_plan_stream_run`;
   `komira_register_arrow_stream` reads no file and is not probed). A missing library is `compression: cannot load
   <soname>: <the loader's error>`, not an abort in the middle of a query.
   zstd and lz4 are not opened at all: their C libraries are linked into
@@ -1126,7 +1200,7 @@ process are listed, each with why, in §8 of
 No release-over-release version check and no packaged header yet; the session
 holds an engine, and `komira_sql_stream` runs SQL on it (cancelled and
 watched through a run handle with `komira_sql_stream_run`) and
-`komira_plan_stream` a plan, and writes it to a file when its envelope carries a
+`komira_plan_stream` a plan (and `komira_plan_stream_run` under a run handle), and writes it to a file when its envelope carries a
 write target, but no call runs a UDF yet (the plan door refuses an envelope
 with UDFs); no session
 options beyond the worker count and the memory budget (no spill directory); the one language binding is the Node addon ([`node/`](https://github.com/komira-ai/komira/blob/main/node/README.md)).
