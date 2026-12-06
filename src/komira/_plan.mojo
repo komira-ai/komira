@@ -71,6 +71,7 @@ from plan_proto.plan import (
     WirePlanEnvelope,
     WireProjectNode,
     WireRegexp,
+    WireRoundDigits,
     WireScalar,
     WireScanBinding,
     WireScanNode,
@@ -178,6 +179,7 @@ def _expr(arm: Int) -> WireExpr:
         List[WireMathFn](), List[WireMathFn2](), List[WireSubstring](), List[WireStringOp](), List[WireRegexp](),
         List[WireStructField](), List[WireStructFieldIdx](), List[WireMapGet](), List[WireJsonExtract](), None,
         List[WireStringFn](), List[WireStringFnN](), List[WireUdfCall](), List[WireUdfApply](),
+        List[WireRoundDigits](),
     )
 
 
