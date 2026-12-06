@@ -9,10 +9,11 @@ Path("orders.csv").write_text(
 )
 
 # A z-score rule: flag a value more than 1.5 standard deviations from the mean.
-# stddev_pop is the population standard deviation.
+# The standard deviation is written as sqrt(avg(x*x) - avg(x)^2), the population form.
 query = """
 WITH stats AS (
-    SELECT avg(total) AS mean, stddev_pop(total) AS sd
+    SELECT avg(total) AS mean,
+           sqrt(avg(total * total) - avg(total) * avg(total)) AS sd
     FROM orders
 )
 SELECT id, total, (total - mean) / sd AS z

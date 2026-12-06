@@ -14,9 +14,9 @@ or one taken before `df["x"] = ...` changed its frame, raises
 
 `s.quantile(q=0.5)` (newer than 0.1.1623) is the one Series method that runs
 a query when called: as in pandas it answers a Python float, NaN when the
-column has no values, by linear interpolation (SQL's `quantile_cont`). It takes
-one `q` from 0 to 1; a list of fractions and an `interpolation` other than
-`"linear"` are refused by name.
+column has no values, by linear interpolation (the plan's `quantile_cont`
+aggregate). It takes one `q` from 0 to 1; a list of fractions and an
+`interpolation` other than `"linear"` are refused by name.
 
 `s.round(decimals=0)` rounds an int or float column (int8 to int64, float32,
 float64) to `decimals` places, halves to even as pandas does: `2.5` becomes

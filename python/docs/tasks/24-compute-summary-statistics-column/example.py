@@ -29,14 +29,6 @@ with komira.Session() as s:
     )
     print(stats.to_arrow().to_pylist())
 
-    # The median and the quartiles, and the sample standard deviation and variance.
-    spread = s.sql(
-        "SELECT median(price) AS median, quantile_cont(price, 0.25) AS q1, quantile_cont(price, 0.75) AS q3,"
-        " stddev_samp(price) AS sd, var_samp(price) AS var"
-        " FROM prices"
-    )
-    print(rounded(spread.to_arrow().to_pylist()))
-
 # pandas-shaped: each reduction is a method of the frame, one row back.
 df = komira.read_csv("prices.csv")
 prices = df[["price"]]
@@ -50,8 +42,9 @@ print(rounded(prices.var().materialize().to_arrow().to_pylist()))
 named = df.agg(n=("price", "count"), lo=("price", "min"), hi=("price", "max"), mean=("price", "mean"))
 print(named.materialize().to_arrow().to_pylist())
 
-# A quantile of a column is one number, a float, so Series.quantile runs at once.
-print(df["price"].quantile(0.75))
+# The quartiles: a quantile of a column is one number, a float, so
+# Series.quantile runs at once.
+print(df["price"].quantile(0.25), df["price"].quantile(0.75))
 
 # polars-shaped: aggregate expressions in select.
 lf = pl.scan_csv("prices.csv")

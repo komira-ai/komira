@@ -25,16 +25,4 @@ await print(await s.sql(
     " FROM read_csv('prices.csv')",
 ));
 
-// The median and the quartiles, and the sample standard deviation and
-// variance. Each is a double, which toFixed(2) writes with two decimals.
-const spread = await (await s.sql(
-  "SELECT median(price) AS median, quantile_cont(price, 0.25) AS q1, quantile_cont(price, 0.75) AS q3," +
-    " stddev_samp(price) AS sd, var_samp(price) AS var FROM read_csv('prices.csv')",
-)).toArrow();
-const spreadNames = spread.schema.fields.map((f) => f.name);
-console.log(spreadNames.join("\t"));
-for (const row of spread) {
-  console.log(spreadNames.map((n) => { const v: unknown = row[n]; return Number(v).toFixed(2); }).join("\t"));
-}
-
 s.close();

@@ -15,10 +15,11 @@ Path("orders.csv").write_text(
 )
 
 # A z-score rule: flag a value more than 1.5 standard deviations from the mean.
-# stddev_pop is the population standard deviation.
+# The standard deviation is written as sqrt(avg(x*x) - avg(x)^2), the population form.
 query = """
 WITH stats AS (
-    SELECT avg(total) AS mean, stddev_pop(total) AS sd
+    SELECT avg(total) AS mean,
+           sqrt(avg(total * total) - avg(total) * avg(total)) AS sd
     FROM orders
 )
 SELECT id, total, (total - mean) / sd AS z
@@ -57,8 +58,9 @@ id=10 total=-40
 
 ## Notes
 
-- The z-score query joins each row to one row of statistics (`avg` and `stddev_pop`) and keeps the rows more than 1.5 standard deviations from the mean. The sample is small, so the cut-off is 1.5; a common choice on larger data is 3. `stddev_pop` is the population standard deviation; `stddev_samp` (also `stddev`) is the sample one.
-- The interquartile-range rule takes the quartiles with `df["total"].quantile(0.25)` and `quantile(0.75)`: pandas' linear interpolation, which is SQL's `quantile_cont`. Each call runs a query at once and gives a Python float (NaN for a column with no values), so the fences are plain numbers that the filter then uses. The same quartiles in SQL are `quantile_cont(total, 0.25)` and `quantile_cont(total, 0.75)`.
+- The z-score query joins each row to one row of statistics (`avg` and a standard deviation) and keeps the rows more than 1.5 standard deviations from the mean. The sample is small, so the cut-off is 1.5; a common choice on larger data is 3.
+- The standard deviation is written as `sqrt(avg(x * x) - avg(x) * avg(x))`, which is the population standard deviation; the pandas-shaped `df[["total"]].std(ddof=0)` gives the same number as a frame.
+- The interquartile-range rule takes the quartiles with `df["total"].quantile(0.25)` and `quantile(0.75)`, by pandas' linear interpolation. Each call runs a query at once and gives a Python float (NaN for a column with no values), so the fences are plain numbers that the filter then uses.
 - `Series.quantile` takes one fraction from 0 to 1 and `interpolation="linear"`; a list of fractions and another interpolation are refused by name.
 - The mean is itself pulled by the outliers, so a large outlier can hide a smaller one; the quartiles are not, so the interquartile-range rule is the steadier of the two. Either is a first look, not a verdict.
 - The frame's `df.mean()`, `df.std()` and `df.median()` give one row each, as in the page on summary statistics.
