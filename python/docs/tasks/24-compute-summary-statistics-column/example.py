@@ -3,6 +3,7 @@ from pathlib import Path
 import komira
 import komira.pl as pl
 
+
 def rounded(rows):
     """Floats to 3 places, so the printed line does not depend on the last bit."""
     return [{k: round(v, 3) for k, v in row.items()} for row in rows]

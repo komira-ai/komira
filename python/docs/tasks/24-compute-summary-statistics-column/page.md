@@ -9,6 +9,7 @@ from pathlib import Path
 import komira
 import komira.pl as pl
 
+
 def rounded(rows):
     """Floats to 3 places, so the printed line does not depend on the last bit."""
     return [{k: round(v, 3) for k, v in row.items()} for row in rows]
@@ -89,7 +90,7 @@ Output:
 - `median()` and `quantile(q)` run over integer and 64-bit float columns and give a float; over a decimal or a 32-bit float column (where DuckDB's answer keeps the column's type) or a column that is not a number the engine refuses them by name.
 - `df["price"].quantile(q)` is the one `Series` method that runs a query: like pandas it gives a Python float (NaN when the column has no values), by linear interpolation. It takes one `q` from 0 to 1; a list of fractions and an `interpolation` other than `"linear"` are refused by name.
 - The statistics are printed rounded to three places so that the output does not depend on the last bit of a float.
-- `df.describe()` is refused with a pointer to `to_pandas().describe()`; ask for each statistic as above.
+- This form is partial: `df.describe()` is refused with a pointer to `to_pandas().describe()`; ask for each statistic as above.
 
 ## Related
 
