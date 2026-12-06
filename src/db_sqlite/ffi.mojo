@@ -29,7 +29,8 @@
 #     (execute / query / claim_pending returning DbRows). No UnsafePointer
 #     and no opaque handle crosses the db_sqlite module boundary.
 #
-# This module MUST NOT be imported by anything other than `sqlite_driver.mojo`.
+# This module MUST NOT be imported by anything other than `sqlite_driver.mojo`
+# and `table_reader.mojo` (the read-only `SqliteTableReader`).
 #
 # LINKING: `libsqlite3` comes from //third_party/sqlite:sqlite3, a dep of
 # db_sqlite: the SQLite amalgamation, fetched from a sha256-pinned
@@ -90,7 +91,20 @@ comptime SQLITE_ROW: Int32 = 100
 comptime SQLITE_DONE: Int32 = 101
 comptime SQLITE_CONSTRAINT: Int32 = 19
 
-# sqlite3_open_v2 flags (sqlite3.h).
+# Primary and extended result codes (sqlite3.h) the read-only reader
+# classifies a failure by. A primary code is the low byte of an extended one.
+comptime SQLITE_BUSY: Int32 = 5
+comptime SQLITE_LOCKED: Int32 = 6
+comptime SQLITE_READONLY: Int32 = 8
+comptime SQLITE_CANTOPEN: Int32 = 14
+comptime SQLITE_NOTADB: Int32 = 26
+comptime SQLITE_READONLY_CANTINIT: Int32 = 1288
+comptime SQLITE_READONLY_DIRECTORY: Int32 = 1544
+
+# sqlite3_open_v2 flags (sqlite3.h). READONLY is the reader's only flag: no
+# CREATE (a missing file is never created) and no URI (a path is never parsed
+# as a `file:` URI).
+comptime SQLITE_OPEN_READONLY: Int32 = 0x00000001
 comptime SQLITE_OPEN_READWRITE: Int32 = 0x00000002
 comptime SQLITE_OPEN_CREATE: Int32 = 0x00000004
 
@@ -421,4 +435,31 @@ def sqlite3_column_name(
     # copies it into a Mojo String and does not retain the pointer.
     return external_call[
         "komira_sqlite3_column_name", _FfiByte
+    ](stmt, col)
+
+
+def sqlite3_column_double(stmt: SqliteHandle, col: Int32) -> Float64:
+    """Read result column `col` as a 64-bit float (an INTEGER value converts
+    exactly as SQLite converts it).
+
+    Maps to `double sqlite3_column_double(sqlite3_stmt*, int)`.
+    """
+    # SAFETY: opaque-handle-arg + index, scalar-return. No pointer crosses any
+    # boundary.
+    return external_call["komira_sqlite3_column_double", Float64](stmt, col)
+
+
+def sqlite3_column_decltype(stmt: SqliteHandle, col: Int32) -> _FfiByte:
+    """A pointer to result column `col`'s declared type as written in the
+    table's CREATE TABLE (NUL-terminated UTF-8, sqlite-owned), or NULL when the
+    column is an expression rather than a table column. Copied into a Mojo
+    String immediately.
+
+    Maps to `const char *sqlite3_column_decltype(sqlite3_stmt*, int)`.
+    """
+    # SAFETY: returns a sqlite-owned NUL-terminated const char* (or NULL) that
+    # stays valid until the statement is finalized; the reader null-checks it
+    # with `Int(p) == 0`, copies it into a String and does not retain it.
+    return external_call[
+        "komira_sqlite3_column_decltype", _FfiByte
     ](stmt, col)
