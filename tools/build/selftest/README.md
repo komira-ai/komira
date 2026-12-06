@@ -29,6 +29,12 @@ build runs on the farm. A scenario passes only when it asserted something and
 nothing failed. Its logs, one file per inner command, and its scratch trees
 are under `buck-out/selftest_tmp/<scenario>`.
 
+The pull request check builds every scenario, as a root of the aggregate
+`//ci:pr`. It runs only the scenarios declared with `in_check = True`, whose
+rule kind (`_scenario_test`) holds `test`, so the aggregate files their roots
+under `ci/test_roots/` (`is_test` in
+[tools/build/ci/ci_graph.bzl](../ci/ci_graph.bzl)).
+
 The recursion guard: under `-c komira_selftest.inner=true` every scenario is
 incompatible (`:inner` selects `:never` into its `target_compatible_with`),
 so an inner `//...` skips the scenarios; and a scenario that lost that is

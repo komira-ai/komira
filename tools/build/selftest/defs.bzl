@@ -103,25 +103,37 @@ def _scenario_impl(ctx):
         ),
     ]
 
+_SCENARIO_ATTRS = {
+    "buck2": attrs.exec_dep(default = _SELFTEST + ":buck2"),
+    # The release asset `buck2` is unpacked from: the guard holds its
+    # sha256 to tools/buck2's pin.
+    "buck2_zst": attrs.source(default = _SELFTEST + ":buck2.zst"),
+    "expect": attrs.enum(["remote", "local"], default = "remote"),
+    # `--nested` under the recursion guard's config_setting, else
+    # nothing: set by `selftest_scenario`, never by hand.
+    "guard_args": attrs.list(attrs.string(), default = []),
+    "labels": attrs.list(attrs.string(), default = []),
+    "scenario": attrs.exec_dep(providers = [RunInfo]),
+}
+
 _scenario_rule = rule(
     impl = _scenario_impl,
-    attrs = {
-        "buck2": attrs.exec_dep(default = _SELFTEST + ":buck2"),
-        # The release asset `buck2` is unpacked from: the guard holds its
-        # sha256 to tools/buck2's pin.
-        "buck2_zst": attrs.source(default = _SELFTEST + ":buck2.zst"),
-        "expect": attrs.enum(["remote", "local"], default = "remote"),
-        # `--nested` under the recursion guard's config_setting, else
-        # nothing: set by `selftest_scenario`, never by hand.
-        "guard_args": attrs.list(attrs.string(), default = []),
-        "labels": attrs.list(attrs.string(), default = []),
-        "scenario": attrs.exec_dep(providers = [RunInfo]),
-    },
+    attrs = _SCENARIO_ATTRS,
 )
 
-def selftest_scenario(name, src = None, expect = "remote", labels = [], visibility = None):
+# The same rule under a kind that holds `test`: the aggregate `//ci:pr` files a
+# root of such a kind under ci/test_roots/ (tools/build/ci/ci_graph.bzl,
+# is_test), so the pull request check's `buck2 test //ci:pr` runs it. A
+# scenario of `_scenario_rule` is only built there.
+_scenario_test = rule(
+    impl = _scenario_impl,
+    attrs = _SCENARIO_ATTRS,
+)
+
+def selftest_scenario(name, src = None, expect = "remote", labels = [], visibility = None, in_check = False):
     """One scenario: `<name>.zig` (or `src`) built with the helper library,
-    and the test target `<name>` that runs it."""
+    and the test target `<name>` that runs it. With `in_check`, the pull
+    request check runs it (`_scenario_test`); otherwise it only builds it."""
     zig_exe(
         name = name + "_bin",
         exec_compatible_with = LINUX_X86_64,
@@ -131,7 +143,7 @@ def selftest_scenario(name, src = None, expect = "remote", labels = [], visibili
         busybox = "komira//tools/build/toolchains:busybox",
         zig = _ZIG,
     )
-    _scenario_rule(
+    (_scenario_test if in_check else _scenario_rule)(
         name = name,
         scenario = ":" + name + "_bin",
         expect = expect,
