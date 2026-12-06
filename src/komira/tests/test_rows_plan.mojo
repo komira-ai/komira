@@ -9,11 +9,12 @@ What it holds:
   literal; an Int64 column with a Float64 literal is cast to Float64; an
   Int32 column is computed as Int64 and cast back to Int32, a Float32 one
   as Float64 and cast back to Float32 unless an Int64 makes it Float64;
-  strings stay strings;
+  strings stay strings, a string CASE of its fill's string type;
 - cast is a WireCast to its target, a float truncated first to become an
   integer, `strict=False` a TRY_CAST and nullable; a cast to the input's own
   type (or a large string to a string) is the input itself;
-- drop_nulls is a Filter of `is_not_null` over every column or the subset;
+- drop_nulls is a Filter of `is_not_null` over every column or the subset,
+  and nothing over an empty subset;
 - unique over every column with `keep="any"` is a Distinct, also when the
   subset names every column in another order, and it drops a Sort just under
   it; over a subset it is a row_number window ordered by the subset's first
@@ -168,6 +169,8 @@ def test_fill_null_types() raises:
     # Strings stay strings, a large string too.
     assert_equal(_typed(col("city").fill_null("none")).field.arrow_type_id, 13)
     assert_equal(_typed(col("big").fill_null(col("city"))).field.arrow_type_id, 13)
+    # A string CASE is typed by its fill.
+    assert_equal(_typed(col("city").fill_null(col("big"))).field.arrow_type_id, 26)
     assert_equal(output_name(col("n").fill_null(0)), "n")
     assert_equal(describe(col("n").fill_null(0)), 'col("n").fill_null(0)')
     assert_equal(describe(col("n").fill_null()), 'col("n").fill_null()')
@@ -286,6 +289,8 @@ def test_drop_nulls_is_a_filter() raises:
         var left = every.binary_op[0].left[0].copy()
         every = left^
     assert_equal(count, len(_fields()))
+    # An empty subset keeps every row: the scan itself.
+    assert_equal(_plan(_rows(DROP_NULLS, List[String]()))._oneof0_case, 1)
     var missing = List[String]()
     missing.append("nosuch")
     _check(

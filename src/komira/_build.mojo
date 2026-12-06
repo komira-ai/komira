@@ -89,8 +89,10 @@ def keys_of(verb_name: String, names: List[String], fields: List[WireField]) rai
 
 def drop_nulls(var input: Node, subset: Optional[List[String]]) raises KomiraError -> Node:
     """The rows with no NULL in the columns `subset`, every column when it is
-    None."""
+    None; an empty subset keeps every row."""
     var names = subset.value().copy() if subset else _names(input.fields)
+    if len(names) == 0:
+        return input^
     var predicates = List[Expr]()
     for n in names:
         predicates.append(col(n).is_not_null())

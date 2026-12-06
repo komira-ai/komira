@@ -117,18 +117,19 @@ struct LazyFrame(Copyable, Movable):
         another. A negative `n` is refused by `collect` (ARGUMENT_INVALID)."""
         return self._then(verb(HEAD, List[Expr](), n=n))
 
-    def unique(self, subset: List[String] = List[String](), *, keep: String = "any", maintain_order: Bool = False) -> LazyFrame:
-        """One row for each distinct value of the columns `subset` (every
-        column when it is empty): `keep="any"` keeps any one of the rows of
-        a value, `keep="none"` the rows whose value no other row has; a NULL
-        equals a NULL here. The frame is unordered. `collect` refuses
-        `keep="first"` and `"last"`, and `maintain_order=True`, which need
-        row order (EXPRESSION_UNSUPPORTED), another `keep` and a column named
-        twice (ARGUMENT_INVALID)."""
-        var subset_given: Optional[List[String]] = None
-        if len(subset) > 0:
-            subset_given = subset.copy()
-        return self._then(verb(UNIQUE, List[Expr](), options=Options(subset_given^, keep, maintain_order)))
+    def unique(self, *, keep: String = "any", maintain_order: Bool = False) -> LazyFrame:
+        """One row for each distinct row: `keep="any"` keeps any one of the
+        rows of a value, `keep="none"` the rows whose value no other row
+        has; a NULL equals a NULL here. The frame is unordered. `collect`
+        refuses `keep="first"` and `"last"`, and `maintain_order=True`, which
+        need row order (EXPRESSION_UNSUPPORTED), and another `keep`
+        (ARGUMENT_INVALID)."""
+        return self._then(verb(UNIQUE, List[Expr](), options=Options(None, keep, maintain_order)))
+
+    def unique(self, subset: List[String], *, keep: String = "any", maintain_order: Bool = False) -> LazyFrame:
+        """`unique` over the values of the columns `subset`; `collect`
+        refuses an empty subset and a column named twice (ARGUMENT_INVALID)."""
+        return self._then(verb(UNIQUE, List[Expr](), options=Options(subset.copy(), keep, maintain_order)))
 
     def unique(self, subset: String, *, keep: String = "any", maintain_order: Bool = False) -> LazyFrame:
         """`unique` over the one column `subset`."""
@@ -136,13 +137,14 @@ struct LazyFrame(Copyable, Movable):
         names.append(subset)
         return self.unique(names, keep=keep, maintain_order=maintain_order)
 
-    def drop_nulls(self, subset: List[String] = List[String]()) -> LazyFrame:
-        """The rows with no NULL in the columns `subset`, every column when it
-        is empty. A NaN is not NULL."""
-        var subset_given: Optional[List[String]] = None
-        if len(subset) > 0:
-            subset_given = subset.copy()
-        return self._then(verb(DROP_NULLS, List[Expr](), options=Options(subset_given^, "any", False)))
+    def drop_nulls(self) -> LazyFrame:
+        """The rows with no NULL in any column. A NaN is not NULL."""
+        return self._then(verb(DROP_NULLS, List[Expr](), options=Options(None, "any", False)))
+
+    def drop_nulls(self, subset: List[String]) -> LazyFrame:
+        """The rows with no NULL in the columns `subset`; an empty subset
+        keeps every row."""
+        return self._then(verb(DROP_NULLS, List[Expr](), options=Options(subset.copy(), "any", False)))
 
     def drop_nulls(self, subset: String) -> LazyFrame:
         """The rows where the column `subset` is not NULL."""

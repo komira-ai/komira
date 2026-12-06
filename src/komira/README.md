@@ -202,8 +202,8 @@ Python frames do:
   `maintain_order=True`, need a row order a plan does not have, and are
   refused (`EXPRESSION_UNSUPPORTED`).
 - `drop_nulls()` drops the rows with a NULL in any column; `drop_nulls("a")`
-  and `drop_nulls(["a", "b"])` those with one in the columns named. A NaN is
-  not NULL.
+  and `drop_nulls(["a", "b"])` those with one in the columns named (an empty
+  list drops none). A NaN is not NULL.
 - `is_null()` and `is_not_null()` are Booleans that are never NULL.
 - `fill_null(value)` fills a NULL with a literal or an expression. Over
   numbers the answer is polars' common type (an Int or Float64 literal takes
@@ -226,7 +226,10 @@ var once = visits.unique(["user", "page"], keep="none").sort("page").collect()
 assert_equal(once.num_rows(), 2)
 assert_equal(once.table().value_str(1, 0), "cart")
 assert_equal(visits.drop_nulls().collect().num_rows(), 3)
+assert_equal(visits.drop_nulls(["user", "page"]).collect().num_rows(), 4)
 assert_equal(visits.filter(col("secs").is_null()).collect().num_rows(), 1)
+assert_equal(visits.filter(col("secs").is_not_null()).collect().num_rows(), 3)
+assert_equal(visits.select(col("user").cast("int64", strict=False).is_null().alias("x")).filter(col("x")).collect().num_rows(), 4)
 var bo = visits.with_columns(col("secs").fill_null(0).cast("int64")).filter(col("user") == "bo").sort("page").collect()
 assert_equal(bo.table().value_i64(2, 0), 12)
 assert_equal(bo.table().value_i64(2, 1), 0)

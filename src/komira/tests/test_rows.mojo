@@ -8,7 +8,7 @@ types and its cells.
 
 What it holds:
 - drop_nulls keeps the rows with no NULL in every column, in one column, and
-  in a list of columns;
+  in a list of columns, and every row for an empty list;
 - is_null and is_not_null are Booleans that are never NULL; fill_null with an
   Int literal fills an Int64 column as Int64 and a Float64 column as Float64,
   in place under with_columns;
@@ -62,6 +62,8 @@ def test_drop_nulls_keeps_the_rows_with_no_null() raises:
     assert_equal(String(trips.drop_nulls().sort("id").select("id").collect()), _ids("1,4"))
     assert_equal(String(trips.drop_nulls("fare").sort("id").select("id").collect()), _ids("1,3,4"))
     assert_equal(String(trips.drop_nulls(["n", "fare"]).sort("id").select("id").collect()), _ids("1,4"))
+    var none = List[String]()
+    assert_equal(String(trips.drop_nulls(none).sort("id").select("id").collect()), _ids("1,2,3,4,5"))
 
 
 def test_is_null_and_fill_null() raises:

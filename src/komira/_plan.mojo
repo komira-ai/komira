@@ -540,8 +540,11 @@ def fill_typed(ve: Expr, value: Typed, fe: Expr, fill: Typed) raises KomiraError
     var work = types[0]
     var final = types[1]
     var built = when_null(_to_work(ve, value, kv, work), _to_work(fe, fill, kf, work))
+    if work == ARROW_STRING:
+        # A string CASE is typed by its first result, the fill.
+        return Typed(built^, field("case", fill.field.arrow_type_id, 0, True))
     if work == final:
-        return Typed(built^, field("case", work, 0 if work == ARROW_STRING else Int(work), True))
+        return Typed(built^, field("case", work, Int(work), True))
     return Typed(cast_to(built^, final), field("case", final, Int(final), True))
 
 
