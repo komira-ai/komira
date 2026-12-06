@@ -142,6 +142,7 @@ LIBRARIES = [
     "//src/flight_server:flight_server",
     "//src/fork_join:fork_join",
     "//src/fs:fs",
+    "//src/fuse:fuse",
     "//src/gcp_apigateway:gcp_apigateway",
     "//src/gcp_artifactregistry:gcp_artifactregistry",
     "//src/gcp_cloudresourcemanager:gcp_cloudresourcemanager",
