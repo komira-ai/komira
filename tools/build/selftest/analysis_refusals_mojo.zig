@@ -17,10 +17,10 @@
 //!   - an optimization level `mojo build` does not accept (opt_level.bzl):
 //!     catches the level check of opt_level_args deleted;
 //!   - a package named in `closure_excludes` reached through `deps`, one row
-//!     per package the host profile's and the lowering package's closures
-//!     refuse (fs, objectstore, async_rt, shuffle,
-//!     engine_runtime, optimizer, sql): catches the
-//!     closure check deleted, or the names compared by prefix.
+//!     per package the host profile's, the lowering package's and the plan
+//!     expressions' closures refuse (tests//negative/closure_excludes names
+//!     them): catches the closure check deleted, or the names compared by
+//!     prefix.
 const std = @import("std");
 const lib = @import("lib/lib.zig");
 
@@ -137,6 +137,11 @@ const ROWS = [_]lib.Row{
         .name = "closure_excludes_shuffle",
         .target = "tests//negative/closure_excludes:shuffle",
         .text = "tests//negative/closure_excludes:shuffle: `shuffle` is in the closure of `deps`, which `closure_excludes` refuses; remove the dependency that brings it",
+    },
+    .{
+        .name = "closure_excludes_row_format",
+        .target = "tests//negative/closure_excludes:row_format",
+        .text = "tests//negative/closure_excludes:row_format: `row_format` is in the closure of `deps`, which `closure_excludes` refuses; remove the dependency that brings it",
     },
     .{
         .name = "closure_excludes_engine_runtime",

@@ -57,6 +57,21 @@ GRAPH_JSON = r'''{
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_fnv1a.pass"],
       "key": "0b4c43fdef9440872e7d39d6312ac317c282129f015e4ec4d0206fd97a0acc43"
+    },
+    {
+      "id": "komira-ai/hashing@0.1.0#mojo1.1.0/test:src/hashing/tests/test_xxh3.mojo",
+      "package": "komira-ai/hashing",
+      "import": "hashing",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/hashing/tests/test_xxh3.mojo", "sha256": "fbb493c07e450b156e18860069761d8e3cb5888dbff81b5b0b56a1de3397d43b"}
+      ],
+      "deps": ["komira-ai/hashing@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_xxh3.pass"],
+      "key": "b9446d9d5c5b3137b11606e6386d8e6260e7c74db612eed46c9e14277599372e"
     }
   ]
 }
@@ -110,6 +125,21 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_fnv1a.pass"],
       "key": "eb7b9221f0a54d27b5e3bdfaf531fcb9ddb13bf42cb1bb3cf53e064525e5c236"
+    },
+    {
+      "id": "komira-ai/hashing@0.1.0#mojo1.1.0/test:src/hashing/tests/test_xxh3.mojo",
+      "package": "komira-ai/hashing",
+      "import": "hashing",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/hashing/tests/test_xxh3.mojo", "sha256": "fbb493c07e450b156e18860069761d8e3cb5888dbff81b5b0b56a1de3397d43b"}
+      ],
+      "deps": ["komira-ai/hashing@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_xxh3.pass"],
+      "key": "d073f2eba3d6a3d2ecdc4c23008532888f3152231b828a1f7e2fd30745ad74a7"
     }
   ]
 }
@@ -160,6 +190,21 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_fnv1a.pass"],
       "key": "1bac4e74c596db2bf35ba568b8eb72305ef0b2c90f6c47b3643386340a8fb890"
+    },
+    {
+      "id": "komira-ai/hashing@0.1.0#mojo1.1.0/test:src/hashing/tests/test_xxh3.mojo",
+      "package": "komira-ai/hashing",
+      "import": "hashing",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/hashing/tests/test_xxh3.mojo", "sha256": "fbb493c07e450b156e18860069761d8e3cb5888dbff81b5b0b56a1de3397d43b"}
+      ],
+      "deps": ["komira-ai/hashing@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_xxh3.pass"],
+      "key": "52782ef56f3175b980752827898554e0947b746bc2e2ded691c3245abdc129f0"
     }
   ]
 }

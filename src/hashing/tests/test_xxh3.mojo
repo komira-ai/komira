@@ -3,7 +3,7 @@
 # =============================================================================
 #
 # Validates the xxh3-64 scalar reference port at
-# `row_format.xxh3` against the official upstream
+# `hashing.xxh3` against the official upstream
 # sanity-check vectors (`Cyan4973/xxHash/cli/xsum_sanity_check.c:131-160`).
 #
 # Test coverage:
@@ -36,7 +36,7 @@
 
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
 
-from row_format.xxh3 import (
+from hashing.xxh3 import (
     xxh3_64_scalar_bytes,
     _xxh3_k_secret,
     XXH3_MAX_KEY_LEN,

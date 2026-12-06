@@ -31,7 +31,6 @@ mojo_library(
         "tests/test_row_output.mojo",
         "tests/test_row_sort_buffer_refuses_nulls.mojo",
         "tests/test_row_sort_buffer_wire_in.mojo",
-        "tests/test_xxh3.mojo",
     ],
     visibility = ["PUBLIC"],
 )

@@ -1,6 +1,14 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # The expression language of a plan (Expr, AggExpr, ScalarValue, ColExpr builder, UDF payloads, ExprId/ExprPool) and the comptime schema descriptor.
+#
+# NO ROW FORMAT IN THE CLOSURE. An expression kernel that hashes bytes takes
+# the hash from `hashing`, never from the packed row format the sinks and
+# spill write through (docs/design/row_sampling.md, "Order of work", slice 1).
+# `closure_excludes` is checked at analysis against the whole closure of
+# `deps`, direct and transitive, by exact import name;
+# tests//negative/closure_excludes:row_format plants it and
+# //tools/build/selftest:analysis_refusals_mojo requires the refusal.
 mojo_library(
     name = "plan_expr",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
@@ -8,6 +16,9 @@ mojo_library(
         "//src/arrow:arrow",
         "//src/containers:containers",
         "//src/scalar_arithmetic:scalar_arithmetic",
+    ],
+    closure_excludes = [
+        "row_format",
     ],
     test_srcs = [
         "tests/test_agg_expr_children.mojo",
