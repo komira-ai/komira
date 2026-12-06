@@ -45,7 +45,7 @@ ORDER BY id;
 SELECT count(*) AS n, sum(amt) AS total
 FROM read_parquet('./sales_*.parquet');
 
--- CSV has no pattern yet: name each file and stack them with UNION ALL.
+-- CSV: name each file and stack them with UNION ALL.
 SELECT id, name, amt
 FROM (
   SELECT id, name, amt FROM read_csv('sales_jan.csv')

@@ -44,8 +44,10 @@
 #     `iat` after `now`; and `exp - iat` above 300 s;
 #
 # and then refuses (`IdentityTokenError: ...`) a `sub` or `org` that is not
-# a hyphenated lower-case UUID and a `sub_kind` that is not exactly `user`
-# or `service`. Other members of the payload are ignored: the returned
+# a hyphenated lower-case UUID and a `sub_kind` that is not exactly `user`,
+# `service` or `agent`. The returned claim's `subject_kind()` says which, so
+# an app can refuse an agent for an operation it keeps for people before it
+# asks anything live. Other members of the payload are ignored: the returned
 # `IdentityClaim` has no place for them. A verified token proves who is
 # calling and nothing about what the caller may do.
 #

@@ -2,25 +2,26 @@
 # test_ws_handshake.mojo: the opening handshake, in memory.
 #
 # The accept key: the RFC 6455 section 1.3 example and two more keys whose
-# values were computed outside this package. Parsing: a full upgrade with its
-# share id, role, token, key and version; each role spelling; header names in
-# any case with spaces and tabs around the value; an `Upgrade` value in any
-# case; each reason a request is not valid (no line end, a request line of two
-# parts, not GET, no key, `Upgrade` missing or another word, no share id or an
-# empty one); the query read without a `?`, with a pair that has no `=`, with
-# the key repeated, and with the share id last. The responses: the exact 101
-# and 400 bytes.
+# values were computed outside this package. The connect request
+# (`parse_connect`): a full request with its key and ticket; header names in
+# any case with spaces and tabs around the value, `Upgrade` in any case and
+# `upgrade` as one element of a `Connection` list; the query string ignored;
+# each refusal in its order (bad_upgrade: no line end, a request line that is
+# not three parts, not GET, another path, no `Upgrade: websocket`, no
+# `upgrade` in `Connection`, no key, a key that is not base64 of 16 bytes;
+# bad_version: another version or none; ticket_missing: no `komira-relay.v1`,
+# no ticket, two tickets, an empty ticket, one over the size limit and one at
+# it); the protocols split over two fields. The responses: the exact 101,
+# 400 and extra-header bytes.
 # =============================================================================
 
-from std.testing import assert_equal, assert_false, assert_true
+from std.testing import assert_equal, assert_true
 
 from relay import (
-    ROLE_HOST,
-    ROLE_JOINER,
     build_accept_response,
     build_reject_response,
     compute_accept_key,
-    parse_handshake,
+    parse_connect,
 )
 
 
@@ -35,11 +36,17 @@ def _request(target: String, headers: String) -> String:
     return String("GET ") + target + " HTTP/1.1\r\n" + headers + "\r\n"
 
 
-comptime _HEADERS = (
+comptime _KEY = "dGhlIHNhbXBsZSBub25jZQ=="
+comptime _BASE = (
     "Host: relay.example\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
     "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
     "Sec-WebSocket-Version: 13\r\n"
 )
+comptime _HEADERS = _BASE + "Sec-WebSocket-Protocol: komira-relay.v1, ticket.h.p.s\r\n"
+
+
+def _code(head: String, max_ticket: Int = 4096) -> String:
+    return parse_connect(head, max_ticket).code
 
 
 def test_accept_key_vectors() raises:
@@ -54,122 +61,125 @@ def test_accept_key_vectors() raises:
     )
 
 
-def test_parse_a_full_upgrade() raises:
-    var hs = parse_handshake(
-        _request("/relay?share=s-1&role=host&token=t.0_k", _HEADERS)
-    )
-    assert_true(hs.valid)
-    assert_equal(hs.share_id, "s-1")
-    assert_equal(hs.role, ROLE_HOST)
-    assert_equal(hs.token, "t.0_k")
-    assert_equal(hs.sec_key, "dGhlIHNhbXBsZSBub25jZQ==")
-    assert_true(hs.version_ok)
+def test_parse_a_full_connect() raises:
+    var req = parse_connect(_request("/v1/connect", _HEADERS), 4096)
+    assert_equal(req.code, "ok")
+    assert_equal(req.sec_key, _KEY)
+    assert_equal(req.ticket, "h.p.s")
+    # The query string is never read: a ticket there is not a ticket.
+    var q = parse_connect(_request("/v1/connect?ticket=x.y.z&a", _HEADERS), 4096)
+    assert_equal(q.code, "ok")
+    assert_equal(q.ticket, "h.p.s")
 
 
-def test_parse_roles() raises:
-    assert_equal(parse_handshake(_request("/r?share=s&role=host", _HEADERS)).role, ROLE_HOST)
-    assert_equal(parse_handshake(_request("/r?share=s&role=joiner", _HEADERS)).role, ROLE_JOINER)
-    # Anything else, and no role at all, reads as a joiner.
-    assert_equal(parse_handshake(_request("/r?share=s&role=HOST", _HEADERS)).role, ROLE_JOINER)
-    assert_equal(parse_handshake(_request("/r?share=s", _HEADERS)).role, ROLE_JOINER)
-
-
-def test_parse_header_case_and_whitespace() raises:
+def test_parse_header_case_whitespace_and_lists() raises:
     var headers = String(
-        "UPGRADE:\tWebSocket \r\nsec-websocket-key:   abc==\t\r\n"
+        "UPGRADE:\tWebSocket \r\nconnection: keep-alive,  Upgrade\r\n"
+        "sec-websocket-key:   " + _KEY + "\t\r\n"
         "Sec-WebSocket-VERSION: 13\r\n"
+        "sec-websocket-protocol: ticket.a.b.c ,komira-relay.v1,,\r\n"
     )
-    var hs = parse_handshake(_request("/r?share=s", headers))
-    assert_true(hs.valid)
-    assert_equal(hs.sec_key, "abc==")
-    assert_true(hs.version_ok)
+    var req = parse_connect(_request("/v1/connect", headers), 4096)
+    assert_equal(req.code, "ok")
+    assert_equal(req.sec_key, _KEY)
+    assert_equal(req.ticket, "a.b.c")
+    # The two protocols in two fields read as one list.
+    var split = (
+        _BASE + "Sec-WebSocket-Protocol: komira-relay.v1\r\n"
+        "Sec-WebSocket-Protocol: ticket.a.b.c\r\n"
+    )
+    assert_equal(parse_connect(_request("/v1/connect", split), 4096).ticket, "a.b.c")
 
 
-def test_parse_version_other_than_13_is_still_valid() raises:
-    var headers = String(
-        "Upgrade: websocket\r\nSec-WebSocket-Key: k\r\nSec-WebSocket-Version: 8\r\n"
-    )
-    var hs = parse_handshake(_request("/r?share=s", headers))
-    assert_true(hs.valid, "the version is read and does not refuse")
-    assert_false(hs.version_ok)
-    var none = parse_handshake(
-        _request("/r?share=s", "Upgrade: websocket\r\nSec-WebSocket-Key: k\r\n")
-    )
-    assert_true(none.valid)
-    assert_false(none.version_ok)
+def test_bad_upgrade_refusals() raises:
+    var ok = _request("/v1/connect", _HEADERS)
+    var cases: List[String] = [
+        "GET /v1/connect HTTP/1.1",
+        "GET /v1/connect\r\n" + _HEADERS + "\r\n",
+        "GET /v1/connect HTTP/1.1 x\r\n" + _HEADERS + "\r\n",
+        "POST /v1/connect HTTP/1.1\r\n" + _HEADERS + "\r\n",
+        _request("/relay?share=s&role=host", _HEADERS),
+        _request("/v1/connect/", _HEADERS),
+        ok.replace("Upgrade: websocket\r\n", ""),
+        ok.replace("Upgrade: websocket", "Upgrade: h2c"),
+        ok.replace("Connection: Upgrade", "Connection: keep-alive"),
+        ok.replace("Connection: Upgrade\r\n", ""),
+        ok.replace("Sec-WebSocket-Key: " + _KEY + "\r\n", ""),
+        ok.replace(_KEY, "abc=="),
+        ok.replace(_KEY, "AAAAAAAAAAAAAAAAAAAAAAAAAA=="),
+        ok.replace(_KEY, "!!!!!!!!!!!!!!!!!!!!!!=="),
+    ]
+    for i in range(len(cases)):
+        assert_equal(_code(cases[i]), "bad_upgrade", "case " + String(i))
 
 
-def test_parse_refusals() raises:
-    # No line end at all.
-    assert_false(parse_handshake("GET /r?share=s HTTP/1.1").valid)
-    # A request line of two parts.
-    assert_false(parse_handshake("GET /r?share=s\r\n" + _HEADERS + "\r\n").valid)
-    # Not GET.
-    var post = String("POST /r?share=s HTTP/1.1\r\n") + _HEADERS + "\r\n"
-    assert_false(parse_handshake(post).valid)
-    # No key.
-    assert_false(
-        parse_handshake(_request("/r?share=s", "Upgrade: websocket\r\n")).valid
+def test_bad_version_refusals() raises:
+    var ok = _request("/v1/connect", _HEADERS)
+    assert_equal(_code(ok.replace("Version: 13", "Version: 8")), "bad_version")
+    assert_equal(
+        _code(ok.replace("Sec-WebSocket-Version: 13\r\n", "")), "bad_version"
     )
-    # No Upgrade header, and an Upgrade to something else.
-    assert_false(
-        parse_handshake(_request("/r?share=s", "Sec-WebSocket-Key: k\r\n")).valid
-    )
-    assert_false(
-        parse_handshake(
-            _request("/r?share=s", "Upgrade: h2c\r\nSec-WebSocket-Key: k\r\n")
-        ).valid
-    )
-    # No share id, and an empty one.
-    assert_false(parse_handshake(_request("/r?role=host", _HEADERS)).valid)
-    assert_false(parse_handshake(_request("/r?share=&role=host", _HEADERS)).valid)
-    assert_false(parse_handshake(_request("/r", _HEADERS)).valid)
 
 
-def test_parse_query_shapes() raises:
-    # A pair without `=` is skipped; the first of a repeated key wins; the share
-    # id may come last.
-    var hs = parse_handshake(
-        _request("/r?flag&role=host&share=first&share=second", _HEADERS)
-    )
-    assert_true(hs.valid)
-    assert_equal(hs.share_id, "first")
-    assert_equal(hs.role, ROLE_HOST)
-    assert_equal(hs.token, "")
-    # No percent-decoding.
-    var pct = parse_handshake(_request("/r?share=a%2Fb", _HEADERS))
-    assert_equal(pct.share_id, "a%2Fb")
+def test_ticket_missing_refusals() raises:
+    var cases: List[String] = [
+        _request("/v1/connect", _BASE),
+        _request("/v1/connect", _BASE + "Sec-WebSocket-Protocol: ticket.a.b.c\r\n"),
+        _request("/v1/connect", _BASE + "Sec-WebSocket-Protocol: komira-relay.v1\r\n"),
+        _request(
+            "/v1/connect",
+            _BASE + "Sec-WebSocket-Protocol: komira-relay.v1, ticket.a, ticket.b\r\n",
+        ),
+        _request("/v1/connect", _BASE + "Sec-WebSocket-Protocol: komira-relay.v1, ticket.\r\n"),
+        _request("/v1/connect", _BASE + "Sec-WebSocket-Protocol: komira-relay.v2, ticket.a\r\n"),
+    ]
+    for i in range(len(cases)):
+        assert_equal(_code(cases[i]), "ticket_missing", "case " + String(i))
+    # The size limit: at it, and one byte over.
+    var head = _request("/v1/connect", _HEADERS)
+    assert_equal(_code(head, 5), "ok")
+    assert_equal(_code(head, 4), "ticket_missing")
 
 
 def test_accept_response_bytes() raises:
     assert_equal(
         _text(build_accept_response("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")),
         "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
-        "Connection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n",
+        "Connection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n"
+        "Sec-WebSocket-Protocol: komira-relay.v1\r\n\r\n",
     )
 
 
 def test_reject_response_bytes() raises:
     assert_equal(
-        _text(build_reject_response("400 Bad Request", "malformed upgrade")),
+        _text(build_reject_response("400 Bad Request", "bad_upgrade")),
         "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain\r\n"
-        "Content-Length: 17\r\nConnection: close\r\n\r\nmalformed upgrade",
+        "Content-Length: 11\r\nConnection: close\r\n\r\nbad_upgrade",
     )
     assert_equal(
         _text(build_reject_response("403 Forbidden", "")),
         "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\n"
         "Content-Length: 0\r\nConnection: close\r\n\r\n",
     )
+    assert_equal(
+        _text(
+            build_reject_response(
+                "503 Service Unavailable", "relay_full", "Retry-After: 5"
+            )
+        ),
+        "HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain\r\n"
+        "Content-Length: 10\r\nConnection: close\r\nRetry-After: 5\r\n\r\n"
+        "relay_full",
+    )
 
 
 def main() raises:
     test_accept_key_vectors()
-    test_parse_a_full_upgrade()
-    test_parse_roles()
-    test_parse_header_case_and_whitespace()
-    test_parse_version_other_than_13_is_still_valid()
-    test_parse_refusals()
-    test_parse_query_shapes()
+    test_parse_a_full_connect()
+    test_parse_header_case_whitespace_and_lists()
+    test_bad_upgrade_refusals()
+    test_bad_version_refusals()
+    test_ticket_missing_refusals()
     test_accept_response_bytes()
     test_reject_response_bytes()
     print("PASS relay test_ws_handshake")

@@ -102,6 +102,7 @@ komira.Series.quantile	komira.html#komira.Series.quantile
 komira.Series.rank	komira.html#komira.Series.rank
 komira.Series.replace	komira.html#komira.Series.replace
 komira.Series.rolling	komira.html#komira.Series.rolling
+komira.Series.round	komira.html#komira.Series.round
 komira.Series.shift	komira.html#komira.Series.shift
 komira.Series.str	komira.html#komira.Series.str
 komira.Session	komira.html#komira.Session

@@ -29,6 +29,10 @@
 #     `fifth` reports SINK_TAG_FIFTH and forwards the same five calls to its
 #     member, a fourth-slot member of the same name still reaches its own
 #     member, and the default fifth slot is `NoSink`, which raises when used.
+#   * The sixth sink slot (the one the as-of join sink fills) works the same
+#     way: `sixth` reports SINK_TAG_SIXTH and forwards the whole life to its
+#     member, the fifth slot of the same name is still `NoSink`, and the
+#     default sixth slot is `NoSink`, which raises when used.
 #   * Each hook of the source trait that takes no pointer reaches the member of
 #     the slot: bypass columns, dictionary preservation, prefetch and count only
 #     each change what the member recorded.
@@ -80,6 +84,7 @@ from pipeline_exec.op_variant import (
 from pipeline_exec.pipeline_sink import (
     SINK_TAG_FIRST,
     SINK_TAG_FIFTH,
+    SINK_TAG_SIXTH,
     SINK_TAG_FOURTH,
     SINK_TAG_SECOND,
     SINK_TAG_THIRD,
@@ -102,6 +107,9 @@ comptime Sinks = PipelineSink[FakeSink, FakeCountSink, NoSink]
 comptime FourSinks = PipelineSink[FakeSink, FakeCountSink, NoSink, FakeCountSink]
 comptime FiveSinks = PipelineSink[
     FakeSink, FakeCountSink, NoSink, FakeSink, FakeCountSink
+]
+comptime SixSinks = PipelineSink[
+    FakeSink, FakeCountSink, NoSink, NoSink, NoSink, FakeCountSink
 ]
 
 
@@ -406,6 +414,57 @@ def test_the_default_fifth_sink_slot_raises() raises:
         assert_true("not implemented" in String(e), String(e))
 
 
+def test_sink_variant_forwards_a_sinks_whole_life_from_its_sixth_slot() raises:
+    var tally = Tally()
+    var sink = SixSinks.sixth(FakeCountSink(tally.share()))
+    assert_equal(Int(sink.tag()), Int(SINK_TAG_SIXTH))
+    sink.resize_worker_state(2)
+    sink.consume(1, Morsel(int64_batch(fake_values(7, 2)), 7, 1))
+    sink.consume(0, Morsel(int64_batch(fake_values(3, 4)), 3, 0))
+    var pipe = PipelineExecution(2, 0)
+    sink.combine(pipe)
+    sink.finalize()
+    var counted = batch_values(sink.take_output())
+    assert_equal(len(counted), 1)
+    assert_equal(counted[0], Int64(6))
+    assert_equal(tally.get(SLOT_CONSUMED_MORSELS), 2)
+    assert_equal(tally.get(SLOT_CONSUMED_ROWS), 6)
+    assert_equal(tally.get(SLOT_COMBINES), 1)
+    assert_equal(tally.get(SLOT_FINALIZES), 1)
+    assert_equal(tally.get(SLOT_TAKES), 1)
+    var fifth = SixSinks.fifth(NoSink())
+    assert_equal(Int(fifth.tag()), Int(SINK_TAG_FIFTH))
+    try:
+        fifth.finalize()
+        assert_true(False, "the fifth slot of this name is unused")
+    except e:
+        assert_true("sink slot is unused" in String(e), String(e))
+
+
+def test_the_default_sixth_sink_slot_raises() raises:
+    assert_equal(Int(SINK_TAG_SIXTH), 5)
+    var none = Sinks.sixth(NoSink())
+    assert_equal(Int(none.tag()), Int(SINK_TAG_SIXTH))
+    none.resize_worker_state(1)
+    var pipe = PipelineExecution(1, 0)
+    none.combine(pipe)
+    try:
+        none.consume(0, Morsel(int64_batch(fake_values(0, 1)), 0, 0))
+        assert_true(False, "an unused sixth sink slot must raise")
+    except e:
+        assert_true("sink slot is unused" in String(e), String(e))
+    try:
+        none.finalize()
+        assert_true(False, "an unused sixth sink slot must raise")
+    except e:
+        assert_true("sink slot is unused" in String(e), String(e))
+    try:
+        _ = none.take_output()
+        assert_true(False, "an unused sixth sink slot must raise")
+    except e:
+        assert_true("not implemented" in String(e), String(e))
+
+
 def main() raises:
     var suite = TestSuite()
     suite.test[test_source_variant_calls_the_member_of_its_slot]()
@@ -426,4 +485,6 @@ def main() raises:
     ]()
     suite.test[test_sink_variant_forwards_a_sinks_whole_life_from_its_fifth_slot]()
     suite.test[test_the_default_fifth_sink_slot_raises]()
+    suite.test[test_sink_variant_forwards_a_sinks_whole_life_from_its_sixth_slot]()
+    suite.test[test_the_default_sixth_sink_slot_raises]()
     suite^.run()
