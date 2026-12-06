@@ -726,7 +726,7 @@ def build_on(var node: Node, verbs: List[Verb]) raises KomiraError -> Node:
 def write_target(path: String, file_format: Int, codec: Int) -> WireWriteTarget:
     """A write of the plan's rows to the file `path`, as `file_format` (a
     WriteFormat) compressed with `codec` (a WriteCompression)."""
-    return WireWriteTarget(path, WriteFormat(file_format), WriteCompression(codec))
+    return WireWriteTarget(path, WriteFormat(file_format), WriteCompression(codec), List[String]())
 
 
 def envelope(var node: Node, var target: Optional[WireWriteTarget] = None) -> WirePlanEnvelope:
