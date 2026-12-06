@@ -4,10 +4,13 @@ load("@komira//tools/build/native:shared.bzl", "native_shared_library")
 
 # The SQLite driver for db: `SqliteDatabase` conforms to the
 # backend-generic `SqlDatabase` trait over the in-process libsqlite3 library,
-# reached through the FFI declarations in ffi.mojo.
+# reached through the FFI declarations in ffi.mojo. `SqliteTableReader`
+# (table_reader.mojo) opens a file read-only and reads a table or a query
+# result into Arrow record batches.
 #
-# The library has no welded tests (no test_srcs); its test is the standalone
-# :test_dbstorable_sqlite_crud below, which its coverage build runs
+# The welded tests are the reader's (test_srcs, each building its database
+# files in the run's scratch directory); the driver's test is the standalone
+# :test_dbstorable_sqlite_crud below, which the coverage build also runs
 # (`coverage_tests`). The db contract suites run against it from
 # //src/tests/conformance/komira_db_conformance.
 
@@ -16,7 +19,13 @@ mojo_library(
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
     coverage_tests = [":test_dbstorable_sqlite_crud"],
     deps = [
+        # Arrow: the reader's schema, column builders and record batches.
+        "//src/arrow:arrow",
         "//src/async_rt:async_rt",
+        # byte_buffer: HeapRegion, the region of the reader's Arrow columns.
+        "//src/byte_buffer:byte_buffer",
+        # datetime: days_from_date, for DATE and TIMESTAMP text.
+        "//src/datetime:datetime",
         "//src/db:db",
         # libsqlite3, built from source and linked statically. A bare
         # `-lsqlite3` linker flag on this library failed to link on the farm:
@@ -24,6 +33,19 @@ mojo_library(
         # library 'sqlite3' using strategy 'paths_first'. searched paths:
         # none".
         "//third_party/sqlite:sqlite3",
+    ],
+    test_srcs = [
+        # Opening a file read-only and preparing the one statement: every
+        # refusal by its full message (file: path, missing file, not a
+        # database, missing table, two statements, no result set, locked,
+        # WAL database in a read-only directory, each result code).
+        "tests/test_sqlite_reader_open.mojo",
+        # One read is one snapshot: a WAL writer's mid-read commit is not
+        # seen; a rollback-journal writer is held off until the read ends.
+        "tests/test_sqlite_reader_snapshot.mojo",
+        # The declared-type table, every storage-class refusal, value
+        # boundaries and batch sizes.
+        "tests/test_sqlite_reader_types.mojo",
     ],
     visibility = ["PUBLIC"],
 )

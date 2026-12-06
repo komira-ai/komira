@@ -8,7 +8,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # an object store decides: S3Config (every setting a constructor parameter;
 # no environment read), the status taxonomy (a 412 and a 409
 # ConditionalRequestConflict are lost preconditions), the half-open to
-# closed range conversion and the checks a 206 must pass, listing drained
+# closed range conversion and the checks a 206 must pass (which
+# http_client's check_partial makes), listing drained
 # with a continuation guard and keys URL-decoded, the conditional PUT,
 # multipart, S3ConditionalStore (one bucket as a
 # CloneableConditionalWriteStore and RangeFetchStore), S3PresignSigner
