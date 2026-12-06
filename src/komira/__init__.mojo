@@ -11,9 +11,8 @@ engine's shared library.
 (`filter`, `select`, `with_columns`, `group_by(...).agg(...)`, `sort`, `head`)
 take `Expr`s built with `col`, `lit` and `len`; `collect` runs it as a logical
 plan (Ctrl-C cancels it, and a `Progress` given as `collect(progress=...)`
-reads its plan segments), and `sink_parquet`, `sink_csv` and `sink_ndjson` write its rows to a
-file. Beside it,
-`Session` is one engine for SQL (`add_sql_binding` with a `files` source, then
+reads its plan segments), and `sink_parquet`, `sink_csv` and `sink_ndjson`
+write its rows to a file. Beside it, `Session` is one engine for SQL (`add_sql_binding` with a `files` source, then
 `sql`). Both answer a `Result`. Every call raises komira_error's
 `KomiraError`. `len` is polars' name, so `from komira import len` hides the
 builtin; `import komira` and `komira.len()` keep both. The engine is libkomira, opened from the loader's search path;

@@ -22,7 +22,8 @@ What it holds:
 
 The SIGINT helpers are the package's C (native/komira_mojo_run.c):
 `komira_mojo_sigint_raise`, `komira_mojo_sigint_mode` (0 default, 1
-ignored, 2 the program's own handler, 3 the latch's) and
+ignored, 2 the program's own handler, 3 the latch's; 5 puts back the action
+the last set replaced, so each test leaves SIGINT as it found it) and
 `komira_mojo_sigint_program_count`.
 """
 
@@ -38,6 +39,7 @@ comptime _LATCH: Int32 = 3
 comptime _IGNORED: Int32 = 1
 comptime _PROGRAM: Int32 = 2
 comptime _LEAVE: Int32 = -1
+comptime _PUT_BACK: Int32 = 5
 
 comptime _INTERRUPTED = "QUERY_CANCELLED: execute: Ctrl-C (SIGINT) cancelled the run"
 
@@ -154,7 +156,7 @@ def test_an_ignored_sigint_is_left_ignored() raises:
     _ = _sigint_mode(_IGNORED)
     var readings = _Readings(_CTRL_C)
     var rows = groups.collect(progress=readings).num_rows()
-    var after = _sigint_mode(_DEFAULT)
+    var after = _sigint_mode(_PUT_BACK)
     assert_equal(rows, 2)
     assert_equal(after, _IGNORED)
     assert_true(len(readings.done) >= 1)
@@ -167,7 +169,7 @@ def test_a_program_sigint_handler_is_set_aside_and_put_back() raises:
     var readings = _Readings(_CTRL_C)
     var e = _refusal(groups, readings)
     var counted = external_call["komira_mojo_sigint_program_count", Int64]() - before
-    var after = _sigint_mode(_DEFAULT)
+    var after = _sigint_mode(_PUT_BACK)
     assert_equal(String(e), _INTERRUPTED)
     assert_equal(counted, 0)
     assert_equal(after, _PROGRAM)

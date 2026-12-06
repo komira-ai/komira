@@ -135,7 +135,9 @@ assert_equal(stats.table().value_i64(2, 0), 3)
 
 `collect` runs the plan under a run handle (libkomira ABI 1.12 or later). A
 Ctrl-C while it waits cancels the run, and `collect` raises `QUERY_CANCELLED`
-at stage `RUNTIME`; the program goes on. SIGINT's action, the one that ends
+at stage `RUNTIME`; the program goes on. The sinks (`sink_parquet`,
+`sink_csv`, `sink_ndjson`) run their plan the same way, and a Ctrl-C cancels
+them too. SIGINT's action, the one that ends
 the program or a handler of the program's own, is set aside while `collect` waits
 and put back after. A program that ignores SIGINT keeps that, and its Ctrl-C
 does not cancel the run.

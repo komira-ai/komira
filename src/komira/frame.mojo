@@ -1,6 +1,8 @@
 """`LazyFrame`: a polars-shaped query over Parquet, CSV or newline-delimited
-JSON files, run by the library as a logical plan (komira_plan_stream_run), whose
-rows `collect` answers or a sink writes to a file.
+JSON files, run by the library as a logical plan (komira_plan_stream_run under
+a run handle, or komira_plan_stream on a library of ABI 1.11), whose rows
+`collect` answers or a sink writes to a file. A Ctrl-C cancels the plan of a
+sink as it does that of `collect`.
 
     from komira import col, scan_parquet
 

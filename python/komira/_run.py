@@ -6,8 +6,9 @@ A ctypes call keeps its thread inside the library until the call returns, and
 Python runs a signal's handler on the main thread only, between bytecodes: a
 query run on the main thread cannot be interrupted. `run_sql` and `run_plan`
 therefore make the call, `komira_sql_stream_run` or `komira_plan_stream_run`,
-on a helper thread, and the calling thread waits for it. It wakes every `POLL_SECONDS`, so that a handler that is due
-runs, on every platform, and to read the run's progress for the callback.
+on a helper thread, and the calling thread waits for it. It wakes every
+`POLL_SECONDS`, so that a handler that is due runs, on every platform, and to
+read the run's progress for the callback.
 
 Whatever is raised on the calling thread while it waits, the
 `KeyboardInterrupt` of a Ctrl-C or the exception of the progress callback,

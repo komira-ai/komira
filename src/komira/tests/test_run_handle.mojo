@@ -17,6 +17,9 @@ What it holds:
 - a refused run raises the library's refusal (stage PHYSICAL_PLAN, step
   `lower`, status -3), with a callback and without one, and never calls the
   callback;
+- runs that overlap share the SIGINT latch: it is the latch's handler while
+  any of them holds it and the action before it once the last gives it up,
+  and a ticket sees no SIGINT until one comes;
 - an ABI 1.11 library has no run handle: a progress is LIBRARY_VERSION_UNSUPPORTED
   at stage SETUP, naming komira_plan_stream_run, ABI 1.12 and the library,
   before the plan is given to it.
@@ -131,6 +134,18 @@ def test_a_ctrl_c_while_the_run_holds_cancels_it() raises:
     assert_equal(e.step.value(), "execute")
     assert_true(not e.status)
     assert_equal(readings.seen, ["0 of 1"])
+    assert_equal(external_call["komira_mojo_sigint_mode", Int32](Int32(-1)), before)
+
+
+def test_overlapping_runs_share_the_latch() raises:
+    var before = external_call["komira_mojo_sigint_mode", Int32](Int32(-1))
+    var first = external_call["komira_mojo_sigint_take", Int64]()
+    var second = external_call["komira_mojo_sigint_take", Int64]()
+    assert_true(first >= 0 and second >= 0)
+    assert_equal(external_call["komira_mojo_sigint_since", Int32](first), 0)
+    external_call["komira_mojo_sigint_give", NoneType](first)
+    assert_equal(external_call["komira_mojo_sigint_mode", Int32](Int32(-1)), 3)
+    external_call["komira_mojo_sigint_give", NoneType](second)
     assert_equal(external_call["komira_mojo_sigint_mode", Int32](Int32(-1)), before)
 
 

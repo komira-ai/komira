@@ -588,7 +588,9 @@ def run_plan(lib: Library, ctx: Int, plan: List[UInt8]) raises KomiraError -> Ta
     return _read_stream(lib, ctx, "komira_plan_stream", rc, box)
 
 
-def run_plan_reporting[P: Progress](lib: Library, ctx: Int, plan: List[UInt8], mut progress: P) raises KomiraError -> Table:
+def run_plan_reporting[
+    P: Progress
+](lib: Library, ctx: Int, plan: List[UInt8], mut progress: P) raises KomiraError -> Table:
     """`run_plan` with its progress given to `progress`. A library older than
     ABI 1.12 has no run handle to read it from: LIBRARY_VERSION_UNSUPPORTED,
     before the plan is given to it."""

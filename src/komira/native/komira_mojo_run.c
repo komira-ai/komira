@@ -19,26 +19,33 @@
 // other action SIGINT had (the default, the handler a Mojo program starts
 // with, or one of the program's own) is set aside while a run holds the latch
 // and put back after; a Ctrl-C then cancels the run and does not reach it.
+// Runs that overlap (a collect from two threads, or one made inside another's
+// progress callback) share the latch: one Ctrl-C cancels each of them, and the
+// action is put back when the last of them gives the latch up.
 //
 // The run. `komira_mojo_run_start` starts a thread that calls the function at
 // `fn` (komira_plan_stream_run, whose address the caller looked up in the
-// library) with the five arguments it is given, and returns the job. When no
+// library) with the five arguments it is given, and returns the job. The
+// thread's stack is RUN_STACK bytes, a main thread's usual size, since the
+// call decodes and lowers the plan on it (macOS gives a thread 512 KiB by
+// default). When no
 // thread can be started it makes the call itself, on the calling thread, which
 // then cannot cancel it; the job's memory not to be had ends the process, as
 // Mojo's own allocator does. `komira_mojo_run_wait` waits at most `ms` milliseconds for the call
-// to return and says whether it did. `komira_mojo_run_finish` joins the
+// to return and says whether it did, measured on a clock the wall clock's
+// steps do not move. `komira_mojo_run_finish` joins the
 // thread, frees the job and returns the call's status; it is called once per
 // job, and the caller keeps every argument alive until it returns.
 //
 // The last three calls are for the package's tests (tests/test_run_handle.mojo):
-// they raise SIGINT in the calling thread and set and read its action.
+// they raise SIGINT in the calling thread and set, read and put back its
+// action.
 #include <errno.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/time.h>
 #include <time.h>
 
 // ---- the SIGINT latch -------------------------------------------------------------
@@ -97,6 +104,9 @@ void komira_mojo_sigint_give(int64_t ticket) {
 
 // ---- the run on a helper thread -----------------------------------------------------
 
+// The stack of the thread a plan's call runs on: 8 MiB.
+#define RUN_STACK ((size_t)8 << 20)
+
 typedef int32_t (*plan_run_fn)(void *, const uint8_t *, uint64_t, void *, void *);
 
 typedef struct {
@@ -135,26 +145,43 @@ void *komira_mojo_run_start(void *fn, void *ctx, const uint8_t *plan, uint64_t p
   job->run = run;
   job->out = out;
   pthread_mutex_init(&job->mu, NULL);
-  pthread_cond_init(&job->returned, NULL);
-  if (pthread_create(&job->thread, NULL, job_main, job) == 0) {
+  pthread_condattr_t cattr;
+  pthread_condattr_init(&cattr);
+#ifndef __APPLE__
+  pthread_condattr_setclock(&cattr, CLOCK_MONOTONIC);
+#endif
+  pthread_cond_init(&job->returned, &cattr);
+  pthread_condattr_destroy(&cattr);
+  pthread_attr_t attr;
+  pthread_attr_init(&attr);
+  pthread_attr_setstacksize(&attr, RUN_STACK);
+  if (pthread_create(&job->thread, &attr, job_main, job) == 0) {
     job->joinable = 1;
   } else {
     job_main(job);
   }
+  pthread_attr_destroy(&attr);
   return job;
 }
 
 int32_t komira_mojo_run_wait(void *job_ptr, int32_t ms) {
   Job *job = job_ptr;
-  struct timeval now;
-  gettimeofday(&now, NULL);
-  int64_t ns = (int64_t)now.tv_usec * 1000 + (int64_t)ms * 1000000;
+#ifdef __APPLE__
+  // macOS has no monotonic condition variable; it waits a relative time.
+  struct timespec span = {(time_t)(ms / 1000), (long)(ms % 1000) * 1000000};
+  pthread_mutex_lock(&job->mu);
+  if (!job->done) pthread_cond_timedwait_relative_np(&job->returned, &job->mu, &span);
+#else
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  int64_t ns = (int64_t)now.tv_nsec + (int64_t)ms * 1000000;
   struct timespec until;
   until.tv_sec = now.tv_sec + (time_t)(ns / 1000000000);
   until.tv_nsec = (long)(ns % 1000000000);
   pthread_mutex_lock(&job->mu);
   int rc = 0;
   while (!job->done && rc != ETIMEDOUT) rc = pthread_cond_timedwait(&job->returned, &job->mu, &until);
+#endif
   int done = job->done;
   pthread_mutex_unlock(&job->mu);
   return done;
@@ -177,6 +204,7 @@ int32_t komira_mojo_run_finish(void *job_ptr) {
 int32_t komira_mojo_sigint_raise(void) { return raise(SIGINT); }
 
 static int64_t program_sigints;  // SIGINTs the program's own handler below counted
+static struct sigaction replaced;  // the action the last set below replaced
 
 static void on_program_sigint(int sig) {
   (void)sig;
@@ -184,9 +212,10 @@ static void on_program_sigint(int sig) {
 }
 
 // Sets SIGINT's action to `mode`: 0 the default, 1 ignored, 2 a handler of
-// the program's own, which counts (komira_mojo_sigint_program_count); -1
-// leaves it. Answers the mode it had: 0, 1 or 2, 3 for the latch's handler,
-// 4 for any other action.
+// the program's own, which counts (komira_mojo_sigint_program_count); 5 puts
+// back the action the last set of 0, 1 or 2 replaced; -1 leaves it. Answers
+// the mode it had: 0, 1 or 2, 3 for the latch's handler, 4 for any other
+// action.
 int32_t komira_mojo_sigint_mode(int32_t mode) {
   struct sigaction before;
   if (sigaction(SIGINT, NULL, &before) != 0) return 4;
@@ -207,7 +236,9 @@ int32_t komira_mojo_sigint_mode(int32_t mode) {
     memset(&next, 0, sizeof next);
     next.sa_handler = mode == 0 ? SIG_DFL : mode == 1 ? SIG_IGN : on_program_sigint;
     sigemptyset(&next.sa_mask);
-    sigaction(SIGINT, &next, NULL);
+    sigaction(SIGINT, &next, &replaced);
+  } else if (mode == 5) {
+    sigaction(SIGINT, &replaced, NULL);
   }
   return had;
 }
