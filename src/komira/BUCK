@@ -37,6 +37,10 @@ load("@komira//tools/build/node:defs.bzl", "c_shared_lib")
 #   libkomira itself, and what the library refuses of them.
 # - test_refusals: each refusal of libkomira itself, with its stage, code,
 #   step and status.
+# - test_rows: unique, drop_nulls, is_null, fill_null and cast against
+#   libkomira itself.
+# - test_rows_plan: the plans of those verbs and expressions, and each of
+#   their refusals, with no library.
 # - test_run_handle: a plan's run under a run handle against the stand-in of
 #   ABI 1.12 below, whose run answers at once or holds until it is
 #   cancelled: each reading, each way a run stops and what it raises, and a
@@ -81,6 +85,8 @@ mojo_library(
         "tests/test_plan.mojo",
         "tests/test_readers_writers.mojo",
         "tests/test_refusals.mojo",
+        "tests/test_rows.mojo",
+        "tests/test_rows_plan.mojo",
         "tests/test_run_handle.mojo",
         "tests/test_session.mojo",
         "tests/test_sink.mojo",

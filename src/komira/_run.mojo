@@ -20,7 +20,8 @@ from plan_proto.plan import WireParquetSource, WireScanBinding, WireWriteTarget
 from proto_codec import decode_proto
 
 from ._lib import Library, csv_binding, json_binding, parquet_source, run_plan, run_plan_reporting
-from ._plan import Node, Verb, build_on, encode, scan, scan_binding
+from ._build import build_on
+from ._plan import Node, Verb, encode, scan, scan_binding
 from .progress import Progress
 from .result import Result
 
