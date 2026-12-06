@@ -121,11 +121,8 @@ It does three things, in this order:
    runs on, so a job that cannot reach the farm must fail, not quietly build on
    the runner: the wait never falls back to a local build.
 3. **Writes the farm's machine buckconfig**, `~/.buckconfig.d/farm.buckconfig`
-   (buck2 reads `~/.buckconfig.d/` and `/etc/buckconfig.d/`): first
-   `farm_wait_seconds` under `[komira_ci]`, the `farm-wait-minutes` input in
-   seconds, which buck2 does not read and the
-   [buck2-farm action](#running-a-buck2-command-on-the-farm) reads for its own
-   wait; then the `[buck2_re_client]` addresses, instance name, `tls` and
+   (buck2 reads `~/.buckconfig.d/` and `/etc/buckconfig.d/`): the
+   `[buck2_re_client]` addresses, instance name, `tls` and
    `execution_concurrency_limit`, and `linux_x86_64_properties` under
    `[komira_re]`. It also writes two keys for a slow connection to the farm
    (through a tailnet relay it carries a few MB/s for all of a job's
@@ -223,136 +220,29 @@ The program is `./buck2` unless the action's `buck2` input names another, so
 a repository that installs its own pinned buck2 can run its farm builds
 through the same action, with the machine buckconfig farm-connect writes.
 
-When the connection between the runner and the farm is cut, buck2 fails every
-action in flight at once, each with its own `Error:` line holding
-`RE channel error: code:`. `assert_remote run`
-([`farm_retry.zig`](../tools/build/ci/assert_remote/farm_retry.zig)) then runs
-the same command again, when every failure in the output is such a cut:
-each failed action (`Action failed:`) or test (`✗ Fail:`) has that line among
-buck2's own lines before its output, no test timed out or was fatal, and no
-other error stands outside them. A test whose run was cut before it started
-gets buck2's lines as its output instead: an empty stdout, and a stderr of only
-`Remote Execution Error on Execute with digest ...` with that line right after
-it. That output, with nothing else in it but empty lines around the two, is a
-cut too. A log that mixes a real failure with cuts, a test whose output quotes
-the phrase among output of its own, a buck2 ended by a signal, and a subcommand
-other than build, test or bxl are never run again.
+#### A lost connection to the farm
 
-The farm's refusal to start a job because an input the job named could not be
-read on the host it was placed on is run again the same way. The farm settles
-it as an infrastructure failure for the client to run again, and buck2 prints
-it in the place of the channel error, word for word
-`Error: (Error was returned on the stream by RE: the job failed to start: input-unavailable)`.
-A block with that line, or a test whose stderr has it right after the
-`Remote Execution Error on Execute` line, counts as the farm's failure just as
-a cut does, and a log may mix the two. Any other reason the farm gives for not
-starting a job (such as `input-not-allowed`) is final. The job summary line
-then names the cause: ``had jobs the farm failed to start (the farm's `input-unavailable` in each of 2 failed block(s))``,
-or both causes with a count for each.
+`assert_remote run`
+([`farm_run.zig`](../tools/build/ci/assert_remote/farm_run.zig)) runs buck2
+once and exits with buck2's own code (128 plus the signal for a buck2 ended by
+one). Nothing in the action runs a failed command again, waits for the farm or
+watches the run's connections to it. When the connection between the runner
+and the farm is cut, buck2 fails every action in flight at once, each with its
+own `Error:` line holding `RE channel error: code:`, and the step fails on that
+first run, with buck2's output in the job log and in the log the second line
+reads. A job the farm failed to start
+(`the job failed to start: input-unavailable`) fails the step the same way.
+The failure is the farm's to fix, in the farm's services, and a re-run of the
+job is the way to run the step again.
 
-Before it runs again, the tool waits for the farm
-([`farm_wait.zig`](../tools/build/ci/assert_remote/farm_wait.zig)): the same
-probe as farm-connect's (a TCP connection to the farm's port, 5 s for each try,
-5 s between two, a line in the job log each minute without an answer), bounded
-by the same input. Both come from the machine buckconfig farm-connect wrote,
-which the action names as `--farm-config "$HOME/.buckconfig.d/farm.buckconfig"`:
-the farm is buck2's own `engine_address`, and the bound is
-`farm_wait_seconds` under `[komira_ci]`. When a run is to be run again, a
-missing file, or one with no address or no bound, fails the step with exit 2
-and the reason, and nothing runs again.
-
-- **The farm answers.** The failed run's output is kept beside the log as
-  `buck2-farm.first.log` (`buck2-farm.second.log` after the second run), and
-  the job summary gets one line naming the wait, such as
-  ``buck2-farm: the first run of `build` was cut by a lost connection to the farm (buck2's `RE channel error` in each of 4 failed block(s)); farm unreachable for 3 min 10 s; ran again (run 2 of at most 3); the first run's log is buck2-farm.first.log``
-  (`the farm answered at once` when the first probe answered). Then the same
-  command runs again.
-- **The bound passes first.** The job summary gets
-  `...; farm unreachable for <N> min <M> s, the longest wait; not run again`,
-  the failed run's log stays in place (later steps that read the log, such as
-  `release-macos.yml`'s report, read it), and the step fails with buck2's code.
-
-A step runs at most three times: a third run that fails on the farm too (cut,
-or with a job the farm failed to start) fails the step, saying so. The wait reports itself and never hides an outage: each wait is a
-line in the job summary, unlike a longer client timeout, which would hide it
-(komira-ai/komira#2269). Three runs, not two, because a lost connection can
-come back for a few minutes and drop again, and a second run cut that way
-otherwise ends a long check that needed a hand re-run. What it costs in runner
-minutes: each wait is at most `farm-wait-minutes` (20 by default) of an idle
-runner, and each run again redoes only what the action cache does not hold
-(the actions cut in flight and those not yet started), so the most a step
-adds is two waits, 40 minutes by default, and two partial reruns; every step's
-own `timeout-minutes` still bounds the whole. The other choice, a second run
-that stays final, costs nothing more in a step, and a whole job's hand re-run
-each time an outage cut it twice. The release workflows' publish and upload
-steps are not buck2-farm steps, so this never runs one of them twice; a
-publish cut half way stays a failed step.
-
-#### A run that hangs on a dead connection
-
-A cut connection does not always fail buck2. When the path between the runner
-and the farm drops for a while, the farm closes the connection, and its closing
-never reaches the runner: buck2 keeps waiting on an action in `[re_execute]`
-over a TCP connection the farm no longer has. Nothing arrives on it, buck2
-sends nothing on it, and its own HTTP/2 keepalive does not end it; two runs of
-`pr / check` sat so for two hours and for 3 h 40 min, printing the same
-`Waiting on ... [re_execute]` line every few seconds, while the farm had
-nothing queued or running for them (komira-ai/komira#2438).
-
-So while a run runs, `assert_remote run` keeps a watchdog on the connection
-([`farm_watchdog.zig`](../tools/build/ci/assert_remote/farm_watchdog.zig)).
-Once a second it asks the kernel (netlink sock_diag, what `ss -ti` reads) for
-the runner's established TCP connections to the farm's address and port (the
-`engine_address` of the same machine buckconfig) and, for each, how long ago it
-last received anything from the farm: the shorter of `tcp_info`'s
-`last_data_recv` and `last_ack_recv`, the measure the kernel's own TCP
-keepalive uses, counted from the run's start at the earliest, so a connection
-buck2's daemon kept idle from an earlier step is judged only by what it hears
-in this run. It never reads the log: a remote action that runs for an hour
-and prints nothing is normal.
-
-The bound comes from what a live farm does on every connection. The farm server
-(komira-ai/kbf) sends each open Execute stream its operation again every 30 s
-(`--progress-interval-secs`), PINGs a connection that has been quiet for 30 s
-(`--http2-keepalive-interval-secs`), and its kernel acknowledges any byte buck2
-sends; it closes a connection that has moved nothing for 30 s plus 120 s
-(`--http2-keepalive-timeout-secs`). Those are the server's defaults, read from
-its source, not measured on the farm. So on a live connection the longest
-silence is about 30 s however slow the build, and a connection silent for more
-than 150 s is one the farm has already closed. The watchdog's bound is twice
-that, **300 s**. The machine buckconfig can set another as
-`dead_connection_seconds` under `[komira_ci]` (whole seconds, at least 1; the
-action's cases set 2 s); farm-connect does not write it, so CI runs with 300 s.
-
-When a connection has been silent past the bound, the job log gets, at that
-moment,
-
-    buck2-farm: watchdog: the connection to the farm from local port 41022 has heard nothing from the farm for 5 min 1 s, past the bound of 5 min 0 s: the farm has closed it and buck2 would wait on it for ever; ending buck2 (SIGINT)
-    buck2-farm: stopping buck2's daemon, which holds the dead connection (`./buck2 kill`)
-
-buck2 is sent SIGINT, as a Ctrl-C, and SIGKILL if it has not ended once the
-bound has passed again, at most 10 s later (a line says so); then `./buck2 kill` stops its daemon, which holds the dead
-connection and the lost action, so the next run starts with a new one. From
-there the run is treated as a cut: the same wait for the farm, its log kept as
-`buck2-farm.first.log`, one line in the job summary,
-
-    buck2-farm: the first run of `build` hung on a dead connection to the farm (nothing heard for 5 min 1 s, past the watchdog's bound of 5 min 0 s), so buck2 and its daemon were ended; the farm answered at once; ran again (run 2 of at most 3); the first run's log is buck2-farm.first.log
-
-and the same bound of three runs: a third run that hangs too fails the step
-with `the third run hung on a dead connection to the farm too`. A subcommand
-other than build, test or bxl is ended the same way and not run again. A step
-that hangs now costs about five minutes and a run again instead of its whole
-`timeout-minutes`. Without a readable machine buckconfig, or when the kernel
-cannot be asked, the step says so in one line (`no watchdog on the connection to
-the farm: ...`, `watchdog stopped: ...`) and runs as it would without one.
-
-Behind the watchdog, every step of `pr / check` has a `timeout-minutes` of its
-own, so anything else that hangs ends at its step's bound, never at the job's
-330 minutes: 5 or 10 for a step that builds nothing, 30 for farm-connect and
-for a buck2 step whose longest run in 35 green checks took under a minute, 45
-for the three whose longest took 5 to 6 minutes, and build, test and the macOS
-build keep 150, 90 and 60 (`//:buck2_farm_cases` holds every step to a bound
-under the job's).
+A run that stalls on a connection the farm no longer has (buck2 printing the
+same `Waiting on ... [re_execute]` line every few seconds while the farm has
+nothing for it) ends at its step's `timeout-minutes`. Every step of
+`pr / check` has one of its own, under the job's 330 minutes: 5 or 10 for a
+step that builds nothing, 30 for farm-connect and for a buck2 step whose
+longest run in 35 green checks took under a minute, 45 for the three whose
+longest took 5 to 6 minutes, and build, test and the macOS build keep 150, 90
+and 60 (`//:buck2_farm_cases` holds every step to a bound under the job's).
 
 #### What the step checks after buck2
 
@@ -364,14 +254,11 @@ at all, only `Network: up 0B  down 0B`, and passes on that line. `build` and
 `bxl` print the same summary. The caller builds the tool first, on the farm, and passes
 its path as `assert-remote`. That build, and the few other `./buck2` steps
 that do not go through the action (pr.yml's build of its change tool, for
-one), are not run again: a cut during one of them still fails its step. The cases are recorded buck2 output
-(`//tools/build/ci:assert_remote_unit`, `//tools/build/ci:farm_retry_unit`, which also
-runs the wait on a fake clock and a fake farm; `//tools/build/ci:farm_watchdog_unit`,
-the watchdog's judgement over given times and the kernel's answer built byte by byte)
-and the action's own two lines run over it (`//:buck2_farm_cases`), each case with a
-farm on a loopback port of its own that answers at once or never answers (with a bound
-of 0 s, so no case sleeps), and for the watchdog's cases a fake farm on that port that
-takes the request and then goes silent, or sends a byte every 25 ms, with a bound of 2 s.
+one), run buck2 once too. The cases are recorded buck2 output
+(`//tools/build/ci:assert_remote_unit`; `//tools/build/ci:farm_run_unit`, the command
+line of `assert_remote run` and its exit code) and the action's own two lines run over
+it (`//:buck2_farm_cases`), with a stand-in buck2 that plays one recorded run per call
+and counts the calls, so a step that ran buck2 a second time would be seen.
 
 ## Pull requests from forks
 

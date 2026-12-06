@@ -291,17 +291,13 @@ zig_test(
 
 # The cases of the buck2-farm action (.github/actions/buck2-farm/action_test.zig
 # says what each catches): action.yml's shape, and its two run lines run
-# end to end over recorded buck2 output with the real //tools/build/ci:assert_remote,
-# a cut connection to the farm, or a job the farm failed to start for an
-# unavailable input, run again once a farm on a loopback port of the case's
-# own answers (at most three runs) and every other failure not, and a run that
-# hangs on a fake farm that goes silent ended by the watchdog and run again,
-# while one on a slow but live fake farm is never ended.
+# end to end over recorded buck2 output with the real //tools/build/ci:assert_remote:
+# each step runs buck2 once, and a run that failed, a cut connection to the
+# farm or a job the farm failed to start included, fails the step.
 zig_test(
     name = "buck2_farm_cases",
     exec_compatible_with = LINUX_X86_64,
     src = ".github/actions/buck2-farm/action_test.zig",
-    imports = [".github/actions/buck2-farm/watchdog_cases.zig"],
     data = {
         "action.yml": ".github/actions/buck2-farm/action.yml",
         "pr.yml": ".github/workflows/pr.yml",
