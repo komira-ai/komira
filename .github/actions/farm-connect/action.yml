@@ -64,7 +64,7 @@ inputs:
     required: false
     default: ""
   farm-wait-minutes:
-    description: How long, in whole minutes from 1 to 120, to wait for the farm's port to answer before refusing to build (here, after joining the tailnet), and before the buck2-farm action runs a command cut by a lost connection again (it reads the value from the machine buckconfig). Every wait is reported in the job summary.
+    description: How long, in whole minutes from 1 to 120, to wait for the farm's port to answer before refusing to build (here, after joining the tailnet). Every wait is reported in the job summary.
     required: false
     default: "20"
   tls:
