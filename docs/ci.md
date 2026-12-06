@@ -152,11 +152,11 @@ It does three things, in this order:
    The buckconfig also sets `cas_ttl_secs = 300` under `[buck2_re_client]`:
    how long buck2 takes a blob as held in the farm's CAS without asking again,
    both an output it was told of (an action-cache hit or a finished Execute)
-   and a "present" answer to FindMissingBlobs. buck2's default is 3 h, and from
-   its 2026-11-01 release it asks again only for a blob whose time runs out
+   and a "present" answer to FindMissingBlobs. buck2's default is 3 h, and buck2
+   2026-11-15 asks again only for a blob whose time runs out
    within 45 minutes, so it can name a blob the farm has since lost in an
-   Execute; the farm refuses that Execute (`FAILED_PRECONDITION`, "input
-   blob(s) are not in the CAS") and buck2 fails the action. The farm promises
+   Execute; the farm refuses that Execute (`FAILED_PRECONDITION`, one
+   `MISSING` violation per blob) and buck2 fails the action. The farm promises
    no minimum time a blob stays; 300 s is the window the farm's design gives a
    client, and any value under 45 minutes makes buck2 ask before each Execute.
    It cannot be 0: buck2 reads a TTL of 0 as "not held".
