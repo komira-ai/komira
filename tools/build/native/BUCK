@@ -89,6 +89,40 @@ zig_exe(
     visibility = ["PUBLIC"],
 )
 
+# single_file: a native directory held to one ELF shared library NEEDED only
+# on glibc and the Mojo runtime (single_file.zig), the check of
+# komira//tools/build/package/libkomira:libkomira_single_file_test. Its tests
+# judge values, list a directory and read the built shared object of
+# native_elf_test.zig.
+_SINGLE_FILE = [
+    "native_checks.zig",
+    "native_elf.zig",
+    "native_elf_test.zig",
+    "native_macho.zig",
+    "single_file_test.zig",
+]
+
+zig_test(
+    name = "single_file_unit",
+    exec_compatible_with = LINUX_X86_64,
+    imports = _SINGLE_FILE,
+    src = "single_file.zig",
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = _ZIG,
+)
+
+# Built behind its unit tests: no directory is judged unless they pass.
+zig_exe(
+    name = "single_file",
+    exec_compatible_with = LINUX_X86_64,
+    imports = _SINGLE_FILE,
+    src = "single_file.zig",
+    unit_tests = [":single_file_unit", _ZIG_VERSION],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = _ZIG,
+    visibility = ["PUBLIC"],
+)
+
 # The object reader (native_elf.zig, which hands Mach-O to native_macho.zig) as
 # a module prefix_tool imports by name, `@import("native_objects")`: zig refuses
 # a relative import of ../native_elf.zig from src/. Welded to the reader's own

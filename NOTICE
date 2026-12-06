@@ -92,12 +92,15 @@ Test vectors derived from MIT-licensed tests
 Third-party code inside the native files
 ----------------------------------------
 
-Four of the native owner libraries that libkomira links, and that the Linux
-wheel carries, hold third-party code compiled in, and libkomira itself holds
-lz4 (docs/design/wheel_licence_audit.md lists every native file of the wheel). The other native files are komira's own
-code, except the three Mojo runtime libraries the wheel carries,
-which are Modular's (the last section). Redistributed here in binary form, with the notices their licenses
-require.
+Four of komira's native owners hold third-party code compiled in, and libkomira
+itself holds lz4. libkomira (libkomira.so, libkomira.dylib), which the wheel and
+the npm packages carry, links the C archives of the owners in, so the code of
+items 1 to 6 is inside it as well, under the same notices. The owners' own shared libraries (`libkomira_<name>_native.so.1`) are
+carried by their conda packages
+(docs/design/wheel_licence_audit.md lists every native file of the wheel). The
+other native code is komira's own, except the three Mojo runtime libraries the
+wheel carries, which are Modular's (the last section). Redistributed here in
+binary form, with the notices their licenses require.
 
 1. snappy 1.3.1, statically linked into `libkomira_compression_native.so.1`.
    BSD-3-Clause. Pinned in third_party/snappy/BUCK.
@@ -268,10 +271,10 @@ None of the other libraries the wheel's files need at run time is carried: not
 the C++ runtime the Mojo runtime libraries need (libstdc++.so.6, libgcc_s.so.1),
 not the system's glibc (`libc.so.6`, `libpthread.so.0`), and not the codec
 libraries libz, libbz2 and liblzma, which komira opens by name from the host
-when a file uses that codec. The macOS arm64 wheel carries no owner library:
-its libkomira.dylib links the C archives of its closure (the libraries above
-among them) statically, so whatever of that third-party
-code it calls is inside libkomira.dylib, under the same notices.
+when a file uses that codec. No wheel carries an owner library: libkomira.so
+and libkomira.dylib link the C archives of their closure (the libraries above
+among them) statically, so whatever of that third-party code it calls is
+inside libkomira, under the same notices.
 
 The Mojo runtime: Modular's libraries, carried in the wheel
 -----------------------------------------------------------
