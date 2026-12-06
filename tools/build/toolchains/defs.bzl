@@ -109,9 +109,8 @@ CXX_TOOLCHAIN_ATTRS = dict(
     launcher = _TOOLCHAINS + "zig_cc_launcher",
     # The same target as the Mojo link steps, so C objects link into Mojo
     # binaries. The CPU is the row's floor variant (x86-64-v2), not the Mojo
-    # `target_cpu`: the native owners are shared libraries that every variant
-    # of libkomira loads, and the C a Mojo link embeds is in every variant
-    # too, so C must run on the lowest CPU the row ships for.
+    # `target_cpu`: the C a Mojo link embeds, libkomira's C archives among it,
+    # is in every variant, so C must run on the lowest CPU the row ships for.
     target = MOJO_TOOLCHAIN_ATTRS["cc_target"],
     target_cpu = floor_variant(row("linux-x86_64"))["target_cpu"],
     zig = _TOOLCHAINS + "zig",

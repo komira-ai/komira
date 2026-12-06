@@ -1,0 +1,62 @@
+{
+ "flt1": {
+  "type": "float",
+  "value": "1.0"
+ },
+ "flt2": {
+  "type": "float",
+  "value": "3.1415"
+ },
+ "flt3": {
+  "type": "float",
+  "value": "-0.01"
+ },
+ "flt4": {
+  "type": "float",
+  "value": "5e+22"
+ },
+ "flt5": {
+  "type": "float",
+  "value": "1000000.0"
+ },
+ "flt6": {
+  "type": "float",
+  "value": "-0.02"
+ },
+ "flt7": {
+  "type": "float",
+  "value": "6.626e-34"
+ },
+ "flt8": {
+  "type": "float",
+  "value": "224617.445991228"
+ },
+ "flt9": {
+  "type": "float",
+  "value": "100000000000.0"
+ },
+ "zero": {
+  "type": "float",
+  "value": "0.0"
+ },
+ "plus-zero": {
+  "type": "float",
+  "value": "0.0"
+ },
+ "minus-zero": {
+  "type": "float",
+  "value": "-0.0"
+ },
+ "exp-zero": {
+  "type": "float",
+  "value": "0.0"
+ },
+ "upper-exp": {
+  "type": "float",
+  "value": "100.0"
+ },
+ "exp-plus": {
+  "type": "float",
+  "value": "1500.0"
+ }
+}
