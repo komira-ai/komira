@@ -1861,7 +1861,7 @@ line holds the column names, None when it does not. <code class="docutils litera
 or the number of lines (0 or more) to skip at the start of the file
 before the header, as SQL’s <code class="docutils literal notranslate"><span class="pre">read_csv(...,</span> <span class="pre">skip</span> <span class="pre">=</span> <span class="pre">n)</span></code> does; a list of row
 numbers or a function of the row number, which pandas reads as rows to
-drop, is not built. Needs libkomira ABI 1.12 when <code class="docutils literal notranslate"><span class="pre">skiprows</span></code> is above 0.
+drop, is not built. Needs libkomira ABI 1.13 when <code class="docutils literal notranslate"><span class="pre">skiprows</span></code> is above 0.
 Failures, paths and <code class="docutils literal notranslate"><span class="pre">session</span></code> are as for <code class="docutils literal notranslate"><span class="pre">read_parquet</span></code>. pandas’ chunked
 reading, <code class="docutils literal notranslate"><span class="pre">chunksize</span></code> other than None and <code class="docutils literal notranslate"><span class="pre">iterator</span></code> other than False,
 raises <code class="docutils literal notranslate"><span class="pre">UnsupportedOperation</span></code> before the file is touched.</p>

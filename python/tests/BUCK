@@ -110,19 +110,19 @@ c_shared_lib(
 )
 
 c_shared_lib(
-    name = "fake_v1_11",
-    target_os = True,
-    srcs = ["fake_libkomira.c"],
-    copts = ["-DFAKE_VERSION=1011"],
-    out = "libkomira_fake_v1_11.so",
-)
-
-c_shared_lib(
     name = "fake_v1_12",
     target_os = True,
     srcs = ["fake_libkomira.c"],
     copts = ["-DFAKE_VERSION=1012"],
     out = "libkomira_fake_v1_12.so",
+)
+
+c_shared_lib(
+    name = "fake_v1_13",
+    target_os = True,
+    srcs = ["fake_libkomira.c"],
+    copts = ["-DFAKE_VERSION=1013"],
+    out = "libkomira_fake_v1_13.so",
 )
 
 c_shared_lib(
@@ -344,9 +344,9 @@ _ISA_FIXTURES = [
 ) for p in PYTHONS]
 
 # The CSV skip of the binding read_csv(skiprows=) reaches, on the stand-ins of
-# ABI 1.12 and 1.11: a skip above 0 reaches komira_csv_binding_with_skip with
+# ABI 1.13 and 1.12: a skip above 0 reaches komira_csv_binding_with_skip with
 # the skip as given, a skip of 0 reaches komira_csv_binding whichever library
-# it is, and a 1.11 library refuses a skip above 0 naming ABI 1.12 with no
+# it is, and a 1.12 library refuses a skip above 0 naming ABI 1.13 with no
 # call; a boolean, a non-integer and a negative skip are refused before any
 # call.
 [python_binding_test(
@@ -361,7 +361,7 @@ _ISA_FIXTURES = [
     data = {"fake_v1_{}/libkomira.so".format(v): ":fake_v1_{}".format(v)},
     deps = ["//python:komira"],
     **_ON[p["suffix"]]
-) for p in PYTHONS for v in (11, 12)]
+) for p in PYTHONS for v in (12, 13)]
 
 # Credential objects and sealing them on a session, on the stand-in's fake
 # store: the name grammar and reserved names, each field's type, emptiness,

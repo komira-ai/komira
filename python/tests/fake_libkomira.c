@@ -4,7 +4,7 @@
 // answering a stand-in Arrow C stream, when it is 1.5 or later,
 // komira_register_csv and komira_register_json, when it is 1.6 or later, the
 // run handle calls and komira_sql_stream_run, and when it is 1.7 or later,
-// komira_last_error_code and komira_last_error_step, and when it is 1.12 or
+// komira_last_error_code and komira_last_error_step, and when it is 1.13 or
 // later, komira_csv_binding_with_skip, whose answer names the skip it is given
 // (all below). The tests load it to reach what the real
 // library never does:
@@ -638,8 +638,8 @@ EXPORT int32_t komira_parquet_source(void *ctx, const char *path, int32_t hive_p
 }
 #endif
 
-#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 12
-// ABI 1.12: the CSV binding with a skip, whose answer names the skip it was
+#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 13
+// ABI 1.13: the CSV binding with a skip, whose answer names the skip it was
 // given.
 EXPORT int32_t komira_csv_binding_with_skip(void *ctx, const char *path, uint8_t delimiter, int32_t has_header,
                                             int32_t all_varchar, int64_t skip, uint8_t *b, uint64_t cap,

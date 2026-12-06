@@ -50,13 +50,14 @@
   one SQL statement as batches ready for the Arrow C stream (`sql_result_with`
   over a caller's connectors), and
   `plan_result`, the answer of a serialized plan run with no SQL front end
-  (`STEP_DECODE` names its decode step).
+  (`STEP_DECODE` names its decode step), in its second form under a caller's
+  `RunControl`.
 
 `_c_abi.mojo` is the library's C surface (`komira_abi_version`,
 `komira_ctx_new`, `komira_ctx_new_with_options`, `komira_ctx_free`, `komira_last_error`, `komira_last_error_code`, `komira_last_error_step`, the source and
 render calls, the three credential calls, `komira_sql_stream`,
 `komira_register_csv` and `komira_register_json`, the four run-control
-calls, `komira_sql_stream_run`, `komira_plan_stream`, `komira_register_arrow_stream`,
+calls, `komira_sql_stream_run`, `komira_plan_stream`, `komira_plan_stream_run`, `komira_register_arrow_stream`,
 `komira_add_sql_binding` and `komira_csv_binding_with_skip`). It is the one file that holds pointers and is not part of this
 Mojo package; `libkomira` is built from it by the `libkomira` target.
 """

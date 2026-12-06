@@ -1239,7 +1239,7 @@ def read_csv(
     or the number of lines (0 or more) to skip at the start of the file
     before the header, as SQL's `read_csv(..., skip = n)` does; a list of row
     numbers or a function of the row number, which pandas reads as rows to
-    drop, is not built. Needs libkomira ABI 1.12 when `skiprows` is above 0.
+    drop, is not built. Needs libkomira ABI 1.13 when `skiprows` is above 0.
     Failures, paths and `session` are as for `read_parquet`. pandas' chunked
     reading, `chunksize` other than None and `iterator` other than False,
     raises `UnsupportedOperation` before the file is touched."""
