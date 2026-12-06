@@ -8,6 +8,15 @@
 # absolute path can be longer, so each case enters its directory and names
 # its sockets relative to it, then returns to the directory it started in.
 #
+# The macOS build workers run each test under a sandbox profile that lets a
+# process connect to a Unix socket but not bind one: there `bind(2)` of a
+# socket path fails with EPERM in every directory. On macOS each case that
+# binds first tries one bind in its directory, and when that fails with
+# exactly EPERM it returns at once, saying so on standard output. On Linux,
+# and on a Mac that allows the bind, every case runs. The refusals that need
+# no bind (a missing path, a path too long or empty, accept on a socket that
+# does not listen) run everywhere.
+#
 # Mojo ends a value's life at its last use, and `owner.raw()` is a use that
 # returns a plain number, so each case ends with `_ = owner^` for every socket
 # whose descriptor it passed: otherwise the socket would be closed before the
@@ -84,6 +93,35 @@ def _failure_of_connect(path: String) -> String:
     return "no error"
 
 
+def _bind_is_refused_here(test_name: String) raises -> Bool:
+    """True, after saying so on standard output, when this macOS host refuses
+    to bind a socket path in the working directory with EPERM (the build
+    workers' sandbox). Always False on Linux, and False on macOS for a bind
+    that works or fails any other way, so the case runs and its own
+    `unix_listen` names that failure."""
+    comptime if CompilationTarget.is_macos():
+        var failure = String()
+        try:
+            var probe = unix_listen("bind_probe.sock")
+            _ = probe^
+        except e:
+            failure = String(e)
+        if exists("bind_probe.sock"):
+            remove("bind_probe.sock")
+        if failure != "unix_listen('bind_probe.sock'): " + errno_text(
+            _errno(ErrNo.EPERM)
+        ):
+            return False
+        print(
+            test_name
+            + ": skipped on this macOS host, whose sandbox refuses to bind a"
+            " Unix socket path (bind(2) fails with EPERM)"
+        )
+        return True
+    else:
+        return False
+
+
 def _max_path_bytes() -> Int:
     """The longest path an AF_UNIX address holds (its `sun_path` less the
     NUL)."""
@@ -100,6 +138,11 @@ def _max_path_bytes() -> Int:
 
 def test_a_listener_accepts_a_connection_that_passes_a_descriptor() raises:
     var scratch = _Scratch()
+    if _bind_is_refused_here(
+        "test_a_listener_accepts_a_connection_that_passes_a_descriptor"
+    ):
+        scratch.leave(List[String]())
+        return
     try:
         var listener = unix_listen("s.sock", backlog=4)
         var client = unix_connect("s.sock")
@@ -133,6 +176,11 @@ def test_a_listener_accepts_a_connection_that_passes_a_descriptor() raises:
 
 def test_listening_on_a_path_that_exists_is_eaddrinuse() raises:
     var scratch = _Scratch()
+    if _bind_is_refused_here(
+        "test_listening_on_a_path_that_exists_is_eaddrinuse"
+    ):
+        scratch.leave(List[String]())
+        return
     try:
         var first = unix_listen("s.sock")
         assert_equal(
@@ -162,6 +210,11 @@ def test_connecting_to_a_missing_path_is_enoent() raises:
 
 def test_connecting_to_a_socket_file_nobody_listens_on_is_econnrefused() raises:
     var scratch = _Scratch()
+    if _bind_is_refused_here(
+        "test_connecting_to_a_socket_file_nobody_listens_on_is_econnrefused"
+    ):
+        scratch.leave(List[String]())
+        return
     try:
         _ = unix_listen("gone.sock")  # closed at once; the file stays
         assert_true(exists("gone.sock"))
@@ -174,14 +227,27 @@ def test_connecting_to_a_socket_file_nobody_listens_on_is_econnrefused() raises:
         scratch.leave(_names("gone.sock"))
 
 
-def test_the_longest_path_an_address_holds_is_accepted_and_one_more_refused() raises:
+def test_the_longest_path_an_address_holds_is_accepted() raises:
     var scratch = _Scratch()
+    if _bind_is_refused_here(
+        "test_the_longest_path_an_address_holds_is_accepted"
+    ):
+        scratch.leave(List[String]())
+        return
     var longest = String("a") * _max_path_bytes()
-    var too_long = longest + "a"
     try:
         var listener = unix_listen(longest)
         var client = unix_connect(longest)
         assert_true(listener.is_valid() and client.is_valid())
+        assert_true(exists(longest), "the socket file is at the longest path")
+    finally:
+        scratch.leave(_names(longest))
+
+
+def test_a_path_one_byte_longer_than_an_address_holds_is_enametoolong() raises:
+    var scratch = _Scratch()
+    var too_long = String("a") * (_max_path_bytes() + 1)
+    try:
         var refused = errno_text(_errno(ErrNo.ENAMETOOLONG))
         assert_equal(
             _failure_of_listen(too_long),
@@ -193,7 +259,7 @@ def test_the_longest_path_an_address_holds_is_accepted_and_one_more_refused() ra
         )
         assert_false(exists(too_long), "nothing was bound at the long path")
     finally:
-        scratch.leave(_names(longest))
+        scratch.leave(List[String]())
 
 
 def test_an_empty_path_is_einval() raises:
