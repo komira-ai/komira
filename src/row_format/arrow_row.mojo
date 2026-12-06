@@ -98,8 +98,8 @@ comptime ARROW_ROW_NULL_LAST: UInt8 = 0xFF   # null under NULLS_LAST inversion
 #
 # We re-declare the aliases here (instead of importing from row_block.mojo)
 # to keep this module a pure-byte primitive — same layering invariant as
-# `hashing`'s `xxh3.mojo`. Any drift in these values vs row_block.mojo is caught by
-# the `eval_test_arrow_row` cross-check test.
+# `hashing`'s `xxh3.mojo`. Any drift in these values vs row_block.mojo is
+# caught by the `eval_test_arrow_row` cross-check test.
 
 comptime DT_I64: UInt8 = 1
 comptime DT_F64: UInt8 = 2

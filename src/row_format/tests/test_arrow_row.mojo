@@ -13,8 +13,7 @@
 #     documented examples.
 #   * STRING / BINARY raises.
 #
-# Discovery: test fns calling encode_row_keys_for_sort must carry `raises`
-# (as tests calling xxh3_64_scalar_bytes do).
+# Discovery: test fns calling encode_row_keys_for_sort must carry `raises`.
 # =============================================================================
 
 from std.memory import bitcast
@@ -71,8 +70,8 @@ from row_format.arrow_row import (
 # =============================================================================
 # THE DRIFT DETECTOR — `arrow_row.mojo` re-declares `row_block.mojo`'s DType
 # tag table instead of importing it, to keep itself a pure-byte primitive
-# (same layering invariant as `hashing`'s `xxh3.mojo`). That duplication is deliberate;
-# it being UNCHECKED was not.
+# (same layering invariant as `hashing`'s `xxh3.mojo`). That duplication is
+# deliberate; it being UNCHECKED was not.
 #
 # ⚠ `arrow_row.mojo` has claimed since it was written that "any drift in
 # these values vs row_block.mojo is caught by the `eval_test_arrow_row`

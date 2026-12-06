@@ -177,7 +177,7 @@ COVERAGE_BRANCH_GATE = {
     "komira//src/protobuf:protobuf": "its two tests' branches all classify (106 arms of 2 files)",
     "komira//src/resources:resources": "its test's branches all classify (2 arms of 1 file)",
     "komira//src/retry:retry": "its six tests' branches all classify (74 arms of 4 files)",
-    "komira//src/row_format:row_format": "its nine tests' branches all classify (682 arms of 5 files)",
+    "komira//src/row_format:row_format": "its tests' branches all classify",
     "komira//src/scalar_arithmetic:scalar_arithmetic": "its test's branches all classify (24 arms of 1 file)",
     "komira//src/secret_registry:secret_registry": "its test's branches all classify (16 arms of 2 files)",
     "komira//src/secret_store:secret_store": "its test's branches all classify (10 arms of 2 files)",

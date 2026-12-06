@@ -59,8 +59,8 @@
 #     | `_xxh3_k_secret`           | `XXH3_kSecret`               |
 #
 # Encapsulation invariants:
-#   * Zero `UnsafePointer` in any PUBLIC function signature. The single
-#     public entry `xxh3_64_scalar_bytes` accepts `List[UInt8]` (safe);
+#   * Zero `UnsafePointer` in any PUBLIC function signature. The public
+#     entries accept `List[UInt8]` and `Span[UInt8, _]` (safe);
 #     pointer arithmetic is confined to private (`_`-prefixed) helpers
 #     including `_xxh3_64_dispatch`, which is consumed only by
 #     `row_format`'s `row_block.mojo:_hash_row_bytes` and

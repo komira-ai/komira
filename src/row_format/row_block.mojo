@@ -3051,7 +3051,8 @@ def _hash_var_payload[
     var rem = len(payload)
     # SAFETY: the pointer is derived from the caller's borrowed Span and is
     # consumed entirely within this frame by the xxh3 kernel of `hashing` — the
-    # same private hand-off `_hash_row_bytes` makes for the fixed region. Every chunk read is inside `[0, len(payload))`.
+    # same private hand-off `_hash_row_bytes` makes for the fixed region.
+    # Every chunk read is inside `[0, len(payload))`.
     var base = payload.unsafe_ptr()
     while rem > XXH3_MAX_KEY_LEN:
         h = _xxh3_64_dispatch(base + off, XXH3_MAX_KEY_LEN, h)
