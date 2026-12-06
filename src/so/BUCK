@@ -7,22 +7,6 @@ load("@komira//tools/build/platforms:isa_variants.bzl", "floor_variant", "varian
 load("@komira//tools/build/platforms:table.bzl", "row")
 load("@komira//tools/build/toolchains:defs.bzl", "variant_toolchain")
 
-# The shared libraries of the C code the library owns; libkomira links each as
-# NEEDED, and the C driver below stages the same ones beside it.
-NATIVE_OWNERS = [
-    "//src/async_rt:komira_async_native",
-    "//src/async_api:komira_async_api_native",
-    "//src/compression:komira_compression_native",
-    "//src/crypto:komira_crypto_native",
-    "//src/fs:komira_fs_native",
-    "//src/http_core:komira_http_core_native",
-    "//src/libc:komira_libc_native",
-    "//src/metrics:komira_metrics_native",
-    "//src/objectstore:komira_objectstore_native",
-    "//src/parquet_codec:komira_parquet_codec_native",
-    "//src/scan_source:komira_scan_source_native",
-]
-
 # The C ABI of komira's one shared library, libkomira: the status codes, the
 # ABI version, the session behind a context handle (the last error, an
 # `sdk_exec` EngineContext, so `deps` is sdk_exec's closure and sdk_exec, and
@@ -227,6 +211,7 @@ mojo_library(
         "tests/test_gcs_binding.mojo",
         "tests/test_gcs_store_fs.mojo",
         "tests/test_parquet_source.mojo",
+        "tests/test_plan_cancel.mojo",
         "tests/test_plan_result.mojo",
         "tests/test_register_arrow.mojo",
         "tests/test_register_patterns.mojo",
@@ -253,8 +238,8 @@ mojo_library(
     visibility = ["PUBLIC"],
 )
 
-# libkomira.so (libkomira.dylib on macOS arm64): the exports `exports` below
-# lists, and nothing else in the dynamic symbol table (`exports_exact`). Every context it creates owns
+# libkomira.so (libkomira.dylib on macOS arm64): the exports below, and nothing else
+# in the dynamic symbol table (`exports_exact`). Every context it creates owns
 # an engine (sdk_exec's EngineContext) whose workers start in komira_ctx_new.
 # komira_sql_stream runs SQL on that engine and answers an Arrow C stream; the
 # C driver below (c_abi_check) reads those streams through komira.h.
@@ -262,7 +247,8 @@ mojo_library(
 # komira_run_cancel and komira_run_progress another thread may call while the
 # run is in flight.
 # komira_plan_stream runs a serialized plan on the same engine, with no SQL
-# front end, and answers the same way.
+# front end, and answers the same way; komira_plan_stream_run is that call
+# under a run handle, as komira_sql_stream_run is for SQL.
 # komira_register_arrow_stream goes the other way: it drains a caller's
 # Arrow C stream into a table the session holds, and releases it.
 # komira_add_sql_binding binds a table name to the bytes of a WireBoundSource:
@@ -271,7 +257,7 @@ mojo_library(
 # then reads them through the object store.
 # It is published only if every gate driver passes, each of which dlopens it
 # with RTLD_NOW and calls it as a foreign host would:
-#   gate_version       the version is 1011 (1.11);
+#   gate_version       the version is 1012 (1.12);
 #   gate_new_free      handles are non-NULL, distinct and hold separate sessions,
 #                      freeing NULL is a no-op, and a context (with its
 #                      engine's workers) is created and freed again;
@@ -288,10 +274,6 @@ mojo_library(
 #   gate_register_parquet  a Parquet file is registered by name; NULL ctx -1,
 #                      NULL name or path -2, a missing or non-Parquet file -3
 #                      with the reader's message as the last error;
-#   gate_native_owners (Linux) the library's DT_NEEDED entries (ELF dynamic
-#                      section) name each native_owners SONAME; an owner
-#                      dropped from the list is embedded silently and fails
-#                      here;
 #   gate_parquet_schema, gate_csv_binding, gate_json_binding, gate_plan_render
 #                      a good input through the two-call protocol, NULL ctx -1,
 #                      NULL input or out_len -2, a bad file or plan -3 with a
@@ -366,6 +348,7 @@ _LIBKOMIRA = dict(
         "komira_run_progress",
         "komira_sql_stream_run",
         "komira_plan_stream",
+        "komira_plan_stream_run",
         "komira_register_arrow_stream",
         "komira_add_sql_binding",
     ],
@@ -390,20 +373,15 @@ _LIBKOMIRA = dict(
         "tests/gate/gate_register_parquet.mojo",
         "tests/gate/gate_two_call.mojo",
         "tests/gate/gate_version.mojo",
-    ] + select({
-        "DEFAULT": ["tests/gate/gate_native_owners.mojo"],
-        "prelude//os/constraints:macos": [],
-    }),
+    ],
+    # No `native_owners`: on every platform the C archives of the closure are
+    # linked into the one library (libkomira.so, libkomira.dylib), whose
+    # version script (exported symbols list on macOS) keeps them out of its
+    # ABI, so a package carries it as one shared native.
+    # //tools/build/package/libkomira:libkomira_single_file_test holds the
+    # Linux `[mojo_host_dist]` to that one file and its NEEDED entries to
+    # glibc and the Mojo runtime.
     deps = [":so"],
-    # macOS arm64: no owner libraries. A native owner is an ELF shared
-    # library (tools/build/native/shared.bzl); on macOS the C archives of the
-    # closure are linked into libkomira.dylib, whose exported symbols list
-    # keeps them out of its ABI, and gate_native_owners, which reads the ELF
-    # dynamic section, is not one of its gates.
-    native_owners = select({
-        "DEFAULT": NATIVE_OWNERS,
-        "prelude//os/constraints:macos": [],
-    }),
 )
 
 mojo_shared_lib(
@@ -487,6 +465,7 @@ staged_files(
         "tests/c/abort_driver.c",
         "tests/c/binding_cases.h",
         "tests/c/plan_cases.h",
+        "tests/c/plan_run_cases.h",
     ],
 )
 
@@ -498,6 +477,7 @@ cxx_binary(
         "binding_cases.h": ":c_driver_files[tests/c/binding_cases.h]",
         "komira.h": ":komira_abi",
         "plan_cases.h": ":c_driver_files[tests/c/plan_cases.h]",
+        "plan_run_cases.h": ":c_driver_files[tests/c/plan_run_cases.h]",
     },
     header_namespace = "",
     # The run-handle cases call komira_run_cancel and komira_run_progress from
@@ -560,11 +540,22 @@ cxx_binary(
 # (KOMIRA_STEP_LOWER at lower, KOMIRA_STEP_NONE otherwise), and a good plan
 # follows on the same context with no step or code left; a plan's stream
 # outlives komira_ctx_free.
+# And it runs that plan through komira_plan_stream_run under a run handle
+# (plan_run_cases.h): NULL ctx -1, NULL plan, run or out -2 with the named last
+# error, a plan_len over the bound -5 unread, each counting nothing; a run
+# nobody cancels answers what komira_plan_stream answers (the three-row file
+# and the no-row fixture) with done equal to total, and a second run doubles
+# both; a handle cancelled before the call is -6 with the QUERY_CANCELLED last
+# error word for word, step execute and *out untouched, counting its segments
+# and finishing none; under it, bytes that are not a plan stay -3 at decode
+# and a missing file -3 at lower, counting nothing; the context answers after;
+# a second thread's run in flight is read with every reading at least the one
+# before and done at most total; a cancel while it is in flight gives 0 or -6
+# and the context answers after.
 komira_c_abi_check(
     name = "c_abi_check",
     driver = ":abi_driver",
     lib = ":libkomira",
-    native_owners = NATIVE_OWNERS,
     data = {"two_columns.parquet": "tests/fixtures/two_columns.parquet"},
 )
 
@@ -593,5 +584,4 @@ komira_c_abi_check(
     name = "abort_check",
     driver = ":abort_driver",
     lib = ":libkomira",
-    native_owners = NATIVE_OWNERS,
 )

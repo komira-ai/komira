@@ -1,9 +1,8 @@
-# The dynamic symbol table defines exactly the exports `_exports` lists (BUCK's
-# `exports`), and nothing else.
+# The dynamic symbol table defines exactly the exports `_exports` names, and nothing else.
 #
 # A gate driver of //src/so:libkomira. It has no dependency. The
 # exports check proves those names resolve; this proves no other name is
-# defined. On Linux it reads ./libkomira.so as an ELF64 file, walks the
+# defined, and that each of them is. On Linux it reads ./libkomira.so as an ELF64 file, walks the
 # SHT_DYNSYM section and lists every defined symbol: an `@export` the BUCK
 # `exports` list omits, a symbol of a static C dependency, or a linker marker
 # (`_init`, `_end`) shows up here unless the version script of `exports_exact`
@@ -69,43 +68,46 @@ def _defined_dynsyms(data: List[UInt8]) raises -> List[String]:
 
 
 def _exports() -> List[String]:
-    """The names BUCK's `exports` lists, one per line: the count the symbol
-    table is held to is the length of this list, so a new export adds a line
-    and edits no number."""
+    """The names `//src/so:libkomira` exports, as its BUCK `exports` list
+    names them."""
     var names = List[String]()
-    names.append("komira_abi_version")
-    names.append("komira_ctx_new")
-    names.append("komira_ctx_free")
-    names.append("komira_last_error")
-    names.append("komira_last_error_code")
-    names.append("komira_last_error_step")
-    names.append("komira_register_parquet")
-    names.append("komira_parquet_schema")
-    names.append("komira_parquet_source")
-    names.append("komira_csv_binding")
-    names.append("komira_json_binding")
-    names.append("komira_plan_render")
-    names.append("komira_credential_add")
-    names.append("komira_credential_set")
-    names.append("komira_credential_seal")
-    names.append("komira_sql_stream")
-    names.append("komira_ctx_new_with_options")
-    names.append("komira_register_csv")
-    names.append("komira_register_json")
-    names.append("komira_run_new")
-    names.append("komira_run_free")
-    names.append("komira_run_cancel")
-    names.append("komira_run_progress")
-    names.append("komira_sql_stream_run")
-    names.append("komira_plan_stream")
-    names.append("komira_register_arrow_stream")
-    names.append("komira_add_sql_binding")
+    for name in [
+        "komira_abi_version",
+        "komira_ctx_new",
+        "komira_ctx_free",
+        "komira_last_error",
+        "komira_last_error_code",
+        "komira_last_error_step",
+        "komira_register_parquet",
+        "komira_parquet_schema",
+        "komira_parquet_source",
+        "komira_csv_binding",
+        "komira_json_binding",
+        "komira_plan_render",
+        "komira_credential_add",
+        "komira_credential_set",
+        "komira_credential_seal",
+        "komira_sql_stream",
+        "komira_ctx_new_with_options",
+        "komira_register_csv",
+        "komira_register_json",
+        "komira_run_new",
+        "komira_run_free",
+        "komira_run_cancel",
+        "komira_run_progress",
+        "komira_sql_stream_run",
+        "komira_plan_stream",
+        "komira_plan_stream_run",
+        "komira_register_arrow_stream",
+        "komira_add_sql_binding",
+    ]:
+        names.append(String(name))
     return names^
 
 
 def _is_export(name: String, exports: List[String]) -> Bool:
-    for i in range(len(exports)):
-        if exports[i] == name:
+    for export in exports:
+        if name == export:
             return True
     return False
 
@@ -121,8 +123,8 @@ def main() raises:
                 print("UNEXPECTED EXPORT: " + String(name))
                 extra += 1
     else:
-        var exports = _exports()
         var names = _defined_dynsyms(Path(LIB).read_bytes())
+        var exports = _exports()
         var seen = 0
         for name in names:
             if _is_export(name, exports):
