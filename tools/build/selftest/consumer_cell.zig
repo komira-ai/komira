@@ -33,8 +33,8 @@ const lib = @import("lib/lib.zig");
 
 const JSON = "komira//src/json:json";
 const TOOL = "komira//tools/build/readme_examples:tool";
-const PLANTED_BUCK = "tools/build/readme_examples/BUCK";
-const PLANTED = "komira//tools/build/readme_examples:consumer_cell_planted";
+const TESTS_LABEL_BUCK = "tools/build/readme_examples/BUCK";
+const TESTS_LABEL_TARGET = "komira//tools/build/readme_examples:consumer_cell_tests_label";
 
 /// `git <words>` in `cwd`, with an identity and no hooks or signing of the
 /// machine's: its stdout, or the scenario fails (error.Git) naming its stderr.
@@ -161,15 +161,15 @@ fn body(c: *lib.Ctx) !void {
     }
 
     // One target of the README tool's package naming the tests cell.
-    const buck = try read(c, snap, PLANTED_BUCK);
-    try write(c, snap, PLANTED_BUCK, try std.fmt.allocPrint(c.a, "{s}\nfilegroup(\n    name = \"consumer_cell_planted\",\n    srcs = [\"tests//functional/readme_examples/source_first:fixture\"],\n)\n", .{buck}));
-    const planted = try commit(c, snap, "a target naming the tests cell");
-    try configure(c, snap, consumer, planted);
+    const buck = try read(c, snap, TESTS_LABEL_BUCK);
+    try write(c, snap, TESTS_LABEL_BUCK, try std.fmt.allocPrint(c.a, "{s}\nfilegroup(\n    name = \"consumer_cell_tests_label\",\n    srcs = [\"tests//functional/readme_examples/source_first:fixture\"],\n)\n", .{buck}));
+    const with_label = try commit(c, snap, "a target naming the tests cell");
+    try configure(c, snap, consumer, with_label);
     try c.refusals(&.{.{
         .name = "tests_label_refused",
         .target = JSON,
         .text = "unknown cell alias: `tests`",
-        .also = &.{"`" ++ PLANTED ++ "`"},
+        .also = &.{"`" ++ TESTS_LABEL_TARGET ++ "`"},
         .cwd = consumer,
     }});
 }
