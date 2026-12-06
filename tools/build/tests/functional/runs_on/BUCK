@@ -1,0 +1,209 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library", "mojo_shared_lib", "mojo_test")
+load("@komira//tools/build/mojo:runs_on.bzl", "mojo_defines_check", "mopm_build_settings_check")
+load("@komira//tools/build/mojo:setting_reads.bzl", "setting_reads_wired")
+
+# Where a program runs: `runs_on` and `host`, and `-c mopm.runs_on` and
+# `-c mopm.host` over them (tools/build/mojo/runs_on.bzl, README.md "Where a
+# program runs"). Every target here builds. The refused inputs are
+# tests//negative/runs_on, and the selftest scenarios analysis_refusals_mojo
+# and config_refusals require each refusal's message.
+#
+# In this cell a fixture may set `mopm_runs_on` and `mopm_host`, the
+# attributes the macros fill from `-c mopm.runs_on` and `-c mopm.host`, so one
+# build holds every input of the table. config_refusals passes the real `-c`.
+
+# Every row of the table of mopm's spec/build-settings.md (the copy,
+# tools/build/mojo/spec/build-settings.md) gives, through the rules' resolver,
+# the defines or the message the row says. It builds green only when every
+# row holds; the rows that fail are named.
+mopm_build_settings_check(
+    name = "table",
+    spec = "komira//tools/build/mojo:build-settings.md",
+)
+
+# One program per input of the table's Linux rows that compiles. `build`,
+# `build <file.mojo>` and `run` are one input here: a mojo_binary. Each prints
+# the defines its compile was given (show_setting.mojo), and its
+# expected_stdout makes that a validation of its build.
+_PROGRAMS = [
+    # (name, the line it prints, attributes)
+    ("bin_aws_lambda", "aws-lambda none", {"runs_on": "aws-lambda"}),
+    ("bin_aws_lambda_cfg_cloud_run", "cloud-run none", {"mopm_runs_on": "cloud-run", "runs_on": "aws-lambda"}),
+    ("bin_aws_lambda_cfg_machine_owned", "machine owned", {"mopm_host": "owned", "mopm_runs_on": "machine", "runs_on": "aws-lambda"}),
+    ("bin_cfg_aws_lambda", "aws-lambda none", {"mopm_runs_on": "aws-lambda"}),
+    ("bin_cfg_cloud_run", "cloud-run none", {"mopm_runs_on": "cloud-run"}),
+    ("bin_cfg_machine_owned", "machine owned", {"mopm_host": "owned", "mopm_runs_on": "machine"}),
+    ("bin_cfg_machine_shared", "machine shared", {"mopm_host": "shared", "mopm_runs_on": "machine"}),
+    ("bin_cloud_run", "cloud-run none", {"runs_on": "cloud-run"}),
+    ("bin_machine_owned", "machine owned", {"host": "owned", "runs_on": "machine"}),
+    ("bin_machine_owned_cfg_aws_lambda", "aws-lambda none", {"host": "owned", "mopm_runs_on": "aws-lambda", "runs_on": "machine"}),
+    ("bin_machine_owned_cfg_cloud_run", "cloud-run none", {"host": "owned", "mopm_runs_on": "cloud-run", "runs_on": "machine"}),
+    ("bin_machine_owned_cfg_machine_shared", "machine shared", {"host": "owned", "mopm_host": "shared", "mopm_runs_on": "machine", "runs_on": "machine"}),
+    ("bin_machine_shared", "machine shared", {"host": "shared", "runs_on": "machine"}),
+    ("bin_machine_shared_cfg_host_owned", "machine owned", {"host": "shared", "mopm_host": "owned", "runs_on": "machine"}),
+    ("bin_none", "none none", {}),
+]
+
+[mojo_binary(
+    name = name,
+    srcs = ["show_setting.mojo"],
+    expected_stdout = line + "\n",
+    optimization_level = "1",
+    **attrs
+) for name, line, attrs in _PROGRAMS]
+
+# The table's `test` rows on Linux that compile: each test passes only when
+# its compile was given the setting its WANT_ defines name.
+_TESTS = [
+    ("test_machine_owned", {"defines": ["WANT_HOST=owned", "WANT_RUNS_ON=machine"], "host": "owned", "runs_on": "machine"}),
+    ("test_machine_owned_cfg_aws_lambda", {"defines": ["WANT_RUNS_ON=aws-lambda"], "host": "owned", "mopm_runs_on": "aws-lambda", "runs_on": "machine"}),
+    ("test_none", {}),
+]
+
+[mojo_test(
+    name = name,
+    srcs = ["test_setting.mojo"],
+    **attrs
+) for name, attrs in _TESTS]
+
+# The defines go after the assert level and before the target's own defines.
+mojo_binary(
+    name = "bin_order",
+    srcs = ["show_setting.mojo"],
+    assert_level = "all",
+    defines = ["KOMIRA_RUNS_ON_PROBE=1"],
+    expected_stdout = "machine owned\n",
+    host = "owned",
+    optimization_level = "1",
+    runs_on = "machine",
+)
+
+# C-ABI shared libraries: the library's compile carries the setting; its
+# gate drivers, programs of their own, carry none.
+mojo_shared_lib(
+    name = "so_cfg_cloud_run",
+    srcs = ["probe.mojo"],
+    exports = ["runs_on_probe"],
+    mopm_runs_on = "cloud-run",
+)
+
+mojo_shared_lib(
+    name = "so_machine_owned",
+    srcs = ["probe.mojo"],
+    exports = ["runs_on_probe"],
+    host = "owned",
+    runs_on = "machine",
+)
+
+mojo_shared_lib(
+    name = "so_none",
+    srcs = ["probe.mojo"],
+    exports = ["runs_on_probe"],
+)
+
+# An entry library reads the setting in a function body; the program that
+# calls it prints what it read: the program's setting reaches the
+# precompiled package's code.
+mojo_library(
+    name = "entry_lib",
+    srcs = [
+        "entry/__init__.mojo",
+        "entry/place.mojo",
+    ],
+    conda = False,
+    entry = True,
+    import_name = "runs_on_entry",
+    readme = False,
+)
+
+mojo_binary(
+    name = "bin_entry_cloud_run",
+    srcs = ["show_place.mojo"],
+    deps = [":entry_lib"],
+    expected_stdout = "cloud-run\n",
+    optimization_level = "1",
+    runs_on = "cloud-run",
+)
+
+# A library that reads no setting (its comments and a longer name do not
+# count), with a welded test that is given no setting.
+mojo_library(
+    name = "plain_lib",
+    srcs = [
+        "plain/__init__.mojo",
+        "plain/value.mojo",
+    ],
+    conda = False,
+    import_name = "runs_on_plain",
+    readme = False,
+    test_srcs = ["plain/tests/test_value.mojo"],
+)
+
+# Each library returns the `setting_reads` validation, so building it runs
+# the check of its sources.
+setting_reads_wired(
+    name = "reads_wired",
+    libraries = [
+        ":entry_lib",
+        ":plain_lib",
+    ],
+)
+
+# The `-D` text of each compile, read from what the compile puts on its
+# command line (MojoDefinesInfo): one row per target and action category.
+# An empty text is a compile with no define.
+mojo_defines_check(
+    name = "defines",
+    rows = [
+        (":bin_aws_lambda", "mojo_build", "-D MOPM_RUNS_ON=aws-lambda"),
+        (":bin_aws_lambda_cfg_cloud_run", "mojo_build", "-D MOPM_RUNS_ON=cloud-run"),
+        (":bin_aws_lambda_cfg_machine_owned", "mojo_build", "-D MOPM_RUNS_ON=machine -D MOPM_HOST=owned"),
+        (":bin_cfg_aws_lambda", "mojo_build", "-D MOPM_RUNS_ON=aws-lambda"),
+        (":bin_cfg_aws_lambda", "mojo_build_shared", "-D MOPM_RUNS_ON=aws-lambda"),
+        (":bin_cfg_cloud_run", "mojo_build", "-D MOPM_RUNS_ON=cloud-run"),
+        (":bin_cfg_machine_owned", "mojo_build", "-D MOPM_RUNS_ON=machine -D MOPM_HOST=owned"),
+        (":bin_cfg_machine_shared", "mojo_build", "-D MOPM_RUNS_ON=machine -D MOPM_HOST=shared"),
+        (":bin_cloud_run", "mojo_build", "-D MOPM_RUNS_ON=cloud-run"),
+        (":bin_entry_cloud_run", "mojo_build", "-D MOPM_RUNS_ON=cloud-run"),
+        (":bin_machine_owned", "mojo_build", "-D MOPM_RUNS_ON=machine -D MOPM_HOST=owned"),
+        (":bin_machine_owned", "mojo_build_shared", "-D MOPM_RUNS_ON=machine -D MOPM_HOST=owned"),
+        (":bin_machine_owned_cfg_aws_lambda", "mojo_build", "-D MOPM_RUNS_ON=aws-lambda"),
+        (":bin_machine_owned_cfg_cloud_run", "mojo_build", "-D MOPM_RUNS_ON=cloud-run"),
+        (":bin_machine_owned_cfg_machine_shared", "mojo_build", "-D MOPM_RUNS_ON=machine -D MOPM_HOST=shared"),
+        (":bin_machine_shared", "mojo_build", "-D MOPM_RUNS_ON=machine -D MOPM_HOST=shared"),
+        (":bin_machine_shared_cfg_host_owned", "mojo_build", "-D MOPM_RUNS_ON=machine -D MOPM_HOST=owned"),
+        (":bin_none", "mojo_build", ""),
+        (":bin_none", "mojo_build_shared", ""),
+        (":bin_order", "mojo_build", "-D ASSERT=all -D MOPM_RUNS_ON=machine -D MOPM_HOST=owned -D KOMIRA_RUNS_ON_PROBE=1"),
+        (":bin_order", "mojo_build_shared", "-D ASSERT=all -D MOPM_RUNS_ON=machine -D MOPM_HOST=owned -D KOMIRA_RUNS_ON_PROBE=1"),
+        (":plain_lib", "mojo_build_test", ""),
+        (":so_cfg_cloud_run", "mojo_build_gate_driver", ""),
+        (":so_cfg_cloud_run", "mojo_build_shared_lib", "-D MOPM_RUNS_ON=cloud-run"),
+        (":so_machine_owned", "mojo_build_gate_driver", ""),
+        (":so_machine_owned", "mojo_build_shared_lib", "-D MOPM_RUNS_ON=machine -D MOPM_HOST=owned"),
+        (":so_none", "mojo_build_shared_lib", ""),
+        (":test_machine_owned", "mojo_build_test", "-D MOPM_RUNS_ON=machine -D MOPM_HOST=owned -D WANT_HOST=owned -D WANT_RUNS_ON=machine"),
+        (":test_machine_owned_cfg_aws_lambda", "mojo_build_test", "-D MOPM_RUNS_ON=aws-lambda -D WANT_RUNS_ON=aws-lambda"),
+        (":test_none", "mojo_build_test", ""),
+    ],
+)
+
+# The cases of the table check and of the library source check that must be
+# refused (tests//negative/runs_on): each builds green only while its check
+# refuses it with the findings it names. This is the target that builds them
+# in the pull request check.
+filegroup(
+    name = "cases",
+    srcs = [
+        "//negative/runs_on:" + name
+        for name in [
+            "reads_comment_and_longer_name",
+            "reads_entry_function_body",
+            "reads_entry_module_level",
+            "reads_first_path",
+            "reads_library_host",
+            "reads_library_runs_on",
+            "table_wrong_rows",
+        ]
+    ],
+)

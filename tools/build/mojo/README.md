@@ -609,6 +609,81 @@ is not capped. `mojo_binary`'s apply to its `[shared]` library too.
 Test 49 ([`tests/README.md`](../tests/README.md#49-assert-level-defines-and-memory-cap))
 reads the commands and runs the fixtures.
 
+## Where a program runs: runs_on and host
+
+```python
+mojo_binary(..., runs_on = "aws-lambda")
+mojo_binary(..., runs_on = "machine", host = "owned")   # one worker per core
+mojo_test(..., runs_on = "cloud-run")
+mojo_shared_lib(..., runs_on = "machine", host = "shared")
+
+mojo_library(..., entry = True)   # an entry library: may read the setting
+```
+
+```sh
+./buck2 build //path:program -c mopm.runs_on=cloud-run              # this build only
+./buck2 build //path:program -c mopm.runs_on=machine -c mopm.host=shared
+```
+
+A program says where it runs, and is compiled for that place
+(komira-ai/mopm, docs/design/build-settings.md). `runs_on` is
+`"aws-lambda"`, `"cloud-run"` or `"machine"`; `host` is `"shared"` or
+`"owned"`, only with `runs_on = "machine"` and required there. They are
+attributes of `mojo_binary` (and its `[shared]`), `mojo_shared_lib` and
+`mojo_test`, in [`runs_on.bzl`](runs_on.bzl): the setting belongs to the
+target that compiles a program, as its optimization level does.
+
+- **The defines.** The setting is `-D MOPM_RUNS_ON=<place>` and, on a
+  machine, `-D MOPM_HOST=<host>`, on the target's own compiles (a binary and
+  its `[shared]`, a test and its coverage build, a shared library and its
+  coverage build; not a shared library's gate drivers), after the assert
+  level and before `defines` ([Assert level, defines and memory
+  cap](#assert-level-defines-and-memory-cap)). `defines` may not name
+  `MOPM_RUNS_ON` or `MOPM_HOST`. A target that sets neither attribute,
+  built without the `-c` keys, writes no define: its commands and action
+  keys are what they were before the attributes existed. A library's
+  `mojo precompile` and its welded tests are never given the setting, under
+  `-c` too: a `.mojoc` is the same for every place.
+- **`-c mopm.runs_on` and `-c mopm.host`** override the attributes for one
+  build, as mopm's `--runs-on` and `--host` override `[build]`.
+  `-c mopm.runs_on` replaces both attributes, so the host then comes from
+  `-c mopm.host` alone; `-c mopm.host` alone keeps `runs_on` and replaces
+  the host. The macros read the keys when the BUCK file is loaded and pass
+  them as `mopm_runs_on` and `mopm_host`, which a BUCK file may not set
+  (a fixture of the tests cell may, to stand for the keys). The keys apply
+  to every program, test and shared library of the build:
+  `-c mopm.runs_on=machine` without `-c mopm.host` refuses each of them.
+  Buck2 reads an empty value (`-c mopm.runs_on=`) as no value.
+- **The check.** The attributes are checked first, then the merged setting,
+  at analysis, with mopm's messages in komira's words: `-c mopm.runs_on=<v>`
+  for `--runs-on <v>`, `-c mopm.host=<v>` for `--host <v>`, the attribute
+  `runs_on` for `[build] runs-on`. A program or shared library built for
+  macOS may not run on `aws-lambda` or `cloud-run`; a test may. The table
+  of every input, its defines or its message, is mopm's
+  `spec/build-settings.md`; `tools/build/mojo/spec/build-settings.md`
+  is a copy of it, byte for byte, as komira-ai/mopm#429 merged it, and
+  [`tests//functional/runs_on:table`](../tests/functional/runs_on/BUCK)
+  holds the rules to every row of it.
+- **Only an entry reads the setting.** A `mojo_library` whose `srcs` name
+  `MOPM_RUNS_ON` or `MOPM_HOST` is refused unless it sets `entry = True`,
+  and an entry library is refused a read at the left margin (a module-level
+  `comptime`): read it in the function body that uses it, where it is
+  settled in the program's `mojo build`. The check is the library's
+  validation `setting_reads` ([`setting_reads.bzl`](setting_reads.bzl)), a
+  text search of its sources, so every build holding the library fails on
+  it; no compile reads its result.
+
+Each compile records the `-D` text it puts on its command line, and the rules
+return the record as `MojoDefinesInfo`. A `mojo_defines_check` target fails
+analysis unless each of its rows (target, action category, text) holds:
+[`tests//functional/runs_on:defines`](../tests/functional/runs_on/BUCK).
+The programs there print the setting their compile was given, held by
+their `expected_stdout`; the refused inputs are in
+[`tests//negative/runs_on`](../tests/negative/runs_on/BUCK), each message
+held by the selftest scenarios
+[`analysis_refusals_mojo`](../selftest/analysis_refusals_mojo.zig) and
+[`config_refusals`](../selftest/config_refusals.zig).
+
 ## Test data, environment and scratch
 
 Every test, a `test_srcs` test of a `mojo_library` or a `mojo_test` run by
@@ -1378,6 +1453,9 @@ rules, sub-targets, scope and fixtures are in [coverage.md](coverage.md).
 | ``<target>: test_defines sets ASSERT; set `test_assert_level` instead`` (or `defines`, `assert_level`) | [`defines.bzl`](defines.bzl) | the assert level is its own attribute |
 | `<target>: defines entry "<e>" is not NAME or NAME=VALUE with NAME an identifier`, `... sets <NAME> twice` | [`defines.bzl`](defines.bzl) | a define the compiler would misread, or two values for one name |
 | `<target>: test_memory_cap_mib is <n>; it must be a number of MiB, or 0 for no cap` | [`defines.bzl`](defines.bzl) | a negative cap |
+| ``<target>: defines sets MOPM_RUNS_ON; set `runs_on` instead`` (or `MOPM_HOST`, `host`) | [`defines.bzl`](defines.bzl) | the build setting is its own pair of attributes |
+| `<target>: runs_on = "<v>" is not a place mopm knows; ...`, `host is only for runs_on = "machine"; ...`, `runs_on = "machine" needs host = ...`, `-c mopm.runs_on=<v>: ...`, `-c mopm.host=<v>: ...` | [`runs_on.bzl`](runs_on.bzl) | the build setting is refused: the attributes, or the `-c` keys over them ([Where a program runs](#where-a-program-runs-runs_on-and-host)) |
+| `<target>: <path>:<line>: a library reads MOPM_RUNS_ON; only an entry reads the build setting. ...` / `an entry library reads <D> outside a function body; ...` | [`setting_reads.bzl`](setting_reads.bzl) | a library source reads the setting; make the code generic over `[RT: Runtime]`, or set `entry = True` on an entry library and read it in a function body |
 | `<target>: test_hang_limit_s = <n> must be a positive number of seconds` | [`test_limit.bzl`](test_limit.bzl) | a hang limit of 0 or less |
 | `hang limit: <label> did not finish within <n> s and was stopped; a test never waits on time, so this means it hung (an event that never came)` | [`gate mojo --hang-limit-s`](../run/README.md) | a welded test (`test_srcs`, a README example, a shared library's gate driver) ran past its `test_hang_limit_s` (default 1800) and was stopped, exit 125 (after `GATED TEST FAILED: <label> (exit 137)`); see [Time limits](#time-limits) |
 | `MEMORY CAP: killed <label> at <n> MiB resident, over its cap of <cap> MiB` | [`gate mojo --mem-cap-mib`](../run/README.md) | the test's resident memory passed its memory cap and it was killed (after `GATED TEST FAILED: <label> (exit 137)`) |

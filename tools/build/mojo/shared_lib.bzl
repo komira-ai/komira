@@ -14,6 +14,7 @@ load(":opt_level.bzl", "SHIPPED_OPT_LEVEL", "TEST_OPT_LEVEL")
 load(":test_limit.bzl", "HANG_LIMIT_ATTRS", "hang_limit_flags")
 load(":system_libs.bzl", "dep_system_libs", "run_args")
 load(":test_runtime.bzl", _test_root = "test_root", gate_mojo = "gate_mojo")
+load(":runs_on.bzl", "MojoDefinesInfo", "RUNS_ON_ATTRS", "setting_args")
 load("@komira//tools/build/bench_salt:bench_salt.bzl", "salted")
 
 # ---- mojo_shared_lib --------------------------------------------------------
@@ -50,6 +51,9 @@ load("@komira//tools/build/bench_salt:bench_salt.bzl", "salted")
 #                  directories below the lib/ it loads from.
 #   force_load     C/C++ libraries linked whole (--whole-archive): every object
 #                  of their archives is in the library, referenced or not.
+#   runs_on, host  the build setting (runs_on.bzl), as on mojo_binary: its
+#                  defines are on the library's compile (and its coverage
+#                  build), not on the gate's drivers, programs of their own.
 #
 # Sub-targets: `[gate]`, `[ungated]`, `[runnable]` (the library with lib/ beside
 # it: the Mojo runtime, the C++ runtime on Linux and each native owner's
@@ -191,6 +195,8 @@ def _shared_lib_impl(ctx):
                 owner_files["lib/" + soname] = so
 
     so_file = out_name + (".dylib" if darwin else ".so")
+    setting = setting_args(ctx, True)
+    defines_seen = {}
     ungated = _build_executable(
         ctx,
         tc,
@@ -205,6 +211,8 @@ def _shared_lib_impl(ctx):
         abi_lib = True,
         link_extra = link_extra,
         link_head = link_head,
+        defines = setting,
+        define_record = defines_seen,
     )
 
     # The gate: each driver is a Mojo program with no dependencies that
@@ -242,7 +250,7 @@ def _shared_lib_impl(ctx):
     markers.append(exports_ok)
     for stem in sorted(drivers.keys()):
         src = drivers[stem]
-        exe = _build_executable(ctx, tc, "gate/{}/{}".format(stem, stem), [src], src, [], ctx.attrs.driver_optimization_level, "mojo_build_gate_driver", stem, None)
+        exe = _build_executable(ctx, tc, "gate/{}/{}".format(stem, stem), [src], src, [], ctx.attrs.driver_optimization_level, "mojo_build_gate_driver", stem, None, define_record = defines_seen)
         root, staged = _test_root(ctx, "gate/{}/root".format(stem), exe, {so_file: ungated} | owner_files)
         marker = ctx.actions.declare_output("gate/{}.passed".format(stem))
         ctx.actions.run(
@@ -332,8 +340,8 @@ def _shared_lib_impl(ctx):
         sub_targets["mojo_host_dist"] = [DefaultInfo(default_output = ctx.actions.copied_dir(out_name + ".mojo_host_dist", host))]
     return [DefaultInfo(
         default_output = public,
-        sub_targets = sub_targets | coverage_shared_lib(ctx, tc, _build_executable, srcs, main, _dep_closure(ctx), _c_link(ctx), link_extra, so_file),
-    ), rerun_info(ctx)]
+        sub_targets = sub_targets | coverage_shared_lib(ctx, tc, _build_executable, srcs, main, _dep_closure(ctx), _c_link(ctx), link_extra, so_file, defines = setting),
+    ), MojoDefinesInfo(defines = defines_seen), rerun_info(ctx)]
 
 mojo_shared_lib_rule = rule(
     impl = _shared_lib_impl,
@@ -353,5 +361,5 @@ mojo_shared_lib_rule = rule(
         "unlisted_exports": attrs.list(attrs.string(), default = []),
         "_so_exports": attrs.exec_dep(default = "komira//tools/build/mojo:so_exports"),
         "srcs": attrs.list(attrs.source()),
-    } | _TOOLCHAIN_ATTR | COVERAGE_SHARED_LIB_ATTRS | HANG_LIMIT_ATTRS | RERUN_ATTRS,
+    } | _TOOLCHAIN_ATTR | COVERAGE_SHARED_LIB_ATTRS | HANG_LIMIT_ATTRS | RERUN_ATTRS | RUNS_ON_ATTRS,
 )

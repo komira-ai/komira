@@ -921,13 +921,13 @@ def _check_shared_tools(ctx):
     if ctx.attrs.coverage_mode != COVERAGE_SHARED_LIB_MODE:
         fail("{}: coverage_mode is {}, but the policy's for a shared library is {} (COVERAGE_SHARED_LIB_MODE, tools/build/coverage/policy.bzl)".format(where, ctx.attrs.coverage_mode, COVERAGE_SHARED_LIB_MODE))
 
-def coverage_shared_lib(ctx, tc, build, srcs, main, closure, c_link, link_extra, so_file):
+def coverage_shared_lib(ctx, tc, build, srcs, main, closure, c_link, link_extra, so_file, defines = []):
     """The `coverage` sub-target of a mojo_shared_lib with coverage builds
     (`coverage_debug` set), as {"coverage": ...}; {} without. `build` is
     compile.bzl's _build_executable, and the rest what the release build of
     the library is given: its sources, `main`, the closure of its Mojo
-    dependencies, its C libraries, its extra link arguments and its file
-    name.
+    dependencies, its C libraries, its extra link arguments, its file
+    name and its `-D` arguments (the build setting, runs_on.bzl).
 
     - The library built again at -O0 with line tables through the coverage
       link directory (its sources named by their paths in the package, as
@@ -958,7 +958,7 @@ def coverage_shared_lib(ctx, tc, build, srcs, main, closure, c_link, link_extra,
     # names its sources by their paths in the package, given as data).
     out_name = so_file[:so_file.rfind(".")]
     src_dir = ctx.actions.copied_dir("cov/src/" + out_name, {s.short_path: s for s in srcs})
-    so = build(ctx, tc, "cov/" + so_file, srcs, main, closure, "0", "mojo_build_cov_shared_lib", None, c_link, abi_lib = True, link_extra = link_extra, debug_link = link)
+    so = build(ctx, tc, "cov/" + so_file, srcs, main, closure, "0", "mojo_build_cov_shared_lib", None, c_link, abi_lib = True, link_extra = link_extra, debug_link = link, defines = defines)
     data = {so_file: so} | {s.short_path: s for s in srcs}
     names = [s.short_path for s in [main] + sorted([s for s in srcs if s != main], key = lambda s: s.short_path) if s.is_source]
     bins, runs = {so_file: so}, {}
