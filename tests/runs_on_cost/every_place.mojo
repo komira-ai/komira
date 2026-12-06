@@ -11,7 +11,8 @@
 #
 # The two variables are set by the place itself (a marker of where the
 # program runs, and the address the Lambda client dials); the port and the
-# host kind are flags.
+# host kind are flags. `main` reads them and hands them to place.mojo's
+# `run_every_place` with `_Servers`, which serve the router in each place.
 
 from std.sys import num_physical_cores
 
@@ -27,20 +28,14 @@ from http_server.routing.router import Router
 from http_server.server import HttpServer, HttpServerConfig
 from http_server.serving.serverless_entry import (
     GcpServerlessEntry,
-    parse_serve_port,
     serve_one_iteration_over,
 )
 from libc.posix import _read_env
 
-from app_router import AppRouterType, build_app_router, flag_value
+from app_router import AppRouterType, build_app_router, process_args
 from lambda_client import RuntimeApiTransport
 from lambda_entry import serve_router_on_lambda
-from place import (
-    PLACE_CLOUD_RUN,
-    PLACE_LAMBDA,
-    PLACE_OWNED_HOST,
-    place_of,
-)
+from place import PlaceServer, run_every_place
 
 
 # The idle poll of a listener's loop (µs), as GcpServerlessEntry's.
@@ -49,14 +44,6 @@ comptime _POLL_US: Int32 = 50_000
 
 def _noop_sink() -> NoopSink:
     return NoopSink(_placeholder=UInt8(0))
-
-
-def _serve_lambda(api_address: String) raises:
-    """Poll the Runtime API forever, dispatching each API Gateway event."""
-    var transport = RuntimeApiTransport[KernelTcpConnector](
-        api_address, KernelTcpConnector(_placeholder=UInt8(0))
-    )
-    _ = serve_router_on_lambda(transport, -1)
 
 
 def _serve_listener[RT: Runtime](port: UInt16, runtime_name: String) raises:
@@ -79,19 +66,22 @@ def _serve_listener[RT: Runtime](port: UInt16, runtime_name: String) raises:
         )
 
 
-def main() raises:
-    var lambda_api = _read_env("AWS_LAMBDA_RUNTIME_API")
-    var place = place_of(
-        lambda_api, _read_env("K_SERVICE"), flag_value("--host")
-    )
-    if place == PLACE_LAMBDA:
-        _serve_lambda(lambda_api)
-        return
-    var port = parse_serve_port(flag_value("--port"))
-    if place == PLACE_CLOUD_RUN:
+struct _Servers(PlaceServer):
+    """The servers of each place, each serving the router forever."""
+
+    def __init__(out self):
+        pass
+
+    def serve_on_lambda(mut self, api_address: String) raises:
+        var transport = RuntimeApiTransport[KernelTcpConnector](
+            api_address, KernelTcpConnector(_placeholder=UInt8(0))
+        )
+        _ = serve_router_on_lambda(transport, -1)
+
+    def serve_on_cloud_run(mut self, port: UInt16) raises:
         GcpServerlessEntry(port=port).serve(build_app_router())
-        return
-    if place == PLACE_OWNED_HOST:
+
+    def serve_on_owned_host(mut self, port: UInt16) raises:
         # The machine is the program's own: one pinned worker per core. The
         # workers run while the listener serves on this thread.
         var rt = PerCoreAsyncRuntime[NoopSink](
@@ -104,5 +94,18 @@ def main() raises:
             port, String("PerCoreAsyncRuntime")
         )
         _ = rt^
-        return
-    _serve_listener[BlockingRuntime[NoopSink]](port, String("BlockingRuntime"))
+
+    def serve_on_shared_host(mut self, port: UInt16) raises:
+        _serve_listener[BlockingRuntime[NoopSink]](
+            port, String("BlockingRuntime")
+        )
+
+
+def main() raises:
+    var servers = _Servers()
+    run_every_place(
+        process_args(),
+        _read_env("AWS_LAMBDA_RUNTIME_API"),
+        _read_env("K_SERVICE"),
+        servers,
+    )

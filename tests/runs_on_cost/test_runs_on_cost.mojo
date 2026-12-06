@@ -1,8 +1,9 @@
 # The behaviour of the two runs_on_cost programs' own code, with no socket:
 #
 #   * the router (app_router.mojo) answers its two routes, 404 and 405;
-#   * the flag reader and every_place's choice of place (place.mojo) from the
-#     place markers and --host;
+#   * the flag reader, and each program's command line: one_place's port, and
+#     every_place's `run_every_place` (place.mojo) over a server that records
+#     which place it was asked to serve and on what port or address;
 #   * the Runtime API client (lambda_client.mojo) over a ScriptedConnector:
 #     the request each call puts on the wire, what it returns, and that it
 #     raises on an answer the API does not give;
@@ -20,7 +21,7 @@ from http_core.codec.types import HttpMethod, HttpRequest, HttpResponse
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
 from http_server.serving.serverless_entry import parse_serve_port
 
-from app_router import build_app_router, flag_in
+from app_router import build_app_router, cli_port, flag_in
 from lambda_client import RUNTIME_API_VERSION, RuntimeApiTransport, error_json
 from lambda_entry import serve_router_on_lambda
 from place import (
@@ -28,7 +29,9 @@ from place import (
     PLACE_LAMBDA,
     PLACE_OWNED_HOST,
     PLACE_SHARED_HOST,
+    PlaceServer,
     place_of,
+    run_every_place,
 )
 
 
@@ -175,6 +178,90 @@ def test_place_of_markers_win_over_the_flag() raises:
     assert_equal(
         place_of(String(""), String("svc"), String("owned")), PLACE_CLOUD_RUN
     )
+
+
+struct _Recorder(PlaceServer):
+    """A PlaceServer that records the one call it gets instead of serving."""
+
+    var served: String
+
+    def __init__(out self):
+        self.served = String("")
+
+    def serve_on_lambda(mut self, api_address: String) raises:
+        self.served = String("lambda ") + api_address
+
+    def serve_on_cloud_run(mut self, port: UInt16) raises:
+        self.served = String("cloud_run ") + String(Int(port))
+
+    def serve_on_owned_host(mut self, port: UInt16) raises:
+        self.served = String("owned_host ") + String(Int(port))
+
+    def serve_on_shared_host(mut self, port: UInt16) raises:
+        self.served = String("shared_host ") + String(Int(port))
+
+
+def _every_place(
+    args: List[String], lambda_api: String, k_service: String
+) raises -> String:
+    var rec = _Recorder()
+    run_every_place(args, lambda_api, k_service, rec)
+    return rec.served.copy()
+
+
+def test_every_place_serves_lambda_at_the_marker_address() raises:
+    # The flags do not matter on Lambda: the address is the marker's value.
+    var args: List[String] = ["every_place", "--port", "9000", "--host", "owned"]
+    assert_equal(
+        _every_place(args, String(_API), String("svc")),
+        String("lambda ") + _API,
+    )
+
+
+def test_every_place_serves_cloud_run_on_the_port_flag() raises:
+    var args: List[String] = ["every_place", "--port", "9000", "--host", "owned"]
+    assert_equal(
+        _every_place(args, String(""), String("svc")), String("cloud_run 9000")
+    )
+    var bare: List[String] = ["every_place"]
+    assert_equal(
+        _every_place(bare, String(""), String("svc")), String("cloud_run 8080")
+    )
+
+
+def test_every_place_serves_an_owned_host_with_host_owned() raises:
+    var args: List[String] = ["every_place", "--host", "owned", "--port", "0"]
+    assert_equal(
+        _every_place(args, String(""), String("")), String("owned_host 0")
+    )
+
+
+def test_every_place_serves_a_shared_host_otherwise() raises:
+    var shared: List[String] = ["every_place", "--host", "shared", "--port", "7000"]
+    assert_equal(
+        _every_place(shared, String(""), String("")),
+        String("shared_host 7000"),
+    )
+    # No flags at all: a shared host on Cloud Run's default port.
+    var bare: List[String] = ["every_place"]
+    assert_equal(
+        _every_place(bare, String(""), String("")), String("shared_host 8080")
+    )
+    # An unreadable port is the default port, as GcpServerlessEntry reads it.
+    var bad_port: List[String] = ["every_place", "--port", "http"]
+    assert_equal(
+        _every_place(bad_port, String(""), String("")),
+        String("shared_host 8080"),
+    )
+
+
+def test_one_place_port_from_the_command_line() raises:
+    var with_port: List[String] = ["one_place", "--port", "9000"]
+    assert_equal(Int(cli_port(with_port)), 9000)
+    var without: List[String] = ["one_place"]
+    assert_equal(Int(cli_port(without)), 8080)
+    var too_big: List[String] = ["one_place", "--port", "70000"]
+    assert_equal(Int(cli_port(too_big)), 8080)
 
 
 # ----------------------------------------------------------------------------
@@ -360,6 +447,11 @@ def main() raises:
     test_flag_in_is_empty_when_absent_or_last()
     test_place_of_each_place()
     test_place_of_markers_win_over_the_flag()
+    test_every_place_serves_lambda_at_the_marker_address()
+    test_every_place_serves_cloud_run_on_the_port_flag()
+    test_every_place_serves_an_owned_host_with_host_owned()
+    test_every_place_serves_a_shared_host_otherwise()
+    test_one_place_port_from_the_command_line()
     test_next_invocation_returns_the_id_and_the_event()
     test_next_invocation_without_a_request_id_raises()
     test_next_invocation_not_200_raises()

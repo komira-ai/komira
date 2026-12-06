@@ -1,6 +1,6 @@
 # The request router both programs of this package serve: two routes, the
-# same file for every place. A program built for one place and a program
-# with every place compiled in differ only in their `main`.
+# same file for every place. The program built for one place and the program
+# with every place compiled in both serve it.
 
 from std.sys import argv
 
@@ -9,6 +9,7 @@ from async_rt.runtime.runtime_trait import Runtime
 
 from http_core.codec.types import HttpMethod, HttpRequest, HttpResponse
 from http_server.routing.route import AppRouter, Route, RouteBlock
+from http_server.serving.serverless_entry import parse_serve_port
 
 
 struct HealthzRoute(Movable, Deinitable, Route):
@@ -62,13 +63,18 @@ def build_app_router() raises -> AppRouterType:
     )
 
 
-def flag_value(name: String) raises -> String:
-    """The value after `name` on this process's command line, or "" when it
-    is absent."""
+def process_args() raises -> List[String]:
+    """This process's command line, `args[0]` the program."""
     var args = List[String]()
     for a in argv():
         args.append(String(a))
-    return flag_in(args, name)
+    return args^
+
+
+def cli_port(args: List[String]) -> UInt16:
+    """The port both programs listen on: `--port <n>` in `args`, read as
+    GcpServerlessEntry's `parse_serve_port` reads it (8080 when absent)."""
+    return parse_serve_port(flag_in(args, String("--port")))
 
 
 def flag_in(args: List[String], name: String) -> String:

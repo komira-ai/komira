@@ -14,9 +14,10 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_test")
 # Both are built at the shipped optimization level (3, mojo_binary's
 # default). The measurement asserts no size or time and runs neither program.
 # The pull request check builds both programs and runs test_runs_on_cost,
-# which holds the programs' own code: the router, the flags, the choice of
-# place, the Runtime API client, and the Lambda arm end to end over a
-# scripted Runtime API.
+# which holds the programs' own code: the router, the flags, each program's
+# command line (every_place's over a server that records the place and port
+# it was asked to serve on), the Runtime API client, and the Lambda arm end
+# to end over a scripted Runtime API.
 
 mojo_binary(
     name = "every_place",

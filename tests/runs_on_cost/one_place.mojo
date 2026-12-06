@@ -3,15 +3,10 @@
 #
 #   one_place [--port <n>]      (default 8080, Cloud Run's)
 
-from http_server.serving.serverless_entry import (
-    GcpServerlessEntry,
-    parse_serve_port,
-)
+from http_server.serving.serverless_entry import GcpServerlessEntry
 
-from app_router import build_app_router, flag_value
+from app_router import build_app_router, cli_port, process_args
 
 
 def main() raises:
-    GcpServerlessEntry(port=parse_serve_port(flag_value("--port"))).serve(
-        build_app_router()
-    )
+    GcpServerlessEntry(port=cli_port(process_args())).serve(build_app_router())
