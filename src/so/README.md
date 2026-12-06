@@ -294,7 +294,7 @@ that refused, and so does one of `komira_plan_stream` at `bind` (a write's
 destination), `optimize`, `lower` or `execute` (one at `decode` has `KOMIRA_STEP_NONE`, as `decode` is no step
 of the SQL pipeline); a `KOMIRA_ERR_ENGINE` of `komira_register_parquet`,
 `komira_parquet_schema`, `komira_parquet_source`, `komira_csv_binding`,
-`komira_json_binding` or a credential call has `KOMIRA_STEP_BIND`; every other error (a NULL argument, a
+`komira_csv_binding_with_skip`, `komira_json_binding` or a credential call has `KOMIRA_STEP_BIND`; every other error (a NULL argument, a
 too-long input, a text that is not UTF-8 for `komira_sql_stream`, a column the
 stream cannot carry, `komira_plan_render`) has `KOMIRA_STEP_NONE`. The code is
 computed from the reason by `error_code` (`session.mojo`): `SQL syntax error: `
@@ -315,7 +315,7 @@ string the caller keeps alive for the call; one that is not valid UTF-8 is
 refused (-3, with a last error) before it is used.
 
 A `path` of `komira_register_parquet`, `_csv`, `_json`, `komira_parquet_schema`, `komira_parquet_source`,
-`komira_csv_binding` and `komira_json_binding` is a local path. One that starts with `<scheme>://` (the
+`komira_csv_binding`, `komira_csv_binding_with_skip` and `komira_json_binding` is a local path. One that starts with `<scheme>://` (the
 scheme is a letter, then letters, digits, `+`, `.` or `-`) is refused first with `STORAGE_URL_REFUSED`,
 step `bind`, and the last error is the reason alone, without a step prefix. The reason says
 `'<url>' is a URL, and a local file path is read here`, then one of three things: for `s3`, `s3a`, `gs`,
