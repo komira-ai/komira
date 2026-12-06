@@ -13,14 +13,14 @@ pub const Pin = struct {
 const ORIGIN = "git_origin = ";
 const COMMIT = "commit_hash = ";
 
-/// The pin of `[external_cell_<cell>]` in `config`, or null when the section,
+/// The pin of `[external_cell_<cell>]` in `buckconfig`, or null when the section,
 /// or one of its two keys, is missing.
-pub fn pin(a: std.mem.Allocator, config: []const u8, cell: []const u8) !?Pin {
+pub fn pin(a: std.mem.Allocator, buckconfig: []const u8, cell: []const u8) !?Pin {
     const header = try std.fmt.allocPrint(a, "[external_cell_{s}]", .{cell});
     var origin: ?[]const u8 = null;
     var commit: ?[]const u8 = null;
     var inside = false;
-    var it = std.mem.splitScalar(u8, config, '\n');
+    var it = std.mem.splitScalar(u8, buckconfig, '\n');
     while (it.next()) |raw| {
         const line = std.mem.trim(u8, raw, " \t\r");
         if (std.mem.startsWith(u8, line, "[")) {
