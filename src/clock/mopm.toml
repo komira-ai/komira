@@ -1,7 +1,7 @@
 [package]
 name = "komira-ai/clock"
 version = "0.1.0"
-description = "The process clocks: monotonic nanoseconds, wall-clock milliseconds and microseconds, and the calling thread's CPU nanoseconds."
+description = "The process clocks: monotonic nanoseconds, wall-clock milliseconds and microseconds, and the calling thread's CPU nanoseconds; and the Clock trait, with the machine's monotonic clock and a manual clock a test moves."
 license = "Apache-2.0"
 repository = "https://github.com/komira-ai/komira"
 readme = "README.md"
