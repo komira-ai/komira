@@ -1,3 +1,4 @@
+load("@komira//tools/build/mojo:cxx.bzl", "staged_files")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_shared_lib")
 load("@komira//tools/build/node:defs.bzl", "c_shared_lib")
 
@@ -8,7 +9,10 @@ load("@komira//tools/build/node:defs.bzl", "c_shared_lib")
 # `komira._lib` is the one module that holds a foreign pointer
 # (tests/pointer_lint_ffi.tsv); every public name holds a value. It compiles
 # no engine code: the engine is the shared library, opened by name from the
-# loader's search path at the first `Session()`.
+# loader's search path at the first `Session()`. On a library of ABI 1.12 a
+# frame's plan runs under a run handle, on a helper thread, with a SIGINT
+# latch, both in the C of `:komira_mojo_run` (native/komira_mojo_run.c), the
+# one C library this package links.
 #
 # `lib_dirs` gives every run of the welded tests and of the README examples
 # (and of any library that depends on this one) libkomira's directory as
@@ -46,6 +50,7 @@ mojo_library(
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
     # The full transitive closure of the Mojo libraries this package builds on.
     deps = [
+        ":komira_mojo_run",
         "//src/arrow:arrow",
         "//src/arrow_ipc:arrow_ipc",
         "//src/async_api:async_api",
@@ -95,6 +100,20 @@ mojo_library(
             "standin/runs.lib": ":standin_runs",
         },
     },
+    visibility = ["PUBLIC"],
+)
+
+# The C the package links (native/komira_mojo_run.c, whose header says what
+# it holds): the helper thread a plan runs on and the SIGINT latch.
+staged_files(
+    name = "run_files",
+    srcs = ["native/komira_mojo_run.c"],
+)
+
+cxx_library(
+    name = "komira_mojo_run",
+    srcs = [":run_files[native/komira_mojo_run.c]"],
+    compiler_flags = ["-O2", "-Wall", "-Werror"],
     visibility = ["PUBLIC"],
 )
 
