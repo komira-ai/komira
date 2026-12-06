@@ -87,6 +87,13 @@ fn read(c: *lib.Ctx, root: []const u8, rel: []const u8) ![]const u8 {
 }
 
 fn write(c: *lib.Ctx, root: []const u8, rel: []const u8, bytes: []const u8) !void {
+    writeIn(root, rel, bytes) catch |e| {
+        c.fail("cannot write {s} in {s}: {s}", .{ rel, root, @errorName(e) });
+        return error.Write;
+    };
+}
+
+fn writeIn(root: []const u8, rel: []const u8, bytes: []const u8) !void {
     var d = try std.fs.openDirAbsolute(root, .{});
     defer d.close();
     if (std.fs.path.dirname(rel)) |p| try d.makePath(p);
