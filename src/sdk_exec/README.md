@@ -55,7 +55,7 @@ do is a free function in a module of its own.
 | `engine_write` | `write_copy_result(batch, dest, fmt, codec, dialect)`: the result batch as a file at the local path `dest` in the format `fmt` (a CSV file in the `csv.csv_write_dialect.CsvWriteDialect` `dialect`, DuckDB's defaults when it is left out), through `fs.atomic_write.write_file_atomic` (all or nothing), returning the rows written; `write_parquet_result(batch, dest, codec)` and `write_text_result(batch, dest, fmt, codec, dialect)` (CSV or JSON), which it calls; `check_copy_columns(batch, dest, fmt, dialect)`, the refusals of a result's columns before anything is written; `count_result(rows)`, the one-row BIGINT `Count` batch a COPY answers; `check_copy_target(dest, fmt, codec)`, the refusals of a URL and of lz4 for CSV or JSON |
 | `engine_write_partitioned` | `write_partitioned_result(batch, dest, fmt, codec, partition_by, dialect)`: a `COPY ... (PARTITION_BY (...))` result as DuckDB writes it, one `<column>=<value>` directory level per partition column and one `data_0.<ext>` file per distinct combination (`partition_file_name`), written with `engine_write`'s `write_copy_result` (a CSV file in `dialect`), returning the rows written; `check_partitioned_target(dest, partition_by)`, the refusals of a target that is a file or a directory holding anything (`COPY_TARGET_EXISTS`) and of a missing parent directory (`STORAGE_NOT_FOUND`); `partition_value_segment(value)`, a value's escaped directory text |
 | `engine_write_text` | `encode_csv(batch, dialect)` and `encode_ndjson(batch)`: the bytes DuckDB's COPY writes for a result as CSV (in `dialect`, DuckDB's defaults when it is left out) and as newline-delimited JSON; `formatted_timestamp(type)`, the timestamp types TIMESTAMPFORMAT applies to; `compress_text(bytes, codec)`, the whole file as gzip or zstd; `text_writable(type)`; and the cell texts they are made of, `csv_double_text`, `json_double_text`, `date_text`, `decimal_text` |
-| `engine_plan` | `run_plan(ctx, plan) -> SqlOutcome`: a logical plan that is already built (decoded from a `WirePlanEnvelope` by `plan_wire.plan_from_bytes`, or built in Mojo) optimized, lowered and run, with no SQL front end: the module imports none of `sql`'s tokenizer, parser, binder or front end, and a scan leaf carries its own source, so no table need be registered. `run_plan_batch(ctx, plan, opener, step)` is those three steps, which `run_sql` runs after it binds, so both doors share one route from the optimizer down. `run_plan_write(ctx, plan, target)` (and `run_plan_write(ctx, plan, target, opener)`) is the plan door's `COPY <plan> TO <target>`: it refuses the destination as `COPY ... TO` does, at step `bind` and before the plan runs or a file is touched (`STORAGE_URL_REFUSED` for a path with `://`, `COPY_COMPRESSION_UNSUPPORTED` for CSV or JSON with lz4), runs the plan's three steps, writes the result with `engine_write`'s `write_copy_result` and answers `count_result(rows)`, the one-row BIGINT `Count`; the bytes of the file are the ones `run_sql` writes for the same rows. A target with `partition_by` is also checked by `check_partitioned_target` at `bind` and written by `write_partitioned_result`, the tree `COPY ... (PARTITION_BY (...))` writes. `optimize_for_run(plan)` is `optimize` (refusing a plan that needs a scalar subquery executed first, `OPTIMIZE_UNRESOLVED_SCALAR`) and then `plan_cse_eliminate`, which holds each subtree the plan repeats once (a CTE read twice, two equal UNION ALL branches) so lowering cuts it once and every reference reads it (`lowering.cut_shared`). Nothing raises: `SqlOutcome.refusal` holds the step (`optimize`, `lower`, `execute`) and that step's own message. `run_plan_with(ctx, plan, opener)` runs with the opener a scan of a bucket is read through. `SqlOutcome`, `SqlRefusal` and those step names (`bind` among them) are defined here |
+| `engine_plan` | `run_plan(ctx, plan) -> SqlOutcome`: a logical plan that is already built (decoded from a `WirePlanEnvelope` by `plan_wire.plan_from_bytes`, or built in Mojo) optimized, lowered and run, with no SQL front end: the module imports none of `sql`'s tokenizer, parser, binder or front end, and a scan leaf carries its own source, so no table need be registered. `run_plan_batch(ctx, plan, opener, step)` is those three steps, which `run_sql` runs after it binds, so both doors share one route from the optimizer down. `run_plan_write(ctx, plan, target)` (and `run_plan_write(ctx, plan, target, opener)`) is the plan door's `COPY <plan> TO <target>`: it refuses the destination as `COPY ... TO` does, at step `bind` and before the plan runs or a file is touched (`STORAGE_URL_REFUSED` for a path with `://`, `COPY_COMPRESSION_UNSUPPORTED` for CSV or JSON with lz4), runs the plan's three steps, writes the result with `engine_write`'s `write_copy_result` and answers `count_result(rows)`, the one-row BIGINT `Count`; the bytes of the file are the ones `run_sql` writes for the same rows. A target with `partition_by` is also checked by `check_partitioned_target` at `bind` and written by `write_partitioned_result`, the tree `COPY ... (PARTITION_BY (...))` writes. `optimize_for_run(plan)` is `optimize` (refusing a plan that needs a scalar subquery executed first, `OPTIMIZE_UNRESOLVED_SCALAR`) and then `plan_cse_eliminate`, which holds each subtree the plan repeats once (a CTE read twice, two equal UNION ALL branches) so lowering cuts it once and every reference reads it (`lowering.cut_shared`). Nothing raises: `SqlOutcome.refusal` holds the step (`optimize`, `lower`, `execute`) and that step's own message. `run_plan_with(ctx, plan, opener)` runs with the opener a scan of a bucket is read through. `run_plan_with(ctx, plan, opener, control)` and `run_plan_write(ctx, plan, target, opener, control)` run under a `RunControl`, as `run_sql`'s form does: a cancel stops the plan's run at its next check, refused at step `execute`; optimize, lower, a write's destination check and its write are not polled. `SqlOutcome`, `SqlRefusal` and those step names (`bind` among them) are defined here |
 | `engine_sql` | `run_sql(ctx, text) -> SqlOutcome`: tokenize and parse, `bind_statement`, then `engine_plan`'s steps (`optimize_for_run`, lower, run), and for a `COPY ... TO` write the file and answer `Count`. Each call adds one to `ctx.statements_parsed` as it starts to parse, so a caller can tell that a run went through the SQL front end. Nothing raises: `SqlOutcome.refusal` holds the step (`parse`, `bind`, `optimize`, `lower`, `execute`), that step's own message, and for `parse` the `SqlPosition` (line and column, from 1) where the text stopped parsing (`SqlRefusal.position`, `None` for every other step and for `run_plan`); `engine_plan`'s `SqlOutcome`, `SqlRefusal`, `OPTIMIZE_UNRESOLVED_SCALAR` and step names are named here too. `run_sql_with(ctx, text, opener)` runs with the opener a scan of a bucket is read through. `run_sql(ctx, text, control)` and `run_sql_with(ctx, text, opener, control)` run under a `RunControl`: a cancel stops the plan's run at its next check and is refused at step `execute` with `pipeline_exec`'s cancelled error; parse, bind, optimize, lower and a COPY's write are not polled |
 | `run_control` | `RunControl`: a cancel token and a segment progress counter (`pipeline_exec.run_progress.RunProgress`) behind a shared handle (`share()`). `cancel()` is one-way and may come from several threads at once: the first call claims the token through an atomic cell and cancels it with `RUN_CANCEL_REASON` (`the caller cancelled the run`), every later one does nothing. `snapshot()` reads the progress (`done` at most `total`); `token()` and `progress()` are what a run is handed |
 | `arrow_result` | `arrow_result(outcome) -> ArrowResult`: the batches of a `SqlOutcome` and their schema, each batch's selection mask applied, checked to cross the Arrow C Stream Interface whole (`arrow_ipc.c_data_stream_check`). Raises with the step and message of a refusal, for an outcome with no batch, and naming a column the export cannot carry |
@@ -275,6 +275,35 @@ var a_rows = run_sql(ctx, "SELECT count(*) AS rows FROM '" + dir + "/by_k/k=a/da
 assert_equal(Int(a_rows.batches[0].column_at(0).as_primitive[DType.int64]().get(0)), 1)
 ```
 
+Under a `RunControl` a plan is cancelled and counted as `run_sql`'s form is
+(`run_plan_write` takes one after its opener the same way):
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from pipeline_exec.source_parquet import LocalOnlyScanFs
+from sdk_exec.engine_context import EngineContext
+from sdk_exec.engine_options import EngineOptions
+from arrow.write_target import WCOMP_SNAPPY, WFMT_PARQUET, WriteTarget
+from sdk_exec.engine_plan import run_plan_with, run_plan_write
+from sdk_exec.run_control import RunControl
+from sql.sql_frontend import plan_from_sql
+
+var ctx = EngineContext(EngineOptions(worker_count=1))
+var query = String("SELECT 1 AS n")
+var control = RunControl()
+var answer = run_plan_with(ctx, plan_from_sql(query, ctx.catalog, ctx.footers), LocalOnlyScanFs(), control)
+assert_equal(answer.batches[0].num_rows(), 1)
+assert_true(control.snapshot().total > 0)
+assert_equal(control.snapshot().done, control.snapshot().total)
+control.cancel()
+var cancelled = run_plan_with(ctx, plan_from_sql(query, ctx.catalog, ctx.footers), LocalOnlyScanFs(), control)
+assert_equal(cancelled.refusal.value().step, "execute")
+# A write takes the control after its opener; a URL destination keeps its `bind` refusal.
+var target = WriteTarget(String("s3://bucket/n.parquet"), WFMT_PARQUET, WCOMP_SNAPPY)
+var refused = run_plan_write(ctx, plan_from_sql(query, ctx.catalog, ctx.footers), target, LocalOnlyScanFs(), control)
+assert_equal(refused.refusal.value().step, "bind")
+```
+
 The encoders on their own:
 
 <!-- mojo-hidden from std.testing import assert_equal -->
@@ -411,7 +440,8 @@ name before it asks for the scans below it:
 `worker_count` and
 `memory_budget_bytes` have a lower bound of 1 and no upper bound. A
 call is cancelled through the `RunControl` it is given (`run_sql(ctx, text,
-control)`), from any thread; a call given none has a token nothing cancels.
+control)`, `run_plan_with(ctx, plan, opener, control)`), from any thread; a
+call given none has a token nothing cancels.
 After a refusal the context is unchanged and runs the next query.
 
 **Subqueries.** An uncorrelated scalar subquery is served in a WHERE (under

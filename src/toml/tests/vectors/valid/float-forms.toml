@@ -1,0 +1,15 @@
+flt1 = +1.0
+flt2 = 3.1415
+flt3 = -0.01
+flt4 = 5e+22
+flt5 = 1e06
+flt6 = -2E-2
+flt7 = 6.626e-34
+flt8 = 224_617.445_991_228
+flt9 = 1_0e1_0
+zero = 0.0
+plus-zero = +0.0
+minus-zero = -0.0
+exp-zero = 0e0
+upper-exp = 1E2
+exp-plus = 1.5e+3
