@@ -185,7 +185,7 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
         ctypes.c_int32,
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.c_int32],
     ),
-    "komira_arrow_binding": (12, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
+    "komira_arrow_binding": (13, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
 }
 
 _log = logging.getLogger("komira")
@@ -620,7 +620,7 @@ class Native:
         return self._out("komira_json_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, b, c, n))
 
     def arrow_binding(self, ctx: int, path: str | os.PathLike[str]) -> bytes:
-        """The `WireScanBinding` bytes of the Arrow IPC file at `path` (ABI 1.12)."""
+        """The `WireScanBinding` bytes of the Arrow IPC file at `path` (ABI 1.13)."""
         c_path = _c_path(path)
         return self._out("komira_arrow_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, b, c, n))
 

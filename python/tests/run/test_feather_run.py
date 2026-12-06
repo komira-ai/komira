@@ -18,7 +18,7 @@ file (`pyarrow.feather.read_table`):
   that is not there are refused at the reader, each with the engine's message
   word for word, and the session answers after each;
 - `columns=` names a column the file lacks: `KeyError`; a library older than
-  1.12 refuses `read_feather` by the call's name (test_minor.py).
+  1.13 refuses `read_feather` by the call's name (test_minor.py).
 
 The test is of the `run/` family (python/tests/BUCK): `feather_run_test` runs
 on the real libkomira on each supported minor, with the generated plan
@@ -310,7 +310,7 @@ def main(args):
     # action started.
     lib_dir = os.path.abspath(args[args.index("--lib-dir") + 1])
     _native.load(os.path.join(lib_dir, "libkomira"))
-    assert komira.abi_version() >= 1012, komira.abi_version()
+    assert komira.abi_version() >= 1013, komira.abi_version()
     for test in TESTS:
         test(lib_dir)
         print("ok", test.__name__)

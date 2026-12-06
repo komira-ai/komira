@@ -400,7 +400,7 @@ class Session:
 
     def _arrow_binding(self, path: str) -> bytes:
         """The `WireScanBinding` bytes of the local Arrow IPC file at the
-        absolute `path` (`komira_arrow_binding`, ABI 1.12): its columns at the
+        absolute `path` (`komira_arrow_binding`, ABI 1.13): its columns at the
         footer's types, read now."""
         with self._held():
             return self._native.arrow_binding(self._live(), path)

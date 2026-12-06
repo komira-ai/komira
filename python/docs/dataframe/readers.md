@@ -42,7 +42,7 @@ strings it stands for, and a `large_string` column reads as a string column (a
 record batch of more than 2 GiB of its text is refused when the frame runs). polars' `write_ipc` writes strings as `utf8_view` unless
 given `compat_level=polars.CompatLevel.oldest()`. The file is read again when the
 frame runs, and a column found with another type than at the reader is refused by
-name. It needs libkomira ABI 1.12.
+name. It needs libkomira ABI 1.13.
 
 `komira.read_orc` is refused by name (newer than 0.1.1623): the engine does not run an ORC scan.
 

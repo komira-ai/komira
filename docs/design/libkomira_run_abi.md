@@ -419,7 +419,7 @@ otherwise fail fast. The port keeps that answer and makes it explicit:
      page).
    - **EXISTS:** every call that can reach a codec (the Parquet, CSV and JSON
      register calls, `komira_add_sql_binding`, the four describe calls (the Arrow IPC binding among them), `komira_sql_stream`,
-     `komira_sql_stream_run` and `komira_plan_stream`; not
+     `komira_sql_stream_run`, `komira_plan_stream` and `komira_plan_stream_run`; not
      `komira_register_arrow_stream`, which reads no file) first opens libz through a
      raising probe (`probe_codec_libraries` in `compression.codec_libraries`),
      so a missing library is -3 at that call. Today the engine is built by `komira_ctx_new`, and the probe runs
