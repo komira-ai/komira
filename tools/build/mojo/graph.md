@@ -29,8 +29,11 @@ other Mojo rules are in [README.md](README.md).
   are `//<package>:<name>[tests]`).
 - **The indexer.** By default, `syntactic`, built from the same pinned archive: a Mojo `def`, `fn`,
   `struct`, `trait`, `alias` or `comptime` at the start of a line is a definition, and it is public when
-  its name does not start with `_`. A target may name another program in `graph_indexer`; any program of
-  the protocol in [graph/README.md](graph/README.md#the-indexer-protocol) will do.
+  its name does not start with `_`. A definition's symbol has one namespace per segment of its source's
+  name without the extension, then the definition: `def f` of `p/lib/__init__.mojo` is
+  `p/lib/__init__/f().`, not `p/lib/f().`, since the indexer reads files, not Mojo's packages. A target
+  may name another program in `graph_indexer`; any program of the protocol in
+  [graph/README.md](graph/README.md#the-indexer-protocol) will do.
 - **The key.** `graph.key` is text:
 
   ```

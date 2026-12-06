@@ -87,7 +87,9 @@ test "a public symbol holding a word of the deny list is refused, on every line 
     defer w.deinit();
     const a = w.arena.allocator();
     const syms = w.read("leak/public.syms");
-    try t.expectEqualStrings("public.syms 1\nbuildrules . //functional/mojo_graph:graphleak . functional/mojo_graph/leak/graphleak/quillfeather_probe().\n", syms);
+    // The indexer names a definition under one namespace per segment of its source's name without the
+    // extension, `__init__` included (graph.md, "The indexer").
+    try t.expectEqualStrings("public.syms 1\nbuildrules . //functional/mojo_graph:graphleak . functional/mojo_graph/leak/graphleak/__init__/quillfeather_probe().\n", syms);
 
     // The finding lines the tool must write, from the files: public.syms's second line, and each line
     // of the KGFI object (split at its newline bytes, as the tool reads text) that holds the word.
