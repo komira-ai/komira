@@ -17,14 +17,12 @@ from std.sys import num_physical_cores
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.reactor.reactor import BACKEND_EPOLL
-from async_rt.runtime.aws_lambda_runtime import AwsLambdaRuntime
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.runtime.runtime import PerCoreAsyncRuntime, PLACEMENT_FIXED
 from async_rt.runtime.runtime_trait import Runtime
 
-from aws_lambda_http.apigw_v2 import AuthorizerHeaderPrefix
-from aws_lambda_http.pump import NoLambdaFlush, run_api_gateway_pump
 from http_core.tls import tls_init
+from http_core.transport.kernel_tcp import KernelTcpConnector
 from http_server.routing.router import Router
 from http_server.server import HttpServer, HttpServerConfig
 from http_server.serving.serverless_entry import (
@@ -36,13 +34,17 @@ from libc.posix import _read_env
 
 from app_router import AppRouterType, build_app_router, flag_value
 from lambda_client import RuntimeApiTransport
+from lambda_entry import serve_router_on_lambda
+from place import (
+    PLACE_CLOUD_RUN,
+    PLACE_LAMBDA,
+    PLACE_OWNED_HOST,
+    place_of,
+)
 
 
 # The idle poll of a listener's loop (µs), as GcpServerlessEntry's.
 comptime _POLL_US: Int32 = 50_000
-
-# The header prefix an API Gateway authorizer's context arrives under.
-comptime _AUTHORIZER_PREFIX = "x-app-authz-"
 
 
 def _noop_sink() -> NoopSink:
@@ -51,20 +53,10 @@ def _noop_sink() -> NoopSink:
 
 def _serve_lambda(api_address: String) raises:
     """Poll the Runtime API forever, dispatching each API Gateway event."""
-    comptime Rt = AwsLambdaRuntime[NoopSink]
-    var rt = Rt.new(_noop_sink())
-    ref reactor = rt.reactor()
-    var transport = RuntimeApiTransport(api_address)
-    var router = build_app_router()
-    var flush = NoLambdaFlush()
-    _ = run_api_gateway_pump[AppRouterType, Rt, RuntimeApiTransport, NoLambdaFlush](
-        transport,
-        router,
-        reactor,
-        flush,
-        AuthorizerHeaderPrefix(String(_AUTHORIZER_PREFIX)),
-        -1,
+    var transport = RuntimeApiTransport[KernelTcpConnector](
+        api_address, KernelTcpConnector(_placeholder=UInt8(0))
     )
+    _ = serve_router_on_lambda(transport, -1)
 
 
 def _serve_listener[RT: Runtime](port: UInt16, runtime_name: String) raises:
@@ -89,14 +81,17 @@ def _serve_listener[RT: Runtime](port: UInt16, runtime_name: String) raises:
 
 def main() raises:
     var lambda_api = _read_env("AWS_LAMBDA_RUNTIME_API")
-    if lambda_api.byte_length() > 0:
+    var place = place_of(
+        lambda_api, _read_env("K_SERVICE"), flag_value("--host")
+    )
+    if place == PLACE_LAMBDA:
         _serve_lambda(lambda_api)
         return
     var port = parse_serve_port(flag_value("--port"))
-    if _read_env("K_SERVICE").byte_length() > 0:
+    if place == PLACE_CLOUD_RUN:
         GcpServerlessEntry(port=port).serve(build_app_router())
         return
-    if flag_value("--host") == "owned":
+    if place == PLACE_OWNED_HOST:
         # The machine is the program's own: one pinned worker per core. The
         # workers run while the listener serves on this thread.
         var rt = PerCoreAsyncRuntime[NoopSink](

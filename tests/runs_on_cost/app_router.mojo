@@ -63,9 +63,18 @@ def build_app_router() raises -> AppRouterType:
 
 
 def flag_value(name: String) raises -> String:
-    """The value after `name` on the command line, or "" when it is absent."""
-    var args = argv()
+    """The value after `name` on this process's command line, or "" when it
+    is absent."""
+    var args = List[String]()
+    for a in argv():
+        args.append(String(a))
+    return flag_in(args, name)
+
+
+def flag_in(args: List[String], name: String) -> String:
+    """The value after `name` in `args` (`args[0]` is the program), or "" when
+    `name` is absent or is the last argument."""
     for i in range(1, len(args) - 1):
-        if String(args[i]) == name:
-            return String(args[i + 1])
+        if args[i] == name:
+            return args[i + 1].copy()
     return String("")

@@ -9,13 +9,23 @@ costs against a program built for one place:
 - `every_place` ([every_place.mojo](every_place.mojo)): one `main` that reads
   `AWS_LAMBDA_RUNTIME_API` and `K_SERVICE` when it starts and serves the same router with the
   Lambda pump on `AwsLambdaRuntime`, with `GcpServerlessEntry`, or with an HTTP listener on
-  `PerCoreAsyncRuntime` or `BlockingRuntime`. [lambda_client.mojo](lambda_client.mojo) is the
-  Runtime API client the Lambda pump needs.
+  `PerCoreAsyncRuntime` or `BlockingRuntime`. [place.mojo](place.mojo) names the place from
+  what the program reads at start, [lambda_client.mojo](lambda_client.mojo) is the Runtime API
+  client the Lambda pump needs, and [lambda_entry.mojo](lambda_entry.mojo) serves the router on
+  Lambda.
 
-Both are built at optimization level 3, `mojo_binary`'s default. Nothing here asserts a size or a
-time, and neither program is run; `./buck2 build //...` builds both, so a change that breaks
-either one fails the build. Run every command below from the repository root, with the build farm
-configured: each build's summary line must read `local: 0`.
+Both are built at optimization level 3, `mojo_binary`'s default. The measurement asserts no size
+or time and runs neither program. The programs' own code is held by
+[test_runs_on_cost.mojo](test_runs_on_cost.mojo), with no socket: the router, the flags, the
+choice of place, the Runtime API client over a scripted connector, and the Lambda arm end to end:
+
+```sh
+./buck2 build //tests/runs_on_cost:one_place //tests/runs_on_cost:every_place
+./buck2 test //tests/runs_on_cost:test_runs_on_cost
+```
+
+Run every command below from the repository root, with the build farm configured: each build's
+summary line must read `local: 0`.
 
 ## Size
 
