@@ -61,7 +61,9 @@ other Mojo rules are in [README.md](README.md).
 - **What is public.** The snapshot holds symbol names, source paths and source lines, so
   `//tools/build/mojo/graph:public` holds it to the rules the repository's own tree is held to
   (`//:public_boundary`: the same date window, and the private deny list when the build is given one),
-  with ledgers that hold nothing: a finding fails the build.
+  with its own ledgers. They hold only what the tree's ledger holds of the same sources when it reaches
+  a `.kgfi` object (a test's pinned calendar day in a constant's name); any other finding fails the
+  build, and a word of the deny list cannot be held.
 
 ## Tests
 

@@ -63,8 +63,8 @@ graph_repo(
 
 # The snapshot is published with the repository's other outputs, so it holds to the rules of the
 # repository's own tree (//:public_boundary, the same window and the same private deny list): no
-# internal name reaches it through a symbol, a path or a source line. Its ledgers hold nothing: a
-# finding fails the build.
+# internal name reaches it through a symbol, a path or a source line. Its holds ledger holds only
+# what the tree's ledger holds of the same sources (public_holds.tsv); any other finding fails the build.
 public_boundary(
     name = "public",
     deny = read_root_config("komira_lint", "public_boundary_deny", None),

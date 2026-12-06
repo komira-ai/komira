@@ -46,7 +46,8 @@ is a small one.
 
 `:repo` is the graph of every library of `//src` in one directory ([graph.md](../graph.md)), and `:public`
 holds it to the public boundary. [`public_holds.tsv`](public_holds.tsv) and
-[`public_hosts.tsv`](public_hosts.tsv) are its ledgers, and they hold nothing.
+[`public_hosts.tsv`](public_hosts.tsv) are its ledgers: a row holds a finding of the snapshot only when
+`tests/public_boundary_holds.tsv` holds the same rule for the source it comes from.
 
 ## Selector agreement
 
