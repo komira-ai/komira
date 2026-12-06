@@ -45,8 +45,8 @@ def _field(e: Expr) raises -> Field:
 
 
 def test_zone_convert_tag_is_named_and_counted() raises:
-    assert_equal(Int(EXPR_ZONE_CONVERT), 28)
-    assert_equal(EXPR_TAG_COUNT, 29)
+    assert_equal(Int(EXPR_ZONE_CONVERT), 29)
+    assert_equal(EXPR_TAG_COUNT, 30)
     assert_equal(expr_tag_name(EXPR_ZONE_CONVERT), "EXPR_ZONE_CONVERT")
 
 

@@ -351,7 +351,7 @@ def test_a_zone_convert_is_refused_by_name_on_encode() raises:
         _ = pplan_to_bytes(_source_bare(), ops)
     except e:
         failure = String(e)
-    assert_equal(failure, PPLAN_WIRE_UNSUPPORTED_EXPR_TAG + ": tag 28")
+    assert_equal(failure, PPLAN_WIRE_UNSUPPORTED_EXPR_TAG + ": tag 29")
 
 
 def _filter_on(var v: ScalarValue) -> Slab[MorselOp]:

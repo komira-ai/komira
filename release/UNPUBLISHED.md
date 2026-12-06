@@ -46,6 +46,10 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`agg`](../src/agg/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`agg_api`](../src/agg_api/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`apns`](../src/apns/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `push_provider`, `secret_store` |
+| [`app_framework`](../src/app_framework/) | depends on an unpublished library | imports `authz_live`, `http_auth`, `identity_token`, `secret_store` |
+| [`app_record`](../src/app_record/) | none | every library it imports is published, and its README.md holds 2 examples |
+| [`app_registry`](../src/app_registry/) | depends on an unpublished library | imports `async_rt`, `db` |
+| [`app_registry_http`](../src/app_registry_http/) | depends on an unpublished library | imports `app_framework`, `app_registry`, `async_rt`, `authz_live`, `db`, `http_auth`, `http_core`, `http_server` |
 | [`arrow`](../src/arrow/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`arrow_ipc`](../src/arrow_ipc/) | depends on an unpublished library | imports `arrow` |
 | [`async_rt`](../src/async_rt/) | native dependency pending | owns C (reactor/_posix_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
@@ -177,6 +181,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`mail_tls`](../src/mail_tls/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`metrics_reader`](../src/metrics_reader/) | depends on an unpublished library | imports `http_core` |
 | [`morsel`](../src/morsel/) | depends on an unpublished library | imports `arrow`, `column_kernels`, `exec_types`, `physical_plan`, `plan_expr`, `plan_ir`, `plan_stats`, `scan_source` |
+| [`mysql_wire`](../src/mysql_wire/) | depends on an unpublished library | imports `async_rt`, `http_core` |
 | [`net`](../src/net/) | depends on an unpublished library | imports `async_rt` |
 | [`notify_client`](../src/notify_client/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `oauth` |
 | [`oauth`](../src/oauth/) | depends on an unpublished library | imports `jose`, `jwks` |
@@ -229,6 +234,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`scan_planning`](../src/scan_planning/) | depends on an unpublished library | imports `arrow`, `fs`, `plan_expr` |
 | [`scan_resolver`](../src/scan_resolver/) | depends on an unpublished library | imports `arrow`, `plan_expr`, `scan_source` |
 | [`scan_source`](../src/scan_source/) | native dependency pending | owns C (native/komira_scan_source_inmem_id.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
+| [`scip_markdown`](../src/scip_markdown/) | depends on an unpublished library | imports `kg_scip` |
 | [`scip_mojo`](../src/scip_mojo/) | depends on an unpublished library | imports `kg_scip` |
 | [`scip_proto`](../src/scip_proto/) | depends on an unpublished library | imports `kg_scip` |
 | [`scip_zig`](../src/scip_zig/) | depends on an unpublished library | imports `kg_scip` |

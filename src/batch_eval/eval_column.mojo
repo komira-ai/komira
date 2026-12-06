@@ -40,6 +40,7 @@ from plan_expr.expr import (
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_REGEXP,
+    EXPR_ROUND_DIGITS,
     EXPR_STRING_FN,
     EXPR_STRING_FN_N,
     EXPR_STRING_OP,
@@ -66,6 +67,7 @@ from .project_access import (
 )
 from .project_cast import _project_cast
 from .project_ops import _project_binary_op, _project_unary_op
+from .project_round_digits import _project_round_digits
 from .project_string import (
     _project_regexp,
     _project_string_fn,
@@ -155,6 +157,11 @@ def _eval_column_expr(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegio
         var r_arr = _column_to_float64(math_right)
         var out2 = eval_math_binary(expr.math_fn2_op(), l_arr, r_arr)
         return Column.from_primitive[DType.float64](out2)
+
+    elif expr.tag == EXPR_ROUND_DIGITS:
+        # `round(x, d)` / `trunc(x, d)` / half-even: child column, then the
+        # rounding kernel of its type.
+        return _project_round_digits(expr, batch)
 
     elif expr.tag == EXPR_ALIAS:
         # Evaluate the child expression; the alias name is handled by the schema

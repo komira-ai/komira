@@ -1,5 +1,6 @@
-"""A LazyFrame's plan: its verbs over a Parquet source, as the bytes of a
-`komira.plan.v1.WirePlanEnvelope` for komira_plan_stream.
+"""A LazyFrame's plan: its verbs over a Parquet source or a CSV or JSON
+binding, as the bytes of a `komira.plan.v1.WirePlanEnvelope` for
+komira_plan_stream, with a write target when the frame is written to a file.
 
 Every node carries its output schema, which the library derives again and
 compares (`PLAN_WIRE_OUTPUT_SCHEMA_DIVERGED` when they differ), so the types
@@ -16,6 +17,11 @@ A group_by's aggregates run as an Aggregate whose outputs are named
 `__komira_agg_<i>`, under a Project that names them; a `sum` is 0 where the
 engine's is NULL (no values), as in polars.
 
+A scan of a binding reads the binding's schema with the layout it declares
+(columnar or row); one that declares neither is refused (RESULT_NOT_READ), as
+Python's encoder refuses it. An envelope with a write target is of version 5,
+the version that carries one; without, of version 4.
+
 What the library would refuse for a reason a user can fix here is refused by
 name first, at stage BIND: a column that is not there (COLUMN_NOT_FOUND), an
 operator over a type it has no rule for or an aggregate where none may be
@@ -29,6 +35,7 @@ from komira_error import (
     EXPRESSION_UNSUPPORTED,
     KomiraError,
     NAME_DUPLICATED,
+    RESULT_NOT_READ,
     Stage,
 )
 from plan_proto.plan import (
@@ -64,7 +71,9 @@ from plan_proto.plan import (
     WirePlanEnvelope,
     WireProjectNode,
     WireRegexp,
+    WireRoundDigits,
     WireScalar,
+    WireScanBinding,
     WireScanNode,
     WireScanSource,
     WireSchema,
@@ -96,6 +105,8 @@ from plan_proto.plan_vocabulary import (
     ScalarTimeUnit,
     SourceOrientation,
     UnaryOp,
+    WriteCompression,
+    WriteFormat,
 )
 from proto_codec import encode_proto
 
@@ -103,6 +114,10 @@ from .expr import Expr, _AGG, _ALIAS, _BINARY, _BOOL, _COL, _FLOAT, _INT, _LEN, 
 
 comptime FORMAT_VERSION: UInt32 = 4
 """The envelope version of a plan with no write target."""
+
+comptime WRITE_FORMAT_VERSION: UInt32 = 5
+"""The envelope version of a plan with a write target, the version that
+carries one."""
 
 # The Arrow type ids of WireField (the engine's ArrowType tags).
 comptime ARROW_BOOL: UInt32 = 1
@@ -165,6 +180,7 @@ def _expr(arm: Int) -> WireExpr:
         List[WireMathFn](), List[WireMathFn2](), List[WireSubstring](), List[WireStringOp](), List[WireRegexp](),
         List[WireStructField](), List[WireStructFieldIdx](), List[WireMapGet](), List[WireJsonExtract](), None,
         List[WireStringFn](), List[WireStringFnN](), List[WireUdfCall](), List[WireUdfApply](),
+        List[WireRoundDigits](),
         List[WireZoneConvert](),
     )
 
@@ -450,6 +466,18 @@ struct Node(Movable):
     var fields: List[WireField]
 
 
+def _scan(var source: WireScanSource, var fields: List[WireField], layout: Int) -> Node:
+    """The scan of `source`, whose columns are `fields`, read in the layout
+    `layout` (a SourceOrientation)."""
+    var node = WireScanNode(
+        source^, True, WireSchema(fields.copy(), List[String](), List[String]()), False,
+        List[String](), False, List[WireExpr](), False, 0, SourceOrientation(layout), False,
+    )
+    var plan = _plan(fields.copy(), 1)
+    plan.scan.append(node^)
+    return Node(plan^, fields^)
+
+
 def scan(var source: WireParquetSource) -> Node:
     """The scan of `source`: its file columns, then its partition columns."""
     var fields = List[WireField]()
@@ -458,13 +486,26 @@ def scan(var source: WireParquetSource) -> Node:
             fields.append(f.copy())
     for f in source.partition_cols:
         fields.append(f.copy())
-    var node = WireScanNode(
-        WireScanSource(1, source^, None), True, WireSchema(fields.copy(), List[String](), List[String]()), False,
-        List[String](), False, List[WireExpr](), False, 0, SourceOrientation(SourceOrientation.SOURCE_KIND_COLUMNAR), False,
-    )
-    var plan = _plan(fields.copy(), 1)
-    plan.scan.append(node^)
-    return Node(plan^, fields^)
+    return _scan(WireScanSource(1, source^, None), fields^, SourceOrientation.SOURCE_KIND_COLUMNAR)
+
+
+def scan_binding(var binding: WireScanBinding) raises KomiraError -> Node:
+    """The scan of the CSV or JSON file `binding` describes: its columns, in
+    the layout it declares. A binding that declares neither the columnar nor
+    the row layout is refused (RESULT_NOT_READ)."""
+    var layout = binding.orientation.value
+    if layout != SourceOrientation.SOURCE_KIND_COLUMNAR and layout != SourceOrientation.SOURCE_KIND_ROW:
+        raise KomiraError(
+            Stage.BIND,
+            String("the binding of ") + binding.name + " declares no columnar or row layout (orientation "
+            + String(layout) + "), so its scan cannot be built",
+            code=String(RESULT_NOT_READ),
+        )
+    var fields = List[WireField]()
+    if binding.schema:
+        for f in binding.schema.value().fields:
+            fields.append(f.copy())
+    return _scan(WireScanSource(2, None, binding^), fields^, layout)
 
 
 def filter(var input: Node, predicates: List[Expr]) raises KomiraError -> Node:
@@ -663,7 +704,11 @@ def head(var input: Node, n: Int) raises KomiraError -> Node:
 
 def build(var source: WireParquetSource, verbs: List[Verb]) raises KomiraError -> Node:
     """The plan of `verbs` over the scan of `source`."""
-    var node = scan(source^)
+    return build_on(scan(source^), verbs)
+
+
+def build_on(var node: Node, verbs: List[Verb]) raises KomiraError -> Node:
+    """The plan of `verbs` over `node`, a scan."""
     for v in verbs:
         if v.kind == FILTER:
             node = filter(node^, v.exprs)
@@ -680,10 +725,19 @@ def build(var source: WireParquetSource, verbs: List[Verb]) raises KomiraError -
     return node^
 
 
-def envelope(var node: Node) -> WirePlanEnvelope:
-    return WirePlanEnvelope(FORMAT_VERSION, node.plan.copy(), Optional[WireWriteTarget](None), List[UdfRef]())
+def write_target(path: String, file_format: Int, codec: Int) -> WireWriteTarget:
+    """A write of the plan's rows to the file `path`, as `file_format` (a
+    WriteFormat) compressed with `codec` (a WriteCompression)."""
+    return WireWriteTarget(path, WriteFormat(file_format), WriteCompression(codec))
 
 
-def encode(var node: Node) raises -> List[UInt8]:
-    """The envelope bytes of `node`'s plan."""
-    return encode_proto(envelope(node^))
+def envelope(var node: Node, var target: Optional[WireWriteTarget] = None) -> WirePlanEnvelope:
+    """The envelope of `node`'s plan: of version 4, or of version 5 with
+    `target`."""
+    var version = WRITE_FORMAT_VERSION if target else FORMAT_VERSION
+    return WirePlanEnvelope(version, node.plan.copy(), target^, List[UdfRef]())
+
+
+def encode(var node: Node, var target: Optional[WireWriteTarget] = None) raises -> List[UInt8]:
+    """The envelope bytes of `node`'s plan, with `target` when one is given."""
+    return encode_proto(envelope(node^, target^))

@@ -10,7 +10,7 @@
 #     timestamp literal. Absent or empty is a naive literal, which is what a
 #     plan written before the field meant, and an absent field writes no
 #     bytes, so a naive literal's encoding is the one it always had.
-#   * `WireExpr.zone_convert` (field 28, arm ordinal 27): a zone conversion
+#   * `WireExpr.zone_convert` (field 29, arm ordinal 28): a zone conversion
 #     with its two zone names and its gap and fold policies.
 #
 # What these tests hold:
@@ -24,7 +24,7 @@
 #     wrote the new fields decodes unchanged (the committed goldens, held by
 #     test_plan_wire_golden_bytes.mojo and test_plan_wire_expr_goldens.mojo,
 #     whose naive timestamp literal encodes to the same bytes it always did).
-#     A decoder that predates them skips field 21 and field 28; each is
+#     A decoder that predates them skips field 21 and field 29; each is
 #     modelled here by clearing what such a decoder keeps.
 #   * the UDF gate descends into a conversion's child.
 # =============================================================================
@@ -484,7 +484,7 @@ def test_a_decoder_that_skips_the_new_scalar_field_reads_the_same_ticks() raises
 
 
 def test_a_decoder_that_skips_the_zone_convert_arm_refuses_the_expression_by_name() raises:
-    """An older decoder skips field 28 and sees a WireExpr with no arm, which
+    """An older decoder skips field 29 and sees a WireExpr with no arm, which
     it refuses by name rather than guessing a node. Modelled by clearing the
     arm's case."""
     var env = _env(_project(_localize()))

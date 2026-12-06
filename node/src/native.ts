@@ -21,6 +21,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import type { ArrowAddon } from "./arrow_import.ts";
+import type { Definition } from "./credentials.ts";
 import { isFile, libraryPath, type Host } from "./cpu.ts";
 import { KomiraError, LibraryLoadError, errorClass, stepOf } from "./errors.ts";
 import { ADDON, NATIVE, defaultHost, platformPackage, platformPackageDir } from "./platform.ts";
@@ -41,6 +42,13 @@ export interface Addon extends ArrowAddon {
   freeSession(session: Handle): Promise<void>;
   /** Runs on the session's own thread; the Promise rejects with the call's status. */
   registerParquet(session: Handle, name: string, path: string): Promise<void>;
+  /**
+   * On the session's thread: seals `credential` (komira_credential_add, _set
+   * for each field, _seal) unless it is null, then komira_add_sql_binding of
+   * `source`, the WireBoundSource bytes. The Promise rejects with the status
+   * of the first call that failed.
+   */
+  addSqlBinding(session: Handle, name: string, source: Uint8Array, credential: Definition | null): Promise<void>;
   /** komira_sql_stream on the session's thread, its stream drained there: a result the Arrow calls read. */
   sql(session: Handle, query: string): Promise<object>;
   sessionStats(): { created: number; freed: number };
