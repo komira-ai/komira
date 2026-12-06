@@ -103,9 +103,10 @@ def _scalar_refusal(e: Expr) -> KomiraError:
     return KomiraError(Stage.RUNTIME, "typed")
 
 
-def _refusal(var verbs: List[Verb]) -> KomiraError:
+def _refusal(var verbs: List[Verb]) raises -> KomiraError:
+    var source = _source(_fields())
     try:
-        _ = build(_source(_fields()), verbs)
+        _ = build(source^, verbs)
     except err:
         return err^
     return KomiraError(Stage.RUNTIME, "built")
