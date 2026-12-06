@@ -310,10 +310,15 @@ runs:
           # behind the upload data the client already wrote to the connection.
           # With buck2's default 10 s to answer, a slow but working connection is
           # dropped with every stream on it (KeepAliveTimedOut), and each retry
-          # resends its file from the start. 60 s lets the PING through that
-          # queue; a connection that is really gone is still dropped, 90 s after
-          # its last read.
-          echo "  grpc_keepalive_timeout_secs = 60"
+          # resends its file from the start. A longer wait also carries the
+          # connection through a freeze of the farm's uplink, which stops all
+          # traffic for up to about 70 s at a time: the farm sends progress on a
+          # running action every 10 s (komira-ai/kbf#2507), so after a freeze
+          # the PING's answer arrives with the first bytes through, and a 120 s
+          # wait outlasts a 70 s freeze. A connection that is really gone is
+          # still dropped, 150 s after its last read (30 s to the PING, 120 s
+          # to its answer).
+          echo "  grpc_keepalive_timeout_secs = 120"
           # At most 4 blobs of one action in flight at once (buck2 sends them all
           # at once by default). Fewer streams share the connection, so each blob
           # finishes sooner, and the answers the client reads keep it from
