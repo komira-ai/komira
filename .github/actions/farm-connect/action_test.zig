@@ -21,6 +21,10 @@
 //!    `max_concurrent_uploads_per_action = 4`, whatever the inputs, so a writer
 //!    that drops either (and leaves buck2's 10 s PING answer and unbounded
 //!    uploads per action) fails every case;
+//!  - every case's buckconfig also holds `cas_ttl_secs = 300` under
+//!    `[buck2_re_client]`, whatever the inputs, so a writer that drops it (and
+//!    leaves buck2 2026-11-15 taking an output or a "present" answer as held
+//!    for its default of 3 h) or writes another value fails every case;
 //!  - with `darwin-config-file`, the macOS keys are written to that file alone
 //!    and the machine buckconfig is the linux-only one, both compared whole, so
 //!    a writer that leaves the keys in the machine buckconfig (and registers the
@@ -292,6 +296,7 @@ const LINUX_ONLY =
     \\  action_cache_address = grpc://re.example.com:8980
     \\  cas_address = grpc://re.example.com:8980
     \\  instance_name = main
+    \\  cas_ttl_secs = 300
     \\  tls = false
     \\  execution_concurrency_limit = 256
     \\  grpc_keepalive_timeout_secs = 60
@@ -320,6 +325,7 @@ test "macOS properties and hosts: both keys under [komira_re], after the linux s
         \\  action_cache_address = grpc://re.example.com:8980
         \\  cas_address = grpc://re.example.com:8980
         \\  instance_name = main
+        \\  cas_ttl_secs = 300
         \\  tls = false
         \\  execution_concurrency_limit = 64
         \\  grpc_keepalive_timeout_secs = 60
@@ -345,6 +351,7 @@ test "macOS library directories: written verbatim after the hosts, spaces and co
         \\  action_cache_address = grpc://re.example.com:8980
         \\  cas_address = grpc://re.example.com:8980
         \\  instance_name = main
+        \\  cas_ttl_secs = 300
         \\  tls = false
         \\  execution_concurrency_limit = 256
         \\  grpc_keepalive_timeout_secs = 60
@@ -371,6 +378,7 @@ test "macOS properties and hosts without library directories write no macos_libr
         \\  action_cache_address = grpc://re.example.com:8980
         \\  cas_address = grpc://re.example.com:8980
         \\  instance_name = main
+        \\  cas_ttl_secs = 300
         \\  tls = false
         \\  execution_concurrency_limit = 256
         \\  grpc_keepalive_timeout_secs = 60
@@ -420,6 +428,7 @@ test "tls true with no CA file: tls = true and no tls_ca_certs (the system's roo
         \\  action_cache_address = grpc://re.example.com:8980
         \\  cas_address = grpc://re.example.com:8980
         \\  instance_name = main
+        \\  cas_ttl_secs = 300
         \\  tls = true
         \\  execution_concurrency_limit = 256
         \\  grpc_keepalive_timeout_secs = 60
@@ -442,6 +451,7 @@ const WITH_BATCH =
     \\  action_cache_address = grpc://re.example.com:8980
     \\  cas_address = grpc://re.example.com:8980
     \\  instance_name = main
+    \\  cas_ttl_secs = 300
     \\  tls = false
     \\  execution_concurrency_limit = 256
     \\  grpc_keepalive_timeout_secs = 60
@@ -486,6 +496,7 @@ test "tls true with a CA file: tls_ca_certs names that path" {
         \\  action_cache_address = grpc://re.example.com:8980
         \\  cas_address = grpc://re.example.com:8980
         \\  instance_name = main
+        \\  cas_ttl_secs = 300
         \\  tls = true
         \\  tls_ca_certs = {s}
         \\  execution_concurrency_limit = 256
