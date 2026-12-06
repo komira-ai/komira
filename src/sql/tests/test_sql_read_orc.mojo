@@ -489,9 +489,10 @@ def test_a_url_path_is_refused_naming_orc() raises:
         " is read here; ORC objects are not read from an object store yet",
     )
     assert_equal(
-        _refusal_of_plan("SELECT a FROM read_orc('ftp://h/k.orc')"),
-        "STORAGE_URL_REFUSED: 'ftp://h/k.orc' is a URL, and a local file path"
-        " is read here; no store of this library reads 'ftp://' locations",
+        _refusal_of_plan("SELECT a FROM read_orc('ftp://example.com/k.orc')"),
+        "STORAGE_URL_REFUSED: 'ftp://example.com/k.orc' is a URL, and a local"
+        " file path is read here; no store of this library reads 'ftp://'"
+        " locations",
     )
 
 
