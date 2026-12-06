@@ -29,7 +29,8 @@ spell the `--` and the option that take the lines that follow.
 | a `.bzl` file | every target of every package whose `BUCK` file loads it, and the dependents |
 | a file under `tools/build/`, `prelude/`, `third_party/`, the pinned buck2, `.buckconfig` | `komira//ci:pr`: the whole check set (`rules.bzl` `WIDEN`) |
 | a file no target owns that no rule names | `komira//ci:pr`: a file the rules cannot map is never dropped |
-| a change to the aggregate's own list (`ci/`) | `komira//ci:pr` |
+| a root marker added or deleted (`ci/roots/`, `ci/test_roots/`) | the root it names while its marker is there, its dependents, and the checks that read the markers: what depends on the targets of `ci/` other than the aggregates (`//:doc_tree` and its checks, `//:release_macos_cases`); `root_markers.bzl` |
+| any other file of the aggregate's package (`ci/BUCK`, a file of the marker trees that names no label) | `komira//ci:pr` |
 | only files that build nothing (`rules.bzl` `INERT`) | fails: `VACUOUS` |
 | no changed file | fails: `EMPTY` |
 | a coverage hold taken out of a `coverage_held`, or a marker deleted while its package stays | fails: `BROKEN`; a hold is never dropped |

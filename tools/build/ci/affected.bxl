@@ -34,10 +34,16 @@
 # paths of their row: a WIDENED answer is DEFAULT (the check set without their
 # roots) and an AFFECTED one loses what depends on them.
 #
+# A root marker of the aggregate's package (ci/roots/, ci/test_roots/) selects the root it
+# names and the checks that read the markers, not the whole check set (root_markers.bzl):
+# the script runs the library over its graph with the markers answered that way. Any other
+# file of `ci/` still widens.
+#
 # The script lives in this cell because the library answers for the cell of the
 # script that is run: `ctx.cell_root()` and the owner query are this cell's.
 
 load("@buildrules//rules/affected:defs.bzl", "affected_answer", "affected_config", "affected_output", "held_config", "make_graph", "without_left_out")
+load(":root_markers.bzl", "with_root_markers")
 load(":rules.bzl", "AGGREGATE", "DEFAULT", "EXCLUDED", "HEAVY", "INERT", "UNIVERSE", "WIDEN")
 
 CONFIG = affected_config(
@@ -59,9 +65,9 @@ CONFIG = affected_config(
 FORMATS = ["labels", "json"]
 
 def selector_graph(g):
-    """The graph the selector answers over: the library's facade `g`. cases.bxl runs the
-    configuration over it."""
-    return g
+    """The graph the selector answers over: the library's facade `g` with the root markers
+    mapped (root_markers.bzl). cases.bxl runs the configuration over it."""
+    return with_root_markers(g, [CONFIG.aggregate, CONFIG.default])
 
 def _impl(ctx):
     # The library's `affected_impl`, over `selector_graph` of its graph.

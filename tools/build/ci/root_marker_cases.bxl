@@ -18,6 +18,7 @@
 
 load("@buildrules//rules/affected:defs.bzl", "AFFECTED", "WIDENED", "affected_answer", "affected_output", "make_graph", "select")
 load(":affected.bxl", "CONFIG", "selector_graph")
+load(":root_markers.bzl", "marker_label", "with_root_markers")
 load(":roots.bzl", "root_label")
 load(":rules.bzl", "UNIVERSE")
 
@@ -147,6 +148,34 @@ def _table_cases():
         selector_graph(_table(["k//ci:pr", "k//ci:pr_default"])),
     )
 
+    # the markers' readers are asked of the graph once per run, however many markers change
+    asked = []
+    t = _table()
+
+    def counting_rdeps(seeds):
+        asked.append(list(seeds))
+        return t.rdeps(seeds)
+
+    g = with_root_markers(struct(exists = t.exists, owners = t.owners, package_targets = t.package_targets, including = t.including, rdeps = counting_rdeps), ["k//ci:pr", "k//ci:pr_default"])
+    g.owners(_MARKER)
+    g.owners(_TEST_MARKER)
+    if asked != [["k//ci:doc_tree", "k//ci:root_files"]]:
+        out.append("root markers: the readers must be asked once, of the package's targets but the aggregates: asked {}".format(asked))
+
+    # a marker's label, both trees, and every path that is no marker
+    for path, want in [
+        ("ci/roots/k/src/b:b", "k//src/b:b"),
+        ("ci/roots/komira/:top", "komira//:top"),
+        ("ci/test_roots/tests/functional/x:t", "tests//functional/x:t"),
+        ("ci/BUCK", ""),
+        ("ci/roots/k/src/b_no_label", ""),
+        ("ci/roots/", ""),
+        ("ci/rootsx/k/src/b:b", ""),
+        ("x/ci/roots/k/src/b:b", ""),
+        ("src/b/b.mojo", ""),
+    ]:
+        if marker_label(path) != want:
+            out.append("root markers: the label of '{}' is '{}', wanted '{}'".format(path, marker_label(path), want))
     return out
 
 def _real_cases(ctx):
