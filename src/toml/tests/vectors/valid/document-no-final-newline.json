@@ -1,0 +1,12 @@
+{
+ "a": {
+  "type": "integer",
+  "value": "1"
+ },
+ "t": {
+  "b": {
+   "type": "string",
+   "value": "end"
+  }
+ }
+}
