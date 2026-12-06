@@ -1,6 +1,6 @@
 # How do I compute each row's percent of its group total?
 
-Divide by a window `SUM(...) OVER (PARTITION BY group)` in the same SELECT, or divide a pandas-shaped column by `groupby(...).transform("sum")`.
+Divide by a window `SUM(...) OVER (PARTITION BY group)` in the same SELECT, or divide a pandas-shaped column by `groupby(...).transform("sum")`; `.round(1)` on the column keeps one decimal.
 
 <!-- include example.py -->
 ```python
@@ -36,11 +36,11 @@ with komira.Session() as s:
     )
     print(totals.to_arrow().to_pylist())
 
-# pandas-shaped: divide by the group's transform('sum'), round when printing.
+# pandas-shaped: divide by the group's transform('sum'), then round to one decimal.
 df = komira.read_csv("sales.csv")
-df["pct"] = df["amount"] / df.groupby("region")["amount"].transform("sum") * 100
+df["pct"] = (df["amount"] / df.groupby("region")["amount"].transform("sum") * 100).round(1)
 for row in df.sort_values("rep").materialize().to_arrow().to_pylist():
-    print(row["rep"], f"{row['pct']:.1f}")
+    print(row["rep"], row["pct"])
 ```
 
 Output:
@@ -61,8 +61,7 @@ Flo 100.0
 
 - A window function can sit inside any SELECT or ORDER BY expression, as in `amount * 100.0 / SUM(amount) OVER (PARTITION BY region)`; WHERE, GROUP BY and HAVING cannot hold one (filter on a window in an outer query).
 - `SELECT *` beside a window lists the table's columns in order, then the window's, and `t.*` lists one table's columns.
-- SQL `round(x, 1)` with a digit count is refused (the engine has only one-argument `round`), so the example scales by 1000, rounds, and divides by 10 (komira-ai/komira#2381).
-- The pandas-shaped Series has no `round` yet (komira-ai/komira#2381), so the example formats the percent in Python when printing; the stored column keeps full precision.
+- The two roundings differ on exact halves: SQL `round(2.5)` is 3, halves away from zero, as DuckDB does; `Series.round` gives 2 for 2.5, halves to even, as pandas does. This example has no exact half, so both print the same values.
 - Each row stays: `transform("sum")` and the window both put the group total beside every row, unlike `GROUP BY`, which collapses the rows.
 - Rows come back in no promised order unless the query sorts them: add `ORDER BY` or `sort_values`.
 

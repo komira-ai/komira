@@ -213,6 +213,7 @@ Run by nobody:
 | [`metrics`](../src/metrics/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`metrics_reader`](../src/metrics_reader/README.md) | no | no | mojo_library | yes | build gate |
 | [`morsel`](../src/morsel/README.md) | no | no | mojo_library | yes | build gate |
+| [`mysql_wire`](../src/mysql_wire/README.md) | no | no | mojo_library | yes | build gate |
 | [`name_registry`](../src/name_registry/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`net`](../src/net/README.md) | no | no | mojo_library | yes | build gate |
 | [`notify_client`](../src/notify_client/README.md) | no | no | mojo_library | yes | build gate |

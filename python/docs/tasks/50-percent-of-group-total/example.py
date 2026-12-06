@@ -30,8 +30,8 @@ with komira.Session() as s:
     )
     print(totals.to_arrow().to_pylist())
 
-# pandas-shaped: divide by the group's transform('sum'), round when printing.
+# pandas-shaped: divide by the group's transform('sum'), then round to one decimal.
 df = komira.read_csv("sales.csv")
-df["pct"] = df["amount"] / df.groupby("region")["amount"].transform("sum") * 100
+df["pct"] = (df["amount"] / df.groupby("region")["amount"].transform("sum") * 100).round(1)
 for row in df.sort_values("rep").materialize().to_arrow().to_pylist():
-    print(row["rep"], f"{row['pct']:.1f}")
+    print(row["rep"], row["pct"])
