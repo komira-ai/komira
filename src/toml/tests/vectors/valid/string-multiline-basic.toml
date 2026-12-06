@@ -1,0 +1,8 @@
+str1 = """
+Roses are red
+Violets are blue"""
+str2 = """first line is not trimmed when text follows the quotes
+second"""
+str3 = """
+"""
+empty = """"""
