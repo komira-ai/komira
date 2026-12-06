@@ -23,7 +23,8 @@ Everything else the old layer held is its own package, imported directly:
 
 | Package | Holds |
 | --- | --- |
-| `row_format` | row blocks, directory, sort, Arrow row encoding, xxh3, `RowOutput` / `RowSink`, `cell_source` |
+| `hashing` | xxh3-64 (and FNV-1a) |
+| `row_format` | row blocks, directory, sort, Arrow row encoding, `RowOutput` / `RowSink`, `cell_source` |
 | `kernels` | selection and comparison kernels, Kleene logic, builtin binary, match and hash functions |
 | `udf` | the UDF trait surface, schema descriptors, and `float_quotient_order` (the float equality and ordering model) |
 | `expr` | the runtime expression trees, `ExprX` traits, `stage_program` |

@@ -1,6 +1,6 @@
 # Row sampling: DataFrame.sample, LazyFrame.sample and a repeatable random split
 
-Status: design, not built. **EXISTS** marks code on `main`. **PROPOSED** marks something new.
+Status: design; slice 1 (xxh3 in `hashing`) is built, the rest is not. **EXISTS** marks code on `main`. **PROPOSED** marks something new.
 *(inferred)* marks a statement the author deduced rather than read. *(to confirm)* marks a fact the
 named slice checks first. No slice is built before the owner approves this document. Tracked by
 komira-ai/komira#2340, which blocks rank 64 of the
@@ -92,8 +92,9 @@ All **EXISTS**, checked on `main`:
   - **`LIMIT` is not.** It shares one atomic budget across workers (`src/pipeline_exec/op_limit.mojo`),
     so which rows survive depends on the schedule.
   - **Stable hashes and entropy exist, in part.**
-    - `src/row_format/xxh3.mojo` is an xxh3-64 scalar reference for row-block keys. Its header
-      promises cross-version and cross-architecture stability for inputs up to 240 bytes.
+    - `src/hashing/src/hashing/xxh3.mojo` is an xxh3-64 scalar reference for row-block keys, in
+      `hashing` since slice 1 (it was `src/row_format/xxh3.mojo`). Its header promises
+      cross-version and cross-architecture stability for inputs up to 240 bytes.
     - Its seeded entry, `_xxh3_64_dispatch(base, len, seed)`, is private. The public
       `xxh3_64_scalar_bytes` takes no seed, and the header promises seed 0 only. A seeded public
       entry, with vectors for nonzero seeds, is new (slice 2).
@@ -592,7 +593,10 @@ catalogue.
 
 1. **Move xxh3 to `hashing`** (`row_format`, `hashing`):
    - A move with no change in behaviour, so that an expression kernel does not depend on the row
-     format *(to confirm the layering in the slice)*. Its existing tests move with it and stay green.
+     format. Its existing tests move with it and stay green. Built, and the layering confirmed:
+     `plan_expr`'s closure does not hold `row_format` (its `BUCK` file refuses it with
+     `closure_excludes`), and `hashing` has no dependencies, so slice 2 adds `hashing` to
+     `plan_expr` without bringing anything else.
 2. **The hash and `EXPR_ROW_SAMPLE`** (`hashing`, `plan_expr`, `plan_proto`, `plan_wire`):
    - A public seeded xxh3 entry, `H`, and the key, in-range and mix ops.
    - The expression kind with its render, its evaluation, and its OPTIMIZED-only wire arm.
@@ -689,6 +693,6 @@ Dependencies:
 | TopN and the sort sink | `src/pipeline_exec/sink_sort.mojo`, `src/op_sort/` |
 | the optimizer's pass order | `src/optimizer/optimizer_driver.mojo` |
 | the Python refusal today | `python/komira/_refusals.py`, [dataframe_surface_verbs.md](dataframe_surface_verbs.md) |
-| the hashes and entropy | `src/row_format/xxh3.mojo`, `src/hashing/`, `src/crypto/src/crypto/rng.mojo` |
+| the hashes and entropy | `src/hashing/` (`xxh3.mojo`, `fnv1a.mojo`), `src/crypto/src/crypto/rng.mojo` |
 | the SQL refusals, unchanged | `src/sql/sql_parser.mojo` (`_refuse_unsupported_clause`), `src/sql/sql_fn_table.mojo` (`_R_NONDET`) |
 | the task framework | [docs/tasks/README.md](../tasks/README.md), `python/docs/tasks/BUCK` |

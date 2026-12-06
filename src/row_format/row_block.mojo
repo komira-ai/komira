@@ -3005,8 +3005,8 @@ def struct_record_string_field(
 #
 # The hash function reads the byte range `[row*stride .. row*stride+stride)`
 # from the RowBlock's fixed_storage (via `_row_base_ptr_ro`) and folds the
-# bytes via xxh3-64 (scalar reference variant; see `xxh3.mojo` for the
-# BSD-2-Clause port from upstream xxHash).
+# bytes via xxh3-64 (scalar reference variant; see `hashing`'s `xxh3.mojo`
+# for the BSD-2-Clause port from upstream xxHash).
 #
 # FNV-1a 64-bit byte-fold was replaced by xxh3-64 (the scalar reference
 # variant). Same call signature; consumers (RowHashAggTable /
@@ -3024,7 +3024,7 @@ def struct_record_string_field(
 # itself is arity-erased and shouldn't carry hash-domain semantics.
 # =============================================================================
 
-from row_format.xxh3 import _xxh3_64_dispatch, XXH3_MAX_KEY_LEN
+from hashing.xxh3 import _xxh3_64_dispatch, XXH3_MAX_KEY_LEN
 from row_format.row_directory import RowDirectory
 
 
@@ -3050,9 +3050,8 @@ def _hash_var_payload[
     var off = 0
     var rem = len(payload)
     # SAFETY: the pointer is derived from the caller's borrowed Span and is
-    # consumed entirely within this frame by the sibling xxh3 kernel — the same
-    # intra-package private hand-off `_hash_row_bytes` makes for the fixed
-    # region. Every chunk read is inside `[0, len(payload))`.
+    # consumed entirely within this frame by the xxh3 kernel of `hashing` — the
+    # same private hand-off `_hash_row_bytes` makes for the fixed region. Every chunk read is inside `[0, len(payload))`.
     var base = payload.unsafe_ptr()
     while rem > XXH3_MAX_KEY_LEN:
         h = _xxh3_64_dispatch(base + off, XXH3_MAX_KEY_LEN, h)
@@ -3068,7 +3067,7 @@ def _hash_row_bytes[
     """xxh3-64 scalar reference hash over `key_stride` bytes starting at
     `keys[row]`.
 
-    Uses the xxh3-64 scalar reference. See
+    Uses the xxh3-64 scalar reference. See `hashing`'s
     `xxh3.mojo` for the ported xxh3 kernel + BSD-2-Clause attribution.
 
     Length contract: `key_stride` is bounded by the row's schema; for
@@ -3081,9 +3080,9 @@ def _hash_row_bytes[
     SAFETY: `row < keys.n_rows` precondition (caller-enforced via the
     per-batch insert/probe loop). The byte pointer's origin is bound by
     the inner `_row_base_ptr_ro` accessor (concrete origin `o`); the
-    pointer is passed to the private `_xxh3_64_dispatch` sibling kernel
-    in `xxh3.mojo` (intra-package, both `_`-prefixed private names; no
-    raw pointer crosses a PUBLIC API surface).
+    pointer is passed to the private `_xxh3_64_dispatch` kernel in
+    `hashing`'s `xxh3.mojo` (both `_`-prefixed private names; no raw
+    pointer crosses a PUBLIC API surface).
     """
     debug_assert(
         key_stride <= XXH3_MAX_KEY_LEN,

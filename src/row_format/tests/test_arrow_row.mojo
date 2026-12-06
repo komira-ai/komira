@@ -71,7 +71,7 @@ from row_format.arrow_row import (
 # =============================================================================
 # THE DRIFT DETECTOR — `arrow_row.mojo` re-declares `row_block.mojo`'s DType
 # tag table instead of importing it, to keep itself a pure-byte primitive
-# (same layering invariant as `xxh3.mojo`). That duplication is deliberate;
+# (same layering invariant as `hashing`'s `xxh3.mojo`). That duplication is deliberate;
 # it being UNCHECKED was not.
 #
 # ⚠ `arrow_row.mojo` has claimed since it was written that "any drift in

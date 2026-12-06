@@ -1,7 +1,7 @@
 [package]
 name = "komira-ai/hashing"
 version = "0.1.0"
-description = "Byte-wise FNV-1a, 32 and 64 bit, with the published constants and no dependencies in Mojo: a stable hash for identifiers, table keys and sharding, not a cryptographic one."
+description = "Byte-wise FNV-1a, 32 and 64 bit, with the published constants, and the xxh3-64 scalar reference, with no dependencies in Mojo: stable hashes for identifiers, table keys and sharding, not cryptographic ones."
 license = "Apache-2.0"
 repository = "https://github.com/komira-ai/komira"
 readme = "README.md"

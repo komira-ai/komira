@@ -1,13 +1,15 @@
 # =============================================================================
-# xxh3.mojo — xxh3-64 scalar reference hash for RowBlock keys
+# xxh3.mojo — xxh3-64 scalar reference hash for byte keys of up to 240 bytes
 # =============================================================================
 #
 # Ports the xxh3-64 scalar reference variant from upstream xxHash
 # (https://github.com/Cyan4973/xxHash, file `xxhash.h`). Single-header
 # C reference; BSD-2-Clause licensed (see attribution block below).
 #
-# The hash behind `_hash_row_bytes` in `row_block.mojo` (consumers:
-# RowHashAggTable / RowJoinBuildTable / RowJoinProbeState).
+# The hash behind `_hash_row_bytes` in `row_format`'s `row_block.mojo`
+# (consumers: RowHashAggTable / RowJoinBuildTable / RowJoinProbeState). It
+# lives in `hashing`, which has no dependencies, so a package that hashes
+# bytes does not depend on the row format.
 #
 # Cross-version stability constraint:
 #   * SCALAR REFERENCE variant ONLY. No SIMD-staged variants in this file.
@@ -21,13 +23,15 @@
 #
 # Scope:
 #   * `_xxh3_64_dispatch(base, len, seed)` — internal entry consumed by
-#     `row_block.mojo:_hash_row_bytes`. Takes a concrete-origin
-#     `UnsafePointer[UInt8, o]`; pointer arithmetic stays inside this
-#     module and the immediate sibling `row_block.mojo` (both private
-#     `_`-prefixed names; raw pointers never cross a PUBLIC API).
-#   * `xxh3_64_scalar_bytes(bytes: List[UInt8])` — public test/microbench
-#     entry; takes a safe `List[UInt8]`, derives the byte pointer
-#     internally. Used by `test_xxh3.mojo`.
+#     `row_format`'s `row_block.mojo:_hash_row_bytes` and
+#     `_hash_var_payload`, which import it from `hashing.xxh3`. Takes a
+#     concrete-origin `UnsafePointer[UInt8, o]`; pointer arithmetic stays
+#     inside this module and those two callers (all private `_`-prefixed
+#     names; raw pointers never cross a PUBLIC API).
+#   * `xxh3_64_scalar_bytes(bytes: List[UInt8])` and
+#     `xxh3_64_scalar_span(bytes: Span[UInt8, _])` — the public entries;
+#     each takes a safe type and derives the byte pointer internally.
+#     Used by `test_xxh3.mojo`.
 #   * Length cap: 240 bytes. Row-format keys are bounded by composite-key
 #     arity × column width; composite-30-I64 = 240 bytes is the practical
 #     upper bound. The dispatcher itself does NOT raise on overrun (it
@@ -58,9 +62,9 @@
 #   * Zero `UnsafePointer` in any PUBLIC function signature. The single
 #     public entry `xxh3_64_scalar_bytes` accepts `List[UInt8]` (safe);
 #     pointer arithmetic is confined to private (`_`-prefixed) helpers
-#     including `_xxh3_64_dispatch`, which is consumed only by sibling
-#     intra-package callers (`row_block.mojo:_hash_row_bytes` — itself
-#     a `_`-prefixed private name).
+#     including `_xxh3_64_dispatch`, which is consumed only by
+#     `row_format`'s `row_block.mojo:_hash_row_bytes` and
+#     `_hash_var_payload` (both `_`-prefixed private names).
 #   * Zero wildcard origin. All UnsafePointers carry concrete origin `o`
 #     propagated either from `_row_base_ptr_ro` (RowBlock path) or from
 #     `List.unsafe_ptr()` (test path); both yield concrete origins.
@@ -105,13 +109,12 @@
 #     - xxHash source repository: https://github.com/Cyan4973/xxHash
 # -----------------------------------------------------------------------------
 
-# Pure-byte primitive module — no imports of sibling row_format
-# modules. This is the layering invariant: `row_block.mojo` calls into
-# `xxh3.mojo`; `xxh3.mojo` operates only on raw byte spans (with
-# concrete origin) and stdlib types. This avoids a circular import
-# (`row_block.mojo` → `xxh3.mojo` → `row_block.mojo`) and keeps the
-# hash kernel reusable for non-RowBlock byte sources (e.g. STRING
-# inline payloads, future spill restore boundaries).
+# Pure-byte primitive module — no imports at all. This is the layering
+# invariant: `row_format`'s `row_block.mojo` calls into `xxh3.mojo`;
+# `xxh3.mojo` operates only on raw byte spans (with concrete origin) and
+# stdlib types. This keeps `hashing` free of dependencies and the hash
+# kernel reusable for non-RowBlock byte sources (e.g. STRING inline
+# payloads, future spill restore boundaries).
 
 
 # =============================================================================
@@ -653,12 +656,12 @@ def _xxh3_len_129to240[
 # Internal byte-pointer dispatcher
 # =============================================================================
 #
-# This is the kernel entry called by `row_block.mojo:_hash_row_bytes` after
-# it has derived the row-base byte pointer via `_row_base_ptr_ro` (the
-# concrete-origin RowBlock accessor). Encapsulation rule: `_hash_row_bytes`
-# is itself a private free function inside `row_block.mojo`, so the raw
-# pointer never crosses a PUBLIC API boundary — it's a private intra-package
-# pass between two `_`-prefixed identifiers.
+# This is the kernel entry called by `row_format`'s
+# `row_block.mojo:_hash_row_bytes` after it has derived the row-base byte
+# pointer via `_row_base_ptr_ro` (the concrete-origin RowBlock accessor).
+# Encapsulation rule: `_hash_row_bytes` is itself a private free function
+# inside `row_block.mojo`, so the raw pointer never crosses a PUBLIC API
+# boundary — it's a private pass between two `_`-prefixed identifiers.
 #
 # The signature accepts `UnsafePointer[UInt8, o]` with concrete origin `o`
 # inferred from the caller's RowBlock borrow. No wildcard origin; the
