@@ -144,10 +144,10 @@ pandas-shaped (`km`):
 - `df["x"] = ...`
 - `isnull`, the alias of `isna`
 - `notnull`, the alias of `notna`
-- `round()` (not built)
 - `s.isna()`
 - `s.notna()`
 - `s.replace`
+- `s.round(decimals)`, halves to even, int and float columns
 - `|`
 - `~`
 - comparisons

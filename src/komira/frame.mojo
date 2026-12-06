@@ -1,5 +1,6 @@
-"""`LazyFrame`: a polars-shaped query over Parquet files, run by the library as
-a logical plan (komira_plan_stream).
+"""`LazyFrame`: a polars-shaped query over Parquet, CSV or newline-delimited
+JSON files, run by the library as a logical plan (komira_plan_stream), whose
+rows `collect` answers or a sink writes to a file.
 
     from komira import col, scan_parquet
 
@@ -13,12 +14,23 @@ builds the plan and runs it, and returns the `Result`. The verbs are polars':
 `filter`, `select`, `with_columns`, `group_by(...).agg(...)`, `sort` and
 `head`. As in komira's Python frames, there is no row order unless `sort`
 gives one, so `head` on an unsorted frame returns some `n` rows.
+
+`scan_parquet`, `scan_csv` and `scan_ndjson` start a frame; `sink_parquet`,
+`sink_csv` and `sink_ndjson` run it and write its rows to a file, through the
+same plan with a write target. The library reads and writes the files: a CSV
+or JSON file's column types are the ones it infers, and a keyword this package
+takes from polars at a value komira does not write is refused by name before
+the library is called (`_sink.mojo`).
 """
 
 from komira_error import ARGUMENT_INVALID, KomiraError, Stage
+from plan_proto.plan import WireWriteTarget
 
-from ._plan import AGG, FILTER, HEAD, SELECT, SORT, Verb, WITH_COLUMNS, verb
-from ._run import run_frame
+from plan_proto.plan_vocabulary import WriteFormat
+
+from ._plan import AGG, FILTER, HEAD, SELECT, SORT, Verb, WITH_COLUMNS, verb, write_target
+from ._run import CSV, NDJSON, Scan, parquet_scan, run_frame, write_frame
+from ._sink import csv_options, parquet_codec, path_of, shown, text_codec, write_options
 from .expr import Expr, col
 from .files import _scheme_length, files
 from .result import Result
@@ -26,19 +38,20 @@ from .session import Session
 
 
 struct LazyFrame(Copyable, Movable):
-    """A query over the Parquet files of one source, not run until `collect`."""
+    """A query over the files of one source, not run until `collect` or a
+    sink."""
 
-    var _source: String
+    var _scan: Scan
     var _verbs: List[Verb]
 
-    def __init__(out self, *, var _source: String, var _verbs: List[Verb]):
-        self._source = _source^
+    def __init__(out self, *, var _scan: Scan, var _verbs: List[Verb]):
+        self._scan = _scan^
         self._verbs = _verbs^
 
     def _then(self, var v: Verb) -> LazyFrame:
         var verbs = self._verbs.copy()
         verbs.append(v^)
-        return LazyFrame(_source=self._source, _verbs=verbs^)
+        return LazyFrame(_scan=self._scan.copy(), _verbs=verbs^)
 
     def filter(self, *predicates: Expr) -> LazyFrame:
         """The rows where every predicate is true (a NULL is not true)."""
@@ -94,7 +107,87 @@ struct LazyFrame(Copyable, Movable):
     def collect(self) raises KomiraError -> Result:
         """Runs the query in a new Session and returns its answer."""
         var session = Session()
-        return run_frame(session._lib, session._ctx, self._source, self._verbs)
+        return run_frame(session._lib, session._ctx, self._scan, self._verbs)
+
+    # Each sink runs the query in a new Session, as `collect` does, and the
+    # library writes its rows to the file `path`: a local path, made absolute
+    # now as `files` makes it, or a URL, which the library refuses by name
+    # (STORAGE_URL_REFUSED). The format follows the sink and the codec
+    # `compression`, never the file's extension. The library writes the file
+    # whole or not at all: an existing file is replaced, or left as it was
+    # when the write is refused, and a directory that is not there is refused
+    # (STORAGE_NOT_FOUND). Each returns once the file is complete. A keyword
+    # at a value komira does not write is refused (ARGUMENT_INVALID) before
+    # the library is called; `maintain_order` takes either value.
+
+    def sink_parquet(
+        self,
+        path: String,
+        *,
+        compression: String = "zstd",
+        compression_level: Optional[Int] = None,
+        maintain_order: Bool = True,
+        mkdir: Bool = False,
+        lazy: Bool = False,
+    ) raises KomiraError:
+        """Writes the rows to the Parquet file `path`, with the frame's column
+        names and types. `compression` is "zstd" (polars' default),
+        "snappy", "gzip", "lz4" or "uncompressed"; `compression_level`,
+        `mkdir=True` and `lazy=True` are refused."""
+        var dest = path_of(path)
+        write_options("sink_parquet", compression_level, mkdir, lazy)
+        var codec = parquet_codec(compression)
+        self._write(write_target(dest, WriteFormat.WFMT_PARQUET, codec))
+
+    def sink_csv(
+        self,
+        path: String,
+        *,
+        include_bom: Bool = False,
+        compression: String = "uncompressed",
+        compression_level: Optional[Int] = None,
+        include_header: Bool = True,
+        separator: String = ",",
+        line_terminator: String = "\n",
+        quote_char: String = '"',
+        null_value: Optional[String] = None,
+        maintain_order: Bool = True,
+        mkdir: Bool = False,
+        lazy: Bool = False,
+    ) raises KomiraError:
+        """Writes the rows to the CSV file `path`: a header line of the column
+        names, then a line per row, cells between commas, NULL as an empty
+        cell, a string quoted only when it needs it. `compression` is
+        "uncompressed", "gzip" or "zstd". Any other keyword at a value other
+        than polars' default (`null_value` also as "") is refused, naming
+        it."""
+        var dest = path_of(path)
+        csv_options(include_header, separator, line_terminator, quote_char, null_value, include_bom)
+        write_options("sink_csv", compression_level, mkdir, lazy)
+        var codec = text_codec("sink_csv", compression)
+        self._write(write_target(dest, WriteFormat.WFMT_CSV, codec))
+
+    def sink_ndjson(
+        self,
+        path: String,
+        *,
+        compression: String = "uncompressed",
+        compression_level: Optional[Int] = None,
+        maintain_order: Bool = True,
+        mkdir: Bool = False,
+        lazy: Bool = False,
+    ) raises KomiraError:
+        """Writes the rows to the newline-delimited JSON file `path`, one
+        object per row. `compression` and the other keywords are as for
+        `sink_csv`."""
+        var dest = path_of(path)
+        write_options("sink_ndjson", compression_level, mkdir, lazy)
+        var codec = text_codec("sink_ndjson", compression)
+        self._write(write_target(dest, WriteFormat.WFMT_JSONL, codec))
+
+    def _write(self, var target: WireWriteTarget) raises KomiraError:
+        var session = Session()
+        write_frame(session._lib, session._ctx, self._scan, self._verbs, target^)
 
 
 struct LazyGroupBy(Copyable, Movable):
@@ -127,4 +220,32 @@ def scan_parquet(source: String) raises KomiraError -> LazyFrame:
             String("scan_parquet reads local files; ") + location + " is a URL",
             code=String(ARGUMENT_INVALID),
         )
-    return LazyFrame(_source=location^, _verbs=List[Verb]())
+    return LazyFrame(_scan=parquet_scan(location^), _verbs=List[Verb]())
+
+
+def scan_csv(source: String, *, separator: String = ",", has_header: Bool = True) raises KomiraError -> LazyFrame:
+    """A LazyFrame over the local CSV file `source`, its cells between
+    `separator` (one ASCII character) and its first line the column names
+    when `has_header`; without one the library names the columns. Each
+    column's type is the one the library infers. `source` is made absolute as
+    `files` makes it; a URL is given to the library as written, which refuses
+    it by name (STORAGE_URL_REFUSED). Nothing is read until `collect` or a
+    sink, which raise the library's refusal of a file that is not there. An
+    empty location, one holding a NUL byte and a separator that is not one
+    ASCII character are refused (ARGUMENT_INVALID)."""
+    # A String is UTF-8, whose one-byte characters are ASCII.
+    var sep = separator.as_bytes()
+    if len(sep) != 1:
+        raise KomiraError(
+            Stage.SETUP,
+            String("scan_csv separator must be one ASCII character, not ") + shown(separator),
+            code=String(ARGUMENT_INVALID),
+        )
+    return LazyFrame(_scan=Scan(path_of(source), CSV, sep[0], has_header), _verbs=List[Verb]())
+
+
+def scan_ndjson(source: String) raises KomiraError -> LazyFrame:
+    """A LazyFrame over the local newline-delimited JSON file `source`, one
+    object per line, each column of the type the library infers. `source` is
+    read as `scan_csv` reads it, and refused as it refuses it."""
+    return LazyFrame(_scan=Scan(path_of(source), NDJSON, 0, False), _verbs=List[Verb]())
