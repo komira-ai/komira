@@ -39,6 +39,7 @@ Run by nobody:
 | [`app_framework`](../src/app_framework/README.md) | no | no | mojo_library | yes | build gate |
 | [`app_record`](../src/app_record/README.md) | no | no | mojo_library | yes | build gate |
 | [`app_registry`](../src/app_registry/README.md) | no | no | mojo_library | yes | build gate |
+| [`app_registry_http`](../src/app_registry_http/README.md) | no | no | mojo_library | yes | build gate |
 | [`arrow`](../src/arrow/README.md) | no | no | mojo_library | yes | build gate |
 | [`arrow_ipc`](../src/arrow_ipc/README.md) | no | no | mojo_library | yes | build gate |
 | [`async_api`](../src/async_api/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
@@ -210,6 +211,7 @@ Run by nobody:
 | [`metrics`](../src/metrics/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`metrics_reader`](../src/metrics_reader/README.md) | no | no | mojo_library | yes | build gate |
 | [`morsel`](../src/morsel/README.md) | no | no | mojo_library | yes | build gate |
+| [`mysql_wire`](../src/mysql_wire/README.md) | no | no | mojo_library | yes | build gate |
 | [`name_registry`](../src/name_registry/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`net`](../src/net/README.md) | no | no | mojo_library | yes | build gate |
 | [`notify_client`](../src/notify_client/README.md) | no | no | mojo_library | yes | build gate |
