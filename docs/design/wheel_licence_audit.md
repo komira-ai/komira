@@ -86,7 +86,7 @@ extracted unmodified as that target's files.
 
 Verified by reading, not by running anything on a developer machine:
 
-- `libkomira`'s dynamic symbol table is exactly the `komira_*` exports of `src/so/abi/komira.tsv`
+- `libkomira`'s dynamic symbol table is exactly the `komira_*` exports of its golden
   (`exports_exact` gate in `src/so/tests/gate/`). None takes a URL, host or
   socket: they take a local file path, a worker count and memory budget, the bytes of a plan, SQL text, or a
   credential's kind, name and field values, a run handle, the bytes of a bound source, or an Arrow C stream the caller
@@ -100,8 +100,8 @@ Verified by reading, not by running anything on a developer machine:
   `s3://`, `az://` or `gs://` location,
   reads the objects' footers from that store (and lists it for a glob; a
   `gs://` store over gRPC on TLS), with the endpoint the caller passed and a
-  credential the caller sealed; and `komira_sql_stream`,
-  `komira_sql_stream_run` and `komira_plan_stream` read such a table's objects through the same
+  credential the caller sealed; and `komira_sql_stream`, `komira_sql_stream_run`,
+  `komira_plan_stream` and `komira_plan_stream_run` read such a table's objects through the same
   store (`so.store_fs`), the plan through a scan that names the table's bound source
   (`WireParquetSource.bound_source`). A table bound to a local path, and every other export,
   opens no connection: `komira_ctx_new` and `komira_ctx_new_with_options`

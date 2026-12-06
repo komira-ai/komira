@@ -34,7 +34,8 @@ error. Nothing here holds a pointer.
 - `plan_result`: a serialized plan (a `WirePlanEnvelope`) decoded and run on
   a session's engine, with no SQL text anywhere on the way, its answer as
   `sql_result`'s is; an envelope that carries a write target writes its
-  answer to that file and answers the rows written.
+  answer to that file and answers the rows written. In its second form it
+  runs under a caller's `RunControl`, as `sql_result`'s second form does.
 
 Every operation but `plan_render_text` and `register_arrow` (which read no
 file) first calls `probe_codec_libraries` (libz; zstd and lz4 are linked in),
@@ -97,8 +98,9 @@ fixed-size list, struct, map) or a union. Only flat columns are registered,
 as only flat Parquet files are (`register_parquet`)."""
 
 comptime QUERY_CANCELLED = "QUERY_CANCELLED"
-"""The named error of a run its `RunControl` cancelled: `sql_result` raises
-`QUERY_CANCELLED: execute: <the engine's cancelled error>`."""
+"""The named error of a run its `RunControl` cancelled: `sql_result` and
+`plan_result` raise `QUERY_CANCELLED: execute: <the engine's cancelled
+error>`."""
 
 comptime HIVE_PARTITIONING_UNKNOWN = "HIVE_PARTITIONING_UNKNOWN"
 """Refusal of `parquet_source_bytes`: a Hive mode that is none of
@@ -556,9 +558,10 @@ def sql_result_with[
 
 
 def is_cancelled_error(text: String) -> Bool:
-    """Whether `text` is the error `sql_result` raises for a cancelled run:
-    it starts with `QUERY_CANCELLED: `. No other error of `sql_result` does,
-    since those start with a step name or the export check's own words."""
+    """Whether `text` is the error `sql_result` or `plan_result` raises for a
+    cancelled run: it starts with `QUERY_CANCELLED: `. No other error of
+    either does, since those start with a step name or the export check's own
+    words."""
     return text.startswith(String(QUERY_CANCELLED) + ": ")
 
 
@@ -569,9 +572,10 @@ def plan_result(mut session: Session, var plan_bytes: List[UInt8]) raises -> Arr
 
     The envelope is decoded with `plan_wire.plan_envelope_from_bytes` (the
     wire's admission, value and UDF checks) and then optimized, lowered and run
-    in-process (`sdk_exec.engine_plan.run_plan`); it is never turned into SQL
-    text, and the SQL front end does not run. A scan carries its own source, so
-    the plan needs no table registered on the session. The result owns its
+    in-process (`sdk_exec.engine_plan.run_plan_with` over the session's stores,
+    `store_opener`); it is never turned into SQL text, and the SQL front end
+    does not run. A scan carries its own source or the name of one the session
+    binds, so the plan needs no table registered on the session. The result owns its
     batches and keeps no reference to the session.
 
     A Parquet scan that names a source bound on the session
@@ -608,7 +612,30 @@ def plan_result(mut session: Session, var plan_bytes: List[UInt8]) raises -> Arr
         the column when a result column cannot cross the stream
         (`arrow_result`), which the session does not record.
     """
-    return plan_result_with(session, plan_bytes^, kernel_store_connectors())
+    return plan_result(session, plan_bytes^, RunControl())
+
+
+def plan_result(
+    mut session: Session, var plan_bytes: List[UInt8], control: RunControl
+) raises -> ArrowResult:
+    """`plan_result` under `control`: the run polls the control's cancel token
+    and counts its segments into the control's progress; an envelope with a
+    write target is run the same way, and a run the cancel stopped writes no
+    file.
+
+    Raises:
+        Error `QUERY_CANCELLED: execute: <reason>` when the run is refused at
+        step `execute` and the control is cancelled (the cancel stopped the
+        run, or came while it failed for a reason of its own, a write's
+        included), recorded on the session with step `execute` and code
+        `QUERY_CANCELLED`, as `sql_result` under a control raises it; a cancel
+        that comes after the run's last check leaves an answer standing. A plan refused before it runs (`decode`,
+        `bind`, `optimize`, `lower`) raises `<step>: <reason>` as without a
+        control, and so does every other refusal.
+    """
+    return plan_result_with(
+        session, plan_bytes^, kernel_store_connectors(), control
+    )
 
 
 def plan_result_with[
@@ -621,10 +648,26 @@ def plan_result_with[
     var plan_bytes: List[UInt8],
     var connectors: StoreConnectors[S3C, AZC, G, K],
 ) raises -> ArrowResult:
-    """`plan_result`, reading the session's bound object stores through the
-    connectors and clock `connectors` gives (`store_opener`), as
-    `sql_result_with` does for a statement. A scan's bound name is resolved
-    against `plan_bound_sources(session)` when the bytes are decoded."""
+    """`plan_result_with` under a fresh `RunControl`, which nothing cancels."""
+    return plan_result_with(session, plan_bytes^, connectors^, RunControl())
+
+
+def plan_result_with[
+    S3C: Connector,
+    AZC: Connector,
+    G: GcsStorageBackend,
+    K: AwsClock & Copyable & Deinitable,
+](
+    mut session: Session,
+    var plan_bytes: List[UInt8],
+    var connectors: StoreConnectors[S3C, AZC, G, K],
+    control: RunControl,
+) raises -> ArrowResult:
+    """`plan_result` under `control`, reading the session's bound object
+    stores through the connectors and clock `connectors` gives
+    (`store_opener`), as `sql_result_with` does for a statement. A scan's
+    bound name is resolved against `plan_bound_sources(session)` when the
+    bytes are decoded."""
     probe_codec_libraries()
     var plan: LogicalPlan
     var target: Optional[WriteTarget]
@@ -655,11 +698,21 @@ def plan_result_with[
         raise Error(session.last_error())
     var outcome: SqlOutcome
     if target:
-        outcome = run_plan_write(session.engine, plan^, target.value(), opener^)
+        outcome = run_plan_write(
+            session.engine, plan^, target.value(), opener^, control
+        )
     else:
-        outcome = run_plan_with(session.engine, plan^, opener^)
+        outcome = run_plan_with(session.engine, plan^, opener^, control)
     if outcome.refusal:
         ref refusal = outcome.refusal.value()
-        session.set_refusal(refusal.step, refusal.reason.copy())
+        if refusal.step == String(STEP_EXECUTE) and control.is_cancelled():
+            # As in `sql_result_with`: the cancel's name leads the text, so
+            # `error_code` reads it as the code; the step stays `execute`.
+            session.set_error(
+                String(QUERY_CANCELLED) + ": " + refusal.step + ": " + refusal.reason,
+                step_number(refusal.step),
+            )
+        else:
+            session.set_refusal(refusal.step, refusal.reason.copy())
         raise Error(session.last_error())
     return arrow_result(outcome^)
