@@ -416,7 +416,7 @@
     "forms": {
       "sql": {"status": "not-shown", "reason": "no SQL example yet"},
       "python": {"status": "partial"},
-      "typescript": {"status": "not-shown", "reason": "no TypeScript example yet"},
+      "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -659,14 +659,11 @@
     "slug": "percent-of-group-total",
     "category": "Aggregate",
     "question": "How do I compute each row's percent of its group total?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2381"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "partial", "issues": ["komira-ai/komira#2381"]},
-      "python": {"status": "partial"},
-      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2381"]},
+      "sql": {"status": "works"},
+      "python": {"status": "works"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },

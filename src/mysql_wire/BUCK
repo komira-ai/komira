@@ -1,0 +1,45 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# A client for the MySQL client/server protocol: the v10 handshake, the TLS
+# upgrade (verified, always), caching_sha2_password (the fast and full paths
+# and an auth switch to it), and COM_QUERY with its text resultset. Plaintext
+# logins and every other authentication method are refused by name. The
+# connection is poll-shaped over a TcpStream the caller connected. See
+# __init__.mojo and docs/design/database_source.md.
+#
+# The welded tests run the client against an in-process fake server on a
+# loopback TCP connection (port 0), whose TLS end holds http_core's throwaway
+# leaf certificate; the client trusts http_core's test root:
+# - test_connect: the greeting, the SSLRequest and HandshakeResponse41 bytes,
+#   the fast and full paths, an auth switch, a wrong password, other methods,
+#   a server without TLS, the greeting's refusals, TLS that does not verify,
+#   the transport failing, NUL bytes in names, malformed answers, calls out
+#   of order.
+# - test_query: a resultset and an OK, length-encoded values, payloads longer
+#   than one packet, server errors, more than one result, malformed answers,
+#   the transport failing mid-query, a full socket.
+_TLS_FIXTURES = {
+    "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+    "src/http_core/tests/fixtures/tls/leaf_key.pem": "//src/http_core:tests/fixtures/tls/leaf_key.pem",
+    "src/http_core/tests/fixtures/tls/root_ca.pem": "//src/http_core:tests/fixtures/tls/root_ca.pem",
+}
+
+mojo_library(
+    name = "mysql_wire",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # Direct dependencies: the rule adds each one's own closure to the compiler.
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/crypto:crypto",
+        "//src/http_core:http_core",
+    ],
+    test_srcs = [
+        "tests/test_connect.mojo",
+        "tests/test_query.mojo",
+    ],
+    test_data = {
+        "tests/test_connect.mojo": _TLS_FIXTURES,
+        "tests/test_query.mojo": _TLS_FIXTURES,
+    },
+    visibility = ["PUBLIC"],
+)
