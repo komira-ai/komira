@@ -47,8 +47,13 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 #                                 as the position-order fold over Parquet and a
 #                                 resident batch, 1e16, 1, -1e16, 1 exactly 1.0,
 #                                 the cursor-grain route's refusal.
+# test_asof_plan                  a SINK_ASOF_JOIN segment over the rows of the
+#                                 right segment it depends on: the as-of join
+#                                 on 1 to 7 workers, ties, a left side with no
+#                                 row, a run twice, and each refusal.
 # test_variants                   each variant slot forwards to its member, the
-#                                 fourth operator and sink slots included.
+#                                 fourth operator and sink slots and the fifth
+#                                 sink slot included.
 # test_run_segment                every row once, the end of input once per
 #                                 worker, the operator chain, combine once
 #                                 after every worker, a worker count of one to
@@ -258,6 +263,11 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 #                                 (rows tied on every key numbered in source order), no
 #                                 input, refusals by exact message, the pool charged,
 #                                 returned and refused by name.
+# test_partition_topn_plan        hand-built plans into SINK_PARTITION_TOPN: the top
+#                                 rows of each partition on 3 workers under both
+#                                 dispatchers, RANK keeping every tie and naming its
+#                                 column, NULL order keys last as peers, k = 0 and no
+#                                 input giving the output schema, refusals by name.
 # test_window_plan                hand-built plans into SINK_PARTITION_BY: a resident
 #                                 batch, a window read by a filtered collect segment on
 #                                 1 to 4 workers, two chained windows, a param the
@@ -323,6 +333,7 @@ mojo_library(
         "//src/join_assembly:join_assembly",
         "//src/json:json",
         "//src/jsonl:jsonl",
+        "//src/kernels:kernels",
         "//src/libc:libc",
         "//src/log:log",
         "//src/lz4:lz4",
@@ -330,6 +341,7 @@ mojo_library(
         "//src/morsel:morsel",
         "//src/name_registry:name_registry",
         "//src/objectstore:objectstore",
+        "//src/op_asof:op_asof",
         "//src/op_sort:op_sort",
         "//src/op_window:op_window",
         "//src/op_join_probe:op_join_probe",
@@ -362,6 +374,7 @@ mojo_library(
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     test_srcs = [
+        "tests/test_asof_plan.mojo",
         "tests/test_count_distinct_state.mojo",
         "tests/test_edge_policy_and_ready_set.mojo",
         "tests/test_float_sum_workers_concurrent.mojo",
@@ -375,6 +388,7 @@ mojo_library(
         "tests/test_op_filter.mojo",
         "tests/test_op_limit_concurrent.mojo",
         "tests/test_op_project_limit.mojo",
+        "tests/test_partition_topn_plan.mojo",
         "tests/test_real_concat.mojo",
         "tests/test_real_plan.mojo",
         "tests/test_real_plan_concurrent.mojo",

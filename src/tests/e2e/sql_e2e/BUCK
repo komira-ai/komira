@@ -178,6 +178,7 @@ _DEPS = [
     "//src/net:net",
     "//src/objectstore:objectstore",
     "//src/op_agg_state:op_agg_state",
+    "//src/op_asof:op_asof",
     "//src/op_join_probe:op_join_probe",
     "//src/op_sort:op_sort",
     "//src/op_sources:op_sources",
@@ -347,7 +348,7 @@ _CAPABILITY_CASES = {
         "regress_string_key_semi",
     ],
     "limit": ["limit_offset"],
-    "math_functions": ["math_functions"],
+    "math_functions": ["math_functions", "math_round_digits"],
     # NULL in comparisons and logic, IN lists, joins, aggregates, windows and
     # ordering.
     "null_semantics": [

@@ -43,6 +43,7 @@ komira.DataFrame.notna	komira.html#komira.DataFrame.notna
 komira.DataFrame.notnull	komira.html#komira.DataFrame.notnull
 komira.DataFrame.nunique	komira.html#komira.DataFrame.nunique
 komira.DataFrame.rename	komira.html#komira.DataFrame.rename
+komira.DataFrame.replace	komira.html#komira.DataFrame.replace
 komira.DataFrame.resample	komira.html#komira.DataFrame.resample
 komira.DataFrame.sort_values	komira.html#komira.DataFrame.sort_values
 komira.DataFrame.std	komira.html#komira.DataFrame.std
@@ -98,7 +99,9 @@ komira.Series.notna	komira.html#komira.Series.notna
 komira.Series.notnull	komira.html#komira.Series.notnull
 komira.Series.pct_change	komira.html#komira.Series.pct_change
 komira.Series.rank	komira.html#komira.Series.rank
+komira.Series.replace	komira.html#komira.Series.replace
 komira.Series.rolling	komira.html#komira.Series.rolling
+komira.Series.round	komira.html#komira.Series.round
 komira.Series.shift	komira.html#komira.Series.shift
 komira.Series.str	komira.html#komira.Series.str
 komira.Session	komira.html#komira.Session

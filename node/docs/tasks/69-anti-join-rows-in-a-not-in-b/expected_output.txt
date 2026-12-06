@@ -1,0 +1,16 @@
+id	name
+2	Bo
+4	Di
+id	name
+2	Bo
+4	Di
+id	name
+2	Bo
+4	Di
+id	name
+id	name
+2	Bo
+4	Di
+order_id	customer_id
+13	9
+14	NULL

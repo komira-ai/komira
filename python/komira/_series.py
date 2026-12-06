@@ -16,6 +16,10 @@ nothing. It is used inside its own frame's verbs: `df[s]` filters by it and
   `-`, and `& | ~` over boolean Series. `isin` takes a list of values, or a
   Series of a frame of the same session (a semi join, which only `df[...]`
   takes).
+- `replace(to_replace, value)` puts a value of the Series' type, or a NULL,
+  where a listed value is (komira/_replace.py).
+- `round(decimals=0)` rounds a numeric column halves to even, as pandas does
+  (an `_ops.RoundDigits` node with the `round_half_even` rule).
 - `isna()` and `notna()` (and their aliases `isnull()` and `notnull()`) say
   whether each value is missing, a boolean Series that is never NULL: a value
   is missing when it is NULL, or NaN in a float Series (komira/_missing.py).
@@ -43,7 +47,7 @@ nothing. It is used inside its own frame's verbs: `df[s]` filters by it and
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from . import _accessors, _cast, _ops, _refusals, _windows
 from ._errors import UnsupportedOperation
@@ -55,6 +59,10 @@ if TYPE_CHECKING:
 
 __all__ = ["Series", "operand"]
 
+# The default of `replace`'s `value`, which pandas tells apart from None
+# (komira/_replace.py uses the same object).
+_UNSET: Any = object()
+
 # The Arrow types of the integer columns (komira/_ops/_vocab.py names), each
 # with its rank: 1 for 8 bits up to 4 for 64.
 _SIGNED = {"int8": 1, "int16": 2, "int32": 3, "int64": 4}
@@ -62,6 +70,8 @@ _UNSIGNED = {"uint8": 1, "uint16": 2, "uint32": 3, "uint64": 4}
 _SIGNED_OF_RANK = {rank: name for name, rank in _SIGNED.items()}
 _INTEGERS = frozenset(_SIGNED) | frozenset(_UNSIGNED)
 _FLOATS = frozenset({"float16", "float32", "float64"})
+# The column types round() rounds.
+_ROUNDABLE = frozenset({"int8", "int16", "int32", "int64", "float32", "float64"})
 
 
 def _fits(value: int, dtype: str) -> bool:
@@ -278,6 +288,55 @@ class Series:
             _ops.Compare("eq", *self._widened(self._node, _literal(v, "isin()"), self._windows)) for v in values
         )
         return self._derive(_ops.or_all(tests) if tests else _ops.Lit(False))
+
+    def replace(
+        self,
+        to_replace: object = None,
+        value: object = _UNSET,
+        *,
+        inplace: bool = False,
+        regex: object = False,
+    ) -> Series:
+        """The Series with the values `to_replace` names replaced, read as
+        pandas reads them (komira/_replace.py): a value or a list with a
+        value or a list of the same length, or `{old: new}` with no value.
+        `value=None` is a NULL of the Series' type. Matching is exact, by the
+        type; a Series no value can be in is returned as an equal one."""
+        from . import _replace
+
+        self._check_current()
+        _replace.check_args("Series", inplace, regex)
+        pairs = _replace.series_pairs(to_replace, value)
+        node = _replace.replaced(self._node, self._type, pairs, None, False)
+        return self._derive(self._node if node is None else node)
+
+    def round(self, decimals: int = 0, *args: object, **kwargs: object) -> Series:
+        """The values rounded to `decimals` places, halves to even as pandas
+        does: `2.5` becomes `2.0` and `0.5` becomes `0.0` (SQL's `round(x, d)`
+        rounds halves away from zero). A negative `decimals` rounds left of
+        the point; an integer column is unchanged for `decimals >= 0`, and the
+        result has the column's type. `decimals` is an int within int32 (a
+        bool or a float is refused). Only int8..int64, float32 and float64
+        columns are rounded; a decimal, an unsigned or any other column is
+        refused by name. pandas takes and ignores numpy's `*args` and
+        `**kwargs`; here any is refused."""
+        self._check_current()
+        if args or kwargs:
+            given = [repr(a) for a in args] + [f"{k}=..." for k in kwargs]
+            raise UnsupportedOperation(
+                f"round() takes only decimals, and was given the extra arguments {', '.join(given)}: "
+                "pandas ignores them and komira refuses them"
+            )
+        if isinstance(decimals, bool) or not isinstance(decimals, int):
+            raise TypeError(f"round() decimals must be an int, not a {type(decimals).__name__}")
+        if not _ops.INT32_MIN <= decimals <= _ops.INT32_MAX:
+            raise ValueError(f"round() decimals must be within int32, not {decimals}")
+        if self._type not in _ROUNDABLE:
+            raise UnsupportedOperation(
+                f"round() of a {self._type} column is not built: it rounds int8, int16, int32, int64, "
+                "float32 and float64 columns"
+            )
+        return self._derive(_ops.RoundDigits("round_half_even", self._node, decimals))
 
     # ---- missing values (komira/_missing.py) ----------------------------
 

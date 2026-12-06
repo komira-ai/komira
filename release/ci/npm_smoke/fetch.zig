@@ -5,10 +5,15 @@
 //! what it wrote on the farm (//node/docs/tasks:install_from_npmjs and its macOS twin): the examples run against
 //! the bytes npmjs.com serves for that version, before the promotion moves `latest` to it.
 //!
-//! For each package of the set, in the set's order, `npm pack <name>@<version> --pack-destination <work>/packed`
-//! in `<work>`: npm asks the registry for the name, resolves the exact version (not a tag: the staged version is
-//! not `latest` yet) and downloads its tarball, holding it to the registry's `dist.integrity` itself. The command
-//! is tried up to `attempts` times, `delay_ms` apart, while the registry catches up with the publish. Then the
+//! The registry serves a version some minutes after its publish, so first the fetch waits as the smoke does
+//! (`smoke.waitForRegistry`): every package of the set is asked for with `npm view <name>@<version> version`
+//! every `delay_ms`, for at most `wait_ms` (10 minutes unless the cases give another bound), until each has
+//! answered with the set's version; one that has not by then is refused, naming it and npm's last answer, and
+//! nothing is downloaded. Then, for each package of the set, in the set's order,
+//! `npm pack <name>@<version> --pack-destination <work>/packed` in `<work>`: npm asks the registry for the name,
+//! resolves the exact version (not a tag: the staged version is not `latest` yet) and downloads its tarball,
+//! holding it to the registry's `dist.integrity` itself. The command is tried up to `attempts` times, `delay_ms`
+//! apart, should the registry still lag for the download after it answered `npm view`. Then the
 //! file npm wrote, `<file>` of the set, must have the set's SHA-256 and integrity: the registry serves the bytes
 //! that were built and tested before the publish. Only when every package held is anything written to `out`:
 //! each tarball under its set name. `out` must not exist or be empty, and so must `work`.
@@ -28,7 +33,11 @@ pub const Options = struct {
     out: []const u8,
     attempts: u32,
     delay_ms: u64,
-    /// The pause between two attempts (the cases pass one that only counts).
+    /// The bound of the wait for the registry before the downloads (`smoke.registry_wait_ms`; the cases give
+    /// another).
+    wait_ms: u64 = smoke.registry_wait_ms,
+    /// The pause between two polls of the registry and between two attempts (the cases pass one that only
+    /// counts).
     pause: smoke.Pause,
 };
 
@@ -61,6 +70,7 @@ pub fn run(a: Allocator, why: *[]const u8, runner: npm.Runner, opts: Options, se
     try common.requireFreeDir(a, why, "--work", opts.tools.work);
     try common.requireFreeDir(a, why, "--out", opts.out);
     try opts.tools.prepare(a, why);
+    try smoke.waitForRegistry(a, why, runner, .{ .tools = opts.tools, .attempts = opts.attempts, .delay_ms = opts.delay_ms, .wait_ms = opts.wait_ms, .pause = opts.pause }, set, log);
     const packed_dir = try std.fs.path.join(a, &.{ opts.tools.work, "packed" });
     std.fs.cwd().makePath(packed_dir) catch |e| return refuse(a, why, "cannot make {s}: {s}", .{ packed_dir, @errorName(e) });
     const got = try a.alloc([]const u8, set.packages.len);

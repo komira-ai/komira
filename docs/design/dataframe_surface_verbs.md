@@ -140,12 +140,14 @@ pandas-shaped (`km`):
 - `df.fillna`
 - `df.isna()`
 - `df.notna()`
+- `df.replace`
 - `df["x"] = ...`
 - `isnull`, the alias of `isna`
 - `notnull`, the alias of `notna`
-- `round()` (not built)
 - `s.isna()`
 - `s.notna()`
+- `s.replace`
+- `s.round(decimals)`, halves to even, int and float columns
 - `|`
 - `~`
 - comparisons
@@ -286,7 +288,7 @@ polars-shaped (`kpl`):
 
 Plan: ASOF_JOIN.
 
-Engine today: refused at lower.
+Engine today: cut (`cut_asof`); the verb that builds the node is not built.
 
 pandas-shaped (`km`):
 
@@ -817,7 +819,7 @@ polars-shaped (`kpl`):
 
 Plan: PARTITION_TOPN.
 
-Engine today: refused at lower.
+Engine today: cut (SINK_PARTITION_TOPN), reached today from SQL's `rn <= K` over ROW_NUMBER or RANK.
 
 pandas-shaped (`km`):
 
@@ -991,6 +993,7 @@ These verbs have no capability of their own. Each one builds the plan of the cap
 | drop rows with a missing value | `dropna(subset=None, how="any")` | `drop_nulls(subset=None)` | `filter` (`drop_nulls_predicate`) |
 | find missing values | `df.isna()`, `df.notna()`, `s.isna()`, `s.notna()` (NaN missing in a float column) | `is_null()`, `is_not_null()`; `is_nan()` not built | `computed_column` |
 | fill missing values | `fillna(v)` or `fillna({col: v})` | `fill_null(v)`; `fill_nan(v)` not built | `computed_column` |
+| replace values, or turn them into NULL | `df.replace(to_replace, value)` with a value, a list, `{col: old}` or, with no value, `{old: new}` and `{col: {old: new}}`; `s.replace(...)`; `regex=True` and `inplace=True` refused | `kpl.when(c.is_in([...])).then(None).otherwise(c)`; `expr.replace` not built | `computed_column` (`EXPR_WHEN`) |
 | count values per key | `df.groupby(c).size().sort_values("size", ascending=False)`: `s.value_counts()` is refused by name, since pandas gives a `Series` indexed by value and a komira `Series` has no index (rules section 8, ruling 1) | `lf.group_by(c).len()` | `group_by`, `sort` |
 | distinct count | `nunique()` | `n_unique()` | `aggregate`, `group_by` |
 | median, standard deviation, variance | `median()`, `std()`, `var()` (`ddof=1`); other `ddof` refused | `median()`, `std()`, `var()` (`ddof=1`) | `aggregate`, `group_by` |
@@ -1057,14 +1060,16 @@ A verb that does exist but refuses some arguments, or an unordered frame, is not
 |---|---|
 | `count` | `komira.pl.count() is refused: it named both questions in polars; say komira.pl.len() for rows or komira.pl.col(name).count() for non-null values` |
 | `DataFrame` | `komira.pl has no eager frame: a LazyFrame runs at .collect(), which returns a Result` |
-| `read_avro` | `komira.pl frames are lazy: use komira.pl.scan_<format>(...) and run it with .collect()` |
+| `read_avro` | `komira does not read Avro files` |
 | `read_csv` | `komira.pl frames are lazy: use komira.pl.scan_<format>(...) and run it with .collect()` |
-| `read_ipc` | `komira.pl frames are lazy: use komira.pl.scan_<format>(...) and run it with .collect()` |
+| `read_ipc` | `komira does not read Arrow IPC files: read one with pyarrow.ipc and register its table with Session.register(name, table)` |
 | `read_ndjson` | `komira.pl frames are lazy: use komira.pl.scan_<format>(...) and run it with .collect()` |
 | `read_parquet` | `komira.pl frames are lazy: use komira.pl.scan_<format>(...) and run it with .collect()` |
 
-In the `read_*` message, `<format>` is the format of the name looked up (`parquet`, `csv`, `ndjson`,
-`ipc`, `avro`).
+In the lazy `read_*` message, `<format>` is the format of the name looked up (`parquet`, `csv`,
+`ndjson`). `read_avro` and `read_ipc` name no `scan_*`, since `komira.pl` has none for those formats:
+the first says komira does not read Avro files (SQL's `read_avro` binds, and lowering refuses its
+scan), the second points at `Session.register` of a table pyarrow reads.
 
 ### `DataFrame` and `Series`
 

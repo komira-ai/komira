@@ -5,6 +5,13 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # entry opens no file, reads no clock and no environment variable and touches
 # no global (README.md).
 #
+# test_lower_asof        the as-of join cut: the right child in a SINK_COLLECT
+#                        segment, the left in a SINK_ASOF_JOIN segment over an
+#                        E3 edge to it, the `asof` param row and its render
+#                        (direction, ASOF column storage, tolerance, sorted
+#                        sides), each child's scan facts, every refusal of
+#                        the node (LOWERING_ASOF_UNSERVED), and shared
+#                        subplans under and beside it.
 # test_lower_csv         a CSV scan as a SOURCE_CSV segment: the path, the
 #                        dialect and every bound column in its spec, the
 #                        render line, its filter and projection as operators
@@ -106,6 +113,15 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #                        the refusal of a reference with no canonical subtree,
 #                        before it or of another layout, and of a view
 #                        reference.
+# test_lower_partition_topn
+#                        the rendered physical plan of partition top-n nodes
+#                        (`WHERE rn <= K` fused): one SINK_PARTITION_TOPN
+#                        segment and its param row, a named rank column read
+#                        above, RANK and its heap capacity kept, a limit above
+#                        a keyed node refused and one above a node with no key
+#                        cut, each refusal by name, and the node in a shared
+#                        subplan (read twice, over a reference, a join's left
+#                        child, held by a canonical subtree).
 # test_lower_sum_fuse    SUM(CAST(<signed integer> AS DECIMAL(38, 0))), the SQL
 #                        integer sum, is lowered to SUM(<integer>) with its
 #                        declared DECIMAL(38, 0) output kept; every other shape
@@ -129,8 +145,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #                        fixed order, and the windows that lower beside each:
 #                        every frame SQL allows, for every function that reads
 #                        it.
-# test_sink_capability   the capability table's rows, which triples are not
-#                        served, and admission of hand-built segments.
+# test_sink_capability   the capability table's rows (the partition top-n's
+#                        among them), which triples are not served, and
+#                        admission of hand-built segments.
 # test_lower_udf_nodes   the rendered physical plan of user-function plans: an
 #                        ungrouped frame as an OP_UDF_FRAME over its read set,
 #                        a step as a SOURCE_UDF_STEP segment, a projection
@@ -178,6 +195,7 @@ mojo_library(
         "sql",
     ],
     test_srcs = [
+        "tests/test_lower_asof.mojo",
         "tests/test_lower_join_refusals.mojo",
         "tests/test_lower_join_kinds.mojo",
         "tests/test_lower_joins.mojo",
@@ -187,6 +205,7 @@ mojo_library(
         "tests/test_lower_iceberg.mojo",
         "tests/test_lower_jsonl_scan.mojo",
         "tests/test_lower_names.mojo",
+        "tests/test_lower_partition_topn.mojo",
         "tests/test_lower_plans.mojo",
         "tests/test_lower_refusals.mojo",
         "tests/test_lower_s3_scan.mojo",

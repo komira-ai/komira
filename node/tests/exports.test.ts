@@ -14,6 +14,14 @@ import { ROOT, addonOpened } from "./helpers.ts";
 
 /** The names a module namespace exports at run time (types have none). */
 const PUBLIC_NAMES = [
+  "AMBIENT",
+  "ANONYMOUS",
+  "AwsKeys",
+  "AwsProfile",
+  "AzureKey",
+  "AzureSas",
+  "GcpServiceAccount",
+  "GcpToken",
   "KomiraError",
   "LibraryLoadError",
   "Result",
@@ -21,6 +29,7 @@ const PUBLIC_NAMES = [
   "UnsupportedCpuError",
   "UnsupportedOperation",
   "abiVersion",
+  "files",
   "registerParquet",
   "sql",
   "version",
