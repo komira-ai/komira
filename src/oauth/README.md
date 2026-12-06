@@ -4,7 +4,8 @@ OAuth 2.0 for a service that is a client of an issuer: it gets short-lived
 access tokens for one audience from the issuer's token endpoint with the
 `client_credentials` grant (RFC 6749 section 4.4), authenticating with a
 signed assertion (`private_key_jwt`, RFC 7523 section 2.2) and naming the
-audience as a `resource` (RFC 8707). Beside the client, the codecs of the
+audience as a `resource` (RFC 8707), or, where an endpoint takes no
+assertion, with a client secret in the form (`client_secret_post`). Beside the client, the codecs of the
 issuer's metadata (RFC 8414) and of a client's registration record (shaped
 as RFC 7591 client metadata). Signing goes through `jose`; keys come
 from `jwks`. For a device that signs in with the device authorization grant
@@ -26,6 +27,19 @@ grant's error codes. The package holds no HTTP stack.
   (with the error code when the body has one `oauth_error_code` knows) and an answer
   it cannot read each raise a fixed `OAuthError: ...` text that holds no
   token, assertion or body byte.
+- `ClientSecretSource[T](transport, client_secret, client_id=,
+  token_endpoint=, scope=)` is the same grant for an endpoint that takes a
+  client secret in the form instead of an assertion (`client_secret_post`,
+  RFC 6749 section 2.3.1), with the same refresh rule; the secret is a
+  `secret_store` `SecretValue`, moved in. `invalidate()` drops the held
+  token so that the next `access_token(now)` fetches, for a token a
+  resource server answered 401 to before its refresh time.
+  `fetch_client_secret_token(transport, client_secret, ...)` is one request:
+  it POSTs `client_secret_form(...)`, `grant_type=client_credentials&
+  client_id=..&client_secret=..[&scope=..]`, and fails with the same fixed
+  texts as the assertion client, none holding the secret. An empty client
+  id or secret, or one holding a byte outside 0x20 to 0x7E (RFC 6749
+  appendix A), is refused before anything is sent.
 - `TokenEndpointTransport` is the one method a transport has:
   `post_form(url, form) -> TokenEndpointReply{status, body}`, a POST with
   `Content-Type: application/x-www-form-urlencoded`.
@@ -117,6 +131,60 @@ assert_equal(refused.error, "unsupported_grant_type")
 
 var answer = parse_token_response(render_token_response("t.o.k", 300, "read"))
 assert_equal(answer.expires_in, 300)
+```
+
+A token for a client that authenticates with a secret, fetched once and then
+served from the source, over a transport that answers from a script:
+
+```mojo module
+from std.testing import assert_equal
+from oauth import ClientSecretSource, TokenEndpointReply, TokenEndpointTransport, client_secret_form, fetch_client_secret_token, render_token_response
+from secret_store import SecretValue
+
+
+struct OneAnswer(Movable, TokenEndpointTransport):
+    """Answers every request with one token, and keeps the forms sent."""
+
+    var forms: List[String]
+
+    def __init__(out self):
+        self.forms = List[String]()
+
+    def post_form(mut self, url: String, form: String) raises -> TokenEndpointReply:
+        self.forms.append(form)
+        return TokenEndpointReply(200, render_token_response("tok-1", 3600, ""))
+
+
+def main() raises:
+    var source = ClientSecretSource[OneAnswer](
+        OneAnswer(),
+        SecretValue.from_string("s3cret"),
+        client_id="client-1",
+        token_endpoint="https://login.example/token",
+        scope="notify",
+    )
+    assert_equal(source.access_token(1000), "tok-1")
+    assert_equal(source.access_token(1001), "tok-1")
+    assert_equal(len(source.transport().forms), 1)
+    assert_equal(
+        source.transport().forms[0],
+        "grant_type=client_credentials&client_id=client-1&client_secret=s3cret&scope=notify",
+    )
+    source.invalidate()
+    _ = source.access_token(1002)
+    assert_equal(len(source.transport().forms), 2)
+
+    # One request on its own, and the body it sends (no scope here).
+    var one = OneAnswer()
+    var answer = fetch_client_secret_token(
+        one, SecretValue.from_string("k"), client_id="c",
+        token_endpoint="https://login.example/token", scope="",
+    )
+    assert_equal(answer.access_token, "tok-1")
+    assert_equal(
+        client_secret_form(SecretValue.from_string("k"), client_id="c", scope=""),
+        "grant_type=client_credentials&client_id=c&client_secret=k",
+    )
 ```
 
 A device authorization answer, and the answer a polling device gets while

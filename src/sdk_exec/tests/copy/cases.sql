@@ -22,6 +22,11 @@
 -- NULL partitions, values DuckDB URL-escapes (a comma, quotes, a line break,
 -- spaces, a multi-byte character), gzip CSV files, and an empty result,
 -- which leaves an empty directory.
+-- The quoted_semicolon, nulls_tab, quoted_escape, typed_dateformat and
+-- times_format cases write CSV with DuckDB's CSV options (DELIMITER and
+-- its spellings, QUOTE, ESCAPE, NULL, HEADER false, DATEFORMAT,
+-- TIMESTAMPFORMAT); readback.sql reads them back with the same options,
+-- every column as VARCHAR.
 COPY (SELECT id, qty, price, day, name, qty > 10 AS big FROM read_csv('typed.csv')) TO 'typed_default.parquet';
 COPY (SELECT * FROM read_csv('typed.csv')) TO 'typed_zstd.parquet' (FORMAT parquet, COMPRESSION zstd);
 COPY (SELECT * FROM read_csv('nulls.csv')) TO 'nulls_gzip.parquet' (COMPRESSION gzip);
@@ -44,6 +49,11 @@ COPY (SELECT * FROM read_csv('typed.csv') ORDER BY id) TO 'typed_zstd_json.json.
 COPY (SELECT * FROM read_parquet('times.parquet') ORDER BY id) TO 'times_default.parquet';
 COPY (SELECT * FROM read_parquet('times.parquet') WHERE id NOT IN (11, 12, 15) ORDER BY id) TO 'times_csv.csv';
 COPY (SELECT * FROM read_parquet('times.parquet') WHERE id NOT IN (11, 12, 15) ORDER BY id) TO 'times_json.json';
+COPY (SELECT * FROM read_csv('quoted.csv') ORDER BY id) TO 'quoted_semicolon_csv.csv' (FORMAT csv, DELIMITER ';', NULL 'NA');
+COPY (SELECT * FROM read_csv('nulls.csv') ORDER BY id) TO 'nulls_tab_csv.csv' (DELIM '\t', HEADER false, NULLSTR 'NA');
+COPY (SELECT * FROM read_csv('quoted.csv') ORDER BY id) TO 'quoted_escape_csv.csv' (QUOTE '''', ESCAPE '\');
+COPY (SELECT id, day, name, price FROM read_csv('typed.csv') ORDER BY id) TO 'typed_dateformat_csv.csv' (SEP '.', DATEFORMAT '%d.%m.%Y');
+COPY (SELECT id, ts, ns, tz FROM read_parquet('times.parquet') WHERE id NOT IN (11, 12, 15) ORDER BY id) TO 'times_format_csv.csv' (TIMESTAMPFORMAT '%Y-%m-%dT%H:%M:%S.%f %z %Z', DATEFORMAT '%x');
 COPY (SELECT id, qty, price, name, year(day) AS year, month(day) AS month FROM read_csv('typed.csv') ORDER BY id) TO 'hive_years.parquet' (FORMAT parquet, PARTITION_BY (year, month));
 COPY (SELECT id, big, day, cost, name FROM read_parquet('typed_decimal.parquet') ORDER BY id) TO 'hive_types.parquet' (FORMAT parquet, PARTITION_BY (big, day, cost));
 COPY (SELECT id, qty, name FROM read_csv('nulls.csv') ORDER BY id) TO 'hive_nulls.parquet' (FORMAT parquet, PARTITION_BY name);

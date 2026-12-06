@@ -85,7 +85,7 @@ def _is(f: Field, name: String, at: ArrowType, nullable: Bool) raises:
 def test_the_tag_is_named_and_inside_the_count() raises:
     """The tag has its own name and lies inside `EXPR_TAG_COUNT`, so every
     walker that sizes itself from the count reaches it."""
-    assert_equal(Int(EXPR_LIST_GET), 28)
+    assert_equal(Int(EXPR_LIST_GET), 29)
     assert_true(Int(EXPR_LIST_GET) < EXPR_TAG_COUNT)
     assert_equal(expr_tag_name(EXPR_LIST_GET), "EXPR_LIST_GET")
 

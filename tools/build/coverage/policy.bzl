@@ -136,6 +136,8 @@ COVERAGE_NO_GATE = {
 # work, not done.
 COVERAGE_BRANCH_GATE = {
     "komira//src/agg:agg": "its ten tests' branches all classify (228 arms of 7 files)",
+    "komira//src/app_framework:app_framework": "its tests' branches all classify",
+    "komira//src/app_registry_http:app_registry_http": "its tests' branches all classify",
     "komira//src/async_api:async_api": "its test's branches all classify (2 arms of 1 file)",
     "komira//src/bench:bench": "its two tests' branches all classify (58 arms of 2 files, 2 of them `try` arms)",
     "komira//src/byte_buffer:byte_buffer": "its eighteen tests' branches all classify (314 arms of 8 files)",
@@ -183,9 +185,12 @@ COVERAGE_BRANCH_GATE = {
     "komira//src/sync:sync": "its test's branches all classify (4 arms of 1 file)",
     "komira//src/test_run_id:test_run_id": "its two tests' branches all classify (16 arms of 2 files, 4 of them `try` arms)",
     "komira//src/trace:trace": "its eight tests' branches all classify (102 arms of 2 files)",
+    "komira//src/tstr_codec:tstr_codec": "its tests' branches all classify",
     "komira//src/udf:udf": "its four tests' branches all classify (36 arms of 1 file)",
     "komira//src/uuid:uuid": "its test's branches all classify (84 arms of 2 files)",
     "komira//src/wkt:wkt": "its eight tests' branches all classify (556 arms of 6 files, 2 of them `try` arms)",
+    "komira//src/zip:zip": "its tests' branches all classify",
+    "komira//src/zip_testing:zip_testing": "its test's branches all classify",
     "komira//src/zlib:zlib": "its test's branches all classify (76 arms of 1 file, 2 of them `try` arms)",
     "komira//src/tests/e2e/komira_udf_e2e:komira_udf_e2e": "its four tests' branches all classify (16 arms of 1 file)",
     "komira//src/tests/helpers/komira_test_minio:komira_test_minio": "its two tests' branches all classify (110 arms of 4 files, 42 of them `try` arms)",

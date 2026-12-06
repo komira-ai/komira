@@ -5824,7 +5824,7 @@ def _wire_slot_registry() -> List[String]:
     r.append(String("WireExpr|24|string_fn|WireStringFn|"))
     r.append(String("WireExpr|25|string_fn_n|WireStringFnN|"))
     r.append(String("WireExpr|26|udf_call|WireUdfCall|"))
-    r.append(String("WireExpr|28|list_get|WireListGet|"))
+    r.append(String("WireExpr|29|list_get|WireListGet|"))
     r.append(String("WireExtract|1|unit||ExtractField"))
     r.append(String("WireExtract|2|child|WireExpr|"))
     r.append(String("WireField|1|name||"))

@@ -94,7 +94,7 @@ a promise every surface makes that no plan node expresses.
 | `string_functions` | `EXPR_STRING_OP`, `EXPR_STRING_FN`, `EXPR_STRING_FN_N`, `EXPR_SUBSTRING` | string functions: case, trim, length, substring, concat, replace, pad, position |
 | `regexp` | `EXPR_REGEXP` | regular-expression match, extract, replace and split |
 | `temporal_extract` | `EXPR_EXTRACT` | extract a date or time field, or truncate to a period |
-| `math_functions` | `EXPR_MATH_FN`, `EXPR_MATH_FN2` | math functions of one or two arguments |
+| `math_functions` | `EXPR_MATH_FN`, `EXPR_MATH_FN2`, `EXPR_ROUND_DIGITS` | math functions of one or two arguments, and round or trunc to a digit count |
 | `nested_access` | `EXPR_STRUCT_FIELD`, `EXPR_STRUCT_FIELD_IDX`, `EXPR_MAP_GET`, `EXPR_LIST_GET` | a struct field, a map value by key or a list element by 1-based index |
 | `json_extract` | `EXPR_JSON_EXTRACT` | a path extracted from a JSON column |
 | `join_inner` | `PLAN_JOIN`, `JOIN_INNER` | inner join |

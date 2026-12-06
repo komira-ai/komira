@@ -136,12 +136,14 @@ def test_partition_by_refusals() raises:
                 + refused[i].upper() + " true)"
             ),
             "SQL not supported: COPY option '" + refused[i] + "' (FORMAT /"
-            " COMPRESSION / COMPRESSION_LEVEL / HEADER / ARRAY / PARTITION_BY)",
+            " COMPRESSION / COMPRESSION_LEVEL / HEADER / ARRAY / PARTITION_BY /"
+            " DELIMITER / QUOTE / ESCAPE / NULL / DATEFORMAT / TIMESTAMPFORMAT)",
         )
     assert_equal(
         _err("COPY t TO 'o.parquet' (5)"),
         "SQL syntax error: expected a COPY option (FORMAT / COMPRESSION /"
-        " COMPRESSION_LEVEL / HEADER / ARRAY / PARTITION_BY)",
+        " COMPRESSION_LEVEL / HEADER / ARRAY / PARTITION_BY / DELIMITER /"
+        " QUOTE / ESCAPE / NULL / DATEFORMAT / TIMESTAMPFORMAT)",
     )
 
 
