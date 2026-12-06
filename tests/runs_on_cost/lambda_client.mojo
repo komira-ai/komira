@@ -45,8 +45,8 @@ struct RuntimeApiTransport(LambdaInvocationTransport, Movable, Deinitable):
         var req = build_get_request(
             Url.parse(self._base + "/invocation/next"), HeaderMap()
         )
-        # 0: http_client's default deadline. Lambda freezes the process while
-        # the poll waits, so the wait is not billed time.
+        # 0: http_client's default deadline, 600 s. A poll that waits longer
+        # raises and ends the pump; the program is built, never run.
         var client = _Client.with_request_timeout_us(
             KernelTcpConnector(_placeholder=UInt8(0)), 0
         )
