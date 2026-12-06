@@ -2,10 +2,10 @@
 
 An Amazon S3 client for the operations an object store needs, generated at
 build time from botocore's pinned `s3` model (restXml). The module
-`aws_s3.aws_s3` holds, for GetObject, HeadObject, PutObject,
-CopyObject, DeleteObject, DeleteObjects, ListBuckets, ListObjects,
-ListObjectsV2 and the multipart upload operations (CreateMultipartUpload,
-UploadPart, CompleteMultipartUpload, AbortMultipartUpload):
+`aws_s3.aws_s3` holds, for each operation named in `operations` of the
+package's BUCK file (GetObject, HeadObject, PutObject, CopyObject,
+DeleteObject, DeleteObjects, ListBuckets, ListObjects, ListObjectsV2 and
+the multipart upload operations among them):
 
 - a request struct (`S3<Operation>Request`) and its builder
   `build_<operation>_request`, which returns a aws_core `AwsRequest`
@@ -22,11 +22,11 @@ UploadPart, CompleteMultipartUpload, AbortMultipartUpload):
   attempt and sends it over the http_core `Connector` it is given,
   retried as the AWS SDKs' standard mode retries.
 
-Three more operations serve a multipart upload that is resumed, cleaned up
-or assembled from existing objects: ListParts (the parts of one upload, in
-pages), ListMultipartUploads (the uploads in progress in a bucket) and
-UploadPartCopy (a part copied server side from a range of an existing
-object, with no body sent).
+Some of the multipart upload operations serve an upload that is resumed,
+cleaned up or assembled from existing objects: ListParts (the parts of one
+upload, in pages), ListMultipartUploads (the uploads in progress in a
+bucket) and UploadPartCopy (a part copied server side from a range of an
+existing object, with no body sent).
 
 Beyond the model, as botocore does: a 200 whose body is an `<Error>` is
 raised as an HTTP 500 on the operations where S3 answers that way;

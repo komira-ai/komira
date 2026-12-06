@@ -1,4 +1,4 @@
-# The three multipart operations an object store needs beyond the upload
+# The multipart operations an object store needs beyond the upload
 # itself: ListParts (the parts of one upload, to resume it or to complete
 # it with the ETags S3 holds), ListMultipartUploads (the uploads in a
 # bucket, to find and abort the abandoned ones) and UploadPartCopy (a part
