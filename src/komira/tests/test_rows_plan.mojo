@@ -8,11 +8,15 @@ What it holds:
   Int64 column stays Int64, beside a Float64 column becomes a Float64
   literal; an Int64 column with a Float64 literal is cast to Float64; an
   Int32 column is computed as Int64 and cast back to Int32, a Float32 one
-  as Float64 and cast back to Float32 unless an Int64 makes it Float64;
-  strings stay strings, a string CASE of its fill's string type;
-- cast is a WireCast to its target, a float truncated first to become an
-  integer, `strict=False` a TRY_CAST and nullable; a cast to the input's own
-  type (or a large string to a string) is the input itself;
+  as Float64 and cast back to Float32 unless an Int32 or Int64 makes it
+  Float64; a column filled with a column of its own type keeps that type; an
+  Int literal outside Int32, above or below, is an Int64; strings stay
+  strings, a string CASE of its fill's string type; a literal's output name
+  is "literal";
+- cast is a WireCast to its target, a float (Float32 or Float64) truncated
+  first to become an integer and not to become a float, every narrower
+  integer widened, `strict=False` a TRY_CAST and nullable; a cast to the
+  input's own type (or a large string to a string) is the input itself;
 - drop_nulls is a Filter of `is_not_null` over every column or the subset,
   and nothing over an empty subset;
 - unique over every column with `keep="any"` is a Distinct, also when the
@@ -24,7 +28,8 @@ What it holds:
 - every refusal by name, with its exact message, code and stage: fill_null
   with no value, with a strategy or a limit, of strings and numbers, of a
   Boolean; a dtype cast does not take, a cast the engine does not run (from
-  bool, from date32, from uint32 to int32, from a type with no name here);
+  bool, from date32, from uint32 to int32, from int8 to string, from a type
+  with no name here);
   unique with maintain_order, an
   unknown keep, keep "first" and "last", a subset column named twice or not
   there; drop_nulls of a column that is not there.
@@ -69,6 +74,9 @@ def _fields() -> List[WireField]:
     f.append(field("b", 2, 2, True))
     f.append(field("f32", 11, 11, True))
     f.append(field("nest", 20, 0, True))
+    f.append(field("i16", 3, 3, True))
+    f.append(field("u8", 6, 6, True))
+    f.append(field("u16", 7, 7, True))
     return f^
 
 
@@ -165,14 +173,30 @@ def test_fill_null_types() raises:
     assert_equal(t.field.arrow_type_id, 11)
     assert_equal(t.expr.cast[0].child[0].when[0].default_expr[0].cast[0].target_arrow_type_id, 12)
     assert_equal(_typed(col("f32").fill_null(col("n"))).field.arrow_type_id, 12)
-    # An Int literal outside Int32 is an Int64: the Int32 column becomes one.
+    # A column filled with a column: Int32 with Int32 stays Int32 (computed
+    # as Int64), Float32 with Float32 stays Float32, Float64 with Float64
+    # stays Float64; Float32 with Int32 or Int64, or Int64 with Float64, is
+    # Float64.
+    t = _typed(col("small").fill_null(col("small")))
+    assert_equal(t.field.arrow_type_id, 4)
+    assert_equal(t.expr.cast[0].child[0].when[0].default_expr[0].cast[0].target_arrow_type_id, 5)
+    assert_equal(_typed(col("f32").fill_null(col("f32"))).field.arrow_type_id, 11)
+    assert_equal(_typed(col("fare").fill_null(col("fare"))).field.arrow_type_id, 12)
+    assert_equal(_typed(col("f32").fill_null(col("small"))).field.arrow_type_id, 12)
+    assert_equal(_typed(col("n").fill_null(col("f32"))).field.arrow_type_id, 12)
+    assert_equal(_typed(col("n").fill_null(col("fare"))).field.arrow_type_id, 12)
+    # An Int literal outside Int32, above or below it, is an Int64: the Int32
+    # column becomes one.
     assert_equal(_typed(col("small").fill_null(1 << 40)).field.arrow_type_id, 5)
+    assert_equal(_typed(col("small").fill_null(-(1 << 40))).field.arrow_type_id, 5)
     # Strings stay strings, a large string too.
     assert_equal(_typed(col("city").fill_null("none")).field.arrow_type_id, 13)
     assert_equal(_typed(col("big").fill_null(col("city"))).field.arrow_type_id, 13)
     # A string CASE is typed by its fill.
     assert_equal(_typed(col("city").fill_null(col("big"))).field.arrow_type_id, 26)
     assert_equal(output_name(col("n").fill_null(0)), "n")
+    assert_equal(output_name(lit(1.5).fill_null(0)), "literal")
+    assert_equal(output_name(lit(True).is_null()), "literal")
     assert_equal(describe(col("n").fill_null(0)), 'col("n").fill_null(0)')
     assert_equal(describe(col("n").fill_null()), 'col("n").fill_null()')
 
@@ -222,8 +246,21 @@ def test_cast() raises:
     assert_equal(t.expr.cast[0].target_dtype_code.value, 0)
     assert_true(t.field.nullable)
     assert_false(_typed(col("small").cast("int64")).field.nullable)
-    # A narrower integer widens; a string becomes a number.
+    # A Float32 becomes an integer truncated too; a float to a float is not
+    # truncated.
+    t = _typed(col("f32").cast("int64"))
+    assert_equal(t.expr.cast[0].child[0].unary_op[0].op.value, UnaryOp.UN_TRUNC)
+    assert_equal(t.field.arrow_type_id, 5)
+    t = _typed(col("fare").cast("float32"))
+    assert_equal(t.expr.cast[0].child[0].col_ref.value().name, "fare")
+    assert_equal(t.field.arrow_type_id, 11)
+    # A narrower integer widens, uint32 to int64 too; a string becomes a
+    # number.
     assert_equal(_typed(col("b").cast("float32")).field.arrow_type_id, 11)
+    assert_equal(_typed(col("i16").cast("int64")).field.arrow_type_id, 5)
+    assert_equal(_typed(col("u8").cast("int32")).field.arrow_type_id, 4)
+    assert_equal(_typed(col("u16").cast("float64")).field.arrow_type_id, 12)
+    assert_equal(_typed(col("u").cast("int64")).field.arrow_type_id, 5)
     assert_equal(_typed(col("city").cast("int64")).field.arrow_type_id, 5)
     # The input's own type, or a large string to a string, is the input.
     assert_equal(_typed(col("ok").cast("bool")).expr.col_ref.value().name, "ok")
@@ -258,6 +295,11 @@ def test_cast_refusals() raises:
         _scalar_refusal(col("u").cast("int32")),
         "EXPRESSION_UNSUPPORTED",
         "cast: a cast from uint32 to int32 is not supported yet",
+    )
+    _check(
+        _scalar_refusal(col("b").cast("string")),
+        "EXPRESSION_UNSUPPORTED",
+        "cast: a cast from int8 to string is not supported yet",
     )
     _check(
         _scalar_refusal(col("big").cast("uint8")),
@@ -297,7 +339,7 @@ def test_drop_nulls_is_a_filter() raises:
     _check(
         _refusal(_rows(DROP_NULLS, missing^)),
         "COLUMN_NOT_FOUND",
-        'column "nosuch" not found; the columns are: city, fare, n, ok, small, day, big, u, b, f32, nest',
+        'column "nosuch" not found; the columns are: city, fare, n, ok, small, day, big, u, b, f32, nest, i16, u8, u16',
     )
 
 
