@@ -1,6 +1,6 @@
 # How do I compute each row's percent of its group total?
 
-Divide by a window `SUM(...) OVER (PARTITION BY group)` in the same `SELECT`: it puts the group's total beside every row. Rounding to a number of decimals is not served yet.
+Divide by a window `SUM(...) OVER (PARTITION BY group)` in the same `SELECT`: it puts the group's total beside every row.
 
 <!-- include example.sql -->
 ```sql
@@ -110,8 +110,7 @@ s.close();
 - The input file is made in the example itself: `COPY (<query of literal rows>) TO 'sales.csv' (FORMAT csv, HEADER true)` writes it and answers one column, `Count`, with the number of rows it wrote (6).
 - Each row stays: the window puts the group total beside every row, unlike `GROUP BY`, which collapses the rows. A window function can sit inside any `SELECT` expression, as in `amount * 100.0 / SUM(amount) OVER (PARTITION BY region)`.
 - `OVER ()`, with no partition, is the total of every row: the third query gives each row's percent of all sales.
-- This form is partial: SQL `round(x, 1)`, with a digit count, is refused today, since the engine has only the one-argument `round` (komira-ai/komira#2381). `probe_round_digits.sql` beside this page tries it and must fail with the line in `probe_round_digits.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
-- So the second query rounds the percent in tenths to a whole number, casts it to `BIGINT`, and writes it as text with `concat`, a point before the last digit. `concat` skips a NULL part, and no part is NULL here; the `||` operator is refused by name today, because DuckDB's `||` gives NULL for a NULL part.
+- The second query rounds the percent in tenths to a whole number, casts it to `BIGINT`, and writes it as text with `concat`, a point before the last digit. `concat` skips a NULL part, and no part is NULL here; the `||` operator is refused by name today, because DuckDB's `||` gives NULL for a NULL part.
 - A percent is a `DOUBLE`, which Python writes as `60.0` and JavaScript as `60`, and `CAST(<float> AS VARCHAR)` is refused by name today. So the example prints whole numbers and text only, and the Python lines and the TypeScript lines print the same bytes.
 - Rows come back in no promised order unless the query sorts them, so every query ends in `ORDER BY`.
 

@@ -218,8 +218,14 @@ Iceberg tables. Every other DuckDB `iceberg_scan` option (`version`,
 `skip_schema_inference`, `snapshot_from_timestamp`) is refused by name, as is
 any CSV, JSON or Parquet option on `iceberg_scan`, and both Iceberg options on
 the other readers. `SqlCatalog.add_source` registers any resolved
-`SourceVariant` as a table under its own schema (an Iceberg table). A `read_csv`, `read_json` or `read_avro`
-relation gets its schema from `sql_tvf_bind`, which reads the file. The
+`SourceVariant` as a table under its own schema (an Iceberg table), and
+`SqlCatalog.add_sources` the sources of several files as one table, whose scan
+is their UNION ALL. A `read_csv`, `read_json` or `read_avro`
+relation gets its schema from `sql_tvf_bind`, which reads the file. A CSV or
+JSONL name may be a glob pattern: `sql_tvf_files` lists its files (sorted;
+`CSV_GLOB_NO_MATCH` / `JSON_GLOB_NO_MATCH` for none) and merges their schemas
+(`CSV_FILES_SCHEMA_MISMATCH` for other columns; JSON keys united), and the
+relation is the UNION ALL of one scan per file. The
 binder's code is split over the `sql_bind_*` modules (the FROM scope,
 operators, functions, casts and timestamps, subqueries, correlated scalar
 subqueries, aggregates and
@@ -324,6 +330,15 @@ before it raises the tokenizer's or parser's own `Error` unchanged, sets
 `stopped_at` (a `SqlPosition`, `line` and `column` from 1, the column counting
 characters) to the start of the token the tokenizer was lexing or the parser was
 looking at; `position_of(text, offset)` is that mapping from a byte offset.
+
+`sql.sql_url_path` holds the rule that tells a URL from a local path
+(`url_scheme`: `<letter>[letters, digits, + . -]*://` at the start, so
+`dir/a://b` is a path) and `refuse_url_path(path, format)`, which raises
+`STORAGE_URL_REFUSED` for a URL given to a `read_parquet`, `read_csv`,
+`read_json`, `read_avro` or `FROM '<path>'` relation. The binder's walk
+(`sql_bind_parquet`) calls it for every such relation, in a CTE, a subquery or
+a join as well, before any file is opened; `iceberg_scan` keeps its own refusal
+of a scheme.
 
 `sql.sql_frontend` is the text entry over the three steps.
 `statement_from_sql(sql, catalog, footers)` tokenizes, parses and binds in one

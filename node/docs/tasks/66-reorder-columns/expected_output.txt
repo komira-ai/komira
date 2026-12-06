@@ -1,0 +1,12 @@
+order_id	customer	amount
+amount	order_id	customer
+120	1	Ana
+80	2	Bo
+200	3	Cy
+customer	order_id	amount
+Ana	1	120
+Bo	2	80
+Cy	3	200
+customer,amount,order_id -> customer,amount,order_id
+amount,customer,order_id -> amount,customer,order_id
+amount,price -> amount

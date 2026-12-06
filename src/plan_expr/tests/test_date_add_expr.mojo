@@ -29,7 +29,7 @@ def _text(e: Expr) -> String:
 
 def test_date_add_is_named_and_counted() raises:
     """The tag is inside the counted space and has its own name."""
-    assert_equal(Int(EXPR_DATE_ADD), 28, "the engine tag")
+    assert_equal(Int(EXPR_DATE_ADD), 29, "the engine tag")
     assert_true(Int(EXPR_DATE_ADD) < EXPR_TAG_COUNT, "inside the count")
     assert_equal(expr_tag_name(EXPR_DATE_ADD), "EXPR_DATE_ADD", "its name")
 

@@ -1,0 +1,45 @@
+load("@komira//tools/build/mojo:compile_refusals.bzl", "mojo_compile_refusals")
+
+# The negative cases of mojo_compile_refusals (tools/build/mojo/compile_refusals.bzl).
+# Each target must fail; tools/build/selftest:red_builds_mojo_compile_refusals
+# requires the failure written above it. What works is
+# //tools/build/mojo/compile_refusals_testdata:probe.
+
+# RED (`compiles.mojo compiled, but it must be refused with ...`): a fixture
+# that compiles fails its action, naming the target and the fixture.
+mojo_compile_refusals(
+    name = "compiles",
+    fixtures = {"compiles.mojo": "mojo_compile_refusals negative: a message no compile prints"},
+)
+
+# RED (`other_message.mojo is refused (exit N), but its output does not hold
+# ...`): a fixture refused with another message than its own fails.
+mojo_compile_refusals(
+    name = "other_message",
+    fixtures = {"other_message.mojo": "mojo_compile_refusals negative: a message no compile prints"},
+)
+
+# REFUSED at analysis: a target with no fixture would check nothing.
+mojo_compile_refusals(
+    name = "no_fixtures",
+    fixtures = {},
+)
+
+# REFUSED at analysis: every refusal holds the empty text.
+mojo_compile_refusals(
+    name = "empty_message",
+    fixtures = {"other_message.mojo": ""},
+)
+
+# REFUSED at analysis: a fixture that is not a Mojo source.
+mojo_compile_refusals(
+    name = "not_mojo",
+    fixtures = {"not_a_fixture.txt": "a message"},
+)
+
+# REFUSED at analysis: a fixture also staged as a module of `srcs`.
+mojo_compile_refusals(
+    name = "fixture_in_srcs",
+    srcs = ["compiles.mojo"],
+    fixtures = {"compiles.mojo": "a message"},
+)

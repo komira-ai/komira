@@ -82,6 +82,7 @@ from plan_expr.expr import (
     EXTRACT_YEAR,
     MATH2_POW,
     MATH_SQRT,
+    RDG_ROUND,
     STRFN_UPPER,
     STRFNN_CONCAT,
     STR_LIKE,
@@ -540,6 +541,7 @@ def _hidden_in(var call: Expr) raises -> List[Expr]:
     out.append(Expr.extract(EXTRACT_YEAR, call.copy()))
     out.append(Expr.date_add(1, 2, call.copy()))
     out.append(Expr.math_fn(MATH_SQRT, call.copy()))
+    out.append(Expr.round_digits(RDG_ROUND, call.copy(), 2))
     out.append(Expr.agg_fn(AGG_SUM, call.copy()))
     var values = List[ScalarValue]()
     values.append(ScalarValue.from_int64(1))

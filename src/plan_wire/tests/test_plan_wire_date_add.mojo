@@ -2,7 +2,7 @@
 # test_plan_wire_date_add.mojo - the `date_add` expression arm on the wire.
 # =============================================================================
 #
-# `EXPR_DATE_ADD` crosses the wire as `WireExpr.date_add` (field 28): a child,
+# `EXPR_DATE_ADD` crosses the wire as `WireExpr.date_add` (field 29): a child,
 # a signed month count and a signed day count. This file holds:
 #
 #   - the round trip of the arm, with negative and extreme counts and with a
@@ -10,7 +10,7 @@
 #   - the frozen bytes of one plan (`tests/fixtures/golden/date_add.hex`), the
 #     same bytes protoc re-serialized (`date_add.canonical.hex`), and the
 #     refusal of a `WireDateAdd` that has no child;
-#   - what a reader that does not know field 28 does with it: proto3 skips an
+#   - what a reader that does not know field 29 does with it: proto3 skips an
 #     unknown field, so the expression has no `node` arm and is refused by name.
 #
 # Regolding: the golden case prints a `GOLDEN-BEGIN`/`GOLDEN-END` block holding
@@ -287,21 +287,21 @@ def test_a_date_add_with_no_child_is_refused() raises:
     )
 
 
-def test_a_reader_without_field_28_refuses_the_expression_by_name() raises:
+def test_a_reader_without_field_29_refuses_the_expression_by_name() raises:
     """The bytes of a plan with a date_add, with that arm's field number
-    rewritten to 29 (a number no arm declares, as field 28 is to a reader
+    rewritten to 30 (a number no arm declares, as field 29 is to a reader
     built before it), decode with the arm skipped as an unknown field; the
     expression then has no `node` arm and the plan is refused as malformed."""
     var bytes = plan_to_bytes(_date_add_plan(1, 2))
-    # Field 28, wire type 2: tag byte 0xE2 0x01. Field 29: 0xEA 0x01.
+    # Field 29, wire type 2: tag bytes 0xEA 0x01. Field 30: 0xF2 0x01.
     var at = -1
     var hits = 0
     for i in range(len(bytes) - 1):
-        if bytes[i] == 0xE2 and bytes[i + 1] == 0x01:
+        if bytes[i] == 0xEA and bytes[i + 1] == 0x01:
             at = i
             hits += 1
-    assert_equal(hits, 1, "the plan holds exactly one field-28 tag")
-    bytes[at] = 0xEA
+    assert_equal(hits, 1, "the plan holds exactly one field-29 tag")
+    bytes[at] = 0xF2
     var text = _refusal(bytes^)
     assert_true(text != "", "a plan with an unknown expression arm was accepted")
     assert_true(text.startswith(PLAN_WIRE_MALFORMED), "not refused as malformed: " + text)
@@ -317,5 +317,5 @@ def main() raises:
     suite.test[test_a_nested_date_add_under_a_cast_round_trips]()
     suite.test[test_date_add_bytes_are_frozen]()
     suite.test[test_a_date_add_with_no_child_is_refused]()
-    suite.test[test_a_reader_without_field_28_refuses_the_expression_by_name]()
+    suite.test[test_a_reader_without_field_29_refuses_the_expression_by_name]()
     suite^.run()

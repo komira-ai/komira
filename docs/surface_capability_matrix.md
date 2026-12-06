@@ -95,7 +95,7 @@ a promise every surface makes that no plan node expresses.
 | `regexp` | `EXPR_REGEXP` | regular-expression match, extract, replace and split |
 | `temporal_extract` | `EXPR_EXTRACT` | extract a date or time field, or truncate to a period |
 | `date_shift` | `EXPR_DATE_ADD` | shift a date by a constant interval (days, weeks, months, years) or a number of days |
-| `math_functions` | `EXPR_MATH_FN`, `EXPR_MATH_FN2` | math functions of one or two arguments |
+| `math_functions` | `EXPR_MATH_FN`, `EXPR_MATH_FN2`, `EXPR_ROUND_DIGITS` | math functions of one or two arguments, and round or trunc to a digit count |
 | `nested_access` | `EXPR_STRUCT_FIELD`, `EXPR_STRUCT_FIELD_IDX`, `EXPR_MAP_GET` | a struct field or a map value by key |
 | `json_extract` | `EXPR_JSON_EXTRACT` | a path extracted from a JSON column |
 | `join_inner` | `PLAN_JOIN`, `JOIN_INNER` | inner join |
