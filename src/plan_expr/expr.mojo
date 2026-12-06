@@ -503,6 +503,7 @@ def _write_expr_tag_name[W: Writer](mut writer: W, tag: UInt8):
         return
     if tag == EXPR_ROUND_DIGITS:
         writer.write(String("EXPR_ROUND_DIGITS"))
+        return
     if tag == EXPR_LIST_GET:
         writer.write(String("EXPR_LIST_GET"))
         return
