@@ -2688,6 +2688,17 @@ struct _Parser(Movable):
             var inner = self._parse_expr()
             self._expect(TK_RPAREN, "')'")
             return inner^
+        if k == TK_LBRACK:
+            # `[` where an expression starts opens a DuckDB list (`[1, 2]`,
+            # and the list of files of `read_csv(['a.csv', 'b.csv'])`), which
+            # this dialect has not got: it is refused naming the list, and the
+            # file list's pattern form. After an expression, `[` is the list
+            # subscript of `_parse_cast_suffix`.
+            raise Error(
+                "SQL not supported: a list `[...]`, such as the list of files"
+                " of `read_csv(['a.csv', 'b.csv'])`, is not implemented; name"
+                " the files with a glob pattern, as `read_csv('dir/*.csv')`"
+            )
         if k == TK_IDENT:
             var name = String(self.tokens[self.pos].text)
             # CASE expression:  CASE [operand] WHEN c THEN r ... [ELSE d] END.

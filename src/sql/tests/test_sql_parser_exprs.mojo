@@ -508,5 +508,19 @@ def test_postfix_subscript_desugars_to_a_list_get_call() raises:
     _refuses("s[1:2]", "list slices `x[a:b]` are not supported")
 
 
+def test_a_list_literal_is_refused_naming_the_file_pattern() raises:
+    """A `[` where an expression starts is a DuckDB list literal, which this
+    dialect has not got: it is refused by name, with the glob form of a list
+    of files; a `[` after an expression stays the list subscript."""
+    assert_equal(
+        _err("select * from read_csv(['a.csv', 'b.csv'])"),
+        "SQL not supported: a list `[...]`, such as the list of files of"
+        " `read_csv(['a.csv', 'b.csv'])`, is not implemented; name the files"
+        " with a glob pattern, as `read_csv('dir/*.csv')`",
+    )
+    _refuses("[1, 2]", "SQL not supported: a list `[...]`")
+    _refuses("s + [1]", "SQL not supported: a list `[...]`")
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

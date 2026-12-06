@@ -241,11 +241,11 @@ def test_refusals_name_what_they_refuse() raises:
     assert_equal(_error_of("a # b"), "SQL syntax error: unexpected character '#'")
     assert_equal(_error_of("!a"), "SQL syntax error: unexpected character '!'")
     assert_equal(_error_of("!"), "SQL syntax error: unexpected character '!'")
-    assert_equal(
-        _error_of("select * from read_csv(['a.csv', 'b.csv'])"),
-        "SQL not supported: a list `[...]`, such as the list of files of"
-        " `read_csv(['a.csv', 'b.csv'])`, is not implemented; name the files"
-        " with a glob pattern, as `read_csv('dir/*.csv')`",
+    # A list `[...]` lexes (`[` is the subscript's token); the parser refuses
+    # it by name: test_a_list_literal_is_refused_naming_the_file_pattern.
+    _assert_kinds(
+        "['a.csv']",
+        [Int(TK_LBRACK), Int(TK_STRING), Int(TK_RBRACK), Int(TK_EOF)],
     )
 
 
