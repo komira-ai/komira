@@ -299,6 +299,19 @@ runs:
           echo "  action_cache_address = $FARM_ADDRESS"
           echo "  cas_address = $FARM_ADDRESS"
           echo "  instance_name = $FARM_INSTANCE"
+          # How long buck2 takes a blob as held in the farm's CAS without asking
+          # again: an output it was told of (an action-cache hit or a finished
+          # Execute), and a "present" answer to FindMissingBlobs, which it keeps
+          # in a cache cleared every cas_ttl_secs. buck2 2026-11-15 defaults to
+          # 3 h, and asks again only for a blob whose time runs out within 45
+          # min, so for over two hours it names a blob the farm no longer holds
+          # in an Execute, which the farm refuses (FAILED_PRECONDITION) and buck2
+          # fails the action. The farm promises no time a blob stays: 300 s is
+          # the window its own design gives a client (komira-ai/kbf
+          # docs/design/pack-index-over-the-store.md, "VERIFIED_FOR"), and under
+          # 45 min buck2 asks before every Execute that names an earlier output.
+          # 0 is no choice: buck2 2026-11-15 reads a TTL of 0 as "not held".
+          echo "  cas_ttl_secs = 300"
           echo "  tls = $TLS"
           if [ -n "$TLS_CA_CERTS" ]; then
             echo "  tls_ca_certs = $TLS_CA_CERTS"

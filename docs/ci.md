@@ -149,6 +149,18 @@ It does three things, in this order:
    repository's `.buckconfig` (or a file it includes) sets wins over the one
    written here.
 
+   The buckconfig also sets `cas_ttl_secs = 300` under `[buck2_re_client]`:
+   how long buck2 takes a blob as held in the farm's CAS without asking again,
+   both an output it was told of (an action-cache hit or a finished Execute)
+   and a "present" answer to FindMissingBlobs. buck2's default is 3 h, and from
+   its 2026-11-01 release it asks again only for a blob whose time runs out
+   within 45 minutes, so it can name a blob the farm has since lost in an
+   Execute; the farm refuses that Execute (`FAILED_PRECONDITION`, "input
+   blob(s) are not in the CAS") and buck2 fails the action. The farm promises
+   no minimum time a blob stays; 300 s is the window the farm's design gives a
+   client, and any value under 45 minutes makes buck2 ask before each Execute.
+   It cannot be 0: buck2 reads a TTL of 0 as "not held".
+
 Every input is checked before the tailnet is joined: an empty required
 input, a value holding a line break, half of the macOS pair, a macOS set equal
 to the linux one, a macOS config file without a macOS set, relative or holding
