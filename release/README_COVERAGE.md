@@ -39,6 +39,7 @@ Run by nobody:
 | [`app_framework`](../src/app_framework/README.md) | no | no | mojo_library | yes | build gate |
 | [`app_record`](../src/app_record/README.md) | no | no | mojo_library | yes | build gate |
 | [`app_registry`](../src/app_registry/README.md) | no | no | mojo_library | yes | build gate |
+| [`app_registry_http`](../src/app_registry_http/README.md) | no | no | mojo_library | yes | build gate |
 | [`arrow`](../src/arrow/README.md) | no | no | mojo_library | yes | build gate |
 | [`arrow_ipc`](../src/arrow_ipc/README.md) | no | no | mojo_library | yes | build gate |
 | [`async_api`](../src/async_api/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
@@ -210,6 +211,7 @@ Run by nobody:
 | [`metrics`](../src/metrics/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`metrics_reader`](../src/metrics_reader/README.md) | no | no | mojo_library | yes | build gate |
 | [`morsel`](../src/morsel/README.md) | no | no | mojo_library | yes | build gate |
+| [`mysql_wire`](../src/mysql_wire/README.md) | no | no | mojo_library | yes | build gate |
 | [`name_registry`](../src/name_registry/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`net`](../src/net/README.md) | no | no | mojo_library | yes | build gate |
 | [`notify_client`](../src/notify_client/README.md) | no | no | mojo_library | yes | build gate |
@@ -272,6 +274,7 @@ Run by nobody:
 | [`scan_planning`](../src/scan_planning/README.md) | no | no | mojo_library | yes | build gate |
 | [`scan_resolver`](../src/scan_resolver/README.md) | no | no | mojo_library | yes | build gate |
 | [`scan_source`](../src/scan_source/README.md) | no | no | mojo_library | yes | build gate |
+| [`scip_markdown`](../src/scip_markdown/README.md) | no | no | mojo_library | yes | build gate |
 | [`scip_mojo`](../src/scip_mojo/README.md) | no | no | mojo_library | yes | build gate |
 | [`scip_proto`](../src/scip_proto/README.md) | no | no | mojo_library | yes | build gate |
 | [`scip_zig`](../src/scip_zig/README.md) | no | no | mojo_library | yes | build gate |

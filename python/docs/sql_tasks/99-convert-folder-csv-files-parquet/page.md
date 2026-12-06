@@ -1,6 +1,6 @@
 # How do I convert a folder of CSV files to Parquet?
 
-Run `COPY (SELECT * FROM read_csv('<file>.csv')) TO '<file>.parquet' (FORMAT parquet)` for each CSV file of the folder: each writes one Parquet file and answers how many rows it wrote. Reading the whole folder with one pattern is not possible yet.
+Run `COPY (SELECT * FROM read_csv('<file>.csv')) TO '<file>.parquet' (FORMAT parquet)` for each CSV file of the folder: each writes one Parquet file and answers how many rows it wrote.
 
 <!-- include example.sql -->
 ```sql
@@ -104,7 +104,6 @@ s.close();
 - The column names and types come from the CSV file (`read_csv` infers them from the start of the file), and the Parquet file keeps them.
 - SQL has no loop and no statement that lists a folder, so the example names each file, one `COPY` per file. `COPY ... TO` takes `COMPRESSION` (for example `zstd` or `snappy`) beside `FORMAT parquet`.
 - The new Parquet files read as one table through a pattern, `read_parquet('./*.parquet')`; a pattern with no folder part matches no file today.
-- `read_csv` takes no pattern today, so the folder cannot be read in one statement: `read_csv('./*.csv')` fails as a file that cannot be opened. DuckDB reads the whole set: komira-ai/komira#2385. `probe_csv_pattern.sql` beside this page tries that statement and must fail with the line in `probe_csv_pattern.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
 - `sum(qty)` of an integer column prints as its digits.
 - Every value the example prints is an integer or a string, so the Python lines and the TypeScript lines print the same bytes.
 - Rows come back in no promised order unless the query sorts them, so every query that returns more than one row ends in `ORDER BY`.
