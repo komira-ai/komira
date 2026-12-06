@@ -8,7 +8,7 @@ import from the sub-modules.
   variable-width cells, described by a `RowLayout` of `ColDescriptor`s (kind,
   `DT_*` data type, width, offset in the row); and the hash-aggregation table
   built on it. Row keys hash with the xxh3-64 of
-  [`hashing`](../hashing/README.md).
+  [`hashing`](https://github.com/komira-ai/komira/blob/main/src/hashing/README.md).
 - `row_directory`: `RowDirectory`, the open-addressing slot directory (power of
   two, linear probing, regrow at load factor 0.5) the row tables share.
 - `arrow_row`: an order-preserving key encoding after Arrow's row format. Each

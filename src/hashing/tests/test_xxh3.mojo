@@ -38,7 +38,8 @@
 #   * **kSecret integrity** — assert the first 16 bytes of the
 #     `_xxh3_k_secret` table match the upstream `XXH3_kSecret`. The
 #     full table is implicitly validated by the KAT lengths > 16. Out of
-#     range indices read 0, and the secret reads at offsets with no
+#     range indices read 0; every precomputed secret read equals the
+#     table's bytes at its offset, and the reads at offsets with no
 #     precomputed constant fall back to the table.
 # =============================================================================
 
@@ -412,6 +413,33 @@ def test_xxh3_secret_reads_off_the_table() raises -> None:
     FE 6C 39 23 A4 4B BE 7C."""
     assert_equal(_read_le32_secret(8), UInt32(0x2C81017C))
     assert_equal(_read_le64_secret(1), UInt64(0x7CBE4BA423396CFE))
+
+
+def _secret_le(off: Int, width: Int) -> UInt64:
+    """The little-endian value of `width` bytes of `_xxh3_k_secret` at `off`."""
+    var v = UInt64(0)
+    for k in range(width):
+        v = v | (UInt64(Int(_xxh3_k_secret(off + k))) << UInt64(8 * k))
+    return v
+
+
+def test_xxh3_secret_constants_match_the_table() raises -> None:
+    """Every precomputed secret read equals the little-endian bytes of the
+    `_xxh3_k_secret` table at its offset: the 32-bit reads at 0 and 4 and
+    the 64-bit reads at the offsets the length buckets use. The offsets come
+    from a list at run time, so each arm of the reads is taken as a real
+    comparison and not folded at compile time."""
+    var offsets32: List[Int] = [0, 4]
+    for i in range(len(offsets32)):
+        var off = offsets32[i]
+        assert_equal(UInt64(Int(_read_le32_secret(off))), _secret_le(off, 4))
+    var offsets64: List[Int] = [
+        0, 3, 8, 16, 19, 24, 32, 35, 40, 48, 51, 56, 64, 67, 72, 80, 83, 88,
+        96, 99, 104, 112, 119,
+    ]
+    for i in range(len(offsets64)):
+        var off = offsets64[i]
+        assert_equal(_read_le64_secret(off), _secret_le(off, 8))
 
 
 def main() raises:

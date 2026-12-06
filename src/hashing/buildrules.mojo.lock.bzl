@@ -66,13 +66,13 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/hashing/tests/test_xxh3.mojo", "sha256": "b10aae913d73289e0cc31fda8bbe96b49059d3164096f7f1e68f9c394caaf02c"}
+        {"path": "src/hashing/tests/test_xxh3.mojo", "sha256": "3624529fc9269820a295bf177dcbb99f0c22fa7a52c5404b50c01056508ca2c4"}
       ],
       "deps": ["komira-ai/hashing@0.1.0#mojo1.1.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_xxh3.pass"],
-      "key": "f48a04f817a46e5ff48a8ae0c91b42871230605aae32e6ff4f525c9b9ba1169b"
+      "key": "1b8984e9dfb79de5d3fec3bfdae832664bfd2d97ee0bd7399f36be502fee09f2"
     }
   ]
 }
@@ -135,13 +135,13 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/hashing/tests/test_xxh3.mojo", "sha256": "b10aae913d73289e0cc31fda8bbe96b49059d3164096f7f1e68f9c394caaf02c"}
+        {"path": "src/hashing/tests/test_xxh3.mojo", "sha256": "3624529fc9269820a295bf177dcbb99f0c22fa7a52c5404b50c01056508ca2c4"}
       ],
       "deps": ["komira-ai/hashing@0.1.0#mojo1.1.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_xxh3.pass"],
-      "key": "a16ea979f02d904580a1a6e282b361971873c0882c647290f4308bf07935326b"
+      "key": "750939df658e7819c1fbeefcd6fb874704c620ed65e6280b5007e066d1f475d7"
     }
   ]
 }
@@ -201,13 +201,13 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/hashing/tests/test_xxh3.mojo", "sha256": "b10aae913d73289e0cc31fda8bbe96b49059d3164096f7f1e68f9c394caaf02c"}
+        {"path": "src/hashing/tests/test_xxh3.mojo", "sha256": "3624529fc9269820a295bf177dcbb99f0c22fa7a52c5404b50c01056508ca2c4"}
       ],
       "deps": ["komira-ai/hashing@0.1.0#mojo1.1.0/lib"],
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_xxh3.pass"],
-      "key": "3217ce1f89d8eecbce45264e836223a77e4d857562efc2e754aacaa73f9a2d3c"
+      "key": "50bfda48ee8bfa74dc14a487204602019c69b36a8c36f5f47808eb0be9c00fd5"
     }
   ]
 }
