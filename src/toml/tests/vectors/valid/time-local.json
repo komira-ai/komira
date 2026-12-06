@@ -1,0 +1,32 @@
+{
+ "lt1": {
+  "type": "time-local",
+  "value": "07:32:00"
+ },
+ "lt2": {
+  "type": "time-local",
+  "value": "00:32:00.999999"
+ },
+ "midnight": {
+  "type": "time-local",
+  "value": "00:00:00"
+ },
+ "last": {
+  "type": "time-local",
+  "value": "23:59:59"
+ },
+ "fraction": {
+  "type": "time-local",
+  "value": "12:00:00.1"
+ },
+ "in-array": [
+  {
+   "type": "time-local",
+   "value": "07:32:00"
+  },
+  {
+   "type": "date-local",
+   "value": "2027-05-27"
+  }
+ ]
+}
