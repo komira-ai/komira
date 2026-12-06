@@ -48,7 +48,10 @@ holds them to the paths that must always widen. The mapping itself is
 buildrules' selector library, `rules/affected` of the commit `.buckconfig`
 pins (its `README.md` is the reference: the configuration, the command line,
 the output and the failures); `affected.bxl` passes it the rows of `rules.bzl`
-as one configuration value and keeps the command line above. The library
+as one configuration value and keeps the command line above. It runs the
+library's answer over the library's graph with the root markers mapped
+(`selector_answer`, `root_markers.bzl`), and `root_marker_cases.bxl` holds
+that answer over table graphs and the real one. The library
 holds its own cases over table graphs; `cases.bxl` runs it from this cell over
 the real graph of the fixture package (`fixture/`), and holds the log and
 failure text of `affected.bxl`'s configuration.

@@ -23,6 +23,9 @@
 #                  (tasks_cases.bzl, over python/docs/task_tree_fixture/),
 #                  and the guard of the macOS list of every //src library over
 #                  the real graph and files (release/darwin_src.bxl `real_cases`).
+#   root markers   a change to a marker of ci/roots/ or ci/test_roots/
+#                  selects its root and the readers of the markers
+#                  (root_marker_cases.bxl).
 #
 # Each case names what it proves.
 
