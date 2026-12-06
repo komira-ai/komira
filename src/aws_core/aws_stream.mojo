@@ -53,8 +53,9 @@ from http_client.client import (
     build_streaming_request,
 )
 from http_client.header_map import HeaderMap
-from http_client.response_body import collect_body
+from http_client.response_body import RecvRingBody, collect_body
 from http_core.transport.io_stream import Connector, IoStream
+from std.builtin.swap import swap
 
 from .aws_codec import aws_is_error_status
 from .aws_request import HttpResult
@@ -167,7 +168,12 @@ struct AwsStreamingTransport[C: Connector](Movable, Deinitable):
                 resp.body, reactor, tok
             )
         else:
-            reader = BodyPieceReader[Self.C.Stream](resp.body^)
+            # The body leaves the response by a swap with an empty one.
+            var body = RecvRingBody[Self.C.Stream].from_buffered_bytes(
+                List[UInt8]()
+            )
+            swap(body, resp.body)
+            reader = BodyPieceReader[Self.C.Stream](body^)
         var head = HttpResult(status, error_body^)
         for i in range(len(entries)):
             head.add_header(entries[i].name.copy(), entries[i].value.copy())

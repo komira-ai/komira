@@ -180,9 +180,12 @@ def test_at_most_n_pieces_are_held_at_once() raises:
     var reader = BodyPieceReader(_cl_body(data.copy(), len(data)))
     var reactor = _reactor()
     var tok = CancellationToken.never()
-    var p1 = reader.next_piece[_RT](window, reactor, tok).take()
-    var p2 = reader.next_piece[_RT](window, reactor, tok).take()
-    var p3 = reader.next_piece[_RT](window, reactor, tok).take()
+    var p1_got = reader.next_piece[_RT](window, reactor, tok)
+    var p1 = p1_got.take()
+    var p2_got = reader.next_piece[_RT](window, reactor, tok)
+    var p2 = p2_got.take()
+    var p3_got = reader.next_piece[_RT](window, reactor, tok)
+    var p3 = p3_got.take()
     assert_equal(window.held(), 3)
     # A fourth is refused, by name, and nothing is read for it.
     with assert_raises(
@@ -339,7 +342,8 @@ def test_the_window_refusals() raises:
 
     # A piece of `b` given to `a`, which lent none: refused.
     var rb = BodyPieceReader(_cl_body(_pattern(10), 10))
-    var piece_b = rb.next_piece[_RT](b, reactor, tok).take()
+    var piece_b_got = rb.next_piece[_RT](b, reactor, tok)
+    var piece_b = piece_b_got.take()
     assert_equal(len(piece_b), 10)
     with assert_raises(contains="no piece of this body window is held"):
         a.give_back(piece_b^)
@@ -347,10 +351,12 @@ def test_the_window_refusals() raises:
 
     # A piece of `b` given to `a` while `a` lends one: refused by its size.
     var ra = BodyPieceReader(_cl_body(_pattern(20), 20))
-    var piece_a = ra.next_piece[_RT](a, reactor, tok).take()
+    var piece_a_got = ra.next_piece[_RT](a, reactor, tok)
+    var piece_a = piece_a_got.take()
     var rb2 = BodyPieceReader(_cl_body(_pattern(10), 10))
     var b2 = BodyPieceWindow(pieces=1, piece_bytes=10)
-    var other = rb2.next_piece[_RT](b2, reactor, tok).take()
+    var other_got = rb2.next_piece[_RT](b2, reactor, tok)
+    var other = other_got.take()
     with assert_raises(
         contains="a piece of 10 bytes is not one of this window's 20-byte pieces"
     ):

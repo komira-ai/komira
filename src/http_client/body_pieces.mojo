@@ -54,7 +54,7 @@ comptime _PARK_US: Int32 = 50_000
 """One park's slice, clamped to what is left of the body's deadline."""
 
 
-struct BodyPiece(Movable, Deinitable):
+struct BodyPiece(Deinitable, Movable, Sized):
     """One piece of a body: a buffer lent by a `BodyPieceWindow` and the
     number of body bytes in it. Give it back with `BodyPieceWindow.give_back`
     when its bytes are used."""
@@ -73,6 +73,9 @@ struct BodyPiece(Movable, Deinitable):
     def bytes(ref self) -> Span[UInt8, origin_of(self._buf)]:
         """This piece's body bytes."""
         return Span(self._buf)[0 : self._len]
+
+    def _into_buf(deinit self) -> List[UInt8]:
+        return self._buf^
 
 
 struct BodyPieceWindow(Movable, Deinitable):
@@ -122,7 +125,7 @@ struct BodyPieceWindow(Movable, Deinitable):
                 + String(self._piece_bytes)
                 + "-byte pieces"
             )
-        self._free.append(piece._buf^)
+        self._free.append(piece^._into_buf())
 
     def _lend(mut self) raises -> List[UInt8]:
         if len(self._free) == 0:

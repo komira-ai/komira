@@ -211,8 +211,10 @@ def test_at_most_n_pieces_are_held_at_once() raises:
     var t = _transport(_answer(200, "OK", data))
     var resp = _get(t)
     var window = BodyPieceWindow(pieces=2, piece_bytes=50_000)
-    var p1 = t.next_piece(resp, window).take()
-    var p2 = t.next_piece(resp, window).take()
+    var p1_got = t.next_piece(resp, window)
+    var p1 = p1_got.take()
+    var p2_got = t.next_piece(resp, window)
+    var p2 = p2_got.take()
     assert_equal(window.held(), 2)
     with assert_raises(
         contains=(
