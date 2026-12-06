@@ -4,7 +4,8 @@
 # =============================================================================
 #
 # On scratch paths under $TEST_TMPDIR (private to this run): lstat reports a
-# file's kind, all twelve permission bits, size and link count; a symbolic
+# file's kind, its permission bits (the special ones as the host's own
+# stat(2) reads them back), size and link count; a symbolic
 # link is described (a dangling one too) and not followed; a missing path is
 # None while a path through a file raises ENOTDIR; readlink returns a target
 # as stored and refuses a file, a missing path and a target that is not
@@ -17,7 +18,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.os import mkdir
+from std.os import mkdir, stat
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from libc.errno_text import _errno_name, _errno_text
@@ -101,9 +102,13 @@ def test_lstat_reports_a_file() raises:
     assert_equal(st.link_count, 1)
     assert_true(st.mtime_ns > 0)
     assert_true(st.inode > 0)
-    # The set-user-id bit is a permission bit too.
+    # The set-user-id bit is a permission bit too, but a host may clear it
+    # (a job sandbox that refuses set-user-id files does): lstat must report
+    # the bits the file really has, as the host's own stat(2) reads them back.
     _chmod(d + "/f", 0o4755)
-    assert_equal(lstat(d + "/f").value().mode, 0o4755)
+    var kept = Int(stat(d + "/f").st_mode) & 0o7777
+    assert_equal(kept & 0o777, 0o755)
+    assert_equal(lstat(d + "/f").value().mode, kept)
     assert_true(st == st)
     assert_false(st != st)
 
