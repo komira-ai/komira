@@ -111,9 +111,9 @@ changelog_file(
 #
 # `pip install komira`: the import package, and `//src/so:libkomira[dist]` as it
 # is at komira/_lib/: libkomira.so (where _native.load opens it with no
-# directory given), and in komira/_lib/lib/ (its run path, `$ORIGIN/lib`) its
-# native owner libraries and the three Mojo runtime libraries of the pinned
-# compiler that built it, with the licence texts of their package
+# directory given; its native owners' C is linked into it), and in
+# komira/_lib/lib/ (its run path, `$ORIGIN/lib`) the three Mojo runtime
+# libraries of the pinned compiler that built it, with the licence texts of their package
 # (third_party/modular/BUCK; NOTICE says which files each covers). Beside
 # libkomira is the komira/python UDF runtime, libkomira_udf_python.so
 # (`_UDF_RUNTIME`; the Linux wheel only). The wheel
@@ -132,8 +132,8 @@ changelog_file(
 #
 # The macOS arm64 wheel (`:komira_wheel_macos_arm64`, darwin-arm64,
 # py3-none-macosx_11_0_arm64) is the same package: its `[dist]` is
-# libkomira.dylib and lib/ with the three runtime .dylib, and it holds no
-# native owner library (they are linked into libkomira.dylib). It is built and
+# libkomira.dylib and lib/ with the three runtime .dylib, and, as on Linux,
+# no native owner library (they are linked into libkomira.dylib). It is built and
 # tested only by the macOS jobs of pypi.yml, on the farm's macOS workers, never in a
 # pull request (tools/build/ci/rules.bzl, EXCLUDED); its targets name
 # `--target-platforms komira//tools/build/platforms:darwin-arm64`. On macOS the
@@ -158,7 +158,7 @@ _PY_FILES = {f: f for f in glob(["komira/**/*.py"]) + ["komira/py.typed"]} | {
     "komira/plan/v1/plan_vocabulary_pb2.py": ":plan_pb2[plan_vocabulary_pb2]",
 }
 
-# libkomira, its native owners and the Mojo runtime, as the wheel lays them out.
+# libkomira and the Mojo runtime, as the wheel lays them out.
 _DIST = "komira//src/so:libkomira[dist]"
 
 _NATIVE_FILES = {"komira/_lib": _DIST}
@@ -182,35 +182,19 @@ _RUNTIME = [
     "libMSupportGlobals.so",
 ]
 
-# The native owners of //src/so:libkomira (src/so/BUCK, NATIVE_OWNERS; their
-# file names are the table of src/so/README.md).
-_OWNERS = [
-    "libkomira_async_api_native.so.1",
-    "libkomira_async_rt_native.so.1",
-    "libkomira_compression_native.so.1",
-    "libkomira_crypto_native.so.1",
-    "libkomira_fs_native.so.1",
-    "libkomira_http_core_native.so.1",
-    "libkomira_libc_native.so.1",
-    "libkomira_metrics_native.so.1",
-    "libkomira_objectstore_native.so.1",
-    "libkomira_parquet_codec_native.so.1",
-    "libkomira_scan_source_native.so.1",
-]
-
 # The files of `[dist]` one by one, by file name: the files the refusing cases
 # below put somewhere else or leave out. A path the directory does not hold
 # fails the action that reads it.
 picked_files(
     name = "dist_files",
     dir = _DIST,
-    paths = ["libkomira.so"] + ["lib/" + n for n in _OWNERS + _RUNTIME],
+    paths = ["libkomira.so"] + ["lib/" + n for n in _RUNTIME],
     # The Linux [dist]'s ELF file names: the macOS [dist] holds .dylib files.
     target_compatible_with = LINUX_X86_64,  # komira-limit:libkomira-elf-linux-x86-64
 )
 
 # komira's licence, the licence texts of the third-party code compiled into
-# the native owner libraries, and those of the pinned Mojo compiler package the
+# libkomira, and those of the pinned Mojo compiler package the
 # runtime libraries come from, unmodified; and the licence expression of a
 # package carrying them (tools/build/package/libkomira/packaged.bzl). The npm
 # platform packages carry the same files under the same expression.
@@ -308,15 +292,14 @@ wheel_file(
 # leaves weather.parquet there and nothing else, the METADATA description is
 # `:changelog[description]` (README.md followed by the assembled changelog)
 # byte for byte (the wheel rule writes it as the body of METADATA), a
-# serialized plan renders, and libkomira, its native
-# owners and the three Mojo runtime libraries are mapped from
-# <site>/komira/_lib and nothing else of theirs is. One test per supported
+# serialized plan renders, and libkomira and the three Mojo runtime
+# libraries are mapped from <site>/komira/_lib and nothing else of theirs
+# is, no native owner's library among them. One test per supported
 # minor (pythons.bzl), on its pinned interpreter: `:wheel_install_test` on
 # CPython 3.13, `:wheel_install_test_py311`, `_py312` and `_py314` on the
 # others; 3.11 is the lower edge of Requires-Python, and 3.10, below it, is
 # refused (`refuses_python_outside_requires_python`). pypi.yml's build
-# runs the 3.13 test, `:wheel_install_test`. On macOS there are no native
-# owners to map.
+# runs the 3.13 test, `:wheel_install_test`.
 
 _TEST_FILES = {
     "--abi-table": "komira//src/so:abi/komira.tsv",
@@ -525,27 +508,12 @@ wheel_file(
     **_WHEEL
 )
 
-# The owner libraries beside libkomira's run path instead of on it: every
-# NEEDED name is a member of the wheel, so the rule writes it, and the loader
-# finds none of the owners.
-_MISPLACED = _LIBKOMIRA | _UDF_RUNTIME | {"komira/_lib/lib/" + n: ":dist_files[" + n + "]" for n in _RUNTIME} | {
-    "komira/_lib/misplaced/" + n: ":dist_files[" + n + "]"
-    for n in _OWNERS
-}
-
-wheel_file(
-    name = "komira_wheel_misplaced_owners",
-    files = _PY_FILES | _MISPLACED,
-    executable = sorted(_MISPLACED.keys()),
-    **_WHEEL
-)
-
 # A damaged install: one of the three Mojo runtime libraries left out. The
 # rule writes it only because `external_needed` says another package provides
 # the file; nothing does, and the loader's error names it.
 _WITHOUT_MSUPPORT = _LIBKOMIRA | _UDF_RUNTIME | {
     "komira/_lib/lib/" + n: ":dist_files[" + n + "]"
-    for n in _OWNERS + _RUNTIME
+    for n in _RUNTIME
     if n != "libMSupportGlobals.so"
 }
 
@@ -621,14 +589,6 @@ _REQUIRED_313 = [_PYARROW_313, _PROTOBUF_WHL]
         "refuses_missing_libkomira",
         [":komira_wheel_without_libkomira"] + _REQUIRED_313,
         _LOAD_ERROR + "<site>/komira/_lib/libkomira.so: cannot open shared object file: No such file or directory",
-    ),
-    # A wheel whose owner libraries libkomira's run path does not reach: the
-    # first NEEDED one after the Mojo runtime (found in lib/) is the loader's
-    # error.
-    (
-        "refuses_owners_off_run_path",
-        [":komira_wheel_misplaced_owners"] + _REQUIRED_313,
-        _LOAD_ERROR + "libkomira_async_rt_native.so.1: cannot open shared object file: No such file or directory",
     ),
     # A wheel without libMSupportGlobals.so: libKGENCompilerRTShared.so, found
     # in lib/, needs it. The error says the package is incomplete, names the
@@ -764,13 +724,6 @@ wheel_file(
         "runtime: the wheel carries libKGENCompilerRTShared.so 2 times (komira/_lib/lib/libKGENCompilerRTShared.so, " +
         "komira/_lib/libKGENCompilerRTShared.so), and a process holds one Mojo runtime",
     ),
-    # libkomira's run path does not reach the owners where this wheel puts them.
-    (
-        "wheel_libs_refuses_owners_off_run_path",
-        ":komira_wheel_misplaced_owners",
-        "needed: komira/_lib/libkomira.so needs libkomira_async_rt_native.so.1, which its run path `$ORIGIN/lib:$ORIGIN` " +
-        "does not reach in the wheel (the wheel has it at komira/_lib/misplaced/libkomira_async_rt_native.so.1)",
-    ),
     (
         "wheel_libs_refuses_missing_runtime_library",
         ":komira_wheel_without_runtime_library",
@@ -842,7 +795,7 @@ wheel_same_check(
     wheel = ":komira_wheel_macos_arm64",
     like = ":komira_wheel_linux_x86_64",
     only_in_wheel = ["komira/_lib/libkomira.dylib"] + ["komira/_lib/lib/" + n for n in _RUNTIME_MACOS],
-    only_in_like = ["komira/_lib/libkomira.so"] + ["komira/_lib/lib/" + n for n in _OWNERS + _RUNTIME] + sorted(_UDF_RUNTIME.keys()),
+    only_in_like = ["komira/_lib/libkomira.so"] + ["komira/_lib/lib/" + n for n in _RUNTIME] + sorted(_UDF_RUNTIME.keys()),
     target_compatible_with = DARWIN_ARM64,  # komira-limit:pypi-wheel-macos-arm64
 )
 

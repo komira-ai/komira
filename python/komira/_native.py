@@ -33,7 +33,7 @@ directory.
 The library is found only where `load` is told: the directory a test passes
 (`--lib-dir` of a `python_binding_test`), or, with no directory, the
 package's own `_lib/`, where a wheel stages it (`libkomira.so`, or
-`libkomira.dylib` on macOS) with its native owners (Linux only) and the Mojo
+`libkomira.dylib` on macOS) with the Mojo
 runtime in `_lib/lib/`. The library's own run path (`$ORIGIN/lib` on Linux,
 `@loader_path/lib` on macOS; a variant under `variants/<level>/` also has
 `$ORIGIN/../../lib`) finds those. No environment variable and no
