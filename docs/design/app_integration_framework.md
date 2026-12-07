@@ -1,7 +1,8 @@
 # The app integration framework: the registration record, the environment settings, the registry's v1 wire and its errors
 
-Status: design; the record and the registry's store are built (the `app_record` and `app_registry` packages). This
-document is the contract for how an app hooks into an environment's central services. It defines:
+Status: design; the record, the registry's store and its wire are built (the `app_record`, `app_registry` and
+`app_registry_http` packages). This document is the contract for how an app hooks into an environment's central
+services. It defines:
 
 - the **registration record**: what an app declares about itself, with its JSON schema;
 - the **settings**: the four every app takes from its environment, and the ones an app declares, as flags;
@@ -18,11 +19,14 @@ restating them:
 - **Notifications** are `docs/design/notification_service.md` (komira-ai/komira#2311): publish, the inbox,
   acknowledge, resolve, history, subscriptions and push.
 
-None of the pieces is built but the record and the registry's store: the Mojo package `app_record` holds the
-record's types, its strict parser (steps 6 to 9 of [Validation order](#validation-order)) and its canonical form, and
+None of the pieces is built but the record, the registry's store and its wire: the Mojo package `app_record` holds
+the record's types, its strict parser (steps 6 to 9 of [Validation order](#validation-order)) and its canonical form;
 `app_registry` holds the registry's append-only store of record versions (in memory, and on Postgres or SQLite through
 `db`), which applies step 12 and [the base_version rule](#the-base_version-rule) and passes a Retire on through two
-ports, the issuer's and the notification service's. The pieces build on komira packages
+ports, the issuer's and the notification service's; and `app_registry_http` serves the `/v1/apps` calls over that
+store, in the validation order, with the token checked by `app_framework`'s verifier and every call but Report health
+asked of the login service. Its health is what each app last pushed, kept in memory: the poller and the health
+notifications are not built. The pieces build on komira packages
 in the states [HTTP authentication](http_auth.md) gives:
 `jwks`, `json` and `jose` (verify, sign, the key ring, the EC key id) are built, and so is `http_auth`'s ES256
 trust anchor with `typ` `JWT` and leeway 0.
