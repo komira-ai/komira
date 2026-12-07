@@ -72,14 +72,19 @@
 #     is refused whatever the grouping;
 #   * SUM, AVG or a variance over DATE32, MEDIAN or QUANTILE_CONT over DATE32,
 #     DECIMAL128 or FLOAT32 (DuckDB's answer there keeps the input's type, not
-#     the DOUBLE the plan declares), and every aggregate over a type that is not a signed
-#     integer, DECIMAL128, FLOAT32, FLOAT64 or DATE32 (COUNT takes any),
-#     naming the type, in the ungrouped and the grouped sinks alike;
+#     the DOUBLE the plan declares), SUM, AVG, MIN or MAX over an unsigned
+#     integer, and every aggregate over a type that is not a signed or
+#     unsigned integer, DECIMAL128, FLOAT32, FLOAT64 or DATE32 (COUNT takes
+#     any), naming the type, in the ungrouped and the grouped sinks alike. An
+#     unsigned integer (UINT8 to UINT64) is served by the variance family,
+#     MEDIAN and QUANTILE_CONT, each value read as its double, as DuckDB
+#     casts it to DOUBLE;
 #   * a column whose type or decimal scale differs from the one the cell saw.
 #
 # A grouped sink reads an argument once per morsel (`widen_column`): a signed
-# integer, DECIMAL128 or DATE32 column into 128-bit values, a FLOAT32 or
-# FLOAT64 column into doubles (a FLOAT32 widened exactly), and folds row by
+# integer, DECIMAL128 or DATE32 column into 128-bit values, a FLOAT32,
+# FLOAT64 or unsigned integer column into doubles (a FLOAT32 widened
+# exactly), and folds row by
 # row into the cell of each row's group (`fold_wide`) with the steps above.
 
 from arrow.arrow_types import ArrowType

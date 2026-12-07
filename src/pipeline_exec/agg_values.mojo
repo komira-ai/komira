@@ -10,12 +10,13 @@
 #
 # A worker's state is a `ValueSlot`: per aggregate, the worker group index and
 # the value of every non-NULL row it folded, in two lists side by side. A
-# value is kept as a double: a FLOAT64 as it is, a signed integer converted,
-# which is the double DuckDB interpolates (it sorts the integers and converts
+# value is kept as a double: a FLOAT64 as it is, a signed or unsigned
+# integer converted, which is the double DuckDB interpolates (it sorts the integers and converts
 # the two it picks; the conversion keeps their order, so the two picked are
 # the same values). A DECIMAL128 or a FLOAT32 (DuckDB's answer keeps the
-# input's type there, not the DOUBLE the plan declares) and any other type
-# are refused by `agg_fold.bind_column`, by name. The cell of the aggregate (`agg_fold`)
+# input's type there, not the DOUBLE the plan declares) and any type that is
+# not a signed or unsigned integer or a FLOAT64 are refused by
+# `agg_fold.bind_column`, by name. The cell of the aggregate (`agg_fold`)
 # still takes the column's type and counts the values, so a group with none is
 # NULL as for any other aggregate.
 #
@@ -41,7 +42,11 @@
 # query by name. The grouped sink with such an aggregate does not spill: its
 # values are kept apart from the group table it would write.
 
-from std.math import ceil, floor, nan
+from std.math import (
+    ceil,
+    floor,
+    nan,
+)
 
 from arrow.arrow_types import ArrowType
 from arrow.schema import RecordBatch
@@ -61,7 +66,11 @@ from .agg_fold import (
     keeps_values,
     sink_serves,
 )
-from .segment_pool import MEMORY_BUDGET_EXCEEDED, SegmentPool, WorkerReservation
+from .segment_pool import (
+    MEMORY_BUDGET_EXCEEDED,
+    SegmentPool,
+    WorkerReservation,
+)
 
 comptime VALUE_BYTES = 16
 """The bytes a kept value is charged: its group index and its double."""
