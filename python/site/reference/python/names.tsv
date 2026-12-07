@@ -42,6 +42,7 @@ komira.DataFrame.min	komira.html#komira.DataFrame.min
 komira.DataFrame.notna	komira.html#komira.DataFrame.notna
 komira.DataFrame.notnull	komira.html#komira.DataFrame.notnull
 komira.DataFrame.nunique	komira.html#komira.DataFrame.nunique
+komira.DataFrame.quantile	komira.html#komira.DataFrame.quantile
 komira.DataFrame.rename	komira.html#komira.DataFrame.rename
 komira.DataFrame.replace	komira.html#komira.DataFrame.replace
 komira.DataFrame.resample	komira.html#komira.DataFrame.resample
@@ -69,6 +70,7 @@ komira.GroupBy.mean	komira.html#komira.GroupBy.mean
 komira.GroupBy.median	komira.html#komira.GroupBy.median
 komira.GroupBy.min	komira.html#komira.GroupBy.min
 komira.GroupBy.nunique	komira.html#komira.GroupBy.nunique
+komira.GroupBy.quantile	komira.html#komira.GroupBy.quantile
 komira.GroupBy.rank	komira.html#komira.GroupBy.rank
 komira.GroupBy.size	komira.html#komira.GroupBy.size
 komira.GroupBy.std	komira.html#komira.GroupBy.std
@@ -95,6 +97,7 @@ komira.Series.dtype	komira.html#komira.Series.dtype
 komira.Series.isin	komira.html#komira.Series.isin
 komira.Series.isna	komira.html#komira.Series.isna
 komira.Series.isnull	komira.html#komira.Series.isnull
+komira.Series.median	komira.html#komira.Series.median
 komira.Series.notna	komira.html#komira.Series.notna
 komira.Series.notnull	komira.html#komira.Series.notnull
 komira.Series.pct_change	komira.html#komira.Series.pct_change
@@ -104,7 +107,9 @@ komira.Series.replace	komira.html#komira.Series.replace
 komira.Series.rolling	komira.html#komira.Series.rolling
 komira.Series.round	komira.html#komira.Series.round
 komira.Series.shift	komira.html#komira.Series.shift
+komira.Series.std	komira.html#komira.Series.std
 komira.Series.str	komira.html#komira.Series.str
+komira.Series.var	komira.html#komira.Series.var
 komira.Session	komira.html#komira.Session
 komira.Session.add_sql_binding	komira.html#komira.Session.add_sql_binding
 komira.Session.close	komira.html#komira.Session.close
@@ -146,6 +151,7 @@ komira.pl.Expr.min	komira.pl.html#komira.pl.Expr.min
 komira.pl.Expr.n_unique	komira.pl.html#komira.pl.Expr.n_unique
 komira.pl.Expr.not_	komira.pl.html#komira.pl.Expr.not_
 komira.pl.Expr.over	komira.pl.html#komira.pl.Expr.over
+komira.pl.Expr.quantile	komira.pl.html#komira.pl.Expr.quantile
 komira.pl.Expr.rank	komira.pl.html#komira.pl.Expr.rank
 komira.pl.Expr.rolling_max	komira.pl.html#komira.pl.Expr.rolling_max
 komira.pl.Expr.rolling_mean	komira.pl.html#komira.pl.Expr.rolling_mean
