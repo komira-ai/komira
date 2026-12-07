@@ -6,6 +6,7 @@ load("@komira//tools/build/mojo:download.bzl", "pinned_file")
 load("@komira//tools/build/node:defs.bzl", "c_shared_lib")
 load("@komira//tools/build/platforms:defs.bzl", "DARWIN_ARM64", "LINUX_X86_64")
 load("@komira//tools/build/python:defs.bzl", _py_test = "py_test", _python_binding_test = "python_binding_test", "python_wheel")
+load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 load(":families.bzl", "register", "require_all_run", "test_target_name")
 
 # Every `py_test` and `python_binding_test` below is declared through these two,
@@ -1121,6 +1122,106 @@ python_binding_test(
         "//python:komira_with_plan_modules",
         "komira//third_party/python:duckdb",
         "komira//third_party/python:pandas",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+)
+
+# ---- range joins and between, held to committed DuckDB answers --------------
+#
+# range_join/ (README.md there): tables.sql makes the tables, and each
+# cases/<case>.sql is one SELECT over them whose answer the pinned DuckDB
+# gives, committed beside it as cases/<case>.rows.json and
+# cases/<case>.types.json. `:range_join_tables` writes the tables as the
+# Parquet files the frame tests read; `:range_join/<case>` runs a case in the
+# pinned DuckDB (no komira code) and fails unless its answer equals the
+# committed one byte for byte. `-c komira_range_join.write=true` writes the
+# answers without holding them to the committed ones, to regenerate them.
+_RANGE_JOIN_CASES = [p[len("range_join/cases/"):-len(".sql")] for p in glob(["range_join/cases/*.sql"])]
+
+_RANGE_JOIN_WRITE = read_config("komira_range_join", "write", "false") == "true"
+
+sql_oracle(
+    name = "range_join_tables",
+    srcs = [
+        "range_join/tables.sql",
+        "range_join/write_tables.sql",
+    ],
+    outputs = [
+        "bands.parquet",
+        "no_bands.parquet",
+        "no_readings.parquet",
+        "readings.parquet",
+    ],
+)
+
+[sql_oracle(
+    name = "range_join/" + case,
+    srcs = [
+        "range_join/tables.sql",
+        "range_join/answer.sql",
+    ] + ([] if _RANGE_JOIN_WRITE else ["range_join/check.sql"]),
+    inputs = dict(
+        {"case.sql": "range_join/cases/" + case + ".sql"},
+        **({} if _RANGE_JOIN_WRITE else {
+            "expected.rows.json": "range_join/cases/" + case + ".rows.json",
+            "expected.types.json": "range_join/cases/" + case + ".types.json",
+        })
+    ),
+    outputs = [
+        "rows.json",
+        "types.json",
+    ],
+) for case in _RANGE_JOIN_CASES]
+
+# The data of a range-join frame test: libkomira, the tables at
+# tables/<table>.parquet, and the checked answer of each case of its prefix at
+# answers/<case>.rows.json and answers/<case>.types.json.
+_RANGE_JOIN_TABLES = {
+    "tables/" + t: ":range_join_tables[" + t + "]"
+    for t in [
+        "bands.parquet",
+        "no_bands.parquet",
+        "no_readings.parquet",
+        "readings.parquet",
+    ]
+}
+
+_RANGE_JOIN_DATA = {
+    prefix: dict(
+        {"libkomira": LIBKOMIRA},
+        **(_RANGE_JOIN_TABLES | {
+            "answers/" + case + "." + kind + ".json": ":range_join/" + case + "[" + kind + ".json]"
+            for case in _RANGE_JOIN_CASES
+            if case.startswith(prefix)
+            for kind in ["rows", "types"]
+        })
+    )
+    for prefix in ["between_", "join_where_"]
+}
+
+# Series.between of the pandas-shaped frame (test_frame_between_duckdb.py),
+# and the range join it makes with merge(how="cross"): each `between_` case's
+# program equals its committed DuckDB answer.
+python_binding_test(
+    name = "frame_between_duckdb_test",
+    src = "test_frame_between_duckdb.py",
+    data = _RANGE_JOIN_DATA["between_"],
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+)
+
+# LazyFrame.join_where of komira.pl (test_pl_join_where_duckdb.py): each
+# `join_where_` case's program equals its committed DuckDB answer.
+python_binding_test(
+    name = "pl_join_where_duckdb_test",
+    src = "test_pl_join_where_duckdb.py",
+    data = _RANGE_JOIN_DATA["join_where_"],
+    deps = [
+        "//python:komira_with_plan_modules",
         "komira//third_party/python:protobuf",
         "komira//third_party/python:pyarrow",
     ],
