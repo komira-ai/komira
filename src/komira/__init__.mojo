@@ -9,7 +9,8 @@ engine's shared library.
 
 `scan_parquet`, `scan_csv` and `scan_ndjson` start a `LazyFrame`, whose verbs
 (`filter`, `select`, `with_columns`, `group_by(...).agg(...)`, `sort`, `head`,
-`unique`, `drop_nulls`) take `Expr`s built with `col`, `lit` and `len`;
+`unique`, `drop_nulls`) take `Expr`s built with `col`, `lit` and `len`, with
+polars' string functions under `.str` and temporal ones under `.dt`;
 `collect` runs it as a logical plan (Ctrl-C cancels it, and a `Progress`
 given as `collect(progress=...)` reads its plan segments), and
 `sink_parquet`, `sink_csv` and `sink_ndjson` write its rows to a file. Beside
