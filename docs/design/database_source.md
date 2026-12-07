@@ -927,13 +927,13 @@ does not have.
 
 ## Where is the code?
 
-Nothing is built. The packages this design adds or changes:
+The packages this design adds or changes; a row marked **EXISTS** is built:
 
 | package | change |
 |---|---|
 | `src/db_sqlite` | read-only open, `column_double`, `column_decltype`, `SqliteTableReader` |
 | `src/db_postgres/wire` | `PgCopyOutOp`, binary decoders, verified TLS by default |
-| `src/mysql_wire` (new) | the MySQL client |
+| `src/mysql_wire` (new, **EXISTS**) | the MySQL client: handshake, verified TLS, `caching_sha2_password`, `COM_QUERY` and the text resultset (slice 9) |
 | `src/db_source` (new) | params, type-mapping refusals, the pushed-`WHERE` renderer, batch building, error codes |
 | `src/db_source_sqlite`, `src/db_source_postgres`, `src/db_source_mysql` (new) | the six scan kinds |
 | `src/so` | `libkomira.so` links the database packages; the password credential kind and field rows |

@@ -16,7 +16,7 @@
 # refuse it; each case's control verifies first.
 # =============================================================================
 
-from std.testing import TestSuite, assert_equal, assert_true
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from encoding import base64_url_decode_nopad, base64_url_encode_nopad
 from http_auth.testing import sign_es256_compact
@@ -48,7 +48,10 @@ comptime ORG_MEMBER = '"org":"0190ab1c-3d4e-7f80-8a1b-2c3d4e5f60b2",'
 comptime NOW: Int64 = 1800000000
 comptime KEY_A = 0x40
 comptime KEY_B = 0x41
-comptime KIND_REFUSED = "IdentityTokenError: claim sub_kind is not user or service"
+comptime KIND_AGENT = '"sub_kind":"agent",'
+comptime KIND_REFUSED = (
+    "IdentityTokenError: claim sub_kind is not user, service or agent"
+)
 comptime NOT_VERIFIED = "JoseError: the signature does not verify"
 comptime NOT_PINNED = "JoseError: alg is not the pinned algorithm"
 
@@ -92,6 +95,12 @@ def _verifier(keys: JwkSet, aud: String = AUD) raises -> IdentityTokenVerifier:
 
 def _user(iat: Int64 = NOW) raises -> IdentityClaim:
     return IdentityClaim.for_user(
+        issuer=ISS, subject=_id(SUB), org=_id(ORG), audience=_id(AUD), iat=iat
+    )
+
+
+def _agent(iat: Int64 = NOW) raises -> IdentityClaim:
+    return IdentityClaim.for_agent(
         issuer=ISS, subject=_id(SUB), org=_id(ORG), audience=_id(AUD), iat=iat
     )
 
@@ -350,13 +359,15 @@ def test_the_issuer_and_the_audience_must_match_exactly() raises:
     assert_equal(_err(slash, token), "JoseError: claim iss is not the issuer")
 
 
-def test_a_sub_kind_other_than_user_or_service_is_refused() raises:
+def test_a_sub_kind_other_than_user_service_or_agent_is_refused() raises:
     var v = _verifier(_set(KEY_A))
     var kid = _signer(KEY_A).kid()
     assert_equal(
         _err(v, _hand(_header(kid), _payload('"sub_kind":"service",'))), ""
     )
-    # Left out, empty, another word, another case, a digit, and not a string.
+    assert_equal(_err(v, _hand(_header(kid), _payload(KIND_AGENT))), "")
+    # Left out, empty, another word, another case, a digit, not a string,
+    # and the near spellings of agent.
     var members = List[String]()
     for m in [
         "",
@@ -368,12 +379,130 @@ def test_a_sub_kind_other_than_user_or_service_is_refused() raises:
         '"sub_kind":1,',
         '"sub_kind":null,',
         '"sub_kind":["user"],',
+        '"sub_kind":"Agent",',
+        '"sub_kind":"AGENT",',
+        '"sub_kind":"agents",',
+        '"sub_kind":"agent ",',
+        '"sub_kind":["agent"],',
     ]:
         members.append(String(m))
     for i in range(len(members)):
         assert_equal(
             _err(v, _hand(_header(kid), _payload(members[i]))), KIND_REFUSED
         )
+
+
+def test_an_agent_token_verifies_to_the_claim_it_was_minted_from() raises:
+    # Minted by the keyring like a person's token, verified by the same
+    # verifier: every member reads back and the kind is agent.
+    var ring = _ring(KEY_A)
+    var v = _verifier(parse_jwk_set(ring.render_jwks(NOW)))
+    var token = mint_identity_token(ring, _agent(), NOW)
+    assert_equal(_decoded(token, 1), _agent().payload_json())
+    var c = v.verify(token, NOW)
+    assert_equal(c.issuer(), String(ISS))
+    assert_true(c.subject() == _id(SUB))
+    assert_true(c.subject_kind() == SubjectKind.agent())
+    assert_true(c.audience() == _id(AUD))
+    assert_true(c.org() == _id(ORG))
+    assert_equal(c.iat(), NOW)
+    assert_equal(c.exp(), NOW + 300)
+    assert_equal(c.payload_json(), _agent().payload_json())
+    # A hand-signed agent payload verifies too: the verifier reads the wire
+    # value, not only what this package mints.
+    var hand = v.verify(
+        _hand(_header(_signer(KEY_A).kid()), _payload(KIND_AGENT)), NOW
+    )
+    assert_true(hand.subject_kind() == SubjectKind.agent())
+
+
+def test_an_app_tells_an_agent_from_a_person_by_the_verified_kind() raises:
+    # Three tokens with the same sub, aud and org, differing only in
+    # sub_kind: an app that reserves an operation for people (kind == user)
+    # lets the person through and refuses the agent and the app, from the
+    # verified claim alone, before any live check.
+    var v = _verifier(_set(KEY_A))
+    var kid = _signer(KEY_A).kid()
+    var person = v.verify(_hand(_header(kid), _payload(KIND_USER)), NOW)
+    var app = v.verify(
+        _hand(_header(kid), _payload('"sub_kind":"service",')), NOW
+    )
+    var agent = v.verify(_hand(_header(kid), _payload(KIND_AGENT)), NOW)
+    assert_true(person.subject() == agent.subject())
+    assert_true(person.subject_kind() == SubjectKind.user())
+    assert_false(agent.subject_kind() == SubjectKind.user())
+    assert_false(app.subject_kind() == SubjectKind.user())
+    assert_true(agent.subject_kind() != app.subject_kind())
+    assert_true(agent.subject_kind() == SubjectKind.agent())
+
+
+def test_an_agent_token_is_refused_at_exp_with_no_leeway() raises:
+    var ring = _ring(KEY_A)
+    var v = _verifier(parse_jwk_set(ring.render_jwks(NOW)))
+    var token = mint_identity_token(ring, _agent(), NOW)
+    assert_equal(_err(v, token, NOW + 299), "")
+    for now in [NOW + 300, NOW + 301]:
+        assert_equal(_err(v, token, now), "JoseError: the token has expired")
+
+
+def test_an_agent_token_for_another_audience_or_issuer_is_refused() raises:
+    var ring = _ring(KEY_A)
+    var token = mint_identity_token(ring, _agent(), NOW)
+    assert_equal(_err(_verifier(_set(KEY_A)), token), "")
+    assert_equal(
+        _err(_verifier(_set(KEY_A), aud=OTHER), token),
+        "JoseError: claim aud does not name the audience",
+    )
+    var slash = IdentityTokenVerifier(
+        _set(KEY_A), issuer=String(ISS) + "/", audience=_id(AUD)
+    )
+    assert_equal(_err(slash, token), "JoseError: claim iss is not the issuer")
+
+
+def test_an_agent_token_with_a_bad_signature_is_refused() raises:
+    var ring = _ring(KEY_A)
+    var v = _verifier(_set(KEY_A))
+    var token = mint_identity_token(ring, _agent(), NOW)
+    assert_equal(_err(v, token), "")
+    var h = _segment(token, 0)
+    var s = _segment(token, 2)
+    # A person's payload under the agent token's signature: an agent cannot
+    # relabel its token as a person's.
+    var as_person = base64_url_encode_nopad(Span(_payload().as_bytes()))
+    assert_equal(_err(v, h + "." + as_person + "." + s), NOT_VERIFIED)
+    # Signed by key B under key A's kid.
+    var kid = _signer(KEY_A).kid()
+    assert_equal(
+        _err(v, _hand(_header(kid), _payload(KIND_AGENT), last=KEY_B)),
+        NOT_VERIFIED,
+    )
+    # A kid the set does not hold.
+    assert_equal(
+        _err(_verifier(_set(KEY_B)), token),
+        "JoseError: kid names no key in the set",
+    )
+
+
+def test_an_agent_token_issued_ahead_or_living_past_300_s_is_refused() raises:
+    var v = _verifier(_set(KEY_A))
+    var kid = _signer(KEY_A).kid()
+    assert_equal(
+        _err(v, _hand(_header(kid), _payload(KIND_AGENT, exp=NOW + 300))), ""
+    )
+    assert_equal(
+        _err(
+            v,
+            _hand(
+                _header(kid),
+                _payload(KIND_AGENT, iat=NOW + 1, exp=NOW + 301),
+            ),
+        ),
+        "JoseError: claim iat is in the future",
+    )
+    assert_equal(
+        _err(v, _hand(_header(kid), _payload(KIND_AGENT, exp=NOW + 301))),
+        "JoseError: the token lives longer than the max TTL",
+    )
 
 
 def test_sub_and_org_must_be_lower_case_hyphenated_uuids() raises:
