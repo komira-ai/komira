@@ -147,8 +147,8 @@ from std.testing import assert_equal
 
 var session = Session()
 _ = session.sql(
-    "COPY (SELECT CAST(price AS BIGINT) AS price FROM (VALUES (10), (20), (20), (30), (50)) AS t(price))"
-    + " TO 'prices.parquet'"
+    "COPY (SELECT CAST(10 AS BIGINT) AS price UNION ALL SELECT CAST(20 AS BIGINT) UNION ALL SELECT CAST(20 AS BIGINT)"
+    + " UNION ALL SELECT CAST(30 AS BIGINT) UNION ALL SELECT CAST(50 AS BIGINT)) TO 'prices.parquet'"
 )
 var spread = scan_parquet("prices.parquet").select(
     col("price").median().alias("median"),
