@@ -66,7 +66,11 @@ assert_equal(fares.num_rows(), 2)
 assert_equal(fares.value_str(0, 0), "north")
 assert_equal(fares.value_f64(1, 0), 17.0)
 assert_equal(fares.value_f64(1, 1), 8.0)
-assert_equal(shell.plan_bytes("SELECT zone FROM trips").writes, False)
+var plan = shell.plan_bytes("SELECT count(*) AS n FROM trips")
+assert_equal(plan.writes, False)
+var counted = shell.run_plan(plan)
+assert_equal(counted.num_rows(), 1)
+assert_equal(counted.value_i64(0, 0), 3)
 ```
 
 Refusals, with today's steps and text:

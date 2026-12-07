@@ -131,6 +131,10 @@ struct Libkomira(Movable):
 
     def __init__(
         out self,
+        # SAFETY: `handle` must be the one-element heap slot `open_libkomira`
+        # allocated and wrote with an opened OwnedDLHandle; nothing else holds
+        # it, so its sole ownership moves into this Libkomira, whose
+        # `__deinit__` frees the slot exactly once.
         handle: UnsafePointer[OwnedDLHandle, MutUntrackedOrigin],
         var path: String,
         version: Int,
