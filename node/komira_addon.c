@@ -213,7 +213,8 @@ typedef struct {
   napi_ref listener;     // the abort listener
   napi_ref on_progress;  // the progress callback
   napi_ref timer;        // the interval that reads the progress
-  napi_ref thrown;       // what the progress callback threw, when it did
+  bool threw;            // the progress callback threw: it is called no more
+  napi_ref thrown;       // an object whose `value` is what it threw
   uint64_t done, total;  // the last reading the callback was given
 } RunWatch;
 
@@ -865,8 +866,12 @@ static napi_value outcome(napi_env env, Job *j, bool *reject) {
   napi_value v = NULL;
   *reject = true;
   // What the progress callback threw stands for the call, whatever the library answered.
-  if (j->watch != NULL && j->watch->thrown != NULL) {
-    if (napi_get_reference_value(env, j->watch->thrown, &v) != napi_ok) v = NULL;
+  if (j->watch != NULL && j->watch->threw) {
+    napi_value holder;
+    if (j->watch->thrown == NULL || napi_get_reference_value(env, j->watch->thrown, &holder) != napi_ok ||
+        napi_get_named_property(env, holder, "value", &v) != napi_ok) {
+      return code_error(env, "KOMIRA_NAPI", "cannot keep what the progress callback threw");
+    }
     return v;
   }
   if (j->code != NULL) return code_error(env, j->code, j->message);
@@ -918,7 +923,7 @@ static napi_value outcome(napi_env env, Job *j, bool *reject) {
 // throws cancels the run and is called no more: what it threw is kept for the
 // call's rejection, and cleared from the environment.
 static void watch_report(napi_env env, RunWatch *w) {
-  if (w->run == NULL || w->on_progress == NULL || w->thrown != NULL) return;
+  if (w->run == NULL || w->on_progress == NULL || w->threw) return;
   uint64_t done = 0, total = 0;
   if (g_api.run_progress(w->run, &done, &total) != KOMIRA_OK) return;
   if (done == w->done && total == w->total) return;
@@ -932,11 +937,18 @@ static void watch_report(napi_env env, RunWatch *w) {
   }
   if (napi_call_function(env, recv, cb, 2, argv, NULL) == napi_ok) return;
   bool pending = false;
-  napi_value thrown;
-  if (napi_is_exception_pending(env, &pending) == napi_ok && pending &&
-      napi_get_and_clear_last_exception(env, &thrown) == napi_ok &&
-      napi_create_reference(env, thrown, 1, &w->thrown) == napi_ok) {
-    g_api.run_cancel(w->run);
+  napi_value thrown, holder;
+  if (napi_is_exception_pending(env, &pending) != napi_ok || !pending ||
+      napi_get_and_clear_last_exception(env, &thrown) != napi_ok) {
+    return;
+  }
+  w->threw = true;
+  g_api.run_cancel(w->run);
+  // Kept in an object: under Node-API 8 a reference holds only an object, a
+  // function or a symbol, and a callback may throw any value. When it cannot
+  // be kept, `thrown` stays NULL and the call rejects with KOMIRA_NAPI.
+  if (napi_create_object(env, &holder) == napi_ok && napi_set_named_property(env, holder, "value", thrown) == napi_ok) {
+    napi_create_reference(env, holder, 1, &w->thrown);
   }
 }
 

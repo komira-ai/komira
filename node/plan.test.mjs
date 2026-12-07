@@ -54,7 +54,9 @@ test('planStream resolves to the drained Arrow result of the plan', async () => 
     assert.deepEqual(rowsOf(await addon.planStream(s, plan('SELECT rows'))), [2, 1]);
     assert.deepEqual(rowsOf(await addon.planStream(s, plan('SELECT nothing'))), []);
     // A view with an offset: only its bytes are the plan.
-    const view = new Uint8Array(Buffer.from('xxSELECT rows').buffer, 2, 11);
+    const backing = new Uint8Array(13);
+    backing.set(Buffer.from('xxSELECT rows'));
+    const view = new Uint8Array(backing.buffer, 2, 11);
     assert.deepEqual(rowsOf(await addon.planStream(s, view)), [2, 1]);
   });
 });
@@ -194,6 +196,20 @@ test('a progress callback that throws on the final reading rejects the call, and
       (err) => err === thrown,
     );
     assert.equal(await journal(s), 'run made 1;run freed 1;');
+  });
+});
+
+test('a progress callback that throws a value that is not an object rejects the call with that value', async () => {
+  await withSession(async (s) => {
+    for (const value of ['stop', 7, undefined]) {
+      await assert.rejects(
+        addon.planStreamRun(s, plan('wait'), null, () => {
+          throw value;
+        }),
+        (err) => err === value,
+      );
+    }
+    assert.equal(await journal(s), 'run made 1;run freed 1;run made 2;run freed 2;run made 3;run freed 3;');
   });
 });
 

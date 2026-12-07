@@ -90,14 +90,16 @@ Fixed before this design, and not reopened here:
   table gives the code. Misuse of the addon
   throws an error with a `code` and no `status`: `KOMIRA_ARG`, `KOMIRA_NOT_LOADED`,
   `KOMIRA_SESSION_FREED`, `KOMIRA_LOAD_FAILED`, `KOMIRA_ABI_MISMATCH`, `KOMIRA_MISSING_SYMBOL`,
-  `KOMIRA_LOADED`, and from `newSession` `KOMIRA_ABI_TOO_OLD` and `KOMIRA_CTX_REFUSED`, and from `sql`
-  `KOMIRA_ABI_TOO_OLD`.
+  `KOMIRA_LOADED`, and from `newSession` `KOMIRA_ABI_TOO_OLD` and `KOMIRA_CTX_REFUSED`, and from a
+  call that needs a newer minor than the library's (`sql`, `planStream`, `planStreamRun`,
+  `parquetSource`, `sealCredential`, `addSqlBinding`) `KOMIRA_ABI_TOO_OLD`.
 - **`sql`.** `sql(session, text)` runs `komira_sql_stream` on the session thread into a zeroed
   stream and drains it there (step 1 of [Arrow: from the C stream to
   JavaScript](#arrow-from-the-c-stream-to-javascript)). Its Promise resolves with the drained result
   the Arrow import's calls read, which needs no context, so it reads after `freeSession`.
-- **Calls it does not bind.** `komira_csv_binding` and `komira_json_binding` have no function in
-  the addon, nor do `komira_sql_stream_run`'s run handle and `komira_plan_stream`.
+- **Calls it does not bind.** `komira_register_csv`, `komira_register_json`,
+  `komira_register_arrow_stream` and `komira_sql_stream_run` have no function in the addon; the run
+  handle serves `planStreamRun` only.
 - **EXISTS** The Arrow import of [Arrow: from the C stream to
   JavaScript](#arrow-from-the-c-stream-to-javascript), steps 1 to 3, over the stream
   `komira_sql_stream` fills (drained on the session thread) and over a stream handed to
