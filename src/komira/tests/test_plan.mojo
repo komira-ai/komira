@@ -27,12 +27,8 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from komira import col, lit
 from komira import len as count_rows
+from komira._build import build, build_on
 from komira._plan import (
-    ARROW_BOOL,
-    ARROW_FLOAT64,
-    ARROW_INT64,
-    ARROW_LARGE_STRING,
-    ARROW_STRING,
     AGG,
     FILTER,
     HEAD,
@@ -41,18 +37,16 @@ from komira._plan import (
     SORT,
     Verb,
     WITH_COLUMNS,
-    build,
-    build_on,
     describe,
     encode,
     field,
     output_name,
     scalar,
     scan_binding,
-    type_name,
     verb,
     write_target,
 )
+from komira._types import ARROW_BOOL, ARROW_FLOAT64, ARROW_INT64, ARROW_LARGE_STRING, ARROW_STRING, type_name
 from komira.expr import Expr
 from komira_error import KomiraError, Stage
 from plan_proto.plan import WireField, WireParquetSource, WirePlan, WirePlanEnvelope, WireScanBinding, WireSchema
