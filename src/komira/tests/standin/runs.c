@@ -11,11 +11,22 @@
 //   2  counts 0 of 1 segments, holds until the handle is cancelled, then
 //      answers -6 with the last error "QUERY_CANCELLED: execute: the
 //      stand-in's run was cancelled", code QUERY_CANCELLED, step 5;
-//   3  -3 at once with the last error "lower: stand-in refusal", step 4.
+//   3  -3 at once with the last error "lower: stand-in refusal", step 4;
+//   4  counts 0 of 1 segments, waits until the caller has read the run's
+//      progress twice since (or cancelled the handle), raises SIGINT on its
+//      own thread (as a Ctrl-C that reaches the process while the call runs)
+//      unless it was cancelled, then holds until the handle is cancelled and
+//      answers -6;
+//   5  counts 1 of 1 segments, waits until the caller has read the run's
+//      progress twice since (the second read finds it unchanged), then
+//      answers KOMIRA_OK as mode 1 does.
+// Modes 4 and 5 move on when the caller reads the progress, not on a clock:
+// each read is counted under the handle's lock and wakes the call.
 // A run handle is the stand-in's own: a cancel flag and a progress, under a
 // lock, so that the thread komira waits on reads it while the run holds. No
 // call waits on a clock: a held run waits for its cancel.
 #include <pthread.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,6 +38,7 @@ typedef struct {
   pthread_cond_t changed;
   int cancelled;
   uint64_t done, total;
+  int reads;  // the caller's reads of the progress
 } Run;
 
 static const char *const CANCELLED = "QUERY_CANCELLED: execute: the stand-in's run was cancelled";
@@ -130,6 +142,8 @@ EXPORT int32_t komira_run_progress(void *run, uint64_t *done, uint64_t *total) {
   pthread_mutex_lock(&r->mu);
   *done = r->done;
   *total = r->total;
+  r->reads++;
+  pthread_cond_broadcast(&r->changed);
   pthread_mutex_unlock(&r->mu);
   return 0;
 }
@@ -153,6 +167,28 @@ EXPORT int32_t komira_plan_stream_run(void *ctx, const uint8_t *plan, uint64_t l
     while (!r->cancelled) pthread_cond_wait(&r->changed, &r->mu);
     pthread_mutex_unlock(&r->mu);
     return -6;
+  }
+  if (mode == 4) {
+    pthread_mutex_lock(&r->mu);
+    r->total += 1;
+    int base = r->reads;
+    while (r->reads < base + 2 && !r->cancelled) pthread_cond_wait(&r->changed, &r->mu);
+    int cancelled = r->cancelled;
+    pthread_mutex_unlock(&r->mu);
+    if (!cancelled) raise(SIGINT);
+    pthread_mutex_lock(&r->mu);
+    while (!r->cancelled) pthread_cond_wait(&r->changed, &r->mu);
+    pthread_mutex_unlock(&r->mu);
+    return -6;
+  }
+  if (mode == 5) {
+    pthread_mutex_lock(&r->mu);
+    r->total += 1;
+    r->done += 1;
+    int base = r->reads;
+    while (r->reads < base + 2) pthread_cond_wait(&r->changed, &r->mu);
+    pthread_mutex_unlock(&r->mu);
+    return 0;
   }
   return -3;
 }

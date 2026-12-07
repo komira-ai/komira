@@ -14,6 +14,15 @@ What it holds:
   run raises QUERY_CANCELLED at stage RUNTIME, step `execute`, with the
   message saying Ctrl-C cancelled it, and SIGINT's action before the run (the
   handler the Mojo program started with) is back after it;
+- a SIGINT that reaches the process while the call runs (the stand-in raises
+  it on its own thread once its progress was read twice) cancels the run,
+  with a callback and without one: QUERY_CANCELLED, the callback given its
+  one reading, and SIGINT's action before the run back after it;
+- a SIGINT that comes in the callback's last reading drops the answer and
+  raises QUERY_CANCELLED;
+- a reading the callback was given is not given again: neither on a later
+  poll that finds it unchanged nor as the last reading once the run
+  answered;
 - a refused run raises the library's refusal (stage PHYSICAL_PLAN, step
   `lower`, status -3), with a callback and without one, and never calls the
   callback;
@@ -41,6 +50,8 @@ comptime _MODES = "standin/modes.lib"
 comptime _ANSWERS = 1
 comptime _HOLDS = 2
 comptime _REFUSES = 3
+comptime _SIGINT_AFTER_TWO_READS = 4
+comptime _ANSWERS_AFTER_A_READ = 5
 
 comptime _RELEASED = "the result could not be read: from_arrow_c_stream: stream is already released"
 comptime _INTERRUPTED = "QUERY_CANCELLED: execute: Ctrl-C (SIGINT) cancelled the run"
@@ -135,6 +146,35 @@ def test_a_ctrl_c_while_the_run_holds_cancels_it() raises:
     assert_true(not e.status)
     assert_equal(readings.seen, ["0 of 1"])
     assert_equal(external_call["komira_mojo_sigint_mode", Int32](Int32(-1)), before)
+
+
+def test_a_sigint_from_outside_cancels_a_run() raises:
+    var before = external_call["komira_mojo_sigint_mode", Int32](Int32(-1))
+    assert_true(before != 1 and before != 3)
+    var e = _silent_refusal(_SIGINT_AFTER_TWO_READS)
+    assert_equal(String(e), _INTERRUPTED)
+    assert_equal(e.code.value(), "QUERY_CANCELLED")
+    var readings = _Readings()
+    e = _reporting_refusal(_RUNS, _SIGINT_AFTER_TWO_READS, readings)
+    assert_equal(String(e), _INTERRUPTED)
+    assert_equal(readings.seen, ["0 of 1"])
+    assert_equal(external_call["komira_mojo_sigint_mode", Int32](Int32(-1)), before)
+
+
+def test_a_ctrl_c_on_the_last_reading_drops_the_answer() raises:
+    var readings = _Readings(_CTRL_C)
+    var e = _reporting_refusal(_RUNS, _ANSWERS, readings)
+    assert_equal(String(e), _INTERRUPTED)
+    assert_true(e.stage == Stage.RUNTIME)
+    assert_equal(readings.seen, ["2 of 2"])
+
+
+def test_a_reading_already_given_is_not_given_again() raises:
+    var readings = _Readings()
+    var e = _reporting_refusal(_RUNS, _ANSWERS_AFTER_A_READ, readings)
+    assert_equal(String(e), _RELEASED)
+    assert_equal(e.code.value(), "RESULT_NOT_READ")
+    assert_equal(readings.seen, ["1 of 1"])
 
 
 def test_overlapping_runs_share_the_latch() raises:
