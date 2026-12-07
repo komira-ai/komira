@@ -9,7 +9,8 @@ engine's shared library.
 
 `scan_parquet`, `scan_csv` and `scan_ndjson` start a `LazyFrame`, whose verbs
 (`filter`, `select`, `with_columns`, `group_by(...).agg(...)`, `sort`, `head`,
-`unique`, `drop_nulls`) take `Expr`s built with `col`, `lit` and `len`;
+`unique`, `drop_nulls`) take `Expr`s built with `col`, `lit` and `len`, with
+polars' string functions under `.str` and temporal ones under `.dt`;
 `collect` runs it as a logical plan, and `sink_parquet`, `sink_csv` and
 `sink_ndjson` write its rows to a file. Beside it,
 `Session` is one engine for SQL (`add_sql_binding` with a `files` source, then

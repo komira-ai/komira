@@ -23,6 +23,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_shared_lib")
 #   against libkomira itself.
 # - test_library: the checks before the library is used and every way a
 #   refusal is read, against the stand-in libraries below.
+# - test_namespaces: the `.str` and `.dt` functions against libkomira itself.
+# - test_namespaces_plan: the plans of those functions, and each of their
+#   refusals, with no library.
 # - test_plan: a frame's plan, its types and its refusals, with no library.
 # - test_readers_writers: scan_csv, scan_ndjson and the three sinks against
 #   libkomira itself, and what the library refuses of them.
@@ -67,6 +70,8 @@ mojo_library(
         "tests/test_files.mojo",
         "tests/test_frame.mojo",
         "tests/test_library.mojo",
+        "tests/test_namespaces.mojo",
+        "tests/test_namespaces_plan.mojo",
         "tests/test_plan.mojo",
         "tests/test_readers_writers.mojo",
         "tests/test_refusals.mojo",
