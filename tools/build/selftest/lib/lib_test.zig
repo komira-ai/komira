@@ -209,6 +209,116 @@ test "the runner's argv: isolation dir in the checkout, the inner key before `--
     try t.expect(lib.text.eqlLists(&.{ "/b/buck2", "--isolation-dir", "selftest_x", "audit", "providers", "//a:b", "-c", "komira_selftest.inner=true" }, plain));
 }
 
+const CONSUMER =
+    \\# A comment naming [external_cell_komira], git_origin = and commit_hash = in prose.
+    \\[cells]
+    \\  app = .
+    \\  komira = komira-ext
+    \\
+    \\[external_cells]
+    \\  prelude = bundled
+    \\  komira = git
+    \\
+    \\[external_cell_komira]
+    \\  git_origin = https://github.com/komira-ai/komira.git
+    \\  commit_hash = 0000000000000000000000000000000000000000
+    \\
+    \\[buildfile]
+    \\  name = BUCK
+    \\
+;
+
+const KOMIRA = lib.consumer.Pin{ .origin = "file:///s/snap", .commit = "1111111111111111111111111111111111111111" };
+const BUILDRULES = lib.consumer.Pin{ .origin = "https://github.com/komira-ai/buildrules.git", .commit = "2222222222222222222222222222222222222222" };
+
+test "a consumer's configuration: komira from the snapshot at its commit, the buildrules cell added at its pin" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    var why: []const u8 = "";
+    const got = (try lib.consumer.config(arena.allocator(), CONSUMER, KOMIRA, BUILDRULES, &why)).?;
+    try t.expectEqualStrings(
+        \\# A comment naming [external_cell_komira], git_origin = and commit_hash = in prose.
+        \\[cells]
+        \\  app = .
+        \\  komira = komira-ext
+        \\  buildrules = buildrules-ext
+        \\
+        \\[external_cells]
+        \\  prelude = bundled
+        \\  komira = git
+        \\  buildrules = git
+        \\
+        \\[external_cell_komira]
+        \\  git_origin = file:///s/snap
+        \\  commit_hash = 1111111111111111111111111111111111111111
+        \\
+        \\[buildfile]
+        \\  name = BUCK
+        \\
+        \\[external_cell_buildrules]
+        \\  git_origin = https://github.com/komira-ai/buildrules.git
+        \\  commit_hash = 2222222222222222222222222222222222222222
+        \\
+    , got);
+    try t.expectEqualStrings("", why);
+}
+
+test "a consumer's configuration: a template that declares buildrules keeps its own pin" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const template = CONSUMER ++ "\n[external_cell_buildrules]\n  git_origin = https://example.invalid/b.git\n  commit_hash = 3333333333333333333333333333333333333333\n";
+    var why: []const u8 = "";
+    const got = (try lib.consumer.config(a, template, KOMIRA, BUILDRULES, &why)).?;
+    const pinned = (try lib.consumer.pin(a, got, "buildrules")).?;
+    try t.expectEqualStrings("https://example.invalid/b.git", pinned.origin);
+    try t.expectEqualStrings("3333333333333333333333333333333333333333", pinned.commit);
+    try t.expect(std.mem.indexOf(u8, got, "buildrules-ext") == null);
+    try t.expectEqualStrings("1111111111111111111111111111111111111111", (try lib.consumer.pin(a, got, "komira")).?.commit);
+}
+
+test "a consumer's configuration: a template without a line it edits, or with one twice, is refused, naming the line" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var why: []const u8 = "";
+    const no_cell = try std.mem.replaceOwned(u8, a, CONSUMER, "  komira = komira-ext\n", "  komira = third_party/komira\n");
+    try t.expect((try lib.consumer.config(a, no_cell, KOMIRA, BUILDRULES, &why)) == null);
+    try t.expectEqualStrings("the template has 0 lines `  komira = komira-ext` in [cells], not one: tools/build/consumer.buckconfig no longer has the lines this check edits", why);
+    const twice = try std.mem.replaceOwned(u8, a, CONSUMER, "  komira = git\n", "  komira = git\n  komira = git\n");
+    try t.expect((try lib.consumer.config(a, twice, KOMIRA, BUILDRULES, &why)) == null);
+    try t.expectEqualStrings("the template has 2 lines `  komira = git` in [external_cells], not one: tools/build/consumer.buckconfig no longer has the lines this check edits", why);
+    const no_commit = try std.mem.replaceOwned(u8, a, CONSUMER, "  commit_hash = 0000000000000000000000000000000000000000\n", "");
+    try t.expect((try lib.consumer.config(a, no_commit, KOMIRA, BUILDRULES, &why)) == null);
+    try t.expectEqualStrings("the template has 0 lines `commit_hash` in [external_cell_komira], not one: tools/build/consumer.buckconfig no longer has the lines this check edits", why);
+    // The cell line outside [cells] is not the one it edits.
+    const moved = try std.mem.replaceOwned(u8, a, CONSUMER, "[cells]\n  app = .\n  komira = komira-ext\n", "[cells]\n  app = .\n\n[other]\n  komira = komira-ext\n");
+    try t.expect((try lib.consumer.config(a, moved, KOMIRA, BUILDRULES, &why)) == null);
+    try t.expectEqualStrings("the template has 0 lines `  komira = komira-ext` in [cells], not one: tools/build/consumer.buckconfig no longer has the lines this check edits", why);
+}
+
+test "the pin of an external cell: comments between its keys, never another section's keys" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const root =
+        \\[external_cell_buildrules]
+        \\  git_origin = https://github.com/komira-ai/buildrules.git
+        \\  # The commit of buildrules main that carries ...
+        \\  commit_hash = ee72edced9cae17fb1c042ae99d52c7a95f37c7a
+        \\
+        \\[external_cell_other]
+        \\  git_origin = https://example.invalid/o.git
+        \\
+    ;
+    const p = (try lib.consumer.pin(a, root, "buildrules")).?;
+    try t.expectEqualStrings("https://github.com/komira-ai/buildrules.git", p.origin);
+    try t.expectEqualStrings("ee72edced9cae17fb1c042ae99d52c7a95f37c7a", p.commit);
+    // A section with no commit, and a section that is not there.
+    try t.expect((try lib.consumer.pin(a, root, "other")) == null);
+    try t.expect((try lib.consumer.pin(a, root, "komira")) == null);
+}
+
 test "a report that asserted nothing is red; one failure is red" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
