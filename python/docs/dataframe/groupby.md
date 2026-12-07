@@ -20,9 +20,9 @@ stats = df[["value"]].median()            # one row, the column value
   `max`, `count` (values that are not missing), `nunique` (distinct values
   that are not missing) and, on a GroupBy, `size` (rows, the column `size`).
   `sum`, `mean`, `median`, `quantile`, `std` and `var` need numeric or
-  boolean columns
-  (`numeric_only=True` leaves the others out); a boolean counts True as 1. A
-  sum of nothing is 0 (`min_count=1` makes it missing), as in pandas.
+  boolean columns (`numeric_only=True` leaves the others out); a boolean
+  counts True as 1. A sum of nothing is 0 (`min_count=1` makes it missing),
+  as in pandas.
 - **`agg`.** Named outputs, `agg(total=("v", "sum"))`; a dict of column to
   reduction, each output named after its column; one reduction's name; and on
   one chosen column, `gb["v"].agg(["sum", "mean"])` or `gb["v"].agg(t="sum")`.
@@ -34,10 +34,10 @@ stats = df[["value"]].median()            # one row, the column value
   `agg`, `first`, `last` and the other choices by row order, `ddof` other
   than 0 or 1, `skipna=False`, `nunique(dropna=False)`, `axis=1`, and a
   `quantile` of a list of fractions, of an `interpolation` other than
-  `"linear"` or with `method="table"`. A missing
-  value is NULL: unlike pandas, a NaN in a float column is a value in these
-  reductions, not a missing one ([`fillna` and `dropna`](missing_values.md)
-  (newer than 0.1.1623) do read it as missing).
+  `"linear"` or with `method="table"`. A missing value is NULL: unlike pandas,
+  a NaN in a float column is a value in these reductions, not a missing one
+  ([`fillna` and `dropna`](missing_values.md) (newer than 0.1.1623) do read
+  it as missing).
 
 ## Resample
 

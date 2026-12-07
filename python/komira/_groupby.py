@@ -21,8 +21,7 @@ by nothing and give one row. No SQL text is written.
   (one number in [0, 1], interpolated linearly as pandas' default; a list of
   fractions and another interpolation are refused by name).
 - `sum`, `mean`, `median`, `quantile`, `std` and `var` need a numeric or
-  boolean column
-  (ruling 4): a reduction of every column names the first one that is not,
+  boolean column (ruling 4): a reduction of every column names the first one that is not,
   unless `numeric_only=True` leaves it out. pandas counts True as 1: a
   boolean column is cast to int64 for `sum` (a missing value stays missing,
   so the sum skips it) and to float64 for the others. The cast, not

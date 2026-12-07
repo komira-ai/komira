@@ -436,9 +436,9 @@ class Series:
     def _statistic(self, verb: str, build: Callable[[_ops.Node], _ops.Agg], name: str | None = None) -> float:
         """`build(value)`, the aggregate `verb` of this Series' values, run
         now as a one-row aggregate (its one column named `name`, or `verb`)
-        over its frame's plan: pandas gives a
-        scalar, so the statistic reads the rows at once, as `.materialize()`
-        runs a frame, and returns its value, NaN for a missing one. The
+        over its frame's plan: pandas gives a scalar, so the statistic reads
+        the rows at once, as `.materialize()` runs a frame, and returns its
+        value, NaN for a missing one. The
         Series must be numeric or boolean (a boolean counts as 0 and 1)."""
         if self._windows:
             raise UnsupportedOperation(
