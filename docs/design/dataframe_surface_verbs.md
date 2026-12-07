@@ -89,7 +89,7 @@ Engine today: in its node; the cell stays empty (see [Grounding](#grounding-that
 
 pandas-shaped (`km`):
 
-- `s.between(lo, hi, inclusive="both")` (not built)
+- `s.between(lo, hi, inclusive="both")`
 
 polars-shaped (`kpl`):
 
@@ -307,10 +307,13 @@ Engine today: cut; a cross join that names a key is refused (`LOWERING_JOIN_UNSE
 pandas-shaped (`km`):
 
 - `how="cross"`
+- `m = l.merge(r, how="cross")`, then `m[m["v"].between(m["lo"], m["hi"])]`: a range join, the
+  cross join under a filter
 
 polars-shaped (`kpl`):
 
 - `how="cross"`
+- `lf.join_where(o, *predicates, suffix="_right")`: the cross join under a filter of the predicates
 
 ### `join_full`
 

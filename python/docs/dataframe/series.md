@@ -21,6 +21,16 @@ unchanged for `decimals >= 0`. The result has the column's type. `decimals` is
 an int within int32. A decimal, unsigned, string or other column, and the
 `*args` and `**kwargs` pandas ignores, are refused by name.
 
+`s.between(left, right, inclusive="both")` (newer than 0.1.1623) is whether
+each value lies between `left` and `right`, each a literal or a Series of the
+same frame. `inclusive` says which bounds count: `"both"`, `"neither"`,
+`"left"` or `"right"`, pandas' four; any other value raises `ValueError`. It is
+the two comparisons, `(s >= left) & (s <= right)` for `"both"`. A missing value
+or bound gives a missing answer (NULL), as SQL's `BETWEEN` does, where pandas
+gives `False`; `df[s.between(...)]` drops the row either way. With
+`merge(how="cross")` it is the range join pandas can write
+([merge](merge.md)).
+
 `s.value_counts()` (newer than 0.1.1623) is refused by name: pandas gives a
 Series indexed by the values, and a komira Series has no index. Count the rows
 per value with `df.groupby(column).size()`, and sort them with

@@ -15,7 +15,8 @@ nothing. It is used inside its own frame's verbs: `df[s]` filters by it and
   operand of an integer division is cast to float64, as Python divides), unary
   `-`, and `& | ~` over boolean Series. `isin` takes a list of values, or a
   Series of a frame of the same session (a semi join, which only `df[...]`
-  takes).
+  takes). `between(left, right, inclusive="both")` is the two comparisons
+  pandas defines it by, joined by `&`.
 - `replace(to_replace, value)` puts a value of the Series' type, or a NULL,
   where a listed value is (komira/_replace.py).
 - `round(decimals=0)` rounds a numeric column halves to even, as pandas does
@@ -70,6 +71,13 @@ _UNSIGNED = {"uint8": 1, "uint16": 2, "uint32": 3, "uint64": 4}
 _SIGNED_OF_RANK = {rank: name for name, rank in _SIGNED.items()}
 _INTEGERS = frozenset(_SIGNED) | frozenset(_UNSIGNED)
 _FLOATS = frozenset({"float16", "float32", "float64"})
+# The comparisons of each `inclusive` of `between`: (lower, upper).
+_INCLUSIVE = {
+    "both": ("ge", "le"),
+    "left": ("ge", "lt"),
+    "neither": ("gt", "lt"),
+    "right": ("gt", "le"),
+}
 # The column types round() rounds.
 _ROUNDABLE = frozenset({"int8", "int16", "int32", "int64", "float32", "float64"})
 
@@ -288,6 +296,25 @@ class Series:
             _ops.Compare("eq", *self._widened(self._node, _literal(v, "isin()"), self._windows)) for v in values
         )
         return self._derive(_ops.or_all(tests) if tests else _ops.Lit(False))
+
+    def between(self, left: object, right: object, inclusive: str = "both") -> Series:
+        """Whether each value lies between `left` and `right`, each a literal
+        or a Series of the same frame: `inclusive` ("both", "neither", "left"
+        or "right") says which bounds count, as in pandas. It is the two
+        comparisons, `(s >= left) & (s <= right)` for "both", each widened as
+        a comparison is. A missing value or bound gives a missing answer
+        (NULL), as SQL's BETWEEN does, where pandas gives False; a filter
+        drops the row either way. Bounds given high first match nothing.
+
+        With `merge(how="cross")` it is the range join pandas can write:
+        `m = left.merge(right, how="cross")`, then
+        `m[m["v"].between(m["lo"], m["hi"])]`."""
+        ops = _INCLUSIVE.get(inclusive) if isinstance(inclusive, str) else None
+        if ops is None:
+            raise ValueError(
+                f"between: inclusive must be one of 'both', 'neither', 'left', 'right', not {inclusive!r}"
+            )
+        return self._compare(ops[0], left) & self._compare(ops[1], right)
 
     def replace(
         self,

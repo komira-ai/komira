@@ -141,6 +141,7 @@ from .expr import (
     Expr,
     _AGG,
     _ALIAS,
+    _BETWEEN,
     _BINARY,
     _BOOL,
     _CAST,
@@ -383,6 +384,8 @@ def describe(e: Expr) -> String:
         return describe(e._args[0]) + ".fill_null(" + (describe(e._args[1]) if len(e._args) > 1 else "") + ")"
     if e._kind == _CAST:
         return describe(e._args[0]) + '.cast("' + e._text + '")'
+    if e._kind == _BETWEEN:
+        return describe(e._args[0]) + ".is_between(" + describe(e._args[1]) + ", " + describe(e._args[2]) + ', closed="' + e._text + '")'
     if is_namespaced(e):
         return describe(e._args[0]) + "." + name_of(e) + "(" + arguments(e) + ")"
     return "(" + describe(e._args[0]) + " " + _op_name(e._op) + " " + describe(e._args[1]) + ")"
@@ -506,6 +509,8 @@ def scalar(e: Expr, fields: List[WireField]) raises KomiraError -> Typed:
         return _fill(e, fields)
     if e._kind == _CAST:
         return _cast(e, fields)
+    if e._kind == _BETWEEN:
+        return scalar(_between(e), fields)
     if is_namespaced(e):
         return namespaced(e, fields)
     raise _refuse(
@@ -562,6 +567,16 @@ def _fill(e: Expr, fields: List[WireField]) raises KomiraError -> Typed:
     if len(e._args) < 2:
         raise invalid("fill_null needs a value")
     return fill_typed(e._args[0], scalar(e._args[0], fields), e._args[1], scalar(e._args[1], fields))
+
+
+def _between(e: Expr) raises KomiraError -> Expr:
+    """`e`, an is_between, as the comparisons it stands for, joined by `&`."""
+    var closed = e._text
+    if closed != "both" and closed != "left" and closed != "right" and closed != "none":
+        raise unsupported("is_between: closed='" + closed + "' is not supported; use one of: both, left, right, none")
+    var above = e._args[0] >= e._args[1] if closed == "both" or closed == "left" else e._args[0] > e._args[1]
+    var below = e._args[0] <= e._args[2] if closed == "both" or closed == "right" else e._args[0] < e._args[2]
+    return above & below
 
 
 def _cast(e: Expr, fields: List[WireField]) raises KomiraError -> Typed:
