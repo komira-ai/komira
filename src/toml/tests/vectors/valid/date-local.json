@@ -1,0 +1,56 @@
+{
+ "ld1": {
+  "type": "date-local",
+  "value": "2027-05-27"
+ },
+ "leap-2400": {
+  "type": "date-local",
+  "value": "2400-02-29"
+ },
+ "leap-2028": {
+  "type": "date-local",
+  "value": "2028-02-29"
+ },
+ "first-of-year": {
+  "type": "date-local",
+  "value": "2027-01-01"
+ },
+ "last": {
+  "type": "date-local",
+  "value": "9999-12-31"
+ },
+ "months": [
+  {
+   "type": "date-local",
+   "value": "2027-01-31"
+  },
+  {
+   "type": "date-local",
+   "value": "2027-03-31"
+  },
+  {
+   "type": "date-local",
+   "value": "2027-04-30"
+  },
+  {
+   "type": "date-local",
+   "value": "2027-06-30"
+  },
+  {
+   "type": "date-local",
+   "value": "2027-09-30"
+  },
+  {
+   "type": "date-local",
+   "value": "2027-11-30"
+  },
+  {
+   "type": "date-local",
+   "value": "2027-12-31"
+  },
+  {
+   "type": "date-local",
+   "value": "2027-02-28"
+  }
+ ]
+}

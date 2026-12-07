@@ -105,9 +105,9 @@ jobs:
     # a buck2 step whose longest run in 35 green checks took under a minute; 45
     # for one whose longest took 5 to 6 minutes (test_weld of the cell, the
     # python_closure and readme_coverage graph checks); build, test and the
-    # macOS build keep the bounds their comments give. 30 leaves a buck2-farm
-    # step room for one end of a run on a dead connection (5 minutes), the wait
-    # for the farm and a run again.
+    # macOS build keep the bounds their comments give. A buck2-farm step runs
+    # buck2 once and never again, so its bound is what ends a run that stalls
+    # on a lost connection to the farm.
     steps:
       # The merge commit (a merge group: its head), with the full history: the
       # change is read from git.
