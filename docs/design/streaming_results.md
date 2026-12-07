@@ -1614,8 +1614,8 @@ komira_sql_open	Int32	Handle,CStr,Handle,ArrowStream	1.12
 komira_plan_open	Int32	Handle,ConstBytes,UInt64,Handle,ArrowStream	1.13
 ```
 
-`main`'s golden is at 1.11, so the next free minor is 1.12. The minors shown are examples: each change
-takes the next minor at the time it lands (§6.6).
+`main`'s golden is at 1.12 (`komira_plan_stream_run`), so the next free minor is 1.13. The minors shown
+are examples: each change takes the next minor at the time it lands (§6.6).
 
 ```c
 int32_t komira_sql_open(komira_handle ctx, const char *sql, komira_handle run,
@@ -1639,8 +1639,9 @@ binding that is already shipped:
    `OSError` from a read instead of a `KomiraError` from `sql()`, and both would lose the code and step.
    That is a silent re-meaning of a shipped call, which the rule that a shipped call or format changes
    only by addition rules out.
-2. **The plan door has no run handle.** `komira_plan_stream` cannot be cancelled today, and a stream that
-   runs after the call returns needs a cancel that does not depend on reading it.
+2. **The plan door's run handle ends with the call.** `komira_plan_stream` cannot be cancelled, and
+   `komira_plan_stream_run` (ABI 1.12) is cancelled only while the call runs; a stream that runs after
+   the call returns needs a cancel that does not depend on reading it.
 3. **Lifetime.** A materialised stream holds batches and nothing else. A streamed one holds a share of
    the shared engine and of a run. A caller that relied on the old calls finishing their work before they
    returned (for example, timing a query by the call) keeps that.
@@ -2912,8 +2913,11 @@ Each is decided here so the pull requests can start, with its reason.
    runs one dispatch, or the breakers, even when nothing is read. Opening without a pull would move every
    execution error to the reads. That results read whole by default, and a stream is asked for, is
    decision 29.
-6. **The plan door's cancel is `komira_plan_open`** (the plan pull request). A `komira_plan_stream_run`
-   added now would be a second plan call with a cancel beside it.
+6. **The plan door's streamed cancel is `komira_plan_open`** (the plan pull request).
+   `komira_plan_stream_run` (ABI 1.12) gives the materialised plan door the run handle
+   `komira_sql_stream_run` gives SQL, so frames have cancel and progress before a stream does;
+   `komira_plan_open` is the streamed call beside it, as `komira_sql_open` is beside
+   `komira_sql_stream_run`.
 7. **A shape that cannot stream yet runs materialised inside the stream, and a statement with effects
    runs to completion inside open** (§5.11). Neither is refused, so the bindings need no fallback of
    their own, and a stream breaks no statement that works today except in the named cases §6.3 lists (a

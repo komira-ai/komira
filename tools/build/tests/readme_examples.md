@@ -23,6 +23,12 @@ welded unit tests (`:readme_examples_unit`: what an example is, the two
 modes, hidden lines, every refusal, line n of a program on README line n,
 the runner, the line map and the command line) pass before any README is
 read; the targets below check the whole path, the compile and run included.
+The `migrate` tests over the migrated README of src/anomaly read the
+[`source_first`](functional/readme_examples/source_first/BUCK) fixture of this
+cell, so they are a target of their own, `:readme_examples_fixture_unit`, which
+the pull request check builds and the tool is not welded to: a library's README
+gate then reaches nothing of this cell, which a repository using komira as a
+cell does not have.
 [`functional/readme_examples/ok`](functional/readme_examples/ok/BUCK) builds a
 README using every form (hidden lines, a `mojo module` example declaring a
 decorated struct and a triple-quoted string, an example in a list item, a

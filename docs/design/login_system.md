@@ -269,11 +269,13 @@ extend its own window. Over budget answers `429`. The limiter fails open on an i
 ## Identity tokens
 
 - **Claims, exactly:** `iss`, `sub`, `sub_kind`, `aud`, `org`, `iat`, `exp`, serialized in that order. `sub`, `aud`
-  and `org` are hyphenated UUIDs. `sub_kind` is `user` or `service`; verification refuses a token whose `sub_kind`
-  is missing, empty or anything else. There is no `jti`, `scope`, role or any claim that could grant something.
+  and `org` are hyphenated UUIDs. `sub_kind` is `user`, `service` or `agent` (an agent acting as its own principal,
+  never as the person who started it); verification refuses a token whose `sub_kind` is missing, empty or anything
+  else, and the verified claim says which of the three it is. There is no `jti`, `scope`, role or any claim that
+  could grant something.
   *Edge case:* a permission stamped into a token stays valid after it is revoked, until the token expires, and
   nothing fails: requests simply keep succeeding.
-- **Lifetime.** Exactly 300 seconds. `exp = iat + 300` is fixed inside the two constructors, with no lifetime
+- **Lifetime.** Exactly 300 seconds. `exp = iat + 300` is fixed inside the constructors, with no lifetime
   parameter anywhere. *Edge case:* a revoked principal keeps proving *who* it is for at most 300 seconds, and can do
   nothing, because every action is checked live.
 - **Units guard.** Minting refuses `iat <= 0` and `iat >= 100,000,000,000`. *Edge case:* the rest of the code counts
