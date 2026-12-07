@@ -27,7 +27,8 @@ same frame. `inclusive` says which bounds count: `"both"`, `"neither"`,
 `"left"` or `"right"`, pandas' four; any other value raises `ValueError`. It is
 the two comparisons, `(s >= left) & (s <= right)` for `"both"`. A missing value
 or bound gives a missing answer (NULL), as SQL's `BETWEEN` does, where pandas
-gives `False`; `df[s.between(...)]` drops the row either way. With
+gives `False`; `df[s.between(...)]` drops the row either way, but
+`df[~s.between(...)]` drops it too (pandas keeps it). With
 `merge(how="cross")` it is the range join pandas can write
 ([merge](merge.md)).
 
