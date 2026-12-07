@@ -19,7 +19,12 @@
 #   * The values a group keeps are moved into the merged group of their
 #     worker group, so a group whose rows sit on every worker is whole.
 
-from std.testing import TestSuite, assert_almost_equal, assert_equal, assert_true
+from std.testing import (
+    TestSuite,
+    assert_almost_equal,
+    assert_equal,
+    assert_true,
+)
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
@@ -37,7 +42,10 @@ from containers.slab import Slab
 from morsel.morsel import Morsel
 from morsel.pipeline_execution import PipelineExecution
 from physical_plan.physical_plan import KEY_DTYPE_I64
-from pipeline_exec.plan_harness import grouped_agg_data, ungrouped_agg_data
+from pipeline_exec.plan_harness import (
+    grouped_agg_data,
+    ungrouped_agg_data,
+)
 from pipeline_exec.segment_pool import SegmentPool
 from pipeline_exec.sink_agg import AggSink
 from pipeline_exec.sink_group_agg import GroupAggSink

@@ -29,7 +29,10 @@ Every aggregate but the counts may be NULL (an empty group).
 from __future__ import annotations
 
 from komira._errors import UnsupportedOperation
-from komira._ops._expr import ColRef, Lit
+from komira._ops._expr import (
+    ColRef,
+    Lit,
+)
 from komira._ops._rel import Agg, Aggregate
 
 from ._expr import encode_expr

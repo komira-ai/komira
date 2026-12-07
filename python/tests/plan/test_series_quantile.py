@@ -30,9 +30,19 @@ import tempfile
 from komira import _ops
 from komira._errors import UnsupportedOperation
 from komira._frame import DataFrame
-from komira._ops import Agg, Cast, ColRef, Field, Lit
+from komira._ops import (
+    Agg,
+    Cast,
+    ColRef,
+    Field,
+    Lit,
+)
 from komira._plan import parquet_source
-from komira._plan._wire import arrow_id, field, pb
+from komira._plan._wire import (
+    arrow_id,
+    field,
+    pb,
+)
 
 PATH = os.path.join(tempfile.gettempdir(), "series_quantile_test_input.parquet")
 FIELDS = (("n", "int64"), ("x", "float64"), ("s", "string"), ("ok", "bool"))

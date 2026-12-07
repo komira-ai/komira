@@ -44,7 +44,10 @@ from plan_expr.expr import (
     EXPR_COL_IDX,
     EXPR_ALIAS,
 )
-from plan_expr.agg_expr import AggExpr, AGG_QUANTILE_CONT
+from plan_expr.agg_expr import (
+    AGG_QUANTILE_CONT,
+    AggExpr,
+)
 from plan_ir.logical_plan import (
     LogicalPlan,
     ExprArray,

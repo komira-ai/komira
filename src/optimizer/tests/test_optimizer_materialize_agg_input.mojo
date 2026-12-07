@@ -22,12 +22,12 @@ from plan_expr.expr import (
     BIN_GT,
 )
 from plan_expr.agg_expr import (
-    AggExpr,
     AGG_CORR,
     AGG_COUNT,
     AGG_MAX,
     AGG_QUANTILE_CONT,
     AGG_SUM,
+    AggExpr,
 )
 from plan_expr.scalar_value import ScalarValue
 from plan_ir.logical_plan import (

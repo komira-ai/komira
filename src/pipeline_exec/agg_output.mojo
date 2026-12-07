@@ -49,7 +49,10 @@ from arrow.decimal_array import Decimal128Array
 from arrow.primitive_array import PrimitiveArray
 from arrow.schema import Schema
 from byte_buffer.heap_region import HeapRegion
-from std.math import isfinite, sqrt
+from std.math import (
+    isfinite,
+    sqrt,
+)
 
 from plan_expr.agg_expr import (
     AGG_COUNT,

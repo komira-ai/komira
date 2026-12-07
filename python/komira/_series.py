@@ -56,7 +56,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from . import _accessors, _cast, _groupby, _ops, _refusals, _windows
+from . import (
+    _accessors,
+    _cast,
+    _groupby,
+    _ops,
+    _refusals,
+    _windows,
+)
 from ._errors import UnsupportedOperation
 from ._missing import present
 from ._windows import Windows, merged

@@ -45,7 +45,11 @@
 #     INT64; an aggregate the sinks do not serve, naming those they do; kept
 #     values the pool denies, leaving nothing granted.
 
-from std.math import inf, isnan, nan
+from std.math import (
+    inf,
+    isnan,
+    nan,
+)
 from std.testing import (
     TestSuite,
     assert_almost_equal,
@@ -82,7 +86,10 @@ from plan_expr.agg_expr import (
     AGG_VAR_SAMP,
     AggExpr,
 )
-from plan_expr.expr import BIN_ADD, Expr
+from plan_expr.expr import (
+    BIN_ADD,
+    Expr,
+)
 from plan_expr.scalar_value import ScalarValue
 from scalar_arithmetic.decimal_arith import I128
 

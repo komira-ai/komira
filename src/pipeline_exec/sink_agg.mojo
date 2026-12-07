@@ -78,7 +78,13 @@ from plan_expr.agg_expr import AGG_COUNT_DISTINCT
 from plan_expr.expr_id import ExprId
 from plan_expr.expr_pool import ExprPool
 
-from .agg_fold import AggCell, agg_name, fold_column, keeps_values, merge_cell
+from .agg_fold import (
+    AggCell,
+    agg_name,
+    fold_column,
+    keeps_values,
+    merge_cell,
+)
 from .agg_values import (
     ValueMerge,
     ValueSlot,
