@@ -40,7 +40,7 @@ comptime _NIL: Int = -1
 """The slot number that ends the recency list."""
 
 
-struct LruIndex[K: KeyElement](Movable, Sized):
+struct LruIndex[K: KeyElement & Copyable & Deinitable](Movable, Sized):
     """A recency order of keys, each with a size in bytes, held within a count
     budget and a byte budget.
 
