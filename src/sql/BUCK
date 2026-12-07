@@ -86,6 +86,7 @@ mojo_library(
         "tests/test_sql_bind_parquet_direct.mojo",
         "tests/test_sql_bind_parquet_relation.mojo",
         "tests/test_sql_bind_qualifiers.mojo",
+        "tests/test_sql_bind_quantile_cont.mojo",
         "tests/test_sql_bind_scope_direct.mojo",
         "tests/test_sql_bind_set_op.mojo",
         "tests/test_sql_bind_star.mojo",
