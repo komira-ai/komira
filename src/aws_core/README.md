@@ -6,6 +6,12 @@ clients. It holds:
 - `AwsCredential` and AWS Signature Version 4: header signing
   (`build_sigv4_signed_request`, the socket-free half of a send), query
   signing for presigned URLs (`sigv4_presign`) and a signing key cache.
+- The server's side of SigV4: `sigv4_claim` and `sigv4_verify` check a
+  request's signature, in the Authorization header or in a presigned URL,
+  against the secret of the key it names and the server's clock, refusing
+  with an `AwsRefusal` that holds AWS's error code; `AwsChunkedDecoder`
+  decodes an `aws-chunked` body, checking each chunk's signature against
+  the chain of the verified request (`SigV4ChunkChain`).
 - The AWS SDK default credential chain (`resolve_aws_credentials`,
   `resolve_aws_region`): explicit parameters, the standard `AWS_*`
   environment variables, web identity, the shared config and credentials
@@ -69,6 +75,60 @@ assert_equal(
 )
 # The secret signs; it is never sent.
 assert_true(String(unsafe_from_utf8=Span(signed.to_wire())).find("wJalrXUtnFEMI") < 0)
+```
+
+A presigned URL checked as a server checks it: the claim names the key, the
+server finds its secret, and the URL is good until it expires. Then an
+`aws-chunked` body with a trailing checksum, decoded as it arrives:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from aws_core import AwsChunkedDecoder, AwsCredential, Header, SigV4SigningContext, SigV4VerifyContext, UNSIGNED_PAYLOAD, aws_chunked_framing, sigv4_claim, sigv4_presign, sigv4_verify
+
+var secret = String("wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY")
+var host: List[Header] = [Header(String("Host"), String("examplebucket.s3.us-east-1.amazonaws.com"))]
+# Signed at 2026-09-01T00:00:00Z, good for ten minutes.
+var signer = SigV4SigningContext(
+    AwsCredential(String("AKIDEXAMPLE"), secret, String("")),
+    String("us-east-1"),
+    String("s3"),
+    String("20260901T000000Z"),
+    normalize_path=False,
+    uri_encode_path=False,
+)
+var url = sigv4_presign(String("GET"), String("/photos/cat.jpg"), host, String(UNSIGNED_PAYLOAD), signer, 600).signed_target
+
+var claim = sigv4_claim(url, host)
+assert_equal(claim.access_key_id, "AKIDEXAMPLE")
+var a_minute_later = SigV4VerifyContext(String("us-east-1"), String("s3"), 1788220860, normalize_path=False, uri_encode_path=False)
+var verified = sigv4_verify(claim, String("GET"), url, host, String(UNSIGNED_PAYLOAD), secret, a_minute_later)
+assert_true(verified.presigned)
+
+var ten_minutes_later = SigV4VerifyContext(String("us-east-1"), String("s3"), 1788221400, normalize_path=False, uri_encode_path=False)
+var refusal = String("")
+try:
+    _ = sigv4_verify(claim, String("GET"), url, host, String(UNSIGNED_PAYLOAD), secret, ten_minutes_later)
+except e:
+    refusal = String(e)
+assert_equal(refusal, "AccessDenied: Request has expired.")
+
+var head: List[Header] = [
+    Header(String("x-amz-content-sha256"), String("STREAMING-UNSIGNED-PAYLOAD-TRAILER")),
+    Header(String("x-amz-decoded-content-length"), String("5")),
+    Header(String("x-amz-trailer"), String("x-amz-checksum-crc32")),
+]
+var framing = aws_chunked_framing(head)
+var decoder = AwsChunkedDecoder(framing.value(), None, 4096)
+var body = String("5\r\nhello\r\n0\r\nx-amz-checksum-crc32:NhCmhg==\r\n\r\n")
+var piece = body.as_bytes()
+var data = List[UInt8]()
+var at = 0
+while at < len(piece):
+    var run = decoder.next_data(piece, at)
+    for i in range(len(run)):
+        data.append(run[i])
+assert_equal(String(unsafe_from_utf8=Span(data)), "hello")
+assert_equal(decoder.finish().value(), "NhCmhg==")
 ```
 
 The default credential chain over an in-memory environment and in-memory

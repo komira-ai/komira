@@ -91,8 +91,7 @@ Flo	200	29
 - The Python example also divides by the pandas-shaped `groupby(...).transform("sum")`; the TypeScript package has no frame API, so the example does it in SQL.
 - Each row stays: the window puts the group total beside every row, unlike `GROUP BY`, which collapses the rows. A window function can sit inside any `SELECT` expression, as in `amount * 100.0 / SUM(amount) OVER (PARTITION BY region)`.
 - `OVER ()`, with no partition, is the total of every row: the last query gives each row's percent of all sales.
-- This form is partial: SQL `round(x, 1)`, with a digit count, is refused today, since the engine has only the one-argument `round` (komira-ai/komira#2381). `probe_round_digits.ts` beside this page tries it and must fail with the line in `probe_round_digits.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
-- So the query keeps the percent's decimals, and the example rounds it when printing: a `DOUBLE` column gives a `number`, and `toFixed(1)` writes it with one decimal. `String` would write `60` where the Python example prints `60.0`, and `16.666666666666668` for Cy.
+- The query keeps the percent's decimals, and the example rounds it when printing: a `DOUBLE` column gives a `number`, and `toFixed(1)` writes it with one decimal. `String` would write `60` where the Python example prints `60.0`, and `16.666666666666668` for Cy.
 - `round()` with one argument gives a whole percent as a `DOUBLE`, which `CAST(... AS BIGINT)` makes a 64-bit integer: a row gives it as a `bigint`, and `String` writes it without the `n`.
 - Rows come back in no promised order unless the query sorts them, so every query ends in `ORDER BY`.
 

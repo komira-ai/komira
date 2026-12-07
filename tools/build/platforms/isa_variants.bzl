@@ -11,8 +11,8 @@ are written down: the toolchains (tools/build/toolchains/defs.bzl), the link tar
 (src/so/BUCK) and the manifest below are all read from it.
 
 The first variant is the row's floor: its library keeps the plain path `<dir>/libkomira.so`, and
-every C object of the row is compiled for its CPU, since the native owners are shared by every
-variant. Each other variant is at `<dir>/variants/<name>/<file>`.
+every C object of the row is compiled for its CPU, since the C archives linked into libkomira are
+in every variant. Each other variant is at `<dir>/variants/<name>/<file>`.
 
 `variant_refusals(name, row)` is every way a row's list is wrong, as sentences;
 table.bzl's completeness check adds them to its own.
