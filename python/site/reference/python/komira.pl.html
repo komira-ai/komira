@@ -293,6 +293,12 @@ where there is no such row, as polars’ API reference documents
 <dd><p>The string functions of this expression.</p>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="komira.pl.Expr.struct">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">struct</span></span><a class="headerlink" href="#komira.pl.Expr.struct" title="Link to this definition">¶</a></dt>
+<dd><p>The field access of a struct expression (komira/pl/_struct.py).</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="komira.pl.Expr.sum">
 <span class="sig-name descname"><span class="pre">sum</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.Expr.sum" title="Link to this definition">¶</a></dt>
@@ -374,6 +380,24 @@ is supported: a regular expression is not yet.</p>
 </dd></dl>
 
 <dl class="py class">
+<dt class="sig sig-object py" id="komira.pl.ExprStructNameSpace">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">komira.pl.</span></span><span class="sig-name descname"><span class="pre">ExprStructNameSpace</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expr</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#komira.pl.ExprStructNameSpace" title="Link to this definition">¶</a></dt>
+<dd><p>The field access of an <code class="docutils literal notranslate"><span class="pre">Expr</span></code>, as <code class="docutils literal notranslate"><span class="pre">expr.struct</span></code>.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="komira.pl.ExprStructNameSpace.field">
+<span class="sig-name descname"><span class="pre">field</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">object</span></span></span><a class="headerlink" href="#komira.pl.ExprStructNameSpace.field" title="Link to this definition">¶</a></dt>
+<dd><p>The field <code class="docutils literal notranslate"><span class="pre">name</span></code> of each struct value, named <code class="docutils literal notranslate"><span class="pre">name</span></code>.</p>
+<p class="rubric">Tested examples</p>
+<ul class="simple">
+<li><p><a class="reference external" href="../../examples/read-json-file-table/">How do I read a JSON file into a table?</a></p></li>
+<li><p><a class="reference external" href="../../examples/parse-strings-dates/">How do I parse strings into dates?</a></p></li>
+<li><p><a class="reference external" href="../../examples/flatten-nested-json-columns/">How do I flatten nested JSON into columns?</a></p></li>
+</ul>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="komira.pl.LazyFrame">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">komira.pl.</span></span><span class="sig-name descname"><span class="pre">LazyFrame</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">session</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="komira.html#komira.Session" title="komira._session.Session"><span class="pre">Session</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">plan</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sources</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">order</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">SortKey</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#komira.pl.LazyFrame" title="Link to this definition">¶</a></dt>
 <dd><p>A lazy, polars-shaped frame: a plan, run at <code class="docutils literal notranslate"><span class="pre">collect()</span></code>.</p>
@@ -418,6 +442,7 @@ plan again. A plan the engine cannot run raises <code class="docutils literal no
 <li><p><a class="reference external" href="../../examples/select-drop-columns/">How do I select or drop columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/count-rows-per-group/">How do I count rows per group?</a></p></li>
 <li><p><a class="reference external" href="../../examples/resample-time-series-daily-weekly-monthly/">How do I resample a time series to daily, weekly or monthly?</a></p></li>
+<li><p><a class="reference external" href="../../examples/flatten-nested-json-columns/">How do I flatten nested JSON into columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/make-pivot-table/">How do I make a pivot table?</a></p></li>
 <li><p><a class="reference external" href="../../examples/melt-wide-data-long/">How do I melt (unpivot) wide data to long?</a></p></li>
 <li><p><a class="reference external" href="../../examples/cross-tabulate-two-columns/">How do I cross-tabulate two columns?</a></p></li>
@@ -545,6 +570,7 @@ output columns (komira/pl/_join.py). The frame is unordered.
 <li><p><a class="reference external" href="../../examples/read-json-file-write-records-database/">How do I read a JSON file and write the records to a database?</a></p></li>
 <li><p><a class="reference external" href="../../examples/process-csv-larger-than-memory/">How do I process a CSV that does not fit in memory?</a></p></li>
 <li><p><a class="reference external" href="../../examples/read-parquet-csv-files-s3/">How do I read Parquet or CSV files from S3?</a></p></li>
+<li><p><a class="reference external" href="../../examples/flatten-nested-json-columns/">How do I flatten nested JSON into columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/detect-outliers/">How do I detect outliers?</a></p></li>
 <li><p><a class="reference external" href="../../examples/anti-join-rows-in-a-not-in-b/">How do I find rows in A that are not in B (anti-join)?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-multiple-columns/">How do I join on multiple columns?</a></p></li>
@@ -674,6 +700,7 @@ stable.</p>
 <li><p><a class="reference external" href="../../examples/turn-query-result-pandas-polars-arrow/">How do I turn a query result into pandas, polars or Arrow?</a></p></li>
 <li><p><a class="reference external" href="../../examples/select-drop-columns/">How do I select or drop columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/count-rows-per-group/">How do I count rows per group?</a></p></li>
+<li><p><a class="reference external" href="../../examples/flatten-nested-json-columns/">How do I flatten nested JSON into columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/make-pivot-table/">How do I make a pivot table?</a></p></li>
 <li><p><a class="reference external" href="../../examples/melt-wide-data-long/">How do I melt (unpivot) wide data to long?</a></p></li>
 <li><p><a class="reference external" href="../../examples/cross-tabulate-two-columns/">How do I cross-tabulate two columns?</a></p></li>
@@ -719,6 +746,19 @@ unordered.</p>
 <ul class="simple">
 <li><p><a class="reference external" href="../../examples/remove-duplicate-rows/">How do I remove duplicate rows?</a></p></li>
 <li><p><a class="reference external" href="../../examples/get-distinct-values-column/">How do I get the distinct values of a column?</a></p></li>
+</ul>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="komira.pl.LazyFrame.unnest">
+<span class="sig-name descname"><span class="pre">unnest</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">columns</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">more_columns</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.LazyFrame" title="komira.pl._frame.LazyFrame"><span class="pre">LazyFrame</span></a></span></span><a class="headerlink" href="#komira.pl.LazyFrame.unnest" title="Link to this definition">¶</a></dt>
+<dd><p>The frame with each named struct column replaced, in its place, by
+its fields, each a column named by the field (a null struct gives a
+null in each). A name that is not a struct column is refused, and so
+is a field named like another column of the result.</p>
+<p class="rubric">Tested examples</p>
+<ul class="simple">
+<li><p><a class="reference external" href="../../examples/flatten-nested-json-columns/">How do I flatten nested JSON into columns?</a></p></li>
 </ul>
 </dd></dl>
 
@@ -899,6 +939,7 @@ default session when None.</p>
 <p class="rubric">Tested examples</p>
 <ul class="simple">
 <li><p><a class="reference external" href="../../examples/read-json-file-table/">How do I read a JSON file into a table?</a></p></li>
+<li><p><a class="reference external" href="../../examples/flatten-nested-json-columns/">How do I flatten nested JSON into columns?</a></p></li>
 </ul>
 </dd></dl>
 
