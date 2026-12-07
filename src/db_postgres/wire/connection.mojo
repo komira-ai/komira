@@ -42,6 +42,14 @@
 from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.runtime_trait import Runtime
 
+from db_postgres.wire.pg_config import (
+    PgCancelKey,
+    PgConfig,
+    PgSite,
+    PgTlsMode,
+    DATABASE_AUTH_METHOD_UNSUPPORTED,
+)
+from db_postgres.wire.pg_statement import PreparedStatement
 from db_postgres.wire.pg_tls import PgReactorStream, pg_reactor_connect
 from db_postgres.wire.pgwire import (
     BackendMessage,
@@ -52,7 +60,7 @@ from db_postgres.wire.pgwire import (
     parse_error_fields,
     command_tag,
     rows_affected_from_tag,
-    owned_utf8_string,
+    read_i32_be,
     sasl_payload_string,
     auth_subcode,
     encode_startup,
@@ -66,6 +74,8 @@ from db_postgres.wire.pgwire import (
     encode_sync,
     encode_close_statement,
     parse_parameter_description,
+    AUTH_CLEARTEXT,
+    AUTH_MD5,
     AUTH_OK,
     AUTH_SASL,
     AUTH_SASL_CONTINUE,
@@ -113,97 +123,6 @@ def _pg_error_from_fields(ef: ErrorFields) -> String:
 
 
 # =============================================================================
-# PgConfig — connection parameters.
-# =============================================================================
-struct PgConfig(Movable, Copyable):
-    """Connection parameters. `require_tls` defaults True; `verify_cert`
-    defaults False (accepts a self-signed dev certificate). A deployment that
-    must authenticate the server sets verify_cert True."""
-
-    var host: String  # IP literal or DNS name
-    var port: UInt16
-    var user: String
-    var password: String
-    var database: String
-    var require_tls: Bool
-    var verify_cert: Bool
-
-    def __init__(
-        out self,
-        var host: String,
-        port: UInt16,
-        var user: String,
-        var password: String,
-        var database: String,
-    ):
-        self.host = host^
-        self.port = port
-        self.user = user^
-        self.password = password^
-        self.database = database^
-        self.require_tls = True
-        self.verify_cert = False
-
-
-# =============================================================================
-# PreparedStatement — a parsed + described server-side prepared statement.
-# =============================================================================
-struct PreparedStatement(Movable, Copyable):
-    """A handle to a server-side prepared statement (created by
-    `PgConnection.prepare`). Carries the statement name + the parameter type
-    OIDs the server confirmed + the result column names / OIDs from the
-    Describe reply. Reusable across many Bind/Execute round-trips.
-
-    FLAT NAMES: the result column NAMES are stored flattened
-    (`_rname_data: List[UInt8]` + `_rname_offsets: List[Int]`), NOT as a
-    `List[String]`. A `List[String]` is a list of heap-owning elements (each
-    String owns a buffer) — the same nested-heap-container family as
-    `List[List[UInt8]]`. When `prepare()` returns this struct by value and it
-    is moved into the caller's `stmt`, Mojo 1.0.0b1 mis-tracks the inner String
-    buffers' liveness and corrupts tcmalloc (the crash was a `List::_realloc`
-    SIGBUS on the NEXT allocation after the move). Every field here is now a
-    SINGLE-level heap container (String + POD Lists), so the move is clean.
-    """
-
-    var name: String  # server-side statement name (unnamed == "")
-    var param_oids: List[UInt32]  # confirmed parameter type OIDs (in order)
-    var result_oids: List[UInt32]  # result column type OIDs
-    # Flat result-column-name storage: name c == _rname_data[
-    # _rname_offsets[c] : _rname_offsets[c+1]] (offsets len ncols+1).
-    var _rname_data: List[UInt8]
-    var _rname_offsets: List[Int]
-
-    def __init__(
-        out self,
-        var name: String,
-        var param_oids: List[UInt32],
-        var result_oids: List[UInt32],
-        var rname_data: List[UInt8],
-        var rname_offsets: List[Int],
-    ):
-        self.name = name^
-        self.param_oids = param_oids^
-        self.result_oids = result_oids^
-        self._rname_data = rname_data^
-        self._rname_offsets = rname_offsets^
-
-    def param_count(self) -> Int:
-        return len(self.param_oids)
-
-    def result_column_count(self) -> Int:
-        var n = len(self._rname_offsets)
-        return n - 1 if n > 0 else 0
-
-    def result_column_name(self, c: Int) raises -> String:
-        if c < 0 or c >= self.result_column_count():
-            raise Error("PreparedStatement: result column index out of range")
-        var out = List[UInt8]()
-        for i in range(self._rname_offsets[c], self._rname_offsets[c + 1]):
-            out.append(self._rname_data[i])
-        return owned_utf8_string(out)
-
-
-# =============================================================================
 # PgConnection — one server session.
 # =============================================================================
 struct PgConnection(Movable, Deinitable):
@@ -232,16 +151,23 @@ struct PgConnection(Movable, Deinitable):
     # Monotonic counter for auto-generated prepared-statement names so each
     # `prepare` gets a distinct server-side name on one connection.
     var _stmt_seq: UInt64
+    # Where the session goes and its TLS mode, for the refusals raised on it.
+    var _site: PgSite
+    # The server's BackendKeyData, once startup has read it.
+    var _cancel: Optional[PgCancelKey]
 
-    def __init__(
-        out self,
-        var stream: PgReactorStream,
-    ):
+    def __init__(out self, var stream: PgReactorStream):
+        """A session over `stream` whose messages name no location."""
+        self = PgConnection(stream^, PgSite(String(""), PgTlsMode.verify_full()))
+
+    def __init__(out self, var stream: PgReactorStream, var site: PgSite):
         self._stream = stream^
         self._closed = False
         self._rbuf = List[UInt8]()
         self._rpos = 0
         self._stmt_seq = 0
+        self._site = site^
+        self._cancel = Optional[PgCancelKey]()
 
     # -------------------------------------------------------------------------
     # connect — the full handshake.
@@ -252,9 +178,10 @@ struct PgConnection(Movable, Deinitable):
     ](
         mut reactor: Reactor[RT.Sink], var config: PgConfig
     ) raises -> PgConnection:
-        """Open a connection: TCP -> SSLRequest -> TLS 1.3 -> StartupMessage
-        -> SCRAM-SHA-256 -> AuthenticationOk -> ReadyForQuery. Returns a
-        connection in the IDLE state, ready for execute / query.
+        """Open a connection: TCP -> SSLRequest -> TLS 1.3 (in `config.tls`'s
+        mode) -> StartupMessage -> SCRAM-SHA-256 -> AuthenticationOk ->
+        ReadyForQuery. Returns a connection in the IDLE state, ready for
+        execute / query.
 
         Dials over the CALLER's `reactor` via the shared `pg_reactor_connect[RT]`
         path (parking on the reactor at every would-block), then drives the
@@ -262,20 +189,15 @@ struct PgConnection(Movable, Deinitable):
         caller's (a `BlockingRuntime` for single-shot callers and tests, a
         `PerCoreAsyncRuntime` for concurrent reads)."""
         var stream = pg_reactor_connect[RT](
-            reactor,
-            config.host,
-            config.port,
-            config.host,  # SNI = host (s2n accepts/ignores for IP literals)
-            config.require_tls,
-            config.verify_cert,
+            reactor, config.host, config.port, config.site()
         )
-        var conn = PgConnection(stream^)
-        conn._startup_and_auth[RT](
+        var conn = PgConnection(stream^, config.site())
+        conn.startup_and_auth[RT](
             reactor, config.user, config.password, config.database
         )
         return conn^
 
-    def _startup_and_auth[
+    def startup_and_auth[
         RT: Runtime,
     ](
         mut self,
@@ -285,21 +207,32 @@ struct PgConnection(Movable, Deinitable):
         database: String,
     ) raises:
         """Send StartupMessage, drive the SCRAM-SHA-256 exchange to
-        AuthenticationOk, then drain to ReadyForQuery. Drives the `[RT]` wire
-        path with the caller's reactor."""
+        AuthenticationOk, then read the startup's tail to ReadyForQuery. A
+        server that asks for an MD5 or a cleartext password is refused by
+        name (`DATABASE_AUTH_METHOD_UNSUPPORTED`): komira sends a password
+        only inside SCRAM."""
         # ── StartupMessage. ──
         self._send_all[RT](reactor, Span[UInt8](encode_startup(user, database)))
 
         # ── Read AuthenticationSASL (mechanism list). ──
         var sasl_msg = self._read_until_type[RT](reactor, MSG_AUTH)
         var sub = auth_subcode(sasl_msg)
+        pg_refuse_auth_method(sasl_msg, self._site)
         if sub != AUTH_SASL:
             raise self._maybe_error(
                 sasl_msg,
                 String("expected AuthenticationSASL, got auth subcode ")
                 + String(Int(sub)),
             )
+        self._scram_exchange[RT](reactor, user, password)
+        self.read_startup_tail[RT](reactor)
 
+    def _scram_exchange[
+        RT: Runtime,
+    ](
+        mut self, mut reactor: Reactor[RT.Sink], user: String, password: String
+    ) raises:
+        """SCRAM-SHA-256, from client-first to AuthenticationOk."""
         # ── client-first. ──
         var client_nonce = make_client_nonce()
         var client_first_bare = String("n=") + user + ",r=" + client_nonce
@@ -393,8 +326,28 @@ struct PgConnection(Movable, Deinitable):
                 + String(Int(final_sub)),
             )
 
-        # ── Drain ParameterStatus* + BackendKeyData -> ReadyForQuery. ──
-        self._drain_to_ready[RT](reactor)
+    def read_startup_tail[
+        RT: Runtime,
+    ](mut self, mut reactor: Reactor[RT.Sink]) raises:
+        """Read what follows AuthenticationOk up to ReadyForQuery: ParameterStatus
+        and NoticeResponse are skipped, BackendKeyData is kept as the
+        session's cancel key (`cancel_key`)."""
+        var guard = 0
+        while guard < 4096:
+            var msg = self._read_one_message[RT](reactor)
+            if msg.msg_type == MSG_READY:
+                return
+            if msg.msg_type == MSG_ERROR:
+                raise Error(_pg_error_from_fields(parse_error_fields(msg)))
+            if msg.msg_type == MSG_BACKEND_KEY and len(msg.body) >= 4:
+                var secret = List[UInt8]()
+                for i in range(4, len(msg.body)):
+                    secret.append(msg.body[i])
+                self._cancel = PgCancelKey(
+                    read_i32_be(Span[UInt8](msg.body), 0), secret^
+                )
+            guard += 1
+        raise Error("PgConnection: did not reach ReadyForQuery")
 
     # -------------------------------------------------------------------------
     # query / execute — simple-query protocol.
@@ -815,6 +768,29 @@ struct PgConnection(Movable, Deinitable):
         reaching into the private helper from a sibling module."""
         self._drain_to_ready[RT](reactor)
 
+    def send_bytes[
+        RT: Runtime,
+    ](mut self, mut reactor: Reactor[RT.Sink], data: Span[UInt8, _]) raises:
+        """Send already-framed frontend messages (the COPY reader's Parse,
+        Describe and Sync). Raises on a closed connection."""
+        if self._closed:
+            raise Error("PgConnection.send_bytes: connection is closed")
+        self._send_all[RT](reactor, data)
+
+    def read_message[
+        RT: Runtime,
+    ](mut self, mut reactor: Reactor[RT.Sink]) raises -> BackendMessage:
+        """Read the next whole backend message, blocking on the reactor."""
+        return self._read_one_message[RT](reactor)
+
+    def site(self) -> PgSite:
+        """Where this session goes, for messages."""
+        return self._site.copy()
+
+    def cancel_key(self) -> Optional[PgCancelKey]:
+        """The BackendKeyData startup read, if the server sent one."""
+        return self._cancel.copy()
+
     @always_inline
     def closed(self) -> Bool:
         return self._closed
@@ -948,6 +924,23 @@ struct PgConnection(Movable, Deinitable):
 # -----------------------------------------------------------------------------
 # Free helpers.
 # -----------------------------------------------------------------------------
+def pg_refuse_auth_method(msg: BackendMessage, site: PgSite) raises:
+    """Refuse, by name, an authentication request for an MD5 or a cleartext
+    password (`DATABASE_AUTH_METHOD_UNSUPPORTED`, `method=md5` or
+    `method=cleartext`): komira sends a password only inside SCRAM-SHA-256.
+    Any other message passes."""
+    if msg.msg_type != MSG_AUTH:
+        return
+    var sub = auth_subcode(msg)
+    if sub == AUTH_MD5 or sub == AUTH_CLEARTEXT:
+        var method = String("md5") if sub == AUTH_MD5 else String("cleartext")
+        raise Error(
+            site.message(
+                DATABASE_AUTH_METHOD_UNSUPPORTED, "connect", "method=" + method
+            )
+        )
+
+
 def _append_bytes(mut dst: List[UInt8], src: List[UInt8]):
     """Append every byte of `src` into `dst`. Used to concatenate the
     extended-protocol frames (Parse+Describe+Sync, Bind+Execute+Sync,

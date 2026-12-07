@@ -104,11 +104,30 @@ def encode_startup(user: String, database: String) -> List[UInt8]:
     put_cstr(body, user)
     put_cstr(body, String("database"))
     put_cstr(body, database)
+    # Text values (a binary COPY's text fields included) arrive in the
+    # client encoding: ask for UTF-8 so every text value is UTF-8 whatever
+    # the database's own encoding is.
+    put_cstr(body, String("client_encoding"))
+    put_cstr(body, String("UTF8"))
     body.append(0)  # terminating empty key
 
     var out = List[UInt8]()
     put_i32_be(out, Int32(len(body) + 4))  # length includes itself
     put_bytes(out, Span[UInt8](body))
+    return out^
+
+
+# CancelRequest: length 16 (for a 4-byte key), the cancel code 80877102,
+# the backend's process id and its secret key, as BackendKeyData gave them.
+# No type byte. It is sent on a connection of its own, never on the
+# connection running the statement it cancels.
+def encode_cancel_request(pid: Int32, secret: List[UInt8]) -> List[UInt8]:
+    var out = List[UInt8]()
+    put_i32_be(out, Int32(12 + len(secret)))
+    put_i32_be(out, 80877102)
+    put_i32_be(out, pid)
+    for b in secret:
+        out.append(b)
     return out^
 
 
@@ -311,6 +330,8 @@ def encode_flush() -> List[UInt8]:
 
 # Authentication request ('R') sub-codes (the Int32 right after the length).
 comptime AUTH_OK: Int32 = 0
+comptime AUTH_CLEARTEXT: Int32 = 3  # AuthenticationCleartextPassword
+comptime AUTH_MD5: Int32 = 5  # AuthenticationMD5Password (a 4-byte salt follows)
 comptime AUTH_SASL: Int32 = 10  # AuthenticationSASL (mechanism list follows)
 comptime AUTH_SASL_CONTINUE: Int32 = 11  # server-first-message follows
 comptime AUTH_SASL_FINAL: Int32 = 12  # server-final (v=...) follows
@@ -334,6 +355,11 @@ comptime MSG_CLOSE_COMPLETE: UInt8 = UInt8(ord("3"))  # CloseComplete
 comptime MSG_PARAM_DESC: UInt8 = UInt8(ord("t"))  # ParameterDescription
 comptime MSG_NO_DATA: UInt8 = UInt8(ord("n"))  # NoData (Describe on a non-SELECT)
 comptime MSG_PORTAL_SUSPENDED: UInt8 = UInt8(ord("s"))  # PortalSuspended
+
+# COPY ... TO STDOUT backend message types.
+comptime MSG_COPY_OUT: UInt8 = UInt8(ord("H"))  # CopyOutResponse
+comptime MSG_COPY_DATA: UInt8 = UInt8(ord("d"))  # CopyData
+comptime MSG_COPY_DONE: UInt8 = UInt8(ord("c"))  # CopyDone
 
 
 struct BackendMessage(Movable, Copyable):
@@ -506,18 +532,26 @@ def rows_affected_from_tag(tag: String) -> UInt64:
 #              Int32 type OID, Int16 type size, Int32 type modifier,
 #              Int16 format code
 struct ColumnDesc(Movable, Copyable):
-    """One RowDescription column: name + type OID + format code."""
+    """One RowDescription column: name, type OID, format code and type
+    modifier (for `numeric(p, s)` it carries p and s; -1 when the type has
+    none)."""
 
     var name: String
     var type_oid: UInt32
     var format_code: Int16
+    var type_modifier: Int32
 
     def __init__(
-        out self, var name: String, type_oid: UInt32, format_code: Int16
+        out self,
+        var name: String,
+        type_oid: UInt32,
+        format_code: Int16,
+        type_modifier: Int32 = -1,
     ):
         self.name = name^
         self.type_oid = type_oid
         self.format_code = format_code
+        self.type_modifier = type_modifier
 
 
 def parse_row_description(msg: BackendMessage) raises -> List[ColumnDesc]:
@@ -559,12 +593,14 @@ def parse_row_description(msg: BackendMessage) raises -> List[ColumnDesc]:
         off += 6
         var type_oid = UInt32(read_i32_be(b, off))
         off += 4
-        # type size (2) + type modifier (4)
-        off += 6
+        # type size (2), then the type modifier (4)
+        off += 2
+        var type_modifier = read_i32_be(b, off)
+        off += 4
         var format_code = read_i16_be(b, off)
         off += 2
         var name = owned_utf8_string(name_bytes)
-        cols.append(ColumnDesc(name^, type_oid, format_code))
+        cols.append(ColumnDesc(name^, type_oid, format_code, type_modifier))
     return cols^
 
 

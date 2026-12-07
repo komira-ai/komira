@@ -19,10 +19,21 @@ The Postgres driver for `db`, over its own pgwire v3 client.
   simple and extended-protocol queries), `PgRow` / `PgRows` / `PgValue` over
   a closed set of OIDs, `PgError`, and the reactor-driven `PgQueryOp` and
   `PgTxAsyncOp`.
+- The binary COPY reader, for reading a table or a query result:
+  `pg_describe_columns` reads the columns a SELECT returns, `pg_copy_columns`
+  maps their types (refusing a type komira does not read, by name), and the
+  reactor-driven `PgCopyOutOp` runs `COPY (...) TO STDOUT (FORMAT binary)`
+  and hands its rows out in `PgCopyBatch`es, decoded by `PgCopyFrame`.
+  `pg_cancel` cancels the statement a session runs, with the `PgCancelKey`
+  its startup kept.
 
-`PgConfig` requires TLS by default and does not verify the server's
-certificate unless `verify_cert` is set to `True`; a deployment that must
-authenticate its server sets it.
+`PgConfig` always uses TLS: a server that will not do TLS is refused
+(`DATABASE_TLS_REQUIRED`). Its `tls` mode is `PgTlsMode.verify_full()` by
+default, which checks the server's certificate chain against the trust store
+and its host name; `PgTlsMode.require()` encrypts without the check. A server
+that asks for an MD5 or a cleartext password is refused
+(`DATABASE_AUTH_METHOD_UNSUPPORTED`): the client sends a password only inside
+SCRAM-SHA-256.
 
 Talking to a server needs one, so the examples below run only the parts that
 need no server: SQL rendering, parameter encoding and result decoding.
@@ -92,4 +103,45 @@ var db_rows = pg_rows_to_db_rows(pg_rows, oids, ["n", "state"])
 assert_equal(db_rows.__len__(), 1)
 assert_equal(db_rows.row(0).get_int8(0), Int64(42))
 assert_equal(db_rows.row(0).get_text(db_rows.column_index("state")), "done")
+```
+
+A binary COPY of one integer column, as the server sends it, read into a
+batch:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from db_postgres.wire import (
+    OID_INT4,
+    PG_COL_INTEGER,
+    PG_COPY_READY,
+    PgCopyColumn,
+    PgCopyFrame,
+    PgSite,
+    PgTlsMode,
+)
+
+var columns = List[PgCopyColumn]()
+columns.append(PgCopyColumn("n", OID_INT4, PG_COL_INTEGER))
+var site = PgSite.of("db.example.com", 5432, "crm", PgTlsMode.verify_full())
+var frame = PgCopyFrame(columns^, site^, 1024)
+var wire: List[UInt8] = [
+    # CopyOutResponse: binary, one column, binary.
+    0x48, 0, 0, 0, 9, 1, 0, 1, 0, 1,
+    # CopyData: the signature, flags, extension length, one tuple of one
+    # 4-byte field holding 42, and the trailer.
+    0x64, 0, 0, 0, 35,
+    0x50, 0x47, 0x43, 0x4F, 0x50, 0x59, 0x0A, 0xFF, 0x0D, 0x0A, 0x00,
+    0, 0, 0, 0, 0, 0, 0, 0,
+    0, 1, 0, 0, 0, 4, 0, 0, 0, 42,
+    0xFF, 0xFF,
+    # CopyDone, CommandComplete "COPY 1", ReadyForQuery.
+    0x63, 0, 0, 0, 4,
+    0x43, 0, 0, 0, 11, 0x43, 0x4F, 0x50, 0x59, 0x20, 0x31, 0,
+    0x5A, 0, 0, 0, 5, 0x49,
+]
+frame.feed(wire)
+assert_equal(frame.drain(), PG_COPY_READY)
+var batch = frame.take_batch()
+assert_equal(batch.row_count(), 1)
+assert_equal(batch.get_int64(0, 0), Int64(42))
 ```
