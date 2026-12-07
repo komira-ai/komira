@@ -14,12 +14,15 @@
 //! The kinds, each documented where it is written:
 //!   shellcheck, actionlint, doc_links       tools.zig (a pinned tool's findings)
 //!   action_pins, push_verdicts, no_endpoint workflow.zig
-//!   retired_names, src_layout               tree.zig
+//!   design_index, retired_names, src_layout tree.zig
 //! The pointer_lint and public_boundary rules each run a Zig tool of their own
 //! (tools/build/lint/pointer_lint.zig, tools/build/lint/public_boundary).
 //!
 //! Exit status: 0 the result is written (either status); 1 an input cannot be
-//! read, a tool cannot be run or the result cannot be written; 2 bad usage.
+//! read, a tool cannot be run, a tool exits with a code that is no verdict
+//! (lint.expectVerdict: it could not read an input, or crashed) or the result
+//! cannot be written, and no result is written; 2 bad usage. So an error
+//! reading an input fails the action and is never cached as the result.
 //!
 //! A static executable: it runs no shell and reads no PATH. Only the pinned
 //! tools passed in run.
@@ -50,6 +53,7 @@ pub fn dispatch(c: *lint.Ctx, kind: []const u8, tl: []const []const u8, args: []
     if (eql(u8, kind, "doc_links")) return tools.docLinks(c, tl, args);
     if (tl.len != 0) return error.Usage;
     if (eql(u8, kind, "action_pins")) return workflow.actionPins(c, args);
+    if (eql(u8, kind, "design_index")) return tree.designIndex(c, args);
     if (eql(u8, kind, "push_verdicts")) return workflow.pushVerdicts(c, args);
     if (eql(u8, kind, "no_endpoint")) return workflow.noEndpoint(c, args);
     if (eql(u8, kind, "retired_names")) return tree.retiredNames(c, args);

@@ -55,7 +55,7 @@ configured_alias(
     visibility = ["komira//node/bench_lane:"],
 )
 
-# libkomira with the Mojo runtime and its native owners in lib/ beside it: the
+# libkomira with the Mojo runtime in lib/ beside it: the
 # directory the tests hand to load().
 LIBKOMIRA = ":libkomira_linux_x86_64[runnable]"
 
@@ -166,9 +166,12 @@ _DEVTOOLS = "//node/devtools:modules"
 _SRCS = [
     "src/arrow_import.ts",
     "src/cpu.ts",
+    "src/credentials.ts",
     "src/errors.ts",
+    "src/files.ts",
     "src/index.ts",
     "src/native.ts",
+    "src/options.ts",
     "src/platform.ts",
     "src/result.ts",
     "src/session.ts",
@@ -186,6 +189,7 @@ _TESTS = [
     "tests/engine_errors.test.ts",
     "tests/errors.test.ts",
     "tests/exports.test.ts",
+    "tests/files.test.ts",
     "tests/load.test.ts",
     "tests/missing_runtime.test.ts",
     "tests/package.test.ts",
@@ -234,6 +238,23 @@ tsc_check(
     modules = _DEVTOOLS,
     srcs = _SRCS + _TESTS + _TEST_MODULES + _CONFORMANCE_SRCS + _CONFORMANCE_TESTS + _CONFORMANCE_MODULES + ["package.json", "tsconfig.json"],
     data = _ARROW_TYPES,
+)
+
+# The declarations :dist ships, as a user's TypeScript reads them
+# (types_test/files.types.ts): the package by its name, its package.json and
+# dist/ in a node_modules at the cell root with apache-arrow's declarations,
+# checked under strict by the pinned tsc. The calls a user writes must
+# type-check, and each line marked `@ts-expect-error` must not, so a type that
+# lets one through fails the target.
+tsc_check(
+    name = "types_test",
+    modules = _DEVTOOLS,
+    srcs = ["types_test/files.types.ts", "types_test/tsconfig.json"],
+    project = "types_test/tsconfig.json",
+    data = _ARROW_TYPES | {
+        "node_modules/@komira-ai/komira/dist": ":dist",
+        "node_modules/@komira-ai/komira/package.json": "package.json",
+    },
 )
 
 # The package's manifest, beside the .d.ts files of :dist when TypeDoc reads
@@ -400,7 +421,12 @@ npm_tarball(
 # its name from that project: what npm installed, the public names, the load
 # of libkomira from the platform package alone, SELECT 1, a GROUP BY over the
 # Parquet, CSV and NDJSON fixtures, apache-arrow's classes, and require() from
-# CommonJS. Once per pinned Node.js line, 22, 24 and 26 (`[node_22]`,
+# CommonJS; and install/objectstore.test.ts binds Parquet objects of the
+# loopback S3 and Azure stand-ins (install/store_fakes.ts, port 0 on
+# 127.0.0.1, checking each request's signature) with `files` and
+# Session.addSqlBinding, and holds their rows and column types to the same
+# bytes read locally, and a wrong credential to the store's refusal, naming
+# no secret. Once per pinned Node.js line, 22, 24 and 26 (`[node_22]`,
 # `[node_24]`, `[node_26]`), each its own action; a package npm marks as
 # having an install script fails it (tools/build/node/README.md).
 [export_file(
@@ -510,6 +536,9 @@ _ISA_FIXTURES = [
     "cpuinfo_x86_64_westmere.txt",
 ]
 
+# The task example README.md shows in its object-store section, byte for byte.
+_S3_EXAMPLE = "31-read-parquet-csv-files-s3/example.ts"
+
 # The platform package as npm installs it beside the main package: its
 # package.json, the addon, and the self-contained native directory.
 _PLATFORM = "node_modules/@komira-ai/komira-linux-x64-gnu/"
@@ -539,6 +568,9 @@ node_binding_test(
         "fixtures/native_without_msupport": "komira//tools/build/package/libkomira:dist_without_msupport",
         "fixtures/two_columns.parquet": "komira//src/so:tests/fixtures/two_columns.parquet",
         "package.json": "package.json",
+        # The README and the task example its object-store section shows (tests/files.test.ts).
+        "README.md": "README.md",
+        "docs/tasks/" + _S3_EXAMPLE: "komira//node/docs/tasks:" + _S3_EXAMPLE,
         _PLATFORM + "komira_addon.node": ":komira_addon",
         _PLATFORM + "native": ":libkomira_linux_x86_64[dist]",
         _PLATFORM + "package.json": "tests/fixtures/platform_package.json",

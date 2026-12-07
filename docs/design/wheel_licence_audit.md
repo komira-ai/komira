@@ -1,10 +1,10 @@
 # Licence audit of the files the Python wheel carries
 
-The wheel carries `libkomira`, the native owner libraries `libkomira`
-links as `DT_NEEDED`, the three Mojo runtime libraries it needs, the Python
+The wheel carries `libkomira`, which links the native owners' C archives in
+(one file; the owner rows below are the code inside it), the three Mojo runtime libraries it needs, the Python
 package, `py.typed` and six licence files (`LICENSE`, `NOTICE`,
 `AWS_LC_LICENSE`, `S2N_TLS_LICENSE`, `MODULAR_LICENSE`,
-`MODULAR_THIRD_PARTY_NOTICES`). This page lists every native file, the third-party code
+`MODULAR_THIRD_PARTY_NOTICES`). This page lists every native file and each owner's archive, the third-party code
 inside each, its licence, and where `NOTICE` reproduces the notice that
 licence requires. The file list is the measured table in
 [src/so/README.md](../../src/so/README.md) ("What the library links and
@@ -71,9 +71,8 @@ extracted unmodified as that target's files.
   `azure_core`) and `objectstore_gcs` (with `gcp_core`, `gcp_storage` and
   `grpc`). None of them owns a native library, so the native files of the
   wheel are the same. aws-lc and s2n-tls are carried, in the crypto and
-  http_core owner libraries above (Linux; on macOS arm64 there are no owner
-  libraries, and libkomira.dylib links the same archives statically, under
-  the same notices). A
+  http_core owner archives above (libkomira.so and libkomira.dylib link the
+  same archives statically, under the same notices). A
   change that adds a third-party library to the closure changes the table of
   `libkomira_elf_report` and must update this page and `NOTICE` in the same
   pull request.
@@ -87,7 +86,7 @@ extracted unmodified as that target's files.
 
 Verified by reading, not by running anything on a developer machine:
 
-- `libkomira`'s dynamic symbol table is exactly the twenty-seven `komira_*` exports
+- `libkomira`'s dynamic symbol table is exactly the `komira_*` exports of its golden
   (`exports_exact` gate in `src/so/tests/gate/`). None takes a URL, host or
   socket: they take a local file path, a worker count and memory budget, the bytes of a plan, SQL text, or a
   credential's kind, name and field values, a run handle, the bytes of a bound source, or an Arrow C stream the caller
@@ -95,8 +94,8 @@ Verified by reading, not by running anything on a developer machine:
   text, an id, a run handle, two counts, an Arrow C stream or a status.
 - The closure holds network code: `async_rt`'s reactor and socket primitives,
   `net`, `http_core` (HTTP and TLS) and `http_client`, which the engine uses
-  to read object stores and to call an Iceberg REST catalog. Two exports of the
-  twenty-seven reach it, and only for a table the caller bound to an object store:
+  to read object stores and to call an Iceberg REST catalog. Two of the
+  exports reach it, and only for a table the caller bound to an object store:
   `komira_add_sql_binding`, given an `s3://`, `az://` or `gs://` location,
   reads the objects' footers from that store (and lists it for a glob; a
   `gs://` store over gRPC on TLS), with the endpoint the caller passed and a
@@ -131,6 +130,6 @@ the komira wheel (it depends on no other distribution); running needs none.
 ## Keeping this page true
 
 The table follows the file list of `libkomira_elf_report`. Any change to
-`NATIVE_OWNERS` in `src/so/BUCK`, to the `archives` of a `native_shared_library`
+the owner archives `libkomira` links, to the `archives` of a `native_shared_library`
 of an owner, or to `cxx_runtime`, changes a row here and a section of `NOTICE`
 in the same pull request.

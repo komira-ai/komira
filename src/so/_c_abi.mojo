@@ -2,34 +2,34 @@
 # FFI-BOUNDARY: the C ABI of libkomira, the one file of so that holds
 # pointers.
 # =============================================================================
-# Twenty-seven `@export abi("C")` functions are the library's whole surface today. Their C
+# The `@export abi("C")` functions are the library's whole surface. Their C
 # prototypes are komira.h, which `//src/so:komira_abi` makes from the golden `abi/komira.tsv`
 # (one row per export, with its types and the version that added it) and builds only while this
 # file's exports are exactly the golden's rows; `src/so/README.md` lists them in prose.
 #
 # Ownership. `komira_ctx_new` (and `_with_options`) creates a `Session` (the last error and the
 # engine, whose workers start here) in an `OwnedPointer`, relinquishes its free (`unsafe_leak`)
-# and hands the address out as `void *`; when the engine does not start it returns NULL,
-# allocates nothing and drops the message. The caller owns the handle until `komira_ctx_free`,
-# which rebuilds the one `OwnedPointer` and destroys the session, stopping its workers. Freeing
-# twice, or using a handle after `komira_ctx_free`, is undefined, as for `free(3)`; freeing NULL
-# does nothing. A run handle (`komira_run_new`) is a `RunControl` (a cancel token and a progress
+# and hands the address out as `void *`; when the engine does not start it returns NULL, allocates
+# nothing and drops the message. The caller owns the handle until `komira_ctx_free`, which
+# rebuilds the one `OwnedPointer` and destroys the session, stopping its workers. Freeing twice,
+# or using a handle after `komira_ctx_free`, is undefined, as for `free(3)`; freeing NULL does
+# nothing. A run handle (`komira_run_new`) is a `RunControl` (a cancel token and a progress
 # counter) held the same way until `komira_run_free`. Unlike a context it is used from several
 # threads at once: `komira_run_cancel` and `komira_run_progress` may run while
-# `komira_sql_stream_run` given the same handle runs on another. They touch only atomic cells
-# and the token's shared slot (written before the flag), and the run works on a second handle of
-# its own (`share`), so the caller's `RunControl` is never written while another thread reads
-# it. A run handle is freed only once no call given it is running. Every other pointer is the
-# caller's: this library reads or writes it during the call and keeps none.
+# `komira_sql_stream_run` or `komira_plan_stream_run` given the same handle runs on another. They
+# touch only atomic cells and the token's shared slot (written before the flag), and the run works
+# on a second handle of its own (`share`), so the caller's `RunControl` is never written while
+# another thread reads it. A run handle is freed only once no call given it is running. Every
+# other pointer is the caller's: this library reads or writes it during the call and keeps none.
 #
-# The Arrow stream. `komira_sql_stream` and `komira_plan_stream` fill the caller's `struct
-# ArrowArrayStream` only on `KOMIRA_OK`; otherwise it is left as the caller wrote it. Then the
-# caller owns the stream and calls its `release` once; the stream owns the answer's batches
-# (`arrow_ipc.build_record_batch_stream`) and no reference to the session, so `komira_ctx_free`
-# may come first. Its callbacks are code of this library, which must stay loaded until every
-# stream from it is released. `komira_register_arrow_stream` copies a caller's stream into a
-# table the session holds and calls its `release` once before it returns, whatever the status
-# (unless NULL or released); the caller frees the struct.
+# The Arrow stream. `komira_sql_stream`, `komira_plan_stream` and their `_run` forms fill the
+# caller's `struct ArrowArrayStream` only on `KOMIRA_OK`; otherwise it is left as the caller wrote
+# it. Then the caller owns the stream and calls its `release` once; the stream owns the answer's
+# batches (`arrow_ipc.build_record_batch_stream`) and no reference to the session, so
+# `komira_ctx_free` may come first. Its callbacks are code of this library, which must stay loaded
+# until every stream from it is released. `komira_register_arrow_stream` copies a caller's stream
+# into a table the session holds and calls its `release` once before it returns, whatever the
+# status (unless NULL or released); the caller frees the struct.
 #
 # Errors. A call returns `KOMIRA_OK` (0) or a negative `KOMIRA_ERR_*` code (status.mojo). A run
 # its run handle's cancel stopped is `KOMIRA_ERR_CANCELLED` with a `QUERY_CANCELLED: ` last
@@ -38,15 +38,15 @@
 # nothing. Every source and render call first clears the last error and stores the engine's
 # message on `KOMIRA_ERR_ENGINE`. `komira_last_error` does not clear what it reads.
 #
-# Strings and byte inputs. A `const char *` is NUL-terminated UTF-8 the caller keeps alive for
-# the call; it is copied first, and one that is not valid UTF-8 is `KOMIRA_ERR_ENGINE` with a
-# last error, never used. The SQL text of `komira_sql_stream` looks for its NUL in at most
+# Strings and byte inputs. A `const char *` is NUL-terminated UTF-8 the caller keeps alive for the
+# call; it is copied first, and one that is not valid UTF-8 is `KOMIRA_ERR_ENGINE` with a last
+# error, never used. The SQL text of `komira_sql_stream` looks for its NUL in at most
 # `KOMIRA_MAX_INPUT_BYTES + 1` bytes; none there is `KOMIRA_ERR_TOO_LARGE`. The bytes of
-# `komira_plan_render`, `komira_plan_stream` and `komira_add_sql_binding` are `ptr[0..len]`, the
-# length an argument because a serialized message holds NUL bytes; they are copied in full
-# before anything is decoded. Above `KOMIRA_MAX_INPUT_BYTES` (64 MiB) the call returns
-# `KOMIRA_ERR_TOO_LARGE` with a last error, before any byte is read or memory allocated for it.
-# Exactly 64 MiB is accepted.
+# `komira_plan_render`, `komira_plan_stream` (and `_run`) and `komira_add_sql_binding` are
+# `ptr[0..len]`, the length an argument because a serialized message holds NUL bytes; they are
+# copied in full before anything is decoded. Above `KOMIRA_MAX_INPUT_BYTES` (64 MiB) the call
+# returns `KOMIRA_ERR_TOO_LARGE` with a last error, before any byte is read or memory allocated
+# for it. Exactly 64 MiB is accepted.
 #
 # The session options, the two-call output protocol, the error's code and step and the
 # credential values are described in src/so/README.md, with each export's docstring below.
@@ -110,14 +110,15 @@ comptime _Len = UnsafePointer[UInt64, MutUntrackedOrigin]
 # SAFETY: `const char *`, a NUL-terminated string the caller keeps alive for the call; it is
 # copied into a `String` before any use.
 comptime CStr = UnsafePointer[UInt8, MutUntrackedOrigin]
-# SAFETY: `const uint8_t *`, the bytes of `komira_plan_render`, `komira_plan_stream`,
-# `komira_add_sql_binding` and `komira_credential_set`: read for their length argument, copied in
-# full, never written.
+# SAFETY: `const uint8_t *`, the bytes of `komira_plan_render`, `komira_plan_stream` (and
+# `_run`), `komira_add_sql_binding` and `komira_credential_set`: read for their length argument,
+# copied in full, never written.
 comptime ConstBytes = UnsafePointer[UInt8, MutUntrackedOrigin]
 # SAFETY: `struct ArrowArrayStream *`, a stream the caller allocated. As an output
-# (`komira_sql_stream`, `komira_plan_stream`) it is never read, and written once, whole, only on
-# `KOMIRA_OK`; then the caller owns what it holds. As `komira_register_arrow_stream`'s input it is
-# the caller's live stream, drained and released during the call and kept nowhere.
+# (`komira_sql_stream`, `komira_plan_stream`, their `_run` forms) it is never read, written once,
+# whole, only on `KOMIRA_OK`; then the caller owns what it holds. As
+# `komira_register_arrow_stream`'s input it is the caller's live stream, drained and released
+# during the call and kept nowhere.
 comptime ArrowStream = UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
 
 
@@ -151,10 +152,7 @@ def komira_abi_version() abi("C") -> Int32:
 def komira_ctx_new() abi("C") -> Handle:
     """Create a session and return its handle. The caller frees it with
     `komira_ctx_free`. NULL when the session's engine does not start."""
-    var session = try_new_session()
-    if not session:
-        return _null_handle()
-    return _leak_session(session.take())
+    return _leak_session(try_new_session())
 
 
 @export
@@ -171,17 +169,14 @@ def komira_ctx_new_with_options(
     need more than the budget is refused at step `execute`, naming the sink and
     the budget, as `komira_sql_stream`'s `KOMIRA_ERR_ENGINE`.
     """
-    var session = try_new_session(
-        session_options(worker_count, memory_budget_bytes)
-    )
+    return _leak_session(try_new_session(session_options(worker_count, memory_budget_bytes)))
+
+
+def _leak_session(var session: Optional[Session]) -> Handle:
+    """Move `session` to the heap and hand its address out as a handle; NULL for None."""
     if not session:
         return _null_handle()
-    return _leak_session(session.take())
-
-
-def _leak_session(var session: Session) -> Handle:
-    """Move `session` to the heap and hand its address out as a handle."""
-    var owned = OwnedPointer[Session](session^)
+    var owned = OwnedPointer[Session](session.take())
     # SAFETY: `unsafe_leak` relinquishes the OwnedPointer's free, so the only owner of the
     # allocation from here on is whoever holds the returned address; `komira_ctx_free` rebuilds
     # the single OwnedPointer over it.
@@ -211,27 +206,12 @@ def _copy_error_field(
     out_cap: UInt64,
     out_len: _Len,
 ) -> Int32:
-    """Writes `text` (the error's text or code) by the two-call protocol; a
-    NULL argument is refused in the name of the export `call`."""
+    """Writes `text` (the error's text or code) by the two-call protocol
+    (`_emit`); a NULL argument is refused in the name of the export `call`."""
     if Int(out_len) == 0:
         session[].set_error(call + String(": out_len is NULL"))
         return KOMIRA_ERR_NULL_ARG
-    var n = text.byte_length()
-    # SAFETY: `out_len` is non-NULL (tested above) and is a caller-owned slot.
-    out_len[0] = UInt64(n)
-    var status = buffer_status(n, out_cap)
-    if status != KOMIRA_OK:
-        return status
-    if n == 0:
-        return KOMIRA_OK
-    if Int(out_buf) == 0:
-        session[].set_error(call + String(": out_buf is NULL"))
-        return KOMIRA_ERR_NULL_ARG
-    # SAFETY: `out_buf` holds at least `out_cap >= n` bytes by the caller's
-    # contract and `buffer_status` just confirmed it; `text` is alive for the
-    # copy and does not overlap the caller's buffer.
-    unsafe_memcpy(dest=out_buf, src=text.unsafe_ptr(), count=n)
-    return KOMIRA_OK
+    return _emit(session, text.as_bytes(), out_buf, out_cap, out_len, call + String(": "))
 
 
 @export
@@ -332,17 +312,24 @@ def _copy_in(plan: _Bytes, plan_len: UInt64) -> List[UInt8]:
     return bytes^
 
 
-def _nulls(ctx: Handle, first: Int, second: Int, refusal: String) -> Int32:
+def _nulls(ctx: Handle, first: Int, second: Int, refusal: String, third: Int = 1) -> Int32:
     """`KOMIRA_ERR_NULL_CTX` for a NULL `ctx`; else the last error is cleared, and a NULL
-    `first` or `second` (required pointers) is `KOMIRA_ERR_NULL_ARG` with `refusal`; else OK."""
+    `first`, `second` or `third` (required pointers) is `KOMIRA_ERR_NULL_ARG` with `refusal`;
+    else OK."""
     if Int(ctx) == 0:
         return KOMIRA_ERR_NULL_CTX
     var session = _session(ctx)
     session[].clear_error()
-    if first == 0 or second == 0:
+    if first == 0 or second == 0 or third == 0:
         session[].set_error(refusal)
         return KOMIRA_ERR_NULL_ARG
     return KOMIRA_OK
+
+
+def _too_large(mut session: Session, refusal: String) -> Int32:
+    """`KOMIRA_ERR_TOO_LARGE`, with `<refusal> is above <KOMIRA_MAX_INPUT_BYTES> bytes` stored."""
+    session.set_error(refusal + " is above " + String(KOMIRA_MAX_INPUT_BYTES) + " bytes")
+    return KOMIRA_ERR_TOO_LARGE
 
 
 def _bind_refusal(mut session: Session, e: Error) -> Int32:
@@ -357,11 +344,13 @@ def _emit(
     out_buf: _Bytes,
     out_cap: UInt64,
     out_len: _Len,
+    refusal_prefix: String = String(),
 ) -> Int32:
-    """The write half of the two-call protocol for the source and render calls:
-    stores the byte count in `*out_len`, then returns `KOMIRA_ERR_BUFFER_TOO_SMALL`
-    (writing nothing) when `out_cap` is below it. A NULL `out_buf` is refused only
-    when there are bytes to write."""
+    """The write half of the two-call protocol for the source, render and
+    last-error calls: stores the byte count in `*out_len`, then returns
+    `KOMIRA_ERR_BUFFER_TOO_SMALL` (writing nothing) when `out_cap` is below it. A
+    NULL `out_buf` is refused only when there are bytes to write, with the last
+    error `<refusal_prefix>out_buf is NULL`."""
     var n = len(data)
     # SAFETY: `out_len` is non-NULL (every caller tests first), a caller-owned slot.
     out_len[0] = UInt64(n)
@@ -371,7 +360,7 @@ def _emit(
     if n == 0:
         return KOMIRA_OK
     if Int(out_buf) == 0:
-        session[].set_error(String("out_buf is NULL"))
+        session[].set_error(refusal_prefix + String("out_buf is NULL"))
         return KOMIRA_ERR_NULL_ARG
     # SAFETY: `out_buf` holds at least `out_cap >= len(data)` bytes by the
     # caller's contract, just tested by `buffer_status`; `data` is alive for
@@ -532,12 +521,7 @@ def komira_plan_render(
         return refused
     var session = _session(ctx)
     if input_length_status(plan_len) != KOMIRA_OK:
-        session[].set_error(
-            String("komira_plan_render: plan_len is above ")
-            + String(KOMIRA_MAX_INPUT_BYTES)
-            + String(" bytes")
-        )
-        return KOMIRA_ERR_TOO_LARGE
+        return _too_large(session[], "komira_plan_render: plan_len")
     try:
         var text = plan_render_text(_copy_in(plan, plan_len))
         return _emit(session, text.as_bytes(), out_buf, out_cap, out_len)
@@ -614,12 +598,7 @@ def komira_credential_set(
         session[].set_error(String("komira_credential_set: value is NULL and value_len is not 0"))
         return KOMIRA_ERR_NULL_ARG
     if input_length_status(value_len) != KOMIRA_OK:
-        session[].set_error(
-            String("komira_credential_set: value_len is above ")
-            + String(KOMIRA_MAX_INPUT_BYTES)
-            + String(" bytes")
-        )
-        return KOMIRA_ERR_TOO_LARGE
+        return _too_large(session[], "komira_credential_set: value_len")
     var n = Int(value_len)
     var empty = List[UInt8]()
     try:
@@ -856,15 +835,18 @@ def komira_register_csv(
     has_header: Int32,
     all_varchar: Int32,
 ) abi("C") -> Int32:
-    """Register the CSV file at `path` in the session as the table `name`.
+    """Register the CSV file at `path`, or every file the glob pattern `path`
+    matches, in the session as the table `name`.
 
-    The table is what `read_csv` reads for the same file and dialect: its
-    schema is inferred here from a bounded prefix of an uncompressed file (a
-    compressed file is read whole), and every later query reads the file at
-    that schema. `has_header` and `all_varchar` are `int32_t`; any non-zero
+    The table is what `read_csv` reads for the same path and dialect: its
+    schema is inferred here from a bounded prefix of each uncompressed file (a
+    compressed file is read whole) and merged across the files, and every
+    later query reads the files at that schema. `has_header` and `all_varchar` are `int32_t`; any non-zero
     value is true. Returns `KOMIRA_ERR_NULL_CTX` for a NULL `ctx`,
     `KOMIRA_ERR_NULL_ARG` for a NULL `name` or `path`, and `KOMIRA_ERR_ENGINE`
-    with a last error for a file that cannot be read or inferred, an empty
+    with a last error for a file that cannot be read or inferred, a pattern
+    that matches no file (`CSV_GLOB_NO_MATCH`), files whose columns differ
+    (`CSV_FILES_SCHEMA_MISMATCH`), an empty
     name (`TABLE_NAME_EMPTY`) and a name the session already holds
     (`TABLE_ALREADY_REGISTERED`); nothing is registered then.
     """
@@ -888,12 +870,14 @@ def komira_register_csv(
 
 @export
 def komira_register_json(ctx: Handle, name: CStr, path: CStr) abi("C") -> Int32:
-    """Register the newline-delimited JSON file at `path` in the session as
-    the table `name`.
+    """Register the newline-delimited JSON file at `path`, or every file the
+    glob pattern `path` matches, in the session as the table `name`.
 
-    The table is what `read_json` reads for the same file: its schema is
-    inferred here from the leading records. Errors are those of
-    `komira_register_csv`.
+    The table is what `read_json` reads for the same path: its schema is
+    inferred here from the leading records of each file, with the keys of all
+    of them. Errors are those of `komira_register_csv`, with
+    `JSON_GLOB_NO_MATCH` and `JSON_FILES_SCHEMA_MISMATCH` (a key two files
+    type apart).
     """
     var refused = _nulls(ctx, Int(name), Int(path), "komira_register_json: name or path is NULL")
     if refused != KOMIRA_OK:
@@ -906,38 +890,65 @@ def komira_register_json(ctx: Handle, name: CStr, path: CStr) abi("C") -> Int32:
         return _bind_refusal(session[], e)
 
 
+def _plan_stream(
+    # SAFETY: the live Session of a non-NULL `komira_ctx_new` handle the export just tested; the
+    # caller uses a context on one thread and frees it only after this call returns.
+    session: UnsafePointer[Session, MutUntrackedOrigin],
+    call: String,
+    plan: ConstBytes,
+    plan_len: UInt64,
+    control: RunControl,
+    out_stream: ArrowStream,
+) -> Int32:
+    """`_sql_stream`'s twin for the plan exports: bound and copy the plan, run it under `control`,
+    write the stream; a cancel of `control` is `KOMIRA_ERR_CANCELLED`, any other refusal -3."""
+    if input_length_status(plan_len) != KOMIRA_OK:
+        return _too_large(session[], call + String(": plan_len"))
+    try:
+        var result = plan_result(session[], _copy_in(plan, plan_len), control)
+        # Writes `*out_stream` whole, and only once its own checks have passed.
+        build_record_batch_stream(result.take_batches(), result.take_schema(), out_stream)
+        return KOMIRA_OK
+    except e:
+        var message = String(e)
+        var status = KOMIRA_ERR_CANCELLED if is_cancelled_error(message) else KOMIRA_ERR_ENGINE
+        # `plan_result` records its refusals with step and code; one not held is the export check's.
+        if not session[].has_error():
+            session[].set_error(message^)
+        return status
+
+
 @export
 def komira_plan_stream(
     ctx: Handle, plan: ConstBytes, plan_len: UInt64, out_stream: ArrowStream
 ) abi("C") -> Int32:
-    """Decode the `WirePlanEnvelope` `plan[0..plan_len]`, run it with no SQL
-    front end and fill `*out_stream` as `komira_sql_stream` does: -1 NULL
-    `ctx`, -2 NULL `plan` or `out_stream`, -5 `plan_len` above the bound (not
-    read), -3 a refusal `<step>: <reason>` (`decode`, `bind`, `optimize`,
-    `lower`, `execute`)."""
+    """Decode the `WirePlanEnvelope` `plan[0..plan_len]`, run it with no SQL front end (nothing
+    cancels it: `komira_plan_stream_run` takes a run handle) and fill `*out_stream` as
+    `komira_sql_stream` does: -1 NULL `ctx`, -2 NULL `plan` or `out_stream`, -5 `plan_len` above
+    the bound (not read), -3 a refusal `<step>: <reason>` (`decode`, `bind`, `optimize`, `lower`,
+    `execute`)."""
     var refused = _nulls(ctx, Int(plan), Int(out_stream), "komira_plan_stream: plan or out is NULL")
     if refused != KOMIRA_OK:
         return refused
-    var session = _session(ctx)
-    if input_length_status(plan_len) != KOMIRA_OK:
-        session[].set_error(
-            String("komira_plan_stream: plan_len is above ")
-            + String(KOMIRA_MAX_INPUT_BYTES)
-            + String(" bytes")
-        )
-        return KOMIRA_ERR_TOO_LARGE
-    try:
-        var result = plan_result(session[], _copy_in(plan, plan_len))
-        # Nothing is written to `*out_stream` before this call, and it writes the
-        # stream whole once its own checks have passed.
-        build_record_batch_stream(result.take_batches(), result.take_schema(), out_stream)
-        return KOMIRA_OK
-    except e:
-        # `plan_result` records a refusal with its step and code; one with
-        # nothing held is the export check's, with neither.
-        if not session[].has_error():
-            session[].set_error(String(e))
-        return KOMIRA_ERR_ENGINE
+    return _plan_stream(_session(ctx), "komira_plan_stream", plan, plan_len, RunControl(), out_stream)
+
+
+@export
+def komira_plan_stream_run(
+    ctx: Handle, plan: ConstBytes, plan_len: UInt64, run: Handle, out_stream: ArrowStream
+) abi("C") -> Int32:
+    """`komira_plan_stream` under the run handle `run`, as `komira_sql_stream_run` is
+    `komira_sql_stream` under it: cancelled from another thread (-6, `*out_stream` untouched,
+    last error `QUERY_CANCELLED: execute: <reason>`) and counted into its progress; -2 for a
+    NULL `run` too. A plan refused before it runs keeps its refusal; `run` stays the caller's."""
+    var refusal = String("komira_plan_stream_run: plan, run or out is NULL")
+    var refused = _nulls(ctx, Int(plan), Int(out_stream), refusal, Int(run))
+    if refused != KOMIRA_OK:
+        return refused
+    # SAFETY: `run` is a live run handle (tested non-NULL); the run works on a
+    # second handle of its own (`share`), as in `komira_sql_stream_run`.
+    var control = _run(run)[].share()
+    return _plan_stream(_session(ctx), "komira_plan_stream_run", plan, plan_len, control, out_stream)
 
 
 @export
@@ -985,12 +996,7 @@ def komira_add_sql_binding(
         return refused
     var session = _session(ctx)
     if input_length_status(source_len) != KOMIRA_OK:
-        session[].set_error(
-            String("komira_add_sql_binding: source_len is above ")
-            + String(KOMIRA_MAX_INPUT_BYTES)
-            + String(" bytes")
-        )
-        return KOMIRA_ERR_TOO_LARGE
+        return _too_large(session[], "komira_add_sql_binding: source_len")
     try:
         add_sql_binding(session[], _c_string(name), _copy_in(source, source_len), scope)
         return KOMIRA_OK

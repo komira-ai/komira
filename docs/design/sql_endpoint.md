@@ -6,7 +6,7 @@ read on and the version it holds for; a fact that could not be confirmed in a pr
 marked *(unconfirmed)*.
 
 SQL leaves the language SDKs (Python, TypeScript, Mojo) and libkomira's C API. A separate design,
-`docs/design/sql_frontend.md` (in review as its own pull request; called "the split design" below),
+[sql_frontend.md](sql_frontend.md) (called "the split design" below),
 takes SQL out of them and defines the SQL library that binds SQL text into a plan. This design defines
 what replaces the split design's "SQL shell": the one SQL process, what a user runs, how clients
 connect to it, and how it reuses the SQL library and libkomira's plan door. Running plans on a remote
@@ -270,7 +270,7 @@ The flags are DuckDB CLI's, with the same meanings: `-c COMMAND`, `-f FILENAME`,
 2. Dot commands are DuckDB's where komira has the same thing (`.mode`, `.read`, `.output`, `.once`,
 `.timer`, `.help`, `.exit`); any other is refused by name. Ctrl-C cancels the running statement (a
 second Ctrl-C with nothing running exits). An error prints `<step>: <reason>` with the code, as the
-split design fixes.
+split design's runner reports errors (its section 2.3).
 
 **The shell is in-process** (DuckDB's shape), not a client of the endpoint:
 
@@ -325,10 +325,10 @@ and JDBC, for DBeaver and the like: `jdbc:arrow-flight-sql://localhost:32010?tok
 |---|---|---|---|
 | `libkomira` (**EXISTS**, changed by the split) | the engine, C API | plans, bound sources, credentials | Arrow C streams |
 | `src/sql` (**EXISTS**; the split's SQL library) | tokenize, parse, bind | SQL text, a catalog | a plan |
-| `src/sql_session` (**PROPOSED**; replaces the split's `src/sql_shell` library) | the process catalog, sessions, statement dispatch over the plan door | SQL text | Arrow C streams, counts, errors |
+| `src/sql_session` (**PROPOSED**; the session library the split's `src/sql_shell` process uses) | the process catalog, sessions, statement dispatch over the plan door | SQL text | Arrow C streams, counts, errors |
 | `src/flightsql` (**PROPOSED**) | the `FlightSql.proto` messages, beside `flight` | bytes | messages |
 | `src/sql_server` (**PROPOSED**) | the Flight SQL service on `connect` and `http_server`, bearer auth, session cookies | gRPC calls | calls into `sql_session` |
-| `src/sql_cli` (**PROPOSED**) | `main`: flags, the shell, output modes, `-serve` | argv, stdin | the `komira-sql` binary |
+| `src/sql_shell` (**PROPOSED**; the split design's decision 1 names it) | the SQL process: `main`, flags, the shell, output modes, `-serve` | argv, stdin | the `komira-sql` binary |
 
 One process, one binary. No second daemon, no separate server package to install.
 
@@ -481,7 +481,7 @@ another token's session is refused.
 | `SHOW TABLES`, `DESCRIBE`, `SHOW` | `sql_session`, answered from the catalog and the binder |
 | `EXPLAIN` | bind, then `komira_plan_render` |
 | `COPY ... TO` | a plan with a write target, through the plan door (the split design's slice 4 for `PARTITION_BY`) |
-| `CREATE TABLE ... AS` | the split design's rule: run the query, write a Parquet file under the process's scratch directory, attach it as the table |
+| `CREATE TABLE ... AS` | run the query, write a Parquet file under the process's scratch directory, and attach it as the table, as the split design's earlier draft proposed and its section 1.4 leaves to this design; the table lives as long as the process |
 
 ## 7. Tests, and how the corpus keeps its tests
 
@@ -501,7 +501,7 @@ another token's session is refused.
   grows and ends at 1.0; an unknown command is `UNIMPLEMENTED`; a gRPC-Web request is refused; a session
   past its idle time is gone and its runs cancelled; a secret's value appears in no error text, compared
   by exact equality (T13).
-- **Start-up tests** in `sql_cli`: a non-loopback host without `-allow-other-hostname`, `grpc+tcp://` off
+- **Start-up tests** in `sql_shell`: a non-loopback host without `-allow-other-hostname`, `grpc+tcp://` off
   loopback, a missing key or certificate, and a token file readable by others are each refused with the
   flag named and exit status 2.
 - **Interoperability with the real drivers** (ADBC and JDBC) is open question 5: they are not Mojo, and
@@ -517,7 +517,7 @@ need only `main`; the rest need the split design's slices named.
 | E1 | `src/flightsql`: the `FlightSql.proto` messages the endpoint serves, encode and decode; in `src/flight`, the Flight messages it lacks (`PollInfo`, `CancelFlightInfoRequest` and its result, `Action`, `Result`) | - | round trips against bytes made from the upstream `.proto`; field numbers pinned |
 | E2 | catalog statements in `src/sql`'s grammar: `ATTACH`, `DETACH`, `CREATE/DROP VIEW`, `CREATE/DROP SECRET`, `SET`, `RESET`, `USE`, `SHOW`, `DESCRIBE`; `CREATE PERSISTENT SECRET` refused by name | - | parser tests per statement, and the refusal |
 | E3 | `src/sql_session`: the process catalog, sessions, secrets into contexts by name, statement dispatch (the split's slice 5, with the catalog in the process instead of the shell) | split 1, 3, 5 | the split's corpus-slice differential test, run through a session; a two-session test: a temporary view of one is not seen by the other, an `ATTACH` of one is |
-| E4 | `src/sql_cli`: the shell with DuckDB's flags (the split's slice 7, in this package) | E3, split 1, split 7 | process tests: `-c`, `-f`, `-init`, output modes, an unknown flag, Ctrl-C on a long query |
+| E4 | `src/sql_shell`: the shell with DuckDB's flags (the split's slice 7, in this package) | E3, split 1, split 7 | process tests: `-c`, `-f`, `-init`, output modes, an unknown flag, Ctrl-C on a long query |
 | E5 | `src/sql_server`: the static bearer-token check, cookies, `application/grpc` only, `CommandStatementQuery`, `DoGet`, `GetSqlInfo`, the metadata commands; loopback only | E1, E3 | the corpus slice through the endpoint equals the in-process answers; the token, cookie, gRPC-Web and unknown-command tests |
 | E6 | cancel and progress: `CancelFlightInfo`, `DoGet` close, `PollFlightInfo` | E5, split 1, `komira_plan_open` | the cancel and progress tests of section 7 |
 | E7 | prepared statements without parameters, `CommandStatementUpdate`, `GetXdbcTypeInfo`, session options | E5; split 4 for `COPY ... PARTITION_BY` | statement tests per command |
@@ -527,7 +527,7 @@ need only `main`; the rest need the split design's slices named.
 
 E1 and E2 can land in parallel with the split's slices 1 to 4. The split's slices 6, 8, 9 and 11 to 13
 are unchanged in what they do; where they name the shell package, they mean `sql_session` (the runner,
-the moved tests) or `sql_cli` (the binary).
+the moved tests) or `sql_shell` (the binary).
 
 ## 9. Later
 
@@ -563,5 +563,3 @@ the moved tests) or `sql_cli` (the binary).
    a published wire specification and leaves beta; then decide again.
 7. **Persistent catalog state?** Recommendation: no new format. `-init setup.sql` is the persistent
    state, and secrets in it come from the provider chain or a file the user protects.
-8. **Do the SDKs keep any SQL?** The split design recommends none. Recommendation: none, and the SDK docs
-   show the ADBC driver against `komira-sql -serve` for users who want SQL from Python or TypeScript.

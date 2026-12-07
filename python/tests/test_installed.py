@@ -67,10 +67,11 @@ Then, in order:
   stderr and the failure line names the first differing line;
 - `komira._native.plan_render` of the serialized plan returns its text;
 - the process maps libkomira (`libkomira.so`, `libkomira.dylib` on macOS) from
-  `<site>/komira/_lib`, and its native owner libraries and the three Mojo
-  runtime libraries from `<site>/komira/_lib/lib`, and none of them from
-  elsewhere. On macOS libkomira has no native owner libraries, and `lib/` holds
-  exactly the three runtime libraries (`.dylib`). The mapped files are
+  `<site>/komira/_lib`, and the three Mojo runtime libraries from
+  `<site>/komira/_lib/lib`, and none of them from elsewhere. libkomira has no
+  native owner library on any platform (their C is linked into it): none is
+  mapped, and `lib/` holds exactly the three runtime libraries (`.dylib` on
+  macOS). The mapped files are
   /proc/self/maps on Linux and the images dyld has loaded on macOS.
 
 Any failure raises; its last traceback line is what a refusing case of
@@ -402,15 +403,13 @@ def main(argv):
         assert paths and all(under(p, runtime_dir) for p in paths), "{} is mapped from {}, not from {}".format(name, paths, runtime_dir)
     komira_libs = sorted(p for p in maps if os.path.basename(p).startswith("libkomira"))
     assert os.path.join(lib_dir, _LIBKOMIRA) in komira_libs, "{} is not mapped from {}: {}".format(_LIBKOMIRA, lib_dir, komira_libs)
-    owners = [p for p in komira_libs if os.path.basename(p) != _LIBKOMIRA]
-    if _DARWIN:
-        # The C archives are linked into libkomira.dylib: no owner libraries,
-        # and the lib directory holds the three runtime libraries and nothing else.
-        assert not owners, "libkomira has no native owners on macOS, and {} are mapped".format(owners)
-        held = sorted(os.listdir(runtime_dir))
-        assert held == sorted(_RUNTIME), "{} holds {}, not exactly {}".format(runtime_dir, held, sorted(_RUNTIME))
-    else:
-        assert owners and all(under(p, runtime_dir) for p in owners), "the native owners are mapped from {}".format(owners)
+    # The C archives are linked into libkomira on every platform: no native
+    # owner library is mapped, and the lib directory holds the three runtime
+    # libraries and nothing else.
+    owners = [p for p in komira_libs if "_native." in os.path.basename(p)]
+    assert not owners, "libkomira links its native owners in, and {} are mapped".format(owners)
+    held = sorted(os.listdir(runtime_dir))
+    assert held == sorted(_RUNTIME), "{} holds {}, not exactly {}".format(runtime_dir, held, sorted(_RUNTIME))
 
     print("installed: komira {} in {}, libkomira ABI {}, runtime from {}".format(komira.__version__, site, want_abi, runtime_dir))
 

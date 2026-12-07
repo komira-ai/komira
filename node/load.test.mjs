@@ -14,9 +14,20 @@ const fake = (name) => path.join(here, 'fake', name);
 
 test('the addon exposes exactly its calls', () => {
   assert.deepEqual(Object.keys(addon).sort(), [
-    'abiVersion', 'arrowClose', 'arrowNextBatch', 'arrowSchema', 'freeSession',
-    'importArrowStream', 'load', 'newSession', 'parquetSchema', 'planRender',
-    'registerParquet', 'sessionStats', 'sql',
+    'abiVersion',
+    'addSqlBinding',
+    'arrowClose',
+    'arrowNextBatch',
+    'arrowSchema',
+    'freeSession',
+    'importArrowStream',
+    'load',
+    'newSession',
+    'parquetSchema',
+    'planRender',
+    'registerParquet',
+    'sessionStats',
+    'sql',
   ]);
 });
 
@@ -85,14 +96,14 @@ test('after the refusals the addon is still unloaded', () => {
   assert.throws(() => addon.abiVersion(), { code: 'KOMIRA_NOT_LOADED' });
 });
 
-test('the real library loads, reports ABI 1.11, and loading it again is a no-op', () => {
+test('the real library loads, reports ABI 1.12, and loading it again is a no-op', () => {
   assert.equal(addon.load(REAL), undefined);
-  assert.equal(addon.abiVersion(), 1011);
+  assert.equal(addon.abiVersion(), 1012);
   assert.equal(addon.load(REAL), undefined);
-  assert.equal(addon.abiVersion(), 1011);
+  assert.equal(addon.abiVersion(), 1012);
 });
 
 test('another path is refused once a library is loaded', () => {
   assert.throws(() => addon.load(fake('libkomira_fake_v2.so')), { code: 'KOMIRA_LOADED' });
-  assert.equal(addon.abiVersion(), 1011);
+  assert.equal(addon.abiVersion(), 1012);
 });
