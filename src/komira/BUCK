@@ -115,6 +115,10 @@ mojo_shared_lib(
         "komira_sql_stream",
     ],
     exports_exact = True,
+    visibility = [
+        "komira//release:",
+        "//src/sql_shell:",
+    ],
 )
 
 mojo_shared_lib(
@@ -122,6 +126,10 @@ mojo_shared_lib(
     srcs = ["tests/standin/not_komira.mojo"],
     exports = ["standin_marker"],
     exports_exact = True,
+    visibility = [
+        "komira//release:",
+        "//src/sql_shell:",
+    ],
 )
 
 mojo_shared_lib(
@@ -129,6 +137,10 @@ mojo_shared_lib(
     srcs = ["tests/standin/old_abi.mojo"],
     exports = ["komira_abi_version"],
     exports_exact = True,
+    visibility = [
+        "komira//release:",
+        "//src/sql_shell:",
+    ],
 )
 
 mojo_shared_lib(
@@ -139,4 +151,8 @@ mojo_shared_lib(
         "komira_ctx_new",
     ],
     exports_exact = True,
+    visibility = [
+        "komira//release:",
+        "//src/sql_shell:",
+    ],
 )
