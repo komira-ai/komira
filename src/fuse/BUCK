@@ -1,0 +1,43 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The Linux FUSE kernel protocol, the pure codec: the structs of the uapi
+# `fuse.h` of protocol 7.45 with their bytes, the request decoder
+# (`parse_request` refuses a short or over-long frame, `parse_operation` an
+# opcode not implemented, a short body and a name with no NUL, each by name),
+# the reply header, the READDIR and READDIRPLUS lists, and INIT negotiation.
+# No device, system call or clock. See __init__.mojo.
+#
+# The welded tests:
+# - test_init: INIT negotiation, `tsfuse`'s cases: the flags granted and
+#   missing, the smaller minor version, the limits, a kernel too old refused
+#   and one too new asked again, and an INIT frame answered.
+# - test_layout: every struct against a copy of `tsfuse`'s layout probe
+#   output (its SHA-256 checked): the size, each field's offset, and padding
+#   written as zeros.
+# - test_operations: every opcode's body, `tsfuse`'s cases: structs, names,
+#   WRITE data, BATCH_FORGET nodes, INIT from an old kernel; a short body, a
+#   missing NUL, an opcode not implemented and an argument of another opcode
+#   refused by name, with their errnos.
+# - test_reply_goldens: `tsfuse`'s reply goldens byte for byte (fuser's
+#   Linux vectors), each decoded back; the reply header's length and errno;
+#   the directory lists' padding, bound and name refusals.
+# - test_requests: fuser's INIT frame decoded; every header field; a frame
+#   short of its header or of its `len`, and a `len` below the header,
+#   refused by name; the body up to `len`; the opcode table.
+mojo_library(
+    name = "fuse",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The full transitive closure of the Mojo libraries this package builds
+    # on: none.
+    deps = [],
+    test_srcs = [
+        "tests/test_init.mojo",
+        "tests/test_layout.mojo",
+        "tests/test_operations.mojo",
+        "tests/test_reply_goldens.mojo",
+        "tests/test_requests.mojo",
+    ],
+    # test_layout checks the SHA-256 of its copy of the probe's output.
+    test_deps = ["//src/crypto:crypto"],
+    visibility = ["PUBLIC"],
+)

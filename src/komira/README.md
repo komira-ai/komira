@@ -13,8 +13,8 @@ Every example below runs as a test when the package is built.
 
 `scan_parquet(path)` starts a `LazyFrame` over Parquet files: one file, a
 directory's files, or a glob. Its verbs are polars': `filter`, `select`,
-`with_columns`, `group_by(...).agg(...)`, `sort` and `head`, over expressions
-built with `col` and `lit`. Each verb returns a new frame and reads nothing;
+`with_columns`, `group_by(...).agg(...)`, `sort`, `head`, `unique` and
+`drop_nulls`, over expressions built with `col` and `lit`. Each verb returns a new frame and reads nothing;
 `collect()` runs the query and returns its answer, a `Result`, which prints as
 a table.
 
@@ -189,6 +189,115 @@ except e:
 assert_equal(why, 'sink_csv(separator="\\t") is not supported: komira writes \',\' between cells')
 ```
 
+## Rows and NULLs
+
+`unique`, `drop_nulls` and the expressions `is_null()`, `is_not_null()`,
+`fill_null(value)` and `cast(dtype)` take polars' names and do what komira's
+Python frames do:
+
+- `unique()` keeps one row of each distinct row, `unique("a")` or
+  `unique(["a", "b"])` one row of each value of those columns, and
+  `keep="none"` only the rows whose value no other row has. A NULL equals a
+  NULL here. The rows come out in no order. `keep="first"` and `"last"`, and
+  `maintain_order=True`, need a row order a plan does not have, and are
+  refused (`EXPRESSION_UNSUPPORTED`).
+- `drop_nulls()` drops the rows with a NULL in any column; `drop_nulls("a")`
+  and `drop_nulls(["a", "b"])` those with one in the columns named (an empty
+  list drops none). A NaN is not NULL.
+- `is_null()` and `is_not_null()` are Booleans that are never NULL.
+- `fill_null(value)` fills a NULL with a literal or an expression. Over
+  numbers the answer is polars' common type (an Int or Float64 literal takes
+  the column's type), over strings a string; mixing the two, or another type,
+  is refused, and so is a fill from neighbouring rows (`strategy=`, `limit=`).
+- `cast("int64")` takes the dtype names `"int32"`, `"int64"`, `"float32"`,
+  `"float64"` and `"string"`, or the column's own type. A float becomes an
+  integer by truncation; a value that does not convert fails the query, or
+  is NULL with `strict=False`.
+
+```mojo
+from komira import col, scan_csv
+from std.testing import assert_equal
+
+with open("visits.csv", "w") as f:
+    f.write("user,page,secs\nana,home,30\nbo,home,\nana,home,30\nbo,cart,12.5\n")
+var visits = scan_csv("visits.csv")
+assert_equal(visits.unique().collect().num_rows(), 3)
+var once = visits.unique(["user", "page"], keep="none").sort("page").collect()
+assert_equal(once.num_rows(), 2)
+assert_equal(once.table().value_str(1, 0), "cart")
+assert_equal(visits.drop_nulls().collect().num_rows(), 3)
+assert_equal(visits.drop_nulls(["user", "page"]).collect().num_rows(), 4)
+assert_equal(visits.filter(col("secs").is_null()).collect().num_rows(), 1)
+assert_equal(visits.filter(col("secs").is_not_null()).collect().num_rows(), 3)
+assert_equal(visits.select(col("user").cast("int64", strict=False).is_null().alias("x")).filter(col("x")).collect().num_rows(), 4)
+var bo = visits.with_columns(col("secs").fill_null(0).cast("int64")).filter(col("user") == "bo").sort("page").collect()
+assert_equal(bo.table().value_i64(2, 0), 12)
+assert_equal(bo.table().value_i64(2, 1), 0)
+var why = String("")
+try:
+    _ = visits.unique(keep="first").collect()
+except e:
+    why = String(e)
+assert_equal(why, "unique: keep='first' picks a row by row order, which a plan does not have; use keep='any'")
+```
+
+## Strings and dates
+
+The string functions are under `.str` and the temporal ones under `.dt`, with
+polars' names, and do what komira's Python frames do. Each keeps its input's
+output name, and a NULL gives NULL:
+
+- `str.to_lowercase()` and `str.to_uppercase()` change Unicode letters too;
+  `str.len_chars()` counts characters, not bytes, as an Int64 (polars:
+  UInt32).
+- `str.starts_with(text)`, `str.ends_with(text)` and
+  `str.contains(text, literal=True)` are Booleans; every string starts with,
+  ends with and contains the empty text. `str.contains` with a regular
+  expression (polars' default, `literal=False`) is refused
+  (`EXPRESSION_UNSUPPORTED`).
+- `dt.truncate("1d")`, `("1w")` and `("1mo")` cut a Date or a Datetime down
+  to the start of its day, of its week from Monday, or of its month, keeping
+  its type. A multiple (`"2d"`), another unit (`"1h"`), and a Datetime with a
+  time zone are refused (`EXPRESSION_UNSUPPORTED`).
+
+A string function of a column that is not a String, and a truncation of one
+that is not a Date or a Datetime, are refused when the frame is collected
+(`EXPRESSION_UNSUPPORTED`).
+
+```mojo
+from komira import col, scan_csv, scan_ndjson
+from std.testing import assert_equal
+
+with open("people.ndjson", "w") as f:
+    f.write('{"name":"Ana"}\n{"name":"bo"}\n{"name":"Émile"}\n{"name":null}\n')
+var people = scan_ndjson("people.ndjson")
+var loud = people.select(col("name").str.to_uppercase(), col("name").str.len_chars().alias("letters")).sort("name").collect()
+assert_equal(loud.table().value_str(0, 1), "ANA")
+assert_equal(loud.table().value_i64(1, 3), 5)
+assert_equal(people.filter(col("name").str.contains("mi", literal=True)).collect().num_rows(), 1)
+assert_equal(people.filter(col("name").str.to_lowercase().str.starts_with("b")).collect().num_rows(), 1)
+
+with open("sales.csv", "w") as f:
+    f.write("day,amount\n2026-11-04,10\n2026-11-08,5\n2026-11-09,7\n2026-12-01,3\n")
+var weekly = (
+    scan_csv("sales.csv")
+    .with_columns(col("day").dt.truncate("1w").alias("week"))
+    .group_by("week")
+    .agg(col("amount").sum())
+    .sort("week")
+    .select("amount")
+    .collect()
+)
+assert_equal(weekly.num_rows(), 3)
+assert_equal(weekly.table().value_i64(0, 0), 15)
+var why = String("")
+try:
+    _ = people.filter(col("name").str.contains("a.e")).collect()
+except e:
+    why = String(e)
+assert_equal(why, "str.contains: a regular expression pattern is not supported yet; match the text itself with str.contains(pattern, literal=True)")
+```
+
 ## SQL
 
 `Session()` starts an engine. `files(location)` names Parquet files as
@@ -295,9 +404,8 @@ A `try` body that calls a komira function may call only functions that raise
   runtime is the one the library binds to.
 - Linux on x86_64 with an x86-64-v3 CPU (Haswell or newer), refused by name
   (`CPU_UNSUPPORTED`) otherwise, or macOS on Apple silicon.
-- `libkomira` on the loader's search path: `libkomira.so` and the
-  `libkomira_<owner>_native.so.1` libraries beside it in `lib/` on Linux,
-  `libkomira.dylib` on macOS. The library is opened once per session and never
+- `libkomira` on the loader's search path: `libkomira.so` on Linux,
+  with the Mojo runtime libraries in `lib/` beside it, or `libkomira.dylib` on macOS. The library is opened once per session and never
   closed.
 
 ## Build files
