@@ -45,7 +45,7 @@ FIELDS = (("a", "int64"), ("b", "int64"), ("n", "int32"), ("x", "float64"), ("s"
 SCAN = _ops.scan(PATH, "parquet", tuple(Field(name, dtype) for name, dtype in FIELDS))
 NUMERIC_HINT = "select the columns to reduce first, or pass numeric_only=True to leave it out"
 AGG_HINT = "reduce it with min, max, count, nunique or size"
-SUPPORTED = "count, max, mean, median, min, nunique, size, std, sum, var"
+SUPPORTED = "count, max, mean, median, min, nunique, quantile, size, std, sum, var"
 
 
 class Stub:

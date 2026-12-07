@@ -38,6 +38,11 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_shared_lib")
 # - test_session: queries that answer, against libkomira itself.
 # - test_sink: what the sinks and readers take and refuse before the library
 #   is called, with no library.
+# - test_statistics: median, std, var and quantile against libkomira itself,
+#   equal to the answers the pinned DuckDB committed
+#   (//src/tests/helpers/komira_test_oracle:frame_stats).
+# - test_statistics_plan: the plans of those statistics, and each of their
+#   refusals, with no library.
 # - test_working_directory: a relative location with no working directory.
 mojo_library(
     name = "komira",
@@ -79,6 +84,8 @@ mojo_library(
         "tests/test_rows_plan.mojo",
         "tests/test_session.mojo",
         "tests/test_sink.mojo",
+        "tests/test_statistics.mojo",
+        "tests/test_statistics_plan.mojo",
         "tests/test_working_directory.mojo",
     ],
     test_data = {
@@ -89,6 +96,11 @@ mojo_library(
             "standin/not_komira.lib": ":standin_not_komira",
             "standin/old_abi.lib": ":standin_old_abi",
             "standin/partial.lib": ":standin_partial",
+        },
+        # The pinned DuckDB's table and its answers to every statistic of it.
+        "tests/test_statistics.mojo": {
+            "frame_stats/answers.parquet": "//src/tests/helpers/komira_test_oracle:frame_stats[answers.parquet]",
+            "frame_stats/stats.parquet": "//src/tests/helpers/komira_test_oracle:frame_stats[stats.parquet]",
         },
     },
     visibility = ["PUBLIC"],
