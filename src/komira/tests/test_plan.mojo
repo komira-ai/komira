@@ -20,7 +20,8 @@ What it holds:
   operator over a type it has no rule for, an aggregate outside agg, a
   non-aggregate in agg, a sum, mean, min or max over a type it has no rule
   for, an empty select, filter, agg or sort, a select of literals only or
-  mixing aggregates, two outputs with one name, a negative head.
+  mixing aggregates with a literal (beside a column they are broadcast:
+  test_windows_plan), two outputs with one name, a negative head.
 """
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -386,7 +387,7 @@ def test_select_refusals() raises:
     assert_equal(String(e), "select of literals only has no column to give its rows; select a column with them, or use with_columns")
     var exprs = List[Expr]()
     exprs.append(col("n").sum())
-    exprs.append(col("city"))
+    exprs.append(lit(1))
     verbs = List[Verb]()
     verbs.append(verb(SELECT, exprs^))
     assert_equal(String(_refusal(verbs^)), "select mixes aggregates with other expressions; put the aggregates in group_by(...).agg(...)")
