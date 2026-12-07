@@ -1,9 +1,9 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_shared_lib")
 
-# The untyped Mojo SDK: polars-shaped frames (`scan_parquet`, `LazyFrame`,
-# `col`, `lit`, `len`) run as logical plans, and SQL (`Session`, `files`), over
-# files through libkomira's C interface (src/so/abi/komira.tsv); both answer a
-# `Result`.
+# The untyped Mojo SDK: polars-shaped frames (`scan_parquet`, `scan_csv`,
+# `scan_ndjson`, `LazyFrame` with its sinks, `col`, `lit`, `len`) run as
+# logical plans, and SQL (`Session`, `files`), over files through libkomira's
+# C interface (src/so/abi/komira.tsv); both answer a `Result`.
 # `komira._lib` is the one module that holds a foreign pointer
 # (tests/pointer_lint_ffi.tsv); every public name holds a value. It compiles
 # no engine code: the engine is the shared library, opened by name from the
@@ -23,10 +23,21 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_shared_lib")
 #   against libkomira itself.
 # - test_library: the checks before the library is used and every way a
 #   refusal is read, against the stand-in libraries below.
+# - test_namespaces: the `.str` and `.dt` functions against libkomira itself.
+# - test_namespaces_plan: the plans of those functions, and each of their
+#   refusals, with no library.
 # - test_plan: a frame's plan, its types and its refusals, with no library.
+# - test_readers_writers: scan_csv, scan_ndjson and the three sinks against
+#   libkomira itself, and what the library refuses of them.
 # - test_refusals: each refusal of libkomira itself, with its stage, code,
 #   step and status.
+# - test_rows: unique, drop_nulls, is_null, fill_null and cast against
+#   libkomira itself.
+# - test_rows_plan: the plans of those verbs and expressions, and each of
+#   their refusals, with no library.
 # - test_session: queries that answer, against libkomira itself.
+# - test_sink: what the sinks and readers take and refuse before the library
+#   is called, with no library.
 # - test_working_directory: a relative location with no working directory.
 mojo_library(
     name = "komira",
@@ -59,9 +70,15 @@ mojo_library(
         "tests/test_files.mojo",
         "tests/test_frame.mojo",
         "tests/test_library.mojo",
+        "tests/test_namespaces.mojo",
+        "tests/test_namespaces_plan.mojo",
         "tests/test_plan.mojo",
+        "tests/test_readers_writers.mojo",
         "tests/test_refusals.mojo",
+        "tests/test_rows.mojo",
+        "tests/test_rows_plan.mojo",
         "tests/test_session.mojo",
+        "tests/test_sink.mojo",
         "tests/test_working_directory.mojo",
     ],
     test_data = {
@@ -85,9 +102,11 @@ mojo_shared_lib(
     exports = [
         "komira_abi_version",
         "komira_add_sql_binding",
+        "komira_csv_binding",
         "komira_ctx_free",
         "komira_ctx_new",
         "komira_ctx_new_with_options",
+        "komira_json_binding",
         "komira_last_error",
         "komira_last_error_code",
         "komira_last_error_step",

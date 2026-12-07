@@ -20,9 +20,9 @@ C API (`src/so`), and the check that installs it.
 ```
 
 - `libkomira_elf_report` writes a markdown table read from the built files: size,
-  SONAME, RUNPATH and `DT_NEEDED` of libkomira, of each native owner and of the Mojo
+  SONAME, RUNPATH and `DT_NEEDED` of libkomira and of the Mojo
   runtime libraries, the highest `GLIBC_`, `GLIBCXX_` and `CXXABI_` version each
-  needs, which owners libkomira reaches, and the `manylinux_2_<N>` tag the glibc floor
+  needs, and the `manylinux_2_<N>` tag the glibc floor
   allows (it says so on its first line if the floor promised by the platform row is
   exceeded). The table in [`src/so/README.md`](../../../../src/so/README.md) is its output.
 
@@ -30,14 +30,26 @@ C API (`src/so`), and the check that installs it.
 ./buck2 build komira//tools/build/package/libkomira:libkomira_elf_report
 ```
 
+- `libkomira_single_file_test` holds `//src/so:libkomira[mojo_host_dist]` to one
+  file: libkomira.so alone, whose `DT_NEEDED` entries are glibc (libc, libm, libdl,
+  libpthread, the loader) or the Mojo runtime
+  ([`single_file.bzl`](single_file.bzl)). `libkomira_single_file_test_refuses_owner` is
+  the same check on `//tools/build/examples/shared_lib_native:spike_native[mojo_host_dist]`,
+  which links libc's owner as a separate shared library; it passes only if the check
+  refuses it.
+
+```sh
+./buck2 build komira//tools/build/package/libkomira:libkomira_single_file_test
+```
+
 - `libkomira_dist_load` is the proof that the native directory a language package
-  carries, `//src/so:libkomira[dist]` (libkomira, its native owners and the three Mojo
+  carries, `//src/so:libkomira[dist]` (libkomira, which holds its native owners' code, and the three Mojo
   runtime libraries in `lib/`), loads as it is from wherever it is copied
   ([`dist.bzl`](dist.bzl)). It copies the directory to another path and runs
   [`dist_load.c`](dist_load.c) there with no library path, no Python package and nothing
   of Modular's: the C caller opens the host's C++ runtime, then `libkomira.so` with
   `RTLD_NOW | RTLD_LOCAL`, requires `komira_abi_version()` to be the version of
-  `komira.h`, and requires libkomira, every owner and each runtime library to be mapped
+  `komira.h`, and requires libkomira and each runtime library to be mapped
   from the copy. `libkomira_dist_load_refuses_missing_runtime` is the same check on the
   directory with `libMSupportGlobals.so` left out (`picked_dir`): it passes only if the
   load fails with the loader's error naming that file.
@@ -83,7 +95,7 @@ C API (`src/so`), and the check that installs it.
   VARIANTS                          one line per level, lowest first: name, path, cpuinfo flags
   libkomira.so                      x86-64-v2, the floor: run path $ORIGIN/lib:$ORIGIN
   variants/x86-64-v3/libkomira.so   x86-64-v3, the build the tests run: run path also $ORIGIN/../../lib
-  lib/                              the eleven native owners and the three Mojo runtime libraries, one copy
+  lib/                              the three Mojo runtime libraries, one copy
   ```
 
   The manifest is written from the platform row ([`variants.bzl`](variants.bzl)). The

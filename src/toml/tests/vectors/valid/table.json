@@ -1,0 +1,59 @@
+{
+ "table": {},
+ "table-1": {
+  "key1": {
+   "type": "string",
+   "value": "some string"
+  },
+  "key2": {
+   "type": "integer",
+   "value": "123"
+  }
+ },
+ "table-2": {
+  "key1": {
+   "type": "string",
+   "value": "another string"
+  },
+  "key2": {
+   "type": "integer",
+   "value": "456"
+  }
+ },
+ "dog": {
+  "tater.man": {
+   "type": {
+    "name": {
+     "type": "string",
+     "value": "pug"
+    }
+   }
+  }
+ },
+ "a": {
+  "b": {
+   "c": {}
+  }
+ },
+ "d": {
+  "e": {
+   "f": {}
+  }
+ },
+ "g": {
+  "h": {
+   "i": {}
+  }
+ },
+ "j": {
+  "ʞ": {
+   "l": {}
+  }
+ },
+ "with space": {
+  "x": {
+   "type": "integer",
+   "value": "1"
+  }
+ }
+}
