@@ -54,8 +54,8 @@ UNIVERSE = [
 # one (or a marker with no action) builds nothing, so the aggregate `//ci:pr` need not hold it and the
 # completeness guard does not ask for it. Every other kind is a check.
 SOURCE_KINDS = [
-    "prelude//rules.bzl:export_file",
-    "prelude//rules.bzl:filegroup",
+    "prelude//core_rules.bzl:export_file",
+    "prelude//core_rules.bzl:filegroup",
     # `<name>_unmigrated`, the marker of a generated library still in the transition
     # ledger (tools/build/gen/defs.bzl): it has no action and builds nothing.
     "komira//tools/build/gen/defs.bzl:gen_unmigrated",

@@ -26,9 +26,11 @@ mojo_readme_example_failure(
     expect = "functional/readme_examples/source_first/changed_assert/example_1.mojo:9:",
 )
 
-# The README examples tool's unit tests read these (tools/build/readme_examples:
-# migrate of inline.md is README.md and examples/, byte for byte, and
-# `migrate --verify` proves it).
+# The README examples tool's fixture unit tests read these
+# (komira//tools/build/readme_examples:readme_examples_fixture_unit, declared
+# only in komira's own checkout: migrate of inline.md is README.md and
+# examples/, byte for byte, and `migrate --verify` proves it). The tool itself
+# is not welded to them, so a library's README gate never reaches this cell.
 filegroup(
     name = "fixture",
     srcs = ["README.md", "inline.md"] + glob(["examples/*.mojo"]),
