@@ -87,7 +87,7 @@ Output:
 - `df.mean()`, `df.max()` and the other reductions of a frame give one row; select the column first (`df[["price"]]`) to get only its statistic.
 - `median()`, `std()` and `var()` skip missing values, as the other statistics do. Over one value the sample `std()` and `var()` are missing (`None`) and the population ones 0; over no value every one of them is missing.
 - In the pandas-shaped frame `std()` and `var()` take `ddof=1` (the sample one, the default) or `ddof=0` (the population one); any other `ddof` is refused by name. The polars-shaped `std(ddof)` and `var(ddof)` take the same two. The same reductions work on `df.groupby(...)` and in `df.agg(...)`.
-- `median()` and `quantile(q)` run over integer and 64-bit float columns and give a float; over a decimal or a 32-bit float column (where DuckDB's answer keeps the column's type) or a column that is not a number the engine refuses them by name.
+- `median()` and `quantile(q)` run over integer and float columns and give a float. A 32-bit float column is widened to a 64-bit one before the median or the quantile is taken, so it gives the 64-bit answer. Over a decimal column or a column that is not a number the engine refuses them by name.
 - `df["price"].quantile(q)` is the one `Series` method that runs a query: like pandas it gives a Python float (NaN when the column has no values), by linear interpolation. It takes one `q` from 0 to 1; a list of fractions and an `interpolation` other than `"linear"` are refused by name.
 - The statistics are printed rounded to three places so that the output does not depend on the last bit of a float.
 - This form is partial: `df.describe()` is refused with a pointer to `to_pandas().describe()`; ask for each statistic as above.
