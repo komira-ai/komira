@@ -48,11 +48,10 @@
 //!    empty string, which the action refuses) fails; a mention of the action
 //!    outside a step's `uses:` fails too, so a caller the reader cannot see is
 //!    not skipped. The reader's own cases are workflow texts written here;
-//!  - the longest wait: `farm-wait-minutes` is written in seconds as
-//!    `farm_wait_seconds` under `[komira_ci]` (1200 when left out, so every
-//!    case's buckconfig holds it, and a writer that drops it leaves the
-//!    buck2-farm action with no bound), and a value that is not a whole number
-//!    of minutes from 1 to 120 is refused;
+//!  - the longest wait: `farm-wait-minutes` bounds the wait for the farm and
+//!    is not written to the machine buckconfig, which carries no section of
+//!    the CI's own; a value that is not a whole number of minutes from 1 to
+//!    120 is refused;
 //!  - the priority class: `farm-qos` set to `batch` or `ci` writes exactly one
 //!    `http_headers = x-kbf-qos:<class>` line under `[buck2_re_client]`, and left out
 //!    writes none (so a pull-request check sends no header and queues as `ci`); any
@@ -289,8 +288,6 @@ fn expectRefused(values: []const Value, message: []const u8) !void {
 }
 
 const LINUX_ONLY =
-    \\[komira_ci]
-    \\  farm_wait_seconds = 1200
     \\[buck2_re_client]
     \\  engine_address = grpc://re.example.com:8980
     \\  action_cache_address = grpc://re.example.com:8980
@@ -318,8 +315,6 @@ test "macOS properties and hosts: both keys under [komira_re], after the linux s
         .{ .name = "darwin-macos-hosts", .value = "26.5-0123456789abcdef 27.0-fedcba9876543210" },
         .{ .name = "execution-concurrency-limit", .value = "64" },
     },
-        \\[komira_ci]
-        \\  farm_wait_seconds = 1200
         \\[buck2_re_client]
         \\  engine_address = grpc://re.example.com:8980
         \\  action_cache_address = grpc://re.example.com:8980
@@ -344,8 +339,6 @@ test "macOS library directories: written verbatim after the hosts, spaces and co
         .{ .name = "darwin-macos-hosts", .value = "26.5-0123456789abcdef" },
         .{ .name = "macos-library-dirs", .value = "/opt/homebrew/lib:/usr/local/opt/lz4/lib /opt/other" },
     },
-        \\[komira_ci]
-        \\  farm_wait_seconds = 1200
         \\[buck2_re_client]
         \\  engine_address = grpc://re.example.com:8980
         \\  action_cache_address = grpc://re.example.com:8980
@@ -371,8 +364,6 @@ test "macOS properties and hosts without library directories write no macos_libr
         .{ .name = "darwin-macos-hosts", .value = "26.5-0123456789abcdef" },
         .{ .name = "macos-library-dirs", .value = "" },
     },
-        \\[komira_ci]
-        \\  farm_wait_seconds = 1200
         \\[buck2_re_client]
         \\  engine_address = grpc://re.example.com:8980
         \\  action_cache_address = grpc://re.example.com:8980
@@ -421,8 +412,6 @@ test "a macOS config file without library directories holds no macos_library_dir
 
 test "tls true with no CA file: tls = true and no tls_ca_certs (the system's roots)" {
     try expectWritten(&.{.{ .name = "tls", .value = "true" }},
-        \\[komira_ci]
-        \\  farm_wait_seconds = 1200
         \\[buck2_re_client]
         \\  engine_address = grpc://re.example.com:8980
         \\  action_cache_address = grpc://re.example.com:8980
@@ -444,8 +433,6 @@ test "tls false said outright is the default's buckconfig" {
 }
 
 const WITH_BATCH =
-    \\[komira_ci]
-    \\  farm_wait_seconds = 1200
     \\[buck2_re_client]
     \\  engine_address = grpc://re.example.com:8980
     \\  action_cache_address = grpc://re.example.com:8980
@@ -489,8 +476,6 @@ test "tls true with a CA file: tls_ca_certs names that path" {
     try tmp.dir.writeFile(.{ .sub_path = "ca.pem", .data = "not parsed by the action\n" });
     const ca = try tmp.dir.realpathAlloc(ar, "ca.pem");
     const want = try std.fmt.allocPrint(ar,
-        \\[komira_ci]
-        \\  farm_wait_seconds = 1200
         \\[buck2_re_client]
         \\  engine_address = grpc://re.example.com:8980
         \\  action_cache_address = grpc://re.example.com:8980
@@ -604,14 +589,10 @@ test "a concurrency limit that is not a number is refused" {
     try expectRefused(&.{.{ .name = "execution-concurrency-limit", .value = "64x" }}, "execution-concurrency-limit is not a number");
 }
 
-test "farm-wait-minutes is written in seconds as farm_wait_seconds under [komira_ci], and 20 minutes when left out" {
-    var arena = std.heap.ArenaAllocator.init(t.allocator);
-    defer arena.deinit();
-    const ar = arena.allocator();
-    try t.expect(std.mem.indexOf(u8, LINUX_ONLY, "farm_wait_seconds = 1200\n") != null);
-    try expectWritten(&.{.{ .name = "farm-wait-minutes", .value = "45" }}, try std.mem.replaceOwned(u8, ar, LINUX_ONLY, "farm_wait_seconds = 1200", "farm_wait_seconds = 2700"));
-    try expectWritten(&.{.{ .name = "farm-wait-minutes", .value = "1" }}, try std.mem.replaceOwned(u8, ar, LINUX_ONLY, "farm_wait_seconds = 1200", "farm_wait_seconds = 60"));
-    try expectWritten(&.{.{ .name = "farm-wait-minutes", .value = "120" }}, try std.mem.replaceOwned(u8, ar, LINUX_ONLY, "farm_wait_seconds = 1200", "farm_wait_seconds = 7200"));
+test "farm-wait-minutes bounds the wait only: the machine buckconfig carries no section of the CI's own" {
+    try t.expect(std.mem.indexOf(u8, LINUX_ONLY, "[komira_ci]") == null);
+    try expectWritten(&.{.{ .name = "farm-wait-minutes", .value = "45" }}, LINUX_ONLY);
+    try expectWritten(&.{.{ .name = "farm-wait-minutes", .value = "120" }}, LINUX_ONLY);
 }
 
 test "a farm-wait-minutes that is not a whole number from 1 to 120 is refused" {

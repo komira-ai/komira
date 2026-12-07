@@ -1,9 +1,7 @@
 # Connects a GitHub-hosted job to the build farm: joins the tailnet as
 # `tag:ci`, waits (at most `farm-wait-minutes`) for the farm to answer and
 # refuses to go on unless it does, and writes the farm's machine buckconfig for
-# buck2 (docs/ci.md, "The runner"). The buckconfig also carries that wait, as
-# `farm_wait_seconds` under `[komira_ci]`, for the buck2-farm action's wait
-# before it runs a cut command again.
+# buck2 (docs/ci.md, "The runner").
 #
 # Nothing here names the farm. Its address, instance name and worker property
 # sets arrive as inputs, which a workflow takes from repository variables, so no
@@ -66,7 +64,7 @@ inputs:
     required: false
     default: ""
   farm-wait-minutes:
-    description: How long, in whole minutes from 1 to 120, to wait for the farm's port to answer before refusing to build (here, after joining the tailnet), and before the buck2-farm action runs a command cut by a lost connection again (it reads the value from the machine buckconfig). Every wait is reported in the job summary.
+    description: How long, in whole minutes from 1 to 120, to wait for the farm's port to answer before refusing to build (here, after joining the tailnet). Every wait is reported in the job summary.
     required: false
     default: "20"
   tls:
@@ -274,7 +272,6 @@ runs:
         TLS: ${{ inputs.tls }}
         TLS_CA_CERTS: ${{ inputs.tls-ca-certs }}
         FARM_QOS: ${{ inputs.farm-qos }}
-        FARM_WAIT_MINUTES: ${{ inputs.farm-wait-minutes }}
       run: |
         set -eu
         case "$CONCURRENCY" in
@@ -290,10 +287,6 @@ runs:
         dir="$HOME/.buckconfig.d"
         mkdir -p "$dir"
         {
-          # The CI's own key, which buck2 does not read: the buck2-farm action's
-          # longest wait for the farm before it runs a cut command again.
-          echo "[komira_ci]"
-          echo "  farm_wait_seconds = $((FARM_WAIT_MINUTES * 60))"
           echo "[buck2_re_client]"
           echo "  engine_address = $FARM_ADDRESS"
           echo "  action_cache_address = $FARM_ADDRESS"
