@@ -11,10 +11,11 @@ ruling 2): the frame is unordered, and `maintain_order=True` is refused.
 Inside `agg`, a column is read only inside an aggregate: a bare column is a
 list of the group's values in polars, which is refused, and so is a window.
 
-`len()`, `sum()`, `mean()`, `median()`, `min()`, `max()` and `n_unique()`
-reduce every column that is not a key, each under its own name. `sum`,
-`mean` and `median` need every such column to be numeric or boolean (ruling
-4), and are refused naming the first that is not.
+`len()`, `sum()`, `mean()`, `median()`, `quantile(q, interpolation)`,
+`min()`, `max()` and `n_unique()` reduce every column that is not a key, each
+under its own name. `sum`, `mean`, `median` and `quantile` need every such
+column to be numeric or boolean (ruling 4), and are refused naming the first
+that is not.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from komira._errors import UnsupportedOperation
 from komira._ops import Aggregate, Cast, ColRef, Project, Sort, with_columns
 
 from . import _names
-from ._expr import Expr, col
+from ._expr import Expr, check_fraction, col
 from ._expr import len as _len_expr
 from ._scope import Scope
 
@@ -142,7 +143,7 @@ class LazyGroupBy:
         `len` or `name`."""
         return self.agg(_len_expr().alias("len" if name is None else name))
 
-    def _each(self, verb: str, numeric: bool):
+    def _each(self, verb: str, numeric: bool, *args: object):
         frame = self._frame
         columns = [c for c in frame.columns if c not in self._keys]
         if numeric:
@@ -155,7 +156,7 @@ class LazyGroupBy:
                         f"group_by().{verb}(): the column '{f.name}' is of type {found}, and "
                         f"{verb}() needs numbers or booleans; select the columns to reduce first"
                     )
-        return self.agg(*[getattr(col(c), verb)() for c in columns])
+        return self.agg(*[getattr(col(c), verb)(*args) for c in columns])
 
     def sum(self):
         """The sum of every column that is not a key, 0 over no values."""
@@ -168,6 +169,13 @@ class LazyGroupBy:
     def median(self):
         """The median of every column that is not a key."""
         return self._each("median", True)
+
+    def quantile(self, quantile: float, interpolation: str = "nearest"):
+        """The `quantile` quantile of every column that is not a key, by
+        linear interpolation (`Expr.quantile`): only
+        `interpolation="linear"` is supported."""
+        check_fraction(quantile, interpolation)
+        return self._each("quantile", True, quantile, interpolation)
 
     def min(self):
         """The smallest value of every column that is not a key."""

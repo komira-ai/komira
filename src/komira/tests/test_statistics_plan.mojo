@@ -77,8 +77,9 @@ def _agg(var keys: List[String], var aggs: List[Expr]) -> List[Verb]:
 def _refusal(var e: Expr) raises -> KomiraError:
     var exprs = List[Expr]()
     exprs.append(e^)
+    var src = _source()
     try:
-        _ = build(_source(), _select(exprs^))
+        _ = build(src^, _select(exprs^))
     except err:
         return err^
     return KomiraError(Stage.RUNTIME, "built")

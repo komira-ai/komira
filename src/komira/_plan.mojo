@@ -421,7 +421,46 @@ def _agg_name(op: Int) -> String:
         return "min"
     if op == AggFn.AGG_MAX:
         return "max"
+    if op == AggFn.AGG_MEDIAN:
+        return "median"
+    if op == AggFn.AGG_QUANTILE_CONT:
+        return "quantile"
+    if op == AggFn.AGG_STDDEV_SAMP or op == AggFn.AGG_STDDEV_POP:
+        return "std"
+    if op == AggFn.AGG_VAR_SAMP or op == AggFn.AGG_VAR_POP:
+        return "var"
     return "count"
+
+
+def _is_statistic(op: Int) -> Bool:
+    """Whether `op` is one of the statistics, each a nullable float64."""
+    return (
+        op == AggFn.AGG_MEAN
+        or op == AggFn.AGG_MEDIAN
+        or op == AggFn.AGG_QUANTILE_CONT
+        or op == AggFn.AGG_STDDEV_SAMP
+        or op == AggFn.AGG_STDDEV_POP
+        or op == AggFn.AGG_VAR_SAMP
+        or op == AggFn.AGG_VAR_POP
+    )
+
+
+def _check_statistic(e: Expr) raises KomiraError:
+    """The arguments of `std`, `var` and `quantile`, refused as the library
+    would not serve them."""
+    var op = e._op
+    if op == AggFn.AGG_QUANTILE_CONT:
+        if not (e._float >= 0.0 and e._float <= 1.0):
+            raise invalid(describe(e) + ": the quantile is a number from 0 to 1, not " + String(e._float))
+        if e._text != "linear":
+            raise unsupported(
+                describe(e) + ": interpolation=\"" + e._text + "\" is not supported; only \"linear\" is, SQL's quantile_cont: write quantile(q, interpolation=\"linear\")"
+            )
+    elif _agg_name(op) == "std" or _agg_name(op) == "var":
+        if e._int != 0 and e._int != 1:
+            raise unsupported(
+                describe(e) + ": ddof=" + String(e._int) + " is not supported; use ddof=1, the sample " + _agg_name(op) + ", or ddof=0, the population " + _agg_name(op)
+            )
 
 
 def _is_number(f: WireField) -> Bool:
@@ -778,24 +817,30 @@ def _one_agg(e: Expr, index: Int, fields: List[WireField]) raises KomiraError ->
         )
     var child = scalar(inner._args[0], fields)
     var op = inner._op
+    _check_statistic(inner)
     var f: WireField
     if op == AggFn.AGG_COUNT:
         f = field(slot, ARROW_INT64, DTypeCode._DT_INT64, False)
     elif not _is_number(child.field):
-        # sum and mean need numbers, and the engine's MIN and MAX answer
-        # numbers only.
+        # sum and the statistics need numbers, and the engine's MIN and MAX
+        # answer numbers only.
         raise _refuse(
             EXPRESSION_UNSUPPORTED,
             describe(inner) + ": " + _agg_name(op) + " is over Int64 and Float64 columns, not " + type_name(child.field),
         )
-    elif op == AggFn.AGG_MEAN:
+    elif _is_statistic(op):
         f = field(slot, ARROW_FLOAT64, DTypeCode._DT_FLOAT64, True)
     else:
         f = _renamed(child.field, slot)
         f.nullable = True
     var c = List[WireExpr]()
     c.append(child.expr.copy())
-    var wire = WireAggExpr(AggFn(op), True, c^, False, List[WireExpr](), False, List[WireExpr](), False, List[WireExpr](), True, slot)
+    # quantile_cont's second slot is its fraction, a float64 literal.
+    var fraction = List[WireExpr]()
+    if op == AggFn.AGG_QUANTILE_CONT:
+        fraction.append(_literal(_scalar(ScalarKind.SCALAR_KIND_DTYPE, DTypeCode._DT_FLOAT64, 0, inner._float, "", False)))
+    var has_fraction = len(fraction) > 0
+    var wire = WireAggExpr(AggFn(op), True, c^, has_fraction, fraction^, False, List[WireExpr](), False, List[WireExpr](), True, slot)
     if op != AggFn.AGG_SUM:
         return _Agg(wire^, f.copy(), Typed(_alias(col_ref(slot), name), _renamed(f, name)))
     var zero: WireExpr

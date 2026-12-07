@@ -75,6 +75,14 @@ Names and behaviour follow polars, and komira's Python frames (`komira.pl`):
   Float64, `count` (the values that are not NULL) and `komira.len()` (the
   rows). A `select` of aggregates
   only gives one row.
+- The statistics `median()`, `std(ddof=1)`, `var(ddof=1)` and
+  `quantile(q, interpolation)` are Float64 aggregates over Int64 and Float64,
+  NULL over no values. `std` and `var` take `ddof` 1 (the sample one, NULL
+  over one value) or 0 (the population one); another is refused
+  (`EXPRESSION_UNSUPPORTED`). `quantile` interpolates linearly, SQL's
+  `quantile_cont`, and takes only `interpolation="linear"`: polars' default,
+  `"nearest"`, is refused (`EXPRESSION_UNSUPPORTED`), and so is a `q` outside
+  0 to 1 (`ARGUMENT_INVALID`).
 - `sort("k", descending=True, nulls_last=True)`: ascending and NULLs first by
   default, as in polars. There is no row order without `sort`, so `head(n)`
   (5 by default) on an unsorted frame keeps some `n` rows.
@@ -129,6 +137,29 @@ assert_equal(top.table().value_i64(0, 0), 3)
 var stats = nw.select(col("w").mean().alias("mean"), col("w").min().alias("low"), col("n").max().alias("high")).collect()
 assert_equal(stats.column_names()[2], "high")
 assert_equal(stats.table().value_i64(2, 0), 3)
+```
+
+The median, the spread and a quantile of a column:
+
+```mojo
+from komira import Session, col, scan_parquet
+from std.testing import assert_equal
+
+var session = Session()
+_ = session.sql(
+    "COPY (SELECT CAST(price AS BIGINT) AS price FROM (VALUES (10), (20), (20), (30), (50)) AS t(price))"
+    + " TO 'prices.parquet'"
+)
+var spread = scan_parquet("prices.parquet").select(
+    col("price").median().alias("median"),
+    col("price").var().alias("var"),
+    col("price").var(ddof=0).alias("var_pop"),
+    col("price").quantile(0.75, interpolation="linear").alias("q3"),
+).collect()
+assert_equal(spread.table().value_f64(0, 0), 20.0)
+assert_equal(spread.table().value_f64(1, 0), 230.0)
+assert_equal(spread.table().value_f64(2, 0), 184.0)
+assert_equal(spread.table().value_f64(3, 0), 30.0)
 ```
 
 ## Reading and writing files

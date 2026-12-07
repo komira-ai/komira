@@ -7,6 +7,13 @@ or a Datetime to the start of its day (`"1d"`), week from Monday (`"1w"`) or
 month (`"1mo"`), keeping its type. Expressions are built with `col`, `lit` and
 `when` (see [lazy frames](frames.md)).
 
+**Statistics.** `median()`, `std(ddof=1)`, `var(ddof=1)` (`ddof` 1 or 0) and
+(newer than 0.1.1623) `quantile(q, interpolation="linear")` are aggregates,
+null over no values. `quantile` interpolates linearly between the two nearest
+values, SQL's `quantile_cont`; polars' default interpolation is `"nearest"`,
+which is refused by name, as are its other methods, so write
+`interpolation="linear"`.
+
 **Count types.** polars answers a count as UInt32, and `komira.pl` answers
 it as Int64: `len()`, `count()`, `n_unique()`, `str.len_chars()`, and
 `sum()` of a boolean or a UInt32 column. The values are polars'; only the

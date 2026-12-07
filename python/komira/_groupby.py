@@ -17,8 +17,11 @@ by nothing and give one row. No SQL text is written.
   (rows), `nunique` (distinct values that are not missing), `std` and `var`
   (`ddof=1`, the default, is the sample one, `stddev_samp` and `var_samp`;
   `ddof=0` is the population one, `stddev_pop` and `var_pop`; another ddof is
-  refused by name).
-- `sum`, `mean`, `median`, `std` and `var` need a numeric or boolean column
+  refused by name), and `quantile(q)`, `quantile_cont` with the fraction `q`
+  (one number in [0, 1], interpolated linearly as pandas' default; a list of
+  fractions and another interpolation are refused by name).
+- `sum`, `mean`, `median`, `quantile`, `std` and `var` need a numeric or
+  boolean column
   (ruling 4): a reduction of every column names the first one that is not,
   unless `numeric_only=True` leaves it out. pandas counts True as 1: a
   boolean column is cast to int64 for `sum` (a missing value stays missing,
@@ -64,6 +67,7 @@ _FUNCS = {
     "sum": "sum",
     "mean": "mean",
     "median": "median",
+    "quantile": "quantile_cont",
     "std": "stddev_samp",
     "var": "var_samp",
     "min": "min",
@@ -76,7 +80,7 @@ _SUPPORTED = ", ".join(sorted(_FUNCS))
 # The engine aggregate of `std` and `var` for ddof=0, the population ones.
 _POPULATION = {"std": "stddev_pop", "var": "var_pop"}
 # The reductions defined only over numbers (ruling 4).
-_NUMERIC_ONLY = frozenset({"sum", "mean", "median", "std", "var"})
+_NUMERIC_ONLY = frozenset({"sum", "mean", "median", "quantile", "std", "var"})
 _NUMERIC_TYPES = frozenset(
     {
         "bool",
@@ -104,16 +108,20 @@ _ROW_ORDER = frozenset({"first", "last", "nth", "cumcount"})
 
 class _Item:
     """One output column of an aggregate: its name, the reduction and the
-    column it reads (None for `size`), and whether an empty sum is 0."""
+    column it reads (None for `size`), whether an empty sum is 0, the ddof of
+    `std` and `var`, and the fraction of `quantile`."""
 
-    __slots__ = ("name", "how", "column", "zero", "ddof")
+    __slots__ = ("name", "how", "column", "zero", "ddof", "q")
 
-    def __init__(self, name: str, how: str, column: str | None, zero: bool = True, ddof: int = 1) -> None:
+    def __init__(
+        self, name: str, how: str, column: str | None, zero: bool = True, ddof: int = 1, q: float = 0.5
+    ) -> None:
         self.name = name
         self.how = how
         self.column = column
         self.zero = zero
         self.ddof = ddof
+        self.q = q
 
 
 def _is_numeric(dtype: str) -> bool:
@@ -152,11 +160,13 @@ def _agg_node(dtypes: dict[str, str], item: _Item, where: str, hint: str) -> _op
             )
         if dtype == "bool":
             ref = _ops.Cast(ref, "int64" if item.how == "sum" else "float64")
-        elif dtype == "float32" and item.how == "median":
-            # The engine's median keeps the values as doubles and refuses a
-            # FLOAT32 column (DuckDB's answer there is a FLOAT): the frame's
-            # median is a float64, so the column is widened, exactly, first.
+        elif dtype == "float32" and item.how in ("median", "quantile"):
+            # The engine's median and quantile keep the values as doubles and
+            # refuse a FLOAT32 column (DuckDB's answer there is a FLOAT): the
+            # frame's are float64, so the column is widened, exactly, first.
             ref = _ops.Cast(ref, "float64")
+    if item.how == "quantile":
+        return _ops.Agg("quantile_cont", (ref, _ops.Lit(item.q)))
     func = _POPULATION[item.how] if item.ddof == 0 and item.how in _POPULATION else _FUNCS[item.how]
     return _ops.Agg(func, (ref,))
 
@@ -254,6 +264,23 @@ def _check_ddof(ddof: object, verb: str) -> int:
             f"{verb}(ddof={ddof}) is not supported: use ddof=1, the sample {verb}, or ddof=0, the population {verb}"
         )
     return ddof
+
+
+def check_quantile(q: object, interpolation: object, verb: str, several: str) -> float:
+    """`q` once checked, as a float: one number from 0 to 1, interpolated
+    linearly (pandas' default, SQL's `quantile_cont`). `several` is the
+    refusal of a list of fractions, which pandas answers with an index."""
+    if isinstance(q, (list, tuple, set, range)) or hasattr(q, "__array__"):
+        raise UnsupportedOperation(several)
+    if isinstance(q, bool) or not isinstance(q, (int, float)):
+        raise TypeError(f"{verb} q must be a number from 0 to 1, not {type(q).__name__}")
+    if not 0 <= q <= 1:
+        raise ValueError("percentiles should all be in the interval [0, 1]")
+    if interpolation != "linear":
+        raise UnsupportedOperation(
+            f"{verb}(interpolation={interpolation!r}) is not supported: only 'linear' is, which is SQL's quantile_cont"
+        )
+    return float(q)
 
 
 def _sum_zero(min_count: object, verb: str) -> bool:
@@ -472,14 +499,16 @@ class GroupBy:
         back = tuple((key, _ops.Cast(_ops.ColRef(key), None, arrow=arrow)) for key, arrow in self._restore)
         return out._derive(_ops.with_columns(out._plan, back))
 
-    def _reduce(self, how: str, numeric_only: bool = False, zero: bool = True, ddof: int = 1) -> DataFrame:
+    def _reduce(
+        self, how: str, numeric_only: bool = False, zero: bool = True, ddof: int = 1, q: float = 0.5
+    ) -> DataFrame:
         where = f"{how}()"
         _check_bool(numeric_only, "numeric_only", how)
         columns = self._values
         if numeric_only and how in _NUMERIC_ONLY | {"min", "max", "count"}:
             dtypes = self._frame.dtypes
             columns = tuple(c for c in columns if _is_numeric(dtypes[c]))
-        return self._run([_Item(c, how, c, zero, ddof) for c in columns], where, _REDUCTION_HINT)
+        return self._run([_Item(c, how, c, zero, ddof, q) for c in columns], where, _REDUCTION_HINT)
 
     def agg(self, arg: object = None, **named: object) -> DataFrame:
         """The groups reduced: by named aggregates, `agg(total=("v", "sum"))`
@@ -513,6 +542,19 @@ class GroupBy:
         of an even count."""
         _check_skipna(skipna, "median")
         return self._reduce("median", numeric_only)
+
+    def quantile(self, q: float = 0.5, interpolation: str = "linear", numeric_only: bool = False) -> DataFrame:
+        """Each group's `q` quantile, as float64, by linear interpolation
+        between the two nearest values (SQL's `quantile_cont`); missing for a
+        group with no values. `q` is one number from 0 to 1."""
+        q = check_quantile(
+            q,
+            interpolation,
+            "quantile",
+            "quantile() of several fractions gives one row per group and fraction in pandas, indexed by both, "
+            "and a komira frame has no index: ask for one fraction at a time, as quantile(0.25)",
+        )
+        return self._reduce("quantile", numeric_only, q=q)
 
     def std(self, ddof: int = 1, numeric_only: bool = False, skipna: bool = True) -> DataFrame:
         """Each group's standard deviation, as float64: the sample one
@@ -660,10 +702,10 @@ class GroupBy:
 
 
 def reduce_frame(
-    frame: DataFrame, how: str, numeric_only: bool = False, zero: bool = True, ddof: int = 1
+    frame: DataFrame, how: str, numeric_only: bool = False, zero: bool = True, ddof: int = 1, q: float = 0.5
 ) -> DataFrame:
     """`df.<how>()`: one row, one column per column of the frame."""
-    return GroupBy._of(frame, (), False, False)._reduce(how, numeric_only, zero, ddof)
+    return GroupBy._of(frame, (), False, False)._reduce(how, numeric_only, zero, ddof, q)
 
 
 def agg_frame(frame: DataFrame, arg: object, named: dict[str, object]) -> DataFrame:

@@ -63,7 +63,7 @@ id=10 total=-40
 - The interquartile-range rule takes the quartiles with `df["total"].quantile(0.25)` and `quantile(0.75)`, by pandas' linear interpolation. Each call runs a query at once and gives a Python float (NaN for a column with no values), so the fences are plain numbers that the filter then uses.
 - `Series.quantile` takes one fraction from 0 to 1 and `interpolation="linear"`; a list of fractions and another interpolation are refused by name.
 - The mean is itself pulled by the outliers, so a large outlier can hide a smaller one; the quartiles are not, so the interquartile-range rule is the steadier of the two. Either is a first look, not a verdict.
-- The frame's `df.mean()`, `df.std()` and `df.median()` give one row each, as in the page on summary statistics.
+- The frame's `df.mean()`, `df.std()`, `df.median()` and `df.quantile(0.75)` give one row each, as in the page on summary statistics; `df["total"].std()` and `df["total"].median()` give a float at once, like `Series.quantile`.
 
 ## Related
 
