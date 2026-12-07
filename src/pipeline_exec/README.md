@@ -251,9 +251,9 @@ Import each module by name; the package root exports nothing.
   not spill. `AnyAggSink` is the
   one slot of the sink variant that holds the grouped or the ungrouped sink.
 - `agg_values`: the values MEDIAN and QUANTILE_CONT keep. Every non-NULL
-  value of such an aggregate (a signed integer or a FLOAT64, as a double; a
-  DECIMAL128 or a FLOAT32 is refused by name, DuckDB's answer there keeping
-  the input's type) is
+  value of such an aggregate (a signed or unsigned integer or a FLOAT64, as a
+  double; a DECIMAL128 or a FLOAT32 is refused by name, DuckDB's answer there
+  keeping the input's type) is
   kept beside the cells with its worker group, charged to the worker's
   reservation; `combine` moves each worker's values under the merged group,
   then sorts each group's values and interpolates DuckDB's way: the values at
@@ -615,6 +615,65 @@ var out = run_plan(descs, builder, dispatch, 2, CancellationToken.new())
 assert_false(out.has(0))  # the consumer took it
 var counted = batch_values(out.take(1))
 assert_equal(counted[0], Int64(12))
+```
+
+The aggregates the sinks serve, the variance state a cell folds and merges,
+and the quantile of a group's kept values. Every value here is exact in
+doubles, so the answers compare exactly:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from pipeline_exec.agg_fold import (
+    AggCell,
+    is_welford,
+    keeps_values,
+    sink_serves,
+    welford_merge,
+    welford_step,
+)
+from pipeline_exec.agg_output import welford_answer
+from pipeline_exec.agg_values import quantile_cont
+from plan_expr.agg_expr import (
+    AGG_CORR,
+    AGG_MEDIAN,
+    AGG_QUANTILE_CONT,
+    AGG_STDDEV_POP,
+    AGG_VAR_POP,
+    AGG_VAR_SAMP,
+)
+
+assert_true(sink_serves(AGG_QUANTILE_CONT))
+assert_false(sink_serves(AGG_CORR))
+assert_true(is_welford(AGG_STDDEV_POP))  # folded into the cell
+assert_true(keeps_values(AGG_MEDIAN))  # every value kept beside the cell
+assert_false(keeps_values(AGG_VAR_POP))
+
+# Two workers' cells, 1 and 3 and 5 and 7, merged: the mean is 4 and the sum
+# of squared distances 20.
+var left = AggCell()
+welford_step(left, 1.0)
+welford_step(left, 3.0)
+var right = AggCell()
+welford_step(right, 5.0)
+welford_step(right, 7.0)
+welford_merge(left, right)
+var label = String("VAR_POP(x)")
+assert_equal(left.count, 4)
+assert_equal(left.mean, 4.0)
+assert_equal(welford_answer(AGG_VAR_POP, left, label), 5.0)
+assert_equal(welford_answer(AGG_VAR_SAMP, left, label), 20.0 / 3.0)
+
+# DuckDB's quantile_cont: the values at floor and ceil of (n - 1) * q of the
+# sorted values, interpolated between.
+var values = List[Float64]()
+values.append(50.0)
+values.append(10.0)
+values.append(30.0)
+values.append(20.0)
+values.append(20.0)
+assert_equal(quantile_cont(values.copy(), 0.25), 20.0)
+assert_equal(quantile_cont(values.copy(), 0.5), 20.0)
+assert_equal(quantile_cont(values.copy(), 0.875), 40.0)
 ```
 
 A SOURCE_CSV spec through `source_csv` and `plan_harness`; reading a file is
