@@ -8,7 +8,8 @@ here are the library's rules, as Python's komira.pl writes them:
 - a column is its input field; a literal is int64, float64, string or bool and
   not nullable;
 - a comparison, `&`, `|` and `~` are bool; `+`, `-` and `*` over int64 and
-  float64 are float64 when either side is, int64 otherwise; all nullable;
+  float64 are float64 when either side is, int64 otherwise; `+` of two
+  strings is a string (`_namespaces.string_plus`); all nullable;
 - `count` and `len()` are int64 and not nullable; `mean` is float64; `sum`,
   `min` and `max` are their input's type, nullable; the four are over int64
   and float64 only (the engine's MIN and MAX answer numbers only);
@@ -116,7 +117,7 @@ from plan_proto.plan_vocabulary import (
 )
 from proto_codec import encode_proto
 
-from ._namespaces import arguments, is_namespaced, name_of, namespaced
+from ._namespaces import arguments, is_namespaced, name_of, namespaced, string_plus
 from ._types import (
     ARROW_BOOL,
     ARROW_FLOAT32,
@@ -487,6 +488,17 @@ def scalar(e: Expr, fields: List[WireField]) raises KomiraError -> Typed:
                     describe(e) + ": " + _op_name(op) + " combines Boolean expressions, not " + type_name(left.field) + " and " + type_name(right.field),
                 )
             return Typed(_binary(op, left.expr.copy(), right.expr.copy()), field("expr", ARROW_BOOL, DTypeCode._DT_BOOL, True))
+        if op == BinaryOp.BIN_ADD and (is_string(left.field.arrow_type_id) or is_string(right.field.arrow_type_id)):
+            if not is_string(left.field.arrow_type_id) or not is_string(right.field.arrow_type_id):
+                raise _refuse(
+                    EXPRESSION_UNSUPPORTED,
+                    describe(e) + ": + joins two String expressions, not " + type_name(left.field) + " and " + type_name(right.field),
+                )
+            var literals = e._args[0]._kind == _STRING and e._args[1]._kind == _STRING
+            return Typed(
+                string_plus(left.expr, e._args[0]._kind == _STRING, right.expr, e._args[1]._kind == _STRING),
+                field("string_fn_n" if literals else "case", ARROW_STRING, 0, True),
+            )
         if op == BinaryOp.BIN_ADD or op == BinaryOp.BIN_SUB or op == BinaryOp.BIN_MUL:
             if not _is_number(left.field) or not _is_number(right.field):
                 raise _refuse(
