@@ -5,7 +5,9 @@
 literal, and a Bool too for `==` and `!=`), combines with `&`, `|` and `~`,
 computes with `+`, `-` and `*` (an Int or Float64 on either side is a
 literal), renames with `alias`, and aggregates with `sum`, `mean`, `min`, `max`
-(over Int64 and Float64) and `count`; the package's `len()` counts rows. An Expr is a value that does no I/O: its column
+(over Int64 and Float64) and `count`; the package's `len()` counts rows.
+`is_null`, `is_not_null`, `fill_null` and `cast` handle NULLs and types as
+komira's Python frames do. An Expr is a value that does no I/O: its column
 names and types are checked when the frame it is part of is collected.
 
 Its output name follows polars: a column keeps its name, an expression takes
@@ -25,6 +27,10 @@ comptime _NOT = 6
 comptime _ALIAS = 7
 comptime _AGG = 8
 comptime _LEN = 9
+comptime _IS_NULL = 10
+comptime _IS_NOT_NULL = 11
+comptime _FILL = 12
+comptime _CAST = 13
 
 
 struct Expr(Copyable, Movable):
@@ -236,6 +242,62 @@ struct Expr(Copyable, Movable):
     def count(self) -> Expr:
         """The number of values that are not NULL, an int64."""
         return self._agg(AggFn.AGG_COUNT)
+
+    def _of(self, kind: Int) -> Expr:
+        var out = Expr(_kind=kind)
+        out._args.append(self.copy())
+        return out^
+
+    def is_null(self) -> Expr:
+        """Whether the value is NULL, a Boolean that is never NULL. A NaN is
+        not NULL."""
+        return self._of(_IS_NULL)
+
+    def is_not_null(self) -> Expr:
+        """Whether the value is not NULL."""
+        return self._of(_IS_NOT_NULL)
+
+    def fill_null(self, value: Optional[Expr] = None, *, strategy: Optional[String] = None, limit: Optional[Int] = None) -> Expr:
+        """The value, or `value` where it is NULL. Over numbers the answer is
+        polars' common type of the two (an Int or Float64 literal takes the
+        column's type, as in polars); over strings it is a string; mixing
+        the two, or any other type, is refused when the frame is collected
+        (EXPRESSION_UNSUPPORTED). A `strategy` or a `limit`, which fill from
+        neighbouring rows, are refused too: a frame has no row order to fill
+        by. No `value` is refused (ARGUMENT_INVALID)."""
+        var out = self._of(_FILL)
+        if value:
+            out._args.append(value.value().copy())
+        # A fill from neighbouring rows, refused when the frame is collected.
+        if strategy:
+            out._bool = True
+        if limit:
+            out._bool = True
+        return out^
+
+    def fill_null(self, value: Int) -> Expr:
+        """The value, or the literal `value` where it is NULL."""
+        return self.fill_null(lit(value))
+
+    def fill_null(self, value: Float64) -> Expr:
+        """The value, or the literal `value` where it is NULL."""
+        return self.fill_null(lit(value))
+
+    def fill_null(self, value: String) -> Expr:
+        """The value, or the literal `value` where it is NULL."""
+        return self.fill_null(lit(value))
+
+    def cast(self, dtype: String, *, strict: Bool = True) -> Expr:
+        """The value as the type named `dtype`: "int32", "int64", "float32",
+        "float64" or "string" (or the value's own type, "bool" included).
+        With `strict=False` a value that does not convert is NULL; with the
+        default it fails the query. A float becomes an integer by truncation,
+        as in polars. Another name, or a cast the engine does not run, is
+        refused when the frame is collected (EXPRESSION_UNSUPPORTED)."""
+        var out = self._of(_CAST)
+        out._text = dtype
+        out._bool = strict
+        return out^
 
 
 def col(name: String) -> Expr:

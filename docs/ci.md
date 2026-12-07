@@ -129,10 +129,13 @@ It does three things, in this order:
    `execution_concurrency_limit`, and `linux_x86_64_properties` under
    `[komira_re]`. It also writes two keys for a slow connection to the farm
    (through a tailnet relay it carries a few MB/s for all of a job's
-   uploads): `grpc_keepalive_timeout_secs = 60`, since buck2's default of
+   uploads): `grpc_keepalive_timeout_secs = 120`, since buck2's default of
    10 s to answer a PING drops a connection whose PING waits behind upload
-   data, with every stream on it; and `max_concurrent_uploads_per_action = 4`,
-   so fewer streams share the connection and each blob finishes sooner.
+   data, with every stream on it, and the farm's uplink can freeze for up
+   to about 70 s, which a 120 s wait outlasts (a dead farm is still given
+   up on 150 s after the last read: 30 s to the PING, 120 s to its answer);
+   and `max_concurrent_uploads_per_action = 4`, so fewer streams share the
+   connection and each blob finishes sooner.
    Developers put the addresses, instance name, `tls` and properties in their own gitignored
    `.buckconfig.local` ([DEVELOPMENT.md](../DEVELOPMENT.md)). Optional
    inputs add the rest: `darwin-properties` with `darwin-macos-hosts` (both or
