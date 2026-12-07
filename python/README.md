@@ -41,8 +41,8 @@ What it needs:
 
 libkomira needs three Mojo runtime libraries, which are Modular's and come
 under Modular's licence. The wheel carries libkomira in `komira/_lib/` and, in `komira/_lib/lib/`,
-its native owner libraries (Linux only: on macOS they are linked into the
-dylib) and those three Mojo runtime libraries, with Modular's licence and
+those three Mojo runtime libraries (the native owners are linked into libkomira, on Linux
+as on macOS, so it is one file), with Modular's licence and
 third-party notices beside komira's own. The Linux wheel also carries, beside
 libkomira, `libkomira_udf_python.so`, the runtime that will run Python UDFs in
 worker processes; no query opens it yet. It requires two other
@@ -70,7 +70,7 @@ import pyarrow.parquet as pq
 import komira
 
 print(komira.__version__)     # the installed version
-print(komira.abi_version())   # the engine's C ABI version: 1011 is 1.11
+print(komira.abi_version())   # the engine's C ABI version: 1012 is 1.12
 
 # A small Parquet file to query: six days of weather in three cities.
 weather = pa.table({
@@ -117,7 +117,7 @@ It prints:
 
 ```text
 0.1.1623
-1011
+1012
 [{'days': 6, 'rain': 9.5}]
 city: string
 days: int64 not null
@@ -531,9 +531,9 @@ How the loader behaves:
   With no directory, it opens the package's own `_lib/` copy. No environment
   variable and no search of the working directory picks the library. It opens
   the file with `RTLD_LOCAL`. libkomira's run path (`$ORIGIN/lib:$ORIGIN` on Linux,
-  `@loader_path/lib` on macOS) finds the native owner libraries (Linux only:
-  on macOS they are linked into the dylib) in `_lib/lib/`, and the three Mojo
-  runtime libraries there too. A file of the package that
+  `@loader_path/lib` on macOS) finds the three Mojo
+  runtime libraries in `_lib/lib/`. The native owners are linked into libkomira,
+  so no owner library is loaded beside it. A file of the package that
   is missing is a `LibraryLoadError` with the loader's message, which names
   the file; when a Mojo runtime library is missing from `_lib/lib/`, the
   message first says the package is incomplete and names each missing one.
@@ -643,8 +643,7 @@ test `BUCK` declares, so the check set lists the package as that one
 target and a new test changes no generated list.
 
 The Linux wheel is `./buck2 build //python:komira_wheel`: the package and, in
-`komira/_lib/`, `libkomira[dist]` whole: `libkomira.so`, and in `lib/` its
-native owner libraries and the three Mojo runtime libraries, taken from the
+`komira/_lib/`, `libkomira[dist]` whole: `libkomira.so` (the native owners are linked into it), and in `lib/` the three Mojo runtime libraries, taken from the
 toolchain's Mojo package so that runtime and compiler are one build; beside
 `libkomira.so`, the komira/python UDF runtime `libkomira_udf_python.so`
 (`//src/udf_python:komira_udf_python`), which no query opens yet
@@ -663,7 +662,7 @@ expression and the licence files, which are those of the pinned Linux package, t
 being under the same Modular licence), and `libkomira[dist]` for macOS arm64,
 which is `libkomira.dylib` and, in `lib/`, the three Mojo runtime libraries
 (`libAsyncRTRuntimeGlobals.dylib`, `libKGENCompilerRTShared.dylib`,
-`libMSupportGlobals.dylib`) and no native owner libraries. It is tagged
+`libMSupportGlobals.dylib`) and no native owner libraries, as on Linux. It is tagged
 `py3-none-macosx_11_0_arm64`. It is
 built and tested only in the macOS jobs of `.github/workflows/pypi.yml`,
 never in a pull request, and a run publishes it only from main. After the upload, a GitHub-hosted macOS runner installs it from the
@@ -685,12 +684,11 @@ interpreter pinned), from the release workflow only. That test holds:
 | nothing else | no `modular/` directory and no distribution in the environment but komira, pyarrow and protobuf; `import komira` imports neither protobuf nor the plan modules |
 | the library | `abi_version()` is the version of `src/so/abi/komira.tsv`; a Parquet file registers, a missing one raises `KomiraError`; `SELECT 1 AS n` and an aggregate over `tests/fixtures/readings.parquet` answer their rows through pyarrow; a DataFrame of `tests/fixtures/readings.parquet`, filtered, projected, given a computed column, sorted and cut with `head`, answers its two rows through the plan door; a serialized plan renders |
 | the quickstart | `examples/quickstart.py`, run in an empty directory, prints exactly `examples/quickstart.expected` (its version, ABI version and directory filled in) and leaves only the `weather.parquet` it wrote |
-| where it loaded from | `/proc/self/maps` (on macOS, the images dyld has loaded) lists libkomira and its owners (none on macOS, where `lib/` holds exactly the three runtime `.dylib` files) from `komira/_lib`, and the three Mojo runtime libraries from `komira/_lib/lib` |
+| where it loaded from | `/proc/self/maps` (on macOS, the images dyld has loaded) lists libkomira from `komira/_lib` (no owner library is mapped, on either platform), and the three Mojo runtime libraries from `komira/_lib/lib` |
 
 Each `//python:refuses_*` target runs the same install and test on one broken
 case and passes only if it fails with the line it names: no `libkomira.so` in
-the wheel (`refuses_missing_libkomira`), owner libraries off libkomira's run
-path (`refuses_owners_off_run_path`), a Mojo runtime library missing from the
+the wheel (`refuses_missing_libkomira`), a Mojo runtime library missing from the
 wheel (`refuses_missing_runtime_library`), a wheel tagged for another platform
 (`refuses_wheel_of_another_platform`), another distribution installed with the
 wheel (`refuses_other_distribution`), an unmet requirement

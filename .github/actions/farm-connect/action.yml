@@ -1,9 +1,7 @@
 # Connects a GitHub-hosted job to the build farm: joins the tailnet as
 # `tag:ci`, waits (at most `farm-wait-minutes`) for the farm to answer and
 # refuses to go on unless it does, and writes the farm's machine buckconfig for
-# buck2 (docs/ci.md, "The runner"). The buckconfig also carries that wait, as
-# `farm_wait_seconds` under `[komira_ci]`, for the buck2-farm action's wait
-# before it runs a cut command again.
+# buck2 (docs/ci.md, "The runner").
 #
 # Nothing here names the farm. Its address, instance name and worker property
 # sets arrive as inputs, which a workflow takes from repository variables, so no
@@ -66,7 +64,7 @@ inputs:
     required: false
     default: ""
   farm-wait-minutes:
-    description: How long, in whole minutes from 1 to 120, to wait for the farm's port to answer before refusing to build (here, after joining the tailnet), and before the buck2-farm action runs a command cut by a lost connection again (it reads the value from the machine buckconfig). Every wait is reported in the job summary.
+    description: How long, in whole minutes from 1 to 120, to wait for the farm's port to answer before refusing to build (here, after joining the tailnet). Every wait is reported in the job summary.
     required: false
     default: "20"
   tls:
@@ -274,7 +272,6 @@ runs:
         TLS: ${{ inputs.tls }}
         TLS_CA_CERTS: ${{ inputs.tls-ca-certs }}
         FARM_QOS: ${{ inputs.farm-qos }}
-        FARM_WAIT_MINUTES: ${{ inputs.farm-wait-minutes }}
       run: |
         set -eu
         case "$CONCURRENCY" in
@@ -290,15 +287,25 @@ runs:
         dir="$HOME/.buckconfig.d"
         mkdir -p "$dir"
         {
-          # The CI's own key, which buck2 does not read: the buck2-farm action's
-          # longest wait for the farm before it runs a cut command again.
-          echo "[komira_ci]"
-          echo "  farm_wait_seconds = $((FARM_WAIT_MINUTES * 60))"
           echo "[buck2_re_client]"
           echo "  engine_address = $FARM_ADDRESS"
           echo "  action_cache_address = $FARM_ADDRESS"
           echo "  cas_address = $FARM_ADDRESS"
           echo "  instance_name = $FARM_INSTANCE"
+          # How long buck2 takes a blob as held in the farm's CAS without asking
+          # again: an output it was told of (an action-cache hit or a finished
+          # Execute), and a "present" answer to FindMissingBlobs, which it keeps
+          # in a cache emptied once it is older than cas_ttl_secs. buck2
+          # 2026-11-15 defaults to
+          # 3 h, and asks again only for a blob whose time runs out within 45
+          # min, so for over two hours it names a blob the farm no longer holds
+          # in an Execute, which the farm refuses (FAILED_PRECONDITION) and buck2
+          # fails the action. The farm promises no time a blob stays: 300 s is
+          # the window its own design gives a client (komira-ai/kbf
+          # docs/design/pack-index-over-the-store.md, "VERIFIED_FOR"), and under
+          # 45 min buck2 asks before every Execute that names an earlier output.
+          # 0 is no choice: buck2 2026-11-15 reads a TTL of 0 as "not held".
+          echo "  cas_ttl_secs = 300"
           echo "  tls = $TLS"
           if [ -n "$TLS_CA_CERTS" ]; then
             echo "  tls_ca_certs = $TLS_CA_CERTS"
@@ -310,10 +317,15 @@ runs:
           # behind the upload data the client already wrote to the connection.
           # With buck2's default 10 s to answer, a slow but working connection is
           # dropped with every stream on it (KeepAliveTimedOut), and each retry
-          # resends its file from the start. 60 s lets the PING through that
-          # queue; a connection that is really gone is still dropped, 90 s after
-          # its last read.
-          echo "  grpc_keepalive_timeout_secs = 60"
+          # resends its file from the start. A longer wait also carries the
+          # connection through a freeze of the farm's uplink, which stops all
+          # traffic for up to about 70 s at a time: the farm sends progress on a
+          # running action every 10 s (komira-ai/kbf#2507), so after a freeze
+          # the PING's answer arrives with the first bytes through, and a 120 s
+          # wait outlasts a 70 s freeze. A connection that is really gone is
+          # still dropped, 150 s after its last read (30 s to the PING, 120 s
+          # to its answer).
+          echo "  grpc_keepalive_timeout_secs = 120"
           # At most 4 blobs of one action in flight at once (buck2 sends them all
           # at once by default). Fewer streams share the connection, so each blob
           # finishes sooner, and the answers the client reads keep it from

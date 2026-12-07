@@ -8,9 +8,10 @@ error. Nothing here holds a pointer.
 
 - `register_parquet`: bind Parquet files (one file, a glob or a directory)
   into a session's engine under a name, after reading their footers.
-- `register_csv`, `register_json`: bind one CSV or newline-delimited JSON
-  file into a session's engine under a name, schema inferred now, as
-  `read_csv` and `read_json` bind it.
+- `register_csv`, `register_json`: bind a CSV or newline-delimited JSON
+  file, or every file a glob pattern matches, into a session's engine under
+  a name, schema inferred now across the files, as `read_csv` and
+  `read_json` bind it.
 - `register_arrow`: bind a table already in memory (what
   `komira_register_arrow_stream` drained from an Arrow C stream) into a
   session's engine under a name, replacing a table of that name;
@@ -33,7 +34,8 @@ error. Nothing here holds a pointer.
 - `plan_result`: a serialized plan (a `WirePlanEnvelope`) decoded and run on
   a session's engine, with no SQL text anywhere on the way, its answer as
   `sql_result`'s is; an envelope that carries a write target writes its
-  answer to that file and answers the rows written.
+  answer to that file and answers the rows written. In its second form it
+  runs under a caller's `RunControl`, as `sql_result`'s second form does.
 
 Every operation but `plan_render_text` and `register_arrow` (which read no
 file) first calls `probe_codec_libraries` (libz; zstd and lz4 are linked in),
@@ -46,12 +48,11 @@ from arrow.arrow_types import ArrowType
 from aws_core import AwsClock
 from arrow.table import Table
 from arrow.write_target import WriteTarget
-from byte_buffer.file_identity import FileIdentity
 from compression.codec_libraries import probe_codec_libraries
-from csv.csv_options import QUOTE_STYLE_TAG_RFC4180
 from http_core.transport.io_stream import Connector
 from objectstore_gcs import GcsStorageBackend
 from parquet_footers.parquet_files import resolve_parquet_source
+from pipeline_exec.source_parquet import LocalOnlyScanFs
 from plan_ir.logical_plan import LogicalPlan
 from plan_wire import (
     PLAN_WIRE_UDFS_DROPPED,
@@ -61,13 +62,11 @@ from plan_wire import (
     plan_from_bytes,
     schema_to_bytes,
 )
-from scan_source.csv_source import CsvSource
 from scan_source.parquet_source import ParquetSource
-from scan_source.json_source import JsonSource
 from scan_source.source_variant import SourceVariant
 from sdk.parquet_footer import read_parquet_footer
 from sdk_exec.arrow_result import ArrowResult, arrow_result
-from sdk_exec.engine_plan import SqlOutcome, run_plan, run_plan_write
+from sdk_exec.engine_plan import SqlOutcome, run_plan_with, run_plan_write
 from sdk_exec.engine_context import RegisteredTable
 from sdk_exec.engine_sql import STEP_BIND, STEP_EXECUTE, run_sql_with
 from sdk_exec.run_control import RunControl
@@ -77,7 +76,15 @@ from sql.sql_ast import (
     HIVE_PARTITIONING_ON,
     TvfOptions,
 )
-from sql.sql_tvf_bind import csv_tvf_schema, json_tvf_schema
+from sql.sql_tvf_bind import (
+    csv_file_sources,
+    csv_files_schema,
+    csv_tvf_schema,
+    json_file_sources,
+    json_files_schema,
+    json_tvf_schema,
+)
+from sql.sql_tvf_files import CSV_GLOB_NO_MATCH, JSON_GLOB_NO_MATCH, tvf_files
 from sql.sql_url_path import refuse_url_path
 
 from .bindings import forget_table, store_opener
@@ -91,8 +98,9 @@ fixed-size list, struct, map) or a union. Only flat columns are registered,
 as only flat Parquet files are (`register_parquet`)."""
 
 comptime QUERY_CANCELLED = "QUERY_CANCELLED"
-"""The named error of a run its `RunControl` cancelled: `sql_result` raises
-`QUERY_CANCELLED: execute: <the engine's cancelled error>`."""
+"""The named error of a run its `RunControl` cancelled: `sql_result` and
+`plan_result` raise `QUERY_CANCELLED: execute: <the engine's cancelled
+error>`."""
 
 comptime HIVE_PARTITIONING_UNKNOWN = "HIVE_PARTITIONING_UNKNOWN"
 """Refusal of `parquet_source_bytes`: a Hive mode that is none of
@@ -140,10 +148,14 @@ def register_csv(
     has_header: Bool,
     all_varchar: Bool,
 ) raises:
-    """Bind the CSV file at `path` into `session`'s engine as the table `name`.
+    """Bind the CSV file at `path`, or every file the pattern `path` matches,
+    into `session`'s engine as the table `name`.
 
-    The table is the scan `read_csv` builds for the same file and dialect
-    (`csv_binding_bytes` holds the same source): the schema is inferred now
+    `path` is one file or a pattern of `read_parquet`'s syntax (`*`, `?`,
+    `[...]`, `{a,b}`, one `**`); a pattern's files are read in sorted order
+    as one table, their schemas merged (`sql.sql_tvf_files`). The table is the
+    scan `read_csv` builds for the same name and dialect (for one file,
+    `csv_binding_bytes` holds the same source): the schema is inferred now
     from a bounded prefix of an uncompressed file (a compressed one is read
     whole), `delimiter` and `has_header` are the dialect the file is read
     with, and `all_varchar` makes every column a string. A query on the
@@ -156,38 +168,43 @@ def register_csv(
         `TABLE_NAME_EMPTY` for an empty `name`; `TABLE_ALREADY_REGISTERED`
         when the session already holds a table of that name (of any kind);
         the inference's own error for a file that is missing, unreadable or
-        has no column; `compression: cannot load <soname>: <loader error>`
-        when a codec library cannot be loaded; `STORAGE_URL_REFUSED` when
-        `path` is a URL (`s3://...`), before anything is read. Nothing is
-        registered then.
+        has no column; `CSV_GLOB_NO_MATCH` for a pattern that matches no
+        file; `CSV_FILES_SCHEMA_MISMATCH` for files whose columns differ;
+        `compression: cannot load <soname>: <loader error>` when a codec
+        library cannot be loaded; `STORAGE_URL_REFUSED` when `path` is a URL
+        (`s3://...`), before anything is read. Nothing is registered then.
     """
     refuse_url_path(path, "CSV")
     probe_codec_libraries()
     _check_name_free(session, name)
-    session.engine.catalog.add_source(
-        name, _csv_source(path, delimiter, has_header, all_varchar)
+    session.engine.catalog.add_sources(
+        name, _csv_sources(path, delimiter, has_header, all_varchar)
     )
 
 
 def register_json(mut session: Session, name: String, path: String) raises:
-    """Bind the newline-delimited JSON file at `path` into `session`'s engine
-    as the table `name`.
+    """Bind the newline-delimited JSON file at `path`, or every file the
+    pattern `path` matches, into `session`'s engine as the table `name`.
 
-    The table is the scan `read_json` builds for the same file
-    (`json_binding_bytes` holds the same source): the schema is inferred now
-    from the leading records. A query on the session then reads it by name,
+    `path` is one file or a pattern, as for `register_csv`. The table is the
+    scan `read_json` builds for the same name (for one file,
+    `json_binding_bytes` holds the same source): the schema is inferred now
+    from the leading records of each file, the keys of all of them in the
+    order first seen. A query on the session then reads it by name,
     found without regard to case.
 
     Raises:
         As `register_csv`, with the JSON inference's own error for a file
-        that is missing, unreadable or holds no object, and `compression:
+        that is missing, unreadable or holds no object, `JSON_GLOB_NO_MATCH`
+        for a pattern that matches no file, `JSON_FILES_SCHEMA_MISMATCH` for a
+        key two files type apart, and `compression:
         cannot load <soname>: <loader error>` when a codec library cannot be
         loaded. Nothing is registered then.
     """
     refuse_url_path(path, "JSON")
     probe_codec_libraries()
     _check_name_free(session, name)
-    session.engine.catalog.add_source(name, _json_source(path))
+    session.engine.catalog.add_sources(name, _json_sources(path))
 
 
 def register_arrow(mut session: Session, name: String, var table: Table) raises:
@@ -250,39 +267,58 @@ def _check_name_free(session: Session, name: String) raises:
         )
 
 
-def _csv_source(
-    path: String, delimiter: UInt8, has_header: Bool, all_varchar: Bool
-) raises -> SourceVariant:
-    """The source of a CSV file, as `read_csv` binds it: the inferred schema
-    (every column a string with `all_varchar`), the file's mtime as its
-    snapshot, and the dialect it is read with."""
+def _csv_options(
+    delimiter: UInt8, has_header: Bool, all_varchar: Bool
+) -> TvfOptions:
+    """The `read_csv` options of a registration's dialect."""
     var opts = TvfOptions()
     opts.delimiter = delimiter
     opts.has_header = has_header
     opts.all_varchar = all_varchar
-    var schema = csv_tvf_schema(path, opts)
-    var source = CsvSource(
-        String(path),
-        schema^,
-        mtime_ns=UInt64(FileIdentity.stat_path(path).mtime_ns),
-        quote_style_tag=QUOTE_STYLE_TAG_RFC4180,
-        delimiter=delimiter,
-        has_header=has_header,
-    )
-    return SourceVariant(source^)
+    return opts^
+
+
+def _csv_sources(
+    path: String, delimiter: UInt8, has_header: Bool, all_varchar: Bool
+) raises -> List[SourceVariant]:
+    """The sources of the CSV files `path` names (one file, or every file a
+    pattern matches, sorted), as `read_csv` binds them: one schema inferred
+    across the files (every column a string with `all_varchar`), each file's
+    mtime as its snapshot, and the dialect they are read with."""
+    var opts = _csv_options(delimiter, has_header, all_varchar)
+    var files = tvf_files(path, CSV_GLOB_NO_MATCH)
+    var schema = csv_files_schema(files, opts)
+    return csv_file_sources(files, schema, opts)
+
+
+def _json_sources(path: String) raises -> List[SourceVariant]:
+    """The sources of the newline-delimited JSON files `path` names (one file,
+    or every file a pattern matches, sorted), as `read_json` binds them: one
+    schema inferred across the files' leading records, and each file's mtime
+    as its snapshot."""
+    var files = tvf_files(path, JSON_GLOB_NO_MATCH)
+    var schema = json_files_schema(files)
+    return json_file_sources(files, schema)
+
+
+def _csv_source(
+    path: String, delimiter: UInt8, has_header: Bool, all_varchar: Bool
+) raises -> SourceVariant:
+    """The source of the one CSV file `path`, as `read_csv` binds it."""
+    var opts = _csv_options(delimiter, has_header, all_varchar)
+    var files = List[String]()
+    files.append(path.copy())
+    var sources = csv_file_sources(files, csv_tvf_schema(path, opts), opts)
+    return sources.pop(0)
 
 
 def _json_source(path: String) raises -> SourceVariant:
-    """The source of a newline-delimited JSON file, as `read_json` binds it:
-    the schema inferred from the leading records and the file's mtime as its
-    snapshot."""
-    var schema = json_tvf_schema(path)
-    var source = JsonSource(
-        String(path),
-        schema^,
-        mtime_ns=UInt64(FileIdentity.stat_path(path).mtime_ns),
-    )
-    return SourceVariant(source^)
+    """The source of the one newline-delimited JSON file `path`, as
+    `read_json` binds it."""
+    var files = List[String]()
+    files.append(path.copy())
+    var sources = json_file_sources(files, json_tvf_schema(path))
+    return sources.pop(0)
 
 
 def parquet_schema_bytes(path: String) raises -> List[UInt8]:
@@ -511,9 +547,10 @@ def sql_result_with[
 
 
 def is_cancelled_error(text: String) -> Bool:
-    """Whether `text` is the error `sql_result` raises for a cancelled run:
-    it starts with `QUERY_CANCELLED: `. No other error of `sql_result` does,
-    since those start with a step name or the export check's own words."""
+    """Whether `text` is the error `sql_result` or `plan_result` raises for a
+    cancelled run: it starts with `QUERY_CANCELLED: `. No other error of
+    either does, since those start with a step name or the export check's own
+    words."""
     return text.startswith(String(QUERY_CANCELLED) + ": ")
 
 
@@ -524,7 +561,8 @@ def plan_result(mut session: Session, var plan_bytes: List[UInt8]) raises -> Arr
 
     The envelope is decoded with `plan_wire.plan_envelope_from_bytes` (the
     wire's admission, value and UDF checks) and then optimized, lowered and run
-    in-process (`sdk_exec.engine_plan.run_plan`); it is never turned into SQL
+    in-process (`sdk_exec.engine_plan.run_plan_with` over the local file system,
+    as `run_plan` runs it); it is never turned into SQL
     text, and the SQL front end does not run. A scan carries its own source, so
     the plan needs no table registered on the session. The result owns its
     batches and keeps no reference to the session.
@@ -554,6 +592,27 @@ def plan_result(mut session: Session, var plan_bytes: List[UInt8]) raises -> Arr
         the column when a result column cannot cross the stream
         (`arrow_result`), which the session does not record.
     """
+    return plan_result(session, plan_bytes^, RunControl())
+
+
+def plan_result(
+    mut session: Session, var plan_bytes: List[UInt8], control: RunControl
+) raises -> ArrowResult:
+    """`plan_result` under `control`: the run polls the control's cancel token
+    and counts its segments into the control's progress; an envelope with a
+    write target is run the same way, and a run the cancel stopped writes no
+    file.
+
+    Raises:
+        Error `QUERY_CANCELLED: execute: <reason>` when the run is refused at
+        step `execute` and the control is cancelled (the cancel stopped the
+        run, or came while it failed for a reason of its own, a write's
+        included), recorded on the session with step `execute` and code
+        `QUERY_CANCELLED`, as `sql_result` under a control raises it; a cancel
+        that comes after the run's last check leaves an answer standing. A plan refused before it runs (`decode`,
+        `bind`, `optimize`, `lower`) raises `<step>: <reason>` as without a
+        control, and so does every other refusal.
+    """
     probe_codec_libraries()
     var plan: LogicalPlan
     var target: Optional[WriteTarget]
@@ -576,11 +635,21 @@ def plan_result(mut session: Session, var plan_bytes: List[UInt8]) raises -> Arr
         raise Error(session.last_error())
     var outcome: SqlOutcome
     if target:
-        outcome = run_plan_write(session.engine, plan^, target.value())
+        outcome = run_plan_write(
+            session.engine, plan^, target.value(), LocalOnlyScanFs(), control
+        )
     else:
-        outcome = run_plan(session.engine, plan^)
+        outcome = run_plan_with(session.engine, plan^, LocalOnlyScanFs(), control)
     if outcome.refusal:
         ref refusal = outcome.refusal.value()
-        session.set_refusal(refusal.step, refusal.reason.copy())
+        if refusal.step == String(STEP_EXECUTE) and control.is_cancelled():
+            # As in `sql_result_with`: the cancel's name leads the text, so
+            # `error_code` reads it as the code; the step stays `execute`.
+            session.set_error(
+                String(QUERY_CANCELLED) + ": " + refusal.step + ": " + refusal.reason,
+                step_number(refusal.step),
+            )
+        else:
+            session.set_refusal(refusal.step, refusal.reason.copy())
         raise Error(session.last_error())
     return arrow_result(outcome^)

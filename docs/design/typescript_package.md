@@ -27,14 +27,14 @@ Fixed before this design, and not reopened here:
   stream as the result ([libkomira_run_abi.md](libkomira_run_abi.md)). This design adds no
   libkomira call.
 - **The package is self-contained.** The owner ruled that every language package carries one
-  self-contained native directory: `libkomira`, its native owners and the three Mojo runtime
+  self-contained native directory: `libkomira` (its native owners linked in, one file like macOS) and the three Mojo runtime
   libraries (`libKGENCompilerRTShared`, `libAsyncRTRuntimeGlobals`, `libMSupportGlobals`), which
   loads from any location with nothing installed beyond the host's system C and C++ libraries.
   The owner also ruled that komira may redistribute those libraries. Their licence files and
   notice are the wheel's (§3).
   - The directory is one build output, the self-contained directory of the libkomira target
     (`//src/so:libkomira[dist]`). The wheel is its first user: `//python:komira_wheel` copies it whole
-    to `komira/_lib/`, with `libkomira.so` at the top and the native owners and the three Mojo runtime
+    to `komira/_lib/`, with `libkomira.so` at the top (the native owners are linked into it) and the three Mojo runtime
     libraries in `lib/`, and requires no distribution of Modular's ([python/BUCK](../../python/BUCK),
     komira-ai/komira#2139, komira-ai/komira#2151).
   - The npm platform packages copy the same directory (§3).
@@ -193,12 +193,13 @@ Fixed before this design, and not reopened here:
 
 ### The library under it
 
-- **EXISTS** `libkomira` is at ABI 1.11, with twenty-seven exports
+- **EXISTS** `libkomira` is at ABI 1.12, with the exports of its golden
   ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)).
   - `komira_sql_stream` (1.3) runs SQL text and answers an Arrow C stream.
     `komira_sql_stream_run` (1.6) runs it under a run handle that another thread cancels
     (`komira_run_cancel`, status -6) and reads the progress of (`komira_run_progress`).
   - `komira_plan_stream` (1.8) runs a serialized logical plan and answers the same way.
+    `komira_plan_stream_run` (1.12) runs it under a run handle, as `komira_sql_stream_run` runs SQL.
   - `komira_ctx_new_with_options` (1.4) creates a context with the engine's worker count and
     memory budget as arguments (0 is the host's own value).
   - `komira_register_csv` and `komira_register_json` (1.5) bind a CSV or newline-delimited JSON
@@ -211,8 +212,8 @@ Fixed before this design, and not reopened here:
     `WireBoundSource` (a Parquet location), replacing a table of that name.
   - `komira_parquet_source` (1.11) answers the `WireParquetSource` of the Parquet files a glob or
     a directory names: the sorted files, their schema and their Hive partition columns.
-  - On linux-x86_64 it is 3.8 MB, with run path `$ORIGIN/lib:$ORIGIN`, and its eleven native owners
-    sit in `lib/` beside it ([src/so/README.md](../../src/so/README.md)).
+  - On linux-x86_64 it is one file with its native owners' C linked in, as on macOS, with run path
+    `$ORIGIN/lib:$ORIGIN`; its size is in the table of [src/so/README.md](../../src/so/README.md).
   - It needs the three Mojo runtime libraries at load time: `libKGENCompilerRTShared`,
     `libAsyncRTRuntimeGlobals` and `libMSupportGlobals`
     ([mojo_runtime_pypi_vs_conda.md](mojo_runtime_pypi_vs_conda.md)). The self-contained directory
@@ -416,7 +417,7 @@ the host.
 | package (decision D1) | holds | `os` / `cpu` / `libc` |
 |---|---|---|
 | `@komira-ai/komira` | the compiled JavaScript, `.d.ts` types, `README.md`, `LICENSE`, `NOTICE` | none |
-| `@komira-ai/komira-linux-x64-gnu` | `komira_addon.node` and the self-contained native directory: `libkomira.so`, the eleven native owners and the three Mojo runtime libraries, laid out as the directory lays them out; the licence files | `linux` / `x64` / `glibc` |
+| `@komira-ai/komira-linux-x64-gnu` | `komira_addon.node` and the self-contained native directory: `libkomira.so` (its native owners linked in) and the three Mojo runtime libraries, laid out as the directory lays them out; the licence files | `linux` / `x64` / `glibc` |
 | `@komira-ai/komira-linux-arm64-gnu` | the same, for aarch64 | `linux` / `arm64` / `glibc` |
 | `@komira-ai/komira-darwin-arm64` | `komira_addon.node` and the directory, with `libkomira.dylib`; the licence files | `darwin` / `arm64` |
 
@@ -436,7 +437,7 @@ the host.
   install scripts by default, `--ignore-scripts` skips them, and the files would come from
   somewhere no test of the package ran.
 - **Size.** A platform package is about 6 MB unpacked on linux-x64: the library is 3.5 MB, the
-  owners 0.5 MB and the three runtime libraries about 2 MB *(inferred: the first two from the
+  owners 0.5 MB (they are now linked into the library, not shipped beside it) and the three runtime libraries about 2 MB *(inferred: the first two from the
   linux-x86_64 table of [src/so/README.md](../../src/so/README.md), the third from the sizes in
   [mojo_runtime_pypi_vs_conda.md](mojo_runtime_pypi_vs_conda.md); nothing has been packed)*.
 
@@ -480,7 +481,7 @@ the host.
   2. it loads `komira_addon.node` from that directory;
   3. it calls the addon's `load` with the path of `libkomira` in the copied directory.
 - The directory loads from any location with nothing else installed: the library's run path
-  (`$ORIGIN/lib:$ORIGIN`, `@loader_path/lib` on macOS) finds its owners and the three runtime
+  (`$ORIGIN/lib:$ORIGIN`, `@loader_path/lib` on macOS) finds the three runtime
   libraries inside it. That is the directory's own property, and its own test in the change that
   builds it holds it. The npm package adds no preload, no search for a runtime, and no second
   directory.
@@ -532,7 +533,7 @@ is under [D2](#d2-where-the-mojo-runtime-comes-from). What follows from the ruli
   and its License-Expression is `Apache-2.0 AND LicenseRef-Modular-Proprietary`
   ([python/README.md](../../python/README.md)). The npm package rule copies the wheel's licence files
   rather than keeping a second set.
-- `NOTICE` reproduces the notices of snappy, Brotli and libc++, which are inside the native owners
+- `NOTICE` reproduces the notices of snappy, Brotli and libc++, which are inside libkomira's linked-in native owners
   ([wheel_licence_audit.md](wheel_licence_audit.md)), and its last section is on the Mojo runtime
   libraries the wheel carries. Whatever `NOTICE` holds, the npm packages copy. No npm change edits
   `NOTICE`.
@@ -573,7 +574,7 @@ top-level `pypi.yml` and the macOS arm64 wheel by `pypi-macos-arm64.yml`, each t
     `NOTICE`.
   - Its native input is the self-contained directory of the libkomira target, the one the wheel
     copies. The rule takes the directory as one input and copies it
-    whole; it never assembles the library, owners and runtime from separate targets.
+    whole; it never assembles the library and runtime from separate targets.
   - It reads the tarball back. The ELF policy of `wheel_file` for that directory
     (`DIST_NATIVE_NEEDS` in [packaged.bzl](../../tools/build/package/libkomira/packaged.bzl), which python/BUCK and node/BUCK load) applies to the platform packages: the glibc floor; every run path at
     `$ORIGIN` or under it; every NEEDED a member or a system library, so the three runtime
@@ -934,7 +935,7 @@ Whichever option is ruled, the go itself is one reviewed change: `release/npm_pu
 
 ## What must always hold?
 
-- The packages carry the self-contained native directory (`libkomira`, its native owners and the
+- The packages carry the self-contained native directory (`libkomira`, with its native owners linked in, and the
   three Mojo runtime libraries), the addon, the licence files and the compiled JavaScript, and no
   other file of Modular's distribution.
 - `npm install` is the only step. Nothing is downloaded after it, at install time or at run time.
