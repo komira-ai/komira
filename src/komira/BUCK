@@ -16,6 +16,10 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_shared_lib")
 # library binding to the program's runtime.
 #
 # The welded tests (each file's header says what it holds):
+# - test_case_plan: the plan of when/then/otherwise, its types and each of
+#   its refusals, with no library.
+# - test_case_windows: when, over, broadcast aggregates and rank against
+#   libkomira itself.
 # - test_display: the printer's exact text, chunks, the row limit, every type
 #   name and reader, and a Result whose cell cannot be printed.
 # - test_files: what `files` keeps, refuses and sends.
@@ -43,6 +47,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_shared_lib")
 #   (//src/tests/helpers/komira_test_oracle:frame_stats).
 # - test_statistics_plan: the plans of those statistics, and each of their
 #   refusals, with no library.
+# - test_windows_plan: the plans of over, broadcast aggregates and rank, the
+#   sort kept through them, and each of their refusals, with no library.
 # - test_working_directory: a relative location with no working directory.
 mojo_library(
     name = "komira",
@@ -71,6 +77,8 @@ mojo_library(
     ],
     lib_dirs = ["//src/so:libkomira[mojo_host_dist]"],
     test_srcs = [
+        "tests/test_case_plan.mojo",
+        "tests/test_case_windows.mojo",
         "tests/test_display.mojo",
         "tests/test_files.mojo",
         "tests/test_frame.mojo",
@@ -86,6 +94,7 @@ mojo_library(
         "tests/test_sink.mojo",
         "tests/test_statistics.mojo",
         "tests/test_statistics_plan.mojo",
+        "tests/test_windows_plan.mojo",
         "tests/test_working_directory.mojo",
     ],
     test_data = {

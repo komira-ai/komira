@@ -10,7 +10,9 @@ What it holds:
 - every refusal by name, with its code and exact message: a ddof that is
   neither 0 nor 1, polars' default interpolation and every method but
   "linear", a fraction outside 0 to 1, and a statistic of a column that is not
-  a number; and how each is spelled in a refusal.
+  a number, a statistic over rows (inside `over`, or beside a column of
+  `select`, `with_columns` or `filter`), which no window function computes;
+  and how each is spelled in a refusal.
 """
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -19,8 +21,10 @@ from komira import col
 from komira._build import build
 from komira._plan import (
     AGG,
+    FILTER,
     SELECT,
     Verb,
+    WITH_COLUMNS,
     describe,
     encode,
     field,
@@ -189,6 +193,39 @@ def test_each_statistic_is_spelled_in_a_refusal() raises:
     assert_equal(describe(col("n").std()), 'col("n").std()')
     assert_equal(describe(col("n").var(ddof=0)), 'col("n").var()')
     assert_equal(describe(col("n").quantile(0.5, "linear")), 'col("n").quantile()')
+
+
+def _verb_refusal(kind: Int, var exprs: List[Expr]) raises -> KomiraError:
+    var verbs = List[Verb]()
+    verbs.append(verb(kind, exprs^))
+    var src = _source()
+    try:
+        _ = build(src^, verbs)
+    except err:
+        return err^
+    return KomiraError(Stage.RUNTIME, "built")
+
+
+comptime _NO_WINDOW = " over rows (a window) is not supported: the plan has no window function for it; aggregate it in group_by().agg(...) and join the result"
+
+
+def test_a_statistic_over_rows_is_refused_by_name() raises:
+    # Inside over(): the engine has no window function for it, so it is not
+    # built as another window.
+    var e = _verb_refusal(WITH_COLUMNS, [col("fare").median().over("city")])
+    assert_equal(e.code.value(), "EXPRESSION_UNSUPPORTED")
+    assert_true(e.stage == Stage.BIND)
+    assert_equal(String(e), 'with_columns: median() of "fare"' + _NO_WINDOW)
+    e = _verb_refusal(WITH_COLUMNS, [col("n").quantile(0.5, "linear").over("city").alias("q")])
+    assert_equal(String(e), 'with_columns: quantile() of "n"' + _NO_WINDOW)
+    # Beside a column: a broadcast, the window of the whole frame.
+    e = _verb_refusal(SELECT, [col("n"), col("fare").std()])
+    assert_equal(e.code.value(), "EXPRESSION_UNSUPPORTED")
+    assert_equal(String(e), 'select: std() of "fare"' + _NO_WINDOW)
+    e = _verb_refusal(WITH_COLUMNS, [col("fare").var(ddof=0)])
+    assert_equal(String(e), 'with_columns: var() of "fare"' + _NO_WINDOW)
+    e = _verb_refusal(FILTER, [col("fare") > col("fare").median()])
+    assert_equal(String(e), 'filter: median() of "fare"' + _NO_WINDOW)
 
 
 def main() raises:
