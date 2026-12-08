@@ -1,6 +1,8 @@
 """`LazyFrame`: a polars-shaped query over Parquet, CSV or newline-delimited
-JSON files, run by the library as a logical plan (komira_plan_stream), whose
-rows `collect` answers or a sink writes to a file.
+JSON files, run by the library as a logical plan (komira_plan_stream_run under
+a run handle, or komira_plan_stream on a library of ABI 1.11), whose rows
+`collect` answers or a sink writes to a file. A Ctrl-C cancels the plan of a
+sink as it does that of `collect`.
 
     from komira import col, scan_parquet
 
@@ -14,6 +16,9 @@ builds the plan and runs it, and returns the `Result`. The verbs are polars':
 `filter`, `select`, `with_columns`, `group_by(...).agg(...)`, `sort`,
 `head`, `unique` and `drop_nulls`. As in komira's Python frames, there is no row order unless `sort`
 gives one, so `head` on an unsorted frame returns some `n` rows.
+
+`collect()` runs the plan under a run handle: Ctrl-C while it runs cancels it,
+and `collect(progress=p)` gives the run's plan segments to `p`, a `Progress`.
 
 `scan_parquet`, `scan_csv` and `scan_ndjson` start a frame; `sink_parquet`,
 `sink_csv` and `sink_ndjson` run it and write its rows to a file, through the
@@ -42,12 +47,13 @@ from ._plan import (
     verb,
     write_target,
 )
-from ._run import CSV, NDJSON, Scan, parquet_scan, run_frame, write_frame
+from ._run import CSV, NDJSON, Scan, parquet_scan, run_frame, run_frame_reporting, write_frame
 from ._sink import csv_options, parquet_codec, path_of, shown, text_codec, write_options
 from .expr import Expr, col
 from .files import _scheme_length, files
+from .progress import Progress
 from .result import Result
-from .session import Session
+from ._session import Session
 
 
 struct LazyFrame(Copyable, Movable):
@@ -153,9 +159,26 @@ struct LazyFrame(Copyable, Movable):
         return self.drop_nulls(names)
 
     def collect(self) raises KomiraError -> Result:
-        """Runs the query in a new Session and returns its answer."""
+        """Runs the query in a new Session and returns its answer.
+
+        The plan runs under a run handle (libkomira ABI 1.12): a Ctrl-C
+        (SIGINT) while it runs cancels it, and `collect` raises QUERY_CANCELLED
+        at stage RUNTIME, the answer dropped. SIGINT's action, the one that
+        ends the program or a handler of the program's own, is set aside while the
+        plan runs and put back after; a program that ignores SIGINT keeps
+        that, and its plan runs on. On a library of ABI 1.11 the plan cannot
+        be interrupted."""
         var session = Session()
         return run_frame(session._lib, session._ctx, self._scan, self._verbs)
+
+    def collect[P: Progress](self, mut progress: P) raises KomiraError -> Result:
+        """`collect`, with `progress(done, total)` called with the plan
+        segments the run finished and the segments its plan has, as the
+        `Progress` trait says. A KomiraError `progress` raises cancels the
+        run and is raised from here. A library of ABI 1.11 has no run handle
+        to read the progress from: LIBRARY_VERSION_UNSUPPORTED."""
+        var session = Session()
+        return run_frame_reporting(session._lib, session._ctx, self._scan, self._verbs, progress)
 
     # Each sink runs the query in a new Session, as `collect` does, and the
     # library writes its rows to the file `path`: a local path, made absolute
