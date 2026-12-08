@@ -6,7 +6,7 @@ newline-delimited JSON files, and frames and Arrow data in memory
 as Arrow (pyarrow). `Session.add_sql_binding` binds a SQL name to a
 `files` source: Parquet objects of `s3://` or Azure, read with a named
 credential (`AwsKeys`, `AzureKey`, `AzureSas`, ...). The pandas-shaped `DataFrame` reads the same files
-(`read_parquet`, `read_csv`, `read_json`), reads a SQLite file by
+(`read_parquet`, `read_csv`, `read_json`, `read_feather`), reads a SQLite file by
 `sqlite:` connection string (`read_sql`, `read_sql_query`, `read_sql_table`), groups and reduces them
 (`groupby`, `agg`), stacks frames (`concat`), melts wide columns into long
 rows (`melt`), and builds a plan that runs, with no SQL, at
@@ -41,7 +41,7 @@ from ._errors import (
     UnsupportedCpuError,
     UnsupportedOperation,
 )
-from ._frame import DataFrame, concat, melt, read_csv, read_json, read_parquet
+from ._frame import DataFrame, concat, melt, read_csv, read_feather, read_json, read_parquet
 from ._groupby import GroupBy
 from ._refusals import MODULE as _MODULE_REFUSALS
 from ._refusals import refused as _refused
@@ -110,6 +110,7 @@ __all__ = [
     "files",
     "melt",
     "read_csv",
+    "read_feather",
     "read_json",
     "read_parquet",
     "read_sql",

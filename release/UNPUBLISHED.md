@@ -187,6 +187,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`mysql_wire`](../src/mysql_wire/) | depends on an unpublished library | imports `async_rt`, `http_core` |
 | [`net`](../src/net/) | depends on an unpublished library | imports `async_rt` |
 | [`notify_client`](../src/notify_client/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `oauth` |
+| [`notify_signal`](../src/notify_signal/) | depends on an unpublished library | imports `http_auth`, `http_core`, `oauth`, `relay`, `relay_sdk` |
 | [`oauth`](../src/oauth/) | depends on an unpublished library | imports `jose`, `jwks` |
 | [`objectstore`](../src/objectstore/) | native dependency pending | owns C (_objectstore_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
 | [`objectstore_gcs`](../src/objectstore_gcs/) | depends on an unpublished library | imports `async_rt`, `fs`, `gcp_core`, `gcp_storage`, `grpc`, `http_client`, `http_core`, `objectstore`, `plan_expr` |
@@ -232,6 +233,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`push_provider`](../src/push_provider/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`rate_limit`](../src/rate_limit/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`relay`](../src/relay/) | depends on an unpublished library | imports `async_rt` |
+| [`relay_sdk`](../src/relay_sdk/) | depends on an unpublished library | imports `async_rt`, `http_auth`, `http_client`, `http_core`, `jose`, `oauth`, `relay` |
 | [`resource_gate`](../src/resource_gate/) | depends on an unpublished library | imports `async_rt`, `authz_api`, `http_core`, `http_server` |
 | [`row_format`](../src/row_format/) | depends on an unpublished library | imports `arrow`, `scan_source`, `udf` |
 | [`scan_planning`](../src/scan_planning/) | depends on an unpublished library | imports `arrow`, `fs`, `plan_expr` |

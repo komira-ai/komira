@@ -23,7 +23,11 @@ finds the stream taken waits for.
 On a library of ABI 1.6 or later, `sql` runs its statement under a run handle
 (`_run.run_sql`): a Ctrl-C while it runs cancels the run, and a `progress`
 callback is given the run's plan segments. On an older library it runs the
-statement with `komira_sql_stream`, which cannot be interrupted.
+statement with `komira_sql_stream`, which cannot be interrupted. A frame's
+plan (`_plan_stream`, the terminal of `DataFrame.materialize`,
+`LazyFrame.collect` and the frame writes) runs the same way under a run
+handle on a library of ABI 1.12 or later (`_run.run_plan`), and with
+`komira_plan_stream` on an older one.
 """
 
 from __future__ import annotations
@@ -294,13 +298,27 @@ class Session:
         except _arrow.stream_errors() as e:
             raise KomiraError(str(e)) from e
 
-    def _plan_stream(self, plan: bytes) -> Result:
-        """Runs the serialized plan `plan` (`komira_plan_stream`: no SQL front
-        end) and returns its answer as a `Result`, unread. This is the
-        terminal of a DataFrame (komira/_frame.py); a refusal raises the
-        engine's error, as `sql` does."""
+    def _plan_stream(self, plan: bytes, progress: Callable[[int, int], object] | None = None) -> Result:
+        """Runs the serialized plan `plan` (no SQL front end) and returns its
+        answer as a `Result`, unread. This is the terminal of a frame
+        (komira/_frame.py, komira/pl/_frame.py); a refusal raises the
+        engine's error, as `sql` does.
+
+        On a library of ABI 1.12 or later the plan runs under a run handle
+        (`komira_plan_stream_run`, `_run.run_plan`), so Ctrl-C and `progress`
+        are as in `sql`. On an older library it runs with
+        `komira_plan_stream` on the calling thread, which cannot be
+        interrupted, and a `progress` raises `KomiraError` naming ABI 1.12. A
+        `progress` that is not callable is a `TypeError`, raised before the
+        library is called."""
+        if progress is not None and not callable(progress):
+            raise TypeError("progress must be callable, not {}".format(type(progress).__name__))
         with self._held():
-            stream = self._native.plan_stream(self._live(), plan)
+            ctx = self._live()
+            if progress is not None or self._native.has("komira_plan_stream_run"):
+                stream = _run.run_plan(self._native, ctx, plan, progress)
+            else:
+                stream = self._native.plan_stream(ctx, plan)
         try:
             return Result(_arrow.import_stream(stream))
         except _arrow.stream_errors() as e:
@@ -398,6 +416,13 @@ class Session:
             self._native._fn("komira_add_sql_binding")
             self._seal(ctx, source._credential)
             self._native.add_sql_binding(ctx, name, wire)
+
+    def _arrow_binding(self, path: str) -> bytes:
+        """The `WireScanBinding` bytes of the local Arrow IPC file at the
+        absolute `path` (`komira_arrow_binding`, ABI 1.13): its columns at the
+        footer's types, read now."""
+        with self._held():
+            return self._native.arrow_binding(self._live(), path)
 
     def _seal_credential(self, credential: _Credential | _BuiltIn) -> None:
         """Makes `credential` the session's value of its name, replacing any

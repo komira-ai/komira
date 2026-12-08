@@ -564,7 +564,7 @@
     "status": "works",
     "forms": {
       "sql": {"status": "works"},
-      "python": {"status": "partial", "issues": ["komira-ai/komira#2371"]},
+      "python": {"status": "works"},
       "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
