@@ -1,0 +1,22 @@
+{
+ "ldt1": {
+  "type": "datetime-local",
+  "value": "2027-05-27T07:32:00"
+ },
+ "ldt2": {
+  "type": "datetime-local",
+  "value": "2027-05-27T00:32:00.999999"
+ },
+ "space": {
+  "type": "datetime-local",
+  "value": "2027-05-27T07:32:00"
+ },
+ "millis": {
+  "type": "datetime-local",
+  "value": "2027-05-27T07:32:00.5"
+ },
+ "end-of-day": {
+  "type": "datetime-local",
+  "value": "2099-12-31T23:59:59"
+ }
+}

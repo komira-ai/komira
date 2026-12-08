@@ -1,0 +1,5 @@
+[product]
+type = { name = "Nail" }
+
+[product2]
+type.name = "Nail"

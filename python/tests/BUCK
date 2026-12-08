@@ -16,7 +16,7 @@ _SUITE = {}
 py_test = register(_py_test, _SUITE)
 python_binding_test = register(_python_binding_test, _SUITE)
 
-# libkomira with the Mojo runtime and its native owners in lib/ beside it: the
+# libkomira with the Mojo runtime in lib/ beside it: the
 # directory the loader is given.
 LIBKOMIRA = "komira//src/so:libkomira[runnable]"
 
