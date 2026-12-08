@@ -185,6 +185,9 @@ call is one the C interface already has.
 | `LazyFrame.collect() -> Result` | builds the frame's logical plan, a `komira.plan.v1.WirePlanEnvelope`, in Mojo from the published `plan_proto`, and runs it in a new `Session` of its own | `komira_parquet_source` (1.11), read by the two-call protocol, for the scan's schema and source; then `komira_plan_stream` (1.8); for a CSV or JSON frame, `komira_csv_binding` or `komira_json_binding` (1.1), read the same way, in place of `komira_parquet_source` |
 | `LazyFrame.sink_parquet(path, *, compression = "zstd", ...)`, `sink_csv(path, *, ...)` and `sink_ndjson(path, *, ...)` | run the frame in a new `Session` and write its rows to the file `path`, with polars' keywords; a keyword at a value komira does not write is refused (`ARGUMENT_INVALID`) before any call | as `collect`, with the envelope's write target (version 5); the library answers one row of `Count` |
 | `Expr`, `col(name)`, `lit(value)` and `len()` | a value tree: `==` `!=` `<` `<=` `>` `>=`, `&` `\|` `~`, `+` `-` `*`, `alias`, the aggregates `sum`, `mean`, `min`, `max` and `count`, and `is_null`, `is_not_null`, `fill_null` and `cast`. An Int, Float64, String or Bool beside an `Expr` is a literal | none |
+| `Expr.str` and `Expr.dt` | polars' string functions `to_lowercase`, `to_uppercase`, `len_chars`, `starts_with`, `ends_with` and `contains(literal=True)`, and the temporal `truncate("1d" \| "1w" \| "1mo")`, each an `Expr` | none |
+| `Expr.str.strip_chars`, `strip_chars_start` and `strip_chars_end`, and `+` of two Strings | polars' trims of whitespace or of the characters given, and the join of two Strings (or a String and a literal), NULL where either is; each an `Expr` | none |
+| `when(condition).then(value)...otherwise(value)`, `Expr.over(partition_by, *, order_by, ...)` and `Expr.rank(method, *, descending, seed)` | polars' CASE and windows, each an `Expr`: an aggregate inside `over` is its partition's, broadcast over its rows, and one beside a column in `select`, `with_columns` or `filter` is the whole frame's | none |
 | `Session(threads: Optional[Int] = None, memory_limit: Optional[Int] = None)` | one engine in the shared library; `Movable`, not `Copyable`; dropping it frees the context | `komira_ctx_new` (1.0), or `komira_ctx_new_with_options(threads, memory_limit)` (1.4) when either is given; `komira_ctx_free` (1.0) on drop |
 | `files(location: String) -> Files`, and `Files.location()` | a source value; it does no I/O. `scan_parquet` makes its location the same way, and slice 4 gives it a credential | none: it holds the location |
 | `Result`, and `Result(table)` | the answer of `collect`: `num_rows()`, `num_columns()`, `column_names()`, `table()` (a `ref [self] Table`), and `Writable` for `print` | the stream's batches, read once and released (§3) |
@@ -231,6 +234,23 @@ its credential. The behaviour, as the package README states it:
   `is_not_null`), and the expressions `is_null`, `is_not_null`, `fill_null` (a CASE in polars'
   common type of its branches) and `cast` (komira.pl's dtype names; `strict=False` a TRY_CAST).
   Names, semantics and refusals are komira.pl's. `join` and `concat` are next.
+- **Strings and dates.** **EXISTS** (slice 3). `.str`: `to_lowercase`, `to_uppercase` and
+  `len_chars` (the engine's `lower`, `upper` and `length`), and `starts_with`, `ends_with` and
+  `contains(literal=True)` (its string tests); `.dt`: `truncate("1d" | "1w" | "1mo")` (the
+  EXTRACT of `trunc_day`, `trunc_week` or `trunc_month`, of its input's type). Names, semantics
+  and refusals are komira.pl's: a regular expression, another duration and a Datetime with a
+  time zone are refused by name.
+- **Trims and joins of strings.** **EXISTS**. `.str.strip_chars`, `strip_chars_start` and
+  `strip_chars_end` are a regular-expression replace of every run of the characters at the end or
+  ends (Unicode's White_Space when none are given), and `+` of two Strings is `concat` under a
+  CASE whose arm for a NULL operand is that operand: the nodes komira.pl builds
+  (python/komira/_text.py). `+` of a String and a number is refused by name.
+- **Case logic and windows.** **EXISTS** (slice 3). `when(...).then(...).otherwise(...)` (a CASE
+  typed as `fill_null`, a NULL value of any type), `over` (an aggregate per partition, a
+  partition-by node of its own) and `rank("average" | "min" | "max" | "dense")`, and an aggregate
+  beside a column broadcast over the frame; a window under a sort sorts again on top. Names,
+  semantics and refusals are komira.pl's. The windows that read rows in order (`cum_*`,
+  `rolling_*`, `shift`, `diff`) are next.
 - **Threads.** The C interface allows one thread at a time per context (`libkomira_run_abi.md`,
   §7). Each `collect` opens a `Session` of its own, and a session's calls take `mut self`, so the
   compiler holds a session to one caller at a time. Two sessions share nothing.

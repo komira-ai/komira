@@ -4,7 +4,8 @@ A frame is a plan of the private node tree (komira._ops), the session it runs
 on, the sources its scans read, and whether its rows are ordered. A verb
 returns a new frame with a larger plan and runs nothing; `collect()` encodes
 the plan as a `komira.plan.v1.WirePlanEnvelope` (komira._plan) and runs it on
-the frame's session through the plan entry, `komira_plan_stream`, which
+the frame's session through the plan entry, `komira_plan_stream_run` under a
+run handle (`komira_plan_stream` on a library older than ABI 1.12), which
 answers a `Result`. No SQL text is made anywhere on this path.
 
 A reader reads its file's schema when it is called, through libkomira (the
@@ -29,6 +30,7 @@ comes back into Python.
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 
 from komira import _write
 from komira._errors import UnsupportedOperation
@@ -684,12 +686,16 @@ class LazyFrame:
     def _encode(self) -> bytes:
         return _encoder().encode_plan(self._plan, self._sources).SerializeToString()
 
-    def collect(self) -> Result:
+    def collect(self, *, progress: Callable[[int, int], object] | None = None) -> Result:
         """Runs the plan on the frame's session and returns its answer, a
         `Result` read once (`to_arrow`, `to_polars`, ...). Each call runs the
         plan again. A plan the engine cannot run raises `KomiraError` (or
-        `UnsupportedOperation`) with the engine's code and step."""
-        return self._session._plan_stream(self._encode())
+        `UnsupportedOperation`) with the engine's code and step.
+
+        Ctrl-C while the plan runs cancels it, and `progress`, when given, is
+        called as `progress(done, total)` with the plan segments, as
+        `DataFrame.materialize` and `Session.sql` do (libkomira ABI 1.12)."""
+        return self._session._plan_stream(self._encode(), progress)
 
     def _komira_rows(self) -> Result:
         """The frame's rows, run now: what `Session.register` registers."""

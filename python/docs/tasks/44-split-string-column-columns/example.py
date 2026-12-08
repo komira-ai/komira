@@ -25,3 +25,9 @@ df = df.assign(
     last=name.extract(r"^\S+ ?(.*)$", expand=False),
 )
 print(df.sort_values("id").materialize().to_arrow().to_pylist())
+
+# pandas-shaped: str.split with n and expand=True gives a column per piece;
+# df[[...]] = ... sets them. A piece a string lacks is missing, as in pandas.
+df = komira.read_csv("people.csv")
+df[["first", "last"]] = df["full_name"].str.split(" ", n=1, expand=True)
+print(df.sort_values("id").materialize().to_arrow().to_pylist())
