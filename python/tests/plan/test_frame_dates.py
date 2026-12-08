@@ -21,7 +21,7 @@ writes must be right under each. Checked:
   null, and a null is null;
 - test_iso_text_and_each_fraction_length: ISO dates and times with `T` or a
   space and one to six fraction digits, and a missing field takes 1900-01-01
-  00:00:00;
+  00:00:00 while a null text under a format of only a time is null;
 - test_a_strict_parse_fails_with_the_format_in_its_message: the row that
   does not match raises the message naming the verb and the format, and a
   null passes;
@@ -260,8 +260,10 @@ def test_iso_text_and_each_fraction_length():
     }
     for text, want in cases.items():
         assert both(stamp, {"x": text}) == micros(want), text
-    times = _dates.parse(ColRef("x"), "%H:%M", to="timestamp", strict=False, verb="v", dialect="pandas")
-    assert both(times, {"x": "7:05"}) == micros(datetime.datetime(1900, 1, 1, 7, 5))
+    for strict in (False, True):
+        times = _dates.parse(ColRef("x"), "%H:%M", to="timestamp", strict=strict, verb="v", dialect="pandas")
+        assert both(times, {"x": "7:05"}) == micros(datetime.datetime(1900, 1, 1, 7, 5))
+        assert both(times, {"x": None}) is None
     percent = _dates.parse(ColRef("x"), "%Y%%%m.%d", to="date", strict=False, verb="v", dialect="pandas")
     assert both(percent, {"x": "2028%02.29"}) == days(datetime.date(2028, 2, 29))
     assert both(percent, {"x": "2028%02x29"}) is None
@@ -505,9 +507,11 @@ def test_the_duration_accessor_and_its_refusal_table():
         ".dt.seconds is not supported: over an Arrow duration pandas gives a part of the clock, not the timedelta's "
         "component; take .dt.days and .dt.total_seconds()"
     )
-    assert _refusals.refused(_refusals.DATETIME, "days") == (
-        ".dt.days is of a duration: take it of the difference of two dates or two timestamps, as (b - a).dt.days"
-    )
+    for name in ("days", "total_seconds"):
+        assert _refusals.refused(_refusals.DATETIME, name) == (
+            f".dt.{name} is of a duration: take it of the difference of two dates or two timestamps, "
+            "as (b - a).dt.days or (b - a).dt.total_seconds()"
+        )
     assert "date" not in _refusals.DATETIME
 
 

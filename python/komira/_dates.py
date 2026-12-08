@@ -441,8 +441,11 @@ def parse(
                 place = 10 ** (_FRACTION_DIGITS - digit)
                 terms.append(_ops.Arith("mul", _or_zero(_number(child, _pattern(tokens, digit=digit))), _ops.Lit(place)))
     count = _sum(terms)
+    # A NULL text is NULL even where the format names no field the text
+    # gives, so that every field is a default.
+    missing, null = _ops.Unary("is_null", child), _ops.Cast(_ops.Lit(None), "int64")
     if strict:
         message = f"{verb}: a value does not match the format {shown}, or names a day or a time that does not exist"
-        arms = ((_ops.Unary("is_null", child), _ops.Lit("0")),) + tuple((b, _ops.Lit(message)) for b in bad)
-        return _ops.Arith("add", count, _ops.Cast(_ops.When(arms, _ops.Lit("0")), "int64"))
-    return _ops.When(tuple((b, _ops.Cast(_ops.Lit(None), "int64")) for b in bad), count)
+        checked = _ops.Arith("add", count, _ops.Cast(_ops.When(tuple((b, _ops.Lit(message)) for b in bad), _ops.Lit("0")), "int64"))
+        return _ops.When(((missing, null),), checked)
+    return _ops.When(((missing, null),) + tuple((b, null) for b in bad), count)

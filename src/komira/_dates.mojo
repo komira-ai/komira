@@ -516,18 +516,20 @@ def parse(child: WireExpr, fmt: Optional[String], to_date: Bool, strict: Bool, v
                 terms.append(op_k(BinaryOp.BIN_MUL, d^, place))
                 place //= 10
     var count = _sum(terms^)
+    # A NULL text is NULL even where the format names no field the text
+    # gives, so that every field is a default.
+    var conditions = List[WireExpr]()
+    conditions.append(is_null(child.copy()))
+    var nulls = List[WireExpr]()
+    nulls.append(null_int())
     if strict:
         var message = verb + ": a value does not match the format " + shown + ", or names a day or a time that does not exist"
-        var conditions = List[WireExpr]()
-        conditions.append(is_null(child.copy()))
-        var results = List[WireExpr]()
-        results.append(text_lit("0"))
-        for b in bad:
-            conditions.append(b.copy())
-            results.append(text_lit(message))
-        var check = when(conditions, results, text_lit("0"))
-        return op(BinaryOp.BIN_ADD, count^, cast_to(check^, ARROW_INT64))
-    var nulls = List[WireExpr]()
-    for _ in range(len(bad)):
+        var messages = List[WireExpr]()
+        for _ in range(len(bad)):
+            messages.append(text_lit(message))
+        var check = when(bad, messages, text_lit("0"))
+        return when(conditions, nulls, op(BinaryOp.BIN_ADD, count^, cast_to(check^, ARROW_INT64)))
+    for b in bad:
+        conditions.append(b.copy())
         nulls.append(null_int())
-    return when(bad, nulls, count^)
+    return when(conditions, nulls, count^)

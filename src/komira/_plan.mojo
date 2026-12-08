@@ -493,7 +493,7 @@ def scalar(e: Expr, fields: List[WireField]) raises KomiraError -> Typed:
                 )
             return Typed(_binary(op, left.expr.copy(), right.expr.copy()), field("expr", ARROW_BOOL, DTypeCode._DT_BOOL, True))
         if op == BinaryOp.BIN_ADD or op == BinaryOp.BIN_SUB or op == BinaryOp.BIN_MUL:
-            if is_temporal(left.field.arrow_type_id) or is_temporal(right.field.arrow_type_id):
+            if op != BinaryOp.BIN_MUL and (is_temporal(left.field.arrow_type_id) or is_temporal(right.field.arrow_type_id)):
                 return temporal_arith(op, left, right)
             if not _is_number(left.field) or not _is_number(right.field):
                 raise _refuse(

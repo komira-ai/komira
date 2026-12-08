@@ -285,7 +285,7 @@ DATETIME = _rows(
             "total_seconds",
         ),
         ".dt.{name} is of a duration: take it of the difference of two dates or two timestamps, "
-        "as (b - a).dt.{name}",
+        "as (b - a).dt.days or (b - a).dt.total_seconds()",
     ),
     (
         (

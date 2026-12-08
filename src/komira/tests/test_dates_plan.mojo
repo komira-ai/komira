@@ -223,8 +223,8 @@ def test_operator_refusals() raises:
         "a Date + a Date is not supported: a Date or a Datetime takes - of one of its own kind, which gives a Duration",
     )
     _unsupported(
-        col("day") * col("n"),
-        "a Date * a int64 is not supported: a Date or a Datetime takes - of one of its own kind, which gives a Duration",
+        col("day") + col("n"),
+        "a Date + an int64 is not supported: a Date or a Datetime takes - of one of its own kind, which gives a Duration",
     )
     _unsupported(
         col("zoned") - col("at"),

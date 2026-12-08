@@ -24,7 +24,7 @@ INSERT INTO texts VALUES
 CREATE TABLE bad (k BIGINT, us VARCHAR, iso VARCHAR);
 INSERT INTO bad VALUES
     (1, '09/15/2026', '2026-09-15 10:11:12.5'),
-    (2, '13/01/2026', '2026-13-01'),
+    (2, '13/01/2027', '2026-13-01'),
     (3, '02/30/2028', '2028-02-30'),
     (4, '', ''),
     (5, 'abc', 'abc'),

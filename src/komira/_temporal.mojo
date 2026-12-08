@@ -23,7 +23,8 @@ types and their refusals.
   under `strict=False`. A NULL stays NULL everywhere.
 
 Every refusal is EXPRESSION_UNSUPPORTED at stage BIND, with komira.pl's
-message.
+message; the refusal of an operator leaves out its timedelta clause, as
+Mojo has no timedelta.
 """
 
 from komira_error import KomiraError
@@ -248,9 +249,17 @@ def _symbol(op_code: Int) -> String:
     return "*"
 
 
+def _a(name: String) -> String:
+    """`name` after its indefinite article."""
+    var first = String(name[byte=0:1]).lower()
+    if first == "a" or first == "e" or first == "i" or first == "o":
+        return "an " + name
+    return "a " + name
+
+
 def temporal_arith(op_code: Int, left: Typed, right: Typed) raises KomiraError -> Typed:
-    """`left <op> right` where either side is a Date, a Datetime or a
-    Duration: the difference of two Dates or of two Datetimes of one unit, or
+    """`left + right` or `left - right` where either side is a Date, a
+    Datetime or a Duration: the difference of two Dates or of two Datetimes of one unit, or
     the refusal naming the two types."""
     var sym = _symbol(op_code)
     if left.field.tz != "" or right.field.tz != "":
@@ -279,6 +288,6 @@ def temporal_arith(op_code: Int, left: Typed, right: Typed) raises KomiraError -
             var b = cast_to(right.expr.copy(), ARROW_INT64)
             return _out(as_duration(op(BinaryOp.BIN_SUB, a^, b^), ua), "expr", duration_arrow(ua), True)
     raise unsupported(
-        "a " + polars_type(ta) + " " + sym + " a " + polars_type(tb) + " is not supported: a Date or a Datetime "
+        _a(polars_type(ta)) + " " + sym + " " + _a(polars_type(tb)) + " is not supported: a Date or a Datetime "
         + "takes - of one of its own kind, which gives a Duration"
     )
