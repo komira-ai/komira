@@ -133,6 +133,50 @@ assert_equal(stats.column_names()[2], "high")
 assert_equal(stats.table().value_i64(2, 0), 3)
 ```
 
+### Ctrl-C and progress
+
+`collect` runs the plan under a run handle (libkomira ABI 1.12 or later). A
+Ctrl-C while it waits cancels the run, and `collect` raises `QUERY_CANCELLED`
+at stage `RUNTIME`; the program goes on. The sinks (`sink_parquet`,
+`sink_csv`, `sink_ndjson`) run their plan the same way, and a Ctrl-C cancels
+them too. SIGINT's action, the one that ends
+the program or a handler of the program's own, is set aside while `collect` waits
+and put back after. A program that ignores SIGINT keeps that, and its Ctrl-C
+does not cancel the run.
+
+`collect(progress=p)` gives `p`, a `Progress`, each new reading of the run as
+`(done, total)` plan segments, on the calling thread, and the last reading when
+the run answers. A `KomiraError` that `p` raises cancels the run and is raised
+from `collect`. On a library older than ABI 1.12 `collect(progress=p)` refuses
+with `LIBRARY_VERSION_UNSUPPORTED`; `collect()` runs the plan as before.
+
+```mojo module
+from komira import Progress, Session, col, scan_parquet
+from komira_error import KomiraError
+from std.testing import assert_equal, assert_true
+
+struct Segments(Movable, Progress):
+    var last_done: Int
+    var last_total: Int
+
+    def __init__(out self):
+        self.last_done = -1
+        self.last_total = -1
+
+    def __call__(mut self, done: Int, total: Int) raises KomiraError:
+        self.last_done = done
+        self.last_total = total
+
+def main() raises:
+    var session = Session()
+    _ = session.sql("COPY (SELECT 'Paris' AS city, CAST(8.5 AS DOUBLE) AS fare) TO 'fares.parquet'")
+    var segments = Segments()
+    var totals = scan_parquet("fares.parquet").group_by("city").agg(col("fare").sum()).collect(progress=segments)
+    assert_equal(totals.num_rows(), 1)
+    assert_true(segments.last_total > 0)
+    assert_equal(segments.last_done, segments.last_total)
+```
+
 ## Reading and writing files
 
 `scan_csv(path, separator=",", has_header=True)` and `scan_ndjson(path)` start
