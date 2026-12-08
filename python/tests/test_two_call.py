@@ -109,12 +109,12 @@ def main(args):
     assert got == b"csv:c.csv:59:1:0", got
     got = native.csv_binding(ctx, "c.csv", delimiter="\t", has_header=False, all_varchar=True)
     assert got == b"csv:c.csv:9:0:1", got
-    # A skip of 0 is the same call; one above 0 needs the call of ABI 1.13,
+    # A skip of 0 is the same call; one above 0 needs the call of ABI 1.14,
     # which this library lacks, and a skip that is not a count is refused
     # before either.
     got = native.csv_binding(ctx, "c.csv", delimiter=";", has_header=True, all_varchar=False, skip=0)
     assert got == b"csv:c.csv:59:1:0", got
-    want = "komira_csv_binding_with_skip needs libkomira ABI version 1.13; the library at {} is 1.1".format(native.path)
+    want = "komira_csv_binding_with_skip needs libkomira ABI version 1.14; the library at {} is 1.1".format(native.path)
     expect_error(
         lambda: native.csv_binding(ctx, "c.csv", delimiter=";", has_header=True, all_varchar=False, skip=1),
         want,

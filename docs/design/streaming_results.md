@@ -1614,7 +1614,7 @@ komira_sql_open	Int32	Handle,CStr,Handle,ArrowStream	1.12
 komira_plan_open	Int32	Handle,ConstBytes,UInt64,Handle,ArrowStream	1.13
 ```
 
-`main`'s golden is at 1.13 (`komira_csv_binding_with_skip`), so the next free minor is 1.14. The minors shown
+`main`'s golden is at 1.14 (`komira_csv_binding_with_skip`), so the next free minor is 1.15. The minors shown
 are examples: each change takes the next minor at the time it lands (§6.6).
 
 ```c

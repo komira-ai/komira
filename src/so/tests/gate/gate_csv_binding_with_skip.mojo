@@ -1,5 +1,5 @@
 # komira_csv_binding_with_skip: the binding of a CSV file whose first lines are
-# not data (ABI 1.13).
+# not data (ABI 1.14).
 #
 # Rows: the binding with skip 0 is the bytes of komira_csv_binding; with skip
 # 1 it is other bytes that name the skip param one more time, and the same
