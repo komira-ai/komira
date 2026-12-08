@@ -517,9 +517,9 @@ def runs_plans(lib: Library) -> Bool:
 
 def run_plan(lib: Library, ctx: Int, plan: List[UInt8]) raises KomiraError -> Table:
     """Runs the WirePlanEnvelope bytes `plan` in `ctx` and reads its answer
-    into a Table, every buffer copied and the stream released: under a run handle on a library of ABI 1.12 or later
-    (`_Running`, so a Ctrl-C cancels it), with komira_plan_stream on an older
-    one."""
+    into a Table, every buffer copied and the stream released: under a run
+    handle on a library of ABI 1.12 or later (`_Running`, so a Ctrl-C cancels
+    it), with komira_plan_stream on an older one."""
     if runs_plans(lib):
         var running = _Running(lib, ctx, plan)
         while not running.step(lib):

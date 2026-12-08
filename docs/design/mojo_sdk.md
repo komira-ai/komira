@@ -500,7 +500,7 @@ library its tests open.
 |---|---|---|
 | the library handle (`OwnedDLHandle`) | a heap slot the `Library` value owns, opened by each `Session` | the slot's memory when the `Library` is dropped; the handle is never closed (§2) |
 | the context (`void *` from `komira_ctx_new*`) | the `Session`, as a private `Int` word | `komira_ctx_free`, once, when the `Session` is dropped |
-| C strings (a Parquet path; on `main` also a table name and the SQL text, which leave with `sql` and `add_sql_binding`) | a NUL-terminated copy of the Mojo `String`, built for the call; a `String` holding a NUL is refused first, as Python refuses one | the copy is dropped after the call. The library copies what it keeps |
+| C strings (a Parquet, CSV or JSON path) | a NUL-terminated copy of the Mojo `String`, built for the call; a `String` holding a NUL is refused first, as Python refuses one | the copy is dropped after the call. The library copies what it keeps |
 | `WireBoundSource` and `WirePlanEnvelope` bytes | a `List[UInt8]` from `encode_proto` that the caller owns | dropped after the call; the library copies or decodes them before it returns |
 | `WireParquetSource` bytes, and the error text and code (the two-call protocol) | `komira._lib`: it asks for the length, then allocates exactly that and asks again | dropped once copied into a `String`, a `KomiraError` or the decoded source |
 | the `ArrowArrayStream` struct | `komira._lib`, allocated on the heap, since a stack slot is not kept alive across the callbacks (as `arrow_ipc`'s `c_data_stream.mojo` records for its scratch structs) | the library fills it only on success. `arrow_ipc`'s `drain_record_batch_stream_table` copies every buffer into a `Table` and calls the stream's `release` once, on every path. Then `komira._lib` frees the slot, on every path |
@@ -1246,7 +1246,7 @@ they publish.
   logical-plan entry (§1). That set the order of §11: the frame first, then credentials and
   cancel, the CPU variants, and the `komira_direct` chain.
 - SQL text is not a Mojo SDK surface: it belongs to the separate SQL process design
-  (komira-ai/komira#2635), and the `sql` and `add_sql_binding` on `main` leave `komira` (slice 3's
+  (komira-ai/komira#2635), and the `sql` and `add_sql_binding` of slice 1 left `komira` (slice 3's
   SDK-removal step).
 - Mojo 1.2 only: every Mojo package is built and published with the tree's one pinned compiler,
   Mojo 1.2.0, and with no second version (§7).
@@ -1297,7 +1297,7 @@ These are engineering choices, not the owner's. Each says what the design does a
   - the result printed as a table.
 
   Each is the behaviour of `python/komira` on `main`, over the same C calls.
-- **The SDK-removal step also makes `Session` private, and `files` stays for slice 4.** Without
+- **The SDK-removal step also made `Session` private, and `files` stays for slice 4.** Without
   `sql` and `add_sql_binding` a user has nothing to call on a `Session`; `collect` opens its own.
   Engine options on a frame wait for a change that needs them (B20).
 - **The SDK-removal step comes first in slice 3, before slice 2a publishes.** A published name is

@@ -434,7 +434,8 @@ A frame reads CSV and newline-delimited JSON files with `scan_csv` and
 
 ## Results
 
-A `Result`, the answer of `collect`, holds its rows as an arrow `Table`, lent by `table()`, with
+A `Result`, the answer of `collect`, holds its rows as an arrow `Table`, lent
+by `table()`, with
 `num_rows()`, `num_columns()` and `column_names()`. `Result(table)` makes one
 over a table a program holds. Its text is made when the Result is made. A cell that cannot be printed does not lose the answer: the rows
 stay readable through `table()`, and the result prints one line,
