@@ -33,7 +33,7 @@ directory.
 The library is found only where `load` is told: the directory a test passes
 (`--lib-dir` of a `python_binding_test`), or, with no directory, the
 package's own `_lib/`, where a wheel stages it (`libkomira.so`, or
-`libkomira.dylib` on macOS) with its native owners (Linux only) and the Mojo
+`libkomira.dylib` on macOS) with the Mojo
 runtime in `_lib/lib/`. The library's own run path (`$ORIGIN/lib` on Linux,
 `@loader_path/lib` on macOS; a variant under `variants/<level>/` also has
 `$ORIGIN/../../lib`) finds those. No environment variable and no
@@ -46,7 +46,7 @@ does not support unloading, so a refused library stays mapped too, and ctypes
 never closes one.
 
 The calls that return protobuf bytes or plan text (`parquet_schema`,
-`csv_binding`, `json_binding`, `plan_render`) are private: they have no
+`csv_binding`, `json_binding`, `arrow_binding`, `plan_render`) are private: they have no
 Python type yet and no stability promise. So are the three credential calls
 (`credential_add`, `credential_set`, `credential_seal`), which
 `Session._seal_credential` makes; the engine refusing one of them
@@ -58,7 +58,8 @@ statement and returns its filled `_arrow.ArrowArrayStream`, which
 DataFrame's terminal sends (komira/_frame.py). The run handle calls of ABI 1.6 (`run_new`, `run_free`,
 `run_cancel`, `run_progress`) and `sql_stream_run`, which runs a statement
 under a handle that another thread cancels and reads the progress of, are what
-`_run.run_sql` makes; `has` says whether the library has a call.
+`_run.run_sql` makes; `plan_stream_run` (ABI 1.12) runs a serialized plan the
+same way, for `_run.run_plan`; `has` says whether the library has a call.
 `register_arrow_stream` (ABI 1.9) drains an Arrow C stream into a table
 held in memory, which `Session.register` hands it from a frame or any object
 with the Arrow PyCapsule stream interface.
@@ -179,12 +180,24 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
         ctypes.c_int32,
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.POINTER(_arrow.ArrowArrayStream)],
     ),
+    "komira_plan_stream_run": (
+        12,
+        ctypes.c_int32,
+        [
+            ctypes.c_void_p,
+            ctypes.c_char_p,
+            ctypes.c_uint64,
+            ctypes.c_void_p,
+            ctypes.POINTER(_arrow.ArrowArrayStream),
+        ],
+    ),
     "komira_register_arrow_stream": (9, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p]),
     "komira_add_sql_binding": (
         10,
         ctypes.c_int32,
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.c_int32],
     ),
+    "komira_arrow_binding": (13, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
 }
 
 _log = logging.getLogger("komira")
@@ -618,6 +631,11 @@ class Native:
         c_path = _c_path(path)
         return self._out("komira_json_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, b, c, n))
 
+    def arrow_binding(self, ctx: int, path: str | os.PathLike[str]) -> bytes:
+        """The `WireScanBinding` bytes of the Arrow IPC file at `path` (ABI 1.13)."""
+        c_path = _c_path(path)
+        return self._out("komira_arrow_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, b, c, n))
+
     def plan_render(self, ctx: int, plan: bytes) -> str:
         """The text of the serialized plan `plan` (which may hold NUL bytes)."""
         if not isinstance(plan, (bytes, bytearray, memoryview)):
@@ -717,6 +735,17 @@ class Native:
         data = bytes(plan)
         stream = _arrow.ArrowArrayStream()
         self._check(op, ctx, fn(ctx, data, len(data), ctypes.byref(stream)))
+        return stream
+
+    def plan_stream_run(self, ctx: int, plan: bytes, run: int) -> _arrow.ArrowArrayStream:
+        """`plan_stream` under the run handle `run` (ABI 1.12): a cancel of
+        `run` while the plan runs raises KomiraError with status
+        KOMIRA_ERR_CANCELLED and the library's `QUERY_CANCELLED: ...`
+        message, and makes no stream."""
+        op = "komira_plan_stream_run"
+        fn = self._fn(op)
+        stream = _arrow.ArrowArrayStream()
+        self._check(op, ctx, fn(ctx, plan, len(plan), run, ctypes.byref(stream)))
         return stream
 
     def register_arrow_stream(self, ctx: int, name: str, stream: int) -> None:

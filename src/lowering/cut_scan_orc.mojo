@@ -50,7 +50,7 @@ def _open_orc_scan(
     if not pushed:
         var read = full.copy()
         if proj:
-            read = _projected(node, full, proj.value(), _ORC_SCAN)
+            read = _projected(node, full, proj.value(), String(_ORC_SCAN))
         return _Pipe(
             SOURCE_ORC, SourceSpecPod.orc(path^, read.copy()), read^, idx
         )
@@ -67,7 +67,7 @@ def _open_orc_scan(
         for i in range(len(cols)):
             exprs.append(Expr.col_ref(cols[i]))
             names.append(String(cols[i]))
-        pipe.schema = _projected(node, full, cols, _ORC_SCAN)
+        pipe.schema = _projected(node, full, cols, String(_ORC_SCAN))
         pipe.append_op(MorselOp.project(exprs^, names^))
         pipe.has_project = True
     return pipe^

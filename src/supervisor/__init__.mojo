@@ -10,6 +10,9 @@ Public surface:
     drain_pipe / terminate / signal / close.
   * ChildSpec / RLimit — the typed spawn input (defaults inherit env+cwd).
   * ExitInfo — decoded exit status (exit_code / signal / shell_code).
+  * run_with_timeout / RunOutput — run a command to its end under a time
+    limit (past it, the command's whole process group is killed) and an
+    output cap per stream (the cut is reported).
   * watch_process_exit / unwatch_process_exit — the reactor-integrated exit
     monitor (darwin EVFILT_PROC/NOTE_EXIT, Linux pidfd_open+epoll).
   * proc_probe_children / ChildProbe — "is there any child of this
@@ -21,7 +24,8 @@ Public surface:
     collects them). ChildSpec.set_own_process_group makes terminate signal
     the child's whole process group.
 
-Scope: ONE child per Supervisor, no restart, no timeout, inherited env/cwd
+Scope: ONE child per Supervisor, no restart, no timeout of its own
+(run_with_timeout adds one), inherited env/cwd
 by default. rlimits are accepted but not applied yet. The reactor exit monitor
 makes child exit a normal reactor event: NO SIGCHLD handler, no fork, no
 zombies.
@@ -39,6 +43,10 @@ from .supervisor import (
     spawn_detached,
     DetachedChild,
     DetachedExit,
+)
+from .timed_run import (
+    RunOutput,
+    run_with_timeout,
 )
 from .proc_ffi import (
     ChildProbe,

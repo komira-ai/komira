@@ -10,7 +10,7 @@
 #   * test_an_empty_spec_reads_no_orc_file: the default spec names no ORC path
 #     and holds a schema of no column.
 #   * test_the_kind_is_new_and_the_version_moved: SOURCE_ORC is a value no
-#     other source kind has, and the IR version is 22, the version that added
+#     other source kind has, and the IR version is 23, the version that added
 #     it.
 # =============================================================================
 
@@ -20,6 +20,7 @@ from arrow.arrow_types import ArrowType
 from arrow.schema import Field, SchemaBuilder
 from physical_plan.physical_plan import (
     PHYSICAL_PLAN_IR_VERSION,
+    SOURCE_ARROW_IPC,
     SOURCE_BATCH,
     SOURCE_CONCAT,
     SOURCE_CSV,
@@ -71,11 +72,12 @@ def test_the_kind_is_new_and_the_version_moved() raises:
         SOURCE_UDF_STEP,
         SOURCE_ICEBERG,
         SOURCE_JSONL,
+        SOURCE_ARROW_IPC,
     ]
     for i in range(len(others)):
         assert_true(others[i] != SOURCE_ORC)
-    assert_equal(Int(SOURCE_ORC), 8)
-    assert_equal(PHYSICAL_PLAN_IR_VERSION, 22)
+    assert_equal(Int(SOURCE_ORC), 9)
+    assert_equal(PHYSICAL_PLAN_IR_VERSION, 23)
 
 
 def main() raises:

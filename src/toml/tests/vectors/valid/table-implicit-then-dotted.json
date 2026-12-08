@@ -1,0 +1,16 @@
+{
+ "a": {
+  "b": {
+   "c": {
+    "z": {
+     "type": "integer",
+     "value": "1"
+    }
+   },
+   "d": {
+    "type": "integer",
+    "value": "2"
+   }
+  }
+ }
+}

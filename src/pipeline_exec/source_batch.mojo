@@ -8,8 +8,9 @@
 # stays with its owner; the source is built over a copy, because the morsel
 # source consumes what it is given and a plan may read one batch twice. A
 # SOURCE_JSONL segment serves the batches its file was read into the same way
-# (`source_jsonl`), one cursor over all of them, and a SOURCE_ORC segment the
-# batch its file was decoded into (`source_orc`).
+# (`source_jsonl`), a SOURCE_ARROW_IPC segment the batches of its file
+# (`source_arrow_ipc`), and a SOURCE_ORC segment the batch its file was decoded
+# into (`source_orc`), one cursor over all of them.
 
 from arrow.schema import RecordBatch, Schema
 from containers.slab import Slab

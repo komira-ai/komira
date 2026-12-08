@@ -28,11 +28,11 @@ def _projected(
     node: LogicalPlan,
     full: Schema,
     ref names: List[String],
-    scan: StaticString,
+    what: String = "a JSON scan",
 ) raises -> Schema:
-    """The fields of `full` that `names` name, in the order of `names`.
-    `scan` describes the scan ("a JSON scan") in the refusal for a name `full`
-    lacks."""
+    """The fields of `full` that `names` name, in the order of `names`; `what`
+    names the scan in the refusal of a name `full` lacks (`cut_scan_arrow_ipc`
+    shares this)."""
     var sb = SchemaBuilder()
     for i in range(len(names)):
         var found = False
@@ -44,7 +44,7 @@ def _projected(
         if not found:
             raise _uncuttable(
                 node,
-                String(scan)
+                what
                 + " that projects '"
                 + names[i]
                 + "', a column its schema does not hold",
