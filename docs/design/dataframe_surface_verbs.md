@@ -911,16 +911,18 @@ polars-shaped (`kpl`):
 
 Plan: PARTITION_BY (`select_broadcasting_aggregates` for a broadcast; LAG and LEAD for a shift); rules section 7 for the order.
 
-Engine today: cut; a key or argument type the window sink does not serve is refused (`LOWERING_WINDOW_UNSERVED`).
+Engine today: cut; a key or argument type the window sink does not serve is refused (`LOWERING_WINDOW_UNSERVED`). A TIMESTAMP of any unit is an order key and an argument of LAG, LEAD, FIRST_VALUE, LAST_VALUE and NTH_VALUE (with no default); it is not a partition key.
 
 pandas-shaped (`km`):
 
 - `.cumsum()` on an ordered frame
 - `.diff(periods)` on an ordered frame
 - `.pct_change(periods)` on an ordered frame
-- `.rank(method="min"|"dense")`
+- `.rank(method="average"|"dense"|"first"|"max"|"min", pct=False|True)`; `"first"` on an ordered frame
 - `.rolling(n, min_periods=1).mean()` on an ordered frame
 - `.shift(periods)` on an ordered frame
+- `GroupBy.diff(periods)` on an ordered frame
+- `GroupBy.shift(periods)` on an ordered frame
 - `df.groupby(k)[c].transform("sum")`
 - a `Series` aggregate used inside `assign`
 
@@ -932,7 +934,8 @@ polars-shaped (`kpl`):
 - `cum_sum` with an order (`order_by=` or an ordered frame)
 - `diff(n, null_behavior="ignore")` with an order (`order_by=` or an ordered frame)
 - `expr.over(keys)`
-- `rank(method="min"|"max"|"dense"|"average")`
+- `rank(method="average"|"dense"|"max"|"min")`
+- `rank(method="ordinal")` with an order (`order_by=` or an ordered frame)
 - `rolling_max` with an order (`order_by=` or an ordered frame)
 - `rolling_mean` with an order (`order_by=` or an ordered frame)
 - `rolling_min` with an order (`order_by=` or an ordered frame)

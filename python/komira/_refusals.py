@@ -282,7 +282,7 @@ DATETIME = _rows(
     ),
     (
         ("total_seconds", "days", "seconds", "microseconds", "nanoseconds", "components"),
-        ".dt.{name} is of a timedelta, and komira has no timedelta type",
+        ".dt.{name} is not supported yet: komira's duration has no .dt.{name}",
     ),
     (
         ("nanosecond",),

@@ -56,6 +56,10 @@ from plan_expr.expr import (
     UN_SIGN,
     UN_TRUNC,
 )
+from plan_expr.expr_walk import (
+    timestamp_difference_type,
+    timestamp_unit_mismatch,
+)
 from plan_expr.scalar_value import ScalarValue
 from scalar_arithmetic.int_overflow import is_int_overflow_error
 
@@ -278,6 +282,26 @@ def _project_binary_op(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegi
             raise Error("PipelineCompiler: unsupported mixed binary op: " + String(Int(op)))
         merge_binary_arith_validity[DType.float64](left_col, right_col, result)
         return Column.from_primitive[DType.float64](result)
+
+    elif (
+        op == BIN_SUB
+        and left_col.arrow_type.is_timestamp()
+        and right_col.arrow_type.is_timestamp()
+    ):
+        # timestamp - timestamp of one unit: the int64 difference, typed as
+        # the duration of that unit; NULL where either side is.
+        var duration_type = timestamp_difference_type(
+            left_col.arrow_type, right_col.arrow_type
+        )
+        if duration_type == ArrowType.NULL:
+            raise Error(timestamp_unit_mismatch(left_col.arrow_type, right_col.arrow_type))
+        var left_arr = left_col.as_primitive[DType.int64]()
+        var right_arr = right_col.as_primitive[DType.int64]()
+        var result = eval_sub[DType.int64](left_arr, right_arr)
+        merge_binary_arith_validity[DType.int64](left_col, right_col, result)
+        return Column.from_primitive_with_arrow_type[DType.int64](
+            result, duration_type
+        )
 
     elif left_col.arrow_type == ArrowType.INTERVAL_MONTH_DAY_NANO and right_col.arrow_type == ArrowType.INTERVAL_MONTH_DAY_NANO:
         # INTERVAL_MONTH_DAY_NANO componentwise

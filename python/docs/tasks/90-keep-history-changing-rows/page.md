@@ -1,6 +1,6 @@
 # How do I keep history of changing rows (slowly changing dimension)?
 
-Build the history rows in SQL with komira (`lag` finds each change, `lead` gives each version its end day), take them as Arrow, and store them with the database's own driver; `sqlite3` ships with Python.
+Build the history rows in SQL with komira (`lag` finds each change, `lead` gives each version its end day), take them as Arrow, and store them with the database's own driver; `sqlite3` ships with Python. On the frames the same steps are `groupby("customer")["tier"].shift()`, a filter, and `shift(-1)` over the kept rows (pandas-shaped), or `shift().over("customer")` (polars-shaped), on a frame sorted by customer and day.
 
 <!-- include example.py -->
 ```python

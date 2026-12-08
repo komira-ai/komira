@@ -215,6 +215,25 @@ def test_the_declared_type_of_a_mixed_unit_timestamp_difference_is_refused() rai
     )
 
 
+def test_the_declared_type_of_an_aliased_mixed_unit_difference_is_refused() raises:
+    var v: List[Int64] = [1, 2]
+    var none = List[Int]()
+    var mixed = _pair(ArrowType.TIMESTAMP_NS, v, none, ArrowType.TIMESTAMP_S, v, none)
+    var diff = Expr.alias(
+        Expr.binary(BIN_SUB, Expr.col_ref("a"), Expr.col_ref("b")), "gap"
+    )
+    var text = String("")
+    try:
+        _ = field_for_expr(diff, mixed.schema)
+    except e:
+        text = String(e)
+    assert_true(
+        "cannot subtract timestamps of different units: timestamp[ns] and timestamp[s]"
+        in text,
+        text,
+    )
+
+
 def test_adding_multiplying_or_dividing_two_timestamps_is_refused() raises:
     var v: List[Int64] = [1, 2]
     var none = List[Int]()

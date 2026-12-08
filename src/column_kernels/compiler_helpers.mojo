@@ -103,6 +103,8 @@ from plan_expr.expr import (
     EXPR_COL_REF,
     EXPR_COL_IDX,
     EXPR_ALIAS,
+    EXPR_BINARY_OP,
+    BIN_SUB,
 )
 from plan_expr.scalar_value import ScalarValue
 from plan_expr.agg_expr import AggExpr
@@ -117,6 +119,8 @@ from plan_expr.expr_walk import (
     walk_expr_column_refs,
     walk_expr_field,
     ExecColRefFields,
+    timestamp_difference_type,
+    timestamp_unit_mismatch,
 )
 
 
@@ -264,6 +268,29 @@ def expr_resolves_to_column(expr: Expr) -> Bool:
 # =============================================================================
 
 
+def _refuse_mixed_unit_difference(expr: Expr, schema: Schema) raises:
+    """Raise when `expr` (under any aliases) subtracts two timestamps of
+    different units, which have no duration type."""
+    if expr.tag == EXPR_ALIAS:
+        _refuse_mixed_unit_difference(expr.alias_child_ref(), schema)
+        return
+    if expr.tag != EXPR_BINARY_OP or expr.binary_op() != BIN_SUB:
+        return
+    var missing = String("")
+    var lt = walk_expr_field[ExecColRefFields](
+        expr.binary_left_ref(), schema, missing
+    ).arrow_type
+    var rt = walk_expr_field[ExecColRefFields](
+        expr.binary_right_ref(), schema, missing
+    ).arrow_type
+    if (
+        lt.is_timestamp()
+        and rt.is_timestamp()
+        and timestamp_difference_type(lt, rt) == ArrowType.NULL
+    ):
+        raise Error(timestamp_unit_mismatch(lt, rt))
+
+
 def field_for_expr(expr: Expr, schema: Schema) raises -> Field:
     """Infer the output Field for `expr` given a parent schema, RAISING if a
     referenced column is not in `schema`.
@@ -296,6 +323,8 @@ def field_for_expr(expr: Expr, schema: Schema) raises -> Field:
     """
     var missing = String("")
     var f = walk_expr_field[ExecColRefFields](expr, schema, missing)
+    if missing.byte_length() == 0:
+        _refuse_mixed_unit_difference(expr, schema)
     if missing.byte_length() > 0:
         # ⚠ THE MESSAGE IS `Schema.column_index`'s, VERBATIM. Callers and
         # tests match on this text. The walk is non-raising (it backs the

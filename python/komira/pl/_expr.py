@@ -44,6 +44,8 @@ from komira._ops import (
     is_predicate,
 )
 
+from komira._duration import duration_ticks
+
 from . import _names, _types
 
 __all__ = ["Expr", "ExprStringNameSpace", "col", "len", "lit", "when"]
@@ -555,7 +557,9 @@ class Expr:
     def rank(self, method: str = "average", *, descending: bool = False, seed: object = None) -> Expr:
         """The rank of each value among the frame's (or, inside `over`, its
         partition's): `"average"`, `"min"`, `"max"` or `"dense"`. A null
-        ranks null. An Int64 (polars: UInt32), a Float64 for `"average"`."""
+        ranks null. An Int64 (polars: UInt32), a Float64 for `"average"`.
+        `"ordinal"` breaks ties by the order of `over(order_by=...)` or the
+        frame's sort, and is refused where there is none."""
         from . import _window
 
         return _window.rank(self, method, descending, seed)
@@ -680,6 +684,14 @@ def _fill(value: Node, fill: Node, scope) -> Node:
     return _case(((Unary("is_null", value), fill),), value, scope, "fill_null")
 
 
+def _timestamp_unit(found: str) -> str | None:
+    """The unit name of a timestamp type (`timestamp` is microseconds), None
+    for any other type."""
+    if found == "timestamp":
+        return "timestamp_us"
+    return found if found.startswith("timestamp_") else None
+
+
 def _plain(op: str):
     """`a <op> b` for `+`, `-` and `*`. The engine has no arithmetic over an
     Int32 or Float32 column, so such an operand is widened to Int64 or Float64;
@@ -688,6 +700,13 @@ def _plain(op: str):
 
     def build(a: Node, b: Node, scope) -> Node:
         ka, kb = _types.kind(a, scope), _types.kind(b, scope)
+        if op == "sub":
+            left, right = _timestamp_unit(ka), _timestamp_unit(kb)
+            if left is not None and right is not None and left != right:
+                raise UnsupportedOperation(
+                    f"- of timestamps of different units is not supported: {ka} - {kb}; "
+                    "cast one to the other's unit first"
+                )
         numbers = _types.NUM4 | {_types.DYN_INT, _types.DYN_FLOAT}
         if ka in numbers and kb in numbers and ("int32" in (ka, kb) or "float32" in (ka, kb)):
             work, final = _types.case_types([ka, kb], op)
@@ -715,11 +734,25 @@ def _wide(node: Node, k: str) -> Node:
     return node
 
 
+def _ticks(node: Node, other: Node, scope) -> Node:
+    """`node`, when it is a `datetime.timedelta` literal compared with a
+    Duration column or expression `other`, as the integer of `other`'s
+    ticks; any other node itself."""
+    if isinstance(node, Lit) and isinstance(node.value, datetime.timedelta):
+        found = scope.arrow_type(other)
+        if found.startswith("duration_"):
+            return Lit(duration_ticks(found, node.value, "column"))
+    return node
+
+
 def _compare(op: str):
     """A comparison; an Int32 or Float32 operand is compared as Int64 or
-    Float64, which the engine compares (the answer is the same)."""
+    Float64, which the engine compares (the answer is the same). A
+    `datetime.timedelta` beside a Duration is the integer of the Duration's
+    ticks."""
 
     def build(a: Node, b: Node, scope) -> Node:
+        a, b = _ticks(a, b, scope), _ticks(b, a, scope)
         return Compare(op, _wide(a, _types.kind(a, scope)), _wide(b, _types.kind(b, scope)))
 
     return build

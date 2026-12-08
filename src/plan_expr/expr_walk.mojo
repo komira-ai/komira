@@ -670,6 +670,37 @@ struct PlanColRefFields(ColRefFieldPolicy):
 # =============================================================================
 
 
+def timestamp_difference_type(left: ArrowType, right: ArrowType) -> ArrowType:
+    """The duration type of `left - right` for two timestamp types: the
+    duration of their common unit (TIMESTAMP is microseconds), or
+    `ArrowType.NULL` when the units differ."""
+    var lu = left
+    var ru = right
+    if lu == ArrowType.TIMESTAMP:
+        lu = ArrowType.TIMESTAMP_US
+    if ru == ArrowType.TIMESTAMP:
+        ru = ArrowType.TIMESTAMP_US
+    if lu != ru:
+        return ArrowType.NULL
+    if lu == ArrowType.TIMESTAMP_S:
+        return ArrowType.DURATION_S
+    if lu == ArrowType.TIMESTAMP_MS:
+        return ArrowType.DURATION_MS
+    if lu == ArrowType.TIMESTAMP_NS:
+        return ArrowType.DURATION_NS
+    return ArrowType.DURATION_US
+
+
+def timestamp_unit_mismatch(left: ArrowType, right: ArrowType) -> String:
+    """The error text for subtracting timestamps of different units."""
+    return (
+        "cannot subtract timestamps of different units: "
+        + String(left)
+        + " and "
+        + String(right)
+    )
+
+
 def walk_expr_field[P: ColRefFieldPolicy](
     expr: Expr, schema: Schema, mut missing: String
 ) -> Field:
@@ -870,6 +901,23 @@ def walk_expr_field[P: ColRefFieldPolicy](
             if bop == BIN_ADD or bop == BIN_SUB:
                 return Field(
                     "expr", ArrowType.INTERVAL_MONTH_DAY_NANO, True
+                )
+
+        # timestamp - timestamp of one unit -> the duration of that unit,
+        # nullable when either side is. A pair of different units has no
+        # duration type: it keeps the generic path below, and
+        # `field_for_expr` and the evaluator refuse it by name.
+        if (
+            bop == BIN_SUB
+            and left_field.arrow_type.is_timestamp()
+            and right_field.arrow_type.is_timestamp()
+        ):
+            var unit = timestamp_difference_type(
+                left_field.arrow_type, right_field.arrow_type
+            )
+            if unit != ArrowType.NULL:
+                return Field(
+                    "expr", unit, left_field.nullable or right_field.nullable
                 )
 
         # decimal {+,-,*,/} decimal — compute (p,s).
