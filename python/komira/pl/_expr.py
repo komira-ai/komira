@@ -25,6 +25,7 @@ import builtins
 import datetime
 import decimal
 
+from komira import _text
 from komira._errors import UnsupportedOperation
 from komira._ops import (
     Agg,
@@ -46,7 +47,7 @@ from komira._ops import (
 
 from . import _names, _types
 
-__all__ = ["Expr", "ExprStringNameSpace", "col", "len", "lit", "when"]
+__all__ = ["Expr", "ExprStringNameSpace", "col", "concat_str", "len", "lit", "when"]
 
 _LITERALS = (
     bool,
@@ -684,10 +685,19 @@ def _plain(op: str):
     """`a <op> b` for `+`, `-` and `*`. The engine has no arithmetic over an
     Int32 or Float32 column, so such an operand is widened to Int64 or Float64;
     where polars' type is Int32 or Float32 (two such columns, or one beside a
-    dynamic literal) the result is cast back once."""
+    dynamic literal) the result is cast back once. `+` of two strings joins
+    them, null where either is (komira/_text.py)."""
 
     def build(a: Node, b: Node, scope) -> Node:
         ka, kb = _types.kind(a, scope), _types.kind(b, scope)
+        if op == "add" and (ka in _types.STRINGS or kb in _types.STRINGS):
+            if not (ka in _types.STRINGS and kb in _types.STRINGS):
+                other = kb if ka in _types.STRINGS else ka
+                other = {_types.DYN_INT: "int literal", _types.DYN_FLOAT: "float literal"}.get(other, other)
+                raise UnsupportedOperation(
+                    f"+ of a string and a {other} is not supported: cast the other operand to a string first"
+                )
+            return _text.concat((a, b))
         numbers = _types.NUM4 | {_types.DYN_INT, _types.DYN_FLOAT}
         if ka in numbers and kb in numbers and ("int32" in (ka, kb) or "float32" in (ka, kb)):
             work, final = _types.case_types([ka, kb], op)
@@ -866,10 +876,84 @@ class ExprStringNameSpace:
             )
         return self._expr._unary(lambda a, s: StringOp("contains", a, pattern))
 
+    def _strip(self, verb: str, characters: str | None, side: str) -> Expr:
+        if characters is not None:
+            _need_text(verb, "characters", characters)
+        chars = _text.UNICODE_WHITE_SPACE if characters is None else characters
+        return self._expr._unary(lambda a, s: _text.strip(a, chars, side))
+
+    def strip_chars(self, characters: str | None = None) -> Expr:
+        """The string without the characters of `characters` at either end,
+        or without whitespace (Unicode's White_Space) there when None."""
+        return self._strip("str.strip_chars", characters, "both")
+
+    def strip_chars_start(self, characters: str | None = None) -> Expr:
+        """The string without the characters of `characters` at its start,
+        or without whitespace there when None."""
+        return self._strip("str.strip_chars_start", characters, "left")
+
+    def strip_chars_end(self, characters: str | None = None) -> Expr:
+        """The string without the characters of `characters` at its end, or
+        without whitespace there when None."""
+        return self._strip("str.strip_chars_end", characters, "right")
+
+    def split(self, by: str, *, inclusive: bool = False) -> Expr:
+        """The pieces of the string cut at the text `by`, a list of strings."""
+        _need_text("str.split", "by", by)
+        if inclusive is not False:
+            raise UnsupportedOperation(
+                "str.split(inclusive=True) keeps each separator on the piece before it, which this release "
+                "does not build: split with inclusive=False"
+            )
+        if by == "":
+            raise UnsupportedOperation(
+                "str.split: an empty by splits between characters, which this release does not build: "
+                "give a separator with a character in it"
+            )
+        return self._expr._unary(lambda a, s: _text.split_list(a, by))
+
 
 def _need_text(verb: str, what: str, value: object) -> None:
     if not isinstance(value, builtins.str):
         raise TypeError(f"{verb}: {what} must be a str, not {type(value).__name__}")
+
+
+def concat_str(
+    exprs: object, *more_exprs: object, separator: str = "", ignore_nulls: bool = False
+) -> Expr:
+    """The strings of `exprs` (an expression, a column name, or a list of
+    them) and `more_exprs` joined by `separator`, row by row, named after the
+    first: null where any is null, or with `ignore_nulls=True` joined from
+    the ones that are not ('' where all are null). Every operand must be a
+    string."""
+    _need_text("concat_str", "separator", separator)
+    if not isinstance(ignore_nulls, bool):
+        raise TypeError(f"concat_str: ignore_nulls must be a bool, not {type(ignore_nulls).__name__}")
+    listed = list(exprs) if isinstance(exprs, (list, tuple)) else [exprs]
+    parts = [col(e) if isinstance(e, builtins.str) else _as_expr(e) for e in listed + list(more_exprs)]
+    if not parts:
+        raise ValueError("concat_str needs at least one expression")
+
+    def lower(scope):
+        nodes = []
+        for e in parts:
+            node = e._lower(scope)
+            k = _types.kind(node, scope)
+            if k not in _types.STRINGS:
+                raise UnsupportedOperation(
+                    f"concat_str: '{e._name}' is {k}, not a string: cast it to a string first"
+                )
+            nodes.append(node)
+        if ignore_nulls:
+            return _text.concat_ws(separator, tuple(nodes))
+        joined = [nodes[0]]
+        for node in nodes[1:]:
+            if separator:
+                joined.append(Lit(separator))
+            joined.append(node)
+        return _text.concat(tuple(joined))
+
+    return Expr(lower, parts[0]._name, any(e._has_agg for e in parts))
 
 
 def col(name: str) -> Expr:

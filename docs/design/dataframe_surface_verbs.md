@@ -721,22 +721,42 @@ Plan: `EXPR_STRING_OP`, `EXPR_STRING_FN`, `EXPR_STRING_FN_N`, `EXPR_SUBSTRING`.
 
 Engine today: in its node.
 
+The joining, trimming and splitting verbs are built from nodes the engine
+runs (python/komira/_text.py), and add none: a join is `concat` under a CASE
+whose arm for a NULL operand is that operand (the engine's `concat` skips a
+NULL, and the plan has no string NULL literal), `concat_str(ignore_nulls=True)`
+is `concat_ws`; a strip is a regular-expression replace of every run of the
+characters at the end or ends (the engine's `trim` removes spaces only); a
+split into columns is one regular-expression extract per piece, NULL past a
+string's last piece (a CASE over `like`, `extract` and `substr`); a split into
+a list is `split_to_array`; a partition is two extracts and a CASE over
+`strpos`. Those that run a regular expression take a column.
+
 pandas-shaped (`km`):
 
-- `+` of strings, which builds an arithmetic `add`, not a concatenation
+- `+` of strings, a concatenation, NULL where either side is
+- `df[[names]] = pieces`, the columns of a frame a `.str` verb made
+- `s.str.cat(others, sep, na_rep)`
 - `s.str.contains(p, regex=False)`
 - `s.str.endswith`
+- `s.str.extract(p)`, a frame with a column per group
 - `s.str.len`
 - `s.str.lower`
+- `s.str.lstrip`
 - `s.str.pad`
+- `s.str.partition(sep)`
 - `s.str.replace(p, v, regex=False)`
+- `s.str.rstrip`
 - `s.str.slice`
+- `s.str.split(p)`, a list per row
+- `s.str.split(p, n=n, expand=True)`, a frame of `n + 1` columns
 - `s.str.startswith`
-- `s.str.strip` (not built), refused by name
+- `s.str.strip`
 - `s.str.upper`
 
 polars-shaped (`kpl`):
 
+- `+` of strings, a concatenation, null where either side is
 - `expr.str.contains(p, literal=True)`
 - `expr.str.ends_with`
 - `expr.str.len_bytes` (not built)
@@ -745,11 +765,14 @@ polars-shaped (`kpl`):
 - `expr.str.pad_start` (not built)
 - `expr.str.replace(p, v, literal=True)` (not built)
 - `expr.str.slice` (not built)
+- `expr.str.split(by)`
 - `expr.str.starts_with`
-- `expr.str.strip_chars` (not built)
+- `expr.str.strip_chars`
+- `expr.str.strip_chars_end`
+- `expr.str.strip_chars_start`
 - `expr.str.to_lowercase`
 - `expr.str.to_uppercase`
-- `kpl.concat_str(exprs, separator=...)` (not built)
+- `kpl.concat_str(exprs, separator=..., ignore_nulls=...)`
 
 ### `subquery`
 
