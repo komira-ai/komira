@@ -12,8 +12,9 @@
 #     500 ms, SIGKILL), reaped, and reported `timed_out`;
 #   * a peer the test has not reaped when the group is destroyed (the test
 #     raised, or returned early) is SIGKILLed and reaped by `__del__`, which
-#     then prints what the peer wrote on stdout and stderr, so a failure the
-#     test did not attach the peer's output to still shows it;
+#     then prints what the peer wrote on stdout and stderr (`kill_unreaped`),
+#     so a failure the test did not attach the peer's output to still shows
+#     it;
 #   * where `/usr/bin/setpriv` exists (Linux build workers), a peer is
 #     started through `setpriv --pdeathsig KILL`, which then execs it, so a
 #     peer also dies if the test process itself is killed.
@@ -130,16 +131,17 @@ struct PeerGroup(Movable):
         self._setpriv = exists(_SETPRIV)
 
     def __del__(deinit self):
+        var report = _kill_unreaped(self._peers)
+        if report.byte_length() > 0:
+            print(report, end="")
         for i in range(len(self._peers)):
-            if not self._peers[i].reaped:
-                _ = self._peers[i].sup.signal(SIGKILL)
-                _ = self._peers[i].sup.wait_exit()
-                _drain(self._peers[i])
-                print(
-                    self._peers[i].label + ": still running when the test ended, killed\n--- stdout ---\n"
-                    + self._peers[i].out + "--- stderr ---\n" + self._peers[i].err + "--------------"
-                )
             self._peers[i].sup.close()
+
+    def kill_unreaped(mut self) -> String:
+        """SIGKILL and reap every peer the test has not reaped, and read what
+        is left on its pipes; returns, for each, a report of what it printed
+        (empty when there was none to kill). `__del__` prints it."""
+        return _kill_unreaped(self._peers)
 
     def start(
         mut self,
@@ -286,7 +288,7 @@ struct PeerGroup(Movable):
         if it exits first or the deadline passes."""
         var deadline = deadline_after_ms(timeout_ms)
         while True:
-            if _has_line(self._peers[h].out, prefix) or _has_line(self._peers[h].err, prefix):
+            if has_whole_line(self._peers[h].out, prefix) or has_whole_line(self._peers[h].err, prefix):
                 return
             if self._peers[h].reaped and self._peers[h].out_eof and self._peers[h].err_eof:
                 var o = self.wait(h, timeout_ms)
@@ -297,6 +299,22 @@ struct PeerGroup(Movable):
                 raise Error("did not print '" + prefix + "' in " + String(timeout_ms) + " ms: " + o.describe())
             if not self._pump_one(h):
                 tick()
+
+
+def _kill_unreaped(mut peers: List[_Peer]) -> String:
+    var report = String("")
+    for i in range(len(peers)):
+        if peers[i].reaped:
+            continue
+        _ = peers[i].sup.signal(SIGKILL)
+        _ = peers[i].sup.wait_exit()
+        peers[i].reaped = True
+        _drain(peers[i])
+        report += (
+            peers[i].label + ": still running when the test ended, killed\n--- stdout ---\n"
+            + peers[i].out + "--- stderr ---\n" + peers[i].err + "--------------\n"
+        )
+    return report^
 
 
 def _drain(mut c: _Peer):
@@ -321,7 +339,7 @@ def _drain(mut c: _Peer):
             break
 
 
-def _has_line(text: String, prefix: String) -> Bool:
+def has_whole_line(text: String, prefix: String) -> Bool:
     """Whether `text` holds a whole line (ended by its newline) starting with
     `prefix`; a line still being written does not count yet."""
     var lines = text.split("\n")

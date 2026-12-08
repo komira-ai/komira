@@ -26,6 +26,7 @@ from .children import (
     PeerGroup,
     PeerOutcome,
     deadline_after_ms,
+    has_whole_line,
     past,
     tick,
 )

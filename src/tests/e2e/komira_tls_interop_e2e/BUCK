@@ -47,6 +47,7 @@ mojo_library(
         "tests/test_bssl_report.mojo",
         "tests/test_connect_to_listener.mojo",
         "tests/test_cpython_report.mojo",
+        "tests/test_peer_lines.mojo",
     ],
     visibility = ["PUBLIC"],
 )
@@ -74,6 +75,15 @@ mojo_test(
     srcs = ["tests/test_komira_client_vs_bssl_server.mojo"],
     args = [_BSSL],
     data = _TLS_FIXTURES,
+    deps = _DEPS,
+)
+
+# A peer the test never waited for is killed and its output reported
+# (children.mojo, kill_unreaped); the peer is the pinned busybox's sh.
+mojo_test(
+    name = "test_peer_group_teardown",
+    srcs = ["tests/test_peer_group_teardown.mojo"],
+    args = ["--busybox=$(location //tools/build/toolchains:busybox)"],
     deps = _DEPS,
 )
 
