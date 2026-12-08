@@ -80,7 +80,7 @@ class Stub:
         self.calls = []
         self.answer = answer
 
-    def _plan_stream(self, plan):
+    def _plan_stream(self, plan, progress=None):
         self.calls.append(plan)
         return Rows(self.answer)
 
