@@ -301,6 +301,13 @@ output name, and a NULL gives NULL:
   ends with and contains the empty text. `str.contains` with a regular
   expression (polars' default, `literal=False`) is refused
   (`EXPRESSION_UNSUPPORTED`).
+- `str.strip_chars()`, `str.strip_chars_start()` and `str.strip_chars_end()`
+  remove whitespace (Unicode's White_Space, as polars does) from both ends,
+  the start or the end, or with a String the characters it holds. They take
+  a column, not a computed string.
+- `a + b` of two Strings, or of a String and a literal on either side, joins
+  them, and is NULL where either is; `+` of a String and a number is refused
+  (`EXPRESSION_UNSUPPORTED`).
 - `dt.truncate("1d")`, `("1w")` and `("1mo")` cut a Date or a Datetime down
   to the start of its day, of its week from Monday, or of its month, keeping
   its type. A multiple (`"2d"`), another unit (`"1h"`), and a Datetime with a
@@ -322,6 +329,28 @@ assert_equal(loud.table().value_str(0, 1), "ANA")
 assert_equal(loud.table().value_i64(1, 3), 5)
 assert_equal(people.filter(col("name").str.contains("mi", literal=True)).collect().num_rows(), 1)
 assert_equal(people.filter(col("name").str.to_lowercase().str.starts_with("b")).collect().num_rows(), 1)
+
+with open("tags.ndjson", "w") as f:
+    f.write('{"tag":"  red\\t","kind":"color"}\n{"tag":"--blue--","kind":null}\n')
+var tags = (
+    scan_ndjson("tags.ndjson")
+    .select(
+        col("tag").str.strip_chars().alias("trimmed"),
+        col("tag").str.strip_chars("-").alias("dashless"),
+        col("tag").str.strip_chars_start("-").alias("start"),
+        col("tag").str.strip_chars_end("-").alias("end"),
+        (col("kind") + ": " + col("tag")).alias("labelled"),
+    )
+    .sort("trimmed")
+    .collect()
+)
+assert_equal(tags.table().value_str(0, 1), "red")
+assert_equal(tags.table().value_str(1, 0), "blue")
+assert_equal(tags.table().value_str(2, 0), "blue--")
+assert_equal(tags.table().value_str(3, 0), "--blue")
+assert_equal(tags.table().value_str(4, 1), "color:   red\t")
+var unlabelled = scan_ndjson("tags.ndjson").filter((col("kind") + ": " + col("tag")).is_null())
+assert_equal(unlabelled.collect().num_rows(), 1)
 
 with open("sales.csv", "w") as f:
     f.write("day,amount\n2026-11-04,10\n2026-11-08,5\n2026-11-09,7\n2026-12-01,3\n")
