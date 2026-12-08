@@ -65,6 +65,7 @@ by the <code class="docutils literal notranslate"><span class="pre">LazyFrame</s
 <li><p><a class="reference external" href="../../examples/compute-summary-statistics-column/">How do I compute summary statistics of a column?</a></p></li>
 <li><p><a class="reference external" href="../../examples/add-column-if-else-logic/">How do I add a column with if/else (case when) logic?</a></p></li>
 <li><p><a class="reference external" href="../../examples/resample-time-series-daily-weekly-monthly/">How do I resample a time series to daily, weekly or monthly?</a></p></li>
+<li><p><a class="reference external" href="../../examples/concatenate-string-columns/">How do I concatenate string columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/make-pivot-table/">How do I make a pivot table?</a></p></li>
 <li><p><a class="reference external" href="../../examples/cross-tabulate-two-columns/">How do I cross-tabulate two columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/replace-values-with-null/">How do I replace specific values such as ‘N/A’ with null?</a></p></li>
@@ -380,9 +381,42 @@ is supported: a regular expression is not yet.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="komira.pl.ExprStringNameSpace.split">
+<span class="sig-name descname"><span class="pre">split</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">by</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">inclusive</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.ExprStringNameSpace.split" title="Link to this definition">¶</a></dt>
+<dd><p>The pieces of the string cut at the text <code class="docutils literal notranslate"><span class="pre">by</span></code>, a list of strings.</p>
+<p class="rubric">Tested examples</p>
+<ul class="simple">
+<li><p><a class="reference external" href="../../examples/read-parquet-csv-files-s3/">How do I read Parquet or CSV files from S3?</a></p></li>
+<li><p><a class="reference external" href="../../examples/split-string-column-columns/">How do I split a string column into several columns?</a></p></li>
+<li><p><a class="reference external" href="../../examples/read-files-google-cloud-storage-azure/">How do I read files from Google Cloud Storage or Azure Blob?</a></p></li>
+</ul>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="komira.pl.ExprStringNameSpace.starts_with">
 <span class="sig-name descname"><span class="pre">starts_with</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">prefix</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.ExprStringNameSpace.starts_with" title="Link to this definition">¶</a></dt>
 <dd><p>Whether the string starts with the text <code class="docutils literal notranslate"><span class="pre">prefix</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="komira.pl.ExprStringNameSpace.strip_chars">
+<span class="sig-name descname"><span class="pre">strip_chars</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">characters</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.ExprStringNameSpace.strip_chars" title="Link to this definition">¶</a></dt>
+<dd><p>The string without the characters of <code class="docutils literal notranslate"><span class="pre">characters</span></code> at either end,
+or without whitespace (Unicode’s White_Space) there when None.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="komira.pl.ExprStringNameSpace.strip_chars_end">
+<span class="sig-name descname"><span class="pre">strip_chars_end</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">characters</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.ExprStringNameSpace.strip_chars_end" title="Link to this definition">¶</a></dt>
+<dd><p>The string without the characters of <code class="docutils literal notranslate"><span class="pre">characters</span></code> at its end, or
+without whitespace there when None.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="komira.pl.ExprStringNameSpace.strip_chars_start">
+<span class="sig-name descname"><span class="pre">strip_chars_start</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">characters</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.ExprStringNameSpace.strip_chars_start" title="Link to this definition">¶</a></dt>
+<dd><p>The string without the characters of <code class="docutils literal notranslate"><span class="pre">characters</span></code> at its start,
+or without whitespace there when None.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -451,6 +485,7 @@ called as <code class="docutils literal notranslate"><span class="pre">progress(
 <li><p><a class="reference external" href="../../examples/select-drop-columns/">How do I select or drop columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/count-rows-per-group/">How do I count rows per group?</a></p></li>
 <li><p><a class="reference external" href="../../examples/resample-time-series-daily-weekly-monthly/">How do I resample a time series to daily, weekly or monthly?</a></p></li>
+<li><p><a class="reference external" href="../../examples/concatenate-string-columns/">How do I concatenate string columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/make-pivot-table/">How do I make a pivot table?</a></p></li>
 <li><p><a class="reference external" href="../../examples/melt-wide-data-long/">How do I melt (unpivot) wide data to long?</a></p></li>
 <li><p><a class="reference external" href="../../examples/cross-tabulate-two-columns/">How do I cross-tabulate two columns?</a></p></li>
@@ -632,6 +667,7 @@ broadcast over the rows (a window over the whole frame).</p>
 <li><p><a class="reference external" href="../../examples/add-column-if-else-logic/">How do I add a column with if/else (case when) logic?</a></p></li>
 <li><p><a class="reference external" href="../../examples/turn-query-result-pandas-polars-arrow/">How do I turn a query result into pandas, polars or Arrow?</a></p></li>
 <li><p><a class="reference external" href="../../examples/select-drop-columns/">How do I select or drop columns?</a></p></li>
+<li><p><a class="reference external" href="../../examples/concatenate-string-columns/">How do I concatenate string columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/convert-column-to-numbers/">How do I convert a column to numbers, turning bad values into null?</a></p></li>
 <li><p><a class="reference external" href="../../examples/bucket-numeric-values-bins/">How do I bucket numeric values into bins?</a></p></li>
 <li><p><a class="reference external" href="../../examples/count-rows-table/">How do I count the rows of a table?</a></p></li>
@@ -713,6 +749,7 @@ stable.</p>
 <li><p><a class="reference external" href="../../examples/turn-query-result-pandas-polars-arrow/">How do I turn a query result into pandas, polars or Arrow?</a></p></li>
 <li><p><a class="reference external" href="../../examples/select-drop-columns/">How do I select or drop columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/count-rows-per-group/">How do I count rows per group?</a></p></li>
+<li><p><a class="reference external" href="../../examples/concatenate-string-columns/">How do I concatenate string columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/make-pivot-table/">How do I make a pivot table?</a></p></li>
 <li><p><a class="reference external" href="../../examples/melt-wide-data-long/">How do I melt (unpivot) wide data to long?</a></p></li>
 <li><p><a class="reference external" href="../../examples/cross-tabulate-two-columns/">How do I cross-tabulate two columns?</a></p></li>
@@ -859,6 +896,20 @@ of one frame, it is that frame.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="komira.pl.concat_str">
+<span class="sig-prename descclassname"><span class="pre">komira.pl.</span></span><span class="sig-name descname"><span class="pre">concat_str</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">exprs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">more_exprs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">separator</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ignore_nulls</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.concat_str" title="Link to this definition">¶</a></dt>
+<dd><p>The strings of <code class="docutils literal notranslate"><span class="pre">exprs</span></code> (an expression, a column name, or a list of
+them) and <code class="docutils literal notranslate"><span class="pre">more_exprs</span></code> joined by <code class="docutils literal notranslate"><span class="pre">separator</span></code>, row by row, named after the
+first: null where any is null, or with <code class="docutils literal notranslate"><span class="pre">ignore_nulls=True</span></code> joined from
+the ones that are not (’’ where all are null). Every operand must be a
+string.</p>
+<p class="rubric">Tested examples</p>
+<ul class="simple">
+<li><p><a class="reference external" href="../../examples/concatenate-string-columns/">How do I concatenate string columns?</a></p></li>
+</ul>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="komira.pl.len">
 <span class="sig-prename descclassname"><span class="pre">komira.pl.</span></span><span class="sig-name descname"><span class="pre">len</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.len" title="Link to this definition">¶</a></dt>
 <dd><p>The number of rows, an Int64 (polars: UInt32), named <code class="docutils literal notranslate"><span class="pre">len</span></code>.</p>
@@ -911,6 +962,7 @@ engine infers now; <code class="docutils literal notranslate"><span class="pre">
 <li><p><a class="reference external" href="../../examples/select-drop-columns/">How do I select or drop columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/count-rows-per-group/">How do I count rows per group?</a></p></li>
 <li><p><a class="reference external" href="../../examples/resample-time-series-daily-weekly-monthly/">How do I resample a time series to daily, weekly or monthly?</a></p></li>
+<li><p><a class="reference external" href="../../examples/concatenate-string-columns/">How do I concatenate string columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/make-pivot-table/">How do I make a pivot table?</a></p></li>
 <li><p><a class="reference external" href="../../examples/melt-wide-data-long/">How do I melt (unpivot) wide data to long?</a></p></li>
 <li><p><a class="reference external" href="../../examples/cross-tabulate-two-columns/">How do I cross-tabulate two columns?</a></p></li>

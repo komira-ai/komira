@@ -15,6 +15,18 @@ position, leaving the nulls before the first and after the last. Each is a
 Expressions are built with `col`, `lit` and
 `when` (see [lazy frames](frames.md)).
 
+**Strings.** `a + b` of two strings, or of a string and a str, joins them and
+is null where either is. `concat_str(exprs, separator="")` joins a list of
+string expressions (or column names) the same way, and with
+`ignore_nulls=True` skips a null one, giving `""` when all are null; it is
+named after its first expression. `.str.strip_chars()`,
+`.str.strip_chars_start()` and `.str.strip_chars_end()` remove whitespace
+(Unicode's White_Space, as polars does) or the characters given, and
+`.str.split(by)` gives a list of the pieces per row. `.str.concat` and
+`.str.join`, which join a column into one string, are refused by name. The
+verbs that run a regular expression (`strip_chars` and `split`) take a column,
+not a computed string.
+
 **Count types.** polars answers a count as UInt32, and `komira.pl` answers
 it as Int64: `len()`, `count()`, `n_unique()`, `str.len_chars()`, and
 `sum()` of a boolean or a UInt32 column. The values are polars'; only the

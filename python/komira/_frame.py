@@ -131,7 +131,7 @@ class DataFrame:
     by the verbs of another frame, never by calling the class.
     """
 
-    __slots__ = ("_session", "_plan", "_sources", "_fields", "_generation")
+    __slots__ = ("_session", "_plan", "_sources", "_fields", "_generation", "_pieces")
 
     def __init__(self, *args: object, **kwargs: object) -> None:
         raise TypeError("a komira DataFrame is made by a reader, such as komira.read_parquet(path)")
@@ -146,6 +146,9 @@ class DataFrame:
         out._sources = sources
         out._fields = tuple(_encoder().encode_plan(plan, sources).plan.output_schema.fields)
         out._generation = 0
+        # (frame, its generation, the nodes, their windows) for a frame a
+        # `.str` verb of that frame made, which `frame[[...]] = ` takes back.
+        out._pieces = None
         return out
 
     def _derive(self, plan: _ops.Plan) -> DataFrame:
@@ -280,18 +283,50 @@ class DataFrame:
     def __setitem__(self, key: object, value: object) -> None:
         """`df["x"] = value` sets the column `x`, as `df.assign(x=value)`
         does, in this frame: its plan becomes that plan, and a Series taken
-        from it before is stale from then on."""
+        from it before is stale from then on. `df[["a", "b"]] = pieces` sets
+        the columns `a` and `b` from the frame a `.str` verb of this frame
+        made (`str.split(..., expand=True)`, `str.partition()`,
+        `str.extract()`), in its column order."""
         if isinstance(key, Series):
             raise UnsupportedOperation(
                 "df[cond] = value sets the rows where cond holds, which needs the rows in place: "
                 'write df["column"] = ... with a value that chooses per row'
             )
-        if not isinstance(key, str):
+        if isinstance(key, (list, tuple)):
+            replacement = self._set_pieces(tuple(key), value)
+        elif not isinstance(key, str):
             raise TypeError(f'df[name] = value takes one column name, a str, not a {type(key).__name__}')
-        replacement = self.assign(**{key: value})
+        else:
+            replacement = self.assign(**{key: value})
         self._plan = replacement._plan
         self._fields = replacement._fields
         self._generation += 1
+
+    def _set_pieces(self, names: tuple, value: object) -> DataFrame:
+        """`df[names] = value`, where `value` is the frame of pieces a `.str`
+        verb of this frame made (`str.split(..., expand=True)`,
+        `str.partition()`, `str.extract()`): its columns, in order, under
+        `names`."""
+        for name in names:
+            if not isinstance(name, str):
+                raise TypeError(f"df[[...]] = value takes column names, which are str, not {type(name).__name__}")
+        pieces = value._pieces if isinstance(value, DataFrame) else None
+        if pieces is None or pieces[0] is not self:
+            raise UnsupportedOperation(
+                "df[[...]] = value takes the frame of a .str verb of this frame (str.split(..., expand=True), "
+                'str.partition(), str.extract()); set any other column with df["name"] = ...'
+            )
+        _, generation, nodes, windows = pieces
+        if generation != self._generation:
+            raise UnsupportedOperation(
+                'this frame of pieces was made before df["name"] = ... replaced the frame\'s columns: '
+                "make it from the frame again"
+            )
+        if len(names) != len(nodes):
+            raise ValueError("Columns must be same length as key")
+        items = tuple(zip(names, nodes))
+        plan = _windows.project_plan(self._plan, items, windows)
+        return self._ordered(plan, lambda keys: not any(k.column in names for k in keys))
 
     # ---- verbs ----------------------------------------------------------
 

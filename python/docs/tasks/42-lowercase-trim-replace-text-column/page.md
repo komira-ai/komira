@@ -1,6 +1,6 @@
 # How do I lowercase, trim and replace text in a column?
 
-Use `lower`, `trim` and `replace` in SQL; the pandas-shaped frame has `.str.lower()` and `.str.replace()` but not `.str.strip()` yet.
+Use `lower`, `trim` and `replace` in SQL, or `.str.strip()`, `.str.lower()` and `.str.replace()` on the pandas-shaped frame.
 
 <!-- include example.py -->
 ```python
@@ -24,9 +24,9 @@ with komira.Session() as s:
     )
     print(clean.to_arrow().to_pylist())
 
-# pandas-shaped: .str.lower() and .str.replace() (trimming is not here yet).
+# pandas-shaped: .str.strip(), .str.lower() and .str.replace().
 df = komira.read_csv("people.csv")
-df["name"] = df["name"].str.lower().str.replace("-", " ", regex=False)
+df["name"] = df["name"].str.strip().str.lower().str.replace("-", " ", regex=False)
 print(df.sort_values("id").materialize().to_arrow().to_pylist())
 ```
 
@@ -35,14 +35,14 @@ Output:
 <!-- include expected_output.txt -->
 ```text
 [{'id': 1, 'name': 'ana smith'}, {'id': 2, 'name': 'bo jones'}, {'id': 3, 'name': 'cy   lee'}]
-[{'id': 1, 'name': '  ana smith '}, {'id': 2, 'name': 'bo jones'}, {'id': 3, 'name': ' cy   lee'}]
+[{'id': 1, 'name': 'ana smith'}, {'id': 2, 'name': 'bo jones'}, {'id': 3, 'name': 'cy   lee'}]
 ```
 
 ## Notes
 
-- SQL `trim` removes spaces only. pandas `.str.strip()` removes all whitespace (tabs, newlines), so komira refuses it by name instead of trimming differently: `.str.strip()`, `.str.lstrip()` and `.str.rstrip()` raise an error on the pandas-shaped frame today (komira-ai/komira#2371). `probe_str_strip.py` beside this page tries `.str.strip()` and must fail with the line in `probe_str_strip.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
+- SQL `trim` removes spaces only. `.str.strip()` removes all whitespace (tabs, newlines, the no-break space), as pandas does; `.str.lstrip()` and `.str.rstrip()` remove it at one end, and each takes the characters to remove instead (`.str.strip("-")`). Strip a column, not a computed value: `.str.strip()` comes first in a chain.
 - `.str.replace()` replaces the text itself by default (`regex=False`), as pandas does; `regex=True` takes a regular expression. `n=` (first n occurrences) and a function as the replacement are refused.
-- The polars-shaped frame has `str.to_lowercase()` but no trim or replace yet (komira-ai/komira#2371).
+- The polars-shaped frame has `str.to_lowercase()` and `str.strip_chars()` (with `str.strip_chars_start()` and `str.strip_chars_end()`), but no replace yet (komira-ai/komira#2371).
 - Rows come back in no promised order unless the query sorts them: add `ORDER BY` or `sort_values`.
 
 ## Related

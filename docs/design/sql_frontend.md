@@ -260,8 +260,9 @@ gaps known today, in `python/komira`:
   The plan has interval arithmetic; the frame verbs are not all there.
 - `shift` and `diff` (lag and lead) over timestamps: today they read int64, float64 and string
   columns only.
-- String functions: `.str.cat`, `.str.split` and `.str.strip` are refused by name. The plan
-  vocabulary has `concat`, `split_to_array` and `trim`.
+- String functions: `.str.split` without `n` (`expand=True`), `.str.rsplit` and `.str.rpartition`
+  are refused by name; `+`, `.str.cat`, `.str.strip`, `.str.split` with `n` and `.str.partition`
+  are built from the plan's `concat`, regular expressions and CASE.
 - Range (non-equi) joins.
 - `quantile`. Median, standard deviation and variance exist today.
 - `where`, `mask`, `cut`, `pivot`, `pivot_table` and `crosstab` are built, and so is `between`. The

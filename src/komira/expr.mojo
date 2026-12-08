@@ -4,8 +4,9 @@
 `==`, `!=`, `<`, `<=`, `>`, `>=` (an Int, Float64 or String beside it is a
 literal, and a Bool too for `==` and `!=`), combines with `&`, `|` and `~`,
 computes with `+`, `-`, `*`, `//` and `%` (an Int or Float64 on either side
-is a literal; `//` and `%` floor as Python's do), tests a range with
-`is_between`, renames with `alias`, and aggregates with `sum`, `mean`, `min`, `max`
+is a literal; `//` and `%` floor as Python's do; `+` of two String
+expressions, or of one and a String, joins them, NULL where either is), tests
+a range with `is_between`, renames with `alias`, and aggregates with `sum`, `mean`, `min`, `max`
 (over Int64 and Float64) and `count`; the package's `len()` counts rows.
 `is_null`, `is_not_null`, `fill_null` and `cast` handle NULLs and types as
 komira's Python frames do, and so do the string functions under `.str` and
@@ -49,9 +50,10 @@ comptime _RANK = 20
 # `_args[0]` is the expression it stands for, and `_args[1]`, when there, the
 # expression over window columns that gives its value.
 comptime _SLOT = 21
-comptime _FLOORDIV = 22
-comptime _MODULO = 23
-comptime _BETWEEN = 24
+comptime _STRIP = 22
+comptime _FLOORDIV = 23
+comptime _MODULO = 24
+comptime _BETWEEN = 25
 
 
 struct Expr(Copyable, Movable):
@@ -195,10 +197,16 @@ struct Expr(Copyable, Movable):
     def __add__(self, other: Float64) -> Expr:
         return self + lit(other)
 
+    def __add__(self, other: String) -> Expr:
+        return self + lit(other)
+
     def __radd__(self, other: Int) -> Expr:
         return lit(other) + self
 
     def __radd__(self, other: Float64) -> Expr:
+        return lit(other) + self
+
+    def __radd__(self, other: String) -> Expr:
         return lit(other) + self
 
     def __sub__(self, other: Expr) -> Expr:
@@ -516,6 +524,43 @@ struct Namespace[temporal: Bool](Copyable, Movable):
         comptime assert not Self.temporal, "contains is a .str function"
         _ = strict
         return self._test(StringOp.STR_CONTAINS, pattern, literal)
+
+    def _strip(self, side: Int, characters: String, given: Bool) -> Expr:
+        var out = Expr(_kind=_STRIP, _op=side, _text=characters, _bool=given)
+        out._args.append(self._of.copy())
+        return out^
+
+    def strip_chars(self) -> Expr:
+        """The string without whitespace (Unicode's White_Space, as polars
+        reads it) at either end, a String."""
+        comptime assert not Self.temporal, "strip_chars is a .str function"
+        return self._strip(0, "", False)
+
+    def strip_chars(self, characters: String) -> Expr:
+        """The string without the characters of `characters` at either end,
+        a String; the string itself when `characters` is empty."""
+        comptime assert not Self.temporal, "strip_chars is a .str function"
+        return self._strip(0, characters, True)
+
+    def strip_chars_start(self) -> Expr:
+        """The string without whitespace at its start, a String."""
+        comptime assert not Self.temporal, "strip_chars_start is a .str function"
+        return self._strip(1, "", False)
+
+    def strip_chars_start(self, characters: String) -> Expr:
+        """The string without the characters of `characters` at its start."""
+        comptime assert not Self.temporal, "strip_chars_start is a .str function"
+        return self._strip(1, characters, True)
+
+    def strip_chars_end(self) -> Expr:
+        """The string without whitespace at its end, a String."""
+        comptime assert not Self.temporal, "strip_chars_end is a .str function"
+        return self._strip(2, "", False)
+
+    def strip_chars_end(self, characters: String) -> Expr:
+        """The string without the characters of `characters` at its end."""
+        comptime assert not Self.temporal, "strip_chars_end is a .str function"
+        return self._strip(2, characters, True)
 
     def truncate(self, every: String) -> Expr:
         """Each value cut down to the start of its day (`"1d"`), of its week

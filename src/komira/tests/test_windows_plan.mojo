@@ -297,7 +297,7 @@ def test_names_and_spelling() raises:
     assert_equal(describe(col("n").rank("dense", descending=True)), "col(\"n\").rank('dense', descending=True)")
     # A refusal over a window's value spells the window.
     var e = _refusal(_one(WITH_COLUMNS, col("n").sum().over("g") + col("city")))
-    assert_equal(String(e), '(col("n").sum().over("g") + col("city")): + computes over Int64 and Float64, not Int64 and String')
+    assert_equal(String(e), '(col("n").sum().over("g") + col("city")): + joins two String expressions, not Int64 and String')
 
 
 def _keys(p: WirePlan) -> String:
