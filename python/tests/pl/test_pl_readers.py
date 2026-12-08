@@ -56,7 +56,7 @@ class StandIn(Session):
         )
         return binding.SerializeToString()
 
-    def _plan_stream(self, plan):
+    def _plan_stream(self, plan, progress=None):
         self.ran.append(plan)
         return "result"
 
