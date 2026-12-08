@@ -73,8 +73,10 @@ filegroup(
     ],
 )
 
-# `:all` builds, and so checks, every case, and is the package's one row of
-# the check set (ci/roots/komira/src/tests/conformance/komira_frame_verbs_conformance:all).
+# `:all` builds, and so checks, every case. It and `:tables`, which only the
+# `data` of other packages' tests reads, are the package's roots of the check
+# set (ci/roots/komira/src/tests/conformance/komira_frame_verbs_conformance:all
+# and :tables).
 ci_aggregate(
     name = "all",
     deps = [":" + c for c in sorted(_CASES)],
