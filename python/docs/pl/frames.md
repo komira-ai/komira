@@ -18,8 +18,13 @@ out.to_polars()
 ```
 
 A frame is a plan: no verb runs a query, and `collect()` encodes the plan and
-runs it through `komira_plan_stream`. Nothing writes SQL text and nothing
-imports polars.
+runs it through `komira_plan_stream_run`. Nothing writes SQL text and nothing
+imports polars. As `DataFrame.materialize()` does
+([overview](../dataframe/overview.md)), `collect()` runs the plan under a run
+handle: Ctrl-C while it runs cancels it and raises `KeyboardInterrupt`, and
+`collect(progress=callback)` calls `callback(done, total)` with the plan
+segments finished and the segments the plan has, on the calling thread, each
+time that changes and once more when it answered.
 
 - **Readers.** `scan_parquet`, `scan_ndjson` and `scan_csv`. `scan_parquet`
   also takes a glob or a folder and polars' `hive_partitioning` (None: the

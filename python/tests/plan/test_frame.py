@@ -79,7 +79,7 @@ class Stub:
         self.stream = object()
         self.text = "rendered plan"
 
-    def _plan_stream(self, plan):
+    def _plan_stream(self, plan, progress=None):
         self.calls.append(("plan_stream", plan))
         return self.stream
 

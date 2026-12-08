@@ -29,6 +29,12 @@ build runs on the farm. A scenario passes only when it asserted something and
 nothing failed. Its logs, one file per inner command, and its scratch trees
 are under `buck-out/selftest_tmp/<scenario>`.
 
+The pull request check builds every scenario, as a root of the aggregate
+`//ci:pr`. It runs only the scenarios declared with `in_check = True`, whose
+rule kind (`_scenario_test`) holds `test`, so the aggregate files their roots
+under `ci/test_roots/` (`is_test` in
+[tools/build/ci/ci_graph.bzl](../ci/ci_graph.bzl)).
+
 The recursion guard: under `-c komira_selftest.inner=true` every scenario is
 incompatible (`:inner` selects `:never` into its `target_compatible_with`),
 so an inner `//...` skips the scenarios; and a scenario that lost that is
@@ -64,6 +70,7 @@ given `--nested`, which the guard refuses.
 | [`analysis_refusals_rust`](analysis_refusals_rust.zig) | rust_library's test_srcs refusals; the refusals of the Cargo attributes (`env`, `patch`, `proc_macro_extern`) | the `.rs` check deleted; the reserved-name check deleted |
 | [`analysis_refusals_coverage`](analysis_refusals_coverage.zig) | the coverage rules' analysis refusals | the import-name, no-args and LLVM_PROFILE_FILE checks deleted |
 | [`config_refusals`](config_refusals.zig) | `komira.coverage`, `komira.mutation`, `komira.test_timeout_s` values refused at load | any value but true read as false; the margin's `<=` made `<` |
+| [`consumer_cell`](consumer_cell.zig) | a repository that fetches komira as a git external cell (tools/build/consumer.buckconfig, from a committed snapshot of the checkout) has no tests cell, and `komira//src/json:json`, a library with a README, loads there with the README examples tool in its closure and analyses; the same consumer refuses a snapshot whose README tool package names a tests-cell target, with `unknown cell alias` | a target a library build reaches taking data from the tests cell (the README tool's welded unit test); a visibility list of a package that build loads naming the tests cell |
 | [`rerun`](rerun.zig) | `-c komira.rerun` naming one target re-runs only its test actions, on the farm; naming one target of each of the 21 rules that run tests re-runs an action of each; the `buck2 test` commands of a mojo_test and a rust_test carry it; its value and label refusals | `rerun_env` ignoring the label (every target salted); a rule not calling it |
 | [`bench_salt`](bench_salt.zig) | `-c komira.bench_salt` empty or unset leaves every action digest as it is; a value gives every action of one target of each rule family (mojo_library, mojo_binary, mojo_shared_lib, rust_library, rust_binary, native_shared_library, komira_pack_tar, a conda package) a new digest, executed on the farm, while the Zig and toolchain tool actions keep theirs; the same value again is all cache hits; the environment `salted` gives (`tests//functional/bench_salt:env`) is the one given for an unset, empty or blank value and has `KOMIRA_BENCH_SALT` for a value; a value with a space or a slash is refused | a rule not passing its env through `salted`; the variable set for an empty value (the fixture's dump sees it, and the digests of unset and empty would agree); the salt reaching a tool action |
 | [`graph_check_refusals`](graph_check_refusals.zig) | python_closure over planted graphs (`tests//negative/python_closure`): a Python rule reached only through an exec dependency, and a stale ceiling entry, refused; the same graph with its findings in the ceiling passes | the closure narrowed to target dependencies; the ceiling read as a cap |
