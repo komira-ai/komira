@@ -39,11 +39,13 @@ load("@komira//tools/build/node:defs.bzl", "c_shared_lib")
 # - test_namespaces: the `.str` and `.dt` functions against libkomira itself.
 # - test_namespaces_plan: the plans of those functions, and each of their
 #   refusals, with no library.
+# - test_no_sql: no call the package makes or requires of a library is a SQL
+#   call, with no library.
 # - test_plan: a frame's plan, its types and its refusals, with no library.
 # - test_readers_writers: scan_csv, scan_ndjson and the three sinks against
 #   libkomira itself, and what the library refuses of them.
 # - test_refusals: each refusal of libkomira itself, with its stage, code,
-#   step and status.
+#   step and status, reached through a frame or a plan the test builds.
 # - test_rows: unique, drop_nulls, is_null, fill_null and cast against
 #   libkomira itself.
 # - test_rows_plan: the plans of those verbs and expressions, and each of
@@ -52,7 +54,8 @@ load("@komira//tools/build/node:defs.bzl", "c_shared_lib")
 #   ABI 1.12 below, whose run answers at once or holds until it is
 #   cancelled: each reading, each way a run stops and what it raises, and a
 #   progress refused on an ABI 1.11 library.
-# - test_session: queries that answer, against libkomira itself.
+# - test_session: frame queries that answer, and the engine a plan runs in,
+#   against libkomira itself.
 # - test_sink: what the sinks and readers take and refuse before the library
 #   is called, with no library.
 # - test_windows_plan: the plans of over, broadcast aggregates and rank, the
@@ -95,6 +98,7 @@ mojo_library(
         "tests/test_library.mojo",
         "tests/test_namespaces.mojo",
         "tests/test_namespaces_plan.mojo",
+        "tests/test_no_sql.mojo",
         "tests/test_plan.mojo",
         "tests/test_readers_writers.mojo",
         "tests/test_refusals.mojo",

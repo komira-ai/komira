@@ -1,6 +1,6 @@
 # komira
 
-Polars-shaped frames and SQL over your files, from Mojo. `komira` runs each
+Polars-shaped frames over your files, from Mojo. `komira` runs each
 query in the komira engine, which comes as one shared library, `libkomira`,
 with a C interface: the same library and the same calls the Python and
 TypeScript packages use. Building a program that imports `komira` compiles this
@@ -18,17 +18,17 @@ directory's files, or a glob. Its verbs are polars': `filter`, `select`,
 `collect()` runs the query and returns its answer, a `Result`, which prints as
 a table.
 
-The program first writes the file it reads, with SQL's `COPY`:
+The program first writes the file it reads: three rows as CSV text, turned
+into Parquet by `scan_csv` and `sink_parquet` ([Reading and writing
+files](#reading-and-writing-files)):
 
 ```mojo module
-from komira import Session, col, scan_parquet
+from komira import col, scan_csv, scan_parquet
 
 def main() raises:
-    var session = Session()
-    _ = session.sql(
-        "COPY (SELECT 'Paris' AS city, CAST(8.5 AS DOUBLE) AS fare UNION ALL SELECT 'Lyon', CAST(12.0 AS DOUBLE)"
-        + " UNION ALL SELECT 'Lyon', CAST(30.25 AS DOUBLE)) TO 'trips.parquet'"
-    )
+    with open("trips.csv", "w") as f:
+        f.write("city,fare\nParis,8.5\nLyon,12.0\nLyon,30.25\n")
+    scan_csv("trips.csv").sink_parquet("trips.parquet")
     var trips = scan_parquet("trips.parquet")
     print(
         trips.filter(col("fare") > 5.0)
@@ -88,13 +88,13 @@ in a `select` of aggregates.
 
 ```mojo
 import komira
-from komira import col, scan_parquet
+from komira import col, scan_csv
 from komira_error import Stage
 from std.testing import assert_equal, assert_true
 
-var session = komira.Session()
-_ = session.sql("COPY (SELECT CAST(3 AS BIGINT) AS n UNION ALL SELECT CAST(4 AS BIGINT)) TO 'n.parquet'")
-var frame = scan_parquet("n.parquet")
+with open("n.csv", "w") as f:
+    f.write("n\n3\n4\n")
+var frame = scan_csv("n.csv")
 assert_equal(frame.select(col("n").sum(), komira.len()).collect().table().value_i64(1, 0), 2)
 var stage = Stage.SETUP
 var message = String("")
@@ -110,15 +110,12 @@ assert_equal(message, 'column "m" not found; the columns are: n')
 Every verb in one frame, and the aggregates over a whole frame:
 
 ```mojo
-from komira import Session, col, lit, scan_parquet
+from komira import col, lit, scan_csv
 from std.testing import assert_equal
 
-var session = Session()
-_ = session.sql(
-    "COPY (SELECT CAST(1 AS BIGINT) AS n, CAST(0.5 AS DOUBLE) AS w UNION ALL SELECT CAST(2 AS BIGINT), CAST(1.5 AS DOUBLE)"
-    + " UNION ALL SELECT CAST(3 AS BIGINT), CAST(2.5 AS DOUBLE)) TO 'nw.parquet'"
-)
-var nw = scan_parquet("nw.parquet")
+with open("nw.csv", "w") as f:
+    f.write("n,w\n1,0.5\n2,1.5\n3,2.5\n")
+var nw = scan_csv("nw.csv")
 var top = (
     nw.with_columns((col("n") * col("w")).alias("nw"), lit(True).alias("kept"))
     .filter((col("n") > 1) & col("kept"))
@@ -151,7 +148,7 @@ from `collect`. On a library older than ABI 1.12 `collect(progress=p)` refuses
 with `LIBRARY_VERSION_UNSUPPORTED`; `collect()` runs the plan as before.
 
 ```mojo module
-from komira import Progress, Session, col, scan_parquet
+from komira import Progress, col, scan_csv
 from komira_error import KomiraError
 from std.testing import assert_equal, assert_true
 
@@ -168,10 +165,10 @@ struct Segments(Movable, Progress):
         self.last_total = total
 
 def main() raises:
-    var session = Session()
-    _ = session.sql("COPY (SELECT 'Paris' AS city, CAST(8.5 AS DOUBLE) AS fare) TO 'fares.parquet'")
+    with open("fares.csv", "w") as f:
+        f.write("city,fare\nParis,8.5\n")
     var segments = Segments()
-    var totals = scan_parquet("fares.parquet").group_by("city").agg(col("fare").sum()).collect(progress=segments)
+    var totals = scan_csv("fares.csv").group_by("city").agg(col("fare").sum()).collect(progress=segments)
     assert_equal(totals.num_rows(), 1)
     assert_true(segments.last_total > 0)
     assert_equal(segments.last_done, segments.last_total)
@@ -413,47 +410,15 @@ except e:
 assert_equal(why, "agg: over() is a window, which is not supported inside group_by().agg(); compute it with with_columns(...) first")
 ```
 
-## SQL
-
-`Session()` starts an engine. `files(location)` names Parquet files as
-`scan_parquet` does. `add_sql_binding(name, source)` makes `name` a table of the
-session's queries, and `sql(query)` runs one statement and returns its
-`Result`:
-
-```mojo
-from komira import Session, files
-
-var session = Session()
-_ = session.sql("COPY (SELECT 'Paris' AS city UNION ALL SELECT 'Lyon' UNION ALL SELECT 'Lyon') TO 'trips.parquet'")
-session.add_sql_binding("trips", files("trips.parquet"))
-print(session.sql("SELECT city, count(*) AS trips FROM trips GROUP BY city ORDER BY city"))
-```
-
-## Sessions
-
-`Session(threads=..., memory_limit=...)` sets the engine's number of workers
-and its memory budget in bytes. Left out, each is the host's own value; a value
-below 1 is refused. A session is used by one caller at a time (its calls take
-`mut self`), two sessions share nothing, and dropping a session frees its
-engine. Binding a name again replaces it.
-
-```mojo
-from komira import Session
-
-var session = Session(threads=2, memory_limit=1 << 30)
-var result = session.sql("SELECT 40 + 2 AS answer")
-print(result.num_rows(), result.num_columns(), result.column_names()[0])
-```
-
 ## Sources
 
-`files` makes a relative path absolute against the working directory when it
-is called, after a leading `~` is expanded, so a later change of directory does
-not move the table. A URL (`s3://`, `gs://`, `az://`, `abfs://`, `abfss://`) is
-kept as written; reading one needs a credential, which this package cannot name
-yet, so binding one is refused (`CREDENTIALS_NOT_FOUND`). The library refuses
-any other scheme when the source is bound. `files` does no I/O: the footers are
-read when the source is bound, and the files by each query.
+`files(location)` names files as a frame reads them: it makes a relative path
+absolute against the working directory when it is called, after a leading `~`
+is expanded, so a later change of directory does not move the files. The
+readers and the sinks make their paths absolute the same way. A URL (`s3://`,
+`gs://`, `az://`, `abfs://`, `abfss://`) is kept as written, with its scheme
+in lower case; `scan_parquet` reads local files only and refuses a URL. `files`
+does no I/O: a frame reads its files when it is collected.
 
 ```mojo
 from komira import files
@@ -469,18 +434,19 @@ A frame reads CSV and newline-delimited JSON files with `scan_csv` and
 
 ## Results
 
-A `Result` holds the answer's rows as an arrow `Table`, lent by `table()`, with
+A `Result`, the answer of `collect`, holds its rows as an arrow `Table`, lent by `table()`, with
 `num_rows()`, `num_columns()` and `column_names()`. `Result(table)` makes one
 over a table a program holds. Its text is made when the Result is made. A cell that cannot be printed does not lose the answer: the rows
 stay readable through `table()`, and the result prints one line,
 `komira: the result could not be printed: <why>`.
 
 ```mojo
-from komira import Result, Session
+from komira import Result, scan_csv
 from std.testing import assert_equal
 
-var session = Session()
-var result: Result = session.sql("SELECT 'Lyon' AS city, CAST(2 AS BIGINT) AS trips")
+with open("counts.csv", "w") as f:
+    f.write("city,trips\nLyon,2\n")
+var result: Result = scan_csv("counts.csv").collect()
 assert_equal(result.table().value_i64(1, 0), 2)
 assert_equal(result.table().value_str(0, 0), "Lyon")
 ```
@@ -488,26 +454,26 @@ assert_equal(result.table().value_str(0, 0), "Lyon")
 ## Errors
 
 Every call raises komira_error's `KomiraError`. Its `stage` says where the
-query failed: `SETUP` (the library, the engine or an argument), `PARSE`,
-`BIND`, `OPTIMIZE`, `PHYSICAL_PLAN` (building the physical plan) or `RUNTIME`.
-`code`, `step` and `status` are the library's code, step and C status, and its
-text is the library's message.
+query failed: `SETUP` (the library, the engine or an argument), `PARSE`
+(decoding the plan), `BIND`, `OPTIMIZE`, `PHYSICAL_PLAN` (building the
+physical plan) or `RUNTIME`. `code`, `step` and `status` are the library's
+code, step and C status, and its text is the library's message; a refusal
+made before the library is called has no `step` or `status`.
 
 ```mojo
-from komira import Session
+from komira import scan_parquet
 from komira_error import Stage
 from std.testing import assert_equal, assert_true
 
-var session = Session()
 var stage = Stage.SETUP
-var code = String("")
+var step = String("")
 try:
-    _ = session.sql("SELECT * FROM nosuch_table")
+    _ = scan_parquet("nosuch.parquet").collect()
 except e:
     stage = e.stage
-    code = e.step.value()
+    step = e.step.value()
 assert_true(stage == Stage.BIND)
-assert_equal(code, "bind")
+assert_equal(step, "bind")
 ```
 
 A `try` body that calls a komira function may call only functions that raise
@@ -520,8 +486,8 @@ A `try` body that calls a komira function may call only functions that raise
 - Linux on x86_64 with an x86-64-v3 CPU (Haswell or newer), refused by name
   (`CPU_UNSUPPORTED`) otherwise, or macOS on Apple silicon.
 - `libkomira` on the loader's search path: `libkomira.so` on Linux,
-  with the Mojo runtime libraries in `lib/` beside it, or `libkomira.dylib` on macOS. The library is opened once per session and never
-  closed.
+  with the Mojo runtime libraries in `lib/` beside it, or `libkomira.dylib` on macOS. Each `collect` and each sink
+  opens the library and an engine of its own; the library is never closed.
 
 ## Build files
 
