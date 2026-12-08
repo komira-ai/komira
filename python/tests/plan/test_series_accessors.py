@@ -722,6 +722,7 @@ def test_dir_lists_only_the_defined_members_of_each_accessor():
     )
     assert dir(t.dt) == sorted(
         [
+            "date",
             "day",
             "day_of_week",
             "day_of_year",

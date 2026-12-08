@@ -940,6 +940,7 @@ def test_a_chain_of_verbs_reaches_the_session_only_as_plan_bytes():
 FRAME_MODULES = (
     "_accessors.py",
     "_cast.py",
+    "_dates.py",
     "_display.py",
     "_frame.py",
     "_groupby.py",
@@ -949,6 +950,7 @@ FRAME_MODULES = (
     "_replace.py",
     "_resample.py",
     "_series.py",
+    "_series_dates.py",
     "_unpivot.py",
     "_verbs.py",
     "_windows.py",
@@ -960,6 +962,7 @@ PRIVATE_SESSION = {
 ALLOWED_IMPORTS = {
     ".:_accessors",
     ".:_cast",
+    ".:_dates",  # komira/_series_dates.py and komira/_accessors.py: the date lowering both skins share
     ".:_display",  # komira/_display.py: escapes HTML and formats a result's rows
     ".:_groupby",
     ".:_merge",
@@ -968,6 +971,7 @@ ALLOWED_IMPORTS = {
     ".:_refusals",
     ".:_replace",  # komira/_replace.py: DataFrame.replace and Series.replace
     ".:_resample",  # komira/_resample.py: DataFrame.resample builds the bucket and a GroupBy
+    ".:_series_dates",  # komira/_series.py: date and timestamp arithmetic
     ".:_verbs",
     ".:_windows",
     ".:_write",
@@ -999,6 +1003,7 @@ ALLOWED_IMPORTS = {
     "collections.abc:Callable",
     "collections.abc:Mapping",
     "collections.abc:Sequence",  # komira/_display.py: escapes HTML and formats a result's rows
+    "datetime",  # komira/_dates.py: literal dates, datetimes and timedeltas
     "hashlib",
     "html",  # komira/_display.py: escapes HTML and formats a result's rows
     "math",  # komira/_replace.py: NaN tests

@@ -1,9 +1,10 @@
 # How do I parse strings into dates?
 
-komira reads ISO text (`2026-09-15`) as a date when it reads the file; for any other format, parse the text with pyarrow first and give komira the dates.
+komira reads ISO text (`2026-09-15`) as a date when it reads the file. For any other format, the DataFrame parses the text with `komira.to_datetime(s, format=...)`; SQL cannot yet, so the SQL form parses with pyarrow first and gives komira the dates.
 
 <!-- include example.py -->
 ```python
+from datetime import date
 from pathlib import Path
 
 import pyarrow as pa
@@ -29,6 +30,15 @@ with komira.Session() as s:
     print(result.schema.field("shipped").type)
     print(result.to_pylist())
 
+# The same with the DataFrame: a date column less a date is a duration, and
+# .dt.days counts its days. The rows equal the SQL rows above.
+with komira.Session() as s:
+    df = komira.read_csv("orders.csv", session=s)
+    df = df[df["shipped"] >= date(2026, 10, 1)]
+    df["month"] = df["shipped"].dt.month
+    df["days"] = (df["shipped"] - date(2026, 9, 1)).dt.days
+    assert df.sort_values("id").materialize().to_arrow().to_pylist() == result.to_pylist()
+
 # Any other format: parse the text with pyarrow, then give komira the dates.
 text = pa.table({"id": [1, 2, 3], "shipped": ["09/15/2026", "10/20/2026", "12/31/2026"]})
 parsed = pc.strptime(text["shipped"], format="%m/%d/%Y", unit="s").cast(pa.date32())
@@ -41,6 +51,16 @@ with komira.Session() as s:
     ).to_arrow()
     print(result.schema.field("shipped").type)
     print(result.to_pylist())
+
+# The DataFrame parses the text itself: komira.to_datetime reads it by the
+# format, and .dt.date keeps the day. The rows equal the SQL rows above.
+pq.write_table(text, "us_text.parquet")
+with komira.Session() as s:
+    df = komira.read_parquet("us_text.parquet", session=s)
+    df["shipped"] = komira.to_datetime(df["shipped"], format="%m/%d/%Y").dt.date
+    df["year"] = df["shipped"].dt.year
+    df = df[df["shipped"] < date(2026, 12, 1)]
+    assert df.sort_values("id").materialize().to_arrow().to_pylist() == result.to_pylist()
 ```
 
 Output:
@@ -58,7 +78,7 @@ date32[day]
 - `register_csv` types a column of `YYYY-MM-DD` values as a date (`date32`), so `year`, `month`, `date_diff` and comparisons with `DATE '...'` work on it with no parsing step.
 - komira's SQL cannot parse text itself yet: `CAST(<text> AS DATE)` and `CAST(<text> AS TIMESTAMP)` are refused by name, and so is `strptime` (komira-ai/komira#2366). `probe_cast_date.py` and `probe_strptime.py` beside this page try both and must fail with the lines of their `.error.txt` files. The day one runs, this page's check goes red, and the page and the catalogue status change with it.
 - The program parses with `pyarrow.compute.strptime` (a format of `%` directives, as in Python), casts the result to a date, and writes Parquet for komira to read. A value that does not match the format raises in pyarrow, so a bad row is found before komira sees it.
-- The pandas-shaped frame has no `to_datetime`: `komira.to_datetime()` is refused and points at `astype`, which does not parse text into dates today.
+- The DataFrame form reads the text with `komira.to_datetime(s, format="%m/%d/%Y")`, as pandas does, and `.dt.date` keeps the day. A value that does not match the format, or names a day that does not exist, fails the query; `errors="coerce"` makes it a missing value instead. A date column less a date is a duration, and `.dt.days` counts its days, as `date_diff('day', ...)` does. In the polars-shaped frame the same reads are `pl.col("shipped").str.to_date("%m/%d/%Y")` and `.dt.total_days()`.
 
 ## Related
 

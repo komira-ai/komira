@@ -16,6 +16,10 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_shared_lib")
 # library binding to the program's runtime.
 #
 # The welded tests (each file's header says what it holds):
+# - test_dates: the date functions against libkomira itself, each held to
+#   the answer the pinned DuckDB gave.
+# - test_dates_plan: the plans of the date functions and the date
+#   operators, and each of their refusals, with no library.
 # - test_display: the printer's exact text, chunks, the row limit, every type
 #   name and reader, and a Result whose cell cannot be printed.
 # - test_files: what `files` keeps, refuses and sends.
@@ -66,6 +70,8 @@ mojo_library(
     ],
     lib_dirs = ["//src/so:libkomira[mojo_host_dist]"],
     test_srcs = [
+        "tests/test_dates.mojo",
+        "tests/test_dates_plan.mojo",
         "tests/test_display.mojo",
         "tests/test_files.mojo",
         "tests/test_frame.mojo",
@@ -82,6 +88,23 @@ mojo_library(
         "tests/test_working_directory.mojo",
     ],
     test_data = {
+        # The tables and the committed answers of
+        # src/tests/conformance/komira_frame_dates_conformance.
+        "tests/test_dates.mojo": {
+            "frame_dates/answers/empty.tsv": "//src/tests/conformance/komira_frame_dates_conformance:answers/empty.tsv",
+            "frame_dates/answers/pl_date_sub_total_days.tsv": "//src/tests/conformance/komira_frame_dates_conformance:answers/pl_date_sub_total_days.tsv",
+            "frame_dates/answers/pl_epoch.tsv": "//src/tests/conformance/komira_frame_dates_conformance:answers/pl_epoch.tsv",
+            "frame_dates/answers/pl_from_epoch.tsv": "//src/tests/conformance/komira_frame_dates_conformance:answers/pl_from_epoch.tsv",
+            "frame_dates/answers/pl_strict_false.tsv": "//src/tests/conformance/komira_frame_dates_conformance:answers/pl_strict_false.tsv",
+            "frame_dates/answers/pl_to_date.tsv": "//src/tests/conformance/komira_frame_dates_conformance:answers/pl_to_date.tsv",
+            "frame_dates/answers/pl_to_datetime.tsv": "//src/tests/conformance/komira_frame_dates_conformance:answers/pl_to_datetime.tsv",
+            "frame_dates/answers/pl_ts_sub_total.tsv": "//src/tests/conformance/komira_frame_dates_conformance:answers/pl_ts_sub_total.tsv",
+            "frame_dates/tables/bad.parquet": "//src/tests/conformance/komira_frame_dates_conformance:tables[bad.parquet]",
+            "frame_dates/tables/dates.parquet": "//src/tests/conformance/komira_frame_dates_conformance:tables[dates.parquet]",
+            "frame_dates/tables/empty.parquet": "//src/tests/conformance/komira_frame_dates_conformance:tables[empty.parquet]",
+            "frame_dates/tables/empty_texts.parquet": "//src/tests/conformance/komira_frame_dates_conformance:tables[empty_texts.parquet]",
+            "frame_dates/tables/texts.parquet": "//src/tests/conformance/komira_frame_dates_conformance:tables[texts.parquet]",
+        },
         # The stand-in libraries, at one file name on every platform: the
         # loader reads the file, not its extension.
         "tests/test_library.mojo": {

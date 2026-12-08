@@ -1,6 +1,6 @@
 # How do I add days to a date or take the difference between dates?
 
-Take the difference in days with `date_diff('day', a, b)` in SQL, and add days to a date by adding a `datetime.timedelta` to the date once the rows are Python values.
+Take the difference in days with `date_diff('day', a, b)` in SQL, and add days to a date by adding a `datetime.timedelta` to the date once the rows are Python values. The polars-shaped frame does both in the query: `(b - a).dt.total_days()` and `a + timedelta(days=7)`.
 
 <!-- include example.py -->
 ```python
@@ -8,6 +8,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import komira
+import komira.pl as kpl
 
 # Orders with the day each was placed and the day it shipped. A column of
 # YYYY-MM-DD values is read as a date.
@@ -30,6 +31,26 @@ with komira.Session() as s:
 # The rows are Python values, so a date plus a timedelta is a date a week on.
 for row in rows:
     print(row["id"], row["days"], row["order_date"] + timedelta(days=7))
+
+# The same with the polars-shaped frame: a date less a date is a duration of
+# whole days, and a date plus a timedelta stays a date. The values equal the
+# printed ones.
+with komira.Session() as s:
+    frame = (
+        kpl.scan_csv("orders.csv", session=s)
+        .select(
+            kpl.col("id"),
+            (kpl.col("ship_date") - kpl.col("order_date")).dt.total_days().alias("days"),
+            (kpl.col("order_date") + timedelta(days=7)).alias("week_on"),
+        )
+        .sort("id")
+        .collect()
+        .to_arrow()
+        .to_pylist()
+    )
+assert frame == [
+    {"id": r["id"], "days": r["days"], "week_on": r["order_date"] + timedelta(days=7)} for r in rows
+]
 ```
 
 Output:
@@ -47,7 +68,7 @@ Output:
 - `date_diff('day', a, b)` counts the day boundaries crossed from `a` to `b`, so it is negative when `b` is before `a`; `'week'`, `'month'`, `'year'` and the units below a day work the same way, and `date_sub` counts complete units instead. Both take two dates or two timestamps, as columns or literals, and answer an integer (NULL when either is NULL). `datediff` is another spelling of `date_diff`.
 - Adding days inside SQL works only for a constant: `DATE '2024-03-01' + INTERVAL '30' DAY` (units day, week, month, year) is folded to a date when the query is bound. Adding an interval to a date column is not supported yet (komira-ai/komira#2388): `probe_column_plus_interval.py` beside this page tries `order_date + INTERVAL '7' DAY` and must fail with the line in `probe_column_plus_interval.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it. Until then, add the days in Python as above, or select the dates and shift them there.
 - `date_add` is refused by name (it takes an interval), and there is no interval value in a query, so `date - date` giving an interval is not available: use `date_diff`.
-- The pandas-shaped frame (`komira.read_csv`) has no timedelta type: `.dt.total_seconds`, `.dt.days` and the other timedelta accessors are refused by name, so take the difference with `date_diff` in SQL.
+- In the polars-shaped frame a date less a date is a duration, whose `.dt.total_days()` counts whole days, and a date plus a `timedelta` of whole days stays a date. The pandas-shaped frame (`komira.read_csv`) takes the difference the same way, `(df["ship_date"] - df["order_date"]).dt.days`, but a date plus a `timedelta` there is a timestamp at midnight, as pandas gives.
 
 ## Related
 
