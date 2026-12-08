@@ -53,7 +53,7 @@ class StandIn(Session):
         fields = [field(n, arrow_id(t), True) for n, t in self.schemas[path]]
         return pb.WireSchema(fields=fields).SerializeToString()
 
-    def _plan_stream(self, plan):
+    def _plan_stream(self, plan, progress=None):
         self.ran.append(plan)
         return "result"
 
