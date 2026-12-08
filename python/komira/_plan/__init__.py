@@ -2,8 +2,8 @@
 wire the engine reads (src/plan_proto/plan.proto, src/plan_wire).
 
 `encode_plan` gives the `WirePlanEnvelope` of a whole plan, the bytes the plan
-door takes (`komira_plan_stream`), each node with the output schema the engine
-derives for it. Its scans read sources libkomira describes: `parquet_source`
+door takes (`komira_plan_stream_run`, and `komira_plan_stream` before ABI
+1.12), each node with the output schema the engine derives for it. Its scans read sources libkomira describes: `parquet_source`
 over the schema bytes of `komira_parquet_schema`, `parquet_files_source` over
 the source bytes of `komira_parquet_source` (`scan_schema` is the columns a
 scan of a source reads), `binding_source` over the

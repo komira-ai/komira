@@ -141,7 +141,16 @@ def test_collect_calls_the_plan_entry_and_never_sql(path):
     got = lf.collect().to_arrow()
     assert got["id"].to_pylist() == [0, 3]
     assert "sql_stream" not in spy.calls, spy.calls
-    assert spy.calls == ["parquet_schema", "plan_render", "plan_stream"], spy.calls
+    assert spy.calls == [
+        "parquet_schema",
+        "plan_render",
+        "has",
+        "_fn",
+        "run_new",
+        "plan_stream_run",
+        "run_progress",
+        "run_free",
+    ], spy.calls
     s.close()
 
 

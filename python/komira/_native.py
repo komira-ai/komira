@@ -58,7 +58,8 @@ statement and returns its filled `_arrow.ArrowArrayStream`, which
 DataFrame's terminal sends (komira/_frame.py). The run handle calls of ABI 1.6 (`run_new`, `run_free`,
 `run_cancel`, `run_progress`) and `sql_stream_run`, which runs a statement
 under a handle that another thread cancels and reads the progress of, are what
-`_run.run_sql` makes; `has` says whether the library has a call.
+`_run.run_sql` makes; `plan_stream_run` (ABI 1.12) runs a serialized plan the
+same way, for `_run.run_plan`; `has` says whether the library has a call.
 `register_arrow_stream` (ABI 1.9) drains an Arrow C stream into a table
 held in memory, which `Session.register` hands it from a frame or any object
 with the Arrow PyCapsule stream interface.
@@ -178,6 +179,17 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
         8,
         ctypes.c_int32,
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.POINTER(_arrow.ArrowArrayStream)],
+    ),
+    "komira_plan_stream_run": (
+        12,
+        ctypes.c_int32,
+        [
+            ctypes.c_void_p,
+            ctypes.c_char_p,
+            ctypes.c_uint64,
+            ctypes.c_void_p,
+            ctypes.POINTER(_arrow.ArrowArrayStream),
+        ],
     ),
     "komira_register_arrow_stream": (9, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p]),
     "komira_add_sql_binding": (
@@ -723,6 +735,17 @@ class Native:
         data = bytes(plan)
         stream = _arrow.ArrowArrayStream()
         self._check(op, ctx, fn(ctx, data, len(data), ctypes.byref(stream)))
+        return stream
+
+    def plan_stream_run(self, ctx: int, plan: bytes, run: int) -> _arrow.ArrowArrayStream:
+        """`plan_stream` under the run handle `run` (ABI 1.12): a cancel of
+        `run` while the plan runs raises KomiraError with status
+        KOMIRA_ERR_CANCELLED and the library's `QUERY_CANCELLED: ...`
+        message, and makes no stream."""
+        op = "komira_plan_stream_run"
+        fn = self._fn(op)
+        stream = _arrow.ArrowArrayStream()
+        self._check(op, ctx, fn(ctx, plan, len(plan), run, ctypes.byref(stream)))
         return stream
 
     def register_arrow_stream(self, ctx: int, name: str, stream: int) -> None:
