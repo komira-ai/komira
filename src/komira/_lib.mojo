@@ -15,11 +15,11 @@
 # - The context (`void *` from komira_ctx_new or komira_ctx_new_with_options):
 #   carried as an Int word by the Session, freed once by `free_context` with
 #   komira_ctx_free when the Session is dropped. 0 is NULL and is never freed.
-# - C strings (a table name, the SQL text, a Parquet, CSV or JSON path): `c_string` copies the Mojo String
+# - C strings (a Parquet, CSV or JSON path): `c_string` copies the Mojo String
 #   into a List[UInt8] with a NUL after it; the caller keeps the list alive
 #   across the one call, and drops it after. The library copies what it keeps.
-# - WireBoundSource and WirePlanEnvelope bytes: a List[UInt8] the caller owns,
-#   borrowed for the one komira_add_sql_binding or komira_plan_stream call,
+# - WirePlanEnvelope bytes: a List[UInt8] the caller owns,
+#   borrowed for the one komira_plan_stream call,
 #   dropped after; the library copies or decodes them before it returns.
 # - WireParquetSource and WireScanBinding bytes (the two-call protocol of
 #   komira_parquet_source, komira_csv_binding and komira_json_binding):
@@ -35,7 +35,7 @@
 #   for its scratch structs) and writes a released stream into it. The library
 #   fills it only on KOMIRA_OK; arrow_ipc's drain_record_batch_stream_table then
 #   copies every buffer into a Table and calls the stream's release once, on
-#   every path. `_read_stream`, which `run_sql` and `run_plan` call, frees the
+#   every path. `_read_stream`, which `run_plan` calls, frees the
 #   slot on every path.
 # - getcwd's buffer: a List[UInt8] this frame owns, borrowed for the one call.
 # - A run handle (`void *` from komira_run_new, never NULL): carried as an Int
@@ -111,7 +111,6 @@ komira_parquet_source."""
 
 comptime KOMIRA_OK = 0
 comptime KOMIRA_ERR_BUFFER_TOO_SMALL = -4
-comptime KOMIRA_BIND_SESSION: Int32 = 1
 # komira_parquet_source: partition columns when every file has the same keys.
 comptime KOMIRA_HIVE_AUTO: Int32 = 0
 
@@ -133,8 +132,6 @@ def calls() -> List[String]:
         "komira_last_error",
         "komira_last_error_code",
         "komira_last_error_step",
-        "komira_add_sql_binding",
-        "komira_sql_stream",
         "komira_parquet_source",
         "komira_csv_binding",
         "komira_json_binding",
@@ -503,29 +500,6 @@ def refusal(lib: Library, ctx: Int, op: String, status: Int) -> KomiraError:
     return KomiraError(stage, text^, code=code^, step=step^, status=status)
 
 
-def add_binding(lib: Library, ctx: Int, name: String, source: List[UInt8]) raises KomiraError:
-    """Binds `name` to the WireBoundSource bytes `source` in `ctx`
-    (komira_add_sql_binding, scope KOMIRA_BIND_SESSION). The library's refusal
-    is raised as its KomiraError."""
-    var c_name = c_string("name", name)
-    # The library refuses a NULL source even when it is empty, and an empty
-    # list may hold no buffer: one byte is kept past the end of the bytes.
-    var bytes = source.copy()
-    bytes.append(0)
-    # SAFETY: `c_name` and `bytes` are lists this frame owns, borrowed for the
-    # one call; the library copies what it keeps and holds no pointer after it
-    # returns. The two reads of their lengths below keep both alive past it.
-    var rc = Int(
-        lib.handle[].call["komira_add_sql_binding", Int32](
-            ctx, c_name.unsafe_ptr(), bytes.unsafe_ptr(), UInt64(len(source)), KOMIRA_BIND_SESSION
-        )
-    )
-    _ = len(c_name)
-    _ = len(bytes)
-    if rc != KOMIRA_OK:
-        raise refusal(lib, ctx, "komira_add_sql_binding", rc)
-
-
 def _stream_box() -> UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]:
     # SAFETY: one heap slot for the ArrowArrayStream, untracked because it is
     # no Mojo value's storage; it is written here with a released stream
@@ -536,31 +510,16 @@ def _stream_box() -> UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]:
     return box
 
 
-def run_sql(lib: Library, ctx: Int, query: String) raises KomiraError -> Table:
-    """Runs the one statement `query` in `ctx` (komira_sql_stream) and reads
-    its answer into a Table, every buffer copied and the stream released. The
-    library's refusal is raised as its KomiraError; an answer that cannot be
-    read is RESULT_NOT_READ at stage RUNTIME."""
-    var sql = c_string("query", query)
-    var box = _stream_box()
-    # SAFETY: `sql` is a list this frame owns, borrowed for the call (the
-    # library copies the text); its length is read after the call so it lives
-    # past it. The box is ours; the library writes it only on KOMIRA_OK.
-    var rc = Int(lib.handle[].call["komira_sql_stream", Int32](ctx, sql.unsafe_ptr(), box))
-    _ = len(sql)
-    return _read_stream(lib, ctx, "komira_sql_stream", rc, box)
-
-
 def runs_plans(lib: Library) -> Bool:
     """Whether `lib` runs a plan under a run handle (ABI 1.12 or later)."""
     return lib.version % 1000 >= PLAN_RUN_MINOR
 
 
 def run_plan(lib: Library, ctx: Int, plan: List[UInt8]) raises KomiraError -> Table:
-    """Runs the WirePlanEnvelope bytes `plan` in `ctx` and reads its answer as
-    run_sql does: under a run handle on a library of ABI 1.12 or later
-    (`_Running`, so a Ctrl-C cancels it), with komira_plan_stream on an older
-    one."""
+    """Runs the WirePlanEnvelope bytes `plan` in `ctx` and reads its answer
+    into a Table, every buffer copied and the stream released: under a run
+    handle on a library of ABI 1.12 or later (`_Running`, so a Ctrl-C cancels
+    it), with komira_plan_stream on an older one."""
     if runs_plans(lib):
         var running = _Running(lib, ctx, plan)
         while not running.step(lib):
@@ -654,7 +613,7 @@ struct _Running(Movable):
 
     Made by `__init__`; then `step` until it answers True, `finish` once, and
     `close` once, which gives back the latch, frees the handle and reads the
-    answer as run_sql does, or raises why the run stopped. The calling thread
+    answer as run_plan does, or raises why the run stopped. The calling thread
     wakes every POLL_MS milliseconds while the run runs (`step`): it reads the
     run's progress and keeps it in `seen`, with `changed` saying whether it
     differs from the reading before, and cancels the run when a SIGINT came

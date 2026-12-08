@@ -1,5 +1,5 @@
-"""komira: polars-shaped frames and SQL over your files, through the komira
-engine's shared library.
+"""komira: polars-shaped frames over your files, through the komira engine's
+shared library.
 
     from komira import col, scan_parquet
 
@@ -15,9 +15,9 @@ polars' string functions under `.str` and temporal ones under `.dt`;
 given as `collect(progress=...)` reads its plan segments), and
 `sink_parquet`, `sink_csv` and `sink_ndjson` write its rows to a file.
 `when(...).then(...).otherwise(...)` picks a value by conditions, and
-`Expr.over` and `Expr.rank` compute windows. Beside it,
-`Session` is one engine for SQL (`add_sql_binding` with a `files` source, then
-`sql`). Both answer a `Result`. Every call raises komira_error's
+`Expr.over` and `Expr.rank` compute windows. `collect` answers a `Result`;
+`files` names a location as the readers and sinks make it absolute. Every
+call raises komira_error's
 `KomiraError`. `len` is polars' name, so `from komira import len` hides the
 builtin; `import komira` and `komira.len()` keep both. The engine is libkomira, opened from the loader's search path;
 this package compiles no engine code.
@@ -40,4 +40,3 @@ from .frame import (
 )
 from .progress import Progress
 from .result import Result
-from .session import Session
