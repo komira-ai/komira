@@ -64,9 +64,9 @@ SQL. A user sends SQL text to the SQL process; how (its protocol and command lin
 the endpoint design.
 
 In the end state there is no `Session.sql`, `session.sql(...)` or `run_sql` in any SDK. Today
-each SDK has them: `Session.sql` in `python/komira/_session.py`, `node/src/session.ts` and
-`src/komira/session.mojo`, over a `run_sql` helper in `python/komira/_run.py`,
-`src/komira/_lib.mojo` and `node/komira_addon.c`.
+the Python and TypeScript SDKs have them: `Session.sql` in `python/komira/_session.py` and
+`node/src/session.ts`, over a `run_sql` helper in `python/komira/_run.py` and
+`node/komira_addon.c`. The Mojo SDK (`src/komira`) has none.
 
 ### 1.3 The C API after the change
 
