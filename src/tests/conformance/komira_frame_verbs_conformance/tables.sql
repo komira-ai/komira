@@ -1,5 +1,5 @@
--- The tables of the frame verb cases (test_pandas_frame_verbs.py and
--- test_polars_frame_verbs.py). Each is written as Parquet by the pinned DuckDB
+-- The tables of the frame verb cases (python/tests/test_pandas_frame_verbs_duckdb.py
+-- and test_polars_frame_verbs_duckdb.py). Each is written as Parquet by the pinned DuckDB
 -- (`:tables`), and both komira and every case read those files.
 --
 -- num:   operands of where, mask, case_when, between, // and % and cut: signed

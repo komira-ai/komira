@@ -13,9 +13,6 @@ load(":pins.bzl", "MACOS_WHEELS", "PYTHON", "PYTHON_310", "PYTHON_311", "PYTHON_
 # hands its dependents nothing but its pass marker (README.md, Never shipped).
 # A new consumer is a new line here.
 _TEST_ONLY = [
-    # The frame verbs held to committed answers of the pinned DuckDB
-    # (python_binding_test).
-    "komira//src/tests/conformance/komira_frame_verbs_conformance:",
     "komira//src/tests/e2e/komira_tls_interop_e2e/...",
     # The pandas and polars cells of the surface capability matrix: each runs
     # one program through a komira skin and through the pinned library

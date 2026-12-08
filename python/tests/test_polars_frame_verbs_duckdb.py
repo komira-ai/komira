@@ -1,8 +1,8 @@
 """komira.pl's forward_fill, backward_fill, fill_null strategies, interpolate
 and LazyFrame.pivot held to committed answers of the pinned DuckDB
-(`test_polars_frame_verbs_equal_duckdb`, CPython 3.13, the real libkomira).
+(`polars_frame_verbs_duckdb_test`, CPython 3.13, the real libkomira).
 
-Each `pl_<case>` of this package's corpus has a komira.pl program written
+Each `pl_<case>` of src/tests/conformance/komira_frame_verbs_conformance has a komira.pl program written
 here, which reads `<lib-dir>/frame_verbs/tables/<table>.parquet` and whose
 result must equal `<lib-dir>/frame_verbs/answers/<case>.tsv`:
 
@@ -20,10 +20,10 @@ result must equal `<lib-dir>/frame_verbs/answers/<case>.tsv`:
   message;
 - the comparator is itself checked on plain lists.
 
-    test_polars_frame_verbs.py --lib-dir <dir> --runtime-dir <dir>
+    test_polars_frame_verbs_duckdb.py --lib-dir <dir> --runtime-dir <dir>
 
 `<dir>/libkomira/` is `//src/so:libkomira[runnable]` and `<dir>/frame_verbs/`
-is the package's `:data` (`--runtime-dir`, which the rule passes, is not read).
+is that package's `:data` (`--runtime-dir`, which the rule passes, is not read).
 """
 
 import collections

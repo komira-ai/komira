@@ -1,7 +1,9 @@
 """The pandas-shaped frame verbs held to committed answers of the pinned
-DuckDB (`test_pandas_frame_verbs_equal_duckdb`, CPython 3.13, the real
+DuckDB (`pandas_frame_verbs_duckdb_test`, CPython 3.13, the real
 libkomira). Each program below is the pandas-shaped komira program that its
-case's SQL means (the second line of `cases/<case>.sql` says it too); it runs
+case's SQL means (the second line of
+src/tests/conformance/komira_frame_verbs_conformance/cases/<case>.sql says it
+too); it runs
 on `<lib-dir>/frame_verbs/tables/<table>.parquet` read with
 `komira.read_parquet`, and its result must equal
 `<lib-dir>/frame_verbs/answers/<case>.tsv`.
@@ -29,10 +31,10 @@ on `<lib-dir>/frame_verbs/tables/<table>.parquet` read with
 - every case of a test runs even when an earlier one fails, and the test then
   fails naming each failing case and its first difference.
 
-    test_pandas_frame_verbs.py --lib-dir <dir> --runtime-dir <dir>
+    test_pandas_frame_verbs_duckdb.py --lib-dir <dir> --runtime-dir <dir>
 
 `<dir>/libkomira/` is `//src/so:libkomira[runnable]` (`--runtime-dir`, which the
-rule passes, is not read), and `<dir>/frame_verbs/` is `:data`.
+rule passes, is not read), and `<dir>/frame_verbs/` is that package's `:data`.
 """
 
 import csv
