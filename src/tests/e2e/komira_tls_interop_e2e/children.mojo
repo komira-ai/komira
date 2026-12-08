@@ -11,7 +11,9 @@
 #   * every wait is bounded: past its deadline the peer is stopped (SIGTERM,
 #     500 ms, SIGKILL), reaped, and reported `timed_out`;
 #   * a peer the test has not reaped when the group is destroyed (the test
-#     raised, or returned early) is SIGKILLed and reaped by `__del__`;
+#     raised, or returned early) is SIGKILLed and reaped by `__del__`, which
+#     then prints what the peer wrote on stdout and stderr, so a failure the
+#     test did not attach the peer's output to still shows it;
 #   * where `/usr/bin/setpriv` exists (Linux build workers), a peer is
 #     started through `setpriv --pdeathsig KILL`, which then execs it, so a
 #     peer also dies if the test process itself is killed.
@@ -26,7 +28,11 @@
 # a peer's pipes never fill while the test waits on a socket. The loops here
 # sleep 2 ms when nothing happened: a poll tick inside a deadline, never a
 # wait standing in for an event. The test synchronises on what a peer prints
-# (`wait_for_line`) and on its exit.
+# (`wait_for_line`) and on its exit. A wait for a peer's start-up (a server
+# peer's listening line, a client peer's connection) is bounded by
+# `START_HANG_GUARD_MS`, a hang guard far above any start-up: the wait ends
+# on the event or on the peer's exit, and the bound only turns a peer that
+# hangs into a failure that shows what it printed.
 # =============================================================================
 
 from std.os.path import exists
@@ -37,6 +43,9 @@ from supervisor import ChildSpec, SIGKILL, Supervisor
 comptime _SETPRIV = "/usr/bin/setpriv"
 comptime _TERM_GRACE_MS = 500
 comptime _TICK_S = 0.002
+
+# The bound of a wait for a peer's start-up; see the module header.
+comptime START_HANG_GUARD_MS = 120_000
 
 
 def deadline_after_ms(timeout_ms: Int) -> Int:
@@ -125,6 +134,11 @@ struct PeerGroup(Movable):
             if not self._peers[i].reaped:
                 _ = self._peers[i].sup.signal(SIGKILL)
                 _ = self._peers[i].sup.wait_exit()
+                _drain(self._peers[i])
+                print(
+                    self._peers[i].label + ": still running when the test ended, killed\n--- stdout ---\n"
+                    + self._peers[i].out + "--- stderr ---\n" + self._peers[i].err + "--------------"
+                )
             self._peers[i].sup.close()
 
     def start(
@@ -267,9 +281,9 @@ struct PeerGroup(Movable):
         return self.wait(h, timeout_ms)
 
     def wait_for_line(mut self, h: Int, prefix: String, timeout_ms: Int) raises:
-        """Return once peer `h` has printed a line starting with `prefix`, on
-        stdout or stderr. Raises, with what the peer printed, if it exits
-        first or the deadline passes."""
+        """Return once peer `h` has printed a whole line starting with
+        `prefix`, on stdout or stderr. Raises, with what the peer printed,
+        if it exits first or the deadline passes."""
         var deadline = deadline_after_ms(timeout_ms)
         while True:
             if _has_line(self._peers[h].out, prefix) or _has_line(self._peers[h].err, prefix):
@@ -285,8 +299,34 @@ struct PeerGroup(Movable):
                 tick()
 
 
+def _drain(mut c: _Peer):
+    """Read what is left on the pipes of reaped peer `c`: until the end of
+    each, or until a read would block (something the peer left behind still
+    holds the pipe open)."""
+    while not c.out_eof:
+        var r = c.sup.read_available(c.sup.stdout_fd())
+        if r.text.byte_length() > 0:
+            c.out += r.text
+        elif r.eof or r.error:
+            c.out_eof = True
+        else:
+            break
+    while not c.err_eof:
+        var r = c.sup.read_available(c.sup.stderr_fd())
+        if r.text.byte_length() > 0:
+            c.err += r.text
+        elif r.eof or r.error:
+            c.err_eof = True
+        else:
+            break
+
+
 def _has_line(text: String, prefix: String) -> Bool:
-    for line in text.split("\n"):
-        if line.startswith(prefix):
+    """Whether `text` holds a whole line (ended by its newline) starting with
+    `prefix`; a line still being written does not count yet."""
+    var lines = text.split("\n")
+    # The last piece follows the last newline: a line not yet ended.
+    for i in range(len(lines) - 1):
+        if lines[i].startswith(prefix):
             return True
     return False

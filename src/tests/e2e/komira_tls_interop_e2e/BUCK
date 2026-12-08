@@ -24,10 +24,15 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_test")
 #   with "Certificate is untrusted" for an untrusted root and a wrong name,
 #   and accepts it when it can verify it.
 #
+# A server peer reports its port once it listens (`Listening on port <n>`:
+# the CPython server on stdout; bssl s_server, given `-accept 0`, on stderr,
+# from the bssl target's own listen()); a test waits for that line, then
+# connects once. A wait for a peer's start-up is bounded only as a hang guard.
+#
 # The library holds the peer processes, the reading of bssl's report and of
-# the CPython server's port, the fixtures and komira's configurations, and
-# komira's side of a connection; its welded tests check those readings on
-# their own.
+# a server peer's port, the fixtures and komira's configurations, and
+# komira's side of a connection; its welded tests check those readings, and
+# the connect to a reported port, on their own.
 mojo_library(
     name = "komira_tls_interop_e2e",
     srcs = glob(["*.mojo"]),
@@ -40,6 +45,7 @@ mojo_library(
     ],
     test_srcs = [
         "tests/test_bssl_report.mojo",
+        "tests/test_connect_to_listener.mojo",
         "tests/test_cpython_report.mojo",
     ],
     visibility = ["PUBLIC"],

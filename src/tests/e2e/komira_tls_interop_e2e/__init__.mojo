@@ -6,7 +6,8 @@
 #
 # A test-only package. Its tests (BUCK) run under `./buck2 test`, given the
 # bssl binary or the interpreter as a flag; its welded tests check the
-# reading of bssl's report and of the CPython server's port on their own.
+# reading of bssl's report and of a server peer's port, and the connect to
+# that port, on their own.
 # The library holds the peer processes (children.mojo), the reading of what
 # bssl prints (bssl.mojo), the CPython peer (cpython.mojo, cpython_peer.py),
 # the fixtures and komira's configurations (fixtures.mojo), and komira's side
@@ -20,7 +21,14 @@ from .bssl import (
     tls_version_name,
 )
 from .cpython import LISTENING, PEER_SCRIPT, listening_port, start_cpython_peer
-from .children import PeerGroup, PeerOutcome, deadline_after_ms, past, tick
+from .children import (
+    START_HANG_GUARD_MS,
+    PeerGroup,
+    PeerOutcome,
+    deadline_after_ms,
+    past,
+    tick,
+)
 from .fixtures import (
     LEAF_CERT_PATH,
     LEAF_KEY_PATH,
@@ -36,9 +44,10 @@ from .fixtures import (
 from .tls_io import (
     Socket,
     accept_one,
+    await_listening,
     close_notify,
     connect_loopback,
-    free_loopback_port,
+    connect_to_listener,
     handshake,
     listen_loopback,
     local_port,
