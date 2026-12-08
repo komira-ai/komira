@@ -161,7 +161,11 @@ komira.pl.ExprStringNameSpace	komira.pl.html#komira.pl.ExprStringNameSpace
 komira.pl.ExprStringNameSpace.contains	komira.pl.html#komira.pl.ExprStringNameSpace.contains
 komira.pl.ExprStringNameSpace.ends_with	komira.pl.html#komira.pl.ExprStringNameSpace.ends_with
 komira.pl.ExprStringNameSpace.len_chars	komira.pl.html#komira.pl.ExprStringNameSpace.len_chars
+komira.pl.ExprStringNameSpace.split	komira.pl.html#komira.pl.ExprStringNameSpace.split
 komira.pl.ExprStringNameSpace.starts_with	komira.pl.html#komira.pl.ExprStringNameSpace.starts_with
+komira.pl.ExprStringNameSpace.strip_chars	komira.pl.html#komira.pl.ExprStringNameSpace.strip_chars
+komira.pl.ExprStringNameSpace.strip_chars_end	komira.pl.html#komira.pl.ExprStringNameSpace.strip_chars_end
+komira.pl.ExprStringNameSpace.strip_chars_start	komira.pl.html#komira.pl.ExprStringNameSpace.strip_chars_start
 komira.pl.ExprStringNameSpace.to_lowercase	komira.pl.html#komira.pl.ExprStringNameSpace.to_lowercase
 komira.pl.ExprStringNameSpace.to_uppercase	komira.pl.html#komira.pl.ExprStringNameSpace.to_uppercase
 komira.pl.LazyFrame	komira.pl.html#komira.pl.LazyFrame
@@ -194,6 +198,7 @@ komira.pl.LazyFrame.width	komira.pl.html#komira.pl.LazyFrame.width
 komira.pl.LazyFrame.with_columns	komira.pl.html#komira.pl.LazyFrame.with_columns
 komira.pl.col	komira.pl.html#komira.pl.col
 komira.pl.concat	komira.pl.html#komira.pl.concat
+komira.pl.concat_str	komira.pl.html#komira.pl.concat_str
 komira.pl.len	komira.pl.html#komira.pl.len
 komira.pl.lit	komira.pl.html#komira.pl.lit
 komira.pl.scan_csv	komira.pl.html#komira.pl.scan_csv

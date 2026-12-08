@@ -1,6 +1,7 @@
 """komira's LazyFrame.collect under a run handle, against libkomira itself (ABI
-1.12 or later): a group_by over a local Parquet file written with SQL's
-`COPY (...) TO` under the test's scratch directory.
+1.12 or later): a group_by over a local Parquet file, written under the
+test's scratch directory as CSV text and turned into Parquet with
+`scan_csv(...).sink_parquet(...)`.
 
 What it holds:
 - `collect(progress=p)` gives `p` the run's readings: at least one, each with
@@ -31,7 +32,7 @@ from std.ffi import external_call
 from std.os import getenv, makedirs
 from std.testing import TestSuite, assert_equal, assert_true
 
-from komira import LazyFrame, Progress, Session, col, scan_parquet
+from komira import LazyFrame, Progress, col, scan_csv, scan_parquet
 from komira_error import KomiraError, Stage
 
 comptime _DEFAULT: Int32 = 0
@@ -55,15 +56,11 @@ def _scratch(name: String) raises -> String:
 
 def _groups(name: String) raises -> LazyFrame:
     """The fares of three trips summed by city, sorted: Lyon 42.25, Paris 8.5."""
-    var path = _scratch(name) + "/trips.parquet"
-    var session = Session()
-    _ = session.sql(
-        "COPY (SELECT 'Paris' AS city, CAST(8.5 AS DOUBLE) AS fare"
-        + " UNION ALL SELECT 'Lyon', CAST(12.0 AS DOUBLE)"
-        + " UNION ALL SELECT 'Lyon', CAST(30.25 AS DOUBLE)) TO '"
-        + path
-        + "'"
-    )
+    var dir = _scratch(name)
+    with open(dir + "/trips.csv", "w") as f:
+        f.write("city,fare\nParis,8.5\nLyon,12.0\nLyon,30.25\n")
+    var path = dir + "/trips.parquet"
+    scan_csv(dir + "/trips.csv").sink_parquet(path)
     return scan_parquet(path).group_by("city").agg(col("fare").sum().alias("total")).sort("city")
 
 
