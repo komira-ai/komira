@@ -16,6 +16,7 @@ bytes it is given and answers each with the next table of `answers`. Checked:
 """
 
 import os
+import sys
 import tempfile
 
 import komira
@@ -428,3 +429,15 @@ def test_crosstab_refuses_by_name():
         UnsupportedOperation,
         "crosstab(normalize=True) is not supported: the shares are not built",
     )
+
+
+def main():
+    tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
+    for _, f in tests:
+        f()
+    print("frame pivot: {} tests".format(len(tests)))
+
+
+if __name__ == "__main__":
+    main()
+    sys.exit(0)

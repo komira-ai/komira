@@ -11,6 +11,7 @@ whose schema is made here. Checked:
 """
 
 import os
+import sys
 import tempfile
 
 import komira
@@ -171,3 +172,15 @@ def test_cut_refuses_by_name():
         "cut() of 256 bins is not supported: the plan's CASE takes at most 255",
     )
     assert len(komira.cut(a, list(range(256)), labels=False)._node.cases) == 255
+
+
+def main():
+    tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
+    for _, f in tests:
+        f()
+    print("cut: {} tests".format(len(tests)))
+
+
+if __name__ == "__main__":
+    main()
+    sys.exit(0)

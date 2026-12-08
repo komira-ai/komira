@@ -21,6 +21,7 @@ The test loads no library and is of the `pl/` family (python/tests/BUCK).
 """
 
 import os
+import sys
 import tempfile
 
 import pyarrow as pa
@@ -287,3 +288,15 @@ def test_fill_of_an_unsorted_frame_and_of_other_types_is_refused():
         UnsupportedOperation,
         "with_columns: interpolate of a column of type string is not supported yet; cast it to int64 or float64",
     )
+
+
+def main():
+    tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
+    for _, f in tests:
+        f()
+    print("pl fill: {} tests".format(len(tests)))
+
+
+if __name__ == "__main__":
+    main()
+    sys.exit(0)

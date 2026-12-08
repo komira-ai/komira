@@ -56,7 +56,8 @@ def fill(inner, verb: str, limit):
         found = scope.arrow_type(arg)
         if found not in _SHIFTS:
             raise UnsupportedOperation(
-                f"{verb} of a column of type {found} is not supported yet; cast it to int64, float64 or string"
+                f"{scope._verb}: {verb} of a column of type {found} is not supported yet; "
+                "cast it to int64, float64 or string"
             )
         read = _SHIFTS[found]
         column = scope.named(arg if read is None else Cast(arg, read), what)
@@ -102,7 +103,8 @@ def interpolate(inner, method):
         found = scope.arrow_type(arg)
         if found not in _INTERPOLATED:
             raise UnsupportedOperation(
-                f"interpolate of a column of type {found} is not supported yet; cast it to int64 or float64"
+                f"{scope._verb}: interpolate of a column of type {found} is not supported yet; "
+                "cast it to int64 or float64"
             )
         value = arg if found == "float64" else Cast(arg, "float64")
         column = scope.named(value, what)

@@ -14,6 +14,7 @@ over a scan on a session stand-in that answers its schema. Checked:
 """
 
 import os
+import sys
 import tempfile
 
 import komira.pl as kpl
@@ -166,8 +167,25 @@ def test_pivot_refuses_by_name():
     )
     refused(call(on="nope"), KeyError, unknown_column("nope", tuple(n for n, _ in TYPES)).args[0])
     refused(
-        call(values="g"),
+        call(on="k", on_columns=(1,), values="g"),
         UnsupportedOperation,
         "pivot: aggregate_function='sum' needs a number column, and the column 'g' is string; "
         "name 'len', 'max' or 'min'",
     )
+    refused(
+        call(values="g"),
+        UnsupportedOperation,
+        "pivot: the column 'g' is in both on and values; name another column",
+    )
+
+
+def main():
+    tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
+    for _, f in tests:
+        f()
+    print("pl pivot: {} tests".format(len(tests)))
+
+
+if __name__ == "__main__":
+    main()
+    sys.exit(0)
