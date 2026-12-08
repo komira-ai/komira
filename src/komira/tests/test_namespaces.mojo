@@ -19,6 +19,14 @@ What it holds:
   a NULL stays NULL; a Date stays a Date and keeps its input's name (a
   Datetime's truncation is held by test_namespaces_plan: a text file gives
   no Datetime column);
+- `str.strip_chars`, `str.strip_chars_start` and `str.strip_chars_end`
+  remove Unicode's White_Space (the tab, the no-break space U+00A0, the
+  ideographic space U+3000) and not U+001C, which is not White_Space; a
+  string of spaces alone becomes empty and a NULL stays NULL; with the
+  characters given they remove only those, a letter of two bytes is not
+  removed for its one-byte look-alike, and the empty string stays empty;
+- `+` joins two strings, a string and a literal on either side, and is NULL
+  where either string is;
 - a refusal reaches `collect` as a KomiraError with its code and stage.
 """
 
@@ -197,6 +205,72 @@ def test_truncate_keeps_name_and_type() raises:
     assert_true(schema.field_arrow_type(1) == ArrowType.DATE32)
 
 
+# Row 1 has a tab and spaces at each end, row 2 a no-break space and an
+# ideographic space, row 3 spaces alone, row 4 a NULL, row 5 U+001C.
+comptime _SPACES = (
+    '{"id":1,"s":" \\t a b \\t"}\n{"id":2,"s":"\\u00a0x\\u3000"}\n{"id":3,"s":"   "}\n'
+    + '{"id":4,"s":null}\n{"id":5,"s":"\\u001cy"}\n'
+)
+
+
+def test_strip_chars_of_white_space() raises:
+    var result = (
+        scan_ndjson(_write(_scratch("spaces") + "/spaces.ndjson", _SPACES))
+        .select(
+            col("id"),
+            col("s").str.strip_chars().str.len_chars().alias("both"),
+            col("s").str.strip_chars_start().str.len_chars().alias("start"),
+            col("s").str.strip_chars_end().str.len_chars().alias("end"),
+        )
+        .sort("id")
+        .collect()
+    )
+    assert_equal(
+        String(result),
+        String("+-----+------+-------+------+\n")
+        + "| id  | both | start | end  |\n"
+        + "| i64 | i64  | i64   | i64  |\n"
+        + "+-----+------+-------+------+\n"
+        + "|   1 |    3 |     5 |    6 |\n"
+        + "|   2 |    1 |     2 |    2 |\n"
+        + "|   3 |    0 |     0 |    0 |\n"
+        + "|   4 | NULL |  NULL | NULL |\n"
+        + "|   5 |    2 |     2 |    2 |\n"
+        + "+-----+------+-------+------+\n"
+        + "5 rows",
+    )
+
+
+def test_strip_chars_given_and_plus() raises:
+    var result = (
+        _names("strip_plus")
+        .select(
+            col("id"),
+            col("name").str.strip_chars("AaEe").alias("both"),
+            col("name").str.strip_chars_start("A").alias("start"),
+            col("name").str.strip_chars_end("e").alias("end"),
+            (col("name") + "!").alias("bang"),
+            ("<" + col("name") + col("name")).alias("twice"),
+        )
+        .sort("id")
+        .collect()
+    )
+    assert_equal(
+        String(result),
+        String("+-----+------+-------+------+--------+-------------+\n")
+        + "| id  | both | start | end  | bang   | twice       |\n"
+        + "| i64 | str  | str   | str  | str    | str         |\n"
+        + "+-----+------+-------+------+--------+-------------+\n"
+        + "|   1 | n    | na    | Ana  | Ana!   | <AnaAna     |\n"
+        + "|   2 | BOB  | BOB   | BOB  | BOB!   | <BOBBOB     |\n"
+        + "|   3 |      |       |      | !      | <           |\n"
+        + "|   4 | NULL | NULL  | NULL | NULL   | NULL        |\n"
+        + "|   5 | Émil | Émile | Émil | Émile! | <ÉmileÉmile |\n"
+        + "+-----+------+-------+------+--------+-------------+\n"
+        + "5 rows",
+    )
+
+
 def _collect_refusal(frame: LazyFrame) -> KomiraError:
     try:
         _ = frame.collect()
@@ -221,6 +295,13 @@ def test_refusals_reach_collect() raises:
         "dt.truncate: every='2w' is a multiple of a unit, and the plan cuts to one whole day, week or month: "
         + "use '1d', '1w' or '1mo'",
     )
+    err = _collect_refusal(_names("refused_strip").select(col("id").str.strip_chars()))
+    assert_equal(err.code.value(), "EXPRESSION_UNSUPPORTED")
+    assert_true(err.stage == Stage.BIND)
+    assert_equal(String(err), "str.strip_chars needs a String expression, and this one is of type int64")
+    err = _collect_refusal(_names("refused_plus").select(col("name") + col("id")))
+    assert_equal(err.code.value(), "EXPRESSION_UNSUPPORTED")
+    assert_equal(String(err), '(col("name") + col("id")): + joins two String expressions, not String and Int64')
 
 
 def main() raises:

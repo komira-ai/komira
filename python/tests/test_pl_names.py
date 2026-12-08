@@ -6,7 +6,7 @@ tables of dataframe_surface_verbs.md), with no library and no plan modules:
 - `komira.pl.__all__` is the module's public names, `dir()` lists exactly
   them, and every one is defined;
 - for every name in each refusal table (the module, `LazyFrame`, `Expr`,
-  `LazyGroupBy`, `ExprDateTimeNameSpace`),
+  `LazyGroupBy`, `ExprDateTimeNameSpace`, `ExprStringNameSpace`),
   `hasattr` is False and the `AttributeError` message equals the table's text
   word for word;
 - `unpivot` is a verb of a frame, in no table;
@@ -47,6 +47,7 @@ PUBLIC = [
     "LazyFrame",
     "col",
     "concat",
+    "concat_str",
     "from_epoch",
     "len",
     "lit",
@@ -157,7 +158,15 @@ def test_expr_refusal_table_and_python_message():
         assert not hasattr(e, name), name
         refused(lambda: getattr(e, name), AttributeError, message)
     refused(lambda: e.pct_change, AttributeError, "'Expr' object has no attribute 'pct_change'")
-    refused(lambda: e.str.split, AttributeError, "'ExprStringNameSpace' object has no attribute 'split'")
+    for name in ("concat", "join"):
+        assert not hasattr(e.str, name), name
+        refused(
+            lambda: getattr(e.str, name),
+            AttributeError,
+            f".str.{name}() joins the values of a column into one string, an aggregate the plan has no "
+            "node for: join the strings of each row with komira.pl.concat_str",
+        )
+    refused(lambda: e.str.splitn, AttributeError, "'ExprStringNameSpace' object has no attribute 'splitn'")
     for name, message in DT_TABLE.items():
         assert not hasattr(e.dt, name), name
         refused(lambda: getattr(e.dt, name), AttributeError, message)

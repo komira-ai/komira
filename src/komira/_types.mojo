@@ -1,8 +1,8 @@
 """The types a LazyFrame's expressions are typed by, as komira's Python
 frames type them (python/komira/pl/_types.py), and the refusals of a verb.
 
-The engine computes a CASE (fill_null) only in Int64, Float64 or String, every
-branch of exactly that type: a fill_null is computed in its work type, each
+The engine computes a CASE (fill_null, when) only in Int64, Float64 or String,
+every branch of exactly that type: a CASE is computed in its work type, each
 branch cast to it, and cast once to polars' type when that is Int32 or
 Float32. An Int or Float64 literal is "dynamic", as in polars: it takes the
 type of the column beside it.
@@ -74,11 +74,12 @@ def arrow_name(arrow: UInt32) -> String:
     return String("arrow type ") + String(arrow)
 
 
-# The kinds a branch of fill_null has, as komira's Python frames type them: an
-# Int or Float64 literal is "dynamic" and takes the type of the column beside
-# it; anything else is its Arrow type.
+# The kinds a branch of fill_null or when has, as komira's Python frames type
+# them: an Int or Float64 literal is "dynamic" and takes the type of the column
+# beside it, and a NULL takes any type; anything else is its Arrow type.
 comptime DYN_INT: UInt32 = 1000
 comptime DYN_FLOAT: UInt32 = 1001
+comptime DYN_NULL: UInt32 = 1002
 
 
 def is_string(arrow: UInt32) -> Bool:
@@ -106,19 +107,26 @@ def numeric(k: UInt32) -> Bool:
 def case_types(kinds: List[UInt32], verb_name: String) raises KomiraError -> Tuple[UInt32, UInt32]:
     """(the type the engine computes in, polars' type of the answer) of an
     expression whose branches have the kinds `kinds`: strings are a string,
-    numbers polars' common type, computed as Int64 or Float64."""
+    numbers polars' common type, computed as Int64 or Float64; a NULL branch
+    takes the others' type."""
+    var present = List[UInt32]()
+    for k in kinds:
+        if k != DYN_NULL:
+            present.append(k)
+    if len(present) == 0:
+        raise unsupported(verb_name + ": every branch is null; give one branch a value")
     var strings = 0
     var numbers = 0
-    for k in kinds:
+    for k in present:
         if is_string(k):
             strings += 1
         elif numeric(k):
             numbers += 1
-    if strings == len(kinds):
+    if strings == len(present):
         return (ARROW_STRING, ARROW_STRING)
-    if strings > 0 and strings + numbers == len(kinds):
+    if strings > 0 and strings + numbers == len(present):
         raise unsupported(verb_name + ": the branches mix strings and numbers; cast them to one type first")
-    for k in kinds:
+    for k in present:
         if not numeric(k):
             raise unsupported(
                 verb_name + ": a branch of type " + arrow_name(k)
@@ -129,7 +137,7 @@ def case_types(kinds: List[UInt32], verb_name: String) raises KomiraError -> Tup
     var float32 = False
     var float64 = False
     var dyn_float = False
-    for k in kinds:
+    for k in present:
         int32 = int32 or k == ARROW_INT32
         int64 = int64 or k == ARROW_INT64
         float32 = float32 or k == ARROW_FLOAT32

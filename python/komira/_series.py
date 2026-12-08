@@ -13,11 +13,12 @@ nothing. It is used inside its own frame's verbs: `df[s]` filters by it and
   `isin(other["k"])`, a semi join of the two frames (komira/_merge.py).
 - Operators build expressions: comparisons, `+ - * /` (true division: the left
   operand of an integer division is cast to float64, as Python divides), unary
-  `-`, and `& | ~` over boolean Series. An operator with a date, a timestamp,
-  a duration or a date, datetime or timedelta literal in it follows
-  komira/_series_dates.py: `-` of two dates or two timestamps is a duration,
-  `+` or `-` of a timedelta moves a date or a timestamp, and the rest is
-  refused. `isin` takes a list of values, or a
+  `-`, and `& | ~` over boolean Series. `+` of two string Series, or of one
+  and a str, joins the strings, missing where either is (komira/_text.py). An
+  operator with a date, a timestamp, a duration or a date, datetime or
+  timedelta literal in it follows komira/_series_dates.py: `-` of two dates or
+  two timestamps is a duration, `+` or `-` of a timedelta moves a date or a
+  timestamp, and the rest is refused. `isin` takes a list of values, or a
   Series of a frame of the same session (a semi join, which only `df[...]`
   takes).
 - `replace(to_replace, value)` puts a value of the Series' type, or a NULL,
@@ -54,7 +55,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from . import _accessors, _cast, _ops, _refusals, _series_dates, _windows
+from . import _accessors, _cast, _ops, _refusals, _series_dates, _text, _windows
 from ._errors import UnsupportedOperation
 from ._missing import present
 from ._windows import Windows, merged
@@ -578,12 +579,19 @@ class Series:
         if reflected:
             left, right = right, left
         lfield, rfield = self._frame._field_of(left, windows), self._frame._field_of(right, windows)
-        ltype, rtype = self._frame._type_name(lfield), self._frame._type_name(rfield)
-        if _series_dates.involved(left, ltype, right, rtype):
+        lt, rt = self._frame._type_name(lfield), self._frame._type_name(rfield)
+        if _series_dates.involved(left, lt, right, rt):
             # Dates, timestamps and durations (komira/_series_dates.py).
-            node = _series_dates.arith(op, left, ltype, lfield.tz, right, rtype, rfield.tz)
+            node = _series_dates.arith(op, left, lt, lfield.tz, right, rt, rfield.tz)
             return self._derive(node, theirs)
-        if op == "div" and ltype in _INTEGERS and rtype in _INTEGERS:
+        if op == "add" and (_accessors.is_string(lt) or _accessors.is_string(rt)):
+            if not (_accessors.is_string(lt) and _accessors.is_string(rt)):
+                raise TypeError(
+                    "+ of a string Series takes a string Series or a str, not "
+                    + (rt if _accessors.is_string(lt) else lt)
+                )
+            return self._derive(_text.concat((left, right)), theirs)
+        if op == "div" and lt in _INTEGERS and rt in _INTEGERS:
             left = _ops.Cast(left, "float64")
         wide_left, wide_right = self._widened(left, right, windows)
         common = self._type_of(wide_left, windows)

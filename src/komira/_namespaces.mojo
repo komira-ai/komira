@@ -7,6 +7,17 @@ refusals.
   `length` (polars: UInt32), nullable, as the engine types them.
 - `str.starts_with`, `str.ends_with` and `str.contains(literal=True)` are its
   string tests against the text given: a Boolean, nullable.
+- `str.strip_chars`, `str.strip_chars_start` and `str.strip_chars_end` are a
+  regular-expression replace (`regexp_replace(s, pattern, '', 'g')`) of a
+  run of the characters given, or of Unicode's White_Space when none are, at
+  both ends, the start or the end: an alternation of the characters, each
+  written as its own text, since the engine's regular expressions read
+  bytes. A String, nullable; the input itself for an empty set. As in
+  Python's komira.pl (komira/_text.py), the input must be a column: over a
+  computed String the frame is refused when it runs.
+- `+` of two String expressions is `concat` under a CASE whose arm for a
+  NULL operand is that operand, so the answer is NULL where either is, as
+  polars' is (`string_plus`); a String literal needs no arm.
 - `dt.truncate("1d" | "1w" | "1mo")` is the EXTRACT of `trunc_day`,
   `trunc_week` or `trunc_month` (DuckDB's `date_trunc`): the input's own
   field, renamed `date_trunc`, so a Date stays a Date and a Datetime keeps
@@ -25,10 +36,20 @@ built.
 """
 
 from komira_error import KomiraError
-from plan_proto.plan import WireExpr, WireExtract, WireField, WireStringFn, WireStringOp
-from plan_proto.plan_vocabulary import DTypeCode, ExtractField, StringFn, StringOp
+from plan_proto.plan import (
+    WireExpr,
+    WireExtract,
+    WireField,
+    WireRegexp,
+    WireStringFn,
+    WireStringFnN,
+    WireStringOp,
+    WireWhen,
+    WireWhenCase,
+)
+from plan_proto.plan_vocabulary import DTypeCode, ExtractField, RegexpOp, StringFn, StringFnN, StringOp, UnaryOp
 
-from ._plan import Typed, _expr, _renamed, field, scalar
+from ._plan import Typed, _expr, _renamed, _unary, field, scalar
 from ._types import (
     ARROW_BOOL,
     ARROW_DATE32,
@@ -40,14 +61,96 @@ from ._types import (
     unsupported,
 )
 from ._temporal import is_temporal_fn, temporal_fn
-from .expr import Expr, _EPOCH, _FROM_EPOCH, _PARSE, _STR_FN, _STR_OP, _TOTAL, _TRUNCATE
+from .expr import Expr, _EPOCH, _FROM_EPOCH, _PARSE, _STRIP, _STR_FN, _STR_OP, _TOTAL, _TRUNCATE
 
 comptime _LISTED = "'1d', '1w' or '1mo'"
+
+# The characters that mean something in the engine's regular expressions.
+comptime _META = ".^$*+?{}[]\\|()"
 
 
 def is_namespaced(e: Expr) -> Bool:
     """Whether `e` is a `.str` or a `.dt` function."""
-    return e._kind == _STR_FN or e._kind == _STR_OP or e._kind == _TRUNCATE or is_temporal_fn(e)
+    return e._kind == _STR_FN or e._kind == _STR_OP or e._kind == _TRUNCATE or e._kind == _STRIP or is_temporal_fn(e)
+
+
+def white_space() -> String:
+    """Unicode's White_Space, the characters `strip_chars()` strips (Rust's
+    `char::is_whitespace`, which polars uses)."""
+    var points: List[Int] = [
+        0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0x85, 0xA0, 0x1680,
+        0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200A,
+        0x2028, 0x2029, 0x202F, 0x205F, 0x3000,
+    ]
+    var out = String("")
+    for cp in points:
+        out += chr(cp)
+    return out^
+
+
+def literal_pattern(text: String) -> String:
+    """The regular expression that matches the text `text` itself."""
+    var out = String("")
+    for c in text.codepoint_slices():
+        var ch = String(c)
+        if ch.byte_length() == 1 and ch in String(_META):
+            out += "\\"
+        out += ch
+    return out^
+
+
+def strip_pattern(characters: String, side: Int) -> String:
+    """The pattern of a run of the characters `characters` at both ends
+    (`side` 0), the start (1) or the end (2): an alternation of each
+    character once, as its own text."""
+    var seen = List[String]()
+    var alternatives = String("")
+    for c in characters.codepoint_slices():
+        var ch = String(c)
+        if ch in seen:
+            continue
+        seen.append(ch)
+        if alternatives != "":
+            alternatives += "|"
+        alternatives += literal_pattern(ch)
+    var run = "(?:" + alternatives + ")+"
+    if side == 1:
+        return "^" + run
+    if side == 2:
+        return run + "$"
+    return "^" + run + "|" + run + "$"
+
+
+def _null_arm(value: WireExpr) -> WireWhenCase:
+    """The CASE arm that answers `value` (a NULL) where `value` is NULL."""
+    var cond = List[WireExpr]()
+    cond.append(_unary(UnaryOp.UN_IS_NULL, value.copy()))
+    var result = List[WireExpr]()
+    result.append(value.copy())
+    return WireWhenCase(cond^, result^)
+
+
+def string_plus(left: WireExpr, left_literal: Bool, right: WireExpr, right_literal: Bool) -> WireExpr:
+    """`left` and `right` joined, NULL where either is: the engine's concat
+    (which skips a NULL) under a CASE whose arm for a NULL operand is that
+    operand; a literal, never NULL, has no arm."""
+    var args = List[WireExpr]()
+    args.append(left.copy())
+    args.append(right.copy())
+    var joined = _expr(24)
+    joined.string_fn_n.append(WireStringFnN(StringFnN(StringFnN.STRFNN_CONCAT), args^))
+    var cases = List[WireWhenCase]()
+    if not left_literal:
+        cases.append(_null_arm(left))
+    if not right_literal:
+        cases.append(_null_arm(right))
+    if len(cases) == 0:
+        return joined^
+    var default = List[WireExpr]()
+    default.append(joined^)
+    var e = _expr(10)
+    e.when.append(WireWhen(cases^, default^))
+    return e^
 
 
 def _quoted(s: String) -> String:
@@ -70,6 +173,12 @@ def name_of(e: Expr) -> String:
         return "from_epoch"
     if e._kind == _PARSE:
         return "str.to_date" if e._op == 0 else "str.to_datetime"
+    if e._kind == _STRIP:
+        if e._op == 1:
+            return "str.strip_chars_start"
+        if e._op == 2:
+            return "str.strip_chars_end"
+        return "str.strip_chars"
     if e._kind == _STR_FN:
         if e._op == StringFn.STRFN_LOWER:
             return "str.to_lowercase"
@@ -86,7 +195,7 @@ def name_of(e: Expr) -> String:
 def arguments(e: Expr) -> String:
     """The arguments of the function `e` in polars' spelling, for a
     refusal."""
-    if e._kind == _STR_FN:
+    if e._kind == _STR_FN or (e._kind == _STRIP and not e._bool):
         return ""
     if e._kind == _EPOCH or e._kind == _FROM_EPOCH:
         return 'time_unit="' + e._text + '"'
@@ -158,6 +267,28 @@ def _truncated(unit: Int, child: Typed) raises KomiraError -> Typed:
     return Typed(e^, _renamed(child.field, "date_trunc"))
 
 
+def _stripped(e: Expr, child: Typed) raises KomiraError -> Typed:
+    var found = child.field.arrow_type_id
+    if not is_string(found):
+        raise unsupported(name_of(e) + " needs a String expression, and this one is of type " + arrow_name(found))
+    var characters = e._text if e._bool else white_space()
+    if characters == "":
+        return Typed(child.expr.copy(), child.field.copy())
+    var out = _expr(17)
+    out.regexp.append(
+        WireRegexp(
+            RegexpOp(RegexpOp.REGEXP_REPLACE),
+            _one(child.expr.copy()),
+            strip_pattern(characters, e._op),
+            String(""),
+            String("g"),
+            Int64(0),
+            String(""),
+        )
+    )
+    return Typed(out^, field("regexp", ARROW_STRING, 0, True))
+
+
 def namespaced(e: Expr, fields: List[WireField]) raises KomiraError -> Typed:
     """The `.str` or `.dt` function `e` over the columns `fields`."""
     if is_temporal_fn(e):
@@ -165,6 +296,8 @@ def namespaced(e: Expr, fields: List[WireField]) raises KomiraError -> Typed:
     if e._kind == _TRUNCATE:
         var unit = truncate_unit(e._text)
         return _truncated(unit, scalar(e._args[0], fields))
+    if e._kind == _STRIP:
+        return _stripped(e, scalar(e._args[0], fields))
     if e._kind == _STR_OP and e._op == StringOp.STR_CONTAINS and not e._bool:
         raise unsupported(
             "str.contains: a regular expression pattern is not supported yet; "
