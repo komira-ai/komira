@@ -5,7 +5,8 @@ sources its scans read, and the session it runs on. Every verb returns a new
 frame with a larger plan and runs nothing; a query runs only at the terminal
 `materialize()`, which encodes the plan as a `komira.plan.v1.WirePlanEnvelope`
 (komira/_plan) and runs it through the session's plan door,
-`komira_plan_stream`. No SQL text is written or read anywhere on this path.
+`komira_plan_stream_run` under a run handle (`komira_plan_stream` on a library
+older than ABI 1.12). No SQL text is written or read anywhere on this path.
 
 - Readers (`read_parquet`, `read_csv`, `read_json`) read the file's schema now,
   through libkomira (for `read_parquet` of a glob or a directory, the files it
@@ -978,11 +979,21 @@ class DataFrame:
     def _plan_bytes(self) -> bytes:
         return _encoder().encode_plan(self._plan, self._sources).SerializeToString()
 
-    def materialize(self) -> Result:
+    def materialize(self, *, progress: Callable[[int, int], object] | None = None) -> Result:
         """Runs the frame's plan on its session and returns the answer as a
         `Result`, read once (`to_arrow`, `to_pandas`, ...). Every call runs
-        the plan again. A plan the engine refuses raises its error here."""
-        return self._session._plan_stream(self._plan_bytes())
+        the plan again. A plan the engine refuses raises its error here.
+
+        Ctrl-C while the plan runs cancels it, and `progress`, when given, is
+        called as `progress(done, total)` with the plan segments the run
+        finished and the segments it has, as `Session.sql` does: the run
+        stops at the engine's next check, `materialize` raises
+        `KeyboardInterrupt` (or the exception `progress` raised), nothing the
+        run computed is kept, and the session answers the next call. This
+        needs libkomira ABI 1.12 (`komira_plan_stream_run`); on an older
+        library the plan cannot be interrupted and a `progress` raises
+        `KomiraError`."""
+        return self._session._plan_stream(self._plan_bytes(), progress)
 
     def _komira_rows(self) -> Result:
         """The frame's rows, run now: what `Session.register` registers."""

@@ -994,6 +994,75 @@ _PLAN_EXPR_RUNTIMES = [
     **_ON[p["suffix"]]
 ) for suffix, p, runtime in _PLAN_EXPR_RUNTIMES for area in ["rel", "rel_goldens", "no_sql", "udf", "udf_goldens"]]
 
+# Ctrl-C and progress during a frame's terminal (DataFrame.materialize and the
+# polars-shaped LazyFrame.collect), the cases of sql_cancel_test made through a
+# frame, on the stand-in built for ABI 1.12 (fake_threads.c with FAKE_RUN and
+# FAKE_PLAN=12), whose komira_plan_stream_run takes its command from the
+# plan's bytes and holds the run at a gate until the test opens it or the run
+# is cancelled: Ctrl-C cancels the run's handle and the terminal raises
+# KeyboardInterrupt once the run returned, the handle freed after the call; a
+# second Ctrl-C while it stops is not raised; an answer that stood after the
+# cancel and a refusal during Ctrl-C are dropped; a handler that does not raise
+# leaves the plan running; progress gets each reading on the calling thread,
+# never for a plan with no segment; the callback's exception, and its call into
+# the session, cancel the plan and are raised; a refusal and an unasked cancel
+# raise their message; a progress that is not callable is refused first; an
+# abandoned call makes no call; the log lines word for word; no plan runs
+# through komira_plan_stream.
+c_shared_lib(
+    name = "fake_plan_run",
+    target_os = True,
+    srcs = ["fake_threads.c"],
+    copts = [
+        "-DFAKE_PLAN=12",
+        "-DFAKE_RUN",
+    ],
+    out = "libkomira_fake_plan_run.so",
+)
+
+[python_binding_test(
+    name = "frame_cancel_test" + p["suffix"],
+    src = "test_frame_cancel.py",
+    data = {"fake_plan_run/libkomira.so": ":fake_plan_run"},
+    deps = [
+        "//python:komira_with_plan_modules",
+        _PROTOBUF[p["suffix"]]["7.36.2"],
+        _PYARROW[p["suffix"]],
+    ],
+    **_ON[p["suffix"]]
+) for p in PYTHONS]
+
+# Ctrl-C during a frame's terminal on a library older than ABI 1.12, the cases
+# of sql_interrupt_test made through a frame, on the stand-in built for ABI
+# 1.11 (fake_threads.c with FAKE_RUN and FAKE_PLAN=11), which has
+# komira_plan_stream and no komira_plan_stream_run: the plan runs on the
+# calling thread, an interrupted plan raises KeyboardInterrupt once it
+# returned and its stream is released, the session answers after, a handler
+# that does not raise and an ignored SIGINT leave the answer standing, and a
+# progress is refused naming ABI 1.12 before any handle or call is made.
+c_shared_lib(
+    name = "fake_plan_v1_11",
+    target_os = True,
+    srcs = ["fake_threads.c"],
+    copts = [
+        "-DFAKE_PLAN=11",
+        "-DFAKE_RUN",
+    ],
+    out = "libkomira_fake_plan_v1_11.so",
+)
+
+[python_binding_test(
+    name = "frame_interrupt_test" + p["suffix"],
+    src = "test_frame_interrupt.py",
+    data = {"fake_plan_v1_11/libkomira.so": ":fake_plan_v1_11"},
+    deps = [
+        "//python:komira_with_plan_modules",
+        _PROTOBUF[p["suffix"]]["7.36.2"],
+        _PYARROW[p["suffix"]],
+    ],
+    **_ON[p["suffix"]]
+) for p in PYTHONS]
+
 # ---- the test families ----------------------------------------------------------
 #
 # A test of one of these shapes is a file `<dir>/test_<name>.py` and no stanza:
