@@ -11,6 +11,7 @@
 //! only when the scenario asserted something and nothing failed.
 const std = @import("std");
 pub const args = @import("args.zig");
+pub const consumer = @import("consumer.zig");
 pub const expect = @import("expect.zig");
 pub const guard = @import("guard.zig");
 pub const parse = @import("parse.zig");
@@ -66,6 +67,20 @@ pub const Ctx = struct {
         };
         try c.trees.append(c.a, t);
         c.rep.pass("scratch tree {s} ({d} files) is its own project root", .{ t.root, t.files });
+        return t;
+    }
+
+    /// An empty scratch tree, its own project root (scratch.zig); deleted
+    /// when the scenario ends.
+    pub fn emptyTree(c: *Ctx) !scratch.Tree {
+        var why: []const u8 = "";
+        const name = try std.fmt.allocPrint(c.a, "selftest_{s}_scratch_{d}", .{ c.args.scenario, c.trees.items.len });
+        const t = scratch.empty(c.a, &c.r, c.tmp, name, &why) catch |e| {
+            c.rep.fail("scratch tree: {s}", .{if (why.len > 0) why else @errorName(e)});
+            return error.Scratch;
+        };
+        try c.trees.append(c.a, t);
+        c.rep.pass("empty scratch tree {s} is its own project root", .{t.root});
         return t;
     }
 };

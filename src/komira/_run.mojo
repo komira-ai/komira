@@ -9,15 +9,20 @@ frame is run, not when it is made.
 
 A write runs the plan with a write target: the library writes the file and
 answers one row of one column, `Count`, the number of rows written.
+
+On a library of ABI 1.12 or later both run the plan under a run handle
+(`_lib.run_plan`), so a Ctrl-C cancels it, and `run_frame_reporting` gives its
+progress to a `Progress`.
 """
 
 from komira_error import KomiraError, RESULT_NOT_READ, Stage
 from plan_proto.plan import WireParquetSource, WireScanBinding, WireWriteTarget
 from proto_codec import decode_proto
 
-from ._lib import Library, csv_binding, json_binding, parquet_source, run_plan
+from ._lib import Library, csv_binding, json_binding, parquet_source, run_plan, run_plan_reporting
 from ._build import build_on
 from ._plan import Node, Verb, encode, scan, scan_binding
+from .progress import Progress
 from .result import Result
 
 # A scan's format.
@@ -87,6 +92,13 @@ def _plan_bytes(lib: Library, ctx: Int, scan_of: Scan, verbs: List[Verb], var ta
 def run_frame(lib: Library, ctx: Int, scan_of: Scan, verbs: List[Verb]) raises KomiraError -> Result:
     """The Result of `verbs` over the source `scan_of`, in `ctx`."""
     return Result(run_plan(lib, ctx, _plan_bytes(lib, ctx, scan_of, verbs, None)))
+
+
+def run_frame_reporting[P: Progress](
+    lib: Library, ctx: Int, scan_of: Scan, verbs: List[Verb], mut progress: P
+) raises KomiraError -> Result:
+    """`run_frame`, with the run's progress given to `progress`."""
+    return Result(run_plan_reporting(lib, ctx, _plan_bytes(lib, ctx, scan_of, verbs, None), progress))
 
 
 def check_written(result: Result) raises KomiraError:

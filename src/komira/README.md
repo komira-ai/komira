@@ -1,6 +1,6 @@
 # komira
 
-Polars-shaped frames and SQL over your files, from Mojo. `komira` runs each
+Polars-shaped frames over your files, from Mojo. `komira` runs each
 query in the komira engine, which comes as one shared library, `libkomira`,
 with a C interface: the same library and the same calls the Python and
 TypeScript packages use. Building a program that imports `komira` compiles this
@@ -18,17 +18,17 @@ directory's files, or a glob. Its verbs are polars': `filter`, `select`,
 `collect()` runs the query and returns its answer, a `Result`, which prints as
 a table.
 
-The program first writes the file it reads, with SQL's `COPY`:
+The program first writes the file it reads: three rows as CSV text, turned
+into Parquet by `scan_csv` and `sink_parquet` ([Reading and writing
+files](#reading-and-writing-files)):
 
 ```mojo module
-from komira import Session, col, scan_parquet
+from komira import col, scan_csv, scan_parquet
 
 def main() raises:
-    var session = Session()
-    _ = session.sql(
-        "COPY (SELECT 'Paris' AS city, CAST(8.5 AS DOUBLE) AS fare UNION ALL SELECT 'Lyon', CAST(12.0 AS DOUBLE)"
-        + " UNION ALL SELECT 'Lyon', CAST(30.25 AS DOUBLE)) TO 'trips.parquet'"
-    )
+    with open("trips.csv", "w") as f:
+        f.write("city,fare\nParis,8.5\nLyon,12.0\nLyon,30.25\n")
+    scan_csv("trips.csv").sink_parquet("trips.parquet")
     var trips = scan_parquet("trips.parquet")
     print(
         trips.filter(col("fare") > 5.0)
@@ -74,7 +74,8 @@ Names and behaviour follow polars, and komira's Python frames (`komira.pl`):
   (0 over no values, as in polars), `mean`, `min` and `max` over Int64 and
   Float64, `count` (the values that are not NULL) and `komira.len()` (the
   rows). A `select` of aggregates
-  only gives one row.
+  only gives one row; an aggregate beside a column is broadcast over the
+  rows ([Case logic and windows](#case-logic-and-windows)).
 - `sort("k", descending=True, nulls_last=True)`: ascending and NULLs first by
   default, as in polars. There is no row order without `sort`, so `head(n)`
   (5 by default) on an unsorted frame keeps some `n` rows.
@@ -82,17 +83,18 @@ Names and behaviour follow polars, and komira's Python frames (`komira.pl`):
 `collect` reads the files' schema, checks every name and type, and refuses at
 stage `BIND` a column that is not there (`COLUMN_NOT_FOUND`, naming the
 columns) and an expression it builds no plan for (`EXPRESSION_UNSUPPORTED`,
-naming it): an operator over another type, or an aggregate outside `agg`.
+naming it): an operator over another type, or an expression over an aggregate
+in a `select` of aggregates.
 
 ```mojo
 import komira
-from komira import col, scan_parquet
+from komira import col, scan_csv
 from komira_error import Stage
 from std.testing import assert_equal, assert_true
 
-var session = komira.Session()
-_ = session.sql("COPY (SELECT CAST(3 AS BIGINT) AS n UNION ALL SELECT CAST(4 AS BIGINT)) TO 'n.parquet'")
-var frame = scan_parquet("n.parquet")
+with open("n.csv", "w") as f:
+    f.write("n\n3\n4\n")
+var frame = scan_csv("n.csv")
 assert_equal(frame.select(col("n").sum(), komira.len()).collect().table().value_i64(1, 0), 2)
 var stage = Stage.SETUP
 var message = String("")
@@ -108,15 +110,12 @@ assert_equal(message, 'column "m" not found; the columns are: n')
 Every verb in one frame, and the aggregates over a whole frame:
 
 ```mojo
-from komira import Session, col, lit, scan_parquet
+from komira import col, lit, scan_csv
 from std.testing import assert_equal
 
-var session = Session()
-_ = session.sql(
-    "COPY (SELECT CAST(1 AS BIGINT) AS n, CAST(0.5 AS DOUBLE) AS w UNION ALL SELECT CAST(2 AS BIGINT), CAST(1.5 AS DOUBLE)"
-    + " UNION ALL SELECT CAST(3 AS BIGINT), CAST(2.5 AS DOUBLE)) TO 'nw.parquet'"
-)
-var nw = scan_parquet("nw.parquet")
+with open("nw.csv", "w") as f:
+    f.write("n,w\n1,0.5\n2,1.5\n3,2.5\n")
+var nw = scan_csv("nw.csv")
 var top = (
     nw.with_columns((col("n") * col("w")).alias("nw"), lit(True).alias("kept"))
     .filter((col("n") > 1) & col("kept"))
@@ -129,6 +128,50 @@ assert_equal(top.table().value_i64(0, 0), 3)
 var stats = nw.select(col("w").mean().alias("mean"), col("w").min().alias("low"), col("n").max().alias("high")).collect()
 assert_equal(stats.column_names()[2], "high")
 assert_equal(stats.table().value_i64(2, 0), 3)
+```
+
+### Ctrl-C and progress
+
+`collect` runs the plan under a run handle (libkomira ABI 1.12 or later). A
+Ctrl-C while it waits cancels the run, and `collect` raises `QUERY_CANCELLED`
+at stage `RUNTIME`; the program goes on. The sinks (`sink_parquet`,
+`sink_csv`, `sink_ndjson`) run their plan the same way, and a Ctrl-C cancels
+them too. SIGINT's action, the one that ends
+the program or a handler of the program's own, is set aside while `collect` waits
+and put back after. A program that ignores SIGINT keeps that, and its Ctrl-C
+does not cancel the run.
+
+`collect(progress=p)` gives `p`, a `Progress`, each new reading of the run as
+`(done, total)` plan segments, on the calling thread, and the last reading when
+the run answers. A `KomiraError` that `p` raises cancels the run and is raised
+from `collect`. On a library older than ABI 1.12 `collect(progress=p)` refuses
+with `LIBRARY_VERSION_UNSUPPORTED`; `collect()` runs the plan as before.
+
+```mojo module
+from komira import Progress, col, scan_csv
+from komira_error import KomiraError
+from std.testing import assert_equal, assert_true
+
+struct Segments(Movable, Progress):
+    var last_done: Int
+    var last_total: Int
+
+    def __init__(out self):
+        self.last_done = -1
+        self.last_total = -1
+
+    def __call__(mut self, done: Int, total: Int) raises KomiraError:
+        self.last_done = done
+        self.last_total = total
+
+def main() raises:
+    with open("fares.csv", "w") as f:
+        f.write("city,fare\nParis,8.5\n")
+    var segments = Segments()
+    var totals = scan_csv("fares.csv").group_by("city").agg(col("fare").sum()).collect(progress=segments)
+    assert_equal(totals.num_rows(), 1)
+    assert_true(segments.last_total > 0)
+    assert_equal(segments.last_done, segments.last_total)
 ```
 
 ## Reading and writing files
@@ -241,47 +284,170 @@ except e:
 assert_equal(why, "unique: keep='first' picks a row by row order, which a plan does not have; use keep='any'")
 ```
 
-## SQL
+## Strings and dates
 
-`Session()` starts an engine. `files(location)` names Parquet files as
-`scan_parquet` does. `add_sql_binding(name, source)` makes `name` a table of the
-session's queries, and `sql(query)` runs one statement and returns its
-`Result`:
+The string functions are under `.str` and the temporal ones under `.dt`, with
+polars' names, and do what komira's Python frames do. Each keeps its input's
+output name, and a NULL gives NULL:
+
+- `str.to_lowercase()` and `str.to_uppercase()` change Unicode letters too;
+  `str.len_chars()` counts characters, not bytes, as an Int64 (polars:
+  UInt32).
+- `str.starts_with(text)`, `str.ends_with(text)` and
+  `str.contains(text, literal=True)` are Booleans; every string starts with,
+  ends with and contains the empty text. `str.contains` with a regular
+  expression (polars' default, `literal=False`) is refused
+  (`EXPRESSION_UNSUPPORTED`).
+- `str.strip_chars()`, `str.strip_chars_start()` and `str.strip_chars_end()`
+  remove whitespace (Unicode's White_Space, as polars does) from both ends,
+  the start or the end, or with a String the characters it holds. They take
+  a column, not a computed string.
+- `a + b` of two Strings, or of a String and a literal on either side, joins
+  them, and is NULL where either is; `+` of a String and a number is refused
+  (`EXPRESSION_UNSUPPORTED`).
+- `dt.truncate("1d")`, `("1w")` and `("1mo")` cut a Date or a Datetime down
+  to the start of its day, of its week from Monday, or of its month, keeping
+  its type. A multiple (`"2d"`), another unit (`"1h"`), and a Datetime with a
+  time zone are refused (`EXPRESSION_UNSUPPORTED`).
+
+A string function of a column that is not a String, and a truncation of one
+that is not a Date or a Datetime, are refused when the frame is collected
+(`EXPRESSION_UNSUPPORTED`).
 
 ```mojo
-from komira import Session, files
+from komira import col, scan_csv, scan_ndjson
+from std.testing import assert_equal
 
-var session = Session()
-_ = session.sql("COPY (SELECT 'Paris' AS city UNION ALL SELECT 'Lyon' UNION ALL SELECT 'Lyon') TO 'trips.parquet'")
-session.add_sql_binding("trips", files("trips.parquet"))
-print(session.sql("SELECT city, count(*) AS trips FROM trips GROUP BY city ORDER BY city"))
+with open("people.ndjson", "w") as f:
+    f.write('{"name":"Ana"}\n{"name":"bo"}\n{"name":"Émile"}\n{"name":null}\n')
+var people = scan_ndjson("people.ndjson")
+var loud = people.select(col("name").str.to_uppercase(), col("name").str.len_chars().alias("letters")).sort("name").collect()
+assert_equal(loud.table().value_str(0, 1), "ANA")
+assert_equal(loud.table().value_i64(1, 3), 5)
+assert_equal(people.filter(col("name").str.contains("mi", literal=True)).collect().num_rows(), 1)
+assert_equal(people.filter(col("name").str.to_lowercase().str.starts_with("b")).collect().num_rows(), 1)
+
+with open("tags.ndjson", "w") as f:
+    f.write('{"tag":"  red\\t","kind":"color"}\n{"tag":"--blue--","kind":null}\n')
+var tags = (
+    scan_ndjson("tags.ndjson")
+    .select(
+        col("tag").str.strip_chars().alias("trimmed"),
+        col("tag").str.strip_chars("-").alias("dashless"),
+        col("tag").str.strip_chars_start("-").alias("start"),
+        col("tag").str.strip_chars_end("-").alias("end"),
+        (col("kind") + ": " + col("tag")).alias("labelled"),
+    )
+    .sort("trimmed")
+    .collect()
+)
+assert_equal(tags.table().value_str(0, 1), "red")
+assert_equal(tags.table().value_str(1, 0), "blue")
+assert_equal(tags.table().value_str(2, 0), "blue--")
+assert_equal(tags.table().value_str(3, 0), "--blue")
+assert_equal(tags.table().value_str(4, 1), "color:   red\t")
+var unlabelled = scan_ndjson("tags.ndjson").filter((col("kind") + ": " + col("tag")).is_null())
+assert_equal(unlabelled.collect().num_rows(), 1)
+
+with open("sales.csv", "w") as f:
+    f.write("day,amount\n2026-11-04,10\n2026-11-08,5\n2026-11-09,7\n2026-12-01,3\n")
+var weekly = (
+    scan_csv("sales.csv")
+    .with_columns(col("day").dt.truncate("1w").alias("week"))
+    .group_by("week")
+    .agg(col("amount").sum())
+    .sort("week")
+    .select("amount")
+    .collect()
+)
+assert_equal(weekly.num_rows(), 3)
+assert_equal(weekly.table().value_i64(0, 0), 15)
+var why = String("")
+try:
+    _ = people.filter(col("name").str.contains("a.e")).collect()
+except e:
+    why = String(e)
+assert_equal(why, "str.contains: a regular expression pattern is not supported yet; match the text itself with str.contains(pattern, literal=True)")
 ```
 
-## Sessions
+## Case logic and windows
 
-`Session(threads=..., memory_limit=...)` sets the engine's number of workers
-and its memory budget in bytes. Left out, each is the host's own value; a value
-below 1 is refused. A session is used by one caller at a time (its calls take
-`mut self`), two sessions share nothing, and dropping a session frees its
-engine. Binding a name again replaces it.
+`when`, `over` and `rank` take polars' names and do what komira's Python
+frames do:
+
+- `when(condition).then(value)`, more `.when(...).then(...)`, and
+  `.otherwise(value)` give the value of the first branch whose condition is
+  true, else the `otherwise` value. A NULL condition is not true, and
+  `then(None)` gives NULL. The values are numbers, in polars' common type of
+  them (two Int literals are an Int32), or strings; a Boolean value, strings
+  beside numbers and a condition that is not a Boolean are refused
+  (`EXPRESSION_UNSUPPORTED`). The output name is the first `then` value's.
+- `expr.over("a")`, or `over(["a", "b"])`, computes the aggregates inside per
+  partition of those columns and gives every row its partition's answer.
+  Without `over`, an aggregate beside the rows of `select`, `with_columns`
+  or `filter` is the whole frame's, broadcast over them. As in
+  `group_by(...).agg(...)`, `sum`, `mean`, `min` and `max` are over Int64 and
+  Float64, and a `sum` of NULLs is 0. `order_by` names columns and changes no
+  aggregate or rank.
+- `rank("average" | "min" | "max" | "dense", descending=...)` ranks each
+  value among the frame's, or its partition's inside `over`; "average" is a
+  Float64 and the others an Int64 (polars: UInt32). A NULL ranks NULL.
+  "ordinal" and "random" break ties by row order, which a plan does not
+  have, and are refused (`EXPRESSION_UNSUPPORTED`).
+
+A window does not change the number of rows, and a sorted frame stays sorted
+through it. A window inside an aggregate, a window of a window's result, and
+a window in `group_by(...).agg(...)` are refused (`EXPRESSION_UNSUPPORTED`).
 
 ```mojo
-from komira import Session
+from komira import col, scan_csv, when
+from std.testing import assert_equal
 
-var session = Session(threads=2, memory_limit=1 << 30)
-var result = session.sql("SELECT 40 + 2 AS answer")
-print(result.num_rows(), result.num_columns(), result.column_names()[0])
+with open("orders.csv", "w") as f:
+    f.write("id,customer,amount\n1,ana,120\n2,bo,80\n3,cy,45\n4,ana,200\n5,bo,\n")
+var orders = scan_csv("orders.csv")
+var size = (
+    when(col("amount") >= 100).then("large")
+    .when(col("amount") >= 50).then("medium")
+    .when(col("amount").is_null()).then(None)
+    .otherwise("small")
+)
+var sized = orders.with_columns(size.alias("size")).sort("id").collect()
+assert_equal(sized.table().value_str(3, 0), "large")
+assert_equal(sized.table().value_str(3, 2), "small")
+assert_equal(orders.filter(size.is_null()).collect().num_rows(), 1)
+
+var ranked = (
+    orders.with_columns(
+        col("amount").sum().over("customer").alias("total"),
+        col("amount").rank("min", descending=True).over("customer").alias("place"),
+    )
+    .sort("id")
+    .select("id", "total", "place")
+    .collect()
+)
+assert_equal(ranked.table().value_i64(1, 0), 320)
+assert_equal(ranked.table().value_i64(2, 0), 2)
+assert_equal(ranked.table().value_i64(2, 3), 1)
+assert_equal(ranked.table().value_i64(1, 4), 80)
+assert_equal(orders.filter(col("amount") > col("amount").mean()).collect().num_rows(), 2)
+var why = String("")
+try:
+    _ = orders.group_by("customer").agg(col("amount").sum().over("id")).collect()
+except e:
+    why = String(e)
+assert_equal(why, "agg: over() is a window, which is not supported inside group_by().agg(); compute it with with_columns(...) first")
 ```
 
 ## Sources
 
-`files` makes a relative path absolute against the working directory when it
-is called, after a leading `~` is expanded, so a later change of directory does
-not move the table. A URL (`s3://`, `gs://`, `az://`, `abfs://`, `abfss://`) is
-kept as written; reading one needs a credential, which this package cannot name
-yet, so binding one is refused (`CREDENTIALS_NOT_FOUND`). The library refuses
-any other scheme when the source is bound. `files` does no I/O: the footers are
-read when the source is bound, and the files by each query.
+`files(location)` names files as a frame reads them: it makes a relative path
+absolute against the working directory when it is called, after a leading `~`
+is expanded, so a later change of directory does not move the files. The
+readers and the sinks make their paths absolute the same way. A URL (`s3://`,
+`gs://`, `az://`, `abfs://`, `abfss://`) is kept as written, with its scheme
+in lower case; `scan_parquet` reads local files only and refuses a URL. `files`
+does no I/O: a frame reads its files when it is collected.
 
 ```mojo
 from komira import files
@@ -297,18 +463,20 @@ A frame reads CSV and newline-delimited JSON files with `scan_csv` and
 
 ## Results
 
-A `Result` holds the answer's rows as an arrow `Table`, lent by `table()`, with
+A `Result`, the answer of `collect`, holds its rows as an arrow `Table`, lent
+by `table()`, with
 `num_rows()`, `num_columns()` and `column_names()`. `Result(table)` makes one
 over a table a program holds. Its text is made when the Result is made. A cell that cannot be printed does not lose the answer: the rows
 stay readable through `table()`, and the result prints one line,
 `komira: the result could not be printed: <why>`.
 
 ```mojo
-from komira import Result, Session
+from komira import Result, scan_csv
 from std.testing import assert_equal
 
-var session = Session()
-var result: Result = session.sql("SELECT 'Lyon' AS city, CAST(2 AS BIGINT) AS trips")
+with open("counts.csv", "w") as f:
+    f.write("city,trips\nLyon,2\n")
+var result: Result = scan_csv("counts.csv").collect()
 assert_equal(result.table().value_i64(1, 0), 2)
 assert_equal(result.table().value_str(0, 0), "Lyon")
 ```
@@ -316,26 +484,26 @@ assert_equal(result.table().value_str(0, 0), "Lyon")
 ## Errors
 
 Every call raises komira_error's `KomiraError`. Its `stage` says where the
-query failed: `SETUP` (the library, the engine or an argument), `PARSE`,
-`BIND`, `OPTIMIZE`, `PHYSICAL_PLAN` (building the physical plan) or `RUNTIME`.
-`code`, `step` and `status` are the library's code, step and C status, and its
-text is the library's message.
+query failed: `SETUP` (the library, the engine or an argument), `PARSE`
+(decoding the plan), `BIND`, `OPTIMIZE`, `PHYSICAL_PLAN` (building the
+physical plan) or `RUNTIME`. `code`, `step` and `status` are the library's
+code, step and C status, and its text is the library's message; a refusal
+made before the library is called has no `step` or `status`.
 
 ```mojo
-from komira import Session
+from komira import scan_parquet
 from komira_error import Stage
 from std.testing import assert_equal, assert_true
 
-var session = Session()
 var stage = Stage.SETUP
-var code = String("")
+var step = String("")
 try:
-    _ = session.sql("SELECT * FROM nosuch_table")
+    _ = scan_parquet("nosuch.parquet").collect()
 except e:
     stage = e.stage
-    code = e.step.value()
+    step = e.step.value()
 assert_true(stage == Stage.BIND)
-assert_equal(code, "bind")
+assert_equal(step, "bind")
 ```
 
 A `try` body that calls a komira function may call only functions that raise
@@ -348,8 +516,8 @@ A `try` body that calls a komira function may call only functions that raise
 - Linux on x86_64 with an x86-64-v3 CPU (Haswell or newer), refused by name
   (`CPU_UNSUPPORTED`) otherwise, or macOS on Apple silicon.
 - `libkomira` on the loader's search path: `libkomira.so` on Linux,
-  with the Mojo runtime libraries in `lib/` beside it, or `libkomira.dylib` on macOS. The library is opened once per session and never
-  closed.
+  with the Mojo runtime libraries in `lib/` beside it, or `libkomira.dylib` on macOS. Each `collect` and each sink
+  opens the library and an engine of its own; the library is never closed.
 
 ## Build files
 

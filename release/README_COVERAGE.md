@@ -216,6 +216,7 @@ Run by nobody:
 | [`name_registry`](../src/name_registry/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`net`](../src/net/README.md) | no | no | mojo_library | yes | build gate |
 | [`notify_client`](../src/notify_client/README.md) | no | no | mojo_library | yes | build gate |
+| [`notify_signal`](../src/notify_signal/README.md) | no | no | mojo_library | yes | build gate |
 | [`oauth`](../src/oauth/README.md) | no | no | mojo_library | yes | build gate |
 | [`objectstore`](../src/objectstore/README.md) | no | no | mojo_library | yes | build gate |
 | [`objectstore_gcs`](../src/objectstore_gcs/README.md) | no | no | mojo_library | yes | build gate |

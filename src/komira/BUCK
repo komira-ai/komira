@@ -1,13 +1,18 @@
+load("@komira//tools/build/mojo:cxx.bzl", "staged_files")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_shared_lib")
+load("@komira//tools/build/node:defs.bzl", "c_shared_lib")
 
 # The untyped Mojo SDK: polars-shaped frames (`scan_parquet`, `scan_csv`,
-# `scan_ndjson`, `LazyFrame` with its sinks, `col`, `lit`, `len`) run as
-# logical plans, and SQL (`Session`, `files`), over files through libkomira's
-# C interface (src/so/abi/komira.tsv); both answer a `Result`.
+# `scan_ndjson`, `LazyFrame` with its sinks, `col`, `lit`, `len`, `files`) run
+# as logical plans over files through libkomira's C interface
+# (src/so/abi/komira.tsv), answering a `Result`. It makes no SQL call.
 # `komira._lib` is the one module that holds a foreign pointer
 # (tests/pointer_lint_ffi.tsv); every public name holds a value. It compiles
 # no engine code: the engine is the shared library, opened by name from the
-# loader's search path at the first `Session()`.
+# loader's search path by each `collect` and sink. On a library of ABI 1.12 a
+# frame's plan runs under a run handle, on a helper thread, with a SIGINT
+# latch, both in the C of `:komira_mojo_run` (native/komira_mojo_run.c), the
+# one C library this package links.
 #
 # `lib_dirs` gives every run of the welded tests and of the README examples
 # (and of any library that depends on this one) libkomira's directory as
@@ -16,31 +21,52 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_shared_lib")
 # library binding to the program's runtime.
 #
 # The welded tests (each file's header says what it holds):
+# - test_case_plan: the plan of when/then/otherwise, its types and each of
+#   its refusals, with no library.
+# - test_case_windows: when, over, broadcast aggregates and rank against
+#   libkomira itself.
 # - test_display: the printer's exact text, chunks, the row limit, every type
 #   name and reader, and a Result whose cell cannot be printed.
 # - test_files: what `files` keeps, refuses and sends.
 # - test_frame: LazyFrame queries that answer, and what collect refuses,
 #   against libkomira itself.
+# - test_frame_run_handle: LazyFrame.collect under a run handle against
+#   libkomira itself: its progress, Ctrl-C and a raising callback cancelling
+#   it, an ignored SIGINT left alone and a program's own handler set aside
+#   while it runs and put back after.
 # - test_library: the checks before the library is used and every way a
 #   refusal is read, against the stand-in libraries below.
+# - test_namespaces: the `.str` and `.dt` functions against libkomira itself.
+# - test_namespaces_plan: the plans of those functions, and each of their
+#   refusals, with no library.
+# - test_no_sql: no call the package makes or requires of a library is a SQL
+#   call, with no library.
 # - test_plan: a frame's plan, its types and its refusals, with no library.
 # - test_readers_writers: scan_csv, scan_ndjson and the three sinks against
 #   libkomira itself, and what the library refuses of them.
 # - test_refusals: each refusal of libkomira itself, with its stage, code,
-#   step and status.
+#   step and status, reached through a frame or a plan the test builds.
 # - test_rows: unique, drop_nulls, is_null, fill_null and cast against
 #   libkomira itself.
 # - test_rows_plan: the plans of those verbs and expressions, and each of
 #   their refusals, with no library.
-# - test_session: queries that answer, against libkomira itself.
+# - test_run_handle: a plan's run under a run handle against the stand-in of
+#   ABI 1.12 below, whose run answers at once or holds until it is
+#   cancelled: each reading, each way a run stops and what it raises, and a
+#   progress refused on an ABI 1.11 library.
+# - test_session: frame queries that answer, and the engine a plan runs in,
+#   against libkomira itself.
 # - test_sink: what the sinks and readers take and refuse before the library
 #   is called, with no library.
+# - test_windows_plan: the plans of over, broadcast aggregates and rank, the
+#   sort kept through them, and each of their refusals, with no library.
 # - test_working_directory: a relative location with no working directory.
 mojo_library(
     name = "komira",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
     # The full transitive closure of the Mojo libraries this package builds on.
     deps = [
+        ":komira_mojo_run",
         "//src/arrow:arrow",
         "//src/arrow_ipc:arrow_ipc",
         "//src/async_api:async_api",
@@ -63,17 +89,25 @@ mojo_library(
     ],
     lib_dirs = ["//src/so:libkomira[mojo_host_dist]"],
     test_srcs = [
+        "tests/test_case_plan.mojo",
+        "tests/test_case_windows.mojo",
         "tests/test_display.mojo",
         "tests/test_files.mojo",
         "tests/test_frame.mojo",
+        "tests/test_frame_run_handle.mojo",
         "tests/test_library.mojo",
+        "tests/test_namespaces.mojo",
+        "tests/test_namespaces_plan.mojo",
+        "tests/test_no_sql.mojo",
         "tests/test_plan.mojo",
         "tests/test_readers_writers.mojo",
         "tests/test_refusals.mojo",
         "tests/test_rows.mojo",
         "tests/test_rows_plan.mojo",
+        "tests/test_run_handle.mojo",
         "tests/test_session.mojo",
         "tests/test_sink.mojo",
+        "tests/test_windows_plan.mojo",
         "tests/test_working_directory.mojo",
     ],
     test_data = {
@@ -85,18 +119,35 @@ mojo_library(
             "standin/old_abi.lib": ":standin_old_abi",
             "standin/partial.lib": ":standin_partial",
         },
+        "tests/test_run_handle.mojo": {
+            "standin/modes.lib": ":standin_modes",
+            "standin/runs.lib": ":standin_runs",
+        },
     },
     visibility = ["PUBLIC"],
 )
 
+# The C the package links (native/komira_mojo_run.c, whose header says what
+# it holds): the helper thread a plan runs on and the SIGINT latch.
+staged_files(
+    name = "run_files",
+    srcs = ["native/komira_mojo_run.c"],
+)
+
+cxx_library(
+    name = "komira_mojo_run",
+    srcs = [":run_files[native/komira_mojo_run.c]"],
+    compiler_flags = ["-O2", "-Wall", "-Werror"],
+    visibility = ["PUBLIC"],
+)
+
 # Stand-ins for libkomira, each a file of its own under tests/standin/ (its
-# header says what it answers), opened by test_library.
+# header says what it answers), opened by test_library and test_run_handle.
 mojo_shared_lib(
     name = "standin_modes",
     srcs = ["tests/standin/modes.mojo"],
     exports = [
         "komira_abi_version",
-        "komira_add_sql_binding",
         "komira_csv_binding",
         "komira_ctx_free",
         "komira_ctx_new",
@@ -107,7 +158,6 @@ mojo_shared_lib(
         "komira_last_error_step",
         "komira_parquet_source",
         "komira_plan_stream",
-        "komira_sql_stream",
     ],
     exports_exact = True,
 )
@@ -134,4 +184,14 @@ mojo_shared_lib(
         "komira_ctx_new",
     ],
     exports_exact = True,
+)
+
+# The stand-in of ABI 1.12 whose komira_plan_stream_run holds a run until its
+# handle is cancelled, which needs a lock and a condition variable: C, built
+# for the target's OS.
+c_shared_lib(
+    name = "standin_runs",
+    target_os = True,
+    srcs = ["tests/standin/runs.c"],
+    out = "libstandin_runs.so",
 )
