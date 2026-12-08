@@ -156,6 +156,7 @@ MODULE = _rows(
     ),
     (("to_datetime", "to_numeric"), "komira.{name}() is not supported; cast a column with s.astype(...)"),
     (("NamedAgg",), 'use a tuple: agg(out=("column", "func"))'),
+    (("read_orc",), "komira.{name}() is not supported yet: the engine does not run an ORC scan"),
 )
 
 
@@ -163,24 +164,13 @@ MODULE = _rows(
 STRING = _rows(
     (
         (
-            "lstrip",
-            "rstrip",
-            "strip",
-        ),
-        ".str.{name}() is not supported yet: the engine trims spaces only, and pandas trims all whitespace",
-    ),
-    (
-        (
-            "cat",
             "extractall",
             "findall",
             "get",
             "get_dummies",
             "join",
-            "partition",
             "rpartition",
             "rsplit",
-            "split",
         ),
         ".str.{name}() is not supported yet: the plan has no node for it",
     ),

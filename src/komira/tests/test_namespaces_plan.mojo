@@ -14,24 +14,34 @@ What it holds:
   that is never NULL stays so;
 - each keeps its input's output name, and `describe` spells it as polars
   does;
+- `str.strip_chars`, `str.strip_chars_start` and `str.strip_chars_end` are a
+  regular-expression replace of every match (`g`) of a run of the
+  characters given, each once and written as its own text (a character the
+  expression reads as an operator escaped, one of two bytes whole), or of
+  Unicode's White_Space when none are; an empty set is the input itself;
+- `+` of two String expressions is concat under a CASE with an arm for each
+  operand that can be NULL, a String literal on either side having none, and
+  of two literals the concat alone;
 - every refusal by name, with its exact message, code and stage:
   `str.contains` with a regular expression, refused before the input is
   typed (so before a column that is not there); each string function of a
   number, a Boolean or a Date; `dt.truncate` to a multiple of a unit and to
   another unit (each spelling komira's Python frames list), with Python's
   quoting of a text holding a quote; a truncation of an Int64, a String, a
-  Date64 and a Datetime with a time zone; a column that is not there.
+  Date64 and a Datetime with a time zone; a column that is not there;
+  `str.strip_chars` (and its two sides) of a number; `+` of a String and a
+  number.
 """
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
-from komira import col
+from komira import col, lit
 from komira._build import build
 from komira._plan import FILTER, SELECT, Typed, Verb, describe, encode, field, item, output_name, scalar, verb
 from komira.expr import Expr
 from komira_error import KomiraError, Stage
 from plan_proto.plan import WireField, WireParquetSource, WirePlan, WirePlanEnvelope, WireSchema
-from plan_proto.plan_vocabulary import ExtractField, StringFn, StringOp
+from plan_proto.plan_vocabulary import ExtractField, RegexpOp, StringFn, StringFnN, StringOp, UnaryOp
 from proto_codec import decode_proto
 
 
@@ -171,6 +181,75 @@ def test_output_names_and_spelling() raises:
     assert_equal(names, "city:13 month:15 ")
 
 
+def _stripped(e: Expr, pattern: String) raises:
+    var t = _typed(e)
+    assert_equal(t.expr.regexp[0].op.value, RegexpOp.REGEXP_REPLACE)
+    assert_equal(t.expr.regexp[0].child[0].col_ref.value().name, "city")
+    assert_equal(t.expr.regexp[0].pattern, pattern)
+    assert_equal(t.expr.regexp[0].replacement, "")
+    assert_equal(t.expr.regexp[0].flags, "g")
+    assert_equal(t.field.name, "regexp")
+    assert_equal(t.field.arrow_type_id, 13)
+    assert_true(t.field.nullable)
+
+
+def test_strip_chars_is_a_replace_of_a_run_of_the_characters() raises:
+    _stripped(col("city").str.strip_chars("xy"), "^(?:x|y)+|(?:x|y)+$")
+    _stripped(col("city").str.strip_chars_start("xy"), "^(?:x|y)+")
+    _stripped(col("city").str.strip_chars_end("xy"), "(?:x|y)+$")
+    # Each character once, an operator escaped, a two-byte letter whole.
+    _stripped(col("city").str.strip_chars("x.x|é"), "^(?:x|\\.|\\||é)+|(?:x|\\.|\\||é)+$")
+    var white = String(
+        "(?:\t|\n|" + chr(0x0B) + "|" + chr(0x0C) + "|\r| |" + chr(0x85) + "|" + chr(0xA0) + "|" + chr(0x1680)
+    )
+    for cp in range(0x2000, 0x200B):
+        white += "|" + chr(cp)
+    white += "|" + chr(0x2028) + "|" + chr(0x2029) + "|" + chr(0x202F) + "|" + chr(0x205F) + "|" + chr(0x3000) + ")+"
+    _stripped(col("city").str.strip_chars(), "^" + white + "|" + white + "$")
+    _stripped(col("city").str.strip_chars_start(), "^" + white)
+    _stripped(col("city").str.strip_chars_end(), white + "$")
+    # An empty set strips nothing: the input itself.
+    var same = _typed(col("city").str.strip_chars(""))
+    assert_equal(same.expr.col_ref.value().name, "city")
+    assert_equal(output_name(col("city").str.strip_chars()), "city")
+    assert_equal(describe(col("city").str.strip_chars()), 'col("city").str.strip_chars()')
+    assert_equal(describe(col("city").str.strip_chars_start("x")), 'col("city").str.strip_chars_start("x")')
+    assert_equal(describe(col("city").str.strip_chars_end("x")), 'col("city").str.strip_chars_end("x")')
+
+
+def _null_arm(t: Typed, i: Int, column: String) raises:
+    var arm = t.expr.when[0].cases[i].copy()
+    assert_equal(arm.condition[0].unary_op[0].op.value, UnaryOp.UN_IS_NULL)
+    assert_equal(arm.condition[0].unary_op[0].child[0].col_ref.value().name, column)
+    assert_equal(arm.result[0].col_ref.value().name, column)
+
+
+def test_plus_of_strings_is_a_concat_null_where_an_operand_is() raises:
+    var both = _typed(col("city") + col("big"))
+    assert_equal(len(both.expr.when[0].cases), 2)
+    _null_arm(both, 0, "city")
+    _null_arm(both, 1, "big")
+    var joined = both.expr.when[0].default_expr[0].string_fn_n[0].copy()
+    assert_equal(joined.op.value, StringFnN.STRFNN_CONCAT)
+    assert_equal(joined.args[0].col_ref.value().name, "city")
+    assert_equal(joined.args[1].col_ref.value().name, "big")
+    assert_equal(both.field.name, "case")
+    assert_equal(both.field.arrow_type_id, 13)
+    assert_true(both.field.nullable)
+    var right = _typed(col("city") + "-")
+    assert_equal(len(right.expr.when[0].cases), 1)
+    _null_arm(right, 0, "city")
+    assert_equal(right.expr.when[0].default_expr[0].string_fn_n[0].args[1].literal.value().string_val, "-")
+    var left = _typed(">" + col("city"))
+    assert_equal(len(left.expr.when[0].cases), 1)
+    _null_arm(left, 0, "city")
+    assert_equal(left.expr.when[0].default_expr[0].string_fn_n[0].args[0].literal.value().string_val, ">")
+    var literals = _typed(lit("a") + "b")
+    assert_equal(literals.expr.string_fn_n[0].op.value, StringFnN.STRFNN_CONCAT)
+    assert_equal(literals.field.name, "string_fn_n")
+    assert_equal(output_name(col("city") + col("big")), "city")
+
+
 def test_string_refusals() raises:
     var regex = String(
         "str.contains: a regular expression pattern is not supported yet; "
@@ -191,6 +270,15 @@ def test_string_refusals() raises:
     _unsupported(
         (col("n") + 1).str.to_lowercase(), "str.to_lowercase needs a String expression, and this one is of type int64"
     )
+    _unsupported(col("n").str.strip_chars(), "str.strip_chars needs a String expression, and this one is of type int64")
+    _unsupported(
+        col("n").str.strip_chars_start("x"), "str.strip_chars_start needs a String expression, and this one is of type int64"
+    )
+    _unsupported(col("ok").str.strip_chars_end(), "str.strip_chars_end needs a String expression, and this one is of type bool")
+    _unsupported(
+        col("city") + col("n"), '(col("city") + col("n")): + joins two String expressions, not String and Int64'
+    )
+    _unsupported(col("n") + "x", '(col("n") + "x"): + joins two String expressions, not Int64 and String')
     var missing = _refusal(col("nope").str.to_lowercase())
     assert_equal(missing.code.value(), "COLUMN_NOT_FOUND")
 
