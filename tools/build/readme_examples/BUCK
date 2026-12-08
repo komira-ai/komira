@@ -35,17 +35,16 @@ _ZIG_VERSION = "komira//tools/build/toolchains:zig_next_version"
 _SRCS = glob(["*.zig"])
 
 # The unit tests (the `*_test.zig` files main.zig imports): `zig test` of
-# main.zig, run as a build action. Their data: the migrated README of
-# src/anomaly and its files, with the README as it was (the source-first
-# fixture library of the tests cell, which builds and runs the same files),
-# and the marker-comment cases a renderer is held to (marker_comments.json).
+# main.zig, run as a build action. Their data: the marker-comment cases a
+# renderer is held to (marker_comments.json). Nothing of the tests cell: every
+# library with a README reaches this target through `:tool`, in a repository
+# that uses komira as a cell too, and such a repository has no tests cell.
 zig_test(
     name = "readme_examples_unit",
     exec_compatible_with = TOOL_EXEC,
     imports = _SRCS,
     src = "main.zig",
     data = {
-        "anomaly": "tests//functional/readme_examples/source_first:fixture",
         "marker_comments.json": "marker_comments.json",
     },
     deps = [
@@ -55,6 +54,31 @@ zig_test(
     busybox = "komira//tools/build/toolchains:busybox",
     zig = _ZIG,
 )
+
+# The unit tests of `migrate` over the migrated README of src/anomaly
+# (migrate_fixture_test.zig, which main.zig does not import): `zig test` of
+# that file. Their data: that README and its files, with the README as it was,
+# the fixture of tests//functional/readme_examples/source_first, the
+# source-first library of the tests cell that builds and runs the same files.
+# Only komira's own checkout has the tests cell, and a label naming it fails to
+# load where there is none, so the target is declared only where the root
+# configuration names the cell. No target depends on it; the pull request
+# check builds it as a root of `//ci:pr`.
+_SOURCE_FIRST = ["tests//functional/readme_examples/source_first:fixture"] if read_root_config("cells", "tests") else []
+
+[zig_test(
+    name = "readme_examples_fixture_unit",
+    exec_compatible_with = TOOL_EXEC,
+    imports = _SRCS,
+    src = "migrate_fixture_test.zig",
+    data = {"anomaly": fixture},
+    deps = [
+        "//tools/build/markdown:markdown",
+        "//tools/build/mojo:unified_diff",
+    ],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = _ZIG,
+) for fixture in _SOURCE_FIRST]
 
 # Welded: no README is made into programs unless `:readme_examples_unit`
 # passed.

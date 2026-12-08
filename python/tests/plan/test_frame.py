@@ -79,7 +79,7 @@ class Stub:
         self.stream = object()
         self.text = "rendered plan"
 
-    def _plan_stream(self, plan):
+    def _plan_stream(self, plan, progress=None):
         self.calls.append(("plan_stream", plan))
         return self.stream
 
@@ -582,7 +582,11 @@ def test_assignment_subscripts_a_frame_does_not_take():
         'write df["column"] = ... with a value that chooses per row',
     )
     refuses(lambda: setitem(df, 1, 0), TypeError, "df[name] = value takes one column name, a str, not a int")
-    refuses(lambda: setitem(df, ["a"], 0), TypeError, "df[name] = value takes one column name, a str, not a list")
+    refuses(
+        lambda: setitem(df, ["a"], 0), UnsupportedOperation,
+        "df[[...]] = value takes the frame of a .str verb of this frame (str.split(..., expand=True), "
+        'str.partition(), str.extract()); set any other column with df["name"] = ...',
+    )
     refuses(lambda: setitem(df, "z", [1, 2]), TypeError, not_literal("assign()", "list"))
 
 
@@ -969,6 +973,7 @@ ALLOWED_IMPORTS = {
     ".:_refusals",
     ".:_replace",  # komira/_replace.py: DataFrame.replace and Series.replace
     ".:_resample",  # komira/_resample.py: DataFrame.resample builds the bucket and a GroupBy
+    ".:_text",  # komira/_text.py: the whitespace and escapes of the strip and split verbs
     ".:_text_numbers",  # komira/_cast.py: a cast from a string to a number reads text as pandas does
     ".:_verbs",
     ".:_windows",
