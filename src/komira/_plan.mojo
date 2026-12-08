@@ -17,7 +17,8 @@ here are the library's rules, as Python's komira.pl writes them:
   is Int32 or Float32 (komira._types), nullable; `cast` is its target type,
   nullable when its input is or with `strict=False`, a float truncated
   before it becomes an integer;
-- the `.str` and `.dt` functions are typed as `_namespaces` says.
+- the `.str` and `.dt` functions are typed as `_namespaces` says;
+- `//`, `%` and `is_between` are typed as `_arith` says.
 
 A group_by's aggregates run as an Aggregate whose outputs are named
 `__komira_agg_<i>`, under a Project that names them; a `sum` is 0 where the
@@ -116,6 +117,7 @@ from plan_proto.plan_vocabulary import (
 )
 from proto_codec import encode_proto
 
+from ._arith import arith, is_arith, spelled
 from ._namespaces import arguments, is_namespaced, name_of, namespaced
 from ._types import (
     ARROW_BOOL,
@@ -383,6 +385,8 @@ def describe(e: Expr) -> String:
         return describe(e._args[0]) + ".fill_null(" + (describe(e._args[1]) if len(e._args) > 1 else "") + ")"
     if e._kind == _CAST:
         return describe(e._args[0]) + '.cast("' + e._text + '")'
+    if is_arith(e):
+        return spelled(e)
     if is_namespaced(e):
         return describe(e._args[0]) + "." + name_of(e) + "(" + arguments(e) + ")"
     return "(" + describe(e._args[0]) + " " + _op_name(e._op) + " " + describe(e._args[1]) + ")"
@@ -506,6 +510,8 @@ def scalar(e: Expr, fields: List[WireField]) raises KomiraError -> Typed:
         return _fill(e, fields)
     if e._kind == _CAST:
         return _cast(e, fields)
+    if is_arith(e):
+        return arith(e, fields)
     if is_namespaced(e):
         return namespaced(e, fields)
     raise _refuse(

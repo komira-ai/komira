@@ -298,6 +298,51 @@ except e:
 assert_equal(why, "str.contains: a regular expression pattern is not supported yet; match the text itself with str.contains(pattern, literal=True)")
 ```
 
+## Floor division, remainders and ranges
+
+`//` and `%` floor as Python's do, and an Int or Float64 on either side is a
+literal. Over two integers they compute as Int64: `a // b` rounds toward minus
+infinity, `a % b` has the sign of `b`, and both are NULL where `b` is 0. When
+either side is a Float64 the answer is a Float64: `a // b` is the floor of
+`a / b` and `a % b` is `a - b * floor(a / b)`, so a divisor of `0.0` gives
+infinity or NaN, not NULL. Over a type other than Int64 and Float64 they are
+refused when the frame is collected (`EXPRESSION_UNSUPPORTED`).
+
+`is_between(lower, upper, closed="both")` is a Boolean, NULL where the value
+or a bound is NULL. `closed` is `"both"`, `"left"`, `"right"` or `"none"` and
+says which bounds count; the bounds are Expr, Int, Float64 or String (both of
+one type). Another `closed` is refused when the frame is collected
+(`ARGUMENT_INVALID`).
+
+```mojo
+from komira import col, scan_csv
+from std.testing import assert_equal
+
+with open("nums.csv", "w") as f:
+    f.write("id,n,d\n1,7,2\n2,-7,2\n3,7,-2\n4,5,0\n")
+var nums = scan_csv("nums.csv")
+var floored = (
+    nums.select(col("id"), (col("n") // col("d")).alias("q"), (col("n") % col("d")).alias("r"))
+    .sort("id")
+    .collect()
+)
+assert_equal(floored.table().value_i64(1, 0), 3)
+assert_equal(floored.table().value_i64(1, 1), -4)
+assert_equal(floored.table().value_i64(1, 2), -4)
+assert_equal(floored.table().value_i64(2, 0), 1)
+assert_equal(floored.table().value_i64(2, 1), 1)
+assert_equal(floored.table().value_i64(2, 2), -1)
+assert_equal(nums.filter((col("n") // col("d")).is_null()).collect().num_rows(), 1)
+assert_equal(nums.filter(col("n").is_between(-7, 5, closed="left")).collect().num_rows(), 1)
+assert_equal(nums.filter(col("n").is_between(-7, 5)).collect().num_rows(), 2)
+var why = String("")
+try:
+    _ = nums.filter(col("n").is_between(0, 1, closed="inside")).collect()
+except e:
+    why = String(e)
+assert_equal(why, "is_between: closed 'inside' is not one of: both, left, right, none")
+```
+
 ## SQL
 
 `Session()` starts an engine. `files(location)` names Parquet files as

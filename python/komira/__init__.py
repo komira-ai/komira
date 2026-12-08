@@ -28,6 +28,7 @@ from importlib import metadata as _metadata
 
 from . import _credentials, _native
 from ._credentials import AwsKeys, AwsProfile, AzureKey, AzureSas, GcpServiceAccount, GcpToken
+from ._cut import cut
 from ._errors import (
     BindError,
     CredentialsError,
@@ -39,8 +40,9 @@ from ._errors import (
     UnsupportedCpuError,
     UnsupportedOperation,
 )
-from ._frame import DataFrame, concat, melt, read_csv, read_json, read_parquet
+from ._frame import DataFrame, concat, melt, pivot_table, read_csv, read_json, read_parquet
 from ._groupby import GroupBy
+from ._pivot import crosstab
 from ._refusals import MODULE as _MODULE_REFUSALS
 from ._refusals import refused as _refused
 from ._series import Series
@@ -105,8 +107,11 @@ __all__ = [
     "__version__",
     "abi_version",
     "concat",
+    "crosstab",
+    "cut",
     "files",
     "melt",
+    "pivot_table",
     "read_csv",
     "read_json",
     "read_parquet",

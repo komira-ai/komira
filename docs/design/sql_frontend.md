@@ -264,9 +264,9 @@ gaps known today, in `python/komira`:
   vocabulary has `concat`, `split_to_array` and `trim`.
 - Range (non-equi) joins.
 - `quantile`. Median, standard deviation and variance exist today.
-- `where`, `mask` and `cut` (absent), and `pivot`, `pivot_table` and `crosstab` (refused by name;
-  see [pivots whose output columns are decided by the data](schema_deciding_breaker.md)).
-  `between` exists today.
+- `where`, `mask`, `cut`, `pivot`, `pivot_table` and `crosstab` are built, and so is `between`. The
+  pivots run the plan of the distinct values at the call
+  (see [pivots whose output columns are decided by the data](schema_deciding_breaker.md)).
 
 ## 4. Decisions
 
