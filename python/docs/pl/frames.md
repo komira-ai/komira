@@ -38,6 +38,8 @@ time that changes and once more when it answered.
 - **Writing.** [`sink_csv`, `sink_parquet` and `sink_ndjson`](writing_files.md)
   (newer than 0.1.1623).
 - **Module functions.** `col`, `lit`, `when`, `len`, `concat`.
+- **String functions.** `concat_str`, on [the expressions page](expressions.md)
+  (newer than 0.1.1623).
 - **Names it does not define** raise `AttributeError`, with the refusal
   tables' message for the names they hold.
 

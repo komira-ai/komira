@@ -15,7 +15,8 @@ it is used inside its own frame's verbs: `df[s]` filters by it and
   `isin(other["k"])`, a semi join of the two frames (komira/_merge.py).
 - Operators build expressions: comparisons, `+ - * /` (true division: the left
   operand of an integer division is cast to float64, as Python divides), unary
-  `-`, and `& | ~` over boolean Series. `isin` takes a list of values, or a
+  `-`, and `& | ~` over boolean Series. `+` of two string Series, or of one
+  and a str, joins the strings, missing where either is (komira/_text.py). `isin` takes a list of values, or a
   Series of a frame of the same session (a semi join, which only `df[...]`
   takes).
 - `replace(to_replace, value)` puts a value of the Series' type, or a NULL,
@@ -62,6 +63,7 @@ from . import (
     _groupby,
     _ops,
     _refusals,
+    _text,
     _windows,
 )
 from ._errors import UnsupportedOperation
@@ -631,6 +633,14 @@ class Series:
         left = self._node
         if reflected:
             left, right = right, left
+        lt, rt = self._type_of(left, windows), self._type_of(right, windows)
+        if op == "add" and (_accessors.is_string(lt) or _accessors.is_string(rt)):
+            if not (_accessors.is_string(lt) and _accessors.is_string(rt)):
+                raise TypeError(
+                    "+ of a string Series takes a string Series or a str, not "
+                    + (rt if _accessors.is_string(lt) else lt)
+                )
+            return self._derive(_text.concat((left, right)), theirs)
         if op == "div" and self._type_of(left, windows) in _INTEGERS and self._type_of(right, windows) in _INTEGERS:
             left = _ops.Cast(left, "float64")
         wide_left, wide_right = self._widened(left, right, windows)

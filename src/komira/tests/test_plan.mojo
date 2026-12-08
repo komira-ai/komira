@@ -223,7 +223,7 @@ def test_a_refused_expression_names_itself() raises:
     assert_equal(String(e), 'column "nosuch" not found; the columns are: city, fare, n, ok, d')
     e = _scalar_refusal(col("city") + 1)
     assert_equal(e.code.value(), "EXPRESSION_UNSUPPORTED")
-    assert_equal(String(e), '(col("city") + 1): + computes over Int64 and Float64, not String and Int64')
+    assert_equal(String(e), '(col("city") + 1): + joins two String expressions, not String and Int64')
     e = _scalar_refusal(col("n") * col("d"))
     assert_equal(String(e), '(col("n") * col("d")): * computes over Int64 and Float64, not Int64 and Arrow type 15')
     e = _scalar_refusal(col("n") & col("ok"))
