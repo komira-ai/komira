@@ -163,14 +163,6 @@ MODULE = _rows(
 STRING = _rows(
     (
         (
-            "lstrip",
-            "rstrip",
-            "strip",
-        ),
-        ".str.{name}() is not supported yet: the engine trims spaces only, and pandas trims all whitespace",
-    ),
-    (
-        (
             "cat",
             "extractall",
             "findall",

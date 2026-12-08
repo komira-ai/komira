@@ -949,6 +949,7 @@ FRAME_MODULES = (
     "_replace.py",
     "_resample.py",
     "_series.py",
+    "_text.py",
     "_unpivot.py",
     "_verbs.py",
     "_windows.py",
@@ -968,6 +969,7 @@ ALLOWED_IMPORTS = {
     ".:_refusals",
     ".:_replace",  # komira/_replace.py: DataFrame.replace and Series.replace
     ".:_resample",  # komira/_resample.py: DataFrame.resample builds the bucket and a GroupBy
+    ".:_text",  # komira/_text.py: the text rules `.str` shares with komira.pl
     ".:_verbs",
     ".:_windows",
     ".:_write",

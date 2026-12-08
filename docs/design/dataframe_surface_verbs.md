@@ -550,8 +550,8 @@ polars-shaped (`kpl`):
 
 - `expr.str.contains(p)` (not built): raises `UnsupportedOperation` unless `literal=True`
 - `expr.str.extract(p, group_index)` (not built)
-- `expr.str.replace(p, v)` (first match) (not built)
-- `expr.str.replace_all(p, v)` (not built)
+- `expr.str.replace(p, v)`: the first match; `n=1` only; `literal=True` escapes the pattern; `$1`, `${1}`, `$0` and `$$` of `v` read as polars reads them
+- `expr.str.replace_all(p, v)`: every match; `v` read as for `replace`
 
 ### `scan_arrow_ipc`
 
@@ -728,11 +728,13 @@ pandas-shaped (`km`):
 - `s.str.endswith`
 - `s.str.len`
 - `s.str.lower`
+- `s.str.lstrip`: of Python's whitespace with no argument, of the characters of `to_strip` otherwise, as `trim(s, chars)`
 - `s.str.pad`
 - `s.str.replace(p, v, regex=False)`
+- `s.str.rstrip`: of Python's whitespace with no argument, of the characters of `to_strip` otherwise, as `trim(s, chars)`
 - `s.str.slice`
 - `s.str.startswith`
-- `s.str.strip` (not built), refused by name
+- `s.str.strip`: of Python's whitespace with no argument, of the characters of `to_strip` otherwise, as `trim(s, chars)`
 - `s.str.upper`
 
 polars-shaped (`kpl`):
@@ -743,10 +745,12 @@ polars-shaped (`kpl`):
 - `expr.str.len_chars`
 - `expr.str.pad_end` (not built)
 - `expr.str.pad_start` (not built)
-- `expr.str.replace(p, v, literal=True)` (not built)
+- `expr.str.replace_all(p, v, literal=True)`
 - `expr.str.slice` (not built)
 - `expr.str.starts_with`
-- `expr.str.strip_chars` (not built)
+- `expr.str.strip_chars_end`: of the Unicode White_Space characters with no argument, of the characters given otherwise, as `trim(s, chars)`
+- `expr.str.strip_chars_start`: of the Unicode White_Space characters with no argument, of the characters given otherwise, as `trim(s, chars)`
+- `expr.str.strip_chars`: of the Unicode White_Space characters with no argument, of the characters given otherwise, as `trim(s, chars)`
 - `expr.str.to_lowercase`
 - `expr.str.to_uppercase`
 - `kpl.concat_str(exprs, separator=...)` (not built)
