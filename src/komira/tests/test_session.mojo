@@ -25,7 +25,7 @@ from std.testing import TestSuite, assert_equal, assert_true
 import komira
 from komira import LazyFrame, col, lit, scan_csv, scan_parquet
 from komira._run import run_frame
-from komira.session import Session
+from komira._session import Session
 from komira_error import KomiraError, Stage
 
 

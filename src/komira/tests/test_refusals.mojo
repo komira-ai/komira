@@ -23,7 +23,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from komira import LazyFrame, col, scan_csv, scan_parquet
 from komira._lib import parquet_source, run_plan
 from komira._run import _plan_bytes, run_frame
-from komira.session import Session
+from komira._session import Session
 from komira_error import KomiraError, Stage
 
 
