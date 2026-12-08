@@ -1309,7 +1309,7 @@
     "forms": {
       "sql": {"status": "works"},
       "python": {"status": "works"},
-      "typescript": {"status": "no-tab", "reason": "the TypeScript package reads a CSV file only through SQL text, and a read through SQL text is the SQL form, not an SDK's"},
+      "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   }

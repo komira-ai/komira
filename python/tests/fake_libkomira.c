@@ -4,7 +4,8 @@
 // answering a stand-in Arrow C stream, when it is 1.5 or later,
 // komira_register_csv and komira_register_json, when it is 1.6 or later, the
 // run handle calls and komira_sql_stream_run, and when it is 1.7 or later,
-// komira_last_error_code and komira_last_error_step, and when it is 1.13 or
+// komira_last_error_code and komira_last_error_step, when it is 1.12 or
+// later, komira_plan_stream_run, and when it is 1.13 or
 // later, komira_csv_binding_with_skip, whose answer names the skip it is given
 // (all below). The tests load it to reach what the real
 // library never does:
@@ -635,6 +636,16 @@ EXPORT int32_t komira_parquet_source(void *ctx, const char *path, int32_t hive_p
   (void)ctx;
   snprintf(out, sizeof out, "parquet_source:%s:%d", path, (int)hive_partitioning);
   return answer(out, b, cap, n);
+}
+#endif
+
+#if !defined(FAKE_ABI_1_0) && FAKE_VERSION % 1000 >= 12
+// ABI 1.12: komira_plan_stream_run, which a loader of that minor requires. It
+// answers as komira_plan_stream does and never reads the run's cancel flag.
+EXPORT int32_t komira_plan_stream_run(void *ctx, const char *plan, uint64_t plan_len, void *run,
+                                      struct ArrowArrayStream *out) {
+  if (run == NULL) return -2;
+  return komira_plan_stream(ctx, plan, plan_len, out);
 }
 #endif
 
