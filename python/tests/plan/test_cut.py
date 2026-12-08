@@ -29,7 +29,7 @@ NULL_STRING = Cast(Lit(None), None, arrow="string")
 
 
 class Stub:
-    def _plan_stream(self, plan):
+    def _plan_stream(self, plan, progress=None):
         raise AssertionError("cut runs nothing")
 
 

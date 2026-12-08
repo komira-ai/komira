@@ -49,7 +49,7 @@ LIMITS = "the plan's CASE gives int64, float64 and string values"
 
 
 class Stub:
-    def _plan_stream(self, plan):
+    def _plan_stream(self, plan, progress=None):
         raise AssertionError("a Series verb ran a query")
 
 

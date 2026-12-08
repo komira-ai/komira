@@ -35,7 +35,7 @@ class StandIn(Session):
     def _parquet_schema(self, path):
         return pb.WireSchema(fields=[field(n, arrow_id(t), True) for n, t in TYPES]).SerializeToString()
 
-    def _plan_stream(self, plan):
+    def _plan_stream(self, plan, progress=None):
         self.ran.append(plan)
         return "result"
 

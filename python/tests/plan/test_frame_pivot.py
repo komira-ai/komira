@@ -71,7 +71,7 @@ class Stub:
         self.answers = [Answer(values) for values in answers]
         self.calls = []
 
-    def _plan_stream(self, plan):
+    def _plan_stream(self, plan, progress=None):
         self.calls.append(plan)
         return self.answers.pop(0)
 
