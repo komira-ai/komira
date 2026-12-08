@@ -5,12 +5,12 @@
 #   * test_the_avro_arm_carries_its_path_and_schema: `SourceSpecPod.avro`
 #     keeps the path and every field of the schema, in order, with its type
 #     and nullability, and leaves every other arm at its default (no Parquet
-#     path, not total, no dependency, no batch handle, no JSONL file), so a
-#     consumer keyed on another kind reads nothing from it.
+#     path, not total, no dependency, no batch handle, no JSONL or Arrow IPC
+#     file), so a consumer keyed on another kind reads nothing from it.
 #   * test_an_empty_spec_reads_no_avro_file: the default spec names no Avro
 #     path and holds a schema of no column.
 #   * test_the_avro_kind_is_new_and_the_version_moved: SOURCE_AVRO is a value
-#     no other source kind has, and the IR version is 22, the version that
+#     no other source kind has, and the IR version is 23, the version that
 #     added it.
 # =============================================================================
 
@@ -20,6 +20,7 @@ from arrow.arrow_types import ArrowType
 from arrow.schema import Field, SchemaBuilder
 from physical_plan.physical_plan import (
     PHYSICAL_PLAN_IR_VERSION,
+    SOURCE_ARROW_IPC,
     SOURCE_AVRO,
     SOURCE_BATCH,
     SOURCE_CONCAT,
@@ -54,6 +55,8 @@ def test_the_avro_arm_carries_its_path_and_schema() raises:
     assert_equal(spec.batch_handle_id, -1)
     assert_equal(spec.jsonl_path, "")
     assert_equal(spec.jsonl_schema.num_columns(), 0)
+    assert_equal(spec.arrow_ipc_path, "")
+    assert_equal(spec.arrow_ipc_schema.num_columns(), 0)
 
 
 def test_an_empty_spec_reads_no_avro_file() raises:
@@ -72,10 +75,11 @@ def test_the_avro_kind_is_new_and_the_version_moved() raises:
     others.append(SOURCE_UDF_STEP)
     others.append(SOURCE_ICEBERG)
     others.append(SOURCE_JSONL)
+    others.append(SOURCE_ARROW_IPC)
     for i in range(len(others)):
         assert_true(others[i] != SOURCE_AVRO)
-    assert_equal(Int(SOURCE_AVRO), 8)
-    assert_equal(PHYSICAL_PLAN_IR_VERSION, 22)
+    assert_equal(Int(SOURCE_AVRO), 9)
+    assert_equal(PHYSICAL_PLAN_IR_VERSION, 23)
 
 
 def main() raises:

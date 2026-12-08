@@ -22,7 +22,7 @@ export const ADDON = "komira_addon.node";
 
 /**
  * The platform package's copy of the self-contained native directory:
- * libkomira, its native owners and the Mojo runtime libraries, laid out as
+ * libkomira and the Mojo runtime libraries, laid out as
  * the directory lays them out.
  */
 export const NATIVE = "native";

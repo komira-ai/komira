@@ -262,7 +262,8 @@ holds M1 and M4 to M8.
   - `docs/architecture.md`: in each section's table the rows are in name order; `//:src_layout`
     refuses a row that follows one that sorts after it.
   - `docs/index.md`: both tables are in the order `LC_ALL=C sort -f` gives their lines, one design
-    doc per row (no check reads it).
+    doc per row (no check holds the order); `//:design_index` refuses a `docs/design/*.md` file
+    that no link of the index names.
 
 ## Keeping the shared core
 

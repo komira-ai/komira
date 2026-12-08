@@ -12,23 +12,24 @@ What it holds:
   Aggregate of `__komira_agg_<i>` slots under the Project that names them, a
   sum made 0 where NULL), a select of aggregates only (one group), sort and
   head, each node with its output schema, in an envelope of version 4;
+- the scan of a CSV or JSON binding: its columns in the layout it declares
+  (columnar or row), none when it has no schema, and the refusal of a binding
+  that declares neither layout (RESULT_NOT_READ);
+- a write target: its path, format and codec, in an envelope of version 5;
 - every refusal by name, with its exact message: an unknown column, an
   operator over a type it has no rule for, an aggregate outside agg, a
   non-aggregate in agg, a sum, mean, min or max over a type it has no rule
   for, an empty select, filter, agg or sort, a select of literals only or
-  mixing aggregates, two outputs with one name, a negative head.
+  mixing aggregates with a literal (beside a column they are broadcast:
+  test_windows_plan), two outputs with one name, a negative head.
 """
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from komira import col, lit
 from komira import len as count_rows
+from komira._build import build, build_on
 from komira._plan import (
-    ARROW_BOOL,
-    ARROW_FLOAT64,
-    ARROW_INT64,
-    ARROW_LARGE_STRING,
-    ARROW_STRING,
     AGG,
     FILTER,
     HEAD,
@@ -37,18 +38,20 @@ from komira._plan import (
     SORT,
     Verb,
     WITH_COLUMNS,
-    build,
     describe,
     encode,
     field,
     output_name,
     scalar,
-    type_name,
+    scan_binding,
     verb,
+    write_target,
 )
+from komira._types import ARROW_BOOL, ARROW_FLOAT64, ARROW_INT64, ARROW_LARGE_STRING, ARROW_STRING, type_name
 from komira.expr import Expr
 from komira_error import KomiraError, Stage
-from plan_proto.plan import WireField, WireParquetSource, WirePlan, WirePlanEnvelope, WireSchema
+from plan_proto.plan import WireField, WireParquetSource, WirePlan, WirePlanEnvelope, WireScanBinding, WireSchema
+from plan_proto.plan_vocabulary import SourceOrientation, WriteCompression, WriteFormat
 from proto_codec import decode_proto
 
 
@@ -220,7 +223,7 @@ def test_a_refused_expression_names_itself() raises:
     assert_equal(String(e), 'column "nosuch" not found; the columns are: city, fare, n, ok, d')
     e = _scalar_refusal(col("city") + 1)
     assert_equal(e.code.value(), "EXPRESSION_UNSUPPORTED")
-    assert_equal(String(e), '(col("city") + 1): + computes over Int64 and Float64, not String and Int64')
+    assert_equal(String(e), '(col("city") + 1): + joins two String expressions, not String and Int64')
     e = _scalar_refusal(col("n") * col("d"))
     assert_equal(String(e), '(col("n") * col("d")): * computes over Int64 and Float64, not Int64 and Arrow type 15')
     e = _scalar_refusal(col("n") & col("ok"))
@@ -254,6 +257,58 @@ def test_a_source_without_a_schema_has_no_columns() raises:
     var src = decode_proto[WireParquetSource](List[UInt8]())
     var env = decode_proto[WirePlanEnvelope](encode(build(src^, List[Verb]())))
     assert_equal(len(env.plan.value().output_schema.value().fields), 0)
+
+
+def _binding(layout: Int) raises -> WireScanBinding:
+    var b = decode_proto[WireScanBinding](List[UInt8]())
+    b.name = "/data/t.csv"
+    b.kind_name = "komira.csv"
+    b.orientation = SourceOrientation(layout)
+    b.schema = WireSchema(_fields(), List[String](), List[String]())
+    return b^
+
+
+def test_a_binding_scan_reads_its_columns_in_its_layout() raises:
+    var layouts: List[Int] = [SourceOrientation.SOURCE_KIND_COLUMNAR, SourceOrientation.SOURCE_KIND_ROW]
+    for layout in layouts:
+        var env = decode_proto[WirePlanEnvelope](encode(build_on(scan_binding(_binding(layout)), List[Verb]())))
+        assert_equal(Int(env.format_version), 4)
+        var p = env.plan.value().copy()
+        assert_equal(p._oneof0_case, 1)
+        assert_equal(_names(p), "city:13? fare:12? n:5? ok:1? d:15? ")
+        assert_true(p.scan[0].has_schema)
+        assert_equal(p.scan[0].source_kind.value, layout)
+        assert_equal(p.scan[0].source.value()._oneof0_case, 2)
+        assert_equal(p.scan[0].source.value().binding.value().name, "/data/t.csv")
+    var b = _binding(SourceOrientation.SOURCE_KIND_ROW)
+    b.schema = None
+    var env = decode_proto[WirePlanEnvelope](encode(scan_binding(b^)))
+    assert_equal(len(env.plan.value().output_schema.value().fields), 0)
+
+
+def test_a_binding_with_no_layout_is_refused() raises:
+    var why = String("")
+    var b = _binding(0)
+    try:
+        _ = scan_binding(b^)
+    except e:
+        assert_true(e.stage == Stage.BIND)
+        assert_equal(e.code.value(), "RESULT_NOT_READ")
+        why = String(e)
+    assert_equal(why, "the binding of /data/t.csv declares no columnar or row layout (orientation 0), so its scan cannot be built")
+
+
+def test_a_write_target_is_carried_by_version_5() raises:
+    var verbs = List[Verb]()
+    verbs.append(verb(HEAD, List[Expr](), n=2))
+    var target = write_target("/out/t.csv", WriteFormat.WFMT_CSV, WriteCompression.WCOMP_GZIP)
+    var env = decode_proto[WirePlanEnvelope](encode(build(_source(), verbs), Optional(target^)))
+    assert_equal(Int(env.format_version), 5)
+    assert_equal(env.plan.value()._oneof0_case, 7)
+    var t = env.write_target.value().copy()
+    assert_equal(t.path, "/out/t.csv")
+    assert_equal(t.format.value, WriteFormat.WFMT_CSV)
+    assert_equal(t.codec.value, WriteCompression.WCOMP_GZIP)
 
 
 def test_filter_joins_its_predicates() raises:
@@ -332,7 +387,7 @@ def test_select_refusals() raises:
     assert_equal(String(e), "select of literals only has no column to give its rows; select a column with them, or use with_columns")
     var exprs = List[Expr]()
     exprs.append(col("n").sum())
-    exprs.append(col("city"))
+    exprs.append(lit(1))
     verbs = List[Verb]()
     verbs.append(verb(SELECT, exprs^))
     assert_equal(String(_refusal(verbs^)), "select mixes aggregates with other expressions; put the aggregates in group_by(...).agg(...)")

@@ -27,6 +27,7 @@ from physical_plan.physical_plan import (
     SOURCE_UDF_STEP,
     SOURCE_ICEBERG,
     SOURCE_JSONL,
+    SOURCE_ARROW_IPC,
     SOURCE_AVRO,
     OP_FILTER,
     OP_PROJECT,
@@ -62,6 +63,8 @@ def _source_name(kind: UInt8) -> String:
         return "SOURCE_ICEBERG"
     if kind == SOURCE_JSONL:
         return "SOURCE_JSONL"
+    if kind == SOURCE_ARROW_IPC:
+        return "SOURCE_ARROW_IPC"
     if kind == SOURCE_AVRO:
         return "SOURCE_AVRO"
     return "SOURCE_" + String(Int(kind))
@@ -266,6 +269,15 @@ def _segment_text(seg: SegmentDescPod) -> String:
                 out += ", "
             out += s.jsonl_schema.field_name(i) + ":"
             out += String(s.jsonl_schema.field_arrow_type(i))
+        out += "]"
+    elif seg.source_kind == SOURCE_ARROW_IPC:
+        ref s = seg.source_spec
+        out += " path=" + s.arrow_ipc_path + " columns=["
+        for i in range(s.arrow_ipc_schema.num_columns()):
+            if i > 0:
+                out += ", "
+            out += s.arrow_ipc_schema.field_name(i) + ":"
+            out += String(s.arrow_ipc_schema.field_arrow_type(i))
         out += "]"
     elif seg.source_kind == SOURCE_AVRO:
         ref s = seg.source_spec

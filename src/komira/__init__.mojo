@@ -1,5 +1,5 @@
-"""komira: polars-shaped frames and SQL over your files, through the komira
-engine's shared library.
+"""komira: polars-shaped frames over your files, through the komira engine's
+shared library.
 
     from komira import col, scan_parquet
 
@@ -7,18 +7,36 @@ engine's shared library.
         var trips = scan_parquet("trips.parquet")
         print(trips.group_by("city").agg(col("fare").sum().alias("total")).sort("city").collect())
 
-`scan_parquet` starts a `LazyFrame`, whose verbs (`filter`, `select`,
-`with_columns`, `group_by(...).agg(...)`, `sort`, `head`) take `Expr`s built
-with `col`, `lit` and `len`; `collect` runs it as a logical plan. Beside it,
-`Session` is one engine for SQL (`add_sql_binding` with a `files` source, then
-`sql`). Both answer a `Result`. Every call raises komira_error's
+`scan_parquet`, `scan_csv` and `scan_ndjson` start a `LazyFrame`, whose verbs
+(`filter`, `select`, `with_columns`, `group_by(...).agg(...)`, `sort`, `head`,
+`unique`, `drop_nulls`) take `Expr`s built with `col`, `lit` and `len`, with
+polars' string functions under `.str` and temporal ones under `.dt`;
+`collect` runs it as a logical plan (Ctrl-C cancels it, and a `Progress`
+given as `collect(progress=...)` reads its plan segments), and
+`sink_parquet`, `sink_csv` and `sink_ndjson` write its rows to a file.
+`when(...).then(...).otherwise(...)` picks a value by conditions, and
+`Expr.over` and `Expr.rank` compute windows. `collect` answers a `Result`;
+`files` names a location as the readers and sinks make it absolute. Every
+call raises komira_error's
 `KomiraError`. `len` is polars' name, so `from komira import len` hides the
 builtin; `import komira` and `komira.len()` keep both. The engine is libkomira, opened from the loader's search path;
 this package compiles no engine code.
 """
 
-from .expr import Expr, _len as len, col, lit
+from .expr import (
+    Expr,
+    _len as len,
+    col,
+    lit,
+    when,
+)
 from .files import Files, files
-from .frame import LazyFrame, LazyGroupBy, scan_parquet
+from .frame import (
+    LazyFrame,
+    LazyGroupBy,
+    scan_csv,
+    scan_ndjson,
+    scan_parquet,
+)
+from .progress import Progress
 from .result import Result
-from .session import Session

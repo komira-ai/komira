@@ -37,10 +37,11 @@ def _projected(
     node: LogicalPlan,
     full: Schema,
     ref names: List[String],
-    what: StaticString = "a JSON scan",
+    what: String = "a JSON scan",
 ) raises -> Schema:
-    """The fields of `full` that `names` name, in the order of `names`; a name
-    `full` does not hold is refused, naming the scan as `what`."""
+    """The fields of `full` that `names` name, in the order of `names`; `what`
+    names the scan in the refusal of a name `full` lacks (`cut_scan_arrow_ipc`
+    shares this)."""
     var sb = SchemaBuilder()
     for i in range(len(names)):
         var found = False
@@ -52,7 +53,7 @@ def _projected(
         if not found:
             raise _uncuttable(
                 node,
-                String(what)
+                what
                 + " that projects '"
                 + names[i]
                 + "', a column its schema does not hold",
@@ -84,7 +85,7 @@ def _open_file_scan(
     var proj: Optional[List[String]],
     var pushed: Optional[Expr],
     kind: UInt8,
-    what: StaticString,
+    what: String,
 ) raises -> _Pipe:
     """The `kind` pipeline (SOURCE_JSONL or SOURCE_AVRO) a PLAN_SCAN node over
     a binding of one file opens: the binding's `path`, read at the binding's
