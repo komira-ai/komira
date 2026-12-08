@@ -1146,10 +1146,10 @@ comptime STRFNN_CONCAT: UInt8 = 0
 MEASURED: `concat('a',NULL,'c')` = `'ac'` and `concat(NULL,NULL)` = `''` — the
 EMPTY STRING, not NULL. This is the opposite of what a reader who knows SQL's
 `||` expects, and DuckDB itself differs on that very pair (`'a'||NULL` IS
-NULL there). ⚠ `||` IS NOT THIS OP ALONE: the SQL binder and the pandas-shaped
-`+` build `concat_null_propagating` (plan_expr/scalar_desugar), a CASE that is
-the STRING-typed NULL (`ScalarValue.null_string`) when an operand is NULL and
-this op otherwise — this op's NULL rule never changes for `||`.
+NULL there). ⚠ `||` IS NOT THIS OP ALONE: the SQL binder builds
+`concat_null_propagating` (plan_expr/scalar_desugar), a CASE that is the
+STRING-typed NULL (`ScalarValue.null_string`) when an operand is NULL and this
+op otherwise — this op's NULL rule never changes for `||`.
 
 ⚠ DuckDB's `concat` takes ANY and stringifies (`concat(1,'a',2.5)` =
 `'1a2.5'`). This op requires every argument to evaluate to a STRING /
