@@ -33,6 +33,20 @@ from arrow_ipc.ipc_flatbuf import (
     read_record_batch,
     read_type_int,
     read_type_floating_point,
+    read_type_date,
+    read_type_time,
+    read_type_timestamp,
+    read_type_duration,
+    read_type_interval,
+    DATE_UNIT_DAY,
+    DATE_UNIT_MILLISECOND,
+    TIME_UNIT_SECOND,
+    TIME_UNIT_MILLISECOND,
+    TIME_UNIT_MICROSECOND,
+    TIME_UNIT_NANOSECOND,
+    INTERVAL_UNIT_YEAR_MONTH,
+    INTERVAL_UNIT_DAY_TIME,
+    INTERVAL_UNIT_MONTH_DAY_NANO,
     TYPE_NULL,
     TYPE_INT,
     TYPE_FLOATING_POINT,
@@ -70,7 +84,7 @@ from .ipc_dict_cache import IpcDictCache
 # bit_width / is_signed; FloatingPoint's precision; Timestamp's unit;
 # etc.). PHASE-3 covers primitives + var-len + temporal — the flat
 # subset the encoder ships. Nested + decimal + fixed-size raise a
-# PHASE-3-FOLLOWUP error.
+# PHASE-3-FOLLOWUP error. Temporal types are read at the unit the file states.
 
 
 def _ipc_field_to_arrow_type(
@@ -143,22 +157,77 @@ def _ipc_field_to_arrow_type(
             + " not recognized (expected 0=HALF, 1=SINGLE, 2=DOUBLE)"
         )
 
-    # Temporal: PHASE-3 currently round-trips through the encoder's
-    # default unit emit. The reader returns the matching default-unit
-    # ArrowType. A future PHASE-3-FOLLOWUP (unit-aware temporal round-
-    # trip) reads the inner Date/Time/Timestamp/Duration/Interval table
-    # for unit precision.
+    # Temporal: the unit (and, for Time, the bit width) the file states
+    # picks the ArrowType. A pair Arrow does not define raises by name.
     if tag == TYPE_DATE:
-        # Default emit: DATE32 (day unit).
-        return ArrowType.DATE32
+        var unit = read_type_date(reader, field.type_table_pos).unit
+        if unit == DATE_UNIT_DAY:
+            return ArrowType.DATE32
+        if unit == DATE_UNIT_MILLISECOND:
+            return ArrowType.DATE64
+        raise Error(
+            "_ipc_field_to_arrow_type: Date unit " + String(Int(unit))
+            + " is not one Arrow defines (0=DAY, 1=MILLISECOND)"
+        )
     if tag == TYPE_TIME:
-        return ArrowType.TIME32_MS
+        var td = read_type_time(reader, field.type_table_pos)
+        if td.bit_width == 32:
+            if td.unit == TIME_UNIT_SECOND:
+                return ArrowType.TIME32_S
+            if td.unit == TIME_UNIT_MILLISECOND:
+                return ArrowType.TIME32_MS
+        elif td.bit_width == 64:
+            if td.unit == TIME_UNIT_MICROSECOND:
+                return ArrowType.TIME64_US
+            if td.unit == TIME_UNIT_NANOSECOND:
+                return ArrowType.TIME64_NS
+        raise Error(
+            "_ipc_field_to_arrow_type: Time with unit " + String(Int(td.unit))
+            + " and bit width " + String(td.bit_width)
+            + " is not one Arrow defines (32 bits: 0=SECOND, 1=MILLISECOND;"
+            " 64 bits: 2=MICROSECOND, 3=NANOSECOND)"
+        )
     if tag == TYPE_TIMESTAMP:
-        return ArrowType.TIMESTAMP_US
+        var unit = read_type_timestamp(reader, field.type_table_pos).unit
+        if unit == TIME_UNIT_SECOND:
+            return ArrowType.TIMESTAMP_S
+        if unit == TIME_UNIT_MILLISECOND:
+            return ArrowType.TIMESTAMP_MS
+        if unit == TIME_UNIT_MICROSECOND:
+            return ArrowType.TIMESTAMP_US
+        if unit == TIME_UNIT_NANOSECOND:
+            return ArrowType.TIMESTAMP_NS
+        raise Error(
+            "_ipc_field_to_arrow_type: Timestamp unit " + String(Int(unit))
+            + " is not one Arrow defines (0=SECOND .. 3=NANOSECOND)"
+        )
     if tag == TYPE_DURATION:
-        return ArrowType.DURATION_US
+        var unit = read_type_duration(reader, field.type_table_pos).unit
+        if unit == TIME_UNIT_SECOND:
+            return ArrowType.DURATION_S
+        if unit == TIME_UNIT_MILLISECOND:
+            return ArrowType.DURATION_MS
+        if unit == TIME_UNIT_MICROSECOND:
+            return ArrowType.DURATION_US
+        if unit == TIME_UNIT_NANOSECOND:
+            return ArrowType.DURATION_NS
+        raise Error(
+            "_ipc_field_to_arrow_type: Duration unit " + String(Int(unit))
+            + " is not one Arrow defines (0=SECOND .. 3=NANOSECOND)"
+        )
     if tag == TYPE_INTERVAL:
-        return ArrowType.INTERVAL_MONTH_DAY_NANO
+        var unit = read_type_interval(reader, field.type_table_pos).unit
+        if unit == INTERVAL_UNIT_YEAR_MONTH:
+            return ArrowType.INTERVAL_YEAR_MONTH
+        if unit == INTERVAL_UNIT_DAY_TIME:
+            return ArrowType.INTERVAL_DAY_TIME
+        if unit == INTERVAL_UNIT_MONTH_DAY_NANO:
+            return ArrowType.INTERVAL_MONTH_DAY_NANO
+        raise Error(
+            "_ipc_field_to_arrow_type: Interval unit " + String(Int(unit))
+            + " is not one Arrow defines (0=YEAR_MONTH, 1=DAY_TIME,"
+            " 2=MONTH_DAY_NANO)"
+        )
 
     raise Error(
         "_ipc_field_to_arrow_type: type_tag "
@@ -178,7 +247,8 @@ def _ipc_schema_desc_to_komira_schema(
     `_ipc_field_to_arrow_type`, then assembles a `Schema` via
     `SchemaBuilder` (handles the `_dtypes` storage-side projection that
     bare `Schema.__init__(names, arrow_types, dtypes, nullables)` would
-    require us to compute by hand).
+    require us to compute by hand). A Timestamp field keeps the timezone
+    the file states ("" for a naive one).
 
     PHASE-4-FOLLOWUP-DICT-DECODE-COLUMN commit 2/3: if a
     FieldDescriptor carries `dictionary_encoding`, the field type is
@@ -192,7 +262,14 @@ def _ipc_schema_desc_to_komira_schema(
     for i in range(n):
         ref f = desc.fields[i]
         var at = _ipc_field_to_arrow_type(f, metadata_buf)
-        sb.add_field(Field(String(f.name), at, f.nullable))
+        if f.type_tag == TYPE_TIMESTAMP:
+            var reader = flatbuf_reader_over(metadata_buf)
+            var tz = read_type_timestamp(reader, f.type_table_pos).timezone
+            sb.add_field(
+                Field.timestamp(String(f.name), at, tz, f.nullable)
+            )
+        else:
+            sb.add_field(Field(String(f.name), at, f.nullable))
     return sb.build()
 
 

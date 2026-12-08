@@ -34,8 +34,8 @@ from __future__ import annotations
 
 from . import _names
 from ._dt import ExprDateTimeNameSpace
-from ._expr import Expr, ExprStringNameSpace, col, len, lit, when
-from ._frame import LazyFrame, concat, scan_csv, scan_ndjson, scan_parquet
+from ._expr import Expr, ExprStringNameSpace, col, concat_str, len, lit, when
+from ._frame import LazyFrame, concat, scan_csv, scan_ipc, scan_ndjson, scan_parquet
 
 __all__ = [
     "Expr",
@@ -44,9 +44,11 @@ __all__ = [
     "LazyFrame",
     "col",
     "concat",
+    "concat_str",
     "len",
     "lit",
     "scan_csv",
+    "scan_ipc",
     "scan_ndjson",
     "scan_parquet",
     "when",

@@ -6,6 +6,7 @@ load("@komira//tools/build/mojo:download.bzl", "pinned_file")
 load("@komira//tools/build/node:defs.bzl", "c_shared_lib")
 load("@komira//tools/build/platforms:defs.bzl", "DARWIN_ARM64", "LINUX_X86_64")
 load("@komira//tools/build/python:defs.bzl", _py_test = "py_test", _python_binding_test = "python_binding_test", "python_wheel")
+load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 load(":families.bzl", "register", "require_all_run", "test_target_name")
 
 # Every `py_test` and `python_binding_test` below is declared through these two,
@@ -1172,6 +1173,64 @@ python_binding_test(
         "//python:komira_with_plan_modules",
         "komira//third_party/python:duckdb",
         "komira//third_party/python:pandas",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+)
+
+# The string verbs of both frames (test_frame_strings.py) against DuckDB's
+# answers, written at build time by the pinned DuckDB (`strings_oracle`, no
+# komira code): strings/data.sql writes the table, strings/cases.sql one
+# answer per case, each the SQL that means the program of the same name.
+_STRING_CASES = [
+    "cat_na_rep",
+    "cat_one",
+    "cat_sep",
+    "empty",
+    "extract_groups",
+    "literal_plus",
+    "lstrip",
+    "partition",
+    "pl_concat_str",
+    "pl_concat_str_ignore_nulls",
+    "pl_empty",
+    "pl_plus",
+    "pl_split",
+    "pl_strip_chars",
+    "pl_strip_chars_given",
+    "plus",
+    "plus_literal",
+    "rstrip",
+    "split_list",
+    "split_n1",
+    "split_n2",
+    "split_sorted",
+    "strip",
+    "strip_chars",
+]
+
+sql_oracle(
+    name = "strings_oracle",
+    srcs = [
+        "strings/data.sql",
+        "strings/cases.sql",
+    ],
+    outputs = ["strings.parquet"] + [c + ".parquet" for c in _STRING_CASES],
+)
+
+_STRING_DATA = {"strings/" + c + ".parquet": ":strings_oracle[" + c + ".parquet]" for c in _STRING_CASES}
+
+_STRING_DATA.update({
+    "libkomira": LIBKOMIRA,
+    "strings/strings.parquet": ":strings_oracle[strings.parquet]",
+})
+
+python_binding_test(
+    name = "frame_strings_test",
+    src = "test_frame_strings.py",
+    data = _STRING_DATA,
+    deps = [
+        "//python:komira_with_plan_modules",
         "komira//third_party/python:protobuf",
         "komira//third_party/python:pyarrow",
     ],

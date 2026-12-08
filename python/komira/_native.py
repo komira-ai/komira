@@ -46,7 +46,7 @@ does not support unloading, so a refused library stays mapped too, and ctypes
 never closes one.
 
 The calls that return protobuf bytes or plan text (`parquet_schema`,
-`csv_binding`, `json_binding`, `plan_render`) are private: they have no
+`csv_binding`, `json_binding`, `arrow_binding`, `plan_render`) are private: they have no
 Python type yet and no stability promise. So are the three credential calls
 (`credential_add`, `credential_set`, `credential_seal`), which
 `Session._seal_credential` makes; the engine refusing one of them
@@ -65,7 +65,7 @@ held in memory, which `Session.register` hands it from a frame or any object
 with the Arrow PyCapsule stream interface.
 `add_sql_binding` (ABI 1.10) binds a SQL name to the bytes of a
 `WireBoundSource`, which `Session.add_sql_binding` makes of a `komira.files`
-source after it seals the source's credential. `udf_runtime_set` (ABI 1.13)
+source after it seals the source's credential. `udf_runtime_set` (ABI 1.14)
 opens a UDF runtime library on the context, which a plan carrying UDFs
 (`WirePlanEnvelope.udfs`) runs through (komira/_udf_runtime.py).
 """
@@ -199,8 +199,9 @@ _FUNCTIONS: dict[str, tuple[int, object, list[object]]] = {
         ctypes.c_int32,
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint64, ctypes.c_int32],
     ),
+    "komira_arrow_binding": (13, ctypes.c_int32, [ctypes.c_void_p, ctypes.c_char_p] + _Out),
     "komira_udf_runtime_set": (
-        13,
+        14,
         ctypes.c_int32,
         [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int64, ctypes.c_char_p, ctypes.c_uint64],
     ),
@@ -637,6 +638,11 @@ class Native:
         c_path = _c_path(path)
         return self._out("komira_json_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, b, c, n))
 
+    def arrow_binding(self, ctx: int, path: str | os.PathLike[str]) -> bytes:
+        """The `WireScanBinding` bytes of the Arrow IPC file at `path` (ABI 1.13)."""
+        c_path = _c_path(path)
+        return self._out("komira_arrow_binding", ctx, lambda fn, b, c, n: fn(ctx, c_path, b, c, n))
+
     def plan_render(self, ctx: int, plan: bytes) -> str:
         """The text of the serialized plan `plan` (which may hold NUL bytes)."""
         if not isinstance(plan, (bytes, bytearray, memoryview)):
@@ -776,7 +782,7 @@ class Native:
         the session's runtime), with the code objects of `code_root` (files
         named by the hex sha256 of their bytes), a bound of `batch_deadline_ms`
         for one batch's call (0 is the engine's default) and the runtime's own
-        `options` (`key=value` lines). Needs ABI 1.13; the engine's refusal
+        `options` (`key=value` lines). Needs ABI 1.14; the engine's refusal
         (`bind: UDF_RUNTIME_OPEN_FAILED: ...`) raises KomiraError."""
         op = "komira_udf_runtime_set"
         fn = self._fn(op)

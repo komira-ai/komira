@@ -53,7 +53,7 @@ from .expr import Expr, col
 from .files import _scheme_length, files
 from .progress import Progress
 from .result import Result
-from .session import Session
+from ._session import Session
 
 
 struct LazyFrame(Copyable, Movable):

@@ -12,9 +12,10 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 # The real members are the sources `source_parquet`, `source_batch`,
 # `source_sink_output`, `source_csv` (a CSV file decoded at its bound column
 # types, served as a resident batch), `source_iceberg` (the planned files of
-# an Iceberg snapshot, with their deletes applied, served as a resident batch)
-# and `source_jsonl` (a JSONL file read at the plan's schema, served as a batch
-# source), the operators `op_filter`, `op_project`,
+# an Iceberg snapshot, with their deletes applied, served as a resident batch),
+# `source_jsonl` (a JSONL file read at the plan's schema, served as a batch
+# source) and `source_arrow_ipc` (the columns of an Arrow IPC file the plan
+# names, served as a batch source), the operators `op_filter`, `op_project`,
 # `op_limit` and `op_hash_probe` (the INNER, LEFT, RIGHT, FULL, SEMI, ANTI and
 # CROSS join probe over an index of the build rows; RIGHT and FULL owe their
 # unmatched build rows as a tail that `run_segment` pushes after the workers),
@@ -119,6 +120,17 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 #                                 a bad line, a value of another type, a
 #                                 missing file and no path refused naming the
 #                                 file; through run_plan with a filter and a
+#                                 projection, on one worker and on three.
+# test_source_arrow_ipc           the Arrow IPC source built from a spec: the
+#                                 spec's columns in its order (not the file's),
+#                                 nulls, several record batches each once, LZ4
+#                                 and ZSTD bodies, a dictionary string column,
+#                                 a timestamp's unit and timezone, an empty
+#                                 file, a spec of no column counting the rows;
+#                                 a column bound at another type or timezone, a
+#                                 column the file lacks, a missing file, an
+#                                 Arrow IPC stream and no path refused naming
+#                                 the file; through run_plan with a filter and a
 #                                 projection, on one worker and on three.
 # test_real_plan                  hand-built plans end to end: scan, filter,
 #                                 project and limit; a segment reading another's
@@ -425,6 +437,7 @@ mojo_library(
         "tests/test_sort_keys.mojo",
         "tests/test_sort_plan.mojo",
         "tests/test_sort_plan_concurrent.mojo",
+        "tests/test_source_arrow_ipc.mojo",
         "tests/test_source_csv.mojo",
         "tests/test_source_iceberg.mojo",
         "tests/test_source_jsonl.mojo",

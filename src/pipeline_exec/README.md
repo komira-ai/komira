@@ -106,6 +106,22 @@ Import each module by name; the package root exports nothing.
   each, a `.jsonl.gz`/`.zst`/`.lz4` (and `.ndjson`, `.json`) file decompressed
   whole. The batches are served as a `BatchSource`; a file of no row is one
   empty batch at the schema. A read that fails names the file.
+- `source_arrow_ipc`: `build_arrow_ipc_source` reads the Arrow IPC file a
+  SOURCE_ARROW_IPC spec names (the File format, with the `ARROW1` magic and a
+  footer; a stream is refused) through `op_sources`: the file is mapped and each
+  record batch the footer lists is one batch, an LZ4_FRAME or ZSTD body
+  decompressed and a dictionary-encoded string column expanded to strings. For
+  each column the spec names, the file's column of that name must have the same
+  type and timezone, else the file changed after the plan was bound and the
+  read is refused naming the column and both types. The output batches hold
+  the spec's columns in the spec's order (shared with the decoded batches, not
+  copied), served as a `BatchSource`; a file of no row is one empty batch at the
+  schema, and a spec of no column gives a batch of no column that counts the
+  file's rows. A file's `large_string` column read under a column bound as
+  `string` (how the bind serves it) is narrowed to 32-bit offsets, and a batch
+  whose data does not fit them is refused. A spec that names a `large_string`
+  or `large_binary` column is refused by name (the cut of a batch into morsels
+  has no arm for them). A read that fails names the file.
 - `op_udf_apply`: OP_UDF_APPLY, one column-kind UDF call (`SCALAR` or
   `MAP_BATCHES_COLUMN`) that lowering cuts ahead of a projection. It evaluates
   the call's argument expressions, calls the UDF the plan's `UdfRef` list names
@@ -419,7 +435,7 @@ Import each module by name; the package root exports nothing.
   they decided are in `docs/design/lowering_and_pipeline.md` (section 4.3).
 - `real_builder`: `RealBuilder`, the `SegmentBuilder` over these members. It
   serves SOURCE_PARQUET, SOURCE_BATCH, SOURCE_SINK_OUTPUT, SOURCE_CSV,
-  SOURCE_ICEBERG, SOURCE_JSONL, SOURCE_CONCAT (a UNION ALL: it takes the output of every producer the spec
+  SOURCE_ICEBERG, SOURCE_JSONL, SOURCE_ARROW_IPC, SOURCE_CONCAT (a UNION ALL: it takes the output of every producer the spec
   names, after checking each is a dependency, and concatenates them in the
   spec's order into one batch it serves as a `SinkOutputSource`, with each
   column nullable when any producer's is; a concatenation of no segment is

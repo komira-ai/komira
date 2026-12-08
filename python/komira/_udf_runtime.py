@@ -1,7 +1,7 @@
 """The UDF runtime of one session: a plan that carries Python UDFs
 (`WirePlanEnvelope.udfs`) runs through the komira/python runtime library of
 the wheel (`libkomira_udf_python.so` in `komira/_lib/`), which libkomira opens
-by path (`komira_udf_runtime_set`, ABI 1.13).
+by path (`komira_udf_runtime_set`, ABI 1.14).
 
 `UdfRuntime` is a session's private scratch tree (`code/`, the code root, and
 `rt/`, the runtime's scratch) and the one-time `komira_udf_runtime_set`.
