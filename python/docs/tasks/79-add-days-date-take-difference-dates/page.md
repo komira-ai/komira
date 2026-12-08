@@ -47,7 +47,7 @@ Output:
 - `date_diff('day', a, b)` counts the day boundaries crossed from `a` to `b`, so it is negative when `b` is before `a`; `'week'`, `'month'`, `'year'` and the units below a day work the same way, and `date_sub` counts complete units instead. Both take two dates or two timestamps, as columns or literals, and answer an integer (NULL when either is NULL). `datediff` is another spelling of `date_diff`.
 - Adding days inside SQL works only for a constant: `DATE '2024-03-01' + INTERVAL '30' DAY` (units day, week, month, year) is folded to a date when the query is bound. Adding an interval to a date column is not supported yet (komira-ai/komira#2388): `probe_column_plus_interval.py` beside this page tries `order_date + INTERVAL '7' DAY` and must fail with the line in `probe_column_plus_interval.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it. Until then, add the days in Python as above, or select the dates and shift them there.
 - `date_add` is refused by name (it takes an interval), and there is no interval value in a query, so `date - date` giving an interval is not available: use `date_diff`.
-- The pandas-shaped frame (`komira.read_csv`) has no timedelta type: `.dt.total_seconds`, `.dt.days` and the other timedelta accessors are refused by name, so take the difference with `date_diff` in SQL.
+- In the pandas-shaped frame (`komira.read_csv`) a timestamp less a timestamp of the same unit is a duration of that unit, which compares with a `datetime.timedelta`, but komira's duration has no `.dt.total_seconds`, `.dt.days` or the other timedelta accessors: they are refused by name, so count days with `date_diff` in SQL.
 
 ## Related
 

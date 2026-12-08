@@ -26,6 +26,7 @@ import datetime
 import decimal
 
 from komira import _text
+from komira._duration import duration_ticks
 from komira._errors import UnsupportedOperation
 from komira._ops import (
     Agg,
@@ -44,8 +45,6 @@ from komira._ops import (
     is_in,
     is_predicate,
 )
-
-from komira._duration import duration_ticks
 
 from . import _names, _types
 

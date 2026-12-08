@@ -8,7 +8,8 @@ plan bytes it is given. Checked:
   `timestamp_s` `duration_s`, `timestamp_ms` `duration_ms`, `timestamp_ns`
   `duration_ns`), in the Series' dtype, in the plan's declared schema (the
   wire's field is a nullable duration) and when a window is one side;
-- two timestamps of different units are refused by the units' names;
+- two timestamps of different units are refused by the units' names, and
+  `timestamp` and `timestamp_us` are one unit (microseconds);
 - a duration Series compared with a `datetime.timedelta` (`<`, `<=`, `>`,
   `>=`, `==`, `!=`, the Series on either side) is compared with an integer
   literal of the column's ticks, exactly; a timedelta that is not a whole
@@ -151,6 +152,14 @@ def test_a_timestamp_less_a_timestamp_of_the_same_unit_is_a_duration_of_that_uni
         assert series.dtype == duration and got.dtypes["r"] == duration, left
         # The other way round is the same duration type.
         assert (df[right] - df[left]).dtype == duration, left
+
+
+def test_timestamp_and_timestamp_us_are_one_unit_and_their_difference_is_duration_us():
+    df = Env().df
+    for left, right in (("t0", "ts"), ("ts", "t0")):
+        series = df[left] - df[right]
+        assert series.dtype == "duration_us", left
+        assert df.assign(r=series)._plan == assign_plan(df, Arith("sub", ColRef(left), ColRef(right))), left
 
 
 def test_a_timestamp_difference_reaches_the_wire_as_a_nullable_duration_of_the_unit():

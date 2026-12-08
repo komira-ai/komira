@@ -41,7 +41,7 @@ import pyarrow.parquet as pq
 import komira.pl as kpl
 from komira import Session, UnsupportedOperation, _native
 
-EPOCH = datetime.datetime(1970, 1, 1)
+EPOCH = datetime.datetime.fromtimestamp(0, datetime.timezone.utc).replace(tzinfo=None)
 TICKS = {
     "us": datetime.timedelta(microseconds=1),
     "ms": datetime.timedelta(milliseconds=1),

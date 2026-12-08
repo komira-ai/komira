@@ -56,7 +56,7 @@ from plan_expr.expr import (
     UN_SIGN,
     UN_TRUNC,
 )
-from plan_expr.expr_walk import (
+from plan_expr.timestamp_difference import (
     timestamp_difference_type,
     timestamp_unit_mismatch,
 )

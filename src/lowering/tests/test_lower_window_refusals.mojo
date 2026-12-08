@@ -734,7 +734,7 @@ def test_a_default_the_timestamp_column_would_change_is_refused_and_a_null_defau
         _unserved("LEAD(ts_ms) has a default that the timestamp[ms] column" + tail),
     )
     assert_equal(
-        _message(_over(PartitionExpr.lag_default("ts_s", 2, ScalarValue.from_string("1970-01-01")))),
+        _message(_over(PartitionExpr.lag_default("ts_s", 2, ScalarValue.from_string("2026-09-01")))),
         _unserved("LAG(ts_s) has a default that the timestamp[s] column" + tail),
     )
     assert_equal(

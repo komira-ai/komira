@@ -8,6 +8,7 @@ import sqlite3
 from pathlib import Path
 
 import komira
+from komira import pl
 
 # A log of daily snapshots: the tier each customer was on, as the day's
 # export saw it (days are YYYYMMDD integers). A customer who has not changed
@@ -44,6 +45,25 @@ ORDER BY customer, valid_from
 with komira.Session() as s:
     s.register_csv("snapshots", "snapshots.csv")
     history = s.sql(HISTORY).to_arrow().to_pylist()
+
+# pandas-shaped: groupby shift reads each customer's previous tier on the frame
+# sorted by customer and day; the filter keeps the days the tier changed, and
+# shift(-1) over the kept rows reads the start of the next version.
+versions = [(h["customer"], h["tier"], h["valid_from"], h["valid_to"]) for h in history]
+df = komira.read_csv("snapshots.csv").sort_values(["customer", "day_key"])
+df["prev_tier"] = df.groupby("customer")["tier"].shift()
+changed = df[df["prev_tier"].isna() | (df["prev_tier"] != df["tier"])]
+changed["valid_to"] = changed.groupby("customer")["day_key"].shift(-1)
+rows = changed[["customer", "tier", "day_key", "valid_to"]].materialize().to_arrow().to_pylist()
+assert [(r["customer"], r["tier"], r["day_key"], r["valid_to"]) for r in rows] == versions
+
+# polars-shaped: the same lag, filter and lead with shift over each customer.
+lf = pl.scan_csv("snapshots.csv").sort("customer", "day_key")
+lf = lf.with_columns(pl.col("tier").shift().over("customer").alias("prev_tier"))
+lf = lf.filter(pl.col("prev_tier").is_null() | (pl.col("prev_tier") != pl.col("tier")))
+lf = lf.with_columns(pl.col("day_key").shift(-1).over("customer").alias("valid_to"))
+rows = lf.select("customer", "tier", "day_key", "valid_to").collect().to_arrow().to_pylist()
+assert [(r["customer"], r["tier"], r["day_key"], r["valid_to"]) for r in rows] == versions
 
 # komira hands back Arrow; sqlite3 stores the history table.
 db = sqlite3.connect("history.db")

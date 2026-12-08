@@ -10,6 +10,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 import komira
+from komira import pl
 
 # Events as (user, time), out of order. The times go into a Parquet file as
 # a timestamp column: komira reads CSV datetimes as text, and date_diff
@@ -61,8 +62,29 @@ ORDER BY user_id, ts
 
 with komira.Session() as s:
     s.register_parquet("events", "events.parquet")
-    for r in s.sql(SESSIONS).to_arrow().to_pylist():
-        print(r["user_id"], r["ts"], r["session_no"])
+    sessions = [(r["user_id"], r["ts"], r["session_no"]) for r in s.sql(SESSIONS).to_arrow().to_pylist()]
+for user_id, ts, session_no in sessions:
+    print(user_id, ts, session_no)
+
+# pandas-shaped: the same steps as frame verbs on the frame sorted by user and
+# time. groupby diff of the timestamps is a timedelta, compared with one; the
+# running sum of the flag per user numbers the sessions.
+df = komira.read_parquet("events.parquet").sort_values(["user_id", "ts"])
+df["gap"] = df.groupby("user_id")["ts"].diff()
+df["is_new"] = (df["gap"].isna() | (df["gap"] > dt.timedelta(minutes=30))).astype("int64")
+df["session_no"] = df.groupby("user_id")["is_new"].cumsum()
+rows = df[["user_id", "ts", "session_no"]].materialize().to_arrow().to_pylist()
+assert [(r["user_id"], r["ts"], r["session_no"]) for r in rows] == sessions
+
+# polars-shaped: shift reads the previous event's time per user, and a
+# timestamp less a timestamp is a duration.
+lf = pl.scan_parquet("events.parquet").sort("user_id", "ts")
+lf = lf.with_columns(pl.col("ts").shift().over("user_id").alias("prev_ts"))
+starts = pl.col("prev_ts").is_null() | (pl.col("ts") - pl.col("prev_ts") > dt.timedelta(minutes=30))
+lf = lf.with_columns(pl.when(starts).then(1).otherwise(0).alias("is_new"))
+lf = lf.with_columns(pl.col("is_new").cum_sum().over("user_id").alias("session_no"))
+rows = lf.select("user_id", "ts", "session_no").collect().to_arrow().to_pylist()
+assert [(r["user_id"], r["ts"], r["session_no"]) for r in rows] == sessions
 ```
 
 Output:

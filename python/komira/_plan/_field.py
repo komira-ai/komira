@@ -243,7 +243,8 @@ def _arith(node: Arith, columns: dict[str, pb.WireField]) -> pb.WireField:
     right = field_of(node.right, columns)
     lt, rt, op = left.arrow_type_id, right.arrow_type_id, node.op
     if op == "sub" and lt in _TIMESTAMP_DIFFERENCE and rt in _TIMESTAMP_DIFFERENCE:
-        if lt != rt:
+        # `timestamp` and `timestamp_us` are both microseconds.
+        if _TIMESTAMP_DIFFERENCE[lt] != _TIMESTAMP_DIFFERENCE[rt]:
             raise UnsupportedOperation(
                 "subtracting timestamps of different units is not supported: "
                 f"{arrow_name(lt)} - {arrow_name(rt)}; cast one to the other's unit first"
