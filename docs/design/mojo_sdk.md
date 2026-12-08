@@ -186,6 +186,8 @@ call is one the C interface already has.
 | `LazyFrame.sink_parquet(path, *, compression = "zstd", ...)`, `sink_csv(path, *, ...)` and `sink_ndjson(path, *, ...)` | run the frame in a new `Session` and write its rows to the file `path`, with polars' keywords; a keyword at a value komira does not write is refused (`ARGUMENT_INVALID`) before any call | as `collect`, with the envelope's write target (version 5); the library answers one row of `Count` |
 | `Expr`, `col(name)`, `lit(value)` and `len()` | a value tree: `==` `!=` `<` `<=` `>` `>=`, `&` `\|` `~`, `+` `-` `*`, `alias`, the aggregates `sum`, `mean`, `min`, `max` and `count`, and `is_null`, `is_not_null`, `fill_null` and `cast`. An Int, Float64, String or Bool beside an `Expr` is a literal | none |
 | `Expr.str` and `Expr.dt` | polars' string functions `to_lowercase`, `to_uppercase`, `len_chars`, `starts_with`, `ends_with` and `contains(literal=True)`, and the temporal `truncate("1d" \| "1w" \| "1mo")`, each an `Expr` | none |
+| `Expr.dt.epoch(time_unit)`, `Expr.dt.total_days()`, `Expr.dt.total_seconds()`, `Expr.str.to_date(format)`, `Expr.str.to_datetime(format, time_unit=)`, and `-` of two Dates or two Datetimes | polars' date functions, each an `Expr`: the difference is a Duration, the totals Int64 (Float64 with `fractional=True`), `epoch` a count since 1970-01-01, and the parsers a Date or a Datetime read by a format or ISO 8601 | none |
+| `from_epoch(column, time_unit = "s") -> Expr` | an integer column read as a count since 1970-01-01: a Datetime, or a Date for `"d"` | none |
 | `Session(threads: Optional[Int] = None, memory_limit: Optional[Int] = None)` | one engine in the shared library; `Movable`, not `Copyable`; dropping it frees the context | `komira_ctx_new` (1.0), or `komira_ctx_new_with_options(threads, memory_limit)` (1.4) when either is given; `komira_ctx_free` (1.0) on drop |
 | `files(location: String) -> Files`, and `Files.location()` | a source value; it does no I/O. `scan_parquet` makes its location the same way, and slice 4 gives it a credential | none: it holds the location |
 | `Result`, and `Result(table)` | the answer of `collect`: `num_rows()`, `num_columns()`, `column_names()`, `table()` (a `ref [self] Table`), and `Writable` for `print` | the stream's batches, read once and released (§3) |
@@ -238,6 +240,13 @@ its credential. The behaviour, as the package README states it:
   EXTRACT of `trunc_day`, `trunc_week` or `trunc_month`, of its input's type). Names, semantics
   and refusals are komira.pl's: a regular expression, another duration and a Datetime with a
   time zone are refused by name.
+- **Dates.** **EXISTS**. `-` of two Dates or two Datetimes of one unit (a Duration),
+  `.dt.total_days()`, `.dt.total_seconds()`, `.dt.epoch(time_unit)`, `from_epoch(column,
+  time_unit)`, and `.str.to_date` and `.str.to_datetime`, which read text by a format or ISO 8601.
+  Each is built from the plan's casts, int64 arithmetic, CASE and regular expressions, as
+  komira.pl builds it, and its answers are held to the pinned DuckDB's in
+  `src/tests/conformance/komira_frame_dates_conformance`. The frame has no timedelta value, so
+  nothing adds a length to a date.
 - **Threads.** The C interface allows one thread at a time per context (`libkomira_run_abi.md`,
   §7). Each `collect` opens a `Session` of its own, and a session's calls take `mut self`, so the
   compiler holds a session to one caller at a time. Two sessions share nothing.

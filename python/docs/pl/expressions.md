@@ -7,6 +7,47 @@ or a Datetime to the start of its day (`"1d"`), week from Monday (`"1w"`) or
 month (`"1mo"`), keeping its type. Expressions are built with `col`, `lit` and
 `when` (see [lazy frames](frames.md)).
 
+## Dates and datetimes
+
+Newer than 0.1.1623, as polars 1.44.2:
+
+- `b - a` of two Dates is a Duration in microseconds, and of two Datetimes of
+  one unit a Duration of that unit. `.dt.total_days()` and
+  `.dt.total_seconds()` of a Duration count whole days or seconds, cut toward
+  zero; `fractional=True` gives a Float64.
+- A Date plus or minus a `datetime.timedelta` of whole days stays a Date; a
+  Datetime plus or minus one keeps its unit. A part of a day beside a Date is
+  refused, since polars drops it.
+- `.dt.epoch(time_unit="us")` is the count since 1970-01-01 in `"s"`,
+  `"ms"`, `"us"` or `"ns"` (Int64, rounded down) or `"d"` (Int32), and
+  `kpl.from_epoch(column, time_unit="s")` reads such a count back: `"s"`,
+  `"ms"` and `"us"` give a Datetime in microseconds, `"ns"` one in
+  nanoseconds and `"d"` a Date.
+- `str.to_date(format)`, `str.to_datetime(format, time_unit=)` and
+  `str.strptime(dtype, format)` read text by `%Y` (four digits), `%m`, `%d`,
+  `%H`, `%M`, `%S` (one or two digits), `%.f` (a point and one to six
+  digits) and `%%`, with other text matched as it is, or as ISO 8601 when
+  the format is None. `dtype` is a pyarrow `date32()` or
+  `timestamp("ms" | "us" | "ns")`, since `komira.pl` has no polars dtype
+  objects. `strict=True` fails the query on a text that does not match or
+  names a day or a time that does not exist, and `strict=False` makes it null.
+
+```python
+from datetime import timedelta
+
+lf.with_columns(
+    (kpl.col("check_out") - kpl.col("check_in")).dt.total_days().alias("nights"),
+    (kpl.col("opened") + timedelta(days=30)).alias("due"),
+    kpl.from_epoch("epoch_ms", time_unit="ms").alias("seen"),
+    kpl.col("when_text").str.to_date("%m/%d/%Y").alias("when"),
+)
+```
+
+A null stays null. Refused by name: a Date beside a Datetime, two Datetimes
+of different units, a time zone, `exact=False`, `ambiguous` other than
+`"raise"`, a format directive outside the list above, and text that is not a
+column (add it with `with_columns` first).
+
 **Count types.** polars answers a count as UInt32, and `komira.pl` answers
 it as Int64: `len()`, `count()`, `n_unique()`, `str.len_chars()`, and
 `sum()` of a boolean or a UInt32 column. The values are polars'; only the

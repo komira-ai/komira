@@ -8,7 +8,7 @@ as Arrow (pyarrow). `Session.add_sql_binding` binds a SQL name to a
 credential (`AwsKeys`, `AzureKey`, `AzureSas`, ...). The pandas-shaped `DataFrame` reads the same files
 (`read_parquet`, `read_csv`, `read_json`), groups and reduces them
 (`groupby`, `agg`), stacks frames (`concat`), melts wide columns into long
-rows (`melt`), and builds a plan that runs, with no SQL, at
+rows (`melt`), reads integers and text as timestamps (`to_datetime`), and builds a plan that runs, with no SQL, at
 `materialize()` (docs/design/dataframe_surface.md). The public names
 are exactly `__all__`; every other module is private
 (docs/design/python_package.md). Importing the package does not load the
@@ -44,6 +44,7 @@ from ._groupby import GroupBy
 from ._refusals import MODULE as _MODULE_REFUSALS
 from ._refusals import refused as _refused
 from ._series import Series
+from ._series_dates import to_datetime
 from ._session import Result, Session
 from ._sources import files
 
@@ -110,4 +111,5 @@ __all__ = [
     "read_csv",
     "read_json",
     "read_parquet",
+    "to_datetime",
 ]

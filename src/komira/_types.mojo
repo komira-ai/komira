@@ -25,6 +25,8 @@ comptime ARROW_TIMESTAMP: UInt32 = 17
 comptime ARROW_TIMESTAMP_S: UInt32 = 22
 comptime ARROW_TIMESTAMP_NS: UInt32 = 25
 comptime ARROW_LARGE_STRING: UInt32 = 26
+comptime ARROW_DURATION_S: UInt32 = 34
+comptime ARROW_DURATION_NS: UInt32 = 37
 
 
 def invalid(message: String) -> KomiraError:
@@ -66,6 +68,9 @@ def arrow_name(arrow: UInt32) -> String:
         return "timestamp_" + units[Int(arrow - ARROW_TIMESTAMP_S)]
     if arrow == ARROW_LARGE_STRING:
         return "large_string"
+    if is_duration(arrow):
+        var units: List[String] = ["s", "ms", "us", "ns"]
+        return "duration_" + units[Int(arrow - ARROW_DURATION_S)]
     return String("arrow type ") + String(arrow)
 
 
@@ -83,6 +88,11 @@ def is_string(arrow: UInt32) -> Bool:
 def is_timestamp(arrow: UInt32) -> Bool:
     """Whether `arrow` is a Datetime: a timestamp of any unit."""
     return arrow == ARROW_TIMESTAMP or (arrow >= ARROW_TIMESTAMP_S and arrow <= ARROW_TIMESTAMP_NS)
+
+
+def is_duration(arrow: UInt32) -> Bool:
+    """Whether `arrow` is a Duration: a duration of any unit."""
+    return arrow >= ARROW_DURATION_S and arrow <= ARROW_DURATION_NS
 
 
 def is_num4(arrow: UInt32) -> Bool:

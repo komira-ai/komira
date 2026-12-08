@@ -11,6 +11,8 @@ refusals.
   `trunc_week` or `trunc_month` (DuckDB's `date_trunc`): the input's own
   field, renamed `date_trunc`, so a Date stays a Date and a Datetime keeps
   its unit.
+- `dt.epoch`, `dt.total_days`, `dt.total_seconds`, `str.to_date`,
+  `str.to_datetime` and `from_epoch` are komira/_temporal.mojo's.
 
 Refused by name (EXPRESSION_UNSUPPORTED, at stage BIND), with the message of
 komira's Python frames: `str.contains` with a regular expression (polars'
@@ -37,14 +39,15 @@ from ._types import (
     is_timestamp,
     unsupported,
 )
-from .expr import Expr, _STR_FN, _STR_OP, _TRUNCATE
+from ._temporal import is_temporal_fn, temporal_fn
+from .expr import Expr, _EPOCH, _FROM_EPOCH, _PARSE, _STR_FN, _STR_OP, _TOTAL, _TRUNCATE
 
 comptime _LISTED = "'1d', '1w' or '1mo'"
 
 
 def is_namespaced(e: Expr) -> Bool:
     """Whether `e` is a `.str` or a `.dt` function."""
-    return e._kind == _STR_FN or e._kind == _STR_OP or e._kind == _TRUNCATE
+    return e._kind == _STR_FN or e._kind == _STR_OP or e._kind == _TRUNCATE or is_temporal_fn(e)
 
 
 def _quoted(s: String) -> String:
@@ -59,6 +62,14 @@ def name_of(e: Expr) -> String:
     """The polars name of the function `e`, its namespace first."""
     if e._kind == _TRUNCATE:
         return "dt.truncate"
+    if e._kind == _EPOCH:
+        return "dt.epoch"
+    if e._kind == _TOTAL:
+        return "dt.total_days" if e._op == 0 else "dt.total_seconds"
+    if e._kind == _FROM_EPOCH:
+        return "from_epoch"
+    if e._kind == _PARSE:
+        return "str.to_date" if e._op == 0 else "str.to_datetime"
     if e._kind == _STR_FN:
         if e._op == StringFn.STRFN_LOWER:
             return "str.to_lowercase"
@@ -77,6 +88,19 @@ def arguments(e: Expr) -> String:
     refusal."""
     if e._kind == _STR_FN:
         return ""
+    if e._kind == _EPOCH or e._kind == _FROM_EPOCH:
+        return 'time_unit="' + e._text + '"'
+    if e._kind == _TOTAL:
+        return "fractional=True" if e._bool else ""
+    if e._kind == _PARSE:
+        var parts = String("")
+        if len(e._args) > 1:
+            parts = String('"') + e._args[1]._text + '"'
+        if e._op == 1:
+            parts += (", " if parts != "" else "") + 'time_unit="' + e._text + '"'
+        if not e._bool:
+            parts += (", " if parts != "" else "") + "strict=False"
+        return parts
     var text = String('"') + e._text + '"'
     if e._kind == _STR_OP and e._op == StringOp.STR_CONTAINS and e._bool:
         text += ", literal=True"
@@ -136,6 +160,8 @@ def _truncated(unit: Int, child: Typed) raises KomiraError -> Typed:
 
 def namespaced(e: Expr, fields: List[WireField]) raises KomiraError -> Typed:
     """The `.str` or `.dt` function `e` over the columns `fields`."""
+    if is_temporal_fn(e):
+        return temporal_fn(e, fields)
     if e._kind == _TRUNCATE:
         var unit = truncate_unit(e._text)
         return _truncated(unit, scalar(e._args[0], fields))

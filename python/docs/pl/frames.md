@@ -33,6 +33,8 @@ imports polars.
 - **Writing.** [`sink_csv`, `sink_parquet` and `sink_ndjson`](writing_files.md)
   (newer than 0.1.1623).
 - **Module functions.** `col`, `lit`, `when`, `len`, `concat`.
+- **Epoch counts.** [`from_epoch`](expressions.md#dates-and-datetimes) (newer
+  than 0.1.1623).
 - **Names it does not define** raise `AttributeError`, with the refusal
   tables' message for the names they hold.
 
@@ -40,5 +42,6 @@ The expressions are on [their own page](expressions.md). Not built yet:
 
 - `from_arrow`
 - `join_asof`
-- in `.dt`, everything but `truncate(every)`
+- in `.dt`, everything but `truncate(every)` and
+  [the date functions](expressions.md#dates-and-datetimes)
 - regular expressions

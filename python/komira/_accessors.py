@@ -24,12 +24,18 @@ regexp_extract does, where pandas gives NaN).
 `.dt` builds `year`, `quarter`, `month`, `day`, `dayofweek` (Monday is 0),
 `dayofyear` of a timestamp or a date, `hour`, `minute`, `second` and
 `microsecond` (the part of the second, as pandas) of a timestamp only, each int64,
-and `floor(freq)` of a timestamp to one fixed unit.
+`floor(freq)` of a timestamp to one fixed unit, and `date`, the day of a
+timestamp as a date32 (a date32 Series is its own `date`).
+
+`s.dt` of a duration column (`b - a` of two dates or two timestamps) is a
+`TimedeltaMethods`: `days`, the whole days rounded toward minus infinity as
+pandas' `Timedelta.days` is (-0.5 s is -1 day), int64, and `total_seconds()`,
+the length in seconds, float64 (komira/_dates.py builds both).
 
 Arguments pandas has that this release cannot honour raise
 `UnsupportedOperation` at the call and name what to write instead. A method
 the accessor lacks raises `AttributeError` with the message of its row in
-komira/_refusals.py (`STRING`, `DATETIME`), or Python's own for a name in no
+komira/_refusals.py (`STRING`, `DATETIME`, `TIMEDELTA`), or Python's own for a name in no
 row; no attribute can be set; `dir` lists the defined methods only.
 """
 
@@ -38,13 +44,21 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from . import _ops, _refusals
+from . import _dates, _ops, _refusals
 from ._errors import UnsupportedOperation
 
 if TYPE_CHECKING:
     from ._series import Series
 
-__all__ = ["DatetimeMethods", "StringMethods", "accessor_message", "is_datetimelike", "is_string"]
+__all__ = [
+    "DatetimeMethods",
+    "StringMethods",
+    "TimedeltaMethods",
+    "accessor_message",
+    "is_datetimelike",
+    "is_string",
+    "is_timedelta",
+]
 
 
 def is_string(dtype: str) -> bool:
@@ -55,6 +69,11 @@ def is_string(dtype: str) -> bool:
 def is_datetimelike(dtype: str) -> bool:
     """Whether a column of the Arrow type `dtype` has the `.dt` accessor."""
     return dtype == "date32" or dtype.startswith("timestamp")
+
+
+def is_timedelta(dtype: str) -> bool:
+    """Whether a column of the Arrow type `dtype` has the timedelta `.dt`."""
+    return _dates.is_duration(dtype)
 
 
 def accessor_message(name: str, dtype: str) -> str:
@@ -400,6 +419,19 @@ class DatetimeMethods(_Accessor):
     dayofyear = _part("dayofyear", _extract("dayofyear"))
     day_of_year = _part("day_of_year", _extract("dayofyear"))
 
+    @property
+    def date(self) -> Series:
+        """The day of each timestamp, a date32 Series (the days since
+        1970-01-01 rounded toward minus infinity, so 1969-12-31 23:59 is
+        1969-12-31); a date32 Series is its own date."""
+        child = self._child()
+        dtype = self._series._type
+        if dtype == "date32":
+            return self._derive(child)
+        unit = _dates.timestamp_unit(dtype)
+        days = _dates.floor_div(_dates.ticks(child, dtype, unit), _dates.DAY_SECONDS * _dates.TICKS[unit])
+        return self._derive(_dates.as_date(days, checked=False))
+
     def floor(self, freq: str, ambiguous: object = "raise", nonexistent: object = "raise") -> Series:
         """Each timestamp cut down to the start of its day, hour, minute,
         second, millisecond or microsecond (one fixed unit, not a multiple)."""
@@ -432,3 +464,28 @@ class DatetimeMethods(_Accessor):
                 f".dt.floor({freq!r}) is not a unit this release cuts to: use {_FLOOR_LISTED}"
             )
         return self._derive(_ops.Extract("trunc_" + unit, child))
+
+
+class TimedeltaMethods(_Accessor):
+    """`s.dt` of a duration Series, the difference of two dates or two
+    timestamps."""
+
+    __slots__ = ()
+    _TABLE = _refusals.TIMEDELTA
+
+    def _ticks(self) -> tuple[_ops.Node, str]:
+        dtype = self._series._type
+        unit = _dates.duration_unit(dtype)
+        return _dates.ticks(self._child(), dtype, unit), unit
+
+    @property
+    def days(self) -> Series:
+        """The whole days of each duration, rounded toward minus infinity as
+        pandas' `Timedelta.days` is (-0.5 s is -1), an int64 Series."""
+        count, unit = self._ticks()
+        return self._derive(_dates.floor_div(count, _dates.DAY_SECONDS * _dates.TICKS[unit]))
+
+    def total_seconds(self) -> Series:
+        """The length of each duration in seconds, a float64 Series."""
+        count, unit = self._ticks()
+        return self._derive(_ops.Arith("div", _ops.Cast(count, "float64"), _ops.Lit(float(_dates.TICKS[unit]))))

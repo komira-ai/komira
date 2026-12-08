@@ -17,7 +17,8 @@ here are the library's rules, as Python's komira.pl writes them:
   is Int32 or Float32 (komira._types), nullable; `cast` is its target type,
   nullable when its input is or with `strict=False`, a float truncated
   before it becomes an integer;
-- the `.str` and `.dt` functions are typed as `_namespaces` says.
+- the `.str` and `.dt` functions are typed as `_namespaces` says, and `-` of
+  two Dates or two Datetimes and `from_epoch` as `_temporal` says.
 
 A group_by's aggregates run as an Aggregate whose outputs are named
 `__komira_agg_<i>`, under a Project that names them; a `sum` is 0 where the
@@ -117,6 +118,7 @@ from plan_proto.plan_vocabulary import (
 from proto_codec import encode_proto
 
 from ._namespaces import arguments, is_namespaced, name_of, namespaced
+from ._temporal import is_temporal, temporal_arith
 from ._types import (
     ARROW_BOOL,
     ARROW_FLOAT32,
@@ -147,6 +149,7 @@ from .expr import (
     _COL,
     _FILL,
     _FLOAT,
+    _FROM_EPOCH,
     _INT,
     _IS_NOT_NULL,
     _IS_NULL,
@@ -383,6 +386,8 @@ def describe(e: Expr) -> String:
         return describe(e._args[0]) + ".fill_null(" + (describe(e._args[1]) if len(e._args) > 1 else "") + ")"
     if e._kind == _CAST:
         return describe(e._args[0]) + '.cast("' + e._text + '")'
+    if e._kind == _FROM_EPOCH:
+        return "from_epoch(" + describe(e._args[0]) + ", " + arguments(e) + ")"
     if is_namespaced(e):
         return describe(e._args[0]) + "." + name_of(e) + "(" + arguments(e) + ")"
     return "(" + describe(e._args[0]) + " " + _op_name(e._op) + " " + describe(e._args[1]) + ")"
@@ -488,6 +493,8 @@ def scalar(e: Expr, fields: List[WireField]) raises KomiraError -> Typed:
                 )
             return Typed(_binary(op, left.expr.copy(), right.expr.copy()), field("expr", ARROW_BOOL, DTypeCode._DT_BOOL, True))
         if op == BinaryOp.BIN_ADD or op == BinaryOp.BIN_SUB or op == BinaryOp.BIN_MUL:
+            if is_temporal(left.field.arrow_type_id) or is_temporal(right.field.arrow_type_id):
+                return temporal_arith(op, left, right)
             if not _is_number(left.field) or not _is_number(right.field):
                 raise _refuse(
                     EXPRESSION_UNSUPPORTED,

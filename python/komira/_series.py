@@ -13,7 +13,11 @@ nothing. It is used inside its own frame's verbs: `df[s]` filters by it and
   `isin(other["k"])`, a semi join of the two frames (komira/_merge.py).
 - Operators build expressions: comparisons, `+ - * /` (true division: the left
   operand of an integer division is cast to float64, as Python divides), unary
-  `-`, and `& | ~` over boolean Series. `isin` takes a list of values, or a
+  `-`, and `& | ~` over boolean Series. An operator with a date, a timestamp,
+  a duration or a date, datetime or timedelta literal in it follows
+  komira/_series_dates.py: `-` of two dates or two timestamps is a duration,
+  `+` or `-` of a timedelta moves a date or a timestamp, and the rest is
+  refused. `isin` takes a list of values, or a
   Series of a frame of the same session (a semi join, which only `df[...]`
   takes).
 - `replace(to_replace, value)` puts a value of the Series' type, or a NULL,
@@ -25,7 +29,8 @@ nothing. It is used inside its own frame's verbs: `df[s]` filters by it and
   is missing when it is NULL, or NaN in a float Series (komira/_missing.py).
 - `astype(dtype)` casts to one Arrow type (komira/_cast.py). `s.str` gives the
   string methods of a string Series and `s.dt` the date and time methods of a
-  timestamp or date32 Series (komira/_accessors.py); on a Series of another
+  timestamp or date32 Series, or the `days` and `total_seconds()` of a duration
+  Series (komira/_accessors.py); on a Series of another
   type each raises `AttributeError`, so `hasattr(s, "str")` is False.
 - The window verbs (`cumsum`, `cummin`, `cummax`, `rank`, `rolling`, `shift`,
   `diff`, `pct_change`) give a
@@ -49,7 +54,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from . import _accessors, _cast, _ops, _refusals, _windows
+from . import _accessors, _cast, _ops, _refusals, _series_dates, _windows
 from ._errors import UnsupportedOperation
 from ._missing import present
 from ._windows import Windows, merged
@@ -254,10 +259,13 @@ class Series:
         return _accessors.StringMethods._of(self)
 
     @property
-    def dt(self) -> _accessors.DatetimeMethods:
-        """The date and time methods of a timestamp or date32 Series
-        (komira/_accessors.py); `AttributeError` for a Series of another type."""
+    def dt(self) -> _accessors.DatetimeMethods | _accessors.TimedeltaMethods:
+        """The date and time methods of a timestamp or date32 Series, or the
+        timedelta methods of a duration Series (komira/_accessors.py);
+        `AttributeError` for a Series of another type."""
         self._check_current()
+        if _accessors.is_timedelta(self._type):
+            return _accessors.TimedeltaMethods._of(self)
         if not _accessors.is_datetimelike(self._type):
             raise AttributeError(_accessors.accessor_message("dt", self._type), name="dt", obj=self)
         return _accessors.DatetimeMethods._of(self)
@@ -569,7 +577,13 @@ class Series:
         left = self._node
         if reflected:
             left, right = right, left
-        if op == "div" and self._type_of(left, windows) in _INTEGERS and self._type_of(right, windows) in _INTEGERS:
+        lfield, rfield = self._frame._field_of(left, windows), self._frame._field_of(right, windows)
+        ltype, rtype = self._frame._type_name(lfield), self._frame._type_name(rfield)
+        if _series_dates.involved(left, ltype, right, rtype):
+            # Dates, timestamps and durations (komira/_series_dates.py).
+            node = _series_dates.arith(op, left, ltype, lfield.tz, right, rtype, rfield.tz)
+            return self._derive(node, theirs)
+        if op == "div" and ltype in _INTEGERS and rtype in _INTEGERS:
             left = _ops.Cast(left, "float64")
         wide_left, wide_right = self._widened(left, right, windows)
         common = self._type_of(wide_left, windows)

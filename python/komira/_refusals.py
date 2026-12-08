@@ -10,7 +10,7 @@ listed here (docs/design/dataframe_surface.md, section 5).
 
 from __future__ import annotations
 
-__all__ = ["DATETIME", "FRAME", "GROUPBY", "MODULE", "SERIES", "STRING", "refused"]
+__all__ = ["DATETIME", "FRAME", "GROUPBY", "MODULE", "SERIES", "STRING", "TIMEDELTA", "refused"]
 
 
 def _rows(*rows: tuple[tuple[str, ...], str]) -> dict[str, str]:
@@ -154,7 +154,7 @@ MODULE = _rows(
         ("merge_ordered",),
         "merge_ordered() fills by row order, which a frame does not have; use merge() then sort_values()",
     ),
-    (("to_datetime", "to_numeric"), "komira.{name}() is not supported; cast a column with s.astype(...)"),
+    (("to_numeric",), "komira.{name}() is not supported; cast a column with s.astype(...)"),
     (("NamedAgg",), 'use a tuple: agg(out=("column", "func"))'),
 )
 
@@ -246,12 +246,11 @@ STRING = _rows(
 DATETIME = _rows(
     (
         (
-            "date",
             "time",
             "timetz",
         ),
-        ".dt.{name} is not supported yet: the engine cannot cast a timestamp to a date or a time of day; "
-        '.dt.floor("D") cuts the time off and stays a timestamp',
+        ".dt.{name} is not supported yet: the engine has no time-of-day type; read .dt.hour, .dt.minute "
+        "and .dt.second",
     ),
     (
         ("tz", "tz_localize", "tz_convert"),
@@ -281,8 +280,21 @@ DATETIME = _rows(
         ".dt.{name}() is not supported: a komira Series is part of a plan, and has no such object",
     ),
     (
-        ("total_seconds", "days", "seconds", "microseconds", "nanoseconds", "components"),
-        ".dt.{name} is of a timedelta, and komira has no timedelta type",
+        (
+            "days",
+            "total_seconds",
+        ),
+        ".dt.{name} is of a duration: take it of the difference of two dates or two timestamps, "
+        "as (b - a).dt.{name}",
+    ),
+    (
+        (
+            "components",
+            "microseconds",
+            "nanoseconds",
+            "seconds",
+        ),
+        ".dt.{name} is of a timedelta; a komira duration has .dt.days and .dt.total_seconds()",
     ),
     (
         ("nanosecond",),
@@ -310,6 +322,34 @@ DATETIME = _rows(
             "is_year_start",
         ),
         ".dt.{name} is not supported yet: the plan has no node for it",
+    ),
+)
+
+# The names the `.dt` accessor of a duration Series does not define.
+TIMEDELTA = _rows(
+    (
+        (
+            "microseconds",
+            "seconds",
+        ),
+        ".dt.{name} is not supported: over an Arrow duration pandas gives a part of the clock, not the "
+        "timedelta's component; take .dt.days and .dt.total_seconds()",
+    ),
+    (
+        (
+            "as_unit",
+            "ceil",
+            "components",
+            "floor",
+            "nanoseconds",
+            "round",
+            "unit",
+        ),
+        ".dt.{name} is not supported yet: a komira duration has .dt.days and .dt.total_seconds()",
+    ),
+    (
+        ("to_pytimedelta",),
+        ".dt.{name}() is not supported: a komira Series is part of a plan, and has no such object",
     ),
 )
 
