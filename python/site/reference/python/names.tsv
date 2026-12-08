@@ -98,6 +98,7 @@ komira.Series.isnull	komira.html#komira.Series.isnull
 komira.Series.notna	komira.html#komira.Series.notna
 komira.Series.notnull	komira.html#komira.Series.notnull
 komira.Series.pct_change	komira.html#komira.Series.pct_change
+komira.Series.quantile	komira.html#komira.Series.quantile
 komira.Series.rank	komira.html#komira.Series.rank
 komira.Series.replace	komira.html#komira.Series.replace
 komira.Series.rolling	komira.html#komira.Series.rolling

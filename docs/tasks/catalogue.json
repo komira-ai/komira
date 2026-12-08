@@ -315,12 +315,9 @@
     "slug": "compute-summary-statistics-column",
     "category": "Aggregate",
     "question": "How do I compute summary statistics of a column?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2367"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "partial"},
+      "sql": {"status": "works"},
       "python": {"status": "partial"},
       "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
@@ -749,14 +746,11 @@
     "slug": "detect-outliers",
     "category": "Clean",
     "question": "How do I detect outliers?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2367"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "partial", "issues": ["komira-ai/komira#2367"]},
-      "python": {"status": "partial"},
-      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2367"]},
+      "sql": {"status": "works"},
+      "python": {"status": "works"},
+      "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },

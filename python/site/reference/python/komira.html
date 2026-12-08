@@ -401,6 +401,7 @@ library the plan cannot be interrupted and a <code class="docutils literal notra
 <li><p><a class="reference external" href="../../examples/reshape-long-data-wide/">How do I reshape long data to wide?</a></p></li>
 <li><p><a class="reference external" href="../../examples/cross-tabulate-two-columns/">How do I cross-tabulate two columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/replace-values-with-null/">How do I replace specific values such as ‘N/A’ with null?</a></p></li>
+<li><p><a class="reference external" href="../../examples/detect-outliers/">How do I detect outliers?</a></p></li>
 <li><p><a class="reference external" href="../../examples/find-duplicate-rows/">How do I find (not drop) duplicate rows?</a></p></li>
 <li><p><a class="reference external" href="../../examples/standardize-inconsistent-category-spellings/">How do I standardize inconsistent category spellings?</a></p></li>
 <li><p><a class="reference external" href="../../examples/convert-column-to-numbers/">How do I convert a column to numbers, turning bad values into null?</a></p></li>
@@ -597,6 +598,7 @@ is “first”. Rows that tie come out in any order: no sort is stable.
 <li><p><a class="reference external" href="../../examples/reshape-long-data-wide/">How do I reshape long data to wide?</a></p></li>
 <li><p><a class="reference external" href="../../examples/cross-tabulate-two-columns/">How do I cross-tabulate two columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/replace-values-with-null/">How do I replace specific values such as ‘N/A’ with null?</a></p></li>
+<li><p><a class="reference external" href="../../examples/detect-outliers/">How do I detect outliers?</a></p></li>
 <li><p><a class="reference external" href="../../examples/find-duplicate-rows/">How do I find (not drop) duplicate rows?</a></p></li>
 <li><p><a class="reference external" href="../../examples/standardize-inconsistent-category-spellings/">How do I standardize inconsistent category spellings?</a></p></li>
 <li><p><a class="reference external" href="../../examples/get-distinct-values-column/">How do I get the distinct values of a column?</a></p></li>
@@ -619,7 +621,8 @@ is “first”. Rows that tie come out in any order: no sort is stable.
 <dl class="py method">
 <dt class="sig sig-object py" id="komira.DataFrame.std">
 <span class="sig-name descname"><span class="pre">std</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">axis</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">skipna</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ddof</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">numeric_only</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.DataFrame" title="komira._frame.DataFrame"><span class="pre">DataFrame</span></a></span></span><a class="headerlink" href="#komira.DataFrame.std" title="Link to this definition">¶</a></dt>
-<dd><p>One row: the sample standard deviation (ddof=1) of each column.</p>
+<dd><p>One row: the standard deviation of each column, the sample one
+(<code class="docutils literal notranslate"><span class="pre">ddof=1</span></code>) or the population one (<code class="docutils literal notranslate"><span class="pre">ddof=0</span></code>); another ddof is refused.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -683,7 +686,8 @@ a column type the writer does not write (<code class="docutils literal notransla
 <dl class="py method">
 <dt class="sig sig-object py" id="komira.DataFrame.var">
 <span class="sig-name descname"><span class="pre">var</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">axis</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">skipna</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ddof</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">numeric_only</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.DataFrame" title="komira._frame.DataFrame"><span class="pre">DataFrame</span></a></span></span><a class="headerlink" href="#komira.DataFrame.var" title="Link to this definition">¶</a></dt>
-<dd><p>One row: the sample variance (ddof=1) of each column.</p>
+<dd><p>One row: the variance of each column, the sample one (<code class="docutils literal notranslate"><span class="pre">ddof=1</span></code>)
+or the population one (<code class="docutils literal notranslate"><span class="pre">ddof=0</span></code>); another ddof is refused.</p>
 </dd></dl>
 
 </dd></dl>
@@ -825,8 +829,9 @@ methods and options of <code class="docutils literal notranslate"><span class="p
 <dl class="py method">
 <dt class="sig sig-object py" id="komira.GroupBy.std">
 <span class="sig-name descname"><span class="pre">std</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ddof</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">numeric_only</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">skipna</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.DataFrame" title="komira.DataFrame"><span class="pre">DataFrame</span></a></span></span><a class="headerlink" href="#komira.GroupBy.std" title="Link to this definition">¶</a></dt>
-<dd><p>Each group’s sample standard deviation (ddof=1), as float64;
-missing for a group of one value.</p>
+<dd><p>Each group’s standard deviation, as float64: the sample one
+(<code class="docutils literal notranslate"><span class="pre">ddof=1</span></code>, missing for a group of one value) or the population one
+(<code class="docutils literal notranslate"><span class="pre">ddof=0</span></code>, 0.0 for a group of one value).</p>
 </dd></dl>
 
 <dl class="py method">
@@ -853,8 +858,9 @@ is 0.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="komira.GroupBy.var">
 <span class="sig-name descname"><span class="pre">var</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ddof</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">numeric_only</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">skipna</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.DataFrame" title="komira.DataFrame"><span class="pre">DataFrame</span></a></span></span><a class="headerlink" href="#komira.GroupBy.var" title="Link to this definition">¶</a></dt>
-<dd><p>Each group’s sample variance (ddof=1), as float64; missing for a
-group of one value.</p>
+<dd><p>Each group’s variance, as float64: the sample one (<code class="docutils literal notranslate"><span class="pre">ddof=1</span></code>,
+missing for a group of one value) or the population one (<code class="docutils literal notranslate"><span class="pre">ddof=0</span></code>,
+0.0 for a group of one value).</p>
 </dd></dl>
 
 </dd></dl>
@@ -1137,6 +1143,25 @@ values are not filled first (<code class="docutils literal notranslate"><span cl
 <p class="rubric">Tested examples</p>
 <ul class="simple">
 <li><p><a class="reference external" href="../../examples/compare-row-previous-row/">How do I compare each row with the previous row (lag, lead, change)?</a></p></li>
+</ul>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="komira.Series.quantile">
+<span class="sig-name descname"><span class="pre">quantile</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">q</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.5</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">interpolation</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'linear'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="headerlink" href="#komira.Series.quantile" title="Link to this definition">¶</a></dt>
+<dd><p>The <code class="docutils literal notranslate"><span class="pre">q</span></code> quantile of the values that are not missing, as a Python
+float, by linear interpolation between the two nearest values (SQL’s
+<code class="docutils literal notranslate"><span class="pre">quantile_cont</span></code>); NaN when the Series has no values. <code class="docutils literal notranslate"><span class="pre">q</span></code> is one number
+from 0 to 1 (0.5 is the median); a list of fractions, and any
+<code class="docutils literal notranslate"><span class="pre">interpolation</span></code> other than “linear”, are refused by name.</p>
+<p>This is the first Series method that runs: pandas gives a scalar, so
+it runs a one-row aggregate over the Series’ frame now, as
+<code class="docutils literal notranslate"><span class="pre">.materialize()</span></code> runs a frame, and returns its value. The Series must
+be numeric or boolean (a boolean counts as 0 and 1).</p>
+<p class="rubric">Tested examples</p>
+<ul class="simple">
+<li><p><a class="reference external" href="../../examples/compute-summary-statistics-column/">How do I compute summary statistics of a column?</a></p></li>
+<li><p><a class="reference external" href="../../examples/detect-outliers/">How do I detect outliers?</a></p></li>
 </ul>
 </dd></dl>
 
@@ -1914,6 +1939,7 @@ line holds the column names, None when it does not. Failures, paths and
 <li><p><a class="reference external" href="../../examples/reshape-long-data-wide/">How do I reshape long data to wide?</a></p></li>
 <li><p><a class="reference external" href="../../examples/cross-tabulate-two-columns/">How do I cross-tabulate two columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/replace-values-with-null/">How do I replace specific values such as ‘N/A’ with null?</a></p></li>
+<li><p><a class="reference external" href="../../examples/detect-outliers/">How do I detect outliers?</a></p></li>
 <li><p><a class="reference external" href="../../examples/find-duplicate-rows/">How do I find (not drop) duplicate rows?</a></p></li>
 <li><p><a class="reference external" href="../../examples/standardize-inconsistent-category-spellings/">How do I standardize inconsistent category spellings?</a></p></li>
 <li><p><a class="reference external" href="../../examples/convert-column-to-numbers/">How do I convert a column to numbers, turning bad values into null?</a></p></li>
