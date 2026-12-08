@@ -15,7 +15,6 @@ from komira._ops._expr import (
     MathFn2,
     Node,
     StringFnN,
-    StringNull,
     StructField,
     UdfCall,
     When,
@@ -30,7 +29,7 @@ def _need_expr(node) -> None:
 def children(node) -> tuple[Node, ...]:
     """The direct children of `node`, in field order (a `When`: each condition, its result, then the default)."""
     _need_expr(node)
-    if isinstance(node, (ColRef, Lit, StringNull)):
+    if isinstance(node, (ColRef, Lit)):
         return ()
     if isinstance(node, (Compare, Arith, BoolOp, MathFn2)):
         return (node.left, node.right)

@@ -74,7 +74,7 @@ def test_every_node_class_is_listed():
     assert names == [
         "ColRef", "Lit", "Compare", "Arith", "BoolOp", "Unary", "RoundDigits", "Cast", "When", "StringOp",
         "Regexp", "StringFn", "StringFnN", "Substring", "MathFn", "MathFn2", "Extract",
-        "StructField", "Alias", "UdfCall", "StringNull",
+        "StructField", "Alias", "UdfCall",
     ], names
 
 

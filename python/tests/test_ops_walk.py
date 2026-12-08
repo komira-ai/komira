@@ -26,7 +26,6 @@ from komira._ops import (
     RoundDigits,
     StringFn,
     StringFnN,
-    StringNull,
     StringOp,
     StructField,
     Substring,
@@ -82,7 +81,6 @@ def one_of_each():
         StructField: StructField(A, "f"),
         Alias: Alias(A, "out"),
         UdfCall: UdfCall(SCALAR, (A, B)),
-        StringNull: StringNull(),
     }
 
 
@@ -101,7 +99,6 @@ def test_children_of_a_leaf_is_empty():
     assert children(A) == (), children(A)
     assert children(ONE) == (), children(ONE)
     assert children(Lit(None)) == (), "a null literal has no children"
-    assert children(StringNull()) == (), "a string null has no children"
 
 
 def test_children_of_two_operand_nodes_are_left_then_right():
@@ -307,7 +304,7 @@ def test_substitute_leaves_sided_references_alone():
 def test_substitute_rebuilds_every_node_class():
     for cls, node in one_of_each().items():
         got = substitute(node, {"a": Lit(9), "b": Lit(9), "c": Lit(9)})
-        if cls in (Lit, StringNull):
+        if cls is Lit:
             assert got is node, "a literal has nothing to replace"
         elif cls is ColRef:
             assert got == Lit(9), got

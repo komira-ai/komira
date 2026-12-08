@@ -4,6 +4,16 @@ clients.
 - `credential.mojo`: the `AwsCredential` value.
 - `sigv4.mojo`: AWS Signature Version 4: header signing, query signing
   (presigned URLs) and a signing key cache.
+- `sigv4_verify.mojo`: the server's side of SigV4: `sigv4_claim` reads which
+  key and scope a request claims, `sigv4_verify` checks its signature, in
+  either form, against that key's secret and the server's clock
+  (`SigV4VerifyContext`), refusing with an `AwsRefusal` that holds AWS's
+  error code; a verified request (`SigV4Verified`) gives the chain of its
+  body's chunk signatures (`SigV4ChunkChain`).
+- `aws_chunked.mojo`: `aws_chunked_framing` and `AwsChunkedDecoder`, the
+  decoder of an aws-chunked request body (S3's three streaming payload
+  types), checking each chunk's signature and the trailer's against the
+  chain, holding one line at a time and none of the data.
 - `credential_chain.mojo`: the AWS SDK default credential provider chain and
   region resolution, reading the STANDARD AWS SDK environment variables and
   shared files only, through the seams of `sources.mojo` (environment, files,
@@ -91,6 +101,14 @@ clients.
   S3 header values no model states.
 """
 
+from .aws_chunked import (
+    AWS_CHUNKED_SIGNED,
+    AWS_CHUNKED_SIGNED_TRAILER,
+    AWS_CHUNKED_UNSIGNED_TRAILER,
+    AwsChunkedDecoder,
+    AwsChunkedFraming,
+    aws_chunked_framing,
+)
 from .aws_codec import (
     AWS_ERROR_CODE_MAX_BYTES,
     AWS_ERROR_MESSAGE_MAX_BYTES,
@@ -375,6 +393,16 @@ from .sigv4 import (
     sigv4_sign_payload_hash,
     sigv4_string_to_sign,
     uri_encode,
+)
+from .sigv4_verify import (
+    SIGV4_MAX_SKEW_SECONDS,
+    AwsRefusal,
+    SigV4ChunkChain,
+    SigV4Claim,
+    SigV4Verified,
+    SigV4VerifyContext,
+    sigv4_claim,
+    sigv4_verify,
 )
 from .sources import (
     AwsClock,

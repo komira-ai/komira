@@ -163,23 +163,13 @@ MODULE = _rows(
 STRING = _rows(
     (
         (
-            "lstrip",
-            "rstrip",
-            "strip",
-        ),
-        ".str.{name}() is not supported yet: the engine trims spaces only, and pandas trims all whitespace",
-    ),
-    (
-        (
             "extractall",
             "findall",
             "get",
             "get_dummies",
             "join",
-            "partition",
             "rpartition",
             "rsplit",
-            "split",
         ),
         ".str.{name}() is not supported yet: the plan has no node for it",
     ),

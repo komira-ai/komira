@@ -1,0 +1,56 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# A TOML 1.0.0 reader: `parse_toml` reads a document's bytes into a
+# `TomlValue` tree (tables keep document order), and refuses every document
+# the specification does not allow with a `TomlError` that names the refusal
+# and its line and column. Tables and arrays nest at most `MAX_NESTING` deep.
+# Floats are read with `proto_codec`'s correctly rounded decimal reader.
+# It reads only the text it is given: no file, network or clock, and no
+# writer. See __init__.mojo.
+#
+# The welded tests:
+# - test_conformance_valid: every vector of tests/vectors/valid/ reads to what
+#   Python's tomllib reads from it (tests/vectors/valid/<name>.json): keys,
+#   kinds and values, floats bit for bit; the directory holds exactly the
+#   listed vectors.
+# - test_conformance_invalid: every vector of tests/vectors/invalid/ is
+#   refused with its listed refusal, line and column; the directory holds
+#   exactly the listed vectors.
+# - test_refusal_lines: a duplicate key and a bad escape are refused with the
+#   line, the column and a message naming the key or the escape, held by
+#   exact text, across CRLF lines, multi-line strings and non-ASCII columns.
+# - test_value: each kind through its accessor and the others refused; a
+#   missing key, an index past the end; key order; references into arrays of
+#   tables; the names every refusal and kind writes; date and time text.
+# - test_scalars: integers at the ends of the range in each base, malformed
+#   numbers, each date and time field past its range, UTF-8 at each length
+#   boundary and each ill-formed form, control characters, string forms.
+# - test_limits: the nesting bound for each way of nesting, held at the
+#   bound and one past it; a table with many keys; empty documents.
+mojo_library(
+    name = "toml",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The full transitive closure of the Mojo libraries this package builds on.
+    deps = [
+        "//src/encoding:encoding",
+        "//src/json:json",
+        "//src/proto_codec:proto_codec",
+        "//src/protobuf:protobuf",
+    ],
+    test_srcs = [
+        "tests/test_conformance_invalid.mojo",
+        "tests/test_conformance_valid.mojo",
+        "tests/test_limits.mojo",
+        "tests/test_refusal_lines.mojo",
+        "tests/test_scalars.mojo",
+        "tests/test_value.mojo",
+    ],
+    test_data = {
+        "tests/test_conformance_invalid.mojo": glob(["tests/vectors/invalid/*.toml"]),
+        "tests/test_conformance_valid.mojo": glob([
+            "tests/vectors/valid/*.json",
+            "tests/vectors/valid/*.toml",
+        ]),
+    },
+    visibility = ["PUBLIC"],
+)
