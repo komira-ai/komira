@@ -6,6 +6,7 @@ load("@komira//tools/build/mojo:download.bzl", "pinned_file")
 load("@komira//tools/build/node:defs.bzl", "c_shared_lib")
 load("@komira//tools/build/platforms:defs.bzl", "DARWIN_ARM64", "LINUX_X86_64")
 load("@komira//tools/build/python:defs.bzl", _py_test = "py_test", _python_binding_test = "python_binding_test", "python_wheel")
+load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 load(":families.bzl", "register", "require_all_run", "test_target_name")
 
 # Every `py_test` and `python_binding_test` below is declared through these two,
@@ -1123,6 +1124,108 @@ python_binding_test(
         "komira//third_party/python:pandas",
         "komira//third_party/python:protobuf",
         "komira//third_party/python:pyarrow",
+    ],
+)
+
+# The frame window answers (window_answers/README.md): the pinned DuckDB writes
+# the tables of window_answers/tables.sql and runs each case of
+# window_answers/cases.sql over them, and window_answers/check.sql holds every
+# answer to the committed window_answers/expected/<case>.tsv byte for byte; no
+# komira code runs in the action. `-c komira_window_answers.write=true` writes
+# the answers without the check, to regenerate them (README.md).
+_WINDOW_ANSWER_CASES = [
+    "cumsum_by_user",
+    "diff_ts",
+    "diff_ts_by_user",
+    "empty_events",
+    "next_kept_start",
+    "rank_bottom",
+    "rank_by_group",
+    "rank_by_group_desc_bottom",
+    "rank_desc",
+    "rank_empty",
+    "rank_keep",
+    "rank_top",
+    "sessions",
+    "shift_int_by_user",
+    "shift_ts",
+    "shift_ts_by_user",
+]
+
+_WINDOW_ANSWER_TABLES = [
+    "empty_events.parquet",
+    "empty_sales.parquet",
+    "events.parquet",
+    "sales.parquet",
+]
+
+_WINDOW_ANSWERS_WRITE = read_config("komira_window_answers", "write", "false") == "true"
+
+sql_oracle(
+    name = "window_answers",
+    srcs = [
+        "window_answers/compare.sql",
+        "window_answers/tables.sql",
+        "window_answers/cases.sql",
+    ] + ([] if _WINDOW_ANSWERS_WRITE else ["window_answers/check.sql"]),
+    inputs = {} if _WINDOW_ANSWERS_WRITE else {
+        "expected/" + c + ".tsv": "window_answers/expected/" + c + ".tsv"
+        for c in _WINDOW_ANSWER_CASES
+    },
+    outputs = _WINDOW_ANSWER_TABLES + [c + ".tsv" for c in _WINDOW_ANSWER_CASES],
+)
+
+# The comparison the check uses (window_answers/compare.sql) held to known
+# pairs (window_answers/compare_check.sql): equal texts are no difference, and
+# a changed cell, an extra or missing row and a missing trailing LF each
+# report the line where the texts part.
+sql_oracle(
+    name = "window_answers_compare_check",
+    srcs = [
+        "window_answers/compare.sql",
+        "window_answers/compare_check.sql",
+    ],
+    outputs = ["compare_check.tsv"],
+)
+
+# What the frame window tests read: the tables the oracle wrote, and the
+# committed answers it held equal to its own (`expected/<case>.tsv`).
+_WINDOW_ANSWER_DATA = dict(
+    {t: ":window_answers[" + t + "]" for t in _WINDOW_ANSWER_TABLES},
+    **{"expected/" + c + ".tsv": "window_answers/expected/" + c + ".tsv" for c in _WINDOW_ANSWER_CASES}
+)
+
+# shift and diff over timestamps (diff a duration), groupby shift and diff,
+# cumsum per group in timestamp order, the lag-filter-lead pattern, and rank
+# with method min, max, average, first and dense and pct=True, of the
+# pandas-shaped frame (test_frame_window_answers.py): each program's answer
+# over the oracle's tables equals the committed DuckDB answer of its case, and
+# pandas' own answer over the same file, NULLs, empty files and ties included.
+python_binding_test(
+    name = "frame_window_answers_test",
+    src = "test_frame_window_answers.py",
+    data = dict({"libkomira": LIBKOMIRA}, **_WINDOW_ANSWER_DATA),
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:pandas",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+)
+
+# The same cases in komira.pl's spelling (test_pl_window_answers.py): shift
+# and diff over timestamps (diff a Duration), cum_sum, shift and diff over
+# a group in timestamp order, rank("ordinal"), the lag-filter-lead pattern;
+# each answer equals the committed DuckDB answer of its case and polars' own.
+python_binding_test(
+    name = "pl_window_answers_test",
+    src = "test_pl_window_answers.py",
+    data = dict({"libkomira": LIBKOMIRA}, **_WINDOW_ANSWER_DATA),
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:polars",
+        "komira//third_party/python:protobuf",
+        _PYARROW[""],
     ],
 )
 

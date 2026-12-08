@@ -54,8 +54,8 @@ EXPRESSION = (
 )
 NEEDS_NUMBER = "{verb} needs a numeric column, and the column {column!r} is {dtype}"
 NOT_READ = (
-    "{verb} reads the column {column!r} of type {dtype}, and the window reads int64, float64 and "
-    'string columns: assign it as one of those first, as df.assign({column}=df["{column}"].astype("int64"))'
+    "{verb} reads the column {column!r} of type {dtype}, and the window reads int64, float64, string and "
+    'timestamp columns: assign it as one of those first, as df.assign({column}=df["{column}"].astype("int64"))'
 )
 
 

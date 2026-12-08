@@ -226,13 +226,13 @@ def test_the_arguments_polars_has_and_komira_does_not_build_are_refused():
 def test_a_column_type_the_windows_do_not_read_is_refused_with_the_cast():
     ordered = frame().sort("id")
     refused(lambda: ordered.with_columns(kpl.col("flag").shift()), UnsupportedOperation,
-            "shift of a column of type bool is not supported yet; cast it to int64, float64 or string")
+            "shift of a column of type bool is not supported yet; cast it to int64, float64, string or a timestamp")
     refused(lambda: ordered.with_columns(kpl.col("u16").shift()), UnsupportedOperation,
-            "shift of a column of type uint16 is not supported yet; cast it to int64, float64 or string")
+            "shift of a column of type uint16 is not supported yet; cast it to int64, float64, string or a timestamp")
     refused(lambda: ordered.with_columns(kpl.col("g").diff()), UnsupportedOperation,
-            "diff of a column of type string is not supported yet; cast it to int64 or float64")
+            "diff of a column of type string is not supported yet; cast it to int64, float64 or a timestamp")
     refused(lambda: ordered.with_columns(kpl.col("u16").diff()), UnsupportedOperation,
-            "diff of a column of type uint16 is not supported yet; cast it to int64 or float64")
+            "diff of a column of type uint16 is not supported yet; cast it to int64, float64 or a timestamp")
 
 
 def test_collect_hands_the_session_plan_bytes_with_no_sql():

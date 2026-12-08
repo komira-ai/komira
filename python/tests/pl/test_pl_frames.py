@@ -18,7 +18,7 @@ plan bytes they are given (as test_pl_verbs.py does). For each verb:
   join) as `schema` names them, derived without running;
 - each refusal raises its class with its full message: a bare column, a
   window or a key that is an expression in `agg`, a join of keys of two types,
-  a window with no row order, a rank by row order, a window of a window;
+  a window with no row order, a rank in random order, a window of a window;
 - `collect()` hands the session the bytes of a `WirePlanEnvelope` that holds
   no SQL text.
 
@@ -771,12 +771,6 @@ def test_rank_average_is_the_mean_of_the_min_and_max_ranks():
 
 
 def test_rank_refusals():
-    refused(
-        lambda: kpl.col("x").rank("ordinal"),
-        UnsupportedOperation,
-        "rank: method='ordinal' breaks ties by row order, and a plan has no row order; use "
-        "method='min', 'max', 'dense' or 'average'",
-    )
     refused(
         lambda: kpl.col("x").rank("random"),
         UnsupportedOperation,

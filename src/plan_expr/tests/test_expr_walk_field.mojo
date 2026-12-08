@@ -443,5 +443,72 @@ def test_unarmed_tags_are_null() raises:
     _is(_x(Expr.agg_fn(AGG_SUM, _c("a"))), "expr", ArrowType.NULL, True)
 
 
+def _ts_schema() raises -> Schema:
+    var sb = SchemaBuilder()
+    sb.add_field(Field.timestamp("us", ArrowType.TIMESTAMP_US, "", True))
+    sb.add_field(Field.timestamp("us_a", ArrowType.TIMESTAMP_US, "", False))
+    sb.add_field(Field.timestamp("us_b", ArrowType.TIMESTAMP_US, "", False))
+    sb.add_field(Field.timestamp("us_tz", ArrowType.TIMESTAMP_US, "UTC", False))
+    sb.add_field(Field.timestamp("dflt_a", ArrowType.TIMESTAMP, "", False))
+    sb.add_field(Field.timestamp("dflt_b", ArrowType.TIMESTAMP, "", True))
+    sb.add_field(Field.timestamp("s_a", ArrowType.TIMESTAMP_S, "", False))
+    sb.add_field(Field.timestamp("s_b", ArrowType.TIMESTAMP_S, "", False))
+    sb.add_field(Field.timestamp("ms_a", ArrowType.TIMESTAMP_MS, "", False))
+    sb.add_field(Field.timestamp("ms_b", ArrowType.TIMESTAMP_MS, "", True))
+    sb.add_field(Field.timestamp("ns_a", ArrowType.TIMESTAMP_NS, "", False))
+    sb.add_field(Field.timestamp("ns_b", ArrowType.TIMESTAMP_NS, "", False))
+    return sb.build()
+
+
+def _ts_field(e: Expr, plan_policy: Bool) raises -> Field:
+    var missing = String("")
+    var f: Field
+    if plan_policy:
+        f = walk_expr_field[PlanColRefFields](e, _ts_schema(), missing)
+    else:
+        f = walk_expr_field[ExecColRefFields](e, _ts_schema(), missing)
+    assert_equal(missing, "")
+    return f^
+
+
+def _ts_diff(left: String, right: String, want: ArrowType, nullable: Bool) raises:
+    var e = _bin(BIN_SUB, _c(left), _c(right))
+    for plan in range(2):
+        var f = _ts_field(e, plan == 1)
+        _is(f, "expr", want, nullable)
+
+
+def test_timestamp_minus_timestamp_is_a_duration_of_the_unit() raises:
+    """`ts - ts` over two timestamps of one unit is the duration of that
+    unit (TIMESTAMP and TIMESTAMP_US give DURATION_US), under both
+    column-reference policies; a timezone on the operand does not leave the
+    duration with one."""
+    _ts_diff("us_a", "us_b", ArrowType.DURATION_US, False)
+    _ts_diff("dflt_a", "us_b", ArrowType.DURATION_US, False)
+    _ts_diff("s_a", "s_b", ArrowType.DURATION_S, False)
+    _ts_diff("ms_a", "ms_a", ArrowType.DURATION_MS, False)
+    _ts_diff("ns_a", "ns_b", ArrowType.DURATION_NS, False)
+    _ts_diff("us_tz", "us_b", ArrowType.DURATION_US, False)
+    assert_equal(_ts_field(_bin(BIN_SUB, _c("us_tz"), _c("us_b")), False).timezone(), "")
+
+
+def test_timestamp_difference_is_nullable_when_either_side_is() raises:
+    """The duration is nullable when the left or the right operand is, and
+    not when neither is."""
+    _ts_diff("us", "us_b", ArrowType.DURATION_US, True)
+    _ts_diff("us_a", "us", ArrowType.DURATION_US, True)
+    _ts_diff("us", "us", ArrowType.DURATION_US, True)
+    _ts_diff("ms_a", "ms_b", ArrowType.DURATION_MS, True)
+    _ts_diff("dflt_b", "dflt_a", ArrowType.DURATION_US, True)
+    _ts_diff("us_a", "us_b", ArrowType.DURATION_US, False)
+
+
+def test_a_timestamp_difference_nests_under_an_alias() raises:
+    """The alias keeps the duration type of the difference it names."""
+    var e = Expr.alias(_bin(BIN_SUB, _c("ms_a"), _c("ms_b")), "gap")
+    var f = _ts_field(e, False)
+    _is(f, "gap", ArrowType.DURATION_MS, True)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
