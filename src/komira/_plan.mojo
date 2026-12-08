@@ -8,7 +8,8 @@ here are the library's rules, as Python's komira.pl writes them:
 - a column is its input field; a literal is int64, float64, string or bool and
   not nullable;
 - a comparison, `&`, `|` and `~` are bool; `+`, `-` and `*` over int64 and
-  float64 are float64 when either side is, int64 otherwise; all nullable;
+  float64 are float64 when either side is, int64 otherwise; `+` of two
+  strings is a string (`_namespaces.string_plus`); all nullable;
 - `count` and `len()` are int64 and not nullable; `mean` is float64; `sum`,
   `min` and `max` are their input's type, nullable; the four are over int64
   and float64 only (the engine's MIN and MAX answer numbers only);
@@ -17,11 +18,17 @@ here are the library's rules, as Python's komira.pl writes them:
   is Int32 or Float32 (komira._types), nullable; `cast` is its target type,
   nullable when its input is or with `strict=False`, a float truncated
   before it becomes an integer;
-- the `.str` and `.dt` functions are typed as `_namespaces` says.
+- the `.str` and `.dt` functions are typed as `_namespaces` says, `when` as
+  `_case` says, and the windows (`over`, `rank`, an aggregate beside rows) as
+  `_window` says.
 
-A group_by's aggregates run as an Aggregate whose outputs are named
+A group_by's aggregates, and a select's whose expressions are aggregates and
+read no column outside them, run as an Aggregate whose outputs are named
 `__komira_agg_<i>`, under a Project that names them; a `sum` is 0 where the
-engine's is NULL (no values), as in polars.
+engine's is NULL (no values), as in polars. `select`, `with_columns` and
+`filter` gather the windows of their expressions and build them under their
+own node (`_window`): an aggregate beside a column there is broadcast over the
+rows, as in polars.
 
 A scan of a binding reads the binding's schema with the layout it declares
 (columnar or row); one that declares neither is refused (RESULT_NOT_READ), as
@@ -30,8 +37,9 @@ the version that carries one; without, of version 4.
 
 What the library would refuse for a reason a user can fix here is refused by
 name first, at stage BIND: a column that is not there (COLUMN_NOT_FOUND), an
-operator over a type it has no rule for, a cast or a fill_null the engine
-does not run, or an aggregate where none may be (EXPRESSION_UNSUPPORTED), and
+operator over a type it has no rule for, a cast, a fill_null or a when the
+engine does not run, or an aggregate or a window where none may be
+(EXPRESSION_UNSUPPORTED), and
 two outputs of one verb with one name (NAME_DUPLICATED). An argument no verb
 takes is refused at stage SETUP (ARGUMENT_INVALID).
 """
@@ -116,7 +124,8 @@ from plan_proto.plan_vocabulary import (
 )
 from proto_codec import encode_proto
 
-from ._namespaces import arguments, is_namespaced, name_of, namespaced
+from ._case import when_typed
+from ._namespaces import _quoted, arguments, is_namespaced, name_of, namespaced, string_plus
 from ._types import (
     ARROW_BOOL,
     ARROW_FLOAT32,
@@ -152,7 +161,23 @@ from .expr import (
     _IS_NULL,
     _LEN,
     _NOT,
+    _NULL,
+    _OVER,
+    _RANK,
+    _SLOT,
     _STRING,
+    _WHEN,
+)
+from ._window import (
+    Windows,
+    broadcasts,
+    first_aggregate,
+    gather,
+    order_of,
+    refuse_windows,
+    resorted,
+    slot_typed,
+    windowed,
 )
 
 comptime FORMAT_VERSION: UInt32 = 4
@@ -350,8 +375,10 @@ def output_name(e: Expr) -> String:
         return e._text
     if e._kind == _LEN:
         return "len"
-    if e._kind == _INT or e._kind == _FLOAT or e._kind == _STRING or e._kind == _BOOL:
+    if e._kind == _INT or e._kind == _FLOAT or e._kind == _STRING or e._kind == _BOOL or e._kind == _NULL:
         return "literal"
+    if e._kind == _WHEN:
+        return output_name(e._args[1])
     return output_name(e._args[0])
 
 
@@ -385,6 +412,26 @@ def describe(e: Expr) -> String:
         return describe(e._args[0]) + '.cast("' + e._text + '")'
     if is_namespaced(e):
         return describe(e._args[0]) + "." + name_of(e) + "(" + arguments(e) + ")"
+    if e._kind == _NULL:
+        return "None"
+    if e._kind == _WHEN:
+        var text = String("")
+        for i in range(len(e._args) // 2):
+            text += "when(" + describe(e._args[2 * i]) + ").then(" + describe(e._args[2 * i + 1]) + ")."
+        return text + "otherwise(" + describe(e._args[len(e._args) - 1]) + ")"
+    if e._kind == _OVER:
+        var keys = String("")
+        for i in range(1, len(e._args)):
+            if i == 1 + Int(e._int):
+                keys += "order_by=[" if i == 1 else ", order_by=["
+            elif i > 1:
+                keys += ", "
+            keys += '"' + e._args[i]._text + '"'
+        return describe(e._args[0]) + ".over(" + keys + ("]" if len(e._args) > 1 + Int(e._int) else "") + ")"
+    if e._kind == _RANK:
+        return describe(e._args[0]) + ".rank(" + _quoted(e._text) + (", descending=True" if e._bool else "") + ")"
+    if e._kind == _SLOT:
+        return describe(e._args[0])
     return "(" + describe(e._args[0]) + " " + _op_name(e._op) + " " + describe(e._args[1]) + ")"
 
 
@@ -436,7 +483,9 @@ def _is_aggregate(e: Expr) -> Bool:
 
 
 def _reads_a_column(e: Expr) -> Bool:
-    if e._kind == _COL:
+    """Whether `e` reads a column of the frame: names one, or is a window,
+    which reads the frame's rows."""
+    if e._kind == _COL or e._kind == _OVER or e._kind == _RANK:
         return True
     for a in e._args:
         if _reads_a_column(a):
@@ -487,6 +536,17 @@ def scalar(e: Expr, fields: List[WireField]) raises KomiraError -> Typed:
                     describe(e) + ": " + _op_name(op) + " combines Boolean expressions, not " + type_name(left.field) + " and " + type_name(right.field),
                 )
             return Typed(_binary(op, left.expr.copy(), right.expr.copy()), field("expr", ARROW_BOOL, DTypeCode._DT_BOOL, True))
+        if op == BinaryOp.BIN_ADD and (is_string(left.field.arrow_type_id) or is_string(right.field.arrow_type_id)):
+            if not is_string(left.field.arrow_type_id) or not is_string(right.field.arrow_type_id):
+                raise _refuse(
+                    EXPRESSION_UNSUPPORTED,
+                    describe(e) + ": + joins two String expressions, not " + type_name(left.field) + " and " + type_name(right.field),
+                )
+            var literals = e._args[0]._kind == _STRING and e._args[1]._kind == _STRING
+            return Typed(
+                string_plus(left.expr, e._args[0]._kind == _STRING, right.expr, e._args[1]._kind == _STRING),
+                field("string_fn_n" if literals else "case", ARROW_STRING, 0, True),
+            )
         if op == BinaryOp.BIN_ADD or op == BinaryOp.BIN_SUB or op == BinaryOp.BIN_MUL:
             if not _is_number(left.field) or not _is_number(right.field):
                 raise _refuse(
@@ -508,6 +568,10 @@ def scalar(e: Expr, fields: List[WireField]) raises KomiraError -> Typed:
         return _cast(e, fields)
     if is_namespaced(e):
         return namespaced(e, fields)
+    if e._kind == _WHEN:
+        return when_typed(e, fields)
+    if e._kind == _SLOT:
+        return slot_typed(e, fields)
     raise _refuse(
         EXPRESSION_UNSUPPORTED,
         describe(e) + " is an aggregate; aggregates go in group_by(...).agg(...), or in a select of aggregates only",
@@ -672,7 +736,8 @@ def filter(var input: Node, predicates: List[Expr]) raises KomiraError -> Node:
     var predicate = predicates[0].copy()
     for i in range(1, len(predicates)):
         predicate = predicate & predicates[i]
-    var t = scalar(predicate, input.fields)
+    var w = Windows("filter", input.fields, List[String]())
+    var t = scalar(gather(predicate, w, List[String](), False), w.fields())
     if t.field.arrow_type_id != ARROW_BOOL:
         raise _refuse(
             EXPRESSION_UNSUPPORTED,
@@ -680,9 +745,20 @@ def filter(var input: Node, predicates: List[Expr]) raises KomiraError -> Node:
         )
     var p = List[WireExpr]()
     p.append(t.expr.copy())
-    var plan = _plan(input.fields.copy(), 2)
-    plan.filter.append(WireFilterNode(p^, _child(input.plan.copy()), False, None))
-    return Node(plan^, input.fields.copy())
+    if not w.gathered():
+        var plan = _plan(input.fields.copy(), 2)
+        plan.filter.append(WireFilterNode(p^, _child(input.plan.copy()), False, None))
+        return Node(plan^, input.fields.copy())
+    # The rows where the predicate over the windows is true, then the frame's
+    # columns.
+    var order = order_of(input.plan)
+    var items = List[Typed]()
+    for f in input.fields:
+        items.append(Typed(col_ref(f.name), f.copy()))
+    var below = windowed(input^, w)
+    var plan = _plan(below.fields.copy(), 2)
+    plan.filter.append(WireFilterNode(p^, _child(below.plan.copy()), False, None))
+    return resorted(_project(Node(plan^, below.fields.copy()), items^), order)
 
 
 def _project(var input: Node, var items: List[Typed]) -> Node:
@@ -701,12 +777,17 @@ def select(var input: Node, exprs: List[Expr]) raises KomiraError -> Node:
         raise _refuse(EXPRESSION_UNSUPPORTED, "select needs at least one expression")
     var aggregates = 0
     var reads = False
+    var held = Optional[Expr](None)
+    var broadcast = False
     var names = List[String]()
     for e in exprs:
         if _is_aggregate(e):
             aggregates += 1
         if _reads_a_column(e) or _is_aggregate(e):
             reads = True
+        if not held:
+            held = first_aggregate(e)
+        broadcast = broadcast or broadcasts(e)
         names.append(output_name(e))
     _check_unique("select", names)
     if not reads:
@@ -714,25 +795,39 @@ def select(var input: Node, exprs: List[Expr]) raises KomiraError -> Node:
             EXPRESSION_UNSUPPORTED,
             "select of literals only has no column to give its rows; select a column with them, or use with_columns",
         )
-    if aggregates == len(exprs):
-        return aggregate(input^, List[String](), exprs)
-    if aggregates > 0:
+    if held and not broadcast:
+        # Aggregates that read no column beside them: one row.
+        if aggregates == len(exprs):
+            return aggregate(input^, List[String](), exprs, "select")
+        if aggregates > 0:
+            raise _refuse(
+                EXPRESSION_UNSUPPORTED,
+                "select mixes aggregates with other expressions; put the aggregates in group_by(...).agg(...)",
+            )
         raise _refuse(
             EXPRESSION_UNSUPPORTED,
-            "select mixes aggregates with other expressions; put the aggregates in group_by(...).agg(...)",
+            describe(held.value()) + " is an aggregate; aggregates go in group_by(...).agg(...), or in a select of aggregates only",
         )
+    var w = Windows("select", input.fields, names)
     var items = List[Typed]()
     for e in exprs:
-        items.append(item(e, input.fields))
-    return _project(input^, items^)
+        var g = gather(e, w, List[String](), False)
+        items.append(item(g, w.fields()))
+    if not w.gathered():
+        return _project(input^, items^)
+    var order = order_of(input.plan)
+    return resorted(_project(windowed(input^, w), items^), order)
 
 
 def with_columns(var input: Node, exprs: List[Expr]) raises KomiraError -> Node:
     var names = List[String]()
-    var added = List[Typed]()
     for e in exprs:
         names.append(output_name(e))
-        added.append(item(e, input.fields))
+    var w = Windows("with_columns", input.fields, names)
+    var added = List[Typed]()
+    for e in exprs:
+        var g = gather(e, w, List[String](), False)
+        added.append(item(g, w.fields()))
     _check_unique("with_columns", names)
     var items = List[Typed]()
     for f in input.fields:
@@ -750,7 +845,10 @@ def with_columns(var input: Node, exprs: List[Expr]) raises KomiraError -> Node:
                 present = True
         if not present:
             items.append(added[i].copy())
-    return _project(input^, items^)
+    if not w.gathered():
+        return _project(input^, items^)
+    var order = order_of(input.plan)
+    return resorted(_project(windowed(input^, w), items^), order)
 
 
 @fieldwise_init
@@ -760,7 +858,8 @@ struct _Agg(Copyable, Movable):
     var out: Typed
 
 
-def _one_agg(e: Expr, index: Int, fields: List[WireField]) raises KomiraError -> _Agg:
+def _one_agg(e: Expr, index: Int, fields: List[WireField], verb_name: String) raises KomiraError -> _Agg:
+    refuse_windows(e, verb_name, False)
     var name = output_name(e)
     var inner = e.copy()
     while inner._kind == _ALIAS:
@@ -809,9 +908,10 @@ def _one_agg(e: Expr, index: Int, fields: List[WireField]) raises KomiraError ->
     return _Agg(wire^, f^, Typed(_alias(_zero_when_null(slot, zero^), name), out^))
 
 
-def aggregate(var input: Node, keys: List[String], aggs: List[Expr]) raises KomiraError -> Node:
+def aggregate(var input: Node, keys: List[String], aggs: List[Expr], verb_name: String = "agg") raises KomiraError -> Node:
     """`aggs` over the groups of `keys` (one group when there are none): an
-    Aggregate, then the Project that names its outputs."""
+    Aggregate, then the Project that names its outputs. `verb_name` names
+    the verb in a refusal of a window."""
     if len(aggs) == 0:
         raise _refuse(EXPRESSION_UNSUPPORTED, "agg needs at least one aggregate")
     var names = List[String]()
@@ -827,7 +927,7 @@ def aggregate(var input: Node, keys: List[String], aggs: List[Expr]) raises Komi
     var agg_exprs = List[WireAggExpr]()
     for i in range(len(aggs)):
         names.append(output_name(aggs[i]))
-        var a = _one_agg(aggs[i], i, input.fields)
+        var a = _one_agg(aggs[i], i, input.fields, verb_name)
         agg_exprs.append(a.wire.copy())
         agg_fields.append(a.slot.copy())
         items.append(a.out.copy())
