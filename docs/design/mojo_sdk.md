@@ -246,7 +246,7 @@ its credential. The behaviour, as the package README states it:
   (python/komira/_text.py). `+` of a String and a number is refused by name.
 - **Case logic and windows.** **EXISTS** (slice 3). `when(...).then(...).otherwise(...)` (a CASE
   typed as `fill_null`, a NULL value of any type), `over` (an aggregate per partition, a
-  partition-by node of its own) and `rank("average" | "min" | "max" | "dense")`, and an aggregate
+  partition-by node of its own) and `rank("average" | "min" | "max" | "dense" | "ordinal")`, and an aggregate
   beside a column broadcast over the frame; a window under a sort sorts again on top. Names,
   semantics and refusals are komira.pl's. The windows that read rows in order (`cum_*`,
   `rolling_*`, `shift`, `diff`) are next.

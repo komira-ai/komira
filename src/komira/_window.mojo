@@ -24,7 +24,9 @@ How each answer is built:
 - `rank` orders by its own value, NULLs last: "min" is RANK, "dense"
   DENSE_RANK, "max" the count of the partition's values that are not NULL
   less the RANK in the other direction, plus 1, and "average" the mean of the
-  "min" and "max" ranks (their sum halved, a Float64); a NULL ranks NULL;
+  "min" and "max" ranks (their sum halved, a Float64); "ordinal" is
+  ROW_NUMBER ordered by the value and then by the order of the
+  `over(order_by=...)` around it, else of the frame's sort; a NULL ranks NULL;
 - an argument that is not a column is computed into a column of its own
   first, and windows that are the same are one column.
 
@@ -36,8 +38,8 @@ Refused by name, with Python's message: `over` with no partition key and no
 `order_by`, or with a key named twice (ARGUMENT_INVALID); a `mapping_strategy`
 other than "group_to_rows", `over` inside `over`, a window inside an aggregate
 or in `group_by(...).agg(...)`, a window over another window's result, and
-`rank` by "ordinal" or "random", with a `seed` or of an aggregate
-(EXPRESSION_UNSUPPORTED); another rank method (ARGUMENT_INVALID).
+`rank` by "ordinal" with neither order, by "random", with a `seed` or of an
+aggregate (EXPRESSION_UNSUPPORTED); another rank method (ARGUMENT_INVALID).
 """
 
 from komira_error import EXPRESSION_UNSUPPORTED, KomiraError
@@ -82,14 +84,16 @@ comptime _METHODS = "'average', 'min', 'max', 'dense', 'ordinal', 'random'"
 @fieldwise_init
 struct _Win(Copyable, Movable):
     """One window: `func` of the column `column` ("" for none) over the
-    partitions of `keys`, ordered by `order` (no key, or one) descending when
-    `descending`; `field` is its column."""
+    partitions of `keys`, ordered by `order`, each key descending when
+    `descending` says and with its NULLs first when `nulls_first` says (empty:
+    the engine's default); `field` is its column."""
 
     var func: Int
     var column: String
     var keys: List[String]
     var order: List[String]
     var descending: List[Bool]
+    var nulls_first: List[Bool]
     var field: WireField
 
 
@@ -121,19 +125,24 @@ struct Windows(Movable):
     frame's (Python's `Windows`): `pre`, arguments computed into a column of
     their own over the frame, and `wins`, the windows over the frame and
     `pre`. A gathered column takes a name no column of the frame and no
-    output of the verb has."""
+    output of the verb has. `frame_order` is the frame's sort, and
+    `over_order` the `order_by` of the `over` being gathered."""
 
     var verb: String
     var frame: List[WireField]
+    var frame_order: Optional[Order]
+    var over_order: Optional[Order]
     var pre: List[Typed]
     var _pre_keys: List[String]
     var wins: List[_Win]
     var _win_keys: List[String]
     var _taken: List[String]
 
-    def __init__(out self, verb: String, frame: List[WireField], outputs: List[String]):
+    def __init__(out self, verb: String, frame: List[WireField], outputs: List[String], frame_order: Optional[Order]):
         self.verb = verb
         self.frame = frame.copy()
+        self.frame_order = frame_order.copy()
+        self.over_order = None
         self.pre = List[Typed]()
         self._pre_keys = List[String]()
         self.wins = List[_Win]()
@@ -200,21 +209,56 @@ struct Windows(Movable):
         partitions of `keys`, ordered by the column `order` ("" for none);
         `typed` is its field, renamed. Windows that are the same are one
         column."""
-        var key = String(func) + ":" + column + ":" + order + (":d:" if descending else ":a:")
+        var by = List[String]()
+        var down = List[Bool]()
+        if order != "":
+            by.append(order)
+            down.append(descending)
+        return self.ordered_window(func, column, keys, by, down, List[Bool](), typed)
+
+    def ordered_window(
+        mut self,
+        func: Int,
+        column: String,
+        keys: List[String],
+        order: List[String],
+        descending: List[Bool],
+        nulls_first: List[Bool],
+        typed: WireField,
+    ) -> String:
+        """`window` ordered by the columns `order`, each descending when
+        `descending` says and with its NULLs first when `nulls_first` says
+        (empty: the engine's default)."""
+        var key = String(func) + ":" + column
+        for i in range(len(order)):
+            key += ":" + String(order[i].byte_length()) + ":" + order[i] + (":d" if descending[i] else ":a")
+        for b in nulls_first:
+            key += ":f" if b else ":l"
+        key += "|"
         for k in keys:
             key += String(k.byte_length()) + ":" + k
         for i in range(len(self._win_keys)):
             if self._win_keys[i] == key:
                 return self.wins[i].field.name
         var name = self._slot("__komira_win")
-        var by = List[String]()
-        var down = List[Bool]()
-        if order != "":
-            by.append(order)
-            down.append(descending)
-        self.wins.append(_Win(func, column, keys.copy(), by^, down^, _renamed(typed, name)))
+        self.wins.append(
+            _Win(func, column, keys.copy(), order.copy(), descending.copy(), nulls_first.copy(), _renamed(typed, name))
+        )
         self._win_keys.append(key)
         return name
+
+    def order(self, what: String) raises KomiraError -> Order:
+        """The order a window that reads the rows in order reads them in: the
+        `order_by` of the `over` around it, else the frame's sort (Python's
+        `Scope.order`)."""
+        if self.over_order:
+            return self.over_order.value().copy()
+        if not self.frame_order:
+            raise unsupported(
+                self.verb + ": " + what + " reads the rows in order, and a plan promises no row order unless it is "
+                + "sorted; sort(...) the frame first, or give the order with .over(..., order_by=...)"
+            )
+        return self.frame_order.value().copy()
 
 
 def _slot_of(name: String, of: Expr) -> Expr:
@@ -273,13 +317,12 @@ def _check_over(e: Expr) raises KomiraError:
 def _check_rank(e: Expr) raises KomiraError:
     """The refusals Python's `rank` raises when it is called."""
     var method = e._text
-    if method != "average" and method != "min" and method != "max" and method != "dense":
-        if method != "ordinal" and method != "random":
+    if method != "average" and method != "min" and method != "max" and method != "dense" and method != "ordinal":
+        if method != "random":
             raise invalid("rank: method must be one of " + _METHODS + ", not " + _quoted(method))
-        var how = "by row order" if method == "ordinal" else "at random"
         raise unsupported(
-            "rank: method=" + _quoted(method) + " breaks ties " + how
-            + ", and a plan has no row order; use method='min', 'max', 'dense' or 'average'"
+            "rank: method='random' breaks ties at random, and a plan has no row order; "
+            + "use method='min', 'max', 'dense' or 'average'"
         )
     if e._op != 0:
         raise unsupported("rank: seed= is for method='random', which is not supported")
@@ -372,11 +415,22 @@ def _over(e: Expr, mut w: Windows, in_over: Bool) raises KomiraError -> Expr:
             if k == name:
                 raise invalid("over: a partition key is named more than once")
         keys.append(name)
+    var order = List[String]()
     for i in range(1 + count, len(e._args)):
         _ = _find(w.frame, e._args[i]._text)
+        order.append(e._args[i]._text)
     if in_over:
         raise unsupported(w.verb + ": over() inside over() is not supported")
-    return _slot_of(e, gather(e._args[0], w, keys, True))
+    if len(order) > 0:
+        var down = List[Bool]()
+        var first = List[Bool]()
+        for _ in range(len(order)):
+            down.append(e._bool)
+            first.append(e._op == 0)
+        w.over_order = Order(order^, down^, first^)
+    var out = gather(e._args[0], w, keys, True)
+    w.over_order = None
+    return _slot_of(e, out)
 
 
 def _ranked(mut w: Windows, e: Expr, func: Int, keys: List[String], key: String, descending: Bool) -> Expr:
@@ -391,7 +445,21 @@ def _rank(e: Expr, mut w: Windows, keys: List[String], in_over: Bool) raises Kom
     var down = e._bool
     var method = e._text
     var value: Expr
-    if method == "min":
+    if method == "ordinal":
+        # Ties go in the order the rows are read in.
+        var order = w.order("rank(method=" + _quoted(method) + ")")
+        var by = List[String]()
+        var directions = List[Bool]()
+        var first = List[Bool]()
+        by.append(key)
+        directions.append(down)
+        first.append(False)
+        for i in range(len(order.keys)):
+            by.append(order.keys[i])
+            directions.append(order.descending[i])
+            first.append(order.nulls_first[i])
+        value = _slot_of(w.ordered_window(WindowFn.PF_ROW_NUMBER, "", keys, by, directions, first, _int64("")), e)
+    elif method == "min":
         value = _ranked(w, e, WindowFn.PF_RANK, keys, key, down)
     elif method == "dense":
         value = _ranked(w, e, WindowFn.PF_DENSE_RANK, keys, key, down)
@@ -418,11 +486,20 @@ def slot_typed(e: Expr, fields: List[WireField]) raises KomiraError -> Typed:
 # --- the plan ------------------------------------------------------------------
 
 
-def partition_by(var input: Node, keys: List[String], order: List[String], descending: List[Bool], func: Int, column: String, appended: WireField) -> Node:
+def partition_by(
+    var input: Node,
+    keys: List[String],
+    order: List[String],
+    descending: List[Bool],
+    nulls_first: List[Bool],
+    func: Int,
+    column: String,
+    appended: WireField,
+) -> Node:
     """`input` with the column `appended`: the window `func` of `column`
-    ("" for none) over the partitions of `keys`, ordered by `order` (its frame
-    the rows up to the current one and its peers) or unordered (its frame the
-    whole partition)."""
+    ("" for none) over the partitions of `keys`, ordered by `order` with
+    `descending` and `nulls_first` (its frame the rows up to the current one
+    and its peers) or unordered (its frame the whole partition)."""
     var frame: WireFrame
     if len(order) > 0:
         frame = WireFrame(
@@ -445,7 +522,7 @@ def partition_by(var input: Node, keys: List[String], order: List[String], desce
     fields.append(appended.copy())
     var plan = _plan(fields.copy(), 11)
     plan.partition_by.append(
-        WirePartitionByNode(keys.copy(), order.copy(), descending.copy(), exprs^, _child(input.plan.copy()), List[Bool]())
+        WirePartitionByNode(keys.copy(), order.copy(), descending.copy(), exprs^, _child(input.plan.copy()), nulls_first.copy())
     )
     return Node(plan^, fields^)
 
@@ -466,7 +543,7 @@ def windowed(var input: Node, w: Windows) -> Node:
             items.append(Typed(_alias(p.expr.copy(), p.field.name), p.field.copy()))
         node = _project(node^, items^)
     for win in w.wins:
-        node = partition_by(node^, win.keys, win.order, win.descending, win.func, win.column, win.field)
+        node = partition_by(node^, win.keys, win.order, win.descending, win.nulls_first, win.func, win.column, win.field)
     return node^
 
 
