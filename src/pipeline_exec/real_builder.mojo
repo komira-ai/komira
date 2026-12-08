@@ -30,6 +30,9 @@
 #            SOURCE_JSONL         the batches the spec's file is read into at
 #                                 the spec's schema, served as a `BatchSource`
 #                                 (`source_jsonl`)
+#            SOURCE_ARROW_IPC     the batches of the spec's Arrow IPC file, cut
+#                                 to the spec's columns, served as a
+#                                 `BatchSource` (`source_arrow_ipc`)
 #   op       OP_FILTER            `FilterOp`  (`op_filter`)
 #            OP_PROJECT           `MapOp`     (`op_project`)
 #            OP_LIMIT             `LimitOp`   (`op_limit`)
@@ -180,6 +183,7 @@ from physical_plan.physical_plan import (
     PartitionTopNSinkData,
     SINK_ORIENT_COLUMNAR,
     SINK_ORIENT_DICT_ENCODED,
+    SOURCE_ARROW_IPC,
     SOURCE_BATCH,
     SOURCE_CONCAT,
     SOURCE_CSV,
@@ -210,6 +214,7 @@ from .sink_sort import SortSink
 from .sink_partition_topn import PartitionTopNPipelineSink
 from .sink_window import WindowSink
 from .sink_string_group_agg import StringGroupAggSink
+from .source_arrow_ipc import build_arrow_ipc_source
 from .source_batch import BatchSource
 from .source_csv import build_csv_source
 from .source_iceberg import build_iceberg_source
@@ -619,6 +624,10 @@ struct RealBuilder[
             return Self.Source.second(build_iceberg_source(spec, morsel_rows))
         if desc.source_kind == SOURCE_JSONL:
             return Self.Source.second(build_jsonl_source(spec, morsel_rows))
+        if desc.source_kind == SOURCE_ARROW_IPC:
+            return Self.Source.second(
+                build_arrow_ipc_source(spec, morsel_rows)
+            )
         if desc.source_kind == SOURCE_SINK_OUTPUT:
             if len(spec.dep_seg_ids) != 1:
                 raise Error(
@@ -667,8 +676,8 @@ struct RealBuilder[
             + " of segment "
             + String(desc.seg_id)
             + " is not served (SOURCE_PARQUET, SOURCE_BATCH,"
-            " SOURCE_SINK_OUTPUT, SOURCE_CSV, SOURCE_ICEBERG, SOURCE_CONCAT and"
-            " SOURCE_JSONL are)"
+            " SOURCE_SINK_OUTPUT, SOURCE_CSV, SOURCE_ICEBERG, SOURCE_CONCAT,"
+            " SOURCE_JSONL and SOURCE_ARROW_IPC are)"
         )
 
     def build_op(

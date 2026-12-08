@@ -41,7 +41,9 @@ struct Files(Copyable, Movable, Writable):
         writer.write(self._location)
 
     def _wire(self) -> List[UInt8]:
-        """The source as `komira.plan.v1.WireBoundSource` bytes (`_encode`)."""
+        """The source as `komira.plan.v1.WireBoundSource` bytes (`_encode`):
+        what a frame over a `files` value will send with its credential, once
+        `scan_parquet` takes one."""
         return self._bytes.copy()
 
 
