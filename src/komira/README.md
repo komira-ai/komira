@@ -74,7 +74,8 @@ Names and behaviour follow polars, and komira's Python frames (`komira.pl`):
   (0 over no values, as in polars), `mean`, `min` and `max` over Int64 and
   Float64, `count` (the values that are not NULL) and `komira.len()` (the
   rows). A `select` of aggregates
-  only gives one row.
+  only gives one row; an aggregate beside a column is broadcast over the
+  rows ([Case logic and windows](#case-logic-and-windows)).
 - `sort("k", descending=True, nulls_last=True)`: ascending and NULLs first by
   default, as in polars. There is no row order without `sort`, so `head(n)`
   (5 by default) on an unsorted frame keeps some `n` rows.
@@ -82,7 +83,8 @@ Names and behaviour follow polars, and komira's Python frames (`komira.pl`):
 `collect` reads the files' schema, checks every name and type, and refuses at
 stage `BIND` a column that is not there (`COLUMN_NOT_FOUND`, naming the
 columns) and an expression it builds no plan for (`EXPRESSION_UNSUPPORTED`,
-naming it): an operator over another type, or an aggregate outside `agg`.
+naming it): an operator over another type, or an expression over an aggregate
+in a `select` of aggregates.
 
 ```mojo
 import komira
@@ -296,6 +298,75 @@ try:
 except e:
     why = String(e)
 assert_equal(why, "str.contains: a regular expression pattern is not supported yet; match the text itself with str.contains(pattern, literal=True)")
+```
+
+## Case logic and windows
+
+`when`, `over` and `rank` take polars' names and do what komira's Python
+frames do:
+
+- `when(condition).then(value)`, more `.when(...).then(...)`, and
+  `.otherwise(value)` give the value of the first branch whose condition is
+  true, else the `otherwise` value. A NULL condition is not true, and
+  `then(None)` gives NULL. The values are numbers, in polars' common type of
+  them (two Int literals are an Int32), or strings; a Boolean value, strings
+  beside numbers and a condition that is not a Boolean are refused
+  (`EXPRESSION_UNSUPPORTED`). The output name is the first `then` value's.
+- `expr.over("a")`, or `over(["a", "b"])`, computes the aggregates inside per
+  partition of those columns and gives every row its partition's answer.
+  Without `over`, an aggregate beside the rows of `select`, `with_columns`
+  or `filter` is the whole frame's, broadcast over them. As in
+  `group_by(...).agg(...)`, `sum`, `mean`, `min` and `max` are over Int64 and
+  Float64, and a `sum` of NULLs is 0. `order_by` names columns and changes no
+  aggregate or rank.
+- `rank("average" | "min" | "max" | "dense", descending=...)` ranks each
+  value among the frame's, or its partition's inside `over`; "average" is a
+  Float64 and the others an Int64 (polars: UInt32). A NULL ranks NULL.
+  "ordinal" and "random" break ties by row order, which a plan does not
+  have, and are refused (`EXPRESSION_UNSUPPORTED`).
+
+A window does not change the number of rows, and a sorted frame stays sorted
+through it. A window inside an aggregate, a window of a window's result, and
+a window in `group_by(...).agg(...)` are refused (`EXPRESSION_UNSUPPORTED`).
+
+```mojo
+from komira import col, scan_csv, when
+from std.testing import assert_equal
+
+with open("orders.csv", "w") as f:
+    f.write("id,customer,amount\n1,ana,120\n2,bo,80\n3,cy,45\n4,ana,200\n5,bo,\n")
+var orders = scan_csv("orders.csv")
+var size = (
+    when(col("amount") >= 100).then("large")
+    .when(col("amount") >= 50).then("medium")
+    .when(col("amount").is_null()).then(None)
+    .otherwise("small")
+)
+var sized = orders.with_columns(size.alias("size")).sort("id").collect()
+assert_equal(sized.table().value_str(3, 0), "large")
+assert_equal(sized.table().value_str(3, 2), "small")
+assert_equal(orders.filter(size.is_null()).collect().num_rows(), 1)
+
+var ranked = (
+    orders.with_columns(
+        col("amount").sum().over("customer").alias("total"),
+        col("amount").rank("min", descending=True).over("customer").alias("place"),
+    )
+    .sort("id")
+    .select("id", "total", "place")
+    .collect()
+)
+assert_equal(ranked.table().value_i64(1, 0), 320)
+assert_equal(ranked.table().value_i64(2, 0), 2)
+assert_equal(ranked.table().value_i64(2, 3), 1)
+assert_equal(ranked.table().value_i64(1, 4), 80)
+assert_equal(orders.filter(col("amount") > col("amount").mean()).collect().num_rows(), 2)
+var why = String("")
+try:
+    _ = orders.group_by("customer").agg(col("amount").sum().over("id")).collect()
+except e:
+    why = String(e)
+assert_equal(why, "agg: over() is a window, which is not supported inside group_by().agg(); compute it with with_columns(...) first")
 ```
 
 ## Floor division, remainders and ranges

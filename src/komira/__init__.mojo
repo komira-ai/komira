@@ -12,7 +12,9 @@ engine's shared library.
 `unique`, `drop_nulls`) take `Expr`s built with `col`, `lit` and `len`, with
 polars' string functions under `.str` and temporal ones under `.dt`;
 `collect` runs it as a logical plan, and `sink_parquet`, `sink_csv` and
-`sink_ndjson` write its rows to a file. Beside it,
+`sink_ndjson` write its rows to a file. `when(...).then(...).otherwise(...)`
+picks a value by conditions, and `Expr.over` and `Expr.rank` compute
+windows. Beside it,
 `Session` is one engine for SQL (`add_sql_binding` with a `files` source, then
 `sql`). Both answer a `Result`. Every call raises komira_error's
 `KomiraError`. `len` is polars' name, so `from komira import len` hides the
@@ -20,7 +22,13 @@ builtin; `import komira` and `komira.len()` keep both. The engine is libkomira, 
 this package compiles no engine code.
 """
 
-from .expr import Expr, _len as len, col, lit
+from .expr import (
+    Expr,
+    _len as len,
+    col,
+    lit,
+    when,
+)
 from .files import Files, files
 from .frame import (
     LazyFrame,
