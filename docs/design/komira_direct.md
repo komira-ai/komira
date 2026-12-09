@@ -82,7 +82,7 @@ Where the two documents differ on `komira_direct`, this one is its design.
 - **pipeline**: a run of operators over morsels of rows that ends in one **sink**, the step that
   gathers its rows (aggregate, sort, collect, hash build). The engine's word is *segment*.
 - **physical plan**: the pipelines, their operators and sinks, and the edges between them, as the
-  executor runs them (`physical_plan`, IR version 21).
+  executor runs them (`physical_plan`, IR version 22).
 - **lowering**: the engine step that turns a logical plan, the output of SQL's binder, into a
   physical plan (`lowering.lower`).
 - **typed value**: a `komira_direct` value whose Mojo type names a schema struct or a column type, so
