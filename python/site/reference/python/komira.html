@@ -312,6 +312,7 @@ out the rows with a missing key, <code class="docutils literal notranslate"><spa
 <li><p><a class="reference external" href="../../examples/standardize-inconsistent-category-spellings/">How do I standardize inconsistent category spellings?</a></p></li>
 <li><p><a class="reference external" href="../../examples/count-rows-table/">How do I count the rows of a table?</a></p></li>
 <li><p><a class="reference external" href="../../examples/group-month-week/">How do I group by month or week?</a></p></li>
+<li><p><a class="reference external" href="../../examples/split-events-sessions-time-gap/">How do I split events into sessions by time gap?</a></p></li>
 </ul>
 </dd></dl>
 
@@ -377,6 +378,7 @@ library the plan cannot be interrupted and a <code class="docutils literal notra
 <li><p><a class="reference external" href="../../examples/apply-function-value-column/">How do I apply a function to every value in a column?</a></p></li>
 <li><p><a class="reference external" href="../../examples/concatenate-tables-same-columns/">How do I concatenate (stack) tables with the same columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/read-many-files-matching-pattern-table/">How do I read many files matching a pattern into one table?</a></p></li>
+<li><p><a class="reference external" href="../../examples/parse-strings-dates/">How do I parse strings into dates?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compute-summary-statistics-column/">How do I compute summary statistics of a column?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compute-aggregates-once-named-outputs/">How do I compute several aggregates at once with named outputs?</a></p></li>
 <li><p><a class="reference external" href="../../examples/write-table-parquet/">How do I write a table to Parquet?</a></p></li>
@@ -418,7 +420,9 @@ library the plan cannot be interrupted and a <code class="docutils literal notra
 <li><p><a class="reference external" href="../../examples/compute-rolling-average/">How do I compute a rolling average?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compare-row-previous-row/">How do I compare each row with the previous row (lag, lead, change)?</a></p></li>
 <li><p><a class="reference external" href="../../examples/group-month-week/">How do I group by month or week?</a></p></li>
+<li><p><a class="reference external" href="../../examples/convert-unix-timestamp-datetime-back/">How do I convert a Unix timestamp to a datetime and back?</a></p></li>
 <li><p><a class="reference external" href="../../examples/filter-rows-date-range/">How do I filter rows by a date range?</a></p></li>
+<li><p><a class="reference external" href="../../examples/split-events-sessions-time-gap/">How do I split events into sessions by time gap?</a></p></li>
 <li><p><a class="reference external" href="../../examples/read-csv-odd-delimiter-no-header/">How do I read a CSV with an odd delimiter, no header or extra lines?</a></p></li>
 </ul>
 </dd></dl>
@@ -575,6 +579,7 @@ is “first”. Rows that tie come out in any order: no sort is stable.
 <li><p><a class="reference external" href="../../examples/apply-function-value-column/">How do I apply a function to every value in a column?</a></p></li>
 <li><p><a class="reference external" href="../../examples/concatenate-tables-same-columns/">How do I concatenate (stack) tables with the same columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/read-many-files-matching-pattern-table/">How do I read many files matching a pattern into one table?</a></p></li>
+<li><p><a class="reference external" href="../../examples/parse-strings-dates/">How do I parse strings into dates?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compute-aggregates-once-named-outputs/">How do I compute several aggregates at once with named outputs?</a></p></li>
 <li><p><a class="reference external" href="../../examples/write-table-parquet/">How do I write a table to Parquet?</a></p></li>
 <li><p><a class="reference external" href="../../examples/process-csv-larger-than-memory/">How do I process a CSV that does not fit in memory?</a></p></li>
@@ -612,6 +617,7 @@ is “first”. Rows that tie come out in any order: no sort is stable.
 <li><p><a class="reference external" href="../../examples/compute-rolling-average/">How do I compute a rolling average?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compare-row-previous-row/">How do I compare each row with the previous row (lag, lead, change)?</a></p></li>
 <li><p><a class="reference external" href="../../examples/filter-rows-date-range/">How do I filter rows by a date range?</a></p></li>
+<li><p><a class="reference external" href="../../examples/split-events-sessions-time-gap/">How do I split events into sessions by time gap?</a></p></li>
 <li><p><a class="reference external" href="../../examples/read-csv-odd-delimiter-no-header/">How do I read a CSV with an odd delimiter, no header or extra lines?</a></p></li>
 </ul>
 </dd></dl>
@@ -1056,9 +1062,10 @@ gives it for an int64 column. The frame must be sorted.</p>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="komira.Series.dt">
-<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">dt</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">DatetimeMethods</span></span><a class="headerlink" href="#komira.Series.dt" title="Link to this definition">¶</a></dt>
-<dd><p>The date and time methods of a timestamp or date32 Series
-(komira/_accessors.py); <code class="docutils literal notranslate"><span class="pre">AttributeError</span></code> for a Series of another type.</p>
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">dt</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">DatetimeMethods</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">TimedeltaMethods</span></span><a class="headerlink" href="#komira.Series.dt" title="Link to this definition">¶</a></dt>
+<dd><p>The date and time methods of a timestamp or date32 Series, or the
+timedelta methods of a duration Series (komira/_accessors.py);
+<code class="docutils literal notranslate"><span class="pre">AttributeError</span></code> for a Series of another type.</p>
 </dd></dl>
 
 <dl class="py property">
@@ -1890,6 +1897,7 @@ line holds the column names, None when it does not. Failures, paths and
 <li><p><a class="reference external" href="../../examples/apply-function-value-column/">How do I apply a function to every value in a column?</a></p></li>
 <li><p><a class="reference external" href="../../examples/concatenate-tables-same-columns/">How do I concatenate (stack) tables with the same columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/read-many-files-matching-pattern-table/">How do I read many files matching a pattern into one table?</a></p></li>
+<li><p><a class="reference external" href="../../examples/parse-strings-dates/">How do I parse strings into dates?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compute-summary-statistics-column/">How do I compute summary statistics of a column?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compute-aggregates-once-named-outputs/">How do I compute several aggregates at once with named outputs?</a></p></li>
 <li><p><a class="reference external" href="../../examples/process-csv-larger-than-memory/">How do I process a CSV that does not fit in memory?</a></p></li>
@@ -1931,6 +1939,7 @@ line holds the column names, None when it does not. Failures, paths and
 <li><p><a class="reference external" href="../../examples/compute-rolling-average/">How do I compute a rolling average?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compare-row-previous-row/">How do I compare each row with the previous row (lag, lead, change)?</a></p></li>
 <li><p><a class="reference external" href="../../examples/group-month-week/">How do I group by month or week?</a></p></li>
+<li><p><a class="reference external" href="../../examples/convert-unix-timestamp-datetime-back/">How do I convert a Unix timestamp to a datetime and back?</a></p></li>
 <li><p><a class="reference external" href="../../examples/filter-rows-date-range/">How do I filter rows by a date range?</a></p></li>
 <li><p><a class="reference external" href="../../examples/read-csv-odd-delimiter-no-header/">How do I read a CSV with an odd delimiter, no header or extra lines?</a></p></li>
 </ul>
@@ -1984,7 +1993,31 @@ now and <code class="docutils literal notranslate"><span class="pre">~</span></c
 <li><p><a class="reference external" href="../../examples/change-column-data-type/">How do I change a column’s data type?</a></p></li>
 <li><p><a class="reference external" href="../../examples/read-parquet-file/">How do I read a Parquet file?</a></p></li>
 <li><p><a class="reference external" href="../../examples/read-many-files-matching-pattern-table/">How do I read many files matching a pattern into one table?</a></p></li>
+<li><p><a class="reference external" href="../../examples/parse-strings-dates/">How do I parse strings into dates?</a></p></li>
 <li><p><a class="reference external" href="../../examples/write-table-parquet/">How do I write a table to Parquet?</a></p></li>
+<li><p><a class="reference external" href="../../examples/split-events-sessions-time-gap/">How do I split events into sessions by time gap?</a></p></li>
+</ul>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="komira.to_datetime">
+<span class="sig-prename descclassname"><span class="pre">komira.</span></span><span class="sig-name descname"><span class="pre">to_datetime</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">arg</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">errors</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'raise'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dayfirst</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">yearfirst</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">utc</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">format</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">exact</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">unit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">origin</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'unix'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cache</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#komira.to_datetime" title="Link to this definition">¶</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">arg</span></code>, a komira Series of integers or of text, as a timestamp Series,
+with pandas’ arguments.</p>
+<p>Integers are a count of <code class="docutils literal notranslate"><span class="pre">unit</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;s&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;ms&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;us&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;ns&quot;</span></code>, pandas’
+default) since 1970-01-01, and the answer is a timestamp of that unit
+holding the same count. Text is read by <code class="docutils literal notranslate"><span class="pre">format</span></code>, a strptime format of
+<code class="docutils literal notranslate"><span class="pre">%Y</span> <span class="pre">%m</span> <span class="pre">%d</span> <span class="pre">%H</span> <span class="pre">%M</span> <span class="pre">%S</span> <span class="pre">%f</span> <span class="pre">%%</span></code> and literal text, or ISO 8601 (<code class="docutils literal notranslate"><span class="pre">YYYY-MM-DD</span></code>, then
+optionally <code class="docutils literal notranslate"><span class="pre">T</span></code> or a space and <code class="docutils literal notranslate"><span class="pre">HH:MM:SS[.ffffff]</span></code>) when <code class="docutils literal notranslate"><span class="pre">format</span></code> is None
+or <code class="docutils literal notranslate"><span class="pre">&quot;ISO8601&quot;</span></code>; the answer is a timestamp in microseconds. A text that
+does not match, or names a day or a time that does not exist, fails the
+query under <code class="docutils literal notranslate"><span class="pre">errors=&quot;raise&quot;</span></code> and is missing under <code class="docutils literal notranslate"><span class="pre">errors=&quot;coerce&quot;</span></code>. A
+missing value stays missing. A timestamp Series is returned as it is.
+<code class="docutils literal notranslate"><span class="pre">cache</span></code> changes nothing.</p>
+<p class="rubric">Tested examples</p>
+<ul class="simple">
+<li><p><a class="reference external" href="../../examples/parse-strings-dates/">How do I parse strings into dates?</a></p></li>
+<li><p><a class="reference external" href="../../examples/convert-unix-timestamp-datetime-back/">How do I convert a Unix timestamp to a datetime and back?</a></p></li>
 </ul>
 </dd></dl>
 

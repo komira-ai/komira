@@ -156,6 +156,9 @@ komira.pl.Expr.str	komira.pl.html#komira.pl.Expr.str
 komira.pl.Expr.sum	komira.pl.html#komira.pl.Expr.sum
 komira.pl.Expr.var	komira.pl.html#komira.pl.Expr.var
 komira.pl.ExprDateTimeNameSpace	komira.pl.html#komira.pl.ExprDateTimeNameSpace
+komira.pl.ExprDateTimeNameSpace.epoch	komira.pl.html#komira.pl.ExprDateTimeNameSpace.epoch
+komira.pl.ExprDateTimeNameSpace.total_days	komira.pl.html#komira.pl.ExprDateTimeNameSpace.total_days
+komira.pl.ExprDateTimeNameSpace.total_seconds	komira.pl.html#komira.pl.ExprDateTimeNameSpace.total_seconds
 komira.pl.ExprDateTimeNameSpace.truncate	komira.pl.html#komira.pl.ExprDateTimeNameSpace.truncate
 komira.pl.ExprStringNameSpace	komira.pl.html#komira.pl.ExprStringNameSpace
 komira.pl.ExprStringNameSpace.contains	komira.pl.html#komira.pl.ExprStringNameSpace.contains
@@ -166,6 +169,9 @@ komira.pl.ExprStringNameSpace.starts_with	komira.pl.html#komira.pl.ExprStringNam
 komira.pl.ExprStringNameSpace.strip_chars	komira.pl.html#komira.pl.ExprStringNameSpace.strip_chars
 komira.pl.ExprStringNameSpace.strip_chars_end	komira.pl.html#komira.pl.ExprStringNameSpace.strip_chars_end
 komira.pl.ExprStringNameSpace.strip_chars_start	komira.pl.html#komira.pl.ExprStringNameSpace.strip_chars_start
+komira.pl.ExprStringNameSpace.strptime	komira.pl.html#komira.pl.ExprStringNameSpace.strptime
+komira.pl.ExprStringNameSpace.to_date	komira.pl.html#komira.pl.ExprStringNameSpace.to_date
+komira.pl.ExprStringNameSpace.to_datetime	komira.pl.html#komira.pl.ExprStringNameSpace.to_datetime
 komira.pl.ExprStringNameSpace.to_lowercase	komira.pl.html#komira.pl.ExprStringNameSpace.to_lowercase
 komira.pl.ExprStringNameSpace.to_uppercase	komira.pl.html#komira.pl.ExprStringNameSpace.to_uppercase
 komira.pl.LazyFrame	komira.pl.html#komira.pl.LazyFrame
@@ -199,6 +205,7 @@ komira.pl.LazyFrame.with_columns	komira.pl.html#komira.pl.LazyFrame.with_columns
 komira.pl.col	komira.pl.html#komira.pl.col
 komira.pl.concat	komira.pl.html#komira.pl.concat
 komira.pl.concat_str	komira.pl.html#komira.pl.concat_str
+komira.pl.from_epoch	komira.pl.html#komira.pl.from_epoch
 komira.pl.len	komira.pl.html#komira.pl.len
 komira.pl.lit	komira.pl.html#komira.pl.lit
 komira.pl.scan_csv	komira.pl.html#komira.pl.scan_csv
@@ -210,3 +217,4 @@ komira.read_csv	komira.html#komira.read_csv
 komira.read_feather	komira.html#komira.read_feather
 komira.read_json	komira.html#komira.read_json
 komira.read_parquet	komira.html#komira.read_parquet
+komira.to_datetime	komira.html#komira.to_datetime
