@@ -1436,14 +1436,17 @@ export_file(
 )
 
 # The fixtures its refusing cases run (python/docs/tasks/BUCK): the wrong
-# expected output they hold rank 1's example to, an example that raises, and
-# probes that run to the end or raise another line than their recorded one.
+# expected output they hold rank 1's example to, an example that raises,
+# examples whose code calls SQL, and probes that run to the end or raise
+# another line than their recorded one.
 [export_file(
     name = f,
     visibility = ["komira//python/docs/tasks:"],
 ) for f in [
     "fixtures/task_wrong_expected_output.txt",
+    "fixtures/task_example_calls_sql.py",
     "fixtures/task_example_raises.py",
+    "fixtures/task_example_registers_csv.py",
     "fixtures/task_probe_raises.py",
     "fixtures/task_probe_runs.py",
     "fixtures/task_probe_other_error.txt",
