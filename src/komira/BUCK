@@ -183,6 +183,10 @@ mojo_shared_lib(
         "komira_plan_stream",
     ],
     exports_exact = True,
+    visibility = [
+        "komira//release:",
+        "//src/sql_shell:",
+    ],
 )
 
 mojo_shared_lib(
@@ -190,6 +194,10 @@ mojo_shared_lib(
     srcs = ["tests/standin/not_komira.mojo"],
     exports = ["standin_marker"],
     exports_exact = True,
+    visibility = [
+        "komira//release:",
+        "//src/sql_shell:",
+    ],
 )
 
 mojo_shared_lib(
@@ -197,6 +205,10 @@ mojo_shared_lib(
     srcs = ["tests/standin/old_abi.mojo"],
     exports = ["komira_abi_version"],
     exports_exact = True,
+    visibility = [
+        "komira//release:",
+        "//src/sql_shell:",
+    ],
 )
 
 mojo_shared_lib(
@@ -207,6 +219,10 @@ mojo_shared_lib(
         "komira_ctx_new",
     ],
     exports_exact = True,
+    visibility = [
+        "komira//release:",
+        "//src/sql_shell:",
+    ],
 )
 
 # The stand-in of ABI 1.12 whose komira_plan_stream_run holds a run until its

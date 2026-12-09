@@ -350,6 +350,11 @@ zig_exe(
     visibility = ["PUBLIC"],
 )
 
+# A copy of mopm's spec/build-settings.md, byte for byte (README.md, "Where a
+# program runs"): tests//functional/runs_on:table holds runs_on.bzl to every
+# row of its table.
+export_file(name = "build-settings.md", src = "spec/build-settings.md", visibility = ["PUBLIC"])
+
 export_file(name = "conda_unpack.zig", src = "tools/conda_unpack.zig", visibility = ["PUBLIC"])
 
 export_file(name = "zig_cc_launcher.zig", src = "tools/zig_cc_launcher.zig", visibility = ["PUBLIC"])
