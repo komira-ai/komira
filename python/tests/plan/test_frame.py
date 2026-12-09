@@ -723,9 +723,10 @@ def test_every_name_in_the_module_table_raises_its_message_on_the_module():
         "get_dummies",
         "merge_ordered",
         "read_orc",
-        "to_datetime",
         "to_numeric",
     ]
+    # to_datetime is a verb (komira/_series_dates.py), not a refusal.
+    assert "to_datetime" not in _refusals.MODULE and callable(komira.to_datetime)
     for name, message in _refusals.MODULE.items():
         check_refused(komira, name, message.format(name=name), "module")
     check_refused(komira, "Index", "komira frames have no index", "module")
