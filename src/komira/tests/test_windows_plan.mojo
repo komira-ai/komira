@@ -338,12 +338,13 @@ def test_rank_ordinal_breaks_ties_in_the_order_rows_are_read() raises:
     assert_equal(by_h.order_keys[1], "h")
     assert_false(by_h.descending[1])
     assert_true(by_h.nulls_first[1])
-    # `over` without `order_by`: the frame's sort, NULLs first as the sort has them.
+    # `over` without `order_by`: the frame's sort, its NULLs where the sort
+    # puts them (last: `_sorted` sorts with nulls_last).
     var s = _plan(_sorted(_one(WITH_COLUMNS, col("n").rank("ordinal").over("g")), "id"))
     var by_id = _ranked(s.sort[0].child[0])[0].partition_by[0].copy()
     assert_equal(by_id.partition_keys[0], "g")
     assert_equal(by_id.order_keys[1], "id")
-    assert_true(by_id.nulls_first[1])
+    assert_false(by_id.nulls_first[1])
     # The other methods keep the engine's default NULL placement.
     var plain = _ranked(_plan(_one(WITH_COLUMNS, col("n").rank("min"))))[0].partition_by[0].copy()
     assert_equal(len(plain.nulls_first), 0)

@@ -736,6 +736,20 @@ def test_rank_min_is_a_rank_window_ordered_by_the_value_and_null_where_it_is_nul
     assert lf.schema["r"] == pa.int64()
 
 
+def test_a_filter_on_a_rank_reads_a_flag_column_of_the_predicate():
+    # A rank is a CASE (null where its value is), and the engine's filter
+    # takes no CASE in its predicate: the predicate is a column, 1 where it
+    # holds and 0 elsewhere, and the filter keeps the rows where it is 1.
+    lf = frame().filter(kpl.col("x").rank("min") <= 2)
+    window = WindowExpr("rank", None, 0, (), (SortKey("x"),))
+    below = extend(T, [(win(0), window)])
+    predicate = Compare("le", null_where_null("x", c(win(0))), Lit(2))
+    flag = When(((predicate, Lit(1)),), Lit(0))
+    kept = Project(below, tuple((n, c(n)) for n in below.columns) + (("_keep", flag),))
+    assert lf._plan == Project(Filter(kept, Compare("eq", c("_keep"), Lit(1))), ALL)
+    assert lf.columns == [n for n, _ in TYPES]
+
+
 def test_rank_dense_descending_orders_the_window_by_the_value_downwards():
     lf = frame().with_columns(kpl.col("y").rank("dense", descending=True).alias("r"))
     window = WindowExpr("dense_rank", None, 0, (), (SortKey("y", True),))

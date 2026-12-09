@@ -24,6 +24,7 @@ mojo_library(
         "tests/test_arrow_nested_compute_x1a.mojo",
         "tests/test_arrow_nested_compute_x1b.mojo",
         "tests/test_case_over_dictionary_column.mojo",
+        "tests/test_case_temporal.mojo",
         "tests/test_case_zip_blend.mojo",
         "tests/test_cast_bool_numeric.mojo",
         "tests/test_cast_int_to_decimal128.mojo",

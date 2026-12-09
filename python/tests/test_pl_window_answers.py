@@ -123,20 +123,22 @@ def null_key_ids(env, name, key):
     return {r["id"] for r in t if r[key] is None}
 
 
-def hold_to_answer(env, case, table, columns, skip=frozenset()):
+def hold_to_answer(env, case, table, columns, skip=frozenset(), label=None):
     """Every row of the committed answer of `case` is in `table` and nowhere
     else, and each of `columns` ((name, unit) pairs) equals the committed
-    value, on the rows whose id is not in `skip`."""
+    value, on the rows whose id is not in `skip`. A failure names `label`
+    (the case, the spelling and who answered), or the case."""
+    label = label or case
     header, expected = read_expected(env, case)
     got = by_id(table, columns)
-    assert sorted(got) == sorted(expected), (case, sorted(got), sorted(expected))
+    assert sorted(got) == sorted(expected), (label, sorted(got), sorted(expected))
     for name, _ in columns:
-        assert name in header, (case, name, header)
+        assert name in header, (label, name, header)
     for id_, row in expected.items():
         if id_ in skip:
             continue
         for name, _ in columns:
-            assert got[id_][name] == row[name], (case, id_, name, got[id_][name], row[name])
+            assert got[id_][name] == row[name], (label, id_, name, got[id_][name], row[name])
 
 
 def hold_equal(case, komira_table, polars_table, columns):
@@ -155,8 +157,8 @@ def hold(env, case, program, columns, spelling=None, table="events", key="user_i
         answers.append(program(env, pl, spelling).collect().to_arrow())
     skip = null_key_ids(env, table, key) if key else frozenset()
     label = case if spelling is None else "{} ({})".format(case, spelling)
-    for answer in answers:
-        hold_to_answer(env, case, answer, columns, skip)
+    for who, answer in zip(("komira.pl", "polars"), answers):
+        hold_to_answer(env, case, answer, columns, skip, "{} by {}".format(label, who))
     hold_equal(label, answers[0], answers[1], columns)
     return answers[0]
 
