@@ -69,7 +69,7 @@ from komira._session import (
     default_session,
 )
 
-from . import _join, _names, _sink, _window
+from . import _join, _names, _pivot, _sink, _window
 from ._dt import truncate_unit
 from ._expr import Expr, col, lit
 from ._group import LazyGroupBy, group_keys
@@ -615,6 +615,22 @@ class LazyFrame:
             type_text=lambda f: str(arrow_type(f)),
         )
         return self._with(plan, None)
+
+    def pivot(
+        self,
+        on: str | list[str],
+        on_columns: list | tuple,
+        *,
+        index: str | list[str] | None = None,
+        values: str | list[str] | None = None,
+        aggregate_function: str | None = None,
+        maintain_order: bool = False,
+        separator: str = "_",
+        column_naming: str = "auto",
+    ) -> LazyFrame:
+        """The frame from long to wide, a column per value of `on_columns`: runs nothing (komira/pl/_pivot.py)."""
+        rest = (aggregate_function, maintain_order, separator, column_naming)
+        return _pivot.pivot_frame(self, on, on_columns, index, values, *rest)
 
     def head(self, n: int = 5) -> LazyFrame:
         """The first `n` rows of an ordered frame; of an unordered one, some

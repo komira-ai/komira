@@ -22,6 +22,7 @@ here are the library's rules, as Python's komira.pl writes them:
   `_case` says, and the windows (`over`, `rank`, an aggregate beside rows) as
   `_window` says; `-` of two Dates or two
   Datetimes and `from_epoch` are typed as `_temporal` says.
+- `//`, `%` and `is_between` are typed as `_arith` says.
 
 A group_by's aggregates, and a select's whose expressions are aggregates and
 read no column outside them, run as an Aggregate whose outputs are named
@@ -125,6 +126,7 @@ from plan_proto.plan_vocabulary import (
 )
 from proto_codec import encode_proto
 
+from ._arith import arith, is_arith, spelled
 from ._case import when_typed
 from ._namespaces import _quoted, arguments, is_namespaced, name_of, namespaced, string_plus
 from ._temporal import is_temporal, temporal_arith
@@ -415,6 +417,8 @@ def describe(e: Expr) -> String:
         return describe(e._args[0]) + '.cast("' + e._text + '")'
     if e._kind == _FROM_EPOCH:
         return "from_epoch(" + describe(e._args[0]) + ", " + arguments(e) + ")"
+    if is_arith(e):
+        return spelled(e)
     if is_namespaced(e):
         return describe(e._args[0]) + "." + name_of(e) + "(" + arguments(e) + ")"
     if e._kind == _NULL:
@@ -573,6 +577,8 @@ def scalar(e: Expr, fields: List[WireField]) raises KomiraError -> Typed:
         return _fill(e, fields)
     if e._kind == _CAST:
         return _cast(e, fields)
+    if is_arith(e):
+        return arith(e, fields)
     if is_namespaced(e):
         return namespaced(e, fields)
     if e._kind == _WHEN:

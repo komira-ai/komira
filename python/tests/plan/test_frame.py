@@ -711,15 +711,27 @@ def test_every_name_in_the_series_table_raises_its_message_on_a_series():
     assert "join" not in _refusals.SERIES
     for name in ("shift", "diff", "pct_change"):
         assert name not in _refusals.SERIES and callable(getattr(s, name)), name
-    check_refused(s, "ffill", ".ffill() is not supported yet", "series")
+    check_refused(s, "expanding", ".expanding() is not supported yet", "series")
 
 
 def test_every_name_in_the_module_table_raises_its_message_on_the_module():
-    assert len(_refusals.MODULE) > 8
+    assert sorted(_refusals.MODULE) == [
+        "Index",
+        "MultiIndex",
+        "NamedAgg",
+        "RangeIndex",
+        "get_dummies",
+        "merge_ordered",
+        "read_orc",
+        "to_datetime",
+        "to_numeric",
+    ]
     for name, message in _refusals.MODULE.items():
         check_refused(komira, name, message.format(name=name), "module")
     check_refused(komira, "Index", "komira frames have no index", "module")
-    check_refused(komira, "crosstab", "komira.crosstab() is not supported yet: the plan has no node for it", "module")
+    check_refused(
+        komira, "get_dummies", "komira.get_dummies() is not supported yet: the plan has no node for it", "module"
+    )
     assert "melt" not in _refusals.MODULE and callable(komira.melt)
     check_refused(
         komira, "read_orc", "komira.read_orc() is not supported yet: the engine does not run an ORC scan", "module"
@@ -947,12 +959,17 @@ def test_a_chain_of_verbs_reaches_the_session_only_as_plan_bytes():
 FRAME_MODULES = (
     "_accessors.py",
     "_cast.py",
+    "_conditional.py",
+    "_cut.py",
     "_dates.py",
     "_display.py",
+    "_fills.py",
+    "_floor.py",
     "_frame.py",
     "_groupby.py",
     "_merge.py",
     "_missing.py",
+    "_pivot.py",
     "_refusals.py",
     "_replace.py",
     "_resample.py",
@@ -970,11 +987,15 @@ PRIVATE_SESSION = {
 ALLOWED_IMPORTS = {
     ".:_accessors",
     ".:_cast",
+    ".:_conditional",  # komira/_series.py: where, mask, case_when and between
     ".:_dates",  # komira/_series_dates.py and komira/_accessors.py: the date lowering both skins share
     ".:_display",  # komira/_display.py: escapes HTML and formats a result's rows
+    ".:_fills",  # komira/_series.py: ffill, bfill and interpolate
+    ".:_floor",  # komira/_series.py: // and %
     ".:_groupby",
     ".:_merge",
     ".:_ops",
+    ".:_pivot",  # komira/_frame.py: pivot and pivot_table
     ".:_plan",
     ".:_refusals",
     ".:_replace",  # komira/_replace.py: DataFrame.replace and Series.replace
@@ -994,9 +1015,14 @@ ALLOWED_IMPORTS = {
     "._plan._wire:arrow_name",  # komira/_unpivot.py: the Arrow name of a value column's type
     "._plan:_wire",
     "._series:Series",
+    "._series:_COMPUTED_IN",  # komira/_conditional.py and _floor.py: the type a narrow column computes in
+    "._series:_FLOATS",
+    "._series:_INTEGERS",
     "._series:_Membership",
     "._series:_UNSET",  # komira/_replace.py: the sentinel `value` defaults to
+    "._series:_UNSIGNED",  # komira/_floor.py: no sign correction for unsigned integers
     "._series:_fits",
+    "._series:_predicate_of",
     "._series:operand",
     "._session:Result",
     "._session:Session",
@@ -1006,6 +1032,12 @@ ALLOWED_IMPORTS = {
     "._session:default_session",
     "._unpivot:unpivot_plan",  # komira/_unpivot.py: the plan melt builds
     "._windows:Windows",
+    "._windows:_Built",  # komira/_fills.py: the layered windows of a fill
+    "._windows:_RUNNING",
+    "._windows:_SHIFTED",
+    "._windows:_null",
+    "._windows:_order",
+    "._windows:_placeholder",
     "._windows:merged",
     ".plan.v1:plan_pb2",
     "__future__:annotations",

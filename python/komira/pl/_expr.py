@@ -389,14 +389,18 @@ class Expr:
         return self._unary(lambda a, s: Unary("is_not_null", a))
 
     def fill_null(self, value: object = None, strategy: object = None, limit: object = None) -> Expr:
-        """The value, or `value` where it is null. A `strategy` or a `limit`,
-        which fill from neighbouring rows, are refused: a frame has no row order
-        to fill by."""
-        if strategy is not None or limit is not None:
-            raise UnsupportedOperation(
-                "fill_null: strategy= and limit= fill from neighbouring rows, which a "
-                "plan does not order; fill with a value: fill_null(value)"
-            )
+        """The value, or `value` where it is null. `strategy="forward"` and
+        `"backward"` fill from the nearest value before or after, as
+        `forward_fill` and `backward_fill` do; `limit` and the other
+        strategies are refused."""
+        if value is not None and strategy is not None:
+            raise ValueError("cannot specify both 'value' and 'strategy'.")
+        if limit is not None:
+            raise UnsupportedOperation("fill_null: limit= is not supported; every null is filled")
+        if strategy is not None:
+            from . import _fill as fills
+
+            return fills.strategy(self, strategy)
         if value is None:
             raise TypeError("fill_null needs a value")
         fill = _as_expr(value)
@@ -630,6 +634,26 @@ class Expr:
         from . import _window
 
         return _window.diff(self, n, null_behavior)
+
+    def forward_fill(self, limit: int | None = None) -> Expr:
+        """Each null replaced by the nearest value before it in the frame's
+        order (or `over(order_by=...)`); `limit` is refused."""
+        from . import _fill as fills
+
+        return fills.fill(self, "forward_fill", limit)
+
+    def backward_fill(self, limit: int | None = None) -> Expr:
+        """Each null replaced by the nearest value after it, as `forward_fill`."""
+        from . import _fill as fills
+
+        return fills.fill(self, "backward_fill", limit)
+
+    def interpolate(self, method: str = "linear") -> Expr:
+        """Each null between two values on the line between them by row
+        position; nulls before the first and after the last stay null."""
+        from . import _fill as fills
+
+        return fills.interpolate(self, method)
 
     # ---- namespaces ------------------------------------------------------------
 

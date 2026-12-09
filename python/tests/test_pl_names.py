@@ -147,7 +147,7 @@ def test_frame_refusal_table_and_python_message():
     for name, message in FRAME_TABLE.items():
         assert not hasattr(lf, name), name
         refused(lambda: getattr(lf, name), AttributeError, message)
-    refused(lambda: lf.pivot, AttributeError, "'LazyFrame' object has no attribute 'pivot'")
+    refused(lambda: lf.melt, AttributeError, "'LazyFrame' object has no attribute 'melt'")
     assert callable(lf.unpivot) and "unpivot" in dir(lf)
     assert not hasattr(lf, "_repr_html_")
     refused(lambda: lf._repr_html_, AttributeError, "_repr_html_")
