@@ -6,7 +6,8 @@ Two layers, the package over the addon:
   user imports, the loader that finds libkomira in the platform package npm installs beside it, and
   the errors. It is parts 3 (the package) and 4 (`sql` and `Result`) of
   [docs/design/typescript_package.md](../docs/design/typescript_package.md).
-- **The addon**: a Node-API addon in C ([`komira_addon.c`](komira_addon.c)) that gives Node the calls of
+- **The addon**: a Node-API addon in C ([`komira_addon.c`](komira_addon.c), which names the other C
+  files it is made of) that gives Node the calls of
   `libkomira`, komira's one shared library with a flat C ABI ([`src/so`](../src/so/README.md)). It is
   built by `node_addon` ([`tools/build/node`](../tools/build/node/README.md)) with the pinned zig
   against the headers of the pinned Node. The package's modules are the only callers it is written
