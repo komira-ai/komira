@@ -16,14 +16,26 @@ _NEGATIVE = ["tests//negative/node:"] if read_root_config("cells", "tests") else
 
 # The Node-API addon over libkomira, built with the pinned zig against the
 # headers of the pinned node. README.md says what it exposes and why it opens
-# the library with dlopen; arrow_import.c is its import of an Arrow C stream.
+# the library with dlopen; komira_addon.c says which of its C files holds
+# what, and arrow_import.c is its import of an Arrow C stream.
 # For the target platform's OS (`target_os`): ELF on Linux, and on macOS (the
 # macOS platform package) a Mach-O for the darwin-arm64 row, named
 # komira_addon.node on both.
 node_addon(
     name = "komira_addon",
-    srcs = ["komira_addon.c", "arrow_import.c"],
-    headers = ["arrow_c.h", "arrow_import.h"],
+    srcs = [
+        "arrow_import.c",
+        "credentials.c",
+        "komira_addon.c",
+        "plan_calls.c",
+        "session_thread.c",
+        "sources.c",
+    ],
+    headers = [
+        "arrow_c.h",
+        "arrow_import.h",
+        "komira_addon.h",
+    ],
     target_os = True,
     # The TypeScript lane of the benchmark runner stages the package as npm
     # lays it out (node/bench_lane/BUCK).
@@ -38,8 +50,19 @@ node_addon(
 # request builds.
 node_addon(
     name = "komira_addon_macho",
-    srcs = ["komira_addon.c", "arrow_import.c"],
-    headers = ["arrow_c.h", "arrow_import.h"],
+    srcs = [
+        "arrow_import.c",
+        "credentials.c",
+        "komira_addon.c",
+        "plan_calls.c",
+        "session_thread.c",
+        "sources.c",
+    ],
+    headers = [
+        "arrow_c.h",
+        "arrow_import.h",
+        "komira_addon.h",
+    ],
     out = "komira_addon.node",
     zig_triple = row("darwin-arm64")["zig_triple"],
 )
