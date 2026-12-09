@@ -20,7 +20,14 @@ load("@komira//tools/build/node:defs.bzl", "c_shared_lib")
 # libraries, which the program's own Mojo already loaded, so each run is the
 # library binding to the program's runtime.
 #
+# runtime_paths is declared because test_arith opens the staged corpus with
+# `data_path`.
+#
 # The welded tests (each file's header says what it holds):
+# - test_arith: `//`, `%` and `is_between` against libkomira itself, each
+#   compared to the answer the pinned DuckDB gave for the same program.
+# - test_arith_plan: the plans of those, and each of their refusals, with no
+#   library.
 # - test_case_plan: the plan of when/then/otherwise, its types and each of
 #   its refusals, with no library.
 # - test_case_windows: when, over, broadcast aggregates and rank against
@@ -86,9 +93,12 @@ mojo_library(
         "//src/protobuf:protobuf",
         "//src/simd_ops:simd_ops",
         "//src/zlib:zlib",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     lib_dirs = ["//src/so:libkomira[mojo_host_dist]"],
     test_srcs = [
+        "tests/test_arith.mojo",
+        "tests/test_arith_plan.mojo",
         "tests/test_case_plan.mojo",
         "tests/test_case_windows.mojo",
         "tests/test_display.mojo",
@@ -111,6 +121,12 @@ mojo_library(
         "tests/test_working_directory.mojo",
     ],
     test_data = {
+        # The table `num` and the committed DuckDB answers of the cases of
+        # //, % and is_between, as `frame_verbs/tables/` and
+        # `frame_verbs/answers/`.
+        "tests/test_arith.mojo": {
+            "frame_verbs": "//src/tests/conformance/komira_frame_verbs_conformance:data",
+        },
         # The stand-in libraries, at one file name on every platform: the
         # loader reads the file, not its extension.
         "tests/test_library.mojo": {
@@ -160,6 +176,10 @@ mojo_shared_lib(
         "komira_plan_stream",
     ],
     exports_exact = True,
+    visibility = [
+        "komira//release:",
+        "//src/sql_shell:",
+    ],
 )
 
 mojo_shared_lib(
@@ -167,6 +187,10 @@ mojo_shared_lib(
     srcs = ["tests/standin/not_komira.mojo"],
     exports = ["standin_marker"],
     exports_exact = True,
+    visibility = [
+        "komira//release:",
+        "//src/sql_shell:",
+    ],
 )
 
 mojo_shared_lib(
@@ -174,6 +198,10 @@ mojo_shared_lib(
     srcs = ["tests/standin/old_abi.mojo"],
     exports = ["komira_abi_version"],
     exports_exact = True,
+    visibility = [
+        "komira//release:",
+        "//src/sql_shell:",
+    ],
 )
 
 mojo_shared_lib(
@@ -184,6 +212,10 @@ mojo_shared_lib(
         "komira_ctx_new",
     ],
     exports_exact = True,
+    visibility = [
+        "komira//release:",
+        "//src/sql_shell:",
+    ],
 )
 
 # The stand-in of ABI 1.12 whose komira_plan_stream_run holds a run until its

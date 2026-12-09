@@ -19,6 +19,12 @@ nothing. It is used inside its own frame's verbs: `df[s]` filters by it and
   takes).
 - `replace(to_replace, value)` puts a value of the Series' type, or a NULL,
   where a listed value is (komira/_replace.py).
+- `where(cond, other)`, `mask(cond, other)` and `case_when(caselist)` give the
+  Series with other values where conditions hold (a CASE, komira/_conditional.py),
+  and `between(left, right, inclusive)` a boolean Series.
+- `ffill()`, `bfill()` and `interpolate()` fill the missing values of a column
+  of a sorted frame from its neighbours (komira/_fills.py).
+- `//` and `%` floor, as Python's do (komira/_floor.py).
 - `round(decimals=0)` rounds a numeric column halves to even, as pandas does
   (an `_ops.RoundDigits` node with the `round_half_even` rule).
 - `isna()` and `notna()` (and their aliases `isnull()` and `notnull()`) say
@@ -515,6 +521,152 @@ class Series:
         built = _windows.pct_change(self._frame, column, periods)
         return self._windowed(built.node, built.windows)
 
+    def where(
+        self,
+        cond: object,
+        other: object = None,
+        *,
+        inplace: bool = False,
+        axis: object = None,
+        level: object = None,
+    ) -> Series:
+        """The Series where `cond` holds, and `other` elsewhere, as pandas'
+        `where`: `CASE WHEN cond THEN s ELSE other END`. `cond` is a boolean
+        Series of the same frame, or a function called with this Series that
+        gives one; a missing condition is not true, so it gives `other`.
+        `other` is None (missing), a literal, a Series of the same frame or a
+        function called with this Series, converted to the Series' type: a
+        `TypeError` where pandas would change the type. The answer has the
+        Series' type. An int8, int16, int32 or unsigned (but uint64) column is
+        computed as int64 and a float16 or float32 one as float64, and cast
+        back; a bool, date, timestamp, decimal, binary or uint64 column is
+        refused by name. `inplace=True`, an `axis` other than 0 and a `level`
+        are refused."""
+        from . import _conditional
+
+        _conditional.check_args("where", inplace, axis, level)
+        return _conditional.where(self, cond, other, False)
+
+    def mask(
+        self,
+        cond: object,
+        other: object = None,
+        *,
+        inplace: bool = False,
+        axis: object = None,
+        level: object = None,
+    ) -> Series:
+        """The Series where `cond` does not hold, and `other` where it
+        does, as pandas' `mask`: `CASE WHEN cond THEN other ELSE s END`; a
+        missing condition keeps the value. The arguments, the type of the
+        answer and the refusals are `where`'s."""
+        from . import _conditional
+
+        _conditional.check_args("mask", inplace, axis, level)
+        return _conditional.where(self, cond, other, True)
+
+    def case_when(self, caselist: list) -> Series:
+        """The Series with the replacement of the first case whose condition
+        holds, as pandas' `case_when`: `caselist` is a list of
+        `(condition, replacement)` tuples, each as `where` takes them, and a
+        row no condition holds for (or whose conditions are missing) keeps
+        its value. The answer has the Series' type; the types `where` refuses
+        are refused."""
+        from . import _conditional
+
+        return _conditional.case_when(self, caselist)
+
+    def between(self, left: object, right: object, inclusive: str = "both") -> Series:
+        """Whether each value is between `left` and `right`, each a literal or
+        a Series of the same frame, widened as a comparison is: a boolean
+        Series, missing where the value or a bound is. `inclusive` is
+        `"both"` (`>=` and `<=`), `"neither"`, `"left"` or `"right"`; any
+        other value is a `ValueError`, as in pandas."""
+        from . import _conditional
+
+        self._check_current()
+        return _conditional.between(self, left, right, inclusive)
+
+    def ffill(
+        self,
+        *,
+        axis: object = None,
+        inplace: bool = False,
+        limit: object = None,
+        limit_area: object = None,
+    ) -> Series:
+        """Each missing value replaced by the last value before it in the
+        frame's sort order, as pandas' `ffill`; rows before the first value
+        stay missing. The frame must be sorted (`sort_values`) and the Series
+        a column, an int64, float64 or string one, whose type the answer
+        keeps. `limit`, `limit_area`, `inplace=True` and an `axis` other
+        than 0 are refused."""
+        return self._fill(True, axis, inplace, limit, limit_area)
+
+    def bfill(
+        self,
+        *,
+        axis: object = None,
+        inplace: bool = False,
+        limit: object = None,
+        limit_area: object = None,
+    ) -> Series:
+        """Each missing value replaced by the next value after it in the
+        frame's sort order, as pandas' `bfill`; rows after the last value stay
+        missing. The frame, the column and the refusals are `ffill`'s."""
+        return self._fill(False, axis, inplace, limit, limit_area)
+
+    def _fill(self, forward: bool, axis: object, inplace: object, limit: object, limit_area: object) -> Series:
+        from . import _conditional, _fills
+
+        name = "ffill" if forward else "bfill"
+        _conditional.check_args(name, inplace, axis, has_level=False)
+        _fills.check_limits(name, limit, limit_area)
+        built = _fills.fill(self._frame, self._column(f"{name}()"), forward)
+        return self._windowed(built.node, built.windows)
+
+    def interpolate(
+        self,
+        method: str = "linear",
+        *,
+        axis: object = 0,
+        limit: object = None,
+        inplace: bool = False,
+        limit_direction: object = None,
+        limit_area: object = None,
+        downcast: object = _UNSET,
+        **kwargs: object,
+    ) -> Series:
+        """The missing values of an int8..int64, float32 or float64 column
+        filled on the straight line between the values around them, by row
+        position in the frame's sort order, as pandas' `interpolate(method=
+        "linear")`; a missing value before the first value stays missing and
+        one after the last takes the last value. The answer is float64. The
+        frame must be sorted. Another `method`, `limit`, `limit_area`, a
+        `limit_direction` other than "forward", `downcast`, any other keyword
+        argument, `inplace=True` and an `axis` other than 0 are refused."""
+        from . import _conditional, _fills
+
+        _conditional.check_args("interpolate", inplace, axis, has_level=False)
+        if method != "linear":
+            raise UnsupportedOperation(
+                f"interpolate(method={method!r}) is not supported: only method='linear' is built"
+            )
+        for name, value, allowed in (
+            ("limit", limit, (None,)),
+            ("limit_area", limit_area, (None,)),
+            ("limit_direction", limit_direction, (None, "forward")),
+        ):
+            if value not in allowed:
+                raise UnsupportedOperation(f"interpolate({name}={value!r}) is not supported: leave it at its default")
+        if downcast is not _UNSET:
+            raise UnsupportedOperation(f"interpolate(downcast={downcast!r}) is not supported: leave it at its default")
+        if kwargs:
+            name = sorted(kwargs)[0]
+            raise UnsupportedOperation(f"interpolate({name}={kwargs[name]!r}) is not supported: leave it at its default")
+        built = _fills.interpolate(self._frame, self._column("interpolate()"))
+        return self._windowed(built.node, built.windows)
+
     def __repr__(self) -> str:
         if self._generation != self._frame._generation:
             return "<komira.Series (stale)>"
@@ -621,6 +773,26 @@ class Series:
 
     def __rtruediv__(self, other: object) -> Series:
         return self._arith("div", other, reflected=True)
+
+    def __floordiv__(self, other: object) -> Series:
+        from . import _floor
+
+        return _floor.floored(self, "floordiv", other, False)
+
+    def __rfloordiv__(self, other: object) -> Series:
+        from . import _floor
+
+        return _floor.floored(self, "floordiv", other, True)
+
+    def __mod__(self, other: object) -> Series:
+        from . import _floor
+
+        return _floor.floored(self, "mod", other, False)
+
+    def __rmod__(self, other: object) -> Series:
+        from . import _floor
+
+        return _floor.floored(self, "mod", other, True)
 
     def __neg__(self) -> Series:
         self._check_current()
@@ -800,3 +972,5 @@ class _Membership(Series):
     _bound = _predicate = _compare = _arith = _refuse
     __neg__ = isin = astype = cumsum = cummin = cummax = rank = rolling = _refuse
     isna = notna = isnull = notnull = _refuse
+    between = bfill = case_when = ffill = interpolate = mask = where = _refuse
+    __floordiv__ = __mod__ = __rfloordiv__ = __rmod__ = _refuse
