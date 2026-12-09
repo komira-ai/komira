@@ -58,6 +58,10 @@ load("@komira//tools/build/cloud:aws.bzl", "mojo_aws_client")
 # (ListParts, ListMultipartUploads, UploadPartCopy): each request exactly,
 # each response field by field, a 200-with-<Error> raised, and each verb
 # through the client over a scripted connector and over the echo.
+#
+# test_s3_parts_xml writes those three outputs with their body writers
+# (`write_aws_xml`), compares each document with its exact text, and reads
+# it back with `from_aws_xml`.
 
 _S3 = botocore_model("s3")
 
@@ -91,6 +95,7 @@ mojo_aws_client(
         "tests/test_s3_client.mojo",
         "tests/test_s3_endpoints.mojo",
         "tests/test_s3_parts.mojo",
+        "tests/test_s3_parts_xml.mojo",
         "tests/test_s3_requests.mojo",
         "tests/test_s3_responses.mojo",
         "tests/test_s3_retry.mojo",

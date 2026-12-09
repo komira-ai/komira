@@ -130,14 +130,21 @@ assert_equal(info.status, 404)
 assert_equal(info.code, "NoSuchKey")
 ```
 
-List the parts of an upload from a marker, and copy a range of an existing
-object in as its next part:
+Find the uploads in progress under a prefix, list the parts of one from a
+marker, and copy a range of an existing object in as its next part:
 
 <!-- mojo-hidden from std.testing import assert_equal -->
 ```mojo
 from aws_core import s3_copy_source
+from aws_s3.aws_s3 import S3ListMultipartUploadsRequest, build_list_multipart_uploads_request
 from aws_s3.aws_s3 import S3ListPartsRequest, build_list_parts_request
 from aws_s3.aws_s3 import S3UploadPartCopyRequest, build_upload_part_copy_request
+
+var uploads = S3ListMultipartUploadsRequest(String("lake"))
+uploads.set_prefix(String("data/"))
+var uploads_req = build_list_multipart_uploads_request(uploads)
+assert_equal(uploads_req.method, "GET")
+assert_equal(uploads_req.uri, "/?uploads&prefix=data%2F")
 
 var parts = S3ListPartsRequest(String("lake"), String("big.bin"), String("u1"))
 parts.set_part_number_marker(Int32(2))
