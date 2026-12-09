@@ -27,11 +27,12 @@ def names(result):
 
 # pandas-shaped: one direction per key, and NULLs last unless na_position="first".
 df = komira.read_csv("scores.csv")
-by_team = df.sort_values(["team", "score"], ascending=[True, False]).materialize()
-for row in by_team.to_arrow().to_pylist():
+# A result is read once: keep its Arrow table to read it twice.
+by_team = df.sort_values(["team", "score"], ascending=[True, False]).materialize().to_arrow()
+for row in by_team.to_pylist():
     print(row)
 print(names(df.sort_values(["score", "name"], ascending=[False, True], na_position="first").materialize()))
-print(names(by_team))
+print(by_team["name"].to_pylist())
 
 # polars-shaped: nulls come first unless nulls_last=True.
 lf = kpl.scan_csv("scores.csv")
