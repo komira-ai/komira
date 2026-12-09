@@ -687,7 +687,6 @@ from .plan_wire_optimized import (
     optimized_scan_statistics_refusal,
 )
 from .plan_wire_udf import _check_udf_ref, _udf_ref_from_wire, _udf_ref_to_wire
-from .plan_wire_union_branch import branch_schema_under_union
 from .plan_wire_udf_check import (
     check_udf_output_schema,
     legacy_form_error,
@@ -696,6 +695,7 @@ from .plan_wire_udf_check import (
     udf_entry_index,
     udf_frame_schema,
 )
+from .plan_wire_union_branch import branch_schema_under_union
 from plan_expr.scalar_value import ScalarValue
 from scan_source.pushdown_gate import PushdownGate
 from scan_source.scan_binding import (

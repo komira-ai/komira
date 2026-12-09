@@ -12,7 +12,7 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # FLOAT digit search and of 128 and 256-bit decimals, _reads.mojo the checked
 # buffer reads.
 #
-# The welded test, and the defect it catches:
+# The welded test:
 #   test_corpus_answer
 #                     every spelling render.test.ts pins, in the corpus's CSV
 #                     form: a float at its shortest digits, laid out
