@@ -196,6 +196,7 @@ komira.pl.LazyFrame.group_by	komira.pl.html#komira.pl.LazyFrame.group_by
 komira.pl.LazyFrame.group_by_dynamic	komira.pl.html#komira.pl.LazyFrame.group_by_dynamic
 komira.pl.LazyFrame.head	komira.pl.html#komira.pl.LazyFrame.head
 komira.pl.LazyFrame.join	komira.pl.html#komira.pl.LazyFrame.join
+komira.pl.LazyFrame.join_where	komira.pl.html#komira.pl.LazyFrame.join_where
 komira.pl.LazyFrame.limit	komira.pl.html#komira.pl.LazyFrame.limit
 komira.pl.LazyFrame.pivot	komira.pl.html#komira.pl.LazyFrame.pivot
 komira.pl.LazyFrame.rename	komira.pl.html#komira.pl.LazyFrame.rename
