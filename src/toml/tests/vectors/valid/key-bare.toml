@@ -1,0 +1,7 @@
+key = "value"
+bare_key = "value"
+bare-key = "value"
+1234 = "value"
+-_- = "dashes and underscores"
+ABC = "upper case is a different key"
+abc = "lower"

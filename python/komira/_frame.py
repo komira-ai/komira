@@ -5,9 +5,10 @@ sources its scans read, and the session it runs on. Every verb returns a new
 frame with a larger plan and runs nothing; a query runs only at the terminal
 `materialize()`, which encodes the plan as a `komira.plan.v1.WirePlanEnvelope`
 (komira/_plan) and runs it through the session's plan door,
-`komira_plan_stream`. No SQL text is written or read anywhere on this path.
+`komira_plan_stream_run` under a run handle (`komira_plan_stream` on a library
+older than ABI 1.12). No SQL text is written or read anywhere on this path.
 
-- Readers (`read_parquet`, `read_csv`, `read_json`) read the file's schema now,
+- Readers (`read_parquet`, `read_csv`, `read_json`, `read_feather`) read the file's schema now,
   through libkomira (for `read_parquet` of a glob or a directory, the files it
   names, resolved by the engine), and build a scan that names the files
   itself; no table name is registered. They take the session as a keyword and use the process's
@@ -94,7 +95,7 @@ from ._windows import Windows, merged
 if TYPE_CHECKING:
     from .plan.v1 import plan_pb2
 
-__all__ = ["DataFrame", "concat", "melt", "read_csv", "read_json", "read_parquet"]
+__all__ = ["DataFrame", "concat", "melt", "read_csv", "read_feather", "read_json", "read_parquet"]
 
 _TERMINAL = "run it with .materialize() and read the Result"
 
@@ -129,7 +130,7 @@ class DataFrame:
     by the verbs of another frame, never by calling the class.
     """
 
-    __slots__ = ("_session", "_plan", "_sources", "_fields", "_generation")
+    __slots__ = ("_session", "_plan", "_sources", "_fields", "_generation", "_pieces")
 
     def __init__(self, *args: object, **kwargs: object) -> None:
         raise TypeError("a komira DataFrame is made by a reader, such as komira.read_parquet(path)")
@@ -144,6 +145,9 @@ class DataFrame:
         out._sources = sources
         out._fields = tuple(_encoder().encode_plan(plan, sources).plan.output_schema.fields)
         out._generation = 0
+        # (frame, its generation, the nodes, their windows) for a frame a
+        # `.str` verb of that frame made, which `frame[[...]] = ` takes back.
+        out._pieces = None
         return out
 
     def _derive(self, plan: _ops.Plan) -> DataFrame:
@@ -269,18 +273,50 @@ class DataFrame:
     def __setitem__(self, key: object, value: object) -> None:
         """`df["x"] = value` sets the column `x`, as `df.assign(x=value)`
         does, in this frame: its plan becomes that plan, and a Series taken
-        from it before is stale from then on."""
+        from it before is stale from then on. `df[["a", "b"]] = pieces` sets
+        the columns `a` and `b` from the frame a `.str` verb of this frame
+        made (`str.split(..., expand=True)`, `str.partition()`,
+        `str.extract()`), in its column order."""
         if isinstance(key, Series):
             raise UnsupportedOperation(
                 "df[cond] = value sets the rows where cond holds, which needs the rows in place: "
                 'write df["column"] = ... with a value that chooses per row'
             )
-        if not isinstance(key, str):
+        if isinstance(key, (list, tuple)):
+            replacement = self._set_pieces(tuple(key), value)
+        elif not isinstance(key, str):
             raise TypeError(f'df[name] = value takes one column name, a str, not a {type(key).__name__}')
-        replacement = self.assign(**{key: value})
+        else:
+            replacement = self.assign(**{key: value})
         self._plan = replacement._plan
         self._fields = replacement._fields
         self._generation += 1
+
+    def _set_pieces(self, names: tuple, value: object) -> DataFrame:
+        """`df[names] = value`, where `value` is the frame of pieces a `.str`
+        verb of this frame made (`str.split(..., expand=True)`,
+        `str.partition()`, `str.extract()`): its columns, in order, under
+        `names`."""
+        for name in names:
+            if not isinstance(name, str):
+                raise TypeError(f"df[[...]] = value takes column names, which are str, not {type(name).__name__}")
+        pieces = value._pieces if isinstance(value, DataFrame) else None
+        if pieces is None or pieces[0] is not self:
+            raise UnsupportedOperation(
+                "df[[...]] = value takes the frame of a .str verb of this frame (str.split(..., expand=True), "
+                'str.partition(), str.extract()); set any other column with df["name"] = ...'
+            )
+        _, generation, nodes, windows = pieces
+        if generation != self._generation:
+            raise UnsupportedOperation(
+                'this frame of pieces was made before df["name"] = ... replaced the frame\'s columns: '
+                "make it from the frame again"
+            )
+        if len(names) != len(nodes):
+            raise ValueError("Columns must be same length as key")
+        items = tuple(zip(names, nodes))
+        plan = _windows.project_plan(self._plan, items, windows)
+        return self._ordered(plan, lambda keys: not any(k.column in names for k in keys))
 
     # ---- verbs ----------------------------------------------------------
 
@@ -976,11 +1012,21 @@ class DataFrame:
     def _plan_bytes(self) -> bytes:
         return _encoder().encode_plan(self._plan, self._sources).SerializeToString()
 
-    def materialize(self) -> Result:
+    def materialize(self, *, progress: Callable[[int, int], object] | None = None) -> Result:
         """Runs the frame's plan on its session and returns the answer as a
         `Result`, read once (`to_arrow`, `to_pandas`, ...). Every call runs
-        the plan again. A plan the engine refuses raises its error here."""
-        return self._session._plan_stream(self._plan_bytes())
+        the plan again. A plan the engine refuses raises its error here.
+
+        Ctrl-C while the plan runs cancels it, and `progress`, when given, is
+        called as `progress(done, total)` with the plan segments the run
+        finished and the segments it has, as `Session.sql` does: the run
+        stops at the engine's next check, `materialize` raises
+        `KeyboardInterrupt` (or the exception `progress` raised), nothing the
+        run computed is kept, and the session answers the next call. This
+        needs libkomira ABI 1.12 (`komira_plan_stream_run`); on an older
+        library the plan cannot be interrupted and a `progress` raises
+        `KomiraError`."""
+        return self._session._plan_stream(self._plan_bytes(), progress)
 
     def _komira_rows(self) -> Result:
         """The frame's rows, run now: what `Session.register` registers."""
@@ -1261,3 +1307,28 @@ def read_json(
     binding = session._json_binding(path)
     schema = _wire().pb.WireScanBinding.FromString(binding).schema
     return _scan_frame(session, path, "ndjson", schema, _encoder().binding_source(binding))
+
+
+def read_feather(
+    path: str | os.PathLike[str],
+    columns: list[str] | tuple[str, ...] | None = None,
+    *,
+    session: Session | None = None,
+) -> DataFrame:
+    """A frame of the local Arrow IPC file (Feather v2, the File format that
+    starts and ends with ARROW1) at `path`. Its columns and their exact types,
+    timestamp unit and timezone included, are read from the footer now, so a
+    missing file, an Arrow IPC stream, a Parquet file or a file with a column
+    komira does not read (decimal, nested, duration, ...) raises here with
+    the engine's message; the rows are read when the frame runs. `columns`
+    keeps only those columns, in that order, as pandas' `read_feather` does,
+    and a name the file lacks raises `KeyError`. Paths and `session` are as for
+    `read_parquet`."""
+    if isinstance(columns, str) or (columns is not None and not isinstance(columns, (list, tuple))):
+        raise TypeError(f"read_feather: columns must be a list of column names, not a {type(columns).__name__}")
+    session = _session_of(session)
+    path = _local_path(path)
+    binding = session._arrow_binding(path)
+    schema = _wire().pb.WireScanBinding.FromString(binding).schema
+    frame = _scan_frame(session, path, "arrow", schema, _encoder().binding_source(binding))
+    return frame if columns is None else frame[list(columns)]

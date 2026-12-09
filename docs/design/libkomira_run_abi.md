@@ -365,7 +365,7 @@ additive. Today the README says only that every failure is negative.
   that needs it: a registration (`komira_register_parquet`, `komira_add_sql_binding`) or
   a run.
   - The describe calls (`komira_parquet_schema`, `komira_csv_binding`,
-    `komira_json_binding`, `komira_plan_render`) do not build it.
+    `komira_json_binding`, `komira_arrow_binding`, `komira_plan_render`) do not build it.
   - If the build fails, the call returns -3 with the engine's message. The session
     stays without an engine, so a later call tries again.
   - The earlier SDK built an engine context per call, so it had no such rule.
@@ -418,8 +418,8 @@ otherwise fail fast. The port keeps that answer and makes it explicit:
      aborts in the middle of a query (for example at the first compressed Parquet
      page).
    - **EXISTS:** every call that can reach a codec (the Parquet, CSV and JSON
-     register calls, `komira_add_sql_binding`, the three describe calls, `komira_sql_stream`,
-     `komira_sql_stream_run` and `komira_plan_stream`; not
+     register calls, `komira_add_sql_binding`, the four describe calls (the Arrow IPC binding among them), `komira_sql_stream`,
+     `komira_sql_stream_run`, `komira_plan_stream` and `komira_plan_stream_run`; not
      `komira_register_arrow_stream`, which reads no file) first opens libz through a
      raising probe (`probe_codec_libraries` in `compression.codec_libraries`),
      so a missing library is -3 at that call. Today the engine is built by `komira_ctx_new`, and the probe runs

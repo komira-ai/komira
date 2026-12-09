@@ -39,6 +39,7 @@ Run by nobody:
 | [`app_framework`](../src/app_framework/README.md) | no | no | mojo_library | yes | build gate |
 | [`app_record`](../src/app_record/README.md) | no | no | mojo_library | yes | build gate |
 | [`app_registry`](../src/app_registry/README.md) | no | no | mojo_library | yes | build gate |
+| [`app_registry_http`](../src/app_registry_http/README.md) | no | no | mojo_library | yes | build gate |
 | [`arrow`](../src/arrow/README.md) | no | no | mojo_library | yes | build gate |
 | [`arrow_ipc`](../src/arrow_ipc/README.md) | no | no | mojo_library | yes | build gate |
 | [`async_api`](../src/async_api/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
@@ -134,6 +135,7 @@ Run by nobody:
 | [`flight_server`](../src/flight_server/README.md) | no | no | mojo_library | yes | build gate |
 | [`fork_join`](../src/fork_join/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`fs`](../src/fs/README.md) | no | no | mojo_library | yes | build gate |
+| [`fuse`](../src/fuse/README.md) | no | no | mojo_library | yes | build gate |
 | [`gcp_apigateway`](../src/gcp_apigateway/README.md) | no | no | mojo_library | yes | build gate |
 | [`gcp_artifactregistry`](../src/gcp_artifactregistry/README.md) | no | no | mojo_library | yes | build gate |
 | [`gcp_cloudresourcemanager`](../src/gcp_cloudresourcemanager/README.md) | no | no | mojo_library | yes | build gate |
@@ -210,9 +212,11 @@ Run by nobody:
 | [`metrics`](../src/metrics/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`metrics_reader`](../src/metrics_reader/README.md) | no | no | mojo_library | yes | build gate |
 | [`morsel`](../src/morsel/README.md) | no | no | mojo_library | yes | build gate |
+| [`mysql_wire`](../src/mysql_wire/README.md) | no | no | mojo_library | yes | build gate |
 | [`name_registry`](../src/name_registry/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`net`](../src/net/README.md) | no | no | mojo_library | yes | build gate |
 | [`notify_client`](../src/notify_client/README.md) | no | no | mojo_library | yes | build gate |
+| [`notify_signal`](../src/notify_signal/README.md) | no | no | mojo_library | yes | build gate |
 | [`oauth`](../src/oauth/README.md) | no | no | mojo_library | yes | build gate |
 | [`objectstore`](../src/objectstore/README.md) | no | no | mojo_library | yes | build gate |
 | [`objectstore_gcs`](../src/objectstore_gcs/README.md) | no | no | mojo_library | yes | build gate |
@@ -262,6 +266,7 @@ Run by nobody:
 | [`push_provider`](../src/push_provider/README.md) | no | no | mojo_library | yes | build gate |
 | [`rate_limit`](../src/rate_limit/README.md) | no | no | mojo_library | yes | build gate |
 | [`relay`](../src/relay/README.md) | no | no | mojo_library | yes | build gate |
+| [`relay_sdk`](../src/relay_sdk/README.md) | no | no | mojo_library | yes | build gate |
 | [`resource_gate`](../src/resource_gate/README.md) | no | no | mojo_library | yes | build gate |
 | [`resources`](../src/resources/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`retry`](../src/retry/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
@@ -309,6 +314,7 @@ Run by nobody:
 | [`test_run_id`](../src/test_run_id/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`test_verdict`](../src/test_verdict/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`textproto`](../src/textproto/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
+| [`toml`](../src/toml/README.md) | no | no | mojo_library | yes | build gate |
 | [`totp`](../src/totp/README.md) | no | no | mojo_library | yes | build gate |
 | [`tpch_answers`](../src/tpch_answers/README.md) | no | no | mojo_library | yes | build gate |
 | [`trace`](../src/trace/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |

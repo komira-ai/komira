@@ -15,7 +15,7 @@ answer over as an Arrow C stream; and the run handle, a cancel token and a
 progress counter that `komira_sql_stream_run` runs a statement under and that
 another thread cancels and reads while it runs; `komira_plan_stream`,
 which runs a serialized logical plan the same way, with no SQL text on the
-way; and
+way, and `komira_plan_stream_run`, which runs it under a run handle; and
 `komira_register_arrow_stream`, which drains a host's Arrow C stream into a
 table the session holds in memory, which SQL on the session reads by name; and
 `komira_add_sql_binding`, which binds a table name to the protobuf bytes of a
@@ -65,6 +65,8 @@ int32_t  komira_abi_version(void);
 int32_t  komira_add_sql_binding(void *ctx, const char *name,
                                 const uint8_t *source, uint64_t source_len,
                                 int32_t scope);
+int32_t  komira_arrow_binding(void *ctx, const char *path, uint8_t *out_buf,
+                              uint64_t out_cap, uint64_t *out_len);
 int32_t  komira_credential_add(void *ctx, int32_t kind, const char *name,
                                int32_t *out_id);
 int32_t  komira_credential_seal(void *ctx, int32_t id, int32_t scope);
@@ -95,6 +97,9 @@ int32_t  komira_plan_render(void *ctx, const uint8_t *plan, uint64_t plan_len,
                             uint64_t *out_len);
 int32_t  komira_plan_stream(void *ctx, const uint8_t *plan, uint64_t plan_len,
                             struct ArrowArrayStream *out);
+int32_t  komira_plan_stream_run(void *ctx, const uint8_t *plan,
+                                uint64_t plan_len, void *run,
+                                struct ArrowArrayStream *out);
 int32_t  komira_register_arrow_stream(void *ctx, const char *name,
                                       struct ArrowArrayStream *stream);
 int32_t  komira_register_csv(void *ctx, const char *name, const char *path,
@@ -167,7 +172,7 @@ from so import ABI_MAJOR, ABI_MINOR, abi_version
 from std.testing import assert_equal
 
 assert_equal(abi_version(), ABI_MAJOR * 1000 + ABI_MINOR)
-assert_equal(abi_version(), Int32(1011))
+assert_equal(abi_version(), Int32(1013))
 ```
 
 **The handle.** `komira_ctx_new` returns a context the caller owns until it
@@ -286,7 +291,7 @@ that refused, and so does one of `komira_plan_stream` at `bind` (a write's
 destination), `optimize`, `lower` or `execute` (one at `decode` has `KOMIRA_STEP_NONE`, as `decode` is no step
 of the SQL pipeline); a `KOMIRA_ERR_ENGINE` of `komira_register_parquet`,
 `komira_parquet_schema`, `komira_parquet_source`, `komira_csv_binding`,
-`komira_json_binding` or a credential call has `KOMIRA_STEP_BIND`; every other error (a NULL argument, a
+`komira_json_binding`, `komira_arrow_binding` or a credential call has `KOMIRA_STEP_BIND`; every other error (a NULL argument, a
 too-long input, a text that is not UTF-8 for `komira_sql_stream`, a column the
 stream cannot carry, `komira_plan_render`) has `KOMIRA_STEP_NONE`. The code is
 computed from the reason by `error_code` (`session.mojo`): `SQL syntax error: `
@@ -307,7 +312,7 @@ string the caller keeps alive for the call; one that is not valid UTF-8 is
 refused (-3, with a last error) before it is used.
 
 A `path` of `komira_register_parquet`, `_csv`, `_json`, `komira_parquet_schema`, `komira_parquet_source`,
-`komira_csv_binding` and `komira_json_binding` is a local path. One that starts with `<scheme>://` (the
+`komira_csv_binding`, `komira_json_binding` and `komira_arrow_binding` is a local path. One that starts with `<scheme>://` (the
 scheme is a letter, then letters, digits, `+`, `.` or `-`) is refused first with `STORAGE_URL_REFUSED`,
 step `bind`, and the last error is the reason alone, without a step prefix. The reason says
 `'<url>' is a URL, and a local file path is read here`, then one of three things: for `s3`, `s3a`, `gs`,
@@ -326,6 +331,7 @@ format are not read from an object store yet; for any other scheme, that no stor
 | `komira_parquet_source(ctx, path, hive_partitioning, out_buf, out_cap, out_len)` | the Parquet files at `path`, resolved as `komira_register_parquet` resolves them (one file, a glob's matches sorted byte-wise, or the `.parquet` files under a directory), as `komira.plan.v1` `WireParquetSource` bytes: the files, their schema and the Hive partition columns of their `key=value` folders, which a scan reads after the files' columns, with each file's values. `hive_partitioning` is `KOMIRA_HIVE_AUTO` (0: the columns when every file has the same keys, else none), `KOMIRA_HIVE_ON` (1: the columns; files whose keys differ are refused) or `KOMIRA_HIVE_OFF` (2: none) | NULL `path` or `out_len`: -2. A URL (`STORAGE_URL_REFUSED`, before the Hive mode is read), a file that cannot be read, a glob that matches nothing (`PARQUET_GLOB_NO_MATCH`, naming it), files whose schemas differ (`PARQUET_FILES_SCHEMA_MISMATCH`), the Hive refusals of `komira_register_parquet` and another mode (`HIVE_PARTITIONING_UNKNOWN`): -3 |
 | `komira_csv_binding(ctx, path, delimiter, has_header, all_varchar, out_buf, out_cap, out_len)` | the whole `WireScanBinding` of a CSV file, schema inferred from a bounded prefix of an uncompressed file (a compressed file is read whole). `has_header` and `all_varchar` are `int32_t`; any non-zero value is true | as `komira_parquet_schema` (a URL: `STORAGE_URL_REFUSED`) |
 | `komira_json_binding(ctx, path, out_buf, out_cap, out_len)` | the same for a newline-delimited JSON file; the schema comes from the leading records | as `komira_parquet_schema` |
+| `komira_arrow_binding(ctx, path, out_buf, out_cap, out_len)` | the same for an Arrow IPC file (the File format, `ARROW1` at both ends, as `pyarrow.feather` and `polars.write_ipc` write it); the schema is the footer's, at exact types (unit, width, timezone), and the binding's codec spelling is the body codec of the first record batch (uncompressed, `lz4_frame` or `zstd`; uncompressed for a file of no record batch). Only the head, the footer and that batch's metadata are read | as `komira_parquet_schema` (a URL: `STORAGE_URL_REFUSED`); a file that is not an Arrow IPC File (an Arrow IPC stream, a Parquet file, a truncated file) is -3, `arrow ipc: '<path>' is not an Arrow IPC file (it does not start and end with ARROW1); an Arrow IPC stream is not read`, a missing file `arrow ipc: '<path>' cannot be opened: <reason>`, and a column a scan does not read (decimal, nested, view, union, duration, interval, null, float16, a dictionary of anything but utf8 or with 8- or 16-bit indices) `arrow ipc: '<path>' has column '<name>' of type <type>, which komira does not read` |
 | `komira_register_csv(ctx, name, path, delimiter, has_header, all_varchar)` | infers the schema of the CSV file at `path` now (a bounded prefix of an uncompressed file; a compressed file is read whole) and binds the file into the engine's catalog as the table `name` (found without regard to case). The table is the scan `read_csv` builds for the same file and dialect: `delimiter` and `has_header` are what the file is read with, `all_varchar` makes every column a string; `has_header` and `all_varchar` are `int32_t`, any non-zero value is true. Every later query reads the file at the schema inferred here. With `has_header` 0 every line is a row and the columns are named `column0`, `column1`, ... as DuckDB names them (padded to the digits of the last index: `column00` .. `column10` for eleven columns) | NULL `name` or `path`: -2. A URL: -3, `STORAGE_URL_REFUSED`, before the name is checked. A file that cannot be read or has no column: -3. An empty name: -3, `TABLE_NAME_EMPTY: a table name must not be empty`. A name the session already holds, of any kind and in any case: -3, `TABLE_ALREADY_REGISTERED: the session already has a table named '<name>'`. Nothing is registered on a refusal |
 | `komira_register_json(ctx, name, path)` | the same for a newline-delimited JSON file, the scan `read_json` builds; the schema comes from the leading records | as `komira_register_csv` |
 | `komira_plan_render(ctx, plan, plan_len, out_buf, out_cap, out_len)` | decodes the serialized plan `plan[0..plan_len]` (a `WirePlanEnvelope`) and writes its text as authored, before any optimizer rule; the plan is not run | NULL `plan` or `out_len`: -2. `plan_len` above 64 MiB (`KOMIRA_MAX_INPUT_BYTES`): -5, checked before the plan is read or anything is allocated; exactly 64 MiB is accepted. Bytes that are not an admissible plan: -3 |
@@ -333,7 +339,7 @@ format are not read from an object store yet; for any other scheme, that no stor
 The calls with an `out_buf` follow the two-call protocol above. The
 binding, schema and source bytes are what a plan author splices into a scan leaf: the
 fingerprint, kind id and snapshot fields come from the engine and are not
-computed by the caller. A NULL `ctx` is -1 for all eight.
+computed by the caller. A NULL `ctx` is -1 for all of them.
 
 `komira_register_csv` and `komira_register_json` refuse a taken name.
 `komira_register_parquet` replaces the table of a taken name (any kind, any
@@ -497,7 +503,8 @@ the plan needs no table registered on the session.
 `plan_result` is the call on values: the plan's bytes in, an `ArrowResult` out,
 or a raise with the `<step>: <reason>` text, which it records on the session
 as the last error with its step and code. The route from the optimizer down
-is `sdk_exec.engine_plan.run_plan`, the one `run_sql` takes after it binds; an
+is `sdk_exec.engine_plan.run_plan_with` over the local file system (what
+`run_plan` runs), the one `run_sql` takes after it binds; an
 envelope with a write target takes `sdk_exec.engine_plan.run_plan_write`, the
 route `run_sql` takes for `COPY ... TO`.
 
@@ -555,6 +562,19 @@ last error `komira_sql_stream_run: sql, run or out is NULL`); its other
 refusals are those of `komira_sql_stream`. A `COPY` whose run was cancelled
 writes no file; its write, after the run, is not polled.
 
+`komira_plan_stream_run(ctx, plan, plan_len, run, out)` (ABI 1.12) is
+`komira_plan_stream` under a run handle, as `komira_sql_stream_run` is
+`komira_sql_stream` under one: the same polls, the same progress, -6 with the
+same `QUERY_CANCELLED: execute: <reason>` last error (step `execute`, code
+`QUERY_CANCELLED`) and `*out` untouched. A plan refused before it runs keeps
+its own refusal under a cancelled handle (`decode`, `bind`, `optimize`,
+`lower`), and counts nothing. It refuses a NULL `run` with -2 (the last error
+`komira_plan_stream_run: plan, run or out is NULL`); a `plan_len` above the
+bound is -5 (`komira_plan_stream_run: plan_len is above 67108864 bytes`), and
+its other refusals are those of `komira_plan_stream`. An envelope with a write
+target whose run was cancelled writes no file. A run nobody cancels answers
+what `komira_plan_stream` answers.
+
 ```mojo
 from sdk_exec.run_control import RunControl
 from so import Session, is_cancelled_error, sql_result
@@ -575,6 +595,52 @@ except e:
     refused = String(e)
 assert_true(is_cancelled_error(refused))
 assert_true(refused.startswith("QUERY_CANCELLED: execute: "))
+```
+
+`plan_result` takes a control the same way (a plan's scan reads a file: a
+plan over no table holds its rows in memory, which the wire refuses):
+
+```mojo
+from arrow.arrow_types import ArrowType
+from arrow.column import Column
+from arrow.primitive_array import PrimitiveArray
+from arrow.schema import Field, RecordBatchBuilder, SchemaBuilder
+from parquet_writer.record_batch_writer import write_record_batch_to_parquet_bytes
+from plan_wire import plan_to_bytes
+from runtime_paths import test_tmpdir
+from sdk_exec.run_control import RunControl
+from so import KOMIRA_STEP_EXECUTE, Session, is_cancelled_error, plan_result, register_parquet
+from sql.sql_frontend import plan_from_sql
+from std.testing import assert_equal, assert_true
+
+var path = test_tmpdir() + "/readme_plan_run.parquet"
+var ids = PrimitiveArray[DType.int64].allocate(1)
+ids.set(0, Scalar[DType.int64](1))
+var columns = SchemaBuilder()
+columns.add_field(Field("n", ArrowType.INT64, False))
+var rows = RecordBatchBuilder()
+rows.add_column(Column.from_primitive[DType.int64](ids^))
+with open(path, "w") as f:
+    f.write_bytes(Span(write_record_batch_to_parquet_bytes(rows.build(columns.build()))))
+
+var session = Session()
+register_parquet(session, "one", path)
+var bytes = plan_to_bytes(
+    plan_from_sql("select n from one", session.engine.catalog, session.engine.footers)
+)
+var control = RunControl()
+var answer = plan_result(session, bytes.copy(), control)
+assert_equal(answer.batches[0].num_rows(), 1)
+assert_equal(control.snapshot().done, control.snapshot().total)
+
+control.cancel()
+var refused = String()
+try:
+    _ = plan_result(session, bytes^, control)
+except e:
+    refused = String(e)
+assert_true(is_cancelled_error(refused))
+assert_equal(session.last_error_step(), KOMIRA_STEP_EXECUTE)
 ```
 
 **Credentials.** A credential is defined in three calls and then belongs to
@@ -701,6 +767,24 @@ var session = Session()
 register_arrow(session, String("t"), Table.from_batch(rows.build(sb.build())))
 var answer = sql_result(session, String("select count(*) as n from T where k > 1"))
 assert_equal(answer.batches[0].column_at(0).as_primitive[DType.int64]().get(0), Int64(2))
+```
+
+**The binding of an Arrow IPC file.** `arrow_binding_bytes(path)` is what
+`komira_arrow_binding` answers: the `WireScanBinding` of one Arrow IPC File
+(Feather v2), its schema the footer's at exact types and its codec spelling
+the body codec of the first record batch. A file that is not one, an Arrow IPC
+stream among them, is refused by name with the path.
+
+```mojo
+from so import arrow_binding_bytes
+from std.testing import assert_true
+
+var message = String("")
+try:
+    _ = arrow_binding_bytes(String("/no/such/file.arrow"))
+except e:
+    message = String(e)
+assert_true(message.startswith("arrow ipc: '/no/such/file.arrow' cannot be opened: "))
 ```
 
 **A source as a table.** `komira_add_sql_binding(ctx, name, source,
@@ -830,6 +914,13 @@ more, one per line in name order:
   UTF-8, a one-byte source, a zero-length source, a missing file and a
   `gs://` location that names no credential (`CREDENTIALS_NOT_FOUND`: the
   library reads `gs://`); a good call after a refusal leaves no error.
+- `gate_arrow_binding` writes an Arrow IPC file (the File format, one row of
+  an int64 and a utf8 column) and checks its binding bytes through the
+  two-call protocol (zero capacity and one byte short are -4 with the length,
+  exact and larger give the same bytes), the NULL cases (-1, -2 with a last
+  error), and a missing file, a text file and an Arrow IPC stream (-3 naming
+  the path, the last two at step `bind`); a good call after a refusal leaves no
+  error.
 - `gate_credentials` defines a credential through the three calls and checks
   each named refusal word for word, the NULL and length cases, and that
   `*out_id` is untouched on a refusal.
@@ -853,14 +944,12 @@ more, one per line in name order:
   refused name stays free.
 
 `exports_exact` makes the names above the whole dynamic symbol table.
-On Linux the eleven C owners in the library's closure (async, async_api,
-compression, crypto, fs, http_core, libc, metrics, objectstore, parquet_codec,
-scan_source) are linked as their own shared libraries (`native_owners`), not
-embedded; on macOS arm64 there are none, and the C archives are linked
-statically into `libkomira.dylib`. On Linux the driver `gate_native_owners`
-reads the `DT_NEEDED` entries of the library's ELF dynamic section and requires
-the SONAME of each of the eleven (`libkomira_<owner>_native.so.1`); an owner
-dropped from `native_owners` leaves its C embedded, and that driver fails.
+The C owners in the library's closure (async, async_api, compression, crypto,
+fs, http_core, libc, metrics, objectstore, parquet_codec, scan_source) have
+their C archives linked statically into `libkomira.so` and `libkomira.dylib`,
+so each is one file; the version script keeps the owners' symbols out of the
+ABI. The check `libkomira_single_file_test` holds `[mojo_host_dist]` to one
+file whose `DT_NEEDED` entries are glibc or the Mojo runtime.
 The plan driver also refuses a `plan_len` of 64 MiB plus one and of
 `UINT64_MAX` (-5, nothing written), and accepts exactly 64 MiB as a length;
 `gate_parquet_schema` passes a path that is not valid UTF-8 and requires -3.
@@ -874,29 +963,18 @@ and finds the Mojo runtime in `lib/` beside it
 The table is the output of `komira//tools/build/package/libkomira:libkomira_elf_report`
 (linux-x86_64). One build action runs `so_report`
 (`tools/build/native/so_report.zig`, tested in `so_report_test.zig`) on the built
-`libkomira.so`, on each native owner's `.so.1`, and on the Mojo runtime libraries of
+`libkomira.so` and on the Mojo runtime libraries of
 the platform row's `runtime_libs`, and writes the table below; nothing is
 read by hand. It is a record of the library as it is now that `so` depends on
 `sdk_exec` (a session holds an engine), not a gate: the gates above and `libkomira_install` hold the
-exports, the owner SONAMEs, a version of at least 1000 and that every library is
+exports, that no owner library is mapped, a version of at least 1000 and that every library is
 mapped from the prefix. Each `RUNPATH` or `RPATH` entry is one backticked
 item; an entry holding colons is one string the loader splits itself. The `RPATH` values of
 the Mojo runtime libraries are the vendor's own.
 
 | file | role | size (bytes) | SONAME | RUNPATH | RPATH | highest GLIBC | highest GLIBCXX | highest CXXABI |
 |---|---|---|---|---|---|---|---|---|
-| `libkomira.so` | target | 3752832 | `libkomira.so` | `$ORIGIN/lib:$ORIGIN` | none | `GLIBC_2.34` | none | none |
-| `libkomira_async_api_native.so.1` | owner | 2760 | `libkomira_async_api_native.so.1` | none | none | none | none | none |
-| `libkomira_async_rt_native.so.1` | owner | 43992 | `libkomira_async_rt_native.so.1` | none | none | `GLIBC_2.17` | none | none |
-| `libkomira_compression_native.so.1` | owner | 244856 | `libkomira_compression_native.so.1` | none | none | `GLIBC_2.34` | none | none |
-| `libkomira_crypto_native.so.1` | owner | 3240416 | `libkomira_crypto_native.so.1` | none | none | `GLIBC_2.33` | none | none |
-| `libkomira_fs_native.so.1` | owner | 11192 | `libkomira_fs_native.so.1` | none | none | `GLIBC_2.33` | none | none |
-| `libkomira_http_core_native.so.1` | owner | 1180024 | `libkomira_http_core_native.so.1` | `$ORIGIN` | none | `GLIBC_2.33` | none | none |
-| `libkomira_libc_native.so.1` | owner | 11080 | `libkomira_libc_native.so.1` | none | none | `GLIBC_2.33` | none | none |
-| `libkomira_metrics_native.so.1` | owner | 2600 | `libkomira_metrics_native.so.1` | none | none | none | none | none |
-| `libkomira_objectstore_native.so.1` | owner | 8472 | `libkomira_objectstore_native.so.1` | none | none | `GLIBC_2.33` | none | none |
-| `libkomira_parquet_codec_native.so.1` | owner | 173736 | `libkomira_parquet_codec_native.so.1` | none | none | `GLIBC_2.14` | none | none |
-| `libkomira_scan_source_native.so.1` | owner | 2488 | `libkomira_scan_source_native.so.1` | none | none | none | none | none |
+| `libkomira.so` | target | 31977808 | `libkomira.so` | `$ORIGIN/lib:$ORIGIN` | none | `GLIBC_2.34` | none | none |
 | `libAsyncRTRuntimeGlobals.so` | runtime | 685176 | `libAsyncRTRuntimeGlobals.so` | none | `$ORIGIN:$ORIGIN/../lib:$ORIGIN/../_solib_k8/_USupport:$ORIGIN/libAsyncRTRuntimeGlobals.so.runfiles/_main/_solib_k8/_USupport` | `GLIBC_2.35` | `GLIBCXX_3.4.29` | `CXXABI_1.3.9` |
 | `libKGENCompilerRTShared.so` | runtime | 1267976 | `libKGENCompilerRTShared.so` | none | `$ORIGIN:$ORIGIN/../lib:$ORIGIN/../_solib_k8/_USupport:$ORIGIN/libKGENCompilerRTShared.so.runfiles/_main/_solib_k8/_USupport:$ORIGIN/../_solib_k8/_UAsyncRT:$ORIGIN/libKGENCompilerRTShared.so.runfiles/_main/_solib_k8/_UAsyncRT` | `GLIBC_2.34` | `GLIBCXX_3.4.30` | `CXXABI_1.3.11` |
 | `libMSupportGlobals.so` | runtime | 49296 | `libMSupportGlobals.so` | none | `$ORIGIN:$ORIGIN/../lib` | `GLIBC_2.34` | `GLIBCXX_3.4.14` | `CXXABI_1.3.11` |
@@ -905,18 +983,7 @@ the Mojo runtime libraries are the vendor's own.
 
 | file | DT_NEEDED, in order |
 |---|---|
-| `libkomira.so` | `libKGENCompilerRTShared.so`, `libkomira_async_rt_native.so.1`, `libkomira_async_api_native.so.1`, `libkomira_compression_native.so.1`, `libkomira_crypto_native.so.1`, `libkomira_fs_native.so.1`, `libkomira_http_core_native.so.1`, `libkomira_libc_native.so.1`, `libkomira_metrics_native.so.1`, `libkomira_objectstore_native.so.1`, `libkomira_parquet_codec_native.so.1`, `libkomira_scan_source_native.so.1`, `libpthread.so.0`, `libc.so.6` |
-| `libkomira_async_api_native.so.1` | none |
-| `libkomira_async_rt_native.so.1` | `libpthread.so.0`, `libc.so.6`, `ld-linux-x86-64.so.2` |
-| `libkomira_compression_native.so.1` | `libpthread.so.0`, `libc.so.6` |
-| `libkomira_crypto_native.so.1` | `libpthread.so.0`, `libc.so.6` |
-| `libkomira_fs_native.so.1` | `libpthread.so.0`, `libc.so.6` |
-| `libkomira_http_core_native.so.1` | `libkomira_crypto_native.so.1`, `libpthread.so.0`, `libc.so.6`, `ld-linux-x86-64.so.2` |
-| `libkomira_libc_native.so.1` | `libpthread.so.0`, `libc.so.6` |
-| `libkomira_metrics_native.so.1` | none |
-| `libkomira_objectstore_native.so.1` | `libpthread.so.0`, `libc.so.6` |
-| `libkomira_parquet_codec_native.so.1` | `libc.so.6` |
-| `libkomira_scan_source_native.so.1` | none |
+| `libkomira.so` | `libKGENCompilerRTShared.so`, `libm.so.6`, `libpthread.so.0`, `libc.so.6`, `ld-linux-x86-64.so.2` |
 | `libAsyncRTRuntimeGlobals.so` | `libm.so.6`, `libstdc++.so.6`, `libMSupportGlobals.so`, `libgcc_s.so.1`, `libc.so.6`, `ld-linux-x86-64.so.2` |
 | `libKGENCompilerRTShared.so` | `libm.so.6`, `libstdc++.so.6`, `libMSupportGlobals.so`, `libAsyncRTRuntimeGlobals.so`, `libgcc_s.so.1`, `libc.so.6`, `ld-linux-x86-64.so.2` |
 | `libMSupportGlobals.so` | `libm.so.6`, `libstdc++.so.6`, `libgcc_s.so.1`, `libc.so.6` |
@@ -925,42 +992,23 @@ the Mojo runtime libraries are the vendor's own.
 
 | library | role | reached from the target | target's undefined symbols it defines |
 |---|---|---|---|
-| `libkomira_async_api_native.so.1` | owner | needed (direct) | 1 |
-| `libkomira_async_rt_native.so.1` | owner | needed (direct) | 2 |
-| `libkomira_compression_native.so.1` | owner | needed (direct) | 1 |
-| `libkomira_crypto_native.so.1` | owner | needed (direct) | 0 |
-| `libkomira_fs_native.so.1` | owner | needed (direct) | 5 |
-| `libkomira_http_core_native.so.1` | owner | needed (direct) | 0 |
-| `libkomira_libc_native.so.1` | owner | needed (direct) | 6 |
-| `libkomira_metrics_native.so.1` | owner | needed (direct) | 0 |
-| `libkomira_objectstore_native.so.1` | owner | needed (direct) | 0 |
-| `libkomira_parquet_codec_native.so.1` | owner | needed (direct) | 1 |
-| `libkomira_scan_source_native.so.1` | owner | needed (direct) | 0 |
 | `libAsyncRTRuntimeGlobals.so` | runtime | needed (through another library) | 0 |
 | `libKGENCompilerRTShared.so` | runtime | needed (direct) | 6 |
 | `libMSupportGlobals.so` | runtime | needed (through another library) | 0 |
 | `libgcc_s.so.1` | runtime | needed (through another library) | 0 |
 | `libstdc++.so.6` | runtime | needed (through another library) | 0 |
 
-Owners needed: 11 of 11 (4921616 bytes); declared only: 0.
+Owners needed: 0 of 0 (0 bytes); declared only: 0.
 
 Wheel tag: `manylinux_2_34` (highest GLIBC of the target and the owners: `GLIBC_2.34`).
 
 Reading it:
 
-- **Owners.** All eleven are `DT_NEEDED` of libkomira (direct), none is embedded, and
-  together they weigh 4,921,616 bytes, of which crypto (aws-lc's libcrypto, 3,240,416)
-  and http_core (s2n-tls, 1,180,024; itself `DT_NEEDED` on crypto) are most. They are
-  needed at load time: the loader refuses a library with a missing `DT_NEEDED`. Six of
-  the eleven (async_api, async_rt, compression, fs, libc, parquet_codec) define a symbol
-  that libkomira's own undefined symbols name; the other five (crypto, http_core,
-  metrics, objectstore, scan_source) are `DT_NEEDED` with no symbol bound to them from
-  libkomira itself, so today they are declared and loaded but not called through
-  libkomira's own symbol table. They stay in the package because each is a
-  `native_owners` entry of the library's closure that the gate requires; a call that
-  runs a query reaches them, and then their C is never embedded in libkomira.
-- **glibc floor.** The highest `GLIBC_` version of libkomira and the eleven owners is
-  2.34 (libkomira and compression), so `manylinux_2_34` is honest for the files the package
+- **Owners.** The C of every owner is linked into `libkomira.so`; no owner is a
+  `DT_NEEDED` entry or a separate file of the library. The owners' own
+  `native_shared_library` targets still exist and ship in their own conda packages.
+- **glibc floor.** The highest `GLIBC_` version of libkomira is
+  2.34, so `manylinux_2_34` is honest for the files the package
   carries. No `GLIBCXX_` or `CXXABI_` version is needed by them. The Python wheel also
   carries the three Mojo runtime libraries (through `[dist]`); `libAsyncRTRuntimeGlobals.so`
   needs `GLIBC_2.35`, one above that floor, and `libKGENCompilerRTShared.so` needs
@@ -971,12 +1019,12 @@ Reading it:
   other two of the three, and those need `libstdc++.so.6` and `libgcc_s.so.1`. Each
   carries its own `RPATH` that includes `$ORIGIN`, so the three are found beside one
   another; libkomira finds them through its `RUNPATH` entry `$ORIGIN/lib`. The `[dist]`
-  directory of this target holds them in `lib/` beside the eleven owners, and the Python
+  directory of this target holds them in `lib/`, and the Python
   wheel copies it whole; the C++ libraries are not in it, the host provides them.
 
 The `libkomira_install` check loads libkomira from an empty prefix with `RTLD_NOW`
 and the probe calls `komira_abi_version`; every library the loader mapped came from the
-prefix's `lib/`: the eleven owners, `libKGENCompilerRTShared.so`, and the runtime's
+prefix's `lib/`, and no owner library is mapped: `libKGENCompilerRTShared.so`, and the runtime's
 own dependencies of it (`libAsyncRTRuntimeGlobals.so`, `libMSupportGlobals.so`,
 `libgcc_s.so.1`, `libstdc++.so.6`).
 
@@ -987,21 +1035,21 @@ level of the linux-x86_64 row's `isa_variants` (`tools/build/platforms/table.bzl
 `docs/design/isa_variants.md`), and
 `komira//tools/build/package/libkomira:libkomira_elf_report_x86_64_v2` and
 `:libkomira_elf_report_x86_64_v3` write the table above for each. They differ from it
-only in the `libkomira.so` row; the owners and runtime rows are the same files:
+only in the `libkomira.so` row; the runtime rows are the same files:
 
 | variant | size of `libkomira.so` (bytes) | RUNPATH | highest GLIBC |
 |---|---|---|---|
-| `x86-64-v2` (the floor) | 3543840 | `$ORIGIN/lib:$ORIGIN` | `GLIBC_2.34` |
-| `x86-64-v3` | 3524608 | `$ORIGIN/lib:$ORIGIN:$ORIGIN/../../lib` | `GLIBC_2.34` |
+| `x86-64-v2` (the floor) | 32077328 | `$ORIGIN/lib:$ORIGIN` | `GLIBC_2.34` |
+| `x86-64-v3` | 31967568 | `$ORIGIN/lib:$ORIGIN:$ORIGIN/../../lib` | `GLIBC_2.34` |
 
 x86-64-v3 is built with the toolchain and CPU of `:libkomira` (the row's `target_cpu`);
 the extra `$ORIGIN/../../lib` finds the one `lib/` of the variants directory from
 `variants/x86-64-v3/`. A second level adds one more `libkomira.so` to a native directory, about
-3.4 MiB (derived from the table: 3524608 bytes is 3.36 MiB); the owners and the runtime are shared.
+30.5 MiB (derived from the table: 31967568 bytes is 30.49 MiB); the runtime is shared.
 
 ## The header and the golden
 
-`abi/komira.tsv` is the golden of the ABI: the version (1.11), one row per export
+`abi/komira.tsv` is the golden of the ABI: the version (1.13), one row per export
 with its return type, argument types and the version that added it, and one row
 per status code, limit and credential kind, field and scope (`constant`). `komira_abi_golden` checks it on every
 build against the `@export abi("C")` functions of `_c_abi.mojo` (names, return and
@@ -1034,8 +1082,10 @@ buffer), the last error's step and code (`komira_last_error_step`,
 `komira_last_error_code`) after a parse error, a bind refusal, an execute
 refusal, a refusal with no code, a missing Parquet file (step bind, no code), a
 text that is not UTF-8 (step none) and a success, with the two-call protocol and
-the NULL rules of the code call, and defines a credential with the header's constants, where one sealed
-without its secret is -3 with the named error. It runs SQL through
+the NULL rules of the code call; it passes `komira_arrow_binding` a missing file and
+`two_columns.parquet` (each -3 at step bind, the second with the not-an-Arrow-IPC-file message
+word for word), a NULL path (-2) and a NULL context (-1); and it defines a credential with the
+header's constants, where one sealed without its secret is -3 with the named error. It runs SQL through
 `komira_sql_stream` and reads each answer through the header's structs as an
 Arrow consumer does (the schema, every chunk, the stream released before its
 chunks are read): `count(*)` over `tests/fixtures/two_columns.parquet`, staged
@@ -1090,7 +1140,18 @@ garbage, an envelope of version 3 and exactly 64 MiB of garbage are -3 at
 `plan` or `out` is -2, and a `plan_len` of 64 MiB plus one and `UINT64_MAX` are
 -5 with a 3-byte buffer unread, each leaving `*out` as written and followed by
 a good plan on the same context; a NULL `ctx` is -1; and a plan's stream is read
-whole after its context was freed. And it is a producer of Arrow C streams, in
+whole after its context was freed. It runs that plan through
+`komira_plan_stream_run` too (the cases are in `tests/c/plan_run_cases.h`), the
+run-handle cases above through the plan door: NULL `ctx` -1, NULL `plan`, `run`
+or `out` -2 with the named last error and a `plan_len` over the bound -5, each
+counting nothing; a run nobody cancels answers what `komira_plan_stream`
+answers (the three-row file and the no-row fixture) with done equal to total,
+and a second run doubles both; a handle cancelled before the call is -6 with the
+`QUERY_CANCELLED` last error word for word, step `execute` and `*out`
+untouched; under it, bytes that are not a plan stay -3 at `decode` and a
+missing file -3 at `lower`, counting nothing; a second thread's run in flight
+is read with rising readings; a cancel while it is in flight gives the answer
+or -6, and the context answers after either. And it is a producer of Arrow C streams, in
 C, whose callbacks count the library's releases: a stream of two chunks
 registered with `komira_register_arrow_stream` answers a sort, filters, an
 aggregate and a join with a registered CSV file after the producer overwrote
@@ -1139,7 +1200,7 @@ reach one, so that it comes back as a status:
   initializer that cannot raise, is opened first by a probe that can, at the
   start of every call that can reach a codec (the Parquet, CSV
   and JSON register and describe calls, `komira_sql_stream`,
-  `komira_sql_stream_run` and `komira_plan_stream`;
+  `komira_sql_stream_run`, `komira_plan_stream` and `komira_plan_stream_run`;
   `komira_register_arrow_stream` reads no file and is not probed). A missing library is `compression: cannot load
   <soname>: <the loader's error>`, not an abort in the middle of a query.
   zstd and lz4 are not opened at all: their C libraries are linked into
@@ -1169,7 +1230,7 @@ process are listed, each with why, in §8 of
 No release-over-release version check and no packaged header yet; the session
 holds an engine, and `komira_sql_stream` runs SQL on it (cancelled and
 watched through a run handle with `komira_sql_stream_run`) and
-`komira_plan_stream` a plan, and writes it to a file when its envelope carries a
+`komira_plan_stream` a plan (and `komira_plan_stream_run` under a run handle), and writes it to a file when its envelope carries a
 write target, but no call runs a UDF yet (the plan door refuses an envelope
 with UDFs); no session
 options beyond the worker count and the memory budget (no spill directory); the one language binding is the Node addon ([`node/`](https://github.com/komira-ai/komira/blob/main/node/README.md)).

@@ -144,10 +144,10 @@ pandas-shaped (`km`):
 - `df["x"] = ...`
 - `isnull`, the alias of `isna`
 - `notnull`, the alias of `notna`
-- `round()` (not built)
 - `s.isna()`
 - `s.notna()`
 - `s.replace`
+- `s.round(decimals)`, halves to even, int and float columns
 - `|`
 - `~`
 - comparisons
@@ -288,7 +288,7 @@ polars-shaped (`kpl`):
 
 Plan: ASOF_JOIN.
 
-Engine today: refused at lower.
+Engine today: cut (`cut_asof`); the verb that builds the node is not built.
 
 pandas-shaped (`km`):
 
@@ -555,23 +555,26 @@ polars-shaped (`kpl`):
 
 ### `scan_arrow_ipc`
 
-Plan: SCAN, `SOURCE_ARROW`.
+Plan: SCAN of the `komira.arrow.ipc` binding (`SOURCE_ARROW`).
 
-Engine today: refused at lower.
+Engine today: cut (`SOURCE_ARROW_IPC`, one local Arrow IPC file; a stream is refused). The cut reads one local
+File-format file (`ARROW1` magic) whose columns are booleans, integers, floats, strings, binary, dates, times of
+seconds to nanoseconds, timestamps with or without a timezone, or dictionary-encoded strings; any other column
+type is refused when the file is bound.
 
 pandas-shaped (`km`):
 
-- `km.read_feather(path)` (not built)
+- `km.read_feather(path, columns=None, *, session=None)`
 
 polars-shaped (`kpl`):
 
-- `kpl.scan_ipc(path)` (not built)
+- `kpl.scan_ipc(source, *, session=None)`
 
 ### `scan_avro`
 
 Plan: SCAN, `SOURCE_AVRO`.
 
-Engine today: refused at lower.
+Engine today: refused at lower, with `LOWERING_UNCUTTABLE_NODE: Scan (a avro source) is not cut`.
 
 pandas-shaped (`km`):
 
@@ -655,11 +658,11 @@ polars-shaped (`kpl`):
 
 Plan: SCAN, `SOURCE_ORC`.
 
-Engine today: refused at lower.
+Engine today: refused at lower, with `LOWERING_UNCUTTABLE_NODE: Scan (a orc source) is not cut`.
 
 pandas-shaped (`km`):
 
-- `km.read_orc(path)` (not built)
+- `km.read_orc(path)` (not built): refused by name in the Python skin before a plan is built
 
 polars-shaped (`kpl`):
 
@@ -721,22 +724,42 @@ Plan: `EXPR_STRING_OP`, `EXPR_STRING_FN`, `EXPR_STRING_FN_N`, `EXPR_SUBSTRING`.
 
 Engine today: in its node.
 
+The joining, trimming and splitting verbs are built from nodes the engine
+runs (python/komira/_text.py), and add none: a join is `concat` under a CASE
+whose arm for a NULL operand is that operand (the engine's `concat` skips a
+NULL, and the plan has no string NULL literal), `concat_str(ignore_nulls=True)`
+is `concat_ws`; a strip is a regular-expression replace of every run of the
+characters at the end or ends (the engine's `trim` removes spaces only); a
+split into columns is one regular-expression extract per piece, NULL past a
+string's last piece (a CASE over `like`, `extract` and `substr`); a split into
+a list is `split_to_array`; a partition is two extracts and a CASE over
+`strpos`. Those that run a regular expression take a column.
+
 pandas-shaped (`km`):
 
-- `+` of strings, which builds an arithmetic `add`, not a concatenation
+- `+` of strings, a concatenation, NULL where either side is
+- `df[[names]] = pieces`, the columns of a frame a `.str` verb made
+- `s.str.cat(others, sep, na_rep)`
 - `s.str.contains(p, regex=False)`
 - `s.str.endswith`
+- `s.str.extract(p)`, a frame with a column per group
 - `s.str.len`
 - `s.str.lower`
+- `s.str.lstrip`
 - `s.str.pad`
+- `s.str.partition(sep)`
 - `s.str.replace(p, v, regex=False)`
+- `s.str.rstrip`
 - `s.str.slice`
+- `s.str.split(p)`, a list per row
+- `s.str.split(p, n=n, expand=True)`, a frame of `n + 1` columns
 - `s.str.startswith`
-- `s.str.strip` (not built), refused by name
+- `s.str.strip`
 - `s.str.upper`
 
 polars-shaped (`kpl`):
 
+- `+` of strings, a concatenation, null where either side is
 - `expr.str.contains(p, literal=True)`
 - `expr.str.ends_with`
 - `expr.str.len_bytes` (not built)
@@ -745,11 +768,14 @@ polars-shaped (`kpl`):
 - `expr.str.pad_start` (not built)
 - `expr.str.replace(p, v, literal=True)` (not built)
 - `expr.str.slice` (not built)
+- `expr.str.split(by)`
 - `expr.str.starts_with`
-- `expr.str.strip_chars` (not built)
+- `expr.str.strip_chars`
+- `expr.str.strip_chars_end`
+- `expr.str.strip_chars_start`
 - `expr.str.to_lowercase`
 - `expr.str.to_uppercase`
-- `kpl.concat_str(exprs, separator=...)` (not built)
+- `kpl.concat_str(exprs, separator=..., ignore_nulls=...)`
 
 ### `subquery`
 

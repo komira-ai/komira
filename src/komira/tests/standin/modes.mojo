@@ -17,13 +17,14 @@ context by the workers it asks for. The decimal digits of that word choose:
   4 status -2 on the second call;
 - hundreds: komira_last_error_code: 0 none; 1 `PLAN_WIRE_MALFORMED`; 2 status
   -2;
-- thousands: komira_sql_stream and komira_plan_stream: 0 status -3; 1 status 0
-  with the stream left as the caller wrote it (released);
-- ten thousands: komira_parquet_source: 0 status -3; then, over the bytes
-  `abc`, the tens digit's meanings for komira_last_error from 1 on (1 the
-  bytes; 2 a length that changes; 3 none; 4 status -2 on the second call).
+- thousands: komira_plan_stream: 0 status -3; 1 status 0 with the stream left
+  as the caller wrote it (released);
+- ten thousands: komira_parquet_source, komira_csv_binding and
+  komira_json_binding: 0 status -3; then, over the bytes `abc`, the tens
+  digit's meanings for komira_last_error from 1 on (1 the bytes; 2 a length
+  that changes; 3 none; 4 status -2 on the second call).
 
-komira_add_sql_binding always answers -3, and komira_ctx_free does nothing.
+komira_ctx_free does nothing. The stand-in has no SQL call: komira makes none.
 """
 
 comptime _TEXT = "stand-in refusal"
@@ -113,18 +114,6 @@ def komira_last_error_step(ctx: Int) abi("C") -> Int32:
 
 
 @export
-def komira_add_sql_binding(ctx: Int, name: Int, source: Int, source_len: UInt64, scope: Int32) abi("C") -> Int32:
-    return -3
-
-
-@export
-def komira_sql_stream(ctx: Int, sql: Int, out_stream: Int) abi("C") -> Int32:
-    if _digit(ctx, 1000) == 1:
-        return 0
-    return -3
-
-
-@export
 def komira_plan_stream(ctx: Int, plan: Int, plan_len: UInt64, out_stream: Int) abi("C") -> Int32:
     if _digit(ctx, 1000) == 1:
         return 0
@@ -144,3 +133,42 @@ def komira_parquet_source(
     if mode == 0:
         return -3
     return _answer(_SOURCE, 0 if mode == 1 else mode, buf, cap, out_len)
+
+
+@export
+def komira_csv_binding(
+    ctx: Int,
+    path: Int,
+    separator: UInt8,
+    has_header: Int32,
+    all_varchar: Int32,
+    # SAFETY: the caller's buffer (komira._lib._source_call's List[UInt8]),
+    # alive for this call and writable for `cap` bytes; forwarded to
+    # komira_parquet_source, which writes at most `cap` bytes into it and keeps
+    # no pointer after it returns.
+    buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    cap: UInt64,
+    # SAFETY: the caller's one UInt64 length slot (a List[UInt64] of length 1),
+    # alive for this call; forwarded to komira_parquet_source, which writes it
+    # once and keeps no pointer after it returns.
+    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+) abi("C") -> Int32:
+    return komira_parquet_source(ctx, path, 0, buf, cap, out_len)
+
+
+@export
+def komira_json_binding(
+    ctx: Int,
+    path: Int,
+    # SAFETY: the caller's buffer (komira._lib._source_call's List[UInt8]),
+    # alive for this call and writable for `cap` bytes; forwarded to
+    # komira_parquet_source, which writes at most `cap` bytes into it and keeps
+    # no pointer after it returns.
+    buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    cap: UInt64,
+    # SAFETY: the caller's one UInt64 length slot (a List[UInt64] of length 1),
+    # alive for this call; forwarded to komira_parquet_source, which writes it
+    # once and keeps no pointer after it returns.
+    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+) abi("C") -> Int32:
+    return komira_parquet_source(ctx, path, 0, buf, cap, out_len)
