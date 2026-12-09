@@ -52,6 +52,7 @@ PUBLIC = [
     "len",
     "lit",
     "scan_csv",
+    "scan_ipc",
     "scan_ndjson",
     "scan_parquet",
     "when",
