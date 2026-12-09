@@ -206,6 +206,60 @@ wheel_install_test(
     expect_failure = "AssertionError: python/docs/tasks/1-read-csv-file/example.py:4: raised ValueError: the input has no column amount",
 )
 
+# The examples that run on frames alone: no line of their example.py calls SQL
+# (`.sql(`) or registers a table for it (`.register(`, `.register_<kind>(`,
+# `add_sql_binding(`), which `:frames_only` holds (run_task_example.py,
+# `--frames-only`). It reads each one's example.py and nothing else, and runs
+# none of them: each one's own target runs it. A directory joins the list, in
+# its sorted place, when its example drops its SQL form.
+_FRAMES_ONLY = [
+    "61-bucket-numeric-values-bins",
+    "62-count-rows-table",
+    "63-get-distinct-values-column",
+    "65-take-first-last-n-rows",
+    "66-reorder-columns",
+    "67-turn-table-list-dicts",
+    "68-loop-over-rows-table",
+    "69-anti-join-rows-in-a-not-in-b",
+    "70-compare-two-datasets-show-differences",
+]
+
+filegroup(
+    name = "tree_frames_only",
+    srcs = {t + "/example.py": t + "/example.py" for t in _FRAMES_ONLY},
+)
+
+wheel_install_test(
+    name = "frames_only",
+    python = "komira//third_party/python:cpython",
+    wheels = _WHEELS,
+    script = _DRIVER,
+    args = [a for t in _FRAMES_ONLY for a in ["--frames-only", t]],
+    files = {"--tasks-dir": ":tree_frames_only"},
+)
+
+# The same check over an example that still calls SQL and registers tables in
+# each way it can: it must fail, naming every such line and its call, and no
+# comment, string or frame verb that only names SQL.
+filegroup(
+    name = "tree_example_calls_sql",
+    srcs = {
+        "61-bucket-numeric-values-bins/example.py": "komira//python/tests:fixtures/task_example_calls_sql.py",
+    },
+)
+
+wheel_install_test(
+    name = "refuses_example_that_calls_sql",
+    python = "komira//third_party/python:cpython",
+    wheels = _WHEELS,
+    script = _DRIVER,
+    args = ["--frames-only", "61-bucket-numeric-values-bins"],
+    files = {"--tasks-dir": ":tree_example_calls_sql"},
+    expect_failure = "AssertionError: python/docs/tasks/61-bucket-numeric-values-bins/example.py: runs SQL, and the examples run frames only: " +
+                     "line 10 calls .register_csv(, line 11 calls .register_parquet(, line 12 calls .register(, " +
+                     "line 13 calls add_sql_binding(, line 14 calls .sql(",
+)
+
 # A probe that runs to the end, and a probe that raises another line than its
 # recorded one: each run must fail, naming the probe's file.
 filegroup(

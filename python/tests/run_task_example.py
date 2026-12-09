@@ -4,7 +4,8 @@ and judges each.
 
     run_task_example.py --site <dir> [--host-lib <lib>]... --tasks-dir <dir>
         [--run-sql <run_sql.py>]
-        (--task <rank>-<slug> | --probe <rank>-<slug>/<name>)...
+        (--task <rank>-<slug> | --probe <rank>-<slug>/<name>
+         | --frames-only <rank>-<slug>)...
 
 Run by wheel_install_run.py (python/install_test.bzl, `wheel_install_test`),
 which installed komira's wheel and its requirements into `--site` and starts
@@ -25,6 +26,10 @@ files it makes are its own.
   what komira cannot do yet. It must raise, and the line `<Type>: <message>`
   of what it raised must be `<t>/probe_<name>.error.txt` (one line). Its
   stdout is not compared.
+- `--frames-only <t>` reads `<t>/example.py` and runs nothing: the example
+  must run on frames alone, so no line of it may call SQL (`.sql(`) or put a
+  table in a session's SQL catalogue (`.register(`, `.register_<kind>(`,
+  `add_sql_binding(`).
 
 In the SQL mode a task directory holds `example.sql` (and probes
 `probe_<name>.sql`) in place of the Python files, and a case runs `run_sql.py`,
@@ -47,6 +52,7 @@ failure by a file and a line a person can open, under `python/docs/tasks/`:
     AssertionError: <t>/example.py:<n>: raised <Type>: <message>
     AssertionError: <t>/probe_<name>.error.txt:1: expected <line>, raised <line>
     AssertionError: <t>/probe_<name>.py: ran to the end, but probe_<name>.error.txt says it fails: ...
+    AssertionError: <t>/example.py: runs SQL, and the examples run frames only: line <n> calls <call>, ...
 
 and in the SQL mode, under `python/docs/sql_tasks/`:
 
@@ -63,6 +69,7 @@ import contextlib
 import ctypes
 import io
 import os
+import re
 import runpy
 import shutil
 import sys
@@ -70,6 +77,10 @@ import traceback
 
 DISPLAY = "python/docs/tasks"
 SQL_DISPLAY = "python/docs/sql_tasks"
+
+# The calls a frames-only example must not make: SQL text, and a table put in
+# a session's SQL catalogue for SQL to read.
+SQL_CALLS = re.compile(r"\.sql\(|\.register(?:_\w+)?\(|\badd_sql_binding\(")
 
 
 def parse(argv):
@@ -82,7 +93,7 @@ def parse(argv):
         value = argv[i + 1]
         if flag == "--host-lib":
             opts["host_lib"].append(value)
-        elif flag in ("--task", "--probe"):
+        elif flag in ("--task", "--probe", "--frames-only"):
             opts["cases"].append((flag[2:], value))
         elif flag in ("--site", "--tasks-dir", "--run-sql"):
             opts[flag[2:].replace("-", "_")] = value
@@ -92,7 +103,7 @@ def parse(argv):
     if "tasks_dir" not in opts:
         raise SystemExit("run_task_example: --tasks-dir is required")
     if not opts["cases"]:
-        raise SystemExit("run_task_example: at least one --task or --probe is required")
+        raise SystemExit("run_task_example: at least one --task, --probe or --frames-only is required")
     return opts
 
 
@@ -193,6 +204,22 @@ def run_probe(tasks_dir, probe):
     return "{}/probe_{}.error.txt:1: expected {}, raised {}".format(shown, name, repr(want), repr(got))
 
 
+def check_frames_only(tasks_dir, task):
+    """The failure line of the task's example when a line of it calls SQL or
+    registers a table for SQL, naming every such line; None when none does."""
+    shown = "{}/{}".format(DISPLAY, task)
+    with open(os.path.join(tasks_dir, task, "example.py"), encoding="utf-8") as f:
+        lines = f.read().split("\n")
+    calls = [
+        "line {} calls {}".format(n, m.group(0))
+        for n, line in enumerate(lines, 1)
+        for m in SQL_CALLS.finditer(line)
+    ]
+    if not calls:
+        return None
+    return "{}/example.py: runs SQL, and the examples run frames only: {}".format(shown, ", ".join(calls))
+
+
 def sql_failure(e):
     """The message of a failure of `run_sql.py`: the engine's, `str(e)`, for a
     komira error; `<Type>: <message>` for any other, a fault of the harness."""
@@ -252,7 +279,9 @@ def main(argv):
     tasks_dir = os.path.abspath(opts["tasks_dir"])
     failures = []
     for kind, value in opts["cases"]:
-        if "run_sql" in opts:
+        if kind == "frames-only":
+            f = check_frames_only(tasks_dir, value)
+        elif "run_sql" in opts:
             run_sql = os.path.abspath(opts["run_sql"])
             f = run_sql_example(tasks_dir, run_sql, value) if kind == "task" else run_sql_probe(tasks_dir, run_sql, value)
         else:
