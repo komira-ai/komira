@@ -556,23 +556,26 @@ polars-shaped (`kpl`):
 
 ### `scan_arrow_ipc`
 
-Plan: SCAN, `SOURCE_ARROW`.
+Plan: SCAN of the `komira.arrow.ipc` binding (`SOURCE_ARROW`).
 
-Engine today: refused at lower.
+Engine today: cut (`SOURCE_ARROW_IPC`, one local Arrow IPC file; a stream is refused). The cut reads one local
+File-format file (`ARROW1` magic) whose columns are booleans, integers, floats, strings, binary, dates, times of
+seconds to nanoseconds, timestamps with or without a timezone, or dictionary-encoded strings; any other column
+type is refused when the file is bound.
 
 pandas-shaped (`km`):
 
-- `km.read_feather(path)` (not built)
+- `km.read_feather(path, columns=None, *, session=None)`
 
 polars-shaped (`kpl`):
 
-- `kpl.scan_ipc(path)` (not built)
+- `kpl.scan_ipc(source, *, session=None)`
 
 ### `scan_avro`
 
 Plan: SCAN, `SOURCE_AVRO`.
 
-Engine today: refused at lower.
+Engine today: refused at lower, with `LOWERING_UNCUTTABLE_NODE: Scan (a avro source) is not cut`.
 
 pandas-shaped (`km`):
 
@@ -656,11 +659,11 @@ polars-shaped (`kpl`):
 
 Plan: SCAN, `SOURCE_ORC`.
 
-Engine today: refused at lower.
+Engine today: refused at lower, with `LOWERING_UNCUTTABLE_NODE: Scan (a orc source) is not cut`.
 
 pandas-shaped (`km`):
 
-- `km.read_orc(path)` (not built)
+- `km.read_orc(path)` (not built): refused by name in the Python skin before a plan is built
 
 polars-shaped (`kpl`):
 

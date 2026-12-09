@@ -45,7 +45,7 @@ from komira._errors import UnsupportedOperation
 from komira._frame import DataFrame
 from komira._ops import Arith, BoolOp, Cast, ColRef, Compare, Field, Filter, Limit, Lit, Project, Sort, SortKey, Unary
 from komira._plan import encode_plan, parquet_source
-from komira._plan._wire import arrow_id, field, pb
+from komira._plan._wire import arrow_id, field, pb, vocab
 
 # Never opened: the scan only names the file, and the schema is given here.
 PATH = os.path.join(tempfile.gettempdir(), "frame_test_input.parquet")
@@ -722,6 +722,7 @@ def test_every_name_in_the_module_table_raises_its_message_on_the_module():
         "RangeIndex",
         "get_dummies",
         "merge_ordered",
+        "read_orc",
         "to_datetime",
         "to_numeric",
     ]
@@ -732,6 +733,9 @@ def test_every_name_in_the_module_table_raises_its_message_on_the_module():
         komira, "get_dummies", "komira.get_dummies() is not supported yet: the plan has no node for it", "module"
     )
     assert "melt" not in _refusals.MODULE and callable(komira.melt)
+    check_refused(
+        komira, "read_orc", "komira.read_orc() is not supported yet: the engine does not run an ORC scan", "module"
+    )
     check_refused(komira, "nothing_here", "module 'komira' has no attribute 'nothing_here'", "module")
     check_refused(komira, "_nothing_here", "module 'komira' has no attribute '_nothing_here'", "module")
 
@@ -975,7 +979,8 @@ FRAME_MODULES = (
     "_write.py",
 )
 PRIVATE_SESSION = {
-    "_plan_stream", "_plan_render", "_plan_write", "_parquet_schema", "_parquet_source", "_csv_binding", "_json_binding"
+    "_plan_stream", "_plan_render", "_plan_write", "_parquet_schema", "_parquet_source", "_csv_binding", "_json_binding",
+    "_arrow_binding",
 }
 ALLOWED_IMPORTS = {
     ".:_accessors",
@@ -1154,6 +1159,13 @@ def test_read_json_needs_lines_true_before_any_library_call():
     refuses(lambda: komira.read_json(PATH, lines=None), UnsupportedOperation, message.format(None))
 
 
+def test_read_feather_columns_must_be_a_list_of_names_before_any_library_call():
+    for columns in ("id", b"id", 3, {"id"}):
+        message = f"read_feather: columns must be a list of column names, not a {type(columns).__name__}"
+        refuses(lambda: komira.read_feather(PATH, columns), TypeError, message)
+        refuses(lambda: komira.read_feather(PATH, columns=columns), TypeError, message)
+
+
 def test_read_csv_header_must_be_infer_zero_or_none_before_any_library_call():
     message = (
         "read_csv(header={0!r}) reads the column names from another line than the first: "
@@ -1186,6 +1198,83 @@ def test_the_readers_refuse_a_session_that_is_not_a_session_before_any_library_c
         refuses(lambda: komira.read_csv(PATH, session=session), TypeError, message)
         refuses(lambda: komira.read_csv(PATH, header=None, sep=";", session=session), TypeError, message)
         refuses(lambda: komira.read_json(PATH, lines=True, session=session), TypeError, message)
+        refuses(lambda: komira.read_feather(PATH, session=session), TypeError, message)
+
+
+# --- the Arrow IPC reader ------------------------------------------------------------------
+
+
+class ArrowFileSession(komira.Session):
+    """A session with no library whose Arrow IPC binding call answers the
+    `WireScanBinding` of a file of the columns it is given, in the codec
+    spelling it is given, and records the paths it was asked about."""
+
+    def __init__(self, fields, variant):
+        self.paths = []
+        self.fields = fields
+        self.variant = variant
+
+    def _arrow_binding(self, path):
+        self.paths.append(path)
+        binding = pb.WireScanBinding(
+            kind_name="komira.arrow.ipc",
+            name=path,
+            schema=pb.WireSchema(fields=[field(n, arrow_id(t), True) for n, t in self.fields]),
+            orientation=vocab.SOURCE_KIND_COLUMNAR,
+            variant_tag=self.variant,
+        )
+        return binding.SerializeToString()
+
+
+FEATHER_PATH = os.path.join(tempfile.gettempdir(), "frame_test_input.arrow")
+
+
+def test_read_feather_is_a_scan_of_the_binding_the_library_answered():
+    for variant in (
+        vocab.SOURCE_VARIANT_ARROW_UNCOMPRESSED,
+        vocab.SOURCE_VARIANT_ARROW_LZ4_FRAME,
+        vocab.SOURCE_VARIANT_ARROW_ZSTD,
+    ):
+        session = ArrowFileSession(FIELDS, variant)
+        df = komira.read_feather(FEATHER_PATH, session=session)
+        assert session.paths == [FEATHER_PATH]
+        assert df.columns == list(COLS), df.columns
+        assert df._plan == _ops.scan(FEATHER_PATH, "arrow", tuple(Field(n, t) for n, t in FIELDS))
+        plan = pb.WirePlanEnvelope.FromString(df._plan_bytes()).plan
+        assert arms(plan) == ["scan"]
+        binding = plan.scan.source.binding
+        assert (binding.kind_name, binding.name, binding.variant_tag) == ("komira.arrow.ipc", FEATHER_PATH, variant)
+        assert plan.scan.source_kind == vocab.SOURCE_KIND_COLUMNAR
+        assert [f.name for f in plan.output_schema.fields] == list(COLS)
+
+
+def test_read_feather_expands_the_path_before_the_library_is_asked():
+    session = ArrowFileSession(FIELDS, vocab.SOURCE_VARIANT_ARROW_UNCOMPRESSED)
+    komira.read_feather(os.path.join("data", "..", "x.arrow"), session=session)
+    komira.read_feather(os.path.join("~", "x.arrow"), session=session)
+    assert session.paths == [
+        os.path.abspath("x.arrow"),
+        os.path.abspath(os.path.expanduser(os.path.join("~", "x.arrow"))),
+    ]
+    assert all(os.path.isabs(p) for p in session.paths)
+
+
+def test_read_feather_columns_is_a_projection_in_the_order_given():
+    session = ArrowFileSession(FIELDS, vocab.SOURCE_VARIANT_ARROW_ZSTD)
+    df = komira.read_feather(FEATHER_PATH, ["s", "a"], session=session)
+    assert df.columns == ["s", "a"]
+    assert df._plan == Project(SCAN_ARROW, items(("s", "a")))
+    df = komira.read_feather(FEATHER_PATH, columns=("b",), session=session)
+    assert df._plan == Project(SCAN_ARROW, items(("b",)))
+    assert komira.read_feather(FEATHER_PATH, None, session=session)._plan == SCAN_ARROW
+    refuses(
+        lambda: komira.read_feather(FEATHER_PATH, ["a", "zz"], session=session),
+        KeyError,
+        f"no column named 'zz' in this frame; the frame's columns are: {LISTED}",
+    )
+
+
+SCAN_ARROW = _ops.scan(FEATHER_PATH, "arrow", tuple(Field(name, dtype) for name, dtype in FIELDS))
 
 
 def main():

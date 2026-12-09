@@ -640,7 +640,7 @@ package design). D4 to D18 are this design's own.
   polars-shaped skin leaves `between` and `subquery` empty by decision, and the pandas-shaped skin
   `json_extract` too (the verbs document's capability map lists them).
 - The early engine refuses at `lower` some of what the skins can build:
-  a distinct over an explicit column list, a source other than Parquet, in memory, CSV, JSON Lines or an
+  a distinct over an explicit column list, a source other than Parquet, in memory, CSV, JSON Lines, one Arrow IPC file or an
   Iceberg table ([src/lowering/README.md](../../src/lowering/README.md)); a whole-row distinct runs only
   over one fixed-width or string column, or several dictionary-encoded string columns. These plans raise at the terminal with the engine's code
   until the engine runs them.

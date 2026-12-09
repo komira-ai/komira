@@ -218,9 +218,11 @@ komira.pl.concat_str	komira.pl.html#komira.pl.concat_str
 komira.pl.len	komira.pl.html#komira.pl.len
 komira.pl.lit	komira.pl.html#komira.pl.lit
 komira.pl.scan_csv	komira.pl.html#komira.pl.scan_csv
+komira.pl.scan_ipc	komira.pl.html#komira.pl.scan_ipc
 komira.pl.scan_ndjson	komira.pl.html#komira.pl.scan_ndjson
 komira.pl.scan_parquet	komira.pl.html#komira.pl.scan_parquet
 komira.pl.when	komira.pl.html#komira.pl.when
 komira.read_csv	komira.html#komira.read_csv
+komira.read_feather	komira.html#komira.read_feather
 komira.read_json	komira.html#komira.read_json
 komira.read_parquet	komira.html#komira.read_parquet

@@ -26,7 +26,9 @@ handle: Ctrl-C while it runs cancels it and raises `KeyboardInterrupt`, and
 segments finished and the segments the plan has, on the calling thread, each
 time that changes and once more when it answered.
 
-- **Readers.** `scan_parquet`, `scan_ndjson` and `scan_csv`. `scan_parquet`
+- **Readers.** `scan_parquet`, `scan_ndjson`, `scan_csv` and `scan_ipc` (newer than 0.1.1623; one local Arrow IPC
+  file, Feather v2; an Arrow IPC stream is refused; see
+  [the pandas readers](../dataframe/readers.md) for the types it reads). `scan_parquet`
   also takes a glob or a folder and polars' `hive_partitioning` (None: the
   `key=value` folders are columns for a folder, not for a glob; True: for a
   glob too; False: never).
