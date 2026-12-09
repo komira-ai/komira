@@ -16,9 +16,9 @@ the task directories it runs (python/docs/tasks/BUCK: the task's own
 `<task>__files`, or a refusal fixture's tree). `--run-sql` selects the SQL mode
 (below) and names the `run_sql.py` it runs (python/docs/sql_tasks/BUCK).
 
-Each case, in the order given, runs in this process as `python <file>` runs
-it (`__name__` is "__main__"), from a new empty directory of its own, so the
-files it makes are its own.
+Each `--task` and `--probe` case, in the order given, runs in this process
+as `python <file>` runs it (`__name__` is "__main__"), from a new empty
+directory of its own, so the files it makes are its own.
 
 - `--task <t>` runs `<t>/example.py`. It must run to the end, and what it
   writes to stdout must be `<t>/expected_output.txt` byte for byte.
@@ -44,7 +44,7 @@ directory of its own that holds only `example.sql`, a copy of the task's file
   is the engine's, `str(e)`; any other error is written `<Type>: <message>`, so
   a fault of the harness is never taken for the engine's refusal.
 
-Every case runs. Each failure writes what it has (both texts, or the
+Every case is judged. Each failure writes what it has (both texts, or the
 traceback) to stderr; the run then fails with one line naming the first
 failure by a file and a line a person can open, under `python/docs/tasks/`:
 
@@ -53,6 +53,7 @@ failure by a file and a line a person can open, under `python/docs/tasks/`:
     AssertionError: <t>/probe_<name>.error.txt:1: expected <line>, raised <line>
     AssertionError: <t>/probe_<name>.py: ran to the end, but probe_<name>.error.txt says it fails: ...
     AssertionError: <t>/example.py:<n>: calls .<method>(), and the example runs as frames alone
+    AssertionError: <t>/example.py: cannot be read as Python: <Type>: <message>
 
 and in the SQL mode, under `python/docs/sql_tasks/`:
 
@@ -215,7 +216,10 @@ def check_frames_only(tasks_dir, task):
     that reaches SQL (the first such call), or None when it calls none."""
     shown = "{}/{}".format(DISPLAY, task)
     with open(os.path.join(tasks_dir, task, "example.py"), "rb") as f:
-        code = [t for t in tokenize.tokenize(f.readline) if t.type not in NOT_CODE]
+        try:
+            code = [t for t in tokenize.tokenize(f.readline) if t.type not in NOT_CODE]
+        except (SyntaxError, tokenize.TokenError) as e:
+            return "{}/example.py: cannot be read as Python: {}".format(shown, summary(e))
     for dot, name, paren in zip(code, code[1:], code[2:]):
         if dot.string == "." and name.type == tokenize.NAME and reaches_sql(name.string) and paren.string == "(":
             return "{}/example.py:{}: calls .{}(), and the example runs as frames alone".format(

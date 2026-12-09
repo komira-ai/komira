@@ -309,3 +309,23 @@ wheel_install_test(
     files = {"--tasks-dir": ":tree_example_registers_csv"},
     expect_failure = "AssertionError: python/docs/tasks/1-read-csv-file/example.py:6: calls .register_csv(), and the example runs as frames alone",
 )
+
+# And over an example cut off inside a call, which the check cannot read as
+# Python: it must fail, naming the file and the tokenizer's error.
+filegroup(
+    name = "tree_example_not_python",
+    srcs = {
+        "1-read-csv-file/example.py": "komira//python/tests:fixtures/task_example_not_python.py",
+    },
+)
+
+wheel_install_test(
+    name = "refuses_example_that_is_not_python",
+    python = "komira//third_party/python:cpython",
+    wheels = _WHEELS,
+    script = _DRIVER,
+    args = ["--frames-only", "1-read-csv-file"],
+    files = {"--tasks-dir": ":tree_example_not_python"},
+    expect_failure = "AssertionError: python/docs/tasks/1-read-csv-file/example.py: cannot be read as Python: " +
+                     "TokenError: ('unexpected EOF in multi-line statement', (3, 0))",
+)
