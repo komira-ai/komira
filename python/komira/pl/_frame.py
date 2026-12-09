@@ -75,7 +75,7 @@ from ._expr import Expr, col, lit
 from ._group import LazyGroupBy, group_keys
 from ._scope import Broadcast, Scope, Windows
 
-__all__ = ["LazyFrame", "LazyGroupBy", "concat", "scan_csv", "scan_ndjson", "scan_parquet"]
+__all__ = ["LazyFrame", "LazyGroupBy", "concat", "scan_csv", "scan_ipc", "scan_ndjson", "scan_parquet"]
 
 
 def _encoder():
@@ -95,7 +95,7 @@ def _encoder():
 class LazyFrame:
     """A lazy, polars-shaped frame: a plan, run at `collect()`.
 
-    Made by `scan_parquet`, `scan_ndjson` or `scan_csv`, and by the verbs of a
+    Made by `scan_parquet`, `scan_ndjson`, `scan_csv` or `scan_ipc`, and by the verbs of a
     frame. No verb, attribute or dunder runs a query: `len()`, `bool()`,
     `iter()` and the array protocols raise `UnsupportedOperation` naming
     `collect()`. `columns` and `schema` run nothing.
@@ -938,6 +938,19 @@ def scan_ndjson(source: str | os.PathLike[str], *, session: Session | None = Non
     path = _path_of("scan_ndjson", source)
     src = _encoder().binding_source(s._json_binding(path))
     return _scan_frame(s, path, "ndjson", src, src.binding.schema)
+
+
+def scan_ipc(source: str | os.PathLike[str], *, session: Session | None = None) -> LazyFrame:
+    """A frame of the local Arrow IPC file (Feather v2, the File format that
+    starts and ends with ARROW1) `source`, with the column types its footer
+    states, timestamp unit and timezone included. A missing file, an Arrow IPC
+    stream, a Parquet file or a column komira does not read raises here with
+    the engine's message. It runs on `session`, the process's default session
+    when None."""
+    s = _session_of(session)
+    path = _path_of("scan_ipc", source)
+    src = _encoder().binding_source(s._arrow_binding(path))
+    return _scan_frame(s, path, "arrow", src, src.binding.schema)
 
 
 def scan_csv(
