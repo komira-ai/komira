@@ -59,6 +59,7 @@ by the <code class="docutils literal notranslate"><span class="pre">LazyFrame</s
 <p class="rubric">Tested examples</p>
 <ul class="simple">
 <li><p><a class="reference external" href="../../examples/add-computed-column/">How do I add a new column computed from other columns?</a></p></li>
+<li><p><a class="reference external" href="../../examples/find-fill-missing-values/">How do I find and fill missing values?</a></p></li>
 <li><p><a class="reference external" href="../../examples/rename-columns/">How do I rename columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/apply-function-value-column/">How do I apply a function to every value in a column?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compute-summary-statistics-column/">How do I compute summary statistics of a column?</a></p></li>
@@ -72,6 +73,16 @@ by the <code class="docutils literal notranslate"><span class="pre">LazyFrame</s
 <li><p><a class="reference external" href="../../examples/bucket-numeric-values-bins/">How do I bucket numeric values into bins?</a></p></li>
 <li><p><a class="reference external" href="../../examples/get-distinct-values-column/">How do I get the distinct values of a column?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compare-row-previous-row/">How do I compare each row with the previous row (lag, lead, change)?</a></p></li>
+</ul>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="komira.pl.Expr.backward_fill">
+<span class="sig-name descname"><span class="pre">backward_fill</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">limit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.Expr.backward_fill" title="Link to this definition">¶</a></dt>
+<dd><p>Each null replaced by the nearest value after it, as <code class="docutils literal notranslate"><span class="pre">forward_fill</span></code>.</p>
+<p class="rubric">Tested examples</p>
+<ul class="simple">
+<li><p><a class="reference external" href="../../examples/find-fill-missing-values/">How do I find and fill missing values?</a></p></li>
 </ul>
 </dd></dl>
 
@@ -142,13 +153,32 @@ row (<code class="docutils literal notranslate"><span class="pre">null_behavior=
 <dl class="py method">
 <dt class="sig sig-object py" id="komira.pl.Expr.fill_null">
 <span class="sig-name descname"><span class="pre">fill_null</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">strategy</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.Expr.fill_null" title="Link to this definition">¶</a></dt>
-<dd><p>The value, or <code class="docutils literal notranslate"><span class="pre">value</span></code> where it is null. A <code class="docutils literal notranslate"><span class="pre">strategy</span></code> or a <code class="docutils literal notranslate"><span class="pre">limit</span></code>,
-which fill from neighbouring rows, are refused: a frame has no row order
-to fill by.</p>
+<dd><p>The value, or <code class="docutils literal notranslate"><span class="pre">value</span></code> where it is null. <code class="docutils literal notranslate"><span class="pre">strategy=&quot;forward&quot;</span></code> and
+<code class="docutils literal notranslate"><span class="pre">&quot;backward&quot;</span></code> fill from the nearest value before or after, as
+<code class="docutils literal notranslate"><span class="pre">forward_fill</span></code> and <code class="docutils literal notranslate"><span class="pre">backward_fill</span></code> do; <code class="docutils literal notranslate"><span class="pre">limit</span></code> and the other
+strategies are refused.</p>
 <p class="rubric">Tested examples</p>
 <ul class="simple">
 <li><p><a class="reference external" href="../../examples/find-fill-missing-values/">How do I find and fill missing values?</a></p></li>
 </ul>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="komira.pl.Expr.forward_fill">
+<span class="sig-name descname"><span class="pre">forward_fill</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">limit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.Expr.forward_fill" title="Link to this definition">¶</a></dt>
+<dd><p>Each null replaced by the nearest value before it in the frame’s
+order (or <code class="docutils literal notranslate"><span class="pre">over(order_by=...)</span></code>); <code class="docutils literal notranslate"><span class="pre">limit</span></code> is refused.</p>
+<p class="rubric">Tested examples</p>
+<ul class="simple">
+<li><p><a class="reference external" href="../../examples/find-fill-missing-values/">How do I find and fill missing values?</a></p></li>
+</ul>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="komira.pl.Expr.interpolate">
+<span class="sig-name descname"><span class="pre">interpolate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'linear'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.Expr.interpolate" title="Link to this definition">¶</a></dt>
+<dd><p>Each null between two values on the line between them by row
+position; nulls before the first and after the last stay null.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -616,6 +646,12 @@ compares every pair of rows. The frame is unordered.</p>
 <dt class="sig sig-object py" id="komira.pl.LazyFrame.limit">
 <span class="sig-name descname"><span class="pre">limit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">5</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.LazyFrame" title="komira.pl._frame.LazyFrame"><span class="pre">LazyFrame</span></a></span></span><a class="headerlink" href="#komira.pl.LazyFrame.limit" title="Link to this definition">¶</a></dt>
 <dd><p>The same as <code class="docutils literal notranslate"><span class="pre">head</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="komira.pl.LazyFrame.pivot">
+<span class="sig-name descname"><span class="pre">pivot</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">on</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">on_columns</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">tuple</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">index</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">aggregate_function</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">maintain_order</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">separator</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'_'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">column_naming</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'auto'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.LazyFrame" title="komira.pl._frame.LazyFrame"><span class="pre">LazyFrame</span></a></span></span><a class="headerlink" href="#komira.pl.LazyFrame.pivot" title="Link to this definition">¶</a></dt>
+<dd><p>The frame from long to wide, a column per value of <code class="docutils literal notranslate"><span class="pre">on_columns</span></code>: runs nothing (komira/pl/_pivot.py).</p>
 </dd></dl>
 
 <dl class="py method">

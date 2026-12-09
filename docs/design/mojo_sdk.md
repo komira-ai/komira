@@ -184,7 +184,8 @@ call is one the C interface already has.
 | `LazyFrame`: `filter`, `select`, `with_columns`, `group_by` (to a `LazyGroupBy`, whose `agg` gives a frame), `sort`, `head`, `unique`, `drop_nulls` | each verb returns a new frame and reads nothing; a frame is a `Copyable` value | none |
 | `LazyFrame.collect() -> Result` | builds the frame's logical plan, a `komira.plan.v1.WirePlanEnvelope`, in Mojo from the published `plan_proto`, and runs it in a new `Session` of its own | `komira_parquet_source` (1.11), read by the two-call protocol, for the scan's schema and source; then `komira_plan_stream` (1.8); for a CSV or JSON frame, `komira_csv_binding` or `komira_json_binding` (1.1), read the same way, in place of `komira_parquet_source` |
 | `LazyFrame.sink_parquet(path, *, compression = "zstd", ...)`, `sink_csv(path, *, ...)` and `sink_ndjson(path, *, ...)` | run the frame in a new `Session` and write its rows to the file `path`, with polars' keywords; a keyword at a value komira does not write is refused (`ARGUMENT_INVALID`) before any call | as `collect`, with the envelope's write target (version 5); the library answers one row of `Count` |
-| `Expr`, `col(name)`, `lit(value)` and `len()` | a value tree: `==` `!=` `<` `<=` `>` `>=`, `&` `\|` `~`, `+` `-` `*`, `alias`, the aggregates `sum`, `mean`, `min`, `max` and `count`, and `is_between`, `is_null`, `is_not_null`, `fill_null` and `cast`. An Int, Float64, String or Bool beside an `Expr` is a literal | none |
+| `Expr`, `col(name)`, `lit(value)` and `len()` | a value tree: `==` `!=` `<` `<=` `>` `>=`, `&` `\|` `~`, `+` `-` `*` `//` `%`, `alias`, `is_between`, the aggregates `sum`, `mean`, `min`, `max` and `count`, and `is_null`, `is_not_null`, `fill_null` and `cast`. An Int, Float64, String or Bool beside an `Expr` is a literal | none |
+| `Expr.__floordiv__`, `__mod__` and their reflected forms, and `Expr.is_between(lower, upper, closed="both")` | Python's floor division and remainder over Int64 and Float64 (the sign of the divisor; NULL for an integer divisor of 0), and a range test of `closed` "both", "left", "right" or "none", each an `Expr` | none |
 | `Expr.str` and `Expr.dt` | polars' string functions `to_lowercase`, `to_uppercase`, `len_chars`, `starts_with`, `ends_with` and `contains(literal=True)`, and the temporal `truncate("1d" \| "1w" \| "1mo")`, each an `Expr` | none |
 | `Expr.str.strip_chars`, `strip_chars_start` and `strip_chars_end`, and `+` of two Strings | polars' trims of whitespace or of the characters given, and the join of two Strings (or a String and a literal), NULL where either is; each an `Expr` | none |
 | `when(condition).then(value)...otherwise(value)`, `Expr.over(partition_by, *, order_by, ...)` and `Expr.rank(method, *, descending, seed)` | polars' CASE and windows, each an `Expr`: an aggregate inside `over` is its partition's, broadcast over its rows, and one beside a column in `select`, `with_columns` or `filter` is the whole frame's | none |
@@ -230,10 +231,14 @@ its credential. The behaviour, as the package README states it:
   library refuses (a URL, a missing directory) keeps the library's code.
 - **Rows and NULLs.** **EXISTS** (slice 3). `unique` (a Distinct over every column, or a
   `row_number` or `count` window per value of a subset) and `drop_nulls` (a Filter of
-  `is_not_null`), and the expressions `is_between` (its two comparisons joined by `&`), `is_null`,
-  `is_not_null`, `fill_null` (a CASE in polars' common type of its branches) and `cast`
-  (komira.pl's dtype names; `strict=False` a TRY_CAST).
+  `is_not_null`), and the expressions `is_null`, `is_not_null`, `fill_null` (a CASE in polars'
+  common type of its branches) and `cast` (komira.pl's dtype names; `strict=False` a TRY_CAST).
   Names, semantics and refusals are komira.pl's. `join` and `concat` are next.
+- **Floor division and ranges.** **EXISTS** (slice 3). `//` and `%` build komira.pl's plan: over two
+  integers the engine's truncating quotient or remainder with the sign correction (an Int64, NULL
+  for a divisor of 0), over a Float64 side `floor(a / b)` and `a - b * floor(a / b)`;
+  `is_between(lower, upper, closed)` is two comparisons joined by AND, and a `closed` that is not
+  "both", "left", "right" or "none" is refused when the frame is collected (`ARGUMENT_INVALID`).
 - **Strings and dates.** **EXISTS** (slice 3). `.str`: `to_lowercase`, `to_uppercase` and
   `len_chars` (the engine's `lower`, `upper` and `length`), and `starts_with`, `ends_with` and
   `contains(literal=True)` (its string tests); `.dt`: `truncate("1d" | "1w" | "1mo")` (the

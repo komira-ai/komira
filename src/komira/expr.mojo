@@ -3,12 +3,12 @@
 `col("x")` names a column and `lit(1)` is a literal. An Expr compares with
 `==`, `!=`, `<`, `<=`, `>`, `>=` (an Int, Float64 or String beside it is a
 literal, and a Bool too for `==` and `!=`), combines with `&`, `|` and `~`,
-computes with `+`, `-` and `*` (an Int or Float64 on either side is a
-literal; `+` of two String expressions, or of one and a String, joins them,
-NULL where either is), renames with `alias`, and aggregates with `sum`, `mean`, `min`, `max`
+computes with `+`, `-`, `*`, `//` and `%` (an Int or Float64 on either side
+is a literal; `//` and `%` floor as Python's do; `+` of two String
+expressions, or of one and a String, joins them, NULL where either is), tests
+a range with `is_between`, renames with `alias`, and aggregates with `sum`, `mean`, `min`, `max`
 (over Int64 and Float64) and `count`; the package's `len()` counts rows.
-`is_between` is polars': the two comparisons joined by `&`, with a bound that
-is an Expr, Int, Float64 or String. `is_null`, `is_not_null`, `fill_null` and `cast` handle NULLs and types as
+`is_null`, `is_not_null`, `fill_null` and `cast` handle NULLs and types as
 komira's Python frames do, and so do the string functions under `.str` and
 the temporal ones under `.dt`. `when(...).then(...).otherwise(...)` picks a
 value by conditions, `over(...)` computes an aggregate or a `rank` per
@@ -51,7 +51,9 @@ comptime _RANK = 20
 # expression over window columns that gives its value.
 comptime _SLOT = 21
 comptime _STRIP = 22
-comptime _BETWEEN = 23
+comptime _FLOORDIV = 23
+comptime _MODULO = 24
+comptime _BETWEEN = 25
 
 
 struct Expr(Copyable, Movable):
@@ -237,6 +239,64 @@ struct Expr(Copyable, Movable):
     def __rmul__(self, other: Float64) -> Expr:
         return lit(other) * self
 
+    def __floordiv__(self, other: Expr) -> Expr:
+        """`self // other`, floored as Python's: an Int64 over two integers,
+        NULL where the divisor is 0; a Float64 when either side is one."""
+        return self._with(_FLOORDIV, 0, other.copy())
+
+    def __floordiv__(self, other: Int) -> Expr:
+        return self // lit(other)
+
+    def __floordiv__(self, other: Float64) -> Expr:
+        return self // lit(other)
+
+    def __rfloordiv__(self, other: Int) -> Expr:
+        return lit(other) // self
+
+    def __rfloordiv__(self, other: Float64) -> Expr:
+        return lit(other) // self
+
+    def __mod__(self, other: Expr) -> Expr:
+        """`self % other` with the sign of the divisor, as Python's: an Int64
+        over two integers, NULL where the divisor is 0; a Float64 when either
+        side is one."""
+        return self._with(_MODULO, 0, other.copy())
+
+    def __mod__(self, other: Int) -> Expr:
+        return self % lit(other)
+
+    def __mod__(self, other: Float64) -> Expr:
+        return self % lit(other)
+
+    def __rmod__(self, other: Int) -> Expr:
+        return lit(other) % self
+
+    def __rmod__(self, other: Float64) -> Expr:
+        return lit(other) % self
+
+    def is_between(self, lower: Expr, upper: Expr, closed: String = "both") -> Expr:
+        """Whether the value lies between `lower` and `upper`, a Boolean,
+        NULL where the value or a bound is NULL. `closed` says which bounds
+        count: "both", "left", "right" or "none"; another value is refused
+        when the frame is collected (ARGUMENT_INVALID)."""
+        var out = Expr(_kind=_BETWEEN, _text=closed)
+        out._args.append(self.copy())
+        out._args.append(lower.copy())
+        out._args.append(upper.copy())
+        return out^
+
+    def is_between(self, lower: Int, upper: Int, closed: String = "both") -> Expr:
+        """`is_between` with Int bounds."""
+        return self.is_between(lit(lower), lit(upper), closed)
+
+    def is_between(self, lower: Float64, upper: Float64, closed: String = "both") -> Expr:
+        """`is_between` with Float64 bounds."""
+        return self.is_between(lit(lower), lit(upper), closed)
+
+    def is_between(self, lower: String, upper: String, closed: String = "both") -> Expr:
+        """`is_between` with String bounds."""
+        return self.is_between(lit(lower), lit(upper), closed)
+
     def alias(self, name: String) -> Expr:
         """This expression, with the output name `name`."""
         var out = Expr(_kind=_ALIAS, _text=name)
@@ -323,80 +383,6 @@ struct Expr(Copyable, Movable):
     def fill_null(self, value: String) -> Expr:
         """The value, or the literal `value` where it is NULL."""
         return self.fill_null(lit(value))
-
-    def is_between(self, lower_bound: Expr, upper_bound: Expr, closed: String = "both") -> Expr:
-        """Whether the value lies between the two bounds, a Boolean as `(x >=
-        lower_bound) & (x <= upper_bound)` is: `closed` is "both" (the
-        default), "left" (the upper bound is out), "right" (the lower bound is
-        out) or "none" (both are out). A NULL value or bound gives NULL, as a
-        comparison does, unless the other comparison is false; bounds in the
-        wrong order select nothing. Another `closed` is refused when the
-        frame is collected (EXPRESSION_UNSUPPORTED)."""
-        var out = Expr(_kind=_BETWEEN, _text=closed)
-        out._args.append(self.copy())
-        out._args.append(lower_bound.copy())
-        out._args.append(upper_bound.copy())
-        return out^
-
-    def is_between(self, lower_bound: Expr, upper_bound: Int, closed: String = "both") -> Expr:
-        """`is_between` with a literal for each bound that is not an Expr."""
-        return self.is_between(lower_bound.copy(), lit(upper_bound), closed)
-
-    def is_between(self, lower_bound: Expr, upper_bound: Float64, closed: String = "both") -> Expr:
-        """`is_between` with a literal for each bound that is not an Expr."""
-        return self.is_between(lower_bound.copy(), lit(upper_bound), closed)
-
-    def is_between(self, lower_bound: Expr, upper_bound: String, closed: String = "both") -> Expr:
-        """`is_between` with a literal for each bound that is not an Expr."""
-        return self.is_between(lower_bound.copy(), lit(upper_bound), closed)
-
-    def is_between(self, lower_bound: Int, upper_bound: Expr, closed: String = "both") -> Expr:
-        """`is_between` with a literal for each bound that is not an Expr."""
-        return self.is_between(lit(lower_bound), upper_bound.copy(), closed)
-
-    def is_between(self, lower_bound: Int, upper_bound: Int, closed: String = "both") -> Expr:
-        """`is_between` with a literal for each bound that is not an Expr."""
-        return self.is_between(lit(lower_bound), lit(upper_bound), closed)
-
-    def is_between(self, lower_bound: Int, upper_bound: Float64, closed: String = "both") -> Expr:
-        """`is_between` with a literal for each bound that is not an Expr."""
-        return self.is_between(lit(lower_bound), lit(upper_bound), closed)
-
-    def is_between(self, lower_bound: Int, upper_bound: String, closed: String = "both") -> Expr:
-        """`is_between` with a literal for each bound that is not an Expr."""
-        return self.is_between(lit(lower_bound), lit(upper_bound), closed)
-
-    def is_between(self, lower_bound: Float64, upper_bound: Expr, closed: String = "both") -> Expr:
-        """`is_between` with a literal for each bound that is not an Expr."""
-        return self.is_between(lit(lower_bound), upper_bound.copy(), closed)
-
-    def is_between(self, lower_bound: Float64, upper_bound: Int, closed: String = "both") -> Expr:
-        """`is_between` with a literal for each bound that is not an Expr."""
-        return self.is_between(lit(lower_bound), lit(upper_bound), closed)
-
-    def is_between(self, lower_bound: Float64, upper_bound: Float64, closed: String = "both") -> Expr:
-        """`is_between` with a literal for each bound that is not an Expr."""
-        return self.is_between(lit(lower_bound), lit(upper_bound), closed)
-
-    def is_between(self, lower_bound: Float64, upper_bound: String, closed: String = "both") -> Expr:
-        """`is_between` with a literal for each bound that is not an Expr."""
-        return self.is_between(lit(lower_bound), lit(upper_bound), closed)
-
-    def is_between(self, lower_bound: String, upper_bound: Expr, closed: String = "both") -> Expr:
-        """`is_between` with a literal for each bound that is not an Expr."""
-        return self.is_between(lit(lower_bound), upper_bound.copy(), closed)
-
-    def is_between(self, lower_bound: String, upper_bound: Int, closed: String = "both") -> Expr:
-        """`is_between` with a literal for each bound that is not an Expr."""
-        return self.is_between(lit(lower_bound), lit(upper_bound), closed)
-
-    def is_between(self, lower_bound: String, upper_bound: Float64, closed: String = "both") -> Expr:
-        """`is_between` with a literal for each bound that is not an Expr."""
-        return self.is_between(lit(lower_bound), lit(upper_bound), closed)
-
-    def is_between(self, lower_bound: String, upper_bound: String, closed: String = "both") -> Expr:
-        """`is_between` with a literal for each bound that is not an Expr."""
-        return self.is_between(lit(lower_bound), lit(upper_bound), closed)
 
     def cast(self, dtype: String, *, strict: Bool = True) -> Expr:
         """The value as the type named `dtype`: "int32", "int64", "float32",

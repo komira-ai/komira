@@ -25,10 +25,6 @@ What it holds:
   column, and with `keep="none"` a count window over a column of 1, each
   under a Filter of 1 and the Project of the frame's columns; the window's
   columns take a name no column has;
-- is_between is the comparisons it stands for joined by `&`, the same plan as
-  the hand-written ones for each `closed` ("both", "left", "right", "none"),
-  with an Int, Float64, String or Expr for either bound, named after its
-  input; another `closed` is refused by name with the four allowed;
 - every refusal by name, with its exact message, code and stage: fill_null
   with no value, with a strategy or a limit, of strings and numbers, of a
   Boolean; a dtype cast does not take, a cast the engine does not run (from
@@ -61,8 +57,8 @@ from komira._plan import (
 from komira.expr import Expr
 from komira_error import KomiraError, Stage
 from plan_proto.plan import WireField, WireParquetSource, WirePlan, WirePlanEnvelope, WireSchema
-from plan_proto.plan_vocabulary import BinaryOp, UnaryOp, WindowFn
-from proto_codec import decode_proto, encode_proto
+from plan_proto.plan_vocabulary import UnaryOp, WindowFn
+from proto_codec import decode_proto
 
 
 def _fields() -> List[WireField]:
@@ -230,60 +226,6 @@ def test_fill_null_refusals() raises:
         "fill_null: a branch of type date32 is not supported yet; the branches must be numbers (int32, int64,"
         + " float32, float64) or strings",
     )
-
-
-def _wire(e: Expr) raises -> String:
-    """The bytes of `e`'s plan, as text to compare."""
-    var out = String("")
-    for b in encode_proto(_typed(e).expr):
-        out += String(b) + ","
-    return out
-
-
-def test_is_between_is_its_comparisons_joined_by_and() raises:
-    var x = col("n")
-    assert_equal(_wire(x.is_between(10, 25)), _wire((x >= 10) & (x <= 25)))
-    assert_equal(_wire(x.is_between(10, 25, closed="both")), _wire((x >= 10) & (x <= 25)))
-    assert_equal(_wire(x.is_between(10, 25, closed="left")), _wire((x >= 10) & (x < 25)))
-    assert_equal(_wire(x.is_between(10, 25, closed="right")), _wire((x > 10) & (x <= 25)))
-    assert_equal(_wire(x.is_between(10, 25, closed="none")), _wire((x > 10) & (x < 25)))
-    # Each kind of bound is the literal or expression the comparison takes.
-    assert_equal(_wire(x.is_between(9.5, 19.5)), _wire((x >= 9.5) & (x <= 19.5)))
-    assert_equal(_wire(x.is_between(1, 2.5)), _wire((x >= 1) & (x <= 2.5)))
-    assert_equal(_wire(x.is_between(0.5, 3)), _wire((x >= 0.5) & (x <= 3)))
-    assert_equal(_wire(col("city").is_between("a", "m")), _wire((col("city") >= "a") & (col("city") <= "m")))
-    assert_equal(_wire(col("city").is_between("a", col("city"))), _wire((col("city") >= "a") & (col("city") <= col("city"))))
-    assert_equal(_wire(x.is_between(col("small"), col("fare"))), _wire((x >= col("small")) & (x <= col("fare"))))
-    assert_equal(_wire(x.is_between(col("small"), 7)), _wire((x >= col("small")) & (x <= 7)))
-    assert_equal(_wire(x.is_between(1.5, col("fare"))), _wire((x >= 1.5) & (x <= col("fare"))))
-    assert_equal(_wire(x.is_between(col("small"), 7.5)), _wire((x >= col("small")) & (x <= 7.5)))
-    assert_equal(_wire(x.is_between(3, col("fare"))), _wire((x >= 3) & (x <= col("fare"))))
-    assert_equal(_wire(x.is_between("a", "m")), _wire((x >= "a") & (x <= "m")))
-    assert_equal(_wire(x.is_between(1, "m")), _wire((x >= 1) & (x <= "m")))
-    assert_equal(_wire(x.is_between(1.5, "m")), _wire((x >= 1.5) & (x <= "m")))
-    assert_equal(_wire(x.is_between("a", 5)), _wire((x >= "a") & (x <= 5)))
-    assert_equal(_wire(x.is_between("a", 5.5)), _wire((x >= "a") & (x <= 5.5)))
-    assert_equal(_wire(x.is_between(col("small"), "m")), _wire((x >= col("small")) & (x <= "m")))
-    assert_equal(_wire(x.is_between("a", col("small"))), _wire((x >= "a") & (x <= col("small"))))
-    assert_equal(_wire(x.is_between(2, 5.5)), _wire((x >= 2) & (x <= 5.5)))
-    assert_equal(_wire(x.is_between(2.5, 5)), _wire((x >= 2.5) & (x <= 5)))
-    var t = _typed(x.is_between(10, 25))
-    assert_equal(t.expr.binary_op[0].op.value, BinaryOp.BIN_AND)
-    assert_equal(t.field.arrow_type_id, 1)
-    assert_equal(output_name(x.is_between(10, 25)), "n")
-    assert_equal(output_name(x.is_between(10, 25).alias("inside")), "inside")
-    assert_equal(describe(x.is_between(10, 25)), 'col("n").is_between(10, 25, closed="both")')
-
-
-def test_is_between_refuses_another_closed() raises:
-    var message = String("is_between: closed='{}' is not supported; use one of: both, left, right, none")
-    _check(
-        _scalar_refusal(col("n").is_between(10, 25, closed="neither")),
-        "EXPRESSION_UNSUPPORTED",
-        message.replace("{}", "neither"),
-    )
-    _check(_scalar_refusal(col("n").is_between(10, 25, closed="Both")), "EXPRESSION_UNSUPPORTED", message.replace("{}", "Both"))
-    _check(_scalar_refusal(col("n").is_between(10, 25, closed="")), "EXPRESSION_UNSUPPORTED", message.replace("{}", ""))
 
 
 def test_cast() raises:

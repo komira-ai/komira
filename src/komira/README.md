@@ -234,8 +234,8 @@ assert_equal(why, 'sink_csv(separator="\\t") is not supported: komira writes \',
 
 ## Rows and NULLs
 
-`unique`, `drop_nulls` and the expressions `is_between(lower, upper)`,
-`is_null()`, `is_not_null()`, `fill_null(value)` and `cast(dtype)` take polars' names and do what komira's
+`unique`, `drop_nulls` and the expressions `is_null()`, `is_not_null()`,
+`fill_null(value)` and `cast(dtype)` take polars' names and do what komira's
 Python frames do:
 
 - `unique()` keeps one row of each distinct row, `unique("a")` or
@@ -247,12 +247,6 @@ Python frames do:
 - `drop_nulls()` drops the rows with a NULL in any column; `drop_nulls("a")`
   and `drop_nulls(["a", "b"])` those with one in the columns named (an empty
   list drops none). A NaN is not NULL.
-- `is_between(lower, upper, closed="both")` is `(x >= lower) & (x <= upper)`;
-  `closed` is `"both"`, `"left"` (the upper bound is out), `"right"` (the
-  lower bound is out) or `"none"`, and another value is refused
-  (`EXPRESSION_UNSUPPORTED`). A bound is an Int, Float64, String or
-  expression; a NULL value or bound gives NULL, and bounds in the wrong order
-  select nothing.
 - `is_null()` and `is_not_null()` are Booleans that are never NULL.
 - `fill_null(value)` fills a NULL with a literal or an expression. Over
   numbers the answer is polars' common type (an Int or Float64 literal takes
@@ -277,8 +271,6 @@ assert_equal(once.table().value_str(1, 0), "cart")
 assert_equal(visits.drop_nulls().collect().num_rows(), 3)
 assert_equal(visits.drop_nulls(["user", "page"]).collect().num_rows(), 4)
 assert_equal(visits.filter(col("secs").is_null()).collect().num_rows(), 1)
-assert_equal(visits.filter(col("secs").is_between(12, 30)).collect().num_rows(), 3)
-assert_equal(visits.filter(col("secs").is_between(12, 30, closed="none")).collect().num_rows(), 1)
 assert_equal(visits.filter(col("secs").is_not_null()).collect().num_rows(), 3)
 assert_equal(visits.select(col("user").cast("int64", strict=False).is_null().alias("x")).filter(col("x")).collect().num_rows(), 4)
 var bo = visits.with_columns(col("secs").fill_null(0).cast("int64")).filter(col("user") == "bo").sort("page").collect()
@@ -290,11 +282,6 @@ try:
 except e:
     why = String(e)
 assert_equal(why, "unique: keep='first' picks a row by row order, which a plan does not have; use keep='any'")
-try:
-    _ = visits.filter(col("secs").is_between(12, 30, closed="neither")).collect()
-except e:
-    why = String(e)
-assert_equal(why, "is_between: closed='neither' is not supported; use one of: both, left, right, none")
 ```
 
 ## Strings and dates
@@ -450,6 +437,51 @@ try:
 except e:
     why = String(e)
 assert_equal(why, "agg: over() is a window, which is not supported inside group_by().agg(); compute it with with_columns(...) first")
+```
+
+## Floor division, remainders and ranges
+
+`//` and `%` floor as Python's do, and an Int or Float64 on either side is a
+literal. Over two integers they compute as Int64: `a // b` rounds toward minus
+infinity, `a % b` has the sign of `b`, and both are NULL where `b` is 0. When
+either side is a Float64 the answer is a Float64: `a // b` is the floor of
+`a / b` and `a % b` is `a - b * floor(a / b)`, so a divisor of `0.0` gives
+infinity or NaN, not NULL. Over a type other than Int64 and Float64 they are
+refused when the frame is collected (`EXPRESSION_UNSUPPORTED`).
+
+`is_between(lower, upper, closed="both")` is a Boolean, NULL where the value
+or a bound is NULL. `closed` is `"both"`, `"left"`, `"right"` or `"none"` and
+says which bounds count; the bounds are Expr, Int, Float64 or String (both of
+one type). Another `closed` is refused when the frame is collected
+(`ARGUMENT_INVALID`).
+
+```mojo
+from komira import col, scan_csv
+from std.testing import assert_equal
+
+with open("nums.csv", "w") as f:
+    f.write("id,n,d\n1,7,2\n2,-7,2\n3,7,-2\n4,5,0\n")
+var nums = scan_csv("nums.csv")
+var floored = (
+    nums.select(col("id"), (col("n") // col("d")).alias("q"), (col("n") % col("d")).alias("r"))
+    .sort("id")
+    .collect()
+)
+assert_equal(floored.table().value_i64(1, 0), 3)
+assert_equal(floored.table().value_i64(1, 1), -4)
+assert_equal(floored.table().value_i64(1, 2), -4)
+assert_equal(floored.table().value_i64(2, 0), 1)
+assert_equal(floored.table().value_i64(2, 1), 1)
+assert_equal(floored.table().value_i64(2, 2), -1)
+assert_equal(nums.filter((col("n") // col("d")).is_null()).collect().num_rows(), 1)
+assert_equal(nums.filter(col("n").is_between(-7, 5, closed="left")).collect().num_rows(), 1)
+assert_equal(nums.filter(col("n").is_between(-7, 5)).collect().num_rows(), 2)
+var why = String("")
+try:
+    _ = nums.filter(col("n").is_between(0, 1, closed="inside")).collect()
+except e:
+    why = String(e)
+assert_equal(why, "is_between: closed 'inside' is not one of: both, left, right, none")
 ```
 
 ## Sources

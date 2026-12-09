@@ -1254,6 +1254,32 @@ python_binding_test(
     ],
 )
 
+# The frame verbs held to the pinned DuckDB's committed answers
+# (src/tests/conformance/komira_frame_verbs_conformance, whose build checks each
+# answer is DuckDB's): test_pandas_frame_verbs_duckdb.py runs the pandas-shaped
+# program of each case (where, mask, case_when, between, // and %, cut, ffill,
+# bfill, interpolate, pivot, pivot_table and crosstab), and
+# test_polars_frame_verbs_duckdb.py the komira.pl one (forward_fill,
+# backward_fill, the fill_null strategies, interpolate and pivot), on the same
+# Parquet tables; names, types, row order and values equal the answer's, and
+# each refusal's type and full message are exact.
+[python_binding_test(
+    name = "{}_frame_verbs_duckdb_test".format(skin),
+    src = "test_{}_frame_verbs_duckdb.py".format(skin),
+    data = {
+        "frame_verbs": "//src/tests/conformance/komira_frame_verbs_conformance:data",
+        "libkomira": LIBKOMIRA,
+    },
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+) for skin in [
+    "pandas",
+    "polars",
+]]
+
 # ---- range joins and between, held to committed DuckDB answers --------------
 #
 # range_join/ (README.md there): tables.sql makes the tables, and each

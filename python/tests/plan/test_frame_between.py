@@ -1,4 +1,4 @@
-"""`Series.between` of the pandas-shaped frame (komira/_series.py) with no
+"""`Series.between` of the pandas-shaped frame (komira/_conditional.py) with no
 libkomira: a frame over a Parquet scan whose schema is made here, on a session
 stand-in that records the plan bytes it is given. Checked:
 
@@ -143,7 +143,7 @@ def test_between_refuses_an_inclusive_outside_pandas_four():
         refuses(
             lambda inclusive=inclusive: df["reading"].between(1, 2, inclusive=inclusive),
             ValueError,
-            f"between: inclusive must be one of 'both', 'neither', 'left', 'right', not {inclusive!r}",
+            "Inclusive has to be either string of 'both','left', 'right', or 'neither'.",
         )
 
 
