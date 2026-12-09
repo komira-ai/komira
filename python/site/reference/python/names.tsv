@@ -226,3 +226,6 @@ komira.read_csv	komira.html#komira.read_csv
 komira.read_feather	komira.html#komira.read_feather
 komira.read_json	komira.html#komira.read_json
 komira.read_parquet	komira.html#komira.read_parquet
+komira.read_sql	komira.html#komira.read_sql
+komira.read_sql_query	komira.html#komira.read_sql_query
+komira.read_sql_table	komira.html#komira.read_sql_table
