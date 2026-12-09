@@ -1,7 +1,7 @@
 # A common-task example that still runs SQL, line by line each call the
 # frames-only check refuses (python/docs/tasks/BUCK,
-# `refuses_example_that_calls_sql`). A comment or a string that only names
-# SQL, as this one does, and a frame's own verbs are not calls of it.
+# `refuses_example_that_calls_sql`). A line that names SQL with none of those
+# calls, as this comment and line 7 do, and a frame's own verbs are not flagged.
 import komira
 
 sql_text = "SELECT id FROM people"

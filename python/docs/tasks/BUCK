@@ -240,7 +240,7 @@ wheel_install_test(
 
 # The same check over an example that still calls SQL and registers tables in
 # each way it can: it must fail, naming every such line and its call, and no
-# comment, string or frame verb that only names SQL.
+# line that names SQL without one of those calls, nor a frame verb.
 filegroup(
     name = "tree_example_calls_sql",
     srcs = {

@@ -16,7 +16,7 @@ the task directories it runs (python/docs/tasks/BUCK: the task's own
 `<task>__files`, or a refusal fixture's tree). `--run-sql` selects the SQL mode
 (below) and names the `run_sql.py` it runs (python/docs/sql_tasks/BUCK).
 
-Each case, in the order given, runs in this process as `python <file>` runs
+Each case but `--frames-only`, in the order given, runs in this process as `python <file>` runs
 it (`__name__` is "__main__"), from a new empty directory of its own, so the
 files it makes are its own.
 
@@ -29,7 +29,7 @@ files it makes are its own.
 - `--frames-only <t>` reads `<t>/example.py` and runs nothing: the example
   must run on frames alone, so no line of it may call SQL (`.sql(`) or put a
   table in a session's SQL catalogue (`.register(`, `.register_<kind>(`,
-  `add_sql_binding(`).
+  `add_sql_binding(`). It is the same check with or without `--run-sql`.
 
 In the SQL mode a task directory holds `example.sql` (and probes
 `probe_<name>.sql`) in place of the Python files, and a case runs `run_sql.py`,
