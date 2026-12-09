@@ -1477,10 +1477,10 @@ is the footers read twice, never the answer.
 are values in the data, is one. Such a query is run in two parts. The first part's result, the values
 that become columns, returns to the SDK. The SDK then builds the second part, whose columns are now
 known, and runs it, and the second part streams like any other query. The plan has no node for such a
-query today: `pivot`, `pivot_table`, `crosstab`, `get_dummies`, `stack`, `unstack`, `explode` and
-`transpose` are refused with "the plan has no node for it"
-([dataframe_surface_verbs.md](dataframe_surface_verbs.md)). So no such shape exists in the first five
-pull requests. A result with a nested column is not one of them: it streams like any other, and its child
+query: `get_dummies`, `stack`, `unstack`, `explode` and `transpose` are refused with "the plan has no
+node for it" ([dataframe_surface_verbs.md](dataframe_surface_verbs.md)), and the pivot verbs that are
+built (`pivot`, `pivot_table`, `crosstab` and `LazyFrame.pivot`) learn their columns before they build the
+plan ([schema_deciding_breaker.md](schema_deciding_breaker.md)). So no plan has such a shape. A result with a nested column is not one of them: it streams like any other, and its child
 types come from the first batch (§6.3).
 
 **Every other query streams.** After the first five pull requests, that is the last pipeline over a
