@@ -1,0 +1,30 @@
+{
+ "a": {
+  "type": "integer",
+  "value": "1"
+ },
+ "b": {
+  "type": "string",
+  "value": "two"
+ },
+ "c": {
+  "type": "string",
+  "value": "line one\nline two"
+ },
+ "d": {
+  "type": "string",
+  "value": "x\n"
+ },
+ "t": {
+  "e": [
+   {
+    "type": "integer",
+    "value": "1"
+   }
+  ],
+  "f": {
+   "type": "string",
+   "value": "a b"
+  }
+ }
+}

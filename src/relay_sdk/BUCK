@@ -1,0 +1,67 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# An app's six calls to the environment's relay
+# (docs/design/environment_relay.md, section 5.1): `grant` a ticket at the
+# issuer by token exchange, and publish, send, bridge, close and list at the
+# relay's admin listener with the app's service token from oauth's
+# `ClientCredentialSource`, over http_client. The ids are newtypes checked
+# against the relay library's own grammars; the wire is plain JSON and form
+# encoding; every refusal raises `relay: <code>`.
+#
+# Welded tests:
+#   test_ids              each id, the signal and the sub at the edges of
+#                         their grammars, with the exact refusal text; the
+#                         close target's one member; the defaults.
+#   test_wire             every request's bytes (members left out, escaping,
+#                         the list query's percent-encoding, the grant form
+#                         with and without a subject token); every reply read
+#                         or refused: the relay's codes, `bad_reply` for what
+#                         is not the relay's reply, unknown members ignored,
+#                         the issuer's OAuth errors, `ticket_malformed` for
+#                         each broken ticket, 4096 and 4097 bytes.
+#   test_calls_loopback   `RelayClient` over sockets on 127.0.0.1 against the
+#                         real `relay.Relay` and a token-exchange endpoint in
+#                         this process: a granted ticket admitted once, with
+#                         its shares, sub and max_age; each grant refusal;
+#                         publish, send, list (filters, pages) and close (by
+#                         bridge, conn, sub, share) with the exact frames they
+#                         queue, scoped to the calling app; the relay's
+#                         refusals by code (no_route for bridge, which the
+#                         relay does not serve yet); no service token,
+#                         an unreachable relay, and the constructor's
+#                         refusals.
+#
+# The loopback test steps the server on one thread while the client runs on
+# another (komira_http_tls_e2e's `serve_while`); the relay's clock is a
+# FixedAuthClock the test moves, and no test reads the wall clock.
+mojo_library(
+    name = "relay_sdk",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/clock:clock",
+        "//src/containers:containers",
+        "//src/crypto:crypto",
+        "//src/encoding:encoding",
+        "//src/http_auth:http_auth",
+        "//src/http_client:http_client",
+        "//src/http_core:http_core",
+        "//src/http_server:http_server",
+        "//src/jose:jose",
+        "//src/json:json",
+        "//src/jwks:jwks",
+        "//src/oauth:oauth",
+        "//src/relay:relay",
+        "//src/secret_store:secret_store",
+    ],
+    test_srcs = [
+        "tests/test_calls_loopback.mojo",
+        "tests/test_ids.mojo",
+        "tests/test_wire.mojo",
+    ],
+    test_deps = [
+        "//src/tests/e2e/komira_http_tls_e2e:komira_http_tls_e2e",
+        "//src/tests/helpers/komira_test_issuer:komira_test_issuer",
+    ],
+    visibility = ["PUBLIC"],
+)

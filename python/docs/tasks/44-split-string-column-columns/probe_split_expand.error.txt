@@ -1,1 +1,1 @@
-UnsupportedOperation: str.split(expand=True) needs n=: the columns of the result are fixed in the plan, so pass the number of splits, as str.split(' ', n=1, expand=True)
+UnsupportedOperation: str.split(expand=True) needs n=: a frame's columns are fixed before it runs, so pass the number of splits, as str.split(pat, n=1, expand=True)

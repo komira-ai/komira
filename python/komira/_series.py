@@ -13,7 +13,8 @@ nothing. It is used inside its own frame's verbs: `df[s]` filters by it and
   `isin(other["k"])`, a semi join of the two frames (komira/_merge.py).
 - Operators build expressions: comparisons, `+ - * /` (true division: the left
   operand of an integer division is cast to float64, as Python divides), unary
-  `-`, and `& | ~` over boolean Series. `isin` takes a list of values, or a
+  `-`, and `& | ~` over boolean Series. `+` of two string Series, or of one
+  and a str, joins the strings, missing where either is (komira/_text.py). `isin` takes a list of values, or a
   Series of a frame of the same session (a semi join, which only `df[...]`
   takes).
 - `replace(to_replace, value)` puts a value of the Series' type, or a NULL,
@@ -49,7 +50,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from . import _accessors, _cast, _ops, _refusals, _windows
+from . import _accessors, _cast, _ops, _refusals, _text, _windows
 from ._errors import UnsupportedOperation
 from ._missing import present
 from ._windows import Windows, merged
@@ -259,16 +260,6 @@ class Series:
 
         items = self._field.child_type_ids
         return _accessors.is_string_list(self._type, arrow_name(items[0]) if len(items) == 1 else None)
-
-    def _to_frame(self, items: tuple[tuple[str, _ops.Node], ...]) -> DataFrame:
-        """The frame of the named expressions `items`, built over the nodes of
-        this Series (which may read its windows), over the rows of this Series'
-        frame and no other column."""
-        self._check_current()
-        if not self._windows:
-            return self._frame._derive(_ops.Project(self._frame._plan, items))
-        plan = _windows.project_plan(self._frame._plan, items, self._windows)
-        return self._frame._derive(_ops.select(plan, tuple(name for name, _ in items)))
 
     @property
     def dt(self) -> _accessors.DatetimeMethods:
@@ -586,6 +577,14 @@ class Series:
         left = self._node
         if reflected:
             left, right = right, left
+        lt, rt = self._type_of(left, windows), self._type_of(right, windows)
+        if op == "add" and (_accessors.is_string(lt) or _accessors.is_string(rt)):
+            if not (_accessors.is_string(lt) and _accessors.is_string(rt)):
+                raise TypeError(
+                    "+ of a string Series takes a string Series or a str, not "
+                    + (rt if _accessors.is_string(lt) else lt)
+                )
+            return self._derive(_text.concat((left, right)), theirs)
         if op == "div" and self._type_of(left, windows) in _INTEGERS and self._type_of(right, windows) in _INTEGERS:
             left = _ops.Cast(left, "float64")
         wide_left, wide_right = self._widened(left, right, windows)

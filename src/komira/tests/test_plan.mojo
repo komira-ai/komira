@@ -20,19 +20,16 @@ What it holds:
   operator over a type it has no rule for, an aggregate outside agg, a
   non-aggregate in agg, a sum, mean, min or max over a type it has no rule
   for, an empty select, filter, agg or sort, a select of literals only or
-  mixing aggregates, two outputs with one name, a negative head.
+  mixing aggregates with a literal (beside a column they are broadcast:
+  test_windows_plan), two outputs with one name, a negative head.
 """
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from komira import col, lit
 from komira import len as count_rows
+from komira._build import build, build_on
 from komira._plan import (
-    ARROW_BOOL,
-    ARROW_FLOAT64,
-    ARROW_INT64,
-    ARROW_LARGE_STRING,
-    ARROW_STRING,
     AGG,
     FILTER,
     HEAD,
@@ -41,18 +38,16 @@ from komira._plan import (
     SORT,
     Verb,
     WITH_COLUMNS,
-    build,
-    build_on,
     describe,
     encode,
     field,
     output_name,
     scalar,
     scan_binding,
-    type_name,
     verb,
     write_target,
 )
+from komira._types import ARROW_BOOL, ARROW_FLOAT64, ARROW_INT64, ARROW_LARGE_STRING, ARROW_STRING, type_name
 from komira.expr import Expr
 from komira_error import KomiraError, Stage
 from plan_proto.plan import WireField, WireParquetSource, WirePlan, WirePlanEnvelope, WireScanBinding, WireSchema
@@ -228,7 +223,7 @@ def test_a_refused_expression_names_itself() raises:
     assert_equal(String(e), 'column "nosuch" not found; the columns are: city, fare, n, ok, d')
     e = _scalar_refusal(col("city") + 1)
     assert_equal(e.code.value(), "EXPRESSION_UNSUPPORTED")
-    assert_equal(String(e), '(col("city") + 1): + computes over Int64 and Float64, not String and Int64')
+    assert_equal(String(e), '(col("city") + 1): + joins two String expressions, not String and Int64')
     e = _scalar_refusal(col("n") * col("d"))
     assert_equal(String(e), '(col("n") * col("d")): * computes over Int64 and Float64, not Int64 and Arrow type 15')
     e = _scalar_refusal(col("n") & col("ok"))
@@ -392,7 +387,7 @@ def test_select_refusals() raises:
     assert_equal(String(e), "select of literals only has no column to give its rows; select a column with them, or use with_columns")
     var exprs = List[Expr]()
     exprs.append(col("n").sum())
-    exprs.append(col("city"))
+    exprs.append(lit(1))
     verbs = List[Verb]()
     verbs.append(verb(SELECT, exprs^))
     assert_equal(String(_refusal(verbs^)), "select mixes aggregates with other expressions; put the aggregates in group_by(...).agg(...)")

@@ -153,6 +153,7 @@ of the windows the values read, if they read any.</p>
 <li><p><a class="reference external" href="../../examples/apply-function-value-column/">How do I apply a function to every value in a column?</a></p></li>
 <li><p><a class="reference external" href="../../examples/extract-year-month-weekday-date-column/">How do I extract year, month and weekday from a date column?</a></p></li>
 <li><p><a class="reference external" href="../../examples/extract-part-string-regex/">How do I extract part of a string with a regex?</a></p></li>
+<li><p><a class="reference external" href="../../examples/split-string-column-columns/">How do I split a string column into several columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/replace-values-with-null/">How do I replace specific values such as ‘N/A’ with null?</a></p></li>
 <li><p><a class="reference external" href="../../examples/convert-column-to-numbers/">How do I convert a column to numbers, turning bad values into null?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compute-rolling-average/">How do I compute a rolling average?</a></p></li>
@@ -343,10 +344,19 @@ is unordered. <code class="docutils literal notranslate"><span class="pre">isnul
 
 <dl class="py method">
 <dt class="sig sig-object py" id="komira.DataFrame.materialize">
-<span class="sig-name descname"><span class="pre">materialize</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.Result" title="komira._session.Result"><span class="pre">Result</span></a></span></span><a class="headerlink" href="#komira.DataFrame.materialize" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">materialize</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">progress</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">object</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.Result" title="komira._session.Result"><span class="pre">Result</span></a></span></span><a class="headerlink" href="#komira.DataFrame.materialize" title="Link to this definition">¶</a></dt>
 <dd><p>Runs the frame’s plan on its session and returns the answer as a
 <code class="docutils literal notranslate"><span class="pre">Result</span></code>, read once (<code class="docutils literal notranslate"><span class="pre">to_arrow</span></code>, <code class="docutils literal notranslate"><span class="pre">to_pandas</span></code>, …). Every call runs
 the plan again. A plan the engine refuses raises its error here.</p>
+<p>Ctrl-C while the plan runs cancels it, and <code class="docutils literal notranslate"><span class="pre">progress</span></code>, when given, is
+called as <code class="docutils literal notranslate"><span class="pre">progress(done,</span> <span class="pre">total)</span></code> with the plan segments the run
+finished and the segments it has, as <code class="docutils literal notranslate"><span class="pre">Session.sql</span></code> does: the run
+stops at the engine’s next check, <code class="docutils literal notranslate"><span class="pre">materialize</span></code> raises
+<code class="docutils literal notranslate"><span class="pre">KeyboardInterrupt</span></code> (or the exception <code class="docutils literal notranslate"><span class="pre">progress</span></code> raised), nothing the
+run computed is kept, and the session answers the next call. This
+needs libkomira ABI 1.12 (<code class="docutils literal notranslate"><span class="pre">komira_plan_stream_run</span></code>); on an older
+library the plan cannot be interrupted and a <code class="docutils literal notranslate"><span class="pre">progress</span></code> raises
+<code class="docutils literal notranslate"><span class="pre">KomiraError</span></code>.</p>
 <p class="rubric">Tested examples</p>
 <ul class="simple">
 <li><p><a class="reference external" href="../../examples/read-csv-file/">How do I read a CSV file?</a></p></li>
@@ -381,6 +391,7 @@ the plan again. A plan the engine refuses raises its error here.</p>
 <li><p><a class="reference external" href="../../examples/extract-part-string-regex/">How do I extract part of a string with a regex?</a></p></li>
 <li><p><a class="reference external" href="../../examples/filter-rows-text-column-contains-substring/">How do I filter rows where a text column contains a substring?</a></p></li>
 <li><p><a class="reference external" href="../../examples/lowercase-trim-replace-text-column/">How do I lowercase, trim and replace text in a column?</a></p></li>
+<li><p><a class="reference external" href="../../examples/concatenate-string-columns/">How do I concatenate string columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/split-string-column-columns/">How do I split a string column into several columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/get-top-n-rows-per-group/">How do I get the top N rows per group?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compute-running-total-per-group/">How do I compute a running total per group?</a></p></li>
@@ -576,6 +587,7 @@ is “first”. Rows that tie come out in any order: no sort is stable.
 <li><p><a class="reference external" href="../../examples/extract-part-string-regex/">How do I extract part of a string with a regex?</a></p></li>
 <li><p><a class="reference external" href="../../examples/filter-rows-text-column-contains-substring/">How do I filter rows where a text column contains a substring?</a></p></li>
 <li><p><a class="reference external" href="../../examples/lowercase-trim-replace-text-column/">How do I lowercase, trim and replace text in a column?</a></p></li>
+<li><p><a class="reference external" href="../../examples/concatenate-string-columns/">How do I concatenate string columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/split-string-column-columns/">How do I split a string column into several columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/get-top-n-rows-per-group/">How do I get the top N rows per group?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compute-running-total-per-group/">How do I compute a running total per group?</a></p></li>
@@ -1892,6 +1904,7 @@ line holds the column names, None when it does not. Failures, paths and
 <li><p><a class="reference external" href="../../examples/extract-part-string-regex/">How do I extract part of a string with a regex?</a></p></li>
 <li><p><a class="reference external" href="../../examples/filter-rows-text-column-contains-substring/">How do I filter rows where a text column contains a substring?</a></p></li>
 <li><p><a class="reference external" href="../../examples/lowercase-trim-replace-text-column/">How do I lowercase, trim and replace text in a column?</a></p></li>
+<li><p><a class="reference external" href="../../examples/concatenate-string-columns/">How do I concatenate string columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/split-string-column-columns/">How do I split a string column into several columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/get-top-n-rows-per-group/">How do I get the top N rows per group?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compute-running-total-per-group/">How do I compute a running total per group?</a></p></li>

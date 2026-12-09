@@ -41,8 +41,8 @@ What it needs:
 
 libkomira needs three Mojo runtime libraries, which are Modular's and come
 under Modular's licence. The wheel carries libkomira in `komira/_lib/` and, in `komira/_lib/lib/`,
-its native owner libraries (Linux only: on macOS they are linked into the
-dylib) and those three Mojo runtime libraries, with Modular's licence and
+those three Mojo runtime libraries (the native owners are linked into libkomira, on Linux
+as on macOS, so it is one file), with Modular's licence and
 third-party notices beside komira's own. The Linux wheel also carries, beside
 libkomira, `libkomira_udf_python.so`, the runtime that will run Python UDFs in
 worker processes; no query opens it yet. It requires two other
@@ -70,7 +70,7 @@ import pyarrow.parquet as pq
 import komira
 
 print(komira.__version__)     # the installed version
-print(komira.abi_version())   # the engine's C ABI version: 1011 is 1.11
+print(komira.abi_version())   # the engine's C ABI version: 1012 is 1.12
 
 # A small Parquet file to query: six days of weather in three cities.
 weather = pa.table({
@@ -117,7 +117,7 @@ It prints:
 
 ```text
 0.1.1623
-1011
+1012
 [{'days': 6, 'rain': 9.5}]
 city: string
 days: int64 not null
@@ -362,7 +362,9 @@ answer's schema is read; neither on `import komira`.
 A DataFrame is a lazy plan: no verb runs a query, `materialize()` (pandas-shaped,
 `komira.read_parquet`) and `collect()` (polars-shaped, `komira.pl`) encode the
 plan and run it through the engine's plan entry, which takes no SQL, and the
-answer is a `Result`. Each thing a DataFrame can do has a page, with its
+answer is a `Result`. Both run the plan under a run handle, as `Session.sql`
+runs a query: Ctrl-C cancels it, and `progress=callback` is given the plan
+segments, as above. Each thing a DataFrame can do has a page, with its
 examples, in
 [python/docs](https://github.com/komira-ai/komira/tree/main/python/docs/): start
 with the overview in `dataframe/` for the pandas-shaped one and with `pl/` for
@@ -406,7 +408,7 @@ The package's layout and API are designed in
 | path | what it is |
 |---|---|
 | `komira/__init__.py` | the public names, exactly `__all__`, and the module's `__getattr__`, which refuses the pandas names of `_refusals.MODULE` with their message |
-| `komira/_accessors.py` | `s.str` and `s.dt`: each method one expression node (`StringFn`, `StringOp`, `StringFnN`, `Substring`, `Regexp`, `Extract`, `ListGet`) over the Series' node; `str.split(..., n=1, expand=True)` is a frame of them |
+| `komira/_accessors.py` | `s.str` and `s.dt`: each method one expression node (`StringFn`, `StringOp`, `StringFnN`, `Substring`, `Regexp`, `Extract`, `ListGet`) over the Series' node |
 | `komira/_arrow.py` | the Arrow C stream of a query: `ArrowArrayStream`, the C struct for `ctypes`, and `import_stream`, which hands a filled stream to pyarrow's public `RecordBatchReader.from_stream` through a PyCapsule with no destructor, and releases it itself if pyarrow did not take it |
 | `komira/_capture/` | the capture of Python user functions (private; no query runs them yet): `udf`, the decorator that records a function's call shape (`scalar`, `map_batches_column`, `row`, `map_batches_frame`), its return type (`return_dtype=`, `schema=` or the type hints) and, for `row` and `map_batches_frame`, its read set (`columns=`, a `TypedDict` or dataclass annotation, or for `row` a scan of the function's bytecode, refused with `UDF_READ_SET_REQUIRED` when the reads are not bounded); `Udf.spec()`, the `UdfSpec` the plan encodes, with the function's code as a bundle named by its sha256 or as a reference into an installed distribution; and `write_code`, which writes each code object under its digest. Calling a decorated function calls the function, which is how the komira/python worker runs it. It imports no `ctypes` |
 | `komira/_cast.py` | the dtype names `astype` takes (the design's table, pandas' spellings, Python's types and pyarrow types) and the `Cast` node of each |
@@ -421,7 +423,7 @@ The package's layout and API are designed in
 | `komira/_plan/` | the plan encoder: `encode_plan`, a plan of `komira/_ops` as the `komira.plan.v1` `WirePlanEnvelope` the plan door takes, every node with the output schema the engine derives for it and every scan reading a source libkomira described (`parquet_source`, `binding_source`); calls of user functions (`UdfCall`, `MapBatches`) as `WireUdfApply` and `WireMapBatchesNode` over the envelope's `UdfRef` list, one per distinct function, each with the komira/python descriptor; `encode_expr`, an expression node as a `WireExpr`; and `expr_field`, the output field the engine derives for it. It writes no SQL text. It imports the generated plan modules, which the wheel ships at `komira/plan/v1/`; `import komira` does not import it |
 | `komira/_refusals.py` | the refusal tables of the frame, the GroupBy, the Series, the `.str` and `.dt` accessors and the module ([docs/design/dataframe_surface_verbs.md](https://github.com/komira-ai/komira/blob/main/docs/design/dataframe_surface_verbs.md)) |
 | `komira/_replace.py` | `DataFrame.replace` and `Series.replace`: pandas' argument forms read into each column's (old, new) pairs, which values each column type can hold, and the CASE of each changed column, computed in int64 or float64 and cast back for an int32 or float32 one |
-| `komira/_run.py` | `run_sql`, which `Session.sql` runs a query with on ABI 1.6: the call `komira_sql_stream_run` on a helper thread under a run handle of its own, while the calling thread waits, reads the handle's progress for the `progress` callback, and cancels the handle when anything is raised on it (a Ctrl-C's `KeyboardInterrupt`, the callback's exception) |
+| `komira/_run.py` | `run_sql`, which `Session.sql` runs a query with on ABI 1.6, and `run_plan`, which a frame's terminal runs its plan with on ABI 1.12: the call `komira_sql_stream_run` or `komira_plan_stream_run` on a helper thread under a run handle of its own, while the calling thread waits, reads the handle's progress for the `progress` callback, and cancels the handle when anything is raised on it (a Ctrl-C's `KeyboardInterrupt`, the callback's exception) |
 | `komira/_runtime.py` | `check_loaded_runtime`, called before libkomira is opened: it compares the Mojo runtime libraries already loaded in the process with komira's copies by build id, and the GNU build id reader it uses |
 | `komira/_series.py` | `Series`: an expression node over its frame's columns and the field the engine derives for it, bound to the frame and its generation |
 | `komira/_session.py` | `Session` with `register_parquet`, `register_csv`, `register_json`, `register` (a frame's rows, or an object's Arrow C stream, drained by `komira_register_arrow_stream`), `add_sql_binding` (which seals the source's credential, then calls `komira_add_sql_binding`, under one hold of the lock) and `sql`, `Result` (whose notebook display reads its stream at most one batch past the tenth row and puts back a reader that replays those batches before the rest, so the result stays unread), and the session's private `_seal_credential`, which defines a credential on the session through `komira_credential_add`, `_set` and `_seal`; the private calls a frame makes (`_parquet_schema`, `_csv_binding`, `_json_binding`, `_plan_stream`, `_plan_write`, `_plan_render`), each under the session's lock; and `default_session()`, the process's default session |
@@ -531,9 +533,9 @@ How the loader behaves:
   With no directory, it opens the package's own `_lib/` copy. No environment
   variable and no search of the working directory picks the library. It opens
   the file with `RTLD_LOCAL`. libkomira's run path (`$ORIGIN/lib:$ORIGIN` on Linux,
-  `@loader_path/lib` on macOS) finds the native owner libraries (Linux only:
-  on macOS they are linked into the dylib) in `_lib/lib/`, and the three Mojo
-  runtime libraries there too. A file of the package that
+  `@loader_path/lib` on macOS) finds the three Mojo
+  runtime libraries in `_lib/lib/`. The native owners are linked into libkomira,
+  so no owner library is loaded beside it. A file of the package that
   is missing is a `LibraryLoadError` with the loader's message, which names
   the file; when a Mojo runtime library is missing from `_lib/lib/`, the
   message first says the package is incomplete and names each missing one.
@@ -643,8 +645,7 @@ test `BUCK` declares, so the check set lists the package as that one
 target and a new test changes no generated list.
 
 The Linux wheel is `./buck2 build //python:komira_wheel`: the package and, in
-`komira/_lib/`, `libkomira[dist]` whole: `libkomira.so`, and in `lib/` its
-native owner libraries and the three Mojo runtime libraries, taken from the
+`komira/_lib/`, `libkomira[dist]` whole: `libkomira.so` (the native owners are linked into it), and in `lib/` the three Mojo runtime libraries, taken from the
 toolchain's Mojo package so that runtime and compiler are one build; beside
 `libkomira.so`, the komira/python UDF runtime `libkomira_udf_python.so`
 (`//src/udf_python:komira_udf_python`), which no query opens yet
@@ -663,7 +664,7 @@ expression and the licence files, which are those of the pinned Linux package, t
 being under the same Modular licence), and `libkomira[dist]` for macOS arm64,
 which is `libkomira.dylib` and, in `lib/`, the three Mojo runtime libraries
 (`libAsyncRTRuntimeGlobals.dylib`, `libKGENCompilerRTShared.dylib`,
-`libMSupportGlobals.dylib`) and no native owner libraries. It is tagged
+`libMSupportGlobals.dylib`) and no native owner libraries, as on Linux. It is tagged
 `py3-none-macosx_11_0_arm64`. It is
 built and tested only in the macOS jobs of `.github/workflows/pypi.yml`,
 never in a pull request, and a run publishes it only from main. After the upload, a GitHub-hosted macOS runner installs it from the
@@ -685,12 +686,11 @@ interpreter pinned), from the release workflow only. That test holds:
 | nothing else | no `modular/` directory and no distribution in the environment but komira, pyarrow and protobuf; `import komira` imports neither protobuf nor the plan modules |
 | the library | `abi_version()` is the version of `src/so/abi/komira.tsv`; a Parquet file registers, a missing one raises `KomiraError`; `SELECT 1 AS n` and an aggregate over `tests/fixtures/readings.parquet` answer their rows through pyarrow; a DataFrame of `tests/fixtures/readings.parquet`, filtered, projected, given a computed column, sorted and cut with `head`, answers its two rows through the plan door; a serialized plan renders |
 | the quickstart | `examples/quickstart.py`, run in an empty directory, prints exactly `examples/quickstart.expected` (its version, ABI version and directory filled in) and leaves only the `weather.parquet` it wrote |
-| where it loaded from | `/proc/self/maps` (on macOS, the images dyld has loaded) lists libkomira and its owners (none on macOS, where `lib/` holds exactly the three runtime `.dylib` files) from `komira/_lib`, and the three Mojo runtime libraries from `komira/_lib/lib` |
+| where it loaded from | `/proc/self/maps` (on macOS, the images dyld has loaded) lists libkomira from `komira/_lib` (no owner library is mapped, on either platform), and the three Mojo runtime libraries from `komira/_lib/lib` |
 
 Each `//python:refuses_*` target runs the same install and test on one broken
 case and passes only if it fails with the line it names: no `libkomira.so` in
-the wheel (`refuses_missing_libkomira`), owner libraries off libkomira's run
-path (`refuses_owners_off_run_path`), a Mojo runtime library missing from the
+the wheel (`refuses_missing_libkomira`), a Mojo runtime library missing from the
 wheel (`refuses_missing_runtime_library`), a wheel tagged for another platform
 (`refuses_wheel_of_another_platform`), another distribution installed with the
 wheel (`refuses_other_distribution`), an unmet requirement
