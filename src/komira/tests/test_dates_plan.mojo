@@ -3,8 +3,8 @@
 What it holds:
 - `a - b` of two Dates is a cast to Duration('us') of the difference of the
   two day counts in microseconds, and of two Datetimes of one unit a cast to
-  a Duration of that unit of the difference of their counts; a nullable
-  Duration with no DType;
+  a Duration of that unit of the difference of their counts (a timestamp of
+  no stated unit counts microseconds); a nullable Duration with no DType;
 - `dt.total_days()` and `dt.total_seconds()` of a Duration are a nullable
   Int64 CASE (the truncating quotient); with `fractional=True` a Float64
   division;
@@ -16,18 +16,22 @@ What it holds:
   the count itself cast to a Datetime of that unit (keeping its nullability),
   a narrower integer widened to Int64 first, and "d" a Date;
 - `str.to_date` and `str.to_datetime` read the column with regular
-  expressions and give a nullable Date or Datetime of the unit asked for, and
-  the frame's plan encodes;
+  expressions and give a nullable Date or Datetime of the unit asked for (a
+  format may hold text of several bytes a character, and one with no `%d`
+  reads the first of the month), and the frame's plan encodes;
 - `describe` spells each as polars does, and each keeps its input's output
   name;
 - every refusal by name, with its exact message, code and stage: two
-  Datetimes of different units, a Date beside a Datetime, a Date plus a Date,
-  a Date times an Int64, a Datetime with a time zone in an operator and in
-  `dt.epoch`; `dt.epoch` of another unit and of a String; `total_days` of a
-  Date; `from_epoch` of another unit, of a String and of a UInt64;
+  Datetimes of different units, a Date beside a Datetime on either side, a
+  Date plus a Date, a Date plus an Int64, an Int64 minus a Date, a Duration
+  plus a Date, a Datetime with a time zone on either side of an operator and
+  in `dt.epoch`; `dt.epoch` of another unit (quoted as Python's `repr` quotes
+  it) and of a String; `total_days` of a Date; `from_epoch` of another unit
+  and of a String, a Boolean, a Datetime, a Duration and a UInt64;
   `to_datetime` of another unit; parsing a number, an expression that is not
-  a column, a format with a time read as a date, an unknown directive, a lone
-  `%` and a directive named twice.
+  a column, a format with an hour, a minute or a second read as a date (quoted
+  as `repr` quotes it), an unknown directive, `%.` without `f`, a lone `%` and
+  a directive named twice.
 """
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -58,6 +62,8 @@ def _fields() -> List[WireField]:
     f.append(zoned^)
     f.append(field("gap", 36, 0, True))
     f.append(field("gap_s", 34, 0, True))
+    f.append(field("flag", 1, 1, True))
+    f.append(field("plain", 17, 5, True))
     return f^
 
 
@@ -107,6 +113,10 @@ def test_differences_are_durations() raises:
     assert_equal(tsub.right[0].cast[0].child[0].col_ref.value().name, "at2")
     var seconds = _typed(col("sec") - col("sec"))
     _relabel(seconds, 34, 5)
+    # A timestamp of no stated unit counts microseconds.
+    var plain = _typed(col("plain") - col("at"))
+    _relabel(plain, 36, 5)
+    _type(plain, 36, 0, True)
 
 
 def test_totals() raises:
@@ -174,6 +184,11 @@ def test_parse() raises:
     _relabel(ms, 23, 5)
     var ns = _typed(col("city").str.to_datetime(time_unit=String("ns")))
     _relabel(ns, 25, 5)
+    # Text of several bytes a character, last, is matched as it is; with no
+    # %d the day is the first of the month.
+    var month = _typed(col("city").str.to_date("%Y年%m月"))
+    _relabel(month, 15, 4)
+    _type(month, 15, 0, True)
 
 
 def test_the_plan_encodes() raises:
@@ -207,6 +222,8 @@ def test_names() raises:
         describe(col("city").str.to_datetime("%Y", time_unit=String("ms"), strict=False)),
         'col("city").str.to_datetime("%Y", time_unit="ms", strict=False)',
     )
+    assert_equal(describe(col("city").str.to_datetime(time_unit=String("ms"))), 'col("city").str.to_datetime(time_unit="ms")')
+    assert_equal(describe(col("city").str.to_date(strict=False)), 'col("city").str.to_date(strict=False)')
 
 
 def test_operator_refusals() raises:
@@ -230,16 +247,38 @@ def test_operator_refusals() raises:
         col("zoned") - col("at"),
         "- of a Datetime with the time zone UTC is not supported: a komira Datetime is computed without a time zone",
     )
+    _unsupported(
+        col("at") + col("zoned"),
+        "+ of a Datetime with the time zone UTC is not supported: a komira Datetime is computed without a time zone",
+    )
+    _unsupported(
+        col("at") - col("day"),
+        "a Datetime('us') - a Date is not supported: a Date or a Datetime takes - of one of its own kind, which gives a Duration",
+    )
+    _unsupported(
+        col("gap") + col("day"),
+        "a Duration('us') + a Date is not supported: a Date or a Datetime takes - of one of its own kind, which gives a Duration",
+    )
+    _unsupported(
+        col("n") - col("day"),
+        "an int64 - a Date is not supported: a Date or a Datetime takes - of one of its own kind, which gives a Duration",
+    )
 
 
 def test_function_refusals() raises:
     _unsupported(col("at").dt.epoch("h"), "dt.epoch: time_unit='h' is not one of 'ns', 'us', 'ms', 's' or 'd'")
     _unsupported(col("city").dt.epoch(), "dt.epoch needs a Date or a Datetime expression, and this one is of type string")
     _unsupported(col("zoned").dt.epoch(), "dt.epoch of a Datetime with the time zone UTC is not supported")
+    _unsupported(col("at").dt.epoch("h'"), "dt.epoch: time_unit=\"h'\" is not one of 'ns', 'us', 'ms', 's' or 'd'")
+    _unsupported(col("at").dt.epoch("'\""), "dt.epoch: time_unit=''\"' is not one of 'ns', 'us', 'ms', 's' or 'd'")
     _unsupported(col("day").dt.total_days(), "dt.total_days needs a Duration expression, and this one is of type date32")
     _unsupported(from_epoch("n", "h"), "from_epoch: time_unit='h' is not one of 'ns', 'us', 'ms', 's' or 'd'")
     _unsupported(from_epoch("city"), "from_epoch needs an integer expression, and this one is of type string")
     _unsupported(from_epoch("big"), "from_epoch needs an integer expression, and this one is of type uint64")
+    _unsupported(from_epoch("flag"), "from_epoch needs an integer expression, and this one is of type bool")
+    _unsupported(from_epoch("plain"), "from_epoch needs an integer expression, and this one is of type timestamp")
+    _unsupported(from_epoch("at"), "from_epoch needs an integer expression, and this one is of type timestamp_us")
+    _unsupported(from_epoch("gap"), "from_epoch needs an integer expression, and this one is of type duration_us")
     _unsupported(
         col("city").str.to_datetime(time_unit=String("s")), "str.to_datetime: time_unit='s' is not one of 'ms', 'us' or 'ns'"
     )
@@ -252,12 +291,24 @@ def test_function_refusals() raises:
         col("city").str.to_date("%Y-%m-%d %H"), "str.to_date reads a date, and the format '%Y-%m-%d %H' names a time of day"
     )
     _unsupported(
+        col("city").str.to_date("%Y'%m'%d %H"),
+        "str.to_date reads a date, and the format \"%Y'%m'%d %H\" names a time of day",
+    )
+    _unsupported(
+        col("city").str.to_date("%Y'\"%M"), "str.to_date reads a date, and the format '%Y'\"%M' names a time of day"
+    )
+    _unsupported(col("city").str.to_date("%Y %S"), "str.to_date reads a date, and the format '%Y %S' names a time of day")
+    _unsupported(
         col("city").str.to_date("%Y-%j"),
         "str.to_date: the format directive %j is not supported: a format reads %Y, %m, %d, %H, %M, %S, %.f and %%, and other text as it is",
     )
     _unsupported(
         col("city").str.to_datetime("%Y%"),
         "str.to_datetime: the format directive a lone % is not supported: a format reads %Y, %m, %d, %H, %M, %S, %.f and %%, and other text as it is",
+    )
+    _unsupported(
+        col("city").str.to_datetime("%Y%.x"),
+        "str.to_datetime: the format directive %. is not supported: a format reads %Y, %m, %d, %H, %M, %S, %.f and %%, and other text as it is",
     )
     _unsupported(col("city").str.to_datetime("%Y %Y"), "str.to_datetime: the format names %Y twice")
 

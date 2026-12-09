@@ -392,7 +392,7 @@ from komira import col, from_epoch, scan_csv
 from std.testing import assert_equal
 
 with open("stays.csv", "w") as f:
-    f.write("check_in,check_out,seen_ms,booked\n2026-11-04,2026-11-08,1794389400000,11/04/2026\n")
+    f.write("check_in,check_out,seen_ms,booked\n2026-11-04,2026-11-08,1794389400000,11/24/2026\n")
 var stays = (
     scan_csv("stays.csv")
     .select(
@@ -407,8 +407,8 @@ var stays = (
 assert_equal(stays.table().value_i64(0, 0), 4)
 assert_equal(stays.table().value_i64(1, 0), 345600)
 assert_equal(stays.table().value_i64(2, 0), 1794389400)
-assert_equal(Int(stays.table().value_primitive[DType.int32](3, 0)), 20761)
-assert_equal(stays.table().value_i64(4, 0), 1793750400)
+assert_equal(Int(stays.table().value_primitive[DType.int32](3, 0)), 20781)
+assert_equal(stays.table().value_i64(4, 0), 1795478400)
 ```
 
 ## Case logic and windows

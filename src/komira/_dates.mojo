@@ -133,8 +133,6 @@ def regexp(op_code: Int, var child: WireExpr, pattern: String, group: Int64) -> 
 
 
 def scale(var node: WireExpr, factor: Int64) -> WireExpr:
-    if factor == 1:
-        return node^
     return op_k(BinaryOp.BIN_MUL, node^, factor)
 
 

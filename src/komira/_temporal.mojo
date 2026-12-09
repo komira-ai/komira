@@ -242,17 +242,15 @@ def temporal_fn(e: Expr, fields: List[WireField]) raises KomiraError -> Typed:
 
 
 def _symbol(op_code: Int) -> String:
-    if op_code == BinaryOp.BIN_ADD:
-        return "+"
-    if op_code == BinaryOp.BIN_SUB:
-        return "-"
-    return "*"
+    """The symbol of `+` or `-`, the two operators that reach a Date, a
+    Datetime or a Duration."""
+    return "+" if op_code == BinaryOp.BIN_ADD else "-"
 
 
 def _a(name: String) -> String:
     """`name` after its indefinite article."""
-    var first = String(name[byte=0:1]).lower()
-    if first == "a" or first == "e" or first == "i" or first == "o":
+    # "an int64", but "a uint8".
+    if String(name[byte=0:1]).lower() in "aeio":
         return "an " + name
     return "a " + name
 

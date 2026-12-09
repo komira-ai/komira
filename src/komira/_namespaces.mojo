@@ -162,15 +162,14 @@ def _quoted(s: String) -> String:
 
 
 def name_of(e: Expr) -> String:
-    """The polars name of the function `e`, its namespace first."""
+    """The polars name of the namespaced function `e`, its namespace first
+    (`describe` writes `from_epoch` itself)."""
     if e._kind == _TRUNCATE:
         return "dt.truncate"
     if e._kind == _EPOCH:
         return "dt.epoch"
     if e._kind == _TOTAL:
         return "dt.total_days" if e._op == 0 else "dt.total_seconds"
-    if e._kind == _FROM_EPOCH:
-        return "from_epoch"
     if e._kind == _PARSE:
         return "str.to_date" if e._op == 0 else "str.to_datetime"
     if e._kind == _STRIP:
