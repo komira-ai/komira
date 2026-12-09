@@ -171,6 +171,21 @@ EXPORT int32_t komira_plan_render(void *ctx, const uint8_t *p, uint64_t len, uin
   return give(text, (size_t)k, b, cap, n);
 }
 
+// The CSV and JSON bindings, which every library of ABI 1 exports: no bytes,
+// not journaled (the tests of the session thread make no such call).
+EXPORT int32_t komira_csv_binding(void *ctx, const char *path, uint8_t delimiter, int32_t has_header,
+                                  int32_t all_varchar, uint8_t *b, uint64_t cap, uint64_t *n) {
+  (void)ctx; (void)path; (void)delimiter; (void)has_header; (void)all_varchar; (void)b; (void)cap;
+  *n = 0;
+  return 0;
+}
+
+EXPORT int32_t komira_json_binding(void *ctx, const char *path, uint8_t *b, uint64_t cap, uint64_t *n) {
+  (void)ctx; (void)path; (void)b; (void)cap;
+  *n = 0;
+  return 0;
+}
+
 // ---- the tests' controls (fake_control.c) -------------------------------------
 
 EXPORT void fake_open(int k) {

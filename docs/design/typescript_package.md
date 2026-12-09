@@ -48,20 +48,24 @@ Fixed before this design, and not reopened here:
 
 ### The addon
 
-- **EXISTS** [node/komira_addon.c](../../node/komira_addon.c) (1059 lines) is a Node-API addon in C, with
+- **EXISTS** [node/komira_addon.c](../../node/komira_addon.c) is a Node-API addon in C, with
   its Arrow import in [node/arrow_import.c](../../node/arrow_import.c).
   - It defines `NAPI_VERSION 8` and uses `NAPI_MODULE_INIT`, so it is context-aware. Its function
     table is process-wide, and a worker thread shares it (the comment at the table). `:thread_test`
     loads it in worker threads.
-  - It exports thirteen functions: `load`, `abiVersion`, `newSession`, `freeSession`,
-    `registerParquet`, `parquetSchema`, `planRender`, `sql`, `sessionStats`, and the Arrow import's
-    `importArrowStream`, `arrowSchema`, `arrowNextBatch` and `arrowClose` (below).
+  - It exports `load`, `abiVersion`, `newSession`, `freeSession`, `registerParquet`,
+    `parquetSchema`, `planRender`, `sql`, `addSqlBinding`, `sessionStats`, the calls a frame needs
+    (`planStream`, `planStreamRun`, `parquetSource`, `csvBinding`, `jsonBinding` and
+    `sealCredential`), and the Arrow import's `importArrowStream`, `arrowSchema`, `arrowNextBatch`
+    and `arrowClose` (below). [node/README.md](../../node/README.md) lists each with what it does.
 - **How it binds libkomira.** `load(path)` opens the library with `dlopen(RTLD_NOW | RTLD_LOCAL)`
   and requires `komira_abi_version()` major 1. It then resolves seven symbols by name, and a
   missing one is named in a `KOMIRA_MISSING_SYMBOL` error. It also resolves
   `komira_sql_stream` (1.3), `komira_ctx_new_with_options` (1.4), `komira_last_error_code` and `komira_last_error_step`
-  (1.7): each is required when the library's minor includes it and may be missing from an older
-  library, where `sql` and options are refused naming both versions and a refusal has no code or step.
+  (1.7), `komira_plan_stream` (1.8), `komira_add_sql_binding` (1.10), `komira_parquet_source` (1.11)
+  and `komira_plan_stream_run` (1.12): each is required when the library's minor includes it and may
+  be missing from an older library, where the call that needs it is refused naming both versions
+  and a refusal has no code or step.
   - The library is never `dlclose`d, because the Mojo runtime cannot be unloaded.
   - There is one library per process: loading the same path again does nothing, and loading
     another path is refused.
@@ -86,14 +90,17 @@ Fixed before this design, and not reopened here:
   table gives the code. Misuse of the addon
   throws an error with a `code` and no `status`: `KOMIRA_ARG`, `KOMIRA_NOT_LOADED`,
   `KOMIRA_SESSION_FREED`, `KOMIRA_LOAD_FAILED`, `KOMIRA_ABI_MISMATCH`, `KOMIRA_MISSING_SYMBOL`,
-  `KOMIRA_LOADED`, and from `newSession` `KOMIRA_ABI_TOO_OLD` and `KOMIRA_CTX_REFUSED`, and from `sql`
-  `KOMIRA_ABI_TOO_OLD`.
+  `KOMIRA_LOADED`, and from `newSession` `KOMIRA_ABI_TOO_OLD` and `KOMIRA_CTX_REFUSED`, and from a
+  call that needs a newer minor than the library's (`sql`, `planStream`, `planStreamRun`,
+  `parquetSource`, `sealCredential`, `addSqlBinding`) `KOMIRA_ABI_TOO_OLD`.
 - **`sql`.** `sql(session, text)` runs `komira_sql_stream` on the session thread into a zeroed
   stream and drains it there (step 1 of [Arrow: from the C stream to
   JavaScript](#arrow-from-the-c-stream-to-javascript)). Its Promise resolves with the drained result
   the Arrow import's calls read, which needs no context, so it reads after `freeSession`.
-- **Calls it does not bind.** `komira_csv_binding` and `komira_json_binding` have no function in
-  the addon, nor do `komira_sql_stream_run`'s run handle and `komira_plan_stream`.
+- **Calls it does not bind.** `komira_register_csv`, `komira_register_json`,
+  `komira_register_arrow_stream`, `komira_arrow_binding` and `komira_sql_stream_run` have no function
+  in the addon; the run
+  handle serves `planStreamRun` only.
 - **EXISTS** The Arrow import of [Arrow: from the C stream to
   JavaScript](#arrow-from-the-c-stream-to-javascript), steps 1 to 3, over the stream
   `komira_sql_stream` fills (drained on the session thread) and over a stream handed to
@@ -107,7 +114,7 @@ Fixed before this design, and not reopened here:
 
 ### Tests and CI
 
-- **EXISTS** [node/BUCK](../../node/BUCK) has five `node_binding_test` targets.
+- **EXISTS** [node/BUCK](../../node/BUCK) has these `node_binding_test` targets, among others.
   - `:load_test` runs [load.test.mjs](../../node/load.test.mjs) and
     [capacity.test.mjs](../../node/capacity.test.mjs). They cover the load refusals, using
     stand-ins built from [tests/fake_libkomira.c](../../node/tests/fake_libkomira.c): ABI 2.0,
@@ -132,6 +139,11 @@ Fixed before this design, and not reopened here:
     with their codes and steps) and over a stand-in of ABI 1.9
     ([tests/fake_sql.c](../../node/tests/fake_sql.c)) whose `komira_sql_stream` answers fixed
     queries.
+  - `:plan_test` runs [plan.test.mjs](../../node/plan.test.mjs) and
+    [plan_abi.test.mjs](../../node/plan_abi.test.mjs) over the same stand-in at ABI 1.12 and 1.9:
+    plans run to Arrow results, a run cancelled by an `AbortSignal` and its progress given to a
+    callback, the run handle freed once per call, the source bindings, a credential sealed, and the
+    calls a library of 1.9 lacks refused naming both versions.
 - **EXISTS** The tests are in the pull request's check set (`ci/roots/komira/node:*`).
   - `node_binding_test` runs `node --test` as a build action, under `env -i`, with no network.
   - It passes only if TAP reports tests, all passed, and none skipped
@@ -193,7 +205,7 @@ Fixed before this design, and not reopened here:
 
 ### The library under it
 
-- **EXISTS** `libkomira` is at ABI 1.12, with the exports of its golden
+- **EXISTS** `libkomira` is at ABI 1.13, with the exports of its golden
   ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)).
   - `komira_sql_stream` (1.3) runs SQL text and answers an Arrow C stream.
     `komira_sql_stream_run` (1.6) runs it under a run handle that another thread cancels
@@ -212,6 +224,8 @@ Fixed before this design, and not reopened here:
     `WireBoundSource` (a Parquet location), replacing a table of that name.
   - `komira_parquet_source` (1.11) answers the `WireParquetSource` of the Parquet files a glob or
     a directory names: the sorted files, their schema and their Hive partition columns.
+  - `komira_arrow_binding` (1.13) answers the scan binding of an Arrow IPC file, as
+    `komira_json_binding` does for a JSON Lines file. The addon does not bind it.
   - On linux-x86_64 it is one file with its native owners' C linked in, as on macOS, with run path
     `$ORIGIN/lib:$ORIGIN`; its size is in the table of [src/so/README.md](../../src/so/README.md).
   - It needs the three Mojo runtime libraries at load time: `libKGENCompilerRTShared`,
@@ -378,9 +392,12 @@ every buffer, and it would put an IPC writer in C beside the engine's own.
 ### Cancellation
 
 The first release has no cancel, and its README says so. libkomira has one since ABI 1.6: a run
-handle passed to `komira_sql_stream_run`, cancelled by `komira_run_cancel` from any thread, and a
-cancelled run returns `KOMIRA_ERR_CANCELLED` (-6) ([libkomira_run_abi.md](libkomira_run_abi.md)
-§10). The addon does not bind it yet.
+handle passed to `komira_sql_stream_run` (and, since 1.12, `komira_plan_stream_run`), cancelled by
+`komira_run_cancel` from any thread, and a cancelled run returns `KOMIRA_ERR_CANCELLED` (-6)
+([libkomira_run_abi.md](libkomira_run_abi.md) §10). The addon binds it for plans: its
+`planStreamRun` cancels the run when an `AbortSignal` aborts and gives a callback the run's
+progress ([node/README.md](../../node/README.md#cancel-and-progress)). The package does not offer
+it yet: a frame's terminal is where it reaches users.
 
 An `AbortSignal` that only rejected the promise would leave the engine running and holding the
 session's thread, so it is not offered.

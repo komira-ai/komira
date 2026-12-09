@@ -22,11 +22,12 @@ from komira_tls_interop_e2e import (
     LEAF_KEY_PATH,
     ROOT_CA_PATH,
     SERVER_NAME,
+    START_HANG_GUARD_MS,
     PeerGroup,
+    await_listening,
     client_tls_config,
     connect_loopback,
     flag,
-    free_loopback_port,
     handshake,
     is_tls13_suite,
     parse_report,
@@ -42,19 +43,21 @@ comptime _STEP_MS = 10_000
 def _case(bssl: String, version: String, offer_h2: Bool) raises:
     var name = "komira client -> bssl s_server " + version + (" alpn=h2,http/1.1" if offer_h2 else " alpn=http/1.1")
     var peers = PeerGroup()
-    var port = free_loopback_port()
     var args: List[String] = [
-        "s_server", "-accept", String(Int(port)), "-cert", String(LEAF_CERT_PATH), "-key", String(LEAF_KEY_PATH),
+        "s_server", "-accept", "0", "-cert", String(LEAF_CERT_PATH), "-key", String(LEAF_KEY_PATH),
         "-min-version", version, "-max-version", version, "-www",
     ]
     var server = peers.start(String("bssl s_server"), bssl, args)
-    var sock = connect_loopback(port, peers, server, _STEP_MS)
+    var port = await_listening(peers, server, START_HANG_GUARD_MS)
+    var sock = connect_loopback(port, peers, server, START_HANG_GUARD_MS)
     var config = client_tls_config(ROOT_CA_PATH, offer_h2)
     var conn = TlsConnection.new_client(config)
     conn.bind_fd(sock.fd)
     conn.set_server_name(String(SERVER_NAME))
     var failed = handshake(conn, peers, server, _STEP_MS)
-    assert_equal(failed, String(""), name + ": the handshake failed")
+    if failed.byte_length() > 0:
+        var o = peers.wait(server, _STEP_MS)
+        raise Error(name + ": komira's handshake failed: " + failed + "\n" + o.describe())
 
     var komira_version = tls_version_name(conn.negotiated_tls_version())
     var komira_cipher = standard_cipher_name(conn.negotiated_cipher())

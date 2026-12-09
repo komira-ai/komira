@@ -1,26 +1,21 @@
-"""`Session`: one engine in the shared library."""
+"""`Session`: one engine in the shared library, private to the package: each
+`collect` and each sink opens one of its own and runs its plan in it."""
 
 from komira_error import KomiraError
 
 from ._lib import (
     Library,
     SONAME,
-    add_binding,
     check_option,
     free_context,
     new_context,
     open_library,
-    run_sql,
 )
-from .files import Files
-from .result import Result
 
 
 struct Session(Movable):
-    """One engine in libkomira: the tables bound to it and the queries run on
-    it. Movable, not Copyable; dropping it frees the engine. Its calls take
-    `mut self`, so one caller at a time uses a session, as the library
-    requires. Two sessions share nothing."""
+    """One engine in libkomira, the context a frame's plan runs in. Movable,
+    not Copyable; dropping it frees the engine. Two sessions share nothing."""
 
     var _lib: Library
     var _ctx: Int
@@ -41,14 +36,3 @@ struct Session(Movable):
 
     def __deinit__(deinit self):
         free_context(self._lib, self._ctx)
-
-    def add_sql_binding(mut self, name: String, source: Files) raises KomiraError:
-        """Makes `name` a table of later `sql` calls, reading `source`. Binding a
-        name again replaces it. The library reads the files' footers now, and
-        refuses a source it cannot read, at stage BIND."""
-        add_binding(self._lib, self._ctx, name, source._wire())
-
-    def sql(mut self, query: String) raises KomiraError -> Result:
-        """Runs the one SQL statement `query` and returns its answer. A refusal
-        is raised as a KomiraError whose stage says where it failed."""
-        return Result(run_sql(self._lib, self._ctx, query))

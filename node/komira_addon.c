@@ -12,6 +12,17 @@
 //   parquetSchema(session, path)       Promise<Buffer>: the file's schema as komira.plan.v1 WireSchema bytes
 //   planRender(session, bytes)         Promise<string>: the text of a serialized plan; the plan is not run
 //   sql(session, text)                 Promise of an Arrow result: komira_sql_stream's stream, drained
+//   planStream(session, plan)          Promise of an Arrow result: komira_plan_stream's stream, drained
+//   planStreamRun(session, plan, signal?, onProgress?)
+//                                      the same through komira_plan_stream_run, under a run handle of
+//                                      its own that `signal` (an AbortSignal) cancels and whose progress
+//                                      `onProgress(done, total)` is given
+//   parquetSource(session, path, hive) Promise<Buffer>: komira.plan.v1 WireParquetSource bytes
+//   csvBinding(session, path, delimiter, hasHeader, allVarchar)
+//                                      Promise<Buffer>: the CSV file's WireScanBinding bytes
+//   jsonBinding(session, path)         Promise<Buffer>: the NDJSON file's WireScanBinding bytes
+//   sealCredential(session, credential)
+//                                      Promise<undefined>: seal `credential` ({ kind, name, fields })
 //   addSqlBinding(session, name, source, credential)
 //                                      Promise<undefined>: seal `credential` ({ kind, name, fields }, or
 //                                      null), then bind `name` to `source`, WireBoundSource bytes
@@ -29,11 +40,13 @@
 // names a missing symbol, and every failure is a JavaScript Error. A call a
 // later minor of ABI 1 added (komira_sql_stream in 1.3,
 // komira_ctx_new_with_options in 1.4, komira_last_error_code and
-// komira_last_error_step in 1.7, komira_add_sql_binding in 1.10, with the
-// three credential calls of 1.2 that only it uses) must be there when the
+// komira_last_error_step in 1.7, komira_plan_stream in 1.8,
+// komira_add_sql_binding in 1.10, with the three credential calls of 1.2,
+// komira_parquet_source in 1.11, and komira_plan_stream_run in 1.12, with
+// the four run handle calls of 1.6 that only it uses) must be there when the
 // library's minor includes it, and may be missing from an older library:
-// `sql`, newSession with options, or addSqlBinding then throws, naming both
-// versions. The library
+// the call of the addon that needs it then throws, naming both versions.
+// The library
 // is never dlclose'd: the Mojo runtime does not support unloading, and a
 // session finalizer may run late.
 //
@@ -65,9 +78,26 @@
 // when the call is made and zeroed on the session thread once the library
 // has its own copy; no message holds one.
 //
-// sql. The session thread runs komira_sql_stream into a zeroed stream and
+// sql, planStream, planStreamRun. The session thread runs komira_sql_stream,
+// komira_plan_stream or komira_plan_stream_run into a zeroed stream and
 // drains it there (arrow_drain); the result needs no context, so it reads
 // after freeSession. A failed drain rejects with the drain's error.
+//
+// planStreamRun. Each call makes its own run handle (komira_run_new) on the
+// JavaScript thread, and frees it when the call settles, after the session
+// thread is done with it. A run handle may be used from two threads at once:
+// the JavaScript thread cancels it (komira_run_cancel) and reads its progress
+// (komira_run_progress) while the session thread runs the plan under it. The
+// signal's abort listener cancels the run; a signal already aborted cancels
+// it before the call is queued, so a plan that would run answers -6, and one
+// the library refuses before it runs keeps its refusal. With a progress
+// callback, a timer reads the progress every PROGRESS_POLL_MS while the call
+// is pending, and once more when it settles, and calls the callback with
+// (done, total) each time the reading differs from the last one given (the
+// first from 0 of 0). A callback that throws cancels the run and is called no
+// more; the call then rejects with what it threw, whatever the library
+// answered. The listener is removed and the timer cleared when the call
+// settles.
 //
 // Sessions. A session is an N-API external over a heap box that holds the
 // context handle and the session thread's queue. `freeSession` refuses new
@@ -97,11 +127,16 @@
 #define KOMIRA_ERR_ENGINE (-3)
 #define KOMIRA_ERR_BUFFER_TOO_SMALL (-4)
 #define KOMIRA_ERR_TOO_LARGE (-5)
+#define KOMIRA_ERR_CANCELLED (-6)
 
 // The scope a credential is sealed in and a source bound in (ABI 1.2).
 #define KOMIRA_BIND_SESSION 1
 
 #define ABI_MAJOR 1
+
+// How often a pending planStreamRun with a progress callback reads the run's
+// progress (the Python package's POLL_SECONDS).
+#define PROGRESS_POLL_MS 50
 
 // The session thread's stack: the size of a main thread's under the usual
 // 8 MiB stack limit, where the calls ran before they moved to this thread.
@@ -125,6 +160,17 @@ typedef struct {
   int32_t (*parquet_schema)(void *, const char *, uint8_t *, uint64_t, uint64_t *);
   int32_t (*plan_render)(void *, const uint8_t *, uint64_t, uint8_t *, uint64_t, uint64_t *);
   int32_t (*sql_stream)(void *, const char *, struct ArrowArrayStream *);  // ABI 1.3; NULL from an older library
+  int32_t (*csv_binding)(void *, const char *, uint8_t, int32_t, int32_t, uint8_t *, uint64_t, uint64_t *);
+  int32_t (*json_binding)(void *, const char *, uint8_t *, uint64_t, uint64_t *);
+  int32_t (*plan_stream)(void *, const uint8_t *, uint64_t, struct ArrowArrayStream *);  // ABI 1.8; NULL from an older library
+  int32_t (*parquet_source)(void *, const char *, int32_t, uint8_t *, uint64_t, uint64_t *);  // ABI 1.11; NULL from an older library
+  // ABI 1.6, resolved with komira_plan_stream_run, the one call they serve:
+  // required from 1.12, and NULL from an older library.
+  void *(*run_new)(void);
+  void (*run_free)(void *);
+  int32_t (*run_cancel)(void *);
+  int32_t (*run_progress)(void *, uint64_t *, uint64_t *);
+  int32_t (*plan_stream_run)(void *, const uint8_t *, uint64_t, void *, struct ArrowArrayStream *);  // ABI 1.12; NULL from an older library
   // ABI 1.2, resolved with komira_add_sql_binding, the one call they serve:
   // required from 1.10, and NULL from an older library.
   int32_t (*credential_add)(void *, int32_t, const char *, int32_t *);
@@ -139,7 +185,38 @@ static atomic_bool g_loaded;
 static atomic_uint_fast64_t g_created;
 static atomic_uint_fast64_t g_freed;
 
-typedef enum { OP_REGISTER, OP_SCHEMA, OP_RENDER, OP_FREE, OP_SQL, OP_BIND } Op;
+typedef enum {
+  OP_REGISTER,
+  OP_SCHEMA,
+  OP_RENDER,
+  OP_FREE,
+  OP_SQL,
+  OP_BIND,
+  OP_PLAN,
+  OP_PLAN_RUN,
+  OP_SOURCE,
+  OP_CSV,
+  OP_JSON,
+  OP_SEAL,
+} Op;
+
+// The run handle of one planStreamRun and what watches it from the
+// JavaScript thread: the signal's abort listener and the progress timer.
+// Owned by the job and by each native function made for it (their
+// finalizers), so a listener or a timer that fires late finds it; `run` is
+// NULL once the handle is freed, and they then do nothing.
+typedef struct {
+  void *run;
+  atomic_int owners;
+  // JavaScript thread only.
+  napi_ref signal;       // the AbortSignal, while the listener is attached
+  napi_ref listener;     // the abort listener
+  napi_ref on_progress;  // the progress callback
+  napi_ref timer;        // the interval that reads the progress
+  bool threw;            // the progress callback threw: it is called no more
+  napi_ref thrown;       // an object whose `value` is what it threw
+  uint64_t done, total;  // the last reading the callback was given
+} RunWatch;
 
 // One field of a credential to seal: its KOMIRA_FIELD_* and its value's bytes.
 typedef struct {
@@ -162,16 +239,22 @@ typedef struct Job {
   struct Job *next;
   Op op;
   char *name;  // OP_REGISTER, OP_BIND
-  char *path;  // OP_REGISTER, OP_SCHEMA
-  uint8_t *plan;  // OP_RENDER, OP_BIND (the source): a copy of the caller's bytes, never NULL
+  char *path;  // OP_REGISTER, OP_SCHEMA, OP_SOURCE, OP_CSV, OP_JSON
+  // OP_RENDER, OP_PLAN, OP_PLAN_RUN, OP_BIND (the source): a copy of the
+  // caller's bytes, never NULL.
+  uint8_t *plan;
   uint64_t plan_len;
   char *sql;  // OP_SQL
-  // OP_BIND: the credential to seal first, when `cred_name` is not NULL.
+  int32_t hive;  // OP_SOURCE: the KOMIRA_HIVE_* mode
+  uint8_t delimiter;  // OP_CSV
+  int32_t has_header, all_varchar;  // OP_CSV
+  RunWatch *watch;  // OP_PLAN_RUN
+  // OP_BIND, OP_SEAL: the credential to seal (first), when `cred_name` is not NULL.
   char *cred_name;
   int32_t cred_kind;
   CredField *fields;
   uint32_t nfields;
-  const char *failed;  // OP_BIND: the call that failed, when `status` is not zero
+  const char *failed;  // OP_BIND, OP_SEAL: the call that failed, when `status` is not zero
   // The outcome. `code` set: the addon failed (no status), with `message`.
   // Otherwise `status` is the library's; when it is not zero, `last` is the
   // last error's text, `last_code` its named code and `last_step` its step.
@@ -181,12 +264,12 @@ typedef struct Job {
   char *last;
   char *last_code;
   int32_t last_step;
-  // OP_SQL: the drained stream until it is handed to JavaScript, or, when
+  // OP_SQL, OP_PLAN, OP_PLAN_RUN: the drained stream until it is handed to JavaScript, or, when
   // `drain_failed`, why it could not be drained.
   ArrowResult *result;
   bool drain_failed;
   ArrowDrainError drain;
-  uint8_t *out;  // OP_SCHEMA, OP_RENDER: the result bytes
+  uint8_t *out;  // OP_SCHEMA, OP_RENDER, OP_SOURCE, OP_CSV, OP_JSON: the result bytes
   uint64_t out_len;
   // JavaScript thread only.
   napi_deferred deferred;
@@ -224,6 +307,7 @@ static const char *status_code(int32_t status) {
     case KOMIRA_ERR_ENGINE: return "KOMIRA_ERR_ENGINE";
     case KOMIRA_ERR_BUFFER_TOO_SMALL: return "KOMIRA_ERR_BUFFER_TOO_SMALL";
     case KOMIRA_ERR_TOO_LARGE: return "KOMIRA_ERR_TOO_LARGE";
+    case KOMIRA_ERR_CANCELLED: return "KOMIRA_ERR_CANCELLED";
     default: return "KOMIRA_ERR_UNKNOWN";
   }
 }
@@ -474,6 +558,12 @@ static napi_value js_load(napi_env env, napi_callback_info info) {
       (int32_t(*)(void *, const uint8_t *, uint64_t, uint8_t *, uint64_t, uint64_t *))fn;
   if (!resolve_since(env, lib, version, 3, "komira_sql_stream", &fn)) goto closed;
   api.sql_stream = (int32_t(*)(void *, const char *, struct ArrowArrayStream *))fn;
+  if (!resolve(env, lib, "komira_csv_binding", &fn)) goto closed;
+  api.csv_binding = (int32_t(*)(void *, const char *, uint8_t, int32_t, int32_t, uint8_t *, uint64_t, uint64_t *))fn;
+  if (!resolve(env, lib, "komira_json_binding", &fn)) goto closed;
+  api.json_binding = (int32_t(*)(void *, const char *, uint8_t *, uint64_t, uint64_t *))fn;
+  if (!resolve_since(env, lib, version, 8, "komira_plan_stream", &fn)) goto closed;
+  api.plan_stream = (int32_t(*)(void *, const uint8_t *, uint64_t, struct ArrowArrayStream *))fn;
   if (!resolve_since(env, lib, version, 10, "komira_credential_add", &fn)) goto closed;
   api.credential_add = (int32_t(*)(void *, int32_t, const char *, int32_t *))fn;
   if (!resolve_since(env, lib, version, 10, "komira_credential_set", &fn)) goto closed;
@@ -482,6 +572,24 @@ static napi_value js_load(napi_env env, napi_callback_info info) {
   api.credential_seal = (int32_t(*)(void *, int32_t, int32_t))fn;
   if (!resolve_since(env, lib, version, 10, "komira_add_sql_binding", &fn)) goto closed;
   api.add_sql_binding = (int32_t(*)(void *, const char *, const uint8_t *, uint64_t, int32_t))fn;
+  if (!resolve_since(env, lib, version, 11, "komira_parquet_source", &fn)) goto closed;
+  api.parquet_source = (int32_t(*)(void *, const char *, int32_t, uint8_t *, uint64_t, uint64_t *))fn;
+  if (!resolve_since(env, lib, version, 12, "komira_run_new", &fn)) goto closed;
+  api.run_new = (void *(*)(void))fn;
+  if (!resolve_since(env, lib, version, 12, "komira_run_free", &fn)) goto closed;
+  api.run_free = (void (*)(void *))fn;
+  if (!resolve_since(env, lib, version, 12, "komira_run_cancel", &fn)) goto closed;
+  api.run_cancel = (int32_t(*)(void *))fn;
+  if (!resolve_since(env, lib, version, 12, "komira_run_progress", &fn)) goto closed;
+  api.run_progress = (int32_t(*)(void *, uint64_t *, uint64_t *))fn;
+  if (!resolve_since(env, lib, version, 12, "komira_plan_stream_run", &fn)) goto closed;
+  api.plan_stream_run = (int32_t(*)(void *, const uint8_t *, uint64_t, void *, struct ArrowArrayStream *))fn;
+  // A run handle is made only for komira_plan_stream_run: an older library
+  // that has some of the four calls and not it uses none of them.
+  if (api.plan_stream_run == NULL || api.run_new == NULL || api.run_free == NULL || api.run_cancel == NULL ||
+      api.run_progress == NULL) {
+    api.plan_stream_run = NULL;
+  }
   api.path = path;
   path = NULL;
   g_api = api;
@@ -523,7 +631,18 @@ static void wipe_fields(Job *j) {
   j->nfields = 0;
 }
 
+// Drops one owner of `w`; the last frees the run handle, if it is not freed
+// yet, and `w`. Any thread: the session thread drops the job's while the
+// environment is torn down. Its napi_ref fields are deleted by watch_detach
+// on the JavaScript thread; one left at teardown goes with the environment.
+static void watch_drop(RunWatch *w) {
+  if (atomic_fetch_sub(&w->owners, 1) != 1) return;
+  if (w->run != NULL) g_api.run_free(w->run);
+  free(w);
+}
+
 static void free_job(Job *j) {
+  if (j->watch != NULL) watch_drop(j->watch);
   free(j->name);
   free(j->path);
   free(j->plan);
@@ -552,8 +671,18 @@ static void free_ctx(Session *s) {
 }
 
 static int32_t two_call_step(Session *s, Job *j, uint8_t *buf, uint64_t cap, uint64_t *n) {
-  return j->op == OP_SCHEMA ? g_api.parquet_schema(s->ctx, j->path, buf, cap, n)
-                            : g_api.plan_render(s->ctx, j->plan, j->plan_len, buf, cap, n);
+  switch (j->op) {
+    case OP_SCHEMA:
+      return g_api.parquet_schema(s->ctx, j->path, buf, cap, n);
+    case OP_SOURCE:
+      return g_api.parquet_source(s->ctx, j->path, j->hive, buf, cap, n);
+    case OP_CSV:
+      return g_api.csv_binding(s->ctx, j->path, j->delimiter, j->has_header, j->all_varchar, buf, cap, n);
+    case OP_JSON:
+      return g_api.json_binding(s->ctx, j->path, buf, cap, n);
+    default:
+      return g_api.plan_render(s->ctx, j->plan, j->plan_len, buf, cap, n);
+  }
 }
 
 // The bytes of a call that follows the two-call protocol: the first call
@@ -588,19 +717,26 @@ static void run_two_call(Session *s, Job *j) {
   j->out_len = n;
 }
 
-// komira_sql_stream into a zeroed stream, which the library writes only on
-// success, then the drain of that stream.
-static void run_sql(Session *s, Job *j) {
+// komira_sql_stream, komira_plan_stream or komira_plan_stream_run into a
+// zeroed stream, which the library writes only on success, then the drain of
+// that stream.
+static void run_stream(Session *s, Job *j) {
   struct ArrowArrayStream stream;
   memset(&stream, 0, sizeof stream);
-  j->status = g_api.sql_stream(s->ctx, j->sql, &stream);
+  if (j->op == OP_SQL) {
+    j->status = g_api.sql_stream(s->ctx, j->sql, &stream);
+  } else if (j->op == OP_PLAN) {
+    j->status = g_api.plan_stream(s->ctx, j->plan, j->plan_len, &stream);
+  } else {
+    j->status = g_api.plan_stream_run(s->ctx, j->plan, j->plan_len, j->watch->run, &stream);
+  }
   if (j->status != KOMIRA_OK) return;
   j->result = arrow_drain(&stream, &j->drain);
   j->drain_failed = j->result == NULL;
 }
 
-// Seals the credential, if any, then binds the source: each call in turn,
-// stopping at the first that fails, which `failed` names.
+// Seals the credential, if any, then binds the source (OP_BIND only): each
+// call in turn, stopping at the first that fails, which `failed` names.
 static void run_bind(Session *s, Job *j) {
   if (j->cred_name != NULL) {
     int32_t id = 0;
@@ -615,7 +751,7 @@ static void run_bind(Session *s, Job *j) {
       j->status = g_api.credential_seal(s->ctx, id, KOMIRA_BIND_SESSION);
     }
     wipe_fields(j);
-    if (j->status != KOMIRA_OK) return;
+    if (j->status != KOMIRA_OK || j->op == OP_SEAL) return;
   }
   j->failed = "komira_add_sql_binding";
   j->status = g_api.add_sql_binding(s->ctx, j->name, j->plan, j->plan_len, KOMIRA_BIND_SESSION);
@@ -628,13 +764,19 @@ static void run_job(Session *s, Job *j) {
       j->status = g_api.register_parquet(s->ctx, j->name, j->path);
       break;
     case OP_SQL:
-      run_sql(s, j);
+    case OP_PLAN:
+    case OP_PLAN_RUN:
+      run_stream(s, j);
       break;
     case OP_BIND:
+    case OP_SEAL:
       run_bind(s, j);
       break;
     case OP_SCHEMA:
     case OP_RENDER:
+    case OP_SOURCE:
+    case OP_CSV:
+    case OP_JSON:
       run_two_call(s, j);
       break;
     case OP_FREE:
@@ -716,10 +858,22 @@ static void finalize_tsfn(napi_env env, void *data, void *hint) {
 // The Value a settled job resolves with, or the Error it rejects with
 // (`*reject`). NULL if neither can be made.
 static napi_value outcome(napi_env env, Job *j, bool *reject) {
+  // By Op; OP_SEAL's failure always names its call (`failed`).
   static const char *const ops[] = {"komira_register_parquet", "komira_parquet_schema", "komira_plan_render",
-                                    "komira_ctx_free", "komira_sql_stream", "komira_add_sql_binding"};
+                                    "komira_ctx_free",         "komira_sql_stream",     "komira_add_sql_binding",
+                                    "komira_plan_stream",      "komira_plan_stream_run", "komira_parquet_source",
+                                    "komira_csv_binding",      "komira_json_binding",   "komira_credential_add"};
   napi_value v = NULL;
   *reject = true;
+  // What the progress callback threw stands for the call, whatever the library answered.
+  if (j->watch != NULL && j->watch->threw) {
+    napi_value holder;
+    if (j->watch->thrown == NULL || napi_get_reference_value(env, j->watch->thrown, &holder) != napi_ok ||
+        napi_get_named_property(env, holder, "value", &v) != napi_ok) {
+      return code_error(env, "KOMIRA_NAPI", "cannot keep what the progress callback threw");
+    }
+    return v;
+  }
   if (j->code != NULL) return code_error(env, j->code, j->message);
   if (j->status != KOMIRA_OK) {
     const char *op = j->failed != NULL ? j->failed : ops[j->op];
@@ -729,6 +883,8 @@ static napi_value outcome(napi_env env, Job *j, bool *reject) {
   *reject = false;
   switch (j->op) {
     case OP_SQL:
+    case OP_PLAN:
+    case OP_PLAN_RUN:
       // The result is JavaScript's now, made or not (arrow_result_value).
       v = arrow_result_value(env, j->result);
       j->result = NULL;
@@ -736,9 +892,13 @@ static napi_value outcome(napi_env env, Job *j, bool *reject) {
     case OP_REGISTER:
     case OP_FREE:
     case OP_BIND:
+    case OP_SEAL:
       if (napi_get_undefined(env, &v) != napi_ok) v = NULL;
       break;
-    case OP_SCHEMA: {
+    case OP_SCHEMA:
+    case OP_SOURCE:
+    case OP_CSV:
+    case OP_JSON: {
       void *copy = NULL;
       if (napi_create_buffer_copy(env, (size_t)j->out_len, j->out != NULL ? j->out : (void *)"", &copy, &v) !=
           napi_ok) {
@@ -754,6 +914,162 @@ static napi_value outcome(napi_env env, Job *j, bool *reject) {
       break;
   }
   return v;
+}
+
+// ---- the run handle of planStreamRun, on the JavaScript thread ---------------
+
+// Reads the run's progress and, when it differs from the last reading the
+// callback was given, calls the callback with (done, total). A callback that
+// throws cancels the run and is called no more: what it threw is kept for the
+// call's rejection, and cleared from the environment.
+static void watch_report(napi_env env, RunWatch *w) {
+  if (w->run == NULL || w->on_progress == NULL || w->threw) return;
+  uint64_t done = 0, total = 0;
+  if (g_api.run_progress(w->run, &done, &total) != KOMIRA_OK) return;
+  if (done == w->done && total == w->total) return;
+  w->done = done;
+  w->total = total;
+  napi_value cb, recv, argv[2];
+  if (napi_get_reference_value(env, w->on_progress, &cb) != napi_ok || napi_get_undefined(env, &recv) != napi_ok ||
+      napi_create_double(env, (double)done, &argv[0]) != napi_ok ||
+      napi_create_double(env, (double)total, &argv[1]) != napi_ok) {
+    return;
+  }
+  if (napi_call_function(env, recv, cb, 2, argv, NULL) == napi_ok) return;
+  bool pending = false;
+  napi_value thrown, holder;
+  if (napi_is_exception_pending(env, &pending) != napi_ok || !pending ||
+      napi_get_and_clear_last_exception(env, &thrown) != napi_ok) {
+    return;
+  }
+  w->threw = true;
+  g_api.run_cancel(w->run);
+  // Kept in an object: under Node-API 8 a reference holds only an object, a
+  // function or a symbol, and a callback may throw any value. When it cannot
+  // be kept, `thrown` stays NULL and the call rejects with KOMIRA_NAPI.
+  if (napi_create_object(env, &holder) == napi_ok && napi_set_named_property(env, holder, "value", thrown) == napi_ok) {
+    napi_create_reference(env, holder, 1, &w->thrown);
+  }
+}
+
+// The abort listener: cancels the run, while it has a handle.
+static napi_value js_abort(napi_env env, napi_callback_info info) {
+  void *data = NULL;
+  if (napi_get_cb_info(env, info, NULL, NULL, NULL, &data) == napi_ok && data != NULL) {
+    RunWatch *w = data;
+    if (w->run != NULL) g_api.run_cancel(w->run);
+  }
+  return NULL;
+}
+
+// The timer's function: reports the progress.
+static napi_value js_tick(napi_env env, napi_callback_info info) {
+  void *data = NULL;
+  if (napi_get_cb_info(env, info, NULL, NULL, NULL, &data) == napi_ok && data != NULL) watch_report(env, data);
+  return NULL;
+}
+
+// The finalizer of the listener or the timer's function: drops its owner.
+static void finalize_watch_fn(napi_env env, void *data, void *hint) {
+  (void)env;
+  (void)hint;
+  watch_drop(data);
+}
+
+// A native function over `w` that owns it until the function is collected.
+// NULL with the error status's exception, if any, pending.
+static napi_value watch_fn(napi_env env, RunWatch *w, const char *name, napi_callback cb) {
+  napi_value fn;
+  if (napi_create_function(env, name, NAPI_AUTO_LENGTH, cb, w, &fn) != napi_ok) return NULL;
+  atomic_fetch_add(&w->owners, 1);
+  if (napi_add_finalizer(env, fn, w, finalize_watch_fn, NULL, NULL) != napi_ok) {
+    atomic_fetch_sub(&w->owners, 1);
+    return NULL;
+  }
+  return fn;
+}
+
+// Calls the method `name` of `obj` with `argc` arguments; `*out` (when not
+// NULL) is its result. Returns 0 if it cannot be called or throws (the
+// exception is then pending).
+static int call_method(napi_env env, napi_value obj, const char *name, size_t argc, napi_value *argv, napi_value *out) {
+  napi_value fn;
+  napi_valuetype t = napi_undefined;
+  return napi_get_named_property(env, obj, name, &fn) == napi_ok && napi_typeof(env, fn, &t) == napi_ok &&
+         t == napi_function && napi_call_function(env, obj, fn, argc, argv, out) == napi_ok;
+}
+
+// Attaches the abort listener to `signal`, which is not aborted. Returns 0
+// with an exception pending on failure.
+static int watch_signal(napi_env env, RunWatch *w, napi_value signal) {
+  napi_value type, listener = watch_fn(env, w, "abort", js_abort);
+  if (listener == NULL || napi_create_string_utf8(env, "abort", NAPI_AUTO_LENGTH, &type) != napi_ok) return 0;
+  napi_value argv[2] = {type, listener};
+  if (!call_method(env, signal, "addEventListener", 2, argv, NULL)) return 0;
+  return napi_create_reference(env, signal, 1, &w->signal) == napi_ok &&
+         napi_create_reference(env, listener, 1, &w->listener) == napi_ok;
+}
+
+// Starts the timer that reports the progress to `on_progress`; the timer
+// does not keep the event loop alive (the pending call does). Returns 0 with
+// an exception pending on failure.
+static int watch_progress(napi_env env, RunWatch *w, napi_value on_progress) {
+  if (napi_create_reference(env, on_progress, 1, &w->on_progress) != napi_ok) return 0;
+  napi_value global, every, timer, tick = watch_fn(env, w, "progress", js_tick);
+  if (tick == NULL || napi_get_global(env, &global) != napi_ok ||
+      napi_create_int32(env, PROGRESS_POLL_MS, &every) != napi_ok) {
+    return 0;
+  }
+  napi_value argv[2] = {tick, every};
+  if (!call_method(env, global, "setInterval", 2, argv, &timer) ||
+      napi_create_reference(env, timer, 1, &w->timer) != napi_ok) {
+    return 0;
+  }
+  napi_valuetype t = napi_undefined;
+  napi_value unref;
+  if (napi_get_named_property(env, timer, "unref", &unref) == napi_ok && napi_typeof(env, unref, &t) == napi_ok &&
+      t == napi_function) {
+    return napi_call_function(env, timer, unref, 0, NULL, NULL) == napi_ok;
+  }
+  return 1;
+}
+
+static void delete_ref(napi_env env, napi_ref *r) {
+  if (*r == NULL) return;
+  napi_delete_reference(env, *r);
+  *r = NULL;
+}
+
+// Clears the timer and removes the abort listener, so neither fires again
+// for this call. Runs with no exception pending, and leaves none.
+static void watch_detach(napi_env env, RunWatch *w) {
+  napi_value global, timer, signal, listener, type;
+  if (w->timer != NULL && napi_get_global(env, &global) == napi_ok &&
+      napi_get_reference_value(env, w->timer, &timer) == napi_ok) {
+    call_method(env, global, "clearInterval", 1, &timer, NULL);
+  }
+  if (w->signal != NULL && napi_get_reference_value(env, w->signal, &signal) == napi_ok &&
+      napi_get_reference_value(env, w->listener, &listener) == napi_ok &&
+      napi_create_string_utf8(env, "abort", NAPI_AUTO_LENGTH, &type) == napi_ok) {
+    napi_value argv[2] = {type, listener};
+    call_method(env, signal, "removeEventListener", 2, argv, NULL);
+  }
+  napi_value ignored;
+  bool pending = false;
+  if (napi_is_exception_pending(env, &pending) == napi_ok && pending) napi_get_and_clear_last_exception(env, &ignored);
+  delete_ref(env, &w->timer);
+  delete_ref(env, &w->signal);
+  delete_ref(env, &w->listener);
+}
+
+// When the call settles: the timer and listener gone, the final reading
+// reported, and the run handle freed (the session thread is done with it).
+static void watch_finish(napi_env env, RunWatch *w) {
+  watch_detach(env, w);
+  watch_report(env, w);
+  delete_ref(env, &w->on_progress);
+  g_api.run_free(w->run);
+  w->run = NULL;
 }
 
 static void resolve_undefined(napi_env env, napi_deferred d) {
@@ -772,6 +1088,7 @@ static void settle(napi_env env, napi_value js_cb, void *context, void *data) {
     return;
   }
   Session *s = context;
+  if (j->watch != NULL) watch_finish(env, j->watch);
   bool reject = false;
   napi_value v = outcome(env, j, &reject);
   if (v == NULL) {
@@ -792,6 +1109,7 @@ static void settle(napi_env env, napi_value js_cb, void *context, void *data) {
   }
   if (--s->pending == 0) napi_unref_threadsafe_function(env, s->tsfn);
   napi_delete_reference(env, j->keep);
+  if (j->watch != NULL) delete_ref(env, &j->watch->thrown);
   free_job(j);
 }
 
@@ -1251,6 +1569,249 @@ static napi_value js_add_sql_binding(napi_env env, napi_callback_info info) {
   return enqueue(env, argv[0], s, j);
 }
 
+// ---- the calls of a frame ---------------------------------------------------
+
+// Throws KOMIRA_ABI_TOO_OLD: `call` needs ABI 1.`minor`, and the library is
+// older (`detail`, when not empty, says more). Returns NULL.
+static napi_value too_old(napi_env env, const char *call, int minor, const char *detail) {
+  char msg[4096 + 256];  // the library's path, the versions and the detail
+  snprintf(msg, sizeof msg, "%s needs libkomira ABI version %d.%d; the library at %s is %d.%d%s", call, ABI_MAJOR,
+           minor, g_api.path, (int)(g_api.version / 1000), (int)(g_api.version % 1000), detail);
+  return fail(env, "KOMIRA_ABI_TOO_OLD", msg);
+}
+
+// Copies the bytes of the Uint8Array `v` into the job's `plan` (never NULL:
+// an empty plan is bytes that are not a plan, not a NULL argument). Returns 0
+// with an exception pending.
+static int get_plan(napi_env env, napi_value v, Job *j) {
+  bool is_ta = false;
+  napi_typedarray_type type;
+  size_t length = 0;
+  void *data = NULL;
+  if (napi_is_typedarray(env, v, &is_ta) != napi_ok || !is_ta ||
+      napi_get_typedarray_info(env, v, &type, &length, &data, NULL, NULL) != napi_ok || type != napi_uint8_array) {
+    fail_type(env, "KOMIRA_ARG", "the plan must be a Uint8Array");
+    return 0;
+  }
+  // A copy: the caller may change or drop its array while the call is queued.
+  j->plan = malloc(length > 0 ? length : 1);
+  if (j->plan == NULL) {
+    fail(env, "KOMIRA_ERR_NOMEM", "out of memory");
+    return 0;
+  }
+  if (length > 0) memcpy(j->plan, data, length);
+  j->plan_len = (uint64_t)length;
+  return 1;
+}
+
+static napi_value js_plan_stream(napi_env env, napi_callback_info info) {
+  napi_value argv[2];
+  if (!get_args(env, info, 2, argv) || !require_loaded(env)) return NULL;
+  Session *s = get_session(env, argv[0]);
+  if (s == NULL) return NULL;
+  if (g_api.plan_stream == NULL) return too_old(env, "komira_plan_stream", 8, "");
+  Job *j = new_job(env, OP_PLAN);
+  if (j == NULL) return NULL;
+  if (!get_plan(env, argv[1], j)) {
+    free_job(j);
+    return NULL;
+  }
+  return enqueue(env, argv[0], s, j);
+}
+
+// Whether `v` is null or undefined.
+static int is_nullish(napi_env env, napi_value v) {
+  napi_valuetype t = napi_undefined;
+  return napi_typeof(env, v, &t) == napi_ok && (t == napi_null || t == napi_undefined);
+}
+
+// Whether `v` is an AbortSignal of this environment.
+static int is_abort_signal(napi_env env, napi_value v) {
+  napi_value global, ctor;
+  bool is = false;
+  return napi_get_global(env, &global) == napi_ok && napi_get_named_property(env, global, "AbortSignal", &ctor) == napi_ok &&
+         napi_instanceof(env, v, ctor, &is) == napi_ok && is;
+}
+
+// Whether the AbortSignal `signal` is aborted; 0 if it cannot be read.
+static int is_aborted(napi_env env, napi_value signal) {
+  napi_value v;
+  bool aborted = false;
+  return napi_get_named_property(env, signal, "aborted", &v) == napi_ok && napi_get_value_bool(env, v, &aborted) == napi_ok &&
+         aborted;
+}
+
+// planStreamRun(session, plan, signal?, onProgress?): every argument is
+// checked before the run handle is made, and the listener and the timer are
+// in place before the call is queued.
+static napi_value js_plan_stream_run(napi_env env, napi_callback_info info) {
+  size_t argc = 4;
+  napi_value argv[4];
+  if (napi_get_cb_info(env, info, &argc, argv, NULL, NULL) != napi_ok) return fail(env, "KOMIRA_NAPI", "cannot read the arguments");
+  if (argc < 2) return fail_type(env, "KOMIRA_ARG", "too few arguments");
+  if (!require_loaded(env)) return NULL;
+  Session *s = get_session(env, argv[0]);
+  if (s == NULL) return NULL;
+  if (g_api.plan_stream_run == NULL) return too_old(env, "komira_plan_stream_run", 12, "");
+  // napi_get_cb_info fills the arguments not given with undefined.
+  napi_value signal = argv[2], on_progress = argv[3];
+  bool has_signal = !is_nullish(env, signal), has_progress = !is_nullish(env, on_progress);
+  napi_valuetype t = napi_undefined;
+  Job *j = new_job(env, OP_PLAN_RUN);
+  if (j == NULL) return NULL;
+  if (!get_plan(env, argv[1], j)) {
+    free_job(j);
+    return NULL;
+  }
+  if (has_signal && !is_abort_signal(env, signal)) {
+    free_job(j);
+    return fail_type(env, "KOMIRA_ARG", "the signal must be an AbortSignal, null or undefined");
+  }
+  if (has_progress && (napi_typeof(env, on_progress, &t) != napi_ok || t != napi_function)) {
+    free_job(j);
+    return fail_type(env, "KOMIRA_ARG", "the progress callback must be a function, null or undefined");
+  }
+  RunWatch *w = calloc(1, sizeof *w);
+  if (w == NULL || (w->run = g_api.run_new()) == NULL) {
+    free(w);
+    free_job(j);
+    return fail(env, "KOMIRA_ERR_NOMEM", "komira_run_new returned NULL");
+  }
+  // The job's owner, and this call's until the call is queued.
+  atomic_init(&w->owners, 2);
+  j->watch = w;
+  int ok = 1;
+  if (has_signal && is_aborted(env, signal)) {
+    g_api.run_cancel(w->run);
+  } else if (has_signal) {
+    ok = watch_signal(env, w, signal);
+  }
+  if (ok && has_progress) ok = watch_progress(env, w, on_progress);
+  napi_value promise = ok ? enqueue(env, argv[0], s, j) : NULL;
+  if (promise == NULL) {
+    // Not queued (enqueue frees the job): the listener and the timer go, and
+    // the exception that says why is thrown again.
+    napi_value thrown = NULL;
+    bool pending = false;
+    if (napi_is_exception_pending(env, &pending) == napi_ok && pending) napi_get_and_clear_last_exception(env, &thrown);
+    watch_detach(env, w);
+    delete_ref(env, &w->on_progress);
+    if (!ok) free_job(j);
+    watch_drop(w);
+    if (thrown != NULL) {
+      napi_throw(env, thrown);
+    } else {
+      fail(env, "KOMIRA_NAPI", "cannot watch the run");
+    }
+    return NULL;
+  }
+  watch_drop(w);
+  return promise;
+}
+
+// A path call of the two-call protocol: the job of `op` with its path, or
+// NULL with an exception pending.
+static Job *path_job(napi_env env, napi_value v, Op op) {
+  char *path = get_cstring(env, v, "path");
+  if (path == NULL) return NULL;
+  Job *j = new_job(env, op);
+  if (j == NULL) {
+    free(path);
+    return NULL;
+  }
+  j->path = path;
+  return j;
+}
+
+static napi_value js_parquet_source(napi_env env, napi_callback_info info) {
+  napi_value argv[3];
+  if (!get_args(env, info, 3, argv) || !require_loaded(env)) return NULL;
+  Session *s = get_session(env, argv[0]);
+  if (s == NULL) return NULL;
+  if (g_api.parquet_source == NULL) return too_old(env, "komira_parquet_source", 11, "");
+  Job *j = path_job(env, argv[1], OP_SOURCE);
+  if (j == NULL) return NULL;
+  if (!get_int32(env, argv[2], "the Hive partitioning mode", &j->hive)) {
+    free_job(j);
+    return NULL;
+  }
+  return enqueue(env, argv[0], s, j);
+}
+
+// A boolean argument as the int32_t the library takes (1 or 0), or 0 with an
+// exception pending.
+static int get_flag(napi_env env, napi_value v, const char *what, int32_t *out) {
+  bool b = false;
+  napi_valuetype t = napi_undefined;
+  if (napi_typeof(env, v, &t) != napi_ok || t != napi_boolean || napi_get_value_bool(env, v, &b) != napi_ok) {
+    char msg[96];
+    snprintf(msg, sizeof msg, "%s must be a boolean", what);
+    fail_type(env, "KOMIRA_ARG", msg);
+    return 0;
+  }
+  *out = b ? 1 : 0;
+  return 1;
+}
+
+static napi_value js_csv_binding(napi_env env, napi_callback_info info) {
+  napi_value argv[5];
+  if (!get_args(env, info, 5, argv) || !require_loaded(env)) return NULL;
+  Session *s = get_session(env, argv[0]);
+  if (s == NULL) return NULL;
+  Job *j = path_job(env, argv[1], OP_CSV);
+  if (j == NULL) return NULL;
+  int32_t delimiter = -1;
+  napi_valuetype t = napi_undefined;
+  bool ok = napi_typeof(env, argv[2], &t) == napi_ok && t == napi_number &&
+            napi_get_value_int32(env, argv[2], &delimiter) == napi_ok;
+  double d = 0;
+  // The byte itself: an integer number from 0 to 255, never a fraction or a wrapped value.
+  if (!ok || napi_get_value_double(env, argv[2], &d) != napi_ok || d != (double)delimiter || delimiter < 0 || delimiter > 255) {
+    free_job(j);
+    return fail_type(env, "KOMIRA_ARG", "the delimiter must be an integer from 0 to 255");
+  }
+  j->delimiter = (uint8_t)delimiter;
+  if (!get_flag(env, argv[3], "hasHeader", &j->has_header) || !get_flag(env, argv[4], "allVarchar", &j->all_varchar)) {
+    free_job(j);
+    return NULL;
+  }
+  return enqueue(env, argv[0], s, j);
+}
+
+static napi_value js_json_binding(napi_env env, napi_callback_info info) {
+  napi_value argv[2];
+  if (!get_args(env, info, 2, argv) || !require_loaded(env)) return NULL;
+  Session *s = get_session(env, argv[0]);
+  if (s == NULL) return NULL;
+  Job *j = path_job(env, argv[1], OP_JSON);
+  if (j == NULL) return NULL;
+  return enqueue(env, argv[0], s, j);
+}
+
+// sealCredential(session, credential): komira_credential_add, _set for each
+// field and _seal in the session scope, as addSqlBinding seals one, with no
+// source bound after it.
+static napi_value js_seal_credential(napi_env env, napi_callback_info info) {
+  napi_value argv[2];
+  if (!get_args(env, info, 2, argv) || !require_loaded(env)) return NULL;
+  Session *s = get_session(env, argv[0]);
+  if (s == NULL) return NULL;
+  if (g_api.credential_add == NULL || g_api.credential_set == NULL || g_api.credential_seal == NULL) {
+    return too_old(env, "komira_credential_add", 2, " and does not export it");
+  }
+  napi_valuetype t = napi_undefined;
+  if (napi_typeof(env, argv[1], &t) != napi_ok || t != napi_object) {
+    return fail_type(env, "KOMIRA_ARG", "the credential must be an object");
+  }
+  Job *j = new_job(env, OP_SEAL);
+  if (j == NULL) return NULL;
+  if (!get_credential(env, argv[1], j)) {
+    free_job(j);
+    return NULL;
+  }
+  return enqueue(env, argv[0], s, j);
+}
+
 // ---- the module -------------------------------------------------------------
 
 static int export_fn(napi_env env, napi_value exports, const char *name, napi_callback fn) {
@@ -1269,6 +1830,12 @@ NAPI_MODULE_INIT() {
       !export_fn(env, exports, "planRender", js_plan_render) ||
       !export_fn(env, exports, "sql", js_sql) ||
       !export_fn(env, exports, "addSqlBinding", js_add_sql_binding) ||
+      !export_fn(env, exports, "planStream", js_plan_stream) ||
+      !export_fn(env, exports, "planStreamRun", js_plan_stream_run) ||
+      !export_fn(env, exports, "parquetSource", js_parquet_source) ||
+      !export_fn(env, exports, "csvBinding", js_csv_binding) ||
+      !export_fn(env, exports, "jsonBinding", js_json_binding) ||
+      !export_fn(env, exports, "sealCredential", js_seal_credential) ||
       !export_fn(env, exports, "sessionStats", js_session_stats) ||
       !arrow_import_export(env, exports)) {
     napi_throw_error(env, NULL, "komira_addon: cannot export its functions");
