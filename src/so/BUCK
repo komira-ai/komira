@@ -409,6 +409,7 @@ mojo_shared_lib(
         "//python:",
         "//python/tests:",
         "//src/komira:",
+        "//src/sql_shell:",
         "//src/tests/e2e/pandas_e2e:",
         "//src/tests/e2e/polars_e2e:",
     ],
