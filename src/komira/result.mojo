@@ -6,7 +6,7 @@ from ._display import format_result
 
 
 struct Result(Movable, Writable):
-    """The answer of `Session.sql`: its rows, held as an arrow `Table`, and the
+    """The answer of `LazyFrame.collect`: its rows, held as an arrow `Table`, and the
     text `print` writes.
 
     The text is made once, when the Result is made: the first 20 rows as a table

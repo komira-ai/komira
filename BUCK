@@ -4,7 +4,7 @@
 load("@komira//tools/build/coverage:census.bzl", "coverage_census")
 load("@komira//tools/build/coverage:defs.bzl", "coverage_ci_cases")
 load("@komira//tools/build/lint:doc_tree.bzl", "doc_tree", "docs_checked")
-load("@komira//tools/build/lint:defs.bzl", "action_pins", "lint_suite", "markdown_docs", "no_endpoint", "pointer_lint", "public_boundary", "retired_names", "shell_lint", "src_layout", "target_suite", "workflow_lint")
+load("@komira//tools/build/lint:defs.bzl", "action_pins", "design_index", "lint_suite", "markdown_docs", "no_endpoint", "pointer_lint", "public_boundary", "retired_names", "shell_lint", "src_layout", "target_suite", "workflow_lint")
 load("@komira//tools/build/lint:readme_api_coverage.bzl", "readme_api_coverage")
 load("@komira//tools/build/lint:surface_capability_matrix.bzl", "surface_capability_matrix")
 load("@komira//tools/build/lint:test_weld.bzl", "test_weld")
@@ -291,17 +291,13 @@ zig_test(
 
 # The cases of the buck2-farm action (.github/actions/buck2-farm/action_test.zig
 # says what each catches): action.yml's shape, and its two run lines run
-# end to end over recorded buck2 output with the real //tools/build/ci:assert_remote,
-# a cut connection to the farm, or a job the farm failed to start for an
-# unavailable input, run again once a farm on a loopback port of the case's
-# own answers (at most three runs) and every other failure not, and a run that
-# hangs on a fake farm that goes silent ended by the watchdog and run again,
-# while one on a slow but live fake farm is never ended.
+# end to end over recorded buck2 output with the real //tools/build/ci:assert_remote:
+# each step runs buck2 once, and a run that failed, a cut connection to the
+# farm or a job the farm failed to start included, fails the step.
 zig_test(
     name = "buck2_farm_cases",
     exec_compatible_with = LINUX_X86_64,
     src = ".github/actions/buck2-farm/action_test.zig",
-    imports = [".github/actions/buck2-farm/watchdog_cases.zig"],
     data = {
         "action.yml": ".github/actions/buck2-farm/action.yml",
         "pr.yml": ".github/workflows/pr.yml",
@@ -374,6 +370,16 @@ src_layout(
     ],
 )
 
+# The design docs and the docs index (tools/build/lint/defs.bzl,
+# design_index): every docs/design/*.md is linked from docs/index.md, so a
+# design doc that lands without its row fails the build. Declared in every
+# checkout, so a repository using komira as a cell builds it by name.
+design_index(
+    name = "design_index",
+    docs = glob(["docs/design/*.md"]),
+    index = "docs/index.md",
+)
+
 # The shell lints of the tests cell (tools/build/tests: run_tests.sh and
 # the scripts it runs). `//...` does not reach into another cell, so this
 # target names them: `./buck2 build //...` fails on a finding in a test
@@ -433,8 +439,12 @@ _TESTS_LINTS = [
     packages = [":doc_tree"],
     # A directory source does not descend into another cell.
     cells = {"tools/build/tests": "tests//:doc_tree"},
-    # The planted dead links of test 17.
-    unchecked = ["tools/build/tests/negative/doc_links/dead.md"],
+    unchecked = [
+        # A copy of mopm's spec, byte for byte: its links are to mopm's files.
+        "tools/build/mojo/spec/build-settings.md",
+        # The planted dead links of test 17.
+        "tools/build/tests/negative/doc_links/dead.md",
+    ],
 ) for _ in _TESTS_LINTS[:1]]
 
 # Retired names: a package or type that was renamed may appear only in a
