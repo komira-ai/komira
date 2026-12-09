@@ -158,6 +158,7 @@ of the windows the values read, if they read any.</p>
 <li><p><a class="reference external" href="../../examples/replace-values-with-null/">How do I replace specific values such as ‘N/A’ with null?</a></p></li>
 <li><p><a class="reference external" href="../../examples/convert-column-to-numbers/">How do I convert a column to numbers, turning bad values into null?</a></p></li>
 <li><p><a class="reference external" href="../../examples/bucket-numeric-values-bins/">How do I bucket numeric values into bins?</a></p></li>
+<li><p><a class="reference external" href="../../examples/compare-two-datasets-show-differences/">How do I compare two datasets and show the differences?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compute-rolling-average/">How do I compute a rolling average?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compare-row-previous-row/">How do I compare each row with the previous row (lag, lead, change)?</a></p></li>
 <li><p><a class="reference external" href="../../examples/group-month-week/">How do I group by month or week?</a></p></li>
@@ -481,6 +482,7 @@ plan holds no rows.</p>
 <li><p><a class="reference external" href="../../examples/join-two-tables-on-key/">How do I join two tables on a key?</a></p></li>
 <li><p><a class="reference external" href="../../examples/left-join-keep-unmatched-rows/">How do I left join and keep unmatched rows?</a></p></li>
 <li><p><a class="reference external" href="../../examples/reshape-long-data-wide/">How do I reshape long data to wide?</a></p></li>
+<li><p><a class="reference external" href="../../examples/anti-join-rows-in-a-not-in-b/">How do I find rows in A that are not in B (anti-join)?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compare-two-datasets-show-differences/">How do I compare two datasets and show the differences?</a></p></li>
 <li><p><a class="reference external" href="../../examples/cross-join-two-tables/">How do I cross join two tables?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-multiple-columns/">How do I join on multiple columns?</a></p></li>
@@ -1214,6 +1216,7 @@ answer and the refusals are <code class="docutils literal notranslate"><span cla
 <p class="rubric">Tested examples</p>
 <ul class="simple">
 <li><p><a class="reference external" href="../../examples/replace-values-with-null/">How do I replace specific values such as ‘N/A’ with null?</a></p></li>
+<li><p><a class="reference external" href="../../examples/compare-two-datasets-show-differences/">How do I compare two datasets and show the differences?</a></p></li>
 </ul>
 </dd></dl>
 
@@ -1425,15 +1428,6 @@ itself.</p>
 <li><p><a class="reference external" href="../../examples/find-duplicate-rows/">How do I find (not drop) duplicate rows?</a></p></li>
 <li><p><a class="reference external" href="../../examples/standardize-inconsistent-category-spellings/">How do I standardize inconsistent category spellings?</a></p></li>
 <li><p><a class="reference external" href="../../examples/validate-data-nulls-uniqueness-ranges/">How do I validate data: nulls, uniqueness, ranges?</a></p></li>
-<li><p><a class="reference external" href="../../examples/bucket-numeric-values-bins/">How do I bucket numeric values into bins?</a></p></li>
-<li><p><a class="reference external" href="../../examples/count-rows-table/">How do I count the rows of a table?</a></p></li>
-<li><p><a class="reference external" href="../../examples/get-distinct-values-column/">How do I get the distinct values of a column?</a></p></li>
-<li><p><a class="reference external" href="../../examples/take-first-last-n-rows/">How do I take the first or last N rows?</a></p></li>
-<li><p><a class="reference external" href="../../examples/reorder-columns/">How do I reorder columns?</a></p></li>
-<li><p><a class="reference external" href="../../examples/turn-table-list-dicts/">How do I turn a table into a list of dicts?</a></p></li>
-<li><p><a class="reference external" href="../../examples/loop-over-rows-table/">How do I loop over the rows of a table?</a></p></li>
-<li><p><a class="reference external" href="../../examples/anti-join-rows-in-a-not-in-b/">How do I find rows in A that are not in B (anti-join)?</a></p></li>
-<li><p><a class="reference external" href="../../examples/compare-two-datasets-show-differences/">How do I compare two datasets and show the differences?</a></p></li>
 <li><p><a class="reference external" href="../../examples/cross-join-two-tables/">How do I cross join two tables?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-multiple-columns/">How do I join on multiple columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-many-tables-query/">How do I join many tables in one query?</a></p></li>
@@ -1635,15 +1629,6 @@ libkomira ABI 1.5.</p>
 <li><p><a class="reference external" href="../../examples/find-duplicate-rows/">How do I find (not drop) duplicate rows?</a></p></li>
 <li><p><a class="reference external" href="../../examples/standardize-inconsistent-category-spellings/">How do I standardize inconsistent category spellings?</a></p></li>
 <li><p><a class="reference external" href="../../examples/validate-data-nulls-uniqueness-ranges/">How do I validate data: nulls, uniqueness, ranges?</a></p></li>
-<li><p><a class="reference external" href="../../examples/bucket-numeric-values-bins/">How do I bucket numeric values into bins?</a></p></li>
-<li><p><a class="reference external" href="../../examples/count-rows-table/">How do I count the rows of a table?</a></p></li>
-<li><p><a class="reference external" href="../../examples/get-distinct-values-column/">How do I get the distinct values of a column?</a></p></li>
-<li><p><a class="reference external" href="../../examples/take-first-last-n-rows/">How do I take the first or last N rows?</a></p></li>
-<li><p><a class="reference external" href="../../examples/reorder-columns/">How do I reorder columns?</a></p></li>
-<li><p><a class="reference external" href="../../examples/turn-table-list-dicts/">How do I turn a table into a list of dicts?</a></p></li>
-<li><p><a class="reference external" href="../../examples/loop-over-rows-table/">How do I loop over the rows of a table?</a></p></li>
-<li><p><a class="reference external" href="../../examples/anti-join-rows-in-a-not-in-b/">How do I find rows in A that are not in B (anti-join)?</a></p></li>
-<li><p><a class="reference external" href="../../examples/compare-two-datasets-show-differences/">How do I compare two datasets and show the differences?</a></p></li>
 <li><p><a class="reference external" href="../../examples/cross-join-two-tables/">How do I cross join two tables?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-multiple-columns/">How do I join on multiple columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-many-tables-query/">How do I join many tables in one query?</a></p></li>
@@ -1792,15 +1777,6 @@ runs on the calling thread and cannot be interrupted: Ctrl-C raises
 <li><p><a class="reference external" href="../../examples/find-duplicate-rows/">How do I find (not drop) duplicate rows?</a></p></li>
 <li><p><a class="reference external" href="../../examples/standardize-inconsistent-category-spellings/">How do I standardize inconsistent category spellings?</a></p></li>
 <li><p><a class="reference external" href="../../examples/validate-data-nulls-uniqueness-ranges/">How do I validate data: nulls, uniqueness, ranges?</a></p></li>
-<li><p><a class="reference external" href="../../examples/bucket-numeric-values-bins/">How do I bucket numeric values into bins?</a></p></li>
-<li><p><a class="reference external" href="../../examples/count-rows-table/">How do I count the rows of a table?</a></p></li>
-<li><p><a class="reference external" href="../../examples/get-distinct-values-column/">How do I get the distinct values of a column?</a></p></li>
-<li><p><a class="reference external" href="../../examples/take-first-last-n-rows/">How do I take the first or last N rows?</a></p></li>
-<li><p><a class="reference external" href="../../examples/reorder-columns/">How do I reorder columns?</a></p></li>
-<li><p><a class="reference external" href="../../examples/turn-table-list-dicts/">How do I turn a table into a list of dicts?</a></p></li>
-<li><p><a class="reference external" href="../../examples/loop-over-rows-table/">How do I loop over the rows of a table?</a></p></li>
-<li><p><a class="reference external" href="../../examples/anti-join-rows-in-a-not-in-b/">How do I find rows in A that are not in B (anti-join)?</a></p></li>
-<li><p><a class="reference external" href="../../examples/compare-two-datasets-show-differences/">How do I compare two datasets and show the differences?</a></p></li>
 <li><p><a class="reference external" href="../../examples/cross-join-two-tables/">How do I cross join two tables?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-multiple-columns/">How do I join on multiple columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-many-tables-query/">How do I join many tables in one query?</a></p></li>
