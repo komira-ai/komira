@@ -1388,7 +1388,7 @@ only; a local path, or Parquet objects (one key or a glob) of an `s3://`/`s3a://
 `anonymous`, or of a `gs://`/`gcs://` location read with `GcpToken` (its token is each call's bearer
 token, over google.storage.v2 gRPC on TLS at Google's endpoint or an `https://host[:port]` endpoint
 of the source's own; `so.gcs_access`), footers read through the store at the call;
-`komira_bind_source` (ABI 1.13) is the same call under the name of what it does, and a plan's
+`komira_bind_source` (ABI 1.14) is the same call under the name of what it does, and a plan's
 Parquet scan that names a bound source (`WireParquetSource.bound_source`) is run by
 `komira_plan_stream` through the same stores (`so.plan_result_with`, decision 4).
 `komira_sql_stream` reads those tables through `so.store_fs`, revealing the sealed values for each
