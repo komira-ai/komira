@@ -240,7 +240,7 @@ behind a method of the same name. komira's skins do not do this:
   `AttributeError`, naming `df["x"] = ...` (pandas-shaped) or `with_columns` (polars-shaped). It does
   not set an attribute the plan never sees.
 - **The modules do the same.** `komira` and `komira.pl` each define a module `__getattr__` (PEP 562)
-  over their own refusal table. So `km.pivot_table` and `kpl.read_parquet` raise `AttributeError` with
+  over their own refusal table. So `km.get_dummies` and `kpl.read_parquet` raise `AttributeError` with
   the replacement, while `km.Timestamp` raises Python's own.
 
 The rule covers every public class of both skins: the frames, the group-bys, `Expr`, `Series`, and the

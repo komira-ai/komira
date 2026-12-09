@@ -439,8 +439,12 @@ _TESTS_LINTS = [
     packages = [":doc_tree"],
     # A directory source does not descend into another cell.
     cells = {"tools/build/tests": "tests//:doc_tree"},
-    # The planted dead links of test 17.
-    unchecked = ["tools/build/tests/negative/doc_links/dead.md"],
+    unchecked = [
+        # A copy of mopm's spec, byte for byte: its links are to mopm's files.
+        "tools/build/mojo/spec/build-settings.md",
+        # The planted dead links of test 17.
+        "tools/build/tests/negative/doc_links/dead.md",
+    ],
 ) for _ in _TESTS_LINTS[:1]]
 
 # Retired names: a package or type that was renamed may appear only in a

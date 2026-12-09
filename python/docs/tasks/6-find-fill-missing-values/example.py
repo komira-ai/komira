@@ -64,3 +64,32 @@ fill = [
     kpl.col("qty").fill_null(0),
 ]
 print(lf.with_columns(*fill).sort("id").collect().to_arrow().to_pylist())
+
+# Filling from the neighbouring rows needs an order: pandas-shaped ffill, bfill
+# and interpolate run on a frame sorted by id. The score column holds 12.5, 8.0,
+# missing, missing in id order, so ffill repeats 8.0, bfill has no later value
+# to bring back, and interpolate carries the last value on.
+ordered = df.sort_values("id")
+score = ordered["score"]
+for name, want in [
+    ("ffill", [12.5, 8.0, 8.0, 8.0]),
+    ("bfill", [12.5, 8.0, None, None]),
+    ("interpolate", [12.5, 8.0, 8.0, 8.0]),
+]:
+    out = ordered.assign(filled=getattr(score, name)())[["id", "filled"]].sort_values("id")
+    got = out.materialize().to_arrow().to_pylist()
+    assert [r["filled"] for r in got] == want, name
+
+# polars-shaped: forward_fill, backward_fill and interpolate read the frame's
+# sort. interpolate leaves the values after the last one missing.
+ordered = lf.sort("id")
+score = kpl.col("score")
+filled = ordered.select(
+    "id",
+    score.forward_fill().alias("forward"),
+    score.backward_fill().alias("backward"),
+    score.interpolate().alias("line"),
+).collect().to_arrow().to_pylist()
+assert [r["forward"] for r in filled] == [12.5, 8.0, 8.0, 8.0]
+assert [r["backward"] for r in filled] == [12.5, 8.0, None, None]
+assert [r["line"] for r in filled] == [12.5, 8.0, None, None]

@@ -307,6 +307,7 @@ Run by nobody:
 | [`source_url`](../src/source_url/README.md) | no | no | mojo_library | yes | build gate |
 | [`spsc_ring`](../src/spsc_ring/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`sql`](../src/sql/README.md) | no | no | mojo_library | yes | build gate |
+| [`sql_shell`](../src/sql_shell/README.md) | no | no | mojo_library | yes | build gate |
 | [`supervisor`](../src/supervisor/README.md) | no | no | mojo_library | yes | build gate |
 | [`supervisor_proto`](../src/supervisor_proto/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`sync`](../src/sync/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
