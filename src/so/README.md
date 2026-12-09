@@ -65,6 +65,8 @@ int32_t  komira_abi_version(void);
 int32_t  komira_add_sql_binding(void *ctx, const char *name,
                                 const uint8_t *source, uint64_t source_len,
                                 int32_t scope);
+int32_t  komira_arrow_binding(void *ctx, const char *path, uint8_t *out_buf,
+                              uint64_t out_cap, uint64_t *out_len);
 int32_t  komira_credential_add(void *ctx, int32_t kind, const char *name,
                                int32_t *out_id);
 int32_t  komira_credential_seal(void *ctx, int32_t id, int32_t scope);
@@ -170,7 +172,7 @@ from so import ABI_MAJOR, ABI_MINOR, abi_version
 from std.testing import assert_equal
 
 assert_equal(abi_version(), ABI_MAJOR * 1000 + ABI_MINOR)
-assert_equal(abi_version(), Int32(1012))
+assert_equal(abi_version(), Int32(1013))
 ```
 
 **The handle.** `komira_ctx_new` returns a context the caller owns until it
@@ -289,7 +291,7 @@ that refused, and so does one of `komira_plan_stream` at `bind` (a write's
 destination), `optimize`, `lower` or `execute` (one at `decode` has `KOMIRA_STEP_NONE`, as `decode` is no step
 of the SQL pipeline); a `KOMIRA_ERR_ENGINE` of `komira_register_parquet`,
 `komira_parquet_schema`, `komira_parquet_source`, `komira_csv_binding`,
-`komira_json_binding` or a credential call has `KOMIRA_STEP_BIND`; every other error (a NULL argument, a
+`komira_json_binding`, `komira_arrow_binding` or a credential call has `KOMIRA_STEP_BIND`; every other error (a NULL argument, a
 too-long input, a text that is not UTF-8 for `komira_sql_stream`, a column the
 stream cannot carry, `komira_plan_render`) has `KOMIRA_STEP_NONE`. The code is
 computed from the reason by `error_code` (`session.mojo`): `SQL syntax error: `
@@ -310,7 +312,7 @@ string the caller keeps alive for the call; one that is not valid UTF-8 is
 refused (-3, with a last error) before it is used.
 
 A `path` of `komira_register_parquet`, `_csv`, `_json`, `komira_parquet_schema`, `komira_parquet_source`,
-`komira_csv_binding` and `komira_json_binding` is a local path. One that starts with `<scheme>://` (the
+`komira_csv_binding`, `komira_json_binding` and `komira_arrow_binding` is a local path. One that starts with `<scheme>://` (the
 scheme is a letter, then letters, digits, `+`, `.` or `-`) is refused first with `STORAGE_URL_REFUSED`,
 step `bind`, and the last error is the reason alone, without a step prefix. The reason says
 `'<url>' is a URL, and a local file path is read here`, then one of three things: for `s3`, `s3a`, `gs`,
@@ -329,6 +331,7 @@ format are not read from an object store yet; for any other scheme, that no stor
 | `komira_parquet_source(ctx, path, hive_partitioning, out_buf, out_cap, out_len)` | the Parquet files at `path`, resolved as `komira_register_parquet` resolves them (one file, a glob's matches sorted byte-wise, or the `.parquet` files under a directory), as `komira.plan.v1` `WireParquetSource` bytes: the files, their schema and the Hive partition columns of their `key=value` folders, which a scan reads after the files' columns, with each file's values. `hive_partitioning` is `KOMIRA_HIVE_AUTO` (0: the columns when every file has the same keys, else none), `KOMIRA_HIVE_ON` (1: the columns; files whose keys differ are refused) or `KOMIRA_HIVE_OFF` (2: none) | NULL `path` or `out_len`: -2. A URL (`STORAGE_URL_REFUSED`, before the Hive mode is read), a file that cannot be read, a glob that matches nothing (`PARQUET_GLOB_NO_MATCH`, naming it), files whose schemas differ (`PARQUET_FILES_SCHEMA_MISMATCH`), the Hive refusals of `komira_register_parquet` and another mode (`HIVE_PARTITIONING_UNKNOWN`): -3 |
 | `komira_csv_binding(ctx, path, delimiter, has_header, all_varchar, out_buf, out_cap, out_len)` | the whole `WireScanBinding` of a CSV file, schema inferred from a bounded prefix of an uncompressed file (a compressed file is read whole). `has_header` and `all_varchar` are `int32_t`; any non-zero value is true | as `komira_parquet_schema` (a URL: `STORAGE_URL_REFUSED`) |
 | `komira_json_binding(ctx, path, out_buf, out_cap, out_len)` | the same for a JSON file, JSON Lines or one array of records (then the binding's `format` param is `"array"`); the schema comes from the leading records | as `komira_parquet_schema` |
+| `komira_arrow_binding(ctx, path, out_buf, out_cap, out_len)` | the same for an Arrow IPC file (the File format, `ARROW1` at both ends, as `pyarrow.feather` and `polars.write_ipc` write it); the schema is the footer's, at exact types (unit, width, timezone), and the binding's codec spelling is the body codec of the first record batch (uncompressed, `lz4_frame` or `zstd`; uncompressed for a file of no record batch). Only the head, the footer and that batch's metadata are read | as `komira_parquet_schema` (a URL: `STORAGE_URL_REFUSED`); a file that is not an Arrow IPC File (an Arrow IPC stream, a Parquet file, a truncated file) is -3, `arrow ipc: '<path>' is not an Arrow IPC file (it does not start and end with ARROW1); an Arrow IPC stream is not read`, a missing file `arrow ipc: '<path>' cannot be opened: <reason>`, and a column a scan does not read (decimal, nested, view, union, duration, interval, null, float16, a dictionary of anything but utf8 or with 8- or 16-bit indices) `arrow ipc: '<path>' has column '<name>' of type <type>, which komira does not read` |
 | `komira_register_csv(ctx, name, path, delimiter, has_header, all_varchar)` | infers the schema of the CSV file at `path` now (a bounded prefix of an uncompressed file; a compressed file is read whole) and binds the file into the engine's catalog as the table `name` (found without regard to case). The table is the scan `read_csv` builds for the same file and dialect: `delimiter` and `has_header` are what the file is read with, `all_varchar` makes every column a string; `has_header` and `all_varchar` are `int32_t`, any non-zero value is true. Every later query reads the file at the schema inferred here. With `has_header` 0 every line is a row and the columns are named `column0`, `column1`, ... as DuckDB names them (padded to the digits of the last index: `column00` .. `column10` for eleven columns) | NULL `name` or `path`: -2. A URL: -3, `STORAGE_URL_REFUSED`, before the name is checked. A file that cannot be read or has no column: -3. An empty name: -3, `TABLE_NAME_EMPTY: a table name must not be empty`. A name the session already holds, of any kind and in any case: -3, `TABLE_ALREADY_REGISTERED: the session already has a table named '<name>'`. Nothing is registered on a refusal |
 | `komira_register_json(ctx, name, path)` | the same for a JSON file (JSON Lines or an array of records), or every file the glob pattern `path` matches, each file JSON Lines or an array on its own; the table is the scan `read_json` builds, its schema from the leading records of each file, the keys of all of them (and a STRUCT key's fields) united | as `komira_register_csv`; a pattern that matches no file: -3, `JSON_GLOB_NO_MATCH`; a key or `key.field` two files type apart: -3, `JSON_FILES_SCHEMA_MISMATCH` |
 | `komira_plan_render(ctx, plan, plan_len, out_buf, out_cap, out_len)` | decodes the serialized plan `plan[0..plan_len]` (a `WirePlanEnvelope`) and writes its text as authored, before any optimizer rule; the plan is not run | NULL `plan` or `out_len`: -2. `plan_len` above 64 MiB (`KOMIRA_MAX_INPUT_BYTES`): -5, checked before the plan is read or anything is allocated; exactly 64 MiB is accepted. Bytes that are not an admissible plan: -3 |
@@ -336,7 +339,7 @@ format are not read from an object store yet; for any other scheme, that no stor
 The calls with an `out_buf` follow the two-call protocol above. The
 binding, schema and source bytes are what a plan author splices into a scan leaf: the
 fingerprint, kind id and snapshot fields come from the engine and are not
-computed by the caller. A NULL `ctx` is -1 for all eight.
+computed by the caller. A NULL `ctx` is -1 for all of them.
 
 `komira_register_csv` and `komira_register_json` refuse a taken name.
 `komira_register_parquet` replaces the table of a taken name (any kind, any
@@ -766,6 +769,24 @@ var answer = sql_result(session, String("select count(*) as n from T where k > 1
 assert_equal(answer.batches[0].column_at(0).as_primitive[DType.int64]().get(0), Int64(2))
 ```
 
+**The binding of an Arrow IPC file.** `arrow_binding_bytes(path)` is what
+`komira_arrow_binding` answers: the `WireScanBinding` of one Arrow IPC File
+(Feather v2), its schema the footer's at exact types and its codec spelling
+the body codec of the first record batch. A file that is not one, an Arrow IPC
+stream among them, is refused by name with the path.
+
+```mojo
+from so import arrow_binding_bytes
+from std.testing import assert_true
+
+var message = String("")
+try:
+    _ = arrow_binding_bytes(String("/no/such/file.arrow"))
+except e:
+    message = String(e)
+assert_true(message.startswith("arrow ipc: '/no/such/file.arrow' cannot be opened: "))
+```
+
 **A source as a table.** `komira_add_sql_binding(ctx, name, source,
 source_len, scope)` binds `name` (found without regard to case) to the
 protobuf bytes `source[0..source_len]` of a `komira.plan.v1.WireBoundSource`
@@ -893,6 +914,13 @@ more, one per line in name order:
   UTF-8, a one-byte source, a zero-length source, a missing file and a
   `gs://` location that names no credential (`CREDENTIALS_NOT_FOUND`: the
   library reads `gs://`); a good call after a refusal leaves no error.
+- `gate_arrow_binding` writes an Arrow IPC file (the File format, one row of
+  an int64 and a utf8 column) and checks its binding bytes through the
+  two-call protocol (zero capacity and one byte short are -4 with the length,
+  exact and larger give the same bytes), the NULL cases (-1, -2 with a last
+  error), and a missing file, a text file and an Arrow IPC stream (-3 naming
+  the path, the last two at step `bind`); a good call after a refusal leaves no
+  error.
 - `gate_credentials` defines a credential through the three calls and checks
   each named refusal word for word, the NULL and length cases, and that
   `*out_id` is untouched on a refusal.
@@ -1021,7 +1049,7 @@ the extra `$ORIGIN/../../lib` finds the one `lib/` of the variants directory fro
 
 ## The header and the golden
 
-`abi/komira.tsv` is the golden of the ABI: the version (1.12), one row per export
+`abi/komira.tsv` is the golden of the ABI: the version (1.13), one row per export
 with its return type, argument types and the version that added it, and one row
 per status code, limit and credential kind, field and scope (`constant`). `komira_abi_golden` checks it on every
 build against the `@export abi("C")` functions of `_c_abi.mojo` (names, return and
@@ -1054,8 +1082,10 @@ buffer), the last error's step and code (`komira_last_error_step`,
 `komira_last_error_code`) after a parse error, a bind refusal, an execute
 refusal, a refusal with no code, a missing Parquet file (step bind, no code), a
 text that is not UTF-8 (step none) and a success, with the two-call protocol and
-the NULL rules of the code call, and defines a credential with the header's constants, where one sealed
-without its secret is -3 with the named error. It runs SQL through
+the NULL rules of the code call; it passes `komira_arrow_binding` a missing file and
+`two_columns.parquet` (each -3 at step bind, the second with the not-an-Arrow-IPC-file message
+word for word), a NULL path (-2) and a NULL context (-1); and it defines a credential with the
+header's constants, where one sealed without its secret is -3 with the named error. It runs SQL through
 `komira_sql_stream` and reads each answer through the header's structs as an
 Arrow consumer does (the schema, every chunk, the stream released before its
 chunks are read): `count(*)` over `tests/fixtures/two_columns.parquet`, staged

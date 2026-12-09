@@ -17,8 +17,8 @@ reader; paths are taken as `register_parquet` takes them. A URL (`s3://...`,
 `https://...`) is not a path: each reader, and `komira.pl.scan_*`, raises
 `UnsupportedOperation` (`STORAGE_URL_REFUSED`). For Parquet on `s3://`, `gs://`
 or `az://` the message says to bind the objects with `komira.files` and
-`Session.add_sql_binding` and query the name; CSV and JSON objects are not read
-from an object store yet. `read_parquet`
+`Session.add_sql_binding` and query the name; CSV, Arrow IPC and JSON objects
+are not read from an object store yet. `read_parquet`
 also takes a glob (`"sales/*.parquet"`, `"ds/**/*.parquet"`), whose matching
 files read as one frame in sorted order of their paths, or a folder, whose
 `.parquet` files below it do; the `key=value` folders of their paths (any
@@ -30,5 +30,27 @@ default session, made by the first reader called without one. No table name
 is registered. pandas' chunked reading, `read_csv(path, chunksize=n)` or
 `iterator=True`, raises `UnsupportedOperation` by name: chunked reading waits
 for the engine to hand out batches as it makes them.
+
+`komira.read_feather(path, columns=None)` (newer than 0.1.1623) reads one local Arrow IPC file
+(Feather v2: the File format, which starts and ends with `ARROW1`; the
+uncompressed, lz4 and zstd bodies pyarrow writes). The columns and their types,
+a timestamp's unit and timezone included, come from the file's footer when the
+reader is called. `columns=` keeps those columns, in that order, as pandas'
+`read_feather` does; a name the file lacks raises `KeyError`. It is refused, at
+the reader and with the engine's message naming the file, for a file that is not
+an Arrow IPC file (an Arrow IPC stream, which has no footer, a Parquet file, a
+truncated file), for a column of a type komira does not read (decimal, list,
+struct, map, union, fixed-size, `large_binary`, view types such as `utf8_view`,
+null, float16, duration, interval) and for a dictionary column whose values are not strings or
+whose indices are 8 or 16 bits wide (a pandas `category` written by
+`DataFrame.to_feather` has 8-bit indices when it has few categories; write it
+from a dictionary with 32-bit indices); a dictionary of strings reads as the
+strings it stands for, and a `large_string` column reads as a string column (a
+record batch of more than 2 GiB of its text is refused when the frame runs). polars' `write_ipc` writes strings as `utf8_view` unless
+given `compat_level=polars.CompatLevel.oldest()`. The file is read again when the
+frame runs, and a column found with another type than at the reader is refused by
+name. It needs libkomira ABI 1.13.
+
+`komira.read_orc` is refused by name (newer than 0.1.1623): the engine does not run an ORC scan.
 
 Back to [the DataFrame overview](overview.md).
