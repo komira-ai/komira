@@ -1,0 +1,129 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library", "mojo_test")
+load("@komira//tools/build/mojo:graph.bzl", "graph_repo")
+load("@komira//tools/build/mojo:toolchain.bzl", "zig_exe", "zig_test")
+load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
+
+# The `[graph]` sub-target of the Mojo rules (tools/build/mojo/graph.md), from the outputs the build makes.
+
+_ZIG = "komira//tools/build/toolchains:zig_next"
+_BUSYBOX = "komira//tools/build/toolchains:busybox"
+
+# An indexer of the protocol that writes only the names of public functions (fixture_indexer.zig), so two
+# libraries of different labels can have equal public symbols: the dependencies of t21b/ use it.
+zig_exe(
+    name = "fixture_indexer",
+    exec_compatible_with = LINUX_X86_64,
+    src = "fixture_indexer.zig",
+    busybox = _BUSYBOX,
+    zig = _ZIG,
+    visibility = ["//functional/mojo_graph/..."],
+)
+
+# A library with a public struct, a public function, private functions and a welded test, indexed by the
+# default indexer.
+mojo_library(
+    name = "graphreal",
+    srcs = [
+        "real/graphreal/__init__.mojo",
+        "real/graphreal/shapes.mojo",
+    ],
+    conda = False,
+    test_srcs = ["real/tests/test_graphreal.mojo"],
+)
+
+# A library whose public function holds the word graph_public_test.zig's deny list names.
+mojo_library(
+    name = "graphleak",
+    srcs = ["leak/graphleak/__init__.mojo"],
+    conda = False,
+)
+
+# A mojo_test whose main file is not one of its srcs: its `[graph]` indexes both.
+mojo_test(
+    name = "graphmain",
+    srcs = ["graphmain/shape_check.mojo"],
+    deps = [":graphreal"],
+    main = "graphmain/test_graphmain.mojo",
+)
+
+# A snapshot of two libraries, one with welded tests, one in a subpackage: graph_repo_test.zig.
+graph_repo(
+    name = "snapshot",
+    libs = [
+        ":graphreal",
+        "//functional/mojo_graph/t21b/a:dep",
+    ],
+)
+
+# graph_key_test.zig: the key follows a dependency's public symbols and not its body, each line is the
+# digest of what it names, the default indexer's public symbols, and the tests' key.
+zig_test(
+    name = "graph_key_stability",
+    exec_compatible_with = LINUX_X86_64,
+    data = {
+        "a.key": "//functional/mojo_graph/t21b/a:dep[graph][key]",
+        "a.syms": "//functional/mojo_graph/t21b/a:dep[graph][public.syms]",
+        "b.key": "//functional/mojo_graph/t21b/b:dep[graph][key]",
+        "b.syms": "//functional/mojo_graph/t21b/b:dep[graph][public.syms]",
+        "c.syms": "//functional/mojo_graph/t21b/c:dep[graph][public.syms]",
+        "main.key": ":graphmain[graph][key]",
+        "main.syms": ":graphmain[graph][public.syms]",
+        "main_files": ":graphmain[graph]",
+        "main_helper.mojo": "graphmain/shape_check.mojo",
+        "main_main.mojo": "graphmain/test_graphmain.mojo",
+        "real.key": ":graphreal[graph][key]",
+        "real.syms": ":graphreal[graph][public.syms]",
+        "real_files": ":graphreal[graph]",
+        "real_init.mojo": "real/graphreal/__init__.mojo",
+        "real_shapes.mojo": "real/graphreal/shapes.mojo",
+        "real_test.mojo": "real/tests/test_graphreal.mojo",
+        "real_tests.key": ":graphreal[tests][graph][key]",
+        "real_tests.syms": ":graphreal[tests][graph][public.syms]",
+        "syntactic": "komira//tools/build/mojo/graph:syntactic",
+        "user.mojo": "//functional/mojo_graph/t21b:user.mojo",
+        "user_a.key": "//functional/mojo_graph/t21b:user_a[graph][key]",
+        "user_b.key": "//functional/mojo_graph/t21b:user_b[graph][key]",
+        "user_c.key": "//functional/mojo_graph/t21b:user_c[graph][key]",
+    },
+    src = "graph_key_test.zig",
+    busybox = _BUSYBOX,
+    zig = _ZIG,
+)
+
+# graph_repo_test.zig: the snapshot's index names each library and its welded tests under the label's
+# package and name, and each directory holds exactly that unit's three outputs.
+zig_test(
+    name = "graph_repo_layout",
+    exec_compatible_with = LINUX_X86_64,
+    data = {
+        "a.key": "//functional/mojo_graph/t21b/a:dep[graph][key]",
+        "a.syms": "//functional/mojo_graph/t21b/a:dep[graph][public.syms]",
+        "real.key": ":graphreal[graph][key]",
+        "real.syms": ":graphreal[graph][public.syms]",
+        "real_tests.key": ":graphreal[tests][graph][key]",
+        "real_tests.syms": ":graphreal[tests][graph][public.syms]",
+        "snapshot": ":snapshot",
+    },
+    src = "graph_repo_test.zig",
+    busybox = _BUSYBOX,
+    zig = _ZIG,
+)
+
+# graph_public_test.zig: the public boundary tool over a library's `[graph]` refuses a word of its deny
+# list in public.syms and in the KGFI object, and passes a library without one.
+zig_test(
+    name = "graph_public_refuses_a_leak",
+    exec_compatible_with = LINUX_X86_64,
+    data = {
+        "clean/files": ":graphreal[graph]",
+        "clean/graph.key": ":graphreal[graph][key]",
+        "clean/public.syms": ":graphreal[graph][public.syms]",
+        "leak/files": ":graphleak[graph]",
+        "leak/graph.key": ":graphleak[graph][key]",
+        "leak/public.syms": ":graphleak[graph][public.syms]",
+    },
+    exec_tools = {"PUBLIC_BOUNDARY": "komira//tools/build/lint/public_boundary:public_boundary"},
+    src = "graph_public_test.zig",
+    busybox = _BUSYBOX,
+    zig = _ZIG,
+)

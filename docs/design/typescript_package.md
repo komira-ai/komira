@@ -49,7 +49,8 @@ Fixed before this design, and not reopened here:
 ### The addon
 
 - **EXISTS** [node/komira_addon.c](../../node/komira_addon.c) is a Node-API addon in C, with
-  its Arrow import in [node/arrow_import.c](../../node/arrow_import.c).
+  its Arrow import in [node/arrow_import.c](../../node/arrow_import.c); the addon's comment names
+  the other C files it is made of.
   - It defines `NAPI_VERSION 8` and uses `NAPI_MODULE_INIT`, so it is context-aware. Its function
     table is process-wide, and a worker thread shares it (the comment at the table). `:thread_test`
     loads it in worker threads.

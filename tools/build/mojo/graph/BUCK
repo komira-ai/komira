@@ -1,0 +1,124 @@
+# The graph tools of the Mojo rules (README.md): the `graph_index` driver every `[graph]` action runs and
+# `syntactic`, its default indexer, both built by the pinned zig from one pinned file, the source archive
+# of a commit of buildrules' main. Komira loads nothing from the buildrules cell for them.
+load("@komira//src/scip_mojo:libraries.bzl", "staged_inputs")
+load("@komira//tools/build/mojo:download.bzl", "pinned_file")
+load("@komira//tools/build/mojo:graph.bzl", "graph_repo", "graph_source", "graph_tool")
+load("@komira//tools/build/lint:defs.bzl", "public_boundary")
+load("@komira//tools/build/mojo:toolchain.bzl", "exec_tool_target", "zig_exe", "zig_test")
+load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64", "TOOL_EXEC")
+
+# The commit of buildrules' main whose tools/graph_index the tools are built from: the one that added the
+# `[graph]` sub-target to buildrules' own rules, so a library built by either repository's rules is indexed by
+# the same programs. A bump is this line, the archive's sha256 and its size.
+_COMMIT = "37367cde4a5b1103a4f28ae1ee39e850586fc4c5"
+
+# Apache-2.0 (LICENSE in the archive). The sha256 and size are of the archive as downloaded.
+pinned_file(
+    name = "buildrules.tar.gz",
+    url = "https://github.com/komira-ai/buildrules/archive/{}.tar.gz".format(_COMMIT),
+    sha256 = "822892b2387397c361588ebb79c9b3b4f7f983ab5286199c868280c2ebf086d7",
+    size_bytes = 3754722,
+)
+
+graph_source(
+    name = "source",
+    archive = ":buildrules.tar.gz",
+    busybox = "komira//tools/build/toolchains:busybox",
+    exec_compatible_with = TOOL_EXEC,
+    # The one directory the tools are built from.
+    members = ["tools/graph_index"],
+    strip_prefix = "buildrules-" + _COMMIT,
+)
+
+# The rules take both as an `exec_dep`, so each is built for the execution platform of the `[graph]` action
+# (`exec_tool_target`, as doc_check is); zig runs on TOOL_EXEC and cross-compiles.
+[
+    graph_tool(
+        name = name,
+        busybox = "komira//tools/build/toolchains:busybox",
+        exec_compatible_with = TOOL_EXEC,
+        main = "tools/graph_index/{}_main.zig".format(name),
+        target = exec_tool_target(),
+        tree = ":source",
+        visibility = ["PUBLIC"],
+        zig = "komira//tools/build/toolchains:zig_next",
+    )
+    for name in [
+        "graph_index",
+        "syntactic",
+    ]
+]
+
+# The snapshot of the repository's graph (graph.md): the `[graph]` of every library of //src and of its
+# tests, in one directory. An output only; `public` below holds it to the public boundary.
+graph_repo(
+    name = "repo",
+    libs = staged_inputs(lambda label: label) + [
+        "//src/scip_markdown:scip_markdown",
+        "//src/scip_mojo:scip_mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
+
+# The snapshot is published with the repository's other outputs, so it holds to the rules of the
+# repository's own tree (//:public_boundary, the same window and the same private deny list): no
+# internal name reaches it through a symbol, a path or a source line. Its holds ledger holds only
+# what the tree's ledger holds of the same sources (public_holds.tsv); any other finding fails the build.
+public_boundary(
+    name = "public",
+    deny = read_root_config("komira_lint", "public_boundary_deny", None),
+    files = {"graph": ":repo"},
+    holds = "public_holds.tsv",
+    hosts = "public_hosts.tsv",
+    public_from = "2026-09-01",
+    window_from = 2025,
+)
+
+# ---- Selector agreement (README.md, "Selector agreement") --------------------------------------------------
+
+_ZIG = "komira//tools/build/toolchains:zig_next"
+_ZIG_VERSION = "komira//tools/build/toolchains:zig_next_version"
+_BUSYBOX = "komira//tools/build/toolchains:busybox"
+_AGREEMENT_SRCS = ["agreement/agreement.zig"]
+
+# The cases with a fake git and a fake indexer (agreement_test.zig).
+zig_test(
+    name = "agreement_unit",
+    exec_compatible_with = LINUX_X86_64,
+    imports = _AGREEMENT_SRCS,
+    src = "agreement/agreement_test.zig",
+    busybox = _BUSYBOX,
+    zig = _ZIG,
+)
+
+# The case with the pinned git and the syntactic indexer (agreement_real_test.zig).
+zig_test(
+    name = "agreement_real_git",
+    exec_compatible_with = LINUX_X86_64,
+    exec_tools = {
+        "GIT": "komira//third_party/git:git",
+        "SYNTACTIC": ":syntactic",
+    },
+    imports = _AGREEMENT_SRCS,
+    src = "agreement/agreement_real_test.zig",
+    busybox = _BUSYBOX,
+    zig = _ZIG,
+)
+
+# The tool the pull request's check runs over agreement/commits.list (agreement.zig), built only when its
+# cases passed.
+zig_exe(
+    name = "agreement",
+    exec_compatible_with = LINUX_X86_64,
+    imports = _AGREEMENT_SRCS,
+    src = "agreement/main.zig",
+    unit_tests = [
+        ":agreement_real_git",
+        ":agreement_unit",
+        _ZIG_VERSION,
+    ],
+    busybox = _BUSYBOX,
+    zig = _ZIG,
+    visibility = ["PUBLIC"],
+)

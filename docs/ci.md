@@ -2079,6 +2079,19 @@ trigger, the job's condition, the concurrency group, that the change step runs
 the change tool with the event and the group base, and the job's bound below the
 queue's check timeout, and that no other workflow has a job `check`.
 
+### Selector agreement
+
+After the README e2e guard cases, and before the tests, four steps hold the affected-target selector to the
+graph of the Mojo libraries over landed commits
+([tools/build/mojo/graph/README.md](../tools/build/mojo/graph/README.md#selector-agreement)). The steps
+build `//tools/build/mojo/graph:agreement` and `//tools/build/mojo/graph:syntactic` on the farm, as the
+change tool is built. Next, the runner runs the agreement tool over the commits of
+`tools/build/mojo/graph/agreement/commits.list`: the checkout holds main's history, and the tool runs the
+runner's git and the farm-built indexer, writing `$RUNNER_TEMP/agreement.txt`. Last, the `buck2-farm`
+action runs `tools/build/mojo/graph/agreement.bxl:check` over that file. The check fails, naming the commit
+and the test unit, when a unit whose `[graph]` key a commit changes (by the key's definition) is not among those its graph inputs
+reach, or one of those is not among what the selector selects.
+
 ### Adding a target: one file per root
 
 `//ci:pr` lists its roots as literal labels, so they are committed, one empty
