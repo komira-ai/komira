@@ -152,7 +152,7 @@ def test_between_refuses_an_inclusive_it_does_not_know(tables):
     for inclusive in ("all", "none", True, None):
         _raises(
             ValueError,
-            f"between: inclusive must be one of 'both', 'neither', 'left', 'right', not {inclusive!r}",
+            "Inclusive has to be either string of 'both','left', 'right', or 'neither'.",
             lambda inclusive=inclusive: reading.between(10, 25, inclusive=inclusive),
         )
 
