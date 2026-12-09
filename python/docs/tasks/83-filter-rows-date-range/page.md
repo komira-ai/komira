@@ -1,6 +1,6 @@
 # How do I filter rows by a date range?
 
-Compare the date column with `DATE '...'` literals in `WHERE` (`BETWEEN` keeps both ends; `>=` with `<` leaves the end out), or compare a pandas-shaped column with `datetime.date` values.
+Compare the date column with `DATE '...'` literals in `WHERE` (`BETWEEN` keeps both ends; `>=` with `<` leaves the end out), or compare a pandas-shaped column with `datetime.date` values, or call its `between`.
 
 <!-- include example.py -->
 ```python
@@ -29,7 +29,8 @@ with komira.Session() as s:
         " WHERE order_date BETWEEN DATE '2026-09-03' AND DATE '2026-09-07'"
         " ORDER BY id"
     )
-    for row in both.to_arrow().to_pylist():
+    sql_both = both.to_arrow().to_pylist()
+    for row in sql_both:
         print(row)
 
     # Half-open: from a date up to, not including, seven days later.
@@ -39,13 +40,21 @@ with komira.Session() as s:
         " AND order_date < DATE '2026-09-05' + INTERVAL '7' DAY"
         " ORDER BY id"
     )
-    print([row["id"] for row in week.to_arrow().to_pylist()])
+    sql_week = [row["id"] for row in week.to_arrow().to_pylist()]
+    print(sql_week)
 
 # pandas-shaped: compare the column with datetime.date values.
 df = komira.read_csv("orders.csv")
 print(df.dtypes["order_date"])
 window = df[(df["order_date"] >= date(2026, 9, 3)) & (df["order_date"] < date(2026, 9, 10))]
 print(window[["id", "item"]].sort_values("id").materialize().to_arrow().to_pylist())
+
+# Series.between keeps both ends by default, as BETWEEN does; inclusive="left"
+# is the half-open range, from a date up to, not including, the end.
+inside = df[df["order_date"].between(date(2026, 9, 3), date(2026, 9, 7))]
+assert inside[["id", "item", "order_date"]].sort_values("id").materialize().to_arrow().to_pylist() == sql_both
+half_open = df[df["order_date"].between(date(2026, 9, 5), date(2026, 9, 12), inclusive="left")]
+assert [r["id"] for r in half_open[["id"]].sort_values("id").materialize().to_arrow().to_pylist()] == sql_week
 ```
 
 Output:
@@ -65,7 +74,7 @@ date32
 - A CSV column whose every value is `YYYY-MM-DD` reads as a DATE (`date32`), and comes back to Python as `datetime.date`.
 - `BETWEEN a AND b` means `>= a AND <= b`, so both ends are kept. The half-open form `>= start AND < next_start` has no end to get wrong when a range runs to the end of a day or a month.
 - `DATE '...' + INTERVAL '7' DAY` is worked out when the query is prepared, so the date it starts from is a literal, as in the example.
-- The pandas-shaped frame has no `Series.between` today: write the two comparisons joined with `&`, each side in parentheses.
+- `Series.between(left, right)` on the pandas-shaped frame keeps both ends, as `BETWEEN` does; `inclusive="left"` is the half-open range, and `"right"` and `"neither"` the others. A missing date is missing, not False as in pandas, so a filter drops it. The example checks both against the SQL rows. Two comparisons joined with `&`, each side in parentheses, do the same.
 - Rows come back in no promised order unless the query sorts them: add `ORDER BY` or `sort_values`.
 
 ## Related

@@ -4,8 +4,28 @@
 `is_in`, `is_between`, `abs`, the aggregates, the [windows](windows.md)
 (newer than 0.1.1623), `.str` and `.dt`, whose `truncate(every)` cuts a Date
 or a Datetime to the start of its day (`"1d"`), week from Monday (`"1w"`) or
-month (`"1mo"`), keeping its type. Expressions are built with `col`, `lit` and
+month (`"1mo"`), keeping its type. `forward_fill()` and `backward_fill()` (newer than 0.1.1623) fill a null with
+the last or next value in the frame's sort or `over(keys, order_by=...)`,
+`fill_null(strategy="forward")` and `strategy="backward"` are the same, and
+`interpolate()` puts a null between two values on the line between them by row
+position, leaving the nulls before the first and after the last. Each is a
+[window](windows.md). `limit=`, the strategies `"min"`, `"max"`, `"mean"`,
+`"zero"` and `"one"`, and `interpolate(method="nearest")` are refused by name.
+
+Expressions are built with `col`, `lit` and
 `when` (see [lazy frames](frames.md)).
+
+**Strings.** `a + b` of two strings, or of a string and a str, joins them and
+is null where either is. `concat_str(exprs, separator="")` joins a list of
+string expressions (or column names) the same way, and with
+`ignore_nulls=True` skips a null one, giving `""` when all are null; it is
+named after its first expression. `.str.strip_chars()`,
+`.str.strip_chars_start()` and `.str.strip_chars_end()` remove whitespace
+(Unicode's White_Space, as polars does) or the characters given, and
+`.str.split(by)` gives a list of the pieces per row. `.str.concat` and
+`.str.join`, which join a column into one string, are refused by name. The
+verbs that run a regular expression (`strip_chars` and `split`) take a column,
+not a computed string.
 
 **Count types.** polars answers a count as UInt32, and `komira.pl` answers
 it as Int64: `len()`, `count()`, `n_unique()`, `str.len_chars()`, and

@@ -4,7 +4,8 @@ A frame is a plan of the private node tree (komira._ops), the session it runs
 on, the sources its scans read, and whether its rows are ordered. A verb
 returns a new frame with a larger plan and runs nothing; `collect()` encodes
 the plan as a `komira.plan.v1.WirePlanEnvelope` (komira._plan) and runs it on
-the frame's session through the plan entry, `komira_plan_stream`, which
+the frame's session through the plan entry, `komira_plan_stream_run` under a
+run handle (`komira_plan_stream` on a library older than ABI 1.12), which
 answers a `Result`. No SQL text is made anywhere on this path.
 
 A reader reads its file's schema when it is called, through libkomira (the
@@ -29,6 +30,7 @@ comes back into Python.
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 
 from komira import _write
 from komira._errors import UnsupportedOperation
@@ -67,13 +69,13 @@ from komira._session import (
     default_session,
 )
 
-from . import _join, _names, _sink, _window
+from . import _join, _names, _pivot, _sink, _window
 from ._dt import truncate_unit
 from ._expr import Expr, col, lit
 from ._group import LazyGroupBy, group_keys
 from ._scope import Broadcast, Scope, Windows
 
-__all__ = ["LazyFrame", "LazyGroupBy", "concat", "scan_csv", "scan_ndjson", "scan_parquet"]
+__all__ = ["LazyFrame", "LazyGroupBy", "concat", "scan_csv", "scan_ipc", "scan_ndjson", "scan_parquet"]
 
 
 def _encoder():
@@ -93,7 +95,7 @@ def _encoder():
 class LazyFrame:
     """A lazy, polars-shaped frame: a plan, run at `collect()`.
 
-    Made by `scan_parquet`, `scan_ndjson` or `scan_csv`, and by the verbs of a
+    Made by `scan_parquet`, `scan_ndjson`, `scan_csv` or `scan_ipc`, and by the verbs of a
     frame. No verb, attribute or dunder runs a query: `len()`, `bool()`,
     `iter()` and the array protocols raise `UnsupportedOperation` naming
     `collect()`. `columns` and `schema` run nothing.
@@ -614,6 +616,22 @@ class LazyFrame:
         )
         return self._with(plan, None)
 
+    def pivot(
+        self,
+        on: str | list[str],
+        on_columns: list | tuple,
+        *,
+        index: str | list[str] | None = None,
+        values: str | list[str] | None = None,
+        aggregate_function: str | None = None,
+        maintain_order: bool = False,
+        separator: str = "_",
+        column_naming: str = "auto",
+    ) -> LazyFrame:
+        """The frame from long to wide, a column per value of `on_columns`: runs nothing (komira/pl/_pivot.py)."""
+        rest = (aggregate_function, maintain_order, separator, column_naming)
+        return _pivot.pivot_frame(self, on, on_columns, index, values, *rest)
+
     def head(self, n: int = 5) -> LazyFrame:
         """The first `n` rows of an ordered frame; of an unordered one, some
         `n` rows (rules section 7)."""
@@ -657,12 +675,16 @@ class LazyFrame:
     def _encode(self) -> bytes:
         return _encoder().encode_plan(self._plan, self._sources).SerializeToString()
 
-    def collect(self) -> Result:
+    def collect(self, *, progress: Callable[[int, int], object] | None = None) -> Result:
         """Runs the plan on the frame's session and returns its answer, a
         `Result` read once (`to_arrow`, `to_polars`, ...). Each call runs the
         plan again. A plan the engine cannot run raises `KomiraError` (or
-        `UnsupportedOperation`) with the engine's code and step."""
-        return self._session._plan_stream(self._encode())
+        `UnsupportedOperation`) with the engine's code and step.
+
+        Ctrl-C while the plan runs cancels it, and `progress`, when given, is
+        called as `progress(done, total)` with the plan segments, as
+        `DataFrame.materialize` and `Session.sql` do (libkomira ABI 1.12)."""
+        return self._session._plan_stream(self._encode(), progress)
 
     def _komira_rows(self) -> Result:
         """The frame's rows, run now: what `Session.register` registers."""
@@ -917,6 +939,19 @@ def scan_ndjson(source: str | os.PathLike[str], *, session: Session | None = Non
     path = _path_of("scan_ndjson", source)
     src = _encoder().binding_source(s._json_binding(path))
     return _scan_frame(s, path, "ndjson", src, src.binding.schema)
+
+
+def scan_ipc(source: str | os.PathLike[str], *, session: Session | None = None) -> LazyFrame:
+    """A frame of the local Arrow IPC file (Feather v2, the File format that
+    starts and ends with ARROW1) `source`, with the column types its footer
+    states, timestamp unit and timezone included. A missing file, an Arrow IPC
+    stream, a Parquet file or a column komira does not read raises here with
+    the engine's message. It runs on `session`, the process's default session
+    when None."""
+    s = _session_of(session)
+    path = _path_of("scan_ipc", source)
+    src = _encoder().binding_source(s._arrow_binding(path))
+    return _scan_frame(s, path, "arrow", src, src.binding.schema)
 
 
 def scan_csv(

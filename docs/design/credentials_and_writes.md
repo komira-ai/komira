@@ -1056,11 +1056,11 @@ is a `KomiraError` too and is **PROPOSED**.
 
 ### 12. Every SDK builds the same plan
 
-Python, TypeScript and Mojo have the same session method, in each language's own casing:
-`s.add_sql_binding(name, source)` in Python and Mojo, and `s.addSqlBinding(name, source)` in
-TypeScript. Each also binds for one call: Python with keywords of `sql` and one unnamed source;
-TypeScript with `s.sql(query, { orders_table })`, an object whose keys are reserved for sources; Mojo
-with `session.sql(query, bindings)` and a `Dict[String, Source]`. They call the same library functions, so
+Python and TypeScript have the same session method, in each language's own casing:
+`s.add_sql_binding(name, source)` in Python and `s.addSqlBinding(name, source)` in TypeScript. The
+Mojo SDK runs frames only and has no SQL call. Each also binds for one call: Python with keywords of
+`sql` and one unnamed source; TypeScript with `s.sql(query, { orders_table })`, an object whose keys
+are reserved for sources. They call the same library functions, so
 one statement over the same bindings gives the same plan bytes in each. Each has the same source and
 credential objects: `km.files`, `km.iceberg` and `catalog.table` in TypeScript, with
 `new km.AwsKeys("raw-etl", {...})` for a credential. Each encodes a source as `WireBoundSource` and a
