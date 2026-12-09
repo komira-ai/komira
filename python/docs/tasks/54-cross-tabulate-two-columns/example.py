@@ -23,7 +23,8 @@ with komira.Session() as s:
         " count(CASE WHEN priority = 'low' THEN 1 END) AS low"
         " FROM tickets GROUP BY team ORDER BY team"
     )
-    print(table.to_arrow().to_pylist())
+    sql_table = table.to_arrow().to_pylist()
+    print(sql_table)
 
     # The long form: one row per pair that occurs.
     pairs = s.sql(
@@ -48,3 +49,8 @@ wide = (
     .collect()
 )
 print(wide.to_arrow().to_pylist())
+
+# pandas-shaped: crosstab counts the rows of each pair, 0 for a pair that never
+# occurs, and finds the second column's values from the data.
+counts = komira.crosstab(df["team"], df["priority"])
+assert counts.materialize().to_arrow().to_pylist() == sql_table

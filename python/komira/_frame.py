@@ -78,6 +78,7 @@ from . import (
     _groupby,
     _merge,
     _ops,
+    _pivot,
     _refusals,
     _replace,
     _resample,
@@ -157,10 +158,19 @@ class DataFrame:
 
     def _field_of(self, node: _ops.Node, windows: Windows = ()) -> plan_pb2.WireField:
         """The field the engine derives for `node` over this frame's columns
-        and, by their placeholders, the columns of the windows `windows`."""
+        and, by their placeholders, the columns of the windows `windows`. The
+        entries are typed in order over the growing schema, so one may read
+        an earlier one; an entry that is an expression node gives its own
+        field."""
         schema = self._fields
-        if windows:
-            schema = schema + tuple(_window_field(name, win, self._fields) for name, win in windows)
+        for name, entry in windows:
+            if isinstance(entry, _ops.WindowExpr):
+                schema = schema + (_window_field(name, entry, schema),)
+            else:
+                field = _wire().pb.WireField()
+                field.CopyFrom(_encoder().expr_field(entry, schema))
+                field.name = name
+                schema = schema + (field,)
         return _encoder().expr_field(node, schema)
 
     @staticmethod
@@ -1031,6 +1041,41 @@ class DataFrame:
         (komira/_verbs.py says what is refused)."""
         return _verbs.melt_frame(self, id_vars, value_vars, var_name, value_name, col_level, ignore_index)
 
+    def pivot(self, *, columns: str, index: str = _pivot._NO_DEFAULT, values: str = _pivot._NO_DEFAULT) -> DataFrame:
+        """Runs two queries at the call (komira/_pivot.py): the distinct values
+        of `columns` and a check that no pair of `index` and `columns` has two
+        rows. The frame it returns is lazy and reads this frame again when it
+        runs: one row per `index` value, then a column per value of `columns`
+        holding the one `values` value of its cell, NULL where there is none.
+        A pair with two rows is a `ValueError`; a list of columns, a NULL value
+        of `columns` and a missing argument are refused by name."""
+        return _pivot.pivot(self, columns, index, values)
+
+    def pivot_table(
+        self,
+        values: str | None = None,
+        index: str | list[str] | None = None,
+        columns: str | None = None,
+        aggfunc: object = "mean",
+        fill_value: object = None,
+        margins: bool = False,
+        dropna: bool = True,
+        margins_name: str = "All",
+        observed: bool = True,
+        sort: bool = True,
+        **kwargs: object,
+    ) -> DataFrame:
+        """Runs a query at the call (komira/_pivot.py): the distinct values of
+        `columns`. The frame it returns is lazy and reads this frame again when
+        it runs: one row per `index` key, then a column per value of `columns`
+        holding `aggfunc` ("sum", "mean", "count", "min", "max" or `len`) of the
+        `values` column over the cell's rows, NULL for a cell with no row
+        (`fill_value` replaces it). Refused by name: a list of `values` or
+        `columns`, `margins`, `dropna=False`, `observed=False`, `sort=False`."""
+        return _pivot.pivot_table(
+            self, values, index, columns, aggfunc, fill_value, margins, dropna, margins_name, observed, sort, **kwargs
+        )
+
     def copy(self, deep: bool = True) -> DataFrame:
         """An equal frame: the same plan, on the same session. `deep` is
         accepted and changes nothing, since a plan holds no rows."""
@@ -1236,6 +1281,29 @@ def melt(
 ) -> DataFrame:
     """pandas' `melt(frame, ...)`: the same as `frame.melt(...)`."""
     return _verbs.melt_frame(frame, id_vars, value_vars, var_name, value_name, col_level, ignore_index)
+
+
+def pivot_table(
+    data: DataFrame,
+    values: str | None = None,
+    index: str | list[str] | None = None,
+    columns: str | None = None,
+    aggfunc: object = "mean",
+    fill_value: object = None,
+    margins: bool = False,
+    dropna: bool = True,
+    margins_name: str = "All",
+    observed: bool = True,
+    sort: bool = True,
+    **kwargs: object,
+) -> DataFrame:
+    """pandas' `pivot_table(data, ...)`: the same as `data.pivot_table(...)`,
+    which runs a query at the call."""
+    if not isinstance(data, DataFrame):
+        raise TypeError(f"pivot_table takes a komira DataFrame, not a {type(data).__name__}")
+    return data.pivot_table(
+        values, index, columns, aggfunc, fill_value, margins, dropna, margins_name, observed, sort, **kwargs
+    )
 
 
 # ---- readers -------------------------------------------------------------
