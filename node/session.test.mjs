@@ -1,10 +1,13 @@
 // The calls over the real libkomira: the version, the error path with the
 // session's last error, the Parquet schema, the rendered plan, a credential
-// sealed and a source bound, and the lifetime of a session. The library is loaded by path, as a host does. The
+// sealed and a source bound, the source bindings of Parquet, CSV and JSON
+// files, a plan refused by the plan calls, and the lifetime of a session. The library is loaded by path, as a host does. The
 // calls on a session return Promises (the session thread, thread.test.mjs);
 // misuse of the addon throws before anything is queued.
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import v8 from 'node:v8';
@@ -308,4 +311,91 @@ test('addSqlBinding refuses arguments of the wrong kind before anything is queue
   assert.throws(() => addon.addSqlBinding(s, 'two', source), { name: 'TypeError', code: 'KOMIRA_ARG', message: 'too few arguments' });
   await addon.freeSession(s);
   assert.throws(() => addon.addSqlBinding(s, 'two', source, null), { code: 'KOMIRA_SESSION_FREED' });
+});
+
+test('parquetSource, csvBinding and jsonBinding answer the bytes of a source that names the files and their columns', async () => {
+  const s = session();
+  const dir = mkdtempSync(path.join(tmpdir(), 'komira-addon-'));
+  try {
+    const csv = path.join(dir, 'a.csv');
+    const json = path.join(dir, 'b.ndjson');
+    writeFileSync(csv, 'region,amount\neast,120\n');
+    writeFileSync(json, '{"region":"west","amount":80}\n');
+    for (const [bytes, file, columns] of [
+      [await addon.parquetSource(s, PARQUET, 2), PARQUET, ['i64']],
+      [await addon.parquetSource(s, path.join(path.dirname(PARQUET), '*.parquet'), 0), PARQUET, ['i64']],
+      [await addon.csvBinding(s, csv, 44, true, false), csv, ['region', 'amount']],
+      [await addon.csvBinding(s, csv, 44, true, true), csv, ['region', 'amount']],
+      [await addon.jsonBinding(s, json), json, ['region', 'amount']],
+    ]) {
+      assert.ok(Buffer.isBuffer(bytes));
+      for (const want of [file, ...columns]) assert.ok(bytes.includes(want), `the bytes do not name ${want}`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true });
+    await addon.freeSession(s);
+  }
+});
+
+test('the source calls reject a URL, a missing file and an unknown Hive mode at the bind step', async () => {
+  const s = session();
+  try {
+    await assert.rejects(addon.parquetSource(s, 's3://bucket/x.parquet', 0), {
+      status: -3,
+      lastErrorCode: 'STORAGE_URL_REFUSED',
+      lastErrorStep: 2,
+    });
+    await assert.rejects(addon.parquetSource(s, PARQUET, 7), {
+      status: -3,
+      lastErrorCode: 'HIVE_PARTITIONING_UNKNOWN',
+      lastErrorStep: 2,
+    });
+    await assert.rejects(addon.csvBinding(s, '/no/such/file.csv', 44, true, false), {
+      status: -3,
+      message: /^komira_csv_binding failed \(status -3\): /,
+      lastErrorStep: 2,
+    });
+    await assert.rejects(addon.jsonBinding(s, '/no/such/file.ndjson'), {
+      status: -3,
+      message: /^komira_json_binding failed \(status -3\): /,
+      lastErrorStep: 2,
+    });
+  } finally {
+    await addon.freeSession(s);
+  }
+});
+
+test('planStream and planStreamRun reject bytes that are not a plan at decode, with no progress and the signal left alone', async () => {
+  const s = session();
+  try {
+    const notAPlan = Buffer.from('SELECT 1');
+    await assert.rejects(addon.planStream(s, notAPlan), { status: -3, lastError: /^decode: / });
+    const controller = new AbortController();
+    const seen = [];
+    await assert.rejects(addon.planStreamRun(s, notAPlan, controller.signal, (d, t) => seen.push([d, t])), {
+      status: -3,
+      message: /^komira_plan_stream_run failed \(status -3\): decode: /,
+    });
+    assert.deepEqual(seen, []);
+    // A plan refused before it runs keeps its refusal under a cancelled handle.
+    await assert.rejects(addon.planStreamRun(s, notAPlan, AbortSignal.abort()), { status: -3, lastError: /^decode: / });
+    assert.equal(await addon.registerParquet(s, 'two', PARQUET), undefined);
+  } finally {
+    await addon.freeSession(s);
+  }
+});
+
+test('sealCredential seals a credential on the session, and the library names what it refuses', async () => {
+  const s = session();
+  try {
+    const SECRET = 'not-a-real-secret-value';
+    assert.equal(await addon.sealCredential(s, { kind: 1, name: 'lake', fields: [[1, 'AKIDEXAMPLE'], [2, SECRET]] }), undefined);
+    const err = await addon.sealCredential(s, { kind: 1, name: 'x', fields: [[1, 'AKIDEXAMPLE']] }).then(
+      () => assert.fail('not refused'),
+      (e) => e,
+    );
+    assert.equal(err.message, 'komira_credential_seal failed (status -3): CREDENTIALS_INVALID: seal credential=x: AwsKeys needs secret=');
+  } finally {
+    await addon.freeSession(s);
+  }
 });
