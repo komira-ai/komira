@@ -340,6 +340,16 @@ jobs:
       # worker (release/darwin_analysis.buckconfig). Last, because the config file
       # changes the daemon's configuration; it runs whenever the farm assertion
       # was built, so a red build above does not hide its answer.
+      # A step that ran out its timeout-minutes ended its buck2 client, not the
+      # daemon's command, which goes on building; a buck2 command of another
+      # configuration waits until that one ends. So after a failed step the
+      # daemon is stopped first, and the analysis starts at once in a fresh one
+      # (which Stop buck2 stops as it stops any). After a green run the daemon
+      # is idle, and the analysis runs in it.
+      - name: stop the daemon after a failed step
+        if: failure()
+        timeout-minutes: 10
+        run: ./buck2 kill
       - name: the Mac release set configures and analyses
         timeout-minutes: 30
         if: ${{ !cancelled() && steps.assert.outcome == 'success' }}

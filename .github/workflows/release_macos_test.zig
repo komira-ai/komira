@@ -52,7 +52,11 @@
 //!    buck2-farm action with its remote assertion, only when there is a target, bounded at 60 minutes,
 //!    never with --no-remote-cache; and the part after the step `test` and before the analysis;
 //!  - pr.yml does analyse the macOS set: that line is there once, in a buck2-farm step with its remote
-//!    assertion, so a change that makes the set unanalysable fails its own pull request;
+//!    assertion, so a change that makes the set unanalysable fails its own pull request; the step runs
+//!    after a red or timed-out step (`!cancelled()`), just after a step that stops the daemon when an
+//!    earlier step failed (a step past its timeout-minutes ends its buck2 client, not the daemon's
+//!    command, and the analysis, of another configuration, would wait on it), and just before Stop
+//!    buck2, the job's last step, which runs always;
 //!  - pypi.yml, the release workflow of both wheels, runs on no pull request or merge group; its ten Linux jobs
 //!    and its nine macOS jobs (build, testpypi, testpypi-smoke, testpypi-passed, result-testpypi on a push;
 //!    promote, pypi, pypi-smoke, result-pypi on the promotion) exist once each, each macOS job gated on its
@@ -523,7 +527,8 @@ fn stepIs(ls: []const []const u8, at: usize, name: []const u8, between: []const 
 const ANALYSIS_ARGS = "          args: bxl --config-file release/darwin_analysis.buckconfig komira//release/darwin_analysis.bxl:check";
 
 /// Null if pr.yml analyses the macOS set exactly once, in a buck2-farm step that asserts the run was
-/// remote, else the refusal.
+/// remote, runs after a red step, follows the stop of the daemon after a failed step and precedes Stop
+/// buck2 as the job's last step, else the refusal.
 fn checkAnalysisStep(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
     var lines = std.ArrayList([]const u8).empty;
     var it = std.mem.splitScalar(u8, text, '\n');
@@ -542,7 +547,66 @@ fn checkAnalysisStep(ar: std.mem.Allocator, text: []const u8) !?[]const u8 {
     if (at < 2 or !std.mem.eql(u8, ls[at - 1], "        with:") or !std.mem.eql(u8, ls[at - 2], BUCK2_FARM))
         return "pr.yml analyses the macOS set outside the buck2-farm action (a step that ran an action locally would pass)";
     if (at + 1 >= ls.len or !std.mem.eql(u8, ls[at + 1], ASSERT)) return "pr.yml does not assert the analysis of the macOS set remote";
+    // the analysis step's own lines, from its name to its args
+    var start = at;
+    while (start > 0 and !std.mem.startsWith(u8, ls[start], "      - ")) start -= 1;
+    if (!has(ls[start..at], ANALYSIS_IF)) return "pr.yml's analysis of the macOS set is not if: ${{ !cancelled() && steps.assert.outcome == 'success' }} (a red or timed-out step above would hide its answer)";
+    // the step before it: the daemon stopped after a failed step, so the analysis never waits on the
+    // command of a step that ran out its timeout-minutes
+    if (!stepBefore(ls, start, &STOP_AFTER_FAILURE))
+        return "the step before pr.yml's analysis of the macOS set is not `stop the daemon after a failed step` (if: failure(), ./buck2 kill): after a timed-out step the analysis would wait on that step's buck2 command";
+    // the step after it, and the job's last: Stop buck2, whatever the outcome
+    if (!stepAfter(ls, at + 1, &STOP_ALWAYS)) return "the step after pr.yml's analysis of the macOS set is not the job's last, Stop buck2 with if: always()";
     return null;
+}
+
+/// pr.yml's analysis step's condition: it runs after a red or timed-out step, unless the run was
+/// cancelled or the remote assertion was not built.
+const ANALYSIS_IF = "        if: ${{ !cancelled() && steps.assert.outcome == 'success' }}";
+/// The step just before pr.yml's analysis step, as written (comments and blank lines left out).
+const STOP_AFTER_FAILURE = [_][]const u8{
+    "      - name: stop the daemon after a failed step",
+    "        if: failure()",
+    "        timeout-minutes: 10",
+    "        run: ./buck2 kill",
+};
+/// The job's last step, just after the analysis step, as written.
+const STOP_ALWAYS = [_][]const u8{
+    "      - name: Stop buck2",
+    "        timeout-minutes: 10",
+    "        if: always()",
+    "        run: ./buck2 kill || true",
+};
+
+fn isBlankOrComment(line: []const u8) bool {
+    return std.mem.trim(u8, line, " ").len == 0 or isComment(line);
+}
+
+/// Whether the step that ends just before line `start` (comments and blank lines left out) is `want`.
+fn stepBefore(ls: []const []const u8, start: usize, want: []const []const u8) bool {
+    var n: usize = 0;
+    var i = start;
+    while (i > 0) {
+        i -= 1;
+        if (isBlankOrComment(ls[i])) continue;
+        if (n == want.len or !std.mem.eql(u8, ls[i], want[want.len - 1 - n])) return false;
+        n += 1;
+        if (n == want.len) return true;
+    }
+    return false;
+}
+
+/// Whether the lines after line `end` (comments and blank lines left out) are `want` and then the end
+/// of the job (the end of the text or a line at less than six spaces of indent).
+fn stepAfter(ls: []const []const u8, end: usize, want: []const []const u8) bool {
+    var n: usize = 0;
+    for (ls[end + 1 ..]) |l| {
+        if (isBlankOrComment(l)) continue;
+        if (n == want.len) return !std.mem.startsWith(u8, l, "      ");
+        if (!std.mem.eql(u8, l, want[n])) return false;
+        n += 1;
+    }
+    return n == want.len;
 }
 
 /// Whether the workflow's `on:` names pull_request, pull_request_target or merge_group (the three
@@ -1343,6 +1407,9 @@ test "pr.yml analyses the macOS set once, through the buck2-farm action, and eac
     const pr = try readData(ar, &.{ "workflows", "pr.yml" });
     try t.expect((try checkAnalysisStep(ar, pr)) == null);
     const step = BUCK2_FARM ++ "\n        with:\n" ++ ANALYSIS_ARGS ++ "\n" ++ ASSERT ++ "\n";
+    const stop = STOP_AFTER_FAILURE[0] ++ "\n" ++ STOP_AFTER_FAILURE[1] ++ "\n" ++ STOP_AFTER_FAILURE[2] ++ "\n" ++ STOP_AFTER_FAILURE[3] ++ "\n";
+    const analysis_name = "      - name: the Mac release set configures and analyses\n";
+    const last = STOP_ALWAYS[0] ++ "\n" ++ STOP_ALWAYS[1] ++ "\n" ++ STOP_ALWAYS[2] ++ "\n" ++ STOP_ALWAYS[3] ++ "\n";
     const cases = [_]struct { from: []const u8, to: []const u8, want: []const u8 }{
         // the step deleted: the set is no longer analysed
         .{ .from = step, .to = "", .want = "does not analyse the release's macOS set" },
@@ -1355,8 +1422,29 @@ test "pr.yml analyses the macOS set once, through the buck2-farm action, and eac
         .{ .from = "        with:\n" ++ ANALYSIS_ARGS, .to = "        env:\n" ++ ANALYSIS_ARGS, .want = "outside the buck2-farm action" },
         // the remote assertion dropped
         .{ .from = ANALYSIS_ARGS ++ "\n" ++ ASSERT, .to = ANALYSIS_ARGS, .want = "does not assert the analysis" },
+        // skipped after a red or timed-out step, or its condition dropped
+        .{ .from = ANALYSIS_IF ++ "\n", .to = "", .want = "is not if: ${{ !cancelled()" },
+        .{ .from = ANALYSIS_IF ++ "\n", .to = "        if: ${{ success() && steps.assert.outcome == 'success' }}\n", .want = "is not if: ${{ !cancelled()" },
+        // the daemon not stopped before it: a timed-out step's buck2 command would hold it (the step
+        // deleted, its condition changed or dropped, the kill run elsewhere or another command run)
+        .{ .from = stop, .to = "", .want = "is not `stop the daemon after a failed step`" },
+        .{ .from = "        if: failure()\n", .to = "        if: cancelled()\n", .want = "is not `stop the daemon after a failed step`" },
+        .{ .from = "        if: failure()\n", .to = "", .want = "is not `stop the daemon after a failed step`" },
+        .{ .from = "        run: ./buck2 kill\n", .to = "        run: ./buck2 kill --isolation-dir mac\n", .want = "is not `stop the daemon after a failed step`" },
+        .{ .from = "        run: ./buck2 kill\n", .to = "        run: ./buck2 status\n", .want = "is not `stop the daemon after a failed step`" },
+        // a step put between the stop and the analysis (it would start a daemon the analysis waits on)
+        .{ .from = stop, .to = stop ++ "      - name: between\n        run: ./buck2 build //x:y\n", .want = "is not `stop the daemon after a failed step`" },
+        // Stop buck2 not the job's last step, not run always, or gone
+        .{ .from = last, .to = "", .want = "is not the job's last, Stop buck2" },
+        .{ .from = last, .to = "      - name: Stop buck2\n        timeout-minutes: 10\n        if: success()\n        run: ./buck2 kill || true\n", .want = "is not the job's last, Stop buck2" },
+        .{ .from = last, .to = last ++ "      - name: after\n        run: ./buck2 build //x:y\n", .want = "is not the job's last, Stop buck2" },
     };
     for (cases) |c| try expectMsg(try checkAnalysisStep(ar, try replaced(ar, pr, c.from, c.to)), c.want);
+    // the stop moved after the analysis (it would stop the daemon only once the analysis waited)
+    const after = try replaced(ar, try replaced(ar, pr, stop ++ analysis_name, analysis_name), last, stop ++ last);
+    try expectMsg(try checkAnalysisStep(ar, after), "is not `stop the daemon after a failed step`");
+    // a second job after Stop buck2 leaves it the last step of its own job
+    try t.expect((try checkAnalysisStep(ar, try std.mem.concat(ar, u8, &.{ pr, "  other:\n    runs-on: ubuntu-24.04\n" }))) == null);
 }
 
 test "pr.yml's macOS part holds its contract, and each edit that breaks it is refused with its message" {
