@@ -295,10 +295,13 @@ cxx_library(
 )
 
 # The executable, statically linked against libssl, libcrypto and zig's
-# libc++ (glibc is the only shared library it loads).
+# libc++ (glibc is the only shared library it loads). bssl_listening.c, ours,
+# defines listen(): `s_server` then prints `Listening on port <n>` on stderr
+# once it listens, the readiness line the interop tests wait for (see the
+# file).
 cxx_binary(
     name = "bssl",
-    srcs = [":ssl_src[{}]".format(f) for f in TOOL_SRCS],
+    srcs = [":ssl_src[{}]".format(f) for f in TOOL_SRCS] + ["bssl_listening.c"],
     raw_headers = [":ssl_src[{}]".format(f) for f in SSL_TOOL_HEADERS],
     compiler_flags = ["-w"],
     lang_compiler_flags = {"cxx_cpp_output": _CXX_FLAGS},

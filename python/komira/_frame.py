@@ -8,7 +8,7 @@ frame with a larger plan and runs nothing; a query runs only at the terminal
 `komira_plan_stream_run` under a run handle (`komira_plan_stream` on a library
 older than ABI 1.12). No SQL text is written or read anywhere on this path.
 
-- Readers (`read_parquet`, `read_csv`, `read_json`) read the file's schema now,
+- Readers (`read_parquet`, `read_csv`, `read_json`, `read_feather`) read the file's schema now,
   through libkomira (for `read_parquet` of a glob or a directory, the files it
   names, resolved by the engine), and build a scan that names the files
   itself; no table name is registered. They take the session as a keyword and use the process's
@@ -95,7 +95,7 @@ from ._windows import Windows, merged
 if TYPE_CHECKING:
     from .plan.v1 import plan_pb2
 
-__all__ = ["DataFrame", "concat", "melt", "read_csv", "read_json", "read_parquet"]
+__all__ = ["DataFrame", "concat", "melt", "read_csv", "read_feather", "read_json", "read_parquet"]
 
 _TERMINAL = "run it with .materialize() and read the Result"
 
@@ -1336,3 +1336,28 @@ def read_json(
     binding = session._json_binding(path)
     schema = _wire().pb.WireScanBinding.FromString(binding).schema
     return _scan_frame(session, path, "ndjson", schema, _encoder().binding_source(binding))
+
+
+def read_feather(
+    path: str | os.PathLike[str],
+    columns: list[str] | tuple[str, ...] | None = None,
+    *,
+    session: Session | None = None,
+) -> DataFrame:
+    """A frame of the local Arrow IPC file (Feather v2, the File format that
+    starts and ends with ARROW1) at `path`. Its columns and their exact types,
+    timestamp unit and timezone included, are read from the footer now, so a
+    missing file, an Arrow IPC stream, a Parquet file or a file with a column
+    komira does not read (decimal, nested, duration, ...) raises here with
+    the engine's message; the rows are read when the frame runs. `columns`
+    keeps only those columns, in that order, as pandas' `read_feather` does,
+    and a name the file lacks raises `KeyError`. Paths and `session` are as for
+    `read_parquet`."""
+    if isinstance(columns, str) or (columns is not None and not isinstance(columns, (list, tuple))):
+        raise TypeError(f"read_feather: columns must be a list of column names, not a {type(columns).__name__}")
+    session = _session_of(session)
+    path = _local_path(path)
+    binding = session._arrow_binding(path)
+    schema = _wire().pb.WireScanBinding.FromString(binding).schema
+    frame = _scan_frame(session, path, "arrow", schema, _encoder().binding_source(binding))
+    return frame if columns is None else frame[list(columns)]
