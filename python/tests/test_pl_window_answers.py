@@ -17,6 +17,12 @@ null. So each answer is held to the committed one on the rows whose key is not
 null, and komira.pl's answer is held to polars' on every row, null keys
 included.
 
+polars 1.44's `over(order_by=..., nulls_last=True)` puts a null order key
+first all the same, where its `nulls_last` and DuckDB's NULLS LAST put it
+last; komira.pl puts it last. So in the order_by spelling, polars' answer is
+not held on the rows of a partition whose order key (`ts`) is null; komira.pl's
+is held to the committed answer there too.
+
 Every value is compared exactly: a timestamp as its ticks since the epoch (a
 tms column in milliseconds, the others in microseconds), a Duration as its
 ticks, a rank by value (komira's rank is an Int64 where polars gives a UInt32).
@@ -123,6 +129,14 @@ def null_key_ids(env, name, key):
     return {r["id"] for r in t if r[key] is None}
 
 
+def null_order_partition_ids(env, name, key, order):
+    """The ids of the rows of the table `name` in a partition of `key` (not
+    null) that holds a row whose `order` is null."""
+    t = pq.read_table(env.table(name), columns=["id", key, order]).to_pylist()
+    holders = {r[key] for r in t if r[key] is not None and r[order] is None}
+    return {r["id"] for r in t if r[key] in holders}
+
+
 def hold_to_answer(env, case, table, columns, skip=frozenset(), label=None):
     """Every row of the committed answer of `case` is in `table` and nowhere
     else, and each of `columns` ((name, unit) pairs) equals the committed
@@ -141,10 +155,11 @@ def hold_to_answer(env, case, table, columns, skip=frozenset(), label=None):
             assert got[id_][name] == row[name], (label, id_, name, got[id_][name], row[name])
 
 
-def hold_equal(case, komira_table, polars_table, columns):
-    """komira.pl's answer equals polars' on every row and column."""
-    ours = by_id(komira_table, columns)
-    theirs = by_id(polars_table, columns)
+def hold_equal(case, komira_table, polars_table, columns, skip=frozenset()):
+    """komira.pl's answer equals polars' on every row and column, but the
+    rows whose id is in `skip`."""
+    ours = {i: row for i, row in by_id(komira_table, columns).items() if i not in skip}
+    theirs = {i: row for i, row in by_id(polars_table, columns).items() if i not in skip}
     assert ours == theirs, (case, ours, theirs)
 
 
@@ -157,9 +172,13 @@ def hold(env, case, program, columns, spelling=None, table="events", key="user_i
         answers.append(program(env, pl, spelling).collect().to_arrow())
     skip = null_key_ids(env, table, key) if key else frozenset()
     label = case if spelling is None else "{} ({})".format(case, spelling)
-    for who, answer in zip(("komira.pl", "polars"), answers):
-        hold_to_answer(env, case, answer, columns, skip, "{} by {}".format(label, who))
-    hold_equal(label, answers[0], answers[1], columns)
+    # polars' over(order_by=...) puts a null `ts` first (the module docstring).
+    unlike = frozenset()
+    if spelling == ORDER_BY and table == "events":
+        unlike = frozenset(null_order_partition_ids(env, table, "user_id", "ts"))
+    hold_to_answer(env, case, answers[0], columns, skip, "{} by komira.pl".format(label))
+    hold_to_answer(env, case, answers[1], columns, skip | unlike, "{} by polars".format(label))
+    hold_equal(label, answers[0], answers[1], columns, unlike)
     return answers[0]
 
 

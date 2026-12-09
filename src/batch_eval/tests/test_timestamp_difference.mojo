@@ -17,6 +17,8 @@
 #   * `d < 5`, `d <= 5`, `d = 5`, `d >= 5`, `d > 5` and `d <> 5` over a
 #     DURATION column read the literal as a count of the column's ticks, and
 #     the row that equals the literal is the edge between < and <=.
+#   * A computed difference `(a - b) OP n` reads `n` the same way, NULL
+#     where either timestamp is.
 #
 # Named errors the tests match, as substrings:
 #   "cannot subtract timestamps of different units: timestamp[us] and timestamp[ms]"
@@ -296,6 +298,26 @@ def _duration_comparisons(unit: ArrowType) raises:
     assert_equal(_select(b, BIN_LT, -5), "", u + ": d < -5")
     assert_equal(_select(b, BIN_GE, -5), "0,1,2,3", u + ": d >= -5")
     assert_equal(_select(b, BIN_EQ, 0), "1", u + ": d = 0")
+
+
+def _select_difference(batch: RecordBatch, op: UInt8, literal: Int) raises -> String:
+    var difference = Expr.binary(BIN_SUB, Expr.col_ref("a"), Expr.col_ref("b"))
+    return _rows(_eval_predicate(Expr.binary(op, difference^, Expr.literal(ScalarValue.from_int(literal))), batch))
+
+
+def test_a_computed_difference_compares_with_an_integer_literal_in_ticks() raises:
+    # a - b: 60, -60, 0, then NULL on rows 3, 4 and 5.
+    var a: List[Int64] = [100, 40, 7, 999, 50, 888]
+    var b: List[Int64] = [40, 100, 7, 1, 777, 666]
+    var a_nulls: List[Int] = [3, 5]
+    var b_nulls: List[Int] = [4, 5]
+    var batch = _pair(ArrowType.TIMESTAMP_US, a, a_nulls, ArrowType.TIMESTAMP_US, b, b_nulls)
+    assert_equal(_select_difference(batch, BIN_GT, 0), "0", "(a - b) > 0")
+    assert_equal(_select_difference(batch, BIN_GE, 0), "0,2", "(a - b) >= 0")
+    assert_equal(_select_difference(batch, BIN_LT, 0), "1", "(a - b) < 0")
+    assert_equal(_select_difference(batch, BIN_LE, -60), "1", "(a - b) <= -60")
+    assert_equal(_select_difference(batch, BIN_EQ, 60), "0", "(a - b) = 60")
+    assert_equal(_select_difference(batch, BIN_NE, 0), "0,1", "(a - b) <> 0")
 
 
 def test_a_duration_us_column_compares_with_an_integer_literal_in_ticks() raises:
