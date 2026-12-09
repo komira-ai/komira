@@ -10,7 +10,7 @@
 #   * test_an_empty_spec_is_a_series_of_no_rows: the default spec's series has
 #     no rows.
 #   * test_the_kind_is_new_and_the_version_moved: SOURCE_GENERATE_SERIES is a
-#     value no other source kind has, and the IR version is 22, the version
+#     value no other source kind has, and the IR version is 23, the version
 #     that added it.
 # =============================================================================
 
@@ -19,6 +19,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from arrow.arrow_types import ArrowType
 from physical_plan.physical_plan import (
     PHYSICAL_PLAN_IR_VERSION,
+    SOURCE_ARROW_IPC,
     SOURCE_BATCH,
     SOURCE_CONCAT,
     SOURCE_CSV,
@@ -63,11 +64,12 @@ def test_the_kind_is_new_and_the_version_moved() raises:
     var others: List[UInt8] = [
         SOURCE_PARQUET, SOURCE_BATCH, SOURCE_SINK_OUTPUT, SOURCE_CONCAT,
         SOURCE_CSV, SOURCE_UDF_STEP, SOURCE_ICEBERG, SOURCE_JSONL,
+        SOURCE_ARROW_IPC,
     ]
     for i in range(len(others)):
         assert_true(others[i] != SOURCE_GENERATE_SERIES)
-    assert_equal(Int(SOURCE_GENERATE_SERIES), 8)
-    assert_equal(PHYSICAL_PLAN_IR_VERSION, 22)
+    assert_equal(Int(SOURCE_GENERATE_SERIES), 9)
+    assert_equal(PHYSICAL_PLAN_IR_VERSION, 23)
 
 
 def main() raises:

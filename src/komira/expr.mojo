@@ -3,17 +3,24 @@
 `col("x")` names a column and `lit(1)` is a literal. An Expr compares with
 `==`, `!=`, `<`, `<=`, `>`, `>=` (an Int, Float64 or String beside it is a
 literal, and a Bool too for `==` and `!=`), combines with `&`, `|` and `~`,
-computes with `+`, `-` and `*` (an Int or Float64 on either side is a
-literal), renames with `alias`, and aggregates with `sum`, `mean`, `min`, `max`
+computes with `+`, `-`, `*`, `//` and `%` (an Int or Float64 on either side
+is a literal; `//` and `%` floor as Python's do; `+` of two String
+expressions, or of one and a String, joins them, NULL where either is), tests
+a range with `is_between`, renames with `alias`, and aggregates with `sum`, `mean`, `min`, `max`
 (over Int64 and Float64) and `count`; the package's `len()` counts rows.
 `is_null`, `is_not_null`, `fill_null` and `cast` handle NULLs and types as
 komira's Python frames do, and so do the string functions under `.str` and
-the temporal ones under `.dt`. An Expr is a value that does no I/O: its column
-names and types are checked when the frame it is part of is collected.
+the temporal ones under `.dt`. `when(...).then(...).otherwise(...)` picks a
+value by conditions, `over(...)` computes an aggregate or a `rank` per
+partition of columns, and an aggregate beside the rows of a `select`,
+`with_columns` or `filter` is broadcast over them, as in komira's Python
+frames. An Expr is a value that does no I/O: its column names and types are
+checked when the frame it is part of is collected.
 
 Its output name follows polars: a column keeps its name, an expression takes
 the name of its leftmost input (a literal's is `literal`), an aggregate takes
-its input's, `len()` is `len`, and `alias` sets it.
+its input's, `len()` is `len`, a `when` takes its first `then` value's, and
+`alias` sets it.
 """
 
 from plan_proto.plan_vocabulary import AggFn, BinaryOp, StringFn, StringOp
@@ -35,6 +42,18 @@ comptime _CAST = 13
 comptime _STR_FN = 14
 comptime _STR_OP = 15
 comptime _TRUNCATE = 16
+comptime _NULL = 17
+comptime _WHEN = 18
+comptime _OVER = 19
+comptime _RANK = 20
+# A column a verb computes for a window (komira._window): `_text` names it,
+# `_args[0]` is the expression it stands for, and `_args[1]`, when there, the
+# expression over window columns that gives its value.
+comptime _SLOT = 21
+comptime _STRIP = 22
+comptime _FLOORDIV = 23
+comptime _MODULO = 24
+comptime _BETWEEN = 25
 
 
 struct Expr(Copyable, Movable):
@@ -178,10 +197,16 @@ struct Expr(Copyable, Movable):
     def __add__(self, other: Float64) -> Expr:
         return self + lit(other)
 
+    def __add__(self, other: String) -> Expr:
+        return self + lit(other)
+
     def __radd__(self, other: Int) -> Expr:
         return lit(other) + self
 
     def __radd__(self, other: Float64) -> Expr:
+        return lit(other) + self
+
+    def __radd__(self, other: String) -> Expr:
         return lit(other) + self
 
     def __sub__(self, other: Expr) -> Expr:
@@ -213,6 +238,64 @@ struct Expr(Copyable, Movable):
 
     def __rmul__(self, other: Float64) -> Expr:
         return lit(other) * self
+
+    def __floordiv__(self, other: Expr) -> Expr:
+        """`self // other`, floored as Python's: an Int64 over two integers,
+        NULL where the divisor is 0; a Float64 when either side is one."""
+        return self._with(_FLOORDIV, 0, other.copy())
+
+    def __floordiv__(self, other: Int) -> Expr:
+        return self // lit(other)
+
+    def __floordiv__(self, other: Float64) -> Expr:
+        return self // lit(other)
+
+    def __rfloordiv__(self, other: Int) -> Expr:
+        return lit(other) // self
+
+    def __rfloordiv__(self, other: Float64) -> Expr:
+        return lit(other) // self
+
+    def __mod__(self, other: Expr) -> Expr:
+        """`self % other` with the sign of the divisor, as Python's: an Int64
+        over two integers, NULL where the divisor is 0; a Float64 when either
+        side is one."""
+        return self._with(_MODULO, 0, other.copy())
+
+    def __mod__(self, other: Int) -> Expr:
+        return self % lit(other)
+
+    def __mod__(self, other: Float64) -> Expr:
+        return self % lit(other)
+
+    def __rmod__(self, other: Int) -> Expr:
+        return lit(other) % self
+
+    def __rmod__(self, other: Float64) -> Expr:
+        return lit(other) % self
+
+    def is_between(self, lower: Expr, upper: Expr, closed: String = "both") -> Expr:
+        """Whether the value lies between `lower` and `upper`, a Boolean,
+        NULL where the value or a bound is NULL. `closed` says which bounds
+        count: "both", "left", "right" or "none"; another value is refused
+        when the frame is collected (ARGUMENT_INVALID)."""
+        var out = Expr(_kind=_BETWEEN, _text=closed)
+        out._args.append(self.copy())
+        out._args.append(lower.copy())
+        out._args.append(upper.copy())
+        return out^
+
+    def is_between(self, lower: Int, upper: Int, closed: String = "both") -> Expr:
+        """`is_between` with Int bounds."""
+        return self.is_between(lit(lower), lit(upper), closed)
+
+    def is_between(self, lower: Float64, upper: Float64, closed: String = "both") -> Expr:
+        """`is_between` with Float64 bounds."""
+        return self.is_between(lit(lower), lit(upper), closed)
+
+    def is_between(self, lower: String, upper: String, closed: String = "both") -> Expr:
+        """`is_between` with String bounds."""
+        return self.is_between(lit(lower), lit(upper), closed)
 
     def alias(self, name: String) -> Expr:
         """This expression, with the output name `name`."""
@@ -313,6 +396,66 @@ struct Expr(Copyable, Movable):
         out._bool = strict
         return out^
 
+    def over(
+        self,
+        *partition_by: String,
+        order_by: List[String] = List[String](),
+        descending: Bool = False,
+        nulls_last: Bool = False,
+        mapping_strategy: String = "group_to_rows",
+    ) -> Expr:
+        """This expression per partition of the columns `partition_by`: an
+        aggregate inside is the aggregate of its partition, broadcast over the
+        partition's rows, and a `rank` ranks within the partition. The rows
+        keep their number. `order_by` (with `descending` and `nulls_last`)
+        names columns of the frame and changes no aggregate or rank: an
+        aggregate is over the whole partition, as in polars. `collect` refuses
+        no partition key and no `order_by` (ARGUMENT_INVALID), a key named
+        twice (ARGUMENT_INVALID), a column that is not there
+        (COLUMN_NOT_FOUND), `over` inside `over`, and a `mapping_strategy`
+        other than "group_to_rows" (EXPRESSION_UNSUPPORTED)."""
+        var keys = List[String]()
+        for k in partition_by:
+            keys.append(k)
+        return self.over(
+            keys, order_by=order_by, descending=descending, nulls_last=nulls_last, mapping_strategy=mapping_strategy
+        )
+
+    def over(
+        self,
+        partition_by: List[String],
+        *,
+        order_by: List[String] = List[String](),
+        descending: Bool = False,
+        nulls_last: Bool = False,
+        mapping_strategy: String = "group_to_rows",
+    ) -> Expr:
+        """`over` with the partition keys as a list."""
+        # The partition keys, then the order keys, follow the expression; `_int`
+        # counts the partition keys. No window of this package reads rows in
+        # an order yet, so `descending` and `nulls_last` change nothing.
+        _ = descending
+        _ = nulls_last
+        var out = Expr(_kind=_OVER, _text=mapping_strategy, _int=Int64(len(partition_by)))
+        out._args.append(self.copy())
+        for k in partition_by:
+            out._args.append(col(k))
+        for k in order_by:
+            out._args.append(col(k))
+        return out^
+
+    def rank(self, method: String = "average", *, descending: Bool = False, seed: Optional[Int] = None) -> Expr:
+        """The rank of each value among the frame's rows (or, inside `over`,
+        its partition's), smallest first unless `descending`: "average" (the
+        mean of the tied ranks, a Float64), "min", "max" or "dense" (an Int64;
+        polars: UInt32). A NULL ranks NULL and takes no rank. `collect`
+        refuses "ordinal" and "random", which break ties by row order or at
+        random, a `seed`, and the rank of an aggregate
+        (EXPRESSION_UNSUPPORTED), and another method (ARGUMENT_INVALID)."""
+        var out = Expr(_kind=_RANK, _text=method, _bool=descending, _op=1 if seed else 0)
+        out._args.append(self.copy())
+        return out^
+
 
 comptime ExprStringNameSpace = Namespace[False]
 """The string functions of an `Expr`, as `expr.str` (polars' name)."""
@@ -382,6 +525,43 @@ struct Namespace[temporal: Bool](Copyable, Movable):
         _ = strict
         return self._test(StringOp.STR_CONTAINS, pattern, literal)
 
+    def _strip(self, side: Int, characters: String, given: Bool) -> Expr:
+        var out = Expr(_kind=_STRIP, _op=side, _text=characters, _bool=given)
+        out._args.append(self._of.copy())
+        return out^
+
+    def strip_chars(self) -> Expr:
+        """The string without whitespace (Unicode's White_Space, as polars
+        reads it) at either end, a String."""
+        comptime assert not Self.temporal, "strip_chars is a .str function"
+        return self._strip(0, "", False)
+
+    def strip_chars(self, characters: String) -> Expr:
+        """The string without the characters of `characters` at either end,
+        a String; the string itself when `characters` is empty."""
+        comptime assert not Self.temporal, "strip_chars is a .str function"
+        return self._strip(0, characters, True)
+
+    def strip_chars_start(self) -> Expr:
+        """The string without whitespace at its start, a String."""
+        comptime assert not Self.temporal, "strip_chars_start is a .str function"
+        return self._strip(1, "", False)
+
+    def strip_chars_start(self, characters: String) -> Expr:
+        """The string without the characters of `characters` at its start."""
+        comptime assert not Self.temporal, "strip_chars_start is a .str function"
+        return self._strip(1, characters, True)
+
+    def strip_chars_end(self) -> Expr:
+        """The string without whitespace at its end, a String."""
+        comptime assert not Self.temporal, "strip_chars_end is a .str function"
+        return self._strip(2, "", False)
+
+    def strip_chars_end(self, characters: String) -> Expr:
+        """The string without the characters of `characters` at its end."""
+        comptime assert not Self.temporal, "strip_chars_end is a .str function"
+        return self._strip(2, characters, True)
+
     def truncate(self, every: String) -> Expr:
         """Each value cut down to the start of its day (`"1d"`), of its week
         from Monday (`"1w"`) or of its month (`"1mo"`), of the input's type:
@@ -424,3 +604,95 @@ def _len() -> Expr:
     """The number of rows, an int64 named `len`. The package exports it as
     `len`, polars' name; this module keeps the builtin `len`."""
     return Expr(_kind=_LEN)
+
+
+def when(condition: Expr) -> When:
+    """The first branch of `when(...).then(...).otherwise(...)`: the value of
+    the first `then` whose condition is true, else the `otherwise` value. A
+    condition that is NULL is not true."""
+    return When(_cases=List[Expr](), _condition=condition)
+
+
+struct When(Copyable, Movable):
+    """`when(condition)` before its `then`."""
+
+    var _cases: List[Expr]
+    var _condition: Expr
+
+    def __init__(out self, *, _cases: List[Expr], _condition: Expr):
+        self._cases = _cases.copy()
+        self._condition = _condition.copy()
+
+    def then(self, value: Expr) -> Then:
+        """The value where the condition is true."""
+        var cases = self._cases.copy()
+        cases.append(self._condition.copy())
+        cases.append(value.copy())
+        return Then(_cases=cases^)
+
+    def then(self, value: Int) -> Then:
+        """The literal `value` where the condition is true."""
+        return self.then(lit(value))
+
+    def then(self, value: Float64) -> Then:
+        """The literal `value` where the condition is true."""
+        return self.then(lit(value))
+
+    def then(self, value: String) -> Then:
+        """The literal `value` where the condition is true."""
+        return self.then(lit(value))
+
+    def then(self, value: Bool) -> Then:
+        """The literal `value` where the condition is true; `collect` refuses
+        a Boolean branch (EXPRESSION_UNSUPPORTED)."""
+        return self.then(lit(value))
+
+    def then(self, value: NoneType) -> Then:
+        """NULL where the condition is true."""
+        return self.then(Expr(_kind=_NULL))
+
+
+struct Then(Copyable, Movable):
+    """`when(...).then(...)`: another `when`, or `otherwise`, which finishes
+    the expression."""
+
+    var _cases: List[Expr]
+
+    def __init__(out self, *, var _cases: List[Expr]):
+        self._cases = _cases^
+
+    def when(self, condition: Expr) -> When:
+        """The next branch, tried where no earlier condition is true."""
+        return When(_cases=self._cases, _condition=condition)
+
+    def otherwise(self, value: Expr) -> Expr:
+        """The value where no condition is true: the finished expression,
+        named after the first `then` value. The values are numbers, in
+        polars' common type of them, or strings; NULL is any type. `collect`
+        refuses a Boolean or another type of value, strings beside numbers,
+        every value NULL, and a condition that is not a Boolean
+        (EXPRESSION_UNSUPPORTED)."""
+        var out = Expr(_kind=_WHEN)
+        out._args = self._cases.copy()
+        out._args.append(value.copy())
+        return out^
+
+    def otherwise(self, value: Int) -> Expr:
+        """The literal `value` where no condition is true."""
+        return self.otherwise(lit(value))
+
+    def otherwise(self, value: Float64) -> Expr:
+        """The literal `value` where no condition is true."""
+        return self.otherwise(lit(value))
+
+    def otherwise(self, value: String) -> Expr:
+        """The literal `value` where no condition is true."""
+        return self.otherwise(lit(value))
+
+    def otherwise(self, value: Bool) -> Expr:
+        """The literal `value` where no condition is true."""
+        return self.otherwise(lit(value))
+
+    def otherwise(self, value: NoneType) -> Expr:
+        """NULL where no condition is true."""
+        return self.otherwise(Expr(_kind=_NULL))
