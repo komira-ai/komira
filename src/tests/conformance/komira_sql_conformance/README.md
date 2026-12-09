@@ -119,10 +119,16 @@ reads, so two languages cannot disagree on what komira answers:
 
 A case listed that answers as DuckDB, a case refused or differing otherwise
 than listed or not listed at all, and a line naming no case are each a
-failure, so a fix and a regression both show as a changed line. The runner
-today is the TypeScript package's, `//node:sql_conformance_test`
-([node/tests/conformance](../../../../node/tests/conformance/README.md)): its
-failure ends with the lines to add to or remove from the lists.
+failure, so a fix and a regression both show as a changed line. Two runners
+read the lists today:
+
+- the TypeScript package's, `//node:sql_conformance_test`
+  ([node/tests/conformance](../../../../node/tests/conformance/README.md)),
+  whose failure ends with the lines to add to or remove from the lists;
+- the SQL shell's `test_corpus_whole`
+  ([src/sql_shell](../../../sql_shell/README.md)), which runs every case
+  through `run_sql` and through the shell's plan door path and holds each
+  path's line to the lists, written as the TypeScript runner writes it.
 
 ## Regenerating
 
@@ -181,6 +187,7 @@ query calling a function DuckDB does not have.
 | `tests//negative/sql_oracle:corpus_tables_unlisted`, `:corpus_tables_not_created` (the self-test scenario `sql_oracle`) | the export of a corpus's tables fails, naming both lists, when its `tables.sql` creates a table `CORPUS_TABLES` leaves out, and when `CORPUS_TABLES` names one it does not create | an export that stopped holding the tables to the list, or held them in one direction only |
 | `//node:sql_conformance_test` ([node/tests/conformance](../../../../node/tests/conformance/README.md)) | every case, run through the TypeScript package's `Session.sql` on the tables as Parquet, answers as DuckDB or is refused or differs exactly as `refusals.tsv` and `differences.tsv` say; a fixture corpus with one wrong answer fails that run | a wrong answer, a new or changed refusal or difference, a fixed case still listed |
 | `//src/sql_shell:sql_shell`'s `test_corpus_slice` ([src/sql_shell](../../../sql_shell/README.md)) | the first 200 cases in byte order of `<corpus>/<case>`, each run through `run_sql` in process and through the SQL shell's library and libkomira's plan door on the tables as Parquet, answer the same canonical text or are refused with the same text, and the shell's refusals are exactly the slice's lines of `refusals.tsv` | a binder, encoder or plan door change that alters a case's answer or refusal on one path only |
+| `//src/sql_shell:sql_shell`'s `test_corpus_whole` ([src/sql_shell](../../../sql_shell/README.md)) | every case, run through `run_sql` in process and through the SQL shell's library and libkomira's plan door, answers the same canonical text or is refused with the same text by both, and each path's line of `refusals.tsv` and `differences.tsv` is the line the lists hold; the cases the shell does not yet answer as `run_sql` are listed beside the test (`corpus_gaps.tsv`) with the shell's refusal | a binder, encoder, optimizer or plan door change that alters any case's answer, a column's type or a refusal, on one path or on both; a list line left behind |
 
 ## Function coverage
 

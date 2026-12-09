@@ -354,6 +354,7 @@ LIBRARIES = [
     "//src/tests/e2e/komira_tls_interop_e2e:komira_tls_interop_e2e",
     "//src/tests/e2e/komira_udf_e2e:komira_udf_e2e",
     "//src/tests/e2e/sql_e2e:sql_e2e",
+    "//src/tests/helpers/komira_corpus_answer:komira_corpus_answer",
     "//src/tests/helpers/komira_iceberg_test_tables:komira_iceberg_test_tables",
     "//src/tests/helpers/komira_mail_test_support:komira_mail_test_support",
     "//src/tests/helpers/komira_plan_harness:komira_plan_harness",

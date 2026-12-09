@@ -22,6 +22,12 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #   process and through the shell and libkomira's plan door: equal canonical
 #   answers, or equal refusal text, and the shell's refusals exactly the
 #   slice's lines of the corpus's `refusals.tsv`.
+# - test_corpus_whole: every case of the corpus through both paths, with
+#   both of its lists: equal canonical answers or equal refusal text, and
+#   each path's line of `refusals.tsv` and `differences.tsv` (its answer
+#   written as the corpus writes DuckDB's, komira_corpus_answer) the line the
+#   lists hold; the cases the shell does not yet answer as `run_sql` are
+#   `tests/corpus_gaps.tsv`, each held to the shell's refusal word for word.
 # - test_library: the checks before libkomira is used and every way a
 #   refusal of the plan door is read, against komira's stand-in libraries.
 # - test_shell: queries, COPY files and refusals against libkomira itself,
@@ -31,12 +37,13 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #
 # `deps` is the full transitive closure of the imports: sql, parquet_footers
 # and plan_wire with theirs. sdk_exec (the engine's `run_sql`, the old path
-# the tests compare with), komira_plan_harness (the canonical result text)
-# and runtime_paths are for the welded tests only.
+# the tests compare with), komira_corpus_answer (an answer as the corpus
+# writes DuckDB's), komira_plan_harness (the canonical result text) and
+# runtime_paths are for the welded tests only.
 _CONFORMANCE = "//src/tests/conformance/komira_sql_conformance:"
 
-# The corpus as its runners read it: every case, the refusal list, and every
-# corpus's tables as Parquet.
+# The corpus as its runners read it: every case and its answer, the refusal
+# list, and every corpus's tables as Parquet.
 _CORPUS_DATA = {
     "cases": _CONFORMANCE + "cases_tree",
     "refusals.tsv": _CONFORMANCE + "refusals.tsv",
@@ -116,15 +123,21 @@ mojo_library(
     lib_dirs = ["//src/so:libkomira[mojo_host_dist]"],
     test_data = {
         "tests/test_corpus_slice.mojo": _CORPUS_DATA,
+        "tests/test_corpus_whole.mojo": _CORPUS_DATA | {
+            "corpus_gaps.tsv": "tests/corpus_gaps.tsv",
+            "differences.tsv": _CONFORMANCE + "differences.tsv",
+        },
         "tests/test_library.mojo": _STANDINS,
     },
     test_deps = [
         "//src/sdk_exec:sdk_exec",
+        "//src/tests/helpers/komira_corpus_answer:komira_corpus_answer",
         "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
         "//tools/build/mojo/runtime_paths:runtime_paths",
     ],
     test_srcs = [
         "tests/test_corpus_slice.mojo",
+        "tests/test_corpus_whole.mojo",
         "tests/test_library.mojo",
         "tests/test_shell.mojo",
         "tests/test_statement.mojo",
