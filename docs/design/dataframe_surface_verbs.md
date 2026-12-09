@@ -83,13 +83,14 @@ polars-shaped (`kpl`):
 
 ### `between`
 
-Plan: the two comparisons `between_of` and the SQL parser build, not `EXPR_BETWEEN`.
+Plan: the two comparisons `between_of` and the SQL parser build, not `EXPR_BETWEEN`. The pandas-shaped
+`s.between` builds them with `inclusive` choosing `>=` or `>` and `<=` or `<`.
 
 Engine today: in its node; the cell stays empty (see [Grounding](#grounding-that-no-surface-reaches)).
 
 pandas-shaped (`km`):
 
-- `s.between(lo, hi, inclusive="both")` (not built)
+- `s.between(lo, hi, inclusive="both")`; missing where the value or a bound is missing
 
 polars-shaped (`kpl`):
 
@@ -103,9 +104,9 @@ Engine today: in its node.
 
 pandas-shaped (`km`):
 
-- `s.case_when(caselist)` (not built)
-- `s.mask(cond, other)`, `other` required (not built)
-- `s.where(cond, other)`, `other` required (not built)
+- `s.case_when(caselist)`; a row no condition holds for keeps the Series' value
+- `s.mask(cond, other=None)`; the value where `cond` is not true, else `other`
+- `s.where(cond, other=None)`; the value where `cond` is true, else `other`
 
 polars-shaped (`kpl`):
 
@@ -151,12 +152,12 @@ pandas-shaped (`km`):
 - `|`
 - `~`
 - comparisons
-- operator `%` (not built)
+- operator `%`
 - operator `**` (not built)
 - operator `*`
 - operator `+`
 - operator `-`
-- operator `//` (not built)
+- operator `//`
 - operator `/`
 - unary `-`
 
@@ -555,23 +556,26 @@ polars-shaped (`kpl`):
 
 ### `scan_arrow_ipc`
 
-Plan: SCAN, `SOURCE_ARROW`.
+Plan: SCAN of the `komira.arrow.ipc` binding (`SOURCE_ARROW`).
 
-Engine today: refused at lower.
+Engine today: cut (`SOURCE_ARROW_IPC`, one local Arrow IPC file; a stream is refused). The cut reads one local
+File-format file (`ARROW1` magic) whose columns are booleans, integers, floats, strings, binary, dates, times of
+seconds to nanoseconds, timestamps with or without a timezone, or dictionary-encoded strings; any other column
+type is refused when the file is bound.
 
 pandas-shaped (`km`):
 
-- `km.read_feather(path)` (not built)
+- `km.read_feather(path, columns=None, *, session=None)`
 
 polars-shaped (`kpl`):
 
-- `kpl.scan_ipc(path)` (not built)
+- `kpl.scan_ipc(source, *, session=None)`
 
 ### `scan_avro`
 
 Plan: SCAN, `SOURCE_AVRO`.
 
-Engine today: refused at lower.
+Engine today: refused at lower, with `LOWERING_UNCUTTABLE_NODE: Scan (a avro source) is not cut`.
 
 pandas-shaped (`km`):
 
@@ -655,11 +659,11 @@ polars-shaped (`kpl`):
 
 Plan: SCAN, `SOURCE_ORC`.
 
-Engine today: refused at lower.
+Engine today: refused at lower, with `LOWERING_UNCUTTABLE_NODE: Scan (a orc source) is not cut`.
 
 pandas-shaped (`km`):
 
-- `km.read_orc(path)` (not built)
+- `km.read_orc(path)` (not built): refused by name in the Python skin before a plan is built
 
 polars-shaped (`kpl`):
 
@@ -721,22 +725,42 @@ Plan: `EXPR_STRING_OP`, `EXPR_STRING_FN`, `EXPR_STRING_FN_N`, `EXPR_SUBSTRING`.
 
 Engine today: in its node.
 
+The joining, trimming and splitting verbs are built from nodes the engine
+runs (python/komira/_text.py), and add none: a join is `concat` under a CASE
+whose arm for a NULL operand is that operand (the engine's `concat` skips a
+NULL, and the plan has no string NULL literal), `concat_str(ignore_nulls=True)`
+is `concat_ws`; a strip is a regular-expression replace of every run of the
+characters at the end or ends (the engine's `trim` removes spaces only); a
+split into columns is one regular-expression extract per piece, NULL past a
+string's last piece (a CASE over `like`, `extract` and `substr`); a split into
+a list is `split_to_array`; a partition is two extracts and a CASE over
+`strpos`. Those that run a regular expression take a column.
+
 pandas-shaped (`km`):
 
-- `+` of strings, which builds an arithmetic `add`, not a concatenation
+- `+` of strings, a concatenation, NULL where either side is
+- `df[[names]] = pieces`, the columns of a frame a `.str` verb made
+- `s.str.cat(others, sep, na_rep)`
 - `s.str.contains(p, regex=False)`
 - `s.str.endswith`
+- `s.str.extract(p)`, a frame with a column per group
 - `s.str.len`
 - `s.str.lower`
+- `s.str.lstrip`
 - `s.str.pad`
+- `s.str.partition(sep)`
 - `s.str.replace(p, v, regex=False)`
+- `s.str.rstrip`
 - `s.str.slice`
+- `s.str.split(p)`, a list per row
+- `s.str.split(p, n=n, expand=True)`, a frame of `n + 1` columns
 - `s.str.startswith`
-- `s.str.strip` (not built), refused by name
+- `s.str.strip`
 - `s.str.upper`
 
 polars-shaped (`kpl`):
 
+- `+` of strings, a concatenation, null where either side is
 - `expr.str.contains(p, literal=True)`
 - `expr.str.ends_with`
 - `expr.str.len_bytes` (not built)
@@ -745,11 +769,14 @@ polars-shaped (`kpl`):
 - `expr.str.pad_start` (not built)
 - `expr.str.replace(p, v, literal=True)` (not built)
 - `expr.str.slice` (not built)
+- `expr.str.split(by)`
 - `expr.str.starts_with`
-- `expr.str.strip_chars` (not built)
+- `expr.str.strip_chars`
+- `expr.str.strip_chars_end`
+- `expr.str.strip_chars_start`
 - `expr.str.to_lowercase`
 - `expr.str.to_uppercase`
-- `kpl.concat_str(exprs, separator=...)` (not built)
+- `kpl.concat_str(exprs, separator=..., ignore_nulls=...)`
 
 ### `subquery`
 
@@ -915,8 +942,11 @@ Engine today: cut; a key or argument type the window sink does not serve is refu
 
 pandas-shaped (`km`):
 
+- `.bfill()` on an ordered frame
 - `.cumsum()` on an ordered frame
 - `.diff(periods)` on an ordered frame
+- `.ffill()` on an ordered frame
+- `.interpolate()` on an ordered frame
 - `.pct_change(periods)` on an ordered frame
 - `.rank(method="min"|"dense")`
 - `.rolling(n, min_periods=1).mean()` on an ordered frame
@@ -926,12 +956,15 @@ pandas-shaped (`km`):
 
 polars-shaped (`kpl`):
 
+- `backward_fill` with an order (`order_by=` or an ordered frame)
 - `cum_count` with an order (`order_by=` or an ordered frame)
 - `cum_max` with an order (`order_by=` or an ordered frame)
 - `cum_min` with an order (`order_by=` or an ordered frame)
 - `cum_sum` with an order (`order_by=` or an ordered frame)
 - `diff(n, null_behavior="ignore")` with an order (`order_by=` or an ordered frame)
 - `expr.over(keys)`
+- `forward_fill` with an order (`order_by=` or an ordered frame)
+- `interpolate` with an order (`order_by=` or an ordered frame)
 - `rank(method="min"|"max"|"dense"|"average")`
 - `rolling_max` with an order (`order_by=` or an ordered frame)
 - `rolling_mean` with an order (`order_by=` or an ordered frame)
@@ -1033,13 +1066,11 @@ A verb that does exist but refuses some arguments, or an unordered frame, is not
 
 | name | message |
 |---|---|
-| `crosstab` | `komira.<name>() is not supported yet: the plan has no node for it` |
 | `get_dummies` | `komira.<name>() is not supported yet: the plan has no node for it` |
 | `Index` | `komira frames have no index` |
 | `merge_ordered` | `merge_ordered() fills by row order, which a frame does not have; use merge() then sort_values()` |
 | `MultiIndex` | `komira frames have no index` |
 | `NamedAgg` | `use a tuple: agg(out=("column", "func"))` |
-| `pivot_table` | `komira.<name>() is not supported yet: the plan has no node for it` |
 | `RangeIndex` | `komira frames have no index` |
 | `to_datetime` | `komira.<name>() is not supported; cast a column with s.astype(...)` |
 | `to_numeric` | `komira.<name>() is not supported; cast a column with s.astype(...)` |
@@ -1066,7 +1097,7 @@ scan), the second points at `Session.register` of a table pyarrow reads.
 | name | on | message |
 |---|---|---|
 | `at` | both | `.<name> selects by index label or position, and komira frames have no index: filter with df[pred], or sort_values(...).head(n)` |
-| `bfill` | both | `.<name>() is not supported yet` |
+| `bfill` | `DataFrame` | `DataFrame.<name>() of every column is not supported yet: take one column, as df["column"].<name>()` |
 | `cat` | `Series` | `the .<name> accessor is not supported: komira has no categorical or sparse dtype` |
 | `collect` | `DataFrame` | `.collect() is the polars-shaped skin's word; this frame runs at .materialize()` |
 | `compute` | `DataFrame` | `.compute() is dask's word; this frame runs at .materialize()` |
@@ -1076,12 +1107,12 @@ scan), the second points at `Session.register` of a table pyarrow reads.
 | `eval` | `DataFrame` | `.<name>() takes an expression as text, which komira does not parse; write df[df["a"] > 1]` |
 | `expanding` | both | `.<name>() is not supported yet` |
 | `explode` | `DataFrame` | `.<name>() is not supported yet: the plan has no node for it` |
-| `ffill` | both | `.<name>() is not supported yet` |
+| `ffill` | `DataFrame` | `DataFrame.<name>() of every column is not supported yet: take one column, as df["column"].<name>()` |
 | `iat` | both | `.<name> selects by index label or position, and komira frames have no index: filter with df[pred], or sort_values(...).head(n)` |
 | `iloc` | both | `.<name> selects by index label or position, and komira frames have no index: filter with df[pred], or sort_values(...).head(n)` |
 | `index` | both | `komira frames have no index` |
 | `info` | `DataFrame` | `.<name>() reports on a pandas object; run with materialize(), then call to_pandas().<name>()` |
-| `interpolate` | both | `.<name>() is not supported yet` |
+| `interpolate` | `DataFrame` | `DataFrame.<name>() of every column is not supported yet: take one column, as df["column"].<name>()` |
 | `item` | both | `.<name> needs the rows: run the frame with materialize(), then convert the Result with to_pandas()` |
 | `items` | both | `.<name> needs the rows: run the frame with materialize(), then convert the Result with to_pandas()` |
 | `iterrows` | both | `.<name> needs the rows: run the frame with materialize(), then convert the Result with to_pandas()` |
@@ -1090,8 +1121,6 @@ scan), the second points at `Session.register` of a table pyarrow reads.
 | `loc` | both | `.<name> selects by index label or position, and komira frames have no index: filter with df[pred], or sort_values(...).head(n)` |
 | `memory_usage` | `DataFrame` | `.<name>() reports on a pandas object; run with materialize(), then call to_pandas().<name>()` |
 | `pct_change` | `DataFrame` | `DataFrame.<name>() of every column is not supported yet: take one column, as df["column"].<name>()` |
-| `pivot` | `DataFrame` | `.<name>() is not supported yet: the plan has no node for it` |
-| `pivot_table` | `DataFrame` | `.<name>() is not supported yet: the plan has no node for it` |
 | `plot` | both | `.plot needs the rows: use materialize().to_pandas().plot` |
 | `query` | `DataFrame` | `.<name>() takes an expression as text, which komira does not parse; write df[df["a"] > 1]` |
 | `reindex` | both | `komira frames have no index` |

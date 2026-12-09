@@ -38,7 +38,7 @@ library's run call does not exist yet.
   dependency with the Arrow terminals, as decision 7 lists.
 - It has no dependency on any other distribution: the Mojo runtime libraries are in the wheel (decision 6).
 - The calls of ABI 1.1 that return protobuf bytes or plan text (`komira_parquet_schema`,
-  `komira_csv_binding`, `komira_json_binding`, `komira_plan_render`) are bound only as private methods of
+  `komira_csv_binding`, `komira_json_binding`, `komira_plan_render`), and `komira_arrow_binding` (1.13), are bound only as private methods of
   `komira._native.Native`: they have no Python type yet and no public API.
 - The loader accepts any minor of ABI major 1. A call added in a later minor than the library's is
   missing, and raises `KomiraError` when it is used, so one wheel loads on 1.1 and on later minors.

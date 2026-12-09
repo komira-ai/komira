@@ -557,11 +557,17 @@ tests, of which a pull request builds only the examples' twins the change reache
   binary file". Configuring and analysing run no action, so
   nothing is built for macOS and no macOS worker is asked for anything; the config file
   registers the macOS execution platform with a property set that names no worker, which
-  configuration needs and nothing uses. The step fails with buck2's own message (or, for a
+  configuration needs and nothing uses. The step runs after a red or timed-out step too, so a red
+  build does not hide its answer. A step that ran out its `timeout-minutes` ends its buck2 client,
+  not the daemon's command, and a buck2 command of another configuration waits until that command
+  ends; so the step before the analysis, `stop the daemon after a failed step` (`if: failure()`),
+  runs `./buck2 kill`, and after a failed step the analysis starts at once in a fresh daemon, which
+  `Stop buck2`, the job's last step, stops. The step fails with buck2's own message (or, for a
   Zig tool built for the wrong platform, with the tool, its triple and its platform), naming the
   target and the dependency. A failure that only a build shows (a compile, a welded test)
   is seen by the macOS part, for the libraries the change reaches. `//:release_macos_cases` holds that this
-  step is in `pr.yml` once, through the `buck2-farm` action with its assertion, that it and the
+  step is in `pr.yml` once, through the `buck2-farm` action with its assertion, after a red step,
+  between the stop of the daemon after a failed step and `Stop buck2`, that it and the
   lines of `pr.yml`'s macOS part are the only lines of a pull request workflow that name the macOS
   set, and that the workflow's harness step builds exactly `DARWIN_PYTHON_HARNESS`.
 - **On the farm's Macs, not a hosted runner.** The job runs on the same ubuntu
@@ -2072,6 +2078,19 @@ The repository's branch settings require the check **`pr / check`**.
 trigger, the job's condition, the concurrency group, that the change step runs
 the change tool with the event and the group base, and the job's bound below the
 queue's check timeout, and that no other workflow has a job `check`.
+
+### Selector agreement
+
+After the README e2e guard cases, and before the tests, four steps hold the affected-target selector to the
+graph of the Mojo libraries over landed commits
+([tools/build/mojo/graph/README.md](../tools/build/mojo/graph/README.md#selector-agreement)). The steps
+build `//tools/build/mojo/graph:agreement` and `//tools/build/mojo/graph:syntactic` on the farm, as the
+change tool is built. Next, the runner runs the agreement tool over the commits of
+`tools/build/mojo/graph/agreement/commits.list`: the checkout holds main's history, and the tool runs the
+runner's git and the farm-built indexer, writing `$RUNNER_TEMP/agreement.txt`. Last, the `buck2-farm`
+action runs `tools/build/mojo/graph/agreement.bxl:check` over that file. The check fails, naming the commit
+and the test unit, when a unit whose `[graph]` key a commit changes (by the key's definition) is not among those its graph inputs
+reach, or one of those is not among what the selector selects.
 
 ### Adding a target: one file per root
 
