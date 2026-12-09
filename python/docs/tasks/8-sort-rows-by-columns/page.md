@@ -1,6 +1,6 @@
 # How do I sort rows by one or more columns?
 
-Name the keys in `ORDER BY`, each with `DESC` where it should run downwards, or call `sort_values` on a pandas-shaped frame or `sort` on a polars-shaped one with a list of columns and a list of directions.
+Call `sort_values` on a pandas-shaped frame or `sort` on a polars-shaped one with a list of columns and a list of directions.
 
 <!-- include example.py -->
 ```python
@@ -25,22 +25,17 @@ def names(result):
     return result.to_arrow()["name"].to_pylist()
 
 
-# SQL: ORDER BY lists the keys, each with its own direction. A NULL sorts
-# last in both directions unless the key says NULLS FIRST.
-with komira.Session() as s:
-    s.register_csv("scores", "scores.csv")
-    rows = s.sql("SELECT name, team, score FROM scores ORDER BY team, score DESC")
-    for row in rows.to_arrow().to_pylist():
-        print(row)
-    print(names(s.sql("SELECT name, score FROM scores ORDER BY score DESC NULLS FIRST, name")))
-
 # pandas-shaped: one direction per key, and NULLs last unless na_position="first".
 df = komira.read_csv("scores.csv")
-print(names(df.sort_values(["team", "score"], ascending=[True, False]).materialize()))
+by_team = df.sort_values(["team", "score"], ascending=[True, False]).materialize()
+for row in by_team.to_arrow().to_pylist():
+    print(row)
 print(names(df.sort_values(["score", "name"], ascending=[False, True], na_position="first").materialize()))
+print(names(by_team))
 
 # polars-shaped: nulls come first unless nulls_last=True.
 lf = kpl.scan_csv("scores.csv")
+print(names(lf.sort(["score", "name"], descending=[True, False]).collect()))
 print(names(lf.sort(["team", "score"], descending=[False, True]).collect()))
 print(names(lf.sort(["team", "score"], descending=[False, True], nulls_last=True).collect()))
 ```
@@ -64,9 +59,9 @@ Output:
 
 ## Notes
 
-- Every key has its own direction: `ORDER BY team, score DESC`, `ascending=[True, False]` in `sort_values`, `descending=[False, True]` in `sort`.
+- Every key has its own direction: `ascending=[True, False]` in `sort_values`, `descending=[False, True]` in `sort`.
 - Rows that tie on every key come out in no promised order, because no sort is stable. Add a column that breaks the ties, as `name` is added above.
-- Where NULLs go depends on the skin. SQL and `sort_values` put NULLs last in both directions; `NULLS FIRST` and `na_position="first"` move them to the front. polars puts them first, and `nulls_last=True` moves them to the end. `na_position` applies to every key of the call; `nulls_last` takes one bool for all keys or a list with one per key.
+- Where NULLs go depends on the skin. `sort_values` puts NULLs last in both directions; `na_position="first"` moves them to the front. polars puts them first, and `nulls_last=True` moves them to the end. `na_position` applies to every key of the call; `nulls_last` takes one bool for all keys or a list with one per key.
 - `sort_values(kind="stable")`, `sort_values(kind="mergesort")` and `sort(maintain_order=True)` are refused, because they ask for a stable sort; `sort_values(inplace=True)` and `sort_values(key=...)` are refused too. Sort by more columns, or assign the sort key as a column first and sort by it.
 - `sort_index` is refused, since a komira frame has no index. `sort_values` and `sort` return a new frame; the order holds when the frame runs at `materialize()` or `collect()`.
 - A sorted frame keeps its order through `head`, a filter and a column selection that keeps the sort columns, so `sort_values("score", ascending=False).head(3)` gives the three highest scores.
