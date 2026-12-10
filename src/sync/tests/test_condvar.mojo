@@ -58,8 +58,11 @@ struct _CountingClock(Clock, Copyable, Movable, Deinitable):
         self.reads = ArcPointer(_Reads())
 
     def now_ns(self) -> UInt64:
+        # Counted after the reading is taken: a count of n means n readings
+        # whose values are already fixed.
+        var now = self.manual.now_ns()
         _ = self.reads[].n.fetch_add(Int64(1))
-        return self.manual.now_ns()
+        return now
 
     def read_count(self) -> Int64:
         return self.reads[].n.load()
@@ -73,6 +76,7 @@ struct _Cells(Movable):
     var deadline_ns: UInt64
     var returned: AtomicI32  # 1 once the waiter's wait has returned
     var signalled: AtomicI32  # 1 when that wait said it was signalled
+    var early: AtomicI32  # 1 when the driver saw the wait end too soon
 
     def __init__(out self, start_ns: UInt64, deadline_ns: UInt64):
         self.cv = Condvar()
@@ -80,6 +84,7 @@ struct _Cells(Movable):
         self.deadline_ns = deadline_ns
         self.returned = AtomicI32(Int32(0))
         self.signalled = AtomicI32(Int32(0))
+        self.early = AtomicI32(Int32(0))
 
 
 def _yield():
@@ -104,12 +109,12 @@ struct _SignalDriver[o: MutOrigin](ForkJoinBody):
         if tid == 0:
             _wait_as_the_waiter(c)
             return
-        # The waiter has read the clock: it is inside its wait.
+        # The waiter has read the clock: it is inside its wait. What the
+        # driver sees is recorded and checked after the join, so a wait that
+        # ended too soon fails the test instead of leaving the waiter alone.
         while c.clock.read_count() == Int64(0):
             _yield()
-        assert_equal(
-            c.returned.load(), Int32(0), "the wait ended before any signal"
-        )
+        c.early.store(c.returned.load())
         c.cv.notify()
 
 
@@ -119,6 +124,7 @@ def test_signal_wakes_a_waiter() raises:
     var cells = _Cells(start_ns=UInt64(1_000), deadline_ns=UInt64.MAX)
     var body = _SignalDriver(Pointer(to=cells))
     fork_join(body, 2)
+    assert_equal(cells.early.load(), Int32(0), "the wait ended before any signal")
     assert_equal(cells.returned.load(), Int32(1), "the waiter did not return")
     assert_equal(
         cells.signalled.load(), Int32(1), "the wait did not say it was signalled"
@@ -145,11 +151,7 @@ struct _TimeDriver[o: MutOrigin](ForkJoinBody):
         # with the manual clock still short of the limit.
         while c.clock.read_count() < Int64(4) and c.returned.load() == Int32(0):
             _yield()
-        assert_equal(
-            c.returned.load(),
-            Int32(0),
-            "the wait ended before the clock reached its limit",
-        )
+        c.early.store(c.returned.load())
         # Exactly to the limit: a limit that has been reached has passed.
         c.clock.manual.advance_ns(c.deadline_ns - c.clock.manual.now_ns())
 
@@ -158,6 +160,11 @@ def test_time_limit_wakes_a_waiter() raises:
     var cells = _Cells(start_ns=UInt64(5_000), deadline_ns=UInt64(6_000))
     var body = _TimeDriver(Pointer(to=cells))
     fork_join(body, 2)
+    assert_equal(
+        cells.early.load(),
+        Int32(0),
+        "the wait ended before the clock reached its limit",
+    )
     assert_equal(cells.returned.load(), Int32(1), "the waiter did not return")
     assert_equal(
         cells.signalled.load(), Int32(0), "a wait nobody signalled said it was"
@@ -209,9 +216,10 @@ def test_a_passed_limit_ends_the_wait() raises:
 
 
 def test_monotonic_clock_wait_ends_by_its_limit() raises:
+    # The one test of the production clock: the wait's time limit read from
+    # `MonotonicClock`, one millisecond ahead of the machine's clock.
     var cv = Condvar()
     var clock = MonotonicClock()
-    # One millisecond ahead of the machine's clock.
     var deadline = clock.now_ns() + UInt64(1_000_000)
     assert_false(cv.wait_until(clock, deadline), "nobody signalled this wait")
     assert_true(
