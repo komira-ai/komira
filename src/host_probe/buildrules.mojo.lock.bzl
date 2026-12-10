@@ -77,6 +77,21 @@ GRAPH_JSON = r'''{
       "key": "f3dc10605a30051f98100fd9ae4e6bacf11e0035b8ae4f826a9ce2e0332e81c1"
     },
     {
+      "id": "komira-ai/host_probe@0.1.0#mojo1.1.0/test:src/host_probe/tests/test_service_worker_count.mojo",
+      "package": "komira-ai/host_probe",
+      "import": "host_probe",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/host_probe/tests/test_service_worker_count.mojo", "sha256": "b23f10bfcc01de3d0838eececf4a8b3e8bb8b1252e378b67c760f3718e4dbeb4"}
+      ],
+      "deps": ["komira-ai/host_probe@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_service_worker_count.pass"],
+      "key": "682783259d5e371d6fe7716e3a9d662ec2e29741e81690df35f9ce9ae30dbd3b"
+    },
+    {
       "id": "komira-ai/host_probe@0.1.0#mojo1.1.0/test:src/host_probe/tests/test_thp_frozen.mojo",
       "package": "komira-ai/host_probe",
       "import": "host_probe",
@@ -238,6 +253,21 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "key": "41b87b885d8613baa43e4fc152010716707975691dd723c2e0275f6b7c323c5d"
     },
     {
+      "id": "komira-ai/host_probe@0.1.0#mojo1.1.0/test:src/host_probe/tests/test_service_worker_count.mojo",
+      "package": "komira-ai/host_probe",
+      "import": "host_probe",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/host_probe/tests/test_service_worker_count.mojo", "sha256": "b23f10bfcc01de3d0838eececf4a8b3e8bb8b1252e378b67c760f3718e4dbeb4"}
+      ],
+      "deps": ["komira-ai/host_probe@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_service_worker_count.pass"],
+      "key": "396880a753d94091f80d6ed4b1283395ab975d861d3f669407cb7de1e2c274ac"
+    },
+    {
       "id": "komira-ai/host_probe@0.1.0#mojo1.1.0/test:src/host_probe/tests/test_thp_frozen.mojo",
       "package": "komira-ai/host_probe",
       "import": "host_probe",
@@ -394,6 +424,21 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_proc_probe.pass"],
       "key": "b6484c8538f47514035b6ce6952505f541239baf540d2367fbd3134b4c7861e9"
+    },
+    {
+      "id": "komira-ai/host_probe@0.1.0#mojo1.1.0/test:src/host_probe/tests/test_service_worker_count.mojo",
+      "package": "komira-ai/host_probe",
+      "import": "host_probe",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/host_probe/tests/test_service_worker_count.mojo", "sha256": "b23f10bfcc01de3d0838eececf4a8b3e8bb8b1252e378b67c760f3718e4dbeb4"}
+      ],
+      "deps": ["komira-ai/host_probe@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_service_worker_count.pass"],
+      "key": "3728f7d89a87f945fb2d00162049f2f377a56738a6f83ae6b1af22ad6f3b4d3a"
     },
     {
       "id": "komira-ai/host_probe@0.1.0#mojo1.1.0/test:src/host_probe/tests/test_thp_frozen.mojo",
