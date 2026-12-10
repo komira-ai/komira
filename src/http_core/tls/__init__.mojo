@@ -11,6 +11,9 @@
 # Exports:
 #   - `TlsConfig`     — per-server cert + ALPN
 #   - `TlsConnection` — per-conn TLS state
+#   - `ServerTls`     — a server's TLS: optional client certificate from a CA
+#                       file, certificate and key swapped without a restart
+#   - `client_cert_chain` — the chain a client presented, leaf first (DER)
 #   - `PeerKeyUpdate` / `KeyUpdateCounts` — TLS 1.3 key update values
 #   - `TLS_OUTCOME_*` — 3-state handshake/IO result enum
 #   - `CONN_STATE_TLS_*` — L0 state-machine variants (extends transport)
@@ -48,3 +51,4 @@ from .s2n_shim import (
     s2n_strerror_message,
     tls_init,
 )
+from .server_tls import ServerTls, client_cert_chain

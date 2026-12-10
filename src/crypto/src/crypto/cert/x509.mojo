@@ -34,6 +34,10 @@
 #     (OID + string value).
 #   * `x509_parse_certificate(der: Span[UInt8, _]) raises -> X509Certificate`
 #   * `x509_find_extension(cert, oid) -> Optional[Extension]` (helper).
+#   * `x509_subject_alt_names(cert)`, `x509_extended_key_usage(cert)`,
+#     `x509_basic_constraints(cert)` — three extensions decoded
+#     (`SubjectAltNames`, `ExtendedKeyUsage`, `BasicConstraints`), None when
+#     absent; `x509_oid_kp_server_auth()` / `x509_oid_kp_client_auth()`.
 #
 # # Out of scope
 #
@@ -478,11 +482,234 @@ def x509_find_extension(
     OID matches `oid`, or -1 if not found.
 
     The caller indexes back into `cert.extensions[i]` to inspect the
-    `critical` flag + raw `value` bytes. Per-extension value decoders
-    live in `chain.mojo` (e.g. parse SAN dNSNames, parse Basic Constraints
-    CA bit + pathLen).
+    `critical` flag + raw `value` bytes. `x509_subject_alt_names`,
+    `x509_extended_key_usage` and `x509_basic_constraints` below decode
+    those three extensions; `chain.mojo` decodes what path validation
+    reads (basicConstraints, keyUsage, extKeyUsage) privately.
     """
     for i in range(len(cert.extensions)):
         if der_oid_eq(cert.extensions[i].oid, oid):
             return i
     return -1
+
+
+# -----------------------------------------------------------------------------
+# Decoded extensions: subjectAltName, extKeyUsage, basicConstraints
+# -----------------------------------------------------------------------------
+#
+# Each accessor finds its extension in `cert.extensions` and decodes the
+# extnValue. None when the certificate does not carry the extension; raises
+# when it carries it more than once (RFC 5280 §4.2) or when the value is not
+# the DER the RFC defines (nothing may follow the outer SEQUENCE).
+
+
+# GeneralName CHOICE tags (RFC 5280 §4.2.1.6), context class, IMPLICIT.
+comptime _GN_DNS_NAME = UInt32(2)
+comptime _GN_URI = UInt32(6)
+comptime _GN_IP_ADDRESS = UInt32(7)
+comptime _GN_LAST_TAG = UInt32(8)  # registeredID
+
+
+struct SubjectAltNames(Copyable, Movable, Deinitable):
+    """The subjectAltName extension (RFC 5280 §4.2.1.6), decoded.
+
+    GeneralName ::= CHOICE {
+        otherName [0], rfc822Name [1] IA5String, dNSName [2] IA5String,
+        x400Address [3], directoryName [4], ediPartyName [5],
+        uniformResourceIdentifier [6] IA5String,
+        iPAddress [7] OCTET STRING, registeredID [8] OBJECT IDENTIFIER }
+
+    `dns_names`, `uris` and `ip_addresses` hold the names of those three forms,
+    each in the order the certificate lists them; an address is its octets as
+    written (4 for IPv4, 16 for IPv6). `other_names` counts the names of the
+    other six forms, which are not decoded.
+    """
+
+    var dns_names: List[String]
+    var uris: List[String]
+    var ip_addresses: List[List[UInt8]]
+    var other_names: Int
+
+    def __init__(out self):
+        """No names."""
+        self.dns_names = List[String]()
+        self.uris = List[String]()
+        self.ip_addresses = List[List[UInt8]]()
+        self.other_names = 0
+
+
+struct ExtendedKeyUsage(Copyable, Movable, Deinitable):
+    """The extKeyUsage extension (RFC 5280 §4.2.1.12), decoded: the
+    KeyPurposeId OIDs in the order the certificate lists them (at least one).
+    """
+
+    var purposes: List[List[UInt32]]
+
+    def __init__(out self, var purposes: List[List[UInt32]]):
+        """The purposes `purposes`, in certificate order."""
+        self.purposes = purposes^
+
+    def has(self, purpose: List[UInt32]) -> Bool:
+        """Whether `purpose` is one of the purposes."""
+        for i in range(len(self.purposes)):
+            if der_oid_eq(self.purposes[i], purpose):
+                return True
+        return False
+
+
+struct BasicConstraints(Copyable, Movable, Deinitable):
+    """The basicConstraints extension (RFC 5280 §4.2.1.9), decoded.
+
+    BasicConstraints ::= SEQUENCE {
+        cA                 BOOLEAN DEFAULT FALSE,
+        pathLenConstraint  INTEGER (0..MAX) OPTIONAL }
+
+    `ca` is False when the member is absent; `path_len` is None when it is.
+    """
+
+    var ca: Bool
+    var path_len: Optional[Int]
+
+    def __init__(out self, ca: Bool, path_len: Optional[Int]):
+        """The members as decoded."""
+        self.ca = ca
+        self.path_len = path_len
+
+
+def x509_oid_kp_server_auth() -> List[UInt32]:
+    """id-kp-serverAuth, 1.3.6.1.5.5.7.3.1 (RFC 5280 §4.2.1.12)."""
+    var oid: List[UInt32] = [1, 3, 6, 1, 5, 5, 7, 3, 1]
+    return oid^
+
+
+def x509_oid_kp_client_auth() -> List[UInt32]:
+    """id-kp-clientAuth, 1.3.6.1.5.5.7.3.2 (RFC 5280 §4.2.1.12)."""
+    var oid: List[UInt32] = [1, 3, 6, 1, 5, 5, 7, 3, 2]
+    return oid^
+
+
+def _oid_subject_alt_name() -> List[UInt32]:
+    var oid: List[UInt32] = [2, 5, 29, 17]
+    return oid^
+
+
+def _oid_ext_key_usage() -> List[UInt32]:
+    var oid: List[UInt32] = [2, 5, 29, 37]
+    return oid^
+
+
+def _oid_basic_constraints() -> List[UInt32]:
+    var oid: List[UInt32] = [2, 5, 29, 19]
+    return oid^
+
+
+def _only_extension(cert: X509Certificate, oid: List[UInt32], name: String) raises -> Int:
+    """The index in `cert.extensions` of the extension `oid`, or -1 when the
+    certificate does not carry it; raises when it carries it twice."""
+    var found = -1
+    for i in range(len(cert.extensions)):
+        if der_oid_eq(cert.extensions[i].oid, oid):
+            if found >= 0:
+                raise Error(name + ": the extension appears more than once")
+            found = i
+    return found
+
+
+def _outer_sequence(value: Span[UInt8, _], name: String) raises -> DerTlv:
+    """The SEQUENCE an extnValue is, which nothing may follow."""
+    var seq = der_parse_tlv(value, 0)
+    if not (seq.tag.class_ == ASN1_CLASS_UNIVERSAL and seq.tag.tag_number == ASN1_TAG_SEQUENCE):
+        raise Error(name + ": not a SEQUENCE")
+    if seq.end_pos != len(value):
+        raise Error(name + ": bytes after the SEQUENCE")
+    return seq
+
+
+def _decode_subject_alt_names(value: Span[UInt8, _]) raises -> SubjectAltNames:
+    var seq = _outer_sequence(value, "subjectAltName")
+    var out = SubjectAltNames()
+    var pos = seq.value_pos
+    while pos < seq.end_pos:
+        var name = der_parse_tlv(value, pos)
+        if name.tag.class_ != ASN1_CLASS_CONTEXT:
+            raise Error("subjectAltName: a GeneralName is not context-tagged")
+        var body = value[name.value_pos : name.value_pos + name.value_len]
+        if name.tag.tag_number == _GN_DNS_NAME:
+            out.dns_names.append(der_parse_ia5_string(body))
+        elif name.tag.tag_number == _GN_URI:
+            out.uris.append(der_parse_ia5_string(body))
+        elif name.tag.tag_number == _GN_IP_ADDRESS:
+            out.ip_addresses.append(der_parse_octet_string(body))
+        elif name.tag.tag_number <= _GN_LAST_TAG:
+            out.other_names += 1
+        else:
+            raise Error("subjectAltName: a GeneralName tag is not one of [0] to [8]")
+        pos = name.end_pos
+    return out^
+
+
+def _decode_extended_key_usage(value: Span[UInt8, _]) raises -> ExtendedKeyUsage:
+    var seq = _outer_sequence(value, "extKeyUsage")
+    var purposes = List[List[UInt32]]()
+    var pos = seq.value_pos
+    while pos < seq.end_pos:
+        var child = der_parse_tlv(value, pos)
+        if not (child.tag.class_ == ASN1_CLASS_UNIVERSAL and child.tag.tag_number == ASN1_TAG_OID):
+            raise Error("extKeyUsage: a key purpose is not an OBJECT IDENTIFIER")
+        purposes.append(der_parse_oid(value[child.value_pos : child.value_pos + child.value_len]))
+        pos = child.end_pos
+    if len(purposes) == 0:
+        raise Error("extKeyUsage: no key purpose")
+    return ExtendedKeyUsage(purposes^)
+
+
+def _decode_basic_constraints(value: Span[UInt8, _]) raises -> BasicConstraints:
+    var seq = _outer_sequence(value, "basicConstraints")
+    var ca = False
+    var path_len = Optional[Int]()
+    var pos = seq.value_pos
+    if pos < seq.end_pos:
+        var first = der_parse_tlv(value, pos)
+        if first.tag.class_ == ASN1_CLASS_UNIVERSAL and first.tag.tag_number == ASN1_TAG_BOOLEAN:
+            ca = der_parse_boolean(value[first.value_pos : first.value_pos + first.value_len])
+            pos = first.end_pos
+    if pos < seq.end_pos:
+        var member = der_parse_tlv(value, pos)
+        if not (member.tag.class_ == ASN1_CLASS_UNIVERSAL and member.tag.tag_number == ASN1_TAG_INTEGER):
+            raise Error("basicConstraints: a member is neither cA nor pathLenConstraint")
+        var n = der_parse_integer_to_int64(value[member.value_pos : member.value_pos + member.value_len])
+        if n < Int64(0):
+            raise Error("basicConstraints: pathLenConstraint is negative")
+        path_len = Optional[Int](Int(n))
+        pos = member.end_pos
+    if pos != seq.end_pos:
+        raise Error("basicConstraints: a member follows pathLenConstraint")
+    return BasicConstraints(ca, path_len)
+
+
+def x509_subject_alt_names(cert: X509Certificate) raises -> Optional[SubjectAltNames]:
+    """The certificate's subjectAltName names, or None when it has no such
+    extension. Raises when the extension appears twice or is malformed."""
+    var i = _only_extension(cert, _oid_subject_alt_name(), "subjectAltName")
+    if i < 0:
+        return Optional[SubjectAltNames]()
+    return Optional[SubjectAltNames](_decode_subject_alt_names(Span(cert.extensions[i].value)))
+
+
+def x509_extended_key_usage(cert: X509Certificate) raises -> Optional[ExtendedKeyUsage]:
+    """The certificate's extended key usage, or None when it has no such
+    extension. Raises when the extension appears twice or is malformed (an
+    empty list of purposes included)."""
+    var i = _only_extension(cert, _oid_ext_key_usage(), "extKeyUsage")
+    if i < 0:
+        return Optional[ExtendedKeyUsage]()
+    return Optional[ExtendedKeyUsage](_decode_extended_key_usage(Span(cert.extensions[i].value)))
+
+
+def x509_basic_constraints(cert: X509Certificate) raises -> Optional[BasicConstraints]:
+    """The certificate's basic constraints, or None when it has no such
+    extension. Raises when the extension appears twice or is malformed."""
+    var i = _only_extension(cert, _oid_basic_constraints(), "basicConstraints")
+    if i < 0:
+        return Optional[BasicConstraints]()
+    return Optional[BasicConstraints](_decode_basic_constraints(Span(cert.extensions[i].value)))

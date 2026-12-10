@@ -11,6 +11,8 @@ shows in whether it completes.
     completes.
   - A connection opened before the swap keeps working after it: it still
     sends and receives over what it negotiated.
+  - A connection made before the swap whose handshake runs after it is served
+    the old certificate: it is bound to the config it was made with.
   - A swap whose key is not the certificate's is refused, and the server keeps
     serving the old certificate.
   - A swap keeps the client CA file: after it, a client certificate of an
@@ -228,6 +230,26 @@ def test_open_connection_keeps_working_after_swap() raises:
         _close_fd(fds[1])
 
 
+def test_connection_made_before_swap_is_served_the_old_certificate() raises:
+    var server_tls = _server(Optional[String]())
+    var old_ca = _client_config("root_ca.pem", "", "")
+    var fds = _socketpair()
+    var outcomes = (UInt8(255), UInt8(255))
+    try:
+        var server = server_tls.connection()
+        server_tls.swap(_read("other_leaf_cert.pem"), _read("other_leaf_key.pem"))
+        server.bind_fd(fds[0])
+        var client = TlsConnection.new_client(old_ca)
+        client.bind_fd(fds[1])
+        client.set_server_name("localhost")
+        outcomes = _drive(server, client)
+    finally:
+        _close_fd(fds[0])
+        _close_fd(fds[1])
+    assert_equal(_outcome_str(outcomes[0]), "DONE")
+    assert_equal(_outcome_str(outcomes[1]), "DONE")
+
+
 def test_swap_with_a_key_not_of_the_certificate_is_refused() raises:
     var server_tls = _server(Optional[String]())
     var message = _swap_error(server_tls, "other_leaf_cert.pem", "leaf_key.pem")
@@ -260,5 +282,6 @@ def main() raises:
     tls_init()
     test_swapped_certificate_serves_next_handshake()
     test_open_connection_keeps_working_after_swap()
+    test_connection_made_before_swap_is_served_the_old_certificate()
     test_swap_with_a_key_not_of_the_certificate_is_refused()
     test_swap_keeps_the_client_ca_file()
