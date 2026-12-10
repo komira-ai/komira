@@ -46,13 +46,7 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #   test_ticket_refused    Relay.admit's every connect refusal in order: the
 #                          start window, the request, the ticket, the ledger,
 #                          and a restart.
-#   test_ws_frame          the codec: RFC 6455 section 5.7 vectors, each cut
-#                          that needs more bytes, each refusal (RSV bit,
-#                          unmasked, over the cap, a negative 64-bit length),
-#                          the cap itself, FIN and opcode as sent, each length
-#                          form encoded.
-#   test_ws_handshake      the accept key against independent values; the
-#                          connect request's every refusal in order, header
+#   test_ws_handshake      the connect request's every refusal in order, header
 #                          spellings and lists; the exact 101 and refusal
 #                          bytes.
 #   test_no_product_vocabulary  the sources name no product concept and hold
@@ -79,6 +73,7 @@ mojo_library(
         "//src/json:json",
         "//src/jwks:jwks",
         "//src/secret_store:secret_store",
+        "//src/websocket:websocket",
     ],
     test_srcs = [
         "tests/test_admin_calls.mojo",
@@ -91,7 +86,6 @@ mojo_library(
         "tests/test_signal.mojo",
         "tests/test_ticket_check.mojo",
         "tests/test_ticket_refused.mojo",
-        "tests/test_ws_frame.mojo",
         "tests/test_ws_handshake.mojo",
     ],
     test_deps = [
