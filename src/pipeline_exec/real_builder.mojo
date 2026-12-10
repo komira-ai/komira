@@ -307,11 +307,9 @@ struct RealBuilder[
     filter_o: Origin[mut=True],
     R: ScanFsOpener = LocalOnlyScanFs,
 ](SegmentBuilder):
-    """Builds the real members of a segment: Parquet (local, or on the store
-    `R` opens), batch, sink-output, CSV, concatenation, JSONL and Arrow IPC
-    sources; filter, project, limit, join probe and UDF apply operators; the collect,
-    aggregation, sort, window, partition top-n, as-of join and hash build
-    sinks."""
+    """Builds the real members of a segment: each source, operator and sink
+    the table in this file's header lists, a Parquet source over the local
+    file system or over the store `R` opens."""
 
     comptime ParquetArm = SourceVariant[
         LocalParquetSource[Self.cache_o, Self.pool_o, Self.filter_o],
@@ -326,8 +324,7 @@ struct RealBuilder[
         SinkOutputSource,
     ]
     comptime ProbeOrUdf = OpVariant[HashProbeOp, UdfApplyOp, NoOperator]
-    """A join probe (first) or a UDF apply (second): the fourth slot of
-    `Op`, which holds four."""
+    """A join probe (first) or a UDF apply (second): `Op`'s fourth slot."""
     comptime Op = OpVariant[FilterOp, MapOp, LimitOp, Self.ProbeOrUdf]
     comptime Sink = PipelineSink[
         CollectSink,
@@ -414,9 +411,8 @@ struct RealBuilder[
         return len(self._window_sinks) - 1
 
     def set_udfs(mut self, binding: ArcPointer[UdfBinding]):
-        """The UDFs the plan's OP_UDF_APPLY calls name, loaded on their
-        runtime; a builder without them holds an empty binding, which
-        refuses every call by name. Call it before the run."""
+        """The UDFs the plan's OP_UDF_APPLY calls name, on their runtime;
+        without them every call is refused by name. Call before the run."""
         self._udfs = binding
 
     def add_partition_topn_sink(mut self, var data: PartitionTopNSinkData) -> Int:
