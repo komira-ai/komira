@@ -155,6 +155,7 @@ of the windows the values read, if they read any.</p>
 <li><p><a class="reference external" href="../../examples/extract-year-month-weekday-date-column/">How do I extract year, month and weekday from a date column?</a></p></li>
 <li><p><a class="reference external" href="../../examples/extract-part-string-regex/">How do I extract part of a string with a regex?</a></p></li>
 <li><p><a class="reference external" href="../../examples/split-string-column-columns/">How do I split a string column into several columns?</a></p></li>
+<li><p><a class="reference external" href="../../examples/flatten-nested-json-columns/">How do I flatten nested JSON into columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/replace-values-with-null/">How do I replace specific values such as ‘N/A’ with null?</a></p></li>
 <li><p><a class="reference external" href="../../examples/convert-column-to-numbers/">How do I convert a column to numbers, turning bad values into null?</a></p></li>
 <li><p><a class="reference external" href="../../examples/bucket-numeric-values-bins/">How do I bucket numeric values into bins?</a></p></li>
@@ -397,6 +398,7 @@ library the plan cannot be interrupted and a <code class="docutils literal notra
 <li><p><a class="reference external" href="../../examples/lowercase-trim-replace-text-column/">How do I lowercase, trim and replace text in a column?</a></p></li>
 <li><p><a class="reference external" href="../../examples/concatenate-string-columns/">How do I concatenate string columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/split-string-column-columns/">How do I split a string column into several columns?</a></p></li>
+<li><p><a class="reference external" href="../../examples/flatten-nested-json-columns/">How do I flatten nested JSON into columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/get-top-n-rows-per-group/">How do I get the top N rows per group?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compute-running-total-per-group/">How do I compute a running total per group?</a></p></li>
 <li><p><a class="reference external" href="../../examples/rank-rows-within-group/">How do I rank rows within a group?</a></p></li>
@@ -624,6 +626,7 @@ is “first”. Rows that tie come out in any order: no sort is stable.
 <li><p><a class="reference external" href="../../examples/lowercase-trim-replace-text-column/">How do I lowercase, trim and replace text in a column?</a></p></li>
 <li><p><a class="reference external" href="../../examples/concatenate-string-columns/">How do I concatenate string columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/split-string-column-columns/">How do I split a string column into several columns?</a></p></li>
+<li><p><a class="reference external" href="../../examples/flatten-nested-json-columns/">How do I flatten nested JSON into columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/get-top-n-rows-per-group/">How do I get the top N rows per group?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compute-running-total-per-group/">How do I compute a running total per group?</a></p></li>
 <li><p><a class="reference external" href="../../examples/rank-rows-within-group/">How do I rank rows within a group?</a></p></li>
@@ -958,6 +961,7 @@ read raises <code class="docutils literal notranslate"><span class="pre">KomiraE
 <li><p><a class="reference external" href="../../examples/lowercase-trim-replace-text-column/">How do I lowercase, trim and replace text in a column?</a></p></li>
 <li><p><a class="reference external" href="../../examples/concatenate-string-columns/">How do I concatenate string columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/split-string-column-columns/">How do I split a string column into several columns?</a></p></li>
+<li><p><a class="reference external" href="../../examples/flatten-nested-json-columns/">How do I flatten nested JSON into columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/get-top-n-rows-per-group/">How do I get the top N rows per group?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compute-running-total-per-group/">How do I compute a running total per group?</a></p></li>
 <li><p><a class="reference external" href="../../examples/rank-rows-within-group/">How do I rank rows within a group?</a></p></li>
@@ -1323,6 +1327,13 @@ column’s type, an int64, float64 or string column; <code class="docutils liter
 <code class="docutils literal notranslate"><span class="pre">AttributeError</span></code> for a Series of another type.</p>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="komira.Series.struct">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">struct</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">StructMethods</span></span><a class="headerlink" href="#komira.Series.struct" title="Link to this definition">¶</a></dt>
+<dd><p>The field access of a struct Series (komira/_accessors.py);
+<code class="docutils literal notranslate"><span class="pre">AttributeError</span></code> for a Series of another type.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="komira.Series.where">
 <span class="sig-name descname"><span class="pre">where</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cond</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">other</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">inplace</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">axis</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">level</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.Series" title="komira._series.Series"><span class="pre">Series</span></a></span></span><a class="headerlink" href="#komira.Series.where" title="Link to this definition">¶</a></dt>
@@ -1385,7 +1396,6 @@ itself.</p>
 <li><p><a class="reference external" href="../../examples/write-table-csv-file/">How do I write a table to a CSV file?</a></p></li>
 <li><p><a class="reference external" href="../../examples/change-column-data-type/">How do I change a column’s data type?</a></p></li>
 <li><p><a class="reference external" href="../../examples/remove-duplicate-rows/">How do I remove duplicate rows?</a></p></li>
-<li><p><a class="reference external" href="../../examples/read-json-file-table/">How do I read a JSON file into a table?</a></p></li>
 <li><p><a class="reference external" href="../../examples/read-parquet-file/">How do I read a Parquet file?</a></p></li>
 <li><p><a class="reference external" href="../../examples/rename-columns/">How do I rename columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/apply-function-value-column/">How do I apply a function to every value in a column?</a></p></li>
@@ -1664,16 +1674,16 @@ libkomira ABI 1.5.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="komira.Session.register_json">
 <span class="sig-name descname"><span class="pre">register_json</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">PathLike</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#komira.Session.register_json" title="Link to this definition">¶</a></dt>
-<dd><p>Registers the local newline-delimited JSON file at <code class="docutils literal notranslate"><span class="pre">path</span></code> (one
-object per line) as the table <code class="docutils literal notranslate"><span class="pre">name</span></code>, the table SQL’s <code class="docutils literal notranslate"><span class="pre">read_json</span></code>
-makes of the same file.</p>
+<dd><p>Registers the local JSON file at <code class="docutils literal notranslate"><span class="pre">path</span></code> (one object per line, or
+one JSON array of objects) as the table <code class="docutils literal notranslate"><span class="pre">name</span></code>, the table SQL’s
+<code class="docutils literal notranslate"><span class="pre">read_json</span></code> makes of the same file. A record’s nested object is a
+STRUCT column.</p>
 <p>The engine infers the column names and types now, from the leading
 records, and every later query reads the file with them; a key a
 record lacks is NULL. Failures, paths and argument checks are those
 of <code class="docutils literal notranslate"><span class="pre">register_csv</span></code>. Needs libkomira ABI 1.5.</p>
 <p class="rubric">Tested examples</p>
 <ul class="simple">
-<li><p><a class="reference external" href="../../examples/read-json-file-table/">How do I read a JSON file into a table?</a></p></li>
 <li><p><a class="reference external" href="../../examples/read-json-file-write-records-database/">How do I read a JSON file and write the records to a database?</a></p></li>
 </ul>
 </dd></dl>
@@ -1752,7 +1762,6 @@ runs on the calling thread and cannot be interrupted: Ctrl-C raises
 <li><p><a class="reference external" href="../../examples/write-table-csv-file/">How do I write a table to a CSV file?</a></p></li>
 <li><p><a class="reference external" href="../../examples/change-column-data-type/">How do I change a column’s data type?</a></p></li>
 <li><p><a class="reference external" href="../../examples/remove-duplicate-rows/">How do I remove duplicate rows?</a></p></li>
-<li><p><a class="reference external" href="../../examples/read-json-file-table/">How do I read a JSON file into a table?</a></p></li>
 <li><p><a class="reference external" href="../../examples/read-parquet-file/">How do I read a Parquet file?</a></p></li>
 <li><p><a class="reference external" href="../../examples/rename-columns/">How do I rename columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/apply-function-value-column/">How do I apply a function to every value in a column?</a></p></li>
@@ -2131,14 +2140,22 @@ and a name the file lacks raises <code class="docutils literal notranslate"><spa
 
 <dl class="py function">
 <dt class="sig sig-object py" id="komira.read_json">
-<span class="sig-prename descclassname"><span class="pre">komira.</span></span><span class="sig-name descname"><span class="pre">read_json</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">PathLike</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">lines</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">session</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#komira.Session" title="komira._session.Session"><span class="pre">Session</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.DataFrame" title="komira._frame.DataFrame"><span class="pre">DataFrame</span></a></span></span><a class="headerlink" href="#komira.read_json" title="Link to this definition">¶</a></dt>
-<dd><p>A frame of the local newline-delimited JSON file at <code class="docutils literal notranslate"><span class="pre">path</span></code> (one object
-per line), which needs <code class="docutils literal notranslate"><span class="pre">lines=True</span></code>, as in pandas; its column names and
-types are inferred by the engine now, from the leading records. Failures,
-paths and <code class="docutils literal notranslate"><span class="pre">session</span></code> are as for <code class="docutils literal notranslate"><span class="pre">read_parquet</span></code>.</p>
+<span class="sig-prename descclassname"><span class="pre">komira.</span></span><span class="sig-name descname"><span class="pre">read_json</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">PathLike</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">orient</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lines</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">session</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#komira.Session" title="komira._session.Session"><span class="pre">Session</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.DataFrame" title="komira._frame.DataFrame"><span class="pre">DataFrame</span></a></span></span><a class="headerlink" href="#komira.read_json" title="Link to this definition">¶</a></dt>
+<dd><p>A frame of the local JSON file of records at <code class="docutils literal notranslate"><span class="pre">path</span></code>, its column names
+and types inferred by the engine now, from the leading records. As in
+pandas, <code class="docutils literal notranslate"><span class="pre">lines=False</span></code> (the default) reads a file that is one JSON array of
+records, <code class="docutils literal notranslate"><span class="pre">[{...},</span> <span class="pre">{...}]</span></code>, and <code class="docutils literal notranslate"><span class="pre">lines=True</span></code> a file of one object per line;
+the file of the other kind is refused by name. Only the records
+orientation is read: <code class="docutils literal notranslate"><span class="pre">orient</span></code> is None or “records”. A record’s nested
+object reads as a struct column (one level; its fields are the keys the
+records hold, first seen first), and a nested array, an object that holds
+an object or an array, and a value that is an object in one record and
+something else in another are refused by name. Failures, paths and
+<code class="docutils literal notranslate"><span class="pre">session</span></code> are as for <code class="docutils literal notranslate"><span class="pre">read_parquet</span></code>.</p>
 <p class="rubric">Tested examples</p>
 <ul class="simple">
 <li><p><a class="reference external" href="../../examples/read-json-file-table/">How do I read a JSON file into a table?</a></p></li>
+<li><p><a class="reference external" href="../../examples/flatten-nested-json-columns/">How do I flatten nested JSON into columns?</a></p></li>
 </ul>
 </dd></dl>
 

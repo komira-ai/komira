@@ -112,6 +112,7 @@ komira.Series.rolling	komira.html#komira.Series.rolling
 komira.Series.round	komira.html#komira.Series.round
 komira.Series.shift	komira.html#komira.Series.shift
 komira.Series.str	komira.html#komira.Series.str
+komira.Series.struct	komira.html#komira.Series.struct
 komira.Series.where	komira.html#komira.Series.where
 komira.Session	komira.html#komira.Session
 komira.Session.add_sql_binding	komira.html#komira.Session.add_sql_binding
@@ -168,6 +169,7 @@ komira.pl.Expr.rolling_sum	komira.pl.html#komira.pl.Expr.rolling_sum
 komira.pl.Expr.shift	komira.pl.html#komira.pl.Expr.shift
 komira.pl.Expr.std	komira.pl.html#komira.pl.Expr.std
 komira.pl.Expr.str	komira.pl.html#komira.pl.Expr.str
+komira.pl.Expr.struct	komira.pl.html#komira.pl.Expr.struct
 komira.pl.Expr.sum	komira.pl.html#komira.pl.Expr.sum
 komira.pl.Expr.var	komira.pl.html#komira.pl.Expr.var
 komira.pl.ExprDateTimeNameSpace	komira.pl.html#komira.pl.ExprDateTimeNameSpace
@@ -183,6 +185,8 @@ komira.pl.ExprStringNameSpace.strip_chars_end	komira.pl.html#komira.pl.ExprStrin
 komira.pl.ExprStringNameSpace.strip_chars_start	komira.pl.html#komira.pl.ExprStringNameSpace.strip_chars_start
 komira.pl.ExprStringNameSpace.to_lowercase	komira.pl.html#komira.pl.ExprStringNameSpace.to_lowercase
 komira.pl.ExprStringNameSpace.to_uppercase	komira.pl.html#komira.pl.ExprStringNameSpace.to_uppercase
+komira.pl.ExprStructNameSpace	komira.pl.html#komira.pl.ExprStructNameSpace
+komira.pl.ExprStructNameSpace.field	komira.pl.html#komira.pl.ExprStructNameSpace.field
 komira.pl.LazyFrame	komira.pl.html#komira.pl.LazyFrame
 komira.pl.LazyFrame.bottom_k	komira.pl.html#komira.pl.LazyFrame.bottom_k
 komira.pl.LazyFrame.collect	komira.pl.html#komira.pl.LazyFrame.collect
@@ -209,6 +213,7 @@ komira.pl.LazyFrame.sort	komira.pl.html#komira.pl.LazyFrame.sort
 komira.pl.LazyFrame.tail	komira.pl.html#komira.pl.LazyFrame.tail
 komira.pl.LazyFrame.top_k	komira.pl.html#komira.pl.LazyFrame.top_k
 komira.pl.LazyFrame.unique	komira.pl.html#komira.pl.LazyFrame.unique
+komira.pl.LazyFrame.unnest	komira.pl.html#komira.pl.LazyFrame.unnest
 komira.pl.LazyFrame.unpivot	komira.pl.html#komira.pl.LazyFrame.unpivot
 komira.pl.LazyFrame.width	komira.pl.html#komira.pl.LazyFrame.width
 komira.pl.LazyFrame.with_columns	komira.pl.html#komira.pl.LazyFrame.with_columns
