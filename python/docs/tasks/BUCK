@@ -262,9 +262,7 @@ _FRAMES_ONLY = [
     "75-join-value-falls-two-bounds",
     "76-compute-rolling-average",
     "77-compare-row-previous-row",
-    "79-add-days-date-take-difference-dates",
     "80-group-month-week",
-    "82-convert-unix-timestamp-datetime-back",
 ]
 
 filegroup(

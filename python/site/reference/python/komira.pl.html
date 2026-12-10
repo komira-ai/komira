@@ -73,7 +73,9 @@ by the <code class="docutils literal notranslate"><span class="pre">LazyFrame</s
 <li><p><a class="reference external" href="../../examples/convert-column-to-numbers/">How do I convert a column to numbers, turning bad values into null?</a></p></li>
 <li><p><a class="reference external" href="../../examples/bucket-numeric-values-bins/">How do I bucket numeric values into bins?</a></p></li>
 <li><p><a class="reference external" href="../../examples/get-distinct-values-column/">How do I get the distinct values of a column?</a></p></li>
+<li><p><a class="reference external" href="../../examples/compute-rolling-average/">How do I compute a rolling average?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compare-row-previous-row/">How do I compare each row with the previous row (lag, lead, change)?</a></p></li>
+<li><p><a class="reference external" href="../../examples/group-month-week/">How do I group by month or week?</a></p></li>
 </ul>
 </dd></dl>
 
@@ -292,6 +294,10 @@ ranks null. An Int64 (polars: UInt32), a Float64 for <code class="docutils liter
 <dt class="sig sig-object py" id="komira.pl.Expr.rolling_mean">
 <span class="sig-name descname"><span class="pre">rolling_mean</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">window_size</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">weights</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">min_samples</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">center</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.Expr.rolling_mean" title="Link to this definition">¶</a></dt>
 <dd><p>The mean of the <code class="docutils literal notranslate"><span class="pre">window_size</span></code> rows up to this one, as <code class="docutils literal notranslate"><span class="pre">rolling_sum</span></code>.</p>
+<p class="rubric">Tested examples</p>
+<ul class="simple">
+<li><p><a class="reference external" href="../../examples/compute-rolling-average/">How do I compute a rolling average?</a></p></li>
+</ul>
 </dd></dl>
 
 <dl class="py method">
@@ -354,6 +360,10 @@ type is not supported yet.</p>
 <span class="sig-name descname"><span class="pre">truncate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">every</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">object</span></span></span><a class="headerlink" href="#komira.pl.ExprDateTimeNameSpace.truncate" title="Link to this definition">¶</a></dt>
 <dd><p>Each value cut down to the start of its day (<code class="docutils literal notranslate"><span class="pre">&quot;1d&quot;</span></code>), its week from
 Monday (<code class="docutils literal notranslate"><span class="pre">&quot;1w&quot;</span></code>) or its month (<code class="docutils literal notranslate"><span class="pre">&quot;1mo&quot;</span></code>), of the input’s type.</p>
+<p class="rubric">Tested examples</p>
+<ul class="simple">
+<li><p><a class="reference external" href="../../examples/group-month-week/">How do I group by month or week?</a></p></li>
+</ul>
 </dd></dl>
 
 </dd></dl>
@@ -506,7 +516,9 @@ called as <code class="docutils literal notranslate"><span class="pre">progress(
 <li><p><a class="reference external" href="../../examples/anti-join-rows-in-a-not-in-b/">How do I find rows in A that are not in B (anti-join)?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-multiple-columns/">How do I join on multiple columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-value-falls-two-bounds/">How do I join where a value falls between two bounds?</a></p></li>
+<li><p><a class="reference external" href="../../examples/compute-rolling-average/">How do I compute a rolling average?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compare-row-previous-row/">How do I compare each row with the previous row (lag, lead, change)?</a></p></li>
+<li><p><a class="reference external" href="../../examples/group-month-week/">How do I group by month or week?</a></p></li>
 </ul>
 </dd></dl>
 
@@ -576,6 +588,7 @@ its <code class="docutils literal notranslate"><span class="pre">over(...)</span
 <li><p><a class="reference external" href="../../examples/count-rows-per-group/">How do I count rows per group?</a></p></li>
 <li><p><a class="reference external" href="../../examples/make-pivot-table/">How do I make a pivot table?</a></p></li>
 <li><p><a class="reference external" href="../../examples/cross-tabulate-two-columns/">How do I cross-tabulate two columns?</a></p></li>
+<li><p><a class="reference external" href="../../examples/group-month-week/">How do I group by month or week?</a></p></li>
 </ul>
 </dd></dl>
 
@@ -788,7 +801,9 @@ stable.</p>
 <li><p><a class="reference external" href="../../examples/anti-join-rows-in-a-not-in-b/">How do I find rows in A that are not in B (anti-join)?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-multiple-columns/">How do I join on multiple columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-value-falls-two-bounds/">How do I join where a value falls between two bounds?</a></p></li>
+<li><p><a class="reference external" href="../../examples/compute-rolling-average/">How do I compute a rolling average?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compare-row-previous-row/">How do I compare each row with the previous row (lag, lead, change)?</a></p></li>
+<li><p><a class="reference external" href="../../examples/group-month-week/">How do I group by month or week?</a></p></li>
 </ul>
 </dd></dl>
 
@@ -867,7 +882,9 @@ over the partitions of its <code class="docutils literal notranslate"><span clas
 <li><p><a class="reference external" href="../../examples/add-column-if-else-logic/">How do I add a column with if/else (case when) logic?</a></p></li>
 <li><p><a class="reference external" href="../../examples/replace-values-with-null/">How do I replace specific values such as ‘N/A’ with null?</a></p></li>
 <li><p><a class="reference external" href="../../examples/convert-column-to-numbers/">How do I convert a column to numbers, turning bad values into null?</a></p></li>
+<li><p><a class="reference external" href="../../examples/compute-rolling-average/">How do I compute a rolling average?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compare-row-previous-row/">How do I compare each row with the previous row (lag, lead, change)?</a></p></li>
+<li><p><a class="reference external" href="../../examples/group-month-week/">How do I group by month or week?</a></p></li>
 </ul>
 </dd></dl>
 
@@ -902,7 +919,9 @@ list, a wildcard or a dtype selector is not supported yet.</p>
 <li><p><a class="reference external" href="../../examples/bucket-numeric-values-bins/">How do I bucket numeric values into bins?</a></p></li>
 <li><p><a class="reference external" href="../../examples/get-distinct-values-column/">How do I get the distinct values of a column?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-value-falls-two-bounds/">How do I join where a value falls between two bounds?</a></p></li>
+<li><p><a class="reference external" href="../../examples/compute-rolling-average/">How do I compute a rolling average?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compare-row-previous-row/">How do I compare each row with the previous row (lag, lead, change)?</a></p></li>
+<li><p><a class="reference external" href="../../examples/group-month-week/">How do I group by month or week?</a></p></li>
 </ul>
 </dd></dl>
 
@@ -945,6 +964,7 @@ string.</p>
 <li><p><a class="reference external" href="../../examples/resample-time-series-daily-weekly-monthly/">How do I resample a time series to daily, weekly or monthly?</a></p></li>
 <li><p><a class="reference external" href="../../examples/find-duplicate-rows/">How do I find (not drop) duplicate rows?</a></p></li>
 <li><p><a class="reference external" href="../../examples/count-rows-table/">How do I count the rows of a table?</a></p></li>
+<li><p><a class="reference external" href="../../examples/group-month-week/">How do I group by month or week?</a></p></li>
 </ul>
 </dd></dl>
 
@@ -1004,7 +1024,9 @@ engine infers now; <code class="docutils literal notranslate"><span class="pre">
 <li><p><a class="reference external" href="../../examples/anti-join-rows-in-a-not-in-b/">How do I find rows in A that are not in B (anti-join)?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-multiple-columns/">How do I join on multiple columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-value-falls-two-bounds/">How do I join where a value falls between two bounds?</a></p></li>
+<li><p><a class="reference external" href="../../examples/compute-rolling-average/">How do I compute a rolling average?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compare-row-previous-row/">How do I compare each row with the previous row (lag, lead, change)?</a></p></li>
+<li><p><a class="reference external" href="../../examples/group-month-week/">How do I group by month or week?</a></p></li>
 </ul>
 </dd></dl>
 
