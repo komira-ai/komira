@@ -383,6 +383,8 @@ def test_a_reconnect_listens_again() raises:
     assert_equal(Int(unreached.kind), Int(PG_HEARD_LOST), "no server")
     assert_true(len(unreached.error.as_bytes()) > 0, "what failed is said")
     assert_false(listener.connected(), "still not connected")
+    listener.close()
+    assert_false(listener.connected(), "closing with nothing connected")
 
     # The connection made again listens on every channel again.
     var again = _Rig()

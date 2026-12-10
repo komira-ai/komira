@@ -47,8 +47,9 @@ session once it is authenticated (a statement past one fails with SQLSTATE
 refuses a session whose `synchronous_commit` is not `on` or `remote_apply`
 (`DATABASE_SERVER_ERROR`).
 
-`PgListener` is a session of its own that `LISTEN`s on a fixed set of
-channels and hands out what it hears, one `PgHeard` per `next`: a notice
+`PgListener` is a session of its own (with the config's startup options, and
+without its time limits and `synchronous_commit` check) that `LISTEN`s on a
+fixed set of channels and hands out what it hears, one `PgHeard` per `next`: a notice
 (`PgNotice`), `LISTENING` when its connection was made (the first time or
 again after it was lost, with every channel's `LISTEN` run again, so notices
 sent meanwhile may have been missed), `QUIET` when nothing came within the

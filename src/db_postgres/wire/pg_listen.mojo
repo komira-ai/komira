@@ -217,7 +217,13 @@ struct PgListener(Movable):
             for b in bytes:
                 if b == 0:
                     raise Error("PgListener: a channel name holds a NUL byte")
+        # The listener's session runs only its `LISTEN`s: the limits and the
+        # synchronous_commit check of the sessions that write are left off it
+        # (the startup options stay).
         self._config = config^
+        self._config.session.statement_timeout_ms = Optional[UInt32]()
+        self._config.session.lock_timeout_ms = Optional[UInt32]()
+        self._config.session.require_synchronous_commit = False
         self._listen = pg_listen_sql(channels)
         self._conn = Optional[PgConnection]()
         self._pending = List[PgNotice](capacity=PG_LISTEN_PENDING_CAP)
@@ -233,9 +239,9 @@ struct PgListener(Movable):
         """The next thing heard. A notice already received comes first,
         without touching the connection. With no connection, it is made and
         listens (LISTENING), or could not be (LOST). Otherwise one round:
-        wait at most `wait_ms` (negative: without limit) for the socket, run
-        the `LISTEN`s again, then the first notice met (NOTICE), nothing
-        (QUIET), or LOST when the connection failed."""
+        wait at most `wait_ms` (negative: without limit; at most 2^31-1) for
+        the socket, run the `LISTEN`s again, then the first notice met
+        (NOTICE), nothing (QUIET), or LOST when the connection failed."""
         if len(self._pending) > 0:
             return PgHeard.heard(self._pending.pop(0))
         if not self._conn:
@@ -249,7 +255,9 @@ struct PgListener(Movable):
         var conn = self._conn.take()
         try:
             if not conn.buffered():
-                _ = wait_readable(conn.stream_fd(), Int32(-1), wait_ms)
+                # poll(2) takes an Int32: a longer wait is the longest it takes.
+                var wait = min(wait_ms, Int(Int32.MAX))
+                _ = wait_readable(conn.stream_fd(), Int32(-1), wait)
             self._round[RT](reactor, conn)
         except e:
             return self._lose(conn^, String(e))
