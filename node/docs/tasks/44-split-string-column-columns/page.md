@@ -50,7 +50,7 @@ id	first	last	full_name
 ## Notes
 
 - It needs Node.js 22.18 or later, which runs a `.ts` file as it is written (`node example.ts`), and the package `@komira-ai/komira` with its peer `apache-arrow`.
-- This form is partial: it splits with a pattern, not on a separator. `split_part(s, ' ', 2)`, which DuckDB defines over a list subscript (`string_split(s, ' ')[2]`), is refused by name today (`probe_split_part.ts` holds the refusal), and so is the subscript itself: the engine has no expression that indexes a list yet (komira-ai/komira#2375). `string_split` alone works, and gives the pieces as one list per row.
+- This form is partial: it splits with a pattern, not on a separator. `string_split` alone works, and gives the pieces as one list per row.
 - The CSV file is read in the query, with `read_csv('people.csv')`, where the Python example registers it with `register_csv`: the package's `registerCsv` checks its arguments and then rejects with `UnsupportedOperation` today.
 - The pattern is written `\\S` in the TypeScript string, which puts `\S` in the SQL text.
 - The pandas-shaped `.str.extract()` of the Python example has no counterpart in this package, so the example shows only the SQL.
