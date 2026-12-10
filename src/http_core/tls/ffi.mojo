@@ -765,6 +765,30 @@ def s2n_config_set_verify_host_callback(
     )
 
 
+def s2n_connection_set_verify_host_callback(
+    conn: S2nOpaquePtr,
+    callback: S2nOpaquePtr,
+    data: S2nOpaquePtr,
+) -> Int32:
+    """Set the host-name check of one connection, overriding its config's.
+
+    Maps to s2n.h `int s2n_connection_set_verify_host_callback(
+        struct s2n_connection *, s2n_verify_host_fn, void *)`.
+
+    The safe surface passes NULL for both (`TlsConnection.
+    skip_host_name_check`): s2n then checks the certificate chain and no
+    host name (s2n_x509_validator.c calls the check only when it is set).
+    Returns S2N_SUCCESS / FAILURE.
+    """
+    # SAFETY: synchronous connection mutation. The connection pointer is
+    # opaque and owned by TlsConnection's handle; s2n stores the callback
+    # and data pointers without dereferencing them, and the safe caller
+    # passes NULL for both, so nothing they point at must outlive the call.
+    return external_call[
+        "komira_s2n_connection_set_verify_host_callback", Int32
+    ](conn, callback, data)
+
+
 def s2n_config_add_pem_to_trust_store(
     config: S2nOpaquePtr,
     pem: S2nBytePtr,

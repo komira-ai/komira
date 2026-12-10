@@ -30,10 +30,31 @@ The Postgres driver for `db`, over its own pgwire v3 client.
 `PgConfig` always uses TLS: a server that will not do TLS is refused
 (`DATABASE_TLS_REQUIRED`). Its `tls` mode is `PgTlsMode.verify_full()` by
 default, which checks the server's certificate chain against the trust store
-and its host name; `PgTlsMode.require()` encrypts without the check. A server
-that asks for an MD5 or a cleartext password is refused
-(`DATABASE_AUTH_METHOD_UNSUPPORTED`): the client sends a password only inside
-SCRAM-SHA-256.
+and its host name; `PgTlsMode.verify_full(root_file)` checks them against the
+root certificates of a PEM file instead of the trust store;
+`PgTlsMode.verify_ca(root_file)` checks the chain against that file and not
+the name; `PgTlsMode.require()` encrypts without the check. A certificate a
+`verify` mode refuses, and a root file that cannot be read or holds no
+certificate, are `DATABASE_TLS_VERIFY_FAILED`. A server that asks for an MD5
+or a cleartext password is refused (`DATABASE_AUTH_METHOD_UNSUPPORTED`): the
+client sends a password only inside SCRAM-SHA-256.
+
+`PgConfig.session` (`PgSessionOptions`) is what a session is opened with,
+none of it by default: `application_name` and `search_path` go in the
+StartupMessage; `statement_timeout_ms` and `lock_timeout_ms` are set on the
+session once it is authenticated (a statement past one fails with SQLSTATE
+57014 or 55P03, and the session stays usable); `require_synchronous_commit`
+refuses a session whose `synchronous_commit` is not `on` or `remote_apply`
+(`DATABASE_SERVER_ERROR`).
+
+`PgListener` is a session of its own that `LISTEN`s on a fixed set of
+channels and hands out what it hears, one `PgHeard` per `next`: a notice
+(`PgNotice`), `LISTENING` when its connection was made (the first time or
+again after it was lost, with every channel's `LISTEN` run again, so notices
+sent meanwhile may have been missed), `QUIET` when nothing came within the
+wait, or `LOST`. At most `PG_LISTEN_PENDING_CAP` notices wait to be handed
+out; past that it answers `LISTENING`. `pg_notify` sends notices on any
+session.
 
 Talking to a server needs one, so the examples below run only the parts that
 need no server: SQL rendering, parameter encoding and result decoding.
@@ -144,4 +165,38 @@ assert_equal(frame.drain(), PG_COPY_READY)
 var batch = frame.take_batch()
 assert_equal(batch.row_count(), 1)
 assert_equal(batch.get_int64(0, 0), Int64(42))
+```
+
+The TLS modes, the statements a session runs once it is opened, and the
+`LISTEN` query a listener sends:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from db_postgres.wire import (
+    PgConfig,
+    PgSessionOptions,
+    PgTlsMode,
+    pg_listen_sql,
+    pg_session_sql,
+)
+
+var ca = PgTlsMode.verify_ca("/etc/komira/pg-root.pem")
+assert_equal(ca.name(), "verify-ca")
+assert_true(ca.verifies())
+assert_false(ca.checks_host_name())
+
+var config = PgConfig("db.example.com", 5432, "app", "secret", "crm")
+config.tls = ca^
+config.session.application_name = String("js-server")
+config.session.search_path = String("kbf_state")
+config.session.statement_timeout_ms = UInt32(30000)
+config.session.lock_timeout_ms = UInt32(5000)
+config.session.require_synchronous_commit = True
+assert_equal(
+    pg_session_sql(config.session),
+    "SET statement_timeout = 30000; SET lock_timeout = 5000;"
+    + " SHOW synchronous_commit",
+)
+
+assert_equal(pg_listen_sql(["jobs", "Leases"]), 'LISTEN "jobs";LISTEN "Leases";')
 ```
