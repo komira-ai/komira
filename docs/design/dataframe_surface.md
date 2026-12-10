@@ -237,7 +237,7 @@ behind a method of the same name. komira's skins do not do this:
   `AttributeError`, naming `df["x"] = ...` (pandas-shaped) or `with_columns` (polars-shaped). It does
   not set an attribute the plan never sees.
 - **The modules do the same.** `komira` and `komira.pl` each define a module `__getattr__` (PEP 562)
-  over their own refusal table. So `km.pivot_table` and `kpl.read_parquet` raise `AttributeError` with
+  over their own refusal table. So `km.get_dummies` and `kpl.read_parquet` raise `AttributeError` with
   the replacement, while `km.Timestamp` raises Python's own.
 
 The rule covers every public class of both skins: the frames, the group-bys, `Expr`, `Series`, and the
@@ -643,7 +643,7 @@ package design). D4 to D18 are this design's own.
   polars-shaped skin leaves `between` and `subquery` empty by decision, and the pandas-shaped skin
   `json_extract` too (the verbs document's capability map lists them).
 - The early engine refuses at `lower` some of what the skins can build:
-  a distinct over an explicit column list, a source other than Parquet, in memory, CSV, JSON Lines or an
+  a distinct over an explicit column list, a source other than Parquet, in memory, CSV, JSON Lines, one Arrow IPC file or an
   Iceberg table ([src/lowering/README.md](../../src/lowering/README.md)); a whole-row distinct runs only
   over one fixed-width or string column, or several dictionary-encoded string columns. These plans raise at the terminal with the engine's code
   until the engine runs them.

@@ -25,11 +25,12 @@ from komira_tls_interop_e2e import (
     OTHER_CA_PATH,
     ROOT_CA_PATH,
     SERVER_NAME,
+    START_HANG_GUARD_MS,
     PeerGroup,
+    await_listening,
     client_tls_config,
     connect_loopback,
     flag,
-    free_loopback_port,
     handshake,
 )
 
@@ -42,13 +43,13 @@ def _handshake_with_bssl(bssl: String, trust: StaticString, server_name: String,
     empty string when it completed, else s2n's error text. Checks that bssl's
     side ended accordingly."""
     var peers = PeerGroup()
-    var port = free_loopback_port()
     var args: List[String] = [
-        "s_server", "-accept", String(Int(port)), "-cert", String(LEAF_CERT_PATH), "-key", String(LEAF_KEY_PATH),
+        "s_server", "-accept", "0", "-cert", String(LEAF_CERT_PATH), "-key", String(LEAF_KEY_PATH),
         "-min-version", "tls1.3", "-www",
     ]
     var server = peers.start(String("bssl s_server"), bssl, args)
-    var sock = connect_loopback(port, peers, server, _STEP_MS)
+    var port = await_listening(peers, server, START_HANG_GUARD_MS)
+    var sock = connect_loopback(port, peers, server, START_HANG_GUARD_MS)
     var config = client_tls_config(trust, offer_h2=False)
     var conn = TlsConnection.new_client(config)
     conn.bind_fd(sock.fd)

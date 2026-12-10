@@ -66,7 +66,7 @@ the endpoint design.
 In the end state there is no `Session.sql`, `session.sql(...)` or `run_sql` in any SDK. Today
 the Python and TypeScript SDKs have them: `Session.sql` in `python/komira/_session.py` and
 `node/src/session.ts`, over a `run_sql` helper in `python/komira/_run.py` and
-`node/komira_addon.c`. The Mojo SDK (`src/komira`) has none.
+`node/sources.c`. The Mojo SDK (`src/komira`) has none.
 
 ### 1.3 The C API after the change
 
@@ -263,9 +263,9 @@ gaps known today, in `python/komira`:
   are built from the plan's `concat`, regular expressions and CASE.
 - Range (non-equi) joins.
 - `quantile`. Median, standard deviation and variance exist today.
-- `where`, `mask` and `cut` (absent), and `pivot`, `pivot_table` and `crosstab` (refused by name;
-  see [pivots whose output columns are decided by the data](schema_deciding_breaker.md)).
-  `between` exists today.
+- `where`, `mask`, `cut`, `pivot`, `pivot_table` and `crosstab` are built, and so is `between`. The
+  pivots run the plan of the distinct values at the call
+  (see [pivots whose output columns are decided by the data](schema_deciding_breaker.md)).
 
 ## 4. Decisions
 

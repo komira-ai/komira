@@ -31,6 +31,8 @@ filter by, alone or in an expression:
   value of 0 makes `pct_change` inf, -inf or NaN, as pandas divides (a
   previous -0.0 counts as 0, so the infinity takes the value's sign, where
   pandas flips it). `pct_change` reads int64 and float64 columns.
+- On a sorted frame, **`ffill()`, `bfill()` and `interpolate()`** of a column
+  fill the missing values from the neighbouring rows: [missing values](missing_values.md).
 - **`rank(method=..., na_option=..., ascending=..., pct=False)`** of a column or
   of a group's column, as float64, with `method` one of `"average"` (pandas'
   default), `"min"`, `"max"`, `"dense"` or `"first"`; a missing value's rank
