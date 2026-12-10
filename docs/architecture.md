@@ -282,6 +282,7 @@ built is in [Layers still to come](#layers-still-to-come).
 
 | module | what it is |
 |---|---|
+| [`cli_flags`](../src/cli_flags/) | a program's flags: `Command` declares `--name` flags (switches, strings, signed and unsigned 64-bit integers, choices; required, repeatable, hidden, conflicting or requiring another) and nested subcommands; `parse` reads the arguments (`--name value` and `--name=value` alike) into a `Parsed` read by name through typed accessors, or raises a `CliError` holding the text to print and the exit status: 2 for a refused command line, 0 for `--help` and `--version`, 1 for the program's own misuse. The help and the refusals follow `clap` 4's default text. No environment, file or clock; no dependencies beyond the standard library. |
 | [`resources`](../src/resources/) | the files a program reads at run time: `read_resource` and `resource_path`. |
 | [`retry`](../src/retry/) | generic retry: when to retry and how long to wait, never which failures. A pure `RetryPolicy`, a `RetryLoop` over injected clock, sleeper and random-source seams, and an optional retry budget; classifying a failure belongs to the client library that knows the protocol. |
 | [`runtime_paths`](../src/runtime_paths/) | where a running program finds its files, from its own executable path: `install_root`, `share_dir`, `data_path`, `read_data`, and `test_tmpdir` for a test's private directory. It has no dependencies; `resources` is built on it. |

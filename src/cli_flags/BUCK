@@ -1,0 +1,49 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# A flag parser for command-line programs: `Command` declares a program's
+# `--name` flags (switches, strings, signed and unsigned integers, choices;
+# required, repeatable, hidden, conflicting and requiring) and its
+# subcommands, `parse` reads the arguments into a `Parsed` read by name, and
+# every refusal is a `CliError` with the text to print and the exit status:
+# 2 for a refused command line, 0 for the help and the version. The help and
+# the refusals follow `clap` 4's default text, without its "a similar
+# argument exists" tip. It reads only the arguments it
+# is given: no environment, file or clock. See __init__.mojo.
+#
+# The welded tests:
+# - test_value_forms: `--a b` and `--a=b` give the same value for each kind;
+#   `=` splits at its first occurrence; a separate value that starts with
+#   `-` is missing; a switch takes no value.
+# - test_repeated_flags: a repeated flag keeps every value in order; a
+#   repeatable flag's default; a flag that is not repeatable is refused the
+#   second time.
+# - test_unknown_flags: an unknown flag exits 2 with its name; the other
+#   forms that are no flag; a hidden flag is known; left-to-right reading.
+# - test_required_flags: a missing required flag is refused by name; every
+#   missing flag is listed; `requires` and `conflicts_with`.
+# - test_help_text: the help of a program and of a subcommand equal
+#   tests/golden/; `--help`, `-h`, `help`; the version.
+# - test_typed_values: integers at the ends of their range and each Rust
+#   reason; choices; defaults; `has` and `given`; `value_error`.
+# - test_subcommands: own flags per command, a missing or unknown
+#   subcommand, the subcommand's checks first, nesting.
+# - test_misuse: each wrong declaration and each wrong read is a MISUSE,
+#   exit status 1; the names of the kinds.
+mojo_library(
+    name = "cli_flags",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    test_srcs = [
+        "tests/test_help_text.mojo",
+        "tests/test_misuse.mojo",
+        "tests/test_repeated_flags.mojo",
+        "tests/test_required_flags.mojo",
+        "tests/test_subcommands.mojo",
+        "tests/test_typed_values.mojo",
+        "tests/test_unknown_flags.mojo",
+        "tests/test_value_forms.mojo",
+    ],
+    test_data = {
+        "tests/test_help_text.mojo": glob(["tests/golden/*.txt"]),
+    },
+    visibility = ["PUBLIC"],
+)
