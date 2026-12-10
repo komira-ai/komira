@@ -1,0 +1,26 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The users of the key tests (../BUCK, graph_key_stability): one source over each dependency, indexed by
+# the default indexer.
+[
+    mojo_library(
+        name = "user_" + x,
+        srcs = ["user/__init__.mojo"],
+        conda = False,
+        import_name = "user",
+        deps = ["//functional/mojo_graph/t21b/{}:dep".format(x)],
+        visibility = ["//functional/mojo_graph/..."],
+    )
+    for x in [
+        "a",
+        "b",
+        "c",
+    ]
+]
+
+# The users' source, which graph_key_stability hashes.
+export_file(
+    name = "user.mojo",
+    src = "user/__init__.mojo",
+    visibility = ["//functional/mojo_graph:"],
+)

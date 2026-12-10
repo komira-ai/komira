@@ -8,6 +8,8 @@ people = komira.read_parquet("people.parquet")
 joined = orders.merge(people, on="id", how="left")            # suffixes _x, _y
 known = orders[orders["id"].isin(people["id"])]               # a semi join
 unknown = orders[~orders["id"].isin(people["id"])]            # an anti join
+pairs = readings.merge(bands, how="cross")                     # a range join:
+banded = pairs[pairs["reading"].between(pairs["lo"], pairs["hi"])]
 ```
 
 - **`df.merge(other, how="inner", on=None, left_on=None, right_on=None, sort=False,
@@ -25,6 +27,11 @@ unknown = orders[~orders["id"].isin(people["id"])]            # an anti join
   sorted frame stays sorted. That form is a condition of `df[...]` alone: it
   cannot be combined with `&` or `|` or assigned. A row whose key is missing
   is never in, so `~isin` keeps it.
+- **A range join**, each row with the rows of another frame whose bounds hold
+  its value, is `merge(how="cross")` then a filter with
+  [`Series.between`](series.md) of the merged columns: pandas' `merge`
+  matches equal keys only, and this is the spelling pandas has. It compares every pair of rows, so keep the cross join's
+  smaller side small. A missing value or bound matches nothing.
 - **Refused by name** with `UnsupportedOperation`: `merge` with the index
   (`left_index`, `right_index`), `indicator`, `validate`, `how="left_anti"`,
   `"right_anti"`, `"semi"` and `"anti"` (use `isin`), `sort=True` with keys
