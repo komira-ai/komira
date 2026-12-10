@@ -1,6 +1,6 @@
 # How do I count the rows of a table?
 
-Run `SELECT count(*)` in SQL; on a pandas-shaped frame use `df.agg(n=(column, "size"))`, and on a polars-shaped one `select(len())`.
+On a pandas-shaped frame use `df.agg(n=(column, "size"))`, and on a polars-shaped one `select(len())`.
 
 <!-- include example.py -->
 ```python
@@ -9,7 +9,7 @@ from pathlib import Path
 import komira
 import komira.pl as kpl
 
-# An empty field reads as NULL.
+# An empty field reads as a missing value.
 Path("items.csv").write_text(
     "id,region,score\n"
     "1,east,9\n"
@@ -19,15 +19,15 @@ Path("items.csv").write_text(
     "5,west,8\n"
 )
 
-# SQL: count(*) counts rows; count(column) counts the rows where it is not NULL.
-with komira.Session() as s:
-    s.register_csv("items", "items.csv")
-    counts = s.sql("SELECT count(*) AS n, count(score) AS scored FROM items")
-    print(counts.to_arrow().to_pylist())
-
-# pandas-shaped: len(df) needs a query to run, so count with a "size" aggregate.
+# pandas-shaped: len(df) needs a query to run, so count with an aggregate.
+# "size" counts rows; "count" counts the rows where the column is not missing.
 df = komira.read_csv("items.csv")
-print(df.agg(n=("id", "size")).materialize().to_arrow().to_pylist())
+print(df.agg(n=("id", "size"), scored=("score", "count")).materialize().to_arrow().to_pylist())
+
+# "size" counts every row whichever column it names, missing values included.
+print(df.agg(n=("score", "size")).materialize().to_arrow().to_pylist())
+
+# Per group: one row per key with its count.
 print(df.groupby("region").size().materialize().to_arrow().to_pylist())
 
 # polars-shaped: select(len()) is one row holding the count.
@@ -46,8 +46,8 @@ Output:
 
 ## Notes
 
-- `count(*)` counts every row; `count(column)` skips the rows where the column is NULL, so the two differ when a column has gaps.
-- A komira frame is a plan, not rows, so `len(df)` raises an error telling you to run a query, and `df.shape`, `df.size` and `df.empty` are refused the same way. Write `df.agg(n=(column, "size")).materialize()`: `"size"` counts rows, `"count"` skips missing values.
+- `"size"` counts every row; `"count"` skips the rows where the column is missing, so the two differ when a column has gaps.
+- A komira frame is a plan, not rows, so `len(df)` raises an error telling you to run a query, and `df.shape`, `df.size` and `df.empty` are refused the same way. Write `df.agg(n=(column, "size")).materialize()`.
 - Per group, `df.groupby(key).size()` gives the row count as a column named `size`, sorted by the key.
 - `kpl.len()` is an `Int64` named `len`, where polars answers a `UInt32`.
 - The count comes back as a one-row table, a list holding one dict such as `{'n': 5}`, so read `to_arrow().to_pylist()[0]["n"]` for the number.
