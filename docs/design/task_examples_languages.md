@@ -241,7 +241,7 @@ per language, which have no tab and which are not yet.
 | Python | 80 (47 `works`, 33 `partial`) | 0. The 33 `partial` ones do part of their task |
 | SQL | 0 | no tab: 3 (22, 89, 90). Not yet: 2 (31, 93), and up to 64 to be written first *[est]* |
 | TypeScript | 0 | no tab: none. Not yet: the same 5, and the same 64 to write *[est]*. The package passes credentials to the shared library's binding call (`Session.addSqlBinding` with `files`): rank 31 is shown, and rank 93 is to be written; 22, 89 and 90 with Node's own `node:sqlite` |
-| Mojo | 0 | no tab: none. Not yet: the same 5 and 64 *[est]*. It hands SQL text (or a logical plan) to the shared library, so it can express what SQL and logical plans express, and reads CSV and JSON through `read_csv('<file>')` as SQL and TypeScript do. Ranks 31 and 93 come once `files` names a credential (the Mojo SDK design's slice 4); 22, 89 and 90 once a SQLite library is published for Mojo |
+| Mojo | 0 | no tab: none. Not yet: the same 5 and 64 *[est]*. It hands a logical plan to the shared library, never SQL text, so it can express what logical plans express, and reads CSV and JSON through `scan_csv` and `scan_ndjson`. Ranks 31 and 93 come once `files` names a credential (the Mojo SDK design's slice 4); 22, 89 and 90 once a SQLite library is published for Mojo |
 | Mojo direct | 0 | all 80 not yet, until `komira_direct` exists (the Mojo SDK design); its no-tab list is set then |
 
 Rank 75 reads two CSV files. Its Mojo example reads them with `read_csv('<file>')` in the
@@ -736,7 +736,7 @@ may share a fence word; no two rows share a tree.
 
 - **Which API the TypeScript and Mojo examples use.** The TypeScript package today runs SQL; a
   DataFrame builder is "explicitly later" in [typescript_package.md](typescript_package.md). The
-  untyped Mojo SDK hands the shared library SQL text or a logical plan, like Python and TypeScript.
+  untyped Mojo SDK hands the shared library a logical plan only; it makes no SQL call.
 - **The Mojo surfaces.** The Mojo SDK design (komira-ai/komira#2496) works them out from the owner's
   model. Task pages show two, each with its own tab:
   - **Mojo**: the untyped Mojo SDK, the package `komira`, which calls the shared library. Its column

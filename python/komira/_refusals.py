@@ -31,12 +31,7 @@ _BOTH = _rows(
     (("index", "set_index", "reset_index", "sort_index", "reindex"), "komira frames have no index"),
     (("sample",), ".sample() is not supported: it picks rows at random, and a plan names no random rows"),
     (
-        (
-            "bfill",
-            "expanding",
-            "ffill",
-            "interpolate",
-        ),
+        ("expanding",),
         ".{name}() is not supported yet",
     ),
     (
@@ -49,7 +44,10 @@ _BOTH = _rows(
 FRAME = _BOTH | _rows(
     (
         (
+            "bfill",
             "diff",
+            "ffill",
+            "interpolate",
             "pct_change",
             "shift",
         ),
@@ -79,8 +77,6 @@ FRAME = _BOTH | _rows(
         (
             "T",
             "explode",
-            "pivot",
-            "pivot_table",
             "stack",
             "transpose",
             "unstack",
@@ -144,9 +140,7 @@ MODULE = _rows(
     (("Index", "MultiIndex", "RangeIndex"), "komira frames have no index"),
     (
         (
-            "crosstab",
             "get_dummies",
-            "pivot_table",
         ),
         "komira.{name}() is not supported yet: the plan has no node for it",
     ),
@@ -156,6 +150,7 @@ MODULE = _rows(
     ),
     (("to_datetime", "to_numeric"), "komira.{name}() is not supported; cast a column with s.astype(...)"),
     (("NamedAgg",), 'use a tuple: agg(out=("column", "func"))'),
+    (("read_orc",), "komira.{name}() is not supported yet: the engine does not run an ORC scan"),
 )
 
 
@@ -163,24 +158,13 @@ MODULE = _rows(
 STRING = _rows(
     (
         (
-            "lstrip",
-            "rstrip",
-            "strip",
-        ),
-        ".str.{name}() is not supported yet: the engine trims spaces only, and pandas trims all whitespace",
-    ),
-    (
-        (
-            "cat",
             "extractall",
             "findall",
             "get",
             "get_dummies",
             "join",
-            "partition",
             "rpartition",
             "rsplit",
-            "split",
         ),
         ".str.{name}() is not supported yet: the plan has no node for it",
     ),

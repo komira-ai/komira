@@ -1,0 +1,10 @@
+[
+	{"id_x":1,"reading":5,"id_y":1,"band":"low"},
+	{"id_x":2,"reading":10,"id_y":2,"band":"mid"},
+	{"id_x":3,"reading":19,"id_y":4,"band":"wide"},
+	{"id_x":4,"reading":25,"id_y":3,"band":"high"},
+	{"id_x":5,"reading":40,"id_y":6,"band":null},
+	{"id_x":7,"reading":0,"id_y":1,"band":"low"},
+	{"id_x":9,"reading":15,"id_y":2,"band":"mid"},
+	{"id_x":9,"reading":15,"id_y":4,"band":"wide"}
+]
