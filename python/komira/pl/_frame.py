@@ -69,13 +69,13 @@ from komira._session import (
     default_session,
 )
 
-from . import _join, _names, _sink, _window
+from . import _join, _names, _pivot, _sink, _window
 from ._dt import truncate_unit
 from ._expr import Expr, col, lit
 from ._group import LazyGroupBy, group_keys
 from ._scope import Broadcast, Scope, Windows
 
-__all__ = ["LazyFrame", "LazyGroupBy", "concat", "scan_csv", "scan_ndjson", "scan_parquet"]
+__all__ = ["LazyFrame", "LazyGroupBy", "concat", "scan_csv", "scan_ipc", "scan_ndjson", "scan_parquet"]
 
 
 def _encoder():
@@ -95,7 +95,7 @@ def _encoder():
 class LazyFrame:
     """A lazy, polars-shaped frame: a plan, run at `collect()`.
 
-    Made by `scan_parquet`, `scan_ndjson` or `scan_csv`, and by the verbs of a
+    Made by `scan_parquet`, `scan_ndjson`, `scan_csv` or `scan_ipc`, and by the verbs of a
     frame. No verb, attribute or dunder runs a query: `len()`, `bool()`,
     `iter()` and the array protocols raise `UnsupportedOperation` naming
     `collect()`. `columns` and `schema` run nothing.
@@ -311,12 +311,16 @@ class LazyFrame:
         its `over(...)`), as polars broadcasts it."""
         if not predicates:
             raise ValueError("filter needs at least one predicate")
-        scope, windows = self._rows_scope("filter", ())
+        return self._filter("filter", predicates)
+
+    def _filter(self, verb: str, predicates: tuple) -> LazyFrame:
+        """`filter(*predicates)`, its messages naming `verb`."""
+        scope, windows = self._rows_scope(verb, ())
         nodes = []
         for p in predicates:
             if not isinstance(p, Expr):
-                raise TypeError(f"filter takes komira.pl expressions, not {type(p).__name__}")
-            nodes.append(scope.predicate(p._lower(scope), "filter"))
+                raise TypeError(f"{verb} takes komira.pl expressions, not {type(p).__name__}")
+            nodes.append(scope.predicate(p._lower(scope), verb))
         predicate = and_all(tuple(nodes))
         if windows.pre or windows.wins:
             out = tuple((c, ColRef(c)) for c in self._plan.columns)
@@ -516,6 +520,17 @@ class LazyFrame:
             self, other, on, how, left_on, right_on, suffix, validate, nulls_equal, coalesce, maintain_order
         )
 
+    def join_where(self, other: LazyFrame, *predicates: Expr, suffix: str = "_right") -> LazyFrame:
+        """This frame joined with `other`, a frame of the same session, on
+        conditions that need not be equalities: every row of this frame with
+        every row of `other` for which each predicate is true (a null is not
+        true), as polars' inner `join_where`. The columns are this frame's,
+        then `other`'s, a name this frame has named with `suffix`, as the
+        predicates name it (`col("id_right")`). It is the cross join of the
+        two frames filtered by the predicates (komira/pl/_join.py), so it
+        compares every pair of rows. The frame is unordered."""
+        return _join.join_where(self, other, predicates, suffix)
+
     def unique(self, subset=None, *, keep: str = "any", maintain_order: bool = False) -> LazyFrame:
         """The frame with one row for each distinct value of the columns
         `subset` (every column when None). `keep="any"` keeps any one of the
@@ -615,6 +630,22 @@ class LazyFrame:
             type_text=lambda f: str(arrow_type(f)),
         )
         return self._with(plan, None)
+
+    def pivot(
+        self,
+        on: str | list[str],
+        on_columns: list | tuple,
+        *,
+        index: str | list[str] | None = None,
+        values: str | list[str] | None = None,
+        aggregate_function: str | None = None,
+        maintain_order: bool = False,
+        separator: str = "_",
+        column_naming: str = "auto",
+    ) -> LazyFrame:
+        """The frame from long to wide, a column per value of `on_columns`: runs nothing (komira/pl/_pivot.py)."""
+        rest = (aggregate_function, maintain_order, separator, column_naming)
+        return _pivot.pivot_frame(self, on, on_columns, index, values, *rest)
 
     def head(self, n: int = 5) -> LazyFrame:
         """The first `n` rows of an ordered frame; of an unordered one, some
@@ -923,6 +954,19 @@ def scan_ndjson(source: str | os.PathLike[str], *, session: Session | None = Non
     path = _path_of("scan_ndjson", source)
     src = _encoder().binding_source(s._json_binding(path))
     return _scan_frame(s, path, "ndjson", src, src.binding.schema)
+
+
+def scan_ipc(source: str | os.PathLike[str], *, session: Session | None = None) -> LazyFrame:
+    """A frame of the local Arrow IPC file (Feather v2, the File format that
+    starts and ends with ARROW1) `source`, with the column types its footer
+    states, timestamp unit and timezone included. A missing file, an Arrow IPC
+    stream, a Parquet file or a column komira does not read raises here with
+    the engine's message. It runs on `session`, the process's default session
+    when None."""
+    s = _session_of(session)
+    path = _path_of("scan_ipc", source)
+    src = _encoder().binding_source(s._arrow_binding(path))
+    return _scan_frame(s, path, "arrow", src, src.binding.schema)
 
 
 def scan_csv(

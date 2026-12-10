@@ -50,6 +50,7 @@ the plan runs with `komira_plan_stream` and cannot be interrupted, and a
 
 - [Readers](readers.md):
   - `read_csv`
+  - `read_feather` (newer than 0.1.1623)
   - `read_json`
   - `read_parquet`
 - [Verbs](verbs.md):
@@ -79,6 +80,8 @@ the plan runs with `komira_plan_stream` and cannot be interrupted, and a
   - `columns`
   - `dtypes`
   - `repr`
+- [pivot, pivot_table and crosstab](pivot.md): long rows into wide columns
+  (newer than 0.1.1623).
 - [Row order](row_order.md): which verbs keep an order.
 - [No index, and nothing runs by accident](no_index.md): what is refused.
 - [Explain](explain.md): the engine's text of a plan.

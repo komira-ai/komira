@@ -1,0 +1,6 @@
+region	ink	pen	cap	zzz
+east	1	2	0	0
+north	1	0	0	0
+south	0	0	1	0
+west	1	1	0	0
+	0	1	0	0

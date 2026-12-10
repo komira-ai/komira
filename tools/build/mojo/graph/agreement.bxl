@@ -1,0 +1,121 @@
+# Selector agreement over landed commits (README.md, "Selector agreement"; the sets: agreement.bzl).
+#
+#   ./buck2 bxl komira//tools/build/mojo/graph/agreement.bxl:check \
+#       @tools/build/mojo/graph/agreement_changes.args @changes.txt
+#
+# `changes.txt` is what the agreement tool (agreement/main.zig) writes for the commits of
+# agreement/commits.list: per commit, the files it changes and whether each `.mojo` file's public
+# symbols changed. A BXL script reads no file, so Buck2's client expands `@changes.txt` into the
+# arguments, one per line, after the `--changes` of the `.args` file.
+#
+# First the table cases (agreement_cases.bzl), then, over the current graph of the selector's
+# universe, for every commit: the precise units (whose `[graph]` key the commit changes), the
+# conservative units (whose graph inputs it reaches) and the units the affected-target selector
+# (tools/build/ci/affected.bxl, its configuration as shipped) selects. A unit is a Mojo library's
+# welded tests or a `mojo_test`, counted only when the aggregate `komira//ci:pr` reaches it. FAILS
+# listing every case that answered otherwise and every unit of a commit that is precise but not
+# conservative, or conservative but not selected, and when the graph comes out empty (no library
+# source, no unit, or no unit any commit reaches: every set would be empty and every commit agree);
+# prints one summary line when none is. The precise units are computed from the key's definition
+# (graph.md) and the commit's files; no key is built here.
+#
+# The selector's answer is read before HEAVY's cost policy (rules.bzl): an AFFECTED answer counts the
+# targets it reached and kept (`kept`), a WIDENED one the whole aggregate. HEAVY leaves out checks
+# the selector did select, to save their cost, so it is not a disagreement of the sets.
+
+load("@buildrules//rules/affected:defs.bzl", "affected_answer", "make_graph", "without_left_out")
+load("@komira//tools/build/ci:affected.bxl", "CONFIG")
+load("@komira//tools/build/ci:ci_graph.bzl", "closure")
+load(":agreement.bzl", "agreement_problems", "conservative_units", "emptiness_problems", "index_graph", "parse_changes", "precise_units", "selected_units")
+load(":agreement_cases.bzl", "agreement_cases")
+
+# The repository directory of each cell whose Mojo targets the universe holds.
+_CELL_DIRS = {
+    "komira": "",
+    "tests": "tools/build/tests/",
+}
+
+_LIBRARY_KINDS = ["mojo_library_rule", "_adopted"]
+_TEST_KIND = "mojo_test_rule"
+
+def _kind(node):
+    return str(node.rule_type).split(":")[-1]
+
+def _paths(node, attr):
+    label = node.label
+    cell = str(label).split("//")[0]
+    if cell not in _CELL_DIRS:
+        fail("agreement: {} is in the cell {}, which _CELL_DIRS does not place in the repository".format(label, cell))
+    base = _CELL_DIRS[cell] + label.package
+    value = node.get_attr(attr)
+    if value == None:
+        return []
+    items = value if type(value) == "list" else [value]
+    # The graph indexes the `.mojo` sources; a source another target writes is no file of the repository.
+    paths = [a.short_path for a in items if hasattr(a, "short_path") and a.short_path.endswith(".mojo")]
+    return [base + "/" + p if base else p for p in paths]
+
+def _labels(node, attr):
+    return [str(d.raw_target()) for d in (node.get_attr(attr) or [])]
+
+def _graph_inputs(ctx, reached):
+    """({label: struct(srcs, deps)}, {unit: struct(target, srcs, deps)}) of the Mojo targets of the
+    universe; units only when the aggregate reaches their target."""
+    libs = {}
+    units = {}
+    universe = " + ".join(["({})".format(p) for p in CONFIG.universe])
+    kinds = "|".join(_LIBRARY_KINDS + [_TEST_KIND])
+    for node in ctx.uquery().eval("kind('{}', {})".format(kinds, universe)):
+        kind = _kind(node)
+        label = str(node.label)
+        if kind in _LIBRARY_KINDS:
+            deps = _labels(node, "deps")
+            libs[label] = struct(srcs = _paths(node, "srcs"), deps = deps)
+            tests = _paths(node, "test_srcs")
+            if tests and label in reached:
+                test_deps = deps if kind == "_adopted" else _labels(node, "test_deps")
+                units[label + "[tests]"] = struct(target = label, srcs = tests, deps = [label] + test_deps)
+        elif kind == _TEST_KIND and label in reached:
+            units[label] = struct(target = label, srcs = _paths(node, "srcs") + _paths(node, "main"), deps = _labels(node, "deps"))
+    return libs, units
+
+def _impl(ctx):
+    problems = agreement_cases()
+    commits, refused = parse_changes(ctx.cli_args.changes)
+    if refused:
+        fail(refused)
+    if not commits:
+        fail("selector agreement: no commit to check: pass the agreement tool's lines after @tools/build/mojo/graph/agreement_changes.args")
+    reached = closure(ctx, CONFIG.aggregate)
+    libs, units = _graph_inputs(ctx, reached)
+    graph = index_graph(libs, units)
+    g = make_graph(ctx, CONFIG.universe, CONFIG.aggregate.split(":")[0] + ":")
+    left_out = [pattern for pattern, _ in CONFIG.excluded]
+    counts = {"precise": 0, "conservative": 0, "selected": 0}
+    for commit, files in commits:
+        answer = affected_answer(CONFIG, [p for _, p in files], g, lambda targets: without_left_out(ctx, targets, left_out))
+        precise = precise_units(graph, files)
+        conservative = conservative_units(graph, files)
+        selected = selected_units(units, answer.kind, answer.kept or [])
+        counts["precise"] += len(precise)
+        counts["conservative"] += len(conservative)
+        counts["selected"] += len(selected)
+        problems += agreement_problems(commit, precise, conservative, selected, answer.kind)
+    problems += emptiness_problems(libs, units, counts["conservative"])
+    if problems:
+        fail("selector agreement: {} problem(s)\n{}".format(len(problems), "\n".join(problems)))
+    ctx.output.print("selector agreement: {} commit(s), {} unit(s) of {} library(ies); precise {}, conservative {}, selected {} (summed over the commits)".format(
+        len(commits),
+        len(units),
+        len(libs),
+        counts["precise"],
+        counts["conservative"],
+        counts["selected"],
+    ))
+
+check = bxl_main(
+    impl = _impl,
+    cli_args = {
+        "changes": cli_args.list(cli_args.string(), default = []),
+    },
+)
