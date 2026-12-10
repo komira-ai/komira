@@ -1,7 +1,7 @@
 [package]
 name = "komira-ai/containers"
 version = "0.1.0"
-description = "Generic containers: a typed slab, a type-erased inline value, a variadic pack and a HyperLogLog cardinality sketch."
+description = "Generic containers: a typed slab, a type-erased inline value, a variadic pack, a HyperLogLog cardinality sketch, and an ordered map and set."
 license = "Apache-2.0"
 repository = "https://github.com/komira-ai/komira"
 readme = "README.md"
