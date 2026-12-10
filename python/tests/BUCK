@@ -1280,6 +1280,106 @@ python_binding_test(
     "polars",
 ]]
 
+# ---- range joins and between, held to committed DuckDB answers --------------
+#
+# range_join/ (README.md there): tables.sql makes the tables, and each
+# cases/<case>.sql is one SELECT over them whose answer the pinned DuckDB
+# gives, committed beside it as cases/<case>.rows.json and
+# cases/<case>.types.json. `:range_join_tables` writes the tables as the
+# Parquet files the frame tests read; `:range_join/<case>` runs a case in the
+# pinned DuckDB (no komira code) and fails unless its answer equals the
+# committed one byte for byte. `-c komira_range_join.write=true` writes the
+# answers without holding them to the committed ones, to regenerate them.
+_RANGE_JOIN_CASES = [p[len("range_join/cases/"):-len(".sql")] for p in glob(["range_join/cases/*.sql"])]
+
+_RANGE_JOIN_WRITE = read_config("komira_range_join", "write", "false") == "true"
+
+sql_oracle(
+    name = "range_join_tables",
+    srcs = [
+        "range_join/tables.sql",
+        "range_join/write_tables.sql",
+    ],
+    outputs = [
+        "bands.parquet",
+        "no_bands.parquet",
+        "no_readings.parquet",
+        "readings.parquet",
+    ],
+)
+
+[sql_oracle(
+    name = "range_join/" + case,
+    srcs = [
+        "range_join/tables.sql",
+        "range_join/answer.sql",
+    ] + ([] if _RANGE_JOIN_WRITE else ["range_join/check.sql"]),
+    inputs = dict(
+        {"case.sql": "range_join/cases/" + case + ".sql"},
+        **({} if _RANGE_JOIN_WRITE else {
+            "expected.rows.json": "range_join/cases/" + case + ".rows.json",
+            "expected.types.json": "range_join/cases/" + case + ".types.json",
+        })
+    ),
+    outputs = [
+        "rows.json",
+        "types.json",
+    ],
+) for case in _RANGE_JOIN_CASES]
+
+# The data of a range-join frame test: libkomira, the tables at
+# tables/<table>.parquet, and the checked answer of each case of its prefix at
+# answers/<case>.rows.json and answers/<case>.types.json.
+_RANGE_JOIN_TABLES = {
+    "tables/" + t: ":range_join_tables[" + t + "]"
+    for t in [
+        "bands.parquet",
+        "no_bands.parquet",
+        "no_readings.parquet",
+        "readings.parquet",
+    ]
+}
+
+_RANGE_JOIN_DATA = {
+    prefix: dict(
+        {"libkomira": LIBKOMIRA},
+        **(_RANGE_JOIN_TABLES | {
+            "answers/" + case + "." + kind + ".json": ":range_join/" + case + "[" + kind + ".json]"
+            for case in _RANGE_JOIN_CASES
+            if case.startswith(prefix)
+            for kind in ["rows", "types"]
+        })
+    )
+    for prefix in ["between_", "join_where_"]
+}
+
+# Series.between of the pandas-shaped frame (test_frame_between_duckdb.py),
+# and the range join it makes with merge(how="cross"): each `between_` case's
+# program equals its committed DuckDB answer.
+python_binding_test(
+    name = "frame_between_duckdb_test",
+    src = "test_frame_between_duckdb.py",
+    data = _RANGE_JOIN_DATA["between_"],
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+)
+
+# LazyFrame.join_where of komira.pl (test_pl_join_where_duckdb.py): each
+# `join_where_` case's program equals its committed DuckDB answer.
+python_binding_test(
+    name = "pl_join_where_duckdb_test",
+    src = "test_pl_join_where_duckdb.py",
+    data = _RANGE_JOIN_DATA["join_where_"],
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+)
+
 # Series.str.get of the pandas-shaped frame (test_str_get_pandas.py): over a
 # Parquet file written in the test, get of the pieces of str.split equals the
 # pinned pandas' own answer.
@@ -1451,14 +1551,18 @@ export_file(
 )
 
 # The fixtures its refusing cases run (python/docs/tasks/BUCK): the wrong
-# expected output they hold rank 1's example to, an example that raises, and
-# probes that run to the end or raise another line than their recorded one.
+# expected output they hold rank 1's example to, an example that raises,
+# examples whose code calls SQL or is not Python, and probes that run to the
+# end or raise another line than their recorded one.
 [export_file(
     name = f,
     visibility = ["komira//python/docs/tasks:"],
 ) for f in [
     "fixtures/task_wrong_expected_output.txt",
+    "fixtures/task_example_calls_sql.py",
+    "fixtures/task_example_not_python.py",
     "fixtures/task_example_raises.py",
+    "fixtures/task_example_registers_csv.py",
     "fixtures/task_probe_raises.py",
     "fixtures/task_probe_runs.py",
     "fixtures/task_probe_other_error.txt",

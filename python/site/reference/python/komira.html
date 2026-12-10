@@ -117,6 +117,10 @@ by the verbs of another frame, never by calling the class.</p>
 <dt class="sig sig-object py" id="komira.DataFrame.add_suffix">
 <span class="sig-name descname"><span class="pre">add_suffix</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">suffix</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">axis</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.DataFrame" title="komira._frame.DataFrame"><span class="pre">DataFrame</span></a></span></span><a class="headerlink" href="#komira.DataFrame.add_suffix" title="Link to this definition">¶</a></dt>
 <dd><p>A frame with <code class="docutils literal notranslate"><span class="pre">suffix</span></code> put after every column name.</p>
+<p class="rubric">Tested examples</p>
+<ul class="simple">
+<li><p><a class="reference external" href="../../examples/find-fill-missing-values/">How do I find and fill missing values?</a></p></li>
+</ul>
 </dd></dl>
 
 <dl class="py method">
@@ -421,6 +425,7 @@ library the plan cannot be interrupted and a <code class="docutils literal notra
 <li><p><a class="reference external" href="../../examples/cross-join-two-tables/">How do I cross join two tables?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-multiple-columns/">How do I join on multiple columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-many-tables-query/">How do I join many tables in one query?</a></p></li>
+<li><p><a class="reference external" href="../../examples/join-value-falls-two-bounds/">How do I join where a value falls between two bounds?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compute-rolling-average/">How do I compute a rolling average?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compare-row-previous-row/">How do I compare each row with the previous row (lag, lead, change)?</a></p></li>
 <li><p><a class="reference external" href="../../examples/group-month-week/">How do I group by month or week?</a></p></li>
@@ -485,6 +490,7 @@ plan holds no rows.</p>
 <li><p><a class="reference external" href="../../examples/cross-join-two-tables/">How do I cross join two tables?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-multiple-columns/">How do I join on multiple columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-many-tables-query/">How do I join many tables in one query?</a></p></li>
+<li><p><a class="reference external" href="../../examples/join-value-falls-two-bounds/">How do I join where a value falls between two bounds?</a></p></li>
 </ul>
 </dd></dl>
 
@@ -645,6 +651,7 @@ is “first”. Rows that tie come out in any order: no sort is stable.
 <li><p><a class="reference external" href="../../examples/cross-join-two-tables/">How do I cross join two tables?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-multiple-columns/">How do I join on multiple columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-many-tables-query/">How do I join many tables in one query?</a></p></li>
+<li><p><a class="reference external" href="../../examples/join-value-falls-two-bounds/">How do I join where a value falls between two bounds?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compute-rolling-average/">How do I compute a rolling average?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compare-row-previous-row/">How do I compare each row with the previous row (lag, lead, change)?</a></p></li>
 <li><p><a class="reference external" href="../../examples/filter-rows-date-range/">How do I filter rows by a date range?</a></p></li>
@@ -1070,6 +1077,7 @@ Series, missing where the value or a bound is. <code class="docutils literal not
 other value is a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>, as in pandas.</p>
 <p class="rubric">Tested examples</p>
 <ul class="simple">
+<li><p><a class="reference external" href="../../examples/join-value-falls-two-bounds/">How do I join where a value falls between two bounds?</a></p></li>
 <li><p><a class="reference external" href="../../examples/filter-rows-date-range/">How do I filter rows by a date range?</a></p></li>
 </ul>
 </dd></dl>
@@ -1181,6 +1189,7 @@ compared. A missing key equals nothing, so <code class="docutils literal notrans
 whose key is missing and <code class="docutils literal notranslate"><span class="pre">~isin</span></code> keeps it (ruling 7).</p>
 <p class="rubric">Tested examples</p>
 <ul class="simple">
+<li><p><a class="reference external" href="../../examples/select-columns-filter-rows/">How do I select columns and filter rows?</a></p></li>
 <li><p><a class="reference external" href="../../examples/filter-rows-value-list/">How do I filter rows where a value is in a list?</a></p></li>
 <li><p><a class="reference external" href="../../examples/left-join-keep-unmatched-rows/">How do I left join and keep unmatched rows?</a></p></li>
 <li><p><a class="reference external" href="../../examples/anti-join-rows-in-a-not-in-b/">How do I find rows in A that are not in B (anti-join)?</a></p></li>
@@ -1213,6 +1222,7 @@ missing condition keeps the value. The arguments, the type of the
 answer and the refusals are <code class="docutils literal notranslate"><span class="pre">where</span></code>’s.</p>
 <p class="rubric">Tested examples</p>
 <ul class="simple">
+<li><p><a class="reference external" href="../../examples/find-fill-missing-values/">How do I find and fill missing values?</a></p></li>
 <li><p><a class="reference external" href="../../examples/replace-values-with-null/">How do I replace specific values such as ‘N/A’ with null?</a></p></li>
 </ul>
 </dd></dl>
@@ -1372,15 +1382,6 @@ a <code class="docutils literal notranslate"><span class="pre">progress</span></
 itself.</p>
 <p class="rubric">Tested examples</p>
 <ul class="simple">
-<li><p><a class="reference external" href="../../examples/read-csv-file/">How do I read a CSV file?</a></p></li>
-<li><p><a class="reference external" href="../../examples/select-columns-filter-rows/">How do I select columns and filter rows?</a></p></li>
-<li><p><a class="reference external" href="../../examples/add-computed-column/">How do I add a new column computed from other columns?</a></p></li>
-<li><p><a class="reference external" href="../../examples/group-by-column-and-sum/">How do I group by a column and sum another column?</a></p></li>
-<li><p><a class="reference external" href="../../examples/look-at-first-rows-and-columns/">How do I look at the first rows, row count and columns of a dataset?</a></p></li>
-<li><p><a class="reference external" href="../../examples/find-fill-missing-values/">How do I find and fill missing values?</a></p></li>
-<li><p><a class="reference external" href="../../examples/drop-rows-missing-values/">How do I drop rows with missing values?</a></p></li>
-<li><p><a class="reference external" href="../../examples/sort-rows-by-columns/">How do I sort rows by one or more columns?</a></p></li>
-<li><p><a class="reference external" href="../../examples/count-each-value/">How do I count how many times each value appears?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-two-tables-on-key/">How do I join two tables on a key?</a></p></li>
 <li><p><a class="reference external" href="../../examples/write-table-csv-file/">How do I write a table to a CSV file?</a></p></li>
 <li><p><a class="reference external" href="../../examples/change-column-data-type/">How do I change a column’s data type?</a></p></li>
@@ -1586,15 +1587,6 @@ empty <code class="docutils literal notranslate"><span class="pre">name</span></
 libkomira ABI 1.5.</p>
 <p class="rubric">Tested examples</p>
 <ul class="simple">
-<li><p><a class="reference external" href="../../examples/read-csv-file/">How do I read a CSV file?</a></p></li>
-<li><p><a class="reference external" href="../../examples/select-columns-filter-rows/">How do I select columns and filter rows?</a></p></li>
-<li><p><a class="reference external" href="../../examples/add-computed-column/">How do I add a new column computed from other columns?</a></p></li>
-<li><p><a class="reference external" href="../../examples/group-by-column-and-sum/">How do I group by a column and sum another column?</a></p></li>
-<li><p><a class="reference external" href="../../examples/look-at-first-rows-and-columns/">How do I look at the first rows, row count and columns of a dataset?</a></p></li>
-<li><p><a class="reference external" href="../../examples/find-fill-missing-values/">How do I find and fill missing values?</a></p></li>
-<li><p><a class="reference external" href="../../examples/drop-rows-missing-values/">How do I drop rows with missing values?</a></p></li>
-<li><p><a class="reference external" href="../../examples/sort-rows-by-columns/">How do I sort rows by one or more columns?</a></p></li>
-<li><p><a class="reference external" href="../../examples/count-each-value/">How do I count how many times each value appears?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-two-tables-on-key/">How do I join two tables on a key?</a></p></li>
 <li><p><a class="reference external" href="../../examples/write-table-csv-file/">How do I write a table to a CSV file?</a></p></li>
 <li><p><a class="reference external" href="../../examples/change-column-data-type/">How do I change a column’s data type?</a></p></li>
@@ -1739,15 +1731,6 @@ runs on the calling thread and cannot be interrupted: Ctrl-C raises
 <code class="docutils literal notranslate"><span class="pre">progress</span></code> raises <code class="docutils literal notranslate"><span class="pre">KomiraError</span></code>.</p>
 <p class="rubric">Tested examples</p>
 <ul class="simple">
-<li><p><a class="reference external" href="../../examples/read-csv-file/">How do I read a CSV file?</a></p></li>
-<li><p><a class="reference external" href="../../examples/select-columns-filter-rows/">How do I select columns and filter rows?</a></p></li>
-<li><p><a class="reference external" href="../../examples/add-computed-column/">How do I add a new column computed from other columns?</a></p></li>
-<li><p><a class="reference external" href="../../examples/group-by-column-and-sum/">How do I group by a column and sum another column?</a></p></li>
-<li><p><a class="reference external" href="../../examples/look-at-first-rows-and-columns/">How do I look at the first rows, row count and columns of a dataset?</a></p></li>
-<li><p><a class="reference external" href="../../examples/find-fill-missing-values/">How do I find and fill missing values?</a></p></li>
-<li><p><a class="reference external" href="../../examples/drop-rows-missing-values/">How do I drop rows with missing values?</a></p></li>
-<li><p><a class="reference external" href="../../examples/sort-rows-by-columns/">How do I sort rows by one or more columns?</a></p></li>
-<li><p><a class="reference external" href="../../examples/count-each-value/">How do I count how many times each value appears?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-two-tables-on-key/">How do I join two tables on a key?</a></p></li>
 <li><p><a class="reference external" href="../../examples/write-table-csv-file/">How do I write a table to a CSV file?</a></p></li>
 <li><p><a class="reference external" href="../../examples/change-column-data-type/">How do I change a column’s data type?</a></p></li>
@@ -2107,6 +2090,7 @@ line holds the column names, None when it does not. Failures, paths and
 <li><p><a class="reference external" href="../../examples/cross-join-two-tables/">How do I cross join two tables?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-multiple-columns/">How do I join on multiple columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-many-tables-query/">How do I join many tables in one query?</a></p></li>
+<li><p><a class="reference external" href="../../examples/join-value-falls-two-bounds/">How do I join where a value falls between two bounds?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compute-rolling-average/">How do I compute a rolling average?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compare-row-previous-row/">How do I compare each row with the previous row (lag, lead, change)?</a></p></li>
 <li><p><a class="reference external" href="../../examples/group-month-week/">How do I group by month or week?</a></p></li>
