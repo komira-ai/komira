@@ -558,7 +558,7 @@
     "status": "works",
     "forms": {
       "sql": {"status": "works"},
-      "python": {"status": "partial", "issues": ["komira-ai/komira#2371"]},
+      "python": {"status": "works"},
       "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
@@ -659,14 +659,11 @@
     "slug": "percent-of-group-total",
     "category": "Aggregate",
     "question": "How do I compute each row's percent of its group total?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2381"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "partial", "issues": ["komira-ai/komira#2381"]},
-      "python": {"status": "partial"},
-      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2381"]},
+      "sql": {"status": "works"},
+      "python": {"status": "works"},
+      "typescript": {"status": "works"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },
@@ -675,13 +672,10 @@
     "slug": "make-pivot-table",
     "category": "Aggregate",
     "question": "How do I make a pivot table?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2400"
-    ],
+    "status": "works",
     "forms": {
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
-      "python": {"status": "partial"},
+      "python": {"status": "works"},
       "typescript": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
@@ -704,13 +698,10 @@
     "slug": "reshape-long-data-wide",
     "category": "Transform",
     "question": "How do I reshape long data to wide?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2400"
-    ],
+    "status": "works",
     "forms": {
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
-      "python": {"status": "partial"},
+      "python": {"status": "works"},
       "typescript": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
@@ -720,13 +711,10 @@
     "slug": "cross-tabulate-two-columns",
     "category": "Transform",
     "question": "How do I cross-tabulate two columns?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2400"
-    ],
+    "status": "works",
     "forms": {
       "sql": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
-      "python": {"status": "partial"},
+      "python": {"status": "works"},
       "typescript": {"status": "partial", "issues": ["komira-ai/komira#2606"]},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }

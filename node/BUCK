@@ -16,14 +16,26 @@ _NEGATIVE = ["tests//negative/node:"] if read_root_config("cells", "tests") else
 
 # The Node-API addon over libkomira, built with the pinned zig against the
 # headers of the pinned node. README.md says what it exposes and why it opens
-# the library with dlopen; arrow_import.c is its import of an Arrow C stream.
+# the library with dlopen; komira_addon.c says which of its C files holds
+# what, and arrow_import.c is its import of an Arrow C stream.
 # For the target platform's OS (`target_os`): ELF on Linux, and on macOS (the
 # macOS platform package) a Mach-O for the darwin-arm64 row, named
 # komira_addon.node on both.
 node_addon(
     name = "komira_addon",
-    srcs = ["komira_addon.c", "arrow_import.c"],
-    headers = ["arrow_c.h", "arrow_import.h"],
+    srcs = [
+        "arrow_import.c",
+        "credentials.c",
+        "komira_addon.c",
+        "plan_calls.c",
+        "session_thread.c",
+        "sources.c",
+    ],
+    headers = [
+        "arrow_c.h",
+        "arrow_import.h",
+        "komira_addon.h",
+    ],
     target_os = True,
     # The TypeScript lane of the benchmark runner stages the package as npm
     # lays it out (node/bench_lane/BUCK).
@@ -38,8 +50,19 @@ node_addon(
 # request builds.
 node_addon(
     name = "komira_addon_macho",
-    srcs = ["komira_addon.c", "arrow_import.c"],
-    headers = ["arrow_c.h", "arrow_import.h"],
+    srcs = [
+        "arrow_import.c",
+        "credentials.c",
+        "komira_addon.c",
+        "plan_calls.c",
+        "session_thread.c",
+        "sources.c",
+    ],
+    headers = [
+        "arrow_c.h",
+        "arrow_import.h",
+        "komira_addon.h",
+    ],
     out = "komira_addon.node",
     zig_triple = row("darwin-arm64")["zig_triple"],
 )
@@ -55,7 +78,7 @@ configured_alias(
     visibility = ["komira//node/bench_lane:"],
 )
 
-# libkomira with the Mojo runtime and its native owners in lib/ beside it: the
+# libkomira with the Mojo runtime in lib/ beside it: the
 # directory the tests hand to load().
 LIBKOMIRA = ":libkomira_linux_x86_64[runnable]"
 
@@ -106,6 +129,49 @@ c_shared_lib(
     out = "libkomira_fake_v1_7_no_codes.so",
 )
 
+# Stand-ins without a call of ABI 1.1 that every library has:
+# komira_csv_binding, and komira_json_binding.
+c_shared_lib(
+    name = "fake_no_csv_binding",
+    srcs = ["tests/fake_libkomira.c"],
+    copts = ["-DFAKE_OMIT_CSV_BINDING"],
+    out = "libkomira_fake_no_csv_binding.so",
+)
+
+c_shared_lib(
+    name = "fake_no_json_binding",
+    srcs = ["tests/fake_libkomira.c"],
+    copts = ["-DFAKE_OMIT_JSON_BINDING"],
+    out = "libkomira_fake_no_json_binding.so",
+)
+
+# Stand-ins (tests/fake_sql.c) whose ABI minor promises a call of a frame
+# they lack: 1.8 without komira_plan_stream, 1.11 without
+# komira_parquet_source, and 1.12 without komira_plan_stream_run.
+c_shared_lib(
+    name = "fake_v1_8_no_plan",
+    srcs = ["tests/fake_sql.c"],
+    headers = ["arrow_c.h"],
+    copts = ["-DFAKE_VERSION=1008", "-DFAKE_OMIT_PLAN_STREAM"],
+    out = "libkomira_fake_v1_8_no_plan.so",
+)
+
+c_shared_lib(
+    name = "fake_v1_11_no_source",
+    srcs = ["tests/fake_sql.c"],
+    headers = ["arrow_c.h"],
+    copts = ["-DFAKE_VERSION=1011", "-DFAKE_OMIT_PARQUET_SOURCE"],
+    out = "libkomira_fake_v1_11_no_source.so",
+)
+
+c_shared_lib(
+    name = "fake_v1_12_no_run",
+    srcs = ["tests/fake_sql.c"],
+    headers = ["arrow_c.h"],
+    copts = ["-DFAKE_VERSION=1012", "-DFAKE_OMIT_PLAN_STREAM_RUN"],
+    out = "libkomira_fake_v1_12_no_run.so",
+)
+
 # A stand-in whose parquet_schema and plan_render results hold the capacity the
 # addon passed and the length the call reported.
 c_shared_lib(
@@ -125,11 +191,16 @@ node_binding_test(
         "libkomira": LIBKOMIRA,
         "fake/libkomira_fake_v2.so": ":fake_v2",
         "fake/libkomira_fake_v0.so": ":fake_v0",
+        "fake/libkomira_fake_no_csv_binding.so": ":fake_no_csv_binding",
+        "fake/libkomira_fake_no_json_binding.so": ":fake_no_json_binding",
         "fake/libkomira_fake_no_render.so": ":fake_no_render",
         "fake/libkomira_fake_v1_3_no_sql.so": ":fake_v1_3_no_sql",
         "fake/libkomira_fake_capacity.so": ":fake_capacity",
         "fake/libkomira_fake_v1_4_no_options.so": ":fake_v1_4_no_options",
         "fake/libkomira_fake_v1_7_no_codes.so": ":fake_v1_7_no_codes",
+        "fake/libkomira_fake_v1_8_no_plan.so": ":fake_v1_8_no_plan",
+        "fake/libkomira_fake_v1_11_no_source.so": ":fake_v1_11_no_source",
+        "fake/libkomira_fake_v1_12_no_run.so": ":fake_v1_12_no_run",
     },
 )
 
@@ -517,6 +588,17 @@ c_shared_lib(
     out = "libkomira_fake_sql.so",
 )
 
+# The same stand-in at ABI 1.12: komira_plan_stream_run under run handles
+# that a cancel stops and whose progress the stand-in sets, komira_parquet_source,
+# and the credential calls, which write to a journal a plan reads back.
+c_shared_lib(
+    name = "fake_plan",
+    srcs = ["tests/fake_sql.c"],
+    headers = ["arrow_c.h"],
+    copts = ["-DFAKE_VERSION=1012"],
+    out = "libkomira_fake_plan.so",
+)
+
 c_shared_lib(
     name = "fake_unknown_status",
     srcs = ["tests/fake_libkomira.c"],
@@ -585,6 +667,22 @@ node_binding_test(
         _ARROW_IMPORT: _ARROW_IMPORT,
     },
     deps = ["//third_party/node:apache-arrow"],
+)
+
+# The calls a frame needs (plan.test.mjs), over the stand-in of ABI 1.12: a
+# plan run to an Arrow result; a plan run under a run handle that an
+# AbortSignal cancels and whose progress a callback reads; the Parquet, CSV
+# and JSON source bindings; a credential sealed on the session; and the
+# arguments each refuses. Over the stand-in of ABI 1.9 (plan_abi.test.mjs),
+# the calls it lacks refused naming both versions.
+node_binding_test(
+    name = "plan_test",
+    srcs = ["plan.test.mjs", "plan_abi.test.mjs"],
+    data = {
+        "fake/libkomira_fake_plan.so": ":fake_plan",
+        "fake/libkomira_fake_sql.so": ":fake_sql",
+        "komira_addon.node": ":komira_addon",
+    },
 )
 
 # The session thread's stand-in (tests/fake_latch.c): its own context per

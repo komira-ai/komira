@@ -44,7 +44,7 @@ print(lf.sort("id").collect().to_arrow().to_pylist())
 print(komira.read_parquet("by_month").sort_values("id").materialize().to_arrow().to_pylist())
 print(pl.scan_parquet("by_month").sort("id").collect().to_arrow().to_pylist())
 
-# CSV has no pattern yet: Python matches the files, komira reads each one.
+# CSV: Python matches the files, komira reads each one.
 files = sorted(Path("sales").glob("sales_*.csv"))
 print(len(files), "csv files")
 
@@ -83,9 +83,7 @@ Output:
 ## Notes
 
 - A Parquet pattern works in SQL and in `add_sql_binding` with `komira.files`: `*` matches within a folder and `**` matches folders below it (`ds/**/*.parquet`), and `FROM 'sales/*.parquet'` works too. A folder of Hive-style `key=value` directories registered by its name with `register_parquet` reads as one table with the keys as columns. A bare folder in `read_parquet(...)` in SQL is refused and names the glob to use.
-- CSV and JSON Lines take no pattern today: `register_csv`, `register_json` and SQL `read_csv('sales/sales_*.csv')` read one file, and a pattern fails as a missing file. DuckDB reads the whole set: komira-ai/komira#2385.
 - `komira.read_parquet` and `komira.pl.scan_parquet` take the same patterns and folders as `register_parquet`. The matching files are read in sorted order of their paths, and a pattern that matches nothing raises `BindError` naming it (`PARQUET_GLOB_NO_MATCH`). `pl.scan_parquet` mirrors polars: `hive_partitioning=None` reads the keys of a folder and not of a pattern, `True` reads them for a pattern as well, `False` never. `komira.read_parquet` mirrors pandas reading a folder (keys as columns) and also takes a pattern, which pandas leaves to `pd.concat` over `glob`; it reads the keys whenever every file has the same ones. Key columns follow the files' columns, ordered by key name, and are typed as `register_parquet` types them (`month=jan` is a string, `year=2026` a BIGINT). The pandas-shaped `komira.read_csv` and the polars-shaped `scan_csv` and `scan_ndjson` still read one file: komira-ai/komira#2385.
-- `probe_glob_pattern.py` beside this page tries SQL `read_csv('sales/sales_*.csv')` and must fail with the line in `probe_glob_pattern.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
 - The files must have the same columns in the same types: `UNION ALL` and `concat` refuse a mismatch rather than fill it in. The rows of a `concat` have no promised order, so sort before printing.
 - A list of paths, and a column holding the name of the file each row came from (DuckDB's `filename=true`), are not available: the second is refused by name.
 - A pattern over the Parquet objects of an `s3://`, `gs://` or `az://` location is bound with `Session.add_sql_binding` and `komira.files` ([rank 31](../31-read-parquet-csv-files-s3/page.md)); a pattern written in the SQL text is tracked by komira-ai/komira#2337.

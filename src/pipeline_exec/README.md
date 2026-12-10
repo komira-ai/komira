@@ -60,11 +60,11 @@ Import each module by name; the package root exports nothing.
   `build_sink` the schema of the source's morsels (a sink that must name its
   output when no morsel reaches it needs it).
 - `source_variant`, `op_variant`, `pipeline_sink`: the closed variants. Each
-  holds one of its member types, fixed where the variant is named (three for a
-  source, four for an operator, five for a sink: the fourth slot defaults to
-  `NoOperator` or `NoSink` and is read as `fourth()` under `OP_TAG_FOURTH` or
-  `SINK_TAG_FOURTH`, and a sink's fifth defaults to `NoSink` and is read as
-  `fifth()` under `SINK_TAG_FIFTH`), and a tag;
+  holds one of its member types, fixed where the variant is named (a source
+  and an operator have their own lists; an operator's slots after the third,
+  and a sink's, default to `NoOperator` or `NoSink`, each read by its own
+  constructor, `fourth()`, `fifth()` or `sixth()`, under its own tag), and a
+  tag;
   its trait methods test the tag and call the member. `unused_members` fills
   the slots a list leaves empty with members that refuse to run.
 - `source_parquet`, `source_batch`, `source_sink_output`, `source_csv`,
@@ -106,6 +106,22 @@ Import each module by name; the package root exports nothing.
   each, a `.jsonl.gz`/`.zst`/`.lz4` (and `.ndjson`, `.json`) file decompressed
   whole. The batches are served as a `BatchSource`; a file of no row is one
   empty batch at the schema. A read that fails names the file.
+- `source_arrow_ipc`: `build_arrow_ipc_source` reads the Arrow IPC file a
+  SOURCE_ARROW_IPC spec names (the File format, with the `ARROW1` magic and a
+  footer; a stream is refused) through `op_sources`: the file is mapped and each
+  record batch the footer lists is one batch, an LZ4_FRAME or ZSTD body
+  decompressed and a dictionary-encoded string column expanded to strings. For
+  each column the spec names, the file's column of that name must have the same
+  type and timezone, else the file changed after the plan was bound and the
+  read is refused naming the column and both types. The output batches hold
+  the spec's columns in the spec's order (shared with the decoded batches, not
+  copied), served as a `BatchSource`; a file of no row is one empty batch at the
+  schema, and a spec of no column gives a batch of no column that counts the
+  file's rows. A file's `large_string` column read under a column bound as
+  `string` (how the bind serves it) is narrowed to 32-bit offsets, and a batch
+  whose data does not fit them is refused. A spec that names a `large_string`
+  or `large_binary` column is refused by name (the cut of a batch into morsels
+  has no arm for them). A read that fails names the file.
 - `op_filter`, `op_project`, `op_limit`: the operators. A filter evaluates its
   predicate and records the rows it keeps as the batch's selection mask instead
   of gathering them; all rows kept leaves no mask, none kept is FILTERED_EMPTY,
@@ -376,6 +392,19 @@ Import each module by name; the package root exports nothing.
   taken. A denied draw fails by name, its message beginning with the code `MEMORY_BUDGET_EXCEEDED: `; there is no spill. Refused when built: a
   direction list that does not match the order keys, an output schema with
   fewer columns than expressions. A kernel refusal surfaces from `combine`.
+- `sink_asof_join`: the as-of join `(SINK_ASOF_JOIN, KEY_DTYPE_NONE,
+  SINK_ORIENT_COLUMNAR)`, from an `AsofJoinSinkData` (key pairs, ASOF columns
+  and the storage they are read at, direction, tolerance, sides the plan
+  calls sorted, the node's output schema, and the right segment). The segment's
+  rows, the left side, go to a `CollectSink` (morsels in source position
+  order); the builder hands the sink the right segment's rows. `combine` runs
+  `op_asof`'s `AsofJoinSink` over the two: both sides sorted on (keys..., ASOF
+  column) by a stable sort, then walked, every left row once with the right
+  columns of its match or NULL. So among right rows tied on the matched value
+  the first in the right side's order is taken, on every worker count. No
+  left row gives a batch of no rows under the node's output schema. The join
+  runs on the calling thread in `combine` and draws nothing from the segment
+  pool.
 - `sink_partition_topn`: the top rows of each partition `(SINK_PARTITION_TOPN,
   KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)`, from a `PartitionTopNSinkData`
   (partition keys, sort keys, directions, `k`, ROW_NUMBER or RANK, the name of
@@ -398,7 +427,7 @@ Import each module by name; the package root exports nothing.
   they decided are in `docs/design/lowering_and_pipeline.md` (section 4.3).
 - `real_builder`: `RealBuilder`, the `SegmentBuilder` over these members. It
   serves SOURCE_PARQUET, SOURCE_BATCH, SOURCE_SINK_OUTPUT, SOURCE_CSV,
-  SOURCE_ICEBERG, SOURCE_JSONL, SOURCE_CONCAT (a UNION ALL: it takes the output of every producer the spec
+  SOURCE_ICEBERG, SOURCE_JSONL, SOURCE_ARROW_IPC, SOURCE_CONCAT (a UNION ALL: it takes the output of every producer the spec
   names, after checking each is a dependency, and concatenates them in the
   spec's order into one batch it serves as a `SinkOutputSource`, with each
   column nullable when any producer's is; a concatenation of no segment is
@@ -416,12 +445,15 @@ Import each module by name; the package root exports nothing.
   `(SINK_AGG, KEY_DTYPE_STRING, SINK_ORIENT_DICT_ENCODED)`, `(SINK_AGG, KEY_DTYPE_STRING,
   SINK_ORIENT_COLUMNAR)`, `(SINK_AGG, KEY_DTYPE_COMPOSITE, SINK_ORIENT_COLUMNAR)`,
   `(SINK_SORT, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)`, `(SINK_TOPN, KEY_DTYPE_NONE,
-  SINK_ORIENT_COLUMNAR)` and `(SINK_PARTITION_BY, KEY_DTYPE_NONE,
-  SINK_ORIENT_COLUMNAR)` (a `WindowSink`) and `(SINK_PARTITION_TOPN,
-  KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)` (a `PartitionTopNPipelineSink`), and
+  SINK_ORIENT_COLUMNAR)`, `(SINK_PARTITION_BY, KEY_DTYPE_NONE,
+  SINK_ORIENT_COLUMNAR)` (a `WindowSink`), `(SINK_PARTITION_TOPN,
+  KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)` (a `PartitionTopNPipelineSink`) and
+  `(SINK_ASOF_JOIN, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)` (an `AsofSink`,
+  whose right rows `build_source` takes from the segment its data names; a
+  right segment that is not among the segment's dependencies is refused), and
   refuses every other kind by name. It keeps the
   resident batches (`add_resident`), the aggregation sink data a descriptor's
-  `sink_param_id` indexes (`add_agg_sink`), the sort sink data (`add_sort_sink`), the top-N data (`add_topn_sink`), the window sink data (`add_window_sink`), the partition top-n data (`add_partition_topn_sink`) and the segment pool
+  `sink_param_id` indexes (`add_agg_sink`), the sort sink data (`add_sort_sink`), the top-N data (`add_topn_sink`), the window sink data (`add_window_sink`), the partition top-n data (`add_partition_topn_sink`), the as-of join sink data (`add_asof_sink`) and the segment pool
   (`set_memory_budget`, unbounded until set) and the spill directory of the
   fixed-width grouped sinks (`set_spill_directory`, none until set), shares one set of operator parts among the
   workers of a segment run, and derives the empty-output schema by running the

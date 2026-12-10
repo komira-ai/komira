@@ -341,7 +341,7 @@ The rulings that settled each item once open or departing, the table of parity g
 
 - **Rule.** An ASOF join's equality keys are equi-join keys: a left row whose equality key holds a NULL matches nothing (§3.1), and so does a NULL ASOF key (§3.6). In a LEFT ASOF join such a row appears once with the right columns NULL. The plan's ASOF equality keys are `=` only: DuckDB also accepts `IS NOT DISTINCT FROM` keys, which do match NULL to NULL, but the plan has no such key (§1.6), so a frontend refuses one by name.
 - **DuckDB.** The conditions other than the inequality "must be equalities (or NOT DISTINCT)"; an equality with NULL is not TRUE (§1.2), so it does not match (DuckDB documentation, "FROM and JOIN").
-- **Current behaviour.** The IR carries `left_keys` / `right_keys` as equi-keys (`src/plan_ir/logical_plan.mojo:1472-1474`); no ASOF operator is in this repository.
+- **Current behaviour.** The IR carries `left_keys` / `right_keys` as equi-keys; `op_asof`'s walker matches nothing for a NULL key on either side or a NULL ASOF value, and `run_plan` runs the node (`lowering.cut_asof`), held to DuckDB's ASOF LEFT JOIN by `sdk_exec`'s `test_run_plan_asof`.
 - **Mark.** MATCHES.
 
 ### 3.18 ASOF without equality keys
@@ -353,9 +353,9 @@ The rulings that settled each item once open or departing, the table of parity g
 
 ### 3.19 Right rows tied on the ASOF key
 
-- **Rule.** When two or more right rows in one group have the same ASOF key and that key is the best match, the row returned is the one DuckDB returns, measured with the oracle. If the measurement shows DuckDB's choice depends on input order, any one of the tied rows is a correct answer and a test compares such rows as either answer; komira's answer must still not depend on its own worker count. Until the oracle has measured it, oracle cases keep ASOF keys unique within each equality group.
-- **DuckDB.** "ASOF joins each left side row with at most one right side row"; which of several tied rows is not documented.
-- **Current behaviour.** BACKWARD is described as "last right row with right.ts <= left.ts" (`src/plan_ir/logical_plan.mojo:502`), which does not say which of two tied rows is last.
+- **Rule.** When two or more right rows in one group have the same ASOF key and that key is the best match, the row returned is the one DuckDB returns, measured with the oracle. If the measurement shows DuckDB's choice depends on input order, any one of the tied rows is a correct answer and a test compares such rows as either answer; komira's answer must still not depend on its own worker count. komira returns the first of the tied rows in the right side's input order, which is the row DuckDB returns in the measurement below, so the tests compare that row exactly; a DuckDB pin that chose another tied row would fail them by name (`test_tied_right_rows_match_duckdb` checks the oracle's own answer).
+- **DuckDB.** "ASOF joins each left side row with at most one right side row"; which of several tied rows is not documented. Measured on v1.5.6 (one thread): with `>=` and with `<=`, in ASOF JOIN and ASOF LEFT JOIN, a left row is paired with the first of the tied right rows in the order the right side was read, and swapping two tied rows in the input swaps the answer (`sdk_exec`'s `tests/asof`, cases `*_ties_reordered`). The choice depends on input order.
+- **Current behaviour.** `op_asof`'s kernel takes the first of the tied rows in every direction: the walker reads each right group in input order within a value (the sort before it is stable, and the sink collects in source position order), so the answer is the same on every worker count.
 - **Mark.** MATCHES.
 
 ## 4. Sort order and floating-point order
@@ -500,6 +500,13 @@ The rulings that settled each item once open or departing, the table of parity g
 - **Rule.** `BIN_MOD` of DECIMAL(p1, s1) and DECIMAL(p2, s2) is DECIMAL(max(p1 - s1, p2 - s2) + max(s1, s2), max(s1, s2)); if that precision exceeds 38, both operands are cast to DOUBLE and the result is DOUBLE (§5.9). A zero divisor answers NULL for that row, as §5.3 does for integers. DECIMAL `/` is FLOAT64 (§8.13), so its zero divisor follows §5.6.
 - **DuckDB.** `BindDecimalModulo` computes that type through `BindDecimalArithmetic` with no `+ 1`, falls back to DOUBLE when it does not fit, and executes through `GetBinaryFunctionIgnoreZero`, which answers NULL for a zero divisor (`src/function/scalar/operator/arithmetic.cpp:193-245` and `:1118-1132` at v1.5.6).
 - **Current behaviour.** The plan types DECIMAL `%` with the **left** operand's precision and scale (`src/plan_expr/expr_walk.mojo:896-901`), which cannot hold `5.0 % 0.33` = `0.05` (5.0 − 15 × 0.33) at scale 1; no DECIMAL `%` kernel is here ("Code that does not follow", item 9).
+- **Mark.** MATCHES.
+
+### 5.11 round and trunc with a digit count
+
+- **Rule.** `round(x, d)` and `trunc(x, d)` take an integer literal `d` (a column, an expression, NULL, a non-integer or a value outside INT32 is refused by name). A DOUBLE or FLOAT (FLOAT computed in double, then narrowed) with `d >= 0` is `round(x * 10^d) / 10^d` (`trunc` for `trunc`), half away from zero; with `d < 0` it is `round(x / 10^-d) * 10^-d`. If that result is infinite or NaN, `round` answers `x` for `d >= 0` and 0.0 for `d < 0`, and `trunc` answers `x` on both sides, so `round(1e308, 1)` is 1e308 and `round(nan, -1)` is 0.0. An integer column keeps its type: `d >= 0` is the value, `d <= -19` is 0, otherwise the value moves half the step away from zero (`round` only), divides by `10^-d` truncating, and multiplies back, in INT64 with wrapping arithmetic, so `round(INT64_MAX, -1)` is -9223372036854775800. A DECIMAL(w, s) with `d >= s` is unchanged; with `0 <= d < s` it becomes DECIMAL(w, d); with `d < 0` it becomes DECIMAL(w, 0), and every row is 0, NULL rows included, when `-d >= w - s`. The one-argument `round(x)` and `trunc(x)` are unchanged.
+- **DuckDB.** The same rules, measured on v1.5.6, including the all-zero DECIMAL case (DuckDB folds it to a constant).
+- **Current behaviour.** `EXPR_ROUND_DIGITS` (`RDG_ROUND`, `RDG_TRUNC`) carries the digit count in the node; the SQL binder emits it from `round` and `trunc` with two arguments. `round_even` and `roundbankers` stay refused by name.
 - **Mark.** MATCHES.
 
 ## 6. Casts

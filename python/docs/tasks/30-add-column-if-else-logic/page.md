@@ -1,6 +1,6 @@
 # How do I add a column with if/else (case when) logic?
 
-Use `CASE WHEN ... THEN ... ELSE ... END` in SQL, or `when(...).then(...).otherwise(...)` in `komira.pl`.
+Use `CASE WHEN ... THEN ... ELSE ... END` in SQL, or `when(...).then(...).otherwise(...)` in `komira.pl`, or `Series.case_when([...])` on the pandas-shaped frame.
 
 <!-- include example.py -->
 ```python
@@ -29,7 +29,8 @@ with komira.Session() as s:
         "      ELSE 'small' END AS size"
         " FROM orders ORDER BY order_id"
     )
-    for row in sized.to_arrow().to_pylist():
+    sql_rows = sized.to_arrow().to_pylist()
+    for row in sql_rows:
         print(row)
 
 # polars-shaped: when(...).then(...), more .when(...).then(...), then
@@ -43,6 +44,20 @@ size = (
 lazy = pl.scan_csv("orders.csv").with_columns(size.alias("size"))
 for row in lazy.sort("order_id").select("order_id", "amount", "size").collect().to_arrow().to_pylist():
     print(row)
+
+# pandas-shaped: Series.case_when takes (condition, value) pairs; the first that
+# holds wins, and a row no condition holds for keeps the Series' own value, so
+# the column starts as "small". A missing amount makes no comparison true, so
+# the isna pair is what names it.
+df = komira.read_csv("orders.csv").assign(size="small")
+amount = df["amount"]
+size_col = df["size"].case_when([
+    (amount >= 100, "large"),
+    (amount >= 50, "medium"),
+    (amount.isna(), "unknown"),
+])
+frame_rows = df.assign(size=size_col).sort_values("order_id")[["order_id", "amount", "size"]]
+assert frame_rows.materialize().to_arrow().to_pylist() == sql_rows
 ```
 
 Output:
@@ -66,7 +81,7 @@ Output:
 - `CASE` tries its `WHEN` branches in order and takes the first that holds; a row no branch holds for gets the `ELSE` value, or NULL if there is no `ELSE`.
 - A comparison with NULL is not true, so a missing amount falls through to the next branch. The SQL example catches it with `WHEN amount IS NULL`; the `komira.pl` example has no such branch, so row 5 gets `small`.
 - `komira.pl` chains more branches with `.when(...).then(...)` before `.otherwise(...)`; the values are numbers or strings, and boolean values are not supported yet.
-- The pandas-shaped frame has no `Series.where`, `mask` or `apply` today: use SQL or `komira.pl` for a column that chooses per row (komira-ai/komira#2370).
+- On the pandas-shaped frame, `Series.case_when([(condition, value), ...])` is the same chain: the first pair whose condition holds wins, and a row none holds for keeps the Series' own value, so the example starts the column at `small` and the `isna()` pair names the missing amount. The example checks its rows equal the SQL rows. `Series.where` and `mask` are the one-condition forms; `apply` is not supported.
 
 ## Related
 

@@ -4,8 +4,8 @@ Status: design, partly built. The allowlist entry that admits the package (`pyth
 [tests/python_closure_allowlist.bzl](../../tests/python_closure_allowlist.bzl)) landed with this document.
 Release 1's surface is built ([python/README.md](../../python/README.md)): the loader, `Session` with
 `register_parquet` and `close`, `abi_version()`, `__version__`, `KomiraError`, `LibraryLoadError`
-and `UnsupportedCpuError`, and their tests. The linux-x86_64 wheel is built and carries `libkomira`, its native
-owners and the Mojo runtime libraries in one directory (decision 6), so `pip install komira` needs no package of
+and `UnsupportedCpuError`, and their tests. The linux-x86_64 wheel is built and carries `libkomira` (its native
+owners are linked into it, one file like macOS) and the Mojo runtime libraries in one directory (decision 6), so `pip install komira` needs no package of
 Modular's. `Session.sql` and `Result` are built, with `to_arrow`, `to_reader`, `to_pandas`, `to_polars` and
 `__arrow_c_stream__` (a result still reads after its session is closed), and the wheel requires pyarrow;
 the wheel declares no `pandas` or `polars` extra yet (its rule writes no `Provides-Extra`), so the
@@ -38,7 +38,7 @@ library's run call does not exist yet.
   dependency with the Arrow terminals, as decision 7 lists.
 - It has no dependency on any other distribution: the Mojo runtime libraries are in the wheel (decision 6).
 - The calls of ABI 1.1 that return protobuf bytes or plan text (`komira_parquet_schema`,
-  `komira_csv_binding`, `komira_json_binding`, `komira_plan_render`) are bound only as private methods of
+  `komira_csv_binding`, `komira_json_binding`, `komira_plan_render`), and `komira_arrow_binding` (1.13), are bound only as private methods of
   `komira._native.Native`: they have no Python type yet and no public API.
 - The loader accepts any minor of ABI major 1. A call added in a later minor than the library's is
   missing, and raises `KomiraError` when it is used, so one wheel loads on 1.1 and on later minors.
@@ -70,7 +70,7 @@ one file) through the GitHub environments `testpypi` and `pypi`, by trusted
 publishing with no token, and nothing is uploaded or registered by hand. The owner has given the go to release `komira` from that workflow
 before the DataFrame surfaces exist, so the name is registered on PyPI by the first release the workflow
 makes, and no one registers or uploads it any other way; the package lives in `python/` in this repository; it is published as a wheel first; the wheel
-carries `libkomira`, its native owners and the Mojo runtime libraries the library loads, and depends on no
+carries `libkomira` (its native owners linked in) and the Mojo runtime libraries the library loads, and depends on no
 package of Modular's (decision 6); the release platforms are linux-x86_64,
 linux-arm64 and macos-arm64; the first public API is SQL-first and the DataFrame surfaces follow (the first
 release on PyPI comes before it, with no query call and no pyarrow: [Release 1](#release-1)). The design of the SDK is settled
@@ -285,18 +285,18 @@ run publishes it only from main. The manylinux wheel and the tests that install
 or read it are compatible with linux-x86_64 only, so a darwin-arm64 build skips them.
 
 - An installed package loads `komira/_lib/libkomira.so`. The wheel carries
-  `//src/so:libkomira[dist]` whole at `komira/_lib/`: `libkomira.so`, and in `_lib/lib/` the native owners
-  and the three Mojo runtime libraries. The runtime libraries are the ones of the toolchain's pinned
+  `//src/so:libkomira[dist]` whole at `komira/_lib/`: `libkomira.so`, and in `_lib/lib/` the three Mojo
+  runtime libraries. libkomira links its native owners' C archives in, one file like macOS, so no owner library is shipped. The runtime libraries are the ones of the toolchain's pinned
   `mojo-compiler` package that compiled libkomira, so runtime and compiler match by construction. `[dist]`
   is `[runnable]` without the C++ runtime (`libstdc++.so.6`, `libgcc_s.so.1`); `[runnable]` keeps it,
   because Linux build workers have none. On macOS arm64 `[dist]` is `libkomira.dylib` and, in `lib/`, the three
-  runtime `.dylib` files, with no owners (the C archives are linked into the dylib) and no C++ runtime; its
+  runtime `.dylib` files, with no owners (the C archives are linked into the dylib, as into `libkomira.so`) and no C++ runtime; its
   run path is `@loader_path/lib`, and `[runnable]` is the same directory as `[dist]`.
 - The Linux wheel also carries the komira/python UDF runtime at `komira/_lib/libkomira_udf_python.so`.
   libkomira does not load it, so the wheel's libs check names it `opened`; the macOS wheel does not carry it
   yet (komira-ai/komira#2333).
 - The library's run path (`$ORIGIN/lib:$ORIGIN`,
-  [tools/build/mojo/README.md](../../tools/build/mojo/README.md)) resolves the owners and the runtime in
+  [tools/build/mojo/README.md](../../tools/build/mojo/README.md)) resolves the runtime in
   `_lib/lib/`, so the loader sets no search path and preloads nothing. It opens `<dir>/libkomira.so` with
   `RTLD_LOCAL`. A file missing from the package raises `LibraryLoadError` with the loader's own message,
   which names the file.
@@ -548,7 +548,7 @@ checks the annotations; the wheel rule's read-back check holds that `py.typed` i
   the variables read are the AWS and Google credential chains', inside the library, when a URL
   needs them, and libcrypto's default trust-store variables ([credentials_and_writes.md](credentials_and_writes.md#7-the-ambient-credential-and-the-only-environment-komira-reads)).
 - The public names are exactly `komira.__all__`; a private module's name is never in user documentation.
-- The wheel carries `libkomira`, its native owners, the three Mojo runtime libraries of the
+- The wheel carries `libkomira` (its native owners linked in), the three Mojo runtime libraries of the
   toolchain's pinned `mojo-compiler`, the licence files of both and `py.typed`, and requires no other
   distribution.
 - A query answers what DuckDB answers for the same SQL, or refuses by name.
