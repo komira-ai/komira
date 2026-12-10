@@ -55,7 +55,7 @@ class JsonSession(Session):
     def _json_binding(self, path):
         return json_binding()
 
-    def _plan_stream(self, plan):
+    def _plan_stream(self, plan, progress=None):
         self.plans.append(plan)
         return object()
 

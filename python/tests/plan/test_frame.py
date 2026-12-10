@@ -1186,7 +1186,7 @@ class JsonSession(Session):
         self.paths.append(path)
         return self.binding
 
-    def _plan_stream(self, plan):
+    def _plan_stream(self, plan, progress=None):
         return object()
 
 

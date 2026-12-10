@@ -62,7 +62,7 @@ class StandIn(Session):
     def _json_binding(self, path):
         return json_binding(self.extra)
 
-    def _plan_stream(self, plan):
+    def _plan_stream(self, plan, progress=None):
         self.ran.append(plan)
         return "result"
 
