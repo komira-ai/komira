@@ -1,51 +1,16 @@
-load("@komira//tools/build/gen:defs.bzl", "gen_fresh")
 load("@komira//tools/build/mojo:toolchain.bzl", "zig_test")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 load(":site.bzl", "site_dir")
 
-# The site's copy of the API reference (README.md): generated, never edited by
-# hand. `reference/python/` is the output of
-# `//python/docs/reference:html`, committed; `:reference_python_fresh` fails,
-# naming each file that differs and the command that regenerates the copy, when
-# the committed files are not what the build writes now:
-#
-#     ./buck2 run komira//tools/build/gen:regen -- komira//python/site:reference_python
-gen_fresh(
-    name = "reference_python_fresh",
-    committed = glob(["reference/python/**"]),
-    committed_dir = "reference/python",
-    gen = "komira//python/docs/reference:html",
-    target = "komira//python/site:reference_python",
-)
-
-# The committed copy the site publishes at /reference/python/, built only when
-# it is the build's output.
-filegroup(
-    name = "reference_python",
-    srcs = glob(["reference/python/**"]) + [":reference_python_fresh"],
-)
-
-# The same for the TypeScript reference: `reference/typescript/` is the output
-# of `//node/docs/reference:html`, committed.
-#
-#     ./buck2 run komira//tools/build/gen:regen -- komira//python/site:reference_typescript
-gen_fresh(
-    name = "reference_typescript_fresh",
-    committed = glob(["reference/typescript/**"]),
-    committed_dir = "reference/typescript",
-    gen = "komira//node/docs/reference:html",
-    target = "komira//python/site:reference_typescript",
-)
-
-filegroup(
-    name = "reference_typescript",
-    srcs = glob(["reference/typescript/**"]) + [":reference_typescript_fresh"],
-)
-
-# The site's output (site.bzl): the directories komira builds for the site, at
-# their paths from its root. Today's main builds no reference into it.
+# The site's output (README.md, site.bzl): the API references, each built from
+# source by its generator and copied whole to its path from the site's root.
+# Nothing is checked in; this directory is what the site's build is to copy.
 site_dir(
     name = "site",
+    dirs = {
+        "reference/python": "komira//python/docs/reference:html",
+        "reference/typescript": "komira//node/docs/reference:html",
+    },
 )
 
 # The site's output holds the API references, the Python one built from the

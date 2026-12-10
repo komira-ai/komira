@@ -27,14 +27,16 @@ pub const names = [_][]const u8{
     "komira.read_csv\tkomira.html#komira.read_csv",
 };
 
-/// The first thing the tree `site` lacks, as the line the test fails with,
+/// The first thing the tree `site` lacks (a required file, or one with no
+/// bytes, or a names line), as the line the test fails with,
 /// or null when it holds every required file and every names line.
 pub fn refusal(a: std.mem.Allocator, site: std.fs.Dir) !?[]u8 {
     for (required) |path| {
-        site.access(path, .{}) catch |err| switch (err) {
+        const st = site.statFile(path) catch |err| switch (err) {
             error.FileNotFound => return try std.fmt.allocPrint(a, "site: {s} is missing", .{path}),
             else => return err,
         };
+        if (st.size == 0) return try std.fmt.allocPrint(a, "site: {s} is empty", .{path});
     }
     const tsv = try site.readFileAlloc(a, "reference/python/names.tsv", 1 << 24);
     defer a.free(tsv);
@@ -61,7 +63,7 @@ fn write(dir: std.fs.Dir, path: []const u8, data: []const u8) !void {
 
 /// A tree holding every required file, names.tsv with every names line.
 fn complete(dir: std.fs.Dir) !void {
-    for (required) |path| try write(dir, path, "");
+    for (required) |path| try write(dir, path, "x");
     try write(dir, "reference/python/names.tsv", "komira\tkomira.html#module-komira\n" ++
         names[0] ++ "\n" ++ names[1] ++ "\n" ++ names[2] ++ "\n");
 }
@@ -108,6 +110,18 @@ test "each required file is refused by name when it alone is missing" {
         try complete(tmp.dir);
         try tmp.dir.deleteFile(path);
         const want = try std.fmt.allocPrint(t.allocator, "site: {s} is missing", .{path});
+        defer t.allocator.free(want);
+        try expectRefusal(tmp.dir, want);
+    }
+}
+
+test "each required file is refused by name when it alone is empty" {
+    for (required) |path| {
+        var tmp = t.tmpDir(.{});
+        defer tmp.cleanup();
+        try complete(tmp.dir);
+        try write(tmp.dir, path, "");
+        const want = try std.fmt.allocPrint(t.allocator, "site: {s} is empty", .{path});
         defer t.allocator.free(want);
         try expectRefusal(tmp.dir, want);
     }
