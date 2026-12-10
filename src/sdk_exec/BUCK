@@ -2,6 +2,15 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 load(":copy_cases.bzl", "copy_cases")
 
+# The test data below is a block per test (its cases, its oracle, its
+# *_TEST_DATA map) and one `test_data` entry per test. The existing blocks
+# and lists keep the order they were added in and are not re-sorted. A new
+# one is placed by name all the same: a new block directly after the block of
+# the test whose name sorts last before its own, and a new list or
+# `test_data` entry on its own line directly after the entry that sorts last
+# before it (first when none does), never at the end. Two changes that each
+# add a test then change different lines.
+
 # DuckDB's answers for test_run_sql_csv: each line of tests/csv/cases.sql runs
 # one query over the committed CSV files and writes its answer.
 _CSV_CASES = [
@@ -12,6 +21,14 @@ _CSV_CASES = [
     "typed_agg",
     "typed_varchar",
     "quoted_types",
+    "skip0_rows",
+    "skip_agg",
+    "skip_no_header_rows",
+    "skip_no_header_types",
+    "skip_pipe_rows",
+    "skip_quote_rows",
+    "skip_rows",
+    "skip_types",
     "quoted_rows",
     "nulls_types",
     "nulls_rows",
@@ -22,14 +39,6 @@ _CSV_CASES = [
     "pipe_rows",
     "header_only_types",
     "header_only_count",
-    "skip_types",
-    "skip_rows",
-    "skip_agg",
-    "skip_pipe_rows",
-    "skip_quote_rows",
-    "skip0_rows",
-    "skip_no_header_types",
-    "skip_no_header_rows",
     "no_header_types",
     "no_header_rows",
     "no_header_filter",
@@ -40,7 +49,18 @@ _CSV_CASES = [
     "no_header_wide_rows",
 ]
 
-_CSV_FILES = ["typed", "quoted", "nulls", "pipe", "header_only", "no_header", "no_header_wide", "skip", "skip_pipe", "skip_quote"]
+_CSV_FILES = [
+    "typed",
+    "quoted",
+    "skip",
+    "skip_pipe",
+    "skip_quote",
+    "nulls",
+    "pipe",
+    "header_only",
+    "no_header",
+    "no_header_wide",
+]
 
 sql_oracle(
     name = "csv_oracle",
