@@ -143,6 +143,34 @@ GRAPH_JSON = r'''{
       "outputs": ["test_slab_edges.pass"]
     },
     {
+      "id": "komira-ai/containers@0.1.0#mojo1.1.0/test:src/containers/tests/test_sorted_map.mojo",
+      "package": "komira-ai/containers",
+      "import": "containers",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/containers/tests/test_sorted_map.mojo", "sha256": "d8fb2e7b1153a7ace671a18800d200031c7f814425056cf525d06bbda6e23861"}
+      ],
+      "deps": ["komira-ai/containers@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_sorted_map.pass"]
+    },
+    {
+      "id": "komira-ai/containers@0.1.0#mojo1.1.0/test:src/containers/tests/test_sorted_set.mojo",
+      "package": "komira-ai/containers",
+      "import": "containers",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/containers/tests/test_sorted_set.mojo", "sha256": "737c843ad5d18e76644f19f7a30a1e58af57fef1fd0b360db05bd927e0560bbd"}
+      ],
+      "deps": ["komira-ai/containers@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_sorted_set.pass"]
+    },
+    {
       "id": "komira-ai/containers@0.1.0#mojo1.1.0/test:src/containers/tests/test_variadic_pack.mojo",
       "package": "komira-ai/containers",
       "import": "containers",
@@ -293,6 +321,34 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_slab_edges.pass"]
     },
     {
+      "id": "komira-ai/containers@0.1.0#mojo1.1.0/test:src/containers/tests/test_sorted_map.mojo",
+      "package": "komira-ai/containers",
+      "import": "containers",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/containers/tests/test_sorted_map.mojo", "sha256": "d8fb2e7b1153a7ace671a18800d200031c7f814425056cf525d06bbda6e23861"}
+      ],
+      "deps": ["komira-ai/containers@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_sorted_map.pass"]
+    },
+    {
+      "id": "komira-ai/containers@0.1.0#mojo1.1.0/test:src/containers/tests/test_sorted_set.mojo",
+      "package": "komira-ai/containers",
+      "import": "containers",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/containers/tests/test_sorted_set.mojo", "sha256": "737c843ad5d18e76644f19f7a30a1e58af57fef1fd0b360db05bd927e0560bbd"}
+      ],
+      "deps": ["komira-ai/containers@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_sorted_set.pass"]
+    },
+    {
       "id": "komira-ai/containers@0.1.0#mojo1.1.0/test:src/containers/tests/test_variadic_pack.mojo",
       "package": "komira-ai/containers",
       "import": "containers",
@@ -438,6 +494,34 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_slab_edges.pass"]
+    },
+    {
+      "id": "komira-ai/containers@0.1.0#mojo1.1.0/test:src/containers/tests/test_sorted_map.mojo",
+      "package": "komira-ai/containers",
+      "import": "containers",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/containers/tests/test_sorted_map.mojo", "sha256": "d8fb2e7b1153a7ace671a18800d200031c7f814425056cf525d06bbda6e23861"}
+      ],
+      "deps": ["komira-ai/containers@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_sorted_map.pass"]
+    },
+    {
+      "id": "komira-ai/containers@0.1.0#mojo1.1.0/test:src/containers/tests/test_sorted_set.mojo",
+      "package": "komira-ai/containers",
+      "import": "containers",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/containers/tests/test_sorted_set.mojo", "sha256": "737c843ad5d18e76644f19f7a30a1e58af57fef1fd0b360db05bd927e0560bbd"}
+      ],
+      "deps": ["komira-ai/containers@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_sorted_set.pass"]
     },
     {
       "id": "komira-ai/containers@0.1.0#mojo1.1.0/test:src/containers/tests/test_variadic_pack.mojo",
