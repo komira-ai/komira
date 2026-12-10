@@ -203,10 +203,12 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
   dependency, declared from the directories, so a pull request that adds or removes a task
   directory changes no file outside the directory and adds no root file. A run that fails is still
   named by its own label, `//<package>:<rank>-<slug>`.
-- `//python/docs/tasks:frames_only` reads the `example.py` of each directory its list names
-  (`_FRAMES_ONLY` in python/docs/tasks/BUCK, the examples that dropped their SQL form) and runs
-  none of them: it is red when a line of one calls `.sql(` or registers a table for SQL
-  (`.register(`, `.register_<kind>(`, `add_sql_binding(`), naming each such line.
+- `//python/docs/tasks:frames_only` reads the `example.py` of each directory its list names, one
+  per line in sorted order, and runs none: it is red when one's code calls a method that reaches
+  SQL (`sql`, `register`, `register_<anything>` or `add_sql_binding`), naming the line of the
+  first such call (`python/tests/run_task_example.py`, `--frames-only`). It and its refusing
+  targets below are roots of the check set of their own, one file each under
+  `ci/roots/komira/python/docs/`.
 - Targets that prove these runs can fail. Each passes only when its run fails with the exact line:
   - SQL, with fixtures from `python/tests/fixtures/` and `node/tests/fixtures/`:
     `//python/docs/sql_tasks:refuses_wrong_expected_output`, `:refuses_example_that_fails`,
@@ -214,9 +216,10 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
     `//node/docs:refuses_sql_output_that_differs` (a statement that selects a boolean, which the
     two runs print differently) and `//node/docs:refuses_sql_wrong_expected_output`;
   - Python: `refuses_wrong_expected_output` (rank 1's example against an expected output that
-    differs in one line), `refuses_example_that_raises`, `refuses_probe_that_runs`,
-    `refuses_probe_with_another_error` and `refuses_example_that_calls_sql` (the frames-only
-    check over an example that calls SQL and registers tables in each way);
+    differs in one line), `refuses_example_that_raises`, `refuses_probe_that_runs` and
+    `refuses_probe_with_another_error`; and, for `:frames_only` below,
+    `refuses_example_that_calls_sql`, `refuses_example_that_is_not_python` and
+    `refuses_example_that_registers_a_table`;
   - TypeScript, with fixtures from `node/tests/fixtures/`: `refuses_wrong_expected_output` (rank
     75's example against an expected output that differs in one line),
     `refuses_example_that_throws`, `refuses_example_that_does_not_typecheck`,

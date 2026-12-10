@@ -16,9 +16,9 @@ the task directories it runs (python/docs/tasks/BUCK: the task's own
 `<task>__files`, or a refusal fixture's tree). `--run-sql` selects the SQL mode
 (below) and names the `run_sql.py` it runs (python/docs/sql_tasks/BUCK).
 
-Each case but `--frames-only`, in the order given, runs in this process as `python <file>` runs
-it (`__name__` is "__main__"), from a new empty directory of its own, so the
-files it makes are its own.
+Each `--task` and `--probe` case, in the order given, runs in this process
+as `python <file>` runs it (`__name__` is "__main__"), from a new empty
+directory of its own, so the files it makes are its own.
 
 - `--task <t>` runs `<t>/example.py`. It must run to the end, and what it
   writes to stdout must be `<t>/expected_output.txt` byte for byte.
@@ -26,10 +26,10 @@ files it makes are its own.
   what komira cannot do yet. It must raise, and the line `<Type>: <message>`
   of what it raised must be `<t>/probe_<name>.error.txt` (one line). Its
   stdout is not compared.
-- `--frames-only <t>` reads `<t>/example.py` and runs nothing: the example
-  must run on frames alone, so no line of it may call SQL (`.sql(`) or put a
-  table in a session's SQL catalogue (`.register(`, `.register_<kind>(`,
-  `add_sql_binding(`). It is the same check with or without `--run-sql`.
+- `--frames-only <t>` reads `<t>/example.py` and does not run it: the
+  example must run as frames alone, so its code (comments and strings aside)
+  calls no method named `sql`, `register`, `register_<anything>` or
+  `add_sql_binding`, the calls that reach SQL.
 
 In the SQL mode a task directory holds `example.sql` (and probes
 `probe_<name>.sql`) in place of the Python files, and a case runs `run_sql.py`,
@@ -44,7 +44,7 @@ directory of its own that holds only `example.sql`, a copy of the task's file
   is the engine's, `str(e)`; any other error is written `<Type>: <message>`, so
   a fault of the harness is never taken for the engine's refusal.
 
-Every case runs. Each failure writes what it has (both texts, or the
+Every case is judged. Each failure writes what it has (both texts, or the
 traceback) to stderr; the run then fails with one line naming the first
 failure by a file and a line a person can open, under `python/docs/tasks/`:
 
@@ -52,7 +52,8 @@ failure by a file and a line a person can open, under `python/docs/tasks/`:
     AssertionError: <t>/example.py:<n>: raised <Type>: <message>
     AssertionError: <t>/probe_<name>.error.txt:1: expected <line>, raised <line>
     AssertionError: <t>/probe_<name>.py: ran to the end, but probe_<name>.error.txt says it fails: ...
-    AssertionError: <t>/example.py: runs SQL, and the examples run frames only: line <n> calls <call>, ...
+    AssertionError: <t>/example.py:<n>: calls .<method>(), and the example runs as frames alone
+    AssertionError: <t>/example.py: cannot be read as Python: <Type>: <message>
 
 and in the SQL mode, under `python/docs/sql_tasks/`:
 
@@ -69,18 +70,14 @@ import contextlib
 import ctypes
 import io
 import os
-import re
 import runpy
 import shutil
 import sys
+import tokenize
 import traceback
 
 DISPLAY = "python/docs/tasks"
 SQL_DISPLAY = "python/docs/sql_tasks"
-
-# The calls a frames-only example must not make: SQL text, and a table put in
-# a session's SQL catalogue for SQL to read.
-SQL_CALLS = re.compile(r"\.sql\(|\.register(?:_\w+)?\(|\badd_sql_binding\(")
 
 
 def parse(argv):
@@ -103,7 +100,7 @@ def parse(argv):
     if "tasks_dir" not in opts:
         raise SystemExit("run_task_example: --tasks-dir is required")
     if not opts["cases"]:
-        raise SystemExit("run_task_example: at least one --task, --probe or --frames-only is required")
+        raise SystemExit("run_task_example: at least one --task or --probe is required")
     return opts
 
 
@@ -204,20 +201,30 @@ def run_probe(tasks_dir, probe):
     return "{}/probe_{}.error.txt:1: expected {}, raised {}".format(shown, name, repr(want), repr(got))
 
 
+# The token kinds that are not code: a call named in a comment is not a call.
+NOT_CODE = (tokenize.COMMENT, tokenize.NL, tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT, tokenize.ENCODING)
+
+
+def reaches_sql(method):
+    """Whether a method of this name is one of the calls that reach SQL: a
+    query, a table registered for SQL to read, or a binding SQL reads."""
+    return method in ("sql", "register", "add_sql_binding") or method.startswith("register_")
+
+
 def check_frames_only(tasks_dir, task):
-    """The failure line of the task's example when a line of it calls SQL or
-    registers a table for SQL, naming every such line; None when none does."""
+    """The failure line of the task's example when its code calls a method
+    that reaches SQL (the first such call), or None when it calls none."""
     shown = "{}/{}".format(DISPLAY, task)
-    with open(os.path.join(tasks_dir, task, "example.py"), encoding="utf-8") as f:
-        lines = f.read().split("\n")
-    calls = [
-        "line {} calls {}".format(n, m.group(0))
-        for n, line in enumerate(lines, 1)
-        for m in SQL_CALLS.finditer(line)
-    ]
-    if not calls:
-        return None
-    return "{}/example.py: runs SQL, and the examples run frames only: {}".format(shown, ", ".join(calls))
+    with open(os.path.join(tasks_dir, task, "example.py"), "rb") as f:
+        try:
+            code = [t for t in tokenize.tokenize(f.readline) if t.type not in NOT_CODE]
+        except (SyntaxError, tokenize.TokenError) as e:
+            return "{}/example.py: cannot be read as Python: {}".format(shown, summary(e))
+    for dot, name, paren in zip(code, code[1:], code[2:]):
+        if dot.string == "." and name.type == tokenize.NAME and reaches_sql(name.string) and paren.string == "(":
+            return "{}/example.py:{}: calls .{}(), and the example runs as frames alone".format(
+                shown, name.start[0], name.string)
+    return None
 
 
 def sql_failure(e):

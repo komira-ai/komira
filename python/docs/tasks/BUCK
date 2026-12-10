@@ -206,60 +206,6 @@ wheel_install_test(
     expect_failure = "AssertionError: python/docs/tasks/1-read-csv-file/example.py:4: raised ValueError: the input has no column amount",
 )
 
-# The examples that run on frames alone: no line of their example.py calls SQL
-# (`.sql(`) or registers a table for it (`.register(`, `.register_<kind>(`,
-# `add_sql_binding(`), which `:frames_only` holds (run_task_example.py,
-# `--frames-only`). It reads each one's example.py and nothing else, and runs
-# none of them: each one's own target runs it. A directory joins the list, in
-# its sorted place, when its example drops its SQL form.
-_FRAMES_ONLY = [
-    "61-bucket-numeric-values-bins",
-    "62-count-rows-table",
-    "63-get-distinct-values-column",
-    "65-take-first-last-n-rows",
-    "66-reorder-columns",
-    "67-turn-table-list-dicts",
-    "68-loop-over-rows-table",
-    "69-anti-join-rows-in-a-not-in-b",
-    "70-compare-two-datasets-show-differences",
-]
-
-filegroup(
-    name = "tree_frames_only",
-    srcs = {t + "/example.py": t + "/example.py" for t in _FRAMES_ONLY},
-)
-
-wheel_install_test(
-    name = "frames_only",
-    python = "komira//third_party/python:cpython",
-    wheels = _WHEELS,
-    script = _DRIVER,
-    args = [a for t in _FRAMES_ONLY for a in ["--frames-only", t]],
-    files = {"--tasks-dir": ":tree_frames_only"},
-)
-
-# The same check over an example that still calls SQL and registers tables in
-# each way it can: it must fail, naming every such line and its call, and no
-# line that names SQL without one of those calls, nor a frame verb.
-filegroup(
-    name = "tree_example_calls_sql",
-    srcs = {
-        "61-bucket-numeric-values-bins/example.py": "komira//python/tests:fixtures/task_example_calls_sql.py",
-    },
-)
-
-wheel_install_test(
-    name = "refuses_example_that_calls_sql",
-    python = "komira//third_party/python:cpython",
-    wheels = _WHEELS,
-    script = _DRIVER,
-    args = ["--frames-only", "61-bucket-numeric-values-bins"],
-    files = {"--tasks-dir": ":tree_example_calls_sql"},
-    expect_failure = "AssertionError: python/docs/tasks/61-bucket-numeric-values-bins/example.py: runs SQL, and the examples run frames only: " +
-                     "line 10 calls .register_csv(, line 11 calls .register_parquet(, line 12 calls .register(, " +
-                     "line 13 calls add_sql_binding(, line 14 calls .sql(",
-)
-
 # A probe that runs to the end, and a probe that raises another line than its
 # recorded one: each run must fail, naming the probe's file.
 filegroup(
@@ -293,4 +239,102 @@ wheel_install_test(
     files = {"--tasks-dir": ":tree_probes"},
     expect_failure = "AssertionError: python/docs/tasks/22-read-json-file-write-records-database/probe_other.error.txt:1: " +
                      "expected 'ValueError: another refusal', raised 'ValueError: komira cannot do this yet'",
+)
+
+# The examples that run as frames alone: the code of each one's example.py
+# calls no method that reaches SQL (`sql`, `register`, `register_<anything>`,
+# `add_sql_binding`; python/tests/run_task_example.py, `--frames-only`). The
+# check reads the files and runs nothing: each example's own target runs it.
+# One directory per line, in sorted order.
+_FRAMES_ONLY = [
+    "1-read-csv-file",
+    "2-select-columns-filter-rows",
+    "3-add-computed-column",
+    "4-group-by-column-and-sum",
+    "5-look-at-first-rows-and-columns",
+    "6-find-fill-missing-values",
+    "61-bucket-numeric-values-bins",
+    "62-count-rows-table",
+    "63-get-distinct-values-column",
+    "65-take-first-last-n-rows",
+    "66-reorder-columns",
+    "67-turn-table-list-dicts",
+    "68-loop-over-rows-table",
+    "69-anti-join-rows-in-a-not-in-b",
+    "7-drop-rows-missing-values",
+    "70-compare-two-datasets-show-differences",
+    "8-sort-rows-by-columns",
+    "9-count-each-value",
+]
+
+filegroup(
+    name = "frames_only_files",
+    srcs = [t + "/example.py" for t in _FRAMES_ONLY],
+)
+
+wheel_install_test(
+    name = "frames_only",
+    python = "komira//third_party/python:cpython",
+    wheels = _WHEELS,
+    script = _DRIVER,
+    args = [a for t in _FRAMES_ONLY for a in ["--frames-only", t]],
+    files = {"--tasks-dir": ":frames_only_files"},
+)
+
+# The same check over an example that calls .sql() after a comment and a
+# string that name SQL calls: it must fail, naming the call's line.
+filegroup(
+    name = "tree_example_calls_sql",
+    srcs = {
+        "1-read-csv-file/example.py": "komira//python/tests:fixtures/task_example_calls_sql.py",
+    },
+)
+
+wheel_install_test(
+    name = "refuses_example_that_calls_sql",
+    python = "komira//third_party/python:cpython",
+    wheels = _WHEELS,
+    script = _DRIVER,
+    args = ["--frames-only", "1-read-csv-file"],
+    files = {"--tasks-dir": ":tree_example_calls_sql"},
+    expect_failure = "AssertionError: python/docs/tasks/1-read-csv-file/example.py:7: calls .sql(), and the example runs as frames alone",
+)
+
+# And over an example that registers a CSV file as a table for SQL: it must
+# fail, naming the register_csv call's line.
+filegroup(
+    name = "tree_example_registers_csv",
+    srcs = {
+        "1-read-csv-file/example.py": "komira//python/tests:fixtures/task_example_registers_csv.py",
+    },
+)
+
+wheel_install_test(
+    name = "refuses_example_that_registers_a_table",
+    python = "komira//third_party/python:cpython",
+    wheels = _WHEELS,
+    script = _DRIVER,
+    args = ["--frames-only", "1-read-csv-file"],
+    files = {"--tasks-dir": ":tree_example_registers_csv"},
+    expect_failure = "AssertionError: python/docs/tasks/1-read-csv-file/example.py:6: calls .register_csv(), and the example runs as frames alone",
+)
+
+# And over an example cut off inside a call, which the check cannot read as
+# Python: it must fail, naming the file and the tokenizer's error.
+filegroup(
+    name = "tree_example_not_python",
+    srcs = {
+        "1-read-csv-file/example.py": "komira//python/tests:fixtures/task_example_not_python.py",
+    },
+)
+
+wheel_install_test(
+    name = "refuses_example_that_is_not_python",
+    python = "komira//third_party/python:cpython",
+    wheels = _WHEELS,
+    script = _DRIVER,
+    args = ["--frames-only", "1-read-csv-file"],
+    files = {"--tasks-dir": ":tree_example_not_python"},
+    expect_failure = "AssertionError: python/docs/tasks/1-read-csv-file/example.py: cannot be read as Python: " +
+                     "TokenError: ('unexpected EOF in multi-line statement', (3, 0))",
 )

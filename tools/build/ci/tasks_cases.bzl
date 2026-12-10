@@ -19,8 +19,9 @@ them (nothing builds them) and hold:
     one too, has its own target named after it, and `:examples` reaches it;
   - the real package: its roots are the targets that do not change with the
     tree (`:llms`, the site's text for machines, which depends on `:examples`
-    and the pages check `:pages` in their place; the other minors' runs; the
-    four refusals), and its aggregate reaches every task directory's target;
+    and the pages check `:pages` in their place; the other minors' runs;
+    `:frames_only`, which reads the examples that run as frames alone; the
+    refusals), and its aggregate reaches every task directory's target;
   - the macOS twins: each tree's `:examples_macos_arm64` holds exactly one
     twin per example and probe, the added directory's too; the selector reaches
     the twins of the examples a change reaches, and the row of EXCLUDED
@@ -57,7 +58,9 @@ _REAL_ROOTS = [
     "frames_only",
     "llms",
     "refuses_example_that_calls_sql",
+    "refuses_example_that_is_not_python",
     "refuses_example_that_raises",
+    "refuses_example_that_registers_a_table",
     "refuses_probe_that_runs",
     "refuses_probe_with_another_error",
     "refuses_wrong_expected_output",
