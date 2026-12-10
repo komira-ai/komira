@@ -256,6 +256,15 @@ _FRAMES_ONLY = [
     "7-drop-rows-missing-values",
     "8-sort-rows-by-columns",
     "9-count-each-value",
+    "71-cross-join-two-tables",
+    "73-join-multiple-columns",
+    "74-join-many-tables-query",
+    "75-join-value-falls-two-bounds",
+    "76-compute-rolling-average",
+    "77-compare-row-previous-row",
+    "79-add-days-date-take-difference-dates",
+    "80-group-month-week",
+    "82-convert-unix-timestamp-datetime-back",
 ]
 
 filegroup(
