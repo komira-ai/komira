@@ -1,0 +1,18 @@
+{
+ "str1": {
+  "type": "string",
+  "value": "Roses are red\nViolets are blue"
+ },
+ "str2": {
+  "type": "string",
+  "value": "first line is not trimmed when text follows the quotes\nsecond"
+ },
+ "str3": {
+  "type": "string",
+  "value": ""
+ },
+ "empty": {
+  "type": "string",
+  "value": ""
+ }
+}
