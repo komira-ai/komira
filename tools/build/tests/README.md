@@ -1070,6 +1070,7 @@ With coverage, a library's conda package (what ships), not the library, waits fo
 ## 53. [Surface capability matrix](lint_tests.md#53-the-surface-capability-matrix)
 ## 54. [Hermetic Node.js: planted defects](../node/README.md#planted-defects) (self-test scenarios)
 ## 55. [The ABI golden and the C header](../mojo/README.md#the-abi-golden-and-the-c-header): (self-test scenario [`planted_red_builds_abi_golden`](../selftest/planted_red_builds_abi_golden.zig))
+## 56. [Where a program runs: runs_on and host](../mojo/README.md#where-a-program-runs-runs_on-and-host): [`functional/runs_on`](functional/runs_on/BUCK) builds in the pull request check (the table, the defines, the programs that print their setting, and the cases of [`negative/runs_on`](negative/runs_on/BUCK)); the refusals are self-test scenarios ([`analysis_refusals_mojo`](../selftest/analysis_refusals_mojo.zig), [`config_refusals`](../selftest/config_refusals.zig))
 
 ## 49. Assert level, defines and memory cap
 

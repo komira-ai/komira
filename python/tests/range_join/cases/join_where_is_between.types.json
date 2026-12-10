@@ -1,0 +1,9 @@
+[
+	{"name":"id","type":"BIGINT"},
+	{"name":"reading","type":"BIGINT"},
+	{"name":"level","type":"DOUBLE"},
+	{"name":"id_right","type":"BIGINT"},
+	{"name":"band","type":"VARCHAR"},
+	{"name":"lo","type":"BIGINT"},
+	{"name":"hi","type":"BIGINT"}
+]

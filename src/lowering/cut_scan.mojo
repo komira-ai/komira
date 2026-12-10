@@ -26,7 +26,8 @@
 # filter an Iceberg scan pushed is kept as an operator because the planner uses
 # it only to skip files.
 # A scan of one newline-delimited JSON file opens a SOURCE_JSONL pipeline
-# (`cut_scan_jsonl`).
+# (`cut_scan_jsonl`); a scan of one local Arrow IPC file, whatever its body
+# codec, opens a SOURCE_ARROW_IPC pipeline (`cut_scan_arrow_ipc`).
 #
 # Refused: an unbounded scan, a Hive-partitioned scan that lists its files
 # lazily (a directory scan or a partition predicate) or a Parquet scan on a
@@ -34,12 +35,13 @@
 # that names none of them), or with an explicit local binding
 # (LOWERING_SCAN_NOT_TOTAL); a scan
 # beyond the inputs' count (LOWERING_INPUTS_SCAN_COUNT); any other source
-# (LOWERING_UNCUTTABLE_NODE); an Iceberg scan whose files the inputs do not
-# carry (LOWERING_SCAN_NOT_TOTAL).
+# (LOWERING_UNCUTTABLE_NODE; an ORC or Avro scan is among them); an Iceberg
+# scan whose files the inputs do not carry (LOWERING_SCAN_NOT_TOTAL).
 # =============================================================================
 
 from arrow.schema import Field
 from containers.slab import Slab
+from lowering.cut_scan_arrow_ipc import _open_arrow_ipc_scan
 from lowering.cut_scan_jsonl import _open_jsonl_scan
 from lowering.cut_state import _Cutter, _Pipe, _uncuttable
 from lowering.lowered_plan import (
@@ -75,6 +77,9 @@ from scan_source.source_variant import (
     SOURCE_VARIANT_CSV,
     SOURCE_VARIANT_BINDING,
     SOURCE_VARIANT_JSON,
+    SOURCE_VARIANT_ARROW_UNCOMPRESSED,
+    SOURCE_VARIANT_ARROW_LZ4_FRAME,
+    SOURCE_VARIANT_ARROW_ZSTD,
 )
 
 comptime ICEBERG_TABLE_KIND_NAME: StaticString = "komira.iceberg.table"
@@ -198,6 +203,12 @@ def _open_scan(
         return pipe^
     if sd.source.tag == SOURCE_VARIANT_JSON:
         return _open_jsonl_scan(node, idx, proj^, pushed^)
+    if (
+        sd.source.tag == SOURCE_VARIANT_ARROW_UNCOMPRESSED
+        or sd.source.tag == SOURCE_VARIANT_ARROW_LZ4_FRAME
+        or sd.source.tag == SOURCE_VARIANT_ARROW_ZSTD
+    ):
+        return _open_arrow_ipc_scan(node, idx, proj^, pushed^)
     raise _uncuttable(node, "a " + sd.source.kind_name() + " source")
 
 
