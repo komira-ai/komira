@@ -328,7 +328,7 @@ def walk_expr_column_refs[S: ExprNameSink](expr: Expr, mut sink: S):
         ONLY under the un-armed tag, so the scan never reads it.
 
     # DERIVED FACTS — re-derive with the gate, never hand-count.
-    # arms: 24
+    # arms: 25
     # unwalked: EXPR_BETWEEN EXPR_COL_IDX EXPR_LITERAL EXPR_SORT_KEY
 
     `EXPR_COL_IDX` (a column by INDEX — no name to add) and `EXPR_LITERAL`
@@ -727,7 +727,7 @@ def walk_expr_field[P: ColRefFieldPolicy](
     everything else, it is this function.
 
     # DERIVED FACTS — re-derive with the gate, never hand-count.
-    # arms: 23
+    # arms: 24
     # unwalked: EXPR_AGG_FN EXPR_COL_IDX EXPR_CORRELATED_SUBQUERY EXPR_SORT_KEY EXPR_WINDOW_FN
 
     Every member of the unwalked set still lands on the `null` fallback and

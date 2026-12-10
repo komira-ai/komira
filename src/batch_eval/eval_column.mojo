@@ -101,7 +101,7 @@ def _eval_column_expr(expr: Expr, batch: RecordBatch) raises -> Column[HeapRegio
     next one cannot arrive unmeasured.
 
     # DERIVED FACTS — re-derive with the gate, never hand-count.
-    # arms: 23
+    # arms: 24
     # unwalked: EXPR_BETWEEN EXPR_COL_IDX EXPR_CORRELATED_SUBQUERY EXPR_SORT_KEY EXPR_WINDOW_FN
 
     `EXPR_COL_IDX` is handled inside the EXPR_COL_REF arm via
