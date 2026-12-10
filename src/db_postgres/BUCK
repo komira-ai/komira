@@ -6,10 +6,12 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #
 # `wire/` is the native Postgres pgwire-v3 client: SCRAM-SHA-256 authentication
 # over TLS 1.3 (s2n, through komira_http's TLS layer; verify-full by default,
-# MD5 and cleartext passwords refused), the simple and extended query
-# protocols with binary-format codecs for a closed OID set, poll-shaped query
-# and transaction operations driven by a async_rt reactor, and a poll-shaped
-# binary COPY reader (`PgCopyOutOp`).
+# verify-ca and a root certificate file on request, MD5 and cleartext
+# passwords refused), the simple and extended query protocols with
+# binary-format codecs for a closed OID set, the session's startup options,
+# time limits and synchronous_commit check, LISTEN and NOTIFY, poll-shaped
+# query and transaction operations driven by a async_rt reactor, and a
+# poll-shaped binary COPY reader (`PgCopyOutOp`).
 #
 # The tests (under tests/) need no database server: SCRAM and codec
 # vectors, hand-built rows, host resolution through /etc/hosts, the
@@ -22,6 +24,14 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 _TLS_FIXTURES = {
     "src/http_core/tests/fixtures/tls/leaf_cert.pem": "//src/http_core:tests/fixtures/tls/leaf_cert.pem",
     "src/http_core/tests/fixtures/tls/leaf_key.pem": "//src/http_core:tests/fixtures/tls/leaf_key.pem",
+}
+
+# The leaf's issuer, and a self-signed certificate that did not issue it (the
+# "other CA"), for the tests of the root file `verify-ca` and `verify-full`
+# trust.
+_VERIFY_FIXTURES = _TLS_FIXTURES | {
+    "src/http_core/tests/fixtures/smoke_cert.pem": "//src/http_core:tests/fixtures/smoke_cert.pem",
+    "src/http_core/tests/fixtures/tls/root_ca.pem": "//src/http_core:tests/fixtures/tls/root_ca.pem",
 }
 
 mojo_library(
@@ -44,9 +54,12 @@ mojo_library(
         "tests/test_pg_copy_op.mojo",
         "tests/test_pg_copy_types.mojo",
         "tests/test_pg_driver_mappers.mojo",
+        "tests/test_pg_listen.mojo",
         "tests/test_pg_pool_lease.mojo",
         "tests/test_pg_query_op_poll.mojo",
+        "tests/test_pg_session.mojo",
         "tests/test_pg_tls_and_auth.mojo",
+        "tests/test_pg_tls_verify_ca.mojo",
         "tests/test_pg_tx_op_sequence.mojo",
         "tests/test_pgrow_accumulation.mojo",
         "tests/test_read_frame_guard.mojo",
@@ -59,7 +72,10 @@ mojo_library(
     test_data = {
         "tests/test_pg_connection_paths.mojo": _TLS_FIXTURES,
         "tests/test_pg_copy_op.mojo": _TLS_FIXTURES,
+        "tests/test_pg_listen.mojo": _TLS_FIXTURES,
+        "tests/test_pg_session.mojo": _TLS_FIXTURES,
         "tests/test_pg_tls_and_auth.mojo": _TLS_FIXTURES,
+        "tests/test_pg_tls_verify_ca.mojo": _VERIFY_FIXTURES,
         "tests/test_truncated_closes_connection.mojo": _TLS_FIXTURES,
     },
     visibility = ["PUBLIC"],
