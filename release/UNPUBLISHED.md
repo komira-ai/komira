@@ -144,6 +144,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`group_ratchet`](../src/group_ratchet/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`grpc`](../src/grpc/) | depends on an unpublished library | imports `async_rt`, `connect`, `http_client`, `http_core` |
 | [`host_profile`](../src/host_profile/) | depends on an unpublished library | imports `arrow`, `physical_plan` |
+| [`hostkeeper_hook`](../src/hostkeeper_hook/) | native dependency pending | owns C (_hook_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
 | [`http_auth`](../src/http_auth/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `http_server`, `jose`, `jwks`, `secret_store` |
 | [`http_client`](../src/http_client/) | depends on an unpublished library | imports `async_rt`, `http_core`, `net` |
 | [`http_core`](../src/http_core/) | native dependency pending | links s2n-tls, built from third_party/s2n-tls, through a native shared library; it is not yet the static archive a mopm package declares |

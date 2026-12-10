@@ -1,0 +1,82 @@
+load("@komira//tools/build/mojo:cxx.bzl", "staged_files")
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+load("@komira//tools/build/native:shared.bzl", "native_shared_library")
+
+# The side of hostkeeper's update-hook contract that does not depend on the
+# service a hook updates, ported from the Rust crate `js-update-hook` of
+# komira-ai/jobscheduler: the step names, `Outcome` and `Report` (exit 0, 1,
+# 75, 76 and the JSON last line), the locked state folder and its record, the
+# unit managers for `systemctl` and `launchctl`, the release link swap and the
+# kill-point gate. See __init__.mojo.
+
+# The C side: the state folder's calls through descriptors (`openat` without
+# following a link, `fstat`, `flock`, `mkdirat`, `fchown`, `fchmod`,
+# `renameat` with and without replacing, `unlinkat`, `fsync`) and the release
+# link's (`readlink`, `realpath`, `symlink`, `rename`, `unlink`).
+staged_files(
+    name = "hook_shim_files",
+    srcs = ["_hook_shim.c"],
+)
+
+cxx_library(
+    name = "komira_hostkeeper_hook_posix",
+    srcs = [":hook_shim_files[_hook_shim.c]"],
+    compiler_flags = ["-O2", "-Wall", "-Werror"],
+    visibility = ["PUBLIC"],
+)
+
+mojo_library(
+    name = "hostkeeper_hook",
+    # Its C ships in its package as komira_hostkeeper_hook_native below (lib/libkomira_hostkeeper_hook_native.so.1).
+    native = ":komira_hostkeeper_hook_native",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The full transitive closure of the Mojo libraries this package builds on.
+    deps = [
+        ":komira_hostkeeper_hook_posix",
+        "//src/clock:clock",
+        "//src/json:json",
+    ],
+    test_srcs = [
+        "tests/test_contract.mojo",
+        "tests/test_launch_units.mojo",
+        "tests/test_launch_units_start.mojo",
+        "tests/test_link.mojo",
+        "tests/test_ports.mojo",
+        "tests/test_state_dir.mojo",
+        "tests/test_state_lock.mojo",
+        "tests/test_state_make.mojo",
+        "tests/test_state_record.mojo",
+        "tests/test_state_record_files.mojo",
+    ],
+    test_data = {
+        "tests/test_state_record.mojo": glob(["tests/fixtures/*.json"]),
+        "tests/test_state_record_files.mojo": glob(["tests/fixtures/*.json"]),
+    },
+    # test_tmpdir(), the scratch folder of each test.
+    test_deps = [
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    visibility = ["PUBLIC"],
+)
+
+# libkomira_hostkeeper_hook_native.so.1: the C this library owns, as its own
+# shared library exporting the names its callers call
+# (tools/build/native/README.md, "Each library's shared library"). Built and
+# checked here, and packed into the library's conda package (`native`).
+native_shared_library(
+    name = "komira_hostkeeper_hook_native",
+    archives = [
+        ":komira_hostkeeper_hook_posix",
+    ],
+    callers = [
+        ":hostkeeper_hook",
+    ],
+    library = "hostkeeper_hook",
+    # Every weak undefined symbol of the library, recorded from its first
+    # green link (checks 3 and 7 hold it to exactly this list):
+    weak_undefined = [
+        # zig's C runtime (crti.o): the profiling hook, absent unless -pg.
+        "__gmon_start__",
+    ],
+    visibility = ["PUBLIC"],
+)

@@ -29,6 +29,7 @@ SRC_C_LIBRARIES = [
     "//src/async_api:komira_concurrency_pool_depth",
     "//src/crypto:komira_crypto_sha256_hw",
     "//src/fs:komira_fs_posix",
+    "//src/hostkeeper_hook:komira_hostkeeper_hook_posix",
     "//src/komira:komira_mojo_run",
     "//src/libc:komira_libc_posix",
     "//src/log:komira_log_holder",
