@@ -22,6 +22,7 @@ from host_probe.cpu_topology import (
     reset_current_thread_affinity_to_all,
 )
 from host_probe.service_workers import (
+    _service_worker_count_from,
     derive_service_worker_count,
     service_worker_count,
 )
@@ -128,6 +129,30 @@ def test_cpu_max_quota_cores_reads_cgroup_v2_text() raises:
     assert_equal(cpu_max_quota_cores("1 100000\n"), 1, "a sliver")
     assert_equal(cpu_max_quota_cores("6400000 100000\n"), 64, "64 CPUs")
     assert_equal(cpu_max_quota_cores("20000 10000\n"), 2, "a short period")
+    assert_equal(cpu_max_quota_cores("12abc 100000\n"), 0, "trailing letters")
+    assert_equal(cpu_max_quota_cores(" 100000 100000\n"), 0, "a leading space")
+    assert_equal(cpu_max_quota_cores("300000   100000\n"), 3, "several spaces")
+
+
+def test_service_worker_count_falls_back_to_logical_cores_without_a_mask() raises:
+    """The probe's composition: the mask's CPUs when it was read, the
+    machine's logical cores when it was not (0, and off Linux), then the
+    quota cap and the configured count as in the rule."""
+    var none = Optional[Int](None)
+    var got = List[Int]()
+    try:
+        got.append(_service_worker_count_from(6, 32, 0, none))
+        got.append(_service_worker_count_from(0, 32, 0, none))
+        got.append(_service_worker_count_from(0, 32, 4, none))
+        got.append(_service_worker_count_from(6, 32, 4, 9))
+        got.append(_service_worker_count_from(0, 0, 0, none))
+    except e:
+        raise Error(String(e))
+    assert_equal(got[0], 6, "the mask's CPUs")
+    assert_equal(got[1], 32, "no mask: the logical cores")
+    assert_equal(got[2], 4, "no mask, capped by the quota")
+    assert_equal(got[3], 9, "the configured count")
+    assert_equal(got[4], 1, "nothing read: one worker")
 
 
 # -----------------------------------------------------------------------------

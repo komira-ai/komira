@@ -83,6 +83,7 @@ from std.memory import OwnedPointer, UnsafePointer, alloc
 from std.sys import num_physical_cores
 from std.sys.info import CompilationTarget
 
+from host_probe.cpu_max import cpu_max_quota_cores
 from host_probe.engine_placement import EnginePlacement
 
 
@@ -2340,59 +2341,20 @@ def _parse_cpu_list(s: String) -> List[Int]:
 
 def _read_cgroup_v2_quota_cores() -> Int:
     """Read the cgroup v2 CPU quota for the current process and convert it to
-    an integer core-count cap (ceil(quota / period)). Returns 0 when there is
-    no quota / not measurable (the common case) so the caller leaves the
-    cpuset-derived count untouched.
+    an integer core-count cap (`cpu_max_quota_cores`: ceil(quota / period)).
+    Returns 0 when there is no quota / not measurable (the common case) so the
+    caller leaves the cpuset-derived count untouched.
 
-    cgroup v2 `cpu.max` format: "<quota> <period>" in microseconds, where
-    quota == "max" means unlimited. We locate the leaf cgroup via the unified
-    `/proc/self/cgroup` (a single `0::<path>` line on v2) and read
-    `/sys/fs/cgroup<path>/cpu.max`. Best-effort: ANY parse miss returns 0."""
+    We locate the leaf cgroup via the unified `/proc/self/cgroup` (a single
+    `0::<path>` line on v2) and read `/sys/fs/cgroup<path>/cpu.max`.
+    Best-effort: ANY read or parse miss returns 0."""
     var rel = _read_unified_cgroup_path()
     if rel.byte_length() == 0:
         return 0
     var path = String("/sys/fs/cgroup")
     path += rel
     path += String("/cpu.max")
-    var contents = _read_small_file(path^)
-    if contents.byte_length() == 0:
-        return 0
-    # Format: "<quota> <period>". "max <period>" -> unlimited.
-    var bs = contents.as_bytes()
-    var n = contents.byte_length()
-    # First token.
-    var i = 0
-    # If it starts with 'm' (the word "max"), unlimited.
-    if n > 0 and Int(bs[0]) != 0:
-        var first = Int(bs[0])
-        if first < _ASCII_ZERO or first > _ASCII_NINE:
-            return 0
-    var quota = 0
-    while i < n:
-        var d = Int(bs[i])
-        if d >= _ASCII_ZERO and d <= _ASCII_NINE:
-            quota = quota * 10 + (d - _ASCII_ZERO)
-            i += 1
-        else:
-            break
-    # Skip the space.
-    while i < n and (Int(bs[i]) == _ASCII_SPACE or Int(bs[i]) == _ASCII_NEWLINE):
-        i += 1
-    var period = 0
-    while i < n:
-        var d = Int(bs[i])
-        if d >= _ASCII_ZERO and d <= _ASCII_NINE:
-            period = period * 10 + (d - _ASCII_ZERO)
-            i += 1
-        else:
-            break
-    if quota <= 0 or period <= 0:
-        return 0
-    # ceil(quota / period).
-    var cores = (quota + period - 1) // period
-    if cores < 1:
-        cores = 1
-    return cores
+    return cpu_max_quota_cores(_read_small_file(path^))
 
 
 def _read_unified_cgroup_path() -> String:
