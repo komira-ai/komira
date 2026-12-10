@@ -14,19 +14,14 @@ Path("visits.csv").write_text(
     "7,Rome\n"
 )
 
-# SQL: GROUP BY the column, count(*) the rows. Pune and Rome both appear once,
-# so the city is a second sort key and the order is fixed.
-with komira.Session() as s:
-    s.register_csv("visits", "visits.csv")
-    counts = s.sql(
-        "SELECT city, count(*) AS n FROM visits"
-        " GROUP BY city ORDER BY n DESC, city"
-    )
-    print(counts.to_arrow().to_pylist())
-
-# pandas-shaped: groupby(...).size() counts the rows of each group in a
-# column named size.
+# pandas-shaped: group by the column and count the rows of each group with
+# "size", named n here. Pune and Rome both appear once, so the city is a
+# second sort key and the order is fixed.
 df = komira.read_csv("visits.csv")
+counts = df.groupby("city").agg(n=("visit_id", "size"))
+print(counts.sort_values(["n", "city"], ascending=[False, True]).materialize().to_arrow().to_pylist())
+
+# groupby(...).size() counts them in a column named size.
 sizes = df.groupby("city").size().sort_values(["size", "city"], ascending=[False, True])
 print(sizes.materialize().to_arrow().to_pylist())
 
