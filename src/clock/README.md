@@ -9,6 +9,10 @@ The process clocks, each read as a plain integer:
 | `now_unix_us()` | wall clock (`CLOCK_REALTIME`) | microseconds since the Unix epoch |
 | `thread_cpu_ns()` | the calling thread's CPU time (`CLOCK_THREAD_CPUTIME_ID`) | nanoseconds |
 
+And the `Clock` trait, for code that decides by the time (a deadline, a
+timeout, the age of a thing) and takes its clock as a value: `MonotonicClock`
+reads `now_ns()`, and `ManualClock` moves only when a test moves it.
+
 Every read is a direct `clock_gettime` call (on macOS, `now_ns` is
 `clock_gettime_nsec_np`). The package has no C shim and depends on nothing
 but the standard library (its tests also use `fork_join`), so any
@@ -16,9 +20,9 @@ package can import it. A read the platform
 refuses returns 0; neither kernel documents that as possible for these
 clocks.
 
-The clocks read the real clock and nothing else: there is no process-wide
-override and no environment variable. Code that needs a fixed "now" takes
-the instant as an argument.
+The functions read the real clock and nothing else: there is no process-wide
+override and no environment variable. Code that needs a "now" a test controls
+takes a `Clock` (below), or the instant as an argument.
 
 Every example below runs as a test when the package is built, so it cannot
 go stale.
@@ -92,13 +96,59 @@ assert_true(cpu_busy > UInt64(0))  # computing burns this thread's CPU
 print("cpu", cpu_busy, "ns of wall", wall_busy, "ns")
 ```
 
+## A clock a test moves
+
+Code that judges a deadline takes any `Clock` and holds it. Production gives
+it `MonotonicClock`, which reads `now_ns()`. A test gives it a copy of a
+`ManualClock` and keeps the original: the copies share one time, and the time
+moves only when `advance_ns` moves it, never on a read and never with the
+machine's clock. So a test of a timeout neither sleeps nor depends on how fast
+the machine is. The unit is nanoseconds, and only the difference of two
+readings of one clock means anything.
+
+```mojo module
+from clock import Clock, ManualClock, MonotonicClock
+from std.testing import assert_equal, assert_false, assert_true
+
+
+struct Lease[C: Clock](Movable):
+    var clock: Self.C
+    var expires_ns: UInt64
+
+    def __init__(out self, var clock: Self.C, ttl_ns: UInt64):
+        self.expires_ns = clock.now_ns() + ttl_ns
+        self.clock = clock^
+
+    def expired(self) -> Bool:
+        return self.clock.now_ns() >= self.expires_ns
+
+
+def main() raises:
+    var clock = ManualClock(start_ns=1_000)
+    var lease = Lease(clock.copy(), ttl_ns=500)
+    assert_false(lease.expired())
+    clock.advance_ns(499)
+    assert_false(lease.expired())  # one nanosecond short
+    clock.advance_ns(1)
+    assert_true(lease.expired())  # the test moved the lease's clock
+    assert_equal(clock.now_ns(), UInt64(1_500))
+
+    var live = Lease(MonotonicClock(), ttl_ns=60_000_000_000)
+    assert_false(live.expired())  # a minute on the machine's clock
+```
+
+`ManualClock` may be read and advanced from any thread; advances made at the
+same time all land. An advance that would pass `UInt64.MAX` stops there
+instead of wrapping round, so the clock never goes backwards.
+
 ## Build files
 
 This package is built with buildrules' `mojo_package` and packaged for mopm as `clock`, version 0.1.0
-(`mopm.toml`). The library is `src/clock/` (`clock.mojo` and the `__init__.mojo` that re-exports the four
-functions), its test is `tests/`. The package has no dependencies, no native archive and no C shim. Its test blocks one
-thread in a join while another works, and takes that thread helper from `fork_join`, a sibling package named
-under `[dev-dependencies]` of `mopm.toml`: it is locked and built for the test, and is not part of the packed package.
+(`mopm.toml`). The library is `src/clock/` (`clock.mojo`, the four functions; `seam.mojo`, the `Clock` trait and its two
+conformers; and the `__init__.mojo` that re-exports them), its tests are `tests/`. The package has no dependencies, no native archive and no C shim. Its tests run
+code on a second thread (one blocks in a join while another works; several advance one manual clock at once) and take
+that thread helper from `fork_join`, a sibling package named under `[dev-dependencies]` of `mopm.toml`: it is locked and
+built for the tests, and is not part of the packed package.
 The files that are not sources:
 
 | file | what |
@@ -109,7 +159,7 @@ The files that are not sources:
 | `coverage_floor.txt` | `lines NN.NN` and `branches NN.NN`: the least line and branch coverage `:coverage` may measure; `:coverage_floor` fails when either falls below, and above it passes and prints a hint to raise the figure |
 | `buildrules.mojo.lock.bzl`, `buildrules.mojo.bzl` | written by `buildrules mojo sync` from the files above and from the manifests of the siblings; `buildrules mojo check` fails when they are stale |
 
-`:lib` is the library file and exists only once the test has passed. After any change to a source, the test, a manifest
+`:lib` is the library file and exists only once the tests have passed. After any change to a source, a test, a manifest
 of this package or of a sibling, run `buildrules mojo sync` with the packages staged, commit what it writes, and build
 `komira//src/clock:lib` on the farm.
 
@@ -119,4 +169,4 @@ that back, so a dev-dependency that leaked into the package turns it red). Publi
 is a step of a CI job that takes that file, not a build action.
 
 `:clock` is `:lib` as komira's Mojo rules take it (`mojo_adopted_library`), with no `deps`. It also compiles and
-runs the README's examples above (`[tests][readme]`) against `:lib`; the test is not run again.
+runs the README's examples above (`[tests][readme]`) against `:lib`; the tests are not run again.
