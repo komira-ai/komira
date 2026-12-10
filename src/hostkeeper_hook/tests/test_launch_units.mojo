@@ -556,6 +556,13 @@ def test_a_label_refusal_quotes_the_label_as_rust_debug_does() raises:
         " no / or \\, not . or ..)",
         "control",
     )
+    # A bidi override is escaped, so the refusal cannot read as another name.
+    assert_command(
+        show_err(units, chr(0x202E) + "gnp"),
+        '"\\u{202e}gnp" is not a launchd label (1 to 128 visible ASCII'
+        " characters, no / or \\, not . or ..)",
+        "override",
+    )
 
 
 def test_stop_boots_a_loaded_service_out_of_the_system_domain_and_does_nothing_to_one_not_loaded() raises:
@@ -832,7 +839,7 @@ def test_a_service_that_could_not_be_read_after_the_start_ends_the_wait() raises
         assert_equal(units.runner.print_count(), 2)
 
 
-def test_a_start_that_needs_no_wait_never_pauses_on_the_machines_clock() raises:
+def test_a_start_over_the_machines_clock_reads_the_service_once_after_its_bootstrap() raises:
     var units = LaunchUnits(
         Script()
         .print_answers([bad(GONE), good(print_with("running", ""))])

@@ -58,6 +58,7 @@ from hostkeeper_hook._ffi import (
     _os_error,
     _read_up_to,
     _renameat,
+    _sync_all,
     _unlinkat,
     _write_all,
 )
@@ -377,7 +378,7 @@ struct Held[D: Document](Movable):
         var fd = _open_regular(self._fd, TEMP_FILE, _OPEN_TRUNCATE, temp)
         var written = _write_all(fd, Span(body))
         if written == 0:
-            written = _fsync(fd)
+            written = _sync_all(fd)
         _ = _close(fd)
         if written < 0:
             raise StateError.io(temp, _os_error(Int(written)))

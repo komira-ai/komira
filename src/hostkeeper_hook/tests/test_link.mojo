@@ -18,6 +18,11 @@
 #     swap, never replace what is not a link, and fail without a folder.
 # =============================================================================
 
+# FFI-BOUNDARY: this test sets up its scratch folders with libc (`chdir`).
+# Every pointer passed is a NUL-terminated path or a buffer owned by a local
+# `String` or `List` of the calling helper, alive across the synchronous call;
+# libc keeps none of them, and nothing is allocated that the test must free.
+
 from runtime_paths import test_tmpdir
 from std.ffi import external_call
 from std.os import listdir, makedirs
@@ -434,7 +439,13 @@ def test_a_link_target_is_resolved_by_name_from_the_links_directory() raises:
     assert_equal(resolved("/current", "x"), "/x")
     # A link with no parent resolves from itself.
     assert_equal(resolved("/", "x"), "/x")
-    assert_equal(resolved("current", "x"), "current/x")
+    # A bare name's folder is the empty path, as Rust's `Path::parent` says.
+    assert_equal(resolved("current", "x"), "x")
+    assert_equal(resolved("current", "../x"), "x")
+    # Doubled and trailing slashes are not parts of the link's name.
+    assert_equal(resolved("/a/b/current/", "x"), "/a/b/x")
+    assert_equal(resolved("/a//b//current", "x"), "/a/b/x")
+    assert_equal(resolved("./current", "x"), "./x")
 
 
 # --- swapping the link -------------------------------------------------------
@@ -466,6 +477,22 @@ def test_swapping_to_the_target_the_link_has_changes_nothing() raises:
     assert_equal(len(names), 2)
     assert_true(_has(names, "current"))
     assert_true(_has(names, "current.relink"))
+
+
+def test_a_target_spelt_another_way_for_the_same_path_changes_nothing() raises:
+    var tmp = _scratch("link-swap-same-path")
+    var link = tmp + "/current"
+    _swap(link, "/opt/rel/1")
+    # As in the test above: a swap that tried to build a link would fail.
+    _dir(tmp + "/current.relink/inner")
+    _file(tmp + "/current.relink/inner/keep", "x")
+    _swap(link, "/opt/rel/1/")
+    _swap(link, "/opt//rel/./1")
+    assert_equal(_target_of(link), "Some(/opt/rel/1)")
+    # Relative and absolute, or another part, is another path.
+    assert_true(_swap_fails(link, "opt/rel/1"))
+    assert_true(_swap_fails(link, "/opt/rel/2"))
+    assert_equal(_target_of(link), "Some(/opt/rel/1)")
 
 
 def test_a_swap_replaces_a_leftover_of_an_interrupted_swap() raises:
@@ -524,7 +551,12 @@ def test_a_link_with_a_bare_name_is_swapped_in_the_current_folder() raises:
     var moved = external_call["chdir", Int32](path.as_c_string_slice().unsafe_ptr())
     assert_equal(Int(moved), 0)
     var swapped = _swap_fails("current", "t")
-    var after = _read("current")
+    # Read without raising: the working folder is put back before any assert.
+    var after = String("unread")
+    try:
+        after = _read("current")
+    except:
+        pass
     var back = here
     # SAFETY: `back` pins the NUL-terminated folder name for the synchronous call.
     _ = external_call["chdir", Int32](back.as_c_string_slice().unsafe_ptr())

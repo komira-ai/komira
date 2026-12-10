@@ -42,7 +42,7 @@ rmdir(dir)
 End a step: the outcome is the exit status, the report the last line.
 
 <!-- mojo-hidden from std.testing import assert_equal -->
-```mojo
+```mojo module
 from hostkeeper_hook import Class, Outcome, ReasonToken, Report, Step, is_reason_token
 
 
@@ -77,7 +77,7 @@ Hold the state folder and keep a record in it. The `StatFn` here says every
 folder is root's and private; a hook uses `FdStat`, which reads the folder.
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
-```mojo
+```mojo module
 from std.os import listdir, remove, rmdir
 from std.tempfile import mkdtemp
 from json import JsonValue
@@ -137,6 +137,15 @@ struct AsRoot(Movable, StatFn):
         return DirStat(False, True, 0, 0, 0o700)
 
 
+def second_open_refused(state: String) -> Bool:
+    var stat = AsRoot()
+    try:
+        _ = Held[Done].open(state, stat)
+    except e:
+        return e.kind == StateErrorKind.LOCK
+    return False
+
+
 def main() raises:
     var dir = mkdtemp()
     var state = dir + "/update"
@@ -146,12 +155,7 @@ def main() raises:
     held.save(Done("1.1"))
     assert_equal(held.load().value().release, "1.1")
     # A second step is refused while this one holds the folder.
-    var refused = False
-    try:
-        _ = Held[Done].open(state, stat)
-    except e:
-        refused = e.kind == StateErrorKind.LOCK
-    assert_true(refused)
+    assert_true(second_open_refused(state))
     assert_equal(peek[Done](state, stat).value().release, "1.1")
     held.delete()
     _ = held^
@@ -165,7 +169,7 @@ Stop and start a unit. The hook gives the runner; this one answers as
 `systemctl` does.
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_true -->
-```mojo
+```mojo module
 from hostkeeper_hook import CommandRunner, RunFailed, Streams, SystemUnits, Units
 
 
@@ -201,4 +205,100 @@ def main() raises:
     assert_equal(String(state), "active/running")
     units.stop_no_block("js-agent.service")
     assert_equal(units.runner.ran[1], "stop --no-block -- js-agent.service")
+```
+
+Read a launchd service. `LaunchUnits` waits on the clock it is given; a test
+gives a clock that only counts its pauses.
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo module
+from hostkeeper_hook import (
+    LAUNCHCTL,
+    Clock,
+    CommandRunner,
+    Gate,
+    LaunchUnits,
+    MaintenanceStep,
+    NoGate,
+    RunFailed,
+    Streams,
+    is_plain,
+)
+
+
+struct Launchctl(CommandRunner, Movable):
+    def __init__(out self):
+        pass
+
+    def run(mut self, program: String, args: List[String]) raises RunFailed -> String:
+        if program != LAUNCHCTL or args[0] != "print":
+            raise RunFailed("not scripted")
+        return "system/js-agent = {\n\tstate = running\n\truns = 1\n}\n"
+
+    def run_in(
+        mut self, program: String, args: List[String], env: List[String]
+    ) raises RunFailed -> String:
+        return self.run(program, args)
+
+    def run_streams(
+        mut self,
+        program: String,
+        args: List[String],
+        env: List[String],
+        keep: Int,
+        limit_ms: Int,
+    ) raises RunFailed -> Streams:
+        raise RunFailed("not used")
+
+
+struct Counted(Clock, Movable):
+    var pauses: Int
+
+    def __init__(out self):
+        self.pauses = 0
+
+    def now_ms(mut self) -> UInt64:
+        return 0
+
+    def pause_ms(mut self, ms: UInt64):
+        self.pauses += 1
+
+
+def main() raises:
+    var units = LaunchUnits(Launchctl(), Counted())
+    assert_true(units.is_active("js-agent"))
+    assert_equal(String(units.show("js-agent")), "active/running")
+    # A label is a plain file name: this one is refused before anything runs.
+    assert_false(units.is_active("../js-agent"))
+    assert_equal(units.clock.pauses, 0)
+
+    var gate = NoGate()
+    gate.point()
+    assert_equal(String(MaintenanceStep.parse("drain")), "drain")
+    assert_true(is_plain("/var/lib/js-agent"))
+    assert_false(is_plain("/var/lib/../js-agent"))
+```
+
+Ask where a release link leads, by real path.
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo module
+from std.os import makedirs, remove, rmdir
+from std.tempfile import mkdtemp
+from hostkeeper_hook import SystemLink, points_at, real_path, resolved, same_dir, swap_link
+
+
+def main() raises:
+    var dir = real_path(mkdtemp()).value()
+    makedirs(dir + "/releases/1.1")
+    swap_link(dir + "/current", "releases/1.1")
+    assert_equal(resolved(dir + "/current", "releases/1.1"), dir + "/releases/1.1")
+    var port = SystemLink()
+    assert_true(points_at(port, dir + "/current", dir + "/releases/1.1"))
+    assert_true(same_dir(port, dir + "/current", dir + "/releases/./1.1"))
+    assert_false(points_at(port, dir + "/current", dir + "/releases"))
+    remove(dir + "/current")
+    rmdir(dir + "/releases/1.1")
+    rmdir(dir + "/releases")
+    rmdir(dir)
 ```

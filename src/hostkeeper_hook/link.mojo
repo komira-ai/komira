@@ -49,16 +49,52 @@ trait Link(Deinitable, Movable):
         ...
 
 
+def _components(path: String) -> List[String]:
+    """The parts of `path` as Rust's `Path::components` gives them: empty
+    parts (doubled and trailing slashes) and `.` parts are left out, except a
+    `.` that begins a relative path."""
+    var out = List[String]()
+    var first = True
+    for piece in path.split("/"):
+        var part = String(piece)
+        if part == "" or (part == "." and not (first and not path.startswith("/"))):
+            first = False
+            continue
+        first = False
+        out.append(part^)
+    return out^
+
+
+def _same_path(a: String, b: String) -> Bool:
+    """Whether `a` and `b` are one path as Rust's `Path` compares them: both
+    absolute or both relative, with the same parts."""
+    if a.startswith("/") != b.startswith("/"):
+        return False
+    var left = _components(a)
+    var right = _components(b)
+    if len(left) != len(right):
+        return False
+    for i in range(len(left)):
+        if left[i] != right[i]:
+            return False
+    return True
+
+
 def _parent(path: String) -> String:
-    """The folder of `path` by name: what is before its last `/` (`/` for a
-    name at the root); `path` itself when it has no folder (`/`, or a bare
-    name)."""
-    var cut = path.rfind("/")
-    if cut < 0:
+    """The folder of `path` by name, as Rust's `Path::parent` gives it, else
+    `path` itself: its parts but the last (`/` for a name at the root, the
+    empty path for a bare name); `path` itself when it has no parent (`/`,
+    or the empty path)."""
+    var parts = _components(path)
+    if len(parts) == 0:
         return path
-    if cut == 0:
-        return "/" if path.byte_length() > 1 else path
-    return String(path[byte=:cut])
+    var absolute = path.startswith("/")
+    var out = String("/") if absolute else String()
+    for i in range(len(parts) - 1):
+        if i > 0:
+            out += "/"
+        out += parts[i]
+    return out^
 
 
 def resolved(link: String, target: String) -> String:
@@ -161,11 +197,11 @@ def read_link(link: String) raises OsError -> Optional[String]:
 def swap_link(link: String, target: String) raises OsError:
     """Points `link` at `target`: a new link beside it
     (`<link>.relink`), renamed over it, and the folder synced. A link that
-    already points at `target` is left alone, and anything at `link` that is
+    already points at `target` (the same path, part by part) is left alone, and anything at `link` that is
     not a link is never replaced. When a step fails the link is what it
     was."""
     var now = read_link(link)
-    if now and now.value() == target:
+    if now and _same_path(now.value(), target):
         return
     var new = link + ".relink"
     # A leftover of an interrupted swap.
@@ -178,8 +214,11 @@ def swap_link(link: String, target: String) raises OsError:
     var moved = _rename(new, link)
     if moved < 0:
         raise _os_error(Int(moved))
-    # A bare name has no folder in its path: its folder is the current one.
-    var dir = _parent(link) if link.find("/") >= 0 else String(".")
+    # A bare name has the empty path for a parent: its folder is the current
+    # one.
+    var dir = _parent(link)
+    if dir == "":
+        dir = "."
     var synced = _sync_dir(dir)
     if synced < 0:
         raise _os_error(Int(synced))

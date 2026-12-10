@@ -9,6 +9,11 @@
 # owns everything at and under the scratch folder.
 # =============================================================================
 
+# FFI-BOUNDARY: this test sets up its scratch folders with libc (`chmod`, `chown`, `getegid`, `getgroups`, `mkfifo`).
+# Every pointer passed is a NUL-terminated path or a buffer owned by a local
+# `String` or `List` of the calling helper, alive across the synchronous call;
+# libc keeps none of them, and nothing is allocated that the test must free.
+
 from std.ffi import external_call
 from std.os import listdir, makedirs, mkdir
 from std.os.path import exists, isdir, isfile

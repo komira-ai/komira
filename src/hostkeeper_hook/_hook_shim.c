@@ -183,6 +183,18 @@ int32_t komira_hostkeeper_hook_fsync(int32_t fd) {
     return 0;
 }
 
+// What Rust's `File::sync_all` does: `fsync`, and on macOS
+// `fcntl(F_FULLFSYNC)`, which also makes the drive write out its cache.
+// 0 or -errno.
+int32_t komira_hostkeeper_hook_sync_all(int32_t fd) {
+#if defined(__APPLE__)
+    if (fcntl(fd, F_FULLFSYNC) == -1) return -errno;
+#else
+    if (fsync(fd) != 0) return -errno;
+#endif
+    return 0;
+}
+
 // `lock` 1: takes the exclusive lock of the open `fd` without waiting
 // (-EWOULDBLOCK when another open file holds it); `lock` 0: releases it.
 // 0 or -errno.
@@ -271,7 +283,7 @@ int64_t komira_hostkeeper_hook_realpath(const char *path, uint8_t *buf, int64_t 
 int32_t komira_hostkeeper_hook_sync_dir(const char *path) {
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return -errno;
-    int rc = fsync(fd) != 0 ? -errno : 0;
+    int rc = komira_hostkeeper_hook_sync_all(fd);
     close(fd);
     return rc;
 }

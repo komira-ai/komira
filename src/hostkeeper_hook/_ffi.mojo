@@ -158,6 +158,11 @@ def _fsync(fd: Int32) -> Int32:
     return external_call["komira_hostkeeper_hook_fsync", Int32](fd)
 
 
+def _sync_all(fd: Int32) -> Int32:
+    """Rust's `File::sync_all`: `fsync`, `fcntl(F_FULLFSYNC)` on macOS."""
+    return external_call["komira_hostkeeper_hook_sync_all", Int32](fd)
+
+
 def _flock(fd: Int32, lock: Bool) -> Int32:
     return external_call["komira_hostkeeper_hook_flock", Int32](
         fd, Int32(1) if lock else Int32(0)

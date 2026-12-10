@@ -5,6 +5,11 @@
 # operation goes through the folder as it was opened, not through its path.
 # =============================================================================
 
+# FFI-BOUNDARY: this test sets up its scratch folders with libc (`chmod`, `mkfifo`).
+# Every pointer passed is a NUL-terminated path or a buffer owned by a local
+# `String` or `List` of the calling helper, alive across the synchronous call;
+# libc keeps none of them, and nothing is allocated that the test must free.
+
 from hostkeeper_hook._ffi import _mkdirat, _unlink
 
 from std.ffi import external_call

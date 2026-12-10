@@ -435,6 +435,33 @@ def test_an_unknown_step_text_escapes_the_word_as_rust_debug_does() raises:
         assert_equal(String(UnknownStep(words[i])), texts[i])
 
 
+def test_an_unknown_step_text_escapes_invisible_unicode_as_rust_debug_does() raises:
+    var words = List[String]()
+    var texts = List[String]()
+    # A C1 control (two bytes of UTF-8).
+    words.append("a" + chr(0x85) + "b")
+    texts.append('unknown step "a\\u{85}b"')
+    # A soft hyphen and a zero-width space: format characters.
+    words.append(chr(0xAD) + chr(0x200B))
+    texts.append('unknown step "\\u{ad}\\u{200b}"')
+    # A bidi override (three bytes) that would make the word read backwards.
+    words.append(chr(0x202E) + "gnp")
+    texts.append('unknown step "\\u{202e}gnp"')
+    # The line separator, the byte order mark and a private-use character.
+    words.append(chr(0x2028) + chr(0xFEFF) + chr(0xE000))
+    texts.append('unknown step "\\u{2028}\\u{feff}\\u{e000}"')
+    # A tag character and a supplementary private-use one (four bytes).
+    words.append(chr(0xE0041) + chr(0x100000))
+    texts.append('unknown step "\\u{e0041}\\u{100000}"')
+    # Printable characters of every width stay as they are.
+    words.append(chr(0xA0) + chr(0x4E2D) + chr(0x1F600))
+    texts.append(
+        "unknown step " + '"' + chr(0xA0) + chr(0x4E2D) + chr(0x1F600) + '"'
+    )
+    for i in range(len(words)):
+        assert_equal(String(UnknownStep(words[i])), texts[i])
+
+
 # --- paths -------------------------------------------------------------------
 
 
@@ -535,6 +562,15 @@ def test_every_timing_bound_is_positive() raises:
     assert_true(CUTOVER_MARGIN_SECS > 0)
     assert_true(VERIFY_MARGIN_SECS > 0)
     assert_true(ROLLBACK_MARGIN_SECS > 0)
+
+
+def test_the_timing_bounds_are_the_rust_crates() raises:
+    assert_equal(POLL_SECS, UInt64(10))
+    assert_equal(PREPARE_MARGIN_SECS, UInt64(60))
+    assert_equal(START_WAIT_SECS, UInt64(120))
+    assert_equal(CUTOVER_MARGIN_SECS, UInt64(60))
+    assert_equal(VERIFY_MARGIN_SECS, UInt64(15))
+    assert_equal(ROLLBACK_MARGIN_SECS, UInt64(60))
 
 
 def main() raises:
