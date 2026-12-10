@@ -9,7 +9,9 @@ the lag-filter-lead pattern, a file with no row, and rank with method "min",
 nulls first or last in a rank, so the pct columns and the cases rank_top,
 rank_bottom and rank_by_group_desc_bottom belong to the pandas-shaped frame's
 test only; a rank here is held on the columns rmin, rmax, ravg, rdense and
-rfirst of the na_option "keep" cases (a null ranks null in polars).
+rfirst of the na_option "keep" cases (a null ranks null in polars). A filter
+on a sum per user, which reads the sum through a 0/1 column, is held to the
+rows polars keeps and to the ids the sums give.
 
 polars' over() makes a null key a group of its own, where the committed
 answers (written for the pandas-shaped frame) are null on a row whose key is
@@ -488,6 +490,20 @@ def test_timedelta_that_is_not_a_whole_number_of_ticks_is_refused(env):
     refused(lambda: lf.filter(datetime.timedelta(microseconds=1500) == kpl.col("gap_ms")).collect())
 
 
+def test_a_filter_on_a_sum_per_user_keeps_the_rows_polars_keeps(env):
+    # A broadcast sum is a CASE (0 where its window has no value), which the
+    # engine's filter takes only as a 0/1 column. The sums of x per user are
+    # 15, 21, 9, 21 and 29, and 25 for the null key, which polars' over()
+    # makes a group of its own.
+    def kept(pl):
+        lf = env.scan(pl, "events").filter(pl.col("x").sum().over("user_id") > 20)
+        return sorted(lf.select("id").collect().to_arrow().column("id").to_pylist())
+
+    ours = kept(kpl)
+    assert ours == [7, 8, 9, 11, 12, 13, 14, 15, 16, 17], ours
+    assert ours == kept(env.polars), (ours, kept(env.polars))
+
+
 def test_ordinal_rank_without_an_order_is_refused_naming_the_method(env):
     lf = env.scan(kpl, "sales")
     e = refused(lambda: lf.select(kpl.col("v").rank("ordinal")).collect())
@@ -497,6 +513,7 @@ def test_ordinal_rank_without_an_order_is_refused_naming_the_method(env):
 
 
 TESTS = [
+    test_a_filter_on_a_sum_per_user_keeps_the_rows_polars_keeps,
     test_cum_sum_per_user_in_timestamp_order_equals_the_answer,
     test_descending_rank_equals_the_answer,
     test_diff_of_timestamps_is_a_duration_of_the_columns_unit,

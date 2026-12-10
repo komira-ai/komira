@@ -1457,6 +1457,7 @@ python_binding_test(
 # and diff over timestamps (diff a Duration), cum_sum, shift and diff over
 # a group in timestamp order, rank("ordinal"), the lag-filter-lead pattern;
 # each answer equals the committed DuckDB answer of its case and polars' own.
+# A filter on a sum per user keeps the rows polars keeps.
 python_binding_test(
     name = "pl_window_answers_test",
     src = "test_pl_window_answers.py",
