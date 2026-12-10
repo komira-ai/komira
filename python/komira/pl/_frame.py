@@ -313,12 +313,16 @@ class LazyFrame:
         its `over(...)`), as polars broadcasts it."""
         if not predicates:
             raise ValueError("filter needs at least one predicate")
-        scope, windows = self._rows_scope("filter", ())
+        return self._filter("filter", predicates)
+
+    def _filter(self, verb: str, predicates: tuple) -> LazyFrame:
+        """`filter(*predicates)`, its messages naming `verb`."""
+        scope, windows = self._rows_scope(verb, ())
         nodes = []
         for p in predicates:
             if not isinstance(p, Expr):
-                raise TypeError(f"filter takes komira.pl expressions, not {type(p).__name__}")
-            nodes.append(scope.predicate(p._lower(scope), "filter"))
+                raise TypeError(f"{verb} takes komira.pl expressions, not {type(p).__name__}")
+            nodes.append(scope.predicate(p._lower(scope), verb))
         predicate = and_all(tuple(nodes))
         if windows.pre or windows.wins:
             out = tuple((c, ColRef(c)) for c in self._plan.columns)
@@ -517,6 +521,17 @@ class LazyFrame:
         return _join.join(
             self, other, on, how, left_on, right_on, suffix, validate, nulls_equal, coalesce, maintain_order
         )
+
+    def join_where(self, other: LazyFrame, *predicates: Expr, suffix: str = "_right") -> LazyFrame:
+        """This frame joined with `other`, a frame of the same session, on
+        conditions that need not be equalities: every row of this frame with
+        every row of `other` for which each predicate is true (a null is not
+        true), as polars' inner `join_where`. The columns are this frame's,
+        then `other`'s, a name this frame has named with `suffix`, as the
+        predicates name it (`col("id_right")`). It is the cross join of the
+        two frames filtered by the predicates (komira/pl/_join.py), so it
+        compares every pair of rows. The frame is unordered."""
+        return _join.join_where(self, other, predicates, suffix)
 
     def unique(self, subset=None, *, keep: str = "any", maintain_order: bool = False) -> LazyFrame:
         """The frame with one row for each distinct value of the columns
