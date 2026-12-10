@@ -1,0 +1,1 @@
+{"bomFormat":"CycloneDX","specVersion":"1.5","version":1,"metadata":{"component":{"type":"application","bom-ref":"program:sbomprog","name":"sbomprog"}},"components":[{"type":"library","bom-ref":"package:sbom_leaf","name":"sbom_leaf"},{"type":"library","bom-ref":"package:sbom_mid","name":"sbom_mid"},{"type":"library","bom-ref":"package:sbom_side","name":"sbom_side"}]}
