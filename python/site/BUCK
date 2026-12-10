@@ -1,4 +1,7 @@
 load("@komira//tools/build/gen:defs.bzl", "gen_fresh")
+load("@komira//tools/build/mojo:toolchain.bzl", "zig_test")
+load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
+load(":site.bzl", "site_dir")
 
 # The site's copy of the API reference (README.md): generated, never edited by
 # hand. `reference/python/` is the output of
@@ -37,4 +40,21 @@ gen_fresh(
 filegroup(
     name = "reference_typescript",
     srcs = glob(["reference/typescript/**"]) + [":reference_typescript_fresh"],
+)
+
+# The site's output (site.bzl): the directories komira builds for the site, at
+# their paths from its root. Today's main builds no reference into it.
+site_dir(
+    name = "site",
+)
+
+# The site's output holds the API references, the Python one built from the
+# package's docstrings (site_test.zig says each case).
+zig_test(
+    name = "site_test",
+    exec_compatible_with = LINUX_X86_64,
+    data = {"site": ":site"},
+    src = "site_test.zig",
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
 )
