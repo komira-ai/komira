@@ -1,0 +1,2 @@
+# The URL domains the graph snapshot may name (`public` in BUCK; the format is that of
+# tests/public_boundary_hosts.tsv). None: a URL host outside the reserved example names fails the build.

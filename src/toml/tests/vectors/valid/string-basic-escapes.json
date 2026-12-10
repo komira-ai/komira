@@ -1,0 +1,42 @@
+{
+ "backspace": {
+  "type": "string",
+  "value": "a\bb"
+ },
+ "tab": {
+  "type": "string",
+  "value": "a\tb"
+ },
+ "newline": {
+  "type": "string",
+  "value": "a\nb"
+ },
+ "formfeed": {
+  "type": "string",
+  "value": "a\fb"
+ },
+ "carriage": {
+  "type": "string",
+  "value": "a\rb"
+ },
+ "quote": {
+  "type": "string",
+  "value": "a\"b"
+ },
+ "backslash": {
+  "type": "string",
+  "value": "a\\b"
+ },
+ "unicode4": {
+  "type": "string",
+  "value": "é A"
+ },
+ "unicode8": {
+  "type": "string",
+  "value": "😀 A"
+ },
+ "all": {
+  "type": "string",
+  "value": "\"\\\b\t\n\f\r"
+ }
+}

@@ -59,11 +59,14 @@ by the <code class="docutils literal notranslate"><span class="pre">LazyFrame</s
 <p class="rubric">Tested examples</p>
 <ul class="simple">
 <li><p><a class="reference external" href="../../examples/add-computed-column/">How do I add a new column computed from other columns?</a></p></li>
+<li><p><a class="reference external" href="../../examples/group-by-column-and-sum/">How do I group by a column and sum another column?</a></p></li>
+<li><p><a class="reference external" href="../../examples/find-fill-missing-values/">How do I find and fill missing values?</a></p></li>
 <li><p><a class="reference external" href="../../examples/rename-columns/">How do I rename columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/apply-function-value-column/">How do I apply a function to every value in a column?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compute-summary-statistics-column/">How do I compute summary statistics of a column?</a></p></li>
 <li><p><a class="reference external" href="../../examples/add-column-if-else-logic/">How do I add a column with if/else (case when) logic?</a></p></li>
 <li><p><a class="reference external" href="../../examples/resample-time-series-daily-weekly-monthly/">How do I resample a time series to daily, weekly or monthly?</a></p></li>
+<li><p><a class="reference external" href="../../examples/concatenate-string-columns/">How do I concatenate string columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/make-pivot-table/">How do I make a pivot table?</a></p></li>
 <li><p><a class="reference external" href="../../examples/cross-tabulate-two-columns/">How do I cross-tabulate two columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/replace-values-with-null/">How do I replace specific values such as ‘N/A’ with null?</a></p></li>
@@ -71,6 +74,16 @@ by the <code class="docutils literal notranslate"><span class="pre">LazyFrame</s
 <li><p><a class="reference external" href="../../examples/bucket-numeric-values-bins/">How do I bucket numeric values into bins?</a></p></li>
 <li><p><a class="reference external" href="../../examples/get-distinct-values-column/">How do I get the distinct values of a column?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compare-row-previous-row/">How do I compare each row with the previous row (lag, lead, change)?</a></p></li>
+</ul>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="komira.pl.Expr.backward_fill">
+<span class="sig-name descname"><span class="pre">backward_fill</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">limit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.Expr.backward_fill" title="Link to this definition">¶</a></dt>
+<dd><p>Each null replaced by the nearest value after it, as <code class="docutils literal notranslate"><span class="pre">forward_fill</span></code>.</p>
+<p class="rubric">Tested examples</p>
+<ul class="simple">
+<li><p><a class="reference external" href="../../examples/find-fill-missing-values/">How do I find and fill missing values?</a></p></li>
 </ul>
 </dd></dl>
 
@@ -141,9 +154,10 @@ row (<code class="docutils literal notranslate"><span class="pre">null_behavior=
 <dl class="py method">
 <dt class="sig sig-object py" id="komira.pl.Expr.fill_null">
 <span class="sig-name descname"><span class="pre">fill_null</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">strategy</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.Expr.fill_null" title="Link to this definition">¶</a></dt>
-<dd><p>The value, or <code class="docutils literal notranslate"><span class="pre">value</span></code> where it is null. A <code class="docutils literal notranslate"><span class="pre">strategy</span></code> or a <code class="docutils literal notranslate"><span class="pre">limit</span></code>,
-which fill from neighbouring rows, are refused: a frame has no row order
-to fill by.</p>
+<dd><p>The value, or <code class="docutils literal notranslate"><span class="pre">value</span></code> where it is null. <code class="docutils literal notranslate"><span class="pre">strategy=&quot;forward&quot;</span></code> and
+<code class="docutils literal notranslate"><span class="pre">&quot;backward&quot;</span></code> fill from the nearest value before or after, as
+<code class="docutils literal notranslate"><span class="pre">forward_fill</span></code> and <code class="docutils literal notranslate"><span class="pre">backward_fill</span></code> do; <code class="docutils literal notranslate"><span class="pre">limit</span></code> and the other
+strategies are refused.</p>
 <p class="rubric">Tested examples</p>
 <ul class="simple">
 <li><p><a class="reference external" href="../../examples/find-fill-missing-values/">How do I find and fill missing values?</a></p></li>
@@ -151,10 +165,32 @@ to fill by.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="komira.pl.Expr.forward_fill">
+<span class="sig-name descname"><span class="pre">forward_fill</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">limit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.Expr.forward_fill" title="Link to this definition">¶</a></dt>
+<dd><p>Each null replaced by the nearest value before it in the frame’s
+order (or <code class="docutils literal notranslate"><span class="pre">over(order_by=...)</span></code>); <code class="docutils literal notranslate"><span class="pre">limit</span></code> is refused.</p>
+<p class="rubric">Tested examples</p>
+<ul class="simple">
+<li><p><a class="reference external" href="../../examples/find-fill-missing-values/">How do I find and fill missing values?</a></p></li>
+</ul>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="komira.pl.Expr.interpolate">
+<span class="sig-name descname"><span class="pre">interpolate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'linear'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.Expr.interpolate" title="Link to this definition">¶</a></dt>
+<dd><p>Each null between two values on the line between them by row
+position; nulls before the first and after the last stay null.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="komira.pl.Expr.is_between">
 <span class="sig-name descname"><span class="pre">is_between</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">lower_bound</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">upper_bound</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">closed</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'both'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.Expr.is_between" title="Link to this definition">¶</a></dt>
 <dd><p>Whether the value lies between the bounds; <code class="docutils literal notranslate"><span class="pre">closed</span></code> (<code class="docutils literal notranslate"><span class="pre">both</span></code>, <code class="docutils literal notranslate"><span class="pre">left</span></code>,
 <code class="docutils literal notranslate"><span class="pre">right</span></code> or <code class="docutils literal notranslate"><span class="pre">none</span></code>) says which bounds count.</p>
+<p class="rubric">Tested examples</p>
+<ul class="simple">
+<li><p><a class="reference external" href="../../examples/join-value-falls-two-bounds/">How do I join where a value falls between two bounds?</a></p></li>
+</ul>
 </dd></dl>
 
 <dl class="py method">
@@ -350,9 +386,42 @@ is supported: a regular expression is not yet.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="komira.pl.ExprStringNameSpace.split">
+<span class="sig-name descname"><span class="pre">split</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">by</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">inclusive</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.ExprStringNameSpace.split" title="Link to this definition">¶</a></dt>
+<dd><p>The pieces of the string cut at the text <code class="docutils literal notranslate"><span class="pre">by</span></code>, a list of strings.</p>
+<p class="rubric">Tested examples</p>
+<ul class="simple">
+<li><p><a class="reference external" href="../../examples/read-parquet-csv-files-s3/">How do I read Parquet or CSV files from S3?</a></p></li>
+<li><p><a class="reference external" href="../../examples/split-string-column-columns/">How do I split a string column into several columns?</a></p></li>
+<li><p><a class="reference external" href="../../examples/read-files-google-cloud-storage-azure/">How do I read files from Google Cloud Storage or Azure Blob?</a></p></li>
+</ul>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="komira.pl.ExprStringNameSpace.starts_with">
 <span class="sig-name descname"><span class="pre">starts_with</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">prefix</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.ExprStringNameSpace.starts_with" title="Link to this definition">¶</a></dt>
 <dd><p>Whether the string starts with the text <code class="docutils literal notranslate"><span class="pre">prefix</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="komira.pl.ExprStringNameSpace.strip_chars">
+<span class="sig-name descname"><span class="pre">strip_chars</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">characters</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.ExprStringNameSpace.strip_chars" title="Link to this definition">¶</a></dt>
+<dd><p>The string without the characters of <code class="docutils literal notranslate"><span class="pre">characters</span></code> at either end,
+or without whitespace (Unicode’s White_Space) there when None.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="komira.pl.ExprStringNameSpace.strip_chars_end">
+<span class="sig-name descname"><span class="pre">strip_chars_end</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">characters</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.ExprStringNameSpace.strip_chars_end" title="Link to this definition">¶</a></dt>
+<dd><p>The string without the characters of <code class="docutils literal notranslate"><span class="pre">characters</span></code> at its end, or
+without whitespace there when None.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="komira.pl.ExprStringNameSpace.strip_chars_start">
+<span class="sig-name descname"><span class="pre">strip_chars_start</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">characters</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.ExprStringNameSpace.strip_chars_start" title="Link to this definition">¶</a></dt>
+<dd><p>The string without the characters of <code class="docutils literal notranslate"><span class="pre">characters</span></code> at its start,
+or without whitespace there when None.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -377,7 +446,7 @@ is supported: a regular expression is not yet.</p>
 <dt class="sig sig-object py" id="komira.pl.LazyFrame">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">komira.pl.</span></span><span class="sig-name descname"><span class="pre">LazyFrame</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">session</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="komira.html#komira.Session" title="komira._session.Session"><span class="pre">Session</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">plan</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sources</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">order</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">SortKey</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#komira.pl.LazyFrame" title="Link to this definition">¶</a></dt>
 <dd><p>A lazy, polars-shaped frame: a plan, run at <code class="docutils literal notranslate"><span class="pre">collect()</span></code>.</p>
-<p>Made by <code class="docutils literal notranslate"><span class="pre">scan_parquet</span></code>, <code class="docutils literal notranslate"><span class="pre">scan_ndjson</span></code> or <code class="docutils literal notranslate"><span class="pre">scan_csv</span></code>, and by the verbs of a
+<p>Made by <code class="docutils literal notranslate"><span class="pre">scan_parquet</span></code>, <code class="docutils literal notranslate"><span class="pre">scan_ndjson</span></code>, <code class="docutils literal notranslate"><span class="pre">scan_csv</span></code> or <code class="docutils literal notranslate"><span class="pre">scan_ipc</span></code>, and by the verbs of a
 frame. No verb, attribute or dunder runs a query: <code class="docutils literal notranslate"><span class="pre">len()</span></code>, <code class="docutils literal notranslate"><span class="pre">bool()</span></code>,
 <code class="docutils literal notranslate"><span class="pre">iter()</span></code> and the array protocols raise <code class="docutils literal notranslate"><span class="pre">UnsupportedOperation</span></code> naming
 <code class="docutils literal notranslate"><span class="pre">collect()</span></code>. <code class="docutils literal notranslate"><span class="pre">columns</span></code> and <code class="docutils literal notranslate"><span class="pre">schema</span></code> run nothing.</p>
@@ -389,11 +458,14 @@ frame. No verb, attribute or dunder runs a query: <code class="docutils literal 
 
 <dl class="py method">
 <dt class="sig sig-object py" id="komira.pl.LazyFrame.collect">
-<span class="sig-name descname"><span class="pre">collect</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="komira.html#komira.Result" title="komira._session.Result"><span class="pre">Result</span></a></span></span><a class="headerlink" href="#komira.pl.LazyFrame.collect" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">collect</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">progress</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">object</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="komira.html#komira.Result" title="komira._session.Result"><span class="pre">Result</span></a></span></span><a class="headerlink" href="#komira.pl.LazyFrame.collect" title="Link to this definition">¶</a></dt>
 <dd><p>Runs the plan on the frame’s session and returns its answer, a
 <code class="docutils literal notranslate"><span class="pre">Result</span></code> read once (<code class="docutils literal notranslate"><span class="pre">to_arrow</span></code>, <code class="docutils literal notranslate"><span class="pre">to_polars</span></code>, …). Each call runs the
 plan again. A plan the engine cannot run raises <code class="docutils literal notranslate"><span class="pre">KomiraError</span></code> (or
 <code class="docutils literal notranslate"><span class="pre">UnsupportedOperation</span></code>) with the engine’s code and step.</p>
+<p>Ctrl-C while the plan runs cancels it, and <code class="docutils literal notranslate"><span class="pre">progress</span></code>, when given, is
+called as <code class="docutils literal notranslate"><span class="pre">progress(done,</span> <span class="pre">total)</span></code> with the plan segments, as
+<code class="docutils literal notranslate"><span class="pre">DataFrame.materialize</span></code> and <code class="docutils literal notranslate"><span class="pre">Session.sql</span></code> do (libkomira ABI 1.12).</p>
 <p class="rubric">Tested examples</p>
 <ul class="simple">
 <li><p><a class="reference external" href="../../examples/add-computed-column/">How do I add a new column computed from other columns?</a></p></li>
@@ -418,6 +490,7 @@ plan again. A plan the engine cannot run raises <code class="docutils literal no
 <li><p><a class="reference external" href="../../examples/select-drop-columns/">How do I select or drop columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/count-rows-per-group/">How do I count rows per group?</a></p></li>
 <li><p><a class="reference external" href="../../examples/resample-time-series-daily-weekly-monthly/">How do I resample a time series to daily, weekly or monthly?</a></p></li>
+<li><p><a class="reference external" href="../../examples/concatenate-string-columns/">How do I concatenate string columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/make-pivot-table/">How do I make a pivot table?</a></p></li>
 <li><p><a class="reference external" href="../../examples/melt-wide-data-long/">How do I melt (unpivot) wide data to long?</a></p></li>
 <li><p><a class="reference external" href="../../examples/cross-tabulate-two-columns/">How do I cross-tabulate two columns?</a></p></li>
@@ -432,6 +505,7 @@ plan again. A plan the engine cannot run raises <code class="docutils literal no
 <li><p><a class="reference external" href="../../examples/turn-table-list-dicts/">How do I turn a table into a list of dicts?</a></p></li>
 <li><p><a class="reference external" href="../../examples/anti-join-rows-in-a-not-in-b/">How do I find rows in A that are not in B (anti-join)?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-multiple-columns/">How do I join on multiple columns?</a></p></li>
+<li><p><a class="reference external" href="../../examples/join-value-falls-two-bounds/">How do I join where a value falls between two bounds?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compare-row-previous-row/">How do I compare each row with the previous row (lag, lead, change)?</a></p></li>
 </ul>
 </dd></dl>
@@ -553,9 +627,32 @@ output columns (komira/pl/_join.py). The frame is unordered.
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="komira.pl.LazyFrame.join_where">
+<span class="sig-name descname"><span class="pre">join_where</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">other</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#komira.pl.LazyFrame" title="komira.pl._frame.LazyFrame"><span class="pre">LazyFrame</span></a></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">predicates</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">suffix</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'_right'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.LazyFrame" title="komira.pl._frame.LazyFrame"><span class="pre">LazyFrame</span></a></span></span><a class="headerlink" href="#komira.pl.LazyFrame.join_where" title="Link to this definition">¶</a></dt>
+<dd><p>This frame joined with <code class="docutils literal notranslate"><span class="pre">other</span></code>, a frame of the same session, on
+conditions that need not be equalities: every row of this frame with
+every row of <code class="docutils literal notranslate"><span class="pre">other</span></code> for which each predicate is true (a null is not
+true), as polars’ inner <code class="docutils literal notranslate"><span class="pre">join_where</span></code>. The columns are this frame’s,
+then <code class="docutils literal notranslate"><span class="pre">other</span></code>’s, a name this frame has named with <code class="docutils literal notranslate"><span class="pre">suffix</span></code>, as the
+predicates name it (<code class="docutils literal notranslate"><span class="pre">col(&quot;id_right&quot;)</span></code>). It is the cross join of the
+two frames filtered by the predicates (komira/pl/_join.py), so it
+compares every pair of rows. The frame is unordered.</p>
+<p class="rubric">Tested examples</p>
+<ul class="simple">
+<li><p><a class="reference external" href="../../examples/join-value-falls-two-bounds/">How do I join where a value falls between two bounds?</a></p></li>
+</ul>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="komira.pl.LazyFrame.limit">
 <span class="sig-name descname"><span class="pre">limit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">5</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.LazyFrame" title="komira.pl._frame.LazyFrame"><span class="pre">LazyFrame</span></a></span></span><a class="headerlink" href="#komira.pl.LazyFrame.limit" title="Link to this definition">¶</a></dt>
 <dd><p>The same as <code class="docutils literal notranslate"><span class="pre">head</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="komira.pl.LazyFrame.pivot">
+<span class="sig-name descname"><span class="pre">pivot</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">on</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">on_columns</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">tuple</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">index</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">aggregate_function</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">maintain_order</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">separator</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'_'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">column_naming</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'auto'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.LazyFrame" title="komira.pl._frame.LazyFrame"><span class="pre">LazyFrame</span></a></span></span><a class="headerlink" href="#komira.pl.LazyFrame.pivot" title="Link to this definition">¶</a></dt>
+<dd><p>The frame from long to wide, a column per value of <code class="docutils literal notranslate"><span class="pre">on_columns</span></code>: runs nothing (komira/pl/_pivot.py).</p>
 </dd></dl>
 
 <dl class="py method">
@@ -593,11 +690,13 @@ broadcast over the rows (a window over the whole frame).</p>
 <li><p><a class="reference external" href="../../examples/add-column-if-else-logic/">How do I add a column with if/else (case when) logic?</a></p></li>
 <li><p><a class="reference external" href="../../examples/turn-query-result-pandas-polars-arrow/">How do I turn a query result into pandas, polars or Arrow?</a></p></li>
 <li><p><a class="reference external" href="../../examples/select-drop-columns/">How do I select or drop columns?</a></p></li>
+<li><p><a class="reference external" href="../../examples/concatenate-string-columns/">How do I concatenate string columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/convert-column-to-numbers/">How do I convert a column to numbers, turning bad values into null?</a></p></li>
 <li><p><a class="reference external" href="../../examples/bucket-numeric-values-bins/">How do I bucket numeric values into bins?</a></p></li>
 <li><p><a class="reference external" href="../../examples/count-rows-table/">How do I count the rows of a table?</a></p></li>
 <li><p><a class="reference external" href="../../examples/get-distinct-values-column/">How do I get the distinct values of a column?</a></p></li>
 <li><p><a class="reference external" href="../../examples/reorder-columns/">How do I reorder columns?</a></p></li>
+<li><p><a class="reference external" href="../../examples/join-value-falls-two-bounds/">How do I join where a value falls between two bounds?</a></p></li>
 </ul>
 </dd></dl>
 
@@ -674,6 +773,7 @@ stable.</p>
 <li><p><a class="reference external" href="../../examples/turn-query-result-pandas-polars-arrow/">How do I turn a query result into pandas, polars or Arrow?</a></p></li>
 <li><p><a class="reference external" href="../../examples/select-drop-columns/">How do I select or drop columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/count-rows-per-group/">How do I count rows per group?</a></p></li>
+<li><p><a class="reference external" href="../../examples/concatenate-string-columns/">How do I concatenate string columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/make-pivot-table/">How do I make a pivot table?</a></p></li>
 <li><p><a class="reference external" href="../../examples/melt-wide-data-long/">How do I melt (unpivot) wide data to long?</a></p></li>
 <li><p><a class="reference external" href="../../examples/cross-tabulate-two-columns/">How do I cross-tabulate two columns?</a></p></li>
@@ -687,6 +787,7 @@ stable.</p>
 <li><p><a class="reference external" href="../../examples/turn-table-list-dicts/">How do I turn a table into a list of dicts?</a></p></li>
 <li><p><a class="reference external" href="../../examples/anti-join-rows-in-a-not-in-b/">How do I find rows in A that are not in B (anti-join)?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-multiple-columns/">How do I join on multiple columns?</a></p></li>
+<li><p><a class="reference external" href="../../examples/join-value-falls-two-bounds/">How do I join where a value falls between two bounds?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compare-row-previous-row/">How do I compare each row with the previous row (lag, lead, change)?</a></p></li>
 </ul>
 </dd></dl>
@@ -800,6 +901,7 @@ list, a wildcard or a dtype selector is not supported yet.</p>
 <li><p><a class="reference external" href="../../examples/convert-column-to-numbers/">How do I convert a column to numbers, turning bad values into null?</a></p></li>
 <li><p><a class="reference external" href="../../examples/bucket-numeric-values-bins/">How do I bucket numeric values into bins?</a></p></li>
 <li><p><a class="reference external" href="../../examples/get-distinct-values-column/">How do I get the distinct values of a column?</a></p></li>
+<li><p><a class="reference external" href="../../examples/join-value-falls-two-bounds/">How do I join where a value falls between two bounds?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compare-row-previous-row/">How do I compare each row with the previous row (lag, lead, change)?</a></p></li>
 </ul>
 </dd></dl>
@@ -816,6 +918,20 @@ of one frame, it is that frame.</p>
 <ul class="simple">
 <li><p><a class="reference external" href="../../examples/concatenate-tables-same-columns/">How do I concatenate (stack) tables with the same columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/read-many-files-matching-pattern-table/">How do I read many files matching a pattern into one table?</a></p></li>
+</ul>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="komira.pl.concat_str">
+<span class="sig-prename descclassname"><span class="pre">komira.pl.</span></span><span class="sig-name descname"><span class="pre">concat_str</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">exprs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">more_exprs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">separator</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ignore_nulls</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.Expr" title="komira.pl._expr.Expr"><span class="pre">Expr</span></a></span></span><a class="headerlink" href="#komira.pl.concat_str" title="Link to this definition">¶</a></dt>
+<dd><p>The strings of <code class="docutils literal notranslate"><span class="pre">exprs</span></code> (an expression, a column name, or a list of
+them) and <code class="docutils literal notranslate"><span class="pre">more_exprs</span></code> joined by <code class="docutils literal notranslate"><span class="pre">separator</span></code>, row by row, named after the
+first: null where any is null, or with <code class="docutils literal notranslate"><span class="pre">ignore_nulls=True</span></code> joined from
+the ones that are not (’’ where all are null). Every operand must be a
+string.</p>
+<p class="rubric">Tested examples</p>
+<ul class="simple">
+<li><p><a class="reference external" href="../../examples/concatenate-string-columns/">How do I concatenate string columns?</a></p></li>
 </ul>
 </dd></dl>
 
@@ -872,6 +988,7 @@ engine infers now; <code class="docutils literal notranslate"><span class="pre">
 <li><p><a class="reference external" href="../../examples/select-drop-columns/">How do I select or drop columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/count-rows-per-group/">How do I count rows per group?</a></p></li>
 <li><p><a class="reference external" href="../../examples/resample-time-series-daily-weekly-monthly/">How do I resample a time series to daily, weekly or monthly?</a></p></li>
+<li><p><a class="reference external" href="../../examples/concatenate-string-columns/">How do I concatenate string columns?</a></p></li>
 <li><p><a class="reference external" href="../../examples/make-pivot-table/">How do I make a pivot table?</a></p></li>
 <li><p><a class="reference external" href="../../examples/melt-wide-data-long/">How do I melt (unpivot) wide data to long?</a></p></li>
 <li><p><a class="reference external" href="../../examples/cross-tabulate-two-columns/">How do I cross-tabulate two columns?</a></p></li>
@@ -886,8 +1003,20 @@ engine infers now; <code class="docutils literal notranslate"><span class="pre">
 <li><p><a class="reference external" href="../../examples/turn-table-list-dicts/">How do I turn a table into a list of dicts?</a></p></li>
 <li><p><a class="reference external" href="../../examples/anti-join-rows-in-a-not-in-b/">How do I find rows in A that are not in B (anti-join)?</a></p></li>
 <li><p><a class="reference external" href="../../examples/join-multiple-columns/">How do I join on multiple columns?</a></p></li>
+<li><p><a class="reference external" href="../../examples/join-value-falls-two-bounds/">How do I join where a value falls between two bounds?</a></p></li>
 <li><p><a class="reference external" href="../../examples/compare-row-previous-row/">How do I compare each row with the previous row (lag, lead, change)?</a></p></li>
 </ul>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="komira.pl.scan_ipc">
+<span class="sig-prename descclassname"><span class="pre">komira.pl.</span></span><span class="sig-name descname"><span class="pre">scan_ipc</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">PathLike</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">session</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="komira.html#komira.Session" title="komira._session.Session"><span class="pre">Session</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#komira.pl.LazyFrame" title="komira.pl._frame.LazyFrame"><span class="pre">LazyFrame</span></a></span></span><a class="headerlink" href="#komira.pl.scan_ipc" title="Link to this definition">¶</a></dt>
+<dd><p>A frame of the local Arrow IPC file (Feather v2, the File format that
+starts and ends with ARROW1) <code class="docutils literal notranslate"><span class="pre">source</span></code>, with the column types its footer
+states, timestamp unit and timezone included. A missing file, an Arrow IPC
+stream, a Parquet file or a column komira does not read raises here with
+the engine’s message. It runs on <code class="docutils literal notranslate"><span class="pre">session</span></code>, the process’s default session
+when None.</p>
 </dd></dl>
 
 <dl class="py function">

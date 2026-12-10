@@ -7,6 +7,7 @@ load(":dist.bzl", "libkomira_dist_load", "picked_dir")
 load(":elf_report.bzl", "libkomira_elf_report")
 load(":opens.bzl", "dist_opens_cases", "dist_opens_check")
 load(":packaged.bzl", "DIST_NATIVE_NEEDS")
+load(":single_file.bzl", "libkomira_single_file_test")
 load(":variants.bzl", "libkomira_variants", "libkomira_variants_load", "libkomira_variants_manifest")
 load("@komira//tools/build/package/install_check:install_check.bzl", "conda_install_check")
 
@@ -35,35 +36,6 @@ conda_install_check(
     name = "libkomira_install",
     lib = "libkomira.so",
     min_version = 1000,
-    # The packages libkomira's `depends` name for its NEEDED shared libraries:
-    # each native owner's own package, installed beside it (libkomira bundles no
-    # owner's library: each C owner ships its own in its own package), and each owner's library must be loaded from the prefix.
-    owner_libs = [
-        "libkomira_async_rt_native.so.1",
-        "libkomira_async_api_native.so.1",
-        "libkomira_compression_native.so.1",
-        "libkomira_crypto_native.so.1",
-        "libkomira_fs_native.so.1",
-        "libkomira_http_core_native.so.1",
-        "libkomira_libc_native.so.1",
-        "libkomira_metrics_native.so.1",
-        "libkomira_objectstore_native.so.1",
-        "libkomira_scan_source_native.so.1",
-        "libkomira_parquet_codec_native.so.1",
-    ],
-    owners = [
-        "//src/async_rt:async_rt_conda",
-        "//src/async_api:async_api_conda",
-        "//src/compression:compression_conda",
-        "//src/crypto:crypto_conda",
-        "//src/fs:fs_conda",
-        "//src/http_core:http_core_conda",
-        "//src/libc:libc_conda",
-        "//src/metrics:metrics_conda",
-        "//src/objectstore:objectstore_conda",
-        "//src/scan_source:scan_source_conda",
-        "//src/parquet_codec:parquet_codec_conda",
-    ],
     package = ":komira_so_libkomira_conda",
     symbols = [
         "komira_abi_version",
@@ -90,33 +62,44 @@ conda_install_check(
 )
 
 # What libkomira links and weighs, read from the built files: size, SONAME,
-# RUNPATH and DT_NEEDED of the library, of each native owner and of the Mojo
-# runtime libraries, the highest GLIBC, GLIBCXX and CXXABI version each needs,
-# which owners the library reaches, and the wheel tag that floor allows. The
-# table in src/so/README.md is this target's output.
+# RUNPATH and DT_NEEDED of the library and of the Mojo runtime libraries, the
+# highest GLIBC, GLIBCXX and CXXABI version each needs, and the wheel tag that
+# floor allows. The library has no native owner to list: their C is linked
+# into it. The table in src/so/README.md is this target's output.
 libkomira_elf_report(
     name = "libkomira_elf_report",
     lib = "//src/so:libkomira",
-    native_owners = [
-        "//src/async_rt:komira_async_native",
-        "//src/async_api:komira_async_api_native",
-        "//src/compression:komira_compression_native",
-        "//src/crypto:komira_crypto_native",
-        "//src/fs:komira_fs_native",
-        "//src/http_core:komira_http_core_native",
-        "//src/libc:komira_libc_native",
-        "//src/metrics:komira_metrics_native",
-        "//src/objectstore:komira_objectstore_native",
-        "//src/parquet_codec:komira_parquet_codec_native",
-        "//src/scan_source:komira_scan_source_native",
-    ],
     visibility = ["PUBLIC"],
+)
+
+# ---- One shared native ----------------------------------------------------------
+#
+# `//src/so:libkomira[mojo_host_dist]`, the directory a Mojo package carries as
+# its one shared native: libkomira.so and no other file, NEEDED only on glibc
+# and the Mojo runtime the host program has loaded (single_file.bzl).
+libkomira_single_file_test(
+    name = "libkomira_single_file_test",
+    dir = "//src/so:libkomira[mojo_host_dist]",
+    lib = "libkomira.so",
+)
+
+# The same check on a library that links one native owner (libc's) as its own
+# shared library, NEEDED and staged in lib/ beside it: red on both, and this
+# target builds only while the check names each word for word.
+libkomira_single_file_test(
+    name = "libkomira_single_file_test_refuses_owner",
+    dir = "komira//tools/build/examples/shared_lib_native:spike_native[mojo_host_dist]",
+    expect = [
+        "lib/libkomira_libc_native.so.1: a file other than spike_native.so is in the directory",
+        "spike_native.so: NEEDED libkomira_libc_native.so.1, which is neither glibc nor the Mojo runtime",
+    ],
+    lib = "spike_native.so",
 )
 
 # ---- The native directory language packages carry ----------------------------
 #
-# `//src/so:libkomira[dist]`: libkomira, its native owners and the three Mojo
-# runtime libraries, the one directory the Python wheel (python/BUCK) and every
+# `//src/so:libkomira[dist]`: libkomira (its native owners' C linked in) and
+# the three Mojo runtime libraries, the one directory the Python wheel (python/BUCK) and every
 # other language package copy as it is. These targets copy it to another path
 # and load it there from a C caller with no library path set, no Python and
 # nothing of Modular's (dist.bzl): libkomira answers komira_abi_version() as
@@ -132,29 +115,15 @@ libkomira_dist_load(
 )
 
 # The same directory with libMSupportGlobals.so left out: the load fails, and
-# the loader's error names the missing file. The owners' file names are the
-# table of src/so/README.md.
-_OWNERS = [
-    "libkomira_async_api_native.so.1",
-    "libkomira_async_rt_native.so.1",
-    "libkomira_compression_native.so.1",
-    "libkomira_crypto_native.so.1",
-    "libkomira_fs_native.so.1",
-    "libkomira_http_core_native.so.1",
-    "libkomira_libc_native.so.1",
-    "libkomira_metrics_native.so.1",
-    "libkomira_objectstore_native.so.1",
-    "libkomira_parquet_codec_native.so.1",
-    "libkomira_scan_source_native.so.1",
-]
-
+# the loader's error names the missing file.
 picked_dir(
     name = "dist_without_msupport",
     dir = _DIST,
-    paths = ["libkomira.so"] + ["lib/" + n for n in _OWNERS + [
-        "libAsyncRTRuntimeGlobals.so",
-        "libKGENCompilerRTShared.so",
-    ]],
+    paths = [
+        "lib/libAsyncRTRuntimeGlobals.so",
+        "lib/libKGENCompilerRTShared.so",
+        "libkomira.so",
+    ],
     # The Linux [dist]'s ELF file names: the macOS [dist] holds .dylib files.
     target_compatible_with = LINUX_X86_64,  # komira-limit:libkomira-elf-linux-x86-64
     # The Node package's tests load it too (node/BUCK, :package_test).
@@ -178,28 +147,11 @@ libkomira_dist_load(
 
 _ROW = row("linux-x86_64")
 
-# The `native_owners` of //src/so:libkomira, which every variant links: one copy
-# of each, in lib/.
-_NATIVE_OWNERS = [
-    "//src/async_rt:komira_async_native",
-    "//src/async_api:komira_async_api_native",
-    "//src/compression:komira_compression_native",
-    "//src/crypto:komira_crypto_native",
-    "//src/fs:komira_fs_native",
-    "//src/http_core:komira_http_core_native",
-    "//src/libc:komira_libc_native",
-    "//src/metrics:komira_metrics_native",
-    "//src/objectstore:komira_objectstore_native",
-    "//src/parquet_codec:komira_parquet_codec_native",
-    "//src/scan_source:komira_scan_source_native",
-]
-
 _LIBS = {v["name"]: "//src/so:libkomira_" + variant_label_name(v) for v in _ROW["isa_variants"]}
 
 libkomira_variants(
     name = "libkomira_variants",
     libs = _LIBS,
-    native_owners = _NATIVE_OWNERS,
     visibility = ["PUBLIC"],
 )
 
@@ -246,7 +198,6 @@ cxx_binary(
 libkomira_variants(
     name = "variants_without_msupport",
     libs = _LIBS,
-    native_owners = _NATIVE_OWNERS,
     omit = ["lib/libMSupportGlobals.so"],
 )
 
@@ -263,7 +214,6 @@ libkomira_variants_load(
 libkomira_variants(
     name = "variants_without_v3",
     libs = _LIBS,
-    native_owners = _NATIVE_OWNERS,
     omit = ["variants/x86-64-v3/libkomira.so"],
 )
 
@@ -283,7 +233,6 @@ libkomira_variants_load(
     libkomira_elf_report(
         name = "libkomira_elf_report_" + variant_label_name(v),
         lib = _LIBS[v["name"]],
-        native_owners = _NATIVE_OWNERS,
     )
     for v in _ROW["isa_variants"]
 ]
