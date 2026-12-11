@@ -112,13 +112,14 @@ def test_each_header_wrong_is_refused_by_its_name() raises:
     )
     assert_equal(_refusal(ok.replace("Version: 13", "Version: 8")), "BAD_VERSION")
     assert_equal(_refusal(ok.replace("Version: 13", "Version: 13, 8")), "BAD_VERSION")
-    for key in [
+    var keys: List[String] = [
         "not base64!",
         "dGhlIHNhbXBsZQ==",
         "",
         "AAAAAAAAAAAAAAAAAAAAAAAAAA==",
         "ÿÿ",
-    ]:
+    ]
+    for ref key in keys:
         assert_equal(_refusal(ok.replace(_KEY, key)), "BAD_KEY", key)
 
 
