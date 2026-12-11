@@ -271,8 +271,9 @@ passes on that line; a build with no summary that used the network fails. A test
 run of that kind passes on its `Tests finished:` line and a bxl run on its
 `BXL SUCCEEDED` and `Network:` lines, even when they moved bytes: a test run looks
 its results up in the farm's cache, and a bxl script that only configures and
-analyses sent bytes and ran no action on a change that added source files. The caller builds the tool first, on the farm, and passes
-its path as `assert-remote`. That build, and the few other `./buck2` steps
+analyses sent bytes and ran no action on a change that added source files.
+The caller builds the tool first, on the farm, and passes its path as
+`assert-remote`. That build, and the few other `./buck2` steps
 that do not go through the action (pr.yml's build of its change tool, for
 one), run buck2 once too. The cases are recorded buck2 output
 (`//tools/build/ci:assert_remote_unit`; `//tools/build/ci:farm_run_unit`, the command
