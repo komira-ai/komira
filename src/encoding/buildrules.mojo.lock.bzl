@@ -95,6 +95,21 @@ GRAPH_JSON = r'''{
       "key": "72eb06b0a8d9e0477ecedc9fa598a6c2f3228e0b0173215601865db4c66a63c9"
     },
     {
+      "id": "komira-ai/encoding@0.1.0#mojo1.1.0/test:src/encoding/tests/test_form_urlencoded.mojo",
+      "package": "komira-ai/encoding",
+      "import": "encoding",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/encoding/tests/test_form_urlencoded.mojo", "sha256": "9dff6e35f8502144af81e64f88108ac638326d48b462238c50a02c473e27065e"}
+      ],
+      "deps": ["komira-ai/encoding@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_form_urlencoded.pass"],
+      "key": "31c501a8f144f057b3667e433e9f272535f43b358560f6fe2b1f6add66d6067b"
+    },
+    {
       "id": "komira-ai/encoding@0.1.0#mojo1.1.0/test:src/encoding/tests/test_hex.mojo",
       "package": "komira-ai/encoding",
       "import": "encoding",
@@ -244,6 +259,21 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "key": "d26920625083a411b35e1475855311e53be4156b26437d05fe53750652f33f80"
     },
     {
+      "id": "komira-ai/encoding@0.1.0#mojo1.1.0/test:src/encoding/tests/test_form_urlencoded.mojo",
+      "package": "komira-ai/encoding",
+      "import": "encoding",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/encoding/tests/test_form_urlencoded.mojo", "sha256": "9dff6e35f8502144af81e64f88108ac638326d48b462238c50a02c473e27065e"}
+      ],
+      "deps": ["komira-ai/encoding@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_form_urlencoded.pass"],
+      "key": "3c7909051583b4063fecaba64595ec7a50f9ba1efe66e494f49578d6814ca298"
+    },
+    {
       "id": "komira-ai/encoding@0.1.0#mojo1.1.0/test:src/encoding/tests/test_hex.mojo",
       "package": "komira-ai/encoding",
       "import": "encoding",
@@ -388,6 +418,21 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_crypto_compat.pass"],
       "key": "4be416718f2ea9b0b31af26d2eee8c5461c68ea63fddd4a841cfcae73c057251"
+    },
+    {
+      "id": "komira-ai/encoding@0.1.0#mojo1.1.0/test:src/encoding/tests/test_form_urlencoded.mojo",
+      "package": "komira-ai/encoding",
+      "import": "encoding",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/encoding/tests/test_form_urlencoded.mojo", "sha256": "9dff6e35f8502144af81e64f88108ac638326d48b462238c50a02c473e27065e"}
+      ],
+      "deps": ["komira-ai/encoding@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_form_urlencoded.pass"],
+      "key": "2d530dd79d006a3c6b1368145f235f487a3e205fdb0b6b3725320a7efc32ba6e"
     },
     {
       "id": "komira-ai/encoding@0.1.0#mojo1.1.0/test:src/encoding/tests/test_hex.mojo",
