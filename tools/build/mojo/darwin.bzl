@@ -49,6 +49,7 @@ host (a local result is not shareable across Macs).
 """
 
 load(":providers.bzl", "MojoToolchainInfo")
+load(":toolchain.bzl", "mojo_compiler_pin")
 load("@komira//tools/build/platforms:defs.bzl", "darwin_local_hosts_refusal")
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
 
@@ -82,8 +83,13 @@ def _mojo_darwin_toolchain_impl(ctx):
             act = one(ctx.attrs._act),
             runtime = one(ctx.attrs.runtime),
             os = "darwin",
+            mojo_sha256 = ctx.attrs.mojo_sha256,
+            mojo_url = ctx.attrs.mojo_url,
+            mojo_version = ctx.attrs.mojo_version,
         ),
     ]
+
+_DARWIN_MOJO = mojo_compiler_pin("darwin-arm64")
 
 mojo_darwin_toolchain_rule = rule(
     impl = _mojo_darwin_toolchain_impl,
@@ -103,6 +109,10 @@ mojo_darwin_toolchain_rule = rule(
         # Why the execution mode could not be read when no host is named (empty
         # otherwise); analysing the toolchain fails with it.
         "config_refusal": attrs.string(default = ""),
+        # The pin of the package `compiler` is unpacked from, as mojo_toolchain's: the darwin-arm64 row's.
+        "mojo_sha256": attrs.string(default = _DARWIN_MOJO.sha256),
+        "mojo_url": attrs.string(default = _DARWIN_MOJO.url),
+        "mojo_version": attrs.string(default = _DARWIN_MOJO.version),
         "runtime": attrs.exec_dep(),
         "target_cpu": attrs.string(),
         # The compile watchdog of the wrapper, as mojo_toolchain's.

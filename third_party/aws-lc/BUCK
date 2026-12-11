@@ -1,4 +1,4 @@
-load("@komira//tools/build/one_definition:libraries.bzl", "THIRD_PARTY_OWNERS")
+load("@komira//tools/build/one_definition:libraries.bzl", "THIRD_PARTY_OWNERS", "third_party_archive")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 load("@komira//tools/build/mojo:archive.bzl", "archive_files")
 load("@komira//tools/build/mojo:cxx.bzl", "staged_files")
@@ -32,12 +32,7 @@ load(
 # err_data.c the archive ships under generated-src/, so nothing is generated
 # here. Every global symbol is renamed komira_awslc_X (:crypto, below), so
 # this copy of aws-lc can share a process with any other libcrypto.
-pinned_file(
-    name = "aws-lc-1.39.0.tar.gz",
-    url = "https://github.com/aws/aws-lc/archive/refs/tags/v1.39.0.tar.gz",
-    sha256 = "37f5a379081b97adba3e1316017e09484d6c4ed6dc336d57fae6f0b7b27472fc",
-    size_bytes = 114622205,
-)
+pinned_file(**third_party_archive("third_party/aws-lc"))
 
 # srcs.bzl against the archive: :srcs_gen writes it, :srcs_drift (a test)
 # fails when the committed file differs.

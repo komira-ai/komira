@@ -42,6 +42,18 @@ MOJO_TOOLCHAIN_ATTRS = dict(
 # built for the wrong one.
 _LINUX_X86_64 = LINUX_X86_64
 
+def compiler_override_refusal(overrides):
+    """Why the `komira_mojo_toolchains` overrides `overrides` are refused, or None: an override of
+    `compiler` without `mojo_version`, `mojo_sha256` and `mojo_url`, the pin of the package it unpacks,
+    would leave the table's compiler in every program's SBOM (tools/build/mojo/sbom.bzl).
+    tests//functional/mojo_sbom (cases.bzl) holds it to its cases."""
+    if "compiler" not in overrides:
+        return None
+    unset = [k for k in ("mojo_sha256", "mojo_url", "mojo_version") if k not in overrides]
+    if not unset:
+        return None
+    return "komira_mojo_toolchains: `compiler` is overridden without {}: the SBOM of every program would name the table's compiler".format(", ".join(unset))
+
 def komira_mojo_toolchains(darwin = "komira//tools/build/toolchains/darwin:mojo", **overrides):
     """Declare `:mojo` in the calling package.
 
@@ -49,8 +61,13 @@ def komira_mojo_toolchains(darwin = "komira//tools/build/toolchains/darwin:mojo"
     name (see MOJO_TOOLCHAIN_ATTRS), e.g. `compiler = ...` to pin a different
     compiler for every Mojo target of the repository. They apply to the linux
     x86_64 toolchain; `darwin` names the toolchain `:mojo` selects for a macOS
-    target platform.
+    target platform. An override of `compiler` sets `mojo_version`,
+    `mojo_sha256` and `mojo_url` with it, the pin of the package it unpacks,
+    which every program's SBOM names (tools/build/mojo/sbom.bzl).
     """
+    refusal = compiler_override_refusal(overrides)
+    if refusal:
+        fail(refusal)
     attrs = dict(MOJO_TOOLCHAIN_ATTRS)
     attrs.update(overrides)
 
