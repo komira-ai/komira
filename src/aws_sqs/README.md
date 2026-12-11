@@ -3,7 +3,7 @@
 An Amazon SQS client, generated at build time from botocore's pinned `sqs`
 model (awsJson 1.0). The module `aws_sqs.aws_sqs` holds, for each
 of the operations it carries (CreateQueue, GetQueueUrl, GetQueueAttributes,
-SetQueueAttributes, ReceiveMessage, DeleteMessage, DeleteQueue):
+SetQueueAttributes, SendMessage, ReceiveMessage, DeleteMessage, DeleteQueue):
 
 - a request struct (`SQS<Operation>Request`) and its builder
   `build_<operation>_request`, which returns a aws_core `AwsRequest`;
@@ -17,7 +17,7 @@ SetQueueAttributes, ReceiveMessage, DeleteMessage, DeleteQueue):
   is given, retrying throttles, 5xx answers and failed sends as botocore's
   standard mode does.
 
-SQS's other operations (SendMessage among them) are not generated. The
+SQS's other operations (the batch ones among them) are not generated. The
 package reads no environment: the region, the endpoint, the credentials and
 the transport are the caller's. Every request carries
 `x-amzn-query-mode: true`, and an error's code is read from SQS's
@@ -47,6 +47,29 @@ assert_equal(
     req.body_text(),
     '{"QueueUrl":"https://sqs.us-east-1.amazonaws.com/123456789012/jobs",'
     + '"MaxNumberOfMessages":10,"WaitTimeSeconds":20}',
+)
+```
+
+Build a SendMessage request to a FIFO queue, with its message group and
+deduplication ids. The body is a JSON string on the wire, escaped:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from aws_sqs.aws_sqs import SQSSendMessageRequest, build_send_message_request
+
+var msg = SQSSendMessageRequest(
+    String("https://sqs.us-east-1.amazonaws.com/123456789012/jobs.fifo"),
+    String('{"job":42}'),
+)
+msg.set_message_group_id(String("builds"))
+msg.set_message_deduplication_id(String("job-42"))
+var sent = build_send_message_request(msg)
+assert_equal(sent.header(String("X-Amz-Target")), "AmazonSQS.SendMessage")
+assert_equal(
+    sent.body_text(),
+    '{"QueueUrl":"https://sqs.us-east-1.amazonaws.com/123456789012/jobs.fifo",'
+    + '"MessageBody":"{\\"job\\":42}","MessageDeduplicationId":"job-42",'
+    + '"MessageGroupId":"builds"}',
 )
 ```
 
