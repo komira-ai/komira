@@ -206,7 +206,7 @@ def test_send_message_fifo() raises:
 
 
 def test_send_message_body_only() raises:
-    # The notifier's dead letter: a standard queue, the body alone. A
+    # A dead letter to a standard queue: the body alone. A
     # newline, a tab and a non-ASCII byte in the body: the escapes JSON
     # needs, and UTF-8 copied as it is.
     var req = build_send_message_request(

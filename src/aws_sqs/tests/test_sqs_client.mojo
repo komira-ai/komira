@@ -91,7 +91,7 @@ def _mk_sent() raises -> ScriptedConnector:
     )
 
 
-comptime _DLQ = "http://127.0.0.1:9324/000000000000/notifier-dlq"
+comptime _DLQ = "http://127.0.0.1:9324/000000000000/jobs-dlq"
 
 
 def _client[C: Connector](
