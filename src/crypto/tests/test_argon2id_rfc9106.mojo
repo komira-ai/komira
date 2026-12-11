@@ -87,7 +87,9 @@ def _plain(
 ) raises -> String:
     """The hex 32-byte tag with no secret and no associated data."""
     var s = _bytes(salt_hex)
-    var empty = List[UInt8]()
+    # Two lists: one value may not be passed to two mutable spans.
+    var no_secret = List[UInt8]()
+    var no_ad = List[UInt8]()
     var tag = argon2id(
         password.as_bytes(),
         Span[UInt8](s),
@@ -95,8 +97,8 @@ def _plain(
         memory_kib=memory_kib,
         parallelism=parallelism,
         tag_bytes=32,
-        secret=Span[UInt8](empty),
-        associated_data=Span[UInt8](empty),
+        secret=Span[UInt8](no_secret),
+        associated_data=Span[UInt8](no_ad),
     )
     return hex_lower(Span[UInt8](tag))
 

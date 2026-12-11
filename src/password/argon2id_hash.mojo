@@ -221,7 +221,9 @@ def _cost_text(cost: Argon2idCost) -> String:
 def _tag(
     plaintext: String, salt: Span[UInt8, _], cost: Argon2idCost, tag_bytes: Int
 ) raises -> List[UInt8]:
-    var empty = List[UInt8]()
+    # Two lists: one value may not be passed to two mutable spans.
+    var no_secret = List[UInt8]()
+    var no_ad = List[UInt8]()
     return argon2id(
         plaintext.as_bytes(),
         salt,
@@ -229,8 +231,8 @@ def _tag(
         memory_kib=cost.memory_kib,
         parallelism=cost.parallelism,
         tag_bytes=tag_bytes,
-        secret=Span[UInt8](empty),
-        associated_data=Span[UInt8](empty),
+        secret=Span[UInt8](no_secret),
+        associated_data=Span[UInt8](no_ad),
     )
 
 
