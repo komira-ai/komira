@@ -15,13 +15,14 @@
 #     separated by one empty line. A table that holds only tables writes no
 #     header of its own (its children's headers name it); an empty table
 #     writes its header; an empty document writes nothing;
-#   * a key is written bare when it is made of `A-Z a-z 0-9 - _`, else in the
-#     first quoting that needs no escape (`"..."`, then `'...'`), else as an
-#     escaped basic string;
+#   * a key is written bare when it is made of `A-Z a-z 0-9 - _`, else as
+#     `"..."` when nothing but tabs needs escaping (a tab is written `\t`),
+#     else as `'...'` when that needs no escape, else as an escaped basic
+#     string;
 #   * a string is written in the first of these forms that fits it: a basic
-#     string with nothing to escape, a literal string, a multi-line basic
-#     string, a multi-line literal string; else an escaped basic string, or an
-#     escaped multi-line one when it holds a line feed. A multi-line string
+#     string with nothing to escape but tabs, a literal string, a multi-line
+#     basic string, a multi-line literal string; else an escaped basic
+#     string, or an escaped multi-line one when it holds a line feed. A multi-line string
 #     that holds a line feed starts on the line after its opening quotes;
 #   * an array of strings is written on one line: `["a", "b"]`.
 #

@@ -56,7 +56,8 @@ what Rust's `toml` crate (1.1.8) writes for the same table, byte for byte:
   multi-line basic, multi-line literal), else escaped; an array of strings on
   one line, `["a", "b"]`.
 
-Every text it writes reads back to an equal table. Floats, dates and times
+Every text it writes reads back to a table with the same keys and values
+(its keys then in byte order). Floats, dates and times
 and arrays of other kinds are refused `WRONG_KIND` with the place of the
 value, and nesting past `MAX_NESTING` is refused `NESTING_TOO_DEEP`, as the
 reader refuses it.

@@ -13,7 +13,8 @@
 #
 # Holds that the comment line plus `write_toml` of each fixture equals its
 # golden byte for byte, and that each golden reads back to a table equal to
-# its fixture.
+# its fixture. The comment line is the one hostkeeper-bootstrap writes, word
+# for word; the design page it names is in the hostkeeper repository.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true
