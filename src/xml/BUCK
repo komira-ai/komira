@@ -15,6 +15,8 @@ load(":buildrules.mojo.bzl", "mojo_package")
 # original; test_xml_edges the edges the others leave unexercised (lenient
 # unescape bounds, declaration and tag shapes cut short, the reserved
 # namespace names, canonical_node, the writer's small accessors).
+# test_xml_doctype holds the mode that steps over a DOCTYPE with no internal
+# subset (Apple property lists): what it reads, and what it still refuses.
 #
 # Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build files"): `:lib` is the
 # library file and exists only once every test of tests/ has passed.
