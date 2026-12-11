@@ -6,8 +6,8 @@
 # "queue" here is the `Notified` value a transition hands back; the tests count
 # those values, because a `Notified` is the one way a task gets on a queue.
 #
-# The second thread is the worker of a one-worker `PerCoreAsyncRuntime` (mock
-# reactor): `_RunTask` runs a task there, and `_WakeTask` wakes one there.
+# The second thread is the worker of a one-worker `PerCoreAsyncRuntime`:
+# `_RunTask` runs a task there, and `_WakeTask` wakes one there.
 # Each schedule is forced: the task's step stores a word and waits for the test
 # to store another, so the test acts while the step is in progress. No test
 # reads a clock or sleeps; a lost store shows as a hang that the build's time
@@ -15,14 +15,18 @@
 # =============================================================================
 
 from std.memory import ArcPointer, OwnedPointer, alloc
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_false, assert_true
 
-from atomic_alias import AtomicI64
+from atomic_alias import AtomicI32
 
 from async_rt.ops.waker_sink import NoopSink
-from async_rt.reactor.reactor import BACKEND_MOCK
+from async_rt.reactor.reactor import BACKEND_EPOLL, BACKEND_KQUEUE
 from async_rt.runtime.runtime import PLACEMENT_FIXED, PerCoreAsyncRuntime
-from async_rt.runtime.wake_primitives import cpu_pause
+from async_rt.runtime.wake_primitives import (
+    wait_on_address,
+    wake_all_by_address,
+)
 from async_rt.spawner.spawner import SpawnableTask
 from async_rt.work_stealing.task_cell import (
     Notified,
@@ -50,9 +54,9 @@ struct _Probe(Movable, Deinitable):
     destroyed. `Atomic` is not movable, so each lives behind an
     `OwnedPointer`."""
 
-    var entered: OwnedPointer[AtomicI64]
-    var released: OwnedPointer[AtomicI64]
-    var dropped: OwnedPointer[AtomicI64]
+    var entered: OwnedPointer[AtomicI32]
+    var released: OwnedPointer[AtomicI32]
+    var dropped: OwnedPointer[AtomicI32]
 
     def __init__(out self):
         self.entered = _new_word()
@@ -60,20 +64,30 @@ struct _Probe(Movable, Deinitable):
         self.dropped = _new_word()
 
 
-def _new_word() -> OwnedPointer[AtomicI64]:
-    var raw = alloc[AtomicI64](1)
-    # SAFETY: `raw` is a fresh allocation of one AtomicI64 that this function
+def _new_word() -> OwnedPointer[AtomicI32]:
+    var raw = alloc[AtomicI32](1)
+    # SAFETY: `raw` is a fresh allocation of one AtomicI32 that this function
     # alone holds; it is initialised once here and handed to the OwnedPointer,
     # which frees it.
-    raw[] = AtomicI64(Int64(0))
-    return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
+    raw[] = AtomicI32(Int32(0))
+    return OwnedPointer[AtomicI32](unsafe_from_raw_pointer=raw)
 
 
-def _wait_until(mut word: AtomicI64, value: Int64):
-    """Spin until `word` holds at least `value`. No clock: a store that never
-    comes is a hang the build's time limit stops."""
-    while word.load() < value:
-        cpu_pause()
+def _raise(mut word: AtomicI32):
+    """Add one to `word` and wake every thread waiting on it."""
+    _ = word.fetch_add(Int32(1))
+    _ = wake_all_by_address(word)
+
+
+def _wait_until(ref [_] word: AtomicI32, value: Int32):
+    """Wait until `word` holds at least `value`, parked on the word between
+    reads. No clock: a raise that never comes is a hang the build's time
+    limit stops."""
+    while True:
+        var cur = word.load()
+        if cur >= value:
+            return
+        _ = wait_on_address(word, expected=cur)
 
 
 # -----------------------------------------------------------------------------
@@ -111,9 +125,9 @@ struct _Scripted(StealableTask):
     def step(mut self) -> TaskStep[Int]:
         var i = self.steps
         self.steps += 1
-        _ = self.probe[].entered[].fetch_add(Int64(1))
+        _raise(self.probe[].entered[])
         if i == self.hold_at:
-            _wait_until(self.probe[].released[], Int64(1))
+            _wait_until(self.probe[].released[], Int32(1))
         var kind = self.script[i]
         if kind == _PARK:
             return TaskStep[Int].parked()
@@ -124,7 +138,7 @@ struct _Scripted(StealableTask):
         return TaskStep[Int].error("step failed")
 
     def __deinit__(deinit self):
-        _ = self.probe[].dropped[].fetch_add(Int64(1))
+        _raise(self.probe[].dropped[])
 
 
 def _script(*kinds: Int) -> List[Int]:
@@ -173,17 +187,17 @@ struct _WakeTask(SpawnableTask):
 
     var task: TaskRef[_Scripted]
     var probe: ArcPointer[_Probe]
-    var gate: Int64
+    var gate: Int32
 
     def __init__(
-        out self, var task: TaskRef[_Scripted], probe: ArcPointer[_Probe], gate: Int64
+        out self, var task: TaskRef[_Scripted], probe: ArcPointer[_Probe], gate: Int32
     ):
         self.task = task^
         self.probe = ArcPointer[_Probe](copy=probe)
         self.gate = gate
 
     def run(mut self) raises -> Int:
-        _ = self.probe[].entered[].fetch_add(Int64(1))
+        _raise(self.probe[].entered[])
         _wait_until(self.probe[].released[], self.gate)
         if _queued(self.task.wake()):
             return 1
@@ -226,11 +240,17 @@ def _noop_sink() -> NoopSink:
     return NoopSink(_placeholder=UInt8(0))
 
 
-def _one_worker() raises -> PerCoreAsyncRuntime[NoopSink]:
-    var rt = PerCoreAsyncRuntime[NoopSink](placement=PLACEMENT_FIXED)
-    rt.attach_workers(1, _noop_sink, BACKEND_MOCK)
+def _start_one_worker(mut rt: PerCoreAsyncRuntime[NoopSink]) raises:
+    """Attach one worker thread to `rt` and start it. The runtime is started
+    where it lives: its worker thread holds parts of it, so it is not moved
+    after `start`. The worker uses the platform's reactor: a worker that
+    parks waits in it, and only a real reactor carries the wake that a spawn
+    sends (the mock reactor has no wake channel)."""
+    comptime backend = (
+        BACKEND_KQUEUE if CompilationTarget.is_macos() else BACKEND_EPOLL
+    )
+    rt.attach_workers(1, _noop_sink, backend)
     rt.start()
-    return rt^
 
 
 def _new_task(
@@ -255,9 +275,10 @@ def test_task_state_wake_while_running_reschedules_once() raises:
     assert_true(Bool(first))
     assert_true(task.state().is_notified())
 
-    var rt = _one_worker()
+    var rt = PerCoreAsyncRuntime[NoopSink](placement=PLACEMENT_FIXED)
+    _start_one_worker(rt)
     var handle = rt.spawner().spawn[_RunTask](_RunTask(first.take()))
-    _wait_until(probe[].entered[], Int64(1))
+    _wait_until(probe[].entered[], Int32(1))
     var running = task.state()
     assert_true(running.is_running())
     assert_false(running.is_notified())
@@ -269,12 +290,12 @@ def test_task_state_wake_while_running_reschedules_once() raises:
     assert_false(_queued(task.wake()))
     assert_equal(task.state().bits(), woken.bits())
 
-    _ = probe[].released[].fetch_add(Int64(1))
+    _raise(probe[].released[])
     var requeued = handle^.join()
     rt.shutdown()
 
     assert_equal(requeued, 1)
-    assert_equal(probe[].entered[].load(), Int64(2))
+    assert_equal(probe[].entered[].load(), Int32(2))
     var done = task.state()
     assert_true(done.is_complete())
     assert_false(done.is_running())
@@ -292,10 +313,11 @@ def test_task_state_double_wake_queues_once() raises:
     var first = task.wake()
     assert_true(Bool(first))
     assert_false(_queued(task.wake()))
-    var rt = _one_worker()
+    var rt = PerCoreAsyncRuntime[NoopSink](placement=PLACEMENT_FIXED)
+    _start_one_worker(rt)
     var requeued = rt.spawner().spawn[_RunTask](_RunTask(first.take())).join()
     assert_equal(requeued, 0)
-    assert_equal(probe[].entered[].load(), Int64(1))
+    assert_equal(probe[].entered[].load(), Int32(1))
     var parked = task.state()
     assert_false(parked.is_notified())
     assert_false(parked.is_running())
@@ -309,10 +331,10 @@ def test_task_state_double_wake_queues_once() raises:
         var race_probe = ArcPointer[_Probe](_Probe())
         var raced = _new_task(race_probe, _script(_DONE), hold_at=_NO_HOLD)
         var handle = rt.spawner().spawn[_WakeTask](
-            _WakeTask(raced.clone(), race_probe, gate=Int64(1))
+            _WakeTask(raced.clone(), race_probe, gate=Int32(1))
         )
-        _wait_until(race_probe[].entered[], Int64(1))
-        _ = race_probe[].released[].fetch_add(Int64(1))
+        _wait_until(race_probe[].entered[], Int32(1))
+        _raise(race_probe[].released[])
         var mine = raced.wake()
         var theirs = handle^.join()
         var queued_here = 1 if Bool(mine) else 0
@@ -328,7 +350,8 @@ def test_task_state_wake_after_complete_does_nothing() raises:
     var probe = ArcPointer[_Probe](_Probe())
     var done = _new_task(probe, _script(_DONE), hold_at=_NO_HOLD)
     var failed = _new_task(probe, _script(_ERR), hold_at=_NO_HOLD)
-    var rt = _one_worker()
+    var rt = PerCoreAsyncRuntime[NoopSink](placement=PLACEMENT_FIXED)
+    _start_one_worker(rt)
     assert_equal(
         rt.spawner().spawn[_RunTask](_RunTask(_take_queued(done.wake()))).join(), 0
     )
@@ -351,7 +374,7 @@ def test_task_state_wake_after_complete_does_nothing() raises:
 
     # The wake from another thread is ignored too.
     var late = rt.spawner().spawn[_WakeTask](
-        _WakeTask(done.clone(), probe, gate=Int64(0))
+        _WakeTask(done.clone(), probe, gate=Int32(0))
     ).join()
     rt.shutdown()
     assert_equal(late, 0)
@@ -394,7 +417,8 @@ def test_task_state_yield_requeues_and_clears_running() raises:
     var s = task.state()
     assert_true(s.is_notified())
     assert_false(s.is_running())
-    var rt = _one_worker()
+    var rt = PerCoreAsyncRuntime[NoopSink](placement=PLACEMENT_FIXED)
+    _start_one_worker(rt)
     var requeued = rt.spawner().spawn[_RunTask](_RunTask(again.take())).join()
     rt.shutdown()
     assert_equal(requeued, 1)
@@ -422,7 +446,7 @@ def test_task_state_cancel_of_idle_task_ends_it_without_a_step() raises:
     var probe = ArcPointer[_Probe](_Probe())
     var task = _new_task(probe, _script(_PARK, _DONE), hold_at=_NO_HOLD)
     assert_false(_queued(_take_queued(task.wake()).run()))
-    assert_equal(probe[].entered[].load(), Int64(1))
+    assert_equal(probe[].entered[].load(), Int32(1))
 
     var queued = task.cancel()
     assert_true(Bool(queued))
@@ -433,7 +457,7 @@ def test_task_state_cancel_of_idle_task_ends_it_without_a_step() raises:
     assert_false(_queued(task.wake()))
 
     assert_false(_queued(queued.take().run()))
-    assert_equal(probe[].entered[].load(), Int64(1))
+    assert_equal(probe[].entered[].load(), Int32(1))
     var end = task.state()
     assert_true(end.is_complete())
     assert_true(end.is_cancelled())
@@ -450,7 +474,7 @@ def test_task_state_cancel_of_queued_task_adds_no_queue_reference() raises:
     assert_false(_queued(task.cancel()))
     assert_true(task.state().is_cancelled())
     assert_false(_queued(queued.take().run()))
-    assert_equal(probe[].entered[].load(), Int64(0))
+    assert_equal(probe[].entered[].load(), Int32(0))
     assert_equal(_outcome(task).kind(), OUTCOME_CANCELLED)
 
 
@@ -460,19 +484,20 @@ def test_task_state_cancel_while_running_ends_it_on_its_next_run() raises:
     PARKED puts the task back once, and that run ends it without a step."""
     var probe = ArcPointer[_Probe](_Probe())
     var task = _new_task(probe, _script(_PARK, _DONE), hold_at=0)
-    var rt = _one_worker()
+    var rt = PerCoreAsyncRuntime[NoopSink](placement=PLACEMENT_FIXED)
+    _start_one_worker(rt)
     var handle = rt.spawner().spawn[_RunTask](_RunTask(_take_queued(task.wake())))
-    _wait_until(probe[].entered[], Int64(1))
+    _wait_until(probe[].entered[], Int32(1))
     assert_false(_queued(task.cancel()))
     var s = task.state()
     assert_true(s.is_running())
     assert_true(s.is_cancelled())
     assert_true(s.is_notified())
-    _ = probe[].released[].fetch_add(Int64(1))
+    _raise(probe[].released[])
     var requeued = handle^.join()
     rt.shutdown()
     assert_equal(requeued, 1)
-    assert_equal(probe[].entered[].load(), Int64(1))
+    assert_equal(probe[].entered[].load(), Int32(1))
     assert_equal(_outcome(task).kind(), OUTCOME_CANCELLED)
 
 
@@ -481,11 +506,12 @@ def test_task_state_done_step_wins_over_cancel_during_it() raises:
     step's result: the task completes with DONE and its value."""
     var probe = ArcPointer[_Probe](_Probe())
     var task = _new_task(probe, _script(_DONE), hold_at=0)
-    var rt = _one_worker()
+    var rt = PerCoreAsyncRuntime[NoopSink](placement=PLACEMENT_FIXED)
+    _start_one_worker(rt)
     var handle = rt.spawner().spawn[_RunTask](_RunTask(_take_queued(task.wake())))
-    _wait_until(probe[].entered[], Int64(1))
+    _wait_until(probe[].entered[], Int32(1))
     assert_false(_queued(task.cancel()))
-    _ = probe[].released[].fetch_add(Int64(1))
+    _raise(probe[].released[])
     assert_equal(handle^.join(), 0)
     rt.shutdown()
     var outcome = _outcome(task)
@@ -503,9 +529,9 @@ def test_task_state_body_is_dropped_once_with_the_last_reference() raises:
     var queued = _take_queued(task.wake())
     _ = task^
     _ = other^
-    assert_equal(probe[].dropped[].load(), Int64(0))
+    assert_equal(probe[].dropped[].load(), Int32(0))
     assert_false(_queued(queued^.run()))
-    assert_equal(probe[].dropped[].load(), Int64(1))
+    assert_equal(probe[].dropped[].load(), Int32(1))
 
 
 def main() raises:

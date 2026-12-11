@@ -1,0 +1,277 @@
+# =============================================================================
+# async_rt.work_stealing.task_cell — the task cell and StealableTask
+# =============================================================================
+# A work-stealing task (docs/design/work_stealing_runtime.md, "Tasks and the
+# task state word") is a heap cell: a header with the state word
+# (`task_state.mojo`), the body, a state machine whose `step` runs until the
+# task parks, yields or finishes, and the join slot its outcome goes to.
+#
+# References. The cell is shared through `ArcPointer`; each reference of the
+# design is one share, and the cell is freed with the last one:
+#
+#   TaskRef[T]    a plain reference: the spawner's, a waiter's, the join
+#                 handle's. It wakes and cancels the task and reads its state.
+#   Notified[T]   the queue reference. Only a transition that queues the task
+#                 makes one (`TaskRef.wake`, `TaskRef.cancel`, or a run that
+#                 hands the task back), and running it consumes it: it becomes
+#                 the run reference for the length of the step. Holding a
+#                 `Notified` is what "the task is in a queue" means.
+#
+# The two guarantees of the state word hold through these types: a task has at
+# most one `Notified` at a time, and only the thread that consumed it runs the
+# step. That is why the body and the join slot need no lock: the body is
+# touched only by the runner, and the join slot is written by the runner before
+# COMPLETE is published and read only after it.
+#
+# The body runs on whichever thread holds the `Notified`, so a task must keep
+# no state of the thread. `StealableTask` states that; its rule on fields is
+# below.
+# =============================================================================
+
+from std.builtin.swap import swap
+from std.memory import ArcPointer
+
+from async_rt.work_stealing.task_state import TaskState, TaskStateWord
+
+
+# -----------------------------------------------------------------------------
+# What a step returns.
+# -----------------------------------------------------------------------------
+
+
+comptime TASK_STEP_PARKED: UInt8 = 0
+comptime TASK_STEP_YIELDED: UInt8 = 1
+comptime TASK_STEP_DONE: UInt8 = 2
+comptime TASK_STEP_ERR: UInt8 = 3
+
+
+struct TaskStep[T: Movable & Deinitable](Movable):
+    """What one `step` of a task returns: PARKED (wait for a wake), YIELDED
+    (run again after the other queued tasks), DONE with the task's value, or
+    ERR with a message."""
+
+    var _kind: UInt8
+    var _value: Optional[Self.T]
+    var _message: String
+
+    def __init__(
+        out self, kind: UInt8, var value: Optional[Self.T], var message: String
+    ):
+        self._kind = kind
+        self._value = value^
+        self._message = message^
+
+    @staticmethod
+    def parked() -> Self:
+        return Self(TASK_STEP_PARKED, Optional[Self.T](), String())
+
+    @staticmethod
+    def yielded() -> Self:
+        return Self(TASK_STEP_YIELDED, Optional[Self.T](), String())
+
+    @staticmethod
+    def done(var value: Self.T) -> Self:
+        return Self(TASK_STEP_DONE, Optional[Self.T](value^), String())
+
+    @staticmethod
+    def error(var message: String) -> Self:
+        return Self(TASK_STEP_ERR, Optional[Self.T](), message^)
+
+    def kind(self) -> UInt8:
+        """One of the `TASK_STEP_*` values."""
+        return self._kind
+
+
+# -----------------------------------------------------------------------------
+# What the join slot holds once the task is complete.
+# -----------------------------------------------------------------------------
+
+
+comptime OUTCOME_DONE: UInt8 = 0
+comptime OUTCOME_ERR: UInt8 = 1
+comptime OUTCOME_CANCELLED: UInt8 = 2
+
+
+struct TaskOutcome[T: Movable & Deinitable](Movable):
+    """How a task ended: DONE with its value, ERR with the message its step
+    returned, or CANCELLED (a run found it cancelled and ran no step)."""
+
+    var _kind: UInt8
+    var _value: Optional[Self.T]
+    var _message: String
+
+    def __init__(
+        out self, kind: UInt8, var value: Optional[Self.T], var message: String
+    ):
+        self._kind = kind
+        self._value = value^
+        self._message = message^
+
+    def kind(self) -> UInt8:
+        """One of the `OUTCOME_*` values."""
+        return self._kind
+
+    def message(self) -> String:
+        """The step's error message when the kind is ERR; else empty."""
+        return self._message
+
+    def take_value(mut self) -> Self.T:
+        """The task's value. Only for the kind DONE, and only once."""
+        return self._value.take()
+
+
+# -----------------------------------------------------------------------------
+# StealableTask
+# -----------------------------------------------------------------------------
+
+
+trait StealableTask(Movable, Deinitable):
+    """A task that any worker may run, and whose next step may run on a
+    different thread from its last.
+
+    A type conforms only by stating it. Its rule, which the compiler cannot
+    check: every field is a plain value (an integer, a `String`, a `List` of
+    plain values); an owned heap value (`OwnedPointer[T]`) of a type that
+    keeps this rule; a shared value whose shared part is atomic (an
+    `ArcPointer` of atomics, a `CancellationToken` clone, the producer side of
+    an `mpsc` channel); or an op id of the shared reactor. It holds no
+    `UnsafePointer` or `Pointer` borrow, no worker id or reactor address, no
+    `Reactor`, and no per-thread pool."""
+
+    comptime Output: Movable & Deinitable
+
+    def step(mut self) -> TaskStep[Self.Output]:
+        """Run until the task parks, yields or finishes."""
+        ...
+
+
+# -----------------------------------------------------------------------------
+# The cell and its references.
+# -----------------------------------------------------------------------------
+
+
+struct _TaskCell[T: StealableTask](Movable):
+    var state: TaskStateWord
+    var body: Self.T
+    # The join slot. Written once, by the thread that completes the task,
+    # before COMPLETE is published; taken only after COMPLETE is read.
+    var outcome: Optional[TaskOutcome[Self.T.Output]]
+
+    def __init__(out self, var body: Self.T):
+        self.state = TaskStateWord()
+        self.body = body^
+        self.outcome = Optional[TaskOutcome[Self.T.Output]]()
+
+
+struct TaskRef[T: StealableTask](Movable):
+    """A reference to a task: it wakes and cancels the task and reads its
+    state. `clone` makes another; the task's cell is freed when its last
+    reference, of either kind, is dropped."""
+
+    var _cell: ArcPointer[_TaskCell[Self.T]]
+
+    def __init__(out self, var cell: ArcPointer[_TaskCell[Self.T]]):
+        self._cell = cell^
+
+    @staticmethod
+    def new(var body: Self.T) -> Self:
+        """A new task holding `body`, idle and on no queue. Its first `wake`
+        queues it."""
+        return Self(ArcPointer[_TaskCell[Self.T]](_TaskCell[Self.T](body^)))
+
+    def clone(self) -> Self:
+        return Self(ArcPointer[_TaskCell[Self.T]](copy=self._cell))
+
+    def state(self) -> TaskState:
+        return self._cell[].state.load()
+
+    def wake(mut self) -> Optional[Notified[Self.T]]:
+        """Wake the task. Returns its queue reference when the caller must put
+        it on a queue: the task was idle. Returns nothing when it is queued
+        already, when it is running (the runner requeues it after the step),
+        or when it is complete."""
+        if self._cell[].state.wake():
+            return Optional[Notified[Self.T]](self._notified())
+        return Optional[Notified[Self.T]]()
+
+    def cancel(mut self) -> Optional[Notified[Self.T]]:
+        """Cancel the task: its next run ends it without a step, with the
+        outcome CANCELLED. Wakes it as `wake` does, so the run comes; returns
+        a queue reference on the same terms. A complete task is left as it
+        is."""
+        if self._cell[].state.cancel():
+            return Optional[Notified[Self.T]](self._notified())
+        return Optional[Notified[Self.T]]()
+
+    def take_outcome(mut self) -> Optional[TaskOutcome[Self.T.Output]]:
+        """The task's outcome, once it is complete; nothing before that. The
+        outcome is moved out, so it is given once: one holder takes it (the
+        join handle, when the runtime has one)."""
+        if not self._cell[].state.load().is_complete():
+            return Optional[TaskOutcome[Self.T.Output]]()
+        return self._take_slot()
+
+    def _take_slot(mut self) -> Optional[TaskOutcome[Self.T.Output]]:
+        var slot = Optional[TaskOutcome[Self.T.Output]]()
+        swap(slot, self._cell[].outcome)
+        return slot^
+
+    def _notified(self) -> Notified[Self.T]:
+        return Notified[Self.T](ArcPointer[_TaskCell[Self.T]](copy=self._cell))
+
+
+struct Notified[T: StealableTask](Movable):
+    """The queue reference of a task. Running it consumes it."""
+
+    var _cell: ArcPointer[_TaskCell[Self.T]]
+
+    def __init__(out self, var cell: ArcPointer[_TaskCell[Self.T]]):
+        self._cell = cell^
+
+    def run(var self) -> Optional[Notified[Self.T]]:
+        """Run the task's next step on this thread, then apply the transition
+        its result asks for. Returns the queue reference again when the task
+        must go back on a queue: the step yielded, or it parked and a wake
+        came while it ran. Returns nothing when the task parked with no wake
+        (the run reference is dropped) or completed.
+
+        A task found cancelled completes with the outcome CANCELLED and runs
+        no step."""
+        var started = self._cell[].state.start_run()
+        if started.is_cancelled():
+            self._complete(
+                TaskOutcome[Self.T.Output](
+                    OUTCOME_CANCELLED, Optional[Self.T.Output](), String()
+                )
+            )
+            return Optional[Notified[Self.T]]()
+        var result = self._cell[].body.step()
+        var kind = result.kind()
+        if kind == TASK_STEP_PARKED:
+            if self._cell[].state.to_idle():
+                return Optional[Notified[Self.T]](self^)
+            return Optional[Notified[Self.T]]()
+        if kind == TASK_STEP_YIELDED:
+            self._cell[].state.to_yield()
+            return Optional[Notified[Self.T]](self^)
+        if kind == TASK_STEP_DONE:
+            self._complete(
+                TaskOutcome[Self.T.Output](
+                    OUTCOME_DONE,
+                    Optional[Self.T.Output](result._value.take()),
+                    String(),
+                )
+            )
+            return Optional[Notified[Self.T]]()
+        self._complete(
+            TaskOutcome[Self.T.Output](
+                OUTCOME_ERR, Optional[Self.T.Output](), String(result._message)
+            )
+        )
+        return Optional[Notified[Self.T]]()
+
+    def _complete(mut self, var outcome: TaskOutcome[Self.T.Output]):
+        """Publish the outcome to the join slot, then set COMPLETE. The slot is
+        written first, so a thread that reads COMPLETE finds it filled."""
+        self._cell[].outcome = Optional[TaskOutcome[Self.T.Output]](outcome^)
+        self._cell[].state.complete()
