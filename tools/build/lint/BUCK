@@ -75,6 +75,19 @@ zig_exe(
     visibility = ["PUBLIC"],
 )
 
+# The runtime choice lint's scenarios (runtime_choice_lint_test.zig): a library
+# naming each runtime type, the files not read, the names that are not sites,
+# the known-uses file's defects (a row for a package that no longer names one
+# among them) and the result.
+zig_test(
+    name = "runtime_choice_lint_test",
+    exec_compatible_with = TOOL_EXEC,
+    imports = ["mojo_tokens.zig", "runtime_choice_lint.zig"],
+    src = "runtime_choice_lint_test.zig",
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = _ZIG,
+)
+
 # The linters of the row the build tools run on (platforms/defs.bzl,
 # `tool_exec_name`): linux x86_64 on the farm, macOS arm64 for a build that runs
 # every action on a Mac.

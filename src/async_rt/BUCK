@@ -103,6 +103,7 @@ mojo_library(
         "tests/test_morsel_step_trampoline.mojo",
         "tests/test_mpsc.mojo",
         "tests/test_multi_worker_storage.mojo",
+        "tests/test_nested_runtime_error.mojo",
         "tests/test_notify.mojo",
         "tests/test_oneshot.mojo",
         "tests/test_ops_smoke.mojo",
