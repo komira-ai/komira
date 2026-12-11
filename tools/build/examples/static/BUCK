@@ -1,0 +1,92 @@
+# Static Mojo programs (`mojo_binary(static = True)`, tools/build/mojo/static.bzl;
+# docs/design/static_mojo_programs.md, section 5). Each is one ELF file with no
+# program interpreter and no shared library, which the `static_elf` validation
+# of every build holding it checks. Each `[run_check]` runs it from its
+# runnable directory, which holds the program only (no lib/), and compares its
+# stdout byte for byte. Each fixture holds one rule of the static runtime
+# (third_party/mojo_compiler_rt/README.md); together they import every entry
+# point it defines (third_party/mojo_compiler_rt:entries_golden).
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary")
+load("@komira//tools/build/mojo:run_check.bzl", "run_check_wired")
+
+# The standard library's program start and `print`.
+mojo_binary(
+    name = "hello",
+    srcs = ["hello.mojo"],
+    expected_stdout = "hello from mojo\n",
+    static = True,
+    visibility = ["PUBLIC"],
+)
+
+# The allocator: aligned addresses for alignments 0 (the preferred 64), 8, 64
+# and 4096, and null for a size whose rounding overflows.
+mojo_binary(
+    name = "alloc",
+    srcs = ["alloc.mojo"],
+    expected_stdout = "0 aligned\n8 aligned\n64 aligned\n4096 aligned\noverflow null\n",
+    static = True,
+    visibility = ["PUBLIC"],
+)
+
+# argv: one argument, whose last path segment is the program's name.
+mojo_binary(
+    name = "argv",
+    srcs = ["argv.mojo"],
+    expected_stdout = "1\nargv\n",
+    static = True,
+    visibility = ["PUBLIC"],
+)
+
+# The global table: `init` once per name, a null result not stored, and each
+# `destroy` at exit, the last made first.
+mojo_binary(
+    name = "globals",
+    srcs = ["globals.mojo"],
+    expected_stdout = "\n".join([
+        "init first",
+        "first 11",
+        "first 11",
+        "init second",
+        "second 22",
+        "init none",
+        "none 0",
+        "init none",
+        "none 0",
+        "destroy 22",
+        "destroy 11",
+    ]) + "\n",
+    static = True,
+    visibility = ["PUBLIC"],
+)
+
+# No shared object is mapped: the only file the running program maps is
+# itself, on a worker that has ld.so and libc.so.6.
+mojo_binary(
+    name = "maps",
+    srcs = ["maps.mojo"],
+    expected_stdout = "maps\n",
+    static = True,
+    visibility = ["PUBLIC"],
+)
+
+# An error raised and caught: the standard library's error path.
+mojo_binary(
+    name = "raises",
+    srcs = ["raises.mojo"],
+    expected_stdout = "caught refused\n",
+    static = True,
+    visibility = ["PUBLIC"],
+)
+
+# Every program above returns its run check as a validation.
+run_check_wired(
+    name = "run_checks_wired",
+    binaries = [
+        ":alloc",
+        ":argv",
+        ":globals",
+        ":hello",
+        ":maps",
+        ":raises",
+    ],
+)
