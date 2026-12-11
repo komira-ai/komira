@@ -92,6 +92,21 @@ GRAPH_JSON = r'''{
       "key": "94d756e15118bba5e994b1e5f6a2adbcb6c7fced196140a884da86289ecc3d85"
     },
     {
+      "id": "komira-ai/xml@0.1.0#mojo1.1.0/test:src/xml/tests/test_xml_doctype.mojo",
+      "package": "komira-ai/xml",
+      "import": "xml",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/xml/tests/test_xml_doctype.mojo", "sha256": "c2fda4d499507588d699e9e65b71f64d39aa70b0ac57aa9884ac61ecc219b427"}
+      ],
+      "deps": ["komira-ai/xml@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_xml_doctype.pass"],
+      "key": "1bba436c475c48decb65d9338350e6748c0b037a88357d10fb7335fd78f6f2c8"
+    },
+    {
       "id": "komira-ai/xml@0.1.0#mojo1.1.0/test:src/xml/tests/test_xml_edges.mojo",
       "package": "komira-ai/xml",
       "import": "xml",
@@ -208,6 +223,21 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "key": "ca32557b0f1a32fb2b109ca5e1971af7864ffafd1833da496a5b21d5ffb2819d"
     },
     {
+      "id": "komira-ai/xml@0.1.0#mojo1.1.0/test:src/xml/tests/test_xml_doctype.mojo",
+      "package": "komira-ai/xml",
+      "import": "xml",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/xml/tests/test_xml_doctype.mojo", "sha256": "c2fda4d499507588d699e9e65b71f64d39aa70b0ac57aa9884ac61ecc219b427"}
+      ],
+      "deps": ["komira-ai/xml@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_xml_doctype.pass"],
+      "key": "9046c7331db018370f4898c264bfb3c620618bf415dcfc30b9d6f9a1cdfa731d"
+    },
+    {
       "id": "komira-ai/xml@0.1.0#mojo1.1.0/test:src/xml/tests/test_xml_edges.mojo",
       "package": "komira-ai/xml",
       "import": "xml",
@@ -319,6 +349,21 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_xml_copy.pass"],
       "key": "81bf4405158ce62dfd63a7914d77389484b8557fce2d2a707d89874ca1dd681b"
+    },
+    {
+      "id": "komira-ai/xml@0.1.0#mojo1.1.0/test:src/xml/tests/test_xml_doctype.mojo",
+      "package": "komira-ai/xml",
+      "import": "xml",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/xml/tests/test_xml_doctype.mojo", "sha256": "c2fda4d499507588d699e9e65b71f64d39aa70b0ac57aa9884ac61ecc219b427"}
+      ],
+      "deps": ["komira-ai/xml@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_xml_doctype.pass"],
+      "key": "7d9318e46bba9fe82d721d7488f05f5462a7e03dc591a1dc589d6888767caf2c"
     },
     {
       "id": "komira-ai/xml@0.1.0#mojo1.1.0/test:src/xml/tests/test_xml_edges.mojo",
