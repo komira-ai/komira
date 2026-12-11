@@ -6,6 +6,9 @@ from sbom_side import side
 
 
 def main():
+    # FFI-BOUNDARY: s2n's init and cleanup take no argument and return an int status; no pointer crosses
+    # either call. s2n_init sets up s2n's process-wide state (and aws-lc's) inside the library, which owns
+    # it; s2n_cleanup frees it before the program exits. Nothing here holds or frees memory of theirs.
     var init = external_call["komira_s2n_init", Int32]()
     var cleanup = external_call["komira_s2n_cleanup", Int32]()
     print(side(), init, cleanup)

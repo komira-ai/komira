@@ -1,8 +1,13 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 load("@komira//tools/build/mojo:toolchain.bzl", "zig_test")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
+load(":cases.bzl", "compiler_override_cases")
 
 # The `[sbom]` sub-target of a mojo_binary (tools/build/mojo/sbom.bzl), from the outputs the build makes.
+
+# Fails loading this package unless komira_mojo_toolchains refuses a `compiler` override without the pin of
+# the package it unpacks, naming each missing attribute, and allows every other case (cases.bzl).
+compiler_override_cases()
 
 _ZIG = "komira//tools/build/toolchains:zig_next"
 _BUSYBOX = "komira//tools/build/toolchains:busybox"
