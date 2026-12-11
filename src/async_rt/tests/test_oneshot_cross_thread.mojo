@@ -16,7 +16,7 @@
 #     slot.
 #   * The two threads are the two workers of a 2-worker `PerCoreAsyncRuntime`,
 #     driven through `parallel_fork_join_shared` (chunk 0 sends, chunk 1
-#     receives). The handshake is three atomic phase words; each thread waits
+#     receives). The handshake is one atomic phase word; each thread waits
 #     only for the other thread's next phase.
 #
 # What the test asserts: every probe made inside `send` reports EMPTY (none
