@@ -382,11 +382,30 @@ def carried(order, items) -> tuple[SortKey, ...] | None:
     return tuple(out)
 
 
+def _layers(wins) -> list[list[tuple[str, object]]]:
+    """The windows `wins` ((name, WindowExpr) pairs) grouped by layer: a
+    window is one layer above the greatest layer of the windows whose columns
+    it names, and layer one when it names none."""
+    layer_of: dict[str, int] = {}
+    layers: list[list[tuple[str, object]]] = []
+    for name, win in wins:
+        named = (win.arg,) + tuple(win.partition_by) + tuple(k.column for k in win.order_by)
+        level = 1 + max((layer_of[n] for n in named if n in layer_of), default=0)
+        layer_of[name] = level
+        while len(layers) < level:
+            layers.append([])
+        layers[level - 1].append((name, win))
+    return layers
+
+
 def windowed(base, windows):
     """`base` with the argument columns, then the windows, of `windows`
-    appended (rules above)."""
+    appended (rules above): one Project for the argument columns, and one for
+    each layer of windows, a window over another window's column coming a
+    layer above it."""
     plan = base
-    for added in (windows.pre, windows.wins):
-        if added:
-            plan = Project(plan, tuple((c, ColRef(c)) for c in plan.columns) + tuple(added))
+    if windows.pre:
+        plan = Project(plan, tuple((c, ColRef(c)) for c in plan.columns) + tuple(windows.pre))
+    for layer in _layers(windows.wins):
+        plan = Project(plan, tuple((c, ColRef(c)) for c in plan.columns) + tuple(layer))
     return plan

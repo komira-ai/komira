@@ -300,6 +300,31 @@ zig_exe(
     visibility = ["PUBLIC"],
 )
 
+# sbom_check (tools/sbom_check.zig): the gate of a mojo_binary's `[sbom]`
+# (sbom.bzl): the CycloneDX document names every package of the program's
+# `deps` closure once and nothing else. Built behind its unit tests; its
+# cases on a real program are tests//functional/mojo_sbom. Configured for the
+# execution platform of the check, as doc_check is (`exec_tool_target`).
+zig_test(
+    name = "sbom_check_unit",
+    exec_compatible_with = TOOL_EXEC,
+    imports = ["tools/sbom_check.zig"],
+    src = "tools/sbom_check_test.zig",
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+)
+
+zig_exe(
+    name = "sbom_check",
+    exec_compatible_with = TOOL_EXEC,
+    src = "tools/sbom_check.zig",
+    target = exec_tool_target(),
+    unit_tests = [":sbom_check_unit", "komira//tools/build/toolchains:zig_next_version"],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+    visibility = ["PUBLIC"],
+)
+
 # proto_fixture (tools/proto_fixture.zig): protoc reading and writing wire
 # fixtures (proto_fixture.bzl; the legs, the encode, and the case runner of
 # proto_fixture_testdata). Built behind its unit tests.
@@ -313,10 +338,18 @@ zig_test(
 )
 
 # unified_diff (tools/unified_diff.zig) as a module other packages import by name.
+# The README examples tool imports it, so a repository that uses komira as a
+# cell loads this package; it has no tests cell, and a label naming that cell
+# fails to load there, so the tests cell is named only where the root
+# configuration has it.
 zig_module(
     name = "unified_diff",
     src = "tools/unified_diff.zig",
-    visibility = ["//tools/build/lint:", "//tools/build/readme_examples:", "//tools/build/toolchains/kcov:", "tests//tools:"],
+    visibility = [
+        "//tools/build/lint:",
+        "//tools/build/readme_examples:",
+        "//tools/build/toolchains/kcov:",
+    ] + (["tests//tools:"] if read_root_config("cells", "tests") else []),
 )
 
 zig_exe(
@@ -341,6 +374,11 @@ zig_exe(
     zig = "komira//tools/build/toolchains:zig_next",
     visibility = ["PUBLIC"],
 )
+
+# A copy of mopm's spec/build-settings.md, byte for byte (README.md, "Where a
+# program runs"): tests//functional/runs_on:table holds runs_on.bzl to every
+# row of its table.
+export_file(name = "build-settings.md", src = "spec/build-settings.md", visibility = ["PUBLIC"])
 
 export_file(name = "conda_unpack.zig", src = "tools/conda_unpack.zig", visibility = ["PUBLIC"])
 

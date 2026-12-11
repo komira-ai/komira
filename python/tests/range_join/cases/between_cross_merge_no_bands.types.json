@@ -1,0 +1,6 @@
+[
+	{"name":"id_x","type":"BIGINT"},
+	{"name":"reading","type":"BIGINT"},
+	{"name":"id_y","type":"BIGINT"},
+	{"name":"band","type":"VARCHAR"}
+]

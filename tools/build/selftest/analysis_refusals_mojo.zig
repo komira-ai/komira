@@ -1,6 +1,6 @@
 //! analysis_refusals_mojo: the Mojo rules' analysis refusals, each with its
 //! exact message (tools/build/mojo/defs.bzl, test_runtime.bzl, test_deps.bzl,
-//! defines.bzl, test_limit.bzl).
+//! defines.bzl, runs_on.bzl, test_limit.bzl).
 //!
 //!   - a binary naming a library's `[ungated]` sub-target in `deps` (no gate
 //!     bypass), and a `deps` entry that is neither a Mojo package nor a C/C++
@@ -16,6 +16,13 @@
 //!     define-twice `fail()` deleted;
 //!   - an optimization level `mojo build` does not accept (opt_level.bzl):
 //!     catches the level check of opt_level_args deleted;
+//!   - the build setting's refusals (runs_on.bzl): each refused input of
+//!     the table of mopm's spec/build-settings.md on Linux, with `runs_on`
+//!     and `host` for its `[build]` and `mopm_runs_on` and `mopm_host` for
+//!     its flags (tests//negative/runs_on), on a mojo_binary, a mojo_test and
+//!     a mojo_shared_lib, and a `defines` entry naming MOPM_RUNS_ON or
+//!     MOPM_HOST: catches a check of the resolver deleted, the `-c` value not
+//!     checked when it replaces the attribute, or a rule not calling it;
 //!   - a package named in `closure_excludes` reached through `deps`, one row
 //!     per package the host profile's, the lowering package's and the plan
 //!     expressions' closures refuse (tests//negative/closure_excludes names
@@ -111,6 +118,106 @@ const ROWS = [_]lib.Row{
         .name = "opt_bad_level",
         .target = "tests//negative/opt_level:bad_level",
         .text = "tests//negative/opt_level:bad_level: optimization level `fast` is not one of 0, 1, 2, 3",
+    },
+    .{
+        .name = "runs_on_attr_empty_place",
+        .target = "tests//negative/runs_on:attr_empty_place",
+        .text = "tests//negative/runs_on:attr_empty_place: runs_on = \"\" is not a place mopm knows; use \"aws-lambda\", \"cloud-run\" or \"machine\"",
+    },
+    .{
+        .name = "runs_on_attr_host_no_place",
+        .target = "tests//negative/runs_on:attr_host_no_place",
+        .text = "tests//negative/runs_on:attr_host_no_place: host is only for runs_on = \"machine\"; this target sets no runs_on (set runs_on = \"machine\")",
+    },
+    .{
+        .name = "runs_on_attr_host_on_aws_lambda",
+        .target = "tests//negative/runs_on:attr_host_on_aws_lambda",
+        .text = "tests//negative/runs_on:attr_host_on_aws_lambda: host is only for runs_on = \"machine\"; a Lambda function does not own its host (remove host)",
+    },
+    .{
+        .name = "runs_on_attr_host_on_cloud_run",
+        .target = "tests//negative/runs_on:attr_host_on_cloud_run",
+        .text = "tests//negative/runs_on:attr_host_on_cloud_run: host is only for runs_on = \"machine\"; a Cloud Run service does not own its host (remove host)",
+    },
+    .{
+        .name = "runs_on_attr_machine_no_host",
+        .target = "tests//negative/runs_on:attr_machine_no_host",
+        .text = "tests//negative/runs_on:attr_machine_no_host: runs_on = \"machine\" needs host = \"shared\" or host = \"owned\"",
+    },
+    .{
+        .name = "runs_on_attr_unknown_host",
+        .target = "tests//negative/runs_on:attr_unknown_host",
+        .text = "tests//negative/runs_on:attr_unknown_host: host = \"dedicated\" is not a host mopm knows; use \"shared\" or \"owned\"",
+    },
+    .{
+        .name = "runs_on_attr_unknown_place",
+        .target = "tests//negative/runs_on:attr_unknown_place",
+        .text = "tests//negative/runs_on:attr_unknown_place: runs_on = \"lambda\" is not a place mopm knows; use \"aws-lambda\", \"cloud-run\" or \"machine\"",
+    },
+    .{
+        .name = "runs_on_cfg_aws_lambda_host",
+        .target = "tests//negative/runs_on:cfg_aws_lambda_host",
+        .text = "tests//negative/runs_on:cfg_aws_lambda_host: -c mopm.host=owned: host is only for runs_on = \"machine\"; this build runs on \"aws-lambda\"",
+    },
+    .{
+        .name = "runs_on_cfg_host_on_aws_lambda",
+        .target = "tests//negative/runs_on:cfg_host_on_aws_lambda",
+        .text = "tests//negative/runs_on:cfg_host_on_aws_lambda: -c mopm.host=shared: host is only for runs_on = \"machine\"; this build runs on \"aws-lambda\"",
+    },
+    .{
+        .name = "runs_on_cfg_host_on_cloud_run",
+        .target = "tests//negative/runs_on:cfg_host_on_cloud_run",
+        .text = "tests//negative/runs_on:cfg_host_on_cloud_run: -c mopm.host=owned: host is only for runs_on = \"machine\"; this build runs on \"cloud-run\"",
+    },
+    .{
+        .name = "runs_on_cfg_machine_no_host",
+        .target = "tests//negative/runs_on:cfg_machine_no_host",
+        .text = "tests//negative/runs_on:cfg_machine_no_host: -c mopm.runs_on=machine: runs_on = \"machine\" needs -c mopm.host=shared or -c mopm.host=owned",
+    },
+    .{
+        .name = "runs_on_cfg_only_host",
+        .target = "tests//negative/runs_on:cfg_only_host",
+        .text = "tests//negative/runs_on:cfg_only_host: -c mopm.host=owned: host is only for runs_on = \"machine\"; this build names no place (pass -c mopm.runs_on=machine)",
+    },
+    .{
+        .name = "runs_on_cfg_only_machine",
+        .target = "tests//negative/runs_on:cfg_only_machine",
+        .text = "tests//negative/runs_on:cfg_only_machine: -c mopm.runs_on=machine: runs_on = \"machine\" needs -c mopm.host=shared or -c mopm.host=owned",
+    },
+    .{
+        .name = "runs_on_cfg_unknown_host",
+        .target = "tests//negative/runs_on:cfg_unknown_host",
+        .text = "tests//negative/runs_on:cfg_unknown_host: -c mopm.host=dedicated: \"dedicated\" is not a host mopm knows; use \"shared\" or \"owned\"",
+    },
+    .{
+        .name = "runs_on_cfg_unknown_place",
+        .target = "tests//negative/runs_on:cfg_unknown_place",
+        .text = "tests//negative/runs_on:cfg_unknown_place: -c mopm.runs_on=lambda: \"lambda\" is not a place mopm knows; use \"aws-lambda\", \"cloud-run\" or \"machine\"",
+    },
+    .{
+        .name = "runs_on_cfg_unknown_place_over_attr",
+        .target = "tests//negative/runs_on:cfg_unknown_place_over_attr",
+        .text = "tests//negative/runs_on:cfg_unknown_place_over_attr: -c mopm.runs_on=lambda: \"lambda\" is not a place mopm knows; use \"aws-lambda\", \"cloud-run\" or \"machine\"",
+    },
+    .{
+        .name = "runs_on_defines_runs_on",
+        .target = "tests//negative/runs_on:defines_runs_on",
+        .text = "tests//negative/runs_on:defines_runs_on: defines sets MOPM_RUNS_ON; set `runs_on` instead",
+    },
+    .{
+        .name = "runs_on_so_attr_unknown_place",
+        .target = "tests//negative/runs_on:so_attr_unknown_place",
+        .text = "tests//negative/runs_on:so_attr_unknown_place: runs_on = \"lambda\" is not a place mopm knows; use \"aws-lambda\", \"cloud-run\" or \"machine\"",
+    },
+    .{
+        .name = "runs_on_test_cfg_host_on_cloud_run",
+        .target = "tests//negative/runs_on:test_cfg_host_on_cloud_run",
+        .text = "tests//negative/runs_on:test_cfg_host_on_cloud_run: -c mopm.host=owned: host is only for runs_on = \"machine\"; this build runs on \"cloud-run\"",
+    },
+    .{
+        .name = "runs_on_test_defines_host",
+        .target = "tests//negative/runs_on:test_defines_host",
+        .text = "tests//negative/runs_on:test_defines_host: defines sets MOPM_HOST; set `host` instead",
     },
     .{
         .name = "c_dep_kind",
