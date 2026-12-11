@@ -95,6 +95,7 @@ Run by nobody:
 | [`chat_proto`](../src/chat_proto/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`chat_store`](../src/chat_store/README.md) | no | no | mojo_library | yes | build gate |
 | [`chunk`](../src/chunk/README.md) | no | no | mojo_library | yes | build gate |
+| [`cli_flags`](../src/cli_flags/README.md) | no | no | mojo_library | yes | build gate |
 | [`clock`](../src/clock/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`codeworks_api`](../src/codeworks_api/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`column_format`](../src/column_format/README.md) | no | no | mojo_library | yes | build gate |
@@ -305,6 +306,7 @@ Run by nobody:
 | [`source_url`](../src/source_url/README.md) | no | no | mojo_library | yes | build gate |
 | [`spsc_ring`](../src/spsc_ring/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`sql`](../src/sql/README.md) | no | no | mojo_library | yes | build gate |
+| [`sql_shell`](../src/sql_shell/README.md) | no | no | mojo_library | yes | build gate |
 | [`supervisor`](../src/supervisor/README.md) | no | no | mojo_library | yes | build gate |
 | [`supervisor_proto`](../src/supervisor_proto/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`sync`](../src/sync/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
@@ -322,6 +324,7 @@ Run by nobody:
 | [`udf`](../src/udf/README.md) | no | no | mojo_library | yes | build gate |
 | [`udf_abi`](../src/udf_abi/README.md) | no | no | none | no | nobody |
 | [`udf_python`](../src/udf_python/README.md) | no | no | none | no | nobody |
+| [`unicode_norm`](../src/unicode_norm/README.md) | no | no | mojo_library | yes | build gate |
 | [`uuid`](../src/uuid/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`validation_run`](../src/validation_run/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`vcard`](../src/vcard/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |

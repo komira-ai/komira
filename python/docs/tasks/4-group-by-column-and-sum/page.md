@@ -1,6 +1,6 @@
 # How do I group by a column and sum another column?
 
-Group by the column in SQL with `GROUP BY` and `sum()`, or call `df.groupby("region")["amount"].sum()` on a pandas-shaped frame, or `group_by("region").agg(kpl.col("amount").sum())` on a polars-shaped one.
+Call `df.groupby("region")["amount"].sum()` (or `agg(total=("amount", "sum"))` to name the output) on a pandas-shaped frame, or `group_by("region").agg(kpl.col("amount").sum())` on a polars-shaped one.
 
 <!-- include example.py -->
 ```python
@@ -18,25 +18,20 @@ Path("orders.csv").write_text(
     "5,west,150.5\n"
 )
 
-# SQL: GROUP BY the column, sum() the other, ORDER BY to fix the row order.
-with komira.Session() as s:
-    s.register_csv("orders", "orders.csv")
-    totals = s.sql(
-        "SELECT region, sum(amount) AS total FROM orders"
-        " GROUP BY region ORDER BY region"
-    )
-    print(totals.to_arrow().to_pylist())
-
 # pandas-shaped: groupby sorts the groups by their keys, as pandas does.
+# agg names the output column.
 df = komira.read_csv("orders.csv")
-print(df.groupby("region")["amount"].sum().materialize().to_arrow().to_pylist())
-
-# Name the output column.
 named = df.groupby("region").agg(total=("amount", "sum"))
 print(named.materialize().to_arrow().to_pylist())
 
-# polars-shaped: group_by has no row order, so sort the answer.
+# Without a name, the sum keeps the column's name.
+print(df.groupby("region")["amount"].sum().materialize().to_arrow().to_pylist())
+
+# polars-shaped: group_by has no row order, so sort the answer; alias names
+# the output column.
 lf = kpl.scan_csv("orders.csv")
+named = lf.group_by("region").agg(kpl.col("amount").sum().alias("total")).sort("region")
+print(named.collect().to_arrow().to_pylist())
 by_region = lf.group_by("region").agg(kpl.col("amount").sum()).sort("region")
 print(by_region.collect().to_arrow().to_pylist())
 ```
@@ -53,11 +48,11 @@ Output:
 
 ## Notes
 
-- `groupby(...)` sorts the groups by their keys, as pandas does (`sort=True`); with `sort=False` the rows come back in no promised order. A SQL `GROUP BY` and a polars-shaped `group_by` promise no order either, so sort the answer with `ORDER BY` or `.sort(...)`.
-- A pandas-shaped `groupby` leaves out the rows whose key is missing; `dropna=False` keeps them as one group, last. SQL and the polars-shaped `group_by` keep a NULL key as a group of its own.
+- `groupby(...)` sorts the groups by their keys, as pandas does (`sort=True`); with `sort=False` the rows come back in no promised order. A polars-shaped `group_by` promises no order either, so sort the answer with `.sort(...)`.
+- A pandas-shaped `groupby` leaves out the rows whose key is missing; `dropna=False` keeps them as one group, last. The polars-shaped `group_by` keeps a NULL key as a group of its own.
 - Missing values are skipped by `sum`. A group with no values sums to 0 in the pandas-shaped frame; `sum(min_count=1)` leaves it missing.
 - The key columns come first in the answer and are always columns: a komira frame has no index, so `as_index` changes nothing.
-- A SQL `sum()` of an integer column comes back as `DECIMAL(38, 0)`, which Python reads as `Decimal`; the pandas-shaped and polars-shaped frames keep `int64`. The example sums a float column, whose total is a float in all three.
+- A sum of an integer column is `int64`, and a sum of a float column, as in the example, is `float64`. A polars-shaped `.alias("total")` names the output column, as `agg(total=...)` does on the pandas-shaped frame.
 - `agg` takes the name of a reduction (`"sum"`, `"mean"`, `"min"`, `"max"`, `"count"`, `"size"`, `"nunique"`), not a Python function. `komira.NamedAgg` is refused: use a tuple, `agg(out=("column", "func"))`.
 
 ## Related
