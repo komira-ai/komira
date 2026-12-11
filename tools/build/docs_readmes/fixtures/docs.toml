@@ -1,0 +1,20 @@
+# The manifest of the pages of the docs_readmes driver test (driver_test.zig): each case puts one fixture README at
+# src/x/README.md beside this file.
+schema = 1
+name = "fixture"
+summary = "The pages of the docs_readmes driver test."
+license = "Apache-2.0"
+lang = "en"
+home = "README.md"
+
+[pages]
+roots = ["src"]
+
+[code]
+skip = { sh = "A shell command of the build; the README examples tool does not run it." }
+
+[[section]]
+name = "Pages"
+pages = [
+    "src/x/README.md",
+]
