@@ -94,12 +94,19 @@ runtime panics with "Cannot start a runtime from within a runtime"
   programs. The packages that break the rule today are rows of a known-uses file
   (`tools/build/lint/runtime_choice_known.tsv`, one package per line in sorted order). The file only
   shrinks: the lint fails on a row whose package no longer breaks the rule, so each fix removes its
-  row. Its negative cases are fixtures that name each runtime type in a library (rule T15).
+  row. Its negative cases are the scenarios of `tools/build/lint/runtime_choice_lint_test.zig`, which
+  name each runtime type in a library (rule T15).
 - **A run-time check**, as in tokio. The C shim of `async_rt` keeps a per-thread "drives a
-  runtime" mark. The worker threads of `PerCoreAsyncRuntime` and `WorkStealingRuntime` set it at
-  start. `BlockingRuntime.new` and `block_on` raise `NestedRuntimeError` ("cannot start a runtime
-  on a thread that drives one") on a marked thread, so a call that the lint cannot see still fails
-  by name instead of holding a worker.
+  runtime" mark (`async_rt/runtime/nested_runtime.mojo`: `mark_thread_drives_runtime`,
+  `thread_drives_runtime`). Building a `BlockingRuntime` and `block_on` raise
+  `NestedRuntimeError` ("cannot start a runtime on a thread that drives one") on a marked thread,
+  so a call that the lint cannot see still fails by name instead of holding a worker. The worker
+  threads of `WorkStealingRuntime` set the mark at start (step 4). The worker threads of
+  `PerCoreAsyncRuntime` do not set it yet: an engine scan of S3 objects builds each worker's S3
+  store on its first read, on the worker, and the store's `aws_core` transport starts a private
+  `BlockingRuntime` (`src/objectstore_s3/s3_fs.mojo`, `_ensure_stores`;
+  `src/aws_core/aws_send.mojo`). They set it in `aws_core`'s step of step 15, when that transport
+  takes the reactor from its caller.
 
 **The packages that break the rule today** (on main at the time of writing). These commands print
 them:
@@ -117,6 +124,11 @@ grep -rlE 'BlockingRuntime\[' src --include=*.mojo | grep -vE '/tests/|/test_[^/
   `gcp_monitoring`, `gcp_secret_store`, `gcp_wif`, `http_auth`, `http_client`, `iceberg_catalog`,
   `job_supervisor`, `kg_llm`, `notify_client`, `oci`, `secrets_azure`, `secrets_conjur`,
   `smtp_client`, `webpush`, `wns`.
+
+Two more packages name a runtime type in code, and the known-uses file lists them too: `relay_sdk`
+starts a private `BlockingRuntime` in its client, and `http_server`'s Cloud Run entry
+(`src/http_server/serving/serverless_entry.mojo`) builds `GcpCloudRunRuntime`, which belongs to
+the komira entry point that the build setting drives.
 
 Each is one step in the [order of work](#order-of-work).
 
@@ -774,7 +786,7 @@ That is what the OS does to the thread when it gives the core to another process
 | thread safety | `test_every_step_on_a_new_thread` | Each `StealableTask` in `async_rt` gives the same result when each step runs on a different thread. |
 | thread safety | the negative cases of `//:steal_lint` | A `StealableTask` with each denied field type fails the lint. |
 | channels | `test_oneshot_receiver_never_takes_an_empty_slot`, `test_broadcast_lap_during_copy_is_detected` | The two cross-thread races in the channel table above. |
-| runtime choice | `test_blocking_runtime_on_a_worker_thread_raises_nested_runtime_error` | A task on `WorkStealingRuntime`, and a shard on `PerCoreAsyncRuntime`, that build a `BlockingRuntime` get `NestedRuntimeError` with the full message. |
+| runtime choice | `test_blocking_runtime_on_a_worker_thread_raises_nested_runtime_error` | A shard on a marked worker of `PerCoreAsyncRuntime` (the shard marks it), and from step 4 a task on `WorkStealingRuntime`, that build a `BlockingRuntime` get `NestedRuntimeError` with the full message. |
 | runtime choice | the negative cases of `//:runtime_choice_lint`, and `test_known_use_row_for_a_clean_package_fails` | A library that names each runtime type fails the lint; a known-uses row for a package that no longer breaks the rule fails it too. |
 | conformance | `test_work_stealing_runtime_conforms_runtime` | `RUNTIME_MODEL == MODEL_WORK_STEALING`, `TASKS_ARE_THREAD_PINNED == False`, and generic code monomorphizes over it. |
 
@@ -842,6 +854,8 @@ Each step is one pull request in this repository. Each lists its first tests fro
     `secrets_conjur`, `smtp_client`, `webpush`, `wns`. Each call takes the reactor handle from its
     caller instead, and the package removes its row. A synchronous caller passes the reactor of the
     `BlockingRuntime` its program built.
+    `relay_sdk` is one more such library, and takes the same step. In `aws_core`'s step, the worker
+    threads of `PerCoreAsyncRuntime` start setting the "drives a runtime" mark.
     Tests: each package's existing tests, run with a caller-supplied runtime; for each, a case
     that calls it from a task on `WorkStealingRuntime` and finishes without `NestedRuntimeError`.
 

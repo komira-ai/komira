@@ -163,3 +163,28 @@ assert_true(wait_readable(server_fd, Int32(-1), -1))  # the byte arrived
 close_fd(server_fd)
 close_fd(client_fd)
 ```
+
+A runtime is never started on a thread that drives one. A thread that drives
+a runtime marks itself with `mark_thread_drives_runtime()` (no runtime's
+workers call it yet: `PerCoreAsyncRuntime`'s do not, because an engine scan of
+S3 objects still builds a `BlockingRuntime` on a worker); on a marked thread,
+building a `BlockingRuntime` or calling `block_on` raises `NestedRuntimeError`
+instead of blocking the worker and every task queued behind it.
+`refuse_nested_runtime(call)` is the check itself. The thread an example or a
+test runs on is not marked:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false -->
+```mojo
+from async_rt.runtime.nested_runtime import (
+    NestedRuntimeError,
+    refuse_nested_runtime,
+    thread_drives_runtime,
+)
+
+assert_false(thread_drives_runtime())
+refuse_nested_runtime("BlockingRuntime")  # returns: this thread drives no runtime
+assert_equal(
+    String(NestedRuntimeError(call="block_on")),
+    "NestedRuntimeError: block_on: cannot start a runtime on a thread that drives one",
+)
+```

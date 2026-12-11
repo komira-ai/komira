@@ -88,6 +88,20 @@ zig_test(
     zig = _ZIG,
 )
 
+# The action of the runtime_choice_lint rule (runtime_choice_lint.bzl, the
+# root package's //:runtime_choice_lint): a static executable built with the
+# pinned zig, behind its tests and the lexer's.
+zig_exe(
+    name = "runtime_choice_lint",
+    exec_compatible_with = TOOL_EXEC,
+    imports = ["mojo_tokens.zig"],
+    src = "runtime_choice_lint.zig",
+    unit_tests = [":mojo_tokens_test", ":runtime_choice_lint_test", _ZIG_VERSION],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = _ZIG,
+    visibility = ["PUBLIC"],
+)
+
 # The linters of the row the build tools run on (platforms/defs.bzl,
 # `tool_exec_name`): linux x86_64 on the farm, macOS arm64 for a build that runs
 # every action on a Mac.
