@@ -8,7 +8,8 @@ struct TarKind(Equatable, ImplicitlyCopyable, Writable):
     """An entry's type: the typeflag byte of its header, as it is. The
     values below are the ones POSIX and GNU name; the reader gives any
     other byte as it finds it (`TarKind(0)` is the type of an old regular
-    file). It writes the name of a value below, else `TYPEFLAG_<byte>`."""
+    file). It writes the name of a value below, else `TYPEFLAG_` and the
+    byte's decimal value (`TYPEFLAG_90` for `Z`)."""
 
     var typeflag: Int
 

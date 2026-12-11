@@ -36,7 +36,8 @@ struct TarErrorKind(Equatable, ImplicitlyCopyable, Writable):
     """A path is empty, or a path or a link target holds a NUL byte, which
     a header cannot hold."""
     comptime BAD_FIELD = TarErrorKind(8)
-    """A mode outside 0 to 0o7777, or a negative owner or time."""
+    """A mode outside 0 to 0o7777, a negative owner or time, or an owner of
+    2^62 or more."""
     comptime DUPLICATE_PATH = TarErrorKind(9)
     """The reproducible packer was given one path twice."""
 

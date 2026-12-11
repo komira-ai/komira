@@ -168,6 +168,16 @@ def test_a_size_padded_with_spaces_is_read() raises:
     _reseal(archive, 0)
     var got = _entries(archive^)
     assert_equal(got[0].size, 3)
+    # A tab before and a line end after are white space too.
+    var tabbed = _file("f", "abc")
+    _put(tabbed, 124, "\t\t\t\t\t\t\t\t3\n\0 ")
+    _reseal(tabbed, 0)
+    assert_equal(_entries(tabbed^)[0].size, 3)
+    # Twelve digits and no NUL: the whole field is the number.
+    var full = _file("f", "abc")
+    _put(full, 124, "000000000003")
+    _reseal(full, 0)
+    assert_equal(_entries(full^)[0].size, 3)
 
 
 def test_base256_sizes_are_read_and_negative_or_too_large_ones_refused() raises:

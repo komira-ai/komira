@@ -36,8 +36,9 @@ The two formats:
 Owner and time are written in octal while they fit their field and as a
 base-256 number from there, as the Rust `tar` crate writes them. The writer
 refuses only what a header cannot hold (an empty path, a NUL byte in a path
-or a target, a mode outside 0 to 0o7777, a negative owner or time), and it
-refuses before it writes a byte.
+or a target, a mode outside 0 to 0o7777, a negative owner or time, an owner
+of 2^62 or more, whose base-256 field a reader would take as negative), and
+it refuses before it writes a byte.
 
 The reproducible packer sorts the entries by path, bytewise, whatever order
 they are given in; every header has owner 0:0, no user or group name and
@@ -149,4 +150,36 @@ except e:
     text = String(e)
 assert_equal(kind, TarErrorKind.BAD_CHECKSUM)
 assert_equal(text, "tar: the header's checksum does not match its bytes, at byte 0")
+```
+
+A POSIX ustar archive with an owner and a time, read with a lower limit on
+long-name records:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from tar import (
+    MAX_RECORD_BYTES,
+    TarFormat,
+    TarHeader,
+    TarKind,
+    TarReader,
+    write_end,
+    write_entry,
+)
+
+var out = List[UInt8]()
+var data: List[UInt8] = [120]  # "x"
+var path = String("d") * 120 + "/file.txt"
+var header = TarHeader(
+    path, TarKind.REGULAR, 0o600, uid=1000, gid=1000, mtime=1800000000
+)
+write_entry(out, header, Span(data), TarFormat.USTAR)
+write_end(out)
+assert_equal(len(out), 4 * 512)  # no long-name record: the prefix field holds it
+
+assert_equal(MAX_RECORD_BYTES, 8192)
+var reader = TarReader(out^, max_record_bytes=1024)
+var entry = reader.next().value().copy()
+assert_equal(entry.path_text(), path)
+assert_equal(entry.mode, 0o600)
 ```

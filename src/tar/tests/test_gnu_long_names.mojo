@@ -217,6 +217,13 @@ def test_a_record_body_without_a_final_nul_is_kept_whole() raises:
     var kept = _entries(two^)
     assert_equal(len(kept[0].path), 4)
     assert_equal(Int(kept[0].path[3]), 0)
+    # A record with no data gives an empty path.
+    var empty = _record(TarKind.GNU_LONG_NAME, "")
+    empty.extend(_plain("header-name"))
+    write_end(empty)
+    var none = _entries(empty^)
+    assert_equal(len(none), 1)
+    assert_equal(len(none[0].path), 0)
 
 
 def main() raises:

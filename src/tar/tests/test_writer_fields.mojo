@@ -210,6 +210,24 @@ def test_bad_names_modes_owners_and_times_are_refused() raises:
     )
     assert_equal(time.kind, TarErrorKind.BAD_FIELD)
     assert_equal(String(time), "tar: the mtime -1 of 'f' is negative")
+    # The largest owner whose base-256 field does not read as negative is
+    # written and read back as a number; one more is refused.
+    var top_owner = (1 << 62) - 1
+    var owner = _write(
+        TarHeader("f", TarKind.REGULAR, 0o644, uid=top_owner, gid=top_owner),
+        TarFormat.GNU,
+    )
+    assert_equal(Int(owner[108]), 0xBF)
+    assert_equal(_first(owner^).path_text(), "f")
+    var over = _refused(
+        TarHeader("f", TarKind.REGULAR, 0o644, gid=1 << 62), TarFormat.GNU
+    )
+    assert_equal(over.kind, TarErrorKind.BAD_FIELD)
+    assert_equal(
+        String(over),
+        "tar: the gid 4611686018427387904 of 'f' is over 4611686018427387903,"
+        + " the largest its field holds",
+    )
     # The largest mode is written.
     var top = _write(TarHeader("f", TarKind.REGULAR, 0o7777), TarFormat.GNU)
     assert_equal(_text(top, 100, 8), "0007777\0")

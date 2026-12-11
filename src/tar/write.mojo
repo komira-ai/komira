@@ -31,6 +31,7 @@ from tar.header import (
     _BLOCK,
     _CHKSUM_AT,
     _GID_AT,
+    _INT_MAX,
     _LINK_AT,
     _MAGIC_AT,
     _MODE_AT,
@@ -48,6 +49,9 @@ from tar.header import (
 from tar.kind import TarKind
 
 comptime _MAX_MODE = 0o7777
+comptime _MAX_OWNER = (1 << 62) - 1
+"""The largest owner an 8-byte field holds as base-256: one more sets the
+bit a reader takes as the sign."""
 comptime _LONG_LINK_NAME = "././@LongLink"
 
 
@@ -108,7 +112,8 @@ def write_entry(
     """Appends the entry `header` with `data` to `out`, in `format`. Raises
     a `TarError` and writes nothing for an empty path, a NUL byte in the
     path or the target, a mode outside 0 to 0o7777, a negative owner or
-    time, and in `USTAR` a path or a target that does not fit."""
+    time, an owner of 2^62 or more (its base-256 field would read as
+    negative), and in `USTAR` a path or a target that does not fit."""
     var path = header.path.as_bytes()
     var link = header.link.as_bytes()
     _check(header)
@@ -179,16 +184,25 @@ def _check(header: TarHeader) raises TarError:
                 "the mode ", header.mode, " of '", header.path, "' is not within 0o7777"
             ),
         )
-    _not_negative(header.uid, "uid", header.path)
-    _not_negative(header.gid, "gid", header.path)
-    _not_negative(header.mtime, "mtime", header.path)
+    _in_range(header.uid, "uid", header.path, _MAX_OWNER)
+    _in_range(header.gid, "gid", header.path, _MAX_OWNER)
+    _in_range(header.mtime, "mtime", header.path, _INT_MAX)
 
 
-def _not_negative(value: Int, field: String, path: String) raises TarError:
+def _in_range(value: Int, field: String, path: String, top: Int) raises TarError:
+    """Refuses a negative `value`, and one over `top`."""
     if value < 0:
         raise _write_error(
             TarErrorKind.BAD_FIELD,
             String("the ", field, " ", value, " of '", path, "' is negative"),
+        )
+    if value > top:
+        raise _write_error(
+            TarErrorKind.BAD_FIELD,
+            String(
+                "the ", field, " ", value, " of '", path, "' is over ", top,
+                ", the largest its field holds",
+            ),
         )
 
 
