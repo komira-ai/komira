@@ -252,6 +252,34 @@ zig_exe(
     visibility = ["PUBLIC"],
 )
 
+# rt_entries (tools/rt_entries.zig): the entry-point check of
+# docs/design/static_mojo_programs.md section 3.3: a program's object may not
+# import a Mojo runtime entry point that the static runtime does not define, and
+# the entries table is compared with the archive, the fixture objects and the
+# runtime libraries. It reads objects with the `native_objects` module. Built
+# behind its unit tests.
+zig_test(
+    name = "rt_entries_unit",
+    exec_compatible_with = TOOL_EXEC,
+    imports = ["tools/rt_entries.zig"],
+    src = "tools/rt_entries_test.zig",
+    deps = ["komira//tools/build/native:native_objects"],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+)
+
+zig_exe(
+    name = "rt_entries",
+    exec_compatible_with = TOOL_EXEC,
+    src = "tools/rt_entries.zig",
+    target = exec_tool_target(),
+    deps = ["komira//tools/build/native:native_objects"],
+    unit_tests = [":rt_entries_unit", "komira//tools/build/toolchains:zig_next_version"],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = "komira//tools/build/toolchains:zig_next",
+    visibility = ["PUBLIC"],
+)
+
 # archive_files (tools/archive_files.zig): the `archive_files` rule's action
 # (archive.bzl): files out of a pinned archive, copied or with substitutions.
 # Built behind its unit tests; its cases are the archive_files targets of
