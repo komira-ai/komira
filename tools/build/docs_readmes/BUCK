@@ -1,0 +1,81 @@
+load("@komira//tools/build/mojo:toolchain.bzl", "zig_exe", "zig_test")
+load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64", "TOOL_EXEC")
+load(":defs.bzl", "DOCBLOCKS")
+
+# docs_readmes (README.md of this directory): runs docblocks over a package's README.md and holds what it finds and does to
+# what the README examples tool finds and does, block by block; and, as docblocks' Mojo program, builds and runs a README's
+# ```mojo block as the README gate builds and runs an example. Each package of src/ with an inline README gate runs it as
+# `:docs_readmes` (defs.bzl). Zig, as every build tool under tools/build is; the README examples tool's own reader of a
+# README's examples (//tools/build/readme_examples:examples) says what that tool takes from a README.
+
+_ZIG = "komira//tools/build/toolchains:zig_next"
+_ZIG_VERSION = "komira//tools/build/toolchains:zig_next_version"
+
+_SRCS = [
+    "agree.zig",
+    "agree_test.zig",
+    "cli.zig",
+    "cli_test.zig",
+    "report.zig",
+    "report_test.zig",
+    "shim.zig",
+    "shim_test.zig",
+]
+
+_DEPS = [
+    "//tools/build/markdown:markdown",
+    "//tools/build/readme_examples:examples",
+]
+
+# The unit tests (the `*_test.zig` files main.zig imports): the comparison, the report reader, the Mojo program's plan and
+# the commands over a fake machine.
+zig_test(
+    name = "docs_readmes_unit",
+    exec_compatible_with = TOOL_EXEC,
+    imports = _SRCS,
+    src = "main.zig",
+    deps = _DEPS,
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = _ZIG,
+)
+
+# Welded: no README is compared unless `:docs_readmes_unit` passed.
+zig_exe(
+    name = "docs_readmes",
+    exec_compatible_with = TOOL_EXEC,
+    imports = _SRCS,
+    src = "main.zig",
+    deps = _DEPS,
+    unit_tests = [":docs_readmes_unit", _ZIG_VERSION],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = _ZIG,
+    visibility = ["PUBLIC"],
+)
+
+# The stand-in for the README gate's build of an example that the driver test names in the Mojo program's arguments file.
+zig_exe(
+    name = "fake_compile",
+    exec_compatible_with = LINUX_X86_64,
+    src = "fake_compile.zig",
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = _ZIG,
+)
+
+# The differential test of the two tools end to end (driver_test.zig): `docs_readmes page` with the docblocks the build pins
+# over fixture READMEs: one both read the same way agrees; the disagreement fixture (fixtures/disagree.md), an example the
+# README examples tool passed and docblocks fails, is red naming the README and the line; a refused fence is red at its
+# line; an allow entry waives its line, and one that waives nothing is red. No target depends on it; the pull request check
+# builds it as a root of `//ci:pr`.
+zig_test(
+    name = "docblocks_agrees_with_readme_examples",
+    exec_compatible_with = LINUX_X86_64,
+    exec_tools = {
+        "DOCBLOCKS": DOCBLOCKS,
+        "DOCS_READMES": ":docs_readmes",
+        "FAKE_COMPILE": ":fake_compile",
+    },
+    data = {"fixtures": "fixtures"},
+    src = "driver_test.zig",
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = _ZIG,
+)

@@ -114,7 +114,8 @@ zig_exe(
 # tool that asks what the tool's `generate` would take from a README without
 # making programs of it: the graph check `readme_coverage`
 # (tools/build/selftest/graph/readme_coverage.zig) counts each README's
-# examples with it. Imported only once `:readme_examples_unit` passed.
+# examples with it, and docs_readmes (tools/build/docs_readmes) holds docblocks
+# to it. Imported only once `:readme_examples_unit` passed.
 zig_module(
     name = "examples",
     src = "examples.zig",
@@ -122,7 +123,10 @@ zig_module(
     imports = ["markers.zig"],
     deps = ["//tools/build/markdown:markdown"],
     unit_tests = [":readme_examples_unit"],
-    visibility = ["//tools/build/selftest/graph:"],
+    visibility = [
+        "//tools/build/docs_readmes:",
+        "//tools/build/selftest/graph:",
+    ],
 )
 
 # The exact output compare (output.zig) as a module, for a Zig tool that
