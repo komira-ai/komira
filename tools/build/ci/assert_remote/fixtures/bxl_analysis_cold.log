@@ -1,0 +1,22 @@
+[2026-12-11T06:00:26.597+00:00] RE Session: GRPC-SESSION-ID
+[2026-12-11T06:00:26.599+00:00] Build ID: 00000000-0000-0000-0000-000000000000
+darwin_analysis: komira//release:mopm_darwin_libs (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024) configured and analysed
+darwin_analysis: komira//release:darwin_src_libs (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024) is current, configured and analysed
+darwin_analysis: komira//release:mopm_release_artifacts (komira//tools/build/platforms:linux-x86_64#03cc1a891c89e4be) configured and analysed
+darwin_analysis: komira//tools/build/examples/python_binding:hello (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024) configured and analysed
+darwin_analysis: komira//tools/build/examples/python_binding:refuses_missing_lib (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024) configured and analysed
+darwin_analysis: komira//tools/build/examples/python_binding:refuses_wrong_add (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024) configured and analysed
+darwin_analysis: komira//tools/build/examples/python_binding:refuses_wrong_sum (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024) configured and analysed
+darwin_analysis: komira//python/docs/sql_tasks:examples_macos_arm64 (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024) configured and analysed
+darwin_analysis: komira//python/docs/tasks:examples_macos_arm64 (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024) configured and analysed
+darwin_analysis: komira//python/docs/tasks:examples_py311_macos_arm64 (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024) configured and analysed
+darwin_analysis: komira//python/docs/tasks:examples_py312_macos_arm64 (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024) configured and analysed
+darwin_analysis: komira//python/docs/tasks:examples_py314_macos_arm64 (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024) configured and analysed
+darwin_analysis: komira//node:package_macos_arm64 (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024) configured and analysed
+darwin_analysis: komira//node:install_test_macos_arm64 (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024) configured and analysed
+darwin_analysis: komira//node/docs/tasks:install_from_npmjs_macos_arm64 (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024) configured and analysed
+darwin_analysis: komira//node/docs/tasks:install_from_registry_macos_arm64 (komira//tools/build/platforms:darwin-arm64#7fd7ccfd5d5f8024) configured and analysed
+darwin_analysis: komira//release:npm_packages_macos_arm64 (komira//tools/build/platforms:linux-x86_64#03cc1a891c89e4be) configured and analysed
+darwin_analysis: the 35 Zig tools the closure runs are built for the platform each runs on
+[2026-12-11T06:00:28.827+00:00] Network: up 1.1MiB  down 18KiB  session GRPC-SESSION-ID
+BXL SUCCEEDED
