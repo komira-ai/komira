@@ -11,7 +11,8 @@
 # differ, another key type, a secret of the wrong length, public halves that
 # differ, a seed that does not make the stated public key, wrong padding,
 # bytes after the end, a wrong magic, text outside the armor, a body that is
-# not base64, and the file cut at every length.
+# not base64, and the file cut at every length. The secret the reader copies
+# out of the file holds only zeros once the key is made or refused.
 # =============================================================================
 
 from std.pathlib import Path
@@ -27,7 +28,7 @@ from ssh_keys import (
     parse_private_key,
     parse_public_key,
 )
-from ssh_keys.private_key import _crypto_public, _crypto_sign
+from ssh_keys.private_key import _crypto_public, _crypto_sign, _private_section
 
 comptime _DIR = "src/ssh_keys/tests/fixtures/"
 comptime BEGIN = "-----BEGIN OPENSSH PRIVATE KEY-----"
@@ -129,7 +130,8 @@ struct _Parts(Copyable, Movable):
         self.private_cut = 0
         self.trailing = List[UInt8]()
 
-    def bytes(self) -> List[UInt8]:
+    def section(self) -> List[UInt8]:
+        """The private section, as the file holds it."""
         var private = List[UInt8]()
         _put_u32(private, self.check_one)
         _put_u32(private, self.check_two)
@@ -146,12 +148,21 @@ struct _Parts(Copyable, Movable):
             _put_bytes(private, self.padding)
         for _ in range(self.private_cut):
             _ = private.pop()
+        return private^
+
+    def blob(self) -> List[UInt8]:
+        """The public key blob, as the file holds it."""
         var blob = List[UInt8]()
         _put_string(blob, _text(self.outer_type))
         _put_string(blob, self.outer_public)
         _put_bytes(blob, self.outer_trailing)
         for _ in range(self.outer_cut):
             _ = blob.pop()
+        return blob^
+
+    def bytes(self) -> List[UInt8]:
+        var private = self.section()
+        var blob = self.blob()
         var file = self.magic.copy()
         _put_string(file, _text(self.cipher))
         _put_string(file, _text(self.kdf))
@@ -441,6 +452,55 @@ def test_a_seed_crypto_refuses_is_a_crypto_refusal() raises:
     assert_true(Ed25519PublicKey(public) == Ed25519PrivateKey(_seed(9)).public_key())
     var message = _text("a message")
     assert_equal(len(_crypto_sign(Span(whole), Span(message))), 64)
+
+
+
+def _assert_only_zeros(secret: List[UInt8]) raises:
+    assert_equal(len(secret), 64)
+    for i in range(64):
+        assert_equal(Int(secret[i]), 0)
+
+
+def _refused_section(
+    parts: _Parts, mut secret: List[UInt8], message: String
+) raises:
+    try:
+        _ = _private_section(parts.section(), parts.blob(), secret)
+    except e:
+        assert_true(e.refusal == SshKeyRefusal.BAD_PRIVATE_KEY)
+        assert_equal(String(e), message)
+        return
+    raise Error("accepted")
+
+
+def test_the_secret_read_from_the_file_is_zeroed_when_read_or_refused() raises:
+    # The 64-byte secret the section's reader copies out holds only zeros
+    # after the key is made, and after each refusal that comes once the
+    # secret is read: wrong padding, public halves that differ.
+    var parts = _Parts(_seed(30))
+    var secret = List[UInt8]()
+    var key = _private_section(parts.section(), parts.blob(), secret)
+    assert_true(key.public_key().bytes()[0] == _public(_seed(30))[0])
+    _assert_only_zeros(secret)
+
+    var padded = _Parts(_seed(30))
+    padded.auto_padding = False
+    padded.padding.append(1)
+    padded.padding.append(2)
+    padded.padding.append(4)
+    var after_padding = List[UInt8]()
+    _refused_section(
+        padded,
+        after_padding,
+        "a private key file whose padding is not 1, 2, 3 and so on",
+    )
+    _assert_only_zeros(after_padding)
+
+    var halves = _Parts(_seed(30))
+    halves.outer_public = _public(_seed(31))
+    var after_halves = List[UInt8]()
+    _refused_section(halves, after_halves, "a private key whose public halves differ")
+    _assert_only_zeros(after_halves)
 
 
 def main() raises:

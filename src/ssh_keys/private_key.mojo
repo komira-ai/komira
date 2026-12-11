@@ -170,12 +170,15 @@ def _check_padding(padding: List[UInt8]) raises SshKeyError:
 
 
 def _private_section(
-    var private: List[UInt8], outer_blob: List[UInt8]
+    var private: List[UInt8],
+    outer_blob: List[UInt8],
+    mut secret: List[UInt8],
 ) raises SshKeyError -> Ed25519PrivateKey:
     """The key of the private section `private` of a file whose public key
-    blob is `outer_blob`. Zeroes its copies of the section."""
+    blob is `outer_blob`. The section's secret is read into `secret`, which
+    holds only zeros when this returns or raises; the section's copy is
+    zeroed too."""
     var read = _Reader(private^, _TRUNCATED)
-    var secret = List[UInt8]()
     var public = List[UInt8]()
     var seed = Array[UInt8, 32](fill=UInt8(0))
     try:
@@ -271,7 +274,8 @@ def parse_private_key(text: String) raises SshKeyError -> Ed25519PrivateKey:
             zeroize_list(private)
             raise _bad_private(_AFTER)
         read.wipe()
-        return _private_section(private^, outer_blob)
+        var secret = List[UInt8]()
+        return _private_section(private^, outer_blob, secret)
     except e:
         read.wipe()
         raise e^
