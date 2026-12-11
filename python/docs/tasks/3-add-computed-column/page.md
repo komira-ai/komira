@@ -1,6 +1,6 @@
 # How do I add a new column computed from other columns?
 
-Write the arithmetic as a `SELECT` expression with an alias, or pass a Series expression to `assign` (or `df["name"] = ...`) on a pandas-shaped frame, or an aliased expression to `with_columns` on a polars-shaped one.
+Pass a Series expression to `assign` (or `df["name"] = ...`) on a pandas-shaped frame, or an aliased expression to `with_columns` on a polars-shaped one.
 
 <!-- include example.py -->
 ```python
@@ -16,26 +16,19 @@ Path("orders.csv").write_text(
     "pad,4,2,6.0\n"
 )
 
-# SQL: each computed column is an expression with an alias in SELECT.
-# int + int is an int, int * float is a float, and / always gives a float.
-with komira.Session() as s:
-    s.register_csv("orders", "orders.csv")
-    rows = s.sql(
-        "SELECT item, qty + spare AS stock, price * qty AS total,"
-        " (qty + spare) / 2 AS half FROM orders ORDER BY item"
-    )
-    for row in rows.to_arrow().to_pylist():
-        print(row)
-
 # pandas-shaped: assign(name=...) returns a new frame, and df["name"] = ...
 # adds the column to the frame itself. Nothing runs until materialize().
+# int + int is an int, int * float is a float, and / always gives a float.
 df = komira.read_csv("orders.csv")
 df = df.assign(stock=df["qty"] + df["spare"], total=df["price"] * df["qty"])
 df["half"] = df["stock"] / 2
+out = df[["item", "stock", "total", "half"]].sort_values("item")
+rows = out.materialize().to_arrow().to_pylist()
+for row in rows:
+    print(row)
 print(df.columns)
 print(df.dtypes["stock"], df.dtypes["total"], df.dtypes["half"])
-out = df[["item", "stock", "total", "half"]].sort_values("item")
-print(out.materialize().to_arrow().to_pylist())
+print(rows)
 
 # polars-shaped: with_columns takes expressions named with alias.
 lf = kpl.scan_csv("orders.csv").with_columns(

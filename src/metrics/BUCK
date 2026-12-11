@@ -6,8 +6,9 @@ load("@komira//tools/build/package:conda.bzl", "conda_package")
 load(":buildrules.mojo.bzl", "mojo_package")
 
 # The metrics model: the per-operator MetricsSet, attribute-set interning, the
-# per-worker series and histogram tables with their export sweep, and the
-# EXPLAIN ANALYZE collector and renderer. It depends on containers (for
+# per-worker series and histogram tables with their export sweep, the
+# EXPLAIN ANALYZE collector and renderer, and labelled families with their
+# Prometheus text renderer. It depends on containers (for
 # `Slab[T]`), name_registry and hashing (name ids and the FNV-1a
 # constants), clock and atomic_alias (the atomic counters);
 # fork_join is a dev-dependency, because its tests fork real threads. It
