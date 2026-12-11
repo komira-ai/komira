@@ -38,7 +38,6 @@ from async_rt.work_stealing.task_cell import (
     TaskRef,
     TaskStep,
 )
-from async_rt.work_stealing.task_state import TaskState
 
 
 # -----------------------------------------------------------------------------
@@ -190,7 +189,10 @@ struct _WakeTask(SpawnableTask):
     var gate: Int32
 
     def __init__(
-        out self, var task: TaskRef[_Scripted], probe: ArcPointer[_Probe], gate: Int32
+        out self,
+        var task: TaskRef[_Scripted],
+        probe: ArcPointer[_Probe],
+        gate: Int32,
     ):
         self.task = task^
         self.probe = ArcPointer[_Probe](copy=probe)
@@ -279,21 +281,24 @@ def test_task_state_wake_while_running_reschedules_once() raises:
     _start_one_worker(rt)
     var handle = rt.spawner().spawn[_RunTask](_RunTask(first.take()))
     _wait_until(probe[].entered[], Int32(1))
+    # Read everything while the step is held, and assert after the release:
+    # a failed assert here would leave the worker held and the test hung.
     var running = task.state()
-    assert_true(running.is_running())
-    assert_false(running.is_notified())
-
-    assert_false(_queued(task.wake()))
+    var first_wake_queued = _queued(task.wake())
     var woken = task.state()
-    assert_true(woken.is_running())
-    assert_true(woken.is_notified())
-    assert_false(_queued(task.wake()))
-    assert_equal(task.state().bits(), woken.bits())
-
+    var second_wake_queued = _queued(task.wake())
+    var after_second = task.state()
     _raise(probe[].released[])
     var requeued = handle^.join()
     rt.shutdown()
 
+    assert_true(running.is_running())
+    assert_false(running.is_notified())
+    assert_false(first_wake_queued)
+    assert_true(woken.is_running())
+    assert_true(woken.is_notified())
+    assert_false(second_wake_queued)
+    assert_equal(after_second.bits(), woken.bits())
     assert_equal(requeued, 1)
     assert_equal(probe[].entered[].load(), Int32(2))
     var done = task.state()
@@ -306,8 +311,9 @@ def test_task_state_wake_while_running_reschedules_once() raises:
 
 def test_task_state_double_wake_queues_once() raises:
     """Two wakes of an idle task, from one thread and then from two threads
-    that start together: exactly one hands back a queue reference, and the
-    one run that follows parks the task without putting it back."""
+    (the worker and the test, in whichever order they come): exactly one
+    hands back a queue reference, and the one run that follows parks the
+    task without putting it back."""
     var probe = ArcPointer[_Probe](_Probe())
     var task = _new_task(probe, _script(_PARK, _DONE), hold_at=_NO_HOLD)
     var first = task.wake()
@@ -323,8 +329,9 @@ def test_task_state_double_wake_queues_once() raises:
     assert_false(parked.is_running())
     assert_false(parked.is_complete())
 
-    # Two threads wake the parked task at once, many times over: in every
-    # order the two can take, one wake queues it and the other does not.
+    # The worker and the test thread each wake a new task, many times over.
+    # The order is not forced; in either order one wake queues the task and
+    # the other does not.
     var rounds = 200
     var r = 0
     while r < rounds:
@@ -352,12 +359,10 @@ def test_task_state_wake_after_complete_does_nothing() raises:
     var failed = _new_task(probe, _script(_ERR), hold_at=_NO_HOLD)
     var rt = PerCoreAsyncRuntime[NoopSink](placement=PLACEMENT_FIXED)
     _start_one_worker(rt)
-    assert_equal(
-        rt.spawner().spawn[_RunTask](_RunTask(_take_queued(done.wake()))).join(), 0
-    )
-    assert_equal(
-        rt.spawner().spawn[_RunTask](_RunTask(_take_queued(failed.wake()))).join(), 0
-    )
+    var run_done = _RunTask(_take_queued(done.wake()))
+    assert_equal(rt.spawner().spawn[_RunTask](run_done^).join(), 0)
+    var run_failed = _RunTask(_take_queued(failed.wake()))
+    assert_equal(rt.spawner().spawn[_RunTask](run_failed^).join(), 0)
 
     var done_bits = done.state().bits()
     assert_true(done.state().is_complete())
@@ -410,7 +415,9 @@ def test_task_state_yield_requeues_and_clears_running() raises:
     """A step that yields puts the task back on the queue at once, with
     NOTIFIED set and RUNNING clear; its next step runs."""
     var probe = ArcPointer[_Probe](_Probe())
-    var task = _new_task(probe, _script(_YIELD, _YIELD, _DONE), hold_at=_NO_HOLD)
+    var task = _new_task(
+        probe, _script(_YIELD, _YIELD, _DONE), hold_at=_NO_HOLD
+    )
     var queued = _take_queued(task.wake())
     var again = queued^.run()
     assert_true(Bool(again))
@@ -486,16 +493,20 @@ def test_task_state_cancel_while_running_ends_it_on_its_next_run() raises:
     var task = _new_task(probe, _script(_PARK, _DONE), hold_at=0)
     var rt = PerCoreAsyncRuntime[NoopSink](placement=PLACEMENT_FIXED)
     _start_one_worker(rt)
-    var handle = rt.spawner().spawn[_RunTask](_RunTask(_take_queued(task.wake())))
+    var run = _RunTask(_take_queued(task.wake()))
+    var handle = rt.spawner().spawn[_RunTask](run^)
     _wait_until(probe[].entered[], Int32(1))
-    assert_false(_queued(task.cancel()))
+    # Read while the step is held; assert after the release (a failed assert
+    # here would leave the worker held).
+    var cancel_queued = _queued(task.cancel())
     var s = task.state()
-    assert_true(s.is_running())
-    assert_true(s.is_cancelled())
-    assert_true(s.is_notified())
     _raise(probe[].released[])
     var requeued = handle^.join()
     rt.shutdown()
+    assert_false(cancel_queued)
+    assert_true(s.is_running())
+    assert_true(s.is_cancelled())
+    assert_true(s.is_notified())
     assert_equal(requeued, 1)
     assert_equal(probe[].entered[].load(), Int32(1))
     assert_equal(_outcome(task).kind(), OUTCOME_CANCELLED)
@@ -503,17 +514,26 @@ def test_task_state_cancel_while_running_ends_it_on_its_next_run() raises:
 
 def test_task_state_done_step_wins_over_cancel_during_it() raises:
     """A cancel that comes while the final step runs does not discard the
-    step's result: the task completes with DONE and its value."""
+    step's result: the task completes with DONE and its value. The state
+    keeps CANCELLED: on a complete task the bit records that a cancel came,
+    and the outcome says how the task ended."""
     var probe = ArcPointer[_Probe](_Probe())
     var task = _new_task(probe, _script(_DONE), hold_at=0)
     var rt = PerCoreAsyncRuntime[NoopSink](placement=PLACEMENT_FIXED)
     _start_one_worker(rt)
-    var handle = rt.spawner().spawn[_RunTask](_RunTask(_take_queued(task.wake())))
+    var run = _RunTask(_take_queued(task.wake()))
+    var handle = rt.spawner().spawn[_RunTask](run^)
     _wait_until(probe[].entered[], Int32(1))
-    assert_false(_queued(task.cancel()))
+    var cancel_queued = _queued(task.cancel())
     _raise(probe[].released[])
-    assert_equal(handle^.join(), 0)
+    var requeued = handle^.join()
     rt.shutdown()
+    assert_false(cancel_queued)
+    assert_equal(requeued, 0)
+    var end = task.state()
+    assert_true(end.is_complete())
+    assert_true(end.is_cancelled())
+    assert_false(end.is_running())
     var outcome = _outcome(task)
     assert_equal(outcome.kind(), OUTCOME_DONE)
     assert_equal(outcome.take_value(), 1)

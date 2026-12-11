@@ -38,7 +38,11 @@ comptime STATE_CANCELLED: UInt64 = 8
 
 @fieldwise_init
 struct TaskState(Copyable, ImplicitlyCopyable, Movable):
-    """One reading of a task's state word."""
+    """One reading of a task's state word.
+
+    On a complete task CANCELLED records that a cancel came, not how the task
+    ended: a step that finished while the cancel arrived keeps its result.
+    The task's outcome says how it ended."""
 
     var _bits: UInt64
 
@@ -82,7 +86,12 @@ struct TaskStateWord(Movable):
 
     `Atomic` is not movable, so the word lives behind an `OwnedPointer`; the
     task cell that holds it is shared through `ArcPointer`, and every thread
-    that holds a reference reaches the same word."""
+    that holds a reference reaches the same word.
+
+    `wake` and `cancel` are for any holder. `start_run`, `to_idle`,
+    `to_yield` and `complete` are for the thread that holds the task's queue
+    reference and runs it (`Notified.run` in `task_cell.mojo`); each assumes
+    the state that reference guarantees and does not check it."""
 
     var _word: OwnedPointer[AtomicU64]
 
@@ -128,8 +137,8 @@ struct TaskStateWord(Movable):
                 return (cur & (STATE_RUNNING | STATE_NOTIFIED)) == 0
 
     def start_run(mut self) -> TaskState:
-        """`run`: NOTIFIED becomes RUNNING. Only the holder of the task's
-        queue reference calls it, so NOTIFIED is set and RUNNING is clear.
+        """`run`: NOTIFIED becomes RUNNING. Precondition: the caller holds the
+        task's queue reference, so NOTIFIED is set and RUNNING is clear.
         Returns the new state; when it is cancelled, the caller completes the
         task without a step."""
         while True:

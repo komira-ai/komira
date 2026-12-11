@@ -187,9 +187,9 @@ struct TaskRef[T: StealableTask](Movable):
 
     def wake(mut self) -> Optional[Notified[Self.T]]:
         """Wake the task. Returns its queue reference when the caller must put
-        it on a queue: the task was idle. Returns nothing when it is queued
-        already, when it is running (the runner requeues it after the step),
-        or when it is complete."""
+        it on a queue (or run it): the task was idle. Returns nothing when it
+        is queued already, when it is running (the runner requeues it after
+        the step), or when it is complete."""
         if self._cell[].state.wake():
             return Optional[Notified[Self.T]](self._notified())
         return Optional[Notified[Self.T]]()
@@ -221,7 +221,12 @@ struct TaskRef[T: StealableTask](Movable):
 
 
 struct Notified[T: StealableTask](Movable):
-    """The queue reference of a task. Running it consumes it."""
+    """The queue reference of a task. Running it consumes it.
+
+    It is made only by `TaskRef.wake`, `TaskRef.cancel` and `run` (its
+    constructor takes the private cell type). Whoever gets one must run it
+    or put it on a queue: dropping it leaves the task NOTIFIED with no queue
+    holding it, and no later wake queues it again."""
 
     var _cell: ArcPointer[_TaskCell[Self.T]]
 
