@@ -677,6 +677,9 @@ int komira_libc_munmap_anon(void *addr, long long length) {
 // The bytes of anonymous mappings alive now (see _anon_mapped_bytes).
 long long komira_libc_anon_mapped_bytes(void) {
     return atomic_load_explicit(&_anon_mapped_bytes, memory_order_relaxed);
+}
+
+// ---------------------------------------------------------------------------
 // Unix sockets and descriptor passing.
 //
 // Every socket made here is close-on-exec. A send never raises SIGPIPE: Linux
