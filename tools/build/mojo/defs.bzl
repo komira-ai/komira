@@ -46,6 +46,7 @@ load(":helpers.bzl", "HELPER_ATTRS", "helper_files")
 load(":readme.bzl", "readme_gate", "readme_kwargs")
 load(":run_check.bzl", "run_check_validation")
 load(":runs_on.bzl", "MojoDefinesInfo", "RUNS_ON_ATTRS", "setting_args", "with_setting_config")
+load(":sbom.bzl", "SBOM_ATTRS", "program_sbom")
 load(":setting_reads.bzl", "ENTRY_ATTRS", "setting_reads")
 load(":test_limit.bzl", "HANG_LIMIT_ATTRS", "TEST_LIMIT_ATTRS", "deadline_flags", "hang_limit_flags", "with_test_limit")
 load("@komira//tools/build/rerun:rerun.bzl", "RERUN_ATTRS", "rerun_env", "rerun_info")
@@ -518,7 +519,7 @@ def _binary_impl(ctx):
                 "shared": [DefaultInfo(default_output = shared)],
                 "run_check": [DefaultInfo(default_output = run_check)],
                 "runnable": [DefaultInfo(default_output = run_dir), RunInfo(args = command)],
-            },
+            } | program_sbom(ctx, _dep_closure(ctx)),  # sbom.bzl
         ),
         RunInfo(args = command),
         MojoRunnableInfo(binary = exe.basename, command = command, run_dir = run_dir),
@@ -537,7 +538,7 @@ _EXECUTABLE_ATTRS = {
 
 mojo_binary_rule = rule(
     impl = _binary_impl,
-    attrs = _EXECUTABLE_ATTRS | BINARY_DEFINE_ATTRS | HELPER_ATTRS | RUNS_ON_ATTRS | {
+    attrs = _EXECUTABLE_ATTRS | BINARY_DEFINE_ATTRS | HELPER_ATTRS | RUNS_ON_ATTRS | SBOM_ATTRS | {
         "optimization_level": attrs.string(default = SHIPPED_OPT_LEVEL),
         # When set, `[run_check]` fails unless the binary's stdout equals this;
         # it is then a validation, run by every build holding the binary.

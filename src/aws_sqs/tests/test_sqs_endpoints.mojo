@@ -43,6 +43,7 @@ from aws_sqs.aws_sqs import (
     SQSGetQueueAttributesRequest,
     SQSGetQueueUrlRequest,
     SQSReceiveMessageRequest,
+    SQSSendMessageRequest,
     SQSSetQueueAttributesRequest,
     build_delete_message_request,
     build_receive_message_request,
@@ -53,6 +54,7 @@ from aws_sqs.aws_sqs import (
     resolve_get_queue_attributes_endpoint,
     resolve_get_queue_url_endpoint,
     resolve_receive_message_endpoint,
+    resolve_send_message_endpoint,
     resolve_set_queue_attributes_endpoint,
 )
 from std.testing import assert_equal, assert_raises, assert_true
@@ -149,6 +151,7 @@ def _resolve_all(rules: EndpointRuleSet, config: SQSEndpointConfig) raises -> Re
     others.append(resolve_delete_queue_endpoint(rules, config, SQSDeleteQueueRequest(String(_Q))))
     others.append(resolve_get_queue_attributes_endpoint(rules, config, SQSGetQueueAttributesRequest(String(_Q))))
     others.append(resolve_get_queue_url_endpoint(rules, config, SQSGetQueueUrlRequest(String("jobs"))))
+    others.append(resolve_send_message_endpoint(rules, config, SQSSendMessageRequest(String(_Q), String("m"))))
     others.append(
         resolve_set_queue_attributes_endpoint(
             rules, config, SQSSetQueueAttributesRequest(String(_Q), Dict[String, String]())
