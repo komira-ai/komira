@@ -7,7 +7,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # azure_blob's test_azure_fs_scheme_read, which read through it),
 # parse_content_range and check_partial (a 206's Content-Range read and held
 # against the range asked for, for any server; objectstore_s3 calls them),
-# and an object-store HTTP adapter. It depends on http_core
+# a response body read in pieces of a fixed window (body_pieces.mojo;
+# test_body_pieces), and an object-store HTTP adapter. It depends on http_core
 # and not on http_server.
 #
 # The TLS tests read the certificates of http_core (exported there); the
@@ -59,6 +60,7 @@ mojo_library(
         "tests/test_body_drain_deadline.mojo",
         "tests/test_body_drain_deadline_survives_byte_dribble.mojo",
         "tests/test_body_frame_smoke.mojo",
+        "tests/test_body_pieces.mojo",
         "tests/test_body_replayable.mojo",
         "tests/test_broker_keepalive_reuse_across_ticks.mojo",
         "tests/test_bulk_extend_recv_buf.mojo",

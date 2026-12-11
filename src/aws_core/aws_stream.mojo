@@ -1,0 +1,240 @@
+# =============================================================================
+# aws_core/aws_stream.mojo -- the streaming transport
+# =============================================================================
+#
+# `AwsConnectorTransport` (aws_send.mojo) reads every response body whole, up
+# to the caller's `HttpClientConfig.max_response_body_bytes`, and takes the
+# request body as bytes. `AwsStreamingTransport` is the same transport for a
+# body of any size: the request body is a http_client `RequestBody` the HTTP
+# client draws from in pieces as it writes the wire, and the response body is
+# read in the pieces of a caller's `BodyPieceWindow` (http_client's
+# body_pieces.mojo), at most `window.pieces()` of them held at once.
+#
+# A request body states its length (`content_length() >= 0`): S3 takes no
+# chunked upload. The length is the request's one Content-Length; the
+# request's own bytes are empty, and a request that carries some is refused.
+#
+# AN ANSWER THAT IS NOT A 2XX IS READ WHOLE, up to the caller's cap, so its
+# error document can be read (`error_result()`, `aws_response_error_code`);
+# past the cap it is refused with `HttpError[BODY_TOO_LARGE]`. A 2XX is not
+# capped: its body passes in pieces, whatever its size. The connection is the
+# response's: it closes when the response is dropped.
+#
+# `send_sigv4_signed_streaming_request` signs one request and sends it. The
+# builder signs the payload hash it is given and never sees the body, so a
+# streamed body is signed `.unsigned()` or `.precomputed(hex)`; `.hashed()`
+# is refused for a body that is not empty (it would sign the hash of no
+# bytes).
+#
+# NO ATTEMPT IS RETRIED HERE. A streamed request body is drawn as it is sent
+# and is not there to send twice, and a response body handed out in pieces
+# cannot be taken back; so the caller, which can open its body again, decides
+# whether to send again (the retry classifier and loop of aws_retry.mojo and
+# retry take an `AwsAttempt` read from `error_result()`).
+#
+# The HTTP client runs on a `BlockingRuntime`: each call blocks its thread.
+# The request deadline of the caller's config (`request_timeout_us`) bounds
+# the whole exchange, the last piece of the body included.
+# =============================================================================
+
+from async_rt.cancellation.token import CancellationToken
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from http_client.body import RequestBody
+from http_client.body_pieces import (
+    BODY_PIECES_NO_TOTAL_CAP,
+    BodyPiece,
+    BodyPieceReader,
+    BodyPieceWindow,
+)
+from http_client.client import (
+    HttpClient,
+    HttpClientConfig,
+    build_streaming_request,
+)
+from http_client.header_map import HeaderMap
+from http_client.response_body import RecvRingBody, collect_body
+from http_core.transport.io_stream import Connector, IoStream
+from std.builtin.swap import swap
+
+from .aws_codec import aws_is_error_status
+from .aws_request import HttpResult
+from .aws_send import _http_method, _url_of
+from .credential import AwsCredential
+from .credential_transport import CredentialHttpRequest
+from .endpoint import AwsEndpoint
+from .signed_request import AwsPayloadSigning, build_sigv4_signed_request
+from .sigv4 import Header
+from .sources import AwsClock
+
+
+struct AwsStreamingResponse[S: IoStream](Movable, Deinitable):
+    """One answer of `AwsStreamingTransport.send`: its status and headers,
+    and either its body to read in pieces (a 2xx) or its error body, read
+    whole (any other status)."""
+
+    var status: Int
+    var _head: HttpResult
+    var _reader: Optional[BodyPieceReader[Self.S]]
+
+    def __init__(
+        out self,
+        var head: HttpResult,
+        var reader: Optional[BodyPieceReader[Self.S]],
+    ):
+        self.status = head.status
+        self._head = head^
+        self._reader = reader^
+
+    def header(self, name: String) -> String:
+        """The first value of `name` (case-insensitive), "" when absent."""
+        return self._head.header(name)
+
+    def is_error(self) -> Bool:
+        """Whether the status is not a 2xx."""
+        return aws_is_error_status(self.status)
+
+    def error_result(self) raises -> HttpResult:
+        """The failed answer, its error body read whole, as the buffered
+        transport returns it. Refuses a 2xx, whose body is read in pieces."""
+        if not self.is_error():
+            raise Error(
+                String("a ")
+                + String(self.status)
+                + " answer is not an error: read its body in pieces"
+            )
+        return self._head.copy()
+
+    def delivered_bytes(self) -> Int:
+        """The body bytes handed out in pieces so far."""
+        if self._reader:
+            return self._reader.value().delivered_bytes()
+        return 0
+
+
+struct AwsStreamingTransport[C: Connector](Movable, Deinitable):
+    """The streaming transport over http_client: one `HttpClient` on the
+    connector it is given, driven on its own `BlockingRuntime` (module
+    header)."""
+
+    var _client: HttpClient[Self.C]
+    var _rt: BlockingRuntime[NoopSink]
+    var _error_cap: Int
+
+    def __init__(out self, config: HttpClientConfig, var connector: Self.C) raises:
+        """A client from the caller's `config`, whose response cap bounds
+        an error body; a 2xx body passes in pieces, uncapped."""
+        self._error_cap = config.max_response_body_bytes
+        var streaming = config
+        streaming.max_response_body_bytes = BODY_PIECES_NO_TOTAL_CAP
+        self._client = HttpClient[Self.C](streaming, connector^)
+        self._rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+
+    def send[B: RequestBody](
+        mut self, req: CredentialHttpRequest, var body: B
+    ) raises -> AwsStreamingResponse[Self.C.Stream]:
+        """Send `req`, its body drawn from `body` in pieces, and return the
+        answer once its head arrives (module header). Refuses a request
+        that carries bytes of its own and a body of unknown length. Raises
+        when no answer arrives."""
+        if len(req.body) > 0:
+            raise Error(
+                "a streamed request carries its body in the stream, not in"
+                " the request"
+            )
+        if body.content_length() < 0:
+            raise Error(
+                "a streamed request body states its length; this one does not"
+            )
+        var headers = HeaderMap()
+        for i in range(len(req.headers)):
+            # The body states the one Content-Length the head carries.
+            if req.headers[i].name.lower() == "content-length":
+                continue
+            headers.append(req.headers[i].name.copy(), req.headers[i].value.copy())
+        var creq = build_streaming_request[B](
+            _http_method(req.method), _url_of(req), headers^, body^
+        )
+        ref reactor = self._rt.reactor()
+        var resp = self._client.send[BlockingRuntime[NoopSink], B](creq^, reactor)
+        var status = Int(resp.status)
+        var entries = resp.headers.entries()
+        var reader = Optional[BodyPieceReader[Self.C.Stream]]()
+        var error_body = List[UInt8]()
+        if aws_is_error_status(status):
+            resp.body.set_max_body_bytes(self._error_cap)
+            var tok = CancellationToken.never()
+            error_body = collect_body[BlockingRuntime[NoopSink], Self.C.Stream](
+                resp.body, reactor, tok
+            )
+        else:
+            # The body leaves the response by a swap with an empty one.
+            var body = RecvRingBody[Self.C.Stream].from_buffered_bytes(
+                List[UInt8]()
+            )
+            swap(body, resp.body)
+            reader = BodyPieceReader[Self.C.Stream](body^)
+        var head = HttpResult(status, error_body^)
+        for i in range(len(entries)):
+            head.add_header(entries[i].name.copy(), entries[i].value.copy())
+        return AwsStreamingResponse[Self.C.Stream](head^, reader^)
+
+    def next_piece(
+        mut self,
+        mut resp: AwsStreamingResponse[Self.C.Stream],
+        mut window: BodyPieceWindow,
+    ) raises -> Optional[BodyPiece]:
+        """The next piece of `resp`'s body, lent from `window`, or None at
+        its end (and at once for an error answer, whose body was read
+        whole). Raises, reading nothing, when every piece of `window` is
+        held; raises the body's error when a read fails."""
+        if not resp._reader:
+            return None
+        ref reactor = self._rt.reactor()
+        var tok = CancellationToken.never()
+        return resp._reader.value().next_piece[BlockingRuntime[NoopSink]](
+            window, reactor, tok
+        )
+
+
+def send_sigv4_signed_streaming_request[
+    C: Connector, K: AwsClock, B: RequestBody
+](
+    mut transport: AwsStreamingTransport[C],
+    mut clock: K,
+    method: String,
+    cred: AwsCredential,
+    region: String,
+    service: String,
+    endpoint: AwsEndpoint,
+    uri: String,
+    content_type: String,
+    var body: B,
+    extra: List[Header],
+    payload: AwsPayloadSigning,
+) raises -> AwsStreamingResponse[C.Stream]:
+    """Sign `method uri` for (`region`, `service`) with `cred` at `clock`'s
+    time, with `payload` as its payload hash, and send it once through
+    `transport`, its body drawn from `body` (module header). Refuses
+    `.hashed()` for a body that is not empty, and what
+    `AwsStreamingTransport.send` refuses."""
+    if payload.is_hashed() and body.content_length() != 0:
+        raise Error(
+            "a streamed request body is signed .unsigned() or .precomputed(),"
+            " never .hashed(): the request builder never holds its bytes"
+        )
+    var none = List[UInt8]()
+    var req = build_sigv4_signed_request(
+        method,
+        cred,
+        region,
+        service,
+        endpoint,
+        uri,
+        content_type,
+        Span(none),
+        extra,
+        clock,
+        payload,
+    )
+    return transport.send(req, body^)
