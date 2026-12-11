@@ -1,0 +1,59 @@
+load("@komira//tools/build/mojo:proto.bzl", "mojo_proto_library")
+
+# mojo_proto_library's `module_names` refusals (test 23), each with the
+# wording of mojo_gcp_client's, since both rules call one check
+# (check_module_names, tools/build/mojo/proto.bzl). Rows of the self-test
+# scenario //tools/build/selftest:analysis_refusals_proto. None has committed
+# sources: `<name>` is refused through `<name>_gen`, at analysis.
+
+# Without `module_names` the two maintenance.proto files would both be
+# maintenance.mojo in the flat package.
+mojo_proto_library(
+    name = "maintenance_unrenamed",
+    srcs = [
+        "agent/v1/maintenance.proto",
+        "operator/v1/maintenance.proto",
+    ],
+)
+
+# An entry for a file the target does not generate renames nothing, so a
+# misspelt path is refused rather than ignored.
+mojo_proto_library(
+    name = "maintenance_stray",
+    srcs = [
+        "agent/v1/maintenance.proto",
+        "operator/v1/maintenance.proto",
+    ],
+    module_names = {
+        "agent/v1/maintenance.proto": "agent_maintenance",
+        "operator/v1/maintenance.proto": "operator_maintenance",
+        "operator/v2/maintenance.proto": "operator_v2_maintenance",
+    },
+)
+
+# A module name with a `.` would be imported as a package and a module.
+mojo_proto_library(
+    name = "maintenance_not_a_module",
+    srcs = [
+        "agent/v1/maintenance.proto",
+        "operator/v1/maintenance.proto",
+    ],
+    module_names = {
+        "agent/v1/maintenance.proto": "agent.maintenance",
+        "operator/v1/maintenance.proto": "operator_maintenance",
+    },
+)
+
+# `_parts` is the directory of the parts of a split module in every generated
+# package, never a module of its own.
+mojo_proto_library(
+    name = "maintenance_parts",
+    srcs = [
+        "agent/v1/maintenance.proto",
+        "operator/v1/maintenance.proto",
+    ],
+    module_names = {
+        "agent/v1/maintenance.proto": "_parts",
+        "operator/v1/maintenance.proto": "operator_maintenance",
+    },
+)

@@ -1,0 +1,7 @@
+syntax = "proto3";
+
+package example.agent.v1;
+
+message Host {
+  string name = 1;
+}
