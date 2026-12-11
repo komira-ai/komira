@@ -155,7 +155,7 @@ def test_each_input_changes_the_tag() raises:
     assert_not_equal(_rfc(parallelism=2), _RFC_TAG)
     # The tag length is hashed into H0: 31 bytes are not a prefix of 32.
     var t31 = _rfc(tag_bytes=31)
-    assert_equal(len(t31), 62)
+    assert_equal(t31.byte_length(), 62)
     assert_not_equal(
         t31, "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e6"
     )
@@ -163,13 +163,13 @@ def test_each_input_changes_the_tag() raises:
 
 def test_smallest_accepted_inputs() raises:
     # A 16-byte tag, the least libsodium writes.
-    assert_equal(len(_rfc(tag_bytes=16)), 32)
+    assert_equal(_rfc(tag_bytes=16).byte_length(), 32)
     # An 8-byte salt, the least libsodium reads.
-    assert_equal(len(_rfc(salt="0202020202020202")), 64)
+    assert_equal(_rfc(salt="0202020202020202").byte_length(), 64)
     # 8 KiB a lane: 32 KiB in 4 lanes is the RFC vector itself; 8 in 1.
-    assert_equal(len(_rfc(memory_kib=8, parallelism=1)), 64)
+    assert_equal(_rfc(memory_kib=8, parallelism=1).byte_length(), 64)
     # One pass.
-    assert_equal(len(_rfc(iterations=1)), 64)
+    assert_equal(_rfc(iterations=1).byte_length(), 64)
 
 
 def test_libsodium_refusals_are_named() raises:
