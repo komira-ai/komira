@@ -1,6 +1,6 @@
 # How do I compare each row with the previous row (lag, lead, change)?
 
-In SQL use the window functions `lag` and `lead`, and take the change as `x - lag(x) OVER (...)` in the same SELECT; on a sorted pandas-shaped frame use `shift()`, `diff()` and `pct_change()` of a column, and in `komira.pl` `shift()` and `diff()`.
+On a sorted frame use `shift()`, `diff()` and `pct_change()` of a column, in the pandas shape or in `komira.pl` (`shift()` and `diff()`); `shift(-1)` looks one row ahead.
 
 <!-- include example.py -->
 ```python
@@ -12,22 +12,18 @@ import komira.pl as kpl
 # Daily sales, one row per step t.
 Path("sales.csv").write_text("t,sales\n1,10\n2,13\n3,13\n4,9\n")
 
-# SQL: lag looks at the previous row in the window's order, lead at the next
-# one; both read NULL where there is no such row. The change from the
-# previous row is the value minus its lag.
-with komira.Session() as s:
-    s.register_csv("sales", "sales.csv")
-    for row in s.sql(
-        "SELECT t, sales,"
-        " lag(sales) OVER (ORDER BY t) AS prev,"
-        " lead(sales) OVER (ORDER BY t) AS nxt,"
-        " sales - lag(sales) OVER (ORDER BY t) AS change"
-        " FROM sales ORDER BY t"
-    ).to_arrow().to_pylist():
-        print(row)
+# polars-shaped: sort the frame, then shift(1) looks at the previous row,
+# shift(-1) at the next one and diff() is the change from the previous row.
+# Where there is no such row the value is None; diff keeps the int type.
+lf = kpl.scan_csv("sales.csv").sort("t").with_columns(
+    kpl.col("sales").shift(1).alias("prev"),
+    kpl.col("sales").shift(-1).alias("nxt"),
+    kpl.col("sales").diff().alias("change"),
+)
+for row in lf.collect().to_arrow().to_pylist():
+    print(row)
 
-# pandas-shaped: sort the frame, then shift, diff and pct_change of a column.
-# shift(-1) looks one row ahead; diff and pct_change answer floats, as pandas.
+# pandas-shaped: the same on a sorted frame; diff and pct_change answer floats, as pandas.
 df = komira.read_csv("sales.csv").sort_values("t")
 changes = df.assign(
     prev=df["sales"].shift(1),
@@ -39,7 +35,7 @@ for row in changes.materialize().to_arrow().to_pylist():
     row["pct"] = None if row["pct"] is None else round(row["pct"], 4)
     print(row)
 
-# polars-shaped: shift and diff on a sorted frame; diff keeps the int type.
+# polars-shaped again, without the next row: the same shift and diff.
 lf = kpl.scan_csv("sales.csv").sort("t").with_columns(
     kpl.col("sales").shift(1).alias("prev"),
     kpl.col("sales").diff().alias("change"),
@@ -68,10 +64,7 @@ Output:
 
 ## Notes
 
-- `lag(x)` is the value of `x` one row back in the window's order, and `lead(x)` one row ahead; `lag(x, 2)` goes two rows back, and `lag(x, 1, 0)` reads 0 instead of NULL where there is no such row.
-- The order is the one in `OVER (ORDER BY ...)`; add `PARTITION BY k` to compare within each group, so the first row of every group has no previous row.
-- A row with no previous (or next) row reads NULL, and so does its change.
-- A window function can sit inside an expression: `sales - lag(sales) OVER (ORDER BY t)` is the change in one SELECT item.
+- A row with no previous (or next) row reads `None`, and so does its change.
 - The pandas-shaped verbs read the frame's sort as the row order, so sort first: on a frame that is not sorted, `df["sales"].shift(1)` is refused with `UnsupportedOperation`, as `rolling` is. `shift(n)` goes `n` rows back and `shift(-n)` `n` rows ahead; `diff(n)` is `x - x.shift(n)` and `pct_change(n)` is `x / x.shift(n) - 1`, and both answer float64, as pandas does for an integer column. A previous value of 0 gives `inf`, `-inf` or `NaN` in `pct_change`, as pandas divides.
 - `shift` keeps the column's type, so the frame's `prev` above is an integer column with a NULL; pandas itself holds that column as float64 with `NaN`, which is what `to_pandas()` gives. `fill_value`, `freq` and `suffix` are refused by name.
 - In `komira.pl`, `shift` and `diff` read the frame's sort, or `.over(..., order_by=...)`, and `diff` keeps the integer type as polars does. `diff(null_behavior="drop")` is refused by name.
