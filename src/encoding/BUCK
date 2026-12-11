@@ -4,8 +4,9 @@ load("@komira//tools/build/package:conda.bzl", "conda_package")
 load(":buildrules.mojo.bzl", "mojo_package")
 
 # Binary-to-text encodings (base64, base64url, base32, hex) and PEM armor
-# (RFC 7468) in Mojo with no dependencies. The codecs decode in constant
-# time; the PEM armor scan does not. The one call into C is `wipe_bytes`
+# (RFC 7468) in Mojo with no dependencies, and `application/x-www-form-urlencoded`
+# by the WHATWG URL Standard. The codecs decode in constant time; the PEM armor
+# scan and the form encoding do not. The one call into C is `wipe_bytes`
 # (src/encoding/codec.mojo), which zeroes decoded secrets through
 # libc's `explicit_bzero` (`memset_s` on macOS): libc symbols only, so the
 # package has no native archive. See src/encoding/__init__.mojo.

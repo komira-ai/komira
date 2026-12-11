@@ -1,7 +1,9 @@
-"""Binary-to-text encodings: base64, base64url, base32, hex, and PEM armor.
+"""Binary-to-text encodings: base64, base64url, base32, hex, and PEM armor;
+and `application/x-www-form-urlencoded`.
 
 Pure Mojo, no dependencies. Every function takes and returns safe types:
-`Span[UInt8]` (or `String`) in, `String` or `List[UInt8]` out.
+`Span[UInt8]` (or `String`, or `List[FormPair]`) in, `String`,
+`List[UInt8]` or `List[FormPair]` out.
 
 | scheme | encode | decode |
 |---|---|---|
@@ -10,6 +12,7 @@ Pure Mojo, no dependencies. Every function takes and returns safe types:
 | base32 (RFC 4648 section 6) | `base32_encode` (padded), `base32_encode_nopad` | `base32_decode` (either case, padded or not) |
 | hex (RFC 4648 section 8) | `hex_encode` (lower case) | `hex_decode` (either case) |
 | PEM (RFC 7468) | `pem_encode` (64-symbol lines) | `pem_decode` (first block, label required), `pem_label` |
+| `application/x-www-form-urlencoded` (WHATWG URL Standard, section 5) | `form_urlencoded_encode` (`FormPair`s to text) | `form_urlencoded_decode` (lenient: never fails) |
 
 PEM is armor around strict base64: `pem.mojo` states which whitespace and
 surrounding text it accepts (RFC 7468 section 3 lax body, boundaries on
@@ -17,16 +20,22 @@ lines of their own, BEGIN and END labels equal) and refuses the rest with
 `InvalidBoundary` or `LabelMismatch`, or the base64 error of the body, each
 with a position in the PEM text and no byte of it.
 
-Decoding is strict. It rejects, with a named error giving the byte position
-(see `errors.mojo`): any byte outside the alphabet, INCLUDING whitespace and
-line breaks (RFC 4648 section 3.3); `=` anywhere but the trailing padding; padding
+The form encoding is the exception to what follows: `form_urlencoded.mojo`
+decodes as the URL Standard and the Rust `form_urlencoded` crate do, keeping
+a `%` that two hex digits do not follow and writing U+FFFD for bytes that are
+not UTF-8, and it is not constant time.
+
+Every other decoder is strict. It rejects, with a named error giving the
+byte position (see `errors.mojo`): any byte outside the alphabet, INCLUDING
+whitespace and line breaks (RFC 4648 section 3.3); `=` anywhere but the trailing padding; padding
 that is missing where required, present where not allowed, or incomplete; a
 symbol count no input encodes to; and non-zero unused bits in the last symbol
 (RFC 4648 section 3.5), so every accepted input is the unique canonical encoding of
 its output. Nothing is ever skipped. An error message never contains input
 bytes.
 
-Constant time. Decoding (and encoding) does no table lookup and no branch on
+Constant time, for every scheme but the form encoding. Decoding (and
+encoding) does no table lookup and no branch on
 the data: symbols map to values by arithmetic range checks, the way
 BoringSSL's constant-time base64 decoder does, and validity is accumulated
 into a mask that is tested once, after the whole input has been processed.
@@ -63,6 +72,11 @@ from .pem import (
     PEM_LABEL_ENCRYPTED_PRIVATE_KEY,
     PEM_LABEL_PUBLIC_KEY,
     PEM_LINE_SYMBOLS,
+)
+from .form_urlencoded import (
+    FormPair,
+    form_urlencoded_decode,
+    form_urlencoded_encode,
 )
 from .errors import (
     INVALID_CHARACTER,

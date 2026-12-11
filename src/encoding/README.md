@@ -2,7 +2,8 @@
 
 Binary-to-text encodings in pure Mojo, with no dependencies: base64 and
 base64url (RFC 4648 sections 4 and 5), base32 (section 6), hex (section 8),
-and PEM armor (RFC 7468).
+and PEM armor (RFC 7468); and `application/x-www-form-urlencoded`, by the
+WHATWG URL Standard.
 
 Encoders take bytes (`Span[UInt8]`) and return a `String`. Decoders take a
 `String` or bytes and return `List[UInt8]`. Decoding is strict: a byte
@@ -10,7 +11,9 @@ outside the alphabet (whitespace included), misplaced or missing padding, a
 length no input encodes to, or non-zero unused bits in the last symbol is
 refused with a named error that gives the byte position. Decoding runs in
 constant time with respect to the data; the package docstring states the
-limits of that claim.
+limits of that claim. The form encoding is the exception to this paragraph:
+it works on `FormPair`s, its decoder is lenient and never fails, and it is
+not constant time (see "Forms" below).
 
 Every example below runs as a test when the package is built, so it cannot
 go stale.
@@ -72,6 +75,42 @@ except e:
     refused = True
     assert_equal(error_kind(e), LABEL_MISMATCH)
 assert_true(refused)
+```
+
+## Forms: `application/x-www-form-urlencoded`
+
+`form_urlencoded_encode` writes `FormPair`s as the WHATWG URL Standard's
+serializer does: a space is `+`, ASCII letters, digits and `*-._` are kept,
+and every other byte of the UTF-8 is `%XX` in upper case. This is the query
+of a URL and the body of an HTML form.
+
+`form_urlencoded_decode` reads a query string or a form body, from a `String`
+or from bytes, as the URL Standard's parser and the Rust `form_urlencoded`
+crate do. It never fails: empty pieces are skipped, a repeated name is kept,
+a `%` that two hex digits do not follow stays as it is, and bytes that are
+not UTF-8 become U+FFFD, one for each ill-formed subsequence. It is not
+constant time, and it sets no length limit; a caller that needs one sets it
+on its input.
+
+```mojo
+from encoding import FormPair, form_urlencoded_decode, form_urlencoded_encode
+from std.testing import assert_equal, assert_true
+
+var pairs: List[FormPair] = [
+    FormPair("redirect_uri", "https://example.com/cb"),
+    FormPair("q", "a b+é"),
+]
+assert_equal(
+    form_urlencoded_encode(pairs),
+    "redirect_uri=https%3A%2F%2Fexample.com%2Fcb&q=a+b%2B%C3%A9",
+)
+
+var got = form_urlencoded_decode("q=1&&q=2&bad=%zz&utf8=%E2%82")
+assert_equal(len(got), 4)
+assert_true(got[0] == FormPair("q", "1"))
+assert_true(got[1] == FormPair("q", "2"))
+assert_true(got[2] == FormPair("bad", "%zz"))
+assert_true(got[3] == FormPair("utf8", "�"))
 ```
 
 ## Errors
