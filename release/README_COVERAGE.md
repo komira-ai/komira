@@ -311,6 +311,7 @@ Run by nobody:
 | [`supervisor_proto`](../src/supervisor_proto/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`sync`](../src/sync/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`table_store`](../src/table_store/README.md) | no | no | mojo_library | yes | build gate |
+| [`tar`](../src/tar/README.md) | no | no | mojo_library | yes | build gate |
 | [`telemetry_read`](../src/telemetry_read/README.md) | no | no | mojo_library | yes | build gate |
 | [`telemetry_store`](../src/telemetry_store/README.md) | no | no | mojo_library | yes | build gate |
 | [`test_run_id`](../src/test_run_id/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |

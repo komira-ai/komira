@@ -72,7 +72,7 @@ def _head(archive: List[UInt8], count: Int) -> List[UInt8]:
     return out^
 
 
-def _entries(var archive: List[UInt8]) raises -> List[TarEntry]:
+def _entries(var archive: List[UInt8]) raises TarError -> List[TarEntry]:
     var reader = TarReader(archive^)
     var out = List[TarEntry]()
     while True:
