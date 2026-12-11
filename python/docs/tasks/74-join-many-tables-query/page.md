@@ -1,6 +1,6 @@
 # How do I join many tables in one query?
 
-Chain `JOIN ... ON` clauses in one SQL query, or chain `merge` calls on pandas-shaped frames; each step joins one more table to the result so far.
+Chain `merge` calls on a pandas-shaped frame; each step joins one more table to the result so far.
 
 <!-- include example.py -->
 ```python
@@ -20,22 +20,8 @@ Path("customers.csv").write_text("customer_id,name,region_id\n1,Ana,100\n2,Bo,20
 Path("products.csv").write_text("product_id,product\n10,pen\n11,ink\n")
 Path("regions.csv").write_text("region_id,region\n100,north\n200,south\n")
 
-with komira.Session() as s:
-    # SQL: one JOIN ... ON per extra table, each joined to a table already named.
-    for name in ("orders", "customers", "products", "regions"):
-        s.register_csv(name, f"{name}.csv")
-    rows = s.sql(
-        "SELECT order_id, name, product, region, qty"
-        " FROM orders AS o"
-        " JOIN customers AS c ON o.customer_id = c.customer_id"
-        " JOIN products AS p ON o.product_id = p.product_id"
-        " JOIN regions AS r ON c.region_id = r.region_id"
-        " ORDER BY order_id"
-    )
-    for row in rows.to_arrow().to_pylist():
-        print(row)
-
-# pandas-shaped: chain merge calls, each on the key the two sides share.
+# pandas-shaped: chain merge calls, one per extra table, each on the key the
+# two sides share.
 joined = (
     komira.read_csv("orders.csv")
     .merge(komira.read_csv("customers.csv"), on="customer_id")
@@ -43,7 +29,10 @@ joined = (
     .merge(komira.read_csv("regions.csv"), on="region_id")
 )
 out = joined[["order_id", "name", "product", "region", "qty"]]
-print(out.sort_values("order_id").materialize().to_arrow().to_pylist())
+rows = out.sort_values("order_id").materialize().to_arrow().to_pylist()
+for row in rows:
+    print(row)
+print(rows)
 ```
 
 Output:
@@ -59,11 +48,10 @@ Output:
 
 ## Notes
 
-- In SQL every `JOIN` after the first names a table already in the query, so the tables can form a chain (orders, customers, regions) or a star (orders with products). Qualify a column that two tables share, as `o.customer_id`.
-- A column name only one table has needs no qualifier, so the `SELECT` list above names none.
+- Every `merge` after the first joins a frame to the result so far, so the tables can form a chain (orders, customers, regions) or a star (orders with products).
 - In the frame, `merge` joins on the column the two sides share; give `on=` the key of each step. A column both sides hold that is not a key gets the suffixes `_x` and `_y`, so name distinct columns or pass `suffixes=`.
-- A join matches a NULL key to nothing, as SQL's `=` does, in the frame too (not as pandas does).
-- Neither way promises a row order: sort the answer with `ORDER BY` or `sort_values`.
+- A join matches a NULL key to nothing (not as pandas does).
+- A join promises no row order: sort the answer with `sort_values`.
 
 ## Related
 
