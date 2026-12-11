@@ -30,7 +30,7 @@ async code is built from, in one package:
   `stream` (a `Stream[T]` trait and adapters), `morsel` (`MorselPool`) and
   `runtime` (`PerCoreAsyncRuntime`, `Worker`).
 - `work_stealing`: the first pieces of the work-stealing runtime
-  ([design](../../docs/design/work_stealing_runtime.md)): a task cell whose
+  ([design](https://github.com/komira-ai/komira/blob/main/docs/design/work_stealing_runtime.md)): a task cell whose
   atomic state word lets any thread wake, cancel or run the task
   (`TaskRef`, `Notified`), and the `StealableTask` trait a task's body
   states. There is no runtime on it yet: whoever holds a `Notified` runs it.
