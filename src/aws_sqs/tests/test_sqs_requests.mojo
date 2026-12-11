@@ -6,7 +6,9 @@
 # operation, in the shapes the Amazon SQS API reference documents for its
 # JSON protocol: a queue created with attributes and tags, a queue looked
 # up by name (and in another account), its attributes read and set, a
-# long-poll receive, a message deleted, a queue deleted.
+# long-poll receive, a message deleted, a queue deleted, a message sent (to a
+# FIFO queue with its group and deduplication ids, with only its body, and
+# with a delay and attributes).
 from aws_sqs.aws_sqs import (
     SQSQUEUE_ATTRIBUTE_NAME_ALL,
     SQSQUEUE_ATTRIBUTE_NAME_APPROXIMATE_NUMBER_OF_MESSAGES,
@@ -17,7 +19,10 @@ from aws_sqs.aws_sqs import (
     SQSDeleteQueueRequest,
     SQSGetQueueAttributesRequest,
     SQSGetQueueUrlRequest,
+    SQSMessageAttributeValue,
+    SQSMessageSystemAttributeValue,
     SQSReceiveMessageRequest,
+    SQSSendMessageRequest,
     SQSSetQueueAttributesRequest,
     build_create_queue_request,
     build_delete_message_request,
@@ -25,6 +30,7 @@ from aws_sqs.aws_sqs import (
     build_get_queue_attributes_request,
     build_get_queue_url_request,
     build_receive_message_request,
+    build_send_message_request,
     build_set_queue_attributes_request,
 )
 from aws_core import AwsRequest
@@ -181,6 +187,68 @@ def test_delete_queue() raises:
     assert_equal(req.body_text(), '{"QueueUrl":"' + String(_QUEUE) + '"}')
 
 
+def test_send_message_fifo() raises:
+    var input = SQSSendMessageRequest(
+        String(_QUEUE) + ".fifo", String('{"Records":[{"EventSource":"aws:sns"}]}')
+    )
+    input.set_message_deduplication_id(String("dedup-0001"))
+    input.set_message_group_id(String("alarms"))
+    var req = build_send_message_request(input)
+    _check_envelope(req, String("SendMessage"))
+    # The body is a JSON string, escaped; the ids follow it in the model's
+    # order (deduplication id, then group id), not the order they were set.
+    assert_equal(
+        req.body_text(),
+        '{"QueueUrl":"' + String(_QUEUE)
+        + '.fifo","MessageBody":"{\\"Records\\":[{\\"EventSource\\":\\"aws:sns\\"}]}",'
+        + '"MessageDeduplicationId":"dedup-0001","MessageGroupId":"alarms"}',
+    )
+
+
+def test_send_message_body_only() raises:
+    # The notifier's dead letter: a standard queue, the body alone. A
+    # newline, a tab and a non-ASCII byte in the body: the escapes JSON
+    # needs, and UTF-8 copied as it is.
+    var req = build_send_message_request(
+        SQSSendMessageRequest(String(_QUEUE), String("line one\n\tcafé"))
+    )
+    _check_envelope(req, String("SendMessage"))
+    assert_equal(
+        req.body_text(),
+        '{"QueueUrl":"' + String(_QUEUE) + '","MessageBody":"line one\\n\\tcafé"}',
+    )
+
+
+def test_send_message_delay_and_attributes() raises:
+    var input = SQSSendMessageRequest(String(_QUEUE), String("hello"))
+    input.set_delay_seconds(Int32(0))
+    var attrs = Dict[String, SQSMessageAttributeValue]()
+    var kind = SQSMessageAttributeValue(String("String"))
+    kind.set_string_value(String("build"))
+    attrs["kind"] = kind^
+    var blob = SQSMessageAttributeValue(String("Binary"))
+    var bytes: List[UInt8] = [UInt8(0), UInt8(1), UInt8(2), UInt8(255)]
+    blob.set_binary_value(bytes^)
+    attrs["blob"] = blob^
+    input.set_message_attributes(attrs^)
+    var sys = Dict[String, SQSMessageSystemAttributeValue]()
+    var trace = SQSMessageSystemAttributeValue(String("String"))
+    trace.set_string_value(String("Root=1-5759e988-bd862e3fe1be46a994272793"))
+    sys["AWSTraceHeader"] = trace^
+    input.set_message_system_attributes(sys^)
+    var req = build_send_message_request(input)
+    _check_envelope(req, String("SendMessage"))
+    # A delay of zero is set, so it is sent; a Binary attribute is base64.
+    assert_equal(
+        req.body_text(),
+        '{"QueueUrl":"' + String(_QUEUE) + '","MessageBody":"hello","DelaySeconds":0,'
+        + '"MessageAttributes":{"kind":{"StringValue":"build","DataType":"String"},'
+        + '"blob":{"BinaryValue":"AAEC/w==","DataType":"Binary"}},'
+        + '"MessageSystemAttributes":{"AWSTraceHeader":{"StringValue":'
+        + '"Root=1-5759e988-bd862e3fe1be46a994272793","DataType":"String"}}}',
+    )
+
+
 def main() raises:
     test_wire_constants()
     test_create_queue()
@@ -192,4 +260,7 @@ def main() raises:
     test_receive_message_fifo_attempt()
     test_delete_message()
     test_delete_queue()
+    test_send_message_fifo()
+    test_send_message_body_only()
+    test_send_message_delay_and_attributes()
     print("OK")
