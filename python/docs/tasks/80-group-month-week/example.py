@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import komira
+import komira.pl as kpl
 
 Path("orders.csv").write_text(
     "order_id,order_date,amount\n"
@@ -12,22 +13,24 @@ Path("orders.csv").write_text(
     "6,2024-02-29,30\n"
 )
 
-# SQL: date_trunc cuts a date down to the first day of its month or week,
-# and ORDER BY sorts the periods by date.
-with komira.Session() as s:
-    s.register_csv("orders", "orders.csv")
-    by_month = s.sql(
-        "SELECT date_trunc('month', order_date) AS month_start, count(*) AS n"
-        " FROM orders GROUP BY 1 ORDER BY month_start"
-    )
-    print(by_month.to_arrow().to_pylist())
+# polars-shaped: dt.truncate cuts a date down to the first day of its month or
+# week (a week starts on Monday), and sort orders the periods by date.
+lf = kpl.scan_csv("orders.csv")
+by_month = (
+    lf.with_columns(kpl.col("order_date").dt.truncate("1mo").alias("month_start"))
+    .group_by("month_start")
+    .agg(kpl.len().alias("n"))
+    .sort("month_start")
+)
+print(by_month.collect().to_arrow().to_pylist())
 
-    # Weeks start on Monday.
-    by_week = s.sql(
-        "SELECT date_trunc('week', order_date) AS week_start, count(*) AS n"
-        " FROM orders GROUP BY 1 ORDER BY week_start"
-    )
-    print(by_week.to_arrow().to_pylist())
+by_week = (
+    lf.with_columns(kpl.col("order_date").dt.truncate("1w").alias("week_start"))
+    .group_by("week_start")
+    .agg(kpl.len().alias("n"))
+    .sort("week_start")
+)
+print(by_week.collect().to_arrow().to_pylist())
 
 # pandas-shaped: add the year and the month as columns, then group by them.
 df = komira.read_csv("orders.csv")

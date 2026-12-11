@@ -1,6 +1,6 @@
 # How do I bucket numeric values into bins?
 
-Label each range with `CASE WHEN` (or `when(...).then(...).otherwise(...)` on a polars-shaped frame), or subtract the remainder to get bins of equal width; on the pandas-shaped frame, `komira.cut` labels the ranges of a list of edges and `%` and `//` give the width.
+On a pandas-shaped frame, `komira.cut` labels the ranges of a list of edges, and `//` and `%` give bins of equal width; on a polars-shaped one, `when(...).then(...).otherwise(...)` labels each range.
 
 <!-- include example.py -->
 ```python
@@ -20,35 +20,21 @@ Path("scores.csv").write_text(
     "7,100\n"
 )
 
-with komira.Session() as s:
-    s.register_csv("scores", "scores.csv")
-
-    # SQL: CASE WHEN gives each range a label.
-    grades = s.sql(
-        "SELECT id, CASE WHEN score >= 90 THEN 'A' WHEN score >= 70 THEN 'B' ELSE 'C' END AS grade"
-        " FROM scores ORDER BY id"
-    )
-    sql_grades = grades.to_arrow().to_pylist()
-    print(sql_grades)
-
-    # SQL: bins of equal width, here 20: score minus its remainder is the bin's start.
-    widths = s.sql(
-        "SELECT lo, count(*) AS n FROM (SELECT score - score % 20 AS lo FROM scores) AS b"
-        " GROUP BY lo ORDER BY lo"
-    )
-    sql_widths = widths.to_arrow().to_pylist()
-    print(sql_widths)
-
 # pandas-shaped: komira.cut labels the bins of a list of edges ([lo, hi) with
-# right=False), and // and % on a Series are Python's floor division and
-# remainder, so score - score % 20 and score // 20 * 20 both start the bin.
+# right=False).
 df = komira.read_csv("scores.csv")
 edges = [float("-inf"), 70, 90, float("inf")]
 graded = df.assign(grade=komira.cut(df["score"], edges, right=False, labels=["C", "B", "A"]))
-assert graded.sort_values("id")[["id", "grade"]].materialize().to_arrow().to_pylist() == sql_grades
-for start in (df["score"] - df["score"] % 20, df["score"] // 20 * 20):
+print(graded.sort_values("id")[["id", "grade"]].materialize().to_arrow().to_pylist())
+
+# Bins of equal width, here 20: // and % on a Series are Python's floor division
+# and remainder, so score // 20 * 20 and score - score % 20 both start the bin.
+widths = []
+for start in (df["score"] // 20 * 20, df["score"] - df["score"] % 20):
     binned = df.assign(lo=start).groupby("lo").agg(n=("lo", "count"))
-    assert binned.sort_values("lo").materialize().to_arrow().to_pylist() == sql_widths
+    widths.append(binned.sort_values("lo").materialize().to_arrow().to_pylist())
+assert widths[0] == widths[1]
+print(widths[0])
 
 # polars-shaped: when / then / otherwise.
 score = pl.col("score")
@@ -72,12 +58,11 @@ Output:
 
 ## Notes
 
-- `CASE WHEN` tests its branches in order and takes the first that holds, so write the highest range first. A row that matches none takes the `ELSE` value, or NULL without an `ELSE`; a NULL score matches no `>=` test.
-- `score - score % 20` keeps integers integer. `/` on integers answers a double in SQL, so `floor(score / 20) * 20` gives `80.0`, not `80`.
+- `komira.cut(series, edges, right=False, labels=[...])` takes a list of edges, `float("-inf")` and `float("inf")` open ends included, and one label per range; a value in no range, or missing, is missing. Without `right=False` a range holds its upper edge, as in pandas. It does not find edges from a count (`bins=3`) or label with intervals (`labels=None`): both are refused by name.
+- `%` and `//` on a Series are Python's remainder and floor division, so `score - score % 20` and `score // 20 * 20` are the same bin start; the example checks that the two give the same counts. Both keep integers integer: `/` answers a float, so `score / 20 * 20` is not a bin start.
+- The polars-shaped `when` tests its branches in order and takes the first that holds, so write the highest range first. A row that matches none takes the `otherwise` value; a missing score matches no `>=` test.
 - The polars-shaped `otherwise` is required. Wrap the labels in `pl.lit`: polars reads a bare string in `then` as a column name, so the same code then runs on polars too.
-- `komira.cut(series, edges, right=False, labels=[...])` takes a list of edges, `float("-inf")` and `float("inf")` open ends included, and one label per range; a value in no range, or missing, is missing. Without `right=False` a range holds its upper edge, as in pandas. It does not find edges from a count (`bins=3`) or label with intervals (`labels=None`): both are refused by name. The example checks its grades equal the SQL grades.
-- `%` and `//` on a Series are Python's remainder and floor division, so `score - score % 20` and `score // 20 * 20` are the same bin start; the example checks both against the SQL widths.
-- Sort the counts (`ORDER BY lo`): rows of a `GROUP BY` come back in no promised order.
+- Sort the counts (`sort_values("lo")`): the rows of a `groupby` come back in no promised order.
 
 ## Related
 
