@@ -1,6 +1,6 @@
 # How do I reorder columns?
 
-Name the columns in the order you want: in `SELECT`, in a list index `df[["b", "a"]]` on a pandas-shaped frame, or in `select(...)` on a polars-shaped frame.
+Name the columns in the order you want: in a list index `df[["b", "a"]]` on a pandas-shaped frame, or in `select(...)` on a polars-shaped frame.
 
 <!-- include example.py -->
 ```python
@@ -16,15 +16,13 @@ Path("orders.csv").write_text(
     "3,Cy,200\n"
 )
 
-# SQL: the columns come out in the order SELECT names them.
-with komira.Session() as s:
-    s.register_csv("orders", "orders.csv")
-    table = s.sql("SELECT amount, order_id, customer FROM orders ORDER BY order_id").to_arrow()
-    print(table.column_names)
-    print(table.to_pylist()[0])
-
-# pandas-shaped: index with the list of names in the order you want.
+# pandas-shaped: index with the list of names in the order you want. Moving one
+# column to the front keeps the others in their order.
 df = komira.read_csv("orders.csv")
+front = df[["amount"] + [c for c in df.columns if c != "amount"]]
+print(front.columns)
+print(front.sort_values("order_id").materialize().to_arrow().to_pylist()[0])
+
 print(df.columns)
 print(sorted(df.columns))
 reordered = df[["amount", "customer", "order_id"]]
@@ -53,10 +51,11 @@ Output:
 
 ## Notes
 
-- Every form gives a new frame or result; nothing changes in place. Columns you leave out are dropped, so list all of them to keep them all.
+- Every form gives a new frame; nothing changes in place. Columns you leave out are dropped, so list all of them to keep them all.
+- `df.columns` is the list of names, so a list built from it moves one column and keeps the rest in order, as `front` does.
 - `sorted(df.columns)` is the alphabetical order; pass it as the list, `df[sorted(df.columns)]`, to put every column in that order.
 - A frame has no index, so `reindex`, `sort_index` and `set_index` are refused: reorder the columns with a list of names instead.
-- Rows come back in no promised order unless the query sorts them: add `ORDER BY`, `sort_values` or `sort`.
+- Rows come back in no promised order unless the frame is sorted: add `sort_values` or `sort`.
 
 ## Related
 

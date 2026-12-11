@@ -54,7 +54,7 @@ class Stub:
         self.calls = []
         self.stream = object()
 
-    def _plan_stream(self, plan):
+    def _plan_stream(self, plan, progress=None):
         self.calls.append(("plan_stream", plan))
         return self.stream
 

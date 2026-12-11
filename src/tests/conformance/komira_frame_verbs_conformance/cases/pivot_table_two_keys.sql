@@ -1,0 +1,3 @@
+-- order: query
+-- pivot_table(index=['region', 'ch'], aggfunc='sum'): one row per pair of keys, sorted by both.
+SELECT region, ch, CASE WHEN count(*) FILTER (WHERE product = 'cap') > 0 THEN coalesce(sum(amount) FILTER (WHERE product = 'cap'), 0) END AS cap, CASE WHEN count(*) FILTER (WHERE product = 'ink') > 0 THEN coalesce(sum(amount) FILTER (WHERE product = 'ink'), 0) END AS ink, CASE WHEN count(*) FILTER (WHERE product = 'pen') > 0 THEN coalesce(sum(amount) FILTER (WHERE product = 'pen'), 0) END AS pen FROM sales WHERE region IS NOT NULL AND product IS NOT NULL AND ch IS NOT NULL GROUP BY region, ch ORDER BY region, ch
