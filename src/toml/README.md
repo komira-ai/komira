@@ -2,7 +2,9 @@
 
 A reader of TOML 1.0.0: a document's text to a
 tree of values, and a refusal, with its line and column, for every document
-the specification does not allow.
+the specification does not allow. And a writer: a table of strings, integers,
+booleans, arrays of strings and tables to the text Rust's `toml` crate writes
+for it.
 
 - `parse_toml(bytes)` reads a whole document and returns it as a table, a
   `TomlValue`. The bytes must be UTF-8; nothing is assumed about them.
@@ -37,8 +39,30 @@ minutes and seconds past 59; control characters in strings and comments; and
 tables and arrays nested deeper than `MAX_NESTING` (128), which keeps every
 recursion over the tree short.
 
-The package reads only the text it is given: it opens no file and reads no
-clock. It does not write TOML.
+`write_toml(table)` writes a table built with `TomlValue(TomlKind.TABLE)`
+and `set(key, value)`, whose values are `TomlValue(string=...)`,
+`TomlValue(integer=...)`, `TomlValue(boolean=...)`, `TomlValue(strings=...)`
+and tables. `set` on a key the table holds replaces its value. The text is
+what Rust's `toml` crate (1.1.8) writes for the same table, byte for byte:
+
+- each table's keys in byte order of their UTF-8 text, whatever order they
+  were set in;
+- a table's own values first, one `key = value` line each, then each table
+  under it, depth first, as a `[a.b]` header and its lines, with one empty
+  line between tables. A table that holds only tables has no header of its
+  own; an empty table has its header; an empty document is empty text;
+- a key bare when it is made of `A-Z a-z 0-9 - _`, else quoted;
+- a string in the first form that needs no escape (basic, literal,
+  multi-line basic, multi-line literal), else escaped; an array of strings on
+  one line, `["a", "b"]`.
+
+Every text it writes reads back to an equal table. Floats, dates and times
+and arrays of other kinds are refused `WRONG_KIND` with the place of the
+value, and nesting past `MAX_NESTING` is refused `NESTING_TOO_DEEP`, as the
+reader refuses it.
+
+The package reads and writes text in memory: it opens no file and reads no
+clock.
 
 The conformance vectors are in `tests/vectors/`: documents written from the
 specification, a valid one with the values Python's `tomllib` reads from it
@@ -90,4 +114,28 @@ try:
 except e:
     refusal = String(e.refusal, ": ", e)
 assert_equal(refusal, 'DUPLICATE_KEY: line 3, column 1: "port" is defined twice')
+```
+
+A table written to text, keys in byte order, and read back:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from toml import TomlKind, TomlValue, parse_toml, write_toml
+
+var server = TomlValue(TomlKind.TABLE)
+server.set("port", TomlValue(integer=9000))
+server.set("tls", TomlValue(boolean=True))
+var doc = TomlValue(TomlKind.TABLE)
+doc.set("server", server^)
+doc.set("name", TomlValue(string="cache-node"))
+var hosts = List[String]()
+hosts.append("a.example")
+hosts.append("b.example")
+doc.set("hosts", TomlValue(strings=hosts))
+var text = write_toml(doc)
+assert_equal(
+    text,
+    'hosts = ["a.example", "b.example"]\nname = "cache-node"\n\n[server]\nport = 9000\ntls = true\n',
+)
+assert_equal(parse_toml(text.as_bytes()).get("server").get("port").as_int(), 9000)
 ```
