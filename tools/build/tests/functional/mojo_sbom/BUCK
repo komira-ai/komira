@@ -44,15 +44,25 @@ mojo_binary(
     ],
 )
 
-# A program with no dependency: its SBOM has no component.
+# A program with no dependency: its SBOM names only the toolchain.
 mojo_binary(
     name = "sbomalone",
     srcs = ["alone/main.mojo"],
 )
 
+# The TLS fixture program: s2n-tls, which links aws-lc through its own deps, and sbom_side.
+mojo_binary(
+    name = "sbomtls",
+    srcs = ["tls/main.mojo"],
+    deps = [
+        ":sbom_side",
+        "komira//third_party/s2n-tls:s2n",
+    ],
+)
+
 # sbom_closure_test.zig: the SBOM of the fixture program is its golden byte for byte, and names every package
-# of the closure (the transitive one included) once and nothing else; the program with no dependency has an
-# SBOM with no component.
+# of the closure (the transitive one included) once, then the toolchain, and nothing else; the program with no
+# dependency has an SBOM naming only the toolchain.
 zig_test(
     name = "sbom_names_the_closure",
     exec_compatible_with = LINUX_X86_64,
@@ -62,6 +72,23 @@ zig_test(
         "sbomprog.cdx.json": ":sbomprog[sbom]",
     },
     src = "sbom_closure_test.zig",
+    busybox = _BUSYBOX,
+    zig = _ZIG,
+)
+
+# sbom_native_test.zig: the SBOM of the TLS program is its golden byte for byte, and names aws-lc and s2n-tls
+# with the version, source archive SHA-256 and URL of their pins; every SBOM names the Mojo compiler of the
+# toolchain pin.
+zig_test(
+    name = "sbom_names_the_native_libraries",
+    exec_compatible_with = LINUX_X86_64,
+    data = {
+        "alone.cdx.json": ":sbomalone[sbom]",
+        "golden.cdx.json": "sbomtls.cdx.json",
+        "sbomprog.cdx.json": ":sbomprog[sbom]",
+        "sbomtls.cdx.json": ":sbomtls[sbom]",
+    },
+    src = "sbom_native_test.zig",
     busybox = _BUSYBOX,
     zig = _ZIG,
 )
@@ -77,6 +104,22 @@ zig_test(
     },
     exec_tools = {"SBOM_CHECK": "komira//tools/build/mojo:sbom_check"},
     src = "sbom_refusal_test.zig",
+    busybox = _BUSYBOX,
+    zig = _ZIG,
+)
+
+# sbom_native_refusal_test.zig: the check over the TLS program's SBOM held to link inputs of aws-lc and s2n-tls
+# passes and copies it; the same SBOM without aws-lc, or held to a link that also takes zstd, that lacks
+# s2n-tls, or that takes an archive of an unpinned third_party package, is refused, naming each, and nothing
+# is written.
+zig_test(
+    name = "sbom_check_refuses_an_unlisted_library",
+    exec_compatible_with = LINUX_X86_64,
+    data = {
+        "sbomtls.cdx.json": ":sbomtls[sbom]",
+    },
+    exec_tools = {"SBOM_CHECK": "komira//tools/build/mojo:sbom_check"},
+    src = "sbom_native_refusal_test.zig",
     busybox = _BUSYBOX,
     zig = _ZIG,
 )
