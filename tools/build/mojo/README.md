@@ -520,19 +520,39 @@ gated test action, and so their cache keys.
 
 - `metadata.component` is the program: type `application`, named by the target's name, `bom-ref`
   `program:<name>`.
-- `components` holds one entry per package of the closure of `deps`, every Mojo package the program's
-  compile reads through `-I`, direct and transitive: type `library`, named by its import name, `bom-ref`
-  `package:<import name>`, in name order. A package outside the closure is never named, nor is the program.
+- `components` holds, in `bom-ref` order:
+  - `native:<library>`: each vendored C library the program's link takes an archive of, through its own
+    C deps or those of its Mojo packages (aws-lc, s2n-tls, zstd, ...), with `version`, a `SHA-256` hash of
+    the pinned source archive and its URL (`externalReferences`, type `distribution`). They come from
+    `THIRD_PARTY_PINS` in [`one_definition/libraries.bzl`](../one_definition/libraries.bzl), the table
+    each library's BUCK file downloads its archive from; an archive of a `third_party` package with no row
+    there fails the analysis.
+  - `package:<import name>`: each package of the closure of `deps`, every Mojo package the program's
+    compile reads through `-I`, direct and transitive. A package outside the closure is never named, nor
+    is the program.
+  - `toolchain:mojo-compiler`: the Mojo compiler package the program is compiled with and its runtime
+    libraries are cut from, with the version, SHA-256 and URL of its pin in
+    [`platforms/table.bzl`](../platforms/table.bzl) (the toolchain's `mojo_version`, `mojo_sha256` and
+    `mojo_url`).
 - No timestamp and no serial number: one build graph gives the same bytes on every worker.
 
-The document is written at analysis from the closure, then held by
-[`sbom_check`](tools/sbom_check.zig) to the closure's `.mojoc` files, the ones the compile reads: a package
-of the closure that is not a component, a component that is no package of the closure, a component listed
-twice, or a document that is not CycloneDX 1.5 of the program fails the action, naming each, and there is
-no `[sbom]`. Building `[sbom]` builds every package of the closure (behind its welded tests), not the
-program. Tests: `//tools/build/mojo:sbom_check_unit`, and on a real program
-`tests//functional/mojo_sbom:sbom_names_the_closure` and
-`tests//functional/mojo_sbom:sbom_check_refuses_a_missing_package`.
+Not listed: a library a package opens at run time rather than links (zlib, see `dlopen`), the C
+library of the host (a dynamic program links glibc of its `os_floor` at run time), and first-party C code
+under `src/`, which is part of its package.
+
+The document is written at analysis, then held by [`sbom_check`](tools/sbom_check.zig) to what the build
+reads, not to the walk that wrote it: its packages to the closure's `.mojoc` files, the ones the compile
+reads; its native libraries to the program's link inputs, the arguments the link of `mojo build` appends
+(`link_tail`), each archive mapped to a library by the package its path lies in; and each native and
+toolchain component to having a version and a SHA-256. A package or a library missing or extra, an
+archive of a `third_party` package with no pin, a component listed twice, without a version or a hash,
+a missing toolchain, or a document that is not CycloneDX 1.5 of the program fails the action, naming
+each, and there is no `[sbom]`. Building `[sbom]` builds every package of the closure (behind its welded
+tests) and the C archives the program links, not the program. Tests: `//tools/build/mojo:sbom_check_unit`,
+and on real programs `tests//functional/mojo_sbom:sbom_names_the_closure`,
+`tests//functional/mojo_sbom:sbom_names_the_native_libraries`,
+`tests//functional/mojo_sbom:sbom_check_refuses_a_missing_package` and
+`tests//functional/mojo_sbom:sbom_check_refuses_an_unlisted_library`.
 
 ## Optimization levels
 
@@ -1478,6 +1498,7 @@ rules, sub-targets, scope and fixtures are in [coverage.md](coverage.md).
 | `cov_zig: debug_relocate refused <output>` | [`cov_zig.zig`](../coverage/kcov/cov_zig.zig) | the relocation refused a coverage link's output (a longer name starting with the directory, a compressed section); its own message follows |
 | `run_check: stdout of <binary> differs from <expected>` | [`act.zig`](tools/act.zig) | `[run_check]` output did not match `expected_stdout` |
 | ``sbom_check: <file>: the package `<name>` of the closure is not a component`` (or ``the component `<name>` is not a package of the closure``, ``is listed twice``) | [`sbom_check.zig`](tools/sbom_check.zig) | a program's `[sbom]` does not name its `deps` closure exactly: the document [`sbom.bzl`](sbom.bzl) wrote disagrees with the packages the compile reads |
+| ``sbom_check: <file>: the library `<name>` is linked (<archive>) but is not a component`` (or ``the component `native:<name>` is not linked``, ``... is of third_party/<dir>, which no --vendor names``) | [`sbom_check.zig`](tools/sbom_check.zig) | a program's `[sbom]` does not name the vendored C libraries its link takes exactly, or the link takes an archive of a vendored library with no row in `THIRD_PARTY_PINS` |
 | ``<target>: test_assert_level `<v>` is not one of none, warn, safe, all`` (or `assert_level`) | [`defines.bzl`](defines.bzl) | an assert level Mojo's `debug_assert` does not read |
 | ``<target>: test_defines sets ASSERT; set `test_assert_level` instead`` (or `defines`, `assert_level`) | [`defines.bzl`](defines.bzl) | the assert level is its own attribute |
 | `<target>: defines entry "<e>" is not NAME or NAME=VALUE with NAME an identifier`, `... sets <NAME> twice` | [`defines.bzl`](defines.bzl) | a define the compiler would misread, or two values for one name |

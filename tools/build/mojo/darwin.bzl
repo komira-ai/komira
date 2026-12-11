@@ -49,6 +49,7 @@ host (a local result is not shareable across Macs).
 """
 
 load(":providers.bzl", "MojoToolchainInfo")
+load(":toolchain.bzl", "mojo_compiler_pin")
 load("@komira//tools/build/platforms:defs.bzl", "darwin_local_hosts_refusal")
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
 
@@ -82,8 +83,13 @@ def _mojo_darwin_toolchain_impl(ctx):
             act = one(ctx.attrs._act),
             runtime = one(ctx.attrs.runtime),
             os = "darwin",
+            mojo_sha256 = ctx.attrs.mojo_sha256,
+            mojo_url = ctx.attrs.mojo_url,
+            mojo_version = ctx.attrs.mojo_version,
         ),
     ]
+
+_DARWIN_MOJO = mojo_compiler_pin("darwin-arm64")
 
 mojo_darwin_toolchain_rule = rule(
     impl = _mojo_darwin_toolchain_impl,
@@ -92,6 +98,10 @@ mojo_darwin_toolchain_rule = rule(
         "busybox": attrs.exec_dep(),
         "compiler": attrs.exec_dep(),
         "deployment_target": attrs.string(),
+        # The pin of the package `compiler` is unpacked from, as mojo_toolchain's: the darwin-arm64 row's.
+        "mojo_sha256": attrs.string(default = _DARWIN_MOJO.sha256),
+        "mojo_url": attrs.string(default = _DARWIN_MOJO.url),
+        "mojo_version": attrs.string(default = _DARWIN_MOJO.version),
         # The gate built for macOS (komira//tools/build/run:gate_darwin).
         "gate": attrs.exec_dep(),
         # The host identities (what `mojo_compile host-identity` prints) a
