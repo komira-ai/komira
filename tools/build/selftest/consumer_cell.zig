@@ -34,18 +34,22 @@
 //! its own, as a repository whose Rust is buildrules' does: its toolchains/BUCK
 //! declares `rust` with a rule of the consumer's (stand_in_rust.bzl, a
 //! different rule giving a different provider) beside the unchanged
-//! `komira_toolchains()` call, which omits nothing. These rows build, on the
-//! farm:
+//! `komira_toolchains()` call, which omits nothing. These rows analyse, and
+//! build nothing:
 //!
 //!   - own_rust_kept: `audit providers toolchains//:rust` shows the stand-in's
 //!     provider, so komira did not take the name.
 //!   - komira_rust_declared: `audit providers toolchains//:komira_rust` shows
 //!     komira's RustToolchainInfo beside it.
-//!   - proto_toolchain_builds: `toolchains//:mojo_proto` and protoc-gen-mojo,
-//!     a komira rust_binary, build.
-//!   - proto_library_builds: a mojo_proto_library of komira
-//!     (src/proto_codec's copy_hazard_proto) builds: its freshness gate runs
-//!     the plugin, then the package compiles.
+//!   - proto_toolchain_analyses: `toolchains//:mojo_proto` and protoc-gen-mojo,
+//!     a komira rust_binary, analyse; every target of the plugin's Rust
+//!     closure takes komira's Rust toolchain.
+//!   - proto_library_analyses: a mojo_proto_library of komira
+//!     (src/proto_codec's copy_hazard_proto) and its `_gen` target, which
+//!     runs the plugin, analyse.
+//!
+//! A komira Rust rule that took the consumer's `:rust` fails these at
+//! analysis: the stand-in gives no RustToolchainInfo.
 //!
 //! Each catches komira's Rust rules or `komira_toolchains()` naming
 //! `toolchains//:rust` again: the toolchains cell then fails to load with the
@@ -249,8 +253,8 @@ fn body(c: *lib.Ctx) !void {
     try ownRust(c, consumer);
     try expectOk(c, consumer, "own_rust_kept", &.{ "audit", "providers", "toolchains//:rust" }, "StandInRustToolchainInfo", "toolchains//:rust is still the consumer's own toolchain");
     try expectOk(c, consumer, "komira_rust_declared", &.{ "audit", "providers", "toolchains//:komira_rust" }, "RustToolchainInfo", "komira's Rust toolchain is toolchains//:komira_rust, beside the consumer's :rust");
-    try expectOk(c, consumer, "proto_toolchain_builds", &.{ "build", "toolchains//:mojo_proto", PLUGIN }, "", "toolchains//:mojo_proto and " ++ PLUGIN ++ " build beside the consumer's :rust");
-    try expectOk(c, consumer, "proto_library_builds", &.{ "build", PROTO_LIBRARY }, "", PROTO_LIBRARY ++ " builds beside the consumer's :rust");
+    try expectOk(c, consumer, "proto_toolchain_analyses", &.{ "audit", "providers", "toolchains//:mojo_proto", PLUGIN }, "RunInfo", "toolchains//:mojo_proto and " ++ PLUGIN ++ " analyse beside the consumer's :rust");
+    try expectOk(c, consumer, "proto_library_analyses", &.{ "audit", "providers", PROTO_LIBRARY, PROTO_LIBRARY ++ "_gen" }, "DefaultInfo", PROTO_LIBRARY ++ " and its _gen analyse beside the consumer's :rust");
 }
 
 pub fn main() u8 {

@@ -446,17 +446,20 @@ files in two directories, one package, a module each),
 `service`, its messages and no client, on the message runtime alone) and
 [`cross_package`](functional/proto/cross_package/BUCK) (`srcs` of
 [`vendored`](functional/proto/vendored/BUCK) under `strip_import_prefix`, one
-of them imported by its stripped path). Their failures are self-test
-scenarios in the same check: the `module_names` and `strip_import_prefix`
-refusals ([`negative/proto/module_names`](negative/proto/module_names/BUCK),
+of them imported by its stripped path). The `module_names` and
+`strip_import_prefix` refusals
+([`negative/proto/module_names`](negative/proto/module_names/BUCK),
 [`negative/proto/strip_import_prefix`](negative/proto/strip_import_prefix/BUCK))
 are rows of [`analysis_refusals_proto`](../selftest/analysis_refusals_proto.zig),
-and the same service file without `messages_only`
-([`negative/proto/messages_only`](negative/proto/messages_only/BUCK)) failing
-to compile on `grpc` is [`red_builds_proto`](../selftest/red_builds_proto.zig).
-A consumer whose `toolchains//:rust` is its own, beside `komira_toolchains()`,
-building `toolchains//:mojo_proto` and a `mojo_proto_library`, is
-[`consumer_cell`](../selftest/consumer_cell.zig).
+a self-test scenario in the same check. The same service file without
+`messages_only` ([`negative/proto/messages_only`](negative/proto/messages_only/BUCK))
+generates the client and imports `grpc`, which the check holds
+(`svc_full_proto_client` in the `messages_only` package); that it then fails
+to compile on `grpc` is [`red_builds_proto`](../selftest/red_builds_proto.zig),
+which compiles and so, like every red-build scenario, is not in the check. A
+consumer whose `toolchains//:rust` is its own, beside `komira_toolchains()`,
+analysing `toolchains//:mojo_proto`, protoc-gen-mojo and a
+`mojo_proto_library`, is [`consumer_cell`](../selftest/consumer_cell.zig).
 
 [`proto_fixture_check`](../mojo/README.md#wire-fixtures-proto_fixture_check):
 building [`functional/proto_fixture`](functional/proto_fixture/BUCK) is its

@@ -111,12 +111,11 @@ selftest_scenario(
     in_check = True,
 )
 
-# Run by the pull request check (`in_check`): mojo_proto_library builds that
-# must fail in an action, the control of `messages_only` among them.
-selftest_scenario(
-    name = "red_builds_proto",
-    in_check = True,
-)
+# mojo_proto_library builds that must fail in an action, the control of
+# `messages_only` among them. Not in the check: like every red-build scenario
+# it compiles, and the check holds what the control generates
+# (tests//functional/proto/messages_only:svc_full_proto_client).
+selftest_scenario(name = "red_builds_proto")
 
 selftest_scenario(name = "analysis_refusals_readme")
 
