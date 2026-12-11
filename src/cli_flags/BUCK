@@ -11,6 +11,10 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # is given: no environment, file or clock. See __init__.mojo.
 #
 # The welded tests:
+# - test_exit_with: `exit_with` in a child process (this test binary run
+#   again with a marker argument, through `supervisor`, a test-only
+#   dependency): a refused line on stderr with status 2, the help and the
+#   version on stdout with status 0, a misuse on stderr with status 1.
 # - test_value_forms: `--a b` and `--a=b` give the same value for each kind;
 #   `=` splits at its first occurrence; a separate value that starts with
 #   `-` is missing; a switch takes no value.
@@ -33,6 +37,7 @@ mojo_library(
     name = "cli_flags",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
     test_srcs = [
+        "tests/test_exit_with.mojo",
         "tests/test_help_text.mojo",
         "tests/test_misuse.mojo",
         "tests/test_repeated_flags.mojo",
@@ -41,6 +46,10 @@ mojo_library(
         "tests/test_typed_values.mojo",
         "tests/test_unknown_flags.mojo",
         "tests/test_value_forms.mojo",
+    ],
+    # Reaches the tests only, never `:cli_flags` or a consumer of it.
+    test_deps = [
+        "//src/supervisor:supervisor",
     ],
     test_data = {
         "tests/test_help_text.mojo": glob(["tests/golden/*.txt"]),

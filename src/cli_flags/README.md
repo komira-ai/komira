@@ -110,3 +110,47 @@ assert_equal(
     + "For more information, try '--help'.\n",
 )
 ```
+
+A program with subcommands: each command reads its own flags, a required
+subcommand that is missing is refused with the list of subcommands, and
+`help()` is what `--help` prints:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from cli_flags import CliErrorKind, Command, Flag
+
+var program = (
+    Command("jobs", "Runs and reads jobs")
+    .flag(Flag.string("server", "The server").value("URL").required())
+    .subcommand(
+        Command("get", "Shows one job").flag(
+            Flag.unsigned("id", "The job's id").required()
+        )
+    )
+    .subcommand(Command("run", "Starts a job"))
+    .requires_subcommand()
+)
+var args: List[String] = ["--server=https://jobs.example", "get", "--id", "42"]
+var flags = program.parse(args)
+assert_equal(flags.string("server"), "https://jobs.example")
+assert_equal(flags.subcommand_name(), "get")
+assert_equal(flags.subcommand().unsigned("id"), 42)
+
+var help = program.help()
+assert_true(help.startswith("Runs and reads jobs\n\nUsage: jobs [OPTIONS] --server <URL> <COMMAND>\n"))
+assert_true("  get   Shows one job\n" in help)
+
+var kind = CliErrorKind.HELP
+var text = String()
+try:
+    var bare: List[String] = ["--server=https://jobs.example"]
+    _ = program.parse(bare)
+except e:
+    kind = e.kind
+    text = e.text
+assert_true(kind == CliErrorKind.MISSING_SUBCOMMAND)
+assert_true(text.startswith(
+    "error: 'jobs' requires a subcommand but one was not provided\n"
+    + "  [subcommands: get, run, help]\n"
+))
+```
