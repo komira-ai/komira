@@ -60,6 +60,7 @@ from http_core.tls.ffi import (
     S2nInt32Ptr,
     S2nOpaquePtr,
     _S2N_FFI_ORIGIN,
+    _s2n_connection_set_verify_host_callback,
     s2n_cert_chain_and_key_free,
     s2n_cert_chain_and_key_load_pem_bytes,
     s2n_cert_chain_and_key_new,
@@ -83,7 +84,6 @@ from http_core.tls.ffi import (
     s2n_connection_set_config,
     s2n_connection_set_fd,
     s2n_connection_set_session,
-    s2n_connection_set_verify_host_callback,
     s2n_connection_get_key_update_counts,
     s2n_connection_request_key_update,
     s2n_connection_get_wire_bytes_in,
@@ -1344,7 +1344,7 @@ struct TlsConnection(Movable, Deinitable):
         # SAFETY: synchronous FFI call on the connection this value owns;
         # both pointers passed are NULL, which s2n stores as "no host-name
         # check" and never dereferences.
-        var rc = s2n_connection_set_verify_host_callback(
+        var rc = _s2n_connection_set_verify_host_callback(
             self._handle[]._raw,
             _null_ptr[NoneType, _S2N_FFI_ORIGIN](),
             _null_ptr[NoneType, _S2N_FFI_ORIGIN](),

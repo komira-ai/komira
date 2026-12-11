@@ -11,19 +11,20 @@
 # `PgListener` is a session of its own that listens on a fixed set of
 # channels. Each `next` answers the next thing it heard (`PgHeard`):
 #
-#   - LISTENING: the connection was made (the first time or again) and
-#     listens on every channel. A notice sent while it was not made was
-#     missed, so whoever waits on one is to look again. A connection is made
-#     by `next` itself (`PgConnection.connect` with the listener's config) or
-#     handed in by `listen_on`; either way every channel's `LISTEN` runs on
-#     it.
+#   - LISTENING: a connection was handed in (`listen_on`, the first time or
+#     again) and listens on every channel. A notice sent while there was none
+#     was missed, so whoever waits on one is to look again. The caller makes
+#     the connection, with the listener's `config()`:
+#     `listener.listen_on(reactor, PgConnection.connect(reactor,
+#     listener.config()))`.
 #   - NOTICE: a notice of a channel listened on, the oldest one received
 #     first.
 #   - QUIET: nothing came within the wait, and the connection answered its
 #     `LISTEN` again, so a connection that closed while it waited (which a
 #     wait alone does not tell apart from a quiet one) is found.
-#   - LOST: the connection could not be made, or failed; the next `next`
-#     makes it again. Notices received and not yet handed out go with it.
+#   - LOST: the connection failed, or there is none; it is dropped, and
+#     every `next` answers LOST until a new one is handed in. Notices received
+#     and not yet handed out go with it.
 #
 # Each `next` that finds no notice waiting runs one round: it waits at most
 # `wait_ms` for the socket to become readable (not at all when bytes are
@@ -36,8 +37,8 @@
 # Bounded by construction: at most `PG_LISTEN_PENDING_CAP` notices wait to be
 # handed out. One past that is dropped, and the listener answers LISTENING
 # (look again) in place of the notices it kept, as after a reconnect. A round
-# reads at most `_ROUND_MESSAGES` messages before ReadyForQuery, or the
-# connection is dropped (LOST).
+# reads at most one message per channel plus `_ROUND_SLACK` before
+# ReadyForQuery, or the connection is dropped (LOST).
 #
 # `pg_notify` sends notices on any session, in one statement:
 # `SELECT pg_notify(c, p) FROM unnest($1::text[], $2::text[]) AS n(c, p)`.
@@ -72,8 +73,9 @@ comptime PG_HEARD_LOST: UInt8 = 3
 # The most notices a listener keeps waiting to be handed out.
 comptime PG_LISTEN_PENDING_CAP: Int = 1024
 
-# The most messages one LISTEN round reads before ReadyForQuery.
-comptime _ROUND_MESSAGES: Int = 65536
+# The most messages one LISTEN round reads before ReadyForQuery, past one per
+# channel (its CommandComplete): room for four full queues of notices.
+comptime _ROUND_SLACK: Int = 4 * PG_LISTEN_PENDING_CAP
 
 comptime _NOTIFY_SQL = (
     "SELECT pg_notify(c, p) FROM unnest($1::text[], $2::text[]) AS n(c, p)"
@@ -195,11 +197,12 @@ def pg_notify[
 
 struct PgListener(Movable):
     """A session of its own that listens on a fixed set of channels (see the
-    module header). Nothing is connected until the first `next` or
-    `listen_on`."""
+    module header). Nothing is connected until a connection made with
+    `config()` is handed to `listen_on`."""
 
     var _config: PgConfig
     var _listen: String
+    var _round_cap: Int
     var _conn: Optional[PgConnection]
     var _pending: List[PgNotice]
     var _missed: Bool
@@ -225,9 +228,16 @@ struct PgListener(Movable):
         self._config.session.lock_timeout_ms = Optional[UInt32]()
         self._config.session.require_synchronous_commit = False
         self._listen = pg_listen_sql(channels)
+        self._round_cap = len(channels) + _ROUND_SLACK
         self._conn = Optional[PgConnection]()
         self._pending = List[PgNotice](capacity=PG_LISTEN_PENDING_CAP)
         self._missed = False
+
+    def config(self) -> PgConfig:
+        """The config to make the listener's connection with: the one it was
+        given, with its startup options, without its time limits and
+        synchronous_commit check."""
+        return self._config.copy()
 
     def connected(self) -> Bool:
         """Whether the listener holds a connection."""
@@ -237,21 +247,17 @@ struct PgListener(Movable):
         RT: Runtime,
     ](mut self, mut reactor: Reactor[RT.Sink], wait_ms: Int) -> PgHeard:
         """The next thing heard. A notice already received comes first,
-        without touching the connection. With no connection, it is made and
-        listens (LISTENING), or could not be (LOST). Otherwise one round:
+        without touching the connection. With no connection, LOST (hand one
+        to `listen_on`). Otherwise one round:
         wait at most `wait_ms` (negative: without limit; at most 2^31-1) for
         the socket, run the `LISTEN`s again, then the first notice met
         (NOTICE), nothing (QUIET), or LOST when the connection failed."""
         if len(self._pending) > 0:
             return PgHeard.heard(self._pending.pop(0))
         if not self._conn:
-            try:
-                var made = PgConnection.connect[RT](
-                    reactor, self._config.copy()
-                )
-                return self.listen_on[RT](reactor, made^)
-            except e:
-                return PgHeard.lost(String(e))
+            return PgHeard.lost(
+                String("PgListener: not connected; hand a connection to listen_on")
+            )
         var conn = self._conn.take()
         try:
             if not conn.buffered():
@@ -288,7 +294,8 @@ struct PgListener(Movable):
         return self._listening()
 
     def close(mut self):
-        """Close the connection, if any; the next `next` makes it again."""
+        """Close the connection, if any; `next` answers LOST until a new one
+        is handed to `listen_on`."""
         if self._conn:
             var old = self._conn.take()
             old.close()
@@ -300,9 +307,9 @@ struct PgListener(Movable):
     ](mut self, mut reactor: Reactor[RT.Sink], mut conn: PgConnection) raises:
         """Send every channel's `LISTEN` on `conn` and read to ReadyForQuery,
         keeping the notices met. An ErrorResponse, a malformed notice or a
-        reply longer than `_ROUND_MESSAGES` messages raises."""
+        reply longer than `_round_cap` messages raises."""
         conn.send_simple_query[RT](reactor, self._listen)
-        for _ in range(_ROUND_MESSAGES):
+        for _ in range(self._round_cap):
             var msg = conn.read_message[RT](reactor)
             if msg.msg_type == MSG_READY:
                 return
@@ -317,7 +324,7 @@ struct PgListener(Movable):
                 )
         raise Error(
             "PgListener: LISTEN did not reach ReadyForQuery in "
-            + String(_ROUND_MESSAGES)
+            + String(self._round_cap)
             + " messages"
         )
 

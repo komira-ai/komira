@@ -351,14 +351,14 @@ def test_a_statement_past_its_limit_answers_its_sqlstate() raises:
 
 
 def test_startup_carries_the_session_options() raises:
-    var app = Optional[String](String("js-server"))
-    var path = Optional[String](String("kbf_state, public"))
+    var app = Optional[String](String("app-server"))
+    var path = Optional[String](String("app_state, public"))
     var got = encode_startup(String("app"), String("crm"), app, path)
     var body = List[UInt8]()
     put_i32_be(body, Int32(196608))
     var kvs: List[String] = [
         "user", "app", "database", "crm", "client_encoding", "UTF8",
-        "application_name", "js-server", "search_path", "kbf_state, public",
+        "application_name", "app-server", "search_path", "app_state, public",
     ]
     for kv in kvs:
         _ascii(body, kv)
@@ -376,7 +376,7 @@ def test_startup_carries_the_session_options() raises:
     var tail = List[UInt8]()
     _ascii(tail, "search_path")
     tail.append(0)
-    _ascii(tail, "kbf_state, public")
+    _ascii(tail, "app_state, public")
     tail.append(0)
     tail.append(0)
     var plain = encode_startup(String("app"), String("crm"))

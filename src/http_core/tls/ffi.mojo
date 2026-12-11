@@ -765,7 +765,7 @@ def s2n_config_set_verify_host_callback(
     )
 
 
-def s2n_connection_set_verify_host_callback(
+def _s2n_connection_set_verify_host_callback(
     conn: S2nOpaquePtr,
     callback: S2nOpaquePtr,
     data: S2nOpaquePtr,
@@ -780,6 +780,8 @@ def s2n_connection_set_verify_host_callback(
     host name (s2n_x509_validator.c calls the check only when it is set).
     Returns S2N_SUCCESS / FAILURE.
     """
+    # FFI-BOUNDARY: `conn` is owned by TlsConnection's handle, which frees it
+    # (s2n_connection_free); the callback and data are NULL, owned by no one.
     # SAFETY: synchronous connection mutation. The connection pointer is
     # opaque and owned by TlsConnection's handle; s2n stores the callback
     # and data pointers without dereferencing them, and the safe caller

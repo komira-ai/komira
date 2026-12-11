@@ -119,3 +119,17 @@ var conn = TlsConnection.new_client(config)
 conn.set_server_name("example.com")
 assert_equal(conn.bytes_buffered(), 0)
 ```
+
+A client that checks the server's certificate chain and not its host name
+(libpq's `verify-ca`; `add_trust_pem` gives the chain its roots): the server
+name is still sent, and `skip_host_name_check` keeps s2n from comparing it
+with the certificate:
+
+```mojo
+from http_core.tls import TlsConfig, TlsConnection
+
+var config = TlsConfig()
+var conn = TlsConnection.new_client(config)
+conn.set_server_name("db.example.com")
+conn.skip_host_name_check()
+```

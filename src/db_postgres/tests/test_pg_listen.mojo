@@ -16,9 +16,10 @@ What each test holds:
      LISTENs ran again on the same connection; a round with no notice is
      QUIET.
   2. A reconnect listens again: a connection the server closes is LOST and
-     dropped; `next` with no connection makes one, and a server it cannot
-     reach is LOST; the next connection handed in gets every channel's
-     LISTEN again and answers LISTENING.
+     dropped; `next` with no connection is LOST and names `listen_on`; the
+     next connection handed in gets every channel's LISTEN again and answers
+     LISTENING. A connection handed in while one is held replaces it, and the
+     old one is closed (the server reads close_notify).
   3. Notices of one reply come out in order, the second without touching
      the connection; a notice already read behind the last ReadyForQuery is
      handed out without waiting on the socket.
@@ -30,7 +31,11 @@ What each test holds:
   6. `pg_notify` sends every channel and payload in one statement, as two
      text[] parameters; lists of different lengths are refused and none
      sends nothing.
-  7. `pg_notification` reads a notice and refuses a body that ends in its
+  7. A round is bounded: a reply that does not reach ReadyForQuery within
+     one message per channel plus four full queues is LOST.
+  8. The listener's config keeps the startup options of the one it was
+     given and leaves off its time limits and synchronous_commit check.
+  9. `pg_notification` reads a notice and refuses a body that ends in its
      process id, channel or payload; `pg_listen_sql` quotes each channel;
      a listener with no channel, an empty one or one holding NUL is refused.
 """
@@ -65,6 +70,7 @@ from db_postgres.wire.pg_listen import (
     pg_notification,
     pg_notify,
 )
+from db_postgres.wire.pg_session import pg_session_sql
 from db_postgres.wire.pg_tls import PgReactorStream
 from db_postgres.wire.pg_types import PgValue
 from db_postgres.wire.pgwire import (
@@ -102,15 +108,6 @@ def _tcp_pair() raises -> Tuple[Int32, Int32]:
     var pair = (server.release_fd(), client.release_fd())
     _ = rt^
     return pair
-
-
-def _closed_port() raises -> UInt16:
-    """A loopback port nothing listens on: one the kernel chose (port 0)
-    for a listener that is then closed."""
-    var listener = TcpListener.bind_loopback(port=UInt16(0), backlog=Int32(1))
-    var port = listener.local_port()
-    _ = listener^
-    return port
 
 
 def _handshake(mut server: TlsConnection, mut client: TlsConnection) raises:
@@ -366,7 +363,7 @@ def test_a_notice_reaches_the_listener() raises:
 def test_a_reconnect_listens_again() raises:
     var rig = _Rig()
     var rt = _new_rt()
-    var listener = PgListener(_config_at(_closed_port()), _channels())
+    var listener = PgListener(_config_at(UInt16(5432)), _channels())
     _listening(rig, listener, rt)
 
     # The server ends the session (close_notify): the round finds it gone.
@@ -378,10 +375,13 @@ def test_a_reconnect_listens_again() raises:
     )
     assert_false(listener.connected(), "the lost connection is dropped")
 
-    # With no connection, `next` makes one: a server it cannot reach is LOST.
-    var unreached = listener.next[BRT](rt.reactor(), 0)
-    assert_equal(Int(unreached.kind), Int(PG_HEARD_LOST), "no server")
-    assert_true(len(unreached.error.as_bytes()) > 0, "what failed is said")
+    # With no connection, `next` is LOST until one is handed in.
+    var unconnected = listener.next[BRT](rt.reactor(), 0)
+    assert_equal(Int(unconnected.kind), Int(PG_HEARD_LOST), "no connection")
+    assert_equal(
+        unconnected.error,
+        String("PgListener: not connected; hand a connection to listen_on"),
+    )
     assert_false(listener.connected(), "still not connected")
     listener.close()
     assert_false(listener.connected(), "closing with nothing connected")
@@ -394,7 +394,24 @@ def test_a_reconnect_listens_again() raises:
     _send(again.server, quiet)
     var heard = listener.next[BRT](rt.reactor(), 0)
     assert_equal(Int(heard.kind), Int(PG_HEARD_QUIET), "the new session")
+
+    # A connection handed in while one is held replaces it; the old one is
+    # closed.
+    _ = _recv_all(again.server)
+    var third = _Rig()
+    _listening(third, listener, rt)
+    var eof = List[UInt8](capacity=16)
+    var closed = again.server.recv(eof, 16)
+    assert_equal(Int(closed[0]), Int(TLS_OUTCOME_DONE), "close_notify read")
+    assert_equal(closed[1], 0, "the replaced connection is closed")
+    var quiet_too = List[UInt8]()
+    _listened(quiet_too, 2)
+    _send(third.server, quiet_too)
+    var on_third = listener.next[BRT](rt.reactor(), 0)
+    assert_equal(Int(on_third.kind), Int(PG_HEARD_QUIET), "the third session")
+    _assert_bytes(_recv_all(third.server), _listen_query(), "on the third")
     listener.close()
+    _done(third^)
     _done(again^)
     _done(rig^)
     _ = rt^
@@ -508,6 +525,58 @@ def test_the_queue_is_bounded() raises:
     listener.close()
     _done(rig^)
     _ = rt^
+
+
+def test_a_round_is_bounded() raises:
+    var rig = _Rig()
+    var rt = _new_rt()
+    var listener = PgListener(_config_at(UInt16(5432)), _channels())
+    _listening(rig, listener, rt)
+    # One message per channel plus four full queues, none of them
+    # ReadyForQuery: an empty NoticeResponse each.
+    var cap = 2 + 4 * PG_LISTEN_PENDING_CAP
+    var flood = List[UInt8]()
+    var empty: List[UInt8] = [UInt8(0)]
+    for _ in range(cap):
+        _msg(flood, "N", empty)
+    _ready(flood)
+    _send(rig.server, flood)
+    var heard = listener.next[BRT](rt.reactor(), 0)
+    assert_equal(Int(heard.kind), Int(PG_HEARD_LOST), "a round past its cap")
+    assert_equal(
+        heard.error,
+        String("PgListener: LISTEN did not reach ReadyForQuery in ")
+        + String(cap)
+        + " messages",
+    )
+    assert_false(listener.connected(), "dropped")
+    _done(rig^)
+    _ = rt^
+
+
+def test_the_listener_config_keeps_only_the_startup_options() raises:
+    var config = _config_at(UInt16(5432))
+    config.session.application_name = String("listener-app")
+    config.session.search_path = String("app_state")
+    config.session.statement_timeout_ms = UInt32(30000)
+    config.session.lock_timeout_ms = UInt32(5000)
+    config.session.require_synchronous_commit = True
+    var listener = PgListener(config.copy(), _channels())
+    var kept = listener.config()
+    assert_equal(kept.session.application_name.value(), String("listener-app"))
+    assert_equal(kept.session.search_path.value(), String("app_state"))
+    assert_false(Bool(kept.session.statement_timeout_ms), "no statement limit")
+    assert_false(Bool(kept.session.lock_timeout_ms), "no lock limit")
+    assert_false(
+        kept.session.require_synchronous_commit, "no synchronous_commit check"
+    )
+    assert_equal(pg_session_sql(kept.session), String(""), "nothing to SET")
+    assert_equal(kept.host, config.host, "the same database")
+    assert_equal(Int(kept.port), Int(config.port))
+    assert_equal(kept.database, config.database)
+    assert_equal(kept.user, config.user)
+    # The caller's config is not changed.
+    assert_equal(Int(config.session.statement_timeout_ms.value()), 30000)
 
 
 def test_pg_notify_sends_one_statement() raises:
@@ -667,6 +736,8 @@ def main() raises:
     test_notices_come_out_in_order()
     test_an_error_or_a_malformed_notice_is_lost()
     test_the_queue_is_bounded()
+    test_a_round_is_bounded()
+    test_the_listener_config_keeps_only_the_startup_options()
     test_pg_notify_sends_one_statement()
     test_notification_parsing_and_listener_names()
-    print("test_pg_listen: 7 passed")
+    print("test_pg_listen: passed")
