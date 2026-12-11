@@ -104,7 +104,19 @@ selftest_scenario(name = "analysis_refusals_aws_client")
 
 selftest_scenario(name = "analysis_refusals_gcp_client")
 
-selftest_scenario(name = "analysis_refusals_proto")
+# Run by the pull request check (`in_check`): mojo_proto_library's refusals
+# (`bundle_only`, `module_names`, `strip_import_prefix`), all at analysis.
+selftest_scenario(
+    name = "analysis_refusals_proto",
+    in_check = True,
+)
+
+# Run by the pull request check (`in_check`): mojo_proto_library builds that
+# must fail in an action, the control of `messages_only` among them.
+selftest_scenario(
+    name = "red_builds_proto",
+    in_check = True,
+)
 
 selftest_scenario(name = "analysis_refusals_readme")
 
