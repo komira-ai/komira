@@ -47,6 +47,7 @@ from hostkeeper_hook.state_dir import (
     RECORD_MAX,
     TEMP_FILE,
     DirProblem,
+    DirProblemKind,
     DirStat,
     Document,
     FdStat,
@@ -898,6 +899,45 @@ def test_two_refusals_are_equal_only_when_every_field_is() raises:
     assert_false(DirProblem.owner(1, 2) == DirProblem.owner(3, 2))
     assert_false(DirProblem.owner(1, 2) == DirProblem.owner(1, 3))
     assert_false(DirProblem.mode_of(0o750) == DirProblem.mode_of(0o755))
+
+
+def test_a_look_at_a_folder_writes_each_field_and_the_mode_in_four_octal_digits() raises:
+    assert_equal(
+        String(DirStat(False, True, 0, 0, 0o700)),
+        "DirStat(is_symlink=False, is_dir=True, uid=0, gid=0, mode=0700)",
+    )
+    assert_equal(
+        String(DirStat(True, False, 501, 20, 0o4755)),
+        "DirStat(is_symlink=True, is_dir=False, uid=501, gid=20, mode=4755)",
+    )
+    assert_equal(
+        String(DirStat(False, False, 7, 8, 0o17)),
+        "DirStat(is_symlink=False, is_dir=False, uid=7, gid=8, mode=0017)",
+    )
+    assert_equal(
+        String(DirStat(False, False, 0, 0, 0)),
+        "DirStat(is_symlink=False, is_dir=False, uid=0, gid=0, mode=0000)",
+    )
+
+
+def test_each_refusal_kind_writes_its_number() raises:
+    assert_equal(String(DirProblemKind.SYMLINK), "0")
+    assert_equal(String(DirProblemKind.NOT_DIRECTORY), "1")
+    assert_equal(String(DirProblemKind.OWNER), "2")
+    assert_equal(String(DirProblemKind.MODE), "3")
+    assert_equal(String(DirProblemKind.NOT_PLAIN), "4")
+    assert_equal(String(DirProblemKind.NOT_ROOT_OWNED), "5")
+    assert_equal(String(DirProblemKind.WRITABLE), "6")
+
+
+def test_each_state_error_kind_writes_its_number() raises:
+    assert_equal(String(StateErrorKind.DIR), "0")
+    assert_equal(String(StateErrorKind.ANCESTOR), "1")
+    assert_equal(String(StateErrorKind.LOCK), "2")
+    assert_equal(String(StateErrorKind.IO), "3")
+    assert_equal(String(StateErrorKind.CORRUPT), "4")
+    assert_equal(String(StateErrorKind.NEWER), "5")
+    assert_equal(String(StateErrorKind.INVALID), "6")
 
 
 def main() raises:
