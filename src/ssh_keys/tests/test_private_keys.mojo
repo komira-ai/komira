@@ -100,6 +100,7 @@ struct _Parts(Copyable, Movable):
     var comment: String
     var padding: List[UInt8]
     var auto_padding: Bool
+    var outer_trailing: List[UInt8]
     var trailing: List[UInt8]
 
     def __init__(out self, seed: Array[UInt8, 32]) raises:
@@ -121,6 +122,7 @@ struct _Parts(Copyable, Movable):
         self.comment = "a test key"
         self.padding = List[UInt8]()
         self.auto_padding = True
+        self.outer_trailing = List[UInt8]()
         self.trailing = List[UInt8]()
 
     def bytes(self) -> List[UInt8]:
@@ -141,6 +143,7 @@ struct _Parts(Copyable, Movable):
         var blob = List[UInt8]()
         _put_string(blob, _text(self.outer_type))
         _put_string(blob, self.outer_public)
+        _put_bytes(blob, self.outer_trailing)
         var file = self.magic.copy()
         _put_string(file, _text(self.cipher))
         _put_string(file, _text(self.kdf))
@@ -206,10 +209,15 @@ def test_a_file_built_from_a_seed_reads_to_the_key_aws_lc_derives() raises:
     assert_true(read.public_key() == want)
     var made = Ed25519PrivateKey(seed)
     assert_true(made.public_key() == want)
-    # Blank lines and spaces around the armor are not text outside it.
+    # Blank lines, spaces and tabs around the armor are not text outside
+    # it, and its lines may end in CR LF.
     assert_true(
         parse_private_key(String("\n  ", parts.armored(), "\n\n")).public_key()
         == want
+    )
+    var crlf = parts.armored().replace("\n", "\r\n")
+    assert_true(
+        parse_private_key(String("\t\r\n", crlf, " \t")).public_key() == want
     )
 
 
@@ -233,7 +241,7 @@ def test_a_file_of_no_key_or_two_is_refused() raises:
     _bad(parts, "a private key file that does not hold exactly one key")
     var one = _Parts(_seed(3)).armored()
     _assert_refused(
-        one + one,
+        String(one, one),
         SshKeyRefusal.BAD_PRIVATE_KEY,
         "a private key file with text outside its BEGIN and END lines",
     )
@@ -263,6 +271,12 @@ def test_parts_that_do_not_agree_are_refused() raises:
     _bad(parts, "a private key whose public halves differ")
     parts = _Parts(_seed(4))
     _ = parts.outer_public.pop()
+    _bad(parts, "a private key whose public halves differ")
+    parts = _Parts(_seed(4))
+    parts.outer_trailing.append(0)
+    _bad(parts, "a private key whose public halves differ")
+    parts = _Parts(_seed(4))
+    _ = parts.inner_public.pop()
     _bad(parts, "a private key whose public halves differ")
     # Every public half says the key of seed 5, and the seed is seed 4's.
     parts = _Parts(_seed(4))
@@ -300,6 +314,10 @@ def test_bytes_after_the_end_and_a_wrong_magic_are_refused() raises:
     _bad(parts, "bytes after the end of the private key file")
     parts = _Parts(_seed(7))
     parts.magic[0] = UInt8(ord("O"))
+    _bad(parts, "not an openssh-key-v1 private key file")
+    # The magic's NUL is part of it.
+    parts = _Parts(_seed(7))
+    parts.magic[14] = UInt8(ord("x"))
     _bad(parts, "not an openssh-key-v1 private key file")
 
 

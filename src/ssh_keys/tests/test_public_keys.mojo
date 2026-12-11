@@ -113,7 +113,7 @@ def test_the_fingerprint_of_a_blob_is_sha256_in_unpadded_base64() raises:
     var key = parse_public_key(_fixture("user_ed25519.pub"))
     assert_equal(fingerprint(Span(key.blob())), USER_FINGERPRINT)
     # 43 characters: 32 bytes of SHA-256 in base64 without its one `=`.
-    assert_equal(len(USER_FINGERPRINT), len("SHA256:") + 43)
+    assert_equal(USER_FINGERPRINT.byte_length(), 7 + 43)
     var line = _fixture("user_ed25519.pub")
     var parts = line.split(" ")
     var blob = base64_decode(String(parts[1]))
@@ -151,10 +151,10 @@ def test_a_key_made_from_its_32_bytes_is_the_key_of_its_line() raises:
 def test_a_line_of_the_longest_length_reads_and_one_byte_more_is_refused() raises:
     var bare = parse_public_key(_fixture("user_ed25519.pub")).line()
     var comment = String(" ")
-    while len(bare) + len(comment) < MAX_PUBLIC_KEY_LINE:
+    while bare.byte_length() + comment.byte_length() < MAX_PUBLIC_KEY_LINE:
         comment += "c"
     var longest = bare + comment
-    assert_equal(len(longest), MAX_PUBLIC_KEY_LINE)
+    assert_equal(longest.byte_length(), MAX_PUBLIC_KEY_LINE)
     assert_equal(parse_public_key(longest).fingerprint(), USER_FINGERPRINT)
     _assert_refused(
         longest + "c",

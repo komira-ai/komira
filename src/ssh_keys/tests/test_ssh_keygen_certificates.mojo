@@ -189,5 +189,49 @@ def test_the_same_inputs_with_another_nonce_sign_another_certificate() raises:
     _assert_spec(parse_certificate(second.line()).spec(), _user_spec())
 
 
+def test_specs_that_differ_in_any_field_are_not_equal() raises:
+    var base = _user_spec()
+    assert_true(base == _user_spec())
+    var other = _user_spec()
+    other.kind = CertificateKind.HOST
+    assert_true(not (other == base))
+    other = _user_spec()
+    other.serial = 43
+    assert_true(not (other == base))
+    other = _user_spec()
+    other.key_id = "operator-2 for host-0001"
+    assert_true(not (other == base))
+    other = _user_spec()
+    other.valid_after = VALID_AFTER + 1
+    assert_true(not (other == base))
+    other = _user_spec()
+    other.valid_before = USER_VALID_BEFORE + 1
+    assert_true(not (other == base))
+    other = _user_spec()
+    _ = other.principals.pop()
+    assert_true(not (other == base))
+    other = _user_spec()
+    other.principals[1] = "maintenanc"
+    assert_true(not (other == base))
+    other = _user_spec()
+    other.critical_options.append(CertOption("force-command"))
+    assert_true(not (other == base))
+    other = _user_spec()
+    other.extensions.append(CertOption("permit-user-rc"))
+    assert_true(not (other == base))
+    other = _user_spec()
+    other.extensions[0] = CertOption("permit-pty", _bytes("x"))
+    assert_true(not (other == base))
+    other = _user_spec()
+    other.extensions[0] = CertOption("permit-ptx")
+    assert_true(not (other == base))
+    var with_option = _user_spec()
+    with_option.critical_options.append(CertOption("force-command", _bytes("a")))
+    other = with_option.copy()
+    other.critical_options[0] = CertOption("force-command", _bytes("b"))
+    assert_true(not (other == with_option))
+    assert_true(with_option.copy() == with_option)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

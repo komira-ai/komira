@@ -297,9 +297,9 @@ def test_a_line_that_is_not_one_ed25519_certificate_is_refused() raises:
 
 def test_a_line_of_the_longest_length_reads_and_one_byte_more_is_refused() raises:
     var good = String(CERTIFICATE_TYPE, " ", _fixture("user_cert.b64"), " ")
-    while len(good) < MAX_CERTIFICATE_LINE:
+    while good.byte_length() < MAX_CERTIFICATE_LINE:
         good += "c"
-    assert_equal(len(good), MAX_CERTIFICATE_LINE)
+    assert_equal(good.byte_length(), MAX_CERTIFICATE_LINE)
     assert_equal(parse_certificate(good).spec().serial, 42)
     _assert_refused(
         good + "c",
