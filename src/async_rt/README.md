@@ -205,7 +205,8 @@ def main() raises:
     assert_true(task.state().is_notified())
     assert_false(Bool(again.take().run()))  # done: off every queue
     assert_true(task.state().is_complete())
-    var outcome = task.take_outcome().take()
+    var finished = task.take_outcome()  # given once, to one holder
+    var outcome = finished.take()
     assert_equal(outcome.kind(), OUTCOME_DONE)
     assert_equal(outcome.take_value(), "lift-off")
 ```
