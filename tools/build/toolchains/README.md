@@ -51,6 +51,14 @@ the project root (`tools/build/cells/toolchains/BUCK` in a standalone
 checkout), so a repository using komira can pass its own compiler
 ([tools/build/README.md](../README.md#using-komira-from-another-repository)).
 
+The Rust toolchain, built from the pinned sysroot of [`rust/`](rust/BUCK), is
+declared by `komira_rust_toolchains` as `toolchains//:komira_rust`, the name
+komira's Rust rules (and so `protoc-gen-mojo` and the other protobuf plugins,
+which they build) take by default. It is not `toolchains//:rust`: a
+repository using komira keeps that name for a Rust toolchain of its own, such
+as buildrules', beside komira's, and calls `komira_toolchains()` without
+omitting anything.
+
 Every tool an action runs is one of its inputs; actions never search the
 worker's `PATH`. The client's only work is downloading the pinned files
 (`pinned_file`, the only client-side operation) and uploading them to the

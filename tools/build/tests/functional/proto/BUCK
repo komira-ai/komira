@@ -12,8 +12,8 @@ mojo_library(
         "//functional/proto/messages_only:",
         "//functional/proto/module_names:",
         "//negative/mojo_gcp_client:",
-        "//negative/proto:",
         "//negative/proto/messages_only:",
+        "//negative/proto:",
     ],
     srcs = ["proto_codec/__init__.mojo"],
 )

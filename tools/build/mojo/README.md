@@ -870,10 +870,35 @@ built by the scenario
 load("@komira//tools/build/mojo:proto.bzl", "mojo_proto_library")
 ```
 
-`mojo_proto_library(name, srcs, deps, proto_deps, import_prefix, bundle_proto_deps, test_srcs)`
+`mojo_proto_library(name, srcs, deps, proto_deps, import_prefix, strip_import_prefix, bundle_proto_deps, module_names, messages_only, test_srcs)`
 runs protoc with the `protoc-gen-mojo` plugin over `srcs` (`.proto` files)
 and precompiles the generated directory, one `<stem>.mojo` per `.proto` plus
 an `__init__.mojo`, into `<name>.mojoc`.
+
+- **`srcs`**: `.proto` files, each a path in the package or a label of
+  another package's file (an `export_file` named by the file's path there,
+  `//protos:proto/agent/v1/host.proto`), so a directory of `.proto` files that
+  another build also reads stays where it is.
+- **`strip_import_prefix`** (default empty, named after Bazel's attribute): a
+  leading directory removed from each source's path, its path in the package
+  that holds it, before `import_prefix` is joined to it. With
+  `strip_import_prefix = "proto"` the file above is imported as
+  `agent/v1/host.proto`. A source that does not lie under the prefix is
+  refused at analysis, naming the file and the prefix.
+- **`module_names`** (import path -> module): the module a generated file is
+  written as, in place of its basename's stem. The generated package is flat,
+  so two files with one basename (`agent/v1/maintenance.proto` and
+  `operator/v1/maintenance.proto`) need it. The check is the one
+  `mojo_gcp_client` makes, in one function both rules call
+  ([`proto.bzl`](proto.bzl), `check_module_names`): an entry for a file the
+  target does not generate, a module that is not a Mojo module name (or is
+  `__init__` or `_parts`), and a generated stem that is not a module name and
+  is not renamed are refused at analysis.
+- **`messages_only`** (default `False`): generate the messages and no service
+  client. A `.proto` that declares a `service` otherwise gets its client too,
+  which imports the transport (grpc, http_core, async_rt and what they reach);
+  with `messages_only = True` the package needs only the message runtime,
+  `proto_codec`, in `deps`.
 
 **Committed generated sources.** A library of `mojo_proto_library`,
 `mojo_db_proto_library`, `mojo_gcp_client` or `mojo_aws_client` that has a
@@ -894,14 +919,15 @@ have that name. A library of the transition ledger refuses the keyword.
 Reference: [`../gen/README.md`](../gen/README.md). Other Mojo targets name it in `deps`
 like a `mojo_library`. `deps` are the Mojo libraries the generated code
 imports (its runtime). A `.proto` is imported by other `.proto` files at
-`import_prefix` joined with its path in the package; `proto_deps` names the
+`import_prefix` joined with its path (in its package, after
+`strip_import_prefix` is removed); `proto_deps` names the
 `mojo_proto_library` targets whose files these import. The generated package
 is flat, and a reference to a message of another file is generated as a
 module of the same package: with `bundle_proto_deps = True` the whole
 `proto_deps` closure is generated into this package too, or, with
 `bundle_only = [<import path>, ...]`, only those files of it (a closure often
 holds files that only declare options, which need no Mojo). Sub-targets:
-`[gen]` (the generated directory), `[<stem>.mojo]`, `[proto]` (the staged
+`[gen]` (the generated directory), `[<module>.mojo]`, `[proto]` (the staged
 `.proto` files). With `test_srcs` (and optionally `test_data`, `test_env`),
 the package is welded to its tests exactly like a `mojo_library`: the call
 becomes `<name>_gen` (generation only; it carries the `.proto` files, so

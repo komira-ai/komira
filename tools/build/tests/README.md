@@ -437,6 +437,27 @@ scenario [`analysis_refusals_proto`](../selftest/analysis_refusals_proto.zig)).
 `db`, and a declared `outs` file the plugin does not write (a `.proto`
 without a table) fails the generation (`tasks_db_wrong_outs`).
 
+What a repository using komira needs of `mojo_proto_library` is in subpackages
+of `functional/proto`, each library welded to its test and each `gen_check`
+reading what was generated, all built by the pull request check:
+[`module_names`](functional/proto/module_names/BUCK) (two `maintenance.proto`
+files in two directories, one package, a module each),
+[`messages_only`](functional/proto/messages_only/BUCK) (a file with a
+`service`, its messages and no client, on the message runtime alone) and
+[`cross_package`](functional/proto/cross_package/BUCK) (`srcs` of
+[`vendored`](functional/proto/vendored/BUCK) under `strip_import_prefix`, one
+of them imported by its stripped path). Their failures are self-test
+scenarios in the same check: the `module_names` and `strip_import_prefix`
+refusals ([`negative/proto/module_names`](negative/proto/module_names/BUCK),
+[`negative/proto/strip_import_prefix`](negative/proto/strip_import_prefix/BUCK))
+are rows of [`analysis_refusals_proto`](../selftest/analysis_refusals_proto.zig),
+and the same service file without `messages_only`
+([`negative/proto/messages_only`](negative/proto/messages_only/BUCK)) failing
+to compile on `grpc` is [`red_builds_proto`](../selftest/red_builds_proto.zig).
+A consumer whose `toolchains//:rust` is its own, beside `komira_toolchains()`,
+building `toolchains//:mojo_proto` and a `mojo_proto_library`, is
+[`consumer_cell`](../selftest/consumer_cell.zig).
+
 [`proto_fixture_check`](../mojo/README.md#wire-fixtures-proto_fixture_check):
 building [`functional/proto_fixture`](functional/proto_fixture/BUCK) is its
 self-test, so the pull-request check runs it, and with it the check's welded
