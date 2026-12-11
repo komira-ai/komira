@@ -5,9 +5,17 @@ def _include_arg(pkg):
     # `.mojoc`. The artifact itself becomes an input of the action.
     return cmd_args(pkg, format = "-I{}", parent = 1)
 
+def _pkg_arg(pkg):
+    # The package file itself, one `--pkg=` each: what a check of the closure
+    # reads (sbom.bzl). The artifact becomes an input of the action.
+    return cmd_args(pkg, format = "--pkg={}")
+
 # The transitive closure of precompiled packages a consumer must see. The
 # compiler needs the FULL closure on `-I`, not only direct deps.
-MojoPkgTSet = transitive_set(args_projections = {"include": _include_arg})
+MojoPkgTSet = transitive_set(args_projections = {
+    "include": _include_arg,
+    "pkg": _pkg_arg,
+})
 
 MojoInfo = provider(fields = {
     # The definition `pkgs` was built with: this module as buck2 loaded it for
