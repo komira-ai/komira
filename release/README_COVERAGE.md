@@ -95,6 +95,7 @@ Run by nobody:
 | [`chat_proto`](../src/chat_proto/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`chat_store`](../src/chat_store/README.md) | no | no | mojo_library | yes | build gate |
 | [`chunk`](../src/chunk/README.md) | no | no | mojo_library | yes | build gate |
+| [`cli_flags`](../src/cli_flags/README.md) | no | no | mojo_library | yes | build gate |
 | [`clock`](../src/clock/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`codeworks_api`](../src/codeworks_api/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`column_format`](../src/column_format/README.md) | no | no | mojo_library | yes | build gate |

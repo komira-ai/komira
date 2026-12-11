@@ -93,6 +93,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`cdc_ingest`](../src/cdc_ingest/) | depends on an unpublished library | imports `iceberg`, `objectstore` |
 | [`chat_store`](../src/chat_store/) | depends on an unpublished library | imports `async_rt`, `db` |
 | [`chunk`](../src/chunk/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`cli_flags`](../src/cli_flags/) | none | it imports no library, and its README.md holds 3 examples |
 | [`column_format`](../src/column_format/) | depends on an unpublished library | imports `arrow` |
 | [`column_kernels`](../src/column_kernels/) | depends on an unpublished library | imports `arrow`, `plan_expr` |
 | [`comms_index`](../src/comms_index/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
