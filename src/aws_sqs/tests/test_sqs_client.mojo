@@ -8,6 +8,9 @@
 # botocore and the Go v2 SDK report it. The error is a 400 naming no code
 # botocore retries, so nothing is retried.
 #
+# SendMessage over its seams (`send_message_with`): the raw answer handed
+# back, a 400 as it came with one attempt, a 500 retried to its 200.
+#
 # Then the GetQueueUrl and SendMessage requests as they reached the wire: the
 # client is given
 # aws_core's AwsEchoConnector, whose answer is an awsJson error
@@ -19,16 +22,25 @@ from aws_sqs.aws_sqs import (
     SQSGetQueueUrlRequest,
     SQSClient,
     SQSSendMessageRequest,
+    parse_send_message_response,
 )
 from aws_core import (
     AWS_ECHO_CODE,
+    AwsClock,
+    AwsConnectorTransport,
     AwsCredential,
     AwsEchoConnector,
+    AwsHttpTransport,
+    AwsRetryQuota,
+    CredentialHttpRequest,
+    HttpResult,
     StaticCredsSource,
+    aws_standard_retry_policy,
 )
 from http_client.client import HttpClientConfig
 from http_core.transport.io_stream import Connector
 from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+from retry import ManualClock, RecordingSleeper, RetryLoop, SplitMix64Rng
 from std.testing import assert_equal, assert_raises, assert_true
 
 
@@ -151,6 +163,96 @@ def test_send_message_to_a_missing_queue_is_its_named_error() raises:
         _ = client.send_message(SQSSendMessageRequest(String(_DLQ), String("hello")))
 
 
+struct _Clock(AwsClock, Movable):
+    def __init__(out self):
+        pass
+
+    def now_unix_seconds(mut self) -> Int:
+        return 1_790_000_000
+
+
+struct _Recording(AwsHttpTransport, Movable, Deinitable):
+    """Keeps each attempt's signed request, then sends it on."""
+
+    var inner: AwsConnectorTransport[ScriptedConnector]
+    var sent: List[CredentialHttpRequest]
+
+    def __init__(out self, var c: ScriptedConnector) raises:
+        self.inner = AwsConnectorTransport[ScriptedConnector](c^)
+        self.sent = List[CredentialHttpRequest]()
+
+    def send(mut self, req: CredentialHttpRequest) raises -> HttpResult:
+        self.sent.append(req.copy())
+        return self.inner.send(req)
+
+
+def _send_with(mut t: _Recording) raises -> HttpResult:
+    """One SendMessage to the dead-letter queue over `t`."""
+    var clock = _Clock()
+    var loop = RetryLoop[ManualClock, RecordingSleeper, SplitMix64Rng](
+        aws_standard_retry_policy(), ManualClock(), RecordingSleeper(), SplitMix64Rng(7)
+    )
+    var quota = AwsRetryQuota()
+    var client = _client(_mk_sent)
+    return client.send_message_with(
+        SQSSendMessageRequest(String(_DLQ), String("hello")), t, clock, loop, quota
+    )
+
+
+def test_send_message_with_hands_back_an_error_answer() raises:
+    # A 400 is not raised over the seams: the answer comes back as it came,
+    # status, query-code header and body, after one attempt.
+    var t = _Recording(_mk_missing())
+    var res = _send_with(t)
+    assert_equal(res.status, 400)
+    assert_equal(
+        res.header(String("x-amzn-query-error")),
+        "AWS.SimpleQueueService.NonExistentQueue;Sender",
+    )
+    assert_equal(
+        res.body_text(),
+        '{"__type":"com.amazonaws.sqs#QueueDoesNotExist",'
+        + '"message":"The specified queue does not exist."}',
+    )
+    assert_equal(len(t.sent), 1)
+    assert_equal(
+        t.sent[0].body_text(), '{"QueueUrl":"' + String(_DLQ) + '","MessageBody":"hello"}'
+    )
+
+
+def _500_then_sent() raises -> ScriptedConnector:
+    var c = ScriptedConnector.with_stream(
+        _answer(
+            500,
+            "Internal Server Error",
+            '{"__type":"com.amazonaws.sqs#InternalError","message":"try again"}',
+            "",
+        )
+    )
+    c.arm_next(
+        _answer(
+            200,
+            "OK",
+            '{"MD5OfMessageBody":"5d41402abc4b2a76b9719d911017c592",'
+            '"MessageId":"0f8c8a3e-0000-4000-8000-000000000005"}',
+            "",
+        )
+    )
+    return c^
+
+
+def test_send_message_with_retries_a_500_to_its_answer() raises:
+    # A 500 is retried with the same request; the 200 that follows is the
+    # answer, and the generated parser reads it.
+    var t = _Recording(_500_then_sent())
+    var res = _send_with(t)
+    assert_equal(res.status, 200)
+    assert_equal(len(t.sent), 2)
+    assert_equal(t.sent[0].body_text(), t.sent[1].body_text())
+    var out = parse_send_message_response(res^.into_response())
+    assert_equal(out.message_id.value(), "0f8c8a3e-0000-4000-8000-000000000005")
+
+
 def _mk_echo() raises -> AwsEchoConnector:
     return AwsEchoConnector.json()
 
@@ -205,5 +307,7 @@ def main() raises:
     test_get_queue_url_on_the_wire()
     test_send_message()
     test_send_message_to_a_missing_queue_is_its_named_error()
+    test_send_message_with_hands_back_an_error_answer()
+    test_send_message_with_retries_a_500_to_its_answer()
     test_send_message_on_the_wire()
     print("OK")

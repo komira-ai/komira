@@ -19,6 +19,7 @@ from aws_sqs.aws_sqs import (
     SQSQueueDoesNotExist,
     SQSQueueNameExists,
     SQSReceiptHandleIsInvalid,
+    SQSSendMessageResult,
     parse_create_queue_response,
     parse_delete_message_response,
     parse_delete_queue_response,
@@ -156,6 +157,27 @@ def test_send_message_standard() raises:
     assert_false(Bool(r.sequence_number))
 
 
+def test_send_message_result_written_as_sqs_answers() raises:
+    # The answer a stand-in for SQS writes: the members in the model's order,
+    # an unset one absent, and read back to the same values.
+    var r = SQSSendMessageResult()
+    r.set_message_id(String("0f8c8a3e-0000-4000-8000-000000000006"))
+    r.set_md5_of_message_body(String("5d41402abc4b2a76b9719d911017c592"))
+    r.set_sequence_number(String("18882098765432100001"))
+    var text = r.to_aws_json().serialize()
+    assert_equal(
+        text,
+        '{"MD5OfMessageBody":"5d41402abc4b2a76b9719d911017c592",'
+        + '"MessageId":"0f8c8a3e-0000-4000-8000-000000000006",'
+        + '"SequenceNumber":"18882098765432100001"}',
+    )
+    var back = parse_send_message_response(_ok(text))
+    assert_equal(back.message_id.value(), "0f8c8a3e-0000-4000-8000-000000000006")
+    assert_equal(back.sequence_number.value(), "18882098765432100001")
+    assert_false(Bool(back.md5_of_message_attributes))
+    assert_equal(SQSSendMessageResult().to_aws_json().serialize(), "{}")
+
+
 def test_empty_results() raises:
     # DeleteMessage, DeleteQueue and SetQueueAttributes answer 200 with an
     # empty body, or `{}`; both decode.
@@ -218,6 +240,22 @@ def test_invalid_message_contents() raises:
     )
 
 
+def test_invalid_message_contents_written_as_sqs_answers() raises:
+    # The error body a stand-in for SQS writes for a refused body: its
+    # message under `message`, read back by the generated decoder.
+    var e = SQSInvalidMessageContents()
+    e.set_message(String("Invalid binary character #x1 was found in the message body."))
+    var text = e.to_aws_json().serialize()
+    assert_equal(
+        text, '{"message":"Invalid binary character #x1 was found in the message body."}'
+    )
+    assert_equal(
+        SQSInvalidMessageContents.from_aws_json(parse_json_value(text)).message.value(),
+        "Invalid binary character #x1 was found in the message body.",
+    )
+    assert_equal(SQSInvalidMessageContents().to_aws_json().serialize(), "{}")
+
+
 def test_queue_name_exists() raises:
     # CreateQueue of an existing name with other attributes.
     var resp = AwsResponse.of_text(
@@ -262,10 +300,12 @@ def main() raises:
     test_receive_nothing()
     test_send_message_fifo()
     test_send_message_standard()
+    test_send_message_result_written_as_sqs_answers()
     test_empty_results()
     test_a_body_that_is_not_json_is_refused()
     test_queue_does_not_exist()
     test_invalid_message_contents()
+    test_invalid_message_contents_written_as_sqs_answers()
     test_queue_name_exists()
     test_receipt_handle_is_invalid_from_the_header()
     test_throttled_without_a_body()

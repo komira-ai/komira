@@ -170,3 +170,45 @@ var client = SQSClient[ScriptedConnector, StaticCredsSource](
 var found = client.get_queue_url(SQSGetQueueUrlRequest(String("jobs")))
 assert_equal(found.queue_url.value(), "http://localhost:9324/000000000000/jobs")
 ```
+
+Send a message through the client. The scripted connector answers as SQS
+does, with the new message's id and its body's MD5:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from aws_core import AwsCredential, StaticCredsSource
+from aws_sqs.aws_sqs import SQSClient, SQSEndpointConfig, SQSSendMessageRequest
+from http_client.client import HttpClientConfig
+from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+
+def _sent_answer() raises -> ScriptedConnector:
+    var body = String(
+        '{"MD5OfMessageBody":"5d41402abc4b2a76b9719d911017c592",'
+        + '"MessageId":"0f8c8a3e-0000-4000-8000-000000000007"}'
+    )
+    var wire = (
+        String("HTTP/1.1 200 OK\r\nContent-Type: application/x-amz-json-1.0\r\n")
+        + "Content-Length: " + String(body.byte_length())
+        + "\r\nConnection: close\r\n\r\n" + body
+    )
+    var bytes = List[UInt8]()
+    bytes.extend(Span(wire.as_bytes()))
+    return ScriptedConnector.with_stream(ScriptedStream.from_read_script(bytes^))
+
+var dlq_config = SQSEndpointConfig()
+dlq_config.endpoint = Optional[String](String("http://localhost:9324"))
+var sender = SQSClient[ScriptedConnector, StaticCredsSource](
+    _sent_answer,
+    HttpClientConfig.defaults(),
+    StaticCredsSource(
+        AwsCredential(String("AKIDEXAMPLE"), String("secret-example"), String(""))
+    ),
+    String("us-east-1"),
+    dlq_config^,
+)
+var sent_out = sender.send_message(
+    SQSSendMessageRequest(String("http://localhost:9324/000000000000/jobs-dlq"), String("hello"))
+)
+assert_equal(sent_out.message_id.value(), "0f8c8a3e-0000-4000-8000-000000000007")
+assert_equal(sent_out.md5_of_message_body.value(), "5d41402abc4b2a76b9719d911017c592")
+```
