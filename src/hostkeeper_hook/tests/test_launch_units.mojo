@@ -385,6 +385,11 @@ def test_a_line_ending_in_a_carriage_return_is_read_without_it() raises:
     assert_state(show_text_state(text), "active", "running", "crlf")
 
 
+def test_a_line_of_a_lone_tab_is_no_property() raises:
+    var text = "system/js-agent = {\n\t\n\tstate = running\n\t\n}\n"
+    assert_state(show_text_state(text), "active", "running", "lone tab")
+
+
 def test_a_line_that_starts_with_whitespace_after_its_tab_is_not_the_services_own() raises:
     # A space, a no-break space, a next-line mark, an em space and an
     # ideographic space after the tab put a line a level deeper.

@@ -100,8 +100,7 @@ def _open_file_at(dirfd: Int32, name: String, how: Int32) -> Int32:
 
 def _fstat(fd: Int32, mut out: List[Int64]) -> Int32:
     """Fills `out` (four slots: kind, uid, gid, mode) from `fstat(fd)`."""
-    if len(out) < 4:
-        out.resize(4, Int64(0))
+    out.resize(4, Int64(0))
     # SAFETY: `out` holds at least four slots the shim writes during the
     # synchronous call only.
     return external_call["komira_hostkeeper_hook_fstat", Int32](

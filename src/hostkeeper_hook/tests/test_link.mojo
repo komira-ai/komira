@@ -492,6 +492,7 @@ def test_a_target_spelt_another_way_for_the_same_path_changes_nothing() raises:
     # Relative and absolute, or another part, is another path.
     assert_true(_swap_fails(link, "opt/rel/1"))
     assert_true(_swap_fails(link, "/opt/rel/2"))
+    assert_true(_swap_fails(link, "/opt/rel/1/x"))
     assert_equal(_target_of(link), "Some(/opt/rel/1)")
 
 

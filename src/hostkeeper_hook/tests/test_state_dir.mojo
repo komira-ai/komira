@@ -882,5 +882,23 @@ def test_the_machines_stat_looks_at_the_descriptor() raises:
     )
 
 
+def test_two_looks_at_a_folder_are_equal_only_when_every_field_is() raises:
+    var base = DirStat(False, True, 0, 0, 0o700)
+    assert_true(base == DirStat(False, True, 0, 0, 0o700))
+    assert_false(base == DirStat(True, True, 0, 0, 0o700))
+    assert_false(base == DirStat(False, False, 0, 0, 0o700))
+    assert_false(base == DirStat(False, True, 1, 0, 0o700))
+    assert_false(base == DirStat(False, True, 0, 1, 0o700))
+    assert_false(base == DirStat(False, True, 0, 0, 0o755))
+
+
+def test_two_refusals_are_equal_only_when_every_field_is() raises:
+    assert_true(DirProblem.owner(1, 2) == DirProblem.owner(1, 2))
+    assert_false(DirProblem.owner(1, 2) == DirProblem.not_root_owned(1))
+    assert_false(DirProblem.owner(1, 2) == DirProblem.owner(3, 2))
+    assert_false(DirProblem.owner(1, 2) == DirProblem.owner(1, 3))
+    assert_false(DirProblem.mode_of(0o750) == DirProblem.mode_of(0o755))
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

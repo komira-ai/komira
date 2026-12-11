@@ -71,6 +71,7 @@ from hostkeeper_hook.state_dir import (
     Document,
     StateError,
     StatFn,
+    _io_ok,
     _join,
     _open_checked,
 )
@@ -81,14 +82,22 @@ from hostkeeper_hook.state_dir import (
 # =============================================================================
 
 
-def _regular(fd: Int32) raises OsError -> Bool:
-    """Whether the open `fd` is a regular file: a pipe or a folder put in a
-    file's place is not."""
+def _regular(fd: Int32) -> Int32:
+    """Whether the open `fd` is a regular file (1) or not (0: a pipe or a
+    folder put in a file's place), or the negated errno of an `fstat` that
+    failed."""
     var out = List[Int64](length=4, fill=Int64(0))
     var rc = _fstat(fd, out)
     if rc < 0:
-        raise _os_error(Int(rc))
-    return out[0] == _KIND_REGULAR
+        return rc
+    return 1 if out[0] == _KIND_REGULAR else 0
+
+
+def _not_regular(kind: Int32) -> OsError:
+    """Why a file `_regular` says `kind` of is not read."""
+    if kind < 0:
+        return _os_error(Int(kind))
+    return OsError.own("not a regular file")
 
 
 def _open_regular(
@@ -100,15 +109,10 @@ def _open_regular(
     var fd = _open_file_at(dir_fd, name, how)
     if fd < 0:
         raise StateError.io(path, _os_error(Int(fd)))
-    var regular = False
-    try:
-        regular = _regular(fd)
-    except why:
+    var kind = _regular(fd)
+    if kind != 1:
         _ = _close(fd)
-        raise StateError.io(path, why)
-    if not regular:
-        _ = _close(fd)
-        raise StateError.io(path, OsError.own("not a regular file"))
+        raise StateError.io(path, _not_regular(kind))
     return fd
 
 
@@ -160,20 +164,14 @@ def _load_in[
         if -Int(fd) == _enoent():
             return None
         raise StateError.io(path, _os_error(Int(fd)))
-    var regular = False
-    try:
-        regular = _regular(fd)
-    except why:
+    var kind = _regular(fd)
+    if kind != 1:
         _ = _close(fd)
-        raise StateError.corrupt(why.message)
-    if not regular:
-        _ = _close(fd)
-        raise StateError.corrupt("not a regular file")
+        raise StateError.corrupt(_not_regular(kind).message)
     var bytes = List[UInt8]()
     var n = _read_up_to(fd, RECORD_MAX + 1, bytes)
     _ = _close(fd)
-    if n < 0:
-        raise StateError.io(path, _os_error(n))
+    _io_ok(n, path)
     if n > RECORD_MAX:
         raise StateError.corrupt("more than " + String(RECORD_MAX) + " bytes")
     var doc = JsonValue.null()
@@ -377,22 +375,18 @@ struct Held[D: Document](Movable):
         body.append(0x0A)
         var fd = _open_regular(self._fd, TEMP_FILE, _OPEN_TRUNCATE, temp)
         var written = _write_all(fd, Span(body))
-        if written == 0:
-            written = _sync_all(fd)
+        var synced = _sync_all(fd)
         _ = _close(fd)
-        if written < 0:
-            raise StateError.io(temp, _os_error(Int(written)))
+        _io_ok(Int(written), temp)
+        _io_ok(Int(synced), temp)
 
     def commit(self) raises StateError:
         """The second half of a save: the temporary file renamed over the
         record, the folder synced."""
         _ = self.load()
         var moved = _renameat(self._fd, TEMP_FILE, RECORD_FILE, False)
-        if moved < 0:
-            raise StateError.io(self.record_path(), _os_error(Int(moved)))
-        var synced = _fsync(self._fd)
-        if synced < 0:
-            raise StateError.io(self._dir, _os_error(Int(synced)))
+        _io_ok(Int(moved), self.record_path())
+        _io_ok(Int(_fsync(self._fd)), self._dir)
 
     def set_aside(self, name: String) raises StateError -> String:
         """Moves the record to `name` in the state folder, never over a file
@@ -421,11 +415,8 @@ struct Held[D: Document](Movable):
                 target, OsError.own("not a plain file name of its own")
             )
         var moved = _renameat(self._fd, RECORD_FILE, name, True)
-        if moved < 0:
-            raise StateError.io(target, _os_error(Int(moved)))
-        var synced = _fsync(self._fd)
-        if synced < 0:
-            raise StateError.io(self._dir, _os_error(Int(synced)))
+        _io_ok(Int(moved), target)
+        _io_ok(Int(_fsync(self._fd)), self._dir)
         return target^
 
     def delete(self) raises StateError:
@@ -441,9 +432,7 @@ struct Held[D: Document](Movable):
                 raise StateError.io(
                     _join(self._dir, name), _os_error(Int(gone))
                 )
-        var synced = _fsync(self._fd)
-        if synced < 0:
-            raise StateError.io(self._dir, _os_error(Int(synced)))
+        _io_ok(Int(_fsync(self._fd)), self._dir)
 
 
 def peek[

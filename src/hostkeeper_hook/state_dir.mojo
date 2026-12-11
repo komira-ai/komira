@@ -602,6 +602,13 @@ def _refused(
     raise StateError.io(here, _os_error(rc))
 
 
+def _io_ok(rc: Int, path: String) raises StateError:
+    """Raises the file error naming `path` when `rc`, what a system call
+    returned, is a failure (below 0, the negated errno)."""
+    if rc < 0:
+        raise StateError.io(path, _os_error(rc))
+
+
 def _make_dir_at(
     parent: Int32, name: String, here: String, mode: Int
 ) raises StateError:
@@ -619,19 +626,14 @@ def _make_dir_at(
     if made_rc < 0 and -Int(made_rc) != _eexist():
         raise StateError.io(here, _os_error(Int(made_rc)))
     var made = _open_dir_at(parent, making)
-    if made < 0:
-        raise StateError.io(here, _os_error(Int(made)))
-    var step = _fchown_egid(made)
-    if step == 0:
-        step = _fchmod(made, mode)
-    if step == 0:
-        step = _renameat(parent, making, name, True)
+    _io_ok(Int(made), here)
+    var owned = _fchown_egid(made)
+    var moded = _fchmod(made, mode)
     _ = _close(made)
-    if step < 0:
-        raise StateError.io(here, _os_error(Int(step)))
-    var synced = _fsync(parent)
-    if synced < 0:
-        raise StateError.io(here, _os_error(Int(synced)))
+    _io_ok(Int(owned), here)
+    _io_ok(Int(moded), here)
+    _io_ok(Int(_renameat(parent, making, name, True)), here)
+    _io_ok(Int(_fsync(parent)), here)
 
 
 def _enter_dir_at(
@@ -667,8 +669,7 @@ def _open_checked[
     var parts = _components(_real_location(dir))
     var here = String("/")
     var root = _open_dir_path("/")
-    if root < 0:
-        raise StateError.io(here, _os_error(Int(root)))
+    _io_ok(Int(root), here)
     var fd = root
     var i = 0
     while True:

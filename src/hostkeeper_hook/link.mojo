@@ -194,12 +194,19 @@ def read_link(link: String) raises OsError -> Optional[String]:
     raise _os_error(rc)
 
 
+def _ok(rc: Int) raises OsError:
+    """Raises the error of a system call that returned `rc` when it failed
+    (below 0, the negated errno)."""
+    if rc < 0:
+        raise _os_error(rc)
+
+
 def swap_link(link: String, target: String) raises OsError:
     """Points `link` at `target`: a new link beside it
     (`<link>.relink`), renamed over it, and the folder synced. A link that
-    already points at `target` (the same path, part by part) is left alone, and anything at `link` that is
-    not a link is never replaced. When a step fails the link is what it
-    was."""
+    already points at `target` (the same path, part by part) is left alone,
+    and anything at `link` that is not a link is never replaced. When a step
+    fails the link is what it was."""
     var now = read_link(link)
     if now and _same_path(now.value(), target):
         return
@@ -208,20 +215,14 @@ def swap_link(link: String, target: String) raises OsError:
     var removed = _unlink(new)
     if removed < 0 and -Int(removed) != _enoent():
         raise _os_error(Int(removed))
-    var made = _symlink(target, new)
-    if made < 0:
-        raise _os_error(Int(made))
-    var moved = _rename(new, link)
-    if moved < 0:
-        raise _os_error(Int(moved))
+    _ok(Int(_symlink(target, new)))
+    _ok(Int(_rename(new, link)))
     # A bare name has the empty path for a parent: its folder is the current
     # one.
     var dir = _parent(link)
     if dir == "":
         dir = "."
-    var synced = _sync_dir(dir)
-    if synced < 0:
-        raise _os_error(Int(synced))
+    _ok(Int(_sync_dir(dir)))
 
 
 struct SystemLink(Link, Movable):

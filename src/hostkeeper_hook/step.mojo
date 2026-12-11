@@ -123,88 +123,65 @@ def _debug_quoted(text: String) -> String:
     paragraph separators and the private-use characters; every other
     character as it is. Rust also escapes unassigned code points and a
     leading combining mark, which this leaves as they are."""
-    var bytes = text.as_bytes()
-    var n = len(bytes)
-    var out = List[UInt8]()
-    out.append(0x22)
-    var i = 0
-    while i < n:
-        var c = Int(bytes[i])
-        if c == 0x22 or c == 0x5C:
-            out.append(0x5C)
-            out.append(bytes[i])
-            i += 1
-            continue
-        if c < 0x80:
-            if c == 0x09:
-                _append_text(out, "\\t")
-            elif c == 0x0D:
-                _append_text(out, "\\r")
-            elif c == 0x0A:
-                _append_text(out, "\\n")
-            elif c == 0x00:
-                _append_text(out, "\\0")
-            elif c < 0x20 or c == 0x7F:
-                _append_text(out, "\\u{" + _lower_hex(c) + "}")
-            else:
-                out.append(bytes[i])
-            i += 1
-            continue
-        # A `String` holds UTF-8: decode one character.
-        var width = 2 if c < 0xE0 else (3 if c < 0xF0 else 4)
-        if i + width > n:
-            width = n - i
-        var cp = c & (0x1F if width == 2 else (0x0F if width == 3 else 0x07))
-        for k in range(1, width):
-            cp = (cp << 6) | (Int(bytes[i + k]) & 0x3F)
-        if _escaped(cp):
-            _append_text(out, "\\u{" + _lower_hex(cp) + "}")
+    var out = String('"')
+    for c in text.codepoints():
+        var cp = Int(c.to_u32())
+        if cp == 0x22 or cp == 0x5C:
+            out += "\\" + String(c)
+        elif cp == 0x09:
+            out += "\\t"
+        elif cp == 0x0D:
+            out += "\\r"
+        elif cp == 0x0A:
+            out += "\\n"
+        elif cp == 0x00:
+            out += "\\0"
+        elif cp < 0x20 or cp == 0x7F or _escaped(cp):
+            out += "\\u{" + _lower_hex(cp) + "}"
         else:
-            for k in range(width):
-                out.append(bytes[i + k])
-        i += width
-    out.append(0x22)
-    return String(from_utf8_lossy=Span(out))
+            out += String(c)
+    out += '"'
+    return out^
+
+
+# The non-ASCII characters Rust's `{:?}` writes as `\\u{..}`, as inclusive
+# ranges, each `low, high` on one line: C1 controls, format characters (`Cf`), the line and paragraph
+# separators, private use. Sorted, one range per line.
+comptime _ESCAPED_RANGES: List[Int] = [
+    0x80, 0x9F,
+    0xAD, 0xAD,
+    0x600, 0x605,
+    0x61C, 0x61C,
+    0x6DD, 0x6DD,
+    0x70F, 0x70F,
+    0x8E2, 0x8E2,
+    0x180E, 0x180E,
+    0x200B, 0x200F,
+    0x2028, 0x202E,
+    0x2060, 0x2064,
+    0x2066, 0x206F,
+    0xE000, 0xF8FF,
+    0xFEFF, 0xFEFF,
+    0xFFF9, 0xFFFB,
+    0x110BD, 0x110BD,
+    0x110CD, 0x110CD,
+    0x13430, 0x1343F,
+    0x1BCA0, 0x1BCA3,
+    0x1D173, 0x1D17A,
+    0xE0001, 0xE0001,
+    0xE0020, 0xE007F,
+    0xF0000, 0x10FFFF,
+]
 
 
 def _escaped(cp: Int) -> Bool:
     """Whether Rust's `{:?}` writes the non-ASCII character `cp` as
-    `\\u{..}`: C1 controls, format characters, the line and paragraph
-    separators, private use."""
-    if cp <= 0x9F:
-        return True
-    if cp == 0xAD or cp == 0x61C or cp == 0x6DD or cp == 0x70F or cp == 0x8E2:
-        return True
-    if cp >= 0x600 and cp <= 0x605:
-        return True
-    if cp == 0x180E or cp == 0xFEFF or cp == 0x110BD or cp == 0x110CD:
-        return True
-    if cp >= 0x200B and cp <= 0x200F:
-        return True
-    if cp >= 0x2028 and cp <= 0x202E:
-        return True
-    if cp >= 0x2060 and cp <= 0x2064:
-        return True
-    if cp >= 0x2066 and cp <= 0x206F:
-        return True
-    if cp >= 0xE000 and cp <= 0xF8FF:
-        return True
-    if cp >= 0xFFF9 and cp <= 0xFFFB:
-        return True
-    if cp >= 0x13430 and cp <= 0x1343F:
-        return True
-    if cp >= 0x1BCA0 and cp <= 0x1BCA3:
-        return True
-    if cp >= 0x1D173 and cp <= 0x1D17A:
-        return True
-    if cp == 0xE0001 or (cp >= 0xE0020 and cp <= 0xE007F):
-        return True
-    return cp >= 0xF0000
-
-
-def _append_text(mut out: List[UInt8], text: String):
-    for b in text.as_bytes():
-        out.append(b)
+    `\\u{..}` (`_ESCAPED_RANGES`)."""
+    var ranges = materialize[_ESCAPED_RANGES]()
+    for i in range(0, len(ranges), 2):
+        if cp >= ranges[i] and cp <= ranges[i + 1]:
+            return True
+    return False
 
 
 def _lower_hex(value: Int) -> String:

@@ -38,6 +38,7 @@ mojo_library(
     ],
     test_srcs = [
         "tests/test_contract.mojo",
+        "tests/test_launch_text.mojo",
         "tests/test_launch_units.mojo",
         "tests/test_launch_units_start.mojo",
         "tests/test_link.mojo",

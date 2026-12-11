@@ -455,6 +455,34 @@ struct Unwritable(Copyable, Document, Movable):
         return Self(3)
 
 
+struct Shaped(Copyable, Document, Movable):
+    """A record of schema 3 that writes any JSON text it is given: arrays,
+    empty arrays and objects, nested objects."""
+
+    comptime SCHEMA: UInt32 = 3
+    comptime Reason = TestReason
+
+    var text: String
+
+    def __init__(out self, text: String):
+        self.text = text
+
+    @staticmethod
+    def locked() -> TestReason:
+        return TestReason.LOCKED
+
+    @staticmethod
+    def state_invalid() -> TestReason:
+        return TestReason.STATE_INVALID
+
+    def to_json(self) raises -> JsonValue:
+        return parse_json_value(self.text)
+
+    @staticmethod
+    def from_json(value: JsonValue) raises -> Self:
+        return Self("")
+
+
 comptime _FIXTURES = "src/hostkeeper_hook/tests/fixtures/"
 
 
@@ -630,6 +658,24 @@ def test_a_record_that_cannot_be_serialised_fails_the_save_as_an_io_error() rais
     assert_equal(message, tmp + "/" + TEMP_FILE + ": cannot serialize")
     assert_true(kind == StateErrorKind.IO)
     assert_false(exists(tmp + "/" + TEMP_FILE))
+
+
+def test_a_save_writes_arrays_and_empty_values_as_serde_json_pretty_does() raises:
+    var tmp = _cell("record-shapes")
+    var stat = AsRoot()
+    var held = Held[Shaped].open(tmp, stat)
+    held.save(
+        Shaped(
+            '{"schema":3,"list":["a",1,[true,null]],"none":[],"empty":{},'
+            + '"inner":{"k":"v"}}'
+        )
+    )
+    assert_equal(
+        _record_text(tmp),
+        '{\n  "schema": 3,\n  "list": [\n    "a",\n    1,\n    [\n      true,\n'
+        + '      null\n    ]\n  ],\n  "none": [],\n  "empty": {},\n'
+        + '  "inner": {\n    "k": "v"\n  }\n}\n',
+    )
 
 
 def test_a_temporary_file_that_is_not_a_regular_file_fails_the_save() raises:

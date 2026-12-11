@@ -249,8 +249,8 @@ struct LaunchUnits[R: CommandRunner, C: Clock](Movable, Units):
                 return _Tried(False, why.message)
         else:
             self._allow_kick(unit)
-            if printed:
-                runs_before = _runs_of(printed.value())
+            # A kick is only chosen for a service launchd printed.
+            runs_before = _runs_of(printed.or_else(String()))
             try:
                 _ = self._stop_run(["kickstart", "-k", "system/" + unit])
             except why:
@@ -366,29 +366,22 @@ def _check_label(label: String) raises PortError:
 def _starts_with_whitespace(text: String) -> Bool:
     """Whether the first character of `text` is whitespace as Rust's
     `char::is_whitespace` has it."""
-    var b = text.as_bytes()
-    var n = len(b)
-    if n == 0:
-        return False
-    var c = Int(b[0])
-    if c < 0x80:
-        return c == 0x20 or (c >= 0x09 and c <= 0x0D)
-    var cp = 0
-    if c >= 0xE0 and c < 0xF0 and n >= 3:
-        cp = ((c & 0x0F) << 12) | ((Int(b[1]) & 0x3F) << 6) | (Int(b[2]) & 0x3F)
-    elif c >= 0xC0 and c < 0xE0 and n >= 2:
-        cp = ((c & 0x1F) << 6) | (Int(b[1]) & 0x3F)
-    return (
-        cp == 0x85
-        or cp == 0xA0
-        or cp == 0x1680
-        or (cp >= 0x2000 and cp <= 0x200A)
-        or cp == 0x2028
-        or cp == 0x2029
-        or cp == 0x202F
-        or cp == 0x205F
-        or cp == 0x3000
-    )
+    for c in text.codepoints():
+        var cp = Int(c.to_u32())
+        return (
+            cp == 0x20
+            or (cp >= 0x09 and cp <= 0x0D)
+            or cp == 0x85
+            or cp == 0xA0
+            or cp == 0x1680
+            or (cp >= 0x2000 and cp <= 0x200A)
+            or cp == 0x2028
+            or cp == 0x2029
+            or cp == 0x202F
+            or cp == 0x205F
+            or cp == 0x3000
+        )
+    return False
 
 
 def _service_lines(text: String) -> List[String]:
@@ -436,14 +429,17 @@ def _parse_magnitude(text: String, signed: Bool) -> Optional[UInt64]:
     `i64` (`signed`) or `u64`. `None` when it does not."""
     var b = text.as_bytes()
     var n = len(b)
+    if n == 0:
+        return None
     var at = 0
     var negative = False
-    if n > 0 and Int(b[0]) == 0x2B:
+    var first = Int(b[0])
+    if first == 0x2B:
         at = 1
-    elif n > 0 and signed and Int(b[0]) == 0x2D:
+    elif signed and first == 0x2D:
         at = 1
         negative = True
-    if at >= n:
+    if at == n:
         return None
     var limit = UInt64.MAX
     if signed:
