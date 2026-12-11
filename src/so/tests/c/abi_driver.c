@@ -81,6 +81,7 @@ DECLARE(komira_parquet_schema);
 DECLARE(komira_parquet_source);
 DECLARE(komira_csv_binding);
 DECLARE(komira_json_binding);
+DECLARE(komira_arrow_binding);
 DECLARE(komira_plan_render);
 DECLARE(komira_credential_add);
 DECLARE(komira_credential_set);
@@ -121,6 +122,7 @@ static int bind_all(void *lib) {
     BIND(komira_parquet_source);
     BIND(komira_csv_binding);
     BIND(komira_json_binding);
+    BIND(komira_arrow_binding);
     BIND(komira_plan_render);
     BIND(komira_credential_add);
     BIND(komira_credential_set);
@@ -1148,6 +1150,18 @@ int main(void) {
     CHECK(p_komira_parquet_source(ctx, "no_such_file.parquet", KOMIRA_HIVE_ON, out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
     CHECK(p_komira_csv_binding(ctx, "no_such_file.csv", ',', 1, 0, out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
     CHECK(p_komira_json_binding(ctx, "no_such_file.json", out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
+    CHECK(p_komira_arrow_binding(ctx, "no_such_file.arrow", out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
+    expect_error_step_code(ctx, KOMIRA_STEP_BIND, "");
+    /* A Parquet file is not an Arrow IPC file: refused by name, at bind. */
+    CHECK(p_komira_arrow_binding(ctx, "two_columns.parquet", out, sizeof out, &out_len) == KOMIRA_ERR_ENGINE);
+    {
+        char refused[512];
+        CHECK(strcmp(last_error_text(ctx, refused, sizeof refused),
+                     "arrow ipc: 'two_columns.parquet' is not an Arrow IPC file (it does not start and end with ARROW1); an Arrow IPC stream is not read") == 0);
+    }
+    expect_error_step_code(ctx, KOMIRA_STEP_BIND, "");
+    CHECK(p_komira_arrow_binding(ctx, NULL, out, sizeof out, &out_len) == KOMIRA_ERR_NULL_ARG);
+    CHECK(p_komira_arrow_binding(NULL, "two_columns.parquet", out, sizeof out, &out_len) == KOMIRA_ERR_NULL_CTX);
 
     /* The input bound is the header's: one byte over is refused before any read. */
     static const uint8_t plan[1] = {0};

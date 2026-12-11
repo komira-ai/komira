@@ -1,0 +1,82 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
+load("@komira//tools/build/mojo:toolchain.bzl", "zig_test")
+load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
+
+# The `[sbom]` sub-target of a mojo_binary (tools/build/mojo/sbom.bzl), from the outputs the build makes.
+
+_ZIG = "komira//tools/build/toolchains:zig_next"
+_BUSYBOX = "komira//tools/build/toolchains:busybox"
+
+# The fixture program's closure: sbom_mid over sbom_leaf, and sbom_side. sbom_unused is beside it and not in it.
+mojo_library(
+    name = "sbom_leaf",
+    srcs = ["leaf/sbom_leaf/__init__.mojo"],
+    conda = False,
+)
+
+mojo_library(
+    name = "sbom_mid",
+    srcs = ["mid/sbom_mid/__init__.mojo"],
+    conda = False,
+    deps = [":sbom_leaf"],
+)
+
+mojo_library(
+    name = "sbom_side",
+    srcs = ["side/sbom_side/__init__.mojo"],
+    conda = False,
+)
+
+mojo_library(
+    name = "sbom_unused",
+    srcs = ["unused/sbom_unused/__init__.mojo"],
+    conda = False,
+    deps = [":sbom_leaf"],
+)
+
+# The fixture program: two direct dependencies, one transitive one.
+mojo_binary(
+    name = "sbomprog",
+    srcs = ["prog/main.mojo"],
+    deps = [
+        ":sbom_mid",
+        ":sbom_side",
+    ],
+)
+
+# A program with no dependency: its SBOM has no component.
+mojo_binary(
+    name = "sbomalone",
+    srcs = ["alone/main.mojo"],
+)
+
+# sbom_closure_test.zig: the SBOM of the fixture program is its golden byte for byte, and names every package
+# of the closure (the transitive one included) once and nothing else; the program with no dependency has an
+# SBOM with no component.
+zig_test(
+    name = "sbom_names_the_closure",
+    exec_compatible_with = LINUX_X86_64,
+    data = {
+        "alone.cdx.json": ":sbomalone[sbom]",
+        "golden.cdx.json": "sbomprog.cdx.json",
+        "sbomprog.cdx.json": ":sbomprog[sbom]",
+    },
+    src = "sbom_closure_test.zig",
+    busybox = _BUSYBOX,
+    zig = _ZIG,
+)
+
+# sbom_refusal_test.zig: the check over the fixture program's SBOM passes and copies it; the same SBOM with
+# one package of the closure left out, or held to a closure without one of its components, is refused,
+# naming the package, and nothing is written.
+zig_test(
+    name = "sbom_check_refuses_a_missing_package",
+    exec_compatible_with = LINUX_X86_64,
+    data = {
+        "sbomprog.cdx.json": ":sbomprog[sbom]",
+    },
+    exec_tools = {"SBOM_CHECK": "komira//tools/build/mojo:sbom_check"},
+    src = "sbom_refusal_test.zig",
+    busybox = _BUSYBOX,
+    zig = _ZIG,
+)

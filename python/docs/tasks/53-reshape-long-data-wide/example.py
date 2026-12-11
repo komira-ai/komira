@@ -21,7 +21,8 @@ with komira.Session() as s:
         "SELECT * FROM scores PIVOT (max(score) FOR quarter IN ('q1', 'q2', 'q3'))"
         " ORDER BY name"
     )
-    print(wide.to_arrow().to_pylist())
+    sql_wide = wide.to_arrow().to_pylist()
+    print(sql_wide)
 
     # The same table by hand: one aggregate over CASE WHEN per new column,
     # grouped by the row key.
@@ -41,3 +42,9 @@ for quarter in ["q1", "q2", "q3"]:
     part = df[df["quarter"] == quarter][["name", "score"]].rename(columns={"score": quarter})
     wide = wide.merge(part, on="name", how="left")
 print(wide.sort_values("name").materialize().to_arrow().to_pylist())
+
+# pandas-shaped: pivot(index, columns, values) is the same table, found from
+# the data: one small query at the call lists the quarters, and a name with two
+# rows for one quarter is a ValueError there.
+wide = df.pivot(index="name", columns="quarter", values="score")
+assert wide.materialize().to_arrow().to_pylist() == sql_wide
