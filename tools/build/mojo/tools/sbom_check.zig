@@ -14,9 +14,10 @@
 //! import name is the file name without `.mojoc`. Each `--link-input=` is one
 //! argument the link of the program appends (`link_tail`, compile.bzl): an
 //! archive path, or a flag, which is skipped. Each `--vendor=` says that an
-//! archive whose path lies in <package> (its segments, in a row, anywhere in
-//! the path) is of the vendored library <library>; where two match, the
-//! longer package wins.
+//! archive of the komira cell whose package path starts with <package>
+//! (`buck-out/v2/gen/komira/<hash>/<package>/...`) is of the vendored library
+//! <library>; where two match, the longer package wins. An archive of
+//! another cell is no vendored library.
 //!
 //! The document passes when it is CycloneDX 1.5 and its `metadata.component`
 //! names <name>; every component has a string `bom-ref` of one of the three
@@ -107,20 +108,32 @@ fn split(a: std.mem.Allocator, path: []const u8) ![]const []const u8 {
     return out.toOwnedSlice(a);
 }
 
-/// True when `segments` holds the segments `want`, in a row.
-fn holds(segments: []const []const u8, want: []const []const u8) bool {
-    if (want.len == 0 or want.len > segments.len) return false;
-    var i: usize = 0;
-    while (i + want.len <= segments.len) : (i += 1) {
-        for (want, 0..) |w, j| {
-            if (!std.mem.eql(u8, w, segments[i + j])) break;
-        } else return true;
+/// The cell of the vendored libraries: an archive path names the package it
+/// lies in after this cell's directory and the configuration's
+/// (`buck-out/v2/gen/komira/<hash>/third_party/aws-lc/...`).
+pub const CELL = "komira";
+
+/// The segments of the package path and file name of the archive `segments`
+/// (all after `<CELL>/<hash>/`), or null when it is not of CELL.
+fn inCell(segments: []const []const u8) ?[]const []const u8 {
+    for (segments, 0..) |s, i| {
+        if (std.mem.eql(u8, s, CELL)) return if (i + 2 < segments.len) segments[i + 2 ..] else null;
     }
-    return false;
+    return null;
+}
+
+/// True when the package `want` holds the file `rest` (a package path and a file name).
+fn holds(rest: []const []const u8, want: []const []const u8) bool {
+    if (want.len == 0 or want.len >= rest.len) return false;
+    for (want, rest[0..want.len]) |w, r| {
+        if (!std.mem.eql(u8, w, r)) return false;
+    }
+    return true;
 }
 
 /// What a link input is: a flag (skipped), an archive of a vendored library,
-/// an archive of a `third_party` package no vendor names, or anything else.
+/// an archive of a `third_party` package no vendor names, or anything else
+/// (an archive of another package, or of another cell).
 pub const Linked = union(enum) {
     other,
     library: []const u8,
@@ -131,19 +144,15 @@ pub const Linked = union(enum) {
 /// `unpinned` carries the package, `third_party/<dir>`.
 pub fn linkedLibrary(a: std.mem.Allocator, arg: []const u8, vendors: []const Vendor) !Linked {
     if (arg.len == 0 or arg[0] == '-') return .other;
-    const segments = try split(a, arg);
+    const rest = inCell(try split(a, arg)) orelse return .other;
     var best: ?Vendor = null;
     for (vendors) |v| {
-        if (!holds(segments, try split(a, v.package))) continue;
+        if (!holds(rest, try split(a, v.package))) continue;
         if (best == null or v.package.len > best.?.package.len) best = v;
     }
     if (best) |v| return .{ .library = v.library };
-    // The last segment is the file itself, never a package.
-    if (segments.len < 2) return .other;
-    for (segments[0 .. segments.len - 2], 0..) |s, i| {
-        if (std.mem.eql(u8, s, "third_party")) {
-            return .{ .unpinned = try std.fmt.allocPrint(a, "third_party/{s}", .{segments[i + 1]}) };
-        }
+    if (rest.len >= 3 and std.mem.eql(u8, rest[0], "third_party")) {
+        return .{ .unpinned = try std.fmt.allocPrint(a, "third_party/{s}", .{rest[1]}) };
     }
     return .other;
 }

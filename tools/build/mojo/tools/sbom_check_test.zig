@@ -251,7 +251,7 @@ test "an archive of a third_party package that no vendor names is refused once, 
     );
 }
 
-test "a link input is mapped to the library of the longest package it lies in" {
+test "a link input of the komira cell is mapped to the library of the longest package it starts with" {
     begin();
     defer end();
     const a = arena.allocator();
@@ -261,19 +261,27 @@ test "a link input is mapped to the library of the longest package it lies in" {
         .{ .package = "q/r/s/t", .library = "deep" },
         .{ .package = "/", .library = "empty" },
     };
-    try t.expectEqualStrings("long", (try S.linkedLibrary(a, "gen/x/y/lib.a", &vendors)).library);
-    try t.expectEqualStrings("long", (try S.linkedLibrary(a, "gen/x/y/x/lib.a", &vendors)).library);
-    try t.expectEqualStrings("short", (try S.linkedLibrary(a, "gen/x/z/lib.a", &vendors)).library);
-    try t.expectEqualStrings("short", (try S.linkedLibrary(a, "x/lib.a", &vendors)).library);
-    // Segments match whole: `xy` is not `x`; a package longer than the path never matches.
-    try t.expect(try S.linkedLibrary(a, "gen/xy/lib.a", &vendors) == .other);
-    try t.expect(try S.linkedLibrary(a, "q/r/s", &vendors) == .other);
+    try t.expectEqualStrings("long", (try S.linkedLibrary(a, "gen/komira/h/x/y/lib.a", &vendors)).library);
+    try t.expectEqualStrings("short", (try S.linkedLibrary(a, "gen/komira/h/x/z/lib.a", &vendors)).library);
+    try t.expectEqualStrings("short", (try S.linkedLibrary(a, "komira/h/x/lib.a", &vendors)).library);
+    // The longer package wins in either order.
+    const reversed = [_]S.Vendor{ vendors[1], vendors[0] };
+    try t.expectEqualStrings("long", (try S.linkedLibrary(a, "gen/komira/h/x/y/lib.a", &reversed)).library);
+    // The package starts right after the cell and its configuration; segments match whole.
+    try t.expect(try S.linkedLibrary(a, "gen/komira/h/w/x/y/lib.a", &vendors) == .other);
+    try t.expect(try S.linkedLibrary(a, "gen/komira/h/xy/lib.a", &vendors) == .other);
+    // A package is never the file itself, and a package longer than the path never matches.
+    try t.expect(try S.linkedLibrary(a, "gen/komira/h/x", &vendors) == .other);
+    try t.expect(try S.linkedLibrary(a, "gen/komira/h/q/r/s", &vendors) == .other);
+    // Not of the komira cell: another cell, nothing after the cell, a flag, nothing.
+    try t.expect(try S.linkedLibrary(a, "gen/tests/h/x/y/lib.a", &vendors) == .other);
+    try t.expect(try S.linkedLibrary(a, "gen/tests/h/third_party/zlib/libz.a", &vendors) == .other);
+    try t.expect(try S.linkedLibrary(a, "gen/komira/h", &vendors) == .other);
     try t.expect(try S.linkedLibrary(a, "", &vendors) == .other);
     try t.expect(try S.linkedLibrary(a, "-lc++", &vendors) == .other);
-    try t.expect(try S.linkedLibrary(a, "lib.a", &vendors) == .other);
     // `third_party` with only the file after it names no package.
-    try t.expect(try S.linkedLibrary(a, "gen/third_party/lib.a", &vendors) == .other);
-    try t.expectEqualStrings("third_party/zlib", (try S.linkedLibrary(a, "third_party/zlib/z/libz.a", &vendors)).unpinned);
+    try t.expect(try S.linkedLibrary(a, "gen/komira/h/third_party/lib.a", &vendors) == .other);
+    try t.expectEqualStrings("third_party/zlib", (try S.linkedLibrary(a, "gen/komira/h/third_party/zlib/libz.a", &vendors)).unpinned);
 }
 
 // ---- version and hash -----------------------------------------------------------
@@ -304,7 +312,7 @@ test "a component is refused unless one of its hashes is a SHA-256 of 64 lowerca
     for ("abcdefghi", 0..) |c, n| {
         const name = try std.fmt.allocPrint(arena.allocator(), "{c}", .{c});
         vendors[n] = .{ .package = name, .library = name };
-        links[n] = try std.fmt.allocPrint(arena.allocator(), "{c}/l.a", .{c});
+        links[n] = try std.fmt.allocPrint(arena.allocator(), "gen/komira/h/{c}/l.a", .{c});
     }
     const upper = "37F5A379081B97ADBA3E1316017E09484D6C4ED6DC336D57FAE6F0B7B27472FC";
     const text = comptime doc(hashed("a", "") ++ "," ++
@@ -337,7 +345,7 @@ test "a document without the toolchain's component is refused" {
 test "every group of findings comes in its order" {
     begin();
     defer end();
-    const lz4 = "gen/third_party/lz4/liblz4.a";
+    const lz4 = "gen/komira/h/third_party/lz4/liblz4.a";
     const text = comptime bare(lib("a") ++ "," ++ lib("a") ++ "," ++ lib("x") ++ "," ++ native("zstd") ++ "," ++
         "{\"bom-ref\":\"native:s2n-tls\",\"name\":\"s2n-tls\"}");
     try expectFindings(&.{

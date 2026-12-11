@@ -106,8 +106,8 @@ THIRD_PARTY_OWNERS = {
 # package that declares it, the key of THIRD_PARTY_OWNERS. `name` and `version` are the library's in a
 # program's SBOM (tools/build/mojo/sbom.bzl), `archive` the name of the `pinned_file` that downloads it
 # (`third_party_archive`), `url`, `sha256` and `size` the download. `built_in`: the other packages that
-# build the library from this same archive (src/awslc, the macOS aws-lc and mopm's), so an archive one of
-# them makes is this library in an SBOM too.
+# build the library from this same archive (src/awslc builds aws-lc for linux and macOS), so an archive one
+# of them makes is this library in an SBOM too.
 THIRD_PARTY_PINS = {
     "third_party/aws-lc": struct(
         name = "aws-lc",

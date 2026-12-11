@@ -49,8 +49,14 @@ def komira_mojo_toolchains(darwin = "komira//tools/build/toolchains/darwin:mojo"
     name (see MOJO_TOOLCHAIN_ATTRS), e.g. `compiler = ...` to pin a different
     compiler for every Mojo target of the repository. They apply to the linux
     x86_64 toolchain; `darwin` names the toolchain `:mojo` selects for a macOS
-    target platform.
+    target platform. An override of `compiler` sets `mojo_version`,
+    `mojo_sha256` and `mojo_url` with it, the pin of the package it unpacks,
+    which every program's SBOM names (tools/build/mojo/sbom.bzl).
     """
+    if "compiler" in overrides:
+        unset = [k for k in ("mojo_sha256", "mojo_url", "mojo_version") if k not in overrides]
+        if unset:
+            fail("komira_mojo_toolchains: `compiler` is overridden without {}: the SBOM of every program would name the table's compiler".format(", ".join(unset)))
     attrs = dict(MOJO_TOOLCHAIN_ATTRS)
     attrs.update(overrides)
 

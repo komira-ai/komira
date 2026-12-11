@@ -98,10 +98,6 @@ mojo_darwin_toolchain_rule = rule(
         "busybox": attrs.exec_dep(),
         "compiler": attrs.exec_dep(),
         "deployment_target": attrs.string(),
-        # The pin of the package `compiler` is unpacked from, as mojo_toolchain's: the darwin-arm64 row's.
-        "mojo_sha256": attrs.string(default = _DARWIN_MOJO.sha256),
-        "mojo_url": attrs.string(default = _DARWIN_MOJO.url),
-        "mojo_version": attrs.string(default = _DARWIN_MOJO.version),
         # The gate built for macOS (komira//tools/build/run:gate_darwin).
         "gate": attrs.exec_dep(),
         # The host identities (what `mojo_compile host-identity` prints) a
@@ -113,6 +109,10 @@ mojo_darwin_toolchain_rule = rule(
         # Why the execution mode could not be read when no host is named (empty
         # otherwise); analysing the toolchain fails with it.
         "config_refusal": attrs.string(default = ""),
+        # The pin of the package `compiler` is unpacked from, as mojo_toolchain's: the darwin-arm64 row's.
+        "mojo_sha256": attrs.string(default = _DARWIN_MOJO.sha256),
+        "mojo_url": attrs.string(default = _DARWIN_MOJO.url),
+        "mojo_version": attrs.string(default = _DARWIN_MOJO.version),
         "runtime": attrs.exec_dep(),
         "target_cpu": attrs.string(),
         # The compile watchdog of the wrapper, as mojo_toolchain's.
