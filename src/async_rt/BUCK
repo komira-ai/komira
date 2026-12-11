@@ -161,6 +161,7 @@ mojo_library(
         "tests/test_suspendable_driver_exhaustive_switch.mojo",
         "tests/test_sync_smoke.mojo",
         "tests/test_task_scope_smoke.mojo",
+        "tests/test_task_state.mojo",
         "tests/test_tcp_connect_dial_deadline.mojo",
         "tests/test_tcp_stream_long_lived.mojo",
         "tests/test_tcp_stream_smoke.mojo",
