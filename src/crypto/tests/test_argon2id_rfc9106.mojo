@@ -226,4 +226,4 @@ def main() raises:
     test_smallest_accepted_inputs()
     test_libsodium_refusals_are_named()
     test_numbers_outside_32_bits_are_refused_by_name()
-    print("test_argon2id_rfc9106: 7 tests PASS")
+    print("test_argon2id_rfc9106: PASS")

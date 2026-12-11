@@ -99,7 +99,7 @@ thread-local storage (async, http_core); async_api, metrics and scan_source had 
 
 | library | native code it owns | artifact | `DT_NEEDED` |
 |---|---|---|---|
-| crypto | aws-lc, prefixed `komira_awslc_`; `komira_crypto_sha256_hw` (the SHA-NI wrapper) | `libkomira_crypto_native.so.1`; and, as a mopm package, `libkomira_crypto_sha256_hw.a` (the wrapper), with aws-lc as the archive of `awslc` | glibc |
+| crypto | aws-lc, prefixed `komira_awslc_`; `komira_crypto_sha256_hw` (the SHA-NI wrapper); libsodium's Argon2, prefixed `komira_sodium_`, with its entry `native/komira_crypto_argon2id.c` | `libkomira_crypto_native.so.1`; and, as a mopm package, `libkomira_crypto_sha256_hw.a` (the wrapper) and `libkomira_sodium.a` (libsodium's Argon2), with aws-lc as the archive of `awslc` | glibc |
 | awslc | aws-lc 1.39.0 as a `native_library` (buildrules), every symbol prefixed `komira_awslc_`; the one aws-lc archive of `crypto` and `uuid` | `libawslc.a` (mopm package, static) | none |
 | http_core | s2n-tls, prefixed `komira_s2n_`, built against the prefixed aws-lc | `libkomira_http_core_native.so.1` | `libkomira_crypto_native.so.1` |
 | compression | snappy 1.3.1 (C API prefixed `komira_snappy_`) and zstd 1.5.7 (every symbol prefixed `komira_zstd_`); in the shared library snappy's C++ runtime is static and local; as a mopm package snappy and zstd are the `native_library` targets `//third_party/snappy:snappy_native` (declared `link = ["c++"]` so every consumer's link ends with `-lc++`) and `//third_party/zstd:zstd_native` | `libkomira_compression_native.so.1`; and, as a mopm package, `libsnappy.a` and `libkomira_zstd.a` (static) | glibc; opens libbz2 and liblzma (below) |

@@ -1,5 +1,5 @@
-# Argon2idHash: the PHC string form, against strings the Rust coordinator
-# wrote. What each case holds:
+# Argon2idHash: the PHC string form, against strings hostkeeper's Rust
+# coordinator wrote. What each case holds:
 # - three PHC strings the Rust coordinator wrote (its initial-admin path,
 #   the `argon2` crate 0.6.0) verify their passwords and refuse others: its
 #   default cost (m 19456, t 2, p 1), and m 64, t 3, p 2 and m 32, t 1,
@@ -229,12 +229,12 @@ def test_cost_bounds() raises:
     # One past each.
     for cost in [
         String("m=7,t=1,p=1"),
-        "m=15,t=1,p=2",
-        "m=262145,t=1,p=1",
-        "m=64,t=0,p=1",
-        "m=64,t=17,p=1",
-        "m=64,t=1,p=0",
-        "m=512,t=1,p=17",
+        String("m=15,t=1,p=2"),
+        String("m=262145,t=1,p=1"),
+        String("m=64,t=0,p=1"),
+        String("m=64,t=17,p=1"),
+        String("m=64,t=1,p=0"),
+        String("m=512,t=1,p=17"),
     ]:
         _assert_unreadable(_phc(cost, _SALT_B, _TAG_B))
 
@@ -311,4 +311,4 @@ def main() raises:
     test_cost_bounds()
     test_short_salt_fails_verify()
     test_malformed_values_refused()
-    print("test_argon2id_hash: 10 tests PASS")
+    print("test_argon2id_hash: PASS")
