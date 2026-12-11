@@ -106,7 +106,8 @@ def _put_u64(mut out: List[UInt8], n: UInt64):
 
 def _put_string(mut out: List[UInt8], bytes: Span[UInt8, _]):
     """Appends `bytes` as an SSH string. Every string this package writes is
-    bounded far below 4 GiB by the lines it reads and the specs it signs."""
+    far below 4 GiB: `sign_certificate` refuses a spec whose text is longer
+    than `MAX_CERTIFICATE_LINE` before it writes one."""
     _put_u32(out, UInt32(len(bytes)))
     for b in bytes:
         out.append(b)

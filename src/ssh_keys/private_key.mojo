@@ -14,8 +14,10 @@
 #
 # The public key of a seed and every signature are `crypto`'s (aws-lc's
 # `ED25519_keypair_from_seed` and `ED25519_sign`). The seed is zeroed when the
-# key is dropped, and every copy of a file's bytes is zeroed when it has been
-# read. No message of a refusal holds a byte of the file.
+# key is dropped. The bytes the base64 decodes to, and the copy of the secret,
+# are zeroed once read, whether the file is read or refused; the text the
+# caller gave, and the base64 taken from it, are the caller's to wipe. No
+# message of a refusal holds a byte of the file.
 # =============================================================================
 
 from crypto import ed25519_pubkey_from_seed, ed25519_sign
@@ -173,24 +175,25 @@ def _private_section(
     """The key of the private section `private` of a file whose public key
     blob is `outer_blob`. Zeroes its copies of the section."""
     var read = _Reader(private^, _TRUNCATED)
+    var secret = List[UInt8]()
+    var public = List[UInt8]()
+    var seed = Array[UInt8, 32](fill=UInt8(0))
     try:
         if read.u32() != read.u32():
             raise _bad_private(_CHECKS)
         var key_type = read.string()
         if not _is_text(Span(key_type), KEY_TYPE):
             raise _bad_private(_TYPE)
-        var public = read.string()
-        var secret = read.string()
+        public = read.string()
+        secret = read.string()
         _ = read.string()  # The comment.
         if len(secret) != 64:
-            zeroize_list(secret)
             raise _bad_private(_SECRET)
         var padding = read.rest()
         _check_padding(padding)
         var outer = _Reader(outer_blob.copy(), _TRUNCATED)
         var outer_type = outer.string()
         if not _is_text(Span(outer_type), KEY_TYPE):
-            zeroize_list(secret)
             raise _bad_private(_TYPE)
         var stated = outer.string()
         var halves = (
@@ -203,22 +206,23 @@ def _private_section(
                 if secret[32 + i] != public[i]:
                     halves = False
         if not halves:
-            zeroize_list(secret)
             raise _bad_private(_HALVES)
-        var seed = Array[UInt8, 32](fill=UInt8(0))
         for i in range(32):
             seed[i] = secret[i]
         zeroize_list(secret)
-        var key = Ed25519PrivateKey(seed)
-        zeroize_inline_array(seed)
-        var made = _list_of(key.public_key().bytes())
-        if not _equal(Span(made), Span(public)):
-            raise _bad_private(_SEED)
         read.wipe()
-        return key^
     except e:
+        zeroize_list(secret)
         read.wipe()
         raise e^
+    # A 32-byte seed is one `crypto` takes; only a failure of aws-lc raises
+    # here, and then the seed's copy is left to the allocator unzeroed.
+    var key = Ed25519PrivateKey(seed)
+    zeroize_inline_array(seed)
+    var made = _list_of(key.public_key().bytes())
+    if not _equal(Span(made), Span(public)):
+        raise _bad_private(_SEED)
+    return key^
 
 
 def parse_private_key(text: String) raises SshKeyError -> Ed25519PrivateKey:
@@ -247,8 +251,9 @@ def parse_private_key(text: String) raises SshKeyError -> Ed25519PrivateKey:
         zeroize_list(file)
         raise _bad_private(_NOT_V1)
     var read = _Reader(file^, _TRUNCATED)
+    # The magic and its NUL, which the file was just checked to begin with.
+    _ = read.bytes(len(magic) + 1)
     try:
-        _ = read.bytes(len(magic) + 1)
         var cipher = read.string()
         var kdf = read.string()
         var options = read.string()

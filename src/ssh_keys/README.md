@@ -40,7 +40,8 @@ no key or two; a certificate whose kind is not user or host, whose text is not U
 not in strictly increasing order of name (OpenSSH refuses those), whose CA key or signature is not
 Ed25519, or whose signature does not verify (`BAD_SIGNATURE`). `sign_certificate` refuses (`BAD_SPEC`) a
 nonce that is not 32 bytes, a spec with no principal (OpenSSH reads such a certificate as one for every
-principal), a `valid_before` that is not after `valid_after`, and options out of order.
+principal), a `valid_before` that is not after `valid_after`, options out of order, and a spec whose
+certificate line would be longer than `parse_certificate` reads.
 
 What it does not do: RSA and ECDSA keys, and certificates of them; encrypted private key files; writing a
 private key file.

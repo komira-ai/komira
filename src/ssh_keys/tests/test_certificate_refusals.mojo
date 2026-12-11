@@ -507,6 +507,44 @@ def test_a_kind_that_is_neither_user_nor_host_is_refused() raises:
     assert_true(read.spec().kind != CertificateKind.USER)
 
 
+def _long(n: Int) -> String:
+    var out = String()
+    for _ in range(n):
+        out += "k"
+    return out^
+
+
+def test_a_spec_whose_certificate_parse_would_refuse_as_too_long_is_refused() raises:
+    var too_long = (
+        "a certificate spec whose certificate line would be longer than 16384"
+        " bytes"
+    )
+    var nonce = _filled(32, 1)
+    # Its text alone is longer than a line may be: refused before writing.
+    var spec = _spec()
+    spec.key_id = _long(MAX_CERTIFICATE_LINE + 1)
+    _assert_spec_refused(spec, nonce, too_long)
+    # Its text fits, and its base64 line would not.
+    spec = _spec()
+    spec.key_id = _long(12500)
+    _assert_spec_refused(spec, nonce, too_long)
+    spec = _spec()
+    spec.critical_options.append(CertOption("force-command", _filled(9000, 0x41)))
+    spec.extensions[0] = CertOption("permit-pty", _filled(4000, 0x41))
+    _assert_spec_refused(spec, nonce, too_long)
+    spec = _spec()
+    spec.principals.append(_long(12500))
+    _assert_spec_refused(spec, nonce, too_long)
+    # A long spec within the line signs, and reads back.
+    spec = _spec()
+    spec.key_id = _long(11000)
+    var ca = Ed25519PrivateKey(_array(_seed(80)))
+    var key = Ed25519PublicKey(_array(_public(_seed(40))))
+    var line = sign_certificate(ca, key, spec, Span(nonce)).line()
+    assert_true(line.byte_length() <= MAX_CERTIFICATE_LINE)
+    assert_true(parse_certificate(line).spec() == spec)
+
+
 def test_a_nonce_that_is_not_32_bytes_is_refused() raises:
     var lengths = List[Int]()
     lengths.append(0)

@@ -58,6 +58,10 @@ comptime NONCE_BYTES = 32
 it."""
 
 comptime _TRUNCATED = "the certificate ends inside a field"
+comptime _TOO_LONG = (
+    "a certificate spec whose certificate line would be longer than 16384"
+    " bytes"
+)
 
 
 @fieldwise_init
@@ -188,6 +192,8 @@ struct Certificate(Copyable, Movable):
         var nonce: List[UInt8],
         var blob: List[UInt8],
     ):
+        """The parts as given, unchecked: `sign_certificate` and
+        `parse_certificate` make every `Certificate` a caller sees."""
         self._spec = spec^
         self._key = key.copy()
         self._signature_key = signature_key.copy()
@@ -195,6 +201,7 @@ struct Certificate(Copyable, Movable):
         self._blob = blob^
 
     def spec(self) -> CertificateSpec:
+        """What the certificate says."""
         return self._spec.copy()
 
     def key(self) -> Ed25519PublicKey:
@@ -206,6 +213,7 @@ struct Certificate(Copyable, Movable):
         return self._signature_key.copy()
 
     def nonce(self) -> List[UInt8]:
+        """The nonce the CA chose for it."""
         return self._nonce.copy()
 
     def blob(self) -> List[UInt8]:
@@ -256,8 +264,10 @@ def sign_certificate(
     Raises `BAD_SPEC` for a nonce that is not `NONCE_BYTES` bytes, a kind
     other than user or host, no principal (OpenSSH reads a certificate with
     none as one for every principal), a `valid_before` that is not after
-    `valid_after`, and options whose names do not strictly increase (OpenSSH
-    refuses such a certificate); `CRYPTO` when `crypto`'s signer fails.
+    `valid_after`, options whose names do not strictly increase (OpenSSH
+    refuses such a certificate), and a spec whose certificate line would be
+    longer than `MAX_CERTIFICATE_LINE`, which `parse_certificate` would
+    refuse; `CRYPTO` when `crypto`'s signer fails.
     """
     if len(nonce) != NONCE_BYTES:
         raise _bad_spec("a certificate nonce that is not 32 bytes")
@@ -278,6 +288,18 @@ def sign_certificate(
         raise _bad_spec(
             "a certificate spec whose extensions are out of order or repeated"
         )
+    # The text of the spec alone past the longest line is refused before a
+    # byte is written, so no string written is near the 4 GiB a length
+    # holds; the line itself is measured once signed.
+    var text = spec.key_id.byte_length()
+    for principal in spec.principals:
+        text += principal.byte_length()
+    for option in spec.critical_options:
+        text += option.name.byte_length() + len(option.data)
+    for option in spec.extensions:
+        text += option.name.byte_length() + len(option.data)
+    if text > MAX_CERTIFICATE_LINE:
+        raise _bad_spec(_TOO_LONG)
     var key_bytes = _list_of(key.bytes())
     var nonce_bytes = List[UInt8](capacity=len(nonce))
     for b in nonce:
@@ -306,9 +328,12 @@ def sign_certificate(
     _put_text(signed, KEY_TYPE)
     _put_string(signed, Span(signature))
     _put_string(body, Span(signed))
-    return Certificate(
+    var cert = Certificate(
         spec.copy(), key, ca.public_key(), nonce_bytes^, body^
     )
+    if cert.line().byte_length() > MAX_CERTIFICATE_LINE:
+        raise _bad_spec(_TOO_LONG)
+    return cert^
 
 
 def _read_options(

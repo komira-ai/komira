@@ -101,6 +101,8 @@ struct _Parts(Copyable, Movable):
     var padding: List[UInt8]
     var auto_padding: Bool
     var outer_trailing: List[UInt8]
+    var outer_cut: Int
+    var private_cut: Int
     var trailing: List[UInt8]
 
     def __init__(out self, seed: Array[UInt8, 32]) raises:
@@ -123,6 +125,8 @@ struct _Parts(Copyable, Movable):
         self.padding = List[UInt8]()
         self.auto_padding = True
         self.outer_trailing = List[UInt8]()
+        self.outer_cut = 0
+        self.private_cut = 0
         self.trailing = List[UInt8]()
 
     def bytes(self) -> List[UInt8]:
@@ -140,10 +144,14 @@ struct _Parts(Copyable, Movable):
                 pad += 1
         else:
             _put_bytes(private, self.padding)
+        for _ in range(self.private_cut):
+            _ = private.pop()
         var blob = List[UInt8]()
         _put_string(blob, _text(self.outer_type))
         _put_string(blob, self.outer_public)
         _put_bytes(blob, self.outer_trailing)
+        for _ in range(self.outer_cut):
+            _ = blob.pop()
         var file = self.magic.copy()
         _put_string(file, _text(self.cipher))
         _put_string(file, _text(self.kdf))
@@ -339,6 +347,38 @@ def test_text_outside_the_armor_and_a_body_not_base64_are_refused() raises:
         SshKeyRefusal.BAD_PRIVATE_KEY,
         "a private key file whose body is not base64",
     )
+
+
+def test_the_private_section_or_the_key_blob_cut_inside_is_refused() raises:
+    # Each string's length holds, and the bytes inside it end early: the
+    # private section, then the public key blob, cut at every length.
+    var whole = _Parts(_seed(10))
+    var want = parse_private_key(whole.armored()).public_key()
+    # Before the private section: the magic (15), `none` twice (8 each), the
+    # empty options (4), the count (4), the key blob (4 + 51), its length (4).
+    var private_len = len(whole.bytes()) - 98
+    assert_equal(private_len, 144)
+    for cut in range(1, private_len + 1):
+        var parts = _Parts(_seed(10))
+        parts.private_cut = cut
+        if cut <= 3:
+            # Only padding is gone: 1, 2, then 1, then none is still padding
+            # `ssh-keygen` could write.
+            assert_true(parse_private_key(parts.armored()).public_key() == want)
+        else:
+            _assert_refused(
+                parts.armored(),
+                SshKeyRefusal.TRUNCATED,
+                "the private key file ends inside a field",
+            )
+    for cut in range(1, 52):
+        var parts = _Parts(_seed(10))
+        parts.outer_cut = cut
+        _assert_refused(
+            parts.armored(),
+            SshKeyRefusal.TRUNCATED,
+            "the private key file ends inside a field",
+        )
 
 
 def test_the_file_cut_at_every_length_is_refused() raises:
