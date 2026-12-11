@@ -167,6 +167,23 @@ GRAPH_JSON = r'''{
       "outputs": ["test_aes_gcm_smoke.pass"]
     },
     {
+      "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_argon2id_rfc9106.mojo",
+      "package": "komira-ai/crypto",
+      "import": "crypto",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/crypto/tests/test_argon2id_rfc9106.mojo", "sha256": "2091d92ccdae854062b76001ace6b5f7416c00ab4f8a2e148ceb31498f91995a"}
+      ],
+      "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_argon2id_rfc9106.pass"]
+    },
+    {
       "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_asn1_constructed.mojo",
       "package": "komira-ai/crypto",
       "import": "crypto",
@@ -1604,6 +1621,23 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_aes_gcm_smoke.pass"]
     },
     {
+      "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_argon2id_rfc9106.mojo",
+      "package": "komira-ai/crypto",
+      "import": "crypto",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/crypto/tests/test_argon2id_rfc9106.mojo", "sha256": "2091d92ccdae854062b76001ace6b5f7416c00ab4f8a2e148ceb31498f91995a"}
+      ],
+      "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_argon2id_rfc9106.pass"]
+    },
+    {
       "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_asn1_constructed.mojo",
       "package": "komira-ai/crypto",
       "import": "crypto",
@@ -3036,6 +3070,23 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_aes_gcm_smoke.pass"]
+    },
+    {
+      "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_argon2id_rfc9106.mojo",
+      "package": "komira-ai/crypto",
+      "import": "crypto",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/crypto/tests/test_argon2id_rfc9106.mojo", "sha256": "2091d92ccdae854062b76001ace6b5f7416c00ab4f8a2e148ceb31498f91995a"}
+      ],
+      "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_argon2id_rfc9106.pass"]
     },
     {
       "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_asn1_constructed.mojo",
