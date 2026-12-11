@@ -6,9 +6,10 @@
 # ascending order, one 11-digit record each: the code point (5 uppercase
 # hexadecimal digits), the index in _DECOMPOSITION_CHARS
 # (decomposition_chars.mojo) of the first code point of its full decomposition
-# (4) and how many code points it has (2). Read by `_decompose` (nfkc.mojo), a
-# binary search over the records. ASCII has no record, and neither have the
-# Hangul syllables, which nfkc.mojo decomposes by arithmetic.
+# (4) and how many code points it has (2). Read by `_decompose`
+# (normalize.mojo), a binary search over the records. ASCII has no record, and
+# neither have the Hangul syllables, which normalize.mojo decomposes by
+# arithmetic.
 #
 # Generated from the Rust crate unicode-normalization 0.1.26, whose tables are
 # Unicode 18.0.0's: src/tables.rs, COMPATIBILITY_DECOMPOSED_* and

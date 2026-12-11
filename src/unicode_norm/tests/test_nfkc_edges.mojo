@@ -17,9 +17,9 @@
 #   * test_stable_order_of_one_class: marks of one class keep their typed
 #     order, so a + acute + grave and a + grave + acute differ; a long run of
 #     alternating classes is sorted with each class in order.
-#   * test_hangul_arithmetic: L+V and LV+T compose, LV + U+11A7 (the T base,
-#     not a T) and LVT + T and L+L do not, a syllable followed by a letter
-#     stays.
+#   * test_hangul_arithmetic: L+V and LV+T compose, up to the last L, V and
+#     T; LV + U+11A7 (the T base, not a T), LVT + T, L+L, and a code point
+#     just past each range do not; a syllable followed by a letter stays.
 #   * test_compositions_beyond_letter_and_mark: two starters that compose
 #     (U+0B47 U+0B3E), and a pair of supplementary code points
 #     (U+11099 U+110BA).
@@ -70,7 +70,9 @@ def _check(given: List[Int], want: List[Int], what: String) raises:
     var got = _code_points(nfkc(_text(given)))
     assert_equal(len(got), len(want), what + ": length")
     for i in range(len(want)):
-        assert_equal(hex(got[i]), hex(want[i]), what + ": code point " + String(i))
+        assert_equal(
+            hex(got[i]), hex(want[i]), what + ": code point " + String(i)
+        )
 
 
 def test_empty_and_ascii() raises:
@@ -93,7 +95,9 @@ def test_blocking() raises:
     # U+0301 composes past it.
     _check([0x61, 0x31B, 0x301], [0xE1, 0x31B], "composes past a lower class")
     # Not blocked, but q + U+0301 has no composite: held after U+031B.
-    _check([0x71, 0x31B, 0x301], [0x71, 0x31B, 0x301], "unblocked, no composite")
+    _check(
+        [0x71, 0x31B, 0x301], [0x71, 0x31B, 0x301], "unblocked, no composite"
+    )
     # A starter after a held mark writes the held mark and starts again.
     _check([0x71, 0x307, 0x62], [0x71, 0x307, 0x62], "starter after held mark")
     # Two starters that do not compose.
@@ -127,6 +131,12 @@ def test_hangul_arithmetic() raises:
     _check([0xAC00, 0x11A7], [0xAC00, 0x11A7], "LV + the T base")
     _check([0xAC01, 0x11A8], [0xAC01, 0x11A8], "LVT+T")
     _check([0x1100, 0x1100], [0x1100, 0x1100], "L+L")
+    _check([0x1112, 0x1175], [0xD788], "the last L + the last V")
+    _check([0x1113, 0x1161], [0x1113, 0x1161], "past the last L, + V")
+    _check([0x1100, 0x1176], [0x1100, 0x1176], "L + past the last V")
+    _check([0xAC00, 0x11C2], [0xAC1B], "LV + the last T")
+    _check([0xAC00, 0x11C3], [0xAC00, 0x11C3], "LV + past the last T")
+    _check([0xD7A4, 0x11A8], [0xD7A4, 0x11A8], "past the last syllable, + T")
     _check([0xAC00, 0x41], [0xAC00, 0x41], "LV then a letter")
     _check([0xD7A3], [0xD7A3], "the last syllable")
 

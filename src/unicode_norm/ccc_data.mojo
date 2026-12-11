@@ -5,7 +5,8 @@
 # _CCC: every code point whose Canonical_Combining_Class is not 0, in ascending
 # code point order, one 7-digit record each: the code point (5 uppercase
 # hexadecimal digits) and its class (2). A code point with no record has class
-# 0. Read by `_combining_class` (nfkc.mojo), a binary search over the records.
+# 0. Read by `_combining_class` (normalize.mojo), a binary search over the
+# records.
 #
 # Generated from the Rust crate unicode-normalization 0.1.26, whose tables are
 # Unicode 18.0.0's: src/tables.rs, CANONICAL_COMBINING_CLASS_KV, its entries

@@ -5,9 +5,9 @@
 # _COMPOSITION: every primary composite, as the pair of code points that
 # composes to it, in ascending order of (first, second), one 15-digit record
 # each: the first code point, the second and the composite (5 uppercase
-# hexadecimal digits each). The Hangul syllables are not here: nfkc.mojo
-# composes them by arithmetic. Read by `_compose` (nfkc.mojo), a binary search
-# over the records.
+# hexadecimal digits each). The Hangul syllables are not here: normalize.mojo
+# composes them by arithmetic. Read by `_compose` (normalize.mojo), a binary
+# search over the records.
 #
 # Generated from the Rust crate unicode-normalization 0.1.26, whose tables are
 # Unicode 18.0.0's: src/tables.rs, COMPOSITION_TABLE_KV (the pairs of two BMP

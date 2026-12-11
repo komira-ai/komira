@@ -15,10 +15,11 @@
 #     code point X (surrogates excepted, which no text holds) that part 1
 #     does not list.
 #
-# Together they hold every table entry the crate has: a wrong or missing
-# decomposition, combining class or composite, a decomposition that was not
-# full, marks sorted unstably, a blocked mark composed, the Hangul arithmetic
-# off by one, or a code point given a mapping it does not have.
+# Together they check every code point: the ones the file lists against its
+# columns, every other one as its own form. They catch a wrong or missing
+# decomposition, combining class or composite the file exercises, a
+# decomposition that was not full, marks sorted unstably, a blocked mark
+# composed, or a code point given a mapping it does not have.
 # =============================================================================
 
 from std.testing import assert_equal, assert_true
@@ -122,7 +123,9 @@ def _read_file() raises -> List[_Line]:
                         column = List[Int]()
                 else:
                     value = (0 if value < 0 else value * 16) + _hex_digit(c)
-            assert_equal(len(line.columns), 5, "columns of line " + String(number))
+            assert_equal(
+                len(line.columns), 5, "columns of line " + String(number)
+            )
             lines.append(line^)
         at = end + 1
     assert_equal(part, _PARTS - 1, "the last part")
@@ -189,7 +192,9 @@ def test_every_other_code_point_is_its_own_form() raises:
         _MAX_CODE_POINT + 1 - (_SURROGATE_LAST - _SURROGATE_FIRST + 1),
         "code points checked",
     )
-    assert_equal(failures, 0, "code points whose NFKC is not themselves:" + named)
+    assert_equal(
+        failures, 0, "code points whose NFKC is not themselves:" + named
+    )
 
 
 def main() raises:

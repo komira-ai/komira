@@ -156,7 +156,11 @@ def _decompose(cp: Int, mut out: List[Int]):
     )
     for j in range(start, start + count):
         out.append(
-            _hex(_DECOMPOSITION_CHARS, j * _CODE_POINT_DIGITS, _CODE_POINT_DIGITS)
+            _hex(
+                _DECOMPOSITION_CHARS,
+                j * _CODE_POINT_DIGITS,
+                _CODE_POINT_DIGITS,
+            )
         )
 
 
