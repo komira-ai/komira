@@ -13,3 +13,6 @@
   when the reader is called. `schema_overrides` casts the named columns after the read. `iter_batches`,
   `batch_size`, `execute_options`, `protocol`, `engine`, `pre_execution_query`, an
   `infer_schema_length` other than 100 and a list of queries raise `UnsupportedOperation`.
+- **A SQLite column declared `BOOLEAN` (any declared type containing `BOOL`) reads as int64**, as
+  DuckDB's sqlite extension reads it, where it read as a string before. Text such as `'true'` in such a
+  column raises `KomiraError` with code `DATABASE_VALUE_TYPE_MISMATCH`, as DuckDB refuses it.

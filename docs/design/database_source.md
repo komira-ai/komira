@@ -565,7 +565,7 @@ From the declared type, by DuckDB's rules
 
 | declared type contains | komira type |
 |---|---|
-| `INT` | BIGINT |
+| `INT` or `BOOL` | BIGINT |
 | `CHAR`, `CLOB` or `TEXT` | VARCHAR |
 | `BLOB`, or no declared type | BLOB |
 | `REAL`, `FLOA`, `DOUB`, `DEC` or `NUM` | DOUBLE |
@@ -573,6 +573,9 @@ From the declared type, by DuckDB's rules
 | `TIME` | TIMESTAMP |
 | anything else | VARCHAR |
 
+- `BOOL` is checked with `INT`, before every other row: the pinned DuckDB 1.5.6 reads a column
+  declared `BOOLEAN`, `BOOL` or any type containing `BOOL` as BIGINT, so a `BOOLEAN` column holds
+  integers (0 and 1), and text such as `'true'` in it is a mismatch on both.
 - SQLite stores each value with its own storage class, so a value can disagree with its column. DuckDB
   raises `Mismatch Type Error: Invalid type in column "i": column was declared as integer, found "hello"
   of type "text" instead.` komira refuses the same value by name, `DATABASE_VALUE_TYPE_MISMATCH`, naming

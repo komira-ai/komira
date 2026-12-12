@@ -16,7 +16,7 @@
 # declared type (`sqlite3_column_decltype`), by the first row of this table
 # whose words the upper-cased declared type contains:
 #
-#   INT                          -> BIGINT    (Arrow int64)
+#   INT or BOOL                  -> BIGINT    (Arrow int64)
 #   CHAR, CLOB or TEXT           -> VARCHAR   (Arrow utf8)
 #   BLOB, or no declared type    -> BLOB      (Arrow binary)
 #   REAL, FLOA, DOUB, DEC or NUM -> DOUBLE    (Arrow float64)

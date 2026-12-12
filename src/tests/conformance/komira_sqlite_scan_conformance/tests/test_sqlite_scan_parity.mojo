@@ -14,7 +14,8 @@
 #     DATE date32, TIMESTAMP timestamp[us]).
 #   * test_every_column_has_the_type_the_design_table_gives_it: the same types
 #     written out from the design's table, column by column, `FLOATING POINT`
-#     (it contains INT) as int64 and a column with no declared type as binary.
+#     (it contains INT) and `BOOLEAN` (it contains BOOL) as int64 and a column
+#     with no declared type as binary.
 #   * test_every_value_equals_duckdbs_rendering: each value of every column
 #     but the BLOB columns', compared by value with DuckDB's text of it: the
 #     int64 limits, doubles, dates, timestamps with and without a fraction,
@@ -134,7 +135,7 @@ def test_every_column_has_the_type_the_design_table_gives_it() raises:
             "c_datetime: timestamp_us\n"
             "c_timestamp: timestamp_us\n"
             "c_time: timestamp_us\n"
-            "c_boolean: string\n"
+            "c_boolean: int64\n"
             "c_json: string\n"
         ),
     )

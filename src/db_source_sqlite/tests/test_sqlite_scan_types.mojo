@@ -71,7 +71,7 @@ def test_every_declared_type_row_is_learned_and_read() raises:
         ArrowType.TIMESTAMP_US,  # DATETIME
         ArrowType.TIMESTAMP_US,  # TIMESTAMP
         ArrowType.TIMESTAMP_US,  # TIME
-        ArrowType.STRING,  # BOOLEAN: anything else
+        ArrowType.INT64,  # BOOLEAN: contains BOOL, matched with INT
         ArrowType.INT64,  # FLOATING POINT: INT is matched before FLOA
         ArrowType.INT64,  # CHARINT: INT is matched before CHAR
         ArrowType.STRING,  # JSON: anything else
