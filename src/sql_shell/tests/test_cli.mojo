@@ -46,7 +46,7 @@ from arrow.table import Table
 from komira_plan_harness import CanonPolicy, decode_ipc_stream, render_table
 from libc.fd_write_all import write_all_fd
 from libc.owned_fd import OwnedFd
-from libc.pipe import make_pipe
+from libc.pipe import Pipe, make_pipe
 from runtime_paths import test_tmpdir
 from sql_shell._input import ShellInput
 from sql_shell import (
@@ -76,14 +76,12 @@ def _trips() raises -> String:
     return path
 
 
-def _input(text: String) raises -> OwnedFd:
-    """The read end of a pipe holding `text`, its write end closed."""
+def _input(text: String) raises -> Pipe:
+    """A pipe holding `text`, its write end closed: read from `read_end`."""
     var pipe = make_pipe()
     _ = write_all_fd(pipe.write_end.raw(), text.as_bytes(), "test input")
-    var read_end = pipe.read_end^
-    var write_end = pipe.write_end^
-    _ = write_end^  # closed: the input ends after `text`
-    return read_end^
+    pipe.write_end = OwnedFd(-1)  # closes it: the input ends after `text`
+    return pipe^
 
 
 struct Ran(Movable):
@@ -102,7 +100,7 @@ struct Ran(Movable):
 def _run(args: List[String], input: String = String("")) raises -> Ran:
     var fd = _input(input)
     var latch = SigintLatch()
-    var streams = ShellStreams(fd.raw(), -1, -1)
+    var streams = ShellStreams(fd.read_end.raw(), -1, -1)
     var status = run_cli(args, streams, latch)
     _ = fd^
     return Ran(status, streams^)
@@ -285,7 +283,7 @@ def test_ctrl_c_before_a_statement() raises:
     var fd = _input("")
     var latch = SigintLatch()
     _sigint()
-    var streams = ShellStreams(fd.raw(), -1, -1)
+    var streams = ShellStreams(fd.read_end.raw(), -1, -1)
     var status = run_cli(["-c", "SELECT count(*) FROM read_csv('" + _trips() + "')"], streams, latch)
     assert_equal(status, EXIT_INTERRUPTED)
     assert_equal(len(streams.out), 0)
@@ -299,7 +297,7 @@ def test_ctrl_c_before_a_statement() raises:
     var once_fd = _input("SELECT 7 AS seven FROM read_csv('" + _trips() + "') LIMIT 1;\n")
     var once_latch = SigintLatch()
     _sigint()
-    var once = ShellStreams(once_fd.raw(), -1, -1)
+    var once = ShellStreams(once_fd.read_end.raw(), -1, -1)
     assert_equal(run_cli(["--format", "csv"], once, once_latch), EXIT_OK)
     assert_equal(String(from_utf8_lossy=Span(once.out)), "seven\n7\n")
     _ = once_fd^
@@ -308,7 +306,7 @@ def test_ctrl_c_before_a_statement() raises:
     var twice_latch = SigintLatch()
     _sigint()
     _sigint()
-    var twice = ShellStreams(twice_fd.raw(), -1, -1)
+    var twice = ShellStreams(twice_fd.read_end.raw(), -1, -1)
     assert_equal(run_cli(["--format", "csv"], twice, twice_latch), EXIT_INTERRUPTED)
     assert_equal(len(twice.out), 0)
     _ = twice_fd^
@@ -319,7 +317,7 @@ def test_output_to_a_descriptor() raises:
     var err = make_pipe()
     var fd = _input("")
     var latch = SigintLatch()
-    var streams = ShellStreams(fd.raw(), out.write_end.raw(), err.write_end.raw())
+    var streams = ShellStreams(fd.read_end.raw(), out.write_end.raw(), err.write_end.raw())
     var status = run_cli(
         ["--format", "csv", "-c", "SELECT count(*) AS n FROM read_csv('" + _trips() + "'); SELECT nope FROM t"],
         streams,

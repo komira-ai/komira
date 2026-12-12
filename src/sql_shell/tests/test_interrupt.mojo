@@ -52,11 +52,17 @@ def _refusal(workers: Int, raise_first: Bool) raises -> ShellRefusal:
     var mark = latch.mark()
     if raise_first:
         _sigint()
+    var refusal: Optional[ShellRefusal] = None
     try:
         _ = shell.run_plan(ShellPlan([UInt8(1), UInt8(2)], False), mark)
     except e:
-        return e^
-    raise Error("the stand-in answered for " + String(workers))
+        refusal = e^
+    # Held until here: a dropped latch puts SIGINT's own action back, and the
+    # SIGINT raised above must be counted, not end the test.
+    _ = latch^
+    if not refusal:
+        raise Error("the stand-in answered for " + String(workers))
+    return refusal.take()
 
 
 def test_a_sigint_cancels_a_held_run() raises:

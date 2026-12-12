@@ -18,6 +18,7 @@ from std.ffi import external_call
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from libc.fd_write_all import write_all_fd
+from libc.owned_fd import OwnedFd
 from libc.pipe import make_pipe
 from sql_shell import SigintLatch
 from sql_shell._input import END, INTERRUPTED, LINE, ShellInput, is_terminal
@@ -27,11 +28,9 @@ def test_lines_then_the_end() raises:
     var latch = SigintLatch()
     var pipe = make_pipe()
     _ = write_all_fd(pipe.write_end.raw(), "one\ntwo\nthree".as_bytes(), "test input")
-    var read_end = pipe.read_end^
-    var write_end = pipe.write_end^
-    _ = write_end^  # closed: the input ends after "three"
-    assert_false(is_terminal(read_end.raw()))
-    var input = ShellInput(read_end.raw())
+    pipe.write_end = OwnedFd(-1)  # closes it: the input ends after "three"
+    assert_false(is_terminal(pipe.read_end.raw()))
+    var input = ShellInput(pipe.read_end.raw())
     var mark = latch.mark()
     var first = input.next_line(mark)
     assert_equal(first.kind, LINE)
@@ -42,7 +41,7 @@ def test_lines_then_the_end() raises:
     assert_equal(last.text, "three")
     assert_equal(input.next_line(mark).kind, END)
     assert_equal(input.next_line(mark).kind, END)
-    _ = read_end^
+    _ = pipe^
 
 
 def test_a_sigint_while_waiting() raises:

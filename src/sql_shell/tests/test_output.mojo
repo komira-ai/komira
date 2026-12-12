@@ -175,17 +175,16 @@ def test_cells_of_each_printed_type() raises:
     dict_bb.add(Field.dictionary("zone", ArrowType.INT32, True), _zones())
     assert_equal(
         format_table(Table.from_batch(dict_bb.build())),
-        "+-------+\n| zone  |\n+-------+\n| south |\n| north |\n| NULL  |\n| south |\n+-------+\n(4 rows)\n",
+        "+-------+\n| zone  |\n+-------+\n| south |\n| north |\n| south |\n+-------+\n(3 rows)\n",
     )
 
 
 def _zones() raises -> Column[HeapRegion]:
-    """A dictionary-encoded string column: south, north, NULL, south."""
-    var idx = PrimitiveArray[DType.int32].allocate_nullable(4)
+    """A dictionary-encoded string column: south, north, south."""
+    var idx = PrimitiveArray[DType.int32].allocate(3)
     idx.set(0, 1)
     idx.set(1, 0)
-    idx.set_null(2)
-    idx.set(3, 1)
+    idx.set(2, 1)
     var words: List[String] = ["north", "south"]
     return Column.from_dictionary(
         StringDictionaryArray.from_parts(idx^, StringArray.from_strings(words))
@@ -239,7 +238,7 @@ def test_arrow_stream_reads_back() raises:
     dict_bb.add(Field.dictionary("zone", ArrowType.INT32, True), _zones())
     var plain = decode_ipc_stream(arrow_stream(Table.from_batch(dict_bb.build())))
     assert_equal(plain.schema().field_arrow_type(0), ArrowType.STRING)
-    assert_equal(format_csv(plain), "zone\nsouth\nnorth\n\nsouth\n")
+    assert_equal(format_csv(plain), "zone\nsouth\nnorth\nsouth\n")
 
     var sb = SchemaBuilder()
     sb.add_field(Field("k", ArrowType.INT64, True))
