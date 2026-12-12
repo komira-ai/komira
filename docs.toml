@@ -19,6 +19,8 @@ exclude = [
     # The README of a test fixture's data directory: it says where the fixture files come from.
     "src/arrow_ipc/tests/fixtures/arrow_ipc/README.md",
     # The README of a test fixture's data directory: it says where the fixture files come from.
+    "src/hostkeeper_hook/tests/fixtures/README.md",
+    # The README of a test fixture's data directory: it says where the fixture files come from.
     "src/jose/tests/fixtures/README.md",
     # The list of a test's golden files, read by the people who update them.
     "src/kafka_server/tests/GOLDENS.md",
@@ -240,6 +242,7 @@ pages = [
     "src/push_provider/README.md",
     "src/relay/README.md",
     "src/relay_sdk/README.md",
+    "src/websocket/README.md",
 ]
 
 [[section]]
@@ -295,6 +298,7 @@ name = "Processes and jobs"
 pages = [
     "src/bench/README.md",
     "src/bench_duckdb/README.md",
+    "src/hostkeeper_hook/README.md",
     "src/job_report_proto/README.md",
     "src/job_supervisor/README.md",
     "src/supervisor/README.md",
