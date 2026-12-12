@@ -36,10 +36,11 @@
 #
 # PARTITIONS. `partition=` (a query only, partition.mojo) reads the query in
 # ranges of an integer column, one statement per range, on the reader's one
-# connection: the reader opens a read transaction (`BEGIN`), reads the
-# column's MIN and MAX in it when no range was given, reads the ranges in
-# order, and ends the transaction after the last one, so every range sees the
-# same snapshot and the ranges are exactly the query's rows, range by range (a
+# connection: the reader opens a read transaction by stepping a pin
+# statement (`SELECT count(*) FROM sqlite_schema`) to its one row and keeping
+# it unfinished, so SQLite holds the transaction open; it reads the column's
+# MIN and MAX in it when no range was given, reads the ranges in order, and
+# finalizes the pin after the last one, so every range sees the same snapshot and the ranges are exactly the query's rows, range by range (a
 # query's ORDER BY holds within a range only). The column must be
 # a column of the query's result whose declared type reads as BIGINT, and the
 # query must prepare as a subquery; both are checked when the reader is made,
@@ -59,9 +60,9 @@
 # read transaction from its first step until it is finalized, so the batches
 # of one reader are the table at one moment. The statement is finalized when
 # it reaches its end or its limit, or when the reader is destroyed. A
-# partitioned read runs its statements inside one explicit read transaction,
-# ended when the last range ends, the limit is reached, a read fails, or the
-# reader is destroyed (closing the connection ends it).
+# partitioned read runs its statements inside the one read transaction its pin
+# statement holds open, ended (the pin finalized) when the last range ends,
+# the limit is reached, a read fails, or the reader is destroyed.
 #
 # MESSAGES. `<CODE>: <operation> sqlite:<path> [table=<t>] [column=<c>]`, then
 # a reason. A message carries SQLite's result code, never SQLite's error text
@@ -183,8 +184,9 @@ struct SqliteTableReader(Movable):
     var _busy_timeout_ms: Int
     # A partitioned read: the query and its values, re-bound in each range's
     # statement; the column and the cut range; the number of ranges (0 when
-    # the read is not partitioned) and the next one to open; whether the
-    # read transaction is open.
+    # the read is not partitioned) and the next one to open; the pin
+    # statement, stepped once and not finished, that holds the read
+    # transaction open across the ranges.
     var _query: String
     var _args: List[SqliteArg]
     var _column: String
@@ -192,7 +194,7 @@ struct SqliteTableReader(Movable):
     var _hi: Int64
     var _parts: Int
     var _next_part: Int
-    var _in_txn: Bool
+    var _pin: _Statement
 
     def __init__(
         out self,
@@ -327,18 +329,17 @@ struct SqliteTableReader(Movable):
         var lo = Int64(0)
         var hi = Int64(0)
         var parts = 0
-        var in_txn = False
+        var pin = _Statement()
         if partition:
             ref p = partition.value()
             column = p.column
             _check_partition_column(shape, column, path)
             var bounds = _prepare_bounds(conn, query.value(), column, path)
             if limit != 0:
-                # The ranges' statements replace the query's, inside one
-                # read transaction that the first step opens.
+                # The ranges' statements replace the query's, inside the one
+                # read transaction the pin's step opens.
                 stmt.finalize()
-                _begin(conn, path, busy_timeout_ms)
-                in_txn = True
+                pin = _pin_snapshot(conn, path, busy_timeout_ms)
                 if p.lo:
                     lo = p.lo.value()
                     hi = p.hi.value()
@@ -404,7 +405,7 @@ struct SqliteTableReader(Movable):
         self._hi = hi
         self._parts = parts
         self._next_part = 1
-        self._in_txn = in_txn
+        self._pin = pin^
 
     def schema(self) -> Schema:
         """The columns of the read: names as SQLite reports them, types by the
@@ -500,20 +501,12 @@ struct SqliteTableReader(Movable):
         return True
 
     def _end(mut self):
-        """Finalize the statement and end the read transaction, if one is
-        open: its lock is released now, not when the reader is destroyed.
-        Ending a transaction that only read cannot fail in a way the read
-        would see, so its result is not read."""
+        """Finalize the statement and the pin, if one is held: the read
+        transaction ends with the connection's last active statement, so its
+        lock is released now, not when the reader is destroyed."""
         self._stmt.finalize()
         self._next_part = self._parts
-        if self._in_txn:
-            self._in_txn = False
-            var sql = _nul_terminated("COMMIT")
-            var end = _Statement()
-            _ = _prepare(self._conn, sql, 0, end)
-            _ = sqlite3_step(end.handle)
-            end.finalize()
-            _ = sql^
+        self._pin.finalize()
 
     def _read_value(self, mut dst: _ColumnValues, c: Int) raises:
         """Append the current row's value of column `c` to `dst`."""
@@ -860,15 +853,22 @@ def _prepare_bounds(
     return stmt^
 
 
-def _begin(conn: _Connection, path: String, busy_timeout_ms: Int) raises:
-    """Open a deferred read transaction: it takes its snapshot at the first
-    step after it."""
-    var stmt = _prepare_one(conn, "BEGIN", path, None, busy_timeout_ms)
+def _pin_snapshot(
+    conn: _Connection, path: String, busy_timeout_ms: Int
+) raises -> _Statement:
+    """A statement stepped to its one row and left unfinished. SQLite keeps a
+    connection's read transaction open while any of its statements is active,
+    so every statement stepped until the pin is finalized reads the snapshot
+    its step took."""
+    var stmt = _prepare_one(
+        conn, "SELECT count(*) FROM sqlite_schema", path, None, busy_timeout_ms
+    )
     var rc = sqlite3_step(stmt.handle)
-    if rc != SQLITE_DONE:
+    if rc != SQLITE_ROW:
         raise _read_failure(
             path, None, sqlite3_extended_errcode(conn.handle), busy_timeout_ms
         )
+    return stmt^
 
 
 def _open_statement(

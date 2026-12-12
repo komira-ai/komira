@@ -394,7 +394,7 @@ def _mismatch(path: String) -> String:
         String("DATABASE_VALUE_TYPE_MISMATCH: read sqlite:")
         + path
         + " column=a: declared as 'INTEGER' (BIGINT), found a value of storage"
-        " class TEXT"
+        " class text"
     )
 
 

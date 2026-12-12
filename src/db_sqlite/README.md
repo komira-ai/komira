@@ -310,8 +310,8 @@ var reader = SqliteTableReader(
 var next = reader.next_batch()
 var batch = next.take()
 assert_equal(batch.num_rows(), 6)
-var ids = batch.column_at(0).as_primitive[DType.int64]()
-assert_equal(ids.get(1), Int64(-5))  # the first range: below 3, and the NULL
-assert_equal(ids.get(5), Int64(100))  # the last range: 6 and above
+# The first range: below 3, and the NULL; the last range: 6 and above.
+assert_equal(batch.column_at(0).as_primitive[DType.int64]().get(1), Int64(-5))
+assert_equal(batch.column_at(0).as_primitive[DType.int64]().get(5), Int64(100))
 assert_false(Bool(reader.next_batch()))
 ```
