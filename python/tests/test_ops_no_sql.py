@@ -43,6 +43,7 @@ from komira._ops import (
     Frame,
     Join,
     Limit,
+    ListGet,
     Lit,
     MapBatches,
     MathFn,
@@ -158,6 +159,7 @@ EXPR_INSTANCES = [
     MathFn2("pow", A, B),
     Extract("year", A),
     StructField(A, "f"),
+    ListGet(A, B),
     Alias(A, "n"),
     UdfCall(SCALAR, (A,)),
 ]

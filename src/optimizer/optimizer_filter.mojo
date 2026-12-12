@@ -763,7 +763,7 @@ def _predicate_refs_in_schema(expr: Expr, schema: Schema) -> Bool:
     # walker tags: 11
     # sibling tags: 23
     # missing: EXPR_AGG_FN EXPR_CORRELATED_SUBQUERY EXPR_EXTRACT
-    #   EXPR_JSON_EXTRACT EXPR_MAP_GET EXPR_MATH_FN EXPR_MATH_FN2
+    #   EXPR_JSON_EXTRACT EXPR_LIST_GET EXPR_MAP_GET EXPR_MATH_FN EXPR_MATH_FN2
     #   EXPR_STRUCT_FIELD EXPR_STRUCT_FIELD_IDX EXPR_SUBSTRING EXPR_WHEN
     #   EXPR_WINDOW_FN
     # They are named here rather than fixed blind.

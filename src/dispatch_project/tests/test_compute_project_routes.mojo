@@ -299,13 +299,15 @@ def test_round_digits_routes_to_the_column_evaluator() raises:
 
 
 def test_nested_and_temporal_extract_outputs() raises:
-    """The four nested extracts at the top and one alias down, EXTRACT at the
-    top and one alias down, and neither over a plain column. Mutant:
-    EXPR_MAP_GET removed from the tag list of `_is_nested_extract_output`."""
+    """The five nested extracts (a list subscript among them) at the top and
+    one alias down, EXTRACT at the top and one alias down, and neither over a
+    plain column. Catches a nested tag left out of the tag list of
+    `_is_nested_extract_output`."""
     var nested = List[Expr]()
     nested.append(Expr.struct_field(_c("s"), String("a")))
     nested.append(Expr.struct_field_idx(_c("s"), 0))
     nested.append(Expr.map_get(_c("s"), _li(1)))
+    nested.append(Expr.list_get(_c("s"), _li(1)))
     nested.append(Expr.json_extract_string(_c("s"), String("$.a")))
     for i in range(len(nested)):
         assert_true(_is_nested_extract_output(nested[i]))
@@ -443,6 +445,7 @@ def test_every_output_predicate_matches_under_two_aliases() raises:
     assert_true(_is_cast_output(_a(_a(Expr.cast(_c("k"), DType.float64)))))
     assert_true(_is_num_typepres_output(_a(_a(Expr.unary(UN_ABS, _c("k"))))))
     assert_true(_is_nested_extract_output(_a(_a(Expr.map_get(_c("s"), _li(1))))))
+    assert_true(_is_nested_extract_output(_a(_a(Expr.list_get(_c("s"), _li(1))))))
     assert_true(_is_extract_output(_a(_a(Expr.year(_c("k"))))))
     # Two aliases over a node outside each family still do not match.
     assert_false(Bool(_when_expr_ref(_a(_a(_c("k"))))))

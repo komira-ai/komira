@@ -68,6 +68,7 @@ from plan_expr.expr import (
     EXPR_JSON_EXTRACT,
     EXPR_LITERAL,
     EXPR_MAP_GET,
+    EXPR_LIST_GET,
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_REGEXP,
@@ -264,6 +265,11 @@ def collect_udf_calls(
             expr._map_get.value().parent[], out, refuse_correlated_subquery
         )
         collect_udf_calls(expr._map_get.value().key[], out, refuse_correlated_subquery)
+        return
+    if tag == EXPR_LIST_GET:
+        # Two children, as `EXPR_MAP_GET`: a UDF can hide in the index.
+        collect_udf_calls(expr.list_get_parent_ref(), out, refuse_correlated_subquery)
+        collect_udf_calls(expr.list_get_index_ref(), out, refuse_correlated_subquery)
         return
     if tag == EXPR_BINARY_OP:
         collect_udf_calls(expr.binary_left_ref(), out, refuse_correlated_subquery)

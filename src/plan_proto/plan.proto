@@ -995,6 +995,17 @@ message WireMapGet {
   WireExpr key = 2;
 }
 
+// `ListGetData` — `EXPR_LIST_GET`, per-row `list[index]` subscript, 1-based
+// as DuckDB's (a negative index counts from the end; 0, out of range or NULL
+// gives NULL).
+message WireListGet {
+  // ⚠ TWO RECURSION BOXES IN A NON-INTERCHANGEABLE ORDER, as `WireMapGet`:
+  // a codec that swapped `parent` and `index` would emit a structurally valid
+  // message, so the corpus never gives this arm two equal children.
+  WireExpr parent = 1;
+  WireExpr index = 2;
+}
+
 // `JsonExtractData` — `EXPR_JSON_EXTRACT`, SQL `->` / `->>` over JSON text.
 message WireJsonExtract {
   WireExpr parent = 1;
@@ -1174,6 +1185,9 @@ message WireExpr {
     // stay one apart exactly as every arm above does — see the ordinal
     // warning on the `extract` arm.
     WireRoundDigits round_digits = 28;
+    // Field 29, ARM 28. APPENDED after round_digits, so the field number and
+    // the arm ordinal stay one apart as every arm above does.
+    WireListGet list_get = 29;
   }
 }
 

@@ -22,6 +22,7 @@ from std.testing import TestSuite, assert_true, assert_equal, assert_false
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
+from arrow.list_array import ListArray
 from arrow.primitive_array import PrimitiveArray
 from arrow.record_batch import RecordBatch, RecordBatchBuilder
 from arrow.schema import Schema, SchemaBuilder, Field
@@ -272,6 +273,45 @@ def test_a_nested_extract_goes_to_the_column_evaluator() raises:
     out = _served(_a(Expr.json_extract_string(_c("j"), String("$.a"))), ArrowType.STRING)
     assert_equal(out.column_as_string(0).get(0), String("v0"))
     _declined(Expr.json_extract_string(_c("j"), String("$.a")), ArrowType.INT64)
+
+
+def _parts_batch() raises -> RecordBatch:
+    """One LIST<STRING> column `parts`: ["a", "b"] and ["c"]."""
+    var lists = List[List[String]]()
+    var first = List[String]()
+    first.append(String("a"))
+    first.append(String("b"))
+    lists.append(first^)
+    var second = List[String]()
+    second.append(String("c"))
+    lists.append(second^)
+    var valid = List[Bool]()
+    valid.append(True)
+    valid.append(True)
+    var sb = SchemaBuilder()
+    sb.add_field(Field.list_of_string(String("parts"), False))
+    var rbb = RecordBatchBuilder.with_capacity(1)
+    rbb.add_column(Column.from_list(ListArray.from_string_lists(lists, valid)))
+    return rbb.build(sb.build())
+
+
+def test_a_list_subscript_goes_to_the_column_evaluator() raises:
+    """`parts[2]` over a LIST<STRING> column is served, at the top and under an
+    alias; the second element is read and a one-element list gives NULL."""
+    for aliased in range(2):
+        var e = Expr.list_get(_c("parts"), Expr.literal(ScalarValue.from_int(2)))
+        if aliased == 1:
+            e = _a(e^)
+        var exprs = ExprArray()
+        exprs.append(e^)
+        var osb = SchemaBuilder()
+        osb.add_field(Field(String("o"), ArrowType.STRING, True))
+        var out = eval_project_exprs_over_batch(_parts_batch(), exprs, osb.build())
+        assert_true(Bool(out), "the list subscript is served")
+        var b = out.take()
+        var col = b.column_as_string(0)
+        assert_equal(col.get(0), String("b"))
+        assert_true(col.is_null(1))
 
 
 def test_a_root_cast_goes_to_the_column_evaluator() raises:

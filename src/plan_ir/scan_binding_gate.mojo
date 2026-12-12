@@ -98,6 +98,7 @@ from plan_expr.expr import (
     EXPR_STRUCT_FIELD,
     EXPR_STRUCT_FIELD_IDX,
     EXPR_MAP_GET,
+    EXPR_LIST_GET,
     EXPR_JSON_EXTRACT,
     EXPR_EXTRACT,
     EXPR_MATH_FN,
@@ -551,6 +552,12 @@ def check_expr_scan_bindings[
             return 0
         var n = check_expr_scan_bindings(resolver, expr.map_get_parent_ref())
         return n + check_expr_scan_bindings(resolver, expr.map_get_key_ref())
+    if tag == EXPR_LIST_GET:
+        # BOTH sides: a list index is itself an `Expr`.
+        if not expr._list_get:
+            return 0
+        var n = check_expr_scan_bindings(resolver, expr.list_get_parent_ref())
+        return n + check_expr_scan_bindings(resolver, expr.list_get_index_ref())
 
     # ---- N CHILDREN --------------------------------------------------------
     if tag == EXPR_WHEN:

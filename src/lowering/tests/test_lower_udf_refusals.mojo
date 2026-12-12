@@ -559,6 +559,8 @@ def _hidden_in(var call: Expr) raises -> List[Expr]:
     out.append(Expr.math_fn2(MATH2_POW, Expr.col_ref("k"), call.copy()))
     out.append(Expr.map_get(call.copy(), Expr.col_ref("k")))
     out.append(Expr.map_get(Expr.col_ref("m"), call.copy()))
+    out.append(Expr.list_get(call.copy(), Expr.col_ref("k")))
+    out.append(Expr.list_get(Expr.col_ref("l"), call.copy()))
     var c1 = List[WhenCaseData]()
     c1.append(WhenCaseData(call.copy(), Expr.col_ref("k")))
     out.append(Expr.when(c1^, Expr.col_ref("v")))

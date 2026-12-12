@@ -23,6 +23,7 @@ from komira._ops import (
     ColRef,
     Compare,
     Extract,
+    ListGet,
     Lit,
     MathFn,
     MathFn2,
@@ -74,7 +75,7 @@ def test_every_node_class_is_listed():
     assert names == [
         "ColRef", "Lit", "Compare", "Arith", "BoolOp", "Unary", "RoundDigits", "Cast", "When", "StringOp",
         "Regexp", "StringFn", "StringFnN", "Substring", "MathFn", "MathFn2", "Extract",
-        "StructField", "Alias", "UdfCall",
+        "StructField", "ListGet", "Alias", "UdfCall",
     ], names
 
 
@@ -501,6 +502,17 @@ def test_struct_field_construction_and_refusals():
     refuses(lambda: StructField(A, ""), ValueError, "StructField.field must not be empty")
 
 
+def test_list_get_construction_and_refusals():
+    g = ListGet(A, Lit(1))
+    assert g.parent is A and g.index == Lit(1)
+    assert ListGet(A, B) != ListGet(B, A)
+    assert ListGet(ListGet(A, Lit(1)), Lit(-1)) != ListGet(A, Lit(-1))
+    refuses(lambda: ListGet("a", Lit(1)), TypeError,
+            "ListGet.parent must be an expression node, not str")
+    refuses(lambda: ListGet(A, 1), TypeError,
+            "ListGet.index must be an expression node, not int")
+
+
 def test_alias_construction_and_refusals():
     assert Alias(A, "x").name == "x"
     assert Alias(Arith("add", A, B), "s").child == Arith("add", A, B)
@@ -567,6 +579,7 @@ def test_is_predicate_false_cases():
         MathFn2("pow", A, B),
         Extract("year", A),
         StructField(A, "f"),
+        ListGet(A, Lit(1)),
         Alias(A, "x"),
         Alias(Arith("add", A, B), "x"),
     ]
@@ -704,6 +717,7 @@ def test_output_name_of_each_kind_of_node():
     assert output_name(Lit(1)) is None
     assert output_name(Arith("add", A, B)) is None
     assert output_name(StructField(A, "f")) is None
+    assert output_name(ListGet(A, Lit(1))) is None
     assert output_name(P) is None
 
 

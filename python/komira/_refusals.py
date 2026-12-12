@@ -160,7 +160,6 @@ STRING = _rows(
         (
             "extractall",
             "findall",
-            "get",
             "get_dummies",
             "join",
             "rpartition",

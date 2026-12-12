@@ -7,7 +7,9 @@
 # `_bind_scalar` against one table's schema; the test compares the bound
 # expression text, or the binder's message.
 #   1. JSON / struct / map extracts.
-#   2. date_diff / date_sub (fold vs column arm), even, fdiv / fmod, nullif
+#   2. list subscripts: `x[i]` and its three function names, over a LIST
+#      column and over string_split; the non-list and non-integer refusals.
+#   3. date_diff / date_sub (fold vs column arm), even, fdiv / fmod, nullif
 #      (also over integer widths) and days_in_month.
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -40,7 +42,7 @@ def _two(
 
 
 def _catalog() raises -> SqlCatalog:
-    """t(k, v, s, g, d, ts, tz, i32, dc, b, f32, u64, j), u(k, w, s),
+    """t(k, v, s, g, d, ts, tz, i32, dc, b, f32, u64, j, ls), u(k, w, s),
     iw(i8, i16, i32, i64, u8, u16, u32, u64, s), kk(k, a), mm(k, b), up(K, B),
     kk2(k, k_right): parquet tables with given schemas (no file is opened)."""
     var cat = SqlCatalog()
@@ -58,6 +60,7 @@ def _catalog() raises -> SqlCatalog:
     t.add_field(Field(String("f32"), ArrowType.FLOAT32, True))
     t.add_field(Field(String("u64"), ArrowType.UINT64, True))
     t.add_field(Field(String("j"), ArrowType.STRING, True))
+    t.add_field(Field.list_of(String("ls"), ArrowType.INT64, True))
     cat.add_parquet(String("t"), String("t.parquet"), t.build())
     var u = SchemaBuilder()
     u.add_field(Field(String("k"), ArrowType.INT64, False))
@@ -309,6 +312,52 @@ def test_even_fdiv_nullif_days_in_month() raises:
     _check(
         "SELECT days_in_month(d, k) FROM t",
         "ERR: SQL bind error: days_in_month() expects exactly 1 argument (a DATE or TIMESTAMP expression) — got 2"
+    )
+
+
+def test_list_get_subscript_and_function_names() raises:
+    """`ls[1]`, `list_extract`, `list_element` and `array_extract` bind to the
+    same `ListGet` node over the list and the index; a subscript chained over
+    `string_split` indexes the split; a negative index is kept as written."""
+    var one = "ListGet(ColRef(ls), Literal(ScalarValue(int64, 1)))"
+    _check(
+        "SELECT ls[1] AS a, list_extract(ls, 1) AS b, list_element(ls, 1) AS c, array_extract(ls, 1) AS d FROM t",
+        "Project(exprs=[Alias(" + one + ", \"a\"), Alias(" + one + ", \"b\"), Alias(" + one + ", \"c\"), Alias(" + one + ", \"d\")])\n"
+        "  Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+    _check(
+        "SELECT ls[-1] AS a, ls[k] AS b, string_split(s, ',')[2] AS c FROM t",
+        "Project(exprs=[Alias(ListGet(ColRef(ls), Literal(ScalarValue(int64, -1))), \"a\"), Alias(ListGet(ColRef(ls), ColRef(k)), \"b\"), Alias(ListGet(Regexp(op=4, ColRef(s), pattern=\"\\\\,\"), Literal(ScalarValue(int64, 2))), \"c\")])\n"
+        "  Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+
+
+def test_list_get_refusals_name_the_operand_that_is_wrong() raises:
+    """A wrong arity, a parent that is not a LIST and an index that is not an
+    integer each raise a named SQL error rather than binding."""
+    _check(
+        "SELECT list_extract(ls) FROM t",
+        "ERR: SQL bind error: list_extract() expects exactly 2 operands (list, index) — got 1"
+    )
+    _check(
+        "SELECT list_element(ls, 1, 2) FROM t",
+        "ERR: SQL bind error: list_element() expects exactly 2 operands (list, index) — got 3"
+    )
+    _check(
+        "SELECT s[1] FROM t",
+        "ERR: SQL not supported: a list subscript indexes a LIST value; its first operand is not a list"
+    )
+    _check(
+        "SELECT array_extract(k, 1) FROM t",
+        "ERR: SQL not supported: array_extract() indexes a LIST value; its first operand is not a list"
+    )
+    _check(
+        "SELECT ls[1.5] FROM t",
+        "ERR: SQL bind error: a list subscript needs an integer index; the index operand is not an integer type"
+    )
+    _check(
+        "SELECT list_extract(ls, 'a') FROM t",
+        "ERR: SQL bind error: list_extract() needs an integer index; the index operand is not an integer type"
     )
 
 

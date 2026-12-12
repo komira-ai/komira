@@ -670,6 +670,7 @@ def test_every_row_of_the_string_and_datetime_tables_raises_its_message():
             assert e.name == name
             assert not hasattr(accessor, name), name
     assert _refusals.refused(_refusals.STRING, "rsplit") == ".str.rsplit() is not supported yet: the plan has no node for it"
+    assert _refusals.refused(_refusals.STRING, "get") is None
     assert _refusals.refused(_refusals.DATETIME, "strftime") == (
         ".dt.strftime() is not supported yet: the engine does not format a timestamp as text"
     )
@@ -716,6 +717,7 @@ def test_dir_lists_only_the_defined_members_of_each_accessor():
             "endswith",
             "extract",
             "fullmatch",
+            "get",
             "len",
             "lower",
             "lstrip",

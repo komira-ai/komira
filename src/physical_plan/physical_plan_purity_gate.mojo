@@ -97,6 +97,7 @@ from plan_expr.expr import (
     EXPR_IN_LIST,
     EXPR_JSON_EXTRACT,
     EXPR_LITERAL,
+    EXPR_LIST_GET,
     EXPR_MAP_GET,
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
@@ -316,6 +317,13 @@ def expr_carries_correlated_subquery(expr: Expr) raises -> Bool:
         if expr_carries_correlated_subquery(expr.map_get_parent_ref()):
             return True
         return expr_carries_correlated_subquery(expr.map_get_key_ref())
+    if tag == EXPR_LIST_GET:
+        # BOTH sides: the index is itself an `Expr`.
+        if not expr._list_get:
+            return False
+        if expr_carries_correlated_subquery(expr.list_get_parent_ref()):
+            return True
+        return expr_carries_correlated_subquery(expr.list_get_index_ref())
 
     # ---- N CHILDREN --------------------------------------------------------
     if tag == EXPR_WHEN:

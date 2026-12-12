@@ -11,6 +11,7 @@ from komira._ops._expr import (
     BoolOp,
     ColRef,
     Compare,
+    ListGet,
     Lit,
     MathFn2,
     Node,
@@ -44,6 +45,8 @@ def children(node) -> tuple[Node, ...]:
         return node.args
     if isinstance(node, StructField):
         return (node.parent,)
+    if isinstance(node, ListGet):
+        return (node.parent, node.index)
     return (node.child,)
 
 
@@ -75,6 +78,8 @@ def _rebuild(node, new):
         return dataclasses.replace(node, args=new)
     if isinstance(node, StructField):
         return dataclasses.replace(node, parent=new[0])
+    if isinstance(node, ListGet):
+        return dataclasses.replace(node, parent=new[0], index=new[1])
     return dataclasses.replace(node, child=new[0])
 
 

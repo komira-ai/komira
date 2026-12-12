@@ -196,6 +196,7 @@ from plan_expr.expr import (
     EXPR_STRUCT_FIELD,
     EXPR_STRUCT_FIELD_IDX,
     EXPR_MAP_GET,
+    EXPR_LIST_GET,
     EXPR_JSON_EXTRACT,
     EXPR_EXTRACT,
     EXPR_MATH_FN,
@@ -663,6 +664,13 @@ def bind_expr_inmem_payloads(
         ref g = expr._map_get.value()
         var n = bind_expr_inmem_payloads(registry, g.parent[])
         return n + bind_expr_inmem_payloads(registry, g.key[])
+    if tag == EXPR_LIST_GET:
+        # BOTH sides: a list index is itself an `Expr`.
+        if not expr._list_get:
+            return 0
+        ref lg = expr._list_get.value()
+        var n = bind_expr_inmem_payloads(registry, lg.parent[])
+        return n + bind_expr_inmem_payloads(registry, lg.index[])
 
     # ---- N CHILDREN --------------------------------------------------------
     if tag == EXPR_WHEN:

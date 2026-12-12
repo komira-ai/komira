@@ -29,6 +29,7 @@ where pandas gives NaN).
   characters of `to_strip` (komira/_text.py);
 - `cat(others, sep, na_rep)` of Series of the same frame, missing where an
   operand is unless `na_rep` stands in for it;
+- `get(i)` of a Series of lists, as `split` returns, counted from 0;
 - `split(pat)` of a text separator: a list per row, or with
   `expand=True` and `n` the frame of the first `n` pieces and the rest,
   columns "0" to `n` (always `n + 1` of them, missing past a row's last
@@ -76,6 +77,13 @@ def is_string(dtype: str) -> bool:
 def is_datetimelike(dtype: str) -> bool:
     """Whether a column of the Arrow type `dtype` has the `.dt` accessor."""
     return dtype == "date32" or dtype.startswith("timestamp")
+
+
+def is_string_list(dtype: str, item: str | None) -> bool:
+    """Whether a column of the Arrow type `dtype` whose list items are of the
+    Arrow type `item` (None when it is no list) has the `.str` accessor: a
+    list of strings, as `str.split` returns."""
+    return dtype == "list" and item is not None and is_string(item)
 
 
 def accessor_message(name: str, dtype: str) -> str:
@@ -176,10 +184,20 @@ class _Accessor:
 
 
 class StringMethods(_Accessor):
-    """`s.str` of a string Series."""
+    """`s.str` of a string Series, or of a Series of lists of strings, which
+    only `get` reads."""
 
     __slots__ = ()
     _TABLE = _refusals.STRING
+
+    def _child(self) -> _ops.Node:
+        node = super()._child()
+        if self._series._type == "list":
+            raise UnsupportedOperation(
+                "this Series holds lists of strings, and of the .str methods only str.get(i) reads a list: "
+                "take one piece with str.get(i), or work on the strings before str.split"
+            )
+        return node
 
     def lower(self) -> Series:
         """Each string in lower case (Unicode-aware)."""
@@ -490,6 +508,24 @@ class StringMethods(_Accessor):
                 "number of splits, as str.split(pat, n=1, expand=True)"
             )
         return self._frame(tuple((str(i), node) for i, node in enumerate(_text.split_pieces(child, pat, n))))
+
+    def get(self, i: int) -> Series:
+        """The item `i` of each list of a Series of lists, counted from 0, or
+        from the end when `i` is negative; a list with no item `i` gives a
+        missing value. A bool for `i` is refused (pandas takes it as 0 or 1). A
+        Series of strings is refused, since pandas gives the `i`-th character
+        there."""
+        verb = "str.get"
+        _check_int(i, "i", f"{verb}()")
+        series = self._series
+        series._check_current()
+        if series._type != "list":
+            raise UnsupportedOperation(
+                f"{verb}() of a string Series is not supported: pandas gives the i-th character and a missing "
+                f"value past the end, and str.slice(i, i + 1) gives '' past the end; {verb}(i) reads the lists "
+                "str.split returns"
+            )
+        return self._derive(_ops.ListGet(series._node, _ops.Lit(i + 1 if i >= 0 else i)))
 
     def partition(self, sep: str = " ", expand: bool = True) -> DataFrame:
         """The frame of the text before the first `sep` in each string, `sep`
