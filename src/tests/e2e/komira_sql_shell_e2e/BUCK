@@ -1,0 +1,47 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Test-only: the `komira-sql` program (//src/sql_shell:komira-sql) run as a
+# child process. The harness (harness.mojo) starts the staged program through
+# `supervisor` with the staged libkomira at `--libkomira`, a TMPDIR of the
+# test's own and its signals at their defaults, writes its input and reads
+# its output. The welded tests run it (each file's header says what it
+# proves):
+# - test_ctas: CREATE TABLE AS, then a query of the table, equals the query
+#   over the table's own SELECT; the table directory is removed at exit.
+# - test_ctrl_c: SIGINT during a long query exits 130 within a bound under
+#   `-f`, and returns to the input when reading it.
+# - test_errors: a syntax error names its step, code, line and column; the
+#   command line it refuses; a libkomira that does not open.
+# - test_formats: table, CSV and Arrow output from `-c`, `-f` and the input.
+#
+# A package of its own because the program is built from sql_shell: a test
+# of sql_shell that ran it would make the library depend on itself.
+_PROGRAM = {
+    "komira-sql": "//src/sql_shell:komira-sql[runnable]",
+    "libkomira": "//src/so:libkomira[mojo_host_dist]",
+}
+
+mojo_library(
+    name = "komira_sql_shell_e2e",
+    srcs = glob(["*.mojo"]),
+    deps = [
+        "//src/runtime_paths:runtime_paths",
+        "//src/supervisor:supervisor",
+    ],
+    test_data = {
+        "tests/test_ctas.mojo": _PROGRAM,
+        "tests/test_ctrl_c.mojo": _PROGRAM,
+        "tests/test_errors.mojo": _PROGRAM,
+        "tests/test_formats.mojo": _PROGRAM,
+    },
+    test_deps = [
+        "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+    ],
+    test_srcs = [
+        "tests/test_ctas.mojo",
+        "tests/test_ctrl_c.mojo",
+        "tests/test_errors.mojo",
+        "tests/test_formats.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

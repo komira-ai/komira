@@ -226,4 +226,5 @@ c_shared_lib(
     target_os = True,
     srcs = ["tests/standin/runs.c"],
     out = "libstandin_runs.so",
+    visibility = ["//src/sql_shell:"],
 )
