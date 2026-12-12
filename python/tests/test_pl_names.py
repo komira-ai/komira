@@ -50,6 +50,8 @@ PUBLIC = [
     "concat_str",
     "len",
     "lit",
+    "read_database",
+    "read_database_uri",
     "scan_csv",
     "scan_ipc",
     "scan_ndjson",

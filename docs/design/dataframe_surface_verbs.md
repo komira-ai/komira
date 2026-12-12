@@ -714,10 +714,14 @@ Not a capability of the matrix yet, so no cell of it is filled; the section list
 [database_source.md](database_source.md) designs them.
 
 Plan: SCAN, a binding-backed open kind: `komira.sqlite.table` (`path`, `table`) or `komira.sqlite.query`
-(`path`, `query`, `arg.<i>`), with `SOURCE_VARIANT_BINDING` and the columns learned by a zero-row plan.
+(`path`, `query`, `arg.<i>`, and with `partition_on` `partition_column`, `partition_num`,
+`partition_lo`, `partition_hi`), with `SOURCE_VARIANT_BINDING` and the columns learned by a zero-row
+plan.
 
-Engine today: cut, for a local SQLite file: one read-only statement, so one snapshot and one split. The
-projection and a row limit with no filter are passed to the scan; the frame's filter is kept above it.
+Engine today: cut, for a local SQLite file: one read-only statement, so one snapshot and one split; with
+`partition_on`, one statement per range on one connection, read in order inside one read transaction,
+so still one snapshot and one split. The projection and a row limit with no filter are passed to the
+scan; the frame's filter is kept above it.
 
 pandas-shaped (`km`):
 
@@ -727,8 +731,12 @@ pandas-shaped (`km`):
 
 polars-shaped (`kpl`):
 
-- `kpl.read_database(query, connection)` (not built)
-- `kpl.read_database_uri(query, uri)` (not built)
+- `kpl.read_database(query, connection, schema_overrides=None)`, a `LazyFrame` of SQLite's own SQL;
+  `iter_batches`, `batch_size`, `execute_options` and an `infer_schema_length` other than 100 refused
+- `kpl.read_database_uri(query, uri, partition_on=None, partition_range=None, partition_num=None,
+  schema_overrides=None)`, the same, read in `partition_num` ranges of an integer column with
+  `partition_on`; a list of queries, `protocol`, `engine`, `execute_options` and
+  `pre_execution_query` refused
 
 ### `sort`
 

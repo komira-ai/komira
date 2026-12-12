@@ -47,6 +47,11 @@ mojo_library(
         # database, missing table, two statements, no result set, locked,
         # WAL database in a read-only directory, each result code).
         "tests/test_sqlite_reader_open.mojo",
+        # A query read split on an integer column: the ranges are exactly the
+        # rows of one read (NULLs, values outside the range, the int64
+        # limits), in one read transaction; the cut points and statements as
+        # text; every refusal by its full message.
+        "tests/test_sqlite_reader_partition.mojo",
         # The projection (columns=, in the given order, an unknown column
         # refused), every bound argument kind, the argument-count refusals,
         # and the row limit (0 never steps the statement).

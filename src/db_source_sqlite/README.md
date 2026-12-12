@@ -4,12 +4,15 @@ The two SQLite scan kinds: `komira.sqlite.table` (every row of a table) and
 `komira.sqlite.query` (the result of one statement). A scan is a `ScanBinding`
 whose params are typed, never a connection string: `path` (a file path, not a
 `file:` URI), then `table`, or `query` and its bound values `arg.0`, `arg.1`,
-... (an int64, float64, bool, string, or bytes as lowercase hex). A param no
-kind defines is refused by name. The kind ids are 238064540 (table) and
-1131527260 (query).
+... (an int64, float64, bool, string, or bytes as lowercase hex). A query read
+split on an integer column (polars' `partition_on`) also carries
+`partition_column` and `partition_num`, and `partition_lo` and `partition_hi`
+when a range places the cut points: they come together or not at all, and the
+table kind defines none of them. A param no kind defines is refused by name.
+The kind ids are 238064540 (table) and 1131527260 (query).
 
 - `sqlite_table_binding(path, table, schema)`,
-  `sqlite_query_binding(path, query, args, schema)` and
+  `sqlite_query_binding(path, query, args, schema, partition=None)` and
   `sqlite_binding_from_params(kind_id, params, schema)` build the binding.
   They validate (unknown key, wrong type, a `file:` or empty path, an empty
   table or query, a gap in the `arg.<i>` keys, a uint64 value, bytes that are
@@ -26,10 +29,14 @@ kind defines is refused by name. The kind ids are 238064540 (table) and
   `build_binding(params)` opens the file read-only, prepares the statement
   without stepping it, and returns the binding with the columns the file has.
   `open_scan(request)` reads: a table scan reads only the projected columns,
-  a query scan reads every column, the request's row limit stops the read, and
-  the database's columns now must be the binding's (`DATABASE_SCHEMA_CHANGED`
-  otherwise). One open is one statement, so its batches show the database at
-  one moment, and it holds no lock once it returns. A binding of the other
+  a query scan reads every column (in the ranges of its partition, through
+  `db_sqlite.SqlitePartition`, when it has one), the request's row limit stops
+  the read, and the database's columns now must be the binding's
+  (`DATABASE_SCHEMA_CHANGED` otherwise). One open is one statement, or one
+  read transaction over the ranges' statements, so its batches show the
+  database at one moment, and it holds no lock once it returns. A build of a
+  partitioned query refuses a column that is not an integer column of the
+  result (`DATABASE_PARTITION_UNSUPPORTED`). A binding of the other
   kind is refused (`SCAN_RESOLVER_FOREIGN_KIND`).
 - `sqlite_scan_identity_corpus()` lists what makes two scans of a kind
   different, for core's identity audit.
@@ -49,6 +56,7 @@ from db_source_sqlite import (
     sqlite_table_binding,
     sqlite_table_kind_id,
 )
+from db_sqlite import SqlitePartition
 from scan_source.scan_params import ParamValue, ScanParams
 
 var table = sqlite_table_binding("/data/shop.db", "orders", Schema())
@@ -63,6 +71,14 @@ var query = sqlite_query_binding(
 )
 assert_equal(query.name, "sqlite:/data/shop.db query")
 assert_equal(query.params.get_i64(db_arg_key(0)), Int64(1000))
+
+# A query read in 4 ranges of its integer column `id`.
+var split = sqlite_query_binding(
+    "/data/shop.db", "SELECT id FROM orders", List[ParamValue](), Schema(),
+    Optional(SqlitePartition("id", 4)),
+)
+assert_equal(split.params.get_str("partition_column"), "id")
+assert_equal(split.fingerprint, UInt64(14423190457570933521))
 
 # A free-form key such as a connection string is refused by name.
 var params = ScanParams()

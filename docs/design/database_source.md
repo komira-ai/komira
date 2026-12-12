@@ -1,6 +1,6 @@
 # Database sources: reading a SQLite, Postgres or MySQL table or query result into a frame
 
-Status: design, partly built: slices 1 and 2 of [Slices](#slices) are built (SQLite, through `read_sql`, `read_sql_query` and `read_sql_table`); the rest is not. Nothing else in this document exists in code unless it is marked **EXISTS**.
+Status: design, partly built: slices 1 to 3 of [Slices](#slices) are built (SQLite, through `read_sql`, `read_sql_query` and `read_sql_table`, and `komira.pl`'s `read_database` and `read_database_uri` with `partition_on`); the rest is not. Nothing else in this document exists in code unless it is marked **EXISTS**.
 **PROPOSED** marks what this design adds. Statements marked *(inferred)* are reasoning, not something
 read in code or in a specification. Statements marked *(to confirm)* are DuckDB, pandas or polars
 behaviour that this document read from that project's documentation but has not run against the
@@ -431,7 +431,8 @@ kpl.read_database_uri(query, uri, *, partition_on=None, partition_range=None, pa
   `partition_num` ranges over `partition_range` (or over the column's minimum and maximum, read first),
   as connectorx does *(to confirm against connectorx's documented split)*. The range only places the cut
   points: the first and last partitions are open-ended and the first also reads NULLs, so the rows are
-  exactly one read's ([A query in the database's own SQL](#a-query-in-the-databases-own-sql)). komira serves them on SQLite
+  exactly one read's ([A query in the database's own SQL](#a-query-in-the-databases-own-sql)), range by
+  range, so a query's `ORDER BY` holds within a range only. komira serves them on SQLite
   and Postgres, where every partition reads one snapshot, and refuses them on MySQL
   ([Snapshots](#one-snapshot-per-scan)). A list of queries as `query` is refused: each partition must be
   the same query.
@@ -656,6 +657,13 @@ registered outside core with no core edit"). No arm is added to `WireScanSource`
 | `komira.mysql.query` | `host`, `port`, `database`, `tls`, `query` (STR) | `WireScanBinding.access` |
 | any of the six, with `partition_on` | adds `partition_column` (STR), `partition_lo` (I64), `partition_hi` (I64), `partition_num` (I64); `partition_lo` and `partition_hi` place the interior cut points and are not bounds | as the kind |
 
+- **EXISTS** for `komira.sqlite.query` (slice 3): `partition_column` and `partition_num` (at least 1)
+  come together, `partition_lo` and `partition_hi` (`lo <= hi`) come together and only with them, and
+  each missing companion, wrong type or bad value is refused by name (`DATABASE_LOCATION_REFUSED`).
+  `komira.sqlite.table` defines none of them: komira's readers take `partition_on` only with a
+  query. Without `partition_lo` and `partition_hi`, the column's MIN and MAX are read at execution,
+  inside the read's snapshot, and a NULL or non-integer one reads the query in one range.
+
 - **The kind names and param keys are wire names**, permanent once a release emits them
   ([optimized_plan_sources.md](optimized_plan_sources.md) §15.11), not SDK names. Every param is in
   identity. A later option is a new optional key.
@@ -706,7 +714,7 @@ A scan returns the table as of one moment, never a mix of before and after a con
 
 | engine | how |
 |---|---|
-| SQLite | one connection runs the whole scan inside one read transaction (`BEGIN`, then the first `SELECT`, which is where SQLite takes the snapshot). In WAL mode the reader keeps its snapshot while writers commit; in rollback-journal mode its shared lock holds writers off until it ends ([wal.html](https://www.sqlite.org/wal.html)). A locked database waits up to a fixed busy timeout and then fails with `DATABASE_BUSY` *(5 seconds, the `BUSY_TIMEOUT` default on DuckDB's current SQLite page; to confirm for 1.5.6)* |
+| SQLite | one connection runs the whole scan inside one read transaction (`BEGIN`, then the first `SELECT`, which is where SQLite takes the snapshot; built for `partition_on` as a statement stepped to its first row and left unfinished, which holds the transaction open the same way). In WAL mode the reader keeps its snapshot while writers commit; in rollback-journal mode its shared lock holds writers off until it ends ([wal.html](https://www.sqlite.org/wal.html)). A locked database waits up to a fixed busy timeout and then fails with `DATABASE_BUSY` *(5 seconds, the `BUSY_TIMEOUT` default on DuckDB's current SQLite page; to confirm for 1.5.6)* |
 | Postgres | a coordinating connection runs `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY` and `SELECT pg_export_snapshot()`, and stays open for the scan. Every split's connection runs `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY` and `SET TRANSACTION SNAPSHOT '<id>'` before its `COPY`. The snapshot is "available for import only until the end of the transaction that exported it" ([functions-admin](https://www.postgresql.org/docs/current/functions-admin.html)), which is why the coordinator stays open. DuckDB describes the same scheme for its parallel Postgres scan *(to confirm for 1.5.6)* |
 | MySQL | one connection, `START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY` at `REPEATABLE READ`. The snapshot "applies only to InnoDB" (MySQL 8.4 Reference Manual, "START TRANSACTION, COMMIT, and ROLLBACK Statements"); a table of another storage engine is refused by name (`DATABASE_SNAPSHOT_UNAVAILABLE`, naming the table and its engine): reading it would break the rule above. DuckDB reads such tables, so this is a parity gap, as an unmapped type is (decision 16) |
 
@@ -774,7 +782,7 @@ without it, those rows raise `KomiraError` itself.
 | `DATABASE_TRANSPORT` | connect failure, reset, timeout, end of stream mid-`COPY` | `bind` or `execute` | `StorageError` |
 | `DATABASE_PROTOCOL_UNSUPPORTED` | a critical COPY header flag, a MySQL capability komira needs and the server lacks | `execute` | `DatabaseError` |
 | `DATABASE_SNAPSHOT_UNAVAILABLE` | a MySQL table whose storage engine gives no consistent snapshot (not InnoDB) | `bind` | `UnsupportedOperation` |
-| `DATABASE_PARTITION_UNSUPPORTED` | `partition_on` on MySQL, or on a column that is not an integer | `bind` | `UnsupportedOperation` |
+| `DATABASE_PARTITION_UNSUPPORTED` | `partition_on` on MySQL, on a column that is not an integer column of the result (on SQLite: one whose declared type does not read as BIGINT, or no column of that exact name), or on a query that cannot be read as a subquery (on SQLite: one SQLite cannot prepare inside `SELECT * FROM (...)`, such as one ending in `;`) | `bind` | `UnsupportedOperation` |
 | `DATABASE_SERVER_ERROR` | any other server error; the message carries its SQLSTATE or MySQL error number, not its text | `bind` or `execute` | `DatabaseError` |
 
 - `bind` is the reader's call (its zero-row probe); `execute` is the terminal that runs the frame.
@@ -932,14 +940,14 @@ The packages this design adds or changes; a row marked **EXISTS** is built:
 
 | package | change |
 |---|---|
-| `src/db_sqlite` | read-only open, `column_double`, `column_decltype`, `SqliteTableReader` |
+| `src/db_sqlite` | read-only open, `column_double`, `column_decltype`, `SqliteTableReader`; **EXISTS**: `SqlitePartition` and the reader's `partition=`, the ranges of a query read in one read transaction (slice 3) |
 | `src/db_postgres/wire` | `PgCopyOutOp`, binary decoders, verified TLS by default |
 | `src/mysql_wire` (new, **EXISTS**) | the MySQL client: handshake, verified TLS, `caching_sha2_password`, `COM_QUERY` and the text resultset (slice 9) |
 | `src/db_source` (new, **EXISTS** in part) | params, type-mapping refusals, the pushed-`WHERE` renderer, batch building, error codes; built: the error codes, the table and query parameters, the fingerprint, the schema check and the SQLite path check (slice 2) |
 | `src/db_source_postgres`, `src/db_source_mysql` (new) | four of the six scan kinds |
-| `src/db_source_sqlite` (new, **EXISTS**) | `komira.sqlite.table` and `komira.sqlite.query` (slice 2) |
+| `src/db_source_sqlite` (new, **EXISTS**) | `komira.sqlite.table` and `komira.sqlite.query` (slice 2), and the query kind's partition params (slice 3) |
 | `src/so` | `libkomira.so` links the database packages; the password credential kind and field rows |
-| `python/komira` | the connection-string parser, the pandas readers, `komira.pl`'s two readers |
+| `python/komira` | the connection-string parser, the pandas readers, `komira.pl`'s two readers; **EXISTS** for SQLite (slices 2 and 3) |
 
 ## Changes to other documents
 
