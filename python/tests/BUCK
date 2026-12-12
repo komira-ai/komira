@@ -771,6 +771,25 @@ _PROTOBUF = {
     for p in PYTHONS
 }
 
+# read_sql, read_sql_query and read_sql_table on a postgresql: string, on the real
+# library, against a loopback stand-in of a Postgres server (postgres_fakes.py:
+# TLS with http_core's committed leaf certificate and key, SCRAM-SHA-256 checked
+# against the password, on 127.0.0.1 port 0): rows over TLS, the schema, a wrong
+# password by full message, a server that refuses TLS, and no marker password,
+# user or string in a message, a log record, a repr or a plan.
+[python_binding_test(
+    name = "read_postgres_test" + p["suffix"],
+    src = "test_read_postgres.py",
+    srcs = ["postgres_fakes.py"],
+    data = {
+        "leaf_cert.pem": "komira//src/http_core:tests/fixtures/tls/leaf_cert.pem",
+        "leaf_key.pem": "komira//src/http_core:tests/fixtures/tls/leaf_key.pem",
+        "libkomira": LIBKOMIRA,
+    },
+    deps = ["//python:komira_with_plan_modules", _PROTOBUF[p["suffix"]]["7.36.2"], _PYARROW[p["suffix"]]],
+    **_ON[p["suffix"]]
+) for p in PYTHONS]
+
 # One test per case and minor: the target, the version of the runtime it
 # installs and the version that runtime must report, which edge of the range
 # it is, and, for a case of the script's own checks, the requirement it is
@@ -818,6 +837,7 @@ _CASES = [
     name = name + p["suffix"],
     src = "test_plan_pb2.py",
     srcs = [
+        "komira//python:plan_pb2[bound_source_pb2]",
         "komira//python:plan_pb2[plan_pb2]",
         "komira//python:plan_pb2[plan_vocabulary_pb2]",
     ],

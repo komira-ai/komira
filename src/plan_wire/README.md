@@ -7,8 +7,10 @@ written by one program, in any language, and executed by another. A decoded
 plan renders to the same text as the original, so its structural hash is the
 same; `plan_round_trip` does both directions in one call.
 `plan_to_bytes_with_write_target` adds a destination (`COPY <plan> TO
-<target>`) and declares format version 5; a plain plan declares version 4,
-and `plan_wire_supported_versions` is the set this build reads.
+<target>`) and declares format version 5; a plan whose scan carries a
+credential name declares version 6 (see "A scan's credential"); a plain plan
+declares version 4, and `plan_wire_supported_versions` is the set this build
+reads.
 `schema_to_bytes` and `binding_to_bytes` let a frontend in another language
 write the schema of a Parquet scan or a whole scan binding without computing
 the engine's codes itself; `parquet_source_to_bytes` gives it the whole
@@ -19,7 +21,8 @@ Decoding treats the bytes as untrusted. Before parsing, `plan_wire_admit`
 refuses a message over `PLAN_WIRE_MAX_BYTES` (16 MiB), a version this build
 does not read, a write target under a version that predates it, and a plan
 deeper than `PLAN_WIRE_MAX_DEPTH` (64) or larger than `PLAN_WIRE_MAX_NODES`.
-After parsing, `plan_wire_check_values` refuses values the engine cannot
+After parsing, a scan's access under a version below 6 is refused
+(`PLAN_WIRE_ACCESS_VERSION_UNDERSTATED`) and `plan_wire_check_values` refuses values the engine cannot
 execute, such as a column name the input schema does not have, a positional
 column reference, a negative count or empty sort keys. Encoding refuses what
 the format cannot carry rather than dropping it: an in-memory source, a
@@ -159,6 +162,76 @@ assert_equal(source.partition_cols[0].name, "year")
 assert_equal(source.partition_values[1].values[0], "2027")
 ```
 
+## A scan's credential
+
+A database scan names the credential its session sealed: `ScanBinding.credential`
+is that name (empty for a source that needs none), and on the wire it is
+`WireScanBinding.access.credential`, never a value. A reader that skipped the
+field would read the source with no login, so an envelope whose plan holds a
+scan with an access declares version 6 (`PLAN_WIRE_ACCESS_MIN_VERSION`; a write
+over such a plan declares 6 too, the highest floor it needs), and a reader of
+`{4, 5}` refuses it by `PLAN_WIRE_VERSION_MISMATCH` before parsing. A plan with
+no access still declares 4 or 5. Because the field is inside the tree, this
+build checks the floor after parsing: an access under a lower declared version
+is refused (`PLAN_WIRE_ACCESS_VERSION_UNDERSTATED`), and declaring 6 with no
+access is accepted. A decoder also refuses an access with an empty credential, a
+name that is not 1 to 128 bytes of `[A-Za-z0-9_.-]`, and a scan binding that sets
+`endpoint`, `region`, `addressing` or `signing_service`; `scan_params_from_bytes`
+refuses an access as it does the other fields a kind computes. The credential
+name is part of the binding's identity (`identity_hash`, `render`) only when it
+is not empty, so two users of one location never share a cached plan and every
+binding without one keeps its id. An optimized plan carries no credential
+(`OPTIMIZED_FIELD_UNSUPPORTED` on encode and on decode): its header declares no
+credential need.
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from arrow.arrow_types import ArrowType
+from arrow.schema import Field, SchemaBuilder
+from plan_ir.logical_plan import LogicalPlan
+from scan_source.pushdown_gate import PushdownGate
+from scan_source.scan_binding import ScanBinding, scan_kind_id
+from scan_source.scan_params import ScanParams
+from scan_source.source_variant import SOURCE_VARIANT_BINDING, SourceVariant
+from plan_wire import (
+    PLAN_WIRE_ACCESS_MIN_VERSION,
+    PLAN_WIRE_FORMAT_VERSION,
+    plan_from_bytes,
+    plan_to_bytes,
+    plan_wire_envelope_prescan,
+)
+
+def table_scan(credential: String) raises -> LogicalPlan:
+    var sb = SchemaBuilder()
+    sb.add_field(Field("id", ArrowType.INT64, True))
+    var binding = ScanBinding(
+        kind_id=scan_kind_id("komira.postgres.table"),
+        kind_name="komira.postgres.table",
+        name="postgres://db.example.test:5432/app table=public.t",
+        params=ScanParams(),
+        schema=sb.build(),
+        fingerprint=UInt64(1),
+        structural_id=UInt64(1),
+        gate=PushdownGate.reject_all(),
+        credential=credential.copy(),
+    )
+    var schema = SchemaBuilder()
+    schema.add_field(Field("id", ArrowType.INT64, True))
+    return LogicalPlan.scan_from_source(
+        SourceVariant(tag=SOURCE_VARIANT_BINDING, binding=binding^), schema.build()
+    )
+
+var open_scan = plan_to_bytes(table_scan(""))
+var login_scan = plan_to_bytes(table_scan("uri.0123456789abcdef"))
+assert_equal(plan_wire_envelope_prescan(open_scan).version, PLAN_WIRE_FORMAT_VERSION)
+assert_equal(plan_wire_envelope_prescan(login_scan).version, PLAN_WIRE_ACCESS_MIN_VERSION)
+var back = plan_from_bytes(login_scan^)
+assert_equal(back.scan_data_ref().source.binding_ref().credential, "uri.0123456789abcdef")
+assert_equal(back.scan_data_ref().source.binding_ref().render(),
+    "komira.postgres.table(postgres://db.example.test:5432/app table=public.t)"
+    " credential=uri.0123456789abcdef")
+```
+
 ## User code: `UdfRef` and the UDF arms
 
 A plan calls user functions by index into a list that travels beside it
@@ -266,8 +339,8 @@ assert_true(udf_runtime_id_is_valid("example.org/go"))
 A plan decodes in one of two contexts (docs/design/optimized_plan.md §5.2).
 RAW is the plan a SQL front end built, in an envelope; it holds no recorded
 optimizer decision. OPTIMIZED is the plan of an optimized plan's body, after a
-producer's optimizer ran. They differ in four fields, and each rule is in
-`plan_wire_optimized.mojo`:
+producer's optimizer ran. They differ in the fields below, and each rule is in
+`plan_wire_optimized.mojo` (the credential's is in `plan_wire_access.mojo`):
 
 | Field | RAW | OPTIMIZED |
 |---|---|---|
@@ -275,6 +348,7 @@ producer's optimizer ran. They differ in four fields, and each rule is in
 | `estimated_groups` of an aggregate and a distinct | decode refuses it (`PLAN_WIRE_UNSUPPORTED_ESTIMATED_GROUPS`) | written and restored; a negative value is refused (`PLAN_WIRE_NEGATIVE_COUNT`) |
 | a scan's `row_count` | admitted | refused on decode, and refused on encode when the plan still holds one (`OPTIMIZED_FIELD_UNSUPPORTED`) |
 | a scan's table statistics | refused (`PLAN_WIRE_UNSUPPORTED_TABLE_STATS`) | refused (`OPTIMIZED_FIELD_UNSUPPORTED` on encode, the table-stats token on decode) |
+| a scan binding's `access` (a credential name) | written, read, and the envelope declares version 6 | refused on encode and on decode (`OPTIMIZED_FIELD_UNSUPPORTED`) |
 
 Statistics live only in the header's advice, outside the digest, and no host
 decision reads one from the plan, so a producer strips them before it

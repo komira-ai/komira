@@ -14,6 +14,10 @@
 #                         snapshot policy, required params) — pure data.
 #   build_binding(params) the kind's PLAN-side identity token: schema, identity
 #                         fold and pushdown gate, all decided by the kind.
+#   learn_binding(params, credential)
+#                         the same for a binding that names a session
+#                         credential (a database login). The default is
+#                         `build_binding` with the name kept on the result.
 #   open_scan(request)    the payload, for ONE execution, at the snapshot the
 #                         caller resolved with `resolve_for_execution`.
 #
@@ -251,6 +255,18 @@ trait ScanMorselResolver(ScanResolver):
         token is resolved per execution, never baked into a plan."""
         ...
 
+    def learn_binding(
+        self, params: ScanParams, credential: String
+    ) raises -> ScanBinding:
+        """`build_binding` for a plan binding that names the session
+        credential `credential` ("" for none). The learn pass calls this, so a
+        kind that needs a login to read its schema (a database server) gets
+        the name. The default builds with `build_binding` and keeps the name on
+        the result, so the binding's identity stays the plan's."""
+        var b = self.build_binding(params)
+        b.credential = credential.copy()
+        return b^
+
     def open_scan(self, req: ScanRequest) raises -> ScanOpened:
         """Drain the scan `req.binding` names, at the snapshot it names. See
         `ScanRequest` for what `projection` / `predicate` / `limit` may and may
@@ -275,6 +291,9 @@ comptime _ResolveSnapshotFn = def (
 ) raises thin -> UInt64
 comptime _BuildBindingFn = def (
     UnsafePointer[UInt8, MutUntrackedOrigin], ScanParams
+) raises thin -> ScanBinding
+comptime _LearnBindingFn = def (
+    UnsafePointer[UInt8, MutUntrackedOrigin], ScanParams, String
 ) raises thin -> ScanBinding
 comptime _OpenScanFn = def (
     UnsafePointer[UInt8, MutUntrackedOrigin], ScanRequest
@@ -311,6 +330,7 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
     var _is_bound_fn: _IsBoundFn
     var _resolve_snapshot_fn: _ResolveSnapshotFn
     var _build_binding_fn: _BuildBindingFn
+    var _learn_binding_fn: _LearnBindingFn
     var _open_scan_fn: _OpenScanFn
     var _drop_fn: _DropScanResolverFn
 
@@ -322,6 +342,7 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
         is_bound_fn: _IsBoundFn,
         resolve_snapshot_fn: _ResolveSnapshotFn,
         build_binding_fn: _BuildBindingFn,
+        learn_binding_fn: _LearnBindingFn,
         open_scan_fn: _OpenScanFn,
         drop_fn: _DropScanResolverFn,
     ):
@@ -331,6 +352,7 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
         self._is_bound_fn = is_bound_fn
         self._resolve_snapshot_fn = resolve_snapshot_fn
         self._build_binding_fn = build_binding_fn
+        self._learn_binding_fn = learn_binding_fn
         self._open_scan_fn = open_scan_fn
         self._drop_fn = drop_fn
 
@@ -360,6 +382,7 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
         var is_bound_t: _IsBoundFn = _erased_scan_is_bound_for[R]
         var resolve_t: _ResolveSnapshotFn = _erased_scan_resolve_snapshot_for[R]
         var build_t: _BuildBindingFn = _erased_scan_build_binding_for[R]
+        var learn_t: _LearnBindingFn = _erased_scan_learn_binding_for[R]
         var open_t: _OpenScanFn = _erased_scan_open_for[R]
         var drop_t: _DropScanResolverFn = _erased_scan_drop_for[R]
         return ErasedScanMorselResolver(
@@ -369,6 +392,7 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
             is_bound_t,
             resolve_t,
             build_t,
+            learn_t,
             open_t,
             drop_t,
         )
@@ -439,6 +463,28 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
         """The kind's binding for `params`. Refuses, BEFORE calling the kind, a
         params map missing a key the descriptor requires; refuses, AFTER, a
         binding the kind built for another kind. SAFETY: as `epoch`."""
+        self._refuse_missing(params)
+        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+            MutUntrackedOrigin
+        ]()
+        var b = self._build_binding_fn(p, params)
+        self._refuse_foreign(b, String("return"))
+        return b^
+
+    def learn_binding(
+        self, params: ScanParams, credential: String
+    ) raises -> ScanBinding:
+        """The kind's `learn_binding`, with the same refusals as
+        `build_binding`. SAFETY: as `epoch`."""
+        self._refuse_missing(params)
+        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
+            MutUntrackedOrigin
+        ]()
+        var b = self._learn_binding_fn(p, params, credential)
+        self._refuse_foreign(b, String("return"))
+        return b^
+
+    def _refuse_missing(self, params: ScanParams) raises:
         var missing = self._descriptor.missing_params(params)
         if len(missing) > 0:
             var names = String("")
@@ -456,12 +502,6 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
                 + params.render()
                 + String("}")
             )
-        var p = self._home.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
-            MutUntrackedOrigin
-        ]()
-        var b = self._build_binding_fn(p, params)
-        self._refuse_foreign(b, String("return"))
-        return b^
 
     def open_scan(self, req: ScanRequest) raises -> ScanOpened:
         """Drain the scan `req.binding` names. Refuses a foreign kind.
@@ -529,6 +569,17 @@ def _erased_scan_build_binding_for[
 ) raises -> ScanBinding:
     var rp = home.bitcast[R]()
     return rp[].build_binding(params)
+
+
+def _erased_scan_learn_binding_for[
+    R: ScanMorselResolver
+](
+    home: UnsafePointer[UInt8, MutUntrackedOrigin],
+    params: ScanParams,
+    credential: String,
+) raises -> ScanBinding:
+    var rp = home.bitcast[R]()
+    return rp[].learn_binding(params, credential)
 
 
 def _erased_scan_open_for[

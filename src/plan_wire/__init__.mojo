@@ -1,8 +1,9 @@
 from .plan_wire_codec import (
     PLAN_WIRE_FORMAT_VERSION,
     # ★ THE VERSION IS A SET, NOT A NUMBER. A write-carrying envelope
-    # declares `PLAN_WIRE_WRITE_TARGET_MIN_VERSION` (5) and a plain one
-    # `PLAN_WIRE_FORMAT_VERSION` (4), so a reader that compares against
+    # declares `PLAN_WIRE_WRITE_TARGET_MIN_VERSION` (5), one whose scan carries
+    # a credential name declares `PLAN_WIRE_ACCESS_MIN_VERSION` (6), and a plain
+    # one `PLAN_WIRE_FORMAT_VERSION` (4), so a reader that compares against
     # `PLAN_WIRE_FORMAT_VERSION` alone refuses every write envelope.
     # `PLAN_WIRE_FORMAT_VERSION` remains exported because it is what a PLAIN
     # envelope declares and several tests author bytes by hand.
@@ -118,6 +119,8 @@ from .plan_wire_admit import (
     plan_wire_envelope_prescan,
     PlanWireEnvelopePrescan,
     PlanWireVersionSet,
+    PLAN_WIRE_ACCESS_MIN_VERSION,
+    PLAN_WIRE_ACCESS_VERSION_UNDERSTATED,
     PLAN_WIRE_MAX_DEPTH,
     PLAN_WIRE_MAX_NODES,
     PLAN_WIRE_MAX_BYTES,

@@ -56,19 +56,19 @@ Output:
 - The result is a lazy frame with the pandas-shaped verbs (`df[...]`, `sort_values`, `groupby`) and is run by `materialize()`, which gives the `Result` of [rank 33](../33-turn-query-result-pandas-polars-arrow/page.md): `to_arrow()` for Arrow, `to_pandas()` for pandas.
 - A column's type comes from the type the table declares: `INTEGER` reads as int64, `TEXT` as a string, `REAL` as float64, `DATE` as a date, `BLOB` as bytes. A column the query computes (`count(*)`, an expression, a `CAST`) has no declared type and reads as bytes, so select the table's own columns and compute in the frame.
 - The arguments `index_col`, `chunksize`, `parse_dates`, `dtype` and `dtype_backend` are refused with `UnsupportedOperation` naming the spelling that works (`materialize().to_reader()` for `chunksize`, `astype` for `dtype`). `coerce_float` is accepted and has no effect on SQLite.
-- Only SQLite is read today. A `postgresql://` or `mysql://` string is refused with `DATABASE_LOCATION_REFUSED`, saying it is not read yet; komira-ai/komira#2334 tracks the Postgres and MySQL readers. Until then the server's own driver loads the rows; the program below is shown, not run, because the check has no Postgres server and no driver.
+- SQLite and Postgres are read; MySQL is not. A `postgresql://<user>:<password>@<host>:<port>/<database>` string (also `postgres://`; the port is 5432 when left out, and `?sslmode=require` is the only query parameter, `verify-full` the default) is read through komira's own Postgres client over TLS, with no driver. The user and password are sealed in the session as a credential and never appear in the plan, a message or a repr; komira reads no `~/.pgpass` and no environment variable. A Postgres query is sent as written, and `params` is refused because a Postgres `COPY` takes none: write the values into the text. The columns are learned when the reader is called, so a refused login (`DATABASE_AUTH_FAILED`) or a column type komira does not read (`DATABASE_TYPE_UNSUPPORTED`) raises there. The read is one `COPY` inside one read-only snapshot transaction, on one connection. A `mysql://` string is refused with `DATABASE_LOCATION_REFUSED`, saying it is not read yet; komira-ai/komira#2334 tracks the MySQL reader, and until then the server's own driver loads MySQL rows. The Postgres call below is shown, not run, because the check has no Postgres server.
 
 ### Postgres
 
-<!-- not-tested: needs a Postgres server and psycopg, which the check does not have -->
+<!-- not-tested: needs a Postgres server, which the check does not have -->
 ```python
-import psycopg
-import pyarrow as pa
+import komira
 
-with psycopg.connect("dbname=app") as conn:
-    cur = conn.execute("SELECT id, customer, cents FROM orders WHERE cents > %s ORDER BY id", [1000])
-    names = [c.name for c in cur.description]
-    table = pa.Table.from_pylist([dict(zip(names, r)) for r in cur.fetchall()])
+df = komira.read_sql_query(
+    "SELECT id, customer, cents FROM orders WHERE cents > 1000 ORDER BY id",
+    "postgresql://app:secret@db.example.com:5432/shop",
+)
+print(df.materialize().to_arrow().to_pylist())
 ```
 
 ## Related

@@ -1,6 +1,6 @@
 # How do I read a whole table from Postgres, MySQL or SQLite?
 
-For SQLite, call `komira.read_sql_table(table, con)` with a connection string; Postgres and MySQL are not read by komira yet, and their own drivers read them.
+Call `komira.read_sql_table(table, con)` with a connection string: SQLite and Postgres are read by komira; MySQL is not yet, and its own driver reads it.
 
 <!-- include example.py -->
 ```python
@@ -54,19 +54,18 @@ True
 - The read is one statement, so it sees the table at one moment even while another program writes it. A table name that is not in the file is `DATABASE_TABLE_NOT_FOUND`; a file that is not a database is `DATABASE_FILE_NOT_A_DATABASE`.
 - `columns=` reads only the named columns, in the order given, and the projection is pushed into SQLite's `SELECT`. `schema=` is read on Postgres only, so on SQLite it is refused: name the table without a schema. `read_sql` with a table name is the same read as `read_sql_table`; any other string it reads as a query ([rank 20](../20-load-database-query-result-dataframe/page.md)).
 - Rows come back in no promised order unless the frame sorts them: add `sort_values`.
-- Postgres and MySQL are not read yet: a `postgresql://` or `mysql://` string is refused with `DATABASE_LOCATION_REFUSED`, saying it is not read yet (komira-ai/komira#2334). Until then the server's own driver reads the table. The two programs below are shown, not run, because the check has neither a Postgres nor a MySQL server.
+- Postgres is read; MySQL is not. A `postgresql://<user>:<password>@<host>:<port>/<database>` string (also `postgres://`; the port is 5432 when left out, and `?sslmode=require` is the only query parameter, `verify-full` the default) is read through komira's own Postgres client over TLS, with no driver. The user and password are sealed in the session as a credential and never appear in the plan, a message or a repr; komira reads no `~/.pgpass` and no environment variable. `read_sql_table` reads the schema `public`, or the one `schema=` names, with the table name matched as written; `columns=` reads only those columns. A table that is not there is `DATABASE_TABLE_NOT_FOUND`. The read is one binary `COPY` inside one read-only snapshot transaction, so it sees the table at one moment. A column type komira does not read is refused with `DATABASE_TYPE_UNSUPPORTED`, naming the column. A `mysql://` string is refused with `DATABASE_LOCATION_REFUSED`, saying it is not read yet (komira-ai/komira#2334); until then the server's own driver reads the table. The Postgres call below and the MySQL program are shown, not run, because the check has neither server.
 
 ### Postgres
 
-<!-- not-tested: needs a Postgres server and psycopg, which the check does not have -->
+<!-- not-tested: needs a Postgres server, which the check does not have -->
 ```python
-import psycopg
-import pyarrow as pa
+import komira
 
-with psycopg.connect("dbname=app") as conn:
-    cur = conn.execute("SELECT * FROM products")
-    names = [c.name for c in cur.description]
-    table = pa.Table.from_pylist([dict(zip(names, r)) for r in cur.fetchall()])
+products = komira.read_sql_table(
+    "products", "postgresql://app:secret@db.example.com:5432/shop", schema="public"
+)
+print(products.materialize().to_arrow().to_pylist())
 ```
 
 ### MySQL

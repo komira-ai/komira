@@ -82,6 +82,12 @@ FORMAT_VERSION = 4
 # (`PLAN_WIRE_WRITE_TARGET_MIN_VERSION`, the same file).
 WRITE_FORMAT_VERSION = 5
 
+# The format version of a plan whose scan carries an access, the credential
+# name of a database source (`PLAN_WIRE_ACCESS_MIN_VERSION`, in
+# src/plan_wire/plan_wire_admit.mojo). A plan with a write target and an access
+# declares this one, the highest floor it needs.
+ACCESS_FORMAT_VERSION = 6
+
 # Each write format's wire name and its default codec: the codec a target that
 # names none gets (komira/_ops/_rel.py, `WriteTarget`).
 _WRITE_FORMATS = {
@@ -231,6 +237,20 @@ def encode_node(
     return out
 
 
+def _carries_access(message) -> bool:
+    """Whether a scan binding anywhere inside `message` (a node, an expression, a
+    subquery) sets `access`."""
+    if isinstance(message, pb.WireScanBinding) and message.HasField("access"):
+        return True
+    for descriptor, value in message.ListFields():
+        if descriptor.message_type is None:
+            continue
+        for child in value if descriptor.is_repeated else (value,):
+            if _carries_access(child):
+                return True
+    return False
+
+
 def encode_plan(plan, sources: Mapping[str, pb.WireScanSource]) -> pb.WirePlanEnvelope:
     """The plan `plan` as the `WirePlanEnvelope` the plan door takes; a `Write`
     root adds its target to the envelope. `sources` maps the path of each scan
@@ -247,9 +267,11 @@ def encode_plan(plan, sources: Mapping[str, pb.WireScanSource]) -> pb.WirePlanEn
     udfs = UdfTable()
     out.plan.CopyFrom(encode_node(plan, sources, udfs))
     out.udfs.extend(udfs.refs)
+    if _carries_access(out.plan):
+        out.format_version = ACCESS_FORMAT_VERSION
     if target is not None:
         wire_format, default_codec = _WRITE_FORMATS[target.format]
-        out.format_version = WRITE_FORMAT_VERSION
+        out.format_version = max(out.format_version, WRITE_FORMAT_VERSION)
         out.write_target.path = target.path
         out.write_target.format = getattr(vocab, wire_format)
         out.write_target.codec = getattr(vocab, "WCOMP_" + (target.codec or default_codec).upper())

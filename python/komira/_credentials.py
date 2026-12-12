@@ -31,7 +31,8 @@ import os
 import re
 from typing import NoReturn
 
-# The kinds and the fields of ABI 1.2 (src/so/abi/komira.tsv).
+# The kinds and the fields of ABI 1.2, and the password kind and its two fields
+# of ABI 1.14 (src/so/abi/komira.tsv).
 KOMIRA_CRED_AWS_KEYS = 1
 KOMIRA_CRED_AWS_PROFILE = 2
 KOMIRA_CRED_GCP_SERVICE_ACCOUNT = 3
@@ -40,6 +41,7 @@ KOMIRA_CRED_AZURE_KEY = 5
 KOMIRA_CRED_AZURE_SAS = 6
 KOMIRA_CRED_BEARER = 7
 KOMIRA_CRED_OAUTH2_CLIENT = 8
+KOMIRA_CRED_PASSWORD = 9
 
 KOMIRA_FIELD_KEY_ID = 1
 KOMIRA_FIELD_SECRET = 2
@@ -54,6 +56,8 @@ KOMIRA_FIELD_CLIENT_ID = 10
 KOMIRA_FIELD_CLIENT_SECRET = 11
 KOMIRA_FIELD_SCOPE = 12
 KOMIRA_FIELD_TOKEN_URL = 13
+KOMIRA_FIELD_USER = 14
+KOMIRA_FIELD_PASSWORD = 15
 
 # The longest value a field takes, in UTF-8 bytes: the library's
 # `SecretValue` bound.
@@ -265,6 +269,20 @@ class OAuth2ClientCredentials(_Credential):
                 ("scope", KOMIRA_FIELD_SCOPE, scope, False),
                 ("token_url", KOMIRA_FIELD_TOKEN_URL, token_url, False),
             ],
+        )
+
+
+class _PasswordCredential(_Credential):
+    """A database login, private until a server source takes one: `user`
+    (shown by `repr`) and `password` (a secret)."""
+
+    __slots__ = ()
+    _KIND = KOMIRA_CRED_PASSWORD
+
+    def __init__(self, name: str, *, user: str, password: str) -> None:
+        super().__init__(
+            name,
+            [("user", KOMIRA_FIELD_USER, user, False), ("password", KOMIRA_FIELD_PASSWORD, password, True)],
         )
 
 

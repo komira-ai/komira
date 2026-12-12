@@ -11,7 +11,9 @@ load("@komira//tools/build/toolchains:defs.bzl", "variant_toolchain")
 # ABI version, the session behind a context handle (the last error, an
 # `sdk_exec` EngineContext, so `deps` is sdk_exec's closure and sdk_exec, and
 # the credentials; the session registers the SQLite scan kinds
-# (`db_source_sqlite`) on its engine, so `deps` holds that package's closure
+# (`db_source_sqlite`) and the Postgres scan kinds (`db_source_postgres`, with
+# `session_logins.mojo` the handle on the session's Password credentials they
+# log in with) on its engine, so `deps` holds those packages' closure
 # and libkomira links SQLite's archive, `//third_party/sqlite:sqlite3`, into
 # itself, as it links lz4's), the source and render operations
 # (`sources.mojo`) the C calls are made of, and the session's credentials (`credentials.mojo`), held
@@ -138,7 +140,9 @@ mojo_library(
         "//src/csv:csv",
         "//src/datetime:datetime",
         "//src/db:db",
+        "//src/db_postgres:db_postgres",
         "//src/db_source:db_source",
+        "//src/db_source_postgres:db_source_postgres",
         "//src/db_source_sqlite:db_source_sqlite",
         "//src/db_sqlite:db_sqlite",
         "//src/dynamic_filter:dynamic_filter",
@@ -236,6 +240,7 @@ mojo_library(
         "tests/test_register_patterns.mojo",
         "tests/test_register_text.mojo",
         "tests/test_session.mojo",
+        "tests/test_session_logins.mojo",
         "tests/test_sources.mojo",
         "tests/test_sql_cancel.mojo",
         "tests/test_sqlite_plan.mojo",
@@ -279,7 +284,7 @@ mojo_library(
 # then reads them through the object store.
 # It is published only if every gate driver passes, each of which dlopens it
 # with RTLD_NOW and calls it as a foreign host would:
-#   gate_version       the version is 1013 (1.13);
+#   gate_version       the version is 1014 (1.14);
 #   gate_new_free      handles are non-NULL, distinct and hold separate sessions,
 #                      freeing NULL is a no-op, and a context (with its
 #                      engine's workers) is created and freed again;

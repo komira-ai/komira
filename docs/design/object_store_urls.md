@@ -413,7 +413,8 @@ stay refused with `SQL_STATEMENT_UNSUPPORTED` (the credentials design, decision 
   that exist. On the wire it is the credentials design's `WireParquetSource.access = 11`,
   `WireScanBinding.access = 17` and `WireWriteTarget.access = 4`. An envelope carrying any of them
   declares format version 6, so an older reader refuses it by name instead of reading a remote
-  source as a local one. Slice 4 adds them for scans and slice 6b for writes. Each is a new optional
+  source as a local one. `WireScanBinding.access = 17` and version 6 **EXIST**, added by the
+  database source, and slice 4 reuses them. Slice 4 adds the rest for scans and slice 6b for writes. Each is a new optional
   field (rule B8). The version raise is the deliberate exception the credentials design's decision 4
   makes and gives its reason for, the one `plan.proto` already makes for `write_target`: an older
   reader that dropped the field would change the answer silently. Slices 5a and 5b reuse
@@ -842,8 +843,8 @@ except where the table at the end says so.
   change: CSV is not read yet.
 - **Slice 4: DataFrame readers over URLs, for Parquet.** `komira.read_parquet` and
   `komira.pl.scan_parquet` take a URL or a `komira.files` source (Q1). This adds
-  `WireParquetSource.access` and `WireScanBinding.access` with envelope format version 6 (decision
-  5). Tests: the plan carries the credential's name and no key bytes (every byte of the encoded plan
+  `WireParquetSource.access` and uses `WireScanBinding.access` with envelope format version 6, both
+  of which **EXIST** since the database source (decision 5). Tests: the plan carries the credential's name and no key bytes (every byte of the encoded plan
   checked); the two cross-release tests; a bare URL reads with the chain while a scope bound for SQL
   changes nothing for it; a frame of a glob keeps its files after an object is added, and an object
   deleted or rewritten after the frame was created gives `STORAGE_NOT_FOUND` or

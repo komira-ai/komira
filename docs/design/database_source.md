@@ -1,6 +1,6 @@
 # Database sources: reading a SQLite, Postgres or MySQL table or query result into a frame
 
-Status: design, partly built: slices 1 and 2 of [Slices](#slices) are built (SQLite, through `read_sql`, `read_sql_query` and `read_sql_table`); the rest is not. Nothing else in this document exists in code unless it is marked **EXISTS**.
+Status: design, partly built: slices 1 and 2 of [Slices](#slices) are built (SQLite, through `read_sql`, `read_sql_query` and `read_sql_table`), slice 5 (the Postgres client's COPY reader), slice 6 (Postgres, through the same three readers, with one split per read) and slice 9 (the MySQL client); the rest is not. Nothing else in this document exists in code unless it is marked **EXISTS**.
 **PROPOSED** marks what this design adds. Statements marked *(inferred)* are reasoning, not something
 read in code or in a specification. Statements marked *(to confirm)* are DuckDB, pandas or polars
 behaviour that this document read from that project's documentation but has not run against the
@@ -52,7 +52,7 @@ hands the password to the library under a generated credential name
 
 A user keeps data in an operational database and wants to work on it with komira: join it with Parquet
 files, aggregate it, or take a query's result as a frame. Five common tasks in
-[docs/tasks/catalogue.json](../tasks/catalogue.json) need this. Their status in the catalogue after slice 2 is in the table:
+[docs/tasks/catalogue.json](../tasks/catalogue.json) need this. Their status in the catalogue after slice 6 is in the table:
 
 | rank | question | status today | what this design gives |
 |---|---|---|---|
@@ -61,6 +61,8 @@ files, aggregate it, or take a query's result as a frame. Five common tasks in
 | 87 | copy a table from one database to another | partial | the read half; the write half is komira-ai/komira#2335 |
 | 90 | keep history of changing rows (slowly changing dimension) | partial | reading the history table back; changing it is komira-ai/komira#2335 |
 | 91 | query a SQLite file with SQL | works | `read_sql_query` with SQLite's own SQL against the file |
+
+After slice 6, ranks 20 and 86 read two engines of three (SQLite and Postgres) and stay partial until MySQL is read; rank 87 stays partial, its read half now reading Postgres too.
 
 Rank 91 asks for SQL against a SQLite file. Under the frame-only shape it is answered by
 `read_sql_query`, whose SQL is SQLite's own text, sent to SQLite as an opaque parameter. komira's own SQL
@@ -254,7 +256,7 @@ STDOUT (FORMAT binary)`, over komira's own client.** This is DuckDB's default, `
   ignored, as the specification says; the header extension skipped by its length; per tuple a 16-bit
   field count equal to the projected column count; per field a 32-bit length, `-1` for NULL; the
   trailer `-1`. Any other byte is `STORAGE_MALFORMED`.
-- **What the client gains** (**PROPOSED**, in `db_postgres/wire`, the package that owns the protocol):
+- **What the client gains** (**EXISTS**, slice 5, in `db_postgres/wire`, the package that owns the protocol):
   `CopyOutResponse`, `CopyData` and `CopyDone` handling in a poll-shaped `PgCopyOutOp`; binary decoders
   for int2, float4, float8, numeric, date, time, timestamp and bpchar beside the existing ones; a
   per-column check that every OID in the answer is mapped before the first row is decoded.
@@ -663,10 +665,10 @@ registered outside core with no core edit"). No arm is added to `WireScanSource`
   `host` and `database` are refused on decode when they hold `@`, `/`, `?`, `#`, `=`, a space or a
   scheme; `path` is refused when it starts with `file:`. `query` is the database's SQL, the one opaque
   text param, never parsed by komira ([What must always hold](#what-must-always-hold)).
-- **`access` is a new optional field, `WireScanBinding.access = 17` (`WireSourceAccess`), PROPOSED** by
-  the credentials design: `WireSourceAccess` exists today only in `bound_source.proto`'s `WireFileSource`,
-  and `plan.proto`'s `WireScanBinding` ends at field 16. Slice 6 adds it. It holds only the credential
-  name. Its `endpoint`, `region`, `addressing` and `signing_service` are empty for
+- **`access` is a new optional field, `WireScanBinding.access = 17` (`WireSourceAccess`), EXISTS** (slice 6),
+  proposed by the credentials design. It holds only the credential
+  name; the Postgres kinds set it, and an optimized plan refuses a scan that carries one
+  (`OPTIMIZED_FIELD_UNSUPPORTED`). Its `endpoint`, `region`, `addressing` and `signing_service` are empty for
   a database: the location is in the params. A plan with `access` declares envelope format version 6,
   by that design's rule, so an older reader refuses it by name instead of dropping the field.
 - **`WireScanBinding.schema`** holds the columns the reader learned. At execution the scan compares the
@@ -686,7 +688,10 @@ registered outside core with no core edit"). No arm is added to `WireScanSource`
 
 1. **Reader.** The Python reader parses the connection string, sends any password through the credential
    calls, builds a scan of the database kind, and runs the zero-row probe through `komira_plan_stream`
-   to learn the columns and collations, refusing an unmapped type by name.
+   to learn the columns and collations, refusing an unmapped type by name. The engine's learn pass
+   calls the kind's `learn_binding(params, credential)`, the `ScanMorselResolver` method that gives a
+   kind the plan binding's credential name; its default is `build_binding` plus the name. On Postgres
+   the probe is Parse and Describe only.
 2. **Frame verbs.** Each verb adds a node to the plan. Nothing is read.
 3. **Optimize.** Projection, filters and the row limit are pushed into the scan as for any kind with a
    `SHAPED` gate. No optimizer rule is specific to a database *(a decision: the gate and the classify
@@ -933,13 +938,14 @@ The packages this design adds or changes; a row marked **EXISTS** is built:
 | package | change |
 |---|---|
 | `src/db_sqlite` | read-only open, `column_double`, `column_decltype`, `SqliteTableReader` |
-| `src/db_postgres/wire` | `PgCopyOutOp`, binary decoders, verified TLS by default |
+| `src/db_postgres/wire` (**EXISTS**, slice 5) | `PgCopyOutOp`, binary decoders, verified TLS by default |
 | `src/mysql_wire` (new, **EXISTS**) | the MySQL client: handshake, verified TLS, `caching_sha2_password`, `COM_QUERY` and the text resultset (slice 9) |
 | `src/db_source` (new, **EXISTS** in part) | params, type-mapping refusals, the pushed-`WHERE` renderer, batch building, error codes; built: the error codes, the table and query parameters, the fingerprint, the schema check and the SQLite path check (slice 2) |
-| `src/db_source_postgres`, `src/db_source_mysql` (new) | four of the six scan kinds |
+| `src/db_source_mysql` (new) | two of the six scan kinds |
+| `src/db_source_postgres` (new, **EXISTS**) | `komira.postgres.table` and `komira.postgres.query`, one split each (slice 6): the descriptors, the bindings, the Parse and Describe probe, and one `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY`, one binary `COPY` and `COMMIT` per scan |
 | `src/db_source_sqlite` (new, **EXISTS**) | `komira.sqlite.table` and `komira.sqlite.query` (slice 2) |
-| `src/so` | `libkomira.so` links the database packages; the password credential kind and field rows |
-| `python/komira` | the connection-string parser, the pandas readers, `komira.pl`'s two readers |
+| `src/so` (**EXISTS** in part) | the password credential kind (ABI kind 9) and its field rows (14 and 15) at ABI 1.14, and `SessionLogins`, which registers the Postgres kinds; `libkomira.so` links `db_source_postgres` (slice 6), and links the MySQL package when it exists |
+| `python/komira` (**EXISTS** in part) | the SQLite and Postgres connection-string parsers and the pandas readers on both (slices 2 and 6); the MySQL parser and `komira.pl`'s two readers are not built |
 
 ## Changes to other documents
 
