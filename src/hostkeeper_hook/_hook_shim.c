@@ -9,6 +9,13 @@
 // swapped (`readlink`, `realpath`, `symlink`, `rename`, `unlink`, a folder
 // synced by its path).
 //
+// A folder above the state folder is only passed through, so it is opened
+// for search alone (`O_PATH` on Linux, `O_SEARCH` on macOS): looking at it
+// (`fstat`) and opening the next name in it need no right to list it. A
+// folder the process may pass but not read (mode 0711, or a macOS sandbox
+// that allows only the metadata of the folders above a user's home) is then
+// walked through as it is by a lookup of the whole path.
+//
 // Why a C shim: `openat` is variadic, the `O_*`, `AT_*` and `LOCK_*` values
 // and the layout of `struct stat` differ between Linux and macOS, and a
 // failed call's errno is read right after it here. Mojo sees fixed-arity
@@ -48,6 +55,17 @@
 // How a folder is opened: read-only, a folder, not a link, not inherited.
 #define HOOK_DIR_FLAGS (O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
 
+// How a folder that is only passed through is opened: for search alone, a
+// folder, not a link, not inherited. Such a descriptor can be looked at
+// (`fstat`) and opened in (`openat`, `fstatat`, `mkdirat`, `renameat`), but
+// not locked, synced or changed; komira_hostkeeper_hook_fsync_dir_at syncs
+// the folder it names.
+#if defined(__APPLE__)
+#define HOOK_PASS_FLAGS (O_SEARCH | O_NOFOLLOW | O_CLOEXEC)
+#else
+#define HOOK_PASS_FLAGS (O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+#endif
+
 // How a file in the state folder is opened: never through a link, never
 // waiting for a writer or a reader of a pipe, not inherited.
 #define HOOK_FILE_FLAGS (O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
@@ -70,17 +88,18 @@
 #define HOOK_KIND_DIR 1
 #define HOOK_KIND_REGULAR 2
 
-// The folder `path` names, opened as HOOK_DIR_FLAGS says; a descriptor or
-// -errno.
-int32_t komira_hostkeeper_hook_open_dir_path(const char *path) {
-    int fd = openat(AT_FDCWD, path, HOOK_DIR_FLAGS);
+// The folder `path` names, opened as HOOK_PASS_FLAGS says when `pass` is 1
+// and as HOOK_DIR_FLAGS says when it is 0; a descriptor or -errno.
+int32_t komira_hostkeeper_hook_open_dir_path(const char *path, int32_t pass) {
+    int fd = openat(AT_FDCWD, path, pass ? HOOK_PASS_FLAGS : HOOK_DIR_FLAGS);
     if (fd < 0) return -errno;
     return fd;
 }
 
-// The folder `name` of the folder `dirfd`; a descriptor or -errno.
-int32_t komira_hostkeeper_hook_open_dir_at(int32_t dirfd, const char *name) {
-    int fd = openat(dirfd, name, HOOK_DIR_FLAGS);
+// The folder `name` of the folder `dirfd`, opened as `pass` says (as in
+// komira_hostkeeper_hook_open_dir_path); a descriptor or -errno.
+int32_t komira_hostkeeper_hook_open_dir_at(int32_t dirfd, const char *name, int32_t pass) {
+    int fd = openat(dirfd, name, pass ? HOOK_PASS_FLAGS : HOOK_DIR_FLAGS);
     if (fd < 0) return -errno;
     return fd;
 }
@@ -181,6 +200,17 @@ int32_t komira_hostkeeper_hook_unlinkat(int32_t dirfd, const char *name) {
 int32_t komira_hostkeeper_hook_fsync(int32_t fd) {
     if (fsync(fd) != 0) return -errno;
     return 0;
+}
+
+// Syncs the folder `dirfd`, which may be open for search alone: the folder
+// is opened again read-only (as `.` of itself), synced and closed. 0 or
+// -errno.
+int32_t komira_hostkeeper_hook_fsync_dir_at(int32_t dirfd) {
+    int fd = openat(dirfd, ".", HOOK_DIR_FLAGS);
+    if (fd < 0) return -errno;
+    int rc = komira_hostkeeper_hook_fsync(fd);
+    close(fd);
+    return rc;
 }
 
 // What Rust's `File::sync_all` does: `fsync`, and on macOS

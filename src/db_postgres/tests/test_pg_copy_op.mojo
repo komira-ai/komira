@@ -40,6 +40,7 @@ from std.pathlib import Path
 from std.testing import assert_equal, assert_false, assert_true
 
 from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.reactor import Reactor
 from async_rt.runtime.blocking_runtime import BlockingRuntime
 from async_rt.reactor.socket_setup import close_fd, wait_readable
 from async_rt.runtime.tcp_stream import TcpListener, TcpStream
@@ -230,8 +231,51 @@ def _recv_all(mut server: TlsConnection) raises -> List[UInt8]:
     return out^
 
 
+def _recv_at_least(
+    mut server: TlsConnection, server_fd: Int32, want: Int
+) raises -> List[UInt8]:
+    """What the client sent, read off the server end once at least `want`
+    bytes of it are there: a read takes only what has arrived, and a client's
+    loopback write is not in the server's socket when it returns on every
+    system, so each read that comes short waits for `server_fd` to have more
+    to read."""
+    var out = _recv_all(server)
+    for _ in range(64):
+        if len(out) >= want:
+            return out^
+        _ = wait_readable(server_fd, Int32(-1), -1)
+        for b in _recv_all(server):
+            out.append(b)
+    return out^
+
+
 def _new_rt() raises -> BRT:
     return BRT.new(NoopSink(_placeholder=UInt8(0)))
+
+
+def _settled(
+    mut op: PgCopyOutOp,
+    mut reactor: Reactor[NoopSink],
+    client_fd: Int32,
+    first: UInt8,
+) raises -> UInt8:
+    """The op's status once what the server wrote or did has reached the
+    client: `first`, the status of a step taken right after the server's
+    write or close, when it is not PG_COPY_PENDING, else the status of the
+    first poll that is not, each poll taken when `client_fd` has bytes, an
+    end of stream or an error to read.
+
+    A step of the op reads only what has arrived and never waits, and a
+    loopback write or close is not in the peer's socket when it returns on
+    every system (on macOS the segment can still be on its way), so a test
+    that steps right after the server acts waits here for what it sent."""
+    var st = first
+    for _ in range(64):
+        if st != PG_COPY_PENDING:
+            return st
+        _ = wait_readable(client_fd, Int32(-1), -1)
+        st = op.poll[BRT](reactor)
+    return st
 
 
 # -----------------------------------------------------------------------------
@@ -352,8 +396,10 @@ def test_op_reads_a_copy_in_batches() raises:
 
     var rt = _new_rt()
     ref reactor = rt.reactor()
+    var cfd = rig.conn.value().stream_fd()
     var op = PgCopyOutOp(rig.conn.take(), _cols(23), 2)
-    assert_equal(op.start[BRT](reactor, COPY_SQL), PG_COPY_BATCH)
+    var st = op.start[BRT](reactor, COPY_SQL)
+    assert_equal(_settled(op, reactor, cfd, st), PG_COPY_BATCH)
     assert_true(op.op_id() > 0)
     var b1 = op.take_batch()
     assert_equal(b1.row_count(), 2)
@@ -366,7 +412,10 @@ def test_op_reads_a_copy_in_batches() raises:
     assert_equal(op.poll[BRT](reactor), PG_COPY_READY, "a done op stays done")
     assert_equal(op.err_text(), "")
 
-    var sent = _recv_all(rig.server)
+    # 'Q', the length, the SQL and its NUL.
+    var sent = _recv_at_least(
+        rig.server, rig.server_fd, 6 + len(String(COPY_SQL).as_bytes())
+    )
     assert_equal(sent[0], UInt8(ord("Q")))
     assert_equal(_query_text(sent), COPY_SQL)
     rig.conn = Optional[PgConnection](op.into_connection())
@@ -389,11 +438,14 @@ def test_reset_mid_copy_is_a_transport_failure() raises:
 
     var rt = _new_rt()
     ref reactor = rt.reactor()
+    var cfd = rig.conn.value().stream_fd()
     var op = PgCopyOutOp(rig.conn.take(), _cols(23), 100)
     assert_equal(op.start[BRT](reactor, COPY_SQL), PG_COPY_PENDING)
-    # The server goes away with the client's Query unread: a reset.
+    # The server goes away with the client's Query unread: a reset, or an end
+    # of stream where the system sends no reset; either ends the COPY.
     close_fd(rig.server_fd)
-    assert_equal(op.poll[BRT](reactor), PG_COPY_ERR)
+    var st = op.poll[BRT](reactor)
+    assert_equal(_settled(op, reactor, cfd, st), PG_COPY_ERR)
     assert_equal(
         op.err_text(),
         "DATABASE_TRANSPORT: copy " + LOC + ": the connection ended mid-COPY",
@@ -416,8 +468,10 @@ def test_close_notify_mid_copy_is_a_transport_failure() raises:
 
     var rt = _new_rt()
     ref reactor = rt.reactor()
+    var cfd = rig.conn.value().stream_fd()
     var op = PgCopyOutOp(rig.conn.take(), _cols(23), 100)
-    assert_equal(op.start[BRT](reactor, COPY_SQL), PG_COPY_ERR)
+    var st = op.start[BRT](reactor, COPY_SQL)
+    assert_equal(_settled(op, reactor, cfd, st), PG_COPY_ERR)
     assert_equal(
         op.err_text(),
         "DATABASE_TRANSPORT: copy " + LOC + ": the connection ended mid-COPY",
@@ -449,8 +503,10 @@ def test_value_refusal_closes_the_connection() raises:
 
     var rt = _new_rt()
     ref reactor = rt.reactor()
+    var cfd = rig.conn.value().stream_fd()
     var op = PgCopyOutOp(rig.conn.take(), _cols(1082), 100)
-    assert_equal(op.start[BRT](reactor, COPY_SQL), PG_COPY_ERR)
+    var st = op.start[BRT](reactor, COPY_SQL)
+    assert_equal(_settled(op, reactor, cfd, st), PG_COPY_ERR)
     assert_equal(
         op.err_text(),
         "DATABASE_VALUE_UNREPRESENTABLE: copy "
@@ -493,6 +549,7 @@ def test_cancel_sends_the_cancel_request() raises:
     _msg(r, "d", _header())
     _msg(r, "d", _int_tuple(5))
     _send(rig.server, r)
+    var client_fd = rig.conn.value().stream_fd()
     var op = PgCopyOutOp(rig.conn.take(), _cols(23), 100)
     assert_equal(op.start[BRT](reactor, COPY_SQL), PG_COPY_PENDING)
 
@@ -502,7 +559,7 @@ def test_cancel_sends_the_cancel_request() raises:
     assert_equal(k.pid, 4242)
     var cancel = _StreamRig()
     pg_send_cancel[BRT](cancel.stream, reactor, k)
-    var sent = _recv_all(cancel.server)
+    var sent = _recv_at_least(cancel.server, cancel.server_fd, 16)
     var want: List[UInt8] = [
         0, 0, 0, 16, 0x04, 0xD2, 0x16, 0x2E, 0, 0, 0x10, 0x92, 0xDE, 0xAD,
         0xBE, 0xEF,
@@ -518,7 +575,8 @@ def test_cancel_sends_the_cancel_request() raises:
     _error(answer, "57014")
     _ready(answer)
     _send(rig.server, answer)
-    assert_equal(op.poll[BRT](reactor), PG_COPY_ERR)
+    var st = op.poll[BRT](reactor)
+    assert_equal(_settled(op, reactor, client_fd, st), PG_COPY_ERR)
     assert_equal(
         op.err_text(), "DATABASE_SERVER_ERROR: copy " + LOC + " sqlstate=57014"
     )
@@ -589,7 +647,9 @@ def test_describe_returns_columns_with_type_modifiers() raises:
         + LOC
         + " column=spot: Postgres type 'point', which komira does not read",
     )
-    var sent = _recv_all(rig.server)
+    var sent = _recv_at_least(
+        rig.server, rig.server_fd, 6 + len(sql.as_bytes())
+    )
     assert_equal(sent[0], UInt8(ord("P")), "Parse first")
     # Parse: 'P', length, the unnamed statement (one NUL), then the SQL.
     var text = List[UInt8]()

@@ -195,17 +195,20 @@ def test_output_at_the_cap_is_not_cut_and_a_zero_cap_keeps_nothing() raises:
 
 def test_output_past_the_pipe_buffer_on_both_streams_still_runs_to_its_end() raises:
     comptime MIB = 1048576
+    # Only the applets every test platform has: the macOS test tools hold no
+    # `yes`, so the bytes are /dev/zero's, turned into `y` by `tr`.
     var r = run_with_timeout(
         ChildSpec.shell(
-            "yes | head -c 1048576; yes | head -c 1048576 >&2; exit 5"
+            "head -c 1048576 /dev/zero | tr '\\000' y;"
+            + " head -c 1048576 /dev/zero | tr '\\000' x >&2; exit 5"
         ),
         _AMPLE_MS,
         16,
     )
     assert_false(r.timed_out, "the command ran to its end")
     assert_equal(r.exit.exit_code, Int32(5))
-    assert_equal(r.stdout, "y\ny\ny\ny\ny\ny\ny\ny\n")
-    assert_equal(r.stderr, "y\ny\ny\ny\ny\ny\ny\ny\n")
+    assert_equal(r.stdout, "y" * 16)
+    assert_equal(r.stderr, "x" * 16)
     assert_equal(r.stdout_bytes, MIB)
     assert_equal(r.stderr_bytes, MIB)
     assert_true(r.stdout_cut())

@@ -666,5 +666,74 @@ def test_open_and_peek_make_no_missing_state_directory() raises:
     assert_true(_empty(tmp))
 
 
+# =============================================================================
+# Folders above the state folder that the hook may pass through but not list.
+# =============================================================================
+
+
+def _walk[
+    S: StatFn
+](dir: String, mut stat: S, make: Bool) raises -> String:
+    """What a walk to `dir` came to: `held` when it opened (and made, with
+    `make`) the state folder, the refusal's line otherwise. A test reads it
+    after it has given back the modes it took away, so that a refusal does
+    not leave a folder the scratch clean-up cannot list."""
+    try:
+        if make:
+            var made = Held[Note].open_or_make(dir, stat)
+            _ = made^
+        else:
+            var held = Held[Note].open(dir, stat)
+            _ = held^
+    except err:
+        return String(err)
+    return "held"
+
+
+def test_open_passes_through_a_parent_it_may_search_but_not_list() raises:
+    var tmp = _tree("state-open-search-only")
+    var parent = tmp + "/parent"
+    var state = parent + "/state"
+    _dir_with_mode(state, 0o700)
+    _chmod(parent, 0o311)
+    var stat = Rooted(tmp)
+    var opened = _walk(state, stat, False)
+    _chmod(parent, 0o755)
+    assert_equal(opened, "held")
+    assert_true(_holds(state, _just(LOCK_FILE)))
+
+
+def test_open_or_make_makes_a_state_directory_past_a_folder_it_may_search_but_not_list() raises:
+    var tmp = _tree("state-make-search-only")
+    var above = tmp + "/above"
+    var parent = above + "/parent"
+    var state = parent + "/state"
+    _dir_with_mode(parent, 0o755)
+    _chmod(above, 0o311)
+    var stat = Rooted(tmp)
+    var made = _walk(state, stat, True)
+    _chmod(above, 0o755)
+    assert_equal(made, "held")
+    _assert_mode_and_group(state, 0o700, _own_group())
+    assert_true(_holds(parent, _just("state")))
+    assert_true(_holds(state, _just(LOCK_FILE)))
+
+
+def test_the_state_directory_itself_must_be_readable_to_be_held() raises:
+    var tmp = _tree("state-open-unreadable")
+    var state = tmp + "/state"
+    _dir_with_mode(state, 0o300)
+    var stat = Rooted(tmp)
+    var opened = _walk(state, stat, False)
+    var made = _walk(state, stat, True)
+    _chmod(state, 0o700)
+    # Only the folders above it are passed through: the state folder is
+    # opened to be locked and synced, which a folder the hook may not read
+    # refuses, and nothing is made in it.
+    assert_equal(opened, state + ": Permission denied (os error 13)")
+    assert_equal(made, state + ": Permission denied (os error 13)")
+    assert_true(_empty(state))
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
