@@ -3,7 +3,7 @@
 An Amazon SQS client, generated at build time from botocore's pinned `sqs`
 model (awsJson 1.0). The module `aws_sqs.aws_sqs` holds, for each
 of the operations it carries (CreateQueue, GetQueueUrl, GetQueueAttributes,
-SetQueueAttributes, ReceiveMessage, DeleteMessage, DeleteQueue):
+SetQueueAttributes, SendMessage, ReceiveMessage, DeleteMessage, DeleteQueue):
 
 - a request struct (`SQS<Operation>Request`) and its builder
   `build_<operation>_request`, which returns a aws_core `AwsRequest`;
@@ -17,7 +17,7 @@ SetQueueAttributes, ReceiveMessage, DeleteMessage, DeleteQueue):
   is given, retrying throttles, 5xx answers and failed sends as botocore's
   standard mode does.
 
-SQS's other operations (SendMessage among them) are not generated. The
+SQS's other operations (the batch ones among them) are not generated. The
 package reads no environment: the region, the endpoint, the credentials and
 the transport are the caller's. Every request carries
 `x-amzn-query-mode: true`, and an error's code is read from SQS's
@@ -47,6 +47,29 @@ assert_equal(
     req.body_text(),
     '{"QueueUrl":"https://sqs.us-east-1.amazonaws.com/123456789012/jobs",'
     + '"MaxNumberOfMessages":10,"WaitTimeSeconds":20}',
+)
+```
+
+Build a SendMessage request to a FIFO queue, with its message group and
+deduplication ids. The body is a JSON string on the wire, escaped:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from aws_sqs.aws_sqs import SQSSendMessageRequest, build_send_message_request
+
+var msg = SQSSendMessageRequest(
+    String("https://sqs.us-east-1.amazonaws.com/123456789012/jobs.fifo"),
+    String('{"job":42}'),
+)
+msg.set_message_group_id(String("builds"))
+msg.set_message_deduplication_id(String("job-42"))
+var sent = build_send_message_request(msg)
+assert_equal(sent.header(String("X-Amz-Target")), "AmazonSQS.SendMessage")
+assert_equal(
+    sent.body_text(),
+    '{"QueueUrl":"https://sqs.us-east-1.amazonaws.com/123456789012/jobs.fifo",'
+    + '"MessageBody":"{\\"job\\":42}","MessageDeduplicationId":"job-42",'
+    + '"MessageGroupId":"builds"}',
 )
 ```
 
@@ -146,4 +169,46 @@ var client = SQSClient[ScriptedConnector, StaticCredsSource](
 )
 var found = client.get_queue_url(SQSGetQueueUrlRequest(String("jobs")))
 assert_equal(found.queue_url.value(), "http://localhost:9324/000000000000/jobs")
+```
+
+Send a message through the client. The scripted connector answers as SQS
+does, with the new message's id and its body's MD5:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from aws_core import AwsCredential, StaticCredsSource
+from aws_sqs.aws_sqs import SQSClient, SQSEndpointConfig, SQSSendMessageRequest
+from http_client.client import HttpClientConfig
+from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+
+def _sent_answer() raises -> ScriptedConnector:
+    var body = String(
+        '{"MD5OfMessageBody":"5d41402abc4b2a76b9719d911017c592",'
+        + '"MessageId":"0f8c8a3e-0000-4000-8000-000000000007"}'
+    )
+    var wire = (
+        String("HTTP/1.1 200 OK\r\nContent-Type: application/x-amz-json-1.0\r\n")
+        + "Content-Length: " + String(body.byte_length())
+        + "\r\nConnection: close\r\n\r\n" + body
+    )
+    var bytes = List[UInt8]()
+    bytes.extend(Span(wire.as_bytes()))
+    return ScriptedConnector.with_stream(ScriptedStream.from_read_script(bytes^))
+
+var dlq_config = SQSEndpointConfig()
+dlq_config.endpoint = Optional[String](String("http://localhost:9324"))
+var sender = SQSClient[ScriptedConnector, StaticCredsSource](
+    _sent_answer,
+    HttpClientConfig.defaults(),
+    StaticCredsSource(
+        AwsCredential(String("AKIDEXAMPLE"), String("secret-example"), String(""))
+    ),
+    String("us-east-1"),
+    dlq_config^,
+)
+var sent_out = sender.send_message(
+    SQSSendMessageRequest(String("http://localhost:9324/000000000000/jobs-dlq"), String("hello"))
+)
+assert_equal(sent_out.message_id.value(), "0f8c8a3e-0000-4000-8000-000000000007")
+assert_equal(sent_out.md5_of_message_body.value(), "5d41402abc4b2a76b9719d911017c592")
 ```

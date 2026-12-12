@@ -15,7 +15,7 @@ the built files; this page adds what each file contains.
 
 | file | third-party code inside | licence | required notice | `NOTICE` section |
 |---|---|---|---|---|
-| `libkomira.so` | lz4 1.10.0, the library (static, names prefixed `komira_lz4_`); otherwise komira's own Mojo, compiled by Modular's compiler | BSD-2-Clause (lz4); Apache-2.0 | lz4: copyright notice, conditions and disclaimer reproduced for binary redistribution | "Third-party code inside the native files" 7; (LICENSE) |
+| `libkomira.so` | lz4 1.10.0, the library (static, names prefixed `komira_lz4_`); SQLite 3.53.4, the amalgamation (static, names prefixed `komira_sqlite3_`); otherwise komira's own Mojo, compiled by Modular's compiler | BSD-2-Clause (lz4); public domain (SQLite); Apache-2.0 | lz4: copyright notice, conditions and disclaimer reproduced for binary redistribution; SQLite: none required | "Third-party code inside the native files" 7 and 8; (LICENSE) |
 | `libkomira_async_rt_native.so.1` | none: komira's C | Apache-2.0 | none | (LICENSE) |
 | `libkomira_async_api_native.so.1` | none: komira's C | Apache-2.0 | none | (LICENSE) |
 | `libkomira_fs_native.so.1` | none: komira's C | Apache-2.0 | none | (LICENSE) |

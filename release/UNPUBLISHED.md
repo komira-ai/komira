@@ -93,6 +93,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`cdc_ingest`](../src/cdc_ingest/) | depends on an unpublished library | imports `iceberg`, `objectstore` |
 | [`chat_store`](../src/chat_store/) | depends on an unpublished library | imports `async_rt`, `db` |
 | [`chunk`](../src/chunk/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`cli_flags`](../src/cli_flags/) | none | it imports no library, and its README.md holds 3 examples |
 | [`column_format`](../src/column_format/) | depends on an unpublished library | imports `arrow` |
 | [`column_kernels`](../src/column_kernels/) | depends on an unpublished library | imports `arrow`, `plan_expr` |
 | [`comms_index`](../src/comms_index/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
@@ -102,7 +103,9 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`csv`](../src/csv/) | depends on an unpublished library | imports `arrow`, `async_rt`, `fs`, `row_format`, `scan_source` |
 | [`db`](../src/db/) | depends on an unpublished library | imports `async_rt` |
 | [`db_postgres`](../src/db_postgres/) | depends on an unpublished library | imports `async_rt`, `db`, `http_core`, `net` |
-| [`db_sqlite`](../src/db_sqlite/) | native dependency pending | links SQLite, built from third_party/sqlite, through a native shared library; it is not yet the static archive a mopm package declares |
+| [`db_source`](../src/db_source/) | depends on an unpublished library | imports `arrow`, `scan_source` |
+| [`db_source_sqlite`](../src/db_source_sqlite/) | depends on an unpublished library | imports `arrow`, `db_source`, `db_sqlite`, `morsel`, `scan_source` |
+| [`db_sqlite`](../src/db_sqlite/) | native dependency pending | links SQLite, built from third_party/sqlite; its conda package ships it as a static archive (`native_static`), and no mopm package declares that archive yet |
 | [`decimal_literal`](../src/decimal_literal/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`device_login`](../src/device_login/) | depends on an unpublished library | imports `async_rt`, `db`, `login_tokens`, `oauth` |
 | [`directory`](../src/directory/) | depends on an unpublished library | imports `async_rt`, `db`, `login_tokens` |
@@ -267,11 +270,12 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`table_store`](../src/table_store/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`telemetry_read`](../src/telemetry_read/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`telemetry_store`](../src/telemetry_store/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
-| [`toml`](../src/toml/) | none | every library it imports is published, and its README.md holds 2 examples |
+| [`toml`](../src/toml/) | none | every library it imports is published, and its README.md holds examples |
 | [`totp`](../src/totp/) | none | every library it imports is published, and its README.md holds 3 examples |
 | [`tpch_answers`](../src/tpch_answers/) | test-only | the reference answers komira's benchmark queries are checked against |
 | [`tstr_codec`](../src/tstr_codec/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`udf`](../src/udf/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
+| [`unicode_norm`](../src/unicode_norm/) | none | it imports no library, and its README.md holds an example |
 | [`viewport`](../src/viewport/) | depends on an unpublished library | imports `plan_expr` |
 | [`webpush`](../src/webpush/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `push_provider` |
 | [`wns`](../src/wns/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `oauth`, `push_provider` |
