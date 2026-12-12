@@ -8,7 +8,11 @@ mojo_library(
     name = "proto_codec",
     visibility = [
         "//functional/mojo_gcp_client:",
+        "//functional/proto/cross_package:",
+        "//functional/proto/messages_only:",
+        "//functional/proto/module_names:",
         "//negative/mojo_gcp_client:",
+        "//negative/proto/messages_only:",
         "//negative/proto:",
     ],
     srcs = ["proto_codec/__init__.mojo"],

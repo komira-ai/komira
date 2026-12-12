@@ -14,6 +14,8 @@ declare a `sql_oracle` (the visibility of `:duckdb`).
 | `:duckdb` | `duckdb_dist`: the binary, `:native_libs` and the version, `sql_oracle`'s default |
 | `:iceberg.duckdb_extension.gz`, `:avro.duckdb_extension.gz` | the `iceberg` and `avro` extensions of this release for linux amd64 as the extension repository serves them (gzip), pinned by sha256 and size |
 | `:iceberg_extension`, `:avro_extension` | each archive's one file, `iceberg.duckdb_extension` / `avro.duckdb_extension`, unpacked by `archive_files` (a plain `.gz` is one compressed file named as the archive without `.gz`); `:iceberg_extension[iceberg.duckdb_extension]` is what a `sql_oracle` lists in `extensions`, after avro, which iceberg needs |
+| `:sqlite_scanner.duckdb_extension.gz` | the `sqlite_scanner` extension of this release for linux amd64 as the extension repository serves it (gzip), pinned by sha256 and size |
+| `:sqlite_scanner_extension` | the archive's one file, `sqlite_scanner.duckdb_extension`, unpacked by `archive_files`; `:sqlite_scanner_extension[sqlite_scanner.duckdb_extension]` is what a `sql_oracle` lists in `extensions` to read SQLite files with `sqlite_scan` |
 | `:LICENSE` | DuckDB's MIT license, the `LICENSE` of the repository at the release tag's commit, pinned by commit (the archive holds no license text) |
 
 ## The pin
@@ -34,7 +36,9 @@ and write them with no extension loading. `sql_oracle` installs no extension
 and loads only the files a target lists in `extensions`: the `iceberg` and
 `avro` extensions pinned here (both MIT licensed, `duckdb-iceberg` and
 `duckdb-avro`), for reading back the Iceberg tables
-`komira//src/iceberg_catalog` writes. Their pins are
+`komira//src/iceberg_catalog` writes, and the `sqlite_scanner` extension
+(MIT licensed, `duckdb-sqlite`), which `komira//src/tests/conformance/komira_sqlite_scan_conformance`
+loads to hold komira's SQLite reader to DuckDB's answers. Their pins are
 `https://extensions.duckdb.org/v1.5.6/linux_amd64/<name>.duckdb_extension.gz`,
 each sha256 as downloaded twice (http and https; the repository publishes no
 checksum file). An extension is built for one DuckDB release.
