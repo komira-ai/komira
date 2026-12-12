@@ -65,6 +65,7 @@ TABLE = {
         "STORAGE_WRITE_UNSUPPORTED",
         "PLAN_URL_QUERY_REFUSED",
         "DATABASE_LOCATION_REFUSED",
+        "DATABASE_PARTITION_UNSUPPORTED",
     ],
     # Named rows, so that a refusal at the bind step stays a KomiraError.
     "KomiraError": [

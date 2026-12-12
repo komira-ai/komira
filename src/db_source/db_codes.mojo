@@ -36,6 +36,12 @@ comptime DATABASE_SERVER_ERROR: StaticString = "DATABASE_SERVER_ERROR"
 comptime DATABASE_TABLE_NOT_FOUND: StaticString = "DATABASE_TABLE_NOT_FOUND"
 """The table does not exist."""
 
+comptime DATABASE_PARTITION_UNSUPPORTED: StaticString = (
+    "DATABASE_PARTITION_UNSUPPORTED"
+)
+"""A read cannot be split as `partition_on` asks: the column is not an
+integer column of the result, or the query cannot be read as a subquery."""
+
 comptime DATABASE_VALUE_TYPE_MISMATCH: StaticString = (
     "DATABASE_VALUE_TYPE_MISMATCH"
 )

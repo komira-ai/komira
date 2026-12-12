@@ -84,6 +84,8 @@ The public names of each module:
 | `komira` | the database reader `read_sql_query` |
 | `komira` | the database reader `read_sql_table` |
 | `komira.pl` | `LazyFrame`, `LazyGroupBy`, `Expr`, `col`, `lit`, `when`, `len`, `concat`, `concat_str`, `from_arrow`; the readers `scan_parquet`, `scan_csv`, `scan_ndjson`, `scan_ipc`, `scan_orc`, `scan_avro` |
+| `komira.pl` | the database reader `read_database` |
+| `komira.pl` | the database reader `read_database_uri` |
 
 The names `files`, `iceberg`, the credential classes, `AMBIENT`, `ANONYMOUS` and `read_table`'s catalog
 argument belong to [credentials_and_writes.md](credentials_and_writes.md), and are reserved here.
@@ -93,7 +95,10 @@ argument belong to [credentials_and_writes.md](credentials_and_writes.md), and a
 - There is no eager frame class. A frame is a plan, and running it gives the first release's `Result`.
 - The polars-shaped readers keep polars' lazy word `scan_*`. polars' eager `read_*` names are refused
   in `komira.pl` with the `scan_*` spelling (the refusal tables). `scan_orc` and `scan_avro` are komira's
-  own: polars has no lazy reader for either.
+  own: polars has no lazy reader for either. The one exception is the database readers
+  `read_database` and `read_database_uri`: polars has no lazy database reader, so there is no `scan_*`
+  name to point at, and the two keep polars' names and return a `LazyFrame`
+  ([database_source.md](database_source.md), decision 12).
 
 ### 2. Every frame is lazy
 

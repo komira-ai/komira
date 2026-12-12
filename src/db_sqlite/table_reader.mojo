@@ -34,6 +34,17 @@
 # YYYY-MM-DD[ HH:MM[:SS[.ffffff]]] (a `T` may stand for the space) are
 # DATABASE_VALUE_UNREPRESENTABLE.
 #
+# PARTITIONS. `partition=` (a query only, partition.mojo) reads the query in
+# ranges of an integer column, one statement per range, on the reader's one
+# connection: the reader opens a read transaction (`BEGIN`), reads the
+# column's MIN and MAX in it when no range was given, reads the ranges in
+# order, and ends the transaction after the last one, so every range sees the
+# same snapshot and the ranges are exactly the query's rows, range by range (a
+# query's ORDER BY holds within a range only). The column must be
+# a column of the query's result whose declared type reads as BIGINT, and the
+# query must prepare as a subquery; both are checked when the reader is made,
+# also with a `limit` of 0, and refused with DATABASE_PARTITION_UNSUPPORTED.
+#
 # PROJECTION, ARGUMENTS, LIMIT. `columns=` (a table only) reads just those
 # columns, in the given order, as `SELECT "c1", "c2" FROM "t"`; a name that is
 # not a column of the table (compared exactly, with case) is
@@ -47,7 +58,10 @@
 # SNAPSHOT. The reader runs one statement, and SQLite holds that statement's
 # read transaction from its first step until it is finalized, so the batches
 # of one reader are the table at one moment. The statement is finalized when
-# it reaches its end or its limit, or when the reader is destroyed.
+# it reaches its end or its limit, or when the reader is destroyed. A
+# partitioned read runs its statements inside one explicit read transaction,
+# ended when the last range ends, the limit is reached, a read fails, or the
+# reader is destroyed (closing the connection ends it).
 #
 # MESSAGES. `<CODE>: <operation> sqlite:<path> [table=<t>] [column=<c>]`, then
 # a reason. A message carries SQLite's result code, never SQLite's error text
@@ -116,6 +130,12 @@ from db_sqlite.reader_support import (
     _storage_class_name,
     _type_name,
 )
+from db_sqlite.partition import (
+    SqlitePartition,
+    _bounds_sql,
+    _partition_count,
+    _partition_sql,
+)
 from db_sqlite.sqlite_arg import (
     SqliteArg,
     _ARG_INTEGER,
@@ -135,7 +155,8 @@ struct SqliteTableReader(Movable):
     view, its name matched as SQLite matches names, without case; every
     column unless `columns=` lists the ones to read, in that order) or
     `query=` (one SELECT statement, in SQLite's own SQL, whose parameters
-    `args=` binds in order). `limit` is the most rows read in all (-1: no
+    `args=` binds in order; `partition=` reads it in ranges of an integer
+    column, see the module header). `limit` is the most rows read in all (-1: no
     limit; 0: the statement is never stepped). `batch_rows` is the most rows
     one batch holds. `busy_timeout_ms` is how long a locked file is waited on
     before the read fails with DATABASE_BUSY.
@@ -160,6 +181,18 @@ struct SqliteTableReader(Movable):
     var _batch_rows: Int
     var _remaining: Int
     var _busy_timeout_ms: Int
+    # A partitioned read: the query and its values, re-bound in each range's
+    # statement; the column and the cut range; the number of ranges (0 when
+    # the read is not partitioned) and the next one to open; whether the
+    # read transaction is open.
+    var _query: String
+    var _args: List[SqliteArg]
+    var _column: String
+    var _lo: Int64
+    var _hi: Int64
+    var _parts: Int
+    var _next_part: Int
+    var _in_txn: Bool
 
     def __init__(
         out self,
@@ -169,6 +202,7 @@ struct SqliteTableReader(Movable):
         query: Optional[String] = None,
         columns: Optional[List[String]] = None,
         args: List[SqliteArg] = List[SqliteArg](),
+        partition: Optional[SqlitePartition] = None,
         limit: Int = -1,
         batch_rows: Int,
         busy_timeout_ms: Int,
@@ -185,6 +219,9 @@ struct SqliteTableReader(Movable):
                 the table.
             DATABASE_SERVER_ERROR: the number of `args` is not the number of
                 the statement's parameters.
+            DATABASE_PARTITION_UNSUPPORTED: the `partition=` column is not a
+                column of the query's result or does not read as BIGINT, or
+                the query cannot be read as a subquery.
             DATABASE_FILE_NOT_A_DATABASE, DATABASE_BUSY,
             DATABASE_TABLE_NOT_FOUND, DATABASE_QUERY_NOT_ONE_RESULT: see the
                 module header.
@@ -193,6 +230,8 @@ struct SqliteTableReader(Movable):
             raise Error("SqliteTableReader: name exactly one of table= and query=")
         if columns and query:
             raise Error("SqliteTableReader: columns= applies to table= only")
+        if partition and not query:
+            raise Error("SqliteTableReader: partition= applies to query= only")
         if columns and len(columns.value()) == 0:
             raise Error("SqliteTableReader: columns= must name at least one column")
         if batch_rows < 1:
@@ -284,6 +323,60 @@ struct SqliteTableReader(Movable):
                 + " values were given"
             )
         var bound = _bind_args(stmt, args, path, table, busy_timeout_ms)
+        var column = String()
+        var lo = Int64(0)
+        var hi = Int64(0)
+        var parts = 0
+        var in_txn = False
+        if partition:
+            ref p = partition.value()
+            column = p.column
+            _check_partition_column(shape, column, path)
+            var bounds = _prepare_bounds(conn, query.value(), column, path)
+            if limit != 0:
+                # The ranges' statements replace the query's, inside one
+                # read transaction that the first step opens.
+                stmt.finalize()
+                _begin(conn, path, busy_timeout_ms)
+                in_txn = True
+                if p.lo:
+                    lo = p.lo.value()
+                    hi = p.hi.value()
+                    parts = _partition_count(lo, hi, p.num)
+                else:
+                    var bounds_bufs = _bind_args(
+                        bounds, args, path, table, busy_timeout_ms
+                    )
+                    var rc = sqlite3_step(bounds.handle)
+                    if rc != SQLITE_ROW:
+                        raise _read_failure(
+                            path,
+                            table,
+                            sqlite3_extended_errcode(conn.handle),
+                            busy_timeout_ms,
+                        )
+                    # No integer MIN or MAX (no row, only NULLs, or a value of
+                    # another class, which the read refuses): one range.
+                    parts = 1
+                    if (
+                        sqlite3_column_type(bounds.handle, Int32(0))
+                        == SQLITE_INTEGER
+                        and sqlite3_column_type(bounds.handle, Int32(1))
+                        == SQLITE_INTEGER
+                    ):
+                        lo = sqlite3_column_int64(bounds.handle, Int32(0))
+                        hi = sqlite3_column_int64(bounds.handle, Int32(1))
+                        parts = _partition_count(lo, hi, p.num)
+                    bounds.finalize()
+                    _ = bounds_bufs^
+                stmt = _open_statement(
+                    conn,
+                    _partition_sql(query.value(), column, lo, hi, parts, 0),
+                    path,
+                    table,
+                    busy_timeout_ms,
+                )
+                bound = _bind_args(stmt, args, path, table, busy_timeout_ms)
         if limit == 0:
             # Never stepped: the lock a step would take is never taken.
             stmt.finalize()
@@ -304,6 +397,14 @@ struct SqliteTableReader(Movable):
         self._batch_rows = batch_rows
         self._remaining = limit
         self._busy_timeout_ms = busy_timeout_ms
+        self._query = query.value() if query else String()
+        self._args = args.copy()
+        self._column = column^
+        self._lo = lo
+        self._hi = hi
+        self._parts = parts
+        self._next_part = 1
+        self._in_txn = in_txn
 
     def schema(self) -> Schema:
         """The columns of the read: names as SQLite reports them, types by the
@@ -341,10 +442,12 @@ struct SqliteTableReader(Movable):
             var rc = sqlite3_step(self._stmt.handle)
             if rc == SQLITE_DONE:
                 self._stmt.finalize()
+                if self._open_next_range():
+                    continue
                 break
             if rc != SQLITE_ROW:
                 var code = sqlite3_extended_errcode(self._conn.handle)
-                self._stmt.finalize()
+                self._end()
                 raise _read_failure(
                     self._path, self._table, code, self._busy_timeout_ms
                 )
@@ -352,19 +455,65 @@ struct SqliteTableReader(Movable):
                 for c in range(ncols):
                     self._read_value(cols[c], c)
             except e:
-                self._stmt.finalize()
+                self._end()
                 raise e^
             rows += 1
         if self._remaining >= 0:
             self._remaining -= rows
             if self._remaining == 0:
-                self._stmt.finalize()
+                self._end()
         if rows == 0:
             return None
         var rbb = RecordBatchBuilder()
         for c in range(ncols):
             rbb.add_column(cols[c].build())
         return Optional[RecordBatch](rbb.build(self._schema.copy()))
+
+    def _open_next_range(mut self) raises -> Bool:
+        """Open the statement of the next range of a partitioned read, its
+        values bound; False, with the read transaction ended, when there is
+        none (always for a read that is not partitioned)."""
+        if self._next_part >= self._parts:
+            self._end()
+            return False
+        var stmt = _open_statement(
+            self._conn,
+            _partition_sql(
+                self._query,
+                self._column,
+                self._lo,
+                self._hi,
+                self._parts,
+                self._next_part,
+            ),
+            self._path,
+            self._table,
+            self._busy_timeout_ms,
+        )
+        var bound = _bind_args(
+            stmt, self._args, self._path, self._table, self._busy_timeout_ms
+        )
+        # The finished statement goes first, then the buffers bound to it.
+        self._stmt = stmt^
+        self._bound = bound^
+        self._next_part += 1
+        return True
+
+    def _end(mut self):
+        """Finalize the statement and end the read transaction, if one is
+        open: its lock is released now, not when the reader is destroyed.
+        Ending a transaction that only read cannot fail in a way the read
+        would see, so its result is not read."""
+        self._stmt.finalize()
+        self._next_part = self._parts
+        if self._in_txn:
+            self._in_txn = False
+            var sql = _nul_terminated("COMMIT")
+            var end = _Statement()
+            _ = _prepare(self._conn, sql, 0, end)
+            _ = sqlite3_step(end.handle)
+            end.finalize()
+            _ = sql^
 
     def _read_value(self, mut dst: _ColumnValues, c: Int) raises:
         """Append the current row's value of column `c` to `dst`."""
@@ -663,6 +812,63 @@ struct _Shape(Movable):
         self.decls = decls^
         self.kinds = kinds^
         self.schema = sb.build()
+
+
+def _check_partition_column(shape: _Shape, column: String, path: String) raises:
+    """`column` is a column of the query's result that reads as BIGINT."""
+    var head = (
+        String("DATABASE_PARTITION_UNSUPPORTED: read ")
+        + _location(path, None)
+        + " column="
+        + column
+        + ": "
+    )
+    for j in range(len(shape.names)):
+        if shape.names[j] == column:
+            if shape.kinds[j] != _BIGINT:
+                raise Error(
+                    head
+                    + "partition_on needs a column whose declared type reads as"
+                    + " BIGINT, and its declared type is '"
+                    + shape.decls[j]
+                    + "'"
+                )
+            return
+    raise Error(head + "partition_on names no column of the query's result")
+
+
+def _prepare_bounds(
+    conn: _Connection, query: String, column: String, path: String
+) raises -> _Statement:
+    """The prepared MIN/MAX statement of `column` over `query`, which reads
+    the query as a subquery, as every range's statement does: a query that
+    cannot be one (a `;` at its end, a statement that is not a SELECT) is
+    refused here."""
+    var sql = _nul_terminated(_bounds_sql(query, column))
+    var stmt = _Statement()
+    var at = _prepare(conn, sql, 0, stmt)
+    if at[0] != SQLITE_OK:
+        raise Error(
+            String("DATABASE_PARTITION_UNSUPPORTED: read ")
+            + _location(path, None)
+            + " column="
+            + column
+            + ": partition_on reads the query as SELECT * FROM (<query>) AS p,"
+            + " and SQLite cannot prepare it so: write the query as one SELECT"
+            + " with no ';' at its end"
+        )
+    return stmt^
+
+
+def _begin(conn: _Connection, path: String, busy_timeout_ms: Int) raises:
+    """Open a deferred read transaction: it takes its snapshot at the first
+    step after it."""
+    var stmt = _prepare_one(conn, "BEGIN", path, None, busy_timeout_ms)
+    var rc = sqlite3_step(stmt.handle)
+    if rc != SQLITE_DONE:
+        raise _read_failure(
+            path, None, sqlite3_extended_errcode(conn.handle), busy_timeout_ms
+        )
 
 
 def _open_statement(
