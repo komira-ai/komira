@@ -6,6 +6,7 @@ load("@komira//tools/build/coverage:defs.bzl", "coverage_ci_cases")
 load("@komira//tools/build/lint:doc_tree.bzl", "doc_tree", "docs_checked")
 load("@komira//tools/build/lint:defs.bzl", "action_pins", "design_index", "lint_suite", "markdown_docs", "no_endpoint", "pointer_lint", "public_boundary", "retired_names", "shell_lint", "src_layout", "target_suite", "workflow_lint")
 load("@komira//tools/build/lint:readme_api_coverage.bzl", "readme_api_coverage")
+load("@komira//tools/build/lint:runtime_choice_lint.bzl", "runtime_choice_lint")
 load("@komira//tools/build/lint:surface_capability_matrix.bzl", "surface_capability_matrix")
 load("@komira//tools/build/lint:test_weld.bzl", "test_weld")
 load("@komira//tools/build/mojo:toolchain.bzl", "zig_test")
@@ -563,6 +564,23 @@ _TESTS_LINTS = [
     name = "pointer_lint",
     ffi = "tests/pointer_lint_ffi.tsv",
     holds = "tests/pointer_lint_holds.tsv",
+    tree = ":doc_tree",
+) for _ in _TESTS_LINTS[:1]]
+
+# A library never picks or starts a runtime
+# (docs/design/work_stealing_runtime.md; tools/build/lint/runtime_choice_lint.bzl):
+# no library file under src/ names a concrete runtime type in code, outside
+# the packages of tools/build/lint/runtime_choice_known.tsv, which only
+# shrinks. Not read: async_rt, which defines the runtimes, and the engine's
+# entry points engine_runtime and sdk_exec, which build one.
+[runtime_choice_lint(
+    name = "runtime_choice_lint",
+    known = "tools/build/lint/runtime_choice_known.tsv",
+    not_read = [
+        "async_rt",
+        "engine_runtime",
+        "sdk_exec",
+    ],
     tree = ":doc_tree",
 ) for _ in _TESTS_LINTS[:1]]
 

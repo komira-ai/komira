@@ -1,0 +1,34 @@
+# The packages under src/ whose library files named a concrete runtime type
+# when //:runtime_choice_lint landed (tools/build/lint/runtime_choice_lint.bzl;
+# docs/design/work_stealing_runtime.md, "A library never picks or starts a
+# runtime"). One package per row, in byte order: <package>, a tab, the reason.
+# The file only shrinks: the lint fails on a row whose package no longer names
+# one, so the change that fixes a package deletes its row. No row is added.
+apns	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+aws_core	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+azure_blob	names PerCoreAsyncRuntime; becomes generic over [RT: Runtime] in step 14
+broker_coordinator	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+db	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+db_postgres	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+gcp_core	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+gcp_fcm	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+gcp_firestore	names PerCoreAsyncRuntime (step 14) and starts a private BlockingRuntime inside a call (step 15)
+gcp_monitoring	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+gcp_secret_store	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+gcp_wif	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+http_auth	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+http_client	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+http_server	its Cloud Run entry (serving/serverless_entry.mojo) builds GcpCloudRunRuntime; it moves to the komira entry point that the build setting drives
+iceberg_catalog	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+job_supervisor	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+kg_llm	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+log_index	names PerCoreAsyncRuntime; becomes generic over [RT: Runtime] in step 14
+notify_client	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+objectstore_gcs	names PerCoreAsyncRuntime; becomes generic over [RT: Runtime] in step 14
+oci	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+relay_sdk	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+secrets_azure	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+secrets_conjur	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+smtp_client	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+webpush	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15
+wns	starts a private BlockingRuntime inside a call; takes the reactor from its caller in step 15

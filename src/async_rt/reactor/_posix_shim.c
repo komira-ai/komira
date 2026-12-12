@@ -618,6 +618,27 @@ int komira_pthread_create_sized(pthread_t *thread, void *(*entry)(void *),
 }
 
 // =============================================================================
+// The per-thread "drives a runtime" mark
+// =============================================================================
+//
+// `komira_mark_thread_drives_runtime()` marks the calling thread as one that
+// drives a runtime; `komira_thread_drives_runtime()` returns 1 on a marked
+// thread and 0 on any other. A thread starts unmarked and the mark is never
+// cleared: it ends with the thread. `BlockingRuntime` refuses to start or run
+// on a marked thread (`async_rt/runtime/nested_runtime.mojo`), as tokio's
+// `Runtime::block_on` refuses a thread that already drives a runtime. Thread-
+// local storage is per thread by definition, so the two need no lock.
+static __thread int32_t komira_drives_runtime_mark = 0;
+
+void komira_mark_thread_drives_runtime(void) {
+    komira_drives_runtime_mark = 1;
+}
+
+int32_t komira_thread_drives_runtime(void) {
+    return komira_drives_runtime_mark;
+}
+
+// =============================================================================
 // mkdir(2) shim
 // =============================================================================
 
