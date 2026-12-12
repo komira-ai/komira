@@ -1,0 +1,78 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Test-only: the `komira-sql` program (//src/sql_shell:komira-sql) run as a
+# child process. The harness (harness.mojo) starts the staged program through
+# `supervisor` with the staged libkomira at `--libkomira`, a TMPDIR of the
+# test's own and its signals at their defaults, writes its input and reads
+# its output. The welded tests run it (each file's header says what it
+# proves):
+# - test_ctas: CREATE TABLE AS, then a query of the table, equals the query
+#   over the table's own SELECT; the table directory is removed at exit.
+# - test_ctrl_c: SIGINT during a long query exits 130 under `-f`, and
+#   returns to the input when reading it.
+# - test_errors: a syntax error names its step, code, line and column; the
+#   command line it refuses; a libkomira that does not open.
+# - test_formats: table, CSV and Arrow output from `-c`, `-f` and the input.
+#
+# A package of its own because the program is built from sql_shell: a test
+# of sql_shell that ran it would make the library depend on itself.
+_PROGRAM = {
+    "komira-sql": "//src/sql_shell:komira-sql[runnable]",
+    "libkomira": "//src/so:libkomira[mojo_host_dist]",
+}
+
+mojo_library(
+    name = "komira_sql_shell_e2e",
+    srcs = glob(["*.mojo"]),
+    # The full closure of what the package imports (runtime_paths and
+    # supervisor) and what those import.
+    deps = [
+        "//src/arrow:arrow",
+        "//src/arrow_ipc:arrow_ipc",
+        "//src/async_api:async_api",
+        "//src/async_rt:async_rt",
+        "//src/atomic_alias:atomic_alias",
+        "//src/byte_buffer:byte_buffer",
+        "//src/clock:clock",
+        "//src/column_kernels:column_kernels",
+        "//src/compression:compression",
+        "//src/containers:containers",
+        "//src/counters:counters",
+        "//src/dynamic_filter:dynamic_filter",
+        "//src/hashing:hashing",
+        "//src/host_probe:host_probe",
+        "//src/join_assembly:join_assembly",
+        "//src/libc:libc",
+        "//src/log:log",
+        "//src/lz4:lz4",
+        "//src/metrics:metrics",
+        "//src/name_registry:name_registry",
+        "//src/plan_expr:plan_expr",
+        "//src/plan_ir:plan_ir",
+        "//src/plan_stats:plan_stats",
+        "//src/runtime_paths:runtime_paths",
+        "//src/scalar_arithmetic:scalar_arithmetic",
+        "//src/scan_source:scan_source",
+        "//src/simd_ops:simd_ops",
+        "//src/spsc_ring:spsc_ring",
+        "//src/supervisor:supervisor",
+        "//src/trace:trace",
+        "//src/zlib:zlib",
+    ],
+    test_data = {
+        "tests/test_ctas.mojo": _PROGRAM,
+        "tests/test_ctrl_c.mojo": _PROGRAM,
+        "tests/test_errors.mojo": _PROGRAM,
+        "tests/test_formats.mojo": _PROGRAM,
+    },
+    test_deps = [
+        "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+    ],
+    test_srcs = [
+        "tests/test_ctas.mojo",
+        "tests/test_ctrl_c.mojo",
+        "tests/test_errors.mojo",
+        "tests/test_formats.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
