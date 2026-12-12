@@ -381,6 +381,7 @@ LIBRARIES = [
     "//src/vcard:vcard",
     "//src/viewport:viewport",
     "//src/webpush:webpush",
+    "//src/websocket:websocket",
     "//src/wkt:wkt",
     "//src/wns:wns",
     "//src/xml:xml",

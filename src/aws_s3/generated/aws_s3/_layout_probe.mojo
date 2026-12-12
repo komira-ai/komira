@@ -18,43 +18,53 @@ from aws_s3.aws_s3 import (
     S3CopyObjectOutput as _P8,
     S3CopyObjectRequest as _P9,
     S3CopyObjectResult as _P10,
-    S3CreateMultipartUploadOutput as _P11,
-    S3CreateMultipartUploadRequest as _P12,
-    S3Delete as _P13,
-    S3DeleteObjectOutput as _P14,
-    S3DeleteObjectRequest as _P15,
-    S3DeleteObjectsOutput as _P16,
-    S3DeleteObjectsRequest as _P17,
-    S3DeletedObject as _P18,
-    S3EncryptionTypeMismatch as _P19,
-    S3Error_ as _P20,
-    S3GetObjectOutput as _P21,
-    S3GetObjectRequest as _P22,
-    S3HeadObjectOutput as _P23,
-    S3HeadObjectRequest as _P24,
-    S3InvalidObjectState as _P25,
-    S3InvalidRequest as _P26,
-    S3InvalidWriteOffset as _P27,
-    S3ListBucketsOutput as _P28,
-    S3ListBucketsRequest as _P29,
-    S3ListObjectsOutput as _P30,
-    S3ListObjectsRequest as _P31,
-    S3ListObjectsV2Output as _P32,
-    S3ListObjectsV2Request as _P33,
-    S3NoSuchBucket as _P34,
-    S3NoSuchKey as _P35,
-    S3NoSuchUpload as _P36,
-    S3Object as _P37,
-    S3ObjectIdentifier as _P38,
-    S3ObjectNotInActiveTierError as _P39,
-    S3Owner as _P40,
-    S3PutObjectOutput as _P41,
-    S3PutObjectRequest as _P42,
-    S3RestoreStatus as _P43,
-    S3TooManyParts as _P44,
-    S3UploadPartOutput as _P45,
-    S3UploadPartRequest as _P46,
-    S3EndpointConfig as _P47,
+    S3CopyPartResult as _P11,
+    S3CreateMultipartUploadOutput as _P12,
+    S3CreateMultipartUploadRequest as _P13,
+    S3Delete as _P14,
+    S3DeleteObjectOutput as _P15,
+    S3DeleteObjectRequest as _P16,
+    S3DeleteObjectsOutput as _P17,
+    S3DeleteObjectsRequest as _P18,
+    S3DeletedObject as _P19,
+    S3EncryptionTypeMismatch as _P20,
+    S3Error_ as _P21,
+    S3GetObjectOutput as _P22,
+    S3GetObjectRequest as _P23,
+    S3HeadObjectOutput as _P24,
+    S3HeadObjectRequest as _P25,
+    S3Initiator as _P26,
+    S3InvalidObjectState as _P27,
+    S3InvalidRequest as _P28,
+    S3InvalidWriteOffset as _P29,
+    S3ListBucketsOutput as _P30,
+    S3ListBucketsRequest as _P31,
+    S3ListMultipartUploadsOutput as _P32,
+    S3ListMultipartUploadsRequest as _P33,
+    S3ListObjectsOutput as _P34,
+    S3ListObjectsRequest as _P35,
+    S3ListObjectsV2Output as _P36,
+    S3ListObjectsV2Request as _P37,
+    S3ListPartsOutput as _P38,
+    S3ListPartsRequest as _P39,
+    S3MultipartUpload as _P40,
+    S3NoSuchBucket as _P41,
+    S3NoSuchKey as _P42,
+    S3NoSuchUpload as _P43,
+    S3Object as _P44,
+    S3ObjectIdentifier as _P45,
+    S3ObjectNotInActiveTierError as _P46,
+    S3Owner as _P47,
+    S3Part as _P48,
+    S3PutObjectOutput as _P49,
+    S3PutObjectRequest as _P50,
+    S3RestoreStatus as _P51,
+    S3TooManyParts as _P52,
+    S3UploadPartCopyOutput as _P53,
+    S3UploadPartCopyRequest as _P54,
+    S3UploadPartOutput as _P55,
+    S3UploadPartRequest as _P56,
+    S3EndpointConfig as _P57,
 )
 
 comptime _SIZE_P0 = size_of[_P0]()
@@ -105,7 +115,17 @@ comptime _SIZE_P44 = size_of[_P44]()
 comptime _SIZE_P45 = size_of[_P45]()
 comptime _SIZE_P46 = size_of[_P46]()
 comptime _SIZE_P47 = size_of[_P47]()
+comptime _SIZE_P48 = size_of[_P48]()
+comptime _SIZE_P49 = size_of[_P49]()
+comptime _SIZE_P50 = size_of[_P50]()
+comptime _SIZE_P51 = size_of[_P51]()
+comptime _SIZE_P52 = size_of[_P52]()
+comptime _SIZE_P53 = size_of[_P53]()
+comptime _SIZE_P54 = size_of[_P54]()
+comptime _SIZE_P55 = size_of[_P55]()
+comptime _SIZE_P56 = size_of[_P56]()
+comptime _SIZE_P57 = size_of[_P57]()
 
 
 def main():
-    print(_SIZE_P0 + _SIZE_P1 + _SIZE_P2 + _SIZE_P3 + _SIZE_P4 + _SIZE_P5 + _SIZE_P6 + _SIZE_P7 + _SIZE_P8 + _SIZE_P9 + _SIZE_P10 + _SIZE_P11 + _SIZE_P12 + _SIZE_P13 + _SIZE_P14 + _SIZE_P15 + _SIZE_P16 + _SIZE_P17 + _SIZE_P18 + _SIZE_P19 + _SIZE_P20 + _SIZE_P21 + _SIZE_P22 + _SIZE_P23 + _SIZE_P24 + _SIZE_P25 + _SIZE_P26 + _SIZE_P27 + _SIZE_P28 + _SIZE_P29 + _SIZE_P30 + _SIZE_P31 + _SIZE_P32 + _SIZE_P33 + _SIZE_P34 + _SIZE_P35 + _SIZE_P36 + _SIZE_P37 + _SIZE_P38 + _SIZE_P39 + _SIZE_P40 + _SIZE_P41 + _SIZE_P42 + _SIZE_P43 + _SIZE_P44 + _SIZE_P45 + _SIZE_P46 + _SIZE_P47)
+    print(_SIZE_P0 + _SIZE_P1 + _SIZE_P2 + _SIZE_P3 + _SIZE_P4 + _SIZE_P5 + _SIZE_P6 + _SIZE_P7 + _SIZE_P8 + _SIZE_P9 + _SIZE_P10 + _SIZE_P11 + _SIZE_P12 + _SIZE_P13 + _SIZE_P14 + _SIZE_P15 + _SIZE_P16 + _SIZE_P17 + _SIZE_P18 + _SIZE_P19 + _SIZE_P20 + _SIZE_P21 + _SIZE_P22 + _SIZE_P23 + _SIZE_P24 + _SIZE_P25 + _SIZE_P26 + _SIZE_P27 + _SIZE_P28 + _SIZE_P29 + _SIZE_P30 + _SIZE_P31 + _SIZE_P32 + _SIZE_P33 + _SIZE_P34 + _SIZE_P35 + _SIZE_P36 + _SIZE_P37 + _SIZE_P38 + _SIZE_P39 + _SIZE_P40 + _SIZE_P41 + _SIZE_P42 + _SIZE_P43 + _SIZE_P44 + _SIZE_P45 + _SIZE_P46 + _SIZE_P47 + _SIZE_P48 + _SIZE_P49 + _SIZE_P50 + _SIZE_P51 + _SIZE_P52 + _SIZE_P53 + _SIZE_P54 + _SIZE_P55 + _SIZE_P56 + _SIZE_P57)
