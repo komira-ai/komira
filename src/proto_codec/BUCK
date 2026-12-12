@@ -12,10 +12,10 @@ load(":buildrules.mojo.bzl", "mojo_package")
 # and dependency-free, so every generated client can import it cheaply.
 #
 # Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build files"): `:lib` is the
-# library file and exists only once the tests of tests/ have passed. The three programs of
+# library file and exists only once the tests of tests/ have passed. The programs of
 # tests/standalone/ (under tests/, which the coverage census counts as test code, and with no
-# `test_` prefix, which mopm's discovery of tests/**/test_*.mojo needs) are not part of that set: two need a generated message type and one needs
-# defines, so they are targets of their own below.
+# `test_` prefix, which mopm's discovery of tests/**/test_*.mojo needs) are not part of that set:
+# they need a generated message type or defines, so they are targets of their own below.
 mojo_package(path = ".")
 
 # `:proto_codec`, the target the packages that depend on this library name, is `:lib` as
@@ -108,6 +108,18 @@ mojo_proto_library(
     import_prefix = "example",
     deps = [":proto_codec"],
     test_srcs = ["tests/standalone/implicit_presence_json.mojo"],
+)
+
+# A generated message whose field names are Mojo keywords, with a
+# `map<string, uint64>` and a `map<string, uint32>`: its welded test checks
+# that the generated module compiles, that each keyword field is reached under
+# its escaped name and keeps its JSON name, and that both maps round-trip.
+mojo_proto_library(
+    name = "keyword_fields_proto",
+    srcs = ["tests/keyword_fields.proto"],
+    import_prefix = "example",
+    deps = [":proto_codec"],
+    test_srcs = ["tests/standalone/keyword_fields.mojo"],
 )
 
 mojo_test(
