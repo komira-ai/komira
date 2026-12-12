@@ -70,6 +70,7 @@ mojo_library(
         "tests/test_regexp_correctness.mojo",
         "tests/test_regexp_extras.mojo",
         "tests/test_regexp_match_family.mojo",
+        "tests/test_regexp_over_computed_operand.mojo",
         "tests/test_regexp_replace.mojo",
         "tests/test_round_digits_projection.mojo",
         "tests/test_s1_carve_outs.mojo",

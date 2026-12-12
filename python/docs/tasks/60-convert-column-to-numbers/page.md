@@ -49,6 +49,23 @@ try:
     df.assign(count=df["count"].astype("int64")).materialize()
 except komira.KomiraError:
     print("astype failed")
+
+# polars-shaped, over a file of readings: the cast reads text as polars
+# does, so '2.5' and '1e3' are no int64 (null), while as a float64 both are
+# numbers.
+Path("raw.csv").write_text("sensor,reading\na,12\nb,oops\nc,2.5\nd,\ne,1e3\n")
+print(
+    pl.scan_csv("raw.csv")
+    .select(
+        "sensor",
+        pl.col("reading").cast("int64", strict=False).alias("n"),
+        pl.col("reading").cast("float64", strict=False).alias("x"),
+    )
+    .sort("sensor")
+    .collect()
+    .to_arrow()
+    .to_pylist()
+)
 ```
 
 Output:
@@ -58,13 +75,15 @@ Output:
 [{'sensor': 'a', 'count': 12, 'level': 12.5}, {'sensor': 'b', 'count': None, 'level': None}, {'sensor': 'c', 'count': 7, 'level': 7.0}, {'sensor': 'd', 'count': None, 'level': None}, {'sensor': 'e', 'count': 3, 'level': 3.25}]
 22 7.58
 astype failed
+[{'sensor': 'a', 'n': 12, 'x': 12.0}, {'sensor': 'b', 'n': None, 'x': None}, {'sensor': 'c', 'n': None, 'x': 2.5}, {'sensor': 'd', 'n': None, 'x': None}, {'sensor': 'e', 'n': None, 'x': 1000.0}]
 ```
 
 ## Notes
 
 - Empty fields and text such as `oops` or `n/a` become null; the converted column aggregates like any number column, skipping the nulls.
-- Without `strict=False`, and in the pandas-shaped `astype`, a value that is not a number fails the query. `astype` has no `errors="coerce"` and there is no `komira.to_numeric`: `probe_to_numeric.py` beside this page tries `komira.to_numeric(..., errors="coerce")` and must fail with the line in `probe_to_numeric.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
-- SQL has no way to do this today: `TRY_CAST` is refused by name, and `CAST` from text to a number is refused too. Both are komira-ai/komira#2402.
+- Without `strict=False`, and in the pandas-shaped `astype`, a value that is not a number fails the query.
+- Each reads text as its own library does. polars `cast` reads ASCII digits with a sign, and for a float a `.`, an exponent, `inf` and `nan`: as an `int64`, `' 12 '`, `'1_000'` and `'2.5'` are null. `astype` reads as pandas does, with Python's `int()` and `float()`: spaces around the number and `_` between digits are allowed, and `'2.5'` as an integer fails the query; so do digits of other scripts (`'٣'`), which pandas reads. The last rows of the output are `raw.csv` read as polars reads it.
+- There is no `komira.to_numeric` yet, and `astype` has no `errors="coerce"`: `probe_to_numeric.py` beside this page tries `komira.to_numeric(..., errors="coerce")` and must fail with the line in `probe_to_numeric.error.txt`. pandas picks `int64` or `float64` from the data, which a plan cannot do before it runs, so the type it answers is still to be decided (komira-ai/komira#2402). The day it runs, this page's check goes red, and the page and the catalogue status change with it.
 
 ## Related
 

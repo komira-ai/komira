@@ -1158,6 +1158,25 @@ _FAMILY_FILES = {d: glob([d + "/test_*.py"]) for d in _FAMILIES}
     ],
 ) for f in _FAMILY_FILES["pl_oracle"]]
 
+# Text cast to a number by both skins against pandas and polars themselves
+# (test_text_numbers_oracle.py): a Parquet column of number spellings and
+# edges cast to int64, int32, float64 and float32 by komira.pl `cast` (strict
+# and not) and by `astype`, each answer equal to the library's for the same
+# text, and each text the library fails on failing the query, naming it. On the
+# real libkomira and CPython 3.13 alone, the minor with a pinned polars.
+python_binding_test(
+    name = "text_numbers_oracle_test",
+    src = "test_text_numbers_oracle.py",
+    data = {"libkomira": LIBKOMIRA},
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:pandas",
+        "komira//third_party/python:polars",
+        "komira//third_party/python:protobuf",
+        _PYARROW[""],
+    ],
+)
+
 # Merges, semi and anti joins, and windows of the pandas-shaped frame against
 # DuckDB (test_frame_join_window_duckdb.py): the duckdb/ family's inputs, and
 # duckdb/test_frame_duckdb.py staged beside it, whose comparator, left file and
