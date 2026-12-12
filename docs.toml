@@ -25,6 +25,8 @@ exclude = [
     # A Markdown file of a test's fixture repository, read by the knowledge-graph tests as data.
     "src/kg_code/tests/fixtures/repo/docs/kgfix.md",
     # The README of a test fixture's data directory: it says where the fixture files come from.
+    "src/ssh_keys/tests/fixtures/README.md",
+    # The README of a test fixture's data directory: it says where the fixture files come from.
     "src/tstr_codec/tests/fixtures/README.md",
 ]
 
@@ -163,6 +165,7 @@ pages = [
     "src/protobuf/README.md",
     "src/smtp_client/README.md",
     "src/smtp_server/README.md",
+    "src/tar/README.md",
     "src/textproto/README.md",
     "src/toml/README.md",
     "src/tstr_codec/README.md",
@@ -213,6 +216,8 @@ name = "Databases"
 pages = [
     "src/db/README.md",
     "src/db_postgres/README.md",
+    "src/db_source/README.md",
+    "src/db_source_sqlite/README.md",
     "src/db_sqlite/README.md",
     "src/mysql_wire/README.md",
 ]
@@ -269,6 +274,7 @@ pages = [
     "src/secrets_azure/README.md",
     "src/secrets_conjur/README.md",
     "src/secrets_keychain/README.md",
+    "src/ssh_keys/README.md",
     "src/totp/README.md",
     "src/uuid/README.md",
     "src/webpush/README.md",
@@ -441,6 +447,7 @@ pages = [
     "src/tests/conformance/komira_lowering_rules_conformance/README.md",
     "src/tests/conformance/komira_plan_conformance/README.md",
     "src/tests/conformance/komira_sql_conformance/README.md",
+    "src/tests/conformance/komira_sqlite_scan_conformance/README.md",
     "src/tests/helpers/komira_iceberg_test_tables/README.md",
     "src/tests/helpers/komira_test_node/README.md",
     "src/tests/helpers/komira_test_npm_modules/README.md",
