@@ -98,6 +98,39 @@ def encode_ssl_request() -> List[UInt8]:
 # StartupMessage: length, protocol 0x00030000 (v3.0 == 196608), then key/value
 # CStrings, terminated by an extra NUL. No type byte.
 def encode_startup(user: String, database: String) -> List[UInt8]:
+    return _encode_startup(
+        user, database, Optional[String](), Optional[String]()
+    )
+
+
+def encode_startup(
+    user: String,
+    database: String,
+    application_name: Optional[String],
+    search_path: Optional[String],
+) raises -> List[UInt8]:
+    """The StartupMessage with the session's `application_name` and
+    `search_path` after the fixed parameters, each only when set. A value
+    holding a NUL byte cannot be framed as a CString and is refused."""
+    _refuse_nul(String("application_name"), application_name)
+    _refuse_nul(String("search_path"), search_path)
+    return _encode_startup(user, database, application_name, search_path)
+
+
+def _refuse_nul(name: String, value: Optional[String]) raises:
+    if not value:
+        return
+    for b in value.value().as_bytes():
+        if b == 0:
+            raise Error("StartupMessage: " + name + " holds a NUL byte")
+
+
+def _encode_startup(
+    user: String,
+    database: String,
+    application_name: Optional[String],
+    search_path: Optional[String],
+) -> List[UInt8]:
     var body = List[UInt8]()
     put_i32_be(body, 196608)  # protocol version 3.0
     put_cstr(body, String("user"))
@@ -109,6 +142,12 @@ def encode_startup(user: String, database: String) -> List[UInt8]:
     # the database's own encoding is.
     put_cstr(body, String("client_encoding"))
     put_cstr(body, String("UTF8"))
+    if application_name:
+        put_cstr(body, String("application_name"))
+        put_cstr(body, application_name.value())
+    if search_path:
+        put_cstr(body, String("search_path"))
+        put_cstr(body, search_path.value())
     body.append(0)  # terminating empty key
 
     var out = List[UInt8]()
@@ -347,6 +386,7 @@ comptime MSG_CMD_COMPLETE: UInt8 = UInt8(ord("C"))  # CommandComplete
 comptime MSG_ERROR: UInt8 = UInt8(ord("E"))  # ErrorResponse
 comptime MSG_NOTICE: UInt8 = UInt8(ord("N"))  # NoticeResponse
 comptime MSG_EMPTY_QUERY: UInt8 = UInt8(ord("I"))  # EmptyQueryResponse
+comptime MSG_NOTIFICATION: UInt8 = UInt8(ord("A"))  # NotificationResponse
 
 # Extended-protocol backend message types.
 comptime MSG_PARSE_COMPLETE: UInt8 = UInt8(ord("1"))  # ParseComplete
