@@ -306,7 +306,11 @@
 #   EXECUTES, not merely how it prints.
 #
 # --- SOURCE ARMS: parquet + every binding-backed kind ------------------------
-#   MODELLED   PARQUET (single- or multi-path, no Hive partitioning, local fs)
+#   MODELLED   PARQUET (single- or multi-path, eager Hive partition columns
+#              and values, local fs)
+#   MODELLED   PARQUET of a source bound on the reader's session: the
+#              binding's NAME (`bound_source`), never its store, bucket or
+#              credential; the reader resolves it (`PlanBoundSources`).
 #   MODELLED   every BINDING-backed arm — JSON, CSV, ARROW ×3, ORC, AVRO and
 #              any kind an upper package declares. A binding is PURE DATA by
 #              construction, which is the entire point of `ScanBinding`, so
@@ -319,9 +323,10 @@
 #              not a gap in this file: there is nothing to encode. It
 #              disappears once in-memory scans become binding-backed, at which
 #              point they are covered by the arm above with no edit here.
-#   REFUSED    a Hive-partitioned parquet scan (`hive_dir_scan`,
-#              `hive_predicate`) and a non-local `fs_descriptor`. Both are
-#              carried as presence bits so the refusal is precise.
+#   REFUSED    a lazy Hive parquet scan (`hive_dir_scan`, `hive_predicate`)
+#              and a non-local `fs_descriptor` of a scan that names no bound
+#              source. Both are carried as presence bits so the refusal is
+#              precise.
 #
 # --- FIELDS REFUSED RATHER THAN DROPPED --------------------------------------
 #   `FilterData.udf` / `ProjectData.udf` / `AggregateData.udf`
@@ -665,6 +670,7 @@ from .plan_wire_admit import (
     PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED,
     _walk,
 )
+from .plan_wire_bound import PlanBoundSources
 
 # THE THIRD PASS. `plan_wire_admit` bounds FRAMING before the parse; the ledger
 # in this file refuses SHAPES the format cannot carry; this one refuses VALUES
@@ -2126,10 +2132,20 @@ struct _DecodeCtx(Movable):
 
     var udfs: List[UdfRef]
     var optimized: Bool
+    # The names a scan of a bound source is resolved against
+    # (`WireParquetSource.bound_source`): the caller's in RAW, none in
+    # OPTIMIZED, where a session's name has no meaning.
+    var bound: PlanBoundSources
 
-    def __init__(out self, var udfs: List[UdfRef], optimized: Bool):
+    def __init__(
+        out self,
+        var udfs: List[UdfRef],
+        optimized: Bool,
+        var bound: PlanBoundSources = PlanBoundSources(),
+    ):
         self.udfs = udfs^
         self.optimized = optimized
+        self.bound = bound^
 
 
 def _expr_from_wire(w: WireExpr, ctx: _DecodeCtx) raises -> Expr:
@@ -2894,6 +2910,14 @@ def _parquet_to_wire(p: ParquetSource) raises -> WireParquetSource:
             + String(_present_hive(p.hive_predicate)) + "). The partition"
             + " PREDICATE is a PartitionPredicatePod with no message arm yet."
         )
+    if p.bound_source != "":
+        # A scan of a bound source carries the binding's name and its keys;
+        # the store, the bucket and the credential stay with the binding, and
+        # the reader resolves the name against its own (`PlanBoundSources`).
+        # Its paths are keys within that store, so neither witness below
+        # applies, and `fs_is_local` is false: a reader that predates the
+        # name refuses the scan with PLAN_WIRE_UNSUPPORTED_REMOTE_FS.
+        return _parquet_fields_to_wire(p, False, Optional(String(p.bound_source)))
     if not p.fs_descriptor.is_local():
         raise Error(
             PLAN_WIRE_UNSUPPORTED_REMOTE_FS + ": '" + p.path + "' names a"
@@ -2933,6 +2957,12 @@ def _parquet_to_wire(p: ParquetSource) raises -> WireParquetSource:
                 + " ParquetSource stamps the descriptor LOCAL by default and"
                 + " only the two PlanCarrier cloud seams ever override it."
             )
+    return _parquet_fields_to_wire(p, True, None)
+
+
+def _parquet_fields_to_wire(
+    p: ParquetSource, fs_is_local: Bool, var bound_source: Optional[String]
+) raises -> WireParquetSource:
     var pcols = List[WireField]()
     for i in range(len(p.partition_cols)):
         pcols.append(_field_to_wire(p.partition_cols[i]))
@@ -2953,24 +2983,36 @@ def _parquet_to_wire(p: ParquetSource) raises -> WireParquetSource:
         pvals^,
         False,
         False,
-        True,
+        fs_is_local,
+        bound_source^,
     )
 
 
-def _parquet_from_wire(w: WireParquetSource) raises -> ParquetSource:
+def _parquet_from_wire(w: WireParquetSource, ctx: _DecodeCtx) raises -> ParquetSource:
     if w.hive_dir_scan or w.has_hive_predicate:
         raise Error(
             PLAN_WIRE_UNSUPPORTED_HIVE_PARQUET
             + ": decoded WireParquetSource claims Hive state the wire cannot"
             + " carry"
         )
+    if w.bound_source:
+        var name = String(w.bound_source.value())
+        if w.fs_is_local:
+            raise _malformed(
+                "WireParquetSource names the bound source '" + name
+                + "' and claims the local file system; a bound source is read"
+                + " through its own store"
+            )
+        # The binding decides the store and the bucket: the plan names none.
+        var store = ctx.bound.store_of(name)
+        var out = _parquet_fields_from_wire(w).with_fs_descriptor(store)
+        out.bound_source = name^
+        return out^
     if not w.fs_is_local:
         raise Error(
             PLAN_WIRE_UNSUPPORTED_REMOTE_FS
             + ": decoded WireParquetSource claims a non-local filesystem"
         )
-    if len(w.paths) == 0:
-        raise _malformed("WireParquetSource with an empty path list")
     # ⚠ AND THE SAME SECOND WITNESS ON THE WAY IN — THIS ARM IS NOT SYMMETRY
     # FOR ITS OWN SAKE, IT COVERS A PRODUCER THIS FILE DOES NOT CONTROL.
     #
@@ -2996,6 +3038,14 @@ def _parquet_from_wire(w: WireParquetSource) raises -> ParquetSource:
                 + " there is no honest decoding of this pair — accepting it"
                 + " would execute a LOCAL scan of an object-store URI."
             )
+    return _parquet_fields_from_wire(w)
+
+
+def _parquet_fields_from_wire(w: WireParquetSource) raises -> ParquetSource:
+    """The source `w` describes, its store aside: the keys, the schema and the
+    partition columns and values."""
+    if len(w.paths) == 0:
+        raise _malformed("WireParquetSource with an empty path list")
     # ⚠ THE SINGLE-PATH FAST PATH BELOW HAS NO SLOT FOR `partition_values`, SO
     # THE SHAPE THAT WOULD REACH IT WITH ONE IS REFUSED HERE RATHER THAN
     # DROPPED. `ParquetSource.partitioned` already refuses "values with no
@@ -3058,14 +3108,14 @@ def _source_to_wire(s: SourceVariant) raises -> WireScanSource:
     )
 
 
-def _source_from_wire(w: Optional[WireScanSource]) raises -> SourceVariant:
+def _source_from_wire(w: Optional[WireScanSource], ctx: _DecodeCtx) raises -> SourceVariant:
     if not w:
         raise _malformed("WireScanNode: the source message is absent")
     var s = w.value().copy()
     if s._oneof0_case == 1:
         if not s.parquet:
             raise _malformed("WireScanSource case=parquet with no payload")  # cov: unreachable the generated decoder sets the oneof case with its payload
-        return SourceVariant(_parquet_from_wire(s.parquet.value()))
+        return SourceVariant(_parquet_from_wire(s.parquet.value(), ctx))
     if s._oneof0_case == 2:
         if not s.binding:
             raise _malformed("WireScanSource case=binding with no payload")  # cov: unreachable the generated decoder sets the oneof case with its payload
@@ -3910,7 +3960,7 @@ def _plan_from_wire(w: WirePlan, ctx: _DecodeCtx) raises -> LogicalPlan:
                 PLAN_WIRE_UNSUPPORTED_TABLE_STATS
                 + ": decoded WireScanNode claims stats the wire cannot carry"
             )
-        var source = _source_from_wire(d.source)
+        var source = _source_from_wire(d.source, ctx)
         if not d.has_schema:
             # ⚠ NOT A FALLBACK. `ScanData.schema` is `Optional[Schema]` and
             # `LogicalPlan.scan_from_source` — the only construction path this
@@ -4461,8 +4511,25 @@ def plan_envelope_from_bytes(var bytes: List[UInt8]) raises -> DecodedPlanEnvelo
 
     `plan_from_bytes` is this function with the destination thrown away, and it
     REFUSES rather than throwing it away silently (see
-    `PLAN_WIRE_WRITE_TARGET_DROPPED`)."""
-    return _decode_envelope(bytes^)
+    `PLAN_WIRE_WRITE_TARGET_DROPPED`).
+
+    A scan of a bound source (`WireParquetSource.bound_source`) is refused
+    here by name (`BIND_NAME_UNBOUND`): no name is bound. A reader that has
+    bindings passes them to the overload below."""
+    return _decode_envelope(bytes^, PlanBoundSources())
+
+
+def plan_envelope_from_bytes(
+    var bytes: List[UInt8], bound: PlanBoundSources
+) raises -> DecodedPlanEnvelope:
+    """`plan_envelope_from_bytes`, resolving each scan of a bound source
+    against `bound`: the scan reads the store and bucket its name is bound to
+    there.
+
+    Raises:
+        What the overload above raises, and `BIND_NAME_UNBOUND` naming a scan's
+        source when `bound` does not bind it, with the names it does bind."""
+    return _decode_envelope(bytes^, bound.copy())
 
 
 def plan_from_bytes(var bytes: List[UInt8]) raises -> LogicalPlan:
@@ -4483,8 +4550,17 @@ def plan_from_bytes(var bytes: List[UInt8]) raises -> LogicalPlan:
     correct rows with the user's file never written — the silent-wrong the
     version bump exists to stop, arriving through the front door instead of over
     the wire. Callers that can meet a write envelope use
-    `plan_envelope_from_bytes`."""
-    var decoded = _decode_envelope(bytes^)
+    `plan_envelope_from_bytes`.
+
+    A scan of a bound source is refused by name (`BIND_NAME_UNBOUND`): no
+    name is bound. The overload below resolves the names against a table."""
+    return plan_from_bytes(bytes^, PlanBoundSources())
+
+
+def plan_from_bytes(var bytes: List[UInt8], bound: PlanBoundSources) raises -> LogicalPlan:
+    """`plan_from_bytes`, resolving each scan of a bound source against
+    `bound` (`plan_envelope_from_bytes`)."""
+    var decoded = _decode_envelope(bytes^, bound.copy())
     if decoded.write_target:
         raise Error(
             PLAN_WIRE_WRITE_TARGET_DROPPED
@@ -4508,7 +4584,9 @@ def plan_from_bytes(var bytes: List[UInt8]) raises -> LogicalPlan:
     return decoded.take_plan()
 
 
-def _decode_envelope(var bytes: List[UInt8]) raises -> DecodedPlanEnvelope:
+def _decode_envelope(
+    var bytes: List[UInt8], var bound: PlanBoundSources
+) raises -> DecodedPlanEnvelope:
     # ★ SIZE, VERSION, DEPTH, NODE COUNT — all of it before `decode_proto`
     # touches these bytes. Without this call, 901 bytes of nesting SIGSEGV
     # the process here: the decoder recurses once per nesting level and
@@ -4555,7 +4633,7 @@ def _decode_envelope(var bytes: List[UInt8]) raises -> DecodedPlanEnvelope:
     var udfs = List[UdfRef]()
     for i in range(len(env.udfs)):
         udfs.append(_udf_ref_from_wire(env.udfs[i], i))
-    var ctx = _DecodeCtx(udfs^, False)
+    var ctx = _DecodeCtx(udfs^, False, bound^)
     var plan = _plan_from_wire(env.plan.value(), ctx)
     # ★ THE VALUE GATE — the third of three passes. `plan_wire_admit` bounds
     # FRAMING (size, version, depth, node count); the ledger above refuses

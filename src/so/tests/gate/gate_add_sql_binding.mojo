@@ -1,6 +1,7 @@
-# komira_add_sql_binding: a table bound to the bytes of a WireBoundSource.
+# komira_bind_source and komira_add_sql_binding: a table bound to the bytes of a WireBoundSource.
 #
-# Rows: a source naming a local Parquet file binds with 0 and leaves no error, and the same name
+# The two exports are one call under two names, and every row below runs through each: a named
+# last error names the export that was called. Rows: a source naming a local Parquet file binds with 0 and leaves no error, and the same name
 # binds again (a taken name is replaced); a NULL context is -1; a NULL name or a NULL source is -2
 # with the named last error; a source_len of 64 MiB plus one is -5 with the named last error (the
 # source is not read); a scope other than 1 is -3 BIND_SCOPE_UNSUPPORTED, an empty name -3
@@ -161,20 +162,27 @@ def _expect_refusal(
     _expect(step == STEP_BIND, what + ": the last error's step is " + String(step) + ", want 2")
 
 
-def _bind(
-    lib: OwnedDLHandle, ctx: Int, name: Int, source: Int, source_len: UInt64, scope: Int32
-) raises -> Int32:
-    return lib.call["komira_add_sql_binding", Int32](ctx, name, source, source_len, scope)
+def _bind[
+    symbol: StaticString
+](lib: OwnedDLHandle, ctx: Int, name: Int, source: Int, source_len: UInt64, scope: Int32) raises -> Int32:
+    return lib.call[symbol, Int32](ctx, name, source, source_len, scope)
 
 
-def _bind_bytes(
-    lib: OwnedDLHandle, ctx: Int, name: Int, bytes: List[UInt8], scope: Int32
-) raises -> Int32:
-    return _bind(lib, ctx, name, _bytes_ptr(bytes), UInt64(len(bytes)), scope)
+def _bind_bytes[
+    symbol: StaticString
+](lib: OwnedDLHandle, ctx: Int, name: Int, bytes: List[UInt8], scope: Int32) raises -> Int32:
+    return _bind[symbol](lib, ctx, name, _bytes_ptr(bytes), UInt64(len(bytes)), scope)
 
 
 def main() raises:
     var lib = OwnedDLHandle(LIB)
+    _cases["komira_bind_source"](lib)
+    _cases["komira_add_sql_binding"](lib)
+    print("ok")
+
+
+def _cases[symbol: StaticString](lib: OwnedDLHandle) raises:
+    """Every row, through the export named `symbol`."""
     var good_path = _write_bytes(String("two_columns.parquet"), _from_hex(String(PARQUET_HEX)))
     var good = _files_source(good_path)
     var missing = _files_source(String("/no/such/file.parquet"))
@@ -183,36 +191,36 @@ def main() raises:
     _expect(ctx != 0, "komira_ctx_new returned NULL")
     var one = Int32(1)
 
-    _expect(_bind_bytes(lib, ctx, name_c, good, one) == 0, "a local file source was refused")
+    _expect(_bind_bytes[symbol](lib, ctx, name_c, good, one) == 0, "a local file source was refused")
     _expect_error(lib, ctx, String(""), "a local file source")
-    _expect(_bind_bytes(lib, ctx, name_c, good, one) == 0, "binding a taken name was refused")
+    _expect(_bind_bytes[symbol](lib, ctx, name_c, good, one) == 0, "binding a taken name was refused")
     _expect_error(lib, ctx, String(""), "binding a taken name")
 
-    _expect(_bind_bytes(lib, 0, name_c, good, one) == -1, "NULL ctx is not -1")
-    _expect(_bind(lib, 0, 0, 0, UInt64(0), Int32(0)) == -1, "NULL ctx and NULL args is not -1")
+    _expect(_bind_bytes[symbol](lib, 0, name_c, good, one) == -1, "NULL ctx is not -1")
+    _expect(_bind[symbol](lib, 0, 0, 0, UInt64(0), Int32(0)) == -1, "NULL ctx and NULL args is not -1")
 
-    var none = String("komira_add_sql_binding: name or source is NULL")
-    _expect(_bind(lib, ctx, 0, _bytes_ptr(good), UInt64(len(good)), one) == -2, "NULL name is not -2")
+    var none = String(symbol) + ": name or source is NULL"
+    _expect(_bind[symbol](lib, ctx, 0, _bytes_ptr(good), UInt64(len(good)), one) == -2, "NULL name is not -2")
     _expect_error(lib, ctx, none, "NULL name")
-    _expect(_bind(lib, ctx, name_c, 0, UInt64(len(good)), one) == -2, "NULL source is not -2")
+    _expect(_bind[symbol](lib, ctx, name_c, 0, UInt64(len(good)), one) == -2, "NULL source is not -2")
     _expect_error(lib, ctx, none, "NULL source")
-    _expect(_bind(lib, ctx, name_c, 0, UInt64(0), one) == -2, "NULL source of length 0 is not -2")
+    _expect(_bind[symbol](lib, ctx, name_c, 0, UInt64(0), one) == -2, "NULL source of length 0 is not -2")
     _expect_error(lib, ctx, none, "NULL source of length 0")
 
     # Above the bound: not read, so a one-byte buffer stands for the source.
     _expect(
-        _bind(lib, ctx, name_c, _bytes_ptr(good), MAX_INPUT + UInt64(1), one) == -5,
+        _bind[symbol](lib, ctx, name_c, _bytes_ptr(good), MAX_INPUT + UInt64(1), one) == -5,
         "a source_len of 64 MiB plus one is not -5",
     )
     _expect_error(
-        lib, ctx, String("komira_add_sql_binding: source_len is above 67108864 bytes"), "source_len above the bound"
+        lib, ctx, String(symbol) + ": source_len is above 67108864 bytes", "source_len above the bound"
     )
     _expect(
-        _bind(lib, ctx, name_c, _bytes_ptr(good), UInt64(0xFFFFFFFFFFFFFFFF), one) == -5,
+        _bind[symbol](lib, ctx, name_c, _bytes_ptr(good), UInt64(0xFFFFFFFFFFFFFFFF), one) == -5,
         "a source_len of UINT64_MAX is not -5",
     )
 
-    _expect(_bind_bytes(lib, ctx, name_c, good, Int32(2)) == -3, "scope 2 is not -3")
+    _expect(_bind_bytes[symbol](lib, ctx, name_c, good, Int32(2)) == -3, "scope 2 is not -3")
     _expect_refusal(
         lib,
         ctx,
@@ -222,7 +230,7 @@ def main() raises:
         String("BIND_SCOPE_UNSUPPORTED"),
         "scope 2",
     )
-    _expect(_bind_bytes(lib, ctx, name_c, good, Int32(0)) == -3, "scope 0 is not -3")
+    _expect(_bind_bytes[symbol](lib, ctx, name_c, good, Int32(0)) == -3, "scope 0 is not -3")
     _expect_error(
         lib,
         ctx,
@@ -231,7 +239,7 @@ def main() raises:
         ),
         "scope 0",
     )
-    _expect(_bind_bytes(lib, ctx, _cstr(""), good, one) == -3, "an empty name is not -3")
+    _expect(_bind_bytes[symbol](lib, ctx, _cstr(""), good, one) == -3, "an empty name is not -3")
     _expect_refusal(
         lib,
         ctx,
@@ -239,12 +247,12 @@ def main() raises:
         String("TABLE_NAME_EMPTY"),
         "an empty name",
     )
-    _expect(_bind_bytes(lib, ctx, _not_utf8_text(), good, one) == -3, "a name that is not UTF-8 is not -3")
+    _expect(_bind_bytes[symbol](lib, ctx, _not_utf8_text(), good, one) == -3, "a name that is not UTF-8 is not -3")
     _expect_error(lib, ctx, String("a string argument is not valid UTF-8"), "a name that is not UTF-8")
 
     var tag_only = List[UInt8]()
     tag_only.append(UInt8(0x0A))
-    _expect(_bind_bytes(lib, ctx, name_c, tag_only, one) == -3, "a one-byte source is not -3")
+    _expect(_bind_bytes[symbol](lib, ctx, name_c, tag_only, one) == -3, "a one-byte source is not -3")
     _expect_refusal(
         lib,
         ctx,
@@ -256,7 +264,7 @@ def main() raises:
         "a one-byte source",
     )
     var empty = List[UInt8]()
-    _expect(_bind_bytes(lib, ctx, name_c, empty, one) == -3, "a zero-length source is not -3")
+    _expect(_bind_bytes[symbol](lib, ctx, name_c, empty, one) == -3, "a zero-length source is not -3")
     _expect_refusal(
         lib,
         ctx,
@@ -265,7 +273,7 @@ def main() raises:
         "a zero-length source",
     )
 
-    _expect(_bind_bytes(lib, ctx, name_c, missing, one) == -3, "a missing local file is not -3")
+    _expect(_bind_bytes[symbol](lib, ctx, name_c, missing, one) == -3, "a missing local file is not -3")
     _expect(_read(lib, ctx, False).byte_length() > 0, "a missing local file stored no error")
     _expect(
         lib.call["komira_last_error_step", Int32](ctx) == STEP_BIND,
@@ -273,7 +281,7 @@ def main() raises:
     )
 
     var gcs = _files_source(String("gs://lake/t/a.parquet"))
-    _expect(_bind_bytes(lib, ctx, name_c, gcs, one) == -3, "a gs:// source with no credential is not -3")
+    _expect(_bind_bytes[symbol](lib, ctx, name_c, gcs, one) == -3, "a gs:// source with no credential is not -3")
     _expect_refusal(
         lib,
         ctx,
@@ -285,7 +293,6 @@ def main() raises:
         "a gs:// source with no credential",
     )
 
-    _expect(_bind_bytes(lib, ctx, name_c, good, one) == 0, "a good call after a refusal was refused")
+    _expect(_bind_bytes[symbol](lib, ctx, name_c, good, one) == 0, "a good call after a refusal was refused")
     _expect_error(lib, ctx, String(""), "a good call after a refusal")
     lib.call["komira_ctx_free", NoneType](ctx)
-    print("ok")
