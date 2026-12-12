@@ -702,7 +702,7 @@ Atomic counters cost run time where a test spends it in instrumented loops.
 `mojo_cov_branch_run` worker time for the 62 tests of `plan_ir`,
 `json`, `row_format`, `wkt` and `fork_join`:
 24.1 s in all without them, 38.3 s with them. Nearly all of it is one test,
-`row_format`'s `test_xxh3` (7.7 and 10.5 s without, 24.7 and 25.2 s
+`test_xxh3`, then in `row_format` and now in `hashing` (7.7 and 10.5 s without, 24.7 and 25.2 s
 with, two runs each); every other test stays under 2 s, and its changes are
 within what two runs of the same binary differ by.
 

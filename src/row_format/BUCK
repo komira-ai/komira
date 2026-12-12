@@ -2,8 +2,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # The packed-row representation the engine's sinks and spill write through:
 # row blocks and their directory, row sort, the `RowOutput` / `RowSink`
-# contract, Arrow row conversion, xxh3 hashing, and the `cell_source` row
-# walker. It depends on the core packages and, for the float ordering model, udf.
+# contract, Arrow row conversion, and the `cell_source` row walker. It depends
+# on the core packages, on `hashing` for the xxh3 hash of row keys and, for the
+# float ordering model, udf.
 mojo_library(
     name = "row_format",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
@@ -12,6 +13,7 @@ mojo_library(
         "//src/byte_buffer:byte_buffer",
         "//src/containers:containers",
         "//src/counters:counters",
+        "//src/hashing:hashing",
         "//src/scan_source:scan_source",
         "//src/simd_ops:simd_ops",
         "//src/udf:udf",
@@ -31,7 +33,6 @@ mojo_library(
         "tests/test_row_output.mojo",
         "tests/test_row_sort_buffer_refuses_nulls.mojo",
         "tests/test_row_sort_buffer_wire_in.mojo",
-        "tests/test_xxh3.mojo",
     ],
     visibility = ["PUBLIC"],
 )
