@@ -41,7 +41,6 @@ from sql.sql_fn_table import (
     _R_CLOCK,
     _R_CODEPOINT,
     _R_DATEMINT,
-    _R_DATENAME,
     _R_DUCKINTERNAL,
     _R_ENUMT,
     _R_EPOCHCONV,
@@ -428,12 +427,6 @@ def test_refusal_families_4() raises:
         _R_TZFN,
         [
             "timezone", "timezone_hour", "timezone_minute",
-        ],
-    )
-    _refused(
-        _R_DATENAME,
-        [
-            "dayname", "monthname",
         ],
     )
     _refused(
