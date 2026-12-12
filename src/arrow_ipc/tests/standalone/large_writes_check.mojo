@@ -1,5 +1,5 @@
 # =============================================================================
-# test_large_writes.mojo — >2 GiB write coverage (an on-demand binary)
+# large_writes_check.mojo — >2 GiB write coverage (an on-demand binary)
 # =============================================================================
 #
 # These legs need ~2.7 GB of free RAM for a pattern buffer, ~2.7 GB of free

@@ -527,7 +527,7 @@ _TESTS_LINTS = [
     capabilities = CAPABILITIES,
     floor = 86,
     grounding = {
-        "src/arrow/write_target.mojo": ["WFMT_"],
+        "src/arrow/src/arrow/write_target.mojo": ["WFMT_"],
         "src/plan_expr/expr.mojo": ["EXPR_"],
         "src/plan_expr/fs_descriptor_pod.mojo": ["FS_SCHEME_"],
         "src/plan_expr/udf_data.mojo": ["UDF_KIND_"],

@@ -153,8 +153,8 @@ PYTHON_CEILING = [
     "target komira//src/tests/e2e/komira_tls_interop_e2e:test_komira_client_vs_cpython_server",
 
     # The fixture generators of a foreign (pyarrow) writer.
-    "file src/arrow_ipc/tests/fixtures/arrow_ipc/gen_fixtures.py",
-    "file src/arrow_ipc/tests/fixtures/arrow_ipc/gen_pyarrow_interop_fixtures.py",
     "file src/parquet_codec/tests/fixtures/parquet/gen_pyarrow_fixtures.py",
     "file src/tests/e2e/komira_formats_e2e/tests/fixtures/orc/gen_pyarrow_orc_fixtures.py",
+    "file tools/fixture_gen/arrow_ipc/gen_fixtures.py",
+    "file tools/fixture_gen/arrow_ipc/gen_pyarrow_interop_fixtures.py",
 ]
