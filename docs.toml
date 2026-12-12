@@ -166,6 +166,7 @@ pages = [
     "src/textproto/README.md",
     "src/toml/README.md",
     "src/tstr_codec/README.md",
+    "src/unicode_norm/README.md",
     "src/vcard/README.md",
     "src/wkt/README.md",
     "src/xml/README.md",
@@ -276,6 +277,7 @@ pages = [
 [[section]]
 name = "Runtime support and change data capture"
 pages = [
+    "src/cli_flags/README.md",
     "src/resources/README.md",
     "src/retry/README.md",
     "src/runtime_paths/README.md",
