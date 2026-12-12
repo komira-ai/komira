@@ -1254,6 +1254,61 @@ python_binding_test(
     ],
 )
 
+# The date and timestamp verbs of both skins on the real libkomira
+# (test_frame_dates_run.py), each held to the answer the pinned DuckDB gave,
+# committed in src/tests/conformance/komira_frame_dates_conformance: its input
+# tables at <lib-dir>/tables/<table>.parquet and its answers at
+# <lib-dir>/answers/<case>.tsv.
+_FRAME_DATES = "komira//src/tests/conformance/komira_frame_dates_conformance"
+
+_FRAME_DATES_CASES = [
+    "empty",
+    "pd_date_add_timedelta",
+    "pd_date_sub_days",
+    "pd_dt_date",
+    "pd_dt_date_of_parsed",
+    "pd_to_datetime_coerce",
+    "pd_to_datetime_format",
+    "pd_to_datetime_unit",
+    "pd_ts_add_timedelta",
+    "pd_ts_minus_literal",
+    "pd_ts_sub",
+    "pl_date_add_days",
+    "pl_date_sub_total_days",
+    "pl_epoch",
+    "pl_from_epoch",
+    "pl_strict_false",
+    "pl_to_date",
+    "pl_to_datetime",
+    "pl_ts_add_timedelta",
+    "pl_ts_sub_total",
+]
+
+_FRAME_DATES_TABLES = [
+    "bad",
+    "dates",
+    "empty",
+    "empty_texts",
+    "texts",
+]
+
+python_binding_test(
+    name = "frame_dates_run_test",
+    src = "test_frame_dates_run.py",
+    data = dict(
+        {"libkomira": LIBKOMIRA},
+        **dict(
+            {"tables/" + t + ".parquet": _FRAME_DATES + ":tables[" + t + ".parquet]" for t in _FRAME_DATES_TABLES},
+            **{"answers/" + c + ".tsv": _FRAME_DATES + ":answers/" + c + ".tsv" for c in _FRAME_DATES_CASES}
+        )
+    ),
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+)
+
 # The frame verbs held to the pinned DuckDB's committed answers
 # (src/tests/conformance/komira_frame_verbs_conformance, whose build checks each
 # answer is DuckDB's): test_pandas_frame_verbs_duckdb.py runs the pandas-shaped

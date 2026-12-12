@@ -10,7 +10,9 @@ a range with `is_between`, renames with `alias`, and aggregates with `sum`, `mea
 (over Int64 and Float64) and `count`; the package's `len()` counts rows.
 `is_null`, `is_not_null`, `fill_null` and `cast` handle NULLs and types as
 komira's Python frames do, and so do the string functions under `.str` and
-the temporal ones under `.dt`. `when(...).then(...).otherwise(...)` picks a
+the temporal ones under `.dt`. `-` of two Dates or of two Datetimes of one
+unit is a Duration, and `from_epoch` reads an integer as a Datetime or a
+Date. `when(...).then(...).otherwise(...)` picks a
 value by conditions, `over(...)` computes an aggregate or a `rank` per
 partition of columns, and an aggregate beside the rows of a `select`,
 `with_columns` or `filter` is broadcast over them, as in komira's Python
@@ -54,6 +56,10 @@ comptime _STRIP = 22
 comptime _FLOORDIV = 23
 comptime _MODULO = 24
 comptime _BETWEEN = 25
+comptime _EPOCH = 26
+comptime _TOTAL = 27
+comptime _FROM_EPOCH = 28
+comptime _PARSE = 29
 
 
 struct Expr(Copyable, Movable):
@@ -470,7 +476,10 @@ struct Namespace[temporal: Bool](Copyable, Movable):
     does not compile. The `.str` functions are over a String expression and
     `.dt.truncate` over a Date or a Datetime: another type is refused when
     the frame is collected (EXPRESSION_UNSUPPORTED). A NULL gives NULL, and
-    the answer keeps the input's output name."""
+    the answer keeps the input's output name. The date functions
+    (`dt.epoch`, `dt.total_days`, `dt.total_seconds`, `str.to_date` and
+    `str.to_datetime`) are typed as komira's Python frames type them
+    (komira/_temporal.mojo)."""
 
     var _of: Expr
 
@@ -573,6 +582,80 @@ struct Namespace[temporal: Bool](Copyable, Movable):
         var out = Expr(_kind=_TRUNCATE, _text=every)
         out._args.append(self._of.copy())
         return out^
+
+    def epoch(self, time_unit: String = "us") -> Expr:
+        """The count of `time_unit` ("ns", "us", "ms" or "s") since
+        1970-01-01 of a Date or a Datetime, an Int64 rounded toward minus
+        infinity (-0.5 s is -1 s), or of whole days ("d"), an Int32. Another
+        unit, another type and a Datetime with a time zone are refused when
+        the frame is collected (EXPRESSION_UNSUPPORTED)."""
+        comptime assert Self.temporal, "epoch is a .dt function"
+        var out = Expr(_kind=_EPOCH, _text=time_unit)
+        out._args.append(self._of.copy())
+        return out^
+
+    def total_days(self, *, fractional: Bool = False) -> Expr:
+        """The whole days of a Duration, an Int64 truncated toward zero; the
+        Float64 length in days with `fractional=True`."""
+        comptime assert Self.temporal, "total_days is a .dt function"
+        var out = Expr(_kind=_TOTAL, _op=0, _bool=fractional)
+        out._args.append(self._of.copy())
+        return out^
+
+    def total_seconds(self, *, fractional: Bool = False) -> Expr:
+        """The whole seconds of a Duration, an Int64 truncated toward zero
+        (-0.5 s is 0); the Float64 length in seconds with
+        `fractional=True`."""
+        comptime assert Self.temporal, "total_seconds is a .dt function"
+        var out = Expr(_kind=_TOTAL, _op=1, _bool=fractional)
+        out._args.append(self._of.copy())
+        return out^
+
+    def _parse(self, to_date: Bool, format: Optional[String], time_unit: String, strict: Bool) -> Expr:
+        var out = Expr(_kind=_PARSE, _op=0 if to_date else 1, _text=time_unit, _bool=strict)
+        out._args.append(self._of.copy())
+        if format:
+            out._args.append(lit(format.value()))
+        return out^
+
+    def to_date(self, format: Optional[String] = None, *, strict: Bool = True) -> Expr:
+        """The text of a String column read as a Date by `format`, of `%Y`
+        (four digits), `%m`, `%d` (one or two) and `%%` with any other text
+        matched as it is, or as ISO 8601 `YYYY-MM-DD` when None. With
+        `strict` a text that does not match, or names a day that does not
+        exist, fails the query; with `strict=False` it is NULL. A time
+        directive, another directive, and text that is not a column are
+        refused when the frame is collected (EXPRESSION_UNSUPPORTED)."""
+        comptime assert not Self.temporal, "to_date is a .str function"
+        return self._parse(True, format, "us", strict)
+
+    def to_datetime(self, format: Optional[String] = None, *, time_unit: Optional[String] = None, strict: Bool = True) -> Expr:
+        """The text of a String column read as a Datetime of `time_unit`
+        ("ms", "us" or "ns"; "us" when None) by `format`, as `to_date` reads
+        it with `%H`, `%M`, `%S` (one or two digits) and `%.f` (a point and
+        one to six digits) too, or as ISO 8601 when None: `YYYY-MM-DD`, then
+        optionally `T` or a space and `HH:MM:SS[.ffffff]`."""
+        comptime assert not Self.temporal, "to_datetime is a .str function"
+        var unit = String("us")
+        if time_unit:
+            unit = time_unit.value()
+        return self._parse(False, format, unit, strict)
+
+
+def from_epoch(column: Expr, time_unit: String = "s") -> Expr:
+    """The integer `column` read as a count of `time_unit` since 1970-01-01:
+    "s", "ms" and "us" give a Datetime('us'), "ns" a Datetime('ns') and "d" a
+    Date (a count outside Int32 fails the query). Another unit and a column
+    that is not an integer are refused when the frame is collected
+    (EXPRESSION_UNSUPPORTED). The answer keeps the column's output name."""
+    var out = Expr(_kind=_FROM_EPOCH, _text=time_unit)
+    out._args.append(column.copy())
+    return out^
+
+
+def from_epoch(column: String, time_unit: String = "s") -> Expr:
+    """`from_epoch(col(column), time_unit)`."""
+    return from_epoch(col(column), time_unit)
 
 
 def col(name: String) -> Expr:

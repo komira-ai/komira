@@ -63,6 +63,32 @@ with komira.Session() as s:
     s.register_parquet("events", "events.parquet")
     for r in s.sql(SESSIONS).to_arrow().to_pylist():
         print(r["user_id"], r["ts"], r["session_no"])
+
+# The same with the DataFrame: seconds since a fixed start (a timestamp less a
+# datetime is a duration), sorted by user and time; a row starts a session
+# when it is a user's first or comes over 1800 seconds after the one before,
+# and the running sum of that flag per user numbers the sessions. Checked
+# against the sessions Python finds in the events list.
+with komira.Session() as s:
+    df = komira.read_parquet("events.parquet", session=s)
+    df["secs"] = (df["ts"] - dt.datetime(2026, 9, 1)).dt.total_seconds()
+    by = df.sort_values(["user_id", "secs"])
+    by["gap"] = by["secs"].diff()
+    by["user_step"] = by["user_id"].diff()
+    first = by["user_step"].isna() | (by["user_step"] != 0)
+    by["is_new"] = (first | (by["gap"] > 1800)).astype("int64")
+    by["session_no"] = by.groupby("user_id")["is_new"].cumsum()
+    frame = by[["user_id", "ts", "session_no"]].materialize().to_arrow().to_pylist()
+
+expected = []
+for user in sorted({u for u, _ in events}):
+    times = sorted(t for u, t in events if u == user)
+    number = 0
+    for i, t in enumerate(times):
+        if i == 0 or (t - times[i - 1]).total_seconds() > 1800:
+            number += 1
+        expected.append({"user_id": user, "ts": t, "session_no": number})
+assert frame == expected
 ```
 
 Output:
@@ -88,7 +114,7 @@ Output:
 - The timestamps must be a timestamp column, as Parquet and Arrow give. A CSV file with `YYYY-MM-DD HH:MM:SS` text reads that column as text, which `date_diff` refuses by name.
 - The first event of each user has no previous event (`lag` is NULL), so it starts session 1.
 - Sessions are numbered per user from 1. Sort the result with `ORDER BY`: rows come back in no promised order otherwise.
-- The pandas-shaped frame's `shift` reads integer, float and text columns and `diff` integer and float ones, not timestamps, as `lag` does, so there is no frame form of this task today.
+- The DataFrame form takes the seconds first, `(df["ts"] - datetime(2026, 9, 1)).dt.total_seconds()`, since `diff` reads integer and float columns and not timestamps, as `lag` does. After `sort_values(["user_id", "secs"])`, `diff` of the seconds is the gap and `diff` of `user_id` marks a user's first row, and `groupby("user_id")["is_new"].cumsum()` numbers the sessions.
 
 ## Related
 

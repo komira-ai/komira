@@ -1,0 +1,57 @@
+load("@komira//tools/build/ci:aggregate.bzl", "ci_aggregate")
+load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
+
+# The answers a DataFrame frame's date and timestamp verbs are held to
+# (README.md): cases, each one SELECT over the tables of tables.sql, with the
+# answer the pinned DuckDB gives committed beside it. Every case is run again
+# by the pinned DuckDB as a sql_oracle build action, and the action fails
+# unless the answer it writes equals the committed one byte for byte.
+# Test-only data; nothing here is Mojo, Python or anything komira builds.
+#
+#   tables.sql           the input tables (CREATE TABLE and rows)
+#   sql/write_parquet.sql  writes each table as Parquet
+#   cases/<case>.sql     the case: one SELECT, ending in ORDER BY k
+#   cases/<case>.tsv     the committed answer
+#
+# `:tables[<table>.parquet]` the input tables; `:cases/<case>` runs one case
+# (sql/answer.sql writes answer.tsv, sql/check.sql holds it to the committed
+# <case>.tsv); `:cases` is every case; `:answers/<case>.tsv` a committed answer.
+
+_CASES = [p[len("cases/"):-len(".sql")] for p in glob(["cases/*.sql"])]
+
+_TABLES = ["bad", "dates", "empty", "empty_texts", "texts"]
+
+_USERS = ["//python/tests/...", "//src/komira/..."]
+
+# `-c komira_frame_dates_conformance.write=true` writes the answers without
+# holding them to the committed ones, to regenerate them (README.md).
+_WRITE = read_config("komira_frame_dates_conformance", "write", "false") == "true"
+
+sql_oracle(
+    name = "tables",
+    srcs = ["tables.sql", "sql/write_parquet.sql"],
+    outputs = [t + ".parquet" for t in _TABLES],
+    visibility = _USERS,
+)
+
+[sql_oracle(
+    name = "cases/" + case,
+    srcs = ["tables.sql", "sql/answer.sql"] + ([] if _WRITE else ["sql/check.sql"]),
+    inputs = dict(
+        {"case.sql": "cases/" + case + ".sql"},
+        **({} if _WRITE else {"expected.tsv": "cases/" + case + ".tsv"})
+    ),
+    outputs = ["answer.tsv"],
+    visibility = _USERS,
+) for case in _CASES]
+
+[export_file(
+    name = "answers/" + case + ".tsv",
+    src = "cases/" + case + ".tsv",
+    visibility = _USERS,
+) for case in _CASES]
+
+ci_aggregate(
+    name = "cases",
+    deps = [":cases/" + case for case in _CASES],
+)
