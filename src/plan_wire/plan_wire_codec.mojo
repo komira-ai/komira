@@ -695,6 +695,7 @@ from .plan_wire_udf_check import (
     udf_entry_index,
     udf_frame_schema,
 )
+from .plan_wire_union_branch import branch_schema_under_union
 from plan_expr.scalar_value import ScalarValue
 from scan_source.pushdown_gate import PushdownGate
 from scan_source.scan_binding import (
@@ -3786,7 +3787,10 @@ def _check_union_branches(p: LogicalPlan) raises:
     THE CHECK IS THE ENGINE'S OWN CONTRACT, NOT AN INVENTED ONE: "every child
     advertises this schema", compared with `_schema_text` so it is the same
     name / type / nullability comparison `_check_output_schema` makes, and so a
-    disagreement reads the same way in both messages.
+    disagreement reads the same way in both messages. One difference: a
+    branch column that is NOT NULL under a nullable union column is admitted
+    (`plan_wire_union_branch`), since the rows it produces are rows the union
+    promised; a nullable branch column under a NOT NULL one is refused.
 
     ⚠ VIEW_REF AND CSE_REF ARE THE SAME TAUTOLOGY AND GET NO CHECK, because
     there is nothing to compare against: they are LEAVES whose subtree is
@@ -3808,8 +3812,11 @@ def _check_union_branches(p: LogicalPlan) raises:
         )
     var want = _schema_text(p.output_schema)
     for i in range(len(d.children)):
-        var got = _schema_text(d.children[i][].output_schema)
-        if got != want:
+        # A branch column may be narrower than the union's: NOT NULL under a
+        # nullable column (plan_wire_union_branch).
+        var branch = d.children[i][].output_schema.copy()
+        if _schema_text(branch_schema_under_union(branch, p.output_schema)) != want:
+            var got = _schema_text(branch)
             raise Error(
                 PLAN_WIRE_OUTPUT_SCHEMA_DIVERGED + ": PLAN_UNION branch "
                 + String(i) + " of " + String(len(d.children))
