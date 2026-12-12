@@ -8,7 +8,7 @@ MANIFEST_SHA256 = {
     "../atomic_alias/mopm.toml": "397daeb6e28dc079575eeb7efc7155ab0afc5eecf3a9c888e95201b1fe5e3f7c",
     "../byte_buffer/mopm.toml": "269f3f9a12df23cdf8cdfe25a4002e39ce664bda21f50122999f9e3de2c7eda0",
     "../host_probe/mopm.toml": "420afc534dca76710fb278af369b7829eeea599e7959ad95c8d07316f3c9f33a",
-    "../libc/mopm.toml": "7536db87cec8e40e3c514afe4830af8035f7052481feb535737a8778a52cf84c",
+    "../libc/mopm.toml": "c2eb5dd7575155a8379aee806642ebb45f20797e3265fad8ae50ae780bc22719",
     "../simd_ops/mopm.toml": "247b0195039f9478b16cf99fc3e4c13adeebd7c6a468301a2e0c372d63a6420d",
     "mopm-toolchain.toml": "6ce400c706ab5b64376ca561ee1f1eaf1edcea19279cce60fe7510fc218d7249",
     "mopm.lock": "f623f27842de05b6679ae2d0641d2618b14ee66f36f1f62ad50509927c766825",
@@ -269,12 +269,12 @@ GRAPH_JSON = r'''{
       "kind": "native",
       "soname": "libkomira_libc_posix.a",
       "srcs": [
-        {"path": "src/libc/native/komira_libc_posix.c", "sha256": "e622c2f2dd393e3c8bde188b95fd931dd516f11cab67af25cad6c47b841c3a6d"}
+        {"path": "src/libc/native/komira_libc_posix.c", "sha256": "93745f180d12b3c8f7f8e396c1ca878696e72c8018048bea7108356486dc3c77"}
       ],
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_libc_posix.a"],
-      "key": "5a02f873132e56ab0d2108a8833b4a2bc3e18f1ede25d09dfecb9bb125441206"
+      "key": "ec4cf0680a1a3dfd08401dea403db24bac75e68eb77f010c8f911785135b33a8"
     }
   ]
 }
@@ -535,12 +535,12 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "kind": "native",
       "soname": "libkomira_libc_posix.a",
       "srcs": [
-        {"path": "src/libc/native/komira_libc_posix.c", "sha256": "e622c2f2dd393e3c8bde188b95fd931dd516f11cab67af25cad6c47b841c3a6d"}
+        {"path": "src/libc/native/komira_libc_posix.c", "sha256": "93745f180d12b3c8f7f8e396c1ca878696e72c8018048bea7108356486dc3c77"}
       ],
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_libc_posix.a"],
-      "key": "c5eef99b0c5f7640c04805658bdefacce23441a3b6ef2e63d9dc26b6876ee776"
+      "key": "16e4e17b63d62ed2e9b1e2a95e8f3ba8bf67b8c9387d3ee61f0ed8ffb1e797a1"
     }
   ]
 }
@@ -798,12 +798,12 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "kind": "native",
       "soname": "libkomira_libc_posix.a",
       "srcs": [
-        {"path": "src/libc/native/komira_libc_posix.c", "sha256": "e622c2f2dd393e3c8bde188b95fd931dd516f11cab67af25cad6c47b841c3a6d"}
+        {"path": "src/libc/native/komira_libc_posix.c", "sha256": "93745f180d12b3c8f7f8e396c1ca878696e72c8018048bea7108356486dc3c77"}
       ],
       "deps": [],
       "natives": [],
       "outputs": ["libkomira_libc_posix.a"],
-      "key": "e6c4f8eb2241cba1336097795cd77f6fb0e8dfd40883c259ae9490795b0652fc"
+      "key": "80d67c9b69aa342bb616b9346c5991e7625ab2ee09063678ececeea33a423750"
     }
   ]
 }

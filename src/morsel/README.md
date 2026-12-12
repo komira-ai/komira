@@ -14,8 +14,8 @@ engine both need:
   `morsel_operator`, `morsel_sink`), the execution context a sink's combine
   step receives (`pipeline_execution`), a type-erased source
   (`vtable_source`) and the streaming source and sink contracts;
-- resolution of a plan's scan bindings to sources (`scan_binding_resolve_pass`,
-  `scan_morsel_resolver`, `scan_resolver_c_box`);
+- resolution of a plan's scan bindings to sources (`scan_binding_learn_pass`,
+  `scan_binding_resolve_pass`, `scan_morsel_resolver`, `scan_resolver_c_box`);
 - filter kernels that run on morsels: fused filters (`fused_filter`), the
   dynamic join filter a hash join's build side publishes to its probe side
   (`dynamic_join_filter`), its range, in-list and bloom masks over `INT64`

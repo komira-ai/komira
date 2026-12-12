@@ -34,7 +34,7 @@ import os
 import sys
 
 import komira
-from komira import _errors, _native
+from komira import _errors, _native, _session
 
 PARSE, BIND, OPTIMIZE, LOWER, EXECUTE = 1, 2, 3, 4, 5
 
@@ -64,6 +64,18 @@ TABLE = {
         "STORAGE_RANGE_NOT_SUPPORTED",
         "STORAGE_WRITE_UNSUPPORTED",
         "PLAN_URL_QUERY_REFUSED",
+        "DATABASE_LOCATION_REFUSED",
+    ],
+    # Named rows, so that a refusal at the bind step stays a KomiraError.
+    "KomiraError": [
+        "DATABASE_BUSY",
+        "DATABASE_FILE_NOT_A_DATABASE",
+        "DATABASE_QUERY_NOT_ONE_RESULT",
+        "DATABASE_SCHEMA_CHANGED",
+        "DATABASE_SERVER_ERROR",
+        "DATABASE_TABLE_NOT_FOUND",
+        "DATABASE_VALUE_TYPE_MISMATCH",
+        "DATABASE_VALUE_UNREPRESENTABLE",
     ],
     "MemoryLimitError": ["MEMORY_BUDGET_EXCEEDED"],
     "CredentialsError": [
@@ -119,6 +131,24 @@ def check_classes():
     assert _errors.error_class(-2, "SQL_SYNTAX_ERROR", "parse", komira.CredentialsError) is komira.KomiraError
     e = komira.KomiraError("m")
     assert (e.status, e.code, e.step) == (None, None, None)
+    check_stream_failures()
+
+
+def check_stream_failures():
+    """The error of a stream that fails while it is read has the code and step
+    of a database read's failure, and neither for any other failure."""
+    text = "DATABASE_VALUE_TYPE_MISMATCH: read sqlite:/d/a.db table=t column=n: declared as 'INTEGER' (BIGINT)"
+    for message, step in ((text, "execute"), ("execute: " + text, "execute"), ("bind: " + text, "bind")):
+        e = _session._stream_failure(OSError(5, message))
+        assert type(e) is komira.KomiraError, repr(e)
+        assert str(e) == "[Errno 5] " + message, str(e)
+        assert (e.status, e.code, e.step) == (None, "DATABASE_VALUE_TYPE_MISMATCH", step), (e.status, e.code, e.step)
+    e = _session._stream_failure(OSError(5, "DATABASE_LOCATION_REFUSED: open sqlite:/d/a.db"))
+    assert type(e) is komira.UnsupportedOperation and e.code == "DATABASE_LOCATION_REFUSED", repr(e)
+    for message in ("execute: the stand-in fails at batch 2", "MEMORY_BUDGET_EXCEEDED: Sort"):
+        e = _session._stream_failure(OSError(5, message))
+        assert type(e) is komira.KomiraError, repr(e)
+        assert (e.status, e.code, e.step) == (None, None, None), (e.status, e.code, e.step)
 
 
 def check_v1_7(native):
@@ -151,6 +181,14 @@ def check_v1_7(native):
     assert (e.status, e.code, e.step) == (-3, "MEMORY_BUDGET_EXCEEDED", "execute"), (e.status, e.code, e.step)
     e = refusal(native, ctx, -3, LOWER, "MEMORY_BUDGET_EXCEEDED")
     assert type(e) is komira.MemoryLimitError and e.step == "lower", repr(e)
+
+    # A database code keeps its own class at the bind step, where a code-less
+    # refusal is a BindError.
+    e = refusal(native, ctx, -3, BIND, "DATABASE_TABLE_NOT_FOUND")
+    assert type(e) is komira.KomiraError, repr(e)
+    assert (e.status, e.code, e.step) == (-3, "DATABASE_TABLE_NOT_FOUND", "bind"), (e.status, e.code, e.step)
+    e = refusal(native, ctx, -3, BIND, "DATABASE_LOCATION_REFUSED")
+    assert type(e) is komira.UnsupportedOperation and e.step == "bind", repr(e)
 
     # With no code, the step: parse and bind have a class, the rest do not.
     e = refusal(native, ctx, -3, PARSE)
