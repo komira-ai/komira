@@ -12,12 +12,18 @@ The metrics model for code that runs on a fixed set of worker threads.
 - `HistogramValue` is a fixed-bucket distribution (bounds 0, 5, 10, 25, 50,
   75, 100, 250, 500, 750, 1000, then +Inf) with count, sum, min and max;
   bucket counts add, so per-worker values merge exactly.
+- `Family` is a labelled metric family (a counter, a gauge, or a histogram
+  over bucket bounds of its own) with a fixed bound of series set when it is
+  made, and `render` appends it to a page in the Prometheus text format
+  (`# HELP`, `# TYPE`, labels, `_bucket`, `_sum`, `_count`). A name the
+  format cannot read, and a series past the bound, are refused by name.
 - Attribute-set interning, per-worker series and histogram tables with a
   delta export sweep, and the EXPLAIN ANALYZE collector and text renderer.
 
 It does not export anything over a network and holds no process-global
 metric registry: the embedder constructs a `MetricsSet` and hands it on by
-reference. The one piece of process-global state is the EXPLAIN ANALYZE
+reference, and holds its `Family` values itself. `render` writes text into a
+`String`; serving that page is the embedder's. The one piece of process-global state is the EXPLAIN ANALYZE
 collector (`explain_analyze_collect`): a slot table plus an armed flag kept
 in a small C file. It records only while a caller has armed it around one
 query, and costs one relaxed atomic load per instrumented point otherwise.
@@ -25,7 +31,7 @@ query, and costs one relaxed atomic load per instrumented point otherwise.
 `OwnedPointer` with `new_owned_metrics_set` to store it in a field.
 
 There is no facade: import from the sub-modules (`metrics.metrics_set`,
-`metrics.histogram`, `metrics.series_table`, and so on).
+`metrics.histogram`, `metrics.series_table`, `metrics.family`, and so on).
 
 ## Examples
 
@@ -94,6 +100,77 @@ assert_equal(histogram_bound(1), 5)
 assert_equal(w0.buckets[1], 1)
 assert_equal(w0.buckets[histogram_bucket_index(40)], 1)  # 40 <= 50
 assert_equal(w0.buckets[HISTOGRAM_BOUNDS], 1)  # +Inf
+```
+
+A labelled histogram with its own bounds, rendered as a text page. Label
+values are escaped; numbers are written as the format reads them:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from metrics.family import Family, SeriesId
+from metrics.text_format import MetricKind, MetricsTextError, MetricsTextRefusal
+from metrics.text_format import escape_help, escape_label_value, format_sample_value
+
+var reads = Family.histogram(
+    "demo_read_seconds", "Seconds per read.", ["class"], [0.25, 1.0], 4
+)
+var hot: SeriesId = reads.series(['hot "a"'])
+reads.observe(hot, 0.25)  # at a bound: that bound's bucket
+reads.observe(hot, 2.0)  # above every bound: only +Inf
+var requests = Family.counter("demo_requests_total", "Requests.", List[String](), 1)
+var total = requests.series(List[String]())
+requests.inc(total, 3)
+assert_equal(requests.series_count(), 1)
+# `Family(kind, ...)` checks as the named makers do; a gauge's bounds are unused.
+var depth = Family(MetricKind.GAUGE, "demo_queue_depth", "Queue depth.", List[String](), List[Float64](), 1)
+var d = depth.series(List[String]())
+depth.set(d, 5.0)
+depth.add(d, -1.5)
+
+var page = String()
+reads.render(page)
+requests.render(page)
+depth.render(page)
+assert_equal(
+    page,
+    "# HELP demo_read_seconds Seconds per read.\n"
+    "# TYPE demo_read_seconds histogram\n"
+    'demo_read_seconds_bucket{class="hot \\"a\\"",le="0.25"} 1\n'
+    'demo_read_seconds_bucket{class="hot \\"a\\"",le="1"} 1\n'
+    'demo_read_seconds_bucket{class="hot \\"a\\"",le="+Inf"} 2\n'
+    'demo_read_seconds_sum{class="hot \\"a\\""} 2.25\n'
+    'demo_read_seconds_count{class="hot \\"a\\""} 2\n'
+    "# HELP demo_requests_total Requests.\n"
+    "# TYPE demo_requests_total counter\n"
+    "demo_requests_total 3\n"
+    "# HELP demo_queue_depth Queue depth.\n"
+    "# TYPE demo_queue_depth gauge\n"
+    "demo_queue_depth 3.5\n",
+)
+assert_equal(escape_label_value('say "hi"'), 'say \\"hi\\"')
+assert_equal(escape_help("two\nlines"), "two\\nlines")
+assert_equal(format_sample_value(1.0e-7), "0.0000001")
+assert_equal(String(MetricKind.COUNTER), "counter")
+assert_equal(String(MetricKind.GAUGE), "gauge")
+assert_equal(String(MetricKind.HISTOGRAM), "histogram")
+
+# A wrong number of label values, and a name the format cannot read, are
+# refused by name.
+var refusal = MetricsTextRefusal.WRONG_KIND
+try:
+    _ = requests.series(["unexpected"])
+except e:
+    refusal = e.refusal
+assert_true(refusal == MetricsTextRefusal.LABEL_COUNT)
+var message = String()
+try:
+    _ = Family.counter("bad-name", "h", List[String](), 1)
+except e:
+    var err: MetricsTextError = e.copy()
+    refusal = err.refusal
+    message = err.message
+assert_true(refusal == MetricsTextRefusal.BAD_METRIC_NAME)
+assert_equal(message, 'metric name "bad-name" is not [a-zA-Z_:][a-zA-Z0-9_:]*')
 ```
 
 EXPLAIN ANALYZE collection is armed around one query; the armed flag lives

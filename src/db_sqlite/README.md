@@ -30,7 +30,14 @@ timestamp[us]; anything else as utf8. The first match wins. A value whose
 storage class its column does not take is refused by name
 (`DATABASE_VALUE_TYPE_MISMATCH`), and so is a DATE or TIMESTAMP text it cannot
 read (`DATABASE_VALUE_UNREPRESENTABLE`). Unlike `SqliteDatabase`, it reads a
-16-byte BLOB as bytes, not as a UUID. A read runs one statement, so all its
+16-byte BLOB as bytes, not as a UUID. `columns=` (a table only) reads just the
+listed columns, in the given order; a name that is not a column of the table is
+`DATABASE_SCHEMA_CHANGED`. `args=` binds a list of `SqliteArg` values
+(`integer`, `real`, `text`, `blob`) to `?1`, `?2`, ... of a query, and a count
+that is not the statement's parameter count is `DATABASE_SERVER_ERROR`.
+`limit=` reads at most that many rows; 0 never steps the statement.
+`schema()` is the columns read, and `source_schema()` is every column of the
+table (learned without stepping a row). A read runs one statement, so all its
 batches show the table at one moment. A WAL database whose `-shm` file is
 missing, in a directory the reader may not write, is refused
 (`STORAGE_ACCESS_DENIED`) rather than read as immutable.
@@ -196,4 +203,63 @@ var eu = SqliteTableReader(
 )
 var b3 = eu.next_batch()
 assert_equal(b3.take().num_rows(), 2)
+```
+
+Read two columns of a table in the order asked, then a query with bound
+arguments and a limit; the table's own schema stays available:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false -->
+```mojo
+from std.tempfile import mkdtemp
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from db import DbValue
+from db_sqlite import SqliteArg, SqliteDatabase, SqliteTableReader
+
+comptime RT = BlockingRuntime[NoopSink]
+
+var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
+ref reactor = rt.reactor()
+var path = mkdtemp() + "/shop.db"
+var db = SqliteDatabase(path)
+_ = db.execute[RT](
+    reactor, "CREATE TABLE orders (id INTEGER, region TEXT, cents INTEGER)", List[DbValue]()
+)
+_ = db.execute[RT](
+    reactor,
+    "INSERT INTO orders VALUES (1, 'eu', 500), (2, 'us', 1500), (3, 'eu', 2500)",
+    List[DbValue](),
+)
+
+var wanted: List[String] = ["cents", "id"]
+var projected = SqliteTableReader(
+    path,
+    table=String("orders"),
+    columns=Optional[List[String]](wanted^),
+    batch_rows=10,
+    busy_timeout_ms=5000,
+)
+assert_equal(projected.schema().num_columns(), 2)
+assert_equal(projected.schema().field_name(0), "cents")
+assert_equal(projected.source_schema().num_columns(), 3)  # id, region, cents
+var first = projected.next_batch()
+var all_rows = first.take()
+assert_equal(all_rows.column_at(1).as_primitive[DType.int64]().get(2), Int64(3))
+
+# Parameters are bound in order; at most one row is read.
+var args = List[SqliteArg]()
+args.append(SqliteArg.text(String("eu")))
+args.append(SqliteArg.integer(Int64(1000)))
+var big_eu = SqliteTableReader(
+    path,
+    query=String("SELECT id FROM orders WHERE region = ?1 AND cents > ?2"),
+    args=args^,
+    limit=1,
+    batch_rows=10,
+    busy_timeout_ms=5000,
+)
+var next = big_eu.next_batch()
+var batch = next.take()
+assert_equal(batch.column_at(0).as_primitive[DType.int64]().get(0), Int64(3))
+assert_false(Bool(big_eu.next_batch()))
 ```

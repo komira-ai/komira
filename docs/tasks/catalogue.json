@@ -262,10 +262,16 @@
     "slug": "load-database-query-result-dataframe",
     "category": "Databases",
     "question": "How do I load a database query result into a DataFrame?",
-    "status": "gap",
+    "status": "partial",
     "issues": [
       "komira-ai/komira#2334"
-    ]
+    ],
+    "forms": {
+      "sql": {"status": "no-tab", "reason": "a SQL statement returns rows to the SDK that runs it; loading a database's query result into a DataFrame is a call of that SDK, which SQL text cannot make"},
+      "python": {"status": "partial"},
+      "typescript": {"status": "not-shown", "reason": "the database readers are Python only until the names of the other SDKs are approved (docs/design/database_source.md)"},
+      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+    }
   },
   {
     "rank": 21,
@@ -1127,21 +1133,33 @@
     "slug": "read-whole-table-postgres-mysql-sqlite",
     "category": "Databases",
     "question": "How do I read a whole table from Postgres, MySQL or SQLite?",
-    "status": "gap",
+    "status": "partial",
     "issues": [
       "komira-ai/komira#2334"
-    ]
+    ],
+    "forms": {
+      "sql": {"status": "no-tab", "reason": "komira's SQL has no function that reads a database table; the table is read by a reader of the SDK, which SQL text cannot call"},
+      "python": {"status": "partial"},
+      "typescript": {"status": "not-shown", "reason": "the database readers are Python only until the names of the other SDKs are approved (docs/design/database_source.md)"},
+      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+    }
   },
   {
     "rank": 87,
     "slug": "copy-table-database-another",
     "category": "Databases",
     "question": "How do I copy a table from one database to another?",
-    "status": "gap",
+    "status": "partial",
     "issues": [
       "komira-ai/komira#2334",
       "komira-ai/komira#2335"
-    ]
+    ],
+    "forms": {
+      "sql": {"status": "no-tab", "reason": "the task stores rows in a database, and komira's SQL writes to no database"},
+      "python": {"status": "partial"},
+      "typescript": {"status": "not-shown", "reason": "the database readers are Python only until the names of the other SDKs are approved (docs/design/database_source.md)"},
+      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+    }
   },
   {
     "rank": 88,
@@ -1191,10 +1209,13 @@
     "slug": "query-sqlite-file-sql",
     "category": "Databases",
     "question": "How do I query a SQLite file with SQL?",
-    "status": "gap",
-    "issues": [
-      "komira-ai/komira#2334"
-    ]
+    "status": "works",
+    "forms": {
+      "sql": {"status": "no-tab", "reason": "komira's SQL has no function that reads a SQLite file; the query is SQLite's own text, sent by read_sql_query, which SQL text cannot call"},
+      "python": {"status": "works"},
+      "typescript": {"status": "not-shown", "reason": "the database readers are Python only until the names of the other SDKs are approved (docs/design/database_source.md)"},
+      "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
+    }
   },
   {
     "rank": 92,
