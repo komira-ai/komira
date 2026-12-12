@@ -164,6 +164,7 @@ Run by nobody:
 | [`hashing`](../src/hashing/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`host_probe`](../src/host_probe/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`host_profile`](../src/host_profile/README.md) | no | no | mojo_library | yes | build gate |
+| [`hostkeeper_hook`](../src/hostkeeper_hook/README.md) | no | no | mojo_library | yes | build gate |
 | [`http_auth`](../src/http_auth/README.md) | no | no | mojo_library | yes | build gate |
 | [`http_client`](../src/http_client/README.md) | no | no | mojo_library | yes | build gate |
 | [`http_core`](../src/http_core/README.md) | no | no | mojo_library | yes | build gate |

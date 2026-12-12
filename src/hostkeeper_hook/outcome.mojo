@@ -1,0 +1,43 @@
+# =============================================================================
+# hostkeeper_hook/outcome.mojo -- how a step ended, as the updater reads it.
+# =============================================================================
+#
+# These are the updater's exit codes of a step. A service may give the same
+# numbers other meanings elsewhere (jobscheduler's agent has a readiness
+# check that exits 75 and 76 too); the sets share numbers and nothing else.
+# =============================================================================
+
+
+@fieldwise_init
+struct Outcome(Equatable, ImplicitlyCopyable, Writable):
+    """How a step ended: the status it exits with (`code`)."""
+
+    var _value: Int
+
+    comptime SUCCESS = Outcome(0)
+    """Exit 0."""
+    comptime FAILURE = Outcome(1)
+    """Exit 1."""
+    comptime DEFERRED = Outcome(75)
+    """Exit 75: the host is busy or not ready, nothing irreversible happened,
+    try later."""
+    comptime HALT = Outcome(76)
+    """Exit 76: no version can repair this; acting further would make it
+    worse."""
+
+    def code(self) -> Int:
+        """The status a step exits with: 0, 1, 75 or 76."""
+        return self._value
+
+    def __eq__(self, other: Self) -> Bool:
+        return self._value == other._value
+
+    def write_to(self, mut writer: Some[Writer]):
+        if self._value == 0:
+            writer.write("success")
+        elif self._value == 1:
+            writer.write("failure")
+        elif self._value == 75:
+            writer.write("deferred")
+        else:
+            writer.write("halt")
