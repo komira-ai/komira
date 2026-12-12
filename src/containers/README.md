@@ -12,7 +12,13 @@ over it calls each one's trait method directly, with no dynamic dispatch.
 fixed size inline, without a heap allocation. `HyperLogLog`
 (`containers.hyperloglog`) estimates how many distinct values it has
 seen in a fixed 4 KiB sketch, and two sketches merge into the sketch of their
-union.
+union. `SortedMap[K, V]` (`containers.sorted_map`) and `SortedSet[K]`
+(`containers.sorted_set`) keep their keys in ascending order, whatever the
+order they were inserted in, hold at most the capacity given when they are
+made, and visit their keys in order over a range: all of them, from a lower
+bound up, or a half-open interval `[lo, hi)`. A range is opened and closed on
+the map or set, and while one is open every insert and removal is refused
+(raises), so a range never skips or repeats a key.
 
 ## Examples
 
@@ -142,11 +148,51 @@ def main() raises:
         _ = dv.get[Int]()
 ```
 
+An ordered map, visited over a range of keys:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_raises, assert_true -->
+```mojo module
+from containers.sorted_map import SortedMap
+from containers.sorted_set import SortedSet
+
+
+def main() raises:
+    var leases = SortedMap[Int, String](capacity=8)
+    _ = leases.insert(30, "c")  # inserted in any order,
+    _ = leases.insert(10, "a")
+    _ = leases.insert(20, "b")
+
+    var seen = String()
+    var cursor = leases.open_range(10, 30)  # keys 10 <= k < 30
+    while leases.next(cursor):  # visited in key order
+        seen += String(leases.key(cursor)) + leases.value(cursor) + " "
+        with assert_raises(contains="refused while a range is open"):
+            _ = leases.remove(30)
+    leases.close_range(cursor^)
+    assert_equal(seen, "10a 20b ")
+    assert_equal(leases.get(20).value(), "b")
+    assert_true(not leases.get(25))
+
+    var from_20 = leases.open_range_from(20)  # keys 20 <= k
+    _ = leases.next(from_20)
+    assert_equal(leases.key(from_20), 20)
+    leases.close_range(from_20^)
+    assert_equal(leases.remove(30).value(), "c")  # closed: removal works
+
+    var hosts = SortedSet[String](capacity=4)
+    _ = hosts.insert("b")
+    _ = hosts.insert("a")
+    var all = hosts.open_range_all()
+    _ = hosts.next(all)
+    assert_equal(hosts.key(all), "a")
+    hosts.close_range(all^)
+```
+
 ## Build files
 
 This package is built with buildrules' `mojo_package` and packaged for mopm as `containers`, version 0.1.0
-(`mopm.toml`). The library is `src/containers/` (`slab.mojo`, `dyn_value.mojo`, `variadic_pack.mojo`,
-`hyperloglog.mojo` and the `__init__.mojo` that ties them together), its tests are `tests/`. It depends on one
+(`mopm.toml`). The library is `src/containers/` (a module per container, named in the
+paragraph at the top, and the `__init__.mojo` that ties them together), its tests are `tests/`. It depends on one
 package, `atomic_alias`, a sibling directory (`[dependencies]` of `mopm.toml`: `{ path =
 "../atomic_alias", version = "0.1" }`), so the `.conda` of this package records
 `mojo-komira-ai.atomic_alias >=0.1,<0.2` as a dependency and holds none of that package's files: installing
