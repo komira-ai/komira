@@ -2,20 +2,23 @@
 
 What the host looks like: cgroup-aware CPU topology, memory and hugepage probes, worker placement.
 
-The package is four modules, each imported by name (the package root
+The package's modules are each imported by name (the package root
 re-exports nothing):
 
 | module | what it answers |
 |---|---|
+| `host_probe.cpu_max` | the whole-CPU cap that a cgroup v2 `cpu.max` file sets |
 | `host_probe.engine_placement` | `EnginePlacement`, the policy for pinning worker threads, as one plain value |
 | `host_probe.cpu_topology` | which CPUs the process may use (cpuset- and cgroup-aware), split into compute and IO lanes, with NUMA nodes, and the thread-pinning calls |
 | `host_probe.thp_policy` | the host's transparent-hugepage settings and whether hugepage advice pays off on it |
 | `host_probe.proc_probe` | how much RAM a cache may size itself against |
+| `host_probe.service_workers` | how many unpinned workers a runtime that shares its host runs |
 
 Probes read the kernel (`sched_getaffinity`, `/sys`, `/proc`) once per
 process and cache the answer. None of them reads an environment variable,
-and none raises: on a probe failure, or off Linux, each falls back to a
-stated safe value. The decisions are pure functions of what was read, kept
+and none raises over what it reads: on a probe failure, or off Linux, each
+falls back to a stated safe value. (`service_worker_count` raises only to
+refuse a configured count below 1.) The decisions are pure functions of what was read, kept
 public so they can be checked without the host they describe.
 
 Every example below runs as a test when the package is built, so it cannot
@@ -70,6 +73,43 @@ assert_equal(numa_nodes_spanned_by_pin(lane, 3, nodes), 1)
 assert_equal(numa_nodes_spanned_by_pin(lane, 6, nodes), 2)
 var four_and_two: List[Int] = [4, 2]
 assert_equal(numa_pin_node_histogram(lane, 6, nodes), four_and_two)
+```
+
+## The worker count of a service that shares its host
+
+A runtime that shares its host with other processes runs one unpinned worker
+per logical CPU the process may use, hyperthreads included, capped by the
+cgroup v2 `cpu.max` quota rounded up, and at least one. A configured count
+wins. `derive_service_worker_count` is that rule over plain counts;
+`service_worker_count` applies it to this process's affinity mask, taken once
+per process so a thread that pins itself cannot shrink it, and to its quota.
+A configured count below 1 is refused with `WorkerThreadsError`.
+
+```mojo
+from host_probe.cpu_max import cpu_max_quota_cores
+from host_probe.service_workers import derive_service_worker_count, service_worker_count
+from std.testing import assert_equal, assert_true
+
+assert_equal(cpu_max_quota_cores("max 100000\n"), 0)  # no quota
+assert_equal(cpu_max_quota_cores("150000 100000\n"), 2)  # 1.5 CPUs rounds up
+
+# Eight logical CPUs: no quota, a quota of 1.5 CPUs, a configured count.
+var counts = List[Int]()
+var refused = String("accepted")
+try:
+    counts.append(derive_service_worker_count(8, 0, None))
+    counts.append(derive_service_worker_count(8, 2, None))
+    counts.append(derive_service_worker_count(8, 2, 12))
+    counts.append(derive_service_worker_count(0, 0, None))  # never 0
+    counts.append(service_worker_count())
+    _ = derive_service_worker_count(8, 0, 0)
+except e:
+    refused = String(e)
+var want: List[Int] = [8, 2, 12, 1]
+for i in range(len(want)):
+    assert_equal(counts[i], want[i])
+assert_true(counts[4] >= 1)
+assert_equal(refused, "host_probe: worker_threads must be at least 1 (worker_threads=0)")
 ```
 
 ## Transparent hugepages

@@ -261,11 +261,15 @@ capped by the cgroup v2 `cpu.max` quota, rounded up, and at least 1. A config va
 **How.** `host_probe` (EXISTS) already reads both inputs: `_read_allowed_cpus()` takes the
 affinity mask once per process, and `_read_cgroup_v2_quota_cores()` reads `cpu.max` with the same
 round-up. But `engine_worker_count(placement)` returns `physical_core_count()`, the engine's
-per-core count. The first PR adds `service_worker_count() -> Int` (NEW) to
-`src/host_probe/src/host_probe/cpu_topology.mojo`: `allowed_count()` capped by the quota, at
-least 1. On macOS it returns `std.sys.num_logical_cores()`. Because `host_probe` takes the mask
-once per process, before any thread is pinned, a pinned thread cannot make the count too small.
-`available_parallelism` reads the mask of the calling thread and can undercount there.
+per-core count. So `host_probe` has `service_worker_count(worker_threads)` (EXISTS,
+`src/host_probe/src/host_probe/service_workers.mojo`): the logical CPUs of the mask capped by
+the quota, at least 1, or `worker_threads` when the config gives it (a value below 1 raises
+`WorkerThreadsError`). The rule itself is the pure `derive_service_worker_count`, and the
+`cpu.max` text is read by the pure `cpu_max_quota_cores` (`cpu_max.mojo`), which
+`cpu_topology.mojo` uses too. On macOS, and when the mask cannot be read, the logical count is
+`std.sys.num_logical_cores()`. Because `host_probe` takes the mask once per process, before any
+thread is pinned, a pinned thread cannot make the count too small. `available_parallelism` reads
+the mask of the calling thread and can undercount there.
 
 **What we do differently from tokio.** tokio also reads the environment variable
 `TOKIO_WORKER_THREADS`. We do not read any environment variable: the count is a config value that
@@ -788,7 +792,7 @@ host.
 
 Each step is one pull request in this repository. Each lists its first tests from the table above.
 
-1. **`host_probe`: `service_worker_count()`.** Logical CPUs capped by the quota.
+1. **`host_probe`: `service_worker_count(worker_threads)`.** Logical CPUs capped by the quota.
    Tests: `test_service_worker_count_logical_capped_by_quota`.
 2. **`async_rt`: the task cell, the state word and `StealableTask`.** No runtime yet; the tests
    drive the transitions on threads they start.
@@ -890,5 +894,5 @@ traffic runs on the shared reactor. After step 15 no library picks a runtime.
 - Whether a task in the LIFO slot of a worker that the OS holds off its CPU waits too long in practice (tokio does not steal the slot); the outside measurement shows it.
 - How the service publishes the metrics snapshot: series metrics, a log line, or both.
 - Whether the server shape on the shared reactor replaces `HttpServer` or sits beside it.
-- Whether `service_worker_count` should follow a quota change while the service runs (`host_probe` reads the quota once).
+- Whether `service_worker_count` should follow a quota change while the service runs (it reads the quota on each call, and the runtime calls it once, at start).
 - Whether cgroup v1 quotas need support.
