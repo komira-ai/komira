@@ -71,6 +71,10 @@ load("@komira//tools/build/toolchains:defs.bzl", "variant_toolchain")
 # LIMIT 0 over a binding with no columns answers no rows with the table's
 # columns), the whole table, a projection, a missing table refused at `bind`
 # and a value that fits no Arrow type refused at `execute`;
+# test_sqlite_pushdown_plan holds a filter or a head over such a scan run by
+# an engine whose kind pushes and by one with pushdown off: the SQL the
+# database is sent (a WHERE with bound values, a LIMIT only with no filter,
+# a float conjunct kept above the scan) and the two answers row for row;
 # test_credentials holds the three steps of a definition, each
 # kind's fields and every named refusal, word for word, and the generations of
 # a name; test_credentials_reveal reads sealed values through sdk_exec's
@@ -239,6 +243,7 @@ mojo_library(
         "tests/test_sources.mojo",
         "tests/test_sql_cancel.mojo",
         "tests/test_sqlite_plan.mojo",
+        "tests/test_sqlite_pushdown_plan.mojo",
         "tests/test_status.mojo",
         "tests/test_store_fs.mojo",
         "tests/test_url_path_refused.mojo",

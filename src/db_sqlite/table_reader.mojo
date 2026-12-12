@@ -34,15 +34,26 @@
 # YYYY-MM-DD[ HH:MM[:SS[.ffffff]]] (a `T` may stand for the space) are
 # DATABASE_VALUE_UNREPRESENTABLE.
 #
-# PROJECTION, ARGUMENTS, LIMIT. `columns=` (a table only) reads just those
-# columns, in the given order, as `SELECT "c1", "c2" FROM "t"`; a name that is
-# not a column of the table (compared exactly, with case) is
+# PROJECTION, CONDITIONS, ARGUMENTS, LIMIT. `columns=` (a table only) reads
+# just those columns, in the given order, as `SELECT "c1","c2" FROM "t"`; a
+# name that is not a column of the table (compared exactly, with case) is
 # DATABASE_SCHEMA_CHANGED. `schema()` is the columns read, and
 # `source_schema()` is every column of the table: for a table it is learned
-# from `SELECT *`, prepared and never stepped. `args=` binds the n-th value to
-# the parameter `?n`; the count must equal the statement's parameter count. A
-# `limit` of n reads at most n rows; 0 never steps the statement, so no row is
-# read and no value is checked.
+# from `SELECT *`, prepared and never stepped. `where=` (a table only) is the
+# conditions the read may write into its WHERE: the ones that are exact
+# (sqlite_condition.mojo) are written, joined by AND, each value bound to the
+# next `?n`; the others are left out, so a caller that needs every condition
+# applies them again above the read. Such a caller does not pass `limit=` with
+# `where=`: the database would stop after n rows of a wider set, and the
+# filter above could keep fewer than n. `args=` binds the n-th value to the
+# parameter `?n` of a query; the count must equal the statement's parameter
+# count. A `limit` of n reads at most n rows, and a table read writes it into
+# its SELECT as `LIMIT n`; 0 never steps the statement, so no row is read and
+# no value is checked. `sql()` is the text of the statement the reader runs:
+#
+#   SELECT <* | "c1","c2"> FROM "t"[ WHERE <conditions>][ LIMIT n]
+#
+# and a query's text as given.
 #
 # SNAPSHOT. The reader runs one statement, and SQLite holds that statement's
 # read transaction from its first step until it is finalized, so the batches
@@ -122,6 +133,7 @@ from db_sqlite.sqlite_arg import (
     _ARG_REAL,
     _ARG_TEXT,
 )
+from db_sqlite.sqlite_condition import SqliteCondition, _PushedWhere, _pushed_where
 
 
 # =============================================================================
@@ -133,12 +145,14 @@ struct SqliteTableReader(Movable):
 
     Name exactly one source: `table=` (read the columns of that table or
     view, its name matched as SQLite matches names, without case; every
-    column unless `columns=` lists the ones to read, in that order) or
+    column unless `columns=` lists the ones to read, in that order, and with
+    the conditions of `where=` that are exact written into its WHERE) or
     `query=` (one SELECT statement, in SQLite's own SQL, whose parameters
     `args=` binds in order). `limit` is the most rows read in all (-1: no
-    limit; 0: the statement is never stepped). `batch_rows` is the most rows
-    one batch holds. `busy_timeout_ms` is how long a locked file is waited on
-    before the read fails with DATABASE_BUSY.
+    limit; 0: the statement is never stepped), written as `LIMIT n` into a
+    table read. `batch_rows` is the most rows one batch holds.
+    `busy_timeout_ms` is how long a locked file is waited on before the read
+    fails with DATABASE_BUSY.
 
     `schema()` is known as soon as the reader is constructed, before any row
     is read. `next_batch()` returns the next batch, or None once every row has
@@ -160,6 +174,7 @@ struct SqliteTableReader(Movable):
     var _batch_rows: Int
     var _remaining: Int
     var _busy_timeout_ms: Int
+    var _sql: String
 
     def __init__(
         out self,
@@ -168,6 +183,7 @@ struct SqliteTableReader(Movable):
         table: Optional[String] = None,
         query: Optional[String] = None,
         columns: Optional[List[String]] = None,
+        where: List[SqliteCondition] = List[SqliteCondition](),
         args: List[SqliteArg] = List[SqliteArg](),
         limit: Int = -1,
         batch_rows: Int,
@@ -193,6 +209,8 @@ struct SqliteTableReader(Movable):
             raise Error("SqliteTableReader: name exactly one of table= and query=")
         if columns and query:
             raise Error("SqliteTableReader: columns= applies to table= only")
+        if len(where) > 0 and query:
+            raise Error("SqliteTableReader: where= applies to table= only")
         if columns and len(columns.value()) == 0:
             raise Error("SqliteTableReader: columns= must name at least one column")
         if batch_rows < 1:
@@ -224,19 +242,20 @@ struct SqliteTableReader(Movable):
         var stmt = _Statement()
         var shape: _Shape
         var source_schema: Schema
+        var sql: String
+        var all_args = args.copy()
         if table:
-            var name = _resolve_table(conn, path, table, busy_timeout_ms)
+            var source = _resolve_table(conn, path, table, busy_timeout_ms)
+            var from_source = String(" FROM ") + _quote_identifier(source.name)
+            var star_sql = String("SELECT *") + from_source
             var star = _open_statement(
-                conn,
-                String("SELECT * FROM ") + _quote_identifier(name),
-                path,
-                table,
-                busy_timeout_ms,
+                conn, star_sql, path, table, busy_timeout_ms
             )
             var star_shape = _Shape(star)
             source_schema = star_shape.schema.copy()
+            var select_list = String("*")
             if columns:
-                var select_list = String()
+                select_list = String()
                 for i in range(len(columns.value())):
                     var want = columns.value()[i]
                     var found = False
@@ -254,36 +273,41 @@ struct SqliteTableReader(Movable):
                     if i > 0:
                         select_list += ","
                     select_list += _quote_identifier(want)
-                stmt = _open_statement(
-                    conn,
-                    String("SELECT ") + select_list + " FROM " + _quote_identifier(name),
-                    path,
-                    table,
-                    busy_timeout_ms,
+            var pushed = _PushedWhere()
+            if len(where) > 0 and source.ordinary:
+                pushed = _pushed_where(
+                    where,
+                    star_shape.names,
+                    star_shape.decls,
+                    _text_is_utf8(conn, path, table, busy_timeout_ms),
                 )
-                shape = _Shape(stmt)
-            else:
-                shape = star_shape^
-                stmt = star^
+            sql = String("SELECT ") + select_list + from_source + pushed.sql
+            if limit >= 0:
+                sql += String(" LIMIT ") + String(limit)
+            for i in range(len(pushed.args)):
+                all_args.append(pushed.args[i].copy())
+            # The probe's handle ends here, before the read's is prepared.
+            star.finalize()
+            stmt = _open_statement(conn, sql, path, table, busy_timeout_ms)
+            shape = _Shape(stmt)
         else:
-            stmt = _open_statement(
-                conn, query.value(), path, table, busy_timeout_ms
-            )
+            sql = query.value()
+            stmt = _open_statement(conn, sql, path, table, busy_timeout_ms)
             shape = _Shape(stmt)
             source_schema = shape.schema.copy()
 
         var wanted = Int(sqlite3_bind_parameter_count(stmt.handle))
-        if wanted != len(args):
+        if wanted != len(all_args):
             raise Error(
                 String("DATABASE_SERVER_ERROR: read ")
                 + _location(path, table)
                 + ": the query has "
                 + String(wanted)
                 + " parameters and "
-                + String(len(args))
+                + String(len(all_args))
                 + " values were given"
             )
-        var bound = _bind_args(stmt, args, path, table, busy_timeout_ms)
+        var bound = _bind_args(stmt, all_args, path, table, busy_timeout_ms)
         if limit == 0:
             # Never stepped: the lock a step would take is never taken.
             stmt.finalize()
@@ -304,12 +328,19 @@ struct SqliteTableReader(Movable):
         self._batch_rows = batch_rows
         self._remaining = limit
         self._busy_timeout_ms = busy_timeout_ms
+        self._sql = sql^
 
     def schema(self) -> Schema:
         """The columns of the read: names as SQLite reports them, types by the
         declared-type table, every column nullable. With `columns=` these are
         the listed columns, in that order."""
         return self._schema.copy()
+
+    def sql(self) -> String:
+        """The text of the statement the reader runs: a table read's SELECT
+        with the columns, conditions and limit it writes, or the query as
+        given."""
+        return self._sql
 
     def source_schema(self) -> Schema:
         """The columns the source has, whatever `columns=` selected: for a
@@ -582,18 +613,32 @@ def _prepare_one(
     return first^
 
 
+struct _Source(Movable):
+    """A table or view of the database: its name as the database spells it,
+    and whether it is an ordinary table (not a view, and not a virtual table,
+    whose rootpage is 0)."""
+
+    var name: String
+    var ordinary: Bool
+
+    def __init__(out self, var name: String, ordinary: Bool):
+        self.name = name^
+        self.ordinary = ordinary
+
+
 def _resolve_table(
     conn: _Connection,
     path: String,
     table: Optional[String],
     busy_timeout_ms: Int,
-) raises -> String:
-    """The name `table` has in the database. SQLite matches a table or view
-    name ignoring ASCII case (and so cannot hold two that differ only in
-    case); the names are compared here the same way, byte for byte."""
+) raises -> _Source:
+    """The table or view `table` names in the database. SQLite matches a
+    table or view name ignoring ASCII case (and so cannot hold two that differ
+    only in case); the names are compared here the same way, byte for byte."""
     var stmt = _prepare_one(
         conn,
-        "SELECT name FROM sqlite_schema WHERE type IN ('table', 'view')",
+        "SELECT name, type = 'table' AND rootpage > 0 FROM sqlite_schema"
+        " WHERE type IN ('table', 'view')",
         path,
         table,
         busy_timeout_ms,
@@ -604,7 +649,11 @@ def _resolve_table(
         var p = sqlite3_column_text(stmt.handle, Int32(0))
         var raw = _copy_bytes(p, Int(sqlite3_column_bytes(stmt.handle, Int32(0))))
         if _same_name(raw, want):
-            return String(unsafe_from_utf8=Span(raw))
+            var ordinary = sqlite3_column_int64(stmt.handle, Int32(1)) != 0
+            # A use after the column read: the statement is not finalized
+            # before the read above runs.
+            stmt.finalize()
+            return _Source(String(unsafe_from_utf8=Span(raw)), ordinary)
         rc = sqlite3_step(stmt.handle)
     if rc == SQLITE_DONE:
         raise Error(
@@ -613,6 +662,24 @@ def _resolve_table(
     raise _read_failure(
         path, table, sqlite3_extended_errcode(conn.handle), busy_timeout_ms
     )
+
+
+def _text_is_utf8(
+    conn: _Connection,
+    path: String,
+    table: Optional[String],
+    busy_timeout_ms: Int,
+) raises -> Bool:
+    """Whether the file's text encoding is UTF-8 (`PRAGMA encoding`). A pragma
+    that answers no row reads as not UTF-8, which only writes fewer
+    conditions."""
+    var stmt = _prepare_one(conn, "PRAGMA encoding", path, table, busy_timeout_ms)
+    if sqlite3_step(stmt.handle) != SQLITE_ROW:
+        return False
+    var encoding = _c_string(sqlite3_column_text(stmt.handle, Int32(0)))
+    # A use after the column read: the statement is not finalized before it.
+    stmt.finalize()
+    return encoding == "UTF-8"
 
 
 def _same_name(stored: List[UInt8], asked: String) -> Bool:

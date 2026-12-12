@@ -16,7 +16,10 @@
 #   sqlite_query_identity_corpus
 #     — what makes two scans of a kind different, for core's identity audit
 #   SqliteScanResolver
-#     — the tier-2 resolver of one kind (sqlite_scan_kind.mojo)
+#     — the tier-2 resolver of one kind (sqlite_scan_kind.mojo): it pushes a
+#       table scan's exact conjuncts into the WHERE (sqlite_pushdown.mojo) and
+#       a row limit with no predicate into LIMIT, and `remote_sql` is the
+#       statement an open runs; `pushdown=False` pushes neither
 #   sqlite_table_resolver, sqlite_query_resolver
 #     — the erased resolvers an engine registers
 #   SQLITE_BUSY_TIMEOUT_MS, SQLITE_SCAN_BATCH_ROWS
