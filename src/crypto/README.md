@@ -21,7 +21,12 @@ Byte inputs are `Span[UInt8, _]`; fixed-size outputs are `Array[UInt8, N]`.
 - Helpers: `hex_lower` / `hex_upper`, constant-time comparison
   (`constant_time_eq_32`, `constant_time_eq_n`), zeroizing a buffer.
 - `crypto.cert`: X.509 parsing and chain validation against a root
-  store.
+  store. Three extensions are decoded for a caller that checks a
+  certificate's shape: `x509_subject_alt_names` (DNS names, URIs, IP
+  addresses), `x509_extended_key_usage` (the purposes, with
+  `x509_oid_kp_server_auth` / `x509_oid_kp_client_auth`) and
+  `x509_basic_constraints` (cA and pathLenConstraint); each is None when the
+  certificate does not carry the extension.
 
 It is not a TLS stack (the record layer and handshake are in
 `http_core`). Base64 and base32 are in `encoding`.
