@@ -16,7 +16,9 @@
 #   2. makes the PER-EXECUTION binding with core's `resolve_for_execution` —
 #      the LIVE token is re-read into a COPY, never written back into a plan;
 #   3. calls `open_scan` with the leaf's projection and the conjuncts its
-#      pushdown gate accepts (HINTS — see `ScanRequest`);
+#      pushdown gate accepts (HINTS — see `ScanRequest`), and with the row
+#      count of a `PLAN_LIMIT` (offset 0) directly above a leaf with no filter
+#      (the LIMIT node stays);
 #   4. checks the payload (every needed column, with its declared type; every
 #      batch carrying batch 0's schema — "type" meaning the FULL field type,
 #      decimal (precision, scale) and timestamp zone included, never the bare
@@ -710,9 +712,11 @@ def _resolve_one_leaf(
     resolvers: ScanMorselResolvers,
     scan_registry: ScanRegistry,
     mut snapshots: List[ResolvedScanSnapshot],
+    limit: Int64 = SCAN_REQUEST_NO_LIMIT,
 ) raises:
     """Resolve, open and re-root ONE open-kind scan leaf. See the module
-    header for the five steps."""
+    header for the five steps. `limit` is `ScanRequest.limit`: the row count
+    of a `PLAN_LIMIT` that sits directly above a leaf with no filter."""
     ref sd = plan._scan.value()[]
     ref cached = sd.source.binding_ref()
     if not resolvers.contains(cached.kind_id):
@@ -752,7 +756,7 @@ def _resolve_one_leaf(
     if sd.projection:
         proj = Optional(required.copy())
     var opened = r.open_scan(
-        ScanRequest(exec_binding.copy(), proj^, pred^, SCAN_REQUEST_NO_LIMIT)
+        ScanRequest(exec_binding.copy(), proj^, pred^, limit)
     )
 
     # (4) re-root over the returned Arc. An empty drain becomes ONE 0-row batch
@@ -950,8 +954,22 @@ def resolve_plan_binding_leaves(
     if tag == PLAN_LIMIT:
         if not plan._limit:
             return 0
+        ref lim = plan._limit.value()[]
+        # A LIMIT with no offset directly above an open leaf with no filter
+        # tells the kind how many rows it may stop at; the LIMIT node stays.
+        if (
+            lim.offset == 0
+            and lim.child[].tag == PLAN_SCAN
+            and lim.child[]._scan
+            and not lim.child[]._scan.value()[].filter
+            and _is_open_binding_leaf(lim.child[])
+        ):
+            _resolve_one_leaf(
+                lim.child[], resolvers, scan_registry, snapshots, Int64(lim.n)
+            )
+            return 1
         return resolve_plan_binding_leaves(
-            plan._limit.value()[].child[], resolvers, scan_registry, snapshots
+            lim.child[], resolvers, scan_registry, snapshots
         )
     if tag == PLAN_DISTINCT:
         if not plan._distinct:

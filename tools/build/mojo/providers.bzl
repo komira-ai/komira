@@ -5,9 +5,17 @@ def _include_arg(pkg):
     # `.mojoc`. The artifact itself becomes an input of the action.
     return cmd_args(pkg, format = "-I{}", parent = 1)
 
+def _pkg_arg(pkg):
+    # The package file itself, one `--pkg=` each: what a check of the closure
+    # reads (sbom.bzl). The artifact becomes an input of the action.
+    return cmd_args(pkg, format = "--pkg={}")
+
 # The transitive closure of precompiled packages a consumer must see. The
 # compiler needs the FULL closure on `-I`, not only direct deps.
-MojoPkgTSet = transitive_set(args_projections = {"include": _include_arg})
+MojoPkgTSet = transitive_set(args_projections = {
+    "include": _include_arg,
+    "pkg": _pkg_arg,
+})
 
 MojoInfo = provider(fields = {
     # The definition `pkgs` was built with: this module as buck2 loaded it for
@@ -106,6 +114,13 @@ MojoToolchainInfo = provider(fields = {
     # flags that name and limit its symbols) read it here, so the target
     # platform is decided by the toolchain, never by a second attribute.
     "os": provider_field(str, default = "linux"),
+    # The Mojo compiler package `compiler` and `runtime` are cut from, as its
+    # pin in tools/build/platforms/table.bzl gives it (`mojo_compiler_pin`):
+    # its version, the sha256 of the conda package and the URL it is
+    # downloaded from. A program's SBOM names it (sbom.bzl).
+    "mojo_sha256": provider_field(str),
+    "mojo_url": provider_field(str),
+    "mojo_version": provider_field(str),
 })
 
 # What a `zig_exe` was built for: zig's -target triple of the executable
