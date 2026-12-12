@@ -699,6 +699,18 @@ message WireExtract {
   WireExpr child = 2;
 }
 
+// `DateAddData` — `EXPR_DATE_ADD`, a DATE32 column moved by calendar months
+// (the day of month clamped to the month's last day) and THEN by days. SQL
+// `date_col + INTERVAL ...` and `date_col +/- n` lower to it.
+message WireDateAdd {
+  WireExpr child = 1;
+  // Calendar months to add; negative subtracts. Zero is a meaningful value
+  // (a days-only shift), and proto3 omits it from the bytes.
+  int32 months = 2;
+  // Days to add after the month step; negative subtracts.
+  int32 days = 3;
+}
+
 // `MathFnData` — `EXPR_MATH_FN`, UNARY scalar math (sin / cos / sqrt / asin /
 // radians). Always FLOAT64 out, null in -> null out.
 message WireMathFn {
@@ -1174,6 +1186,9 @@ message WireExpr {
     // stay one apart exactly as every arm above does — see the ordinal
     // warning on the `extract` arm.
     WireRoundDigits round_digits = 28;
+    // Field 29, ARM 28. APPENDED: a reader that predates it skips the unknown
+    // field and refuses the node as having no arm set.
+    WireDateAdd date_add = 29;
   }
 }
 
