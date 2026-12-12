@@ -25,6 +25,31 @@ struct Outcome(Equatable, ImplicitlyCopyable, Writable):
     """Exit 76: no version can repair this; acting further would make it
     worse."""
 
+    @staticmethod
+    def from_code(code: Int) -> Optional[Outcome]:
+        """The outcome of one of the four codes of the contract, `None` for
+        any other code."""
+        if code == 0:
+            return Outcome.SUCCESS
+        if code == 1:
+            return Outcome.FAILURE
+        if code == 75:
+            return Outcome.DEFERRED
+        if code == 76:
+            return Outcome.HALT
+        return None
+
+    @staticmethod
+    def from_exit(code: Optional[Int]) -> Outcome:
+        """How the updater reads a step's end: the four codes by their
+        meaning; any other code, and a step with no code (killed by its
+        timeout or by a signal), is a failure."""
+        if code:
+            var known = Outcome.from_code(code.value())
+            if known:
+                return known.value()
+        return Outcome.FAILURE
+
     def code(self) -> Int:
         """The status a step exits with: 0, 1, 75 or 76."""
         return self._value

@@ -2,12 +2,16 @@ load("@komira//tools/build/mojo:cxx.bzl", "staged_files")
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 load("@komira//tools/build/native:shared.bzl", "native_shared_library")
 
-# The side of hostkeeper's update-hook contract that does not depend on the
-# service a hook updates, ported from the Rust crate `js-update-hook` of
-# komira-ai/jobscheduler: the step names, `Outcome` and `Report` (exit 0, 1,
-# 75, 76 and the JSON last line), the locked state folder and its record, the
-# unit managers for `systemctl` and `launchctl`, the release link swap and the
-# kill-point gate. See __init__.mojo.
+# hostkeeper's update-hook contract, both sides. The hook's side does not
+# depend on the service a hook updates and is ported from the Rust crate
+# `js-update-hook` of komira-ai/jobscheduler: the step names, `Outcome` and
+# `Report` (exit 0, 1, 75, 76 and the JSON last line), the locked state folder
+# and its record, the unit managers for `systemctl` and `launchctl`, the
+# release link swap and the kill-point gate. The updater's side (the lenient
+# reading of the last line, the `next` table, the params writer), the readers
+# of `systemctl show` and `launchctl print`, and the conformance harness
+# (`conformance/`) are ported from the Rust crate `hostkeeper-hook` of
+# komira-ai/hostkeeper. See __init__.mojo.
 
 # The C side: the state folder's calls through descriptors (`openat` without
 # following a link, `fstat`, `flock`, `mkdirat`, `fchown`, `fchmod`,
@@ -37,17 +41,29 @@ mojo_library(
         "//src/json:json",
     ],
     test_srcs = [
+        "tests/test_conformance.mojo",
+        "tests/test_conformance_allow.mojo",
+        "tests/test_conformance_drain.mojo",
+        "tests/test_conformance_example.mojo",
+        "tests/test_conformance_gate.mojo",
+        "tests/test_conformance_refused.mojo",
+        "tests/test_conformance_support.mojo",
         "tests/test_contract.mojo",
         "tests/test_launch_text.mojo",
         "tests/test_launch_units.mojo",
         "tests/test_launch_units_start.mojo",
+        "tests/test_line.mojo",
         "tests/test_link.mojo",
+        "tests/test_next.mojo",
+        "tests/test_params.mojo",
         "tests/test_ports.mojo",
         "tests/test_state_dir.mojo",
         "tests/test_state_lock.mojo",
         "tests/test_state_make.mojo",
         "tests/test_state_record.mojo",
         "tests/test_state_record_files.mojo",
+        "tests/test_unit_text.mojo",
+        "tests/test_unit_text_equality.mojo",
     ],
     test_data = {
         "tests/test_state_record.mojo": glob(["tests/fixtures/*.json"]),
