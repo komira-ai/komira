@@ -98,7 +98,8 @@ int32_t komira_hostkeeper_hook_open_dir_path(const char *path, int32_t pass) {
 
 // The folder `name` of the folder `dirfd`, opened as `pass` says (as in
 // komira_hostkeeper_hook_open_dir_path); a descriptor or -errno.
-int32_t komira_hostkeeper_hook_open_dir_at(int32_t dirfd, const char *name, int32_t pass) {
+int32_t komira_hostkeeper_hook_open_dir_at(int32_t dirfd, const char *name,
+                                           int32_t pass) {
     int fd = openat(dirfd, name, pass ? HOOK_PASS_FLAGS : HOOK_DIR_FLAGS);
     if (fd < 0) return -errno;
     return fd;
@@ -203,8 +204,8 @@ int32_t komira_hostkeeper_hook_fsync(int32_t fd) {
 }
 
 // Syncs the folder `dirfd`, which may be open for search alone: the folder
-// is opened again read-only (as `.` of itself), synced and closed. 0 or
-// -errno.
+// is opened again read-only (as `.` of itself), synced and closed, so the
+// process must be allowed to read it. 0 or -errno.
 int32_t komira_hostkeeper_hook_fsync_dir_at(int32_t dirfd) {
     int fd = openat(dirfd, ".", HOOK_DIR_FLAGS);
     if (fd < 0) return -errno;

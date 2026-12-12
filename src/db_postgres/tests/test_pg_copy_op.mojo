@@ -238,7 +238,8 @@ def _recv_at_least(
     bytes of it are there: a read takes only what has arrived, and a client's
     loopback write is not in the server's socket when it returns on every
     system, so each read that comes short waits for `server_fd` to have more
-    to read."""
+    to read. The wait has no time limit, as a wait for an event does not:
+    bytes that never come are a hang the test's hang limit names."""
     var out = _recv_all(server)
     for _ in range(64):
         if len(out) >= want:
@@ -268,7 +269,10 @@ def _settled(
     A step of the op reads only what has arrived and never waits, and a
     loopback write or close is not in the peer's socket when it returns on
     every system (on macOS the segment can still be on its way), so a test
-    that steps right after the server acts waits here for what it sent."""
+    that steps right after the server acts waits here for what it sent. The
+    wait has no time limit, as a wait for an event does not: an op that
+    stays pending with nothing more to come is a hang the test's hang limit
+    names."""
     var st = first
     for _ in range(64):
         if st != PG_COPY_PENDING:
