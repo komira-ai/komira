@@ -21,6 +21,7 @@ mojo_library(
         "tests/test_arrow_c_data_phase_f.mojo",
         "tests/test_arrow_nested_compute_x3_union_t2.mojo",
         "tests/test_batch_slice_binary.mojo",
+        "tests/test_broadcast_null_string.mojo",
         "tests/test_batch_slice_large_string.mojo",
         "tests/test_column_view_elim_oracle.mojo",
         "tests/test_copy_column_validity.mojo",

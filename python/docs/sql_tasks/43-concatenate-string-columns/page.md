@@ -1,6 +1,6 @@
 # How do I concatenate string columns?
 
-Call `concat` on the columns and the text between them, or `concat_ws` with a separator, in the `SELECT` list.
+Join the columns and the text between them with `||`, or call `concat`, or `concat_ws` with a separator, in the `SELECT` list. `||` gives NULL when any value is NULL; `concat` and `concat_ws` skip a NULL value.
 
 <!-- include example.sql -->
 ```sql
@@ -22,6 +22,12 @@ ORDER BY id;
 SELECT id, concat_ws(' ', first, middle, last) AS name
 FROM read_csv('people.csv')
 ORDER BY id;
+
+-- || joins two values and gives NULL when either is NULL: Bo has no middle
+-- initial, so the whole name is NULL.
+SELECT id, first || ' ' || middle || ' ' || last AS name
+FROM read_csv('people.csv')
+ORDER BY id;
 ```
 
 Output:
@@ -37,6 +43,10 @@ id	name
 id	name
 1	Ana Q Diaz
 2	Bo Lee
+3	Cy R Ito
+id	name
+1	Ana Q Diaz
+2	NULL
 3	Cy R Ito
 ```
 
@@ -77,7 +87,7 @@ s.close();
 
 ## Notes
 
-- This form is partial: the `||` operator, the spelling most SQL uses, is refused by name today (`probe_pipe_operator.sql` holds the refusal). DuckDB's `a || b` is NULL when either side is NULL, and the engine cannot yet return a NULL string to do the same (komira-ai/komira#2373). `concat` gives the same answer wherever no value is NULL.
+- `a || b` is NULL when either side is NULL, as in DuckDB, so Bo's name in the last query is NULL. A side that is not a string is refused by name: DuckDB casts it to text, and here you write `CAST(x AS VARCHAR)`.
 - The input file is made in the example itself: `COPY (<query of literal rows>) TO 'people.csv' (FORMAT csv, HEADER true, QUOTE '')` writes the file and answers one column, `Count`, with the number of rows it wrote (3).
 - `QUOTE ''` makes `COPY` write no quotes, so Bo's empty middle initial is an empty field, which `read_csv` reads back as NULL. With the default quote `COPY` writes it as `""`, which reads back as an empty string, and `concat_ws` keeps an empty string: Bo's name would have two spaces. A literal NULL string is refused today in a query of literal rows.
 - `concat` joins its arguments as they are and skips a NULL one. `concat_ws(sep, ...)` puts `sep` between the values and skips a NULL one together with its separator, so Bo's name has one space, not two.

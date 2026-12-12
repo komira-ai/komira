@@ -1892,9 +1892,9 @@ struct ColExpr(Movable, Writable):
 
         ⛔ NULL ARGUMENTS ARE SKIPPED, NOT PROPAGATED, matching DuckDB v1.5.3's
         `concat` — `concat('a', NULL)` is `'a'` and `concat(NULL, NULL)` is the
-        EMPTY STRING. ⚠ THAT IS **NOT** SQL `||`, which IS null-propagating;
-        this engine has no `||` at all, so there is nothing here to confuse it
-        with, but a reader arriving from SQL will expect the other rule.
+        EMPTY STRING. ⚠ THAT IS **NOT** SQL `||`, which IS null-propagating:
+        `||` is `concat_null_propagating` (plan_expr/scalar_desugar), a CASE
+        around this node, and a reader arriving from SQL expects that rule.
 
         ⚠ TWO OPERANDS ONLY, FROM THIS DOOR. The node itself is variadic
         (`Expr.concat(args)` takes any number); a fluent method has one

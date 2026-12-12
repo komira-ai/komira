@@ -9,7 +9,8 @@
 #      float keeps a plain division; `//` over integers is `BIN_DIV` and over
 #      a float or DECIMAL is the zero-guarded CASE; `%` is `BIN_MOD`.
 #   2. `^` is `pow`, `^@` is starts_with over a literal (a column pattern is
-#      refused), `||` is refused by name, LIKE / NOT LIKE / ILIKE lower the
+#      refused), `||` is the NULL-propagating CASE over `concat` (a chain is one
+#      CASE; a non-STRING operand is refused by name), LIKE / NOT LIKE / ILIKE lower the
 #      pattern and the column for ILIKE.
 #   3. Unary operators map to their own IR op (`-`, `@`, NOT, IS [NOT] NULL).
 #   4. A NULL comparison operand binds on the right whatever side it was
@@ -146,7 +147,53 @@ def test_power_starts_with_concat_and_like() raises:
     )
     _check(
         "SELECT s || 'x' FROM t",
-        "ERR: SQL not supported: the `||` string-concatenation operator. DuckDB's `||` PROPAGATES NULL (`'a' || NULL` is NULL) where this engine's only concatenation, `concat()`, SKIPS a NULL operand (`concat('a', NULL)` is 'a'), and answering one for the other would be wrong on every row with a NULL. The missing primitive is a STRING-typed NULL value in the plan (the CASE that would propagate the NULL has no string NULL to return). `concat(a, b)` is served for the NULL-skipping answer, and is EXACT wherever neither operand can be NULL."
+        "Project(exprs=[When(WHEN UnaryOp(IS_NULL, ColRef(s)) THEN Literal(ScalarValue(null, utf8)), ELSE StringFnN(op=0, n=2, ColRef(s), Literal(ScalarValue(utf8, \"x\"))))])\n"
+        "  Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+    _check(
+        "SELECT s || ' ' || j AS c FROM t",
+        "Project(exprs=[Alias(When(WHEN BinaryOp(OR, UnaryOp(IS_NULL, ColRef(s)), UnaryOp(IS_NULL, ColRef(j))) THEN Literal(ScalarValue(null, utf8)), ELSE StringFnN(op=0, n=3, ColRef(s), Literal(ScalarValue(utf8, \" \")), ColRef(j))), \"c\")])\n"
+        "  Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+    _check(
+        "SELECT 'a' || 'b' AS c FROM t",
+        "Project(exprs=[Alias(StringFnN(op=0, n=2, Literal(ScalarValue(utf8, \"a\")), Literal(ScalarValue(utf8, \"b\"))), \"c\")])\n"
+        "  Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+    _check(
+        "SELECT 'a' || NULL AS c FROM t",
+        "Project(exprs=[Alias(When(WHEN UnaryOp(IS_NULL, Literal(ScalarValue(null, utf8))) THEN Literal(ScalarValue(null, utf8)), ELSE StringFnN(op=0, n=2, Literal(ScalarValue(utf8, \"a\")), Literal(ScalarValue(null, utf8)))), \"c\")])\n"
+        "  Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+    _check(
+        "SELECT NULL || s AS c FROM t",
+        "Project(exprs=[Alias(When(WHEN BinaryOp(OR, UnaryOp(IS_NULL, Literal(ScalarValue(null, utf8))), UnaryOp(IS_NULL, ColRef(s))) THEN Literal(ScalarValue(null, utf8)), ELSE StringFnN(op=0, n=2, Literal(ScalarValue(null, utf8)), ColRef(s))), \"c\")])\n"
+        "  Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+    _check(
+        "SELECT NULL || NULL AS c FROM t",
+        "Project(exprs=[Alias(When(WHEN BinaryOp(OR, UnaryOp(IS_NULL, Literal(ScalarValue(null, utf8))), UnaryOp(IS_NULL, Literal(ScalarValue(null, utf8)))) THEN Literal(ScalarValue(null, utf8)), ELSE StringFnN(op=0, n=2, Literal(ScalarValue(null, utf8)), Literal(ScalarValue(null, utf8)))), \"c\")])\n"
+        "  Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+    # concat() keeps its own NULL-skipping node, with no CASE around it, and
+    # is an operand of `||` like any string expression.
+    _check(
+        "SELECT concat(s, j) AS c FROM t",
+        "Project(exprs=[Alias(StringFnN(op=0, n=2, ColRef(s), ColRef(j)), \"c\")])\n"
+        "  Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+    _check(
+        "SELECT concat(s, j) || s AS c FROM t",
+        "Project(exprs=[Alias(When(WHEN BinaryOp(OR, UnaryOp(IS_NULL, StringFnN(op=0, n=2, ColRef(s), ColRef(j))), UnaryOp(IS_NULL, ColRef(s))) THEN Literal(ScalarValue(null, utf8)), ELSE StringFnN(op=0, n=2, StringFnN(op=0, n=2, ColRef(s), ColRef(j)), ColRef(s))), \"c\")])\n"
+        "  Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+    _check(
+        "SELECT k || NULL FROM t",
+        "ERR: SQL not supported: the `||` operator over a non-STRING operand. DuckDB casts it to VARCHAR; this engine's concat takes STRING operands only, so cast it first with CAST(x AS VARCHAR)",
+    )
+    _check(
+        "SELECT k || s FROM t",
+        "ERR: SQL not supported: the `||` operator over a non-STRING operand. DuckDB casts it to VARCHAR; this engine's concat takes STRING operands only, so cast it first with CAST(x AS VARCHAR)",
     )
     _check(
         "SELECT s LIKE 'a%' AS l1, s NOT LIKE 'a%' AS l2, s ILIKE 'A%' AS l3 FROM t",

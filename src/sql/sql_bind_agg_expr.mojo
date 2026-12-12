@@ -38,7 +38,8 @@ from sql.sql_bind_names import _group_has
 from sql.sql_bind_ops import (
     _map_unop, _bind_sql_operator, _bind_like, _post_agg_typing_schema,
     _BARE_NULL_REFUSAL, _sx_is_big_int, _big_int_literal_refusal, _is_null_comparison,
-    _null_comparison, _map_aggfunc,
+    _null_comparison, _map_aggfunc, CONCAT_NULL_LEFT, CONCAT_NULL_RIGHT,
+    _concat_null_operands, _string_null_operand,
 )
 from sql.sql_bind_scope import (
     CteScope, _date_to_days, BindScope, _resolve_col,
@@ -601,6 +602,15 @@ def _extract_and_bind_post_agg(
                     sx._binary.value().right[], input_schema, scope, group_names, agg_out_names, agg_exprs, agg_counter, catalog, cte_scope, prebound
                 ))
             raise Error(_BARE_NULL_REFUSAL)
+        var concat_nulls = _concat_null_operands(sx)
+        if concat_nulls != 0:
+            var cl = _string_null_operand() if (concat_nulls & CONCAT_NULL_LEFT) != 0 else _extract_and_bind_post_agg(
+                sx._binary.value().left[], input_schema, scope, group_names, agg_out_names, agg_exprs, agg_counter, catalog, cte_scope, prebound
+            )
+            var cr = _string_null_operand() if (concat_nulls & CONCAT_NULL_RIGHT) != 0 else _extract_and_bind_post_agg(
+                sx._binary.value().right[], input_schema, scope, group_names, agg_out_names, agg_exprs, agg_counter, catalog, cte_scope, prebound
+            )
+            return _bind_sql_operator(sx.op, cl^, cr^, input_schema)
         if sx.op == SXOP_MOD:
             raise Error(_post_agg_unlowered(
                 String("`%` (modulo)"), String("`sum(v) % 3`, `HAVING g % 2 = 1`"),

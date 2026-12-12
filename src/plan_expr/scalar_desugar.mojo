@@ -9,7 +9,7 @@
 # member here: each is a CASE / comparison / arithmetic tree over nodes that
 # already exist. Both the SQL binder (`sdk.sql_binder`, one `_bind_*`
 # per `FNK_DESUGAR` row) and the untyped Mojo door (`ColExpr`) need a NAME for
-# each of them.
+# each of them. The `||` operator (`concat_null_propagating`) is built here too.
 #
 # ★ ONE BUILDER, TWO DOORS. The SQL binder binds its arguments and calls
 # the function below; `ColExpr.fill_null` / `coalesce(...)` / `.is_nan()` /
@@ -37,6 +37,9 @@ from plan_expr.expr import (
     Expr,
     WhenCaseData,
     EXPR_LITERAL,
+    EXPR_WHEN,
+    EXPR_STRING_FN_N,
+    STRFNN_CONCAT,
     BIN_ADD, BIN_SUB, BIN_MUL, BIN_DIV,
     BIN_EQ, BIN_LT, BIN_LE, BIN_GT, BIN_GE,
     BIN_AND, BIN_OR,
@@ -109,6 +112,81 @@ def coalesce_of(var args: List[Expr]) -> Expr:
             )
         )
     return Expr.when(cases^, args[n - 1].copy())
+
+
+def _is_non_null_string_literal(e: Expr) -> Bool:
+    """A string literal, `''` included: it can never be NULL."""
+    return e.tag == EXPR_LITERAL and e.literal_value().is_string()
+
+
+def _is_concat_null_propagating_shape(e: Expr) -> Bool:
+    """The tree `concat_null_propagating` builds: one WHEN whose THEN is the
+    string-typed NULL literal, over a `concat` ELSE."""
+    if e.tag != EXPR_WHEN or e.when_num_cases() != 1:
+        return False
+    ref result_ref = e.when_case_result_ref(0)
+    if (
+        result_ref.tag != EXPR_LITERAL
+        or not result_ref.literal_value().is_null_string()
+    ):
+        return False
+    ref default_ref = e.when_default_ref()
+    return (
+        default_ref.tag == EXPR_STRING_FN_N
+        and default_ref.string_fn_n_op() == STRFNN_CONCAT
+    )
+
+
+def _absorb_concat_operand(
+    var operand: Expr, mut conds: List[Expr], mut args: List[Expr]
+):
+    """Add one `||` operand to the CASE under construction.
+
+    An operand that is itself the CASE this file builds contributes its
+    condition and splices its `concat` arguments in place (`concat` is never
+    NULL, so that CASE is NULL exactly when its condition holds). Any other
+    operand is one argument, with an IS NULL test unless it is a string
+    literal."""
+    if _is_concat_null_propagating_shape(operand):
+        conds.append(operand.when_case_condition_ref(0).copy())
+        ref inner = operand.when_default_ref()
+        for i in range(inner.string_fn_n_num_args()):
+            args.append(inner.string_fn_n_arg_ref(i).copy())
+        return
+    if not _is_non_null_string_literal(operand):
+        conds.append(Expr.unary(UN_IS_NULL, operand.copy()))
+    args.append(operand^)
+
+
+def concat_null_propagating(var lhs: Expr, var rhs: Expr) -> Expr:
+    """`lhs || rhs`, NULL when either operand is NULL (DuckDB's `||`), unlike
+    `concat`, which skips NULLs and is never NULL:
+
+        CASE WHEN <x IS NULL OR ...> THEN NULL(string)
+             ELSE concat(<operands, left to right>) END
+
+    One IS NULL test per operand that is not a string literal. With no such
+    operand the answer is the bare `concat`, since it cannot be NULL.
+
+    A chain is ONE CASE: `a || ' ' || b` is `CASE WHEN a IS NULL OR b IS NULL
+    THEN NULL ELSE concat(a, ' ', b) END`, because an operand that is this
+    function's own CASE gives up its condition and arguments (see
+    `_absorb_concat_operand`) instead of being nested and tested again.
+    """
+    var conds = List[Expr]()
+    var args = List[Expr]()
+    _absorb_concat_operand(lhs^, conds, args)
+    _absorb_concat_operand(rhs^, conds, args)
+    if len(conds) == 0:
+        return Expr.concat(args^)
+    var cond = conds[0].copy()
+    for i in range(1, len(conds)):
+        cond = Expr.binary(BIN_OR, cond^, conds[i].copy())
+    var cases = List[WhenCaseData]()
+    cases.append(
+        WhenCaseData(cond^, Expr.literal(ScalarValue.null_string()))
+    )
+    return Expr.when(cases^, Expr.concat(args^))
 
 
 def greatest_least_of(greatest: Bool, var a: Expr, var b: Expr) -> Expr:
@@ -294,11 +372,10 @@ def year_derived_of(which: UInt8, var child: Expr) -> Expr:
         # is not true, so the ELSE fires. DuckDB's `era(NULL)` is NULL, and
         # only a fixture with NULL rows can see the difference.
         #
-        # ⚠ A TYPED NULL LITERAL IS EXPRESSIBLE HERE AND ONLY BECAUSE THE
-        # BRANCHES ARE INT64. `broadcast_scalar`'s null arm has exactly two
-        # types — float64 and int64 — so the same shape is NOT available to a
-        # string-valued CASE, which is why `dayname`/`monthname` are still
-        # unbound (they need `CASE ... ELSE <string NULL>`).
+        # ⚠ THE TYPED NULL LITERAL HERE IS INT64 BECAUSE THE BRANCHES ARE.
+        # A string-valued CASE takes `ScalarValue.null_string()` instead
+        # (`concat_null_propagating` above); `dayname`/`monthname` are still
+        # unbound, and that shape is the one they would use.
         var ecases = List[WhenCaseData]()
         ecases.append(
             WhenCaseData(

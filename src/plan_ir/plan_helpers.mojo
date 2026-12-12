@@ -1150,6 +1150,9 @@ def _write_scalar_fingerprint[W: Writer](mut writer: W, sv: ScalarValue):
     # a key (they are the same value, and an ELSE-less CASE binds one, so CSE
     # on them matters); `null(int64)` and `null(utf8)` are different output
     # column types and must not.
+    elif sv.is_null_string():
+        writer.write(String("L:n:utf8"))
+        return
     elif sv.is_null():
         writer.write(String("L:n:") + String(sv.null_type()))
         return

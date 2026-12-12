@@ -3066,6 +3066,18 @@ def broadcast_scalar(
         # `dtype` is the `DTYPE_NONE` null discriminant) fell through to the
         # "default zero int64" tail below, SILENTLY producing valid 0s instead of
         # NULLs.
+        if sv.is_null_string():
+            # A string-typed NULL: `num_rows` rows, every one NULL. The rows
+            # carry no bytes, so the values are empty and every validity bit
+            # is cleared.
+            var empties = List[String]()
+            var valid = List[Bool]()
+            for _ in range(num_rows):
+                empties.append(String(""))
+                valid.append(False)
+            return Column.from_string(
+                StringArray.from_strings_with_validity(empties, valid)
+            )
         if sv.null_type() == DType.float64:
             var arr_f = PrimitiveArray[DType.float64].allocate_nullable(num_rows)
             for i in range(num_rows):

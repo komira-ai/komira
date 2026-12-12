@@ -470,8 +470,7 @@ def _bind_nullif(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: SqlCata
     The THEN is a typed NULL whose type comes from the operands: FLOAT64 when
     either is a float (the integer literal among them promoted), else INT64,
     since every arm must share one type. A string operand is refused by name:
-    this IR has no string-typed NULL literal, so `nullif('a', 'a')` has no
-    expressible answer.
+    the string form (a THEN of `ScalarValue.null_string()`) is not bound here.
 
     `nullif(NULL, 1)`: the comparison is NULL, so no branch fires and the ELSE
     returns `a`, which is NULL, as in DuckDB.
@@ -486,13 +485,8 @@ def _bind_nullif(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: SqlCata
     var nb = _bind_scalar(nargs[1], schema, scope, catalog, cte_scope, prebound)
     if _bound_expr_is_string(na, schema) or _bound_expr_is_string(nb, schema):
         raise Error(
-            "SQL not supported: nullif() over a STRING operand. Its THEN arm"
-            " is a typed NULL and this IR has no string-typed NULL literal"
-            " (`ScalarValue.null` takes a DType, and the engine's scalar"
-            " broadcast, `broadcast_scalar` in column_kernels, builds"
-            " an all-NULL column for float64 and int64 only), so there is no"
-            " value to return for the matching rows. The numeric form is"
-            " served."
+            "SQL not supported: nullif() over a STRING operand. The numeric"
+            " form is served; the string form is not bound yet."
         )
     var is_f = _bound_expr_is_float(na, schema) or _bound_expr_is_float(nb, schema)
     if is_f:
