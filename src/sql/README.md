@@ -173,6 +173,15 @@ the expression binder, one module each, in name order:
   DuckDB.
 - `sql_bind_qualify` rewrites a `QUALIFY` predicate's SELECT aliases into
   their items for the window binder.
+- `sql_bind_window_group` runs the windows of a SELECT that aggregates over
+  the groups: one aggregate computes the SELECT items, the columns the windows
+  name (each must be a group key) and each computed window key, then the windows
+  run over its output. A window key there may be an expression that starts with
+  a call, such as `rank() OVER (ORDER BY count(*) DESC, g)` (`sql_window_keys`);
+  in a SELECT that does not aggregate a computed key is refused by name at parse.
+  A statement `ORDER BY` key the list does not produce is carried through the
+  aggregate to the sort. Beside aggregation, a window nested in an expression or
+  an `ORDER BY` key, `QUALIFY` and `*` are refused by name.
 - `sql_bind_window_order` binds window functions with their `PARTITION BY` and
   `ORDER BY` (each window order key may carry `NULLS FIRST` / `NULLS LAST`; an
   unwritten one is the derived default), and the statement-level `ORDER BY`
