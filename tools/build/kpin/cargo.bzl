@@ -69,7 +69,7 @@ kpin_cargo_rule = rule(
         "sizes": attrs.source(),
         # The platform `cargo_metadata` was filtered for (`--filter-platform`).
         "target": attrs.string(default = "x86_64-unknown-linux-gnu"),
-        "toolchain": attrs.toolchain_dep(default = "toolchains//:rust", providers = [RustToolchainInfo]),
+        "toolchain": attrs.toolchain_dep(default = "toolchains//:komira_rust", providers = [RustToolchainInfo]),
         "_kpin": attrs.exec_dep(default = "komira//tools/build/kpin:kpin"),
     },
 )
