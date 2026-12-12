@@ -10,18 +10,20 @@ environment, once. Apps push stale-view signals into the shares they own, and
 list and close their own sockets, with their service token. The relay keeps
 nothing but in-memory state that clients and apps rebuild after a restart.
 
-- `ws_frame`: the RFC 6455 frame codec. Client frames are decoded and
-  unmasked; an unmasked client frame, an RSV bit, or a payload over
-  `WS_MAX_PAYLOAD_BYTES` (16 MiB) is a decode error. Server frames are
-  encoded unmasked with FIN set; `encode_close_code` writes a CLOSE with a
-  status code. Fragments are not reassembled.
+The RFC 6455 frame codec and the accept key are
+[`websocket`](https://github.com/komira-ai/komira/blob/main/src/websocket/README.md)'s: the relay decodes client frames with
+its `decode_frame` (an unmasked client frame, an RSV bit, or a payload over
+`WS_MAX_PAYLOAD_BYTES`, 16 MiB, is a decode error; fragments are not
+reassembled) and encodes server frames with its `encode_frame`,
+`encode_close_code` and `encode_pong`.
+
 - `ws_handshake`: the opening handshake. `parse_connect` checks
   `GET /v1/connect` with `Upgrade: websocket`, `upgrade` in `Connection`, a
   `Sec-WebSocket-Key` of 16 bytes (else `bad_upgrade`), version 13 (else
   `bad_version`), and a `Sec-WebSocket-Protocol` list offering
   `komira-relay.v1` and exactly one `ticket.<JWS>` (else `ticket_missing`).
-  The query string is never read. `compute_accept_key` is RFC 6455 section
-  4.2.2 over `crypto`'s SHA-1 and `encoding`'s base64.
+  The query string is never read. The 101 carries `websocket`'s
+  `compute_accept_key`.
 - `relay_ticket`: the grammars of an app name, a share id, a ticket id and a
   subject; `TicketPolicy` (issuer, audience, environment id, leeway);
   `check_ticket`, which verifies the JWS with `jose` (`typ`
@@ -68,13 +70,7 @@ timeouts, a readiness poller, and the `relay_server` binary.
 
 Everything is exported from `relay`:
 
-- Frames: `WsFrame(opcode, fin, payload)` with `is_data()`, `is_close()`,
-  `is_ping()`, `is_pong()`; `decode_frame(buf) -> WsDecodeResult` (`state` is
-  `WS_DECODE_FRAME`, `WS_DECODE_NEED_MORE` or `WS_DECODE_ERROR`; `consumed`
-  and `frame`); `encode_frame(opcode, payload)`, `encode_text(payload)`,
-  `encode_close()`, `encode_close_code(code)`, `encode_pong(payload)`; the
-  `WS_OP_*` opcodes.
-- Handshake: `compute_accept_key(key)`, `parse_connect(head,
+- Handshake: `parse_connect(head,
   max_ticket_bytes) -> ConnectRequest` (`code`, `sec_key`, `ticket`),
   `build_accept_response(accept)`, `build_reject_response(status_line,
   reason, extra_header)`, `CONNECT_PATH`, `RELAY_SUBPROTOCOL`.
@@ -113,14 +109,11 @@ No pointer type appears in the public surface.
 Every example below runs as a test when the package is built. Only the last
 opens a socket: a listener on 127.0.0.1, port 0.
 
-The handshake: the accept key of RFC 6455's example key, and a connect
-request read for its key and ticket:
+The handshake: a connect request read for its key and ticket:
 
 <!-- mojo-hidden from std.testing import assert_equal -->
 ```mojo
-from relay import TICKET_MAX_BYTES, compute_accept_key, parse_connect
-
-assert_equal(compute_accept_key("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")
+from relay import TICKET_MAX_BYTES, parse_connect
 
 var req = parse_connect(
     "GET /v1/connect HTTP/1.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
@@ -132,15 +125,14 @@ assert_equal(req.code, "ok")
 assert_equal(req.ticket, "h.p.s")
 ```
 
-A client frame decoded (RFC 6455 section 5.7's masked "Hello"), then routed
-through a table that has a host and two joiners. The fds are placeholders: the
+A client frame decoded with `websocket`'s codec (RFC 6455 section 5.7's
+masked "Hello"), then routed through a table that has a host and two joiners. The fds are placeholders: the
 table stores them and never uses them.
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo
-from relay import (
-    ROLE_HOST, ROLE_JOINER, WS_DECODE_FRAME, WS_OP_TEXT, RelayRegistry, decode_frame,
-)
+from relay import ROLE_HOST, ROLE_JOINER, RelayRegistry
+from websocket import WS_DECODE_FRAME, WS_OP_TEXT, decode_frame
 
 var wire: List[UInt8] = [0x81, 0x85, 0x37, 0xFA, 0x21, 0x3D, 0x7F, 0x9F, 0x4D, 0x51, 0x58]
 var decoded = decode_frame(Span[UInt8](wire))

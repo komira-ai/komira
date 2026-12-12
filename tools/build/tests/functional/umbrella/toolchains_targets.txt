@@ -1,7 +1,7 @@
 toolchains//:cxx
 toolchains//:cxx_no_default_deps
+toolchains//:komira_rust
 toolchains//:mojo
 toolchains//:mojo_linux_x86_64
 toolchains//:mojo_proto
 toolchains//:python_bootstrap
-toolchains//:rust

@@ -52,7 +52,7 @@ Output:
 
 - komira reads and filters the file; the database's driver does the load. `to_reader()` gives the answer as Arrow record batches, so the Python side holds the rows of one batch at a time, where `to_arrow()` would hold them all. The file here has 12,000 rows to stay small; the shape is the same for a larger one.
 - Each batch is inserted with one `executemany`, inside the transaction the driver opens on the first insert; the `commit` at the end makes the load one transaction.
-- komira has no database connector yet, so the write goes through the driver: komira-ai/komira#2335 tracks writing to a database table from komira itself.
+- komira reads a SQLite table (`komira.read_sql_table`) but has no database write yet, so the write goes through the driver: komira-ai/komira#2335 tracks writing to a database table from komira itself.
 - komira cannot yet load the file itself: `probe_native_attach.py` beside this page tries `ATTACH` through komira and must fail with the line in `probe_native_attach.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
 
 ### Postgres

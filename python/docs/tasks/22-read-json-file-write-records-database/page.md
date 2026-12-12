@@ -61,7 +61,7 @@ Output:
 ## Notes
 
 - komira reads newline-delimited JSON (one object per line) with flat values today. A file that is one array of records, or records with nested objects, is not read yet: komira-ai/komira#2338.
-- komira has no database connector yet, so the write goes through the driver: komira-ai/komira#2335 tracks writing to a database table from komira itself.
+- komira reads a SQLite table (`komira.read_sql_table`) but has no database write yet, so the write goes through the driver: komira-ai/komira#2335 tracks writing to a database table from komira itself.
 - komira cannot yet write the rows itself: `probe_native_insert.py` beside this page tries `INSERT INTO ... SELECT` through komira and must fail with the line in `probe_native_insert.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
 
 ### Postgres
