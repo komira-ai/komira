@@ -171,6 +171,34 @@ except e:
 assert_true(why.startswith(String(LIBKOMIRA_NOT_LOADED) + ": cannot open libkomira at no/such/libkomira.so: "))
 ```
 
+An answer written in each format the program writes, with `format_table`, `format_csv` and
+`arrow_stream`:
+
+```mojo
+from sql_shell import SqlShell, arrow_stream, format_csv, format_table
+from std.testing import assert_equal
+
+with open("cars.csv", "w") as f:
+    f.write("car,seats\nvan,8\ncab,4\n")
+
+var shell = SqlShell()
+var cars = shell.run("SELECT car, seats FROM read_csv('cars.csv') ORDER BY seats")
+assert_equal(
+    format_table(cars),
+    "+-----+-------+\n| car | seats |\n+-----+-------+\n"
+    + "| cab |     4 |\n| van |     8 |\n+-----+-------+\n(2 rows)\n",
+)
+assert_equal(format_csv(cars), "car,seats\ncab,4\nvan,8\n")
+# One Arrow IPC stream: it opens with a message's continuation marker
+# (0xFFFFFFFF) and closes with the end-of-stream marker (0xFFFFFFFF, then 0).
+var stream = arrow_stream(cars^)
+var n = len(stream)
+for i in range(4):
+    assert_equal(stream[i], UInt8(0xFF))
+    assert_equal(stream[n - 8 + i], UInt8(0xFF))
+    assert_equal(stream[n - 4 + i], UInt8(0))
+```
+
 `run_cli`, what `komira-sql` does, with its output kept in memory:
 
 ```mojo
@@ -196,7 +224,7 @@ assert_equal(String(from_utf8_lossy=Span(streams.out)), "Count\n2\nkm\n13\n")
 
 | test | what it proves |
 |---|---|
-| `test_cli` | `run_cli` in process against libkomira: each format's exact output, a script with `COPY`, `CREATE TABLE AS` and `CREATE OR REPLACE`, the REPL from a pipe, refusals with their step, code and position, the command lines it refuses, a library and a file that do not open, and Ctrl-C before a statement |
+| `test_cli` | `run_cli` in process against libkomira: each format's exact output, a script with `COPY`, `CREATE TABLE AS` and `CREATE OR REPLACE`, the REPL from a pipe, the REPL's prompts on a terminal, refusals with their step, code and position, the command lines it refuses, a library and a file that do not open, and Ctrl-C before a statement |
 | `test_corpus_slice` | the first 200 cases of the SQL conformance corpus, in byte order of `<corpus>/<case>`, run through the engine's `run_sql` in process and through the shell and the plan door, answer the same canonical text or are refused with the same text, and the shell's refusals are exactly the slice's lines of the corpus's `refusals.tsv` |
 | `test_input` | lines of a pipe one at a time, a last line with no LF, the end of the input, a SIGINT while waiting, and a descriptor that cannot be read |
 | `test_interrupt` | the SIGINT latch counts each SIGINT and a mark sees those after it; a run the stand-in of ABI 1.12 holds is cancelled by a SIGINT after the mark, and one with no SIGINT is not |

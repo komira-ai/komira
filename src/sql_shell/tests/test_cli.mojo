@@ -22,8 +22,12 @@
 #   * test_the_repl_reads_its_input: statements over several lines and two on
 #     one line run as their `;` arrive; a refusal is written and the next
 #     statement runs; a statement opened by a comment over two lines runs;
-#     the text after the last `;` runs at the end of the input; no prompt is written to an input that is not a terminal;
-#     status 0.
+#     the text after the last `;` runs at the end of the input; no prompt is
+#     written to an input that is not a terminal; status 0.
+#   * test_the_repl_prompts_on_a_terminal: with the input taken as a
+#     terminal, the REPL writes `komira> ` before a statement, `   ...> `
+#     while one is unfinished, and `komira> ` again once it has answered; a
+#     Ctrl-C at the prompt writes a newline and a fresh prompt.
 #   * test_command_line_refusals: an unknown flag, a word that is not a flag,
 #     a flag without its value, one given twice, `-c` with `-f` and an
 #     unknown format are each refused naming it, with status 2; `--help`
@@ -236,6 +240,34 @@ def test_the_repl_reads_its_input() raises:
     assert_equal(nothing.err, "")
 
 
+def test_the_repl_prompts_on_a_terminal() raises:
+    var trips = _trips()
+    var fd = _input(
+        "SELECT count(*)\n  AS n FROM read_csv('" + trips + "');\n"
+        + "SELECT 1 AS one FROM read_csv('" + trips + "') LIMIT 1;\n"
+    )
+    var latch = SigintLatch()
+    var streams = ShellStreams(fd.read_end.raw(), -1, -1)
+    assert_false(streams.terminal)
+    streams.terminal = True
+    assert_equal(run_cli(["--format", "csv"], streams, latch), EXIT_OK)
+    assert_equal(
+        String(from_utf8_lossy=Span(streams.out)),
+        "komira>    ...> n\n3\nkomira> one\n1\nkomira> ",
+    )
+    assert_equal(streams.err, "")
+    _ = fd^
+
+    var cut_fd = _input("SELECT 7 AS seven FROM read_csv('" + trips + "') LIMIT 1;\n")
+    var cut_latch = SigintLatch()
+    _sigint()
+    var cut = ShellStreams(cut_fd.read_end.raw(), -1, -1)
+    cut.terminal = True
+    assert_equal(run_cli(["--format", "csv"], cut, cut_latch), EXIT_OK)
+    assert_equal(String(from_utf8_lossy=Span(cut.out)), "komira> \nkomira> seven\n7\nkomira> ")
+    _ = cut_fd^
+
+
 def test_command_line_refusals() raises:
     var cases: List[List[String]] = [
         ["--bogus"],
@@ -349,4 +381,5 @@ def main() raises:
     suite.test[test_command_line_refusals]()
     suite.test[test_ctrl_c_before_a_statement]()
     suite.test[test_output_to_a_descriptor]()
+    suite.test[test_the_repl_prompts_on_a_terminal]()
     suite^.run()

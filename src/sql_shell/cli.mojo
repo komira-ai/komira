@@ -190,6 +190,10 @@ struct ShellStreams(Movable):
     """What was written to the output, when `out_fd` is -1."""
     var err: String
     """What was written to the error stream, when `err_fd` is -1."""
+    var terminal: Bool
+    """Whether the input is a terminal, which the REPL writes its prompts
+    to the output for (and a newline after a Ctrl-C at one). Set from
+    isatty(`input_fd`) when the streams are made."""
 
     def __init__(out self, input_fd: Int32, out_fd: Int32, err_fd: Int32):
         self.input_fd = input_fd
@@ -197,6 +201,7 @@ struct ShellStreams(Movable):
         self.err_fd = err_fd
         self.out = List[UInt8]()
         self.err = String("")
+        self.terminal = is_terminal(input_fd)
 
     @staticmethod
     def process() -> ShellStreams:
@@ -375,7 +380,7 @@ def _repl(
     latch: SigintLatch,
 ) raises -> Int:
     """Reads statements from the input and runs each; the exit status."""
-    var terminal = is_terminal(streams.input_fd)
+    var terminal = streams.terminal
     var input = ShellInput(streams.input_fd)
     var pending = String("")
     var idle = latch.start()
