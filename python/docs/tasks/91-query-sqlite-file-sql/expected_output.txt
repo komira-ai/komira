@@ -1,0 +1,5 @@
+{'title': 'Engines', 'author': 'Ada', 'pages': 340}
+{'title': 'Loops', 'author': 'Ada', 'pages': 210}
+{'title': 'Trees', 'author': 'Bo', 'pages': 210}
+{'title': 'Notes', 'author': 'Ada', 'pages': 120}
+[{'title': 'Engines', 'author': 'Ada', 'pages': 340}, {'title': 'Loops', 'author': 'Ada', 'pages': 210}, {'title': 'Notes', 'author': 'Ada', 'pages': 120}]

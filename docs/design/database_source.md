@@ -1,6 +1,6 @@
 # Database sources: reading a SQLite, Postgres or MySQL table or query result into a frame
 
-Status: design, not built. Nothing in this document exists in code unless it is marked **EXISTS**.
+Status: design, partly built: slices 1 and 2 of [Slices](#slices) are built (SQLite, through `read_sql`, `read_sql_query` and `read_sql_table`); the rest is not. Nothing else in this document exists in code unless it is marked **EXISTS**.
 **PROPOSED** marks what this design adds. Statements marked *(inferred)* are reasoning, not something
 read in code or in a specification. Statements marked *(to confirm)* are DuckDB, pandas or polars
 behaviour that this document read from that project's documentation but has not run against the
@@ -52,15 +52,15 @@ hands the password to the library under a generated credential name
 
 A user keeps data in an operational database and wants to work on it with komira: join it with Parquet
 files, aggregate it, or take a query's result as a frame. Five common tasks in
-[docs/tasks/catalogue.json](../tasks/catalogue.json) need this, and all are `gap` or `partial` today:
+[docs/tasks/catalogue.json](../tasks/catalogue.json) need this. Their status in the catalogue after slice 2 is in the table:
 
 | rank | question | status today | what this design gives |
 |---|---|---|---|
-| 20 | load a database query result into a DataFrame | gap | `read_sql_query`, `read_sql`, `kpl.read_database`, `kpl.read_database_uri` |
-| 86 | read a whole table from Postgres, MySQL or SQLite | gap | `read_sql_table`, `read_sql` with a table name |
-| 87 | copy a table from one database to another | gap | the read half; the write half is komira-ai/komira#2335 |
+| 20 | load a database query result into a DataFrame | partial | `read_sql_query`, `read_sql`, `kpl.read_database`, `kpl.read_database_uri` |
+| 86 | read a whole table from Postgres, MySQL or SQLite | partial | `read_sql_table`, `read_sql` with a table name |
+| 87 | copy a table from one database to another | partial | the read half; the write half is komira-ai/komira#2335 |
 | 90 | keep history of changing rows (slowly changing dimension) | partial | reading the history table back; changing it is komira-ai/komira#2335 |
-| 91 | query a SQLite file with SQL | gap | `read_sql_query` with SQLite's own SQL against the file |
+| 91 | query a SQLite file with SQL | works | `read_sql_query` with SQLite's own SQL against the file |
 
 Rank 91 asks for SQL against a SQLite file. Under the frame-only shape it is answered by
 `read_sql_query`, whose SQL is SQLite's own text, sent to SQLite as an opaque parameter. komira's own SQL
@@ -539,9 +539,10 @@ once, and a NULL is read once: the partitions together are exactly the query's r
 
 ## Column types
 
-The DuckDB answers in these tables are read from DuckDB's documentation. They stay *to confirm* until
-slices 2 (SQLite), 8 (Postgres) and 11 (MySQL) pin DuckDB's extensions for the oracle and run every row
-against it
+The DuckDB answers in these tables are read from DuckDB's documentation. The SQLite table is compared
+with the pinned DuckDB's `sqlite` extension (slice 2, `komira_sqlite_scan_conformance`); the Postgres
+and MySQL tables stay *to confirm* until slices 8 (Postgres) and 11 (MySQL) pin DuckDB's extensions for
+the oracle and run every row against it
 ([Tests](#how-is-it-tested)).
 
 A column's type is fixed when the reader is called, from the database's declared type. The tables below
@@ -559,7 +560,7 @@ naming the column and the reason, never the value.
 ### SQLite
 
 From the declared type, by DuckDB's rules
-([DuckDB sqlite extension](https://duckdb.org/docs/1.4/core_extensions/sqlite)) *(to confirm for 1.5.6)*:
+([DuckDB sqlite extension](https://duckdb.org/docs/1.4/core_extensions/sqlite)), compared with the pinned DuckDB 1.5.6's extension by `komira_sqlite_scan_conformance`:
 
 | declared type contains | komira type |
 |---|---|
@@ -576,7 +577,7 @@ From the declared type, by DuckDB's rules
   of type "text" instead.` komira refuses the same value by name, `DATABASE_VALUE_TYPE_MISMATCH`, naming
   the column, its declared type and the storage class found, never the value.
 - DuckDB's `sqlite_all_varchar` setting, which reads every column as VARCHAR, is not served; a query can
-  cast instead (`read_sql_query` with `CAST` in the SQLite text).
+  cast instead, in the frame: a column the SQLite text computes, a `CAST` included, has no declared type and reads as BLOB.
 - Which text DuckDB accepts for a DATE or TIMESTAMP column, and whether it accepts an integer there, is
   *to confirm*; komira takes DuckDB's answer once the oracle has the extension ([Tests](#how-is-it-tested)).
 
@@ -934,8 +935,9 @@ The packages this design adds or changes; a row marked **EXISTS** is built:
 | `src/db_sqlite` | read-only open, `column_double`, `column_decltype`, `SqliteTableReader` |
 | `src/db_postgres/wire` | `PgCopyOutOp`, binary decoders, verified TLS by default |
 | `src/mysql_wire` (new, **EXISTS**) | the MySQL client: handshake, verified TLS, `caching_sha2_password`, `COM_QUERY` and the text resultset (slice 9) |
-| `src/db_source` (new) | params, type-mapping refusals, the pushed-`WHERE` renderer, batch building, error codes |
-| `src/db_source_sqlite`, `src/db_source_postgres`, `src/db_source_mysql` (new) | the six scan kinds |
+| `src/db_source` (new, **EXISTS** in part) | params, type-mapping refusals, the pushed-`WHERE` renderer, batch building, error codes; built: the error codes, the table and query parameters, the fingerprint, the schema check and the SQLite path check (slice 2) |
+| `src/db_source_postgres`, `src/db_source_mysql` (new) | four of the six scan kinds |
+| `src/db_source_sqlite` (new, **EXISTS**) | `komira.sqlite.table` and `komira.sqlite.query` (slice 2) |
 | `src/so` | `libkomira.so` links the database packages; the password credential kind and field rows |
 | `python/komira` | the connection-string parser, the pandas readers, `komira.pl`'s two readers |
 

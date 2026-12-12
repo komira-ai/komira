@@ -63,6 +63,7 @@ context7.com	Context7, the documentation index coding agents query, cited by doc
 databricks.com	Databricks documentation cited by docs/design/storage_stack.md
 dremio.com	Dremio documentation cited by docs/design/storage_stack.md
 duckdb.org	DuckDB documentation cited by docs/design/storage_stack.md and docs/design/optimized_plan_udfs.md
+motherduck.com	MotherDuck documentation cited by docs/design/sql_endpoint.md
 pydata.org	pandas documentation cited by docs/design/object_store_urls.md
 pola.rs	polars documentation cited by docs/design/object_store_urls.md
 readthedocs.io	the s3fs and gcsfs documentation cited by docs/design/object_store_urls.md
@@ -82,6 +83,7 @@ sitemaps.org	the sitemap protocol, whose XML namespace sitemap.xml names (tools/
 snowflake.com	Snowflake documentation cited by docs/design/storage_stack.md and docs/design/optimized_plan_udfs.md
 trino.io	Trino documentation cited by docs/design/storage_stack.md
 turbopuffer.com	turbopuffer documentation cited by docs/design/storage_stack.md
+unicode.org	the Unicode Character Database files a test pins (third_party/unicode)
 vercel.com	Vercel's study of AI crawlers and JavaScript, cited by docs/design/komira_dev_for_machines.md
 daft.ai	Daft documentation cited by docs/design/optimized_plan_udfs.md
 pulumi.com	Pulumi documentation of closure serialization cited by docs/design/optimized_plan_udfs.md
