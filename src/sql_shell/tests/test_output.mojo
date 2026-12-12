@@ -137,7 +137,7 @@ def test_cells_of_each_printed_type() raises:
     bb.add(Field("u32", ArrowType.UINT32, True), fixed_column(ArrowType.UINT32, 4, ints([4294967295, 2]), _valid(2)))
     bb.add(Field("u64", ArrowType.UINT64, True), fixed_column(ArrowType.UINT64, 8, [UInt64(18446744073709551615), UInt64(3)], _valid(2)))
     var f32 = List[UInt64]()
-    f32.append(UInt64(Float32(0.5).to_bits()))
+    f32.append(UInt64(Float32(0.1).to_bits()))
     f32.append(UInt64(Float32(-3.0).to_bits()))
     bb.add(Field("f32", ArrowType.FLOAT32, True), fixed_column(ArrowType.FLOAT32, 4, f32, _valid(2)))
     bb.add(Field("d", ArrowType.DATE32, True), fixed_column(ArrowType.DATE32, 4, ints([0, -1]), _valid(2)))
@@ -164,7 +164,7 @@ def test_cells_of_each_printed_type() raises:
     assert_equal(
         format_csv(Table.from_batch(bb.build())),
         "b,i8,i16,i32,u8,u16,u32,u64,f32,d,ts,tms,tns,tus,dec\n"
-        + "true,-128,-1,-7,255,65535,4294967295,18446744073709551615,0.5,1970-01-01,"
+        + "true,-128,-1,-7,255,65535,4294967295,18446744073709551615,0.1,1970-01-01,"
         + "1970-01-01 00:00:00,1970-01-01 00:00:01.5+00,1970-01-01 00:00:00.000000001,"
         + "1970-01-01 00:00:00.00001,-123.45\n"
         + ",127,300,70000,0,1,2,3,-3.0,1969-12-31,1970-01-01 23:59:59,"

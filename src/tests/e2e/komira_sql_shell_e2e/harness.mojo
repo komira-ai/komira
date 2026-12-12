@@ -107,11 +107,6 @@ struct ShellProcess(Movable):
                 raise Error("the output ended before '" + text + "': " + self.out)
             self.out += chunk.text
 
-    def interrupt(mut self, bound_ms: Int) -> ExitInfo:
-        """Sends SIGINT and waits up to `bound_ms` for the exit, then
-        SIGKILL: how it ended."""
-        return self._sup.terminate_with(SIGINT, bound_ms, False)
-
     def signal_interrupt(self) -> Int:
         """Sends SIGINT and returns at once: 0, or a negative errno."""
         return Int(self._sup.signal(SIGINT))

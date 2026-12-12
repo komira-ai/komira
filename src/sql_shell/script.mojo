@@ -7,7 +7,8 @@
 # `-- ...` comment (to the end of its line) or a `/* ... */` comment. A quote
 # inside a string is written twice (`'it''s'`), which reads as the string
 # ending and a new one starting, so it splits nowhere. A statement that holds
-# only blanks and comments is dropped.
+# only blanks and complete comments is dropped; text after the last `;` that
+# ends inside a string, a quoted name or a `/* ... */` comment is not blank.
 #
 # Each statement keeps where it starts in the script, as `sql.sql_position`
 # counts it (lines from 1; columns from 1, in characters). Its
@@ -121,4 +122,8 @@ def split_script(text: String) -> SplitScript:
                 content = True
         i += 1
     var rest = ScriptStatement(String(text[byte=start:n]), position_of(text, start))
-    return SplitScript(statements^, rest^, not content)
+    # A rest that ends inside a string, a quoted name or a block comment is a
+    # statement still being written, even when no word of it is outside the
+    # comment yet (a `/*` on a line of its own).
+    var open_quote_or_comment = state == _SINGLE or state == _DOUBLE or state == _BLOCK_COMMENT
+    return SplitScript(statements^, rest^, not content and not open_quote_or_comment)

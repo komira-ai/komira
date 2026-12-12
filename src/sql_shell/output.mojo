@@ -15,7 +15,8 @@
 #   dictionary-encoded string column is written as a plain string column.
 #
 # A cell's text in `table` and `csv` is: an integer in decimal; a float in
-# Mojo's shortest round-trip spelling; `true` or `false`; a string as it is; a
+# Mojo's shortest round-trip spelling at its own width (a FLOAT32 0.1 is
+# `0.1`); `true` or `false`; a string as it is; a
 # DATE32 as `YYYY-MM-DD`; a timestamp as `YYYY-MM-DD HH:MM:SS`, then the
 # fraction of a second with its trailing zeros dropped, then `+00` when the
 # column carries a time zone (the instant is shown in UTC); a DECIMAL128 with
@@ -195,7 +196,7 @@ def cell_text(batch: RecordBatch, col: Int, row: Int) raises -> Optional[String]
     if at == ArrowType.UINT64:
         return String(column.as_primitive[DType.uint64]().get(row))
     if at == ArrowType.FLOAT32:
-        return String(Float64(column.as_primitive[DType.float32]().get(row)))
+        return String(column.as_primitive[DType.float32]().get(row))
     if at == ArrowType.FLOAT64:
         return String(column.as_primitive[DType.float64]().get(row))
     if at == ArrowType.DATE32:

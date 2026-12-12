@@ -19,8 +19,8 @@ SQL text
 | module | does |
 |---|---|
 | `_input` | the input a line at a time, waiting with a poll so that a SIGINT is seen between waits (C in `native/komira_sql_input.c`) |
-| `shell` | `SqlShell`: a table catalog (`catalog`, sql's `SqlCatalog`), the footer reader the binder reads, and one context of libkomira. `register_parquet(name, path)` registers a file, a glob or a directory; `plan_bytes(sql)` is a statement's `ShellPlan`; `run_plan(plan)` runs one; `run(sql)` does both; each takes an optional `SigintMark`, and a SIGINT after it cancels the run through komira_plan_stream_run's run handle (libkomira 1.12 or later). `use_table_dir(dir)` lets `CREATE TABLE AS` run: its answer is written to a Parquet file in `dir` and registered as the table |
-| `statement` | `plan_statement(sql, catalog, footers)`: one statement to a `ShellPlan` (its bytes, and whether they carry a write target), or its refusal |
+| `shell` | `SqlShell`: a table catalog (`catalog`, sql's `SqlCatalog`), the footer reader the binder reads, and one context of libkomira. `register_parquet(name, path)` registers a file, a glob or a directory; `plan_bytes(sql)` is a statement's `ShellPlan`; `run_plan(plan)` runs one; `run(sql)` does both; `run_plan` and `run` take an optional `SigintMark`, and a SIGINT after it cancels the run through komira_plan_stream_run's run handle (libkomira 1.12 or later). `use_table_dir(dir)` lets `CREATE TABLE AS` run: its answer is written to a Parquet file in `dir` and registered as the table |
+| `statement` | `plan_statement(sql, catalog, footers, table_file="")`: one statement to a `ShellPlan` (its bytes, whether they carry a write target, and for `CREATE TABLE AS` with a `table_file` the table it creates), or its refusal |
 | `refusal` | `ShellRefusal` (`step`, `message`, `position`, and `code()`, the error code libkomira's rule reads off the message) and the step names `STEP_PARSE`, `STEP_BIND`, `STEP_OPTIMIZE`, `STEP_LOWER`, `STEP_EXECUTE` |
 | `script` | `split_script(text)`: SQL text split at each `;` outside quotes and comments, each statement with the line and column it starts at |
 | `_libkomira` | the one module that holds a foreign pointer: libkomira opened by path or by its file name from the loader's search path, its ABI version (1.8 or a later 1.x) and calls checked, a context made and freed, plan bytes run, and a refusal's step and message read |
@@ -65,7 +65,9 @@ is written in the format `--format` names (`arrow` is an Arrow IPC stream, one p
 refusal is written to stderr as `Error: <message>` and a line `  step <s>, code <c>, line <l>,
 column <n>` with the parts it has. `CREATE TABLE AS` writes its table as a Parquet file in a
 directory under the system's temporary directory, which the program removes at exit. A command
-line it does not take exits 2, naming what it refused. Configuration is flags only.
+line it does not take exits 2, naming what it refused. Configuration is flags only; the table
+directory goes where the platform's temporary directory is (TMPDIR on POSIX). On a libkomira older
+than ABI 1.12 a Ctrl-C does not stop a running query: it is counted, and stops the statements after it.
 
 ## Examples
 

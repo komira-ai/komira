@@ -19,10 +19,11 @@
 # directory: whoever gave it does. With no directory, `CREATE TABLE AS` is
 # refused as before (`STATEMENT_NOT_A_QUERY`).
 #
-# A run given a `SigintLatch` and a `SigintMark` runs under a run handle
-# (komira_plan_stream_run, on a library of ABI 1.12 or later) and is cancelled
-# by a SIGINT that came after the mark; on an older library it runs with
-# komira_plan_stream, which nothing cancels.
+# A run given a `SigintMark` (read while the caller holds a `SigintLatch`)
+# runs under a run handle (komira_plan_stream_run, on a library of ABI 1.12
+# or later) and is cancelled by a SIGINT that came after the mark; on an
+# older library it runs with komira_plan_stream, which nothing cancels, and
+# the SIGINT stays counted for the caller to act on after it.
 #
 # The footer reader is replaced when each statement starts, so the footers a
 # statement binds with are read as the files are then, as the engine's own

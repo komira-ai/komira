@@ -8,8 +8,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # proves):
 # - test_ctas: CREATE TABLE AS, then a query of the table, equals the query
 #   over the table's own SELECT; the table directory is removed at exit.
-# - test_ctrl_c: SIGINT during a long query exits 130 within a bound under
-#   `-f`, and returns to the input when reading it.
+# - test_ctrl_c: SIGINT during a long query exits 130 under `-f`, and
+#   returns to the input when reading it.
 # - test_errors: a syntax error names its step, code, line and column; the
 #   command line it refuses; a libkomira that does not open.
 # - test_formats: table, CSV and Arrow output from `-c`, `-f` and the input.

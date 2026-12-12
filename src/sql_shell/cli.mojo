@@ -23,8 +23,10 @@
 #   the text of a statement was read cancels that statement: its run, through
 #   komira_plan_stream_run's run handle, or, when it has not started, the
 #   statement itself. (In the REPL a statement's text counts as read when
-#   the read of the line that ends it began.) The REPL then drops the rest of that input and reads
-#   again; `-c` and `-f` exit 130. While the REPL waits for input, a first
+#   the read of the line that ends it began, and a read begins when the
+#   statements before it are done, so a SIGINT is never lost between them.)
+#   The REPL then drops the rest of that input and reads again; `-c` and
+#   `-f` exit 130. While the REPL waits for input, a first
 #   Ctrl-C drops the unfinished statement, and a second one with no line
 #   read in between exits 130.
 # - Every answer is written to the output in the format `--format` names
@@ -36,8 +38,10 @@
 #   library that does not open is printed as an error and the program exits
 #   1. A run with no statement (an empty input) opens none and exits 0.
 # - `CREATE TABLE AS` writes its table into a directory the program makes
-#   under the system's temporary directory (`std.tempfile.mkdtemp`) with the
-#   library, and removes, with every file in it, before it exits.
+#   under the system's temporary directory (`std.tempfile.mkdtemp`, which
+#   follows the platform's TMPDIR) with the library, and removes, with every
+#   file in it, before it exits; a process killed by another signal than
+#   SIGINT leaves it.
 # - A command line it does not take (an unknown flag, a flag with no value or
 #   given twice, `-c` with `-f`, a word that is not a flag, a `--format` it
 #   does not know) is refused on the error stream, naming it, and the program
@@ -409,10 +413,13 @@ def _repl(
                 return EXIT_FAILED
             if came == _CANCELLED:
                 pending = String("")
+                # That SIGINT is spent on the cancel: count from here.
+                idle = latch.mark()
                 break
         if line.kind == END:
             return EXIT_OK
-        idle = latch.mark()
+        # Otherwise `idle` stays: a SIGINT that came while the answers were
+        # written cancels the next statement, or counts as one at the prompt.
 
 
 def _remove_dir(dir: String):

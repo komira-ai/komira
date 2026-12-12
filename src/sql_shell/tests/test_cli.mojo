@@ -21,8 +21,8 @@
 #     CREATE TABLE AS of a table the session holds each print their code.
 #   * test_the_repl_reads_its_input: statements over several lines and two on
 #     one line run as their `;` arrive; a refusal is written and the next
-#     statement runs; the text after the last `;` runs at the end of the
-#     input; no prompt is written to an input that is not a terminal;
+#     statement runs; a statement opened by a comment over two lines runs;
+#     the text after the last `;` runs at the end of the input; no prompt is written to an input that is not a terminal;
 #     status 0.
 #   * test_command_line_refusals: an unknown flag, a word that is not a flag,
 #     a flag without its value, one given twice, `-c` with `-f` and an
@@ -224,6 +224,12 @@ def test_the_repl_reads_its_input() raises:
     assert_equal(ran.out, "n\n3\none\n1\ntwo\n2\n")
     assert_true(ran.err.startswith("Error: bind: SQL bind error: "), ran.err)
     assert_true(ran.err.endswith("  step bind, code SQL_BIND_ERROR\n"), ran.err)
+    var commented = _run(
+        ["--format", "csv"],
+        "/* a note\n   over two lines */ SELECT count(*) AS n FROM read_csv('" + trips + "');\n",
+    )
+    assert_equal(commented.err, "")
+    assert_equal(commented.out, "n\n3\n")
     var nothing = _run(["--format", "csv"], "  -- only a comment\n")
     assert_equal(nothing.status, EXIT_OK)
     assert_equal(nothing.out, "")

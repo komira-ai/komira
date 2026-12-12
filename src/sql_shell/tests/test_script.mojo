@@ -15,7 +15,8 @@
 #   * test_the_rest_after_the_last_semicolon: text after the last `;` is the
 #     rest, blank when it holds only blanks and comments, and
 #     `all_statements` runs it last only when it is not blank; an unclosed
-#     string or comment stays in the rest.
+#     string, quoted name or block comment stays in the rest and is not
+#     blank, even with no word before it.
 #   * test_parser_text_places_the_statement: the parser text puts the
 #     statement's first character at its line and column, counting
 #     characters, not bytes, after a non-ASCII text.
@@ -71,6 +72,12 @@ def test_the_rest_after_the_last_semicolon() raises:
     var open_comment = split_script("SELECT 1 /* ; ")
     assert_equal(len(open_comment.statements), 0)
     assert_false(open_comment.rest_is_blank)
+    var open_block = split_script("SELECT 1; /* a note\n")
+    assert_equal(len(open_block.statements), 1)
+    assert_false(open_block.rest_is_blank)
+    assert_false(split_script("'").rest_is_blank)
+    assert_false(split_script('"').rest_is_blank)
+    assert_true(split_script("/* closed */").rest_is_blank)
     assert_true(split_script("").rest_is_blank)
     assert_true(split_script("-- only ; a comment").rest_is_blank)
 
