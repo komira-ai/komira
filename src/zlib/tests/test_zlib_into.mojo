@@ -1,7 +1,7 @@
 # =============================================================================
 # src/zlib/tests/test_zlib_into.mojo
 #   The Span entries of zlib: zlib_deflate_into, zlib_inflate_into,
-#   zlib_compress_bound, zlib_skip_stream and zlib_crc32.
+#   zlib_inflate_once, zlib_compress_bound, zlib_skip_stream and zlib_crc32.
 # =============================================================================
 #
 # The known-answer vector is the zlib 1.3.1 release tarball, a gzip stream the
@@ -27,6 +27,7 @@ from zlib import (
     zlib_crc32,
     zlib_deflate_into,
     zlib_inflate_into,
+    zlib_inflate_once,
     zlib_skip_stream,
 )
 from zlib.zlib_ffi import _zlib_deflate_into_sliced
@@ -442,6 +443,150 @@ def test_crc32_matches_the_tarball_trailer() raises:
     var half = len(tar) // 2
     var first = zlib_crc32(Span(tar)[0:half])
     assert_equal(Int(zlib_crc32(Span(tar)[half:], first)), want)
+
+
+# --- arguments libz refuses ----------------------------------------------------
+
+
+def _assert_raises_containing(raised: Bool, message: String, needle: String) raises:
+    assert_true(raised, "expected a refusal containing '" + needle + "'")
+    assert_true(needle in message, message)
+
+
+def test_deflate_refuses_a_level_libz_refuses() raises:
+    var data = _varied(100)
+    var packed = _filled(zlib_compress_bound(100, ZLIB_WINDOW_BITS_GZIP), 0)
+    var raised = False
+    var message = String()
+    try:
+        _ = zlib_deflate_into(
+            Span(packed), Span(data), 99, ZLIB_WINDOW_BITS_GZIP
+        )
+    except e:
+        raised = True
+        message = String(e)
+    _assert_raises_containing(raised, message, "level=99")
+
+
+def test_compress_bound_refuses_a_negative_length_and_a_bad_framing() raises:
+    var raised = False
+    var message = String()
+    try:
+        _ = zlib_compress_bound(-1, ZLIB_WINDOW_BITS_ZLIB)
+    except e:
+        raised = True
+        message = String(e)
+    _assert_raises_containing(raised, message, "negative src_len -1")
+    raised = False
+    try:
+        # Auto-detection is an inflate framing only: deflate refuses it.
+        _ = zlib_compress_bound(10, ZLIB_WINDOW_BITS_AUTO)
+    except e:
+        raised = True
+        message = String(e)
+    _assert_raises_containing(raised, message, "deflateInit2_ (for bound)")
+
+
+def test_sliced_deflate_refuses_a_slice_libz_cannot_count() raises:
+    var data = _varied(10)
+    var packed = _filled(zlib_compress_bound(10, ZLIB_WINDOW_BITS_ZLIB), 0)
+    for slice in [0, 4294967296]:
+        var raised = False
+        var message = String()
+        try:
+            _ = _zlib_deflate_into_sliced(
+                Span(packed),
+                Span(data),
+                ZLIB_LEVEL_DEFAULT,
+                ZLIB_WINDOW_BITS_ZLIB,
+                slice,
+            )
+        except e:
+            raised = True
+            message = String(e)
+        _assert_raises_containing(raised, message, "bad slice")
+
+
+def test_inflate_and_skip_refuse_a_framing_libz_refuses() raises:
+    var gz = _read(_TARBALL)
+    var out = _filled(16, 0)
+    _raises_containing(Span(out), Span(gz), 99, "inflateInit2_ failed")
+    var raised = False
+    var message = String()
+    try:
+        _ = zlib_skip_stream(Span(gz), 99)
+    except e:
+        raised = True
+        message = String(e)
+    _assert_raises_containing(raised, message, "inflateInit2_ failed in skip")
+    raised = False
+    try:
+        _ = zlib_inflate_once(Span(out), Span(gz), 99)
+    except e:
+        raised = True
+        message = String(e)
+    _assert_raises_containing(raised, message, "inflateInit2_ failed")
+
+
+def test_skip_stream_refuses_a_corrupt_stream() raises:
+    var gz = _read(_TARBALL)
+    gz[0] = 0x00  # gzip's first magic byte is 0x1f
+    var raised = False
+    var message = String()
+    try:
+        _ = zlib_skip_stream(Span(gz))
+    except e:
+        raised = True
+        message = String(e)
+    _assert_raises_containing(raised, message, "libz inflate failed in skip")
+
+
+# --- one inflate call, unjudged -------------------------------------------------
+
+
+def test_inflate_once_hands_back_what_libz_left() raises:
+    """`zlib_inflate_once` reports libz's code and counts without judging
+    them: the whole stream (Z_STREAM_END, nothing unread), a destination one
+    byte short (Z_OK, input left, no room left), an empty destination and an
+    empty source (Z_BUF_ERROR, nothing done)."""
+    var data = _varied(4096)
+    var packed = _filled(
+        zlib_compress_bound(len(data), ZLIB_WINDOW_BITS_ZLIB), 0
+    )
+    var plen = zlib_deflate_into(
+        Span(packed), Span(data), ZLIB_LEVEL_DEFAULT, ZLIB_WINDOW_BITS_ZLIB
+    )
+    var src = Span(packed)[0:plen]
+
+    var out = _filled(len(data), 0)
+    var whole = zlib_inflate_once(Span(out), src, ZLIB_WINDOW_BITS_ZLIB)
+    assert_equal(Int(whole.rc), 1)  # Z_STREAM_END
+    assert_equal(whole.written, len(data))
+    assert_equal(whole.unread, 0)
+    assert_equal(whole.unwritten, 0)
+    _assert_same(Span(out), Span(data))
+
+    var short = _filled(len(data) - 1, 0)
+    var cut = zlib_inflate_once(Span(short), src, ZLIB_WINDOW_BITS_ZLIB)
+    assert_equal(Int(cut.rc), 0)  # Z_OK
+    assert_equal(cut.written, len(data) - 1)
+    assert_true(cut.unread > 0)
+    assert_equal(cut.unwritten, 0)
+
+    var none = List[UInt8]()
+    var no_room = zlib_inflate_once(Span(none), src, ZLIB_WINDOW_BITS_ZLIB)
+    assert_equal(no_room.written, 0)
+    assert_equal(no_room.unwritten, 0)
+
+    var no_input = zlib_inflate_once(Span(out), Span(none), ZLIB_WINDOW_BITS_ZLIB)
+    assert_equal(Int(no_input.rc), -5)  # Z_BUF_ERROR
+    assert_equal(no_input.written, 0)
+    assert_equal(no_input.unread, 0)
+    assert_equal(no_input.unwritten, len(out))
+
+    var nothing = zlib_inflate_once(Span(none), Span(none), ZLIB_WINDOW_BITS_ZLIB)
+    assert_equal(Int(nothing.rc), -5)  # Z_BUF_ERROR
+    assert_equal(nothing.written, 0)
 
 
 # --- sliced deflate (the >4 GiB path) -----------------------------------------
