@@ -1,0 +1,34 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# What every database scan kind shares: the DATABASE_* error codes, the keys
+# of a binding's params and the codec of a query's bound values, the
+# fingerprint of a binding, the check that a database still has the columns a
+# binding learned, and the check of a database file path. The pure part: no
+# file, connection or clock. The SQLite kinds are in db_source_sqlite.
+#
+# The welded tests:
+# - test_db_arg_codec: the `arg.<i>` key of each index, values read back in
+#   index order, every refusal of a malformed or gapped key, and the hex codec
+#   of a bytes value in both directions.
+# - test_db_fingerprint: the table and query golden fingerprints (the Python
+#   package asserts the same two numbers), that every param and its type is in
+#   the fingerprint, and that the order params were put in does not matter.
+# - test_db_path: an empty path and a `file:` path refused by full message.
+# - test_db_schema_check: columns compared by name and Arrow type, the first
+#   difference named (retyped, dropped, new, empty schema), order and
+#   nullability not compared.
+mojo_library(
+    name = "db_source",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    deps = [
+        "//src/arrow:arrow",
+        "//src/scan_source:scan_source",
+    ],
+    test_srcs = [
+        "tests/test_db_arg_codec.mojo",
+        "tests/test_db_fingerprint.mojo",
+        "tests/test_db_path.mojo",
+        "tests/test_db_schema_check.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
