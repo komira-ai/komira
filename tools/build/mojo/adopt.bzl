@@ -111,6 +111,7 @@ every package that depends on it has no conda package. `native` and `native_stat
 """
 
 load("@buildrules//rules/mojo:providers.bzl", "MojoLibInfo", "MojoNativeArchiveInfo")
+load("@komira//tools/build/docs_readmes:defs.bzl", "docs_readmes_for")
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
 load("@komira//tools/build/rerun:rerun.bzl", "RERUN_ATTRS", "rerun_env")
 load("@prelude//cxx:cxx_toolchain_types.bzl", "CxxToolchainInfo")
@@ -349,5 +350,7 @@ def _mojo_adopted_library(**kwargs):
     elif kwargs.get("readme_examples") != None:
         fail("{}: `readme_examples` lists the files a README shows, and there is no `readme`".format(kwargs.get("name", "mojo_adopted_library")))
     _adopted(**kwargs)
+    # docblocks over the README, held to its gate (tools/build/docs_readmes).
+    docs_readmes_for(kwargs["name"], kwargs.get("readme"), kwargs.get("readme_examples"))
 
 mojo_adopted_library = declares_docs(_mojo_adopted_library)

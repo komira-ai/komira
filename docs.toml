@@ -1,0 +1,456 @@
+# The docs.toml of komira: the manifest docblocks reads (the docs tools of buildrules, pinned by the buildrules cell's
+# commit_hash in .buckconfig). Written by hand; every path is relative to the repository root.
+#
+# Today one tool reads it: `docblocks run`, which the `:docs_readmes` target of each package with a README gate runs over that
+# package's README.md (tools/build/docs_readmes/README.md). Its pages are the READMEs of src/, one section per area of
+# docs/architecture.md, in the order of that document, each section's pages in name order, one per line: a new package's README
+# goes in its sorted place in its area's section.
+schema = 1
+name = "komira"
+summary = "The komira engine and its packages."
+license = "Apache-2.0"
+lang = "en"
+home = "README.md"
+
+[pages]
+roots = ["src"]
+# Each excluded path is not a package's README, so no section lists it.
+exclude = [
+    # The README of a test fixture's data directory: it says where the fixture files come from.
+    "src/arrow_ipc/tests/fixtures/arrow_ipc/README.md",
+    # The README of a test fixture's data directory: it says where the fixture files come from.
+    "src/jose/tests/fixtures/README.md",
+    # The list of a test's golden files, read by the people who update them.
+    "src/kafka_server/tests/GOLDENS.md",
+    # A Markdown file of a test's fixture repository, read by the knowledge-graph tests as data.
+    "src/kg_code/tests/fixtures/repo/docs/kgfix.md",
+    # The README of a test fixture's data directory: it says where the fixture files come from.
+    "src/ssh_keys/tests/fixtures/README.md",
+    # The README of a test fixture's data directory: it says where the fixture files come from.
+    "src/tstr_codec/tests/fixtures/README.md",
+]
+
+[code]
+# A README block compiles its program against the package and its dependencies and then runs it: well past the
+# default of 60 seconds for the larger packages.
+timeout_secs = 1800
+# Neither is run by the README examples tool either; each is a command of the build or a query a block shows.
+skip = { sh = "A shell command of the build or the install; the README examples tool does not run it.", sql = "A query the README shows; the README examples tool does not run it." }
+
+[[section]]
+name = "Core"
+pages = [
+    "src/agg_api/README.md",
+    "src/arrow/README.md",
+    "src/arrow_ipc/README.md",
+    "src/async_api/README.md",
+    "src/atomic_alias/README.md",
+    "src/byte_buffer/README.md",
+    "src/clock/README.md",
+    "src/column_kernels/README.md",
+    "src/compression/README.md",
+    "src/containers/README.md",
+    "src/counters/README.md",
+    "src/datetime/README.md",
+    "src/dynamic_filter/README.md",
+    "src/exec_types/README.md",
+    "src/fork_join/README.md",
+    "src/hashing/README.md",
+    "src/host_probe/README.md",
+    "src/join_assembly/README.md",
+    "src/libc/README.md",
+    "src/name_registry/README.md",
+    "src/physical_plan/README.md",
+    "src/plan_expr/README.md",
+    "src/plan_ir/README.md",
+    "src/plan_stats/README.md",
+    "src/rowcell/README.md",
+    "src/scalar_arithmetic/README.md",
+    "src/scan_source/README.md",
+    "src/simd_ops/README.md",
+    "src/so/README.md",
+    "src/spsc_ring/README.md",
+    "src/sync/README.md",
+]
+
+[[section]]
+name = "Engine"
+pages = [
+    "src/agg/README.md",
+    "src/batch_eval/README.md",
+    "src/bump_arena/README.md",
+    "src/chunk/README.md",
+    "src/column_format/README.md",
+    "src/dispatch_agg_exec/README.md",
+    "src/dispatch_agg_folds/README.md",
+    "src/dispatch_join_kernels/README.md",
+    "src/dispatch_project/README.md",
+    "src/dispatch_scan/README.md",
+    "src/dispatch_sources/README.md",
+    "src/engine_runtime/README.md",
+    "src/eval/README.md",
+    "src/expr/README.md",
+    "src/host_profile/README.md",
+    "src/kernels/README.md",
+    "src/morsel/README.md",
+    "src/op_agg_distinct/README.md",
+    "src/op_agg_hash/README.md",
+    "src/op_agg_row_api/README.md",
+    "src/op_agg_slab/README.md",
+    "src/op_agg_stage/README.md",
+    "src/op_agg_state/README.md",
+    "src/op_asof/README.md",
+    "src/op_fused_kernels/README.md",
+    "src/op_join_build/README.md",
+    "src/op_join_probe/README.md",
+    "src/op_join_sinks/README.md",
+    "src/op_join_stage/README.md",
+    "src/op_sort/README.md",
+    "src/op_sources/README.md",
+    "src/op_spill_rows/README.md",
+    "src/op_typed_source_api/README.md",
+    "src/op_window/README.md",
+    "src/operator_api/README.md",
+    "src/row_format/README.md",
+    "src/scan_planning/README.md",
+    "src/scan_resolver/README.md",
+    "src/shuffle/README.md",
+    "src/shuffle_streaming/README.md",
+    "src/udf/README.md",
+    "src/udf_abi/README.md",
+    "src/udf_python/README.md",
+]
+
+[[section]]
+name = "Plans, SQL and the SDK"
+pages = [
+    "src/bench_corpus/README.md",
+    "src/decimal_literal/README.md",
+    "src/komira/README.md",
+    "src/komira_error/README.md",
+    "src/lowering/README.md",
+    "src/lowering_rules/README.md",
+    "src/optimized_plan/README.md",
+    "src/optimized_plan_header/README.md",
+    "src/optimizer/README.md",
+    "src/parquet_footers/README.md",
+    "src/plan_proto/README.md",
+    "src/plan_wire/README.md",
+    "src/pplan_wire/README.md",
+    "src/sdk/README.md",
+    "src/sdk_exec/README.md",
+    "src/sql/README.md",
+    "src/sql_shell/README.md",
+    "src/viewport/README.md",
+]
+
+[[section]]
+name = "Codecs and wire formats"
+pages = [
+    "src/codeworks_api/README.md",
+    "src/content_line/README.md",
+    "src/encoding/README.md",
+    "src/fuse/README.md",
+    "src/git/README.md",
+    "src/imap_server/README.md",
+    "src/json/README.md",
+    "src/json_index/README.md",
+    "src/lz4/README.md",
+    "src/mail_address/README.md",
+    "src/mail_auth/README.md",
+    "src/mail_message/README.md",
+    "src/mail_store/README.md",
+    "src/mail_tls/README.md",
+    "src/proto_codec/README.md",
+    "src/protobuf/README.md",
+    "src/smtp_client/README.md",
+    "src/smtp_server/README.md",
+    "src/tar/README.md",
+    "src/textproto/README.md",
+    "src/toml/README.md",
+    "src/tstr_codec/README.md",
+    "src/unicode_norm/README.md",
+    "src/vcard/README.md",
+    "src/wkt/README.md",
+    "src/xml/README.md",
+    "src/zip/README.md",
+    "src/zip_testing/README.md",
+    "src/zlib/README.md",
+]
+
+[[section]]
+name = "File formats"
+pages = [
+    "src/avro/README.md",
+    "src/csv/README.md",
+    "src/jsonl/README.md",
+    "src/orc/README.md",
+    "src/parquet/README.md",
+    "src/parquet_api/README.md",
+    "src/parquet_codec/README.md",
+    "src/parquet_scan/README.md",
+    "src/parquet_writer/README.md",
+    "src/pipeline_exec/README.md",
+]
+
+[[section]]
+name = "Storage"
+pages = [
+    "src/cdc_ingest/README.md",
+    "src/comms_index/README.md",
+    "src/fs/README.md",
+    "src/iceberg/README.md",
+    "src/iceberg_catalog/README.md",
+    "src/iceberg_scan/README.md",
+    "src/objectstore/README.md",
+    "src/objectstore_gcs/README.md",
+    "src/objectstore_s3/README.md",
+    "src/source_url/README.md",
+    "src/table_store/README.md",
+    "src/telemetry_read/README.md",
+    "src/telemetry_store/README.md",
+]
+
+[[section]]
+name = "Databases"
+pages = [
+    "src/db/README.md",
+    "src/db_postgres/README.md",
+    "src/db_source/README.md",
+    "src/db_source_sqlite/README.md",
+    "src/db_sqlite/README.md",
+    "src/mysql_wire/README.md",
+]
+
+[[section]]
+name = "Async runtime, networking and RPC"
+pages = [
+    "src/apns/README.md",
+    "src/async_rt/README.md",
+    "src/connect/README.md",
+    "src/grpc/README.md",
+    "src/http_client/README.md",
+    "src/http_core/README.md",
+    "src/http_server/README.md",
+    "src/mcp_server/README.md",
+    "src/net/README.md",
+    "src/notify_signal/README.md",
+    "src/oci/README.md",
+    "src/push_fcm/README.md",
+    "src/push_provider/README.md",
+    "src/relay/README.md",
+    "src/relay_sdk/README.md",
+]
+
+[[section]]
+name = "Security and identity"
+pages = [
+    "src/app_framework/README.md",
+    "src/app_record/README.md",
+    "src/app_registry/README.md",
+    "src/app_registry_http/README.md",
+    "src/auth_store/README.md",
+    "src/authz_api/README.md",
+    "src/authz_live/README.md",
+    "src/awslc/README.md",
+    "src/crypto/README.md",
+    "src/device_login/README.md",
+    "src/directory/README.md",
+    "src/email_code/README.md",
+    "src/group_ratchet/README.md",
+    "src/http_auth/README.md",
+    "src/identity_token/README.md",
+    "src/jose/README.md",
+    "src/jwks/README.md",
+    "src/login_tokens/README.md",
+    "src/oauth/README.md",
+    "src/password/README.md",
+    "src/rate_limit/README.md",
+    "src/resource_gate/README.md",
+    "src/secret_env/README.md",
+    "src/secret_registry/README.md",
+    "src/secret_store/README.md",
+    "src/secrets/README.md",
+    "src/secrets_azure/README.md",
+    "src/secrets_conjur/README.md",
+    "src/secrets_keychain/README.md",
+    "src/ssh_keys/README.md",
+    "src/totp/README.md",
+    "src/uuid/README.md",
+    "src/webpush/README.md",
+]
+
+[[section]]
+name = "Runtime support and change data capture"
+pages = [
+    "src/cli_flags/README.md",
+    "src/resources/README.md",
+    "src/retry/README.md",
+    "src/runtime_paths/README.md",
+    "src/snapshotter/README.md",
+]
+
+[[section]]
+name = "Processes and jobs"
+pages = [
+    "src/bench/README.md",
+    "src/bench_duckdb/README.md",
+    "src/job_report_proto/README.md",
+    "src/job_supervisor/README.md",
+    "src/supervisor/README.md",
+    "src/supervisor_proto/README.md",
+]
+
+[[section]]
+name = "Observability"
+pages = [
+    "src/anomaly/README.md",
+    "src/bench_q6_phases/README.md",
+    "src/bench_report/README.md",
+    "src/bench_runner/README.md",
+    "src/log/README.md",
+    "src/log_query/README.md",
+    "src/metrics/README.md",
+    "src/metrics_reader/README.md",
+    "src/notify_client/README.md",
+    "src/phase_timers/README.md",
+    "src/tpch_answers/README.md",
+    "src/trace/README.md",
+]
+
+[[section]]
+name = "Message broker"
+pages = [
+    "src/broker/README.md",
+    "src/broker_compaction/README.md",
+    "src/broker_coordinator/README.md",
+    "src/broker_proto/README.md",
+    "src/flight/README.md",
+    "src/flight_server/README.md",
+    "src/kafka_broker/README.md",
+    "src/kafka_server/README.md",
+]
+
+[[section]]
+name = "Cloud"
+pages = [
+    "src/aws_apigatewayv2/README.md",
+    "src/aws_core/README.md",
+    "src/aws_dynamodb/README.md",
+    "src/aws_dynamodbstreams/README.md",
+    "src/aws_ec2/README.md",
+    "src/aws_ecr/README.md",
+    "src/aws_ecs/README.md",
+    "src/aws_iam/README.md",
+    "src/aws_lambda/README.md",
+    "src/aws_lambda_http/README.md",
+    "src/aws_logs/README.md",
+    "src/aws_metrics/README.md",
+    "src/aws_route53/README.md",
+    "src/aws_s3/README.md",
+    "src/aws_scheduler/README.md",
+    "src/aws_secret_store/README.md",
+    "src/aws_secretsmanager/README.md",
+    "src/aws_ses/README.md",
+    "src/aws_sesv2/README.md",
+    "src/aws_sns/README.md",
+    "src/aws_sqs/README.md",
+    "src/azure_blob/README.md",
+    "src/azure_core/README.md",
+    "src/gcp_apigateway/README.md",
+    "src/gcp_artifactregistry/README.md",
+    "src/gcp_cloudresourcemanager/README.md",
+    "src/gcp_cloudscheduler/README.md",
+    "src/gcp_compute/README.md",
+    "src/gcp_core/README.md",
+    "src/gcp_fcm/README.md",
+    "src/gcp_firestore/README.md",
+    "src/gcp_firestore_db/README.md",
+    "src/gcp_iam/README.md",
+    "src/gcp_logging/README.md",
+    "src/gcp_monitoring/README.md",
+    "src/gcp_monitoring_client/README.md",
+    "src/gcp_run/README.md",
+    "src/gcp_secret_store/README.md",
+    "src/gcp_secretmanager/README.md",
+    "src/gcp_serviceusage/README.md",
+    "src/gcp_storage/README.md",
+    "src/gcp_wif/README.md",
+    "src/wns/README.md",
+]
+
+[[section]]
+name = "Search"
+pages = [
+    "src/kg/README.md",
+    "src/kg_capture/README.md",
+    "src/kg_code/README.md",
+    "src/kg_enrich/README.md",
+    "src/kg_fileindex/README.md",
+    "src/kg_format/README.md",
+    "src/kg_llm/README.md",
+    "src/kg_mode/README.md",
+    "src/kg_scip/README.md",
+    "src/kg_sources/README.md",
+    "src/kg_spec/README.md",
+    "src/log_index/README.md",
+    "src/scip_markdown/README.md",
+    "src/scip_mojo/README.md",
+    "src/scip_proto/README.md",
+    "src/scip_zig/README.md",
+    "src/search/README.md",
+    "src/search_catalog/README.md",
+    "src/search_compaction/README.md",
+    "src/search_http/README.md",
+    "src/search_scan/README.md",
+]
+
+[[section]]
+name = "Applications"
+pages = [
+    "src/calendar/README.md",
+    "src/calendar_ics/README.md",
+    "src/calendar_proto/README.md",
+    "src/calendar_store/README.md",
+    "src/chat_proto/README.md",
+    "src/chat_store/README.md",
+    "src/contacts/README.md",
+    "src/contacts_proto/README.md",
+    "src/crm/README.md",
+    "src/crm_proto/README.md",
+    "src/managed_mail_proto/README.md",
+]
+
+[[section]]
+name = "Validation runs"
+pages = [
+    "src/validation_run/README.md",
+]
+
+[[section]]
+name = "Benchmarks"
+pages = [
+    "src/bench_data/README.md",
+]
+
+[[section]]
+name = "Test infrastructure"
+pages = [
+    "src/test_run_id/README.md",
+    "src/test_verdict/README.md",
+]
+
+[[section]]
+name = "End-to-end tests"
+pages = [
+    "src/tests/conformance/komira_iceberg_scan_conformance/README.md",
+    "src/tests/conformance/komira_lowering_rules_conformance/README.md",
+    "src/tests/conformance/komira_plan_conformance/README.md",
+    "src/tests/conformance/komira_sql_conformance/README.md",
+    "src/tests/conformance/komira_sqlite_scan_conformance/README.md",
+    "src/tests/helpers/komira_iceberg_test_tables/README.md",
+    "src/tests/helpers/komira_test_node/README.md",
+    "src/tests/helpers/komira_test_npm_modules/README.md",
+    "src/tests/helpers/komira_test_npm_modules_ts_jest/README.md",
+    "src/tests/helpers/komira_test_oracle/README.md",
+]
