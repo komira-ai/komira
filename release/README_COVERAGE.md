@@ -335,6 +335,7 @@ Run by nobody:
 | [`vcard`](../src/vcard/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`viewport`](../src/viewport/README.md) | no | no | mojo_library | yes | build gate |
 | [`webpush`](../src/webpush/README.md) | no | no | mojo_library | yes | build gate |
+| [`websocket`](../src/websocket/README.md) | no | no | mojo_library | yes | build gate |
 | [`wkt`](../src/wkt/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`wns`](../src/wns/README.md) | no | no | mojo_library | yes | build gate |
 | [`xml`](../src/xml/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |

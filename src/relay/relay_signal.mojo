@@ -18,7 +18,7 @@
 # fields can reach a socket through a signal.
 # =============================================================================
 
-from .ws_frame import encode_text
+from websocket import encode_text
 
 
 comptime SIGNAL_REF_MAX_BYTES: Int = 256

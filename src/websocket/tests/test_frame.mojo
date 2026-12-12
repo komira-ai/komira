@@ -1,19 +1,25 @@
 # =============================================================================
-# test_ws_frame.mojo: the RFC 6455 frame codec, in memory.
+# test_frame.mojo: the RFC 6455 frame codec, in memory.
 #
 # Decode: the RFC 6455 section 5.7 masked "Hello"; each way a buffer can be too
 # short (no header, a 16-bit or 64-bit length cut off, no mask key, a payload
 # cut off), each by one byte; an RSV bit, an unmasked frame, a length over the
-# cap and a negative 64-bit length refused; a length of exactly the cap not
-# refused; FIN and the opcode kept as sent; two frames in one buffer.
+# cap and a negative 64-bit length refused, each by its name; a length of
+# exactly the cap not refused; FIN and the opcode kept as sent; two frames in
+# one buffer.
 # Encode: the section 5.7 unmasked "Hello"; the length forms at 0, 125, 126,
-# 65535 and 65536 bytes; the opcode held to four bits; the TEXT, CLOSE and PONG
-# helpers. The frame kinds: which opcodes are data and which control.
+# 65535 and 65536 bytes, and the exact headers of 5, 300 and 70,000 bytes; the
+# opcode held to four bits; the TEXT, CLOSE and PONG helpers; a CLOSE with its
+# status, and its reason cut at a character's edge to the 123 bytes a close
+# frame holds. The frame kinds: which opcodes are data and which control.
 # =============================================================================
 
 from std.testing import assert_equal, assert_false, assert_true
 
-from relay import (
+from websocket import (
+    WS_CLOSE_NORMAL,
+    WS_CLOSE_PROTOCOL_ERROR,
+    WS_CLOSE_TOO_BIG,
     WS_DECODE_ERROR,
     WS_DECODE_FRAME,
     WS_DECODE_NEED_MORE,
@@ -24,9 +30,12 @@ from relay import (
     WS_OP_PING,
     WS_OP_PONG,
     WS_OP_TEXT,
+    WsDecodeResult,
     WsFrame,
+    WsRefusal,
     decode_frame,
     encode_close,
+    encode_close_code,
     encode_frame,
     encode_pong,
     encode_text,
@@ -57,6 +66,17 @@ def _prefix(buf: List[UInt8], n: Int) -> List[UInt8]:
 
 def _state(buf: List[UInt8]) -> UInt8:
     return decode_frame(Span[UInt8](buf)).state
+
+
+def _refusal(r: WsDecodeResult) -> String:
+    """The refusal's name, or `none` when the decode refused nothing."""
+    if r.refusal:
+        return String(r.refusal.value())
+    return String("none")
+
+
+def _refusal_of(buf: List[UInt8]) -> String:
+    return _refusal(decode_frame(Span[UInt8](buf)))
 
 
 # RFC 6455 section 5.7: a single-frame masked text message "Hello".
@@ -99,6 +119,7 @@ def test_decode_rfc_masked_hello() raises:
     assert_equal(r.consumed, 11)
     assert_equal(r.frame.opcode, WS_OP_TEXT)
     assert_true(r.frame.fin)
+    assert_equal(_refusal(r), "none")
     _assert_bytes(r.frame.payload, _bytes("Hello"), "the unmasked payload")
 
 
@@ -122,11 +143,13 @@ def test_decode_needs_more_at_every_cut() raises:
             cuts.append(n)
         cuts.append(len(f) - 1)
         for n in cuts:
-            if _state(_prefix(f, n)) != WS_DECODE_NEED_MORE:
+            var cut = decode_frame(Span[UInt8](_prefix(f, n)))
+            if cut.state != WS_DECODE_NEED_MORE or cut.consumed != 0:
                 raise Error(
                     "a prefix of " + String(n) + " of " + String(len(f))
                     + " bytes is not NEED_MORE"
                 )
+            assert_equal(_refusal(cut), "none")
         var whole = decode_frame(Span[UInt8](f))
         assert_equal(whole.state, WS_DECODE_FRAME)
         assert_equal(whole.consumed, len(f))
@@ -164,6 +187,7 @@ def test_decode_refuses_each_rsv_bit() raises:
         var r = decode_frame(Span[UInt8](buf))
         assert_equal(r.state, WS_DECODE_ERROR)
         assert_equal(r.consumed, 0)
+        assert_equal(_refusal(r), "RESERVED_BIT")
 
 
 def test_decode_refuses_an_unmasked_frame() raises:
@@ -173,8 +197,13 @@ def test_decode_refuses_an_unmasked_frame() raises:
     for b in _bytes("Hello"):
         buf.append(b)
     assert_equal(_state(buf), WS_DECODE_ERROR)
+    assert_equal(_refusal_of(buf), "UNMASKED")
     # Refused from the header alone.
     assert_equal(_state(_prefix(buf, 2)), WS_DECODE_ERROR)
+    assert_equal(_refusal_of(_prefix(buf, 2)), "UNMASKED")
+    # A reserved bit is named before a missing mask.
+    var both: List[UInt8] = [UInt8(0xC1), UInt8(0x01), UInt8(0x78)]
+    assert_equal(_refusal_of(both), "RESERVED_BIT")
 
 
 def test_decode_length_cap() raises:
@@ -182,15 +211,19 @@ def test_decode_length_cap() raises:
     # mask key arrives).
     var over = _masked_header(UInt8(0x82), WS_MAX_PAYLOAD_BYTES + 1)
     assert_equal(_state(over), WS_DECODE_ERROR)
+    assert_equal(_refusal_of(over), "TOO_BIG")
     assert_equal(_state(_prefix(over, len(over) - 4)), WS_DECODE_ERROR)
+    assert_equal(_refusal_of(_prefix(over, len(over) - 4)), "TOO_BIG")
     # Exactly the cap is not refused: it waits for its payload.
     var at = _masked_header(UInt8(0x82), WS_MAX_PAYLOAD_BYTES)
     assert_equal(_state(at), WS_DECODE_NEED_MORE)
+    assert_equal(_refusal_of(at), "none")
     # A 64-bit length with the top bit set reads as negative and is refused.
     var neg: List[UInt8] = [UInt8(0x82), UInt8(0x80 | 127), UInt8(0x80)]
     for _ in range(7):
         neg.append(UInt8(0))
     assert_equal(_state(neg), WS_DECODE_ERROR)
+    assert_equal(_refusal_of(neg), "TOO_BIG")
 
 
 def test_decode_keeps_fin_and_opcode_as_sent() raises:
@@ -268,6 +301,97 @@ def test_encode_close_and_pong() raises:
     for b in data:
         want.append(b)
     _assert_bytes(encode_pong(Span[UInt8](data)), want, "the PONG")
+    var p = _bytes("p")
+    _assert_bytes(
+        encode_pong(Span[UInt8](p)), [UInt8(0x8A), UInt8(1), UInt8(0x70)], "pong p"
+    )
+
+
+def test_encode_exact_headers_of_three_sizes() raises:
+    # The shortest length form, unmasked: 5 bytes of text, 300 and 70,000
+    # bytes of binary.
+    var hello = _bytes("hello")
+    var want: List[UInt8] = [UInt8(0x81), UInt8(5)]
+    for b in hello:
+        want.append(b)
+    _assert_bytes(encode_text(Span[UInt8](hello)), want, "text hello")
+    var medium = List[UInt8]()
+    for _ in range(300):
+        medium.append(UInt8(9))
+    var m = encode_frame(WS_OP_BINARY, Span[UInt8](medium))
+    _assert_bytes(
+        _prefix(m, 4),
+        [UInt8(0x82), UInt8(126), UInt8(1), UInt8(44)],
+        "the 300-byte header",
+    )
+    assert_equal(len(m), 4 + 300)
+    var long = List[UInt8]()
+    for _ in range(70000):
+        long.append(UInt8(9))
+    var l = encode_frame(WS_OP_BINARY, Span[UInt8](long))
+    _assert_bytes(
+        _prefix(l, 10),
+        [
+            UInt8(0x82), UInt8(127), UInt8(0), UInt8(0), UInt8(0), UInt8(0),
+            UInt8(0), UInt8(1), UInt8(17), UInt8(112),
+        ],
+        "the 70,000-byte header",
+    )
+    assert_equal(len(l), 10 + 70000)
+
+
+def test_encode_close_codes_and_reasons() raises:
+    assert_equal(WS_CLOSE_NORMAL, UInt16(1000))
+    assert_equal(WS_CLOSE_PROTOCOL_ERROR, UInt16(1002))
+    assert_equal(WS_CLOSE_TOO_BIG, UInt16(1009))
+    _assert_bytes(
+        encode_close_code(WS_CLOSE_NORMAL),
+        [UInt8(0x88), UInt8(2), UInt8(3), UInt8(232)],
+        "a normal close",
+    )
+    var want: List[UInt8] = [UInt8(0x88), UInt8(14), UInt8(0x0F), UInt8(0xA2)]
+    for b in _bytes("bmc_sol_busy"):
+        want.append(b)
+    _assert_bytes(
+        encode_close_code(4002, "bmc_sol_busy"), want, "a close with a reason"
+    )
+    # A reason of two-byte characters past the 123 bytes a close frame holds
+    # is cut to 122 bytes, at a character's edge, never inside one.
+    var long = String("")
+    for _ in range(100):
+        long += "é"
+    var cut = encode_close_code(4001, long)
+    _assert_bytes(
+        _prefix(cut, 4),
+        [UInt8(0x88), UInt8(124), UInt8(0x0F), UInt8(0xA1)],
+        "the cut close's header",
+    )
+    var kept = String("")
+    for _ in range(61):
+        kept += "é"
+    assert_equal(len(cut), 4 + 122)
+    for i in range(122):
+        if cut[4 + i] != kept.as_bytes()[i]:
+            raise Error("reason byte " + String(i))
+    # One-byte characters: 123 are kept whole, a 124th is cut off.
+    var at = String("")
+    for _ in range(123):
+        at += "a"
+    var full = encode_close_code(1000, at)
+    assert_equal(len(full), 2 + 125)
+    assert_equal(full[1], UInt8(125))
+    var over = at + "b"
+    var cut_over = encode_close_code(1000, over)
+    assert_equal(len(cut_over), 2 + 125)
+    assert_equal(cut_over[len(cut_over) - 1], UInt8(0x61))
+    # A three-byte character across the edge goes whole: 122 + 3 bytes would
+    # pass it, so it is left out.
+    var euro = String("")
+    for _ in range(121):
+        euro += "a"
+    euro += "€"
+    var cut_euro = encode_close_code(1000, euro)
+    assert_equal(len(cut_euro), 4 + 121)
 
 
 # =============================================================================
@@ -308,5 +432,7 @@ def main() raises:
     test_encode_length_forms()
     test_encode_holds_the_opcode_to_four_bits()
     test_encode_close_and_pong()
+    test_encode_exact_headers_of_three_sizes()
+    test_encode_close_codes_and_reasons()
     test_frame_kinds()
-    print("PASS relay test_ws_frame")
+    print("PASS websocket test_frame")
