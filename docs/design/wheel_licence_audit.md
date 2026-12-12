@@ -130,6 +130,27 @@ Verified by reading, not by running anything on a developer machine:
 Offline behaviour follows: installing needs the network once, for `pip` to fetch
 the komira wheel (it depends on no other distribution); running needs none.
 
+## Static programs are not in the wheel
+
+A program built with `mojo_binary(static = True)`
+([static_mojo_programs.md](static_mojo_programs.md)) is one file that links
+musl, zig's compiler runtime and the static Mojo runtime
+(`third_party/mojo_compiler_rt`) in, and none of Modular's three runtime
+libraries. No wheel, npm package or conda package carries one, so no row of
+the table above is one. What such a program carries, and the notices it
+carries them under, is the section "Static programs" of `NOTICE`:
+
+| code in a static program | licence |
+|---|---|
+| `third_party/mojo_compiler_rt/static_rt.c`: the functions derived from Modular's source at `mojo/v1.1.0` | Apache-2.0 with LLVM exceptions (`third_party/mojo_compiler_rt/LICENSE.modular`) |
+| the rest of `static_rt.c` | komira's, Apache-2.0 |
+| musl, from the pinned zig | MIT |
+| zig's compiler runtime | MIT |
+
+A static program's closure links no C library yet (a closure that does is
+refused at analysis), so none of the libraries of `NOTICE`'s numbered list is
+in one.
+
 ## Keeping this page true
 
 The table follows the file list of `libkomira_elf_report`. Any change to

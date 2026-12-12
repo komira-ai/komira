@@ -17,7 +17,7 @@ where to read the environment the compiler sees) and
 | rule | produces | example |
 |---|---|---|
 | `mojo_library(srcs, deps, test_srcs, import_name, test_optimization_level, readme)` | `<name>.mojoc` via `mojo precompile`. Each file in `test_srcs` is built against the package and run, and so are the ```` ```mojo ```` examples of the package's `README.md` (see [README examples](#readme-examples)); the package is published only if every one passes. `[ungated]` is the package file before its tests; it carries no `MojoInfo`, so it cannot be named in `deps`. | [`hellopkg`](../examples/BUCK), [`libgate_ok`](../examples/libgate_ok/BUCK) |
-| `mojo_binary(srcs, deps, main, optimization_level, expected_stdout, helpers)` | an executable via `mojo build`, and `RunInfo` for `buck2 run`. `[runnable]` is the binary together with its runtime libraries and its `helpers` (programs it runs, beside it: [helpers.bzl](helpers.bzl)). `[run_check]` runs it remotely and, with `expected_stdout`, fails unless its stdout matches exactly. `[shared]` is the same program as `lib<name>.so`, for a bundle (see [Packaging](../package/README.md)). `[sbom]` is its CycloneDX SBOM, `<name>.cdx.json` ([below](#the-sbom-of-a-program-sbom)). | [`hello`, `hello_pkg_user`](../examples/BUCK) |
+| `mojo_binary(srcs, deps, main, optimization_level, expected_stdout, helpers, static)` | an executable via `mojo build`, and `RunInfo` for `buck2 run`. `[runnable]` is the binary together with its runtime libraries and its `helpers` (programs it runs, beside it: [helpers.bzl](helpers.bzl)). `[run_check]` runs it remotely and, with `expected_stdout`, fails unless its stdout matches exactly. `[shared]` is the same program as `lib<name>.so`, for a bundle (see [Packaging](../package/README.md)). `[sbom]` is its CycloneDX SBOM, `<name>.cdx.json` ([below](#the-sbom-of-a-program-sbom)). With `static = True`, one ELF file with no program interpreter and no shared library ([Static programs](#static-programs)). | [`hello`, `hello_pkg_user`](../examples/BUCK), [`static`](../examples/static/BUCK) |
 | `mojo_test(srcs, deps, main, optimization_level, data, env, args, labels)` | a test executable for `buck2 test`; `buck2 run` and `[runnable]` as for `mojo_binary`. | [`test_hellopkg`](../examples/BUCK) |
 | `mojo_shared_lib(srcs, main, deps, out_name, exports, c_exports, unlisted_exports, exports_exact, gate_srcs, force_load, native_owners, extra_runpath, optimization_level, toolchain)` | `<out_name>.so` (Linux) or `<out_name>.dylib` (macOS arm64): a C-ABI shared library via `mojo build --emit shared-lib` from one file of `@export` functions, published only if its gate passes (see [C-ABI shared libraries](#c-abi-shared-libraries)). | [`spike`](../examples/shared_lib/BUCK), [`mid`](../examples/shared_lib_mid/BUCK), [`spike_native`](../examples/shared_lib_native/README.md) |
 | `komira_abi_golden(src, golden, header_name, constants_src)` ([`abi_golden.bzl`](abi_golden.bzl)) | `<header_name>` (default `<name>.h`): the C header of a golden list of C-ABI symbols and constants, built only if the `@export abi("C")` functions of `src` are exactly its rows, with the same types, and the constants match `constants_src` (see [The ABI golden and the C header](#the-abi-golden-and-the-c-header)). | [`abi_header`](../examples/abi_golden/BUCK) |
@@ -557,6 +557,41 @@ and on real programs `tests//functional/mojo_sbom:sbom_names_the_closure`,
 `tests//functional/mojo_sbom:sbom_names_the_native_libraries`,
 `tests//functional/mojo_sbom:sbom_check_refuses_a_missing_package` and
 `tests//functional/mojo_sbom:sbom_check_refuses_an_unlisted_library`.
+
+### Static programs
+
+`mojo_binary(static = True)` ([static.bzl](static.bzl);
+[docs/design/static_mojo_programs.md](../../../docs/design/static_mojo_programs.md))
+makes a program that is one ELF executable with no `PT_INTERP`, no `PT_DYNAMIC`
+and so no `DT_NEEDED`: it starts on a host with any C library or none, and as
+the first process of a container. It is built in four actions:
+
+1. `mojo build --emit object` of the program, with the flags of an ordinary
+   compile (`[object]` is that object file);
+2. `rt_entries check` ([tools/rt_entries.zig](tools/rt_entries.zig)): the
+   object imports no Mojo runtime entry point (a name the toolchain's runtime
+   libraries define) that the static runtime
+   ([third_party/mojo_compiler_rt](../../../third_party/mojo_compiler_rt/README.md))
+   does not define. A refused program fails here, before the link, naming the
+   entry point and the file of Modular's source that defines it;
+3. the link, by the pinned zig through `zig_launch`: the object and the static
+   runtime's archive, `-static` against zig's musl, with an 8 MiB default
+   thread stack (`-z stack-size`);
+4. `static_elf` ([../native/static_elf.zig](../native/static_elf.zig)), a
+   validation of every build that holds the program: an ELF executable for
+   the toolchain's CPU, no interpreter, no dynamic section, and no program
+   header a static executable does not carry.
+
+`[runnable]` holds the program (and its `helpers`) with no `lib/`; `[run_check]`
+runs it from there. `[sbom]` is the same as an ordinary program's. There is no `[shared]`.
+
+Refused at analysis, each naming the target and the reason
+([`analysis_refusals_static`](../selftest/analysis_refusals_static.zig)): a
+target configured for macOS, or for another CPU than x86_64; a closure that
+declares `dlopen` (a static program cannot load a shared library); and a
+closure that links C libraries, which are built for glibc only so far (the
+design's step 2 builds them for musl). The default, `static = False`, leaves an
+ordinary target's commands and action keys as they were.
 
 ## Optimization levels
 
