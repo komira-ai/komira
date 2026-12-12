@@ -44,9 +44,8 @@ from relay import (
     bind_relay_listener_check,
     relay_bound_port,
     serve_one_iteration,
-    WS_OP_BINARY,
-    WS_OP_TEXT,
 )
+from websocket import WS_OP_BINARY, WS_OP_TEXT
 
 
 # =============================================================================

@@ -29,8 +29,9 @@
 #     (execute / query / claim_pending returning DbRows). No UnsafePointer
 #     and no opaque handle crosses the db_sqlite module boundary.
 #
-# This module MUST NOT be imported by anything other than `sqlite_driver.mojo`
-# and `table_reader.mojo` (the read-only `SqliteTableReader`).
+# This module MUST NOT be imported by anything other than `sqlite_driver.mojo`,
+# `table_reader.mojo` (the read-only `SqliteTableReader`) and
+# `reader_support.mojo` (its helpers).
 #
 # LINKING: `libsqlite3` comes from //third_party/sqlite:sqlite3, a dep of
 # db_sqlite: the SQLite amalgamation, fetched from a sha256-pinned
@@ -463,3 +464,27 @@ def sqlite3_column_decltype(stmt: SqliteHandle, col: Int32) -> _FfiByte:
     return external_call[
         "komira_sqlite3_column_decltype", _FfiByte
     ](stmt, col)
+
+
+# =============================================================================
+# Parameter count and floating-point binding
+# =============================================================================
+
+
+def sqlite3_bind_parameter_count(stmt: SqliteHandle) -> Int32:
+    """The number of the statement's parameters: the largest parameter index
+    (`?3` alone makes it 3, as `?1 ... ?3` do).
+
+    Maps to `int sqlite3_bind_parameter_count(sqlite3_stmt*)`.
+    """
+    # SAFETY: opaque-handle-arg, scalar-return. No pointer crosses any boundary.
+    return external_call["komira_sqlite3_bind_parameter_count", Int32](stmt)
+
+
+def sqlite3_bind_double(stmt: SqliteHandle, idx: Int32, v: Float64) -> Int32:
+    """Bind a REAL parameter.
+
+    Maps to `int sqlite3_bind_double(sqlite3_stmt*, int, double)`.
+    """
+    # SAFETY: by-value scalar bind; no pointer crosses any boundary.
+    return external_call["komira_sqlite3_bind_double", Int32](stmt, idx, v)

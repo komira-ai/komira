@@ -1,15 +1,9 @@
 # =============================================================================
 # src/relay/ws_handshake.mojo
-#   The RFC 6455 section 4 opening handshake, server side: the accept key, the
-#   connect request's checks with its ticket read from the subprotocols, and
-#   the 101 and error responses.
+#   The relay's opening handshake, server side: the connect request's checks
+#   with its ticket read from the subprotocols, and the 101 and error
+#   responses. The accept key and the header readers are websocket's.
 # =============================================================================
-#
-# RFC 6455 section 4.2.2 has the server answer with
-#   Sec-WebSocket-Accept = base64( SHA1( Sec-WebSocket-Key + GUID ) )
-# where GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11". SHA-1 here is the
-# handshake's fixed digest, not a security primitive; it and base64 come from
-# `crypto` and `encoding`.
 #
 # The upgrade request head is the only request the relay parses on this
 # listener. It reads the key and the ticket; the ticket's checks are
@@ -19,32 +13,11 @@
 # appears in it.
 # =============================================================================
 
-from crypto import sha1
-from encoding import base64_decode, base64_encode
+from websocket import header_elements, header_value, is_websocket_key
 
 
 # =============================================================================
-# Section 1: the RFC 6455 section 4.2.2 accept key.
-# =============================================================================
-comptime _WS_GUID: String = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-
-
-def compute_accept_key(sec_websocket_key: String) -> String:
-    """Sec-WebSocket-Accept = base64(SHA1(Sec-WebSocket-Key + GUID))."""
-    var combined = sec_websocket_key + _WS_GUID
-    var digest = sha1(combined.as_bytes())
-    # Copy the 20-byte digest into a List so it reaches the encoder as a Span.
-    var digest_list = List[UInt8]()
-    digest_list.reserve(20)
-    var i = 0
-    while i < 20:
-        digest_list.append(digest[i])
-        i += 1
-    return base64_encode(Span[UInt8](digest_list))
-
-
-# =============================================================================
-# Section 2: parse the connect request (docs/design/environment_relay.md,
+# The connect request (docs/design/environment_relay.md,
 # section 4.3, rows 1 to 3). The request has this shape:
 #     GET /v1/connect HTTP/1.1
 #     Upgrade: websocket
@@ -80,7 +53,7 @@ struct ConnectRequest(Movable, Deinitable):
 
 # -----------------------------------------------------------------------------
 # Byte-level string helpers over String.as_bytes() (the request head is ASCII):
-# substring, find, trim and lower case.
+# substring, find and lower case.
 # -----------------------------------------------------------------------------
 def _substr(s: String, start: Int, end: Int) -> String:
     """Byte-range substring [start, end) of an ASCII String."""
@@ -115,29 +88,6 @@ def _index_of(s: String, needle: String) -> Int:
     return -1
 
 
-def _trim(s: String) -> String:
-    """Strip leading and trailing ASCII whitespace (space, tab, CR, LF)."""
-    var sb = s.as_bytes()
-    var n = len(sb)
-    var lo = 0
-    while lo < n and (
-        sb[lo] == UInt8(32)
-        or sb[lo] == UInt8(9)
-        or sb[lo] == UInt8(13)
-        or sb[lo] == UInt8(10)
-    ):
-        lo += 1
-    var hi = n
-    while hi > lo and (
-        sb[hi - 1] == UInt8(32)
-        or sb[hi - 1] == UInt8(9)
-        or sb[hi - 1] == UInt8(13)
-        or sb[hi - 1] == UInt8(10)
-    ):
-        hi -= 1
-    return _substr(s, lo, hi)
-
-
 def _to_lower(s: String) -> String:
     """ASCII lower case."""
     var sb = s.as_bytes()
@@ -151,45 +101,6 @@ def _to_lower(s: String) -> String:
             out += chr(Int(c))
         i += 1
     return out^
-
-
-def _header_value(req: String, name_lower: String) -> String:
-    """Case-insensitive lookup of an HTTP header: the values of every field
-    of that name, in order, joined by `, ` (RFC 9110 section 5.3); "" when
-    absent."""
-    var lines = req.split("\r\n")
-    var out = String("")
-    var found = False
-    for ref line in lines:
-        var line_s = String(line)
-        var colon = _index_of(line_s, String(":"))
-        if colon < 0:
-            continue
-        var hname = _to_lower(_trim(_substr(line_s, 0, colon)))
-        if hname == name_lower:
-            if found:
-                out += ", "
-            out += _trim(_substr(line_s, colon + 1, len(line_s.as_bytes())))
-            found = True
-    return out^
-
-
-def _list_elements(value: String) -> List[String]:
-    """The elements of a comma-separated header value, each trimmed; empty
-    elements are left out."""
-    var out = List[String]()
-    for ref part in value.split(","):
-        var e = _trim(String(part))
-        if e.byte_length() > 0:
-            out.append(e^)
-    return out^
-
-
-def _key_is_16_bytes(key: String) -> Bool:
-    try:
-        return len(base64_decode(key)) == 16
-    except:
-        return False
 
 
 def _refuse(code: String) -> ConnectRequest:
@@ -211,26 +122,26 @@ def parse_connect(req: String, max_ticket_bytes: Int) -> ConnectRequest:
     var path = target if qpos < 0 else _substr(target, 0, qpos)
     if path != CONNECT_PATH:
         return _refuse("bad_upgrade")
-    if _to_lower(_header_value(req, String("upgrade"))) != "websocket":
+    if _to_lower(header_value(req, String("upgrade"))) != "websocket":
         return _refuse("bad_upgrade")
     var has_upgrade = False
-    for ref e in _list_elements(_header_value(req, String("connection"))):
+    for ref e in header_elements(header_value(req, String("connection"))):
         if _to_lower(e) == "upgrade":
             has_upgrade = True
     if not has_upgrade:
         return _refuse("bad_upgrade")
-    var sec_key = _header_value(req, String("sec-websocket-key"))
-    if not _key_is_16_bytes(sec_key):
+    var sec_key = header_value(req, String("sec-websocket-key"))
+    if not is_websocket_key(sec_key):
         return _refuse("bad_upgrade")
-    if _header_value(req, String("sec-websocket-version")) != "13":
+    if header_value(req, String("sec-websocket-version")) != "13":
         return _refuse("bad_version")
 
     var offers_relay = False
     var tickets = 0
     var ticket = String("")
     var prefix = len(_TICKET_PREFIX.as_bytes())
-    for ref e in _list_elements(
-        _header_value(req, String("sec-websocket-protocol"))
+    for ref e in header_elements(
+        header_value(req, String("sec-websocket-protocol"))
     ):
         if e == RELAY_SUBPROTOCOL:
             offers_relay = True

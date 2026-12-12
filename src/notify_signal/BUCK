@@ -80,6 +80,7 @@ mojo_library(
         "//src/spsc_ring:spsc_ring",
         "//src/trace:trace",
         "//src/uuid:uuid",
+        "//src/websocket:websocket",
         "//src/zlib:zlib",
     ],
     test_srcs = [
