@@ -26,8 +26,9 @@ into a buffer the caller owns:
   `consumed` and `written`, and whether the stream has `ended`. Offer the bytes
   it did not take again; with the source used up, call it with an empty `src`
   until it writes nothing (libz holds back what did not fit). Then `finish()`
-  refuses a stream that has not ended (truncated). A corrupt stream, or one
-  whose check value does not match, is refused by the call that reads it.
+  refuses a stream that has not ended (truncated). A corrupt stream, one
+  whose check value does not match, or one that asks for a preset dictionary
+  is refused by the call that reads it.
   Bytes after the end of the stream are not taken: a gzip file of several
   members is read by one inflater per member.
 

@@ -223,6 +223,7 @@ def test_an_empty_destination_takes_input_and_writes_nothing() raises:
     var inflater = ZlibInflater()
     var none = List[UInt8]()
     var step = inflater.inflate(Span(none), Span(packed))
+    assert_true(step.consumed > 0, "the header is read without room")
     assert_equal(step.written, 0)
     assert_false(step.ended)
     var buf = _filled(len(data), 0)
@@ -238,6 +239,57 @@ def test_an_empty_destination_takes_input_and_writes_nothing() raises:
     inflater.finish()
     _assert_same(Span(out), Span(data))
     assert_equal(at, len(packed))
+
+
+def _drain(
+    mut inflater: ZlibInflater,
+    src: Span[UInt8, _],
+    mut at: Int,
+    mut out: List[UInt8],
+    stop_at: Int,
+) raises:
+    """Feed `src` from `at` in 3-byte pieces through a 5-byte buffer until the
+    stream ends or `stop_at` bytes of it have been taken."""
+    var buf = _filled(5, 0)
+    while at < stop_at:
+        var step = inflater.inflate(Span(buf), src[at : min(at + 3, stop_at)])
+        at += step.consumed
+        out.extend(Span(buf)[0 : step.written])
+        if step.ended:
+            return
+        assert_true(step.consumed > 0 or step.written > 0, "no progress")
+    # Hand out what libz still holds for the bytes taken so far.
+    while True:
+        var step = inflater.inflate(Span(buf), src[at:at])
+        out.extend(Span(buf)[0 : step.written])
+        if step.written == 0:
+            return
+
+
+def test_a_moved_inflater_and_two_at_once_keep_their_streams() raises:
+    """Two inflaters decode two streams in turns, and one is moved to a new
+    variable halfway through: each keeps its own state (libz refuses a
+    z_stream whose address changed, so the inflater must own it apart from
+    itself)."""
+    var first = _varied(20000)
+    var second = _read(_README)
+    var a_src = _packed(first, ZLIB_WINDOW_BITS_GZIP)
+    var b_src = _packed(second, ZLIB_WINDOW_BITS_ZLIB)
+    var a = ZlibInflater()
+    var b = ZlibInflater()
+    var a_at = 0
+    var b_at = 0
+    var a_out = List[UInt8]()
+    var b_out = List[UInt8]()
+    _drain(a, Span(a_src), a_at, a_out, len(a_src) // 2)
+    _drain(b, Span(b_src), b_at, b_out, len(b_src) // 2)
+    var moved = a^
+    _drain(b, Span(b_src), b_at, b_out, len(b_src))
+    _drain(moved, Span(a_src), a_at, a_out, len(a_src))
+    moved.finish()
+    b.finish()
+    _assert_same(Span(a_out), Span(first))
+    _assert_same(Span(b_out), Span(second))
 
 
 # --- truncated streams ---------------------------------------------------------
@@ -296,6 +348,46 @@ def test_gzip_crc_mismatch_is_refused() raises:
     var gz = _read(_TARBALL)
     gz[len(gz) - 8] ^= 0x01
     _refused(Span(gz), 4096, ZLIB_WINDOW_BITS_AUTO, "corrupt")
+
+
+def test_gzip_isize_mismatch_is_refused() raises:
+    """The last byte of ISIZE, the decoded length mod 2^32: every output
+    byte and the CRC-32 are right, only the length check is not."""
+    var gz = _read(_TARBALL)
+    gz[len(gz) - 1] ^= 0x01
+    _refused(Span(gz), 4096, ZLIB_WINDOW_BITS_AUTO, "corrupt")
+
+
+def test_damaged_deflate_data_is_refused() raises:
+    """A byte in the middle of the compressed data: whether it breaks a
+    Huffman code at once or decodes to other bytes the CRC-32 then refuses,
+    the stream is refused as corrupt and never ends."""
+    var gz = _read(_TARBALL)
+    gz[len(gz) // 2] ^= 0xFF
+    _refused(Span(gz), 4096, ZLIB_WINDOW_BITS_AUTO, "corrupt")
+
+
+def test_preset_dictionary_stream_is_refused() raises:
+    """A zlib header with FDICT set (0x78 0xBB, a multiple of 31) and a
+    dictionary id: libz stops for a dictionary, which is not supported, at
+    this call and the next."""
+    var fdict = List[UInt8]()
+    for b in [0x78, 0xBB, 0x00, 0x00, 0x00, 0x01, 0x03, 0x00]:
+        fdict.append(UInt8(b))
+    var inflater = ZlibInflater(ZLIB_WINDOW_BITS_ZLIB)
+    var buf = _filled(16, 0)
+    for _ in range(2):
+        var raised = False
+        try:
+            _ = inflater.inflate(Span(buf), Span(fdict))
+        except e:
+            raised = True
+            assert_equal(
+                String(e),
+                "ZlibInflater: the stream needs a preset dictionary (libz"
+                " inflate rc=2), which is not supported",
+            )
+        assert_true(raised, "a preset dictionary is refused at every call")
 
 
 def test_bad_header_is_refused_and_stays_refused() raises:

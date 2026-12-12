@@ -30,7 +30,7 @@ from zlib import (
     zlib_inflate_once,
     zlib_skip_stream,
 )
-from zlib.zlib_ffi import _zlib_deflate_into_sliced
+from zlib.zlib_ffi import _UINT_MAX, _zlib_deflate_ffi, _zlib_deflate_into_sliced
 
 comptime _TARBALL = "golden/zlib-1.3.1.tar.gz"
 comptime _MEMBER_DIR = "golden/zlib/"
@@ -541,14 +541,84 @@ def test_skip_stream_refuses_a_corrupt_stream() raises:
     _assert_raises_containing(raised, message, "libz inflate failed in skip")
 
 
+def test_inflate_refuses_a_source_cut_in_its_data() raises:
+    """Half the tarball and a destination with room for all of it: libz
+    takes every byte offered and stops with room left, which is a source
+    that ends before the stream does."""
+    var gz = _read(_TARBALL)
+    var tar = _filled(_isize(gz), 0)
+    _raises_containing(
+        Span(tar),
+        Span(gz)[0 : len(gz) // 2],
+        ZLIB_WINDOW_BITS_AUTO,
+        "truncated stream (the",
+    )
+
+
+def test_deflate_refuses_a_destination_it_cannot_finish_in() raises:
+    """The FFI entry under `zlib_deflate_into`, given less room than the
+    stream needs (the Span entry refuses that before libz runs): libz cannot
+    reach Z_STREAM_END and the call is refused, not cut short."""
+    var data = _varied(1000)
+    var small = _filled(4, 0)
+    var raised = False
+    var message = String()
+    try:
+        # SAFETY: `small` holds 4 writable bytes and `data` 1000 readable
+        # ones, both alive across this synchronous call; libz writes at most
+        # 4 bytes and reads at most 1000.
+        _ = _zlib_deflate_ffi(
+            small.unsafe_ptr(),
+            len(small),
+            data.unsafe_ptr(),
+            len(data),
+            ZLIB_LEVEL_DEFAULT,
+            ZLIB_WINDOW_BITS_ZLIB,
+            _UINT_MAX,
+        )
+    except e:
+        raised = True
+        message = String(e)
+    _assert_raises_containing(raised, message, "deflate(Z_FINISH) failed")
+
+
+def test_sources_past_4_gib_are_refused_before_they_are_read() raises:
+    """libz counts in 32 bits: inflate, inflate_once and skip refuse a source
+    of 2^32 bytes by its length alone. The span claims 2^32 bytes over a
+    one-byte buffer; the refusal comes before any byte of it is read."""
+    var one = _filled(1, 0)
+    # SAFETY: the span is longer than its buffer, and only its length is
+    # read: each entry below refuses it before touching a byte.
+    var huge = Span(unsafe_ptr=one.unsafe_ptr(), length=_UINT_MAX + 1)
+    var out = _filled(16, 0)
+    var needle = "bytes exceeds libz's 32-bit length"
+    _raises_containing(Span(out), huge, ZLIB_WINDOW_BITS_AUTO, needle)
+    var raised = False
+    var message = String()
+    try:
+        _ = zlib_inflate_once(Span(out), huge, ZLIB_WINDOW_BITS_AUTO)
+    except e:
+        raised = True
+        message = String(e)
+    _assert_raises_containing(raised, message, needle)
+    raised = False
+    try:
+        _ = zlib_skip_stream(huge)
+    except e:
+        raised = True
+        message = String(e)
+    _assert_raises_containing(raised, message, needle)
+
+
 # --- one inflate call, unjudged -------------------------------------------------
 
 
 def test_inflate_once_hands_back_what_libz_left() raises:
     """`zlib_inflate_once` reports libz's code and counts without judging
     them: the whole stream (Z_STREAM_END, nothing unread), a destination one
-    byte short (Z_OK, input left, no room left), an empty destination and an
-    empty source (Z_BUF_ERROR, nothing done)."""
+    byte short (Z_OK, input left, no room left), an empty destination (Z_OK:
+    the header is read, nothing written), an empty source and both empty
+    (Z_BUF_ERROR, nothing done)."""
     var data = _varied(4096)
     var packed = _filled(
         zlib_compress_bound(len(data), ZLIB_WINDOW_BITS_ZLIB), 0
@@ -575,16 +645,23 @@ def test_inflate_once_hands_back_what_libz_left() raises:
 
     var none = List[UInt8]()
     var no_room = zlib_inflate_once(Span(none), src, ZLIB_WINDOW_BITS_ZLIB)
+    assert_equal(Int(no_room.rc), 0)  # Z_OK
+    assert_true(no_room.unread < plen)
     assert_equal(no_room.written, 0)
     assert_equal(no_room.unwritten, 0)
 
-    var no_input = zlib_inflate_once(Span(out), Span(none), ZLIB_WINDOW_BITS_ZLIB)
+    var no_input = zlib_inflate_once(
+        Span(out), Span(none), ZLIB_WINDOW_BITS_ZLIB
+    )
     assert_equal(Int(no_input.rc), -5)  # Z_BUF_ERROR
     assert_equal(no_input.written, 0)
     assert_equal(no_input.unread, 0)
     assert_equal(no_input.unwritten, len(out))
 
-    var nothing = zlib_inflate_once(Span(none), Span(none), ZLIB_WINDOW_BITS_ZLIB)
+    var none_too = List[UInt8]()
+    var nothing = zlib_inflate_once(
+        Span(none), Span(none_too), ZLIB_WINDOW_BITS_ZLIB
+    )
     assert_equal(Int(nothing.rc), -5)  # Z_BUF_ERROR
     assert_equal(nothing.written, 0)
 

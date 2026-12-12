@@ -46,6 +46,9 @@ from .zlib_ffi import (
     _z_stream_total_in,
 )
 
+# zlib.h: the stream's header asks for a preset dictionary (FDICT).
+comptime _Z_NEED_DICT: Int32 = 2
+
 
 @fieldwise_init
 struct ZlibInflateStep(Copyable, Movable):
@@ -72,7 +75,7 @@ struct ZlibInflater(Movable):
 
     A corrupt stream, or one whose Adler-32 / CRC-32 does not match, is
     refused by the `inflate` call that reads the bad bytes, and by every call
-    after it. Once the stream has ended, `inflate` takes and writes nothing:
+    after it; so is a zlib stream that asks for a preset dictionary. Once the stream has ended, `inflate` takes and writes nothing:
     the bytes after the end are the caller's (the next member of a gzip file
     is read by a new inflater).
     """
@@ -92,7 +95,12 @@ struct ZlibInflater(Movable):
         """An inflater of one stream framed by `window_bits`
         (`ZLIB_WINDOW_BITS_ZLIB` / `_RAW` / `_GZIP` / `_AUTO`). Raises when
         libz refuses the framing."""
+        # SAFETY: `libz` points at the process-lifetime handle slot of
+        # zlib_ffi.mojo (`_Global` storage, never freed): valid for as long as
+        # this inflater, which keeps it.
         var libz = _default_zlib_ffi_handle()
+        # SAFETY: `version` is libz's static version string, read once by
+        # `inflateInit2_` below and never written or kept.
         var version = libz[].call[
             "zlibVersion", UnsafePointer[UInt8, MutUntrackedOrigin]
         ]()
@@ -153,6 +161,8 @@ struct ZlibInflater(Movable):
             # bytes, both kept alive by their Span origins for this
             # synchronous call; libz writes at most `cap`, reads at most `n`.
             rc = self._call(dst.unsafe_ptr(), cap, src.unsafe_ptr(), n)
+        # `scratch` stays alive until here, past the libz call above.
+        _ = scratch^
         var step = ZlibInflateStep(
             n - _z_stream_avail_in(self._strm),
             cap - _z_stream_avail_out(self._strm),
@@ -161,6 +171,11 @@ struct ZlibInflater(Movable):
         if step.ended:
             self._ended = True
             return step^
+        if Int(rc) == Int(_Z_NEED_DICT):
+            raise Error(
+                "ZlibInflater: the stream needs a preset dictionary (libz"
+                " inflate rc=2), which is not supported"
+            )
         # Z_BUF_ERROR: no progress was possible (no input, or no room); the
         # caller offers more of either. Anything else but Z_OK is a refusal.
         if Int(rc) != Int(_Z_OK) and Int(rc) != Int(_Z_BUF_ERROR):
