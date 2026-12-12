@@ -38,6 +38,11 @@ nothing. It is used inside its own frame's verbs: `df[s]` filters by it and
   `diff`, `pct_change`) give a
   Series that reads windows (komira/_windows.py); operators combine it with
   others as any Series, carrying the windows along.
+- A timestamp Series less a timestamp Series of the same unit is a duration
+  Series of that unit (`duration_us` for `timestamp` and `timestamp_us`,
+  `duration_s`, `duration_ms`, `duration_ns`); two units are refused by name.
+  A duration Series compared with a `datetime.timedelta` is compared with
+  that timedelta as an integer of the column's ticks (komira/_duration.py).
 - Numeric operands of an operator or a comparison are widened to one type
   first, as SQL's binder widens them, since the plan door runs the plan as
   given: integers to the wider integer type (a signed and an unsigned one to
@@ -398,12 +403,12 @@ class Series:
         ascending: bool = True,
         pct: bool = False,
     ) -> Series:
-        """The rank of each value among the column's values, as float64:
-        `method="min"` gives tied values the lowest rank of their run,
-        `method="dense"` numbers the distinct values 1, 2, ...; pandas'
-        default `method="average"` is refused (no window function computes
-        it). A missing value has a missing rank (`na_option="keep"`), or
-        ranks after every value (`"bottom"`) or before every value
+        """The rank of each value among the column's values, as float64, with
+        pandas' methods: `"average"` (the default), `"min"`, `"max"`, `"first"`
+        and `"dense"`. `"first"` breaks ties in the frame's sort order, so it
+        needs a sorted frame. `pct=True` divides each rank by the count of
+        the values. A missing value has a missing rank (`na_option="keep"`),
+        or ranks after every value (`"bottom"`) or before every value
         (`"top"`)."""
         _check_axis(axis, "rank")
         if numeric_only is not False:
@@ -458,24 +463,10 @@ class Series:
         `-periods`). pandas' API reference documents `Series.shift` as
         shifting the data by `periods`, with a missing value where no data is
         shifted in. The frame must be sorted (`sort_values`). The Series keeps the
-        column's type, an int64, float64 or string column; `freq`,
+        column's type, an int64, float64, string or timestamp column; `freq`,
         `fill_value` and `suffix` are refused."""
-        _check_axis(axis, "shift")
         column = self._column("shift()")
-        if freq is not None:
-            raise UnsupportedOperation(
-                f"shift(freq={freq!r}) moves a time index, which komira frames do not have: leave freq=None"
-            )
-        if fill_value is not None:
-            raise UnsupportedOperation(
-                f"shift(fill_value={fill_value!r}) is not supported: a row with no row to read is missing, "
-                "leave fill_value at its default"
-            )
-        if suffix is not None:
-            raise UnsupportedOperation(
-                f"shift(suffix={suffix!r}) names the columns of a frame shifted by several periods; "
-                "a Series shifts once: leave suffix=None"
-            )
+        _windows.check_shift_arguments(axis, freq, fill_value, suffix)
         built = _windows.shift(self._frame, column, periods)
         return self._windowed(built.node, built.windows)
 
@@ -484,7 +475,8 @@ class Series:
         sort order (after it when negative): `s - s.shift(periods)`, as
         pandas' API reference documents `Series.diff`; missing where there is
         no such row. The answer is float64, as pandas
-        gives it for an int64 column. The frame must be sorted."""
+        gives it for an int64 column, and a duration of the column's unit for
+        a timestamp column. The frame must be sorted."""
         column = self._column("diff()")
         built = _windows.diff(self._frame, column, periods)
         return self._windowed(built.node, built.windows)
@@ -689,6 +681,7 @@ class Series:
         return self._frame._type_name(self._frame._field_of(node, windows))
 
     def _compare(self, op: str, other: object) -> Series:
+        other = _ops.duration_ticks_of(self._type, other, "Series")
         right, theirs = self._other(other)
         windows = merged(self._windows, theirs)
         left, right = self._widened(self._node, right, windows)

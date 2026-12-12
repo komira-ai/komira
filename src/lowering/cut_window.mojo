@@ -23,17 +23,18 @@
 #   1b. a non-empty nulls_first list whose length is not the order keys';
 #   2. a partition or order key that is not a column of the child, or whose
 #      type is not INT64, INT32, FLOAT64, BOOL or STRING (the types the
-#      window's sort orders);
+#      window's sort orders; an ORDER BY key may also be a TIMESTAMP of any
+#      unit, which is ordered by its int64 storage);
 #   3. per function, in the node's order:
 #        ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK, CUME_DIST: served, the
 #          frame is ignored;
 #        NTILE: a bucket count above 0;
-#        LAG, LEAD: an INT64, FLOAT64 or STRING argument column, and a default
-#          (when it is not NULL) the column holds without a change of value:
-#          an integer for INT64, an integer or a float for FLOAT64, a string
-#          for STRING;
-#        FIRST_VALUE, LAST_VALUE, NTH_VALUE (n above 0): an INT64, FLOAT64 or
-#          STRING argument column and a served frame;
+#        LAG, LEAD: an INT64, FLOAT64, STRING or TIMESTAMP argument column, and
+#          a default (when it is not NULL) the column holds without a change
+#          of value: an integer for INT64, an integer or a float for FLOAT64,
+#          a string for STRING; a TIMESTAMP holds none;
+#        FIRST_VALUE, LAST_VALUE, NTH_VALUE (n above 0): an INT64, FLOAT64,
+#          STRING or TIMESTAMP argument column and a served frame;
 #        SUM, MIN, MAX, AVG: an INT8, INT16, INT32, INT64 or FLOAT64 argument
 #          column and a served frame;
 #        COUNT: a column of any type, or "" for COUNT(*), and a served frame;
@@ -124,7 +125,9 @@ def _is_sortable_key(t: ArrowType) -> Bool:
     )
 
 
-def _check_keys(schema: Schema, keys: List[String], clause: String) raises:
+def _check_keys(
+    schema: Schema, keys: List[String], clause: String, allow_timestamp: Bool
+) raises:
     for i in range(len(keys)):
         var at = _column_index(schema, keys[i])
         if at < 0:
@@ -132,7 +135,7 @@ def _check_keys(schema: Schema, keys: List[String], clause: String) raises:
                 "the " + clause + " key '" + keys[i] + "' is not a column of the input"
             )
         var t = schema.field_arrow_type(at)
-        if not _is_sortable_key(t):
+        if not (_is_sortable_key(t) or (allow_timestamp and t.is_timestamp())):
             raise _unserved(
                 "the "
                 + clause
@@ -270,13 +273,13 @@ def _argument_type(expr: PartitionExpr, schema: Schema) raises -> ArrowType:
 
 
 def _require_type(
-    expr: PartitionExpr, t: ArrowType, int64_float64_string: Bool
+    expr: PartitionExpr, t: ArrowType, value_fn: Bool
 ) raises:
-    """Refuse an argument type that is not INT64, FLOAT64 or STRING (or, when
-    `int64_float64_string` is False, not INT64 or FLOAT64)."""
+    """Refuse an argument type that is not INT64, FLOAT64, STRING or
+    TIMESTAMP (or, when `value_fn` is False, not INT64 or FLOAT64)."""
     if t == ArrowType.INT64 or t == ArrowType.FLOAT64:
         return
-    if int64_float64_string and t == ArrowType.STRING:
+    if value_fn and (t == ArrowType.STRING or t.is_timestamp()):
         return
     raise _unserved(
         _fn_text(expr)
@@ -303,6 +306,8 @@ def _check_default(expr: PartitionExpr, t: ArrowType) raises:
         fits = d.is_any_integer()
     elif t == ArrowType.FLOAT64:
         fits = d.is_any_integer() or d.is_float()
+    elif t.is_timestamp():
+        fits = False
     else:
         fits = d.is_string()
     if not fits:
@@ -416,8 +421,8 @@ def _window_data(node: LogicalPlan) raises -> PartitionBySinkData:
             + String(len(pd.nulls_first))
             + " nulls_first flags"
         )
-    _check_keys(child, pd.partition_keys, "PARTITION BY")
-    _check_keys(child, pd.order_keys, "ORDER BY")
+    _check_keys(child, pd.partition_keys, "PARTITION BY", False)
+    _check_keys(child, pd.order_keys, "ORDER BY", True)
     for i in range(len(pd.partition_exprs)):
         _check_expr(pd.partition_exprs[i], pd.order_keys, child)
     return PartitionBySinkData(

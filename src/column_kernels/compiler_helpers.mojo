@@ -118,6 +118,7 @@ from plan_expr.expr_walk import (
     walk_expr_field,
     ExecColRefFields,
 )
+from column_kernels.timestamp_difference_check import refuse_mixed_unit_difference
 
 
 # =============================================================================
@@ -296,6 +297,8 @@ def field_for_expr(expr: Expr, schema: Schema) raises -> Field:
     """
     var missing = String("")
     var f = walk_expr_field[ExecColRefFields](expr, schema, missing)
+    if missing.byte_length() == 0:
+        refuse_mixed_unit_difference(expr, schema)
     if missing.byte_length() > 0:
         # ⚠ THE MESSAGE IS `Schema.column_index`'s, VERBATIM. Callers and
         # tests match on this text. The walk is non-raising (it backs the

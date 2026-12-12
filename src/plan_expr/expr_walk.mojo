@@ -61,6 +61,7 @@ from scalar_arithmetic.decimal_arith import (
     decimal_mul_result_ps_checked,
 )
 from plan_expr.literal_domain import int_literal_fits
+from plan_expr.timestamp_difference import timestamp_difference_field
 from plan_expr.udf_type_field import udf_type_to_field
 from plan_expr.expr import (
     Expr,
@@ -871,6 +872,12 @@ def walk_expr_field[P: ColRefFieldPolicy](
                 return Field(
                     "expr", ArrowType.INTERVAL_MONTH_DAY_NANO, True
                 )
+
+        # timestamp - timestamp of one unit (timestamp_difference.mojo).
+        if bop == BIN_SUB:
+            var duration = timestamp_difference_field(left_field, right_field)
+            if duration:
+                return duration.value().copy()
 
         # decimal {+,-,*,/} decimal — compute (p,s).
         if (

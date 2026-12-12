@@ -9,7 +9,7 @@
 
 from arrow.arrow_types import ArrowType
 from arrow.boolean_array import BooleanArray
-from arrow.schema import RecordBatch
+from arrow.schema import Field, RecordBatch, RecordBatchBuilder, SchemaBuilder
 from column_kernels.compiler_helpers import (
     broadcast_scalar,
     copy_column,
@@ -191,6 +191,20 @@ def _predicate_binary_op(expr: Expr, batch: RecordBatch) raises -> BooleanArray:
                         "PipelineCompiler: unsupported comparison op for a"
                         + " computed string LHS: " + String(Int(op))
                     )
+            # A COMPUTED TIMESTAMP OR DURATION LHS (`(ts - prev) > 1800000000`,
+            # the gap of a frame's session split): the literal is a count of
+            # the column's ticks, as for a bare temporal column below
+            # (`_eval_temporal_col_vs_literal`), and the promotion helper has
+            # no temporal pair. The computed column is that helper's batch of
+            # one column.
+            if lhs_at.is_timestamp() or lhs_at.is_duration():
+                var sb = SchemaBuilder()
+                sb.add_field(Field("lhs", lhs_at, True))
+                var rbb = RecordBatchBuilder()
+                rbb.add_column(lhs_col^)
+                return _eval_temporal_col_vs_literal(
+                    rbb.build(sb.build()), 0, rhs_lit, op, lhs_at
+                )
             # ★ THE ONE RULE, at the COMPUTED column's type, BEFORE the
             # broadcast. `broadcast_scalar` knows int64/float64/int32/
             # float32 tags and makes every other integer tag an INT64 ZERO

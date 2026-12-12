@@ -40,18 +40,31 @@ The verbs, each of one column but the last, and what each builds:
   missing when fewer than `min_periods` (by default `window`) of those rows
   hold a value: a second window counts them. The answer is float64, as
   pandas gives it.
-- `rank(method="min" | "dense", ascending=True, na_option="keep")` of a
-  column or of `groupby(keys)["c"]`: RANK or DENSE_RANK ordered by the column
-  itself, as float64, as pandas gives it; a missing value has a missing rank
-  (`na_option="keep"`), or ranks after every value (`"bottom"`) or before
-  every value (`"top"`).
-- `shift(periods=1)` of a column: the value `periods` rows before this one in
-  the frame's sort order (LAG), or `-periods` rows after it when `periods` is
-  negative (LEAD), the column itself for 0; missing where there is no such
-  row. The column keeps its type. LAG and LEAD read int64, float64 and string
-  columns; another type is refused.
-- `diff(periods=1)` of a number column: the column less its `shift(periods)`,
-  computed in the column's type and given as float64, as pandas gives it.
+- `rank(method, ascending=True, na_option="keep", pct=False)` of a column or
+  of `groupby(keys)["c"]`, as float64, as pandas gives it; a missing value has
+  a missing rank (`na_option="keep"`), or ranks after every value (`"bottom"`)
+  or before every value (`"top"`). `"min"` is RANK and `"dense"` DENSE_RANK,
+  ordered by the column itself. `"max"` is the minimum rank plus the rows of
+  an equal value (NULLs equal to NULLs) less 1, taken from a RANK in the
+  reverse order and a count of the partition's rows; `"average"` is
+  `(min + max) / 2`; `"first"` is ROW_NUMBER ordered by the column and then by
+  the frame's sort, so a frame that is not sorted is refused. `pct=True`
+  divides each rank by a count: the values that are not missing for
+  `na_option="keep"` and every row for `"top"` and `"bottom"`; for
+  `"dense"` by the number of distinct values (two DENSE_RANKs, in the two
+  orders, less 1). The frame's sort is no order of `"min"`, `"max"`,
+  `"average"` or `"dense"`.
+- `shift(periods=1)` of a column, or of `groupby(keys)["c"]` (within each
+  group): the value `periods` rows before this one in the frame's sort order
+  (LAG), or `-periods` rows after it when `periods` is negative (LEAD), the
+  column itself for 0; missing where there is no such row. The column keeps
+  its type. LAG and LEAD read int64, float64, string and timestamp columns
+  (of any unit); another type is refused.
+- `diff(periods=1)` of a number column, or of `groupby(keys)["c"]`: the
+  column less its `shift(periods)`, computed in the column's type and given
+  as float64, as pandas gives it. Of a timestamp column the difference is a
+  duration of the column's unit (`duration_us` for `timestamp` and
+  `timestamp_us`), with no cast.
 - `pct_change(periods=1)` of a number column: the column over its
   `shift(periods)`, less 1, as float64. Over a previous value of 0 the answer
   is pandas' division by zero: inf for a positive value, -inf for a negative
@@ -95,6 +108,7 @@ if TYPE_CHECKING:
 __all__ = [
     "Rolling",
     "Windows",
+    "check_shift_arguments",
     "cumulative",
     "diff",
     "duplicates",
@@ -117,13 +131,15 @@ _PLACEHOLDER = "__komira_window_"
 _RUNNING = _ops.Frame("rows", "unbounded_preceding", "current_row")
 _TRANSFORMS = {"sum": "sum", "mean": "avg", "min": "min", "max": "max", "count": "count"}
 _TRANSFORM_NAMES = ", ".join(sorted(_TRANSFORMS))
-_RANKS = {"min": "rank", "dense": "dense_rank"}
+_RANKS = {"min": "rank", "max": "rank", "average": "rank", "first": "row_number", "dense": "dense_rank"}
+_RANK_METHODS = "'average', 'min', 'max', 'first' or 'dense'"
 _NUMBERS = frozenset(
     {"int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64", "float16", "float32", "float64"}
 )
 _CASE_NULLS = frozenset({"int64", "float64"})
+_TIMESTAMPS = frozenset({"timestamp", "timestamp_s", "timestamp_ms", "timestamp_us", "timestamp_ns"})
 # The types the engine's LAG and LEAD read.
-_SHIFTED = frozenset({"int64", "float64", "string"})
+_SHIFTED = frozenset({"int64", "float64", "string"}) | _TIMESTAMPS
 # The argument of a count window that counts every row of its partition, NULLs
 # and all: `_computed` reads it from a column of the literal 1.
 _EVERY_ROW = "__komira_every_row"
@@ -371,40 +387,70 @@ def rank(
     na_option: object,
     pct: object,
 ) -> _Built:
-    """`rank(method, ascending, na_option, pct)` of `column`."""
-    if method in ("average", "max"):
-        raise UnsupportedOperation(
-            f'rank(method="{method}") has no window function in the plan: use method="min" (ties take '
-            'the lowest rank) or method="dense"'
-        )
-    if method == "first":
-        raise UnsupportedOperation(
-            'rank(method="first") breaks ties by row order, which a frame does not have: '
-            'use method="min" or method="dense"'
-        )
+    """`rank(method, ascending, na_option, pct)` of `column`.
+
+    Every window is partitioned by `keys`. `min` is RANK and `dense` is
+    DENSE_RANK, ordered by the column (its direction and its NULL placement);
+    `first` is ROW_NUMBER ordered by the column and then by the frame's sort,
+    so ties are numbered in the frame's order. `max` is the number of rows of
+    the partition less the RANK in the reverse order, plus 1, which is the
+    minimum rank plus the rows of an equal value less 1; `average` is
+    `(min + max) / 2`. With `pct` each rank is divided by the count of the
+    values (the rows, for `na_option` "top" and "bottom"); for `dense` by the
+    number of distinct values, the sum of the DENSE_RANKs in the two orders
+    less 1."""
     if method not in _RANKS:
-        raise ValueError("method must be one of 'average', 'min', 'max', 'first' or 'dense'")
+        raise ValueError(f"method must be one of {_RANK_METHODS}")
     if not isinstance(ascending, bool):
         raise TypeError(f"rank ascending must be a bool, not {type(ascending).__name__}")
     if na_option not in ("keep", "top", "bottom"):
         raise ValueError("na_option must be one of 'keep', 'top', or 'bottom'")
     if not isinstance(pct, bool):
         raise TypeError(f"rank pct must be a bool, not {type(pct).__name__}")
-    if pct:
-        raise UnsupportedOperation(
-            "rank(pct=True) divides each rank by the count of values, which this release does not build: "
-            "use pct=False"
-        )
-    order = _ops.SortKey(column, descending=not ascending, nulls_first=na_option == "top")
-    win = _ops.WindowExpr(_RANKS[method], None, partition_by=keys, order_by=(order,))
+    value_key = _ops.SortKey(column, descending=not ascending, nulls_first=na_option == "top")
+    if method == "first":
+        order = (value_key,) + _order(frame, 'rank(method="first")')
+    else:
+        order = (value_key,)
+    wins = [_ops.WindowExpr(_RANKS[method], None, partition_by=keys, order_by=order)]
+    if method in ("max", "average"):
+        # The rows at or before a row in the reverse order are the rows at or
+        # after it in this one.
+        reverse = _ops.SortKey(column, descending=ascending, nulls_first=not value_key.nulls_first)
+        wins.append(_ops.WindowExpr("rank", None, partition_by=keys, order_by=(reverse,)))
+        wins.append(_ops.WindowExpr("count", _EVERY_ROW, partition_by=keys))
+    if pct and method == "dense":
+        # Under "keep" the NULLs of both orders come last, so neither counts them.
+        reverse = _ops.SortKey(column, descending=ascending, nulls_first=na_option == "bottom")
+        wins.append(_ops.WindowExpr("dense_rank", None, partition_by=keys, order_by=(reverse,)))
+    elif pct and na_option == "keep":
+        wins.append(_ops.WindowExpr("count", column, partition_by=keys))
+    elif pct and method not in ("max", "average"):
+        wins.append(_ops.WindowExpr("count", _EVERY_ROW, partition_by=keys))
 
-    def value(w):
-        ranked = _ops.Cast(w, "float64")
+    def value(*refs):
+        smallest = refs[0]
+        if method in ("max", "average"):
+            _, behind, rows = refs[:3]
+            largest = _ops.Arith("add", _ops.Arith("sub", rows, behind), _ops.Lit(1))
+            if method == "max":
+                number = _ops.Cast(largest, "float64")
+            else:
+                both = _ops.Cast(_ops.Arith("add", smallest, largest), "float64")
+                number = _ops.Arith("div", both, _ops.Lit(2.0))
+        else:
+            number = _ops.Cast(smallest, "float64")
+        if pct:
+            if method == "dense":
+                count = _ops.Arith("sub", _ops.Arith("add", smallest, refs[1]), _ops.Lit(1))
+            else:
+                count = refs[-1]
+            number = _ops.Arith("div", number, _ops.Cast(count, "float64"))
         if na_option == "keep":
-            ranked = _ops.When(((_present((column,)), ranked),), _ops.Lit(None))
-        return ranked
+            number = _ops.When(((_present((column,)), number),), _ops.Lit(None))
+        return number
 
-    return _build(frame, (win,), value, keys, dropna)
+    return _build(frame, tuple(wins), value, keys, dropna)
 
 
 def _periods(periods: object, verb: str) -> int:
@@ -413,30 +459,68 @@ def _periods(periods: object, verb: str) -> int:
     return periods
 
 
+def check_shift_arguments(axis: object, freq: object, fill_value: object, suffix: object) -> None:
+    """Refuse the arguments of `shift` that komira does not build: an axis
+    but 0, and a `freq`, `fill_value` or `suffix`."""
+    if axis not in (None, 0, "index") or isinstance(axis, bool):
+        raise UnsupportedOperation(f"shift(axis={axis!r}) runs along a row, and a Series has one column: use axis=0")
+    if freq is not None:
+        raise UnsupportedOperation(
+            f"shift(freq={freq!r}) moves a time index, which komira frames do not have: leave freq=None"
+        )
+    if fill_value is not None:
+        raise UnsupportedOperation(
+            f"shift(fill_value={fill_value!r}) is not supported: a row with no row to read is missing, "
+            "leave fill_value at its default"
+        )
+    if suffix is not None:
+        raise UnsupportedOperation(
+            f"shift(suffix={suffix!r}) names the columns of a frame shifted by several periods; "
+            "a Series shifts once: leave suffix=None"
+        )
+
+
+def _shifted(
+    frame: DataFrame,
+    column: str,
+    periods: int,
+    verb: str,
+    keys: tuple[str, ...],
+    dropna: bool,
+    use: object,
+) -> _Built:
+    """`use(before)`, where `before` is the value of `column` `periods` rows
+    before each row of its partition `keys` in the frame's sort order (after
+    it when `periods` is negative), missing where there is no such row; under
+    `groupby(dropna=True)` missing where a key is."""
+    dtype = frame.dtypes[column]
+    if dtype not in _SHIFTED:
+        raise UnsupportedOperation(
+            f"{verb} reads the column {column!r} of type {dtype}, and the window reads int64, float64, string "
+            f'and timestamp columns: assign it as one of those first, as df.assign({column}=df["{column}"].astype("int64"))'
+        )
+    order = _order(frame, verb)
+    if periods == 0:
+        return _build(frame, (), lambda: use(_ops.ColRef(column)), keys, dropna)
+    func = "lag" if periods > 0 else "lead"
+    win = _ops.WindowExpr(func, column, offset=abs(periods), partition_by=keys, order_by=order)
+    return _build(frame, (win,), lambda w: use(w), keys, dropna)
+
+
 def _previous(frame: DataFrame, column: str, periods: int, verb: str) -> tuple[_ops.Node, Windows]:
     """The value of `column` `periods` rows before each row in the frame's
     sort order (after it when `periods` is negative), missing where there is
     no such row, and the windows it reads."""
-    dtype = frame.dtypes[column]
-    if dtype not in _SHIFTED:
-        raise UnsupportedOperation(
-            f"{verb} reads the column {column!r} of type {dtype}, and the window reads int64, float64 and "
-            f'string columns: assign it as one of those first, as df.assign({column}=df["{column}"].astype("int64"))'
-        )
-    order = _order(frame, verb)
-    if periods == 0:
-        return _ops.ColRef(column), ()
-    func = "lag" if periods > 0 else "lead"
-    win = _ops.WindowExpr(func, column, offset=abs(periods), order_by=order)
-    built = _build(frame, (win,), lambda w: w, (), False)
+    built = _shifted(frame, column, periods, verb, (), False, lambda before: before)
     return built.node, built.windows
 
 
-def shift(frame: DataFrame, column: str, periods: object) -> _Built:
-    """`shift(periods)` of `column`."""
+def shift(
+    frame: DataFrame, column: str, periods: object, keys: tuple[str, ...] = (), dropna: bool = False
+) -> _Built:
+    """`shift(periods)` of `column`, within each partition `keys`."""
     n = _periods(periods, "shift()")
-    node, windows = _previous(frame, column, n, f"shift({n})")
-    return _Built(node, windows)
+    return _shifted(frame, column, n, f"shift({n})", keys, dropna, lambda before: before)
 
 
 def _as_float(frame: DataFrame, column: str, verb: str) -> bool:
@@ -445,15 +529,21 @@ def _as_float(frame: DataFrame, column: str, verb: str) -> bool:
     return frame.dtypes[column] != "float64"
 
 
-def diff(frame: DataFrame, column: str, periods: object) -> _Built:
-    """`diff(periods)` of `column`: pandas subtracts in the column's type and
-    stores the answer as float64."""
+def diff(
+    frame: DataFrame, column: str, periods: object, keys: tuple[str, ...] = (), dropna: bool = False
+) -> _Built:
+    """`diff(periods)` of `column`, within each partition `keys`: pandas
+    subtracts in the column's type and stores the answer as float64; a
+    timestamp column's answer is a duration of its unit."""
     n = _periods(periods, "diff()")
     verb = f"diff({n})"
-    cast = _as_float(frame, column, verb)
-    before, windows = _previous(frame, column, n, verb)
-    node = _ops.Arith("sub", _ops.ColRef(column), before)
-    return _Built(_ops.Cast(node, "float64") if cast else node, windows)
+    cast = False if frame.dtypes[column] in _TIMESTAMPS else _as_float(frame, column, verb)
+
+    def use(before: _ops.Node) -> _ops.Node:
+        node = _ops.Arith("sub", _ops.ColRef(column), before)
+        return _ops.Cast(node, "float64") if cast else node
+
+    return _shifted(frame, column, n, verb, keys, dropna, use)
 
 
 def pct_change(frame: DataFrame, column: str, periods: object) -> _Built:

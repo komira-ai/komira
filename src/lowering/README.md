@@ -196,13 +196,14 @@ shape:
 - `LOWERING_WINDOW_UNSERVED`, naming the reason, raised before the child of
   the window is walked: a descending list whose length is not the order keys';
   a partition or order key that is not a column of the child or whose type is
-  not INT64, INT32, FLOAT64, BOOL or STRING; an `NTILE` bucket count or an
+  not INT64, INT32, FLOAT64, BOOL or STRING (an order key may also be a
+  TIMESTAMP of any unit); an `NTILE` bucket count or an
   `NTH_VALUE` n that is not above 0; a `LAG`, `LEAD`, `FIRST_VALUE`,
-  `LAST_VALUE` or `NTH_VALUE` argument that is not an INT64, FLOAT64 or STRING
-  column; a `SUM`, `AVG`, `MIN` or `MAX` argument that is not an INT8,
+  `LAST_VALUE` or `NTH_VALUE` argument that is not an INT64, FLOAT64, STRING
+  or TIMESTAMP column; a `SUM`, `AVG`, `MIN` or `MAX` argument that is not an INT8,
   INT16, INT32, INT64 or FLOAT64 column; an argument that is not a column of the child; a `LAG` or
   `LEAD` default the column would change (a float over INT64, a string over a
-  number, anything but a string over STRING); a function the sink does not
+  number, anything but a string over STRING, anything over a TIMESTAMP); a function the sink does not
   compute; and, for a value function or aggregate, a frame SQL refuses (a
   start of `UNBOUNDED FOLLOWING`, an end of `UNBOUNDED PRECEDING`, a
   `FOLLOWING` start ending at `CURRENT ROW` or `PRECEDING`, a `CURRENT ROW`

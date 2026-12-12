@@ -581,9 +581,14 @@ def test_an_aggregate_beside_a_row_wise_value_is_broadcast_over_the_rows():
     below, total = broadcast_sum_of_x()
     lf = frame().select(kpl.col("x").sum(), kpl.col("y"))
     assert lf._plan == Project(below, (("x", total), ("y", c("y"))))
+    # The broadcast sum is a CASE (0 where the window has no value), and the
+    # engine's filter takes no CASE in its predicate: the predicate is a
+    # column, 1 where it holds and 0 elsewhere, and the filter keeps its 1s.
     lf = frame().filter(kpl.col("x").sum() > 1)
+    flag = When(((Compare("gt", total, Lit(1)), Lit(1)),), Lit(0))
+    kept = Project(below, tuple((n, c(n)) for n in below.columns) + (("_keep", flag),))
     assert lf._plan == Project(
-        Filter(below, Compare("gt", total, Lit(1))), tuple((n, c(n)) for n, _ in TYPES)
+        Filter(kept, Compare("eq", c("_keep"), Lit(1))), tuple((n, c(n)) for n, _ in TYPES)
     )
 
 
