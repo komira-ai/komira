@@ -111,8 +111,6 @@ cross_bool/join_inner_on_v_bool_full	lower: LOWERING_JOIN_UNSERVED: Join (the ke
 cross_bool/join_inner_on_v_bool_nulls	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (bool) = v (bool)) is not served by the hash join
 cross_bool/join_inner_on_v_bool_single	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (bool) = v (bool)) is not served by the hash join
 cross_date32/agg_median_0key_date32_full	execute: pipeline_exec: the aggregation sink of segment 0 does not serve aggregate tag 10 (SUM, COUNT, COUNT(DISTINCT), MIN, MAX and AVG are)
-cross_date32/join_composite_kv_date32_full	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (date32) = v (date32)) is not served by the hash join
-cross_date32/join_inner_on_v_date32_full	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (date32) = v (date32)) is not served by the hash join
 cross_decimal128_12_2/agg_median_0key_decimal128_12_2_allnull	execute: pipeline_exec: the aggregation sink of segment 0 does not serve aggregate tag 10 (SUM, COUNT, COUNT(DISTINCT), MIN, MAX and AVG are)
 cross_decimal128_12_2/agg_median_0key_decimal128_12_2_empty	execute: pipeline_exec: the aggregation sink of segment 0 does not serve aggregate tag 10 (SUM, COUNT, COUNT(DISTINCT), MIN, MAX and AVG are)
 cross_decimal128_12_2/agg_median_0key_decimal128_12_2_full	execute: pipeline_exec: the aggregation sink of segment 0 does not serve aggregate tag 10 (SUM, COUNT, COUNT(DISTINCT), MIN, MAX and AVG are)
@@ -264,8 +262,6 @@ cross_timestamp_ms/agg_max_timestamp_ms_full	execute: pipeline_exec: MAX (output
 cross_timestamp_ms/agg_median_0key_timestamp_ms_full	execute: pipeline_exec: the aggregation sink of segment 0 does not serve aggregate tag 10 (SUM, COUNT, COUNT(DISTINCT), MIN, MAX and AVG are)
 cross_timestamp_ms/agg_min_timestamp_ms_full	execute: pipeline_exec: MIN (output column 1) cannot produce the declared output type timestamp[ms] of column 1
 cross_timestamp_ms/distinct_timestamp_ms_full	lower: LOWERING_SINK_UNSERVED: a group key column of type timestamp[ms] has no sink row
-cross_timestamp_ms/join_composite_kv_timestamp_ms_full	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (timestamp[ms]) = v (timestamp[ms])) is not served by the hash join
-cross_timestamp_ms/join_inner_on_v_timestamp_ms_full	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (timestamp[ms]) = v (timestamp[ms])) is not served by the hash join
 cross_timestamp_us/agg_cd_grouped_timestamp_us_allnull	execute: [Processor] pipeline_exec: COUNT(DISTINCT) (output column 1) is not served over this column type (timestamp[us]): COUNT(DISTINCT) takes INT8 to INT64, DATE32, FLOAT32, FLOAT64, DECIMAL128 and strings
 cross_timestamp_us/agg_cd_grouped_timestamp_us_full	execute: [Processor] pipeline_exec: COUNT(DISTINCT) (output column 1) is not served over this column type (timestamp[us]): COUNT(DISTINCT) takes INT8 to INT64, DATE32, FLOAT32, FLOAT64, DECIMAL128 and strings
 cross_timestamp_us/agg_cd_grouped_timestamp_us_nulls	execute: [Processor] pipeline_exec: COUNT(DISTINCT) (output column 1) is not served over this column type (timestamp[us]): COUNT(DISTINCT) takes INT8 to INT64, DATE32, FLOAT32, FLOAT64, DECIMAL128 and strings
@@ -303,16 +299,6 @@ cross_timestamp_us/distinct_timestamp_us_empty	lower: LOWERING_SINK_UNSERVED: a 
 cross_timestamp_us/distinct_timestamp_us_full	lower: LOWERING_SINK_UNSERVED: a group key column of type timestamp[us] has no sink row
 cross_timestamp_us/distinct_timestamp_us_nulls	lower: LOWERING_SINK_UNSERVED: a group key column of type timestamp[us] has no sink row
 cross_timestamp_us/distinct_timestamp_us_single	lower: LOWERING_SINK_UNSERVED: a group key column of type timestamp[us] has no sink row
-cross_timestamp_us/join_composite_kv_timestamp_us_allnull	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (timestamp[us]) = v (timestamp[us])) is not served by the hash join
-cross_timestamp_us/join_composite_kv_timestamp_us_empty	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (timestamp[us]) = v (timestamp[us])) is not served by the hash join
-cross_timestamp_us/join_composite_kv_timestamp_us_full	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (timestamp[us]) = v (timestamp[us])) is not served by the hash join
-cross_timestamp_us/join_composite_kv_timestamp_us_nulls	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (timestamp[us]) = v (timestamp[us])) is not served by the hash join
-cross_timestamp_us/join_composite_kv_timestamp_us_single	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (timestamp[us]) = v (timestamp[us])) is not served by the hash join
-cross_timestamp_us/join_inner_on_v_timestamp_us_allnull	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (timestamp[us]) = v (timestamp[us])) is not served by the hash join
-cross_timestamp_us/join_inner_on_v_timestamp_us_empty	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (timestamp[us]) = v (timestamp[us])) is not served by the hash join
-cross_timestamp_us/join_inner_on_v_timestamp_us_full	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (timestamp[us]) = v (timestamp[us])) is not served by the hash join
-cross_timestamp_us/join_inner_on_v_timestamp_us_nulls	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (timestamp[us]) = v (timestamp[us])) is not served by the hash join
-cross_timestamp_us/join_inner_on_v_timestamp_us_single	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (timestamp[us]) = v (timestamp[us])) is not served by the hash join
 cross_timestamp_us_utc/agg_cd_grouped_timestamp_us_utc_full	execute: [Processor] pipeline_exec: COUNT(DISTINCT) (output column 1) is not served over this column type (timestamp[us]): COUNT(DISTINCT) takes INT8 to INT64, DATE32, FLOAT32, FLOAT64, DECIMAL128 and strings
 cross_timestamp_us_utc/agg_cd_solo_timestamp_us_utc_full	execute: [Processor] pipeline_exec: COUNT(DISTINCT) (output column 0) is not served over this column type (timestamp[us]): COUNT(DISTINCT) takes INT8 to INT64, DATE32, FLOAT32, FLOAT64, DECIMAL128 and strings
 cross_timestamp_us_utc/agg_cd_with_count_timestamp_us_utc_full	execute: [Processor] pipeline_exec: COUNT(DISTINCT) (output column 1) is not served over this column type (timestamp[us]): COUNT(DISTINCT) takes INT8 to INT64, DATE32, FLOAT32, FLOAT64, DECIMAL128 and strings
@@ -321,8 +307,6 @@ cross_timestamp_us_utc/agg_max_timestamp_us_utc_full	execute: pipeline_exec: MAX
 cross_timestamp_us_utc/agg_median_0key_timestamp_us_utc_full	execute: pipeline_exec: the aggregation sink of segment 0 does not serve aggregate tag 10 (SUM, COUNT, COUNT(DISTINCT), MIN, MAX and AVG are)
 cross_timestamp_us_utc/agg_min_timestamp_us_utc_full	execute: pipeline_exec: MIN (output column 1) cannot produce the declared output type timestamp[us] of column 1
 cross_timestamp_us_utc/distinct_timestamp_us_utc_full	lower: LOWERING_SINK_UNSERVED: a group key column of type timestamp[us] has no sink row
-cross_timestamp_us_utc/join_composite_kv_timestamp_us_utc_full	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (timestamp[us]) = v (timestamp[us])) is not served by the hash join
-cross_timestamp_us_utc/join_inner_on_v_timestamp_us_utc_full	lower: LOWERING_JOIN_UNSERVED: Join (the key pair v (timestamp[us]) = v (timestamp[us])) is not served by the hash join
 cross_uint64/agg_avg_mean_0key_uint64_full	execute: [Processor] pipeline_exec: AVG (output column 0) is not served over this column type (uint64): SUM and AVG take signed integers, DECIMAL128, FLOAT32 and FLOAT64, MIN and MAX also DATE32
 cross_uint64/agg_cd_grouped_uint64_full	execute: [Processor] pipeline_exec: COUNT(DISTINCT) (output column 1) is not served over this column type (uint64): COUNT(DISTINCT) takes INT8 to INT64, DATE32, FLOAT32, FLOAT64, DECIMAL128 and strings
 cross_uint64/agg_cd_solo_uint64_full	execute: [Processor] pipeline_exec: COUNT(DISTINCT) (output column 0) is not served over this column type (uint64): COUNT(DISTINCT) takes INT8 to INT64, DATE32, FLOAT32, FLOAT64, DECIMAL128 and strings
