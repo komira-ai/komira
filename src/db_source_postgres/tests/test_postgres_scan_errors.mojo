@@ -192,7 +192,7 @@ def _script(
     return s^
 
 
-def _clean(message: String):
+def _clean(message: String) raises:
     """The message holds neither password, nor the user."""
     assert_false(String(_PASSWORD) in message)
     assert_false(String(_WRONG) in message)

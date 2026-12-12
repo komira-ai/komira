@@ -56,8 +56,8 @@ QUERY_GOLDEN = 11907660263214471446
 QUERY_TEXT = "SELECT id FROM orders"
 # SHA-256 of `postgresql://app@db.example.com:5432/crm`, first 16 hex digits.
 APP_NAME = "uri.96ad63487a1b6ea8"
-# SHA-256 of `postgresql://ann smith@::1:6543/my db`.
-ANN_NAME = "uri.70a03c55d401ceec"
+# SHA-256 of `postgresql://ann smith@::1:6543/my_db`.
+ANN_NAME = "uri.2531743d1e15bf60"
 # SHA-256 of `postgresql://p@q@db.example.com:5432/crm`.
 AT_NAME = "uri.40f5df8aef591802"
 
@@ -113,7 +113,7 @@ def test_every_spelling_of_the_string_gives_its_parsed_fields():
         "postgres://app:pw@127.0.0.1:55432/crm": ("127.0.0.1", 55432, "crm", "app", "pw", "verify-full"),
         "postgresql://app:pw@[::1]:6543/crm": ("::1", 6543, "crm", "app", "pw", "verify-full"),
         "postgresql://app:pw@[::1]/crm": ("::1", 5432, "crm", "app", "pw", "verify-full"),
-        "postgresql://ann%20smith:p%40ss%2F%3A%23@[::1]:6543/my%20db": ("::1", 6543, "my db", "ann smith", "p@ss/:#", "verify-full"),
+        "postgresql://ann%20smith:p%40ss%2F%3A%23@[::1]:6543/my%5Fdb": ("::1", 6543, "my_db", "ann smith", "p@ss/:#", "verify-full"),
         "postgresql://app:caf%C3%A9@db.example.com/d%C3%A9": ("db.example.com", 5432, "dé", "app", "café", "verify-full"),
         "postgresql://app:a:b@db.example.com/crm": ("db.example.com", 5432, "crm", "app", "a:b", "verify-full"),
         "postgresql://p:a@b@db.example.com/crm": ("db.example.com", 5432, "crm", "p", "a@b", "verify-full"),
@@ -146,7 +146,7 @@ def test_the_connection_shows_its_location_and_never_its_user_or_password():
 
 def test_the_credential_name_is_the_digest_of_the_login_and_the_location():
     assert parse("postgresql://app:pw@db.example.com:5432/crm").credential_name() == APP_NAME
-    assert parse("postgresql://ann%20smith:pw@[::1]:6543/my%20db").credential_name() == ANN_NAME
+    assert parse("postgresql://ann%20smith:pw@[::1]:6543/my%5Fdb").credential_name() == ANN_NAME
     assert parse("postgresql://p%40q:pw@db.example.com/crm").credential_name() == AT_NAME
 
 

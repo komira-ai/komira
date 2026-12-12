@@ -44,6 +44,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from google.protobuf.message import Message
+
 from komira._errors import UnsupportedOperation
 from komira._ops._expr import Alias, ColRef, Node
 from komira._ops._rel import (
@@ -245,7 +247,9 @@ def _carries_access(message) -> bool:
     for descriptor, value in message.ListFields():
         if descriptor.message_type is None:
             continue
-        for child in value if descriptor.is_repeated else (value,):
+        # A repeated field's value is a container of messages; the plan has no
+        # map fields.
+        for child in (value,) if isinstance(value, Message) else value:
             if _carries_access(child):
                 return True
     return False

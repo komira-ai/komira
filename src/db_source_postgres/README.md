@@ -130,6 +130,9 @@ from std.testing import assert_equal
 from db_source_postgres import (
     PgLogin,
     PgLoginSource,
+    PostgresScanResolver,
+    postgres_query_kind_id,
+    postgres_query_resolver,
     postgres_table_kind_id,
     postgres_table_resolver,
 )
@@ -165,6 +168,15 @@ def main() raises:
     )
     assert_equal(resolver.kind_id(), postgres_table_kind_id())
     assert_equal(resolver.kind_name(), "komira.postgres.table")
+    var query = postgres_query_resolver(
+        SessionLogins("uri.3f9a0c1d2b7e4a51", "app", "secret")
+    )
+    assert_equal(query.kind_id(), postgres_query_kind_id())
+    # The unerased resolver, for a caller that keeps the login source's type.
+    var direct = PostgresScanResolver[SessionLogins](
+        True, SessionLogins("uri.3f9a0c1d2b7e4a51", "app", "secret")
+    )
+    assert_equal(direct.descriptor().kind_name, "komira.postgres.query")
 
     var params = ScanParams()
     params.put_str("host", "db.example.com")
@@ -182,4 +194,97 @@ def main() raises:
         message,
         "CREDENTIAL_UNBOUND: credential= has no sealed value on this session",
     )
+```
+
+The statements a scan sends, the names of the refusals, the Arrow shape of a
+COPY, and the corpora core's identity audit reads:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from arrow.arrow_types import ArrowType
+from arrow.schema import Schema
+from db_postgres.wire.pg_config import PgSite, PgTlsMode
+from db_postgres.wire.pg_copy_frame import PgCopyBatch
+from db_postgres.wire.pg_copy_types import (
+    PG_COL_BIGINT,
+    PG_COL_VARCHAR,
+    PgCopyColumn,
+)
+from db_source_postgres import (
+    pg_batch_to_record_batch,
+    pg_columns_schema,
+    postgres_location,
+    postgres_query_binding,
+    postgres_query_descriptor,
+    postgres_query_identity_corpus,
+    postgres_query_kind_id,
+    postgres_scan_identity_corpus,
+    postgres_table_descriptor,
+    postgres_table_identity_corpus,
+)
+from db_source_postgres.postgres_errors import pg_remap_error, pg_sqlstate_of
+from db_source_postgres.postgres_sql import (
+    pg_copy_query_sql,
+    pg_copy_table_sql,
+    pg_probe_table_sql,
+    pg_quote_identifier,
+)
+
+assert_equal(
+    postgres_location("db.example.com", 5432, "crm"),
+    "postgres://db.example.com:5432/crm",
+)
+var query = postgres_query_binding(
+    "db.example.com", 5432, "crm", "require", "SELECT id FROM orders",
+    "uri.3f9a0c1d2b7e4a51", Schema(),
+)
+assert_equal(query.kind_id, postgres_query_kind_id())
+assert_equal(postgres_query_descriptor().kind_name, "komira.postgres.query")
+assert_equal(postgres_table_descriptor().kind_name, "komira.postgres.table")
+
+# Identifiers are quoted, and a quote inside one is doubled.
+assert_equal(pg_quote_identifier("my \"t\""), "\"my \"\"t\"\"\"")
+assert_equal(
+    pg_probe_table_sql("public", "orders"), "SELECT * FROM \"public\".\"orders\""
+)
+var columns: List[String] = ["id", "total"]
+assert_equal(
+    pg_copy_table_sql("public", "orders", columns, 10),
+    "COPY (SELECT \"id\", \"total\" FROM \"public\".\"orders\" LIMIT 10)"
+    " TO STDOUT (FORMAT binary)",
+)
+assert_equal(
+    pg_copy_query_sql("SELECT 1"), "COPY (SELECT 1\n) TO STDOUT (FORMAT binary)"
+)
+
+# A server's own text never reaches a message: only its SQLSTATE does.
+var site = PgSite.of("db.example.com", 5432, "crm", PgTlsMode.require())
+var text = String("PgError[FATAL 28P01]: password authentication failed")
+assert_equal(pg_sqlstate_of(text), "28P01")
+assert_equal(
+    String(pg_remap_error(text, site, "connect", "uri.3f9a0c1d2b7e4a51")),
+    "DATABASE_AUTH_FAILED: connect postgres://db.example.com:5432/crm"
+    " sqlstate=28P01 tls=require credential=uri.3f9a0c1d2b7e4a51",
+)
+
+# One COPY row of a bigint and a text column, as Arrow.
+var copy_columns = List[PgCopyColumn]()
+copy_columns.append(PgCopyColumn("id", 20, PG_COL_BIGINT))
+copy_columns.append(PgCopyColumn("name", 25, PG_COL_VARCHAR))
+var schema = pg_columns_schema(copy_columns)
+assert_true(schema.field_arrow_type(0) == ArrowType.INT64)
+assert_true(schema.field_arrow_type(1) == ArrowType.STRING)
+var rows = PgCopyBatch(2)
+rows.push_int(7)
+var name = String("ada")
+rows.push_bytes(name.as_bytes())
+var batch = pg_batch_to_record_batch(rows, copy_columns)
+assert_equal(batch.num_rows(), 1)
+assert_equal(batch.column_as_primitive[DType.int64](0).get(0), Int64(7))
+
+# One corpus per kind, table first.
+var corpora = postgres_scan_identity_corpus()
+assert_equal(len(corpora), 2)
+assert_equal(corpora[0].num_entries(), postgres_table_identity_corpus().num_entries())
+assert_equal(corpora[1].num_entries(), postgres_query_identity_corpus().num_entries())
 ```
