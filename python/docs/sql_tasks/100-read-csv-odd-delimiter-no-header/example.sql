@@ -31,3 +31,21 @@ COPY (
 SELECT *
 FROM read_csv('scores.csv', header = false)
 ORDER BY column0;
+
+-- Lines above the header: the file's first line is a note. DELIMITER '|'
+-- writes each line's one cell as it is, commas and all, and skip = 1 drops
+-- the note, so the next line holds the column names.
+COPY (
+  SELECT line
+  FROM (
+    SELECT 1 AS k, 'exported by the till' AS line
+    UNION ALL SELECT 2, 'id,name'
+    UNION ALL SELECT 3, '1,Ana'
+    UNION ALL SELECT 4, '2,Bo'
+  ) AS lines
+  ORDER BY k
+) TO 'notes.csv' (FORMAT csv, DELIMITER '|', HEADER false);
+
+SELECT *
+FROM read_csv('notes.csv', skip = 1)
+ORDER BY id;
