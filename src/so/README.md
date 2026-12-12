@@ -1001,6 +1001,10 @@ their C archives linked statically into `libkomira.so` and `libkomira.dylib`,
 so each is one file; the version script keeps the owners' symbols out of the
 ABI. The check `libkomira_single_file_test` holds `[mojo_host_dist]` to one
 file whose `DT_NEEDED` entries are glibc or the Mojo runtime.
+db_sqlite's C (SQLite, `//third_party/sqlite:sqlite3`, every symbol renamed
+`komira_sqlite3_*`) is not an owner: no package ships
+`komira_db_sqlite_native`, and db_sqlite sets `native_static`, so its
+archive is linked into libkomira the same way.
 The plan driver also refuses a `plan_len` of 64 MiB plus one and of
 `UINT64_MAX` (-5, nothing written), and accepts exactly 64 MiB as a length;
 `gate_parquet_schema` passes a path that is not valid UTF-8 and requires -3.

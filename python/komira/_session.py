@@ -35,6 +35,7 @@ from __future__ import annotations
 import contextlib
 import importlib
 import os
+import re
 import threading
 import weakref
 from collections.abc import Callable, Iterator
@@ -43,7 +44,7 @@ from typing import TYPE_CHECKING
 
 from . import _arrow, _display, _native, _run
 from ._credentials import _BuiltIn, _Credential
-from ._errors import KomiraError, UnsupportedOperation
+from ._errors import KomiraError, UnsupportedOperation, error_class
 from ._sources import _URL, _FileSource
 from ._udf_runtime import UdfRuntime
 
@@ -614,6 +615,24 @@ def _local_path(path: object) -> str:
     return os.path.abspath(os.path.expanduser(path))
 
 
+# The code of a database read that fails while its rows are read, and the step
+# the message names (the stream's failures are those of the execute step).
+_DATABASE_FAILURE = re.compile(r"(?:\b(parse|bind|optimize|lower|execute): )?\b(DATABASE_[A-Z0-9_]+): ")
+
+
+def _stream_failure(error: BaseException) -> KomiraError:
+    """The `KomiraError` of a stream that failed while it was read: the
+    engine's message unchanged, with the `code` and `step` of a database
+    read's failure (`DATABASE_VALUE_TYPE_MISMATCH`, ...); any other failure
+    has neither."""
+    text = str(error)
+    found = _DATABASE_FAILURE.search(text)
+    if found is None:
+        return KomiraError(text)
+    step = found.group(1) or "execute"
+    return error_class(-3, found.group(2), step)(text, code=found.group(2), step=step)
+
+
 class Result:
     """The answer of one `Session.sql` call, read once.
 
@@ -727,7 +746,7 @@ class Result:
         try:
             return reader.read_all()
         except _arrow.stream_errors() as e:
-            raise KomiraError(str(e)) from e
+            raise _stream_failure(e) from e
         finally:
             reader.close()
 

@@ -95,9 +95,10 @@ missing key, so a params typo is a plan-build error and not a silent miss at
 execution (`ScanKindDescriptor.required_params`)."""
 
 comptime SCAN_REQUEST_NO_LIMIT: Int64 = -1
-"""`ScanRequest.limit` when no row limit applies. The plan carries no pushed
-row limit on a scan leaf yet (a core `ScanBinding` hint slot is follow-up
-work), so the execution-time pass always sends this today."""
+"""`ScanRequest.limit` when no row limit applies. A scan leaf carries no pushed
+row limit; the execution-time pass sends the row count of a `PLAN_LIMIT`
+with no offset that sits directly above a leaf with no filter, and this
+value for every other leaf."""
 
 
 # =============================================================================

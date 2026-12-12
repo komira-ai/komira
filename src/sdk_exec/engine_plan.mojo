@@ -20,8 +20,12 @@
 # names reads that file's footer for its lowering facts
 # (`engine_lower.lowering_inputs`).
 #
+# A context with scan kinds registered also learns the columns of such a scan
+# at step `bind` and reads it through its kind at step `execute`, between the
+# optimizer and lowering (`run_plan_batch`).
+#
 # A step that refuses ends the call, and the outcome says which step
-# (`optimize`, `lower` or `execute`) and the step's own message unchanged.
+# (`bind`, `optimize`, `lower` or `execute`) and the step's own message unchanged.
 # `run_plan`, `run_plan_with` and `run_plan_write` raise nothing; `optimize_for_run` and
 # `run_plan_batch` raise, and their callers turn the raise into an outcome.
 # `run_plan_with` and `run_plan_write` each have a form that takes a
@@ -44,6 +48,14 @@
 from arrow.schema import RecordBatch
 from arrow.write_target import WriteTarget
 from fs.scan_fs import ScanFsOpener
+from morsel.scan_binding_learn_pass import (
+    learn_binding_columns,
+    plan_has_served_open_leaf,
+)
+from morsel.scan_binding_resolve_pass import (
+    ResolvedScanSnapshot,
+    resolve_plan_binding_leaves,
+)
 from optimizer.optimizer_config import OptimizerConfig
 from optimizer.optimizer_driver import optimize
 from optimizer.optimizer_scalar_deps import ScalarDepTable
@@ -53,6 +65,7 @@ from std.memory import ArcPointer
 from phase_timers.phase_timers import PH_LOWER, PH_OPTIMIZE, pt_now, pt_record
 from pipeline_exec.source_parquet import LocalOnlyScanFs
 from plan_ir.logical_plan import LogicalPlan
+from scan_source.scan_registry import ScanRegistry
 from sql.sql_position import SqlPosition
 from udf_host.runtime import UdfBinding
 
@@ -167,6 +180,13 @@ def run_plan_batch[
     ones already cached for it. The run polls `control`'s cancel token and
     counts its segments into its progress (`run_lowered_plan_with`); optimize
     and lower do not poll it.
+
+    A context with scan kinds registered (`EngineContext.register_scan_kind`)
+    first learns the columns of a scan of such a kind that the plan authored
+    with none (`learn_binding_columns`, step `bind`), and after the optimizer
+    reads each such scan through its kind (`resolve_plan_binding_leaves`, step
+    `execute`) so lowering sees resident batches. A plan with no scan of a
+    registered kind takes neither step.
     """
     return run_plan_batch(ctx, plan^, opener^, step, control, ArcPointer(UdfBinding()))
 
@@ -184,16 +204,36 @@ def run_plan_batch[
     """`run_plan_batch` for a plan whose UDF calls name the UDFs `udfs`
     holds, by index: lowering cuts each call with its `UdfRef`, and the run
     calls it on the binding's runtime."""
+    if ctx.scan_kinds.num_kinds() > 0:
+        step = String(STEP_BIND)
+        _ = learn_binding_columns(plan, ctx.scan_kinds)
     step = String(STEP_OPTIMIZE)
     var t_optimize = pt_now()
     var optimized = optimize_for_run(plan^)
     pt_record[PH_OPTIMIZE](t_optimize)
+    # The scope holds what the resolve step binds until the run is over; it
+    # releases it on the unwind path too.
+    var registry = ScanRegistry()
+    var scope = registry.open_scan_bind_scope()
+    # Gated on a served leaf among the plan's children: the walk refuses an
+    # open leaf no registered kind serves (an Iceberg table, which lowering
+    # serves itself), so a plan without a served leaf never enters it. A
+    # served leaf inside an expression's subquery is not reached here and is
+    # refused by name at `lower` (LOWERING_UNCUTTABLE_NODE).
+    if plan_has_served_open_leaf(optimized, ctx.scan_kinds):
+        step = String(STEP_EXECUTE)
+        var snapshots = List[ResolvedScanSnapshot]()
+        _ = resolve_plan_binding_leaves(
+            optimized, ctx.scan_kinds, registry, snapshots
+        )
     step = String(STEP_LOWER)
     var t_lower = pt_now()
     var lowered = lower_for_context(optimized, ctx, udfs[])
     pt_record[PH_LOWER](t_lower)
     step = String(STEP_EXECUTE)
-    return run_lowered_plan_with(ctx, lowered^, opener^, control, udfs)
+    var batch = run_lowered_plan_with(ctx, lowered^, opener^, control, udfs)
+    _ = scope^
+    return batch^
 
 
 def run_plan(mut ctx: EngineContext, var plan: LogicalPlan) -> SqlOutcome:

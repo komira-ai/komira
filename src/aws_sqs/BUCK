@@ -32,7 +32,8 @@ load("@komira//tools/build/cloud:aws.bzl", "mojo_aws_client")
 # (test_sqs_client).
 #
 # `operations` is a work queue's lifecycle: a queue created, looked up,
-# its attributes read and set, and deleted; messages received and deleted.
+# its attributes read and set, and deleted; messages sent, received and
+# deleted.
 # An operation joins the list with its own rows in the tests below.
 #
 # The library is gated by its layout probe and these tests, hand-written
@@ -44,9 +45,10 @@ load("@komira//tools/build/cloud:aws.bzl", "mojo_aws_client")
 # LocalStack endpoints, and two requests signed end to end against
 # independently computed signatures), _no_env_reads (written by
 # mojo_aws_client: the package reads no environment) and test_sqs_client
-# (the generated client over a scripted connector: a call answered, a
-# missing queue raised under its query code, and the GetQueueUrl request as
-# it reached the wire, through aws_core's AwsEchoConnector).
+# (the generated client over a scripted connector: GetQueueUrl and
+# SendMessage answered, a missing queue raised under its query code by each,
+# and their requests as they reached the wire, through aws_core's
+# AwsEchoConnector).
 #
 # No test here talks to the service.
 
@@ -67,6 +69,7 @@ mojo_aws_client(
         "GetQueueAttributes",
         "GetQueueUrl",
         "ReceiveMessage",
+        "SendMessage",
         "SetQueueAttributes",
     ],
     partitions = _SQS.partitions,
