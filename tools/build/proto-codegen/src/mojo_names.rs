@@ -7,14 +7,17 @@ use std::collections::HashSet;
 /// tools/build/mojo/proto.bzl's `_MOJO_KEYWORDS` holds the same list for
 /// the `module_names` it checks before the plugin runs.
 pub const KEYWORDS: &[&str] = &[
-    "alias", "and", "as", "async", "await", "break", "comptime", "continue",
+    "alias", "and", "as",
     "assert",
+    "async", "await", "break",
     "case",
     "class",
+    "comptime", "continue",
     "def", "del", "elif", "else", "except", "False", "fieldwise_init",
     "finally", "fn", "for", "from", "global", "if", "import", "in", "is",
-    "lambda", "mut", "None", "nonlocal", "not", "or", "out", "owned", "pass",
+    "lambda",
     "match",
+    "mut", "None", "nonlocal", "not", "or", "out", "owned", "pass",
     "raise", "raises", "read", "ref", "return", "self", "struct", "trait",
     "True", "try", "var", "while", "with", "yield",
     "imm", "deinit",

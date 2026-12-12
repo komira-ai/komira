@@ -346,14 +346,17 @@ _MODULE_NAME = "^[A-Za-z_][A-Za-z0-9_]*$"
 # same list (proto-codegen's mojo_names.rs `KEYWORDS`); this one reports it
 # at analysis, against the target's own attribute.
 _MOJO_KEYWORDS = [
-    "alias", "and", "as", "async", "await", "break", "comptime", "continue",
+    "alias", "and", "as",
     "assert",
+    "async", "await", "break",
     "case",
     "class",
+    "comptime", "continue",
     "def", "del", "elif", "else", "except", "False", "fieldwise_init",
     "finally", "fn", "for", "from", "global", "if", "import", "in", "is",
-    "lambda", "mut", "None", "nonlocal", "not", "or", "out", "owned", "pass",
+    "lambda",
     "match",
+    "mut", "None", "nonlocal", "not", "or", "out", "owned", "pass",
     "raise", "raises", "read", "ref", "return", "self", "struct", "trait",
     "True", "try", "var", "while", "with", "yield",
     "imm", "deinit",
