@@ -21,8 +21,10 @@
 #                  the rust macros' platform default (rust_platform_cases.bzl),
 #                  the common-task examples' one root of the check set
 #                  (tasks_cases.bzl, over python/docs/task_tree_fixture/),
-#                  and the guard of the macOS list of every //src library over
-#                  the real graph and files (release/darwin_src.bxl `real_cases`).
+#                  the guard of the macOS list of every //src library over
+#                  the real graph and files (release/darwin_src.bxl `real_cases`),
+#                  and the selection of each README's `:docs_readmes`
+#                  (docs_readmes_cases.bzl).
 #
 # Each case names what it proves.
 
@@ -33,6 +35,7 @@ load("//release:darwin_libs.bzl", "DARWIN_PACKAGES")
 load("//release:darwin_src.bxl", darwin_src_real_cases = "real_cases")
 load(":darwin.bzl", "DARWIN_TWIN_SETS")
 load(":darwin_cases.bzl", "darwin_answer_cases", "darwin_real_cases", "darwin_table_cases")
+load(":docs_readmes_cases.bzl", "docs_readmes_cases")
 load(":heavy_cases.bzl", "heavy_cases")
 load(":python_platform_cases.bzl", "python_platform_cases")
 load(":rust_platform_cases.bzl", "rust_platform_cases")
@@ -789,6 +792,7 @@ def _root_file_cases():
 def _run(ctx):
     table = _root_file_cases() + _python_cases(ctx) + _roots_cases() + _shipped_rules_cases() + _shipped_config_cases() + heavy_cases() + _registration_cases(ctx) + _cxx_toolchain_cases(ctx) + _proto_toolchain_cases(ctx) + _adopted_darwin_cases(ctx) + darwin_table_cases() + python_tests_cases() + python_platform_cases(ctx) + rust_platform_cases(ctx)
     real = _real_cases(ctx) + darwin_real_cases(ctx, DARWIN_PACKAGES, "komira//release:mopm_darwin_libs", DARWIN_TWIN_SETS, ["komira//python/docs/tasks:examples"]) + darwin_answer_cases(ctx, DARWIN_PACKAGES, "komira//release:mopm_darwin_libs", DARWIN_TWIN_SETS) + darwin_src_real_cases(ctx) + task_tree_cases(ctx)
+    real += docs_readmes_cases(ctx)
     failures = table + real
     if failures:
         fail("{} case(s) failed:\n  ".format(len(failures)) + "\n  ".join(failures))
