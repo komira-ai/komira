@@ -20,6 +20,9 @@
 #   5. The refusals, each named: a unit inside the string, a non-integer
 #      count, a count beyond 10^9, a missing unit, and the units outside the
 #      accepted set. (catches: `'3 month'` silently read as 3 of nothing)
+#   6. A double-quoted word is a name: `"interval"` starts no literal, a
+#      quoted unit is no unit, and a quoted count is a column.
+#      (catches: a quoted word read as a keyword)
 
 from std.testing import TestSuite, assert_equal, assert_true
 
@@ -165,6 +168,33 @@ def test_interval_column_before_a_keyword_and_a_unit_word_is_still_a_column() ra
     assert_equal(Int(st.query.select_items[0].expr.tag), Int(SX_COLUMN))
     var st2 = parse_sql(tokenize("SELECT interval FROM t WHERE interval IS NOT NULL ORDER BY interval DESC"))
     assert_equal(Int(st2.query.select_items[0].expr.tag), Int(SX_COLUMN))
+
+
+def test_a_quoted_interval_word_or_unit_is_a_name() raises:
+    # `"interval"` is a column, so the string after it is a stray token.
+    var m = _err("\"interval\" '1' day")
+    assert_true("expected keyword 'from'" in m, m)
+    # A quoted unit is no unit: after a string count it is missing.
+    _refuses("interval '1' \"day\"", "needs a unit")
+    # After a signed integer, a quoted word does not make it an interval
+    # literal: it is `interval - 3` with the alias "day".
+    var e = _e("interval -3 \"day\"")
+    assert_equal(Int(e.tag), Int(SX_BINARY))
+    assert_equal(Int(e.op), Int(SXOP_SUB))
+    var l = e._binary.value().left[].copy()
+    assert_equal(Int(l.tag), Int(SX_COLUMN))
+    assert_equal(l.text, "interval")
+
+
+def test_a_quoted_word_around_a_non_constant_count_is_a_name() raises:
+    # A quoted count is a column, so the count is still non-constant.
+    _refuses("interval \"x\" day", "non-constant count")
+    # A quoted `"interval"` is a column: nothing after it is a count.
+    assert_equal(Int(_e("\"interval\" x").tag), Int(SX_COLUMN))
+    # A quoted unit is no unit: `interval x "day"` is not an interval.
+    _ = _err("interval x \"day\"")
+    # A quoted unit word in the count place is a column name, not a unit.
+    _refuses("interval \"day\" week", "non-constant count")
 
 
 def main() raises:

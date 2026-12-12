@@ -9,7 +9,7 @@ from sql.sql_ast import (
 )
 from sql.sql_token import (
     TK_DOT, TK_IDENT, TK_INT, TK_LPAREN, TK_MINUS, TK_PLUS, TK_RPAREN, TK_STRING,
-    Token,
+    Token, _tok_is_bare_word, _tok_is_kw,
 )
 
 comptime INTERVAL_COUNT_REFUSAL: String = (
@@ -39,13 +39,14 @@ def _is_unit_word(w: String) -> Bool:
 
 
 def interval_literal_starts(tokens: List[Token], pos: Int) -> Bool:
-    """True when the token at `pos` is `interval` and what follows is an
+    """True when the token at `pos` is the bare word `interval` (a
+    double-quoted `"interval"` is a name) and what follows is an
     INTERVAL literal rather than a column named `interval`: a string, an
     integer, or a sign then an integer then a unit word (`interval -3 day`;
     without the unit word `interval - 3` is a column minus 3)."""
     if pos + 1 >= len(tokens):
         return False
-    if tokens[pos].kind != TK_IDENT or tokens[pos].text != "interval":
+    if not _tok_is_kw(tokens[pos], "interval"):
         return False
     var k = tokens[pos + 1].kind
     if k == TK_STRING or k == TK_INT:
@@ -53,7 +54,7 @@ def interval_literal_starts(tokens: List[Token], pos: Int) -> Bool:
     if (k == TK_MINUS or k == TK_PLUS) and pos + 3 < len(tokens):
         return (
             tokens[pos + 2].kind == TK_INT
-            and tokens[pos + 3].kind == TK_IDENT
+            and _tok_is_bare_word(tokens[pos + 3])
             and _is_unit_word(tokens[pos + 3].text)
         )
     return False
@@ -82,10 +83,12 @@ def interval_count_is_expression(tokens: List[Token], pos: Int) -> Bool:
     (`interval (x) day`) or a column reference (`interval x day`,
     `interval t.x day`). Such a count is refused by name; a column called
     `interval` followed by anything else, a keyword such as `AS` or `FROM`
-    included (`SELECT interval AS day`), is still a column."""
+    included (`SELECT interval AS day`), is still a column. A double-quoted
+    word is a name: `"interval"` never starts an interval, `"day"` is never a
+    unit, and `interval "day" week` reads the column `"day"` as the count."""
     if pos + 2 >= len(tokens):
         return False
-    if tokens[pos].kind != TK_IDENT or tokens[pos].text != "interval":
+    if not _tok_is_kw(tokens[pos], "interval"):
         return False
     var k = pos + 1
     if tokens[k].kind == TK_LPAREN:
@@ -100,8 +103,14 @@ def interval_count_is_expression(tokens: List[Token], pos: Int) -> Bool:
             k += 1
         k += 1
     elif (
-        tokens[k].kind == TK_IDENT and not _is_unit_word(tokens[k].text)
-        and not _is_clause_word(tokens[k].text)
+        tokens[k].kind == TK_IDENT
+        and (
+            not _tok_is_bare_word(tokens[k])
+            or (
+                not _is_unit_word(tokens[k].text)
+                and not _is_clause_word(tokens[k].text)
+            )
+        )
     ):
         k += 1
         while (
@@ -112,7 +121,7 @@ def interval_count_is_expression(tokens: List[Token], pos: Int) -> Bool:
     else:
         return False
     return (
-        k < len(tokens) and tokens[k].kind == TK_IDENT
+        k < len(tokens) and _tok_is_bare_word(tokens[k])
         and _is_unit_word(tokens[k].text)
     )
 
@@ -164,7 +173,7 @@ def parse_interval_literal(tokens: List[Token], mut pos: Int) raises -> SqlExpr:
             + " is beyond +/-10^9"
         )
     pos += 1  # the count
-    if pos >= len(tokens) or tokens[pos].kind != TK_IDENT:
+    if pos >= len(tokens) or not _tok_is_bare_word(tokens[pos]):
         raise Error(
             "SQL syntax error: INTERVAL needs a unit after the count"
             " (YEAR, MONTH, WEEK or DAY)"
