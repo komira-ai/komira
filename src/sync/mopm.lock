@@ -21,6 +21,12 @@
       "path": "../atomic_alias"
     },
     {
+      "name": "komira-ai/clock",
+      "version": "0.1.0",
+      "source": "path",
+      "path": "../clock"
+    },
+    {
       "name": "komira-ai/fork_join",
       "version": "0.1.0",
       "source": "path",
