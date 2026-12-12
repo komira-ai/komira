@@ -128,7 +128,7 @@ def _kind_of_declared_type(decl: String) -> Int:
     """The komira type of a declared type, by the first matching row of the
     module header's table."""
     var t = decl.upper()
-    if "INT" in t or "BOOL" in t:
+    if "INT" in t:
         return _BIGINT
     if "CHAR" in t or "CLOB" in t or "TEXT" in t:
         return _VARCHAR

@@ -23,7 +23,7 @@ as a UUID, any other BLOB as bytes, and TEXT and REAL as text.
 batches. It opens the file read-only: never `CREATE`, so a missing file is
 `STORAGE_NOT_FOUND` and is not created, and never as a URI, so a path that
 starts with `file:` is refused (`DATABASE_LOCATION_REFUSED`). Each column's
-type comes from its declared type: one containing `INT` or `BOOL` reads as int64; `CHAR`,
+type comes from its declared type: one containing `INT` reads as int64; `CHAR`,
 `CLOB` or `TEXT` as utf8; `BLOB` or none as binary; `REAL`, `FLOA`, `DOUB`,
 `DEC` or `NUM` as float64; `DATE` (and not `TIME`) as date32; `TIME` as
 timestamp[us]; anything else as utf8. The first match wins. A value whose

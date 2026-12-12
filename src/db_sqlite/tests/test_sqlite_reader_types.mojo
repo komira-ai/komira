@@ -99,7 +99,7 @@ def test_declared_type_table_maps_every_row() raises:
         ArrowType.TIMESTAMP_US,  # DATETIME: contains TIME
         ArrowType.TIMESTAMP_US,  # TIMESTAMP: contains TIME
         ArrowType.TIMESTAMP_US,  # TIME
-        ArrowType.INT64,  # BOOLEAN: contains BOOL, matched with INT
+        ArrowType.STRING,  # BOOLEAN: anything else
         ArrowType.INT64,  # FLOATING POINT: contains INT before FLOA
         ArrowType.INT64,  # CHARINT: INT is matched before CHAR
         ArrowType.STRING,  # JSON: anything else
@@ -346,12 +346,8 @@ def test_storage_class_mismatch_is_refused_per_type() raises:
         # the 42 stays an integer, and JSON reads as VARCHAR.
         String("CREATE TABLE v_int (c JSON)"),
         String("INSERT INTO v_int VALUES (42)"),
-        String("CREATE TABLE v_real (c JSON)"),
+        String("CREATE TABLE v_real (c BOOLEAN)"),
         String("INSERT INTO v_real VALUES (0.5)"),
-        # BOOLEAN reads as BIGINT, as DuckDB's sqlite extension reads it, so
-        # text such as 'true' in it is refused, as DuckDB refuses it.
-        String("CREATE TABLE b_txt (c BOOLEAN)"),
-        String("INSERT INTO b_txt VALUES ('true')"),
         String("CREATE TABLE v_blob (c TEXT)"),
         String("INSERT INTO v_blob VALUES (x'01')"),
         String("CREATE TABLE dt_int (c DATE)"),
@@ -375,8 +371,7 @@ def test_storage_class_mismatch_is_refused_per_type() raises:
     assert_equal(_read_error(path, "d_txt"), _mismatch_message(loc, "d_txt", "DOUBLE", "DOUBLE", "text"))
     assert_equal(_read_error(path, "d_blob"), _mismatch_message(loc, "d_blob", "REAL", "DOUBLE", "blob"))
     assert_equal(_read_error(path, "v_int"), _mismatch_message(loc, "v_int", "JSON", "VARCHAR", "integer"))
-    assert_equal(_read_error(path, "v_real"), _mismatch_message(loc, "v_real", "JSON", "VARCHAR", "real"))
-    assert_equal(_read_error(path, "b_txt"), _mismatch_message(loc, "b_txt", "BOOLEAN", "BIGINT", "text"))
+    assert_equal(_read_error(path, "v_real"), _mismatch_message(loc, "v_real", "BOOLEAN", "VARCHAR", "real"))
     assert_equal(_read_error(path, "v_blob"), _mismatch_message(loc, "v_blob", "TEXT", "VARCHAR", "blob"))
     assert_equal(_read_error(path, "dt_int"), _mismatch_message(loc, "dt_int", "DATE", "DATE", "integer"))
     assert_equal(_read_error(path, "dt_real"), _mismatch_message(loc, "dt_real", "DATE", "DATE", "real"))
