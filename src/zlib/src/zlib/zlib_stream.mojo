@@ -203,8 +203,16 @@ struct ZlibInflater(Movable):
         sori: Origin, dori: MutOrigin
     ](
         mut self,
+        # SAFETY: `dst` is the start of `cap` writable bytes of origin `dori`
+        # (the caller's destination Span, or `inflate`'s local one-byte
+        # scratch with `cap == 0`), alive for this synchronous call; libz
+        # writes at most `cap` bytes there and keeps no pointer after it.
         dst: UnsafePointer[UInt8, dori],
         cap: Int,
+        # SAFETY: `src` is the start of `n` readable bytes of origin `sori`
+        # (the caller's source Span), alive for this synchronous call; libz
+        # reads at most `n` bytes there, never writes them, and keeps no
+        # pointer after it.
         src: UnsafePointer[UInt8, sori],
         n: Int,
     ) -> Int32:
