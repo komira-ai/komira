@@ -123,6 +123,40 @@ zig_exe(
     visibility = ["PUBLIC"],
 )
 
+# static_elf: a linked program held to one static ELF executable
+# (static_elf.zig), the validation of mojo_binary(static = True). Its tests lay
+# ELF images out in memory and judge each shape.
+_STATIC_ELF = [
+    "native_elf.zig",
+    "native_macho.zig",
+    "static_elf_test.zig",
+]
+
+zig_test(
+    name = "static_elf_unit",
+    exec_compatible_with = LINUX_X86_64,
+    imports = _STATIC_ELF,
+    src = "static_elf.zig",
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = _ZIG,
+)
+
+# Built behind its unit tests: no program is judged unless they pass. Like
+# native_so, it is built for the platform it is configured for
+# (`exec_tool_target`), so it runs on the execution platform of the action
+# that uses it.
+zig_exe(
+    name = "static_elf",
+    exec_compatible_with = TOOL_EXEC,
+    imports = _STATIC_ELF,
+    src = "static_elf.zig",
+    target = exec_tool_target(),
+    unit_tests = [":static_elf_unit", _ZIG_VERSION],
+    busybox = "komira//tools/build/toolchains:busybox",
+    zig = _ZIG,
+    visibility = ["PUBLIC"],
+)
+
 # The object reader (native_elf.zig, which hands Mach-O to native_macho.zig) as
 # a module prefix_tool imports by name, `@import("native_objects")`: zig refuses
 # a relative import of ../native_elf.zig from src/. Welded to the reader's own
@@ -132,6 +166,7 @@ zig_module(
     src = "native_elf.zig",
     imports = ["native_macho.zig"],
     unit_tests = [":native_so_unit"],
+    visibility = ["PUBLIC"],
 )
 
 # prefix_tool's sources, and the two archives its cases read

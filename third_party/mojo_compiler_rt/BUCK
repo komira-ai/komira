@@ -1,0 +1,41 @@
+# The static Mojo runtime (README.md): the Mojo runtime entry points a static
+# program links (`mojo_binary(static = True)`, tools/build/mojo/static.bzl), in
+# one C file of komira's built for musl by the pinned zig.
+load("@komira//tools/build/mojo:static.bzl", "mojo_static_runtime", "rt_entries_golden")
+load("@komira//tools/build/platforms:defs.bzl", "TOOL_EXEC")
+
+# libmojo_compiler_rt.a, for x86_64 Linux with musl. `[object]` is its one
+# object file.
+mojo_static_runtime(
+    name = "mojo_compiler_rt",
+    exec_compatible_with = TOOL_EXEC,
+    src = "static_rt.c",
+    target = "x86_64-linux-musl",
+    visibility = ["PUBLIC"],
+)
+
+# The table of runtime entry points: what `rt_entries check` names a refused
+# one from (static.bzl, `_static_entries`).
+export_file(
+    name = "entries.tsv",
+    visibility = ["PUBLIC"],
+)
+
+# The table held to what it describes (README.md, "A pin bump"): its static
+# rows are the names the archive defines and the union of the names the
+# fixtures import; its runtime rows are the entry points the pinned runtime
+# libraries define. A compiler pin that changes either fails here by name.
+rt_entries_golden(
+    name = "entries_golden",
+    exec_compatible_with = TOOL_EXEC,
+    archive = ":mojo_compiler_rt",
+    entries = "entries.tsv",
+    programs = [
+        "komira//tools/build/examples/static:alloc",
+        "komira//tools/build/examples/static:argv",
+        "komira//tools/build/examples/static:globals",
+        "komira//tools/build/examples/static:hello",
+        "komira//tools/build/examples/static:maps",
+        "komira//tools/build/examples/static:raises",
+    ],
+)

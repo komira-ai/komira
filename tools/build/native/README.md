@@ -270,3 +270,24 @@ file and the libraries it needs and writes a markdown table: size, SONAME, RUNPA
 and `DT_NEEDED` of each, the highest `GLIBC_`, `GLIBCXX_` and `CXXABI_` version each
 requires, and which native owners the target reaches. It is built behind its unit tests and
 run by `komira//tools/build/package/libkomira:libkomira_elf_report`.
+
+## static_elf
+
+`static_elf` (`static_elf.zig`, tests in `static_elf_test.zig`) holds a linked program to
+being one static ELF executable. It is run by `mojo_binary(static = True)`
+(`tools/build/mojo/static.bzl`) as a validation of the program.
+
+    static_elf <label> <x86_64|aarch64> <file> <result.json>
+
+It writes `<result.json>`, a Buck2 validation result
+(`{"version":1,"data":{"status":...,"message":...}}`), and exits 0 whether the status is
+"success" or "failure" (Buck2 fails the build on "failure"); it exits 2 only for a usage
+error or a file it cannot read or write. The status is "success" only for a 64-bit
+little-endian ELF file of type `ET_EXEC` for the machine, with no `PT_INTERP`, no
+`PT_DYNAMIC` (so no `DT_NEEDED`), at least one `PT_LOAD`, and no program header type
+other than `PT_LOAD`, `PT_NOTE`, `PT_PHDR`, `PT_TLS`, `PT_GNU_EH_FRAME`, `PT_GNU_STACK`,
+`PT_GNU_RELRO`, `PT_GNU_PROPERTY` and `PT_NULL`. A failure lists every finding, one line
+each. The reader is `readProgramHeaders` in `native_elf.zig`: it reads the program header
+table, not the section headers, and finds the `DT_NEEDED` names through `DT_STRTAB`
+mapped to the file by the `PT_LOAD` segment that holds it. The unit tests build ELF
+images in memory.
