@@ -10,8 +10,11 @@ load("@komira//tools/build/toolchains:defs.bzl", "variant_toolchain")
 # The C ABI of komira's one shared library, libkomira: the status codes, the
 # ABI version, the session behind a context handle (the last error, an
 # `sdk_exec` EngineContext, so `deps` is sdk_exec's closure and sdk_exec, and
-# the credentials), the source and render operations (`sources.mojo`) the C
-# calls are made of, and the session's credentials (`credentials.mojo`), held
+# the credentials; the session registers the SQLite scan kinds
+# (`db_source_sqlite`) on its engine, so `deps` holds that package's closure
+# and libkomira links SQLite's archive, `//third_party/sqlite:sqlite3`, into
+# itself, as it links lz4's), the source and render operations
+# (`sources.mojo`) the C calls are made of, and the session's credentials (`credentials.mojo`), held
 # in a `SecretStore` (`secret_store`) and bound for a reveal in a
 # `SecretBindings` table (`secret_registry`), and the SQL bindings
 # (`bindings.mojo`): a name bound to a `WireBoundSource`, a local path or
@@ -63,7 +66,12 @@ load("@komira//tools/build/toolchains:defs.bzl", "variant_toolchain")
 # written as `Count`, and every refusal is `<step>: <reason>` (`decode` for
 # bytes that are not a plan, SQL text among them, and for an envelope with
 # UDFs; `bind` for a destination URL or CSV/JSON with lz4; `lower` and
-# `execute` from run_plan and the write); test_credentials holds the three steps of a definition, each
+# `execute` from run_plan and the write); test_sqlite_plan holds plan_result
+# over a scan of a SQLite file (`komira.sqlite.table`): the zero-row probe (a
+# LIMIT 0 over a binding with no columns answers no rows with the table's
+# columns), the whole table, a projection, a missing table refused at `bind`
+# and a value that fits no Arrow type refused at `execute`;
+# test_credentials holds the three steps of a definition, each
 # kind's fields and every named refusal, word for word, and the generations of
 # a name; test_credentials_reveal reads sealed values through sdk_exec's
 # SecretCapability and reads an object of a fake S3 with them, where a wrong
@@ -129,6 +137,10 @@ mojo_library(
         "//src/crypto:crypto",
         "//src/csv:csv",
         "//src/datetime:datetime",
+        "//src/db:db",
+        "//src/db_source:db_source",
+        "//src/db_source_sqlite:db_source_sqlite",
+        "//src/db_sqlite:db_sqlite",
         "//src/dynamic_filter:dynamic_filter",
         "//src/encoding:encoding",
         "//src/engine_runtime:engine_runtime",
@@ -226,6 +238,7 @@ mojo_library(
         "tests/test_session.mojo",
         "tests/test_sources.mojo",
         "tests/test_sql_cancel.mojo",
+        "tests/test_sqlite_plan.mojo",
         "tests/test_status.mojo",
         "tests/test_store_fs.mojo",
         "tests/test_url_path_refused.mojo",

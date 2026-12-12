@@ -115,6 +115,8 @@ Run by nobody:
 | [`datetime`](../src/datetime/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`db`](../src/db/README.md) | no | no | mojo_library | yes | build gate |
 | [`db_postgres`](../src/db_postgres/README.md) | no | no | mojo_library | yes | build gate |
+| [`db_source`](../src/db_source/README.md) | no | no | mojo_library | yes | build gate |
+| [`db_source_sqlite`](../src/db_source_sqlite/README.md) | no | no | mojo_library | yes | build gate |
 | [`db_sqlite`](../src/db_sqlite/README.md) | no | no | mojo_library | yes | build gate |
 | [`decimal_literal`](../src/decimal_literal/README.md) | no | no | mojo_library | yes | build gate |
 | [`device_login`](../src/device_login/README.md) | no | no | mojo_library | yes | build gate |
@@ -307,10 +309,12 @@ Run by nobody:
 | [`spsc_ring`](../src/spsc_ring/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`sql`](../src/sql/README.md) | no | no | mojo_library | yes | build gate |
 | [`sql_shell`](../src/sql_shell/README.md) | no | no | mojo_library | yes | build gate |
+| [`ssh_keys`](../src/ssh_keys/README.md) | no | no | mojo_library | yes | build gate |
 | [`supervisor`](../src/supervisor/README.md) | no | no | mojo_library | yes | build gate |
 | [`supervisor_proto`](../src/supervisor_proto/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`sync`](../src/sync/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`table_store`](../src/table_store/README.md) | no | no | mojo_library | yes | build gate |
+| [`tar`](../src/tar/README.md) | no | no | mojo_library | yes | build gate |
 | [`telemetry_read`](../src/telemetry_read/README.md) | no | no | mojo_library | yes | build gate |
 | [`telemetry_store`](../src/telemetry_store/README.md) | no | no | mojo_library | yes | build gate |
 | [`test_run_id`](../src/test_run_id/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |

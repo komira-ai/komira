@@ -1,0 +1,5 @@
+3 rows read
+True
+{'id': 1, 'name': 'Ana', 'city': 'Lima', 'balance': 10.5}
+{'id': 2, 'name': 'Bo', 'city': 'Oslo', 'balance': 0.0}
+{'id': 3, 'name': 'Cy', 'city': None, 'balance': 7.25}

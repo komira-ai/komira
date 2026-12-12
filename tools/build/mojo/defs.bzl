@@ -557,7 +557,7 @@ def _binary_impl(ctx):
                 "shared": [DefaultInfo(default_output = shared)],
                 "run_check": [DefaultInfo(default_output = run_check)],
                 "runnable": [DefaultInfo(default_output = run_dir), RunInfo(args = command)],
-            } | program_sbom(ctx, _dep_closure(ctx)),  # sbom.bzl
+            } | program_sbom(ctx, _dep_closure(ctx), _c_link(ctx)),  # sbom.bzl
         ),
         RunInfo(args = command),
         MojoRunnableInfo(binary = exe.basename, command = command, run_dir = run_dir),

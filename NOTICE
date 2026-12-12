@@ -146,7 +146,7 @@ Third-party code inside the native files
 ----------------------------------------
 
 Four of komira's native owners hold third-party code compiled in, and libkomira
-itself holds lz4. libkomira (libkomira.so, libkomira.dylib), which the wheel and
+itself holds lz4 and SQLite. libkomira (libkomira.so, libkomira.dylib), which the wheel and
 the npm packages carry, links the C archives of the owners in, so the code of
 items 1 to 6 is inside it as well, under the same notices. The owners' own shared libraries (`libkomira_<name>_native.so.1`) are
 carried by their conda packages
@@ -319,6 +319,11 @@ binary form, with the notices their licenses require.
 
    The archive's lib/LICENSE is extracted unmodified as
    `//third_party/lz4:src[lib/LICENSE]`; it is the text above.
+
+8. SQLite 3.53.4 (the amalgamation), statically linked into libkomira itself
+   with its symbols prefixed `komira_sqlite3_`. Public domain: its authors
+   disclaim copyright, and no notice is required. Pinned in
+   third_party/sqlite/BUCK.
 
 None of the other libraries the wheel's files need at run time is carried: not
 the C++ runtime the Mojo runtime libraries need (libstdc++.so.6, libgcc_s.so.1),
