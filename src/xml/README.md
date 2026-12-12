@@ -7,7 +7,11 @@ forward-only pull parser for documents you would rather not hold in memory;
 escape functions (`xml_escape_text`, `xml_escape_attr`, `xml_unescape`) stand
 alone. Input is read strictly: a document that is not well-formed (or not
 namespace-well-formed) is refused, and so is every DTD, so no entity beyond the
-five predefined ones is ever expanded.
+five predefined ones is ever expanded. Apple property lists start with
+`<!DOCTYPE plist PUBLIC "..." "...">`; `skip_doctype=True` (on `parse_xml`,
+`XmlReader.from_string` and `XmlReader`) reads them by stepping over a DOCTYPE
+with no internal subset, without reading the DTD it names. It still refuses a
+DOCTYPE with an internal subset, and still expands no entity.
 
 ## Examples
 
@@ -78,6 +82,32 @@ from xml import parse_xml
 var message = String()
 try:
     _ = parse_xml('<!DOCTYPE a [<!ENTITY x "boom">]><a>&x;</a>')
+except e:
+    message = String(e)
+assert_true(message.startswith("xml: DTD refused"))
+```
+
+Read an Apple property list, stepping over its DOCTYPE; an internal subset is
+still refused:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from xml import parse_xml
+
+var plist = parse_xml(
+    '<?xml version="1.0" encoding="UTF-8"?>\n'
+    + '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"'
+    + ' "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
+    + '<plist version="1.0"><dict><key>ProductBuildVersion</key>'
+    + "<string>16C5032a</string></dict></plist>",
+    skip_doctype=True,
+)
+assert_equal(plist.local, "plist")
+assert_equal(plist.children[0].child_text("string"), "16C5032a")
+
+var message = String()
+try:
+    _ = parse_xml('<!DOCTYPE a [<!ENTITY x "boom">]><a>&x;</a>', skip_doctype=True)
 except e:
     message = String(e)
 assert_true(message.startswith("xml: DTD refused"))
