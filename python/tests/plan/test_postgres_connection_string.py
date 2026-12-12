@@ -439,6 +439,12 @@ class Stub:
         return "result"
 
 
+def _state_of(obj):
+    """Every attribute `obj` holds: its slots, through every class it derives from."""
+    names = [n for cls in type(obj).__mro__ for n in getattr(cls, "__slots__", ())]
+    return {n: getattr(obj, n, None) for n in names}
+
+
 def test_uri_plan_has_only_typed_fields():
     spellings = [
         f"postgresql://{USER}:{PASSWORD}@db.example.com:5432/crm",
@@ -508,7 +514,7 @@ def test_uri_plan_has_only_typed_fields():
         text_format.MessageToString(encoded).encode(),
         repr(conn).encode(),
         repr(frame).encode(),
-        str(vars(frame)).encode(),
+        str(_state_of(frame)).encode(),
         repr(learned_binding).encode(),
     ]
     for blob in seen:
