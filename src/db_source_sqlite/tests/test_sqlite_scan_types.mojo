@@ -40,7 +40,7 @@ def test_every_declared_type_row_is_learned_and_read() raises:
         String(
             "INSERT INTO t VALUES (7, 8, 'v', 'c', 't', x'0102', x'03', 1.5,"
             " 2.5, 3.5, 4.25, 5.5, '2026-12-01', '2026-12-01 10:00:00',"
-            " '2026-12-01 10:00:00', '2026-12-01 10:00:00', 'yes', 9, 10,"
+             " '2026-12-01 10:00:00', '2026-12-01 10:00:00', 1, 9, 10,"
             " '{\"a\":1}')"
         ),
     ]
@@ -71,7 +71,7 @@ def test_every_declared_type_row_is_learned_and_read() raises:
         ArrowType.TIMESTAMP_US,  # DATETIME
         ArrowType.TIMESTAMP_US,  # TIMESTAMP
         ArrowType.TIMESTAMP_US,  # TIME
-        ArrowType.STRING,  # BOOLEAN: anything else
+        ArrowType.BOOL,  # BOOLEAN: contains BOOL
         ArrowType.INT64,  # FLOATING POINT: INT is matched before FLOA
         ArrowType.INT64,  # CHARINT: INT is matched before CHAR
         ArrowType.STRING,  # JSON: anything else
@@ -116,7 +116,7 @@ def test_every_declared_type_row_is_learned_and_read() raises:
         batch.column_at(15).as_primitive[DType.int64]().get(0),
         Int64(1796119200000000),
     )
-    assert_equal(batch.column_at(16).as_string().get(0), "yes")
+    assert_true(batch.column_at(16).as_boolean().get(0))
     assert_equal(batch.column_at(17).as_primitive[DType.int64]().get(0), Int64(9))
     assert_equal(batch.column_at(18).as_primitive[DType.int64]().get(0), Int64(10))
     assert_equal(batch.column_at(19).as_string().get(0), '{"a":1}')

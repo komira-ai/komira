@@ -10,15 +10,19 @@
 #
 #   * test_every_column_has_the_type_duckdb_gives_it: the Arrow type komira
 #     learns for each column, in order, is the one DuckDB's type of the column
-#     maps to (BIGINT int64, VARCHAR string, BLOB binary, DOUBLE float64,
-#     DATE date32, TIMESTAMP timestamp[us]).
+#     maps to (BIGINT int64, BOOLEAN bool, VARCHAR string, BLOB binary,
+#     DOUBLE float64, DATE date32, TIMESTAMP timestamp[us]). DuckDB's type of
+#     c_boolean is that of a CAST to BOOLEAN (oracle/cases.sql says why).
 #   * test_every_column_has_the_type_the_design_table_gives_it: the same types
 #     written out from the design's table, column by column, `FLOATING POINT`
 #     (it contains INT) as int64 and a column with no declared type as binary.
 #   * test_every_value_equals_duckdbs_rendering: each value of every column
 #     but the BLOB columns', compared by value with DuckDB's text of it: the
 #     int64 limits, doubles, dates, timestamps with and without a fraction,
-#     text holding a TAB, a line feed and quotes, the empty string, NULLs.
+#     text holding a TAB, a line feed and quotes, the empty string, NULLs, and
+#     the stored 0 and 1 of c_boolean as false and true.
+#   * test_a_boolean_column_reads_its_integers_as_booleans: c_boolean's five
+#     rows by their own text: true, false, null, false, true.
 #   * test_blob_columns_equal_duckdbs_hex: the two BLOB columns (one with no
 #     declared type) as lower-case hex.
 #   * test_int64_limits_are_read_whole: the largest and smallest int64.
@@ -68,6 +72,8 @@ def _komira_type_of(duckdb_type: String) -> String:
     from every komira type."""
     if duckdb_type == "BIGINT":
         return String("int64")
+    if duckdb_type == "BOOLEAN":
+        return String("bool")
     if duckdb_type == "VARCHAR":
         return String("string")
     if duckdb_type == "BLOB":
@@ -134,7 +140,7 @@ def test_every_column_has_the_type_the_design_table_gives_it() raises:
             "c_datetime: timestamp_us\n"
             "c_timestamp: timestamp_us\n"
             "c_time: timestamp_us\n"
-            "c_boolean: string\n"
+            "c_boolean: bool\n"
             "c_json: string\n"
         ),
     )
@@ -190,6 +196,17 @@ def test_int64_limits_are_read_whole() raises:
     assert_equal(actual.rows[1][1], "9223372036854775807")
     assert_equal(actual.rows[1][2], "9223372036854775807")
     assert_equal(actual.rows[3][1], "-9223372036854775808")
+
+
+def test_a_boolean_column_reads_its_integers_as_booleans() raises:
+    var cols = List[String]()
+    cols.append("id")
+    cols.append("c_boolean")
+    var actual = _rendered(cols)
+    var got = String("")
+    for r in range(len(actual.rows)):
+        got += actual.rows[r][0] + "=" + actual.rows[r][1] + "\n"
+    assert_equal(got, "1=true\n2=false\n3=\\N\n4=false\n5=true\n")
 
 
 def test_a_row_of_nulls_reads_as_nulls() raises:

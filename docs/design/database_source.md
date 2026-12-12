@@ -570,8 +570,16 @@ From the declared type, by DuckDB's rules
 | `REAL`, `FLOA`, `DOUB`, `DEC` or `NUM` | DOUBLE |
 | `DATE` (and not `TIME`) | DATE |
 | `TIME` | TIMESTAMP |
+| `BOOL` | BOOLEAN |
 | anything else | VARCHAR |
 
+- A column declared `BOOLEAN` (any declared type containing `BOOL`) reads as BOOLEAN, as Spark reads it (the
+  SQLite JDBC driver reports `Types.BOOLEAN`) and polars does. SQLite has no boolean storage class and stores a
+  boolean as the integer 0 or 1, so 0 reads as false, 1 as true and NULL as null. Any other integer is refused
+  with `DATABASE_VALUE_UNREPRESENTABLE`, and any other storage class (a text such as `'true'`) with
+  `DATABASE_VALUE_TYPE_MISMATCH`; both name the column and the row (`row=<n>`, counted from 1 over the read),
+  never the value. This row departs from DuckDB, whose `sqlite_scanner` gives such a column no boolean type:
+  `komira_sqlite_scan_conformance` takes DuckDB's values of it through a `CAST(... AS BOOLEAN)`.
 - SQLite stores each value with its own storage class, so a value can disagree with its column. DuckDB
   raises `Mismatch Type Error: Invalid type in column "i": column was declared as integer, found "hello"
   of type "text" instead.` komira refuses the same value by name, `DATABASE_VALUE_TYPE_MISMATCH`, naming

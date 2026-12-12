@@ -20,11 +20,12 @@ type below, and five rows.
 | declared types | komira type |
 |---|---|
 | `INTEGER`, `INT`, `BIGINT`, `TINYINT`, `FLOATING POINT` (it contains `INT`) | int64 |
-| `VARCHAR(10)`, `CHARACTER(5)`, `NCHAR(5)`, `CLOB`, `TEXT`, `BOOLEAN`, `JSON` (the last two are "anything else") | utf8 |
+| `VARCHAR(10)`, `CHARACTER(5)`, `NCHAR(5)`, `CLOB`, `TEXT`, `JSON` (the last is "anything else") | utf8 |
 | `BLOB`, and a column with no declared type | binary |
 | `REAL`, `FLOAT`, `DOUBLE`, `DOUBLE PRECISION`, `DECIMAL(10,2)`, `NUMERIC` | float64 |
 | `DATE` | date32 |
 | `DATETIME`, `TIMESTAMP`, `TIME` | timestamp[us] |
+| `BOOLEAN` (it holds the integers 0 and 1, as SQLite stores a boolean) | bool |
 
 | row | holds |
 |---|---|
@@ -50,9 +51,17 @@ whole-number REAL (SQLite stores it as an INTEGER).
   `blobs.tsv`;
 - `tests/test_sqlite_scan_parity.mojo` reads the table through
   `sqlite_table_resolver` (`build_binding`, then `open_scan`) and compares the
-  Arrow type of each column with DuckDB's (`BIGINT` int64, `VARCHAR` utf8,
+  Arrow type of each column with DuckDB's (`BIGINT` int64, `BOOLEAN` bool, `VARCHAR` utf8,
   `BLOB` binary, `DOUBLE` float64, `DATE` date32, `TIMESTAMP` timestamp[us])
   and each value with DuckDB's text of it, by value; it also holds the types to
-  the table above and the int64 limits and the NULL row by their own text.
+  the table above and the int64 limits, the BOOLEAN column and the NULL row by
+  their own text.
+
+DuckDB is the oracle for the values of `c_boolean`, not for its type: its
+`sqlite_scanner` gives a column declared `BOOLEAN` no boolean type, while komira
+reads it as BOOLEAN, as Spark's SQLite JDBC reader and polars do
+([docs/design/database_source.md](../../../../docs/design/database_source.md#sqlite)).
+`oracle/cases.sql` reads the column through `CAST(c_boolean AS BOOLEAN)` in
+`types` and `values`, so both sides compare BOOLEANs.
 
 The extension is pinned in [third_party/duckdb](../../../../third_party/duckdb/README.md).
