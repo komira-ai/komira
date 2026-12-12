@@ -46,6 +46,7 @@ from . import _arrow, _display, _native, _run
 from ._credentials import _BuiltIn, _Credential
 from ._errors import KomiraError, UnsupportedOperation, error_class
 from ._sources import _URL, _FileSource
+from ._udf_runtime import UdfRuntime
 
 if TYPE_CHECKING:
     import pandas
@@ -94,11 +95,16 @@ class Session:
         # holding it, None when no thread does.
         self._lock = threading.Lock()
         self._owner: int | None = None
-        self._free = weakref.finalize(self, native.ctx_free, ctx)
+        self._udf = UdfRuntime()
+        self._free = weakref.finalize(self, self._udf.free, native, ctx)
         # At interpreter exit the operating system reclaims the context with
         # the library, which is never unloaded; calling into it then is not
         # needed.
         self._free.atexit = False
+        # The UDF scratch tree is removed at interpreter exit too, after the
+        # context is left to the operating system: a session never closed
+        # leaves no directory behind.
+        self._scratch = weakref.finalize(self, self._udf.remove)
 
     @property
     def closed(self) -> bool:
@@ -315,6 +321,7 @@ class Session:
             raise TypeError("progress must be callable, not {}".format(type(progress).__name__))
         with self._held():
             ctx = self._live()
+            self._udf.prepare(self._native, ctx, plan)
             if progress is not None or self._native.has("komira_plan_stream_run"):
                 stream = _run.run_plan(self._native, ctx, plan, progress)
             else:
