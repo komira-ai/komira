@@ -355,7 +355,7 @@ def _t_columns() -> List[FakePgColumn]:
 def test_the_table_copy_quotes_identifiers_and_pushes_projection_and_limit() raises:
     var select = String('SELECT * FROM "My ""Schema"""."Order Items"')
     var copy_sql = String(
-        'COPY (SELECT "no""te" FROM "My ""Schema"""."Order Items" LIMIT 1)'
+        'COPY (SELECT "no""te" FROM "My ""Schema"""."Order Items" LIMIT 1'
         + _COPY_TAIL
     )
     var script = _script()
@@ -382,7 +382,7 @@ def test_the_table_copy_quotes_identifiers_and_pushes_projection_and_limit() rai
     assert_equal(len(open), 4)
     assert_equal(
         open[2],
-        'COPY (SELECT "no""te" FROM "My ""Schema"""."Order Items" LIMIT 1)'
+        'COPY (SELECT "no""te" FROM "My ""Schema"""."Order Items" LIMIT 1'
         + _COPY_TAIL,
     )
     var opened = body.opened.take()

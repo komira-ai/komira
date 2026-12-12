@@ -539,10 +539,10 @@ def test_the_probe_of_a_sqlite_read_stays_in_the_envelope_it_had():
 
 
 def test_the_scan_key_of_a_frame_names_the_credential_so_two_logins_are_two_scans():
-    one = _db._frame(Stub(), _db.postgres_table_binding(parse(BASE), "public", "orders", learned()), None)
+    one = _db._frame(Stub(), _db.postgres_table_binding(parse(BASE + "?sslmode=require"), "public", "orders", learned()), None)
     two = _db._frame(
         Stub(),
-        _db.postgres_table_binding(parse("postgresql://other:pw@db.example.com:5432/crm"), "public", "orders", learned()),
+        _db.postgres_table_binding(parse("postgresql://other:pw@db.example.com:5432/crm?sslmode=require"), "public", "orders", learned()),
         None,
     )
     assert list(one._sources) != list(two._sources)
