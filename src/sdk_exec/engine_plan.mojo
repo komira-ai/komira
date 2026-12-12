@@ -37,9 +37,12 @@
 # `WriteTarget`, the envelope's `write_target`): it checks the destination and
 # its compression at step `bind`, before the plan runs or any file is touched,
 # runs the plan, then writes the answer as a local Parquet, CSV or
-# newline-delimited JSON file (`engine_write`, still step `execute`) and
-# answers one row, the BIGINT column `Count`, exactly as a SQL
-# `COPY ... TO` does, and with its messages word for word.
+# newline-delimited JSON file (`engine_write`, still step `execute`), or, when
+# the target carries partition columns, as a Hive-partitioned directory of
+# Parquet or CSV files (`engine_write_partitioned`, whose target directory is
+# also checked at `bind`), and answers one row, the BIGINT column `Count`,
+# exactly as a SQL `COPY ... TO` (with `PARTITION_BY`) does, and with its
+# messages word for word.
 #
 # `SqlOutcome`, `SqlRefusal`, the four step names and `optimize_for_run` are
 # defined here and imported by `engine_sql`, so callers of either module find
@@ -70,6 +73,10 @@ from .engine_context import EngineContext
 from .engine_execute import run_lowered_plan_with
 from .engine_lower import lower_for_context
 from .engine_write import check_copy_target, count_result, write_copy_result
+from .engine_write_partitioned import (
+    check_partitioned_target,
+    write_partitioned_result,
+)
 from .run_control import RunControl
 
 comptime STEP_BIND = "bind"
@@ -279,8 +286,11 @@ def run_plan_write[
     var opener: R,
 ) -> SqlOutcome:
     """Run the logical plan `plan` on `ctx` and write its answer to `target`,
-    a local Parquet, CSV or newline-delimited JSON file, answering one batch
-    of one row: the NOT NULL BIGINT column `Count` holding the rows written.
+    a local Parquet, CSV or newline-delimited JSON file, or, when
+    `target.partition_by` is not empty, a Hive-partitioned directory of
+    Parquet or CSV files as `COPY ... (PARTITION_BY (...))` writes it
+    (`engine_write_partitioned`), answering one batch of one row: the NOT NULL
+    BIGINT column `Count` holding the rows written.
 
     The call is a query of its own (`run_plan_with`). The destination and its
     compression are checked first, at step `bind`, so a refused write runs
@@ -289,7 +299,12 @@ def run_plan_write[
     then runs (`optimize`, `lower`, `execute`) and the file is written at step
     `execute`, all or nothing, replacing a file already there; a destination
     that cannot be written (a missing directory, `STORAGE_NOT_FOUND`) is
-    refused at `execute`. Nothing cancels the run. Nothing raises.
+    refused at `execute`. A partitioned target is also refused at `bind`
+    when it is a file or a directory holding anything (`COPY_TARGET_EXISTS`)
+    or its parent directory does not exist (`STORAGE_NOT_FOUND`); its
+    partition columns are the decoder's to check
+    (`plan_wire.PLAN_WIRE_PARTITION_COLUMN_MISSING`). Nothing cancels the run.
+    Nothing raises.
     """
     return run_plan_write(ctx, plan^, target, opener^, RunControl())
 
@@ -305,17 +320,27 @@ def run_plan_write[
 ) -> SqlOutcome:
     """`run_plan_write` under `control`: the plan's run is cancelled and
     counted as `run_plan_with`'s is. A destination refused at `bind` is
-    refused as without a control, and a run the cancel stopped writes no file;
-    the write, after the run, is not polled. Nothing raises.
+    refused as without a control, and a run the cancel stopped writes no file
+    or directory; the write, after the run, is not polled. Nothing raises.
     """
     ctx.begin_query()
     var step = String(STEP_BIND)
+    var partitioned = len(target.partition_by) > 0
     try:
         check_copy_target(target.path, target.fmt, target.codec)
+        if partitioned:
+            check_partitioned_target(target.path, target.partition_by)
         var batch = run_plan_batch(ctx, plan^, opener^, step, control)
-        var rows = write_copy_result(
-            batch^, target.path, target.fmt, target.codec
-        )
+        var rows: Int
+        if partitioned:
+            rows = write_partitioned_result(
+                batch^, target.path, target.fmt, target.codec,
+                target.partition_by,
+            )
+        else:
+            rows = write_copy_result(
+                batch^, target.path, target.fmt, target.codec
+            )
         var outcome = SqlOutcome()
         outcome.batches.append(count_result(rows))
         return outcome^

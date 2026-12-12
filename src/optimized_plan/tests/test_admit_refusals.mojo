@@ -390,10 +390,10 @@ def test_a_changed_body_byte_is_refused() raises:
 
 def test_digest_covers_the_header_fields() raises:
     var body = _good_body()
-    var write = WireWriteTarget("out/", WriteFormat(1), WriteCompression(3))
+    var write = WireWriteTarget("out/", WriteFormat(1), WriteCompression(3), List[String]())
     var sealed = _sealed(body, _needs(), Optional(write^))
     var tampered = sealed.copy()
-    tampered.write_target = Optional(WireWriteTarget("other/", WriteFormat(1), WriteCompression(3)))
+    tampered.write_target = Optional(WireWriteTarget("other/", WriteFormat(1), WriteCompression(3), List[String]()))
     var want = optimized_plan_digest(Span(body), tampered)
     assert_equal(
         _refusal(encode_canonical(tampered)),
@@ -403,7 +403,7 @@ def test_digest_covers_the_header_fields() raises:
     var scoped = _sealed(body, _needs())
     scoped.needs = Optional(DeclaredNeeds([], [String("orders")], False, []))
     assert_true(_refusal(encode_canonical(scoped)).startswith(OPTIMIZED_PLAN_DIGEST_MISMATCH))
-    var untouched = _sealed(body, _needs(), Optional(WireWriteTarget("out/", WriteFormat(1), WriteCompression(3))))
+    var untouched = _sealed(body, _needs(), Optional(WireWriteTarget("out/", WriteFormat(1), WriteCompression(3), List[String]())))
     var admitted = admit_optimized_plan(encode_canonical(untouched), _no_revocations())
     assert_equal(admitted.header.write_target.value().path, "out/")
 

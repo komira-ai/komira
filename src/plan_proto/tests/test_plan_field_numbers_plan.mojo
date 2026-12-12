@@ -770,10 +770,13 @@ def test_write_target_and_envelope(mut L: _Ledger) raises:
     _s(L, w, "WireWriteTarget.path", "out.parquet")
     _u(L, w, "WireWriteTarget.format", 2)
     _u(L, w, "WireWriteTarget.codec", 3)
+    _s(L, w, "WireWriteTarget.partition_by", "year")
+    _s(L, w, "WireWriteTarget.partition_by", "month")
     var wt = decode_proto[WireWriteTarget](w.copy())
     assert_equal(wt.path, "out.parquet", "WireWriteTarget: wt.path")
     assert_equal(wt.format.number(), 2, "WireWriteTarget: wt.format.number()")
     assert_equal(wt.codec.number(), 3, "WireWriteTarget: wt.codec.number()")
+    _strs(wt.partition_by, "year month", "WireWriteTarget.partition_by")
     _same(encode_proto(wt), w, "WireWriteTarget")
 
     var b = List[UInt8]()
@@ -946,6 +949,7 @@ WirePlan.step 22
 WireWriteTarget.path 1
 WireWriteTarget.format 2
 WireWriteTarget.codec 3
+WireWriteTarget.partition_by 5
 WirePlanEnvelope.format_version 1
 WirePlanEnvelope.plan 2
 WirePlanEnvelope.write_target 3

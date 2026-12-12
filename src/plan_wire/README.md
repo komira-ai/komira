@@ -7,8 +7,9 @@ written by one program, in any language, and executed by another. A decoded
 plan renders to the same text as the original, so its structural hash is the
 same; `plan_round_trip` does both directions in one call.
 `plan_to_bytes_with_write_target` adds a destination (`COPY <plan> TO
-<target>`) and declares format version 5; a plain plan declares version 4,
-and `plan_wire_supported_versions` is the set this build reads.
+<target>`) and declares format version 5, or 6 when the destination carries
+partition columns; a plain plan declares version 4, and
+`plan_wire_supported_versions` is the set this build reads, `{4, 5, 6}`.
 `schema_to_bytes` and `binding_to_bytes` let a frontend in another language
 write the schema of a Parquet scan or a whole scan binding without computing
 the engine's codes itself; `parquet_source_to_bytes` gives it the whole
@@ -123,6 +124,72 @@ assert_true(PLAN_WIRE_UNRESOLVED_COLUMN in decode_error(unknown_column^))
 # Field 1 claims 127 bytes and one follows.
 var truncated: List[UInt8] = [0x0A, 0x7F, 0x00]
 assert_true(decode_error(truncated^) != "decoded")
+```
+
+## Versions and partitioned writes
+
+A format version is the least a reader must understand to run the envelope
+without losing anything it asks for. Adding a field does not change the
+version when a reader that skips the field still does what the producer asked;
+it does when skipping the field changes what is done and nothing says so. A
+write target is the first case of the second kind: a reader that skipped
+`write_target` would return rows and write nothing, so a write envelope
+declares 5.
+
+`WireWriteTarget.partition_by` (field 5) is the second, and takes version 6. A
+reader of `{4, 5}` that skipped it would write one file at the path where the
+producer asked for a Hive-partitioned directory, and report success. So:
+
+- a plain plan declares 4, a write to one file 5, and a write with partition
+  columns 6; the encoder derives the number from the envelope's contents;
+- a reader of `{4, 5}` refuses a version-6 envelope by name
+  (`PLAN_WIRE_VERSION_MISMATCH`) before it parses the plan;
+- this build refuses partition columns declared under 4 or 5
+  (`PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED`), and reads every version-5
+  envelope as before: a write target without field 5 is one file;
+- each partition column must name a column of the plan's output exactly as
+  the output spells it (`PLAN_WIRE_PARTITION_COLUMN_MISSING`); a name given
+  twice, a list that names every output column and partition columns with
+  JSON are `PLAN_WIRE_UNSUPPORTED_WRITE_TARGET`. The encoder runs the same
+  checks, so a producer learns of them before it sends the bytes.
+
+`sdk_exec.engine_plan.run_plan_write` writes such a target as SQL's
+`COPY ... TO '<dir>' (PARTITION_BY (...))` writes it.
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_true -->
+```mojo
+from arrow.arrow_types import ArrowType
+from arrow.schema import Field, SchemaBuilder
+from arrow.write_target import WCOMP_SNAPPY, WFMT_PARQUET, WriteTarget
+from plan_ir.logical_plan import LogicalPlan
+from scan_source.parquet_source import ParquetSource
+from scan_source.source_variant import SourceVariant
+from plan_wire import (
+    PLAN_WIRE_PARTITION_COLUMN_MISSING,
+    plan_envelope_from_bytes,
+    plan_to_bytes_with_write_target,
+    plan_wire_envelope_prescan,
+)
+
+var sb = SchemaBuilder()
+sb.add_field(Field("id", ArrowType.INT64, False))
+sb.add_field(Field("year", ArrowType.INT64, False))
+var schema = sb.build()
+var source = SourceVariant(ParquetSource("sales.parquet", schema.copy()))
+var scan = LogicalPlan.scan_from_source(source^, schema^)
+
+var by_year = WriteTarget("out", WFMT_PARQUET, WCOMP_SNAPPY, [String("year")])
+var wire = plan_to_bytes_with_write_target(scan, by_year)
+assert_equal(Int(plan_wire_envelope_prescan(wire).version), 6)
+var back = plan_envelope_from_bytes(wire^)
+assert_equal(back.write_target.value().partition_by[0], "year")
+
+var refused = String("")
+try:
+    _ = plan_to_bytes_with_write_target(scan, WriteTarget("out", WFMT_PARQUET, WCOMP_SNAPPY, [String("day")]))
+except e:
+    refused = String(e)
+assert_true(refused.startswith(PLAN_WIRE_PARTITION_COLUMN_MISSING + ": "))
 ```
 
 `parquet_source_to_bytes` writes a whole source, the way a frontend in

@@ -3,7 +3,9 @@ from .plan_wire_codec import (
     # ★ THE VERSION IS A SET, NOT A NUMBER. A write-carrying envelope
     # declares `PLAN_WIRE_WRITE_TARGET_MIN_VERSION` (5) and a plain one
     # `PLAN_WIRE_FORMAT_VERSION` (4), so a reader that compares against
-    # `PLAN_WIRE_FORMAT_VERSION` alone refuses every write envelope.
+    # `PLAN_WIRE_FORMAT_VERSION` alone refuses every write envelope. A write
+    # with partition columns declares `PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION`
+    # (6).
     # `PLAN_WIRE_FORMAT_VERSION` remains exported because it is what a PLAIN
     # envelope declares and several tests author bytes by hand.
     plan_wire_supported_versions,
@@ -58,6 +60,7 @@ from .plan_wire_codec import (
     PLAN_WIRE_UNSUPPORTED_DTYPE,
     PLAN_WIRE_UNSUPPORTED_ARROW_TYPE,
     PLAN_WIRE_UNSUPPORTED_PARAM_TAG,
+    PLAN_WIRE_PARTITION_COLUMN_MISSING,
     PLAN_WIRE_UNSUPPORTED_WRITE_TARGET,
     PLAN_WIRE_WRITE_TARGET_DROPPED,
     PLAN_WIRE_UDFS_DROPPED,
@@ -124,6 +127,7 @@ from .plan_wire_admit import (
     PLAN_WIRE_TOO_DEEP,
     PLAN_WIRE_TOO_MANY_NODES,
     PLAN_WIRE_TOO_LARGE,
+    PLAN_WIRE_PARTITIONED_WRITE_MIN_VERSION,
     PLAN_WIRE_VERSION_MISMATCH,
     PLAN_WIRE_WRITE_TARGET_MIN_VERSION,
     PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED,

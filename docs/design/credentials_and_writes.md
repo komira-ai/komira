@@ -204,7 +204,8 @@ Fixed before this design and not reopened:
   them at `bind` with `STATEMENT_NOT_A_QUERY` ([src/sdk_exec/engine_sql.mojo](../../src/sdk_exec/engine_sql.mojo)).
   The (format, codec) pairs a sink exists for are `write_target_supported`'s 13
   ([src/arrow/write_target.mojo](../../src/arrow/write_target.mojo)). `WireWriteTarget` is `path` = 1,
-  `format` = 2, `codec` = 3.
+  `format` = 2, `codec` = 3, and `partition_by` = 5 (the partition columns of a Hive-partitioned
+  write; an envelope carrying them declares format version 6, `src/plan_wire/README.md`).
 - **FIXED.** With no `FORMAT`, the `COPY` parser takes the format from the extension as DuckDB does
   (`sql.sql_copy_format`), and `run_sql` writes Parquet, CSV and newline-delimited JSON
   ([src/sdk_exec/README.md](../../src/sdk_exec/README.md)).
@@ -539,6 +540,7 @@ message WireWriteTarget {
   WriteCompression codec  = 3;     // path only; must be the default with `iceberg`
   WireSourceAccess access = 4;     // path only: the destination's credential name and store settings;
                                    // absent = a local destination; must be absent with `iceberg`
+  repeated string  partition_by = 5; // EXISTS: path only; the columns of a Hive-partitioned write
 }
 //
 // optimized_plan.proto, DeclaredNeeds (EXISTS; data_scopes = 5 EXISTS, this field PROPOSED):
@@ -594,14 +596,15 @@ message WireWriteTarget {
     and the structural hash computed from it, tells two identities apart (decision 6).
 - **Compatibility.** Every field is new and optional, which is additive under rule B8.
   - An old reader must not run a remote source as if it were local. So an envelope declares **format
-    version 6** when it carries a `WireSourceAccess` anywhere, or the Iceberg write arm. The places a
+    version 7** when it carries a `WireSourceAccess` anywhere, or the Iceberg write arm (version 6
+    is taken: it is what a write with `WireWriteTarget.partition_by` declares). The places a
     `WireSourceAccess` can appear are:
     - a file source's `access`;
     - `WireWriteTarget.access`;
     - an `IcebergTableRef`, whose catalog holds `access`.
   - Consequences, the same number and rule as the Iceberg design's:
-    - a scan-only Iceberg plan, a `COPY ... TO 's3://...'` and an Iceberg write all declare 6;
-    - the accepted set becomes `{4, 5, 6}`;
+    - a scan-only Iceberg plan, a `COPY ... TO 's3://...'` and an Iceberg write all declare 7;
+    - the accepted set becomes `{4, 5, 6, 7}`;
     - an understated version is refused, and an overstated one is accepted, as today.
   - An older reader therefore refuses such a plan by name instead of dropping the field.
   - That version raise is a deliberate exception to B8's "no version floor". It is the same exception
@@ -927,9 +930,9 @@ catalog, with `write_table`. There is no
   - `PARTITION_BY (<columns>)`, with `FORMAT parquet` or `csv`, writes a local Hive-partitioned
     directory, the tree DuckDB writes (`sdk_exec/engine_write_partitioned.mojo` says what it holds).
     The target must not exist or must be an empty directory; anything else is `COPY_TARGET_EXISTS`.
-    Only `COPY` writes a tree: `WireWriteTarget` has no partition columns, so the write terminals
-    (pandas' `partition_cols=`, polars' `sink_parquet(partition_by=)`) come with a later optional
-    field of it (rule B8).
+    A plan writes the same tree when its `WireWriteTarget` carries `partition_by` (field 5, format
+    version 6), which is what the write terminals (pandas' `partition_cols=`, polars'
+    `sink_parquet(partition_by=)`) will set.
   - SQL `COPY` to CSV also takes DuckDB's CSV options: `DELIMITER` (`DELIM`, `SEP`), `QUOTE`,
     `ESCAPE`, `NULL` (`NULLSTR`), `HEADER false`, `DATEFORMAT` and `TIMESTAMPFORMAT`
     (`sql_copy_options`, `csv.csv_write_dialect`). They are not fields of `WireWriteTarget`: the plan
