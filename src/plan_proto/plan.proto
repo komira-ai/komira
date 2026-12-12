@@ -465,9 +465,24 @@ message WireParquetSource {
   bool hive_dir_scan = 8;
   // `hive_predicate: Optional[PartitionPredicatePod]` and
   // `fs_descriptor: FsDescriptorPod`. Presence only in v1 — the codec RAISES
-  // on a populated predicate or a non-local descriptor rather than dropping.
+  // on a populated predicate, and on a non-local descriptor of a scan that
+  // names no `bound_source`, rather than dropping.
   bool has_hive_predicate = 9;
   bool fs_is_local = 10;
+  // 11 is held for the credentials design's `WireSourceAccess access`
+  // (docs/design/credentials_and_writes.md, decision 4); no line here claims
+  // it.
+  //
+  // The NAME of a source bound on the session that runs the plan
+  // (`komira_bind_source`), never a credential or a value. When set, `paths`
+  // are keys within that source's store and bucket, `fs_is_local` is false,
+  // and the reader takes the store, the bucket and the credential's name from
+  // the session's binding of that name. A reader with no such binding refuses
+  // the scan by name (`BIND_NAME_UNBOUND`). A reader that predates this field
+  // skips it, sees `fs_is_local` false and refuses the scan
+  // (`PLAN_WIRE_UNSUPPORTED_REMOTE_FS`), so the field raises no format
+  // version.
+  optional string bound_source = 12;
 }
 
 message WirePartitionValueRow {

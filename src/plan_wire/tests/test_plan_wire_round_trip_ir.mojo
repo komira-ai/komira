@@ -5840,6 +5840,7 @@ def _wire_slot_registry() -> List[String]:
     r.append(String("WireParquetSource|8|hive_dir_scan||"))
     r.append(String("WireParquetSource|9|has_hive_predicate||"))
     r.append(String("WireParquetSource|10|fs_is_local||"))
+    r.append(String("WireParquetSource|12|bound_source||"))
     r.append(String("WirePartitionByNode|1|partition_keys||"))
     r.append(String("WirePartitionByNode|2|order_keys||"))
     r.append(String("WirePartitionByNode|3|descending||"))

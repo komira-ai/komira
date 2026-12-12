@@ -99,6 +99,7 @@ def _exports() -> List[String]:
         "komira_plan_stream",
         "komira_plan_stream_run",
         "komira_register_arrow_stream",
+        "komira_bind_source",
         "komira_add_sql_binding",
         "komira_arrow_binding",
     ]:

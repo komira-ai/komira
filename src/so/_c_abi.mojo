@@ -32,7 +32,7 @@ from std.memory import OwnedPointer, unsafe_memcpy
 from arrow_ipc.c_data_stream import CArrowArrayStream, build_record_batch_stream, consumer_release_c_stream
 from arrow_ipc.c_stream_table import drain_record_batch_stream_table
 
-from so.bindings import add_sql_binding
+from so.bindings import add_sql_binding, plan_bound_sources
 from so.session import Session, session_options, try_new_session
 from sdk_exec.run_control import RunControl
 from so.sources import (
@@ -505,8 +505,9 @@ def komira_plan_render(
     (two-call protocol). The plan is not run.
 
     The text is UTF-8, not NUL-terminated, and is the plan as authored, before
-    any optimizer rule. A malformed or hostile plan is refused by the decoder
-    as `KOMIRA_ERR_ENGINE`. Returns `KOMIRA_ERR_NULL_CTX` for a NULL `ctx` and
+    any optimizer rule (a bound scan prints its store). A malformed or hostile
+    plan, or an unbound scan name, is refused by the decoder as
+    `KOMIRA_ERR_ENGINE`. Returns `KOMIRA_ERR_NULL_CTX` for a NULL `ctx` and
     `KOMIRA_ERR_NULL_ARG` for a NULL `plan` or `out_len`, and
     `KOMIRA_ERR_TOO_LARGE` for a `plan_len` above `KOMIRA_MAX_INPUT_BYTES`
     (64 MiB), checked before the plan is read.
@@ -518,7 +519,7 @@ def komira_plan_render(
     if input_length_status(plan_len) != KOMIRA_OK:
         return _too_large(session[], "komira_plan_render: plan_len")
     try:
-        var text = plan_render_text(_copy_in(plan, plan_len))
+        var text = plan_render_text(_copy_in(plan, plan_len), plan_bound_sources(session[]))
         return _emit(session, text.as_bytes(), out_buf, out_cap, out_len)
     except e:
         session[].set_error(String(e))
@@ -550,10 +551,7 @@ def komira_credential_add(
     try:
         text = _c_string(name)
     except:
-        session[].set_error(
-            String("CREDENTIALS_INVALID: add credential: the name is not UTF-8"),
-            KOMIRA_STEP_BIND,
-        )
+        session[].set_error(String("CREDENTIALS_INVALID: add credential: the name is not UTF-8"), KOMIRA_STEP_BIND)
         return KOMIRA_ERR_ENGINE
     try:
         var id = session[].credentials.add(kind, text)
@@ -649,12 +647,7 @@ def _sql_stream(
     `KOMIRA_ERR_ENGINE`."""
     var n = _c_text_length(sql)
     if not n:
-        session[].set_error(
-            call
-            + String(": sql is above ")
-            + String(KOMIRA_MAX_INPUT_BYTES)
-            + String(" bytes")
-        )
+        session[].set_error(call + ": sql is above " + String(KOMIRA_MAX_INPUT_BYTES) + " bytes")
         return KOMIRA_ERR_TOO_LARGE
     var bytes = _copy_in(sql, UInt64(n.value()))
     var text: String
@@ -975,25 +968,32 @@ def komira_register_arrow_stream(
         return _bind_refusal(session[], e)
 
 
+def _bind_source(export: String, ctx: Handle, name: CStr, src: ConstBytes, n: UInt64, scope: Int32) -> Int32:
+    var refused = _nulls(ctx, Int(name), Int(src), export + ": name or source is NULL")
+    if refused != KOMIRA_OK:
+        return refused
+    var session = _session(ctx)
+    if input_length_status(n) != KOMIRA_OK:
+        return _too_large(session[], export + ": source_len")
+    try:
+        add_sql_binding(session[], _c_string(name), _copy_in(src, n), scope)
+        return KOMIRA_OK
+    except e:
+        return _bind_refusal(session[], e)
+
+
+@export
+def komira_bind_source(
+    ctx: Handle, name: CStr, source: ConstBytes, source_len: UInt64, scope: Int32
+) abi("C") -> Int32:
+    """Bind or replace the table `name` as the `WireBoundSource` bytes `source[0..source_len]`, which a
+    plan's scan reads by that name (`WireParquetSource.bound_source`); refusals: src/so/README.md."""
+    return _bind_source("komira_bind_source", ctx, name, source, source_len, scope)
+
+
 @export
 def komira_add_sql_binding(
     ctx: Handle, name: CStr, source: ConstBytes, source_len: UInt64, scope: Int32
 ) abi("C") -> Int32:
-    """Bind the table `name` to the `WireBoundSource` bytes `source[0..source_len]`,
-    replacing the session's table of that name (`so.add_sql_binding`). -1 NULL
-    `ctx`, -2 NULL `name` or `source`, -5 `source_len` above the bound (not
-    read), else -3 with a last error (step `bind`): `scope` other than
-    `KOMIRA_BIND_SESSION`, an empty or non-UTF-8 name, a source that is not a
-    `WireBoundSource` or names no kind, or a source the reader refuses; nothing
-    is bound or replaced then (src/so/README.md lists each)."""
-    var refused = _nulls(ctx, Int(name), Int(source), "komira_add_sql_binding: name or source is NULL")
-    if refused != KOMIRA_OK:
-        return refused
-    var session = _session(ctx)
-    if input_length_status(source_len) != KOMIRA_OK:
-        return _too_large(session[], "komira_add_sql_binding: source_len")
-    try:
-        add_sql_binding(session[], _c_string(name), _copy_in(source, source_len), scope)
-        return KOMIRA_OK
-    except e:
-        return _bind_refusal(session[], e)
+    """`komira_bind_source` under its first name (ABI 1.10), naming itself in its NULL and length errors."""
+    return _bind_source("komira_add_sql_binding", ctx, name, source, source_len, scope)

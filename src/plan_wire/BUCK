@@ -22,6 +22,7 @@ mojo_library(
     ],
     test_srcs = [
         "tests/test_plan_wire_agg_args.mojo",
+        "tests/test_plan_wire_bound_source.mojo",
         "tests/test_plan_wire_codec_encode_refusals.mojo",
         "tests/test_plan_wire_codec_tampered_wire.mojo",
         "tests/test_plan_wire_expr_goldens.mojo",

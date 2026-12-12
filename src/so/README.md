@@ -22,7 +22,9 @@ table the session holds in memory, which SQL on the session reads by name; and
 `WireBoundSource` (a local Parquet path, or Parquet objects of an `s3://`,
 `az://` or `gs://` location read with a credential sealed on the session),
 replacing a table of that name; `komira_sql_stream` reads such a table through
-the object store.
+the object store. `komira_bind_source` is that call under the name of what it
+does, and a plan that `komira_plan_stream` runs reads such a table through a
+scan that names it.
 
 - `abi/komira.tsv`: the golden of the C ABI; `komira.h` is made from it.
 - `status.mojo`: the seven status codes, `KOMIRA_MAX_INPUT_BYTES`, the Hive modes of `komira_parquet_source`, the credential
@@ -67,6 +69,9 @@ int32_t  komira_add_sql_binding(void *ctx, const char *name,
                                 int32_t scope);
 int32_t  komira_arrow_binding(void *ctx, const char *path, uint8_t *out_buf,
                               uint64_t out_cap, uint64_t *out_len);
+int32_t  komira_bind_source(void *ctx, const char *name,
+                            const uint8_t *source, uint64_t source_len,
+                            int32_t scope);
 int32_t  komira_credential_add(void *ctx, int32_t kind, const char *name,
                                int32_t *out_id);
 int32_t  komira_credential_seal(void *ctx, int32_t id, int32_t scope);
@@ -172,7 +177,7 @@ from so import ABI_MAJOR, ABI_MINOR, abi_version
 from std.testing import assert_equal
 
 assert_equal(abi_version(), ABI_MAJOR * 1000 + ABI_MINOR)
-assert_equal(abi_version(), Int32(1013))
+assert_equal(abi_version(), Int32(1014))
 ```
 
 **The handle.** `komira_ctx_new` returns a context the caller owns until it
@@ -477,6 +482,19 @@ run: a frame built by an SDK reaches the engine as a plan. A scan leaf carries
 its own source (its paths and the schema `komira_parquet_schema` answers), so
 the plan needs no table registered on the session.
 
+- A Parquet scan of a source bound on the session (`komira_bind_source`) names
+  the binding (`WireParquetSource.bound_source`, field 12) and carries the
+  object keys and the schema; the store, the bucket, the endpoint and the
+  credential stay with the binding. The plan is decoded against the session's
+  bindings (`so.plan_bound_sources`, the name found without regard to case) and
+  read through the session's stores with the value sealed under the
+  credential's name when the plan runs, as `komira_sql_stream` reads the
+  table. The plan bytes hold no credential value, credential name, endpoint or
+  bucket. A name the session does not bind is refused at `decode`:
+  `BIND_NAME_UNBOUND: no source is bound to '<name>'; bound names: <the
+  session's, sorted>; bind the name first` (`no name is bound` when there is
+  none).
+
 - `*out`, its ownership and its lifetime are as for `komira_sql_stream`.
 - An envelope that carries a write target (`WirePlanEnvelope.write_target`,
   format version 5) is written, not answered: the plan's rows go to the local
@@ -490,10 +508,12 @@ the plan needs no table registered on the session.
   64 MiB is read, and the decoder then refuses what is above its own 16 MiB
   bound); every other refusal is -3, with the last error `<step>: <reason>`:
   `decode` for bytes that are not a plan this build runs (SQL text among them,
-  a version it does not speak, and an envelope that carries UDFs,
-  `PLAN_WIRE_UDFS_DROPPED`), then `bind` (a write's destination refused before
-  the plan runs: a path with `://`, `STORAGE_URL_REFUSED`; CSV or JSON with
-  `lz4`, `COPY_COMPRESSION_UNSUPPORTED`), then `optimize`, `lower` or
+  a version it does not speak, an envelope that carries UDFs,
+  `PLAN_WIRE_UDFS_DROPPED`, and a scan naming a source the session does not
+  bind, `BIND_NAME_UNBOUND`), then `bind` (a credential a bound table names
+  that cannot be read, as for `komira_sql_stream`; a write's destination
+  refused before the plan runs: a path with `://`, `STORAGE_URL_REFUSED`; CSV
+  or JSON with `lz4`, `COPY_COMPRESSION_UNSUPPORTED`), then `optimize`, `lower` or
   `execute` (a destination directory that does not exist,
   `STORAGE_NOT_FOUND`; a column type the writer does not write,
   `COPY_TYPE_UNSUPPORTED`). The context answers the next call after any
@@ -503,10 +523,11 @@ the plan needs no table registered on the session.
 `plan_result` is the call on values: the plan's bytes in, an `ArrowResult` out,
 or a raise with the `<step>: <reason>` text, which it records on the session
 as the last error with its step and code. The route from the optimizer down
-is `sdk_exec.engine_plan.run_plan_with` over the local file system (what
-`run_plan` runs), the one `run_sql` takes after it binds; an
-envelope with a write target takes `sdk_exec.engine_plan.run_plan_write`, the
-route `run_sql` takes for `COPY ... TO`.
+is `sdk_exec.engine_plan.run_plan_with` over the session's stores
+(`so.store_opener`), the one `run_sql_with` takes after it binds; an envelope
+with a write target takes `sdk_exec.engine_plan.run_plan_write`, the route
+`run_sql` takes for `COPY ... TO`. `plan_result_with` is the same call over
+connectors of the caller's (the tests' fake stores).
 
 ```mojo
 from so import KOMIRA_STEP_NONE, STEP_DECODE, Session, plan_result
@@ -863,6 +884,10 @@ replaced on a refusal.
 
 On values, the call is `add_sql_binding` over the source's bytes (`so.bindings`).
 
+`komira_bind_source(ctx, name, source, source_len, scope)` is the same call
+with the same statuses and refusals; the last error of a NULL argument or a
+length above the bound names `komira_bind_source` instead.
+
 A `gs://` source's endpoint is read by `GcsAccess.at` (`so.gcs_access`): an
 empty one is Google's own, and `gcs_endpoint_refusal` names why another is
 not read, never echoing it:
@@ -906,7 +931,8 @@ the message as the last error) and, for a call with an output, the two-call
 protocol; a good call after a refusal leaves no error. The drivers that check
 more, one per line in name order:
 
-- `gate_add_sql_binding` binds a local Parquet file it writes through a
+- `gate_add_sql_binding`, through `komira_bind_source` and then
+  `komira_add_sql_binding`, binds a local Parquet file it writes through a
   `WireBoundSource` it encodes by hand (0, and again under the same name), and
   checks the NULL cases (-1, -2 with the named last error), a `source_len` of
   64 MiB plus one (-5 with its last error), and each -3 word for word with step
@@ -1053,7 +1079,7 @@ the extra `$ORIGIN/../../lib` finds the one `lib/` of the variants directory fro
 
 ## The header and the golden
 
-`abi/komira.tsv` is the golden of the ABI: the version (1.13), one row per export
+`abi/komira.tsv` is the golden of the ABI: the version (1.14), one row per export
 with its return type, argument types and the version that added it, and one row
 per status code, limit and credential kind, field and scope (`constant`). `komira_abi_golden` checks it on every
 build against the `@export abi("C")` functions of `_c_abi.mojo` (names, return and
@@ -1124,8 +1150,9 @@ thread cancels a run in flight on a second thread: the answer (the cancel came
 after the run's last check) or -6 with `*out` untouched and a
 `QUERY_CANCELLED` last error, and the context answers after either; no check
 depends on how long the run takes.
-It binds tables with `komira_add_sql_binding` (the cases are in
-`tests/c/binding_cases.h`, which it includes), each source a `WireBoundSource`
+It binds tables with `komira_bind_source` and with `komira_add_sql_binding`,
+every case through each (the cases are in `tests/c/binding_cases.h`, which it
+includes), each source a `WireBoundSource`
 it encodes by hand: the no-row fixture's `count(*)` is 0, binding the same name
 to the three-row file replaces it (3, and its rows by name), and binding the
 fixture again answers 0; a NULL `ctx` is -1, a NULL `name` or `source` -2, a
