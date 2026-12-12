@@ -14,11 +14,16 @@
 # botocore/regions.py, at the release third_party/botocore pins): the first
 # scheme of the list botocore has a signer for, matched by its exact name
 # (`aws.auth#sigv4` is not `sigv4` there, and not here). Of those, `sigv4`
-# and `sigv4-s3express`, this core signs `sigv4` alone, so a list whose
-# first such scheme is `sigv4-s3express` (an S3 Express directory bucket),
-# or that has neither (`sigv4a` alone, a Multi-Region Access Point), is
-# REFUSED, naming every scheme it offers. An endpoint with no `authSchemes`
-# is signed with sigv4 under the client's own signing name and region.
+# and `sigv4-s3express`, `sigv4` is always taken. `sigv4-s3express` (an S3
+# Express One Zone directory bucket) is signed with the credentials of a
+# session the caller made with CreateSession, which only a caller that
+# keeps such sessions holds (objectstore_s3), so it is taken only when the
+# caller says so (`allow_s3express_session`), and the target then says it
+# (`AwsSigningTarget.s3express_session`). A list whose first such scheme the
+# caller cannot sign, or that has neither (`sigv4a` alone, a Multi-Region
+# Access Point), is REFUSED, naming every scheme it offers. An endpoint with
+# no `authSchemes` is signed with sigv4 under the client's own signing name
+# and region.
 #
 # How the path is encoded follows from the signing name, as in botocore: an
 # S3 signing name (`is_s3_signing_name`: s3, s3-outposts, s3-object-lambda,
@@ -38,7 +43,8 @@ from .signed_request import is_s3_signing_name
 
 
 comptime _SIGNABLE_SCHEME: StaticString = "sigv4"
-# The other scheme botocore signs without its CRT extra; this core does not.
+# The other scheme botocore signs without its CRT extra: SigV4 with an S3
+# Express session's credentials (sigv4.mojo, `s3express_session`).
 comptime _S3EXPRESS_SCHEME: StaticString = "sigv4-s3express"
 
 
@@ -50,6 +56,9 @@ struct AwsSigningTarget(Copyable, Movable):
     - `signing_name`, `signing_region`: the SigV4 service and region.
     - `header_names` / `header_values`: the headers the endpoint adds, one
       name per value, in the ruleset's order.
+    - `s3express_session`: the chosen scheme is `sigv4-s3express`, so the
+      request is signed with the credentials of an S3 Express session for
+      the bucket, not the caller's own (False for `sigv4`).
     """
 
     var endpoint: AwsEndpoint
@@ -57,6 +66,7 @@ struct AwsSigningTarget(Copyable, Movable):
     var signing_region: String
     var header_names: List[String]
     var header_values: List[String]
+    var s3express_session: Bool
 
     def __init__(
         out self,
@@ -69,6 +79,7 @@ struct AwsSigningTarget(Copyable, Movable):
         self.signing_region = signing_region^
         self.header_names = List[String]()
         self.header_values = List[String]()
+        self.s3express_session = False
 
 
 def _member(v: JsonValue, key: String) -> Int:
@@ -102,18 +113,29 @@ def _string_property(
 
 
 def aws_signing_target(
-    resolved: ResolvedEndpoint, region: String, service: String
+    resolved: ResolvedEndpoint,
+    region: String,
+    service: String,
+    *,
+    allow_s3express_session: Bool = False,
 ) raises -> AwsSigningTarget:
     """The signing target for `resolved`: `region` and `service` are the
     client's own, used where the chosen scheme names none.
 
-    Refuses an endpoint whose first scheme botocore can sign is not `sigv4`,
-    naming the schemes it offers; a `disableDoubleEncoding` that is not a
-    boolean, or that states the other encoding than the signer uses for the
-    signing name; and a URL `AwsEndpoint.parse` refuses."""
+    `allow_s3express_session`: the caller signs with an S3 Express session
+    (it made one with CreateSession for the bucket), so a first signable
+    scheme `sigv4-s3express` is taken and the target's `s3express_session`
+    is set. Without it, that scheme is refused.
+
+    Refuses an endpoint whose first scheme botocore can sign is not one the
+    caller signs, naming the schemes it offers; a `disableDoubleEncoding`
+    that is not a boolean, or that states the other encoding than the
+    signer uses for the signing name; and a URL `AwsEndpoint.parse`
+    refuses."""
     var schemes = resolved.auth_schemes()
     var signing_name = service
     var signing_region = region
+    var session = False
     if len(schemes.children) > 0:
         var chosen = -1
         var decided = False
@@ -130,7 +152,22 @@ def aws_signing_target(
                 decided = True
             elif name == _S3EXPRESS_SCHEME:
                 decided = True
+                if allow_s3express_session:
+                    chosen = i
+                    session = True
         if chosen < 0:
+            if allow_s3express_session:
+                raise Error(
+                    "the endpoint must be signed with the auth scheme(s) "
+                    + offered
+                    + ", and aws_core signs "
+                    + String(_SIGNABLE_SCHEME)
+                    + " and "
+                    + String(_S3EXPRESS_SCHEME)
+                    + " only"
+                )
+            # A caller without S3 Express sessions (every generated client)
+            # gets the refusal it always had, word for word.
             raise Error(
                 "the endpoint must be signed with the auth scheme(s) "
                 + offered
@@ -166,6 +203,7 @@ def aws_signing_target(
         signing_name,
         signing_region,
     )
+    out.s3express_session = session
     ref headers = resolved.headers
     if headers.kind == JSON_OBJECT:
         for i in range(len(headers.obj_keys)):

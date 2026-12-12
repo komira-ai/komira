@@ -1,12 +1,15 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
 # Amazon S3, and S3-compatible services (MinIO, LocalStack), as a
-# objectstore store, on the generated aws_s3 client: every
-# request is that client's (its request builders, S3's endpoint ruleset, and
-# its `<op>_with` sends, signed and sent by aws_core over
-# http_client). No S3 wire code is written here. What is here is what
-# an object store decides: S3Config (every setting a constructor parameter;
-# no environment read), the status taxonomy (a 412 and a 409
+# objectstore store, on the generated aws_s3 client: every request is
+# built by that client's request builders, resolved by its S3 endpoint
+# ruleset, and signed and sent by aws_core over http_client. The one
+# request built here is S3 Express One Zone's CreateSession (`GET
+# /?session`, resolved by the same ruleset), whose session signs a
+# directory bucket's requests (s3express.mojo: the session cache, one
+# renewal in flight per bucket, one resend after an expired session).
+# What is here is what an object store decides: S3Config (every setting a
+# constructor parameter; no environment read), the status taxonomy (a 412 and a 409
 # ConditionalRequestConflict are lost preconditions), the half-open to
 # closed range conversion and the checks a 206 must pass (which
 # http_client's check_partial makes), listing drained
@@ -69,7 +72,18 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # S3ConditionalStore and each one's clone, one refresh for all of them),
 # test_s3_fs_shared_creds_clone (an S3Fs and its clone, over AwsEchoConnector,
 # sign with the shared chain's credential of the moment: one refresh for
-# both), test_s3_endpoint_scheme (the endpoint's scheme picks the connector:
+# both), test_s3_express (an S3 Express One Zone directory bucket over the
+# fake: requests signed with a session made once and shared by the stores of
+# one handle, a plain bucket still on the account key, an expired session
+# renewed once and the request resent, renewal before expiry, create-only
+# and If-Match PUTs, unordered listings, the zonal endpoint of a sample
+# name, CreateSession on the wire, and with session auth off the same
+# requests signed with the account key and no session),
+# test_s3_express_sessions (the session
+# cache alone: concurrent requests share one CreateSession, the renewal
+# boundary, one session per account key, invalidation, a failed
+# CreateSession, the CreateSession answer and the expired-session code),
+# test_s3_endpoint_scheme (the endpoint's scheme picks the connector:
 # s3_endpoint_is_plaintext's answers and refusals, an http:// endpoint read
 # over the plaintext side of http_client's SchemeConnector and an
 # https:// one over the TLS side, the production factory's and s3_prod_fs's
@@ -107,6 +121,8 @@ mojo_library(
         "//src/objectstore:objectstore",
         "//src/plan_expr:plan_expr",
         "//src/retry:retry",
+        "//src/sync:sync",
+        "//src/xml:xml",
     ],
     test_deps = [
         "//src/counters:counters",
@@ -123,6 +139,8 @@ mojo_library(
         "tests/test_s3_basics.mojo",
         "tests/test_s3_conditional_store.mojo",
         "tests/test_s3_endpoint_scheme.mojo",
+        "tests/test_s3_express.mojo",
+        "tests/test_s3_express_sessions.mojo",
         "tests/test_s3_fs.mojo",
         "tests/test_s3_fs_clone.mojo",
         "tests/test_s3_fs_inflight.mojo",

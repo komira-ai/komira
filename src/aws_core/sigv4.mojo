@@ -25,10 +25,15 @@
 #
 # The signer owns the headers and query parameters it writes: a request that
 # already carries one (Authorization, X-Amz-Date, X-Amz-Security-Token,
-# x-amz-content-sha256, or an X-Amz-* presign parameter) is refused rather than
-# signed with two values. A request with no Host header is refused: the host
-# is signed, and it is never guessed. A header name or value holding CR or LF
-# is refused.
+# x-amz-s3session-token, x-amz-content-sha256, or an X-Amz-* presign parameter)
+# is refused rather than signed with two values. A request with no Host header
+# is refused: the host is signed, and it is never guessed. A header name or
+# value holding CR or LF is refused.
+#
+# An S3 Express One Zone session (`SigV4SigningContext.s3express_session`) is
+# signed as botocore's `S3ExpressAuth` signs it: SigV4 with the session's key
+# and secret, its token sent and signed as `x-amz-s3session-token`, and no
+# `X-Amz-Security-Token`.
 #
 # Errors never carry the secret access key, the session token or a key.
 # =============================================================================
@@ -92,6 +97,12 @@ struct SigV4SigningContext(Copyable, Movable, Deinitable):
       whose canonical path is the wire path as is.
     - `omit_session_token`: add the session token to the request but leave it
       out of the signature (services that sign before the token is attached).
+    - `s3express_session`: `cred` is an S3 Express One Zone session (the
+      credentials CreateSession answered), so its token is sent and signed
+      as `x-amz-s3session-token` and no `X-Amz-Security-Token` is sent, as
+      botocore's `S3ExpressAuth` signs. Header signing only: a presign
+      refuses it, and so does a context without a token or one that also
+      sets `omit_session_token`.
     """
 
     var cred: AwsCredential
@@ -102,6 +113,7 @@ struct SigV4SigningContext(Copyable, Movable, Deinitable):
     var normalize_path: Bool
     var uri_encode_path: Bool
     var omit_session_token: Bool
+    var s3express_session: Bool
 
     def __init__(
         out self,
@@ -114,6 +126,7 @@ struct SigV4SigningContext(Copyable, Movable, Deinitable):
         normalize_path: Bool = True,
         uri_encode_path: Bool = True,
         omit_session_token: Bool = False,
+        s3express_session: Bool = False,
     ):
         self.cred = cred
         self.region = region
@@ -123,6 +136,7 @@ struct SigV4SigningContext(Copyable, Movable, Deinitable):
         self.normalize_path = normalize_path
         self.uri_encode_path = uri_encode_path
         self.omit_session_token = omit_session_token
+        self.s3express_session = s3express_session
 
     def short_date(self) raises -> String:
         """The date half of `amz_date`, "YYYYMMDD". Raises unless `amz_date`
@@ -154,6 +168,17 @@ struct SigV4SigningContext(Copyable, Movable, Deinitable):
         if self.cred.secret_access_key.byte_length() == 0:
             raise Error("SigV4: the credential has an empty secret access key")
         _check_no_crlf("session token", self.cred.session_token)
+        if self.s3express_session:
+            if not self.cred.has_session_token():
+                raise Error(
+                    "SigV4: an S3 Express session signature needs the"
+                    " session's token"
+                )
+            if self.omit_session_token:
+                raise Error(
+                    "SigV4: an S3 Express session token is always signed;"
+                    " omit_session_token does not apply"
+                )
 
 
 @fieldwise_init
@@ -162,7 +187,8 @@ struct SigV4Result(Copyable, Movable, Deinitable):
 
     `headers_to_add` is what the caller attaches to the request, in order:
     X-Amz-Date, x-amz-content-sha256 (when `sign_payload_header`),
-    X-Amz-Security-Token (when the credential has one, signed or not), and
+    X-Amz-Security-Token (when the credential has one, signed or not), or
+    instead x-amz-s3session-token (signed, under `s3express_session`), and
     Authorization. The other fields are the intermediate values, for tests and
     diagnostics.
     """
@@ -511,6 +537,7 @@ def _is_signer_owned_header(name: String) -> Bool:
         name == "authorization"
         or name == "x-amz-date"
         or name == "x-amz-security-token"
+        or name == "x-amz-s3session-token"
         or name == "x-amz-content-sha256"
     )
 
@@ -700,7 +727,16 @@ def _sign_headers(
     if ctx.sign_payload_header:
         pairs.append(Header(String("x-amz-content-sha256"), payload_hash))
         to_add.append(Header(String("x-amz-content-sha256"), payload_hash))
-    if ctx.cred.has_session_token():
+    if ctx.s3express_session:
+        # S3 Express takes the session token in its own header, signed, and
+        # refuses STS's X-Amz-Security-Token (botocore's S3ExpressAuth).
+        pairs.append(
+            Header(String("x-amz-s3session-token"), ctx.cred.session_token)
+        )
+        to_add.append(
+            Header(String("x-amz-s3session-token"), ctx.cred.session_token)
+        )
+    elif ctx.cred.has_session_token():
         if not ctx.omit_session_token:
             pairs.append(
                 Header(String("x-amz-security-token"), ctx.cred.session_token)
@@ -810,8 +846,11 @@ def sigv4_presign(
     """Query-signs a request: the signature travels in X-Amz-* query
     parameters valid for `expires_seconds` (1 to MAX_PRESIGN_EXPIRES_SECONDS).
     Only the request's own headers are signed; `sign_payload_header` does not
-    apply."""
+    apply. Refuses an S3 Express session context (`s3express_session`):
+    its query form is not built here."""
     ctx.validate()
+    if ctx.s3express_session:
+        raise Error("SigV4: an S3 Express session request is not presigned here")
     _check_token("method", method)
     _check_token("payload hash", payload_hash)
     if expires_seconds < 1 or expires_seconds > MAX_PRESIGN_EXPIRES_SECONDS:
