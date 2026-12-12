@@ -662,7 +662,7 @@ polars-shaped (`kpl`):
 
 Plan: SCAN, `SOURCE_ORC`.
 
-Engine today: refused at lower, with `LOWERING_UNCUTTABLE_NODE: Scan (a orc source) is not cut`.
+Engine today: cut (`SOURCE_ORC`, one local file) when the scan's columns were bound from the file's footer, as SQL's `read_orc('path')` binds them; a scan bound with no column is refused at lower (`LOWERING_UNCUTTABLE_NODE`).
 
 pandas-shaped (`km`):
 
