@@ -147,7 +147,7 @@ Third-party code inside the native files
 Four of komira's native owners hold third-party code compiled in, and libkomira
 itself holds lz4 and SQLite. libkomira (libkomira.so, libkomira.dylib), which the wheel and
 the npm packages carry, links the C archives of the owners in, so the code of
-items 1 to 6 is inside it as well, under the same notices. The owners' own shared libraries (`libkomira_<name>_native.so.1`) are
+items 1 to 6 and 9 is inside it as well, under the same notices. The owners' own shared libraries (`libkomira_<name>_native.so.1`) are
 carried by their conda packages
 (docs/design/wheel_licence_audit.md lists every native file of the wheel). The
 other native code is komira's own, except the three Mojo runtime libraries the
@@ -323,6 +323,33 @@ binary form, with the notices their licenses require.
    with its symbols prefixed `komira_sqlite3_`. Public domain: its authors
    disclaim copyright, and no notice is required. Pinned in
    third_party/sqlite/BUCK.
+
+9. libsodium 1.0.20 (Argon2 with the portable block function, its BLAKE2b,
+   and sodium/utils.c and sodium/codecs.c), statically linked into
+   `libkomira_crypto_native.so.1`, and into the `crypto` conda package as
+   `libkomira_sodium.a`, with its global symbols renamed `komira_sodium_`.
+   ISC; its Argon2 and BLAKE2b files are dedicated to the public domain
+   under CC0 1.0. Pinned in src/crypto/BUCK (`:sodium_native`).
+
+       ISC License
+
+       Copyright (c) 2013-2024
+       Frank Denis <j at pureftpd dot org>
+
+       Permission to use, copy, modify, and/or distribute this software for any
+       purpose with or without fee is hereby granted, provided that the above
+       copyright notice and this permission notice appear in all copies.
+
+       THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+       WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+       MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+       ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+       WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+       ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+       OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+   The archive's LICENSE is staged unmodified by
+   `//src/crypto:sodium_native_upstream`; it is the text above.
 
 None of the other libraries the wheel's files need at run time is carried: not
 the C++ runtime the Mojo runtime libraries need (libstdc++.so.6, libgcc_s.so.1),

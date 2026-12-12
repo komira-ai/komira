@@ -1,7 +1,8 @@
 # crypto
 
 Cryptographic primitives for Mojo. The heavy algorithms call AWS-LC's
-`libcrypto`; the traits, the hex codec and the DER / X.509 layer are Mojo.
+`libcrypto`, and Argon2id calls libsodium's Argon2; the traits, the hex codec
+and the DER / X.509 layer are Mojo.
 Byte inputs are `Span[UInt8, _]`; fixed-size outputs are `Array[UInt8, N]`.
 
 - Hashes: `sha256`, `Sha256` / `Sha384` / `Sha512` (the streaming `Hash`
@@ -9,6 +10,13 @@ Byte inputs are `Span[UInt8, _]`; fixed-size outputs are `Array[UInt8, N]`.
   checksums a protocol demands; `Sha1` is not a `Hash` conformer).
 - MACs and KDFs: `hmac_sha256`, the generic `Hmac[H]`, `Hkdf[H]` (extract,
   expand, the TLS 1.3 `hkdf_expand_label`), `pbkdf2_hmac_sha256`.
+- Password hashing: `argon2id` (RFC 9106, version 0x13), every input of the
+  RFC (a secret key and associated data too, either may be empty) and any
+  number of lanes, computed one after another on the calling thread. A
+  refused input raises naming libsodium's `ARGON2_*` code: a salt under 8
+  bytes, a tag under 16, no pass, no lane, under 8 KiB a lane. The call
+  allocates the memory it is given and wipes it before it returns, so the
+  caller bounds it. The stored PHC string is `password`'s.
 - AEADs: `AesGcm128`, `AesGcm256`, `ChaCha20Poly1305`, sealing and opening
   in place (`[plaintext][16-byte tag]`); opening raises on a tag mismatch.
 - Key agreement: `x25519`, `x25519_base_mult`, and a 4-way batched form;
@@ -131,6 +139,47 @@ with assert_raises():
     cipher.open_in_place(nonce, aad, Span(copy))
 ```
 
+Argon2id against RFC 9106 section 5.3 (3 passes over 32 KiB in 4 lanes, with
+a secret key and associated data), and a salt libsodium refuses:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_raises -->
+```mojo
+from crypto import argon2id, hex_lower
+from encoding import hex_decode
+
+var password = hex_decode("0101010101010101010101010101010101010101010101010101010101010101")
+var salt = hex_decode("02020202020202020202020202020202")
+var secret = hex_decode("0303030303030303")
+var ad = hex_decode("040404040404040404040404")
+var tag = argon2id(
+    Span(password),
+    Span(salt),
+    iterations=3,
+    memory_kib=32,
+    parallelism=4,
+    tag_bytes=32,
+    secret=Span(secret),
+    associated_data=Span(ad),
+)
+assert_equal(
+    hex_lower(Span(tag)),
+    "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659",
+)
+
+var short_salt = hex_decode("02020202020202")
+with assert_raises(contains="ARGON2 error -6"):
+    _ = argon2id(
+        Span(password),
+        Span(short_salt),
+        iterations=3,
+        memory_kib=32,
+        parallelism=4,
+        tag_bytes=32,
+        secret=Span(secret),
+        associated_data=Span(ad),
+    )
+```
+
 ## Build files
 
 This package is built with buildrules' `mojo_package` and packaged for mopm as `crypto`, version 0.1.0
@@ -144,8 +193,17 @@ depend on it (`uuid` is one, and `tests/test_awslc_one_copy.mojo` builds a progr
 The C this package owns is the wrapper over aws-lc's SHA-256 block functions, `native/komira_crypto_sha256_hw.c`,
 `[native.komira_crypto_sha256_hw]` of `mopm.toml`: `mojo_package` compiles it into
 `libkomira_crypto_sha256_hw.a`, links it, and the archive of `awslc`, into the tests of this package and of
-every package that depends on it, and packs the wrapper into the package under `lib/`. The files that are not
-sources:
+every package that depends on it, and packs the wrapper into the package under `lib/`.
+
+Argon2id is libsodium 1.0.20's Argon2 (ISC; its Argon2 and BLAKE2b files are CC0), `[native.komira_sodium]` of
+`mopm.toml` (`provided = true`): BUCK's `native_library` `:sodium_native` builds `libkomira_sodium.a` from the
+release archive, pinned by url, sha256 and size, staging only the files it compiles (Argon2 with the portable
+block function, its BLAKE2b, `sodium/utils.c` and `sodium/codecs.c`) and the archive's `LICENSE`, with every
+global symbol renamed `komira_sodium_X`. The archive also holds `native/komira_crypto_argon2id.c`, the entry the
+Mojo calls (over libsodium's `argon2_ctx`, which takes a secret key, associated data and any number of lanes) and
+the two libsodium functions the vendored files name from parts that are not vendored. `mojo_package(natives = ...)`
+links it into the tests of this package and of every package that depends on it, and packs it under `lib/`.
+The files that are not sources:
 
 | file | what |
 |---|---|
@@ -158,9 +216,9 @@ sources:
 test, the C file or a manifest of this package or of a sibling, run `buildrules mojo sync`, commit what it writes,
 and build `komira//src/crypto:lib` on the farm.
 
-`:conda` is the `.conda` of the mopm package (`mojo-komira-ai.crypto-0.1.0-mojo1.1.0_0.conda`): the `.mojoc` and
-`lib/libkomira_crypto_sha256_hw.a`, with `awslc` and `encoding` as dependencies. `:crypto` is
+`:conda` is the `.conda` of the mopm package (`mojo-komira-ai.crypto-0.1.0-mojo1.1.0_0.conda`): the `.mojoc`,
+`lib/libkomira_crypto_sha256_hw.a` and `lib/libkomira_sodium.a`, with `awslc` and `encoding` as dependencies. `:crypto` is
 `:lib` as komira's Mojo rules take it (`mojo_adopted_library`): a package that lists it in `deps` links the same
 archives. It also compiles and runs the README's examples above (`[tests][readme]`) against `:lib`. The shared
 library `libkomira_crypto_native.so.1` (`:komira_crypto_native`) is the release set's older packaging of the
-same C and of aws-lc.
+same C, of libsodium's Argon2 and of aws-lc.

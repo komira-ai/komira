@@ -12,7 +12,7 @@ MANIFEST_SHA256 = {
     "../uuid/mopm.toml": "7ed7e8550c4f17eeae8789fa67313a0eaa750a6c342138ee2a352c6266630d1b",
     "mopm-toolchain.toml": "6ce400c706ab5b64376ca561ee1f1eaf1edcea19279cce60fe7510fc218d7249",
     "mopm.lock": "c2a51a8a489cba4aca0bec55647948e91e36d5cc4fd4de0d63a930dfe2d562e6",
-    "mopm.toml": "6bc48d52cb37bf9f1f2dc6298a3ca8e768dd6123615713d438e1082f32ed46c1",
+    "mopm.toml": "a35433b4f184a2e27ccfdc334d206515cf686a5d516188ff0cbeb83fa17cd0ea",
 }
 GRAPH_JSON = r'''{
   "unit_graph": 6,
@@ -77,9 +77,10 @@ GRAPH_JSON = r'''{
       "kind": "lib",
       "root": "src/crypto/src/crypto",
       "srcs": [
-        {"path": "src/crypto/src/crypto/__init__.mojo", "sha256": "d5a14f6c5ab62dc23d7263cee1fcc8bdb197155888782e965b052e595404b7dc"},
+        {"path": "src/crypto/src/crypto/__init__.mojo", "sha256": "691c3e60d9fc268bf0315ae07c88650d12c968a40c70cf63111ca77141b4d19e"},
         {"path": "src/crypto/src/crypto/aead.mojo", "sha256": "0d1939f57349af254e6632fc4a01542855971a17ac0d433596e44a338f2522d2"},
         {"path": "src/crypto/src/crypto/aes_gcm.mojo", "sha256": "d8e200994c4c49d0daa407004170d267cf5b6845d9348bbdb9ca23d55d858360"},
+        {"path": "src/crypto/src/crypto/argon2id.mojo", "sha256": "ffe7fccea1c5d35301317b83bf4734204272327803425d812cc91ca9b8a7d7e1"},
         {"path": "src/crypto/src/crypto/cert/__init__.mojo", "sha256": "5305cf56fa6975cd7c7129ffa319dc69d1f43f9d3055dac26bf0802448232164"},
         {"path": "src/crypto/src/crypto/cert/asn1.mojo", "sha256": "4340e5faad20c6fa6dbaf602e3776f009415f6400d12eebd59094eec84255793"},
         {"path": "src/crypto/src/crypto/cert/chain.mojo", "sha256": "4d35d08454ab8de9df1930f06b06c8b0c8f311ddb2766ea2dfe9920433d2b430"},
@@ -100,6 +101,7 @@ GRAPH_JSON = r'''{
         {"path": "src/crypto/src/crypto/internal/__init__.mojo", "sha256": "1951dac15c825d2df747c0ef9b34a82e3d5b9d44b489474cac3386b537e3c783"},
         {"path": "src/crypto/src/crypto/internal/asm/__init__.mojo", "sha256": "338523a0dcdf3ea174cbe022996d6373a346482912ca8d530d64b7db45e35149"},
         {"path": "src/crypto/src/crypto/internal/asm/aes_gcm_ffi.mojo", "sha256": "e4a44c07fa6e63b7f9004e39c0ec6c5648e150169d0507612d8d7872e9aed8e1"},
+        {"path": "src/crypto/src/crypto/internal/asm/argon2id_ffi.mojo", "sha256": "7ef376aca447a6b85c130aec7f6979a3f74bb25d9182cda317226c4fcebd0ae9"},
         {"path": "src/crypto/src/crypto/internal/asm/chacha20_poly1305_ffi.mojo", "sha256": "76ee565b96eaf8e17ecd4d856f2b8ce9b1176d2ba34b43675a2b648db0fcbd38"},
         {"path": "src/crypto/src/crypto/internal/asm/ed25519_ffi.mojo", "sha256": "4455db7fcc0588e3910dc9b7a457ffe525baa4833c1230730313a004a30c7645"},
         {"path": "src/crypto/src/crypto/internal/asm/hkdf_ffi.mojo", "sha256": "f6b0a771d831a9e4a9397d05a83fc654817a3c76f4ca9abfe6614a810f33b6a0"},
@@ -127,7 +129,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/awslc@0.1.0#mojo1.1.0/lib", "komira-ai/encoding@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["crypto.mojoc"]
@@ -144,7 +147,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_aes_gcm_kat.pass"]
@@ -161,10 +165,29 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_aes_gcm_smoke.pass"]
+    },
+    {
+      "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_argon2id_rfc9106.mojo",
+      "package": "komira-ai/crypto",
+      "import": "crypto",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/crypto/tests/test_argon2id_rfc9106.mojo", "sha256": "0fdc51ffd9ffc3cd0db3aadc10be68f89a38743bab6bf78b006e92ed1ffc4359"}
+      ],
+      "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_argon2id_rfc9106.pass"]
     },
     {
       "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_asn1_constructed.mojo",
@@ -178,7 +201,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_asn1_constructed.pass"]
@@ -195,7 +219,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_asn1_edges.pass"]
@@ -212,7 +237,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_asn1_primitives.pass"]
@@ -229,7 +255,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_awslc_one_copy.pass"]
@@ -246,7 +273,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_bettertls_synthetic.pass"]
@@ -263,7 +291,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_blake2b_256_kat.pass"]
@@ -280,7 +309,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha256_long.pass"]
@@ -297,7 +327,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha256_monte.pass"]
@@ -314,7 +345,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha256_short.pass"]
@@ -331,7 +363,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha384_long.pass"]
@@ -348,7 +381,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha384_monte.pass"]
@@ -365,7 +399,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha384_short.pass"]
@@ -382,7 +417,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha512_long.pass"]
@@ -399,7 +435,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha512_monte.pass"]
@@ -416,7 +453,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha512_short.pass"]
@@ -433,7 +471,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chacha20_poly1305_kat.pass"]
@@ -450,7 +489,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chain_policy.pass"]
@@ -467,7 +507,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chain_rsa_pss.pass"]
@@ -484,7 +525,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chain_signatures.pass"]
@@ -501,7 +543,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chain_validator.pass"]
@@ -518,7 +561,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chain_validator_ed25519.pass"]
@@ -535,7 +579,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chain_validator_p384.pass"]
@@ -552,7 +597,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_crypto_kat.pass"]
@@ -569,7 +615,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_derive_secret.pass"]
@@ -586,7 +633,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ecdsa_p256_edges.pass"]
@@ -603,7 +651,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ecdsa_p256_rfc6979.pass"]
@@ -620,7 +669,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ecdsa_p256_smoke.pass"]
@@ -637,7 +687,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ecdsa_p384_edges.pass"]
@@ -654,7 +705,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ecdsa_p384_rfc6979.pass"]
@@ -671,7 +723,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ecdsa_p384_smoke.pass"]
@@ -688,7 +741,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ecdsa_sign_failure_raises.pass"]
@@ -705,7 +759,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ed25519_length_guard.pass"]
@@ -722,7 +777,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ed25519_rfc8032.pass"]
@@ -739,7 +795,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_encoding_byte_identity.pass"]
@@ -756,7 +813,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_hkdf_expand_label.pass"]
@@ -773,7 +831,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_hkdf_kat.pass"]
@@ -790,7 +849,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_hkdf_smoke.pass"]
@@ -807,7 +867,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_hmac_kat.pass"]
@@ -824,7 +885,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_hmac_streaming_smoke.pass"]
@@ -841,7 +903,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_name_matcher.pass"]
@@ -858,7 +921,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_name_matcher_edges.pass"]
@@ -875,7 +939,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_p256_ecdh_kat.pass"]
@@ -892,7 +957,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_p256_ecdh_refusals.pass"]
@@ -909,7 +975,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_pbkdf2_ct_eq.pass"]
@@ -926,7 +993,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rng_chacha20_drbg_smoke.pass"]
@@ -943,7 +1011,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rng_system_entropy_smoke.pass"]
@@ -960,7 +1029,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_root_store.pass"]
@@ -977,7 +1047,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_root_store_data_bytes.pass"]
@@ -994,7 +1065,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rsa_pem_key.pass"]
@@ -1011,7 +1083,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rsa_pkcs1_verify.pass"]
@@ -1028,7 +1101,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rsa_pss_verify.pass"]
@@ -1045,7 +1119,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rsa_sign_verify_edges.pass"]
@@ -1062,7 +1137,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha1_kat.pass"]
@@ -1079,7 +1155,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha256_compress.pass"]
@@ -1096,7 +1173,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha256_kat.pass"]
@@ -1113,7 +1191,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha256_streaming_smoke.pass"]
@@ -1130,7 +1209,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha384_kat.pass"]
@@ -1147,7 +1227,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha384_smoke.pass"]
@@ -1164,7 +1245,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha512_kat.pass"]
@@ -1181,7 +1263,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha512_smoke.pass"]
@@ -1198,7 +1281,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_small_edges.pass"]
@@ -1215,7 +1299,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_wycheproof_hkdf_sha256.pass"]
@@ -1232,7 +1317,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_wycheproof_hkdf_sha384.pass"]
@@ -1249,7 +1335,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_wycheproof_hkdf_sha512.pass"]
@@ -1266,7 +1353,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_x25519_4way_oracle.pass"]
@@ -1283,7 +1371,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_x25519_iterated.pass"]
@@ -1300,7 +1389,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_x25519_kat.pass"]
@@ -1317,7 +1407,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_x25519_small_order.pass"]
@@ -1334,7 +1425,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_x509_letsencrypt_r3.pass"]
@@ -1351,7 +1443,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_x509_malformed.pass"]
@@ -1368,7 +1461,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_x509_smoke.pass"]
@@ -1385,7 +1479,8 @@ GRAPH_JSON = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_zeroize_on_drop.pass"]
@@ -1446,6 +1541,19 @@ GRAPH_JSON = r'''{
       "natives": [],
       "outputs": ["libkomira_crypto_sha256_hw.a"],
       "key": "7d08aae2ea9fb38f63b927bd3f84466caa0f82e5529fd70702dd3b1b3ffbc946"
+    },
+    {
+      "id": "native:komira-ai/crypto/komira_sodium",
+      "package": "komira-ai/crypto",
+      "import": "crypto",
+      "version": "0.1.0",
+      "kind": "native",
+      "soname": "libkomira_sodium.a",
+      "provided": true,
+      "deps": [],
+      "natives": [],
+      "outputs": ["libkomira_sodium.a"],
+      "key": "e79aa1e850a8feeeeff667580a7a56f90d8b0cf5338f95f83bcd824ef1c2cd1e"
     }
   ]
 }
@@ -1514,9 +1622,10 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "kind": "lib",
       "root": "src/crypto/src/crypto",
       "srcs": [
-        {"path": "src/crypto/src/crypto/__init__.mojo", "sha256": "d5a14f6c5ab62dc23d7263cee1fcc8bdb197155888782e965b052e595404b7dc"},
+        {"path": "src/crypto/src/crypto/__init__.mojo", "sha256": "691c3e60d9fc268bf0315ae07c88650d12c968a40c70cf63111ca77141b4d19e"},
         {"path": "src/crypto/src/crypto/aead.mojo", "sha256": "0d1939f57349af254e6632fc4a01542855971a17ac0d433596e44a338f2522d2"},
         {"path": "src/crypto/src/crypto/aes_gcm.mojo", "sha256": "d8e200994c4c49d0daa407004170d267cf5b6845d9348bbdb9ca23d55d858360"},
+        {"path": "src/crypto/src/crypto/argon2id.mojo", "sha256": "ffe7fccea1c5d35301317b83bf4734204272327803425d812cc91ca9b8a7d7e1"},
         {"path": "src/crypto/src/crypto/cert/__init__.mojo", "sha256": "5305cf56fa6975cd7c7129ffa319dc69d1f43f9d3055dac26bf0802448232164"},
         {"path": "src/crypto/src/crypto/cert/asn1.mojo", "sha256": "4340e5faad20c6fa6dbaf602e3776f009415f6400d12eebd59094eec84255793"},
         {"path": "src/crypto/src/crypto/cert/chain.mojo", "sha256": "4d35d08454ab8de9df1930f06b06c8b0c8f311ddb2766ea2dfe9920433d2b430"},
@@ -1537,6 +1646,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
         {"path": "src/crypto/src/crypto/internal/__init__.mojo", "sha256": "1951dac15c825d2df747c0ef9b34a82e3d5b9d44b489474cac3386b537e3c783"},
         {"path": "src/crypto/src/crypto/internal/asm/__init__.mojo", "sha256": "338523a0dcdf3ea174cbe022996d6373a346482912ca8d530d64b7db45e35149"},
         {"path": "src/crypto/src/crypto/internal/asm/aes_gcm_ffi.mojo", "sha256": "e4a44c07fa6e63b7f9004e39c0ec6c5648e150169d0507612d8d7872e9aed8e1"},
+        {"path": "src/crypto/src/crypto/internal/asm/argon2id_ffi.mojo", "sha256": "7ef376aca447a6b85c130aec7f6979a3f74bb25d9182cda317226c4fcebd0ae9"},
         {"path": "src/crypto/src/crypto/internal/asm/chacha20_poly1305_ffi.mojo", "sha256": "76ee565b96eaf8e17ecd4d856f2b8ce9b1176d2ba34b43675a2b648db0fcbd38"},
         {"path": "src/crypto/src/crypto/internal/asm/ed25519_ffi.mojo", "sha256": "4455db7fcc0588e3910dc9b7a457ffe525baa4833c1230730313a004a30c7645"},
         {"path": "src/crypto/src/crypto/internal/asm/hkdf_ffi.mojo", "sha256": "f6b0a771d831a9e4a9397d05a83fc654817a3c76f4ca9abfe6614a810f33b6a0"},
@@ -1564,7 +1674,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/awslc@0.1.0#mojo1.1.0/lib", "komira-ai/encoding@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["crypto.mojoc"]
@@ -1581,7 +1692,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_aes_gcm_kat.pass"]
@@ -1598,10 +1710,29 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_aes_gcm_smoke.pass"]
+    },
+    {
+      "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_argon2id_rfc9106.mojo",
+      "package": "komira-ai/crypto",
+      "import": "crypto",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/crypto/tests/test_argon2id_rfc9106.mojo", "sha256": "0fdc51ffd9ffc3cd0db3aadc10be68f89a38743bab6bf78b006e92ed1ffc4359"}
+      ],
+      "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_argon2id_rfc9106.pass"]
     },
     {
       "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_asn1_constructed.mojo",
@@ -1615,7 +1746,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_asn1_constructed.pass"]
@@ -1632,7 +1764,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_asn1_edges.pass"]
@@ -1649,7 +1782,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_asn1_primitives.pass"]
@@ -1666,7 +1800,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_awslc_one_copy.pass"]
@@ -1683,7 +1818,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_bettertls_synthetic.pass"]
@@ -1700,7 +1836,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_blake2b_256_kat.pass"]
@@ -1717,7 +1854,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha256_long.pass"]
@@ -1734,7 +1872,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha256_monte.pass"]
@@ -1751,7 +1890,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha256_short.pass"]
@@ -1768,7 +1908,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha384_long.pass"]
@@ -1785,7 +1926,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha384_monte.pass"]
@@ -1802,7 +1944,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha384_short.pass"]
@@ -1819,7 +1962,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha512_long.pass"]
@@ -1836,7 +1980,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha512_monte.pass"]
@@ -1853,7 +1998,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha512_short.pass"]
@@ -1870,7 +2016,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chacha20_poly1305_kat.pass"]
@@ -1887,7 +2034,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chain_policy.pass"]
@@ -1904,7 +2052,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chain_rsa_pss.pass"]
@@ -1921,7 +2070,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chain_signatures.pass"]
@@ -1938,7 +2088,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chain_validator.pass"]
@@ -1955,7 +2106,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chain_validator_ed25519.pass"]
@@ -1972,7 +2124,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chain_validator_p384.pass"]
@@ -1989,7 +2142,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_crypto_kat.pass"]
@@ -2006,7 +2160,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_derive_secret.pass"]
@@ -2023,7 +2178,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ecdsa_p256_edges.pass"]
@@ -2040,7 +2196,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ecdsa_p256_rfc6979.pass"]
@@ -2057,7 +2214,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ecdsa_p256_smoke.pass"]
@@ -2074,7 +2232,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ecdsa_p384_edges.pass"]
@@ -2091,7 +2250,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ecdsa_p384_rfc6979.pass"]
@@ -2108,7 +2268,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ecdsa_p384_smoke.pass"]
@@ -2125,7 +2286,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ecdsa_sign_failure_raises.pass"]
@@ -2142,7 +2304,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ed25519_length_guard.pass"]
@@ -2159,7 +2322,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ed25519_rfc8032.pass"]
@@ -2176,7 +2340,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_encoding_byte_identity.pass"]
@@ -2193,7 +2358,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_hkdf_expand_label.pass"]
@@ -2210,7 +2376,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_hkdf_kat.pass"]
@@ -2227,7 +2394,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_hkdf_smoke.pass"]
@@ -2244,7 +2412,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_hmac_kat.pass"]
@@ -2261,7 +2430,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_hmac_streaming_smoke.pass"]
@@ -2278,7 +2448,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_name_matcher.pass"]
@@ -2295,7 +2466,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_name_matcher_edges.pass"]
@@ -2312,7 +2484,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_p256_ecdh_kat.pass"]
@@ -2329,7 +2502,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_p256_ecdh_refusals.pass"]
@@ -2346,7 +2520,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_pbkdf2_ct_eq.pass"]
@@ -2363,7 +2538,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rng_chacha20_drbg_smoke.pass"]
@@ -2380,7 +2556,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rng_system_entropy_smoke.pass"]
@@ -2397,7 +2574,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_root_store.pass"]
@@ -2414,7 +2592,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_root_store_data_bytes.pass"]
@@ -2431,7 +2610,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rsa_pem_key.pass"]
@@ -2448,7 +2628,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rsa_pkcs1_verify.pass"]
@@ -2465,7 +2646,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rsa_pss_verify.pass"]
@@ -2482,7 +2664,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rsa_sign_verify_edges.pass"]
@@ -2499,7 +2682,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha1_kat.pass"]
@@ -2516,7 +2700,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha256_compress.pass"]
@@ -2533,7 +2718,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha256_kat.pass"]
@@ -2550,7 +2736,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha256_streaming_smoke.pass"]
@@ -2567,7 +2754,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha384_kat.pass"]
@@ -2584,7 +2772,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha384_smoke.pass"]
@@ -2601,7 +2790,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha512_kat.pass"]
@@ -2618,7 +2808,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha512_smoke.pass"]
@@ -2635,7 +2826,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_small_edges.pass"]
@@ -2652,7 +2844,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_wycheproof_hkdf_sha256.pass"]
@@ -2669,7 +2862,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_wycheproof_hkdf_sha384.pass"]
@@ -2686,7 +2880,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_wycheproof_hkdf_sha512.pass"]
@@ -2703,7 +2898,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_x25519_4way_oracle.pass"]
@@ -2720,7 +2916,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_x25519_iterated.pass"]
@@ -2737,7 +2934,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_x25519_kat.pass"]
@@ -2754,7 +2952,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_x25519_small_order.pass"]
@@ -2771,7 +2970,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_x509_letsencrypt_r3.pass"]
@@ -2788,7 +2988,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_x509_malformed.pass"]
@@ -2805,7 +3006,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_x509_smoke.pass"]
@@ -2822,7 +3024,8 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_zeroize_on_drop.pass"]
@@ -2883,6 +3086,19 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "natives": [],
       "outputs": ["libkomira_crypto_sha256_hw.a"],
       "key": "c2d83889ef64eecd175ab8c2403310ca9e9a7ad4d5d120b8700031a617669f96"
+    },
+    {
+      "id": "native:komira-ai/crypto/komira_sodium",
+      "package": "komira-ai/crypto",
+      "import": "crypto",
+      "version": "0.1.0",
+      "kind": "native",
+      "soname": "libkomira_sodium.a",
+      "provided": true,
+      "deps": [],
+      "natives": [],
+      "outputs": ["libkomira_sodium.a"],
+      "key": "47d72fd03dd45861b23dcdad57656446dc517e0d8a669cbfb4d2f4cc383665c1"
     }
   ]
 }
@@ -2948,9 +3164,10 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "kind": "lib",
       "root": "src/crypto/src/crypto",
       "srcs": [
-        {"path": "src/crypto/src/crypto/__init__.mojo", "sha256": "d5a14f6c5ab62dc23d7263cee1fcc8bdb197155888782e965b052e595404b7dc"},
+        {"path": "src/crypto/src/crypto/__init__.mojo", "sha256": "691c3e60d9fc268bf0315ae07c88650d12c968a40c70cf63111ca77141b4d19e"},
         {"path": "src/crypto/src/crypto/aead.mojo", "sha256": "0d1939f57349af254e6632fc4a01542855971a17ac0d433596e44a338f2522d2"},
         {"path": "src/crypto/src/crypto/aes_gcm.mojo", "sha256": "d8e200994c4c49d0daa407004170d267cf5b6845d9348bbdb9ca23d55d858360"},
+        {"path": "src/crypto/src/crypto/argon2id.mojo", "sha256": "ffe7fccea1c5d35301317b83bf4734204272327803425d812cc91ca9b8a7d7e1"},
         {"path": "src/crypto/src/crypto/cert/__init__.mojo", "sha256": "5305cf56fa6975cd7c7129ffa319dc69d1f43f9d3055dac26bf0802448232164"},
         {"path": "src/crypto/src/crypto/cert/asn1.mojo", "sha256": "4340e5faad20c6fa6dbaf602e3776f009415f6400d12eebd59094eec84255793"},
         {"path": "src/crypto/src/crypto/cert/chain.mojo", "sha256": "4d35d08454ab8de9df1930f06b06c8b0c8f311ddb2766ea2dfe9920433d2b430"},
@@ -2971,6 +3188,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
         {"path": "src/crypto/src/crypto/internal/__init__.mojo", "sha256": "1951dac15c825d2df747c0ef9b34a82e3d5b9d44b489474cac3386b537e3c783"},
         {"path": "src/crypto/src/crypto/internal/asm/__init__.mojo", "sha256": "338523a0dcdf3ea174cbe022996d6373a346482912ca8d530d64b7db45e35149"},
         {"path": "src/crypto/src/crypto/internal/asm/aes_gcm_ffi.mojo", "sha256": "e4a44c07fa6e63b7f9004e39c0ec6c5648e150169d0507612d8d7872e9aed8e1"},
+        {"path": "src/crypto/src/crypto/internal/asm/argon2id_ffi.mojo", "sha256": "7ef376aca447a6b85c130aec7f6979a3f74bb25d9182cda317226c4fcebd0ae9"},
         {"path": "src/crypto/src/crypto/internal/asm/chacha20_poly1305_ffi.mojo", "sha256": "76ee565b96eaf8e17ecd4d856f2b8ce9b1176d2ba34b43675a2b648db0fcbd38"},
         {"path": "src/crypto/src/crypto/internal/asm/ed25519_ffi.mojo", "sha256": "4455db7fcc0588e3910dc9b7a457ffe525baa4833c1230730313a004a30c7645"},
         {"path": "src/crypto/src/crypto/internal/asm/hkdf_ffi.mojo", "sha256": "f6b0a771d831a9e4a9397d05a83fc654817a3c76f4ca9abfe6614a810f33b6a0"},
@@ -2998,7 +3216,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/awslc@0.1.0#mojo1.1.0/lib", "komira-ai/encoding@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["crypto.mojoc"]
@@ -3015,7 +3234,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_aes_gcm_kat.pass"]
@@ -3032,10 +3252,29 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_aes_gcm_smoke.pass"]
+    },
+    {
+      "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_argon2id_rfc9106.mojo",
+      "package": "komira-ai/crypto",
+      "import": "crypto",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/crypto/tests/test_argon2id_rfc9106.mojo", "sha256": "0fdc51ffd9ffc3cd0db3aadc10be68f89a38743bab6bf78b006e92ed1ffc4359"}
+      ],
+      "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
+      "natives": [
+        {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
+      ],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_argon2id_rfc9106.pass"]
     },
     {
       "id": "komira-ai/crypto@0.1.0#mojo1.1.0/test:src/crypto/tests/test_asn1_constructed.mojo",
@@ -3049,7 +3288,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_asn1_constructed.pass"]
@@ -3066,7 +3306,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_asn1_edges.pass"]
@@ -3083,7 +3324,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_asn1_primitives.pass"]
@@ -3100,7 +3342,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_awslc_one_copy.pass"]
@@ -3117,7 +3360,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_bettertls_synthetic.pass"]
@@ -3134,7 +3378,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_blake2b_256_kat.pass"]
@@ -3151,7 +3396,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha256_long.pass"]
@@ -3168,7 +3414,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha256_monte.pass"]
@@ -3185,7 +3432,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha256_short.pass"]
@@ -3202,7 +3450,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha384_long.pass"]
@@ -3219,7 +3468,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha384_monte.pass"]
@@ -3236,7 +3486,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha384_short.pass"]
@@ -3253,7 +3504,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha512_long.pass"]
@@ -3270,7 +3522,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha512_monte.pass"]
@@ -3287,7 +3540,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_cavp_sha512_short.pass"]
@@ -3304,7 +3558,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chacha20_poly1305_kat.pass"]
@@ -3321,7 +3576,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chain_policy.pass"]
@@ -3338,7 +3594,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chain_rsa_pss.pass"]
@@ -3355,7 +3612,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chain_signatures.pass"]
@@ -3372,7 +3630,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chain_validator.pass"]
@@ -3389,7 +3648,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chain_validator_ed25519.pass"]
@@ -3406,7 +3666,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_chain_validator_p384.pass"]
@@ -3423,7 +3684,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_crypto_kat.pass"]
@@ -3440,7 +3702,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_derive_secret.pass"]
@@ -3457,7 +3720,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ecdsa_p256_edges.pass"]
@@ -3474,7 +3738,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ecdsa_p256_rfc6979.pass"]
@@ -3491,7 +3756,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ecdsa_p256_smoke.pass"]
@@ -3508,7 +3774,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ecdsa_p384_edges.pass"]
@@ -3525,7 +3792,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ecdsa_p384_rfc6979.pass"]
@@ -3542,7 +3810,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ecdsa_p384_smoke.pass"]
@@ -3559,7 +3828,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ecdsa_sign_failure_raises.pass"]
@@ -3576,7 +3846,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ed25519_length_guard.pass"]
@@ -3593,7 +3864,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_ed25519_rfc8032.pass"]
@@ -3610,7 +3882,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_encoding_byte_identity.pass"]
@@ -3627,7 +3900,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_hkdf_expand_label.pass"]
@@ -3644,7 +3918,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_hkdf_kat.pass"]
@@ -3661,7 +3936,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_hkdf_smoke.pass"]
@@ -3678,7 +3954,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_hmac_kat.pass"]
@@ -3695,7 +3972,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_hmac_streaming_smoke.pass"]
@@ -3712,7 +3990,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_name_matcher.pass"]
@@ -3729,7 +4008,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_name_matcher_edges.pass"]
@@ -3746,7 +4026,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_p256_ecdh_kat.pass"]
@@ -3763,7 +4044,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_p256_ecdh_refusals.pass"]
@@ -3780,7 +4062,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_pbkdf2_ct_eq.pass"]
@@ -3797,7 +4080,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rng_chacha20_drbg_smoke.pass"]
@@ -3814,7 +4098,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rng_system_entropy_smoke.pass"]
@@ -3831,7 +4116,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_root_store.pass"]
@@ -3848,7 +4134,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_root_store_data_bytes.pass"]
@@ -3865,7 +4152,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rsa_pem_key.pass"]
@@ -3882,7 +4170,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rsa_pkcs1_verify.pass"]
@@ -3899,7 +4188,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rsa_pss_verify.pass"]
@@ -3916,7 +4206,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_rsa_sign_verify_edges.pass"]
@@ -3933,7 +4224,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha1_kat.pass"]
@@ -3950,7 +4242,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha256_compress.pass"]
@@ -3967,7 +4260,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha256_kat.pass"]
@@ -3984,7 +4278,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha256_streaming_smoke.pass"]
@@ -4001,7 +4296,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha384_kat.pass"]
@@ -4018,7 +4314,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha384_smoke.pass"]
@@ -4035,7 +4332,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha512_kat.pass"]
@@ -4052,7 +4350,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_sha512_smoke.pass"]
@@ -4069,7 +4368,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_small_edges.pass"]
@@ -4086,7 +4386,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_wycheproof_hkdf_sha256.pass"]
@@ -4103,7 +4404,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_wycheproof_hkdf_sha384.pass"]
@@ -4120,7 +4422,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_wycheproof_hkdf_sha512.pass"]
@@ -4137,7 +4440,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_x25519_4way_oracle.pass"]
@@ -4154,7 +4458,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_x25519_iterated.pass"]
@@ -4171,7 +4476,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_x25519_kat.pass"]
@@ -4188,7 +4494,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_x25519_small_order.pass"]
@@ -4205,7 +4512,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_x509_letsencrypt_r3.pass"]
@@ -4222,7 +4530,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_x509_malformed.pass"]
@@ -4239,7 +4548,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_x509_smoke.pass"]
@@ -4256,7 +4566,8 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "deps": ["komira-ai/crypto@0.1.0#mojo1.1.0/lib", "komira-ai/uuid@0.1.0#mojo1.1.0/lib"],
       "natives": [
         {"id": "komira_crypto_sha256_hw", "soname": "libkomira_crypto_sha256_hw.a", "package": "komira-ai/crypto", "kind": "static", "needs": ["libawslc.a"], "built": "native:komira-ai/crypto/komira_crypto_sha256_hw"},
-        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"}
+        {"id": "awslc", "soname": "libawslc.a", "package": "komira-ai/awslc", "kind": "static", "built": "native:komira-ai/awslc/awslc"},
+        {"id": "komira_sodium", "soname": "libkomira_sodium.a", "package": "komira-ai/crypto", "kind": "static", "built": "native:komira-ai/crypto/komira_sodium"}
       ],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_zeroize_on_drop.pass"]
@@ -4317,6 +4628,19 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "outputs": ["libkomira_crypto_sha256_hw.a"],
       "key": "66b6cde934a029d47eeb1b042322e7b258f1ef55b2089692f485ed7b9b908a9c"
+    },
+    {
+      "id": "native:komira-ai/crypto/komira_sodium",
+      "package": "komira-ai/crypto",
+      "import": "crypto",
+      "version": "0.1.0",
+      "kind": "native",
+      "soname": "libkomira_sodium.a",
+      "provided": true,
+      "deps": [],
+      "natives": [],
+      "outputs": ["libkomira_sodium.a"],
+      "key": "b5e19f21cc18d52a5c53fbbf023e6981aada1447e301004798051f87484268cf"
     }
   ]
 }
