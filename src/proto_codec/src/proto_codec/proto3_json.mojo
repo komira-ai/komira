@@ -1030,6 +1030,21 @@ struct JsonDecoder(WireDecoder):
         for i in range(len(obj.obj_keys)):
             out[obj.obj_keys[i]] = obj.children[i].as_string()
 
+    def read_into_string_u32_map(
+        mut self, mut out: Dict[String, UInt32]
+    ) raises:
+        var obj = self._cur_object()
+        for i in range(len(obj.obj_keys)):
+            out[obj.obj_keys[i]] = _to_u32(obj.children[i].as_uint64())
+
+    def read_into_string_u64_map(
+        mut self, mut out: Dict[String, UInt64]
+    ) raises:
+        var obj = self._cur_object()
+        for i in range(len(obj.obj_keys)):
+            # A uint64 value is its decimal text, a JSON string or number.
+            out[obj.obj_keys[i]] = obj.children[i].as_uint64()
+
     def read_into_string_i32_map(
         mut self, mut out: Dict[String, Int32]
     ) raises:

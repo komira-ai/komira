@@ -347,9 +347,13 @@ _MODULE_NAME = "^[A-Za-z_][A-Za-z0-9_]*$"
 # at analysis, against the target's own attribute.
 _MOJO_KEYWORDS = [
     "alias", "and", "as", "async", "await", "break", "comptime", "continue",
+    "assert",
+    "case",
+    "class",
     "def", "del", "elif", "else", "except", "False", "fieldwise_init",
     "finally", "fn", "for", "from", "global", "if", "import", "in", "is",
     "lambda", "mut", "None", "nonlocal", "not", "or", "out", "owned", "pass",
+    "match",
     "raise", "raises", "read", "ref", "return", "self", "struct", "trait",
     "True", "try", "var", "while", "with", "yield",
     "imm", "deinit",

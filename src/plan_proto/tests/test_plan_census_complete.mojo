@@ -355,6 +355,12 @@ struct _Vocab(WireDecoder):
     def read_into_string_string_map(mut self, mut out: Dict[String, String]) raises:
         pass
 
+    def read_into_string_u32_map(mut self, mut out: Dict[String, UInt32]) raises:
+        pass
+
+    def read_into_string_u64_map(mut self, mut out: Dict[String, UInt64]) raises:
+        pass
+
     def read_into_string_i32_map(mut self, mut out: Dict[String, Int32]) raises:
         pass
 
