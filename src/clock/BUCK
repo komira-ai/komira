@@ -5,21 +5,23 @@ load(":buildrules.mojo.bzl", "mojo_package")
 
 # The process clocks: monotonic nanoseconds, wall-clock milliseconds and
 # microseconds, and the calling thread's CPU nanoseconds. Each is a direct
-# `clock_gettime` call; the package has no C shim and no dependencies beyond
-# the standard library, so it is a leaf any package can import.
+# `clock_gettime` call. And the `Clock` trait, with `MonotonicClock` (the
+# machine's monotonic clock) and `ManualClock` (a clock a test moves). The
+# package has no C shim and no dependencies beyond the standard library, so it
+# is a leaf any package can import.
 #
 # Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build files"): `:lib` is the
-# library file and exists only once the test of tests/ has passed. The thread-CPU test blocks in a
-# join while a second thread works; the thread helper is fork_join, a sibling package named
-# under `[dev-dependencies]` of mopm.toml: it reaches the test only, never `:lib` or a consumer of
-# the clock.
+# library file and exists only once the tests of tests/ have passed. The thread-CPU test blocks in a
+# join while a second thread works, and the manual-clock test advances one clock from several
+# threads; the thread helper is fork_join, a sibling package named under `[dev-dependencies]` of
+# mopm.toml: it reaches the tests only, never `:lib` or a consumer of the clock.
 mojo_package(path = ".")
 
 # `:clock`, the target the packages that depend on this library name, is `:lib` as komira's
 # Mojo rules take it (tools/build/mojo/adopt.bzl): the same file, so a dependent builds only once
-# the test has passed. It has no `deps`: the dev-dependency is not part of what `:lib` is built from.
-# It carries the README gate too (`[tests][readme]`): the examples run against `:lib`; the test is
-# not run again.
+# the tests have passed. It has no `deps`: the dev-dependency is not part of what `:lib` is built from.
+# It carries the README gate too (`[tests][readme]`): the examples run against `:lib`; the tests
+# are not run again.
 mojo_adopted_library(
     name = "clock",
     lib = ":lib",
