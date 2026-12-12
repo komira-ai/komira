@@ -274,7 +274,7 @@ def _project_op() -> MorselOp:
 
 
 def _scalar_every_field() -> ScalarValue:
-    """All 19 fields away from their defaults. Not a coherent value of any one
+    """Every field away from its default. Not a coherent value of any one
     kind: the codec carries every field unconditionally, so the fixture pins
     every field's offset and width."""
     var s = ScalarValue()
@@ -298,6 +298,7 @@ def _scalar_every_field() -> ScalarValue:
     s.time_unit = SCALAR_TIME_UNIT_NANO
     s.dec256_high_lo = Int64(-6)
     s.dec256_high_hi = Int64(7)
+    s.ts_tz = String("UTC")
     return s^
 
 

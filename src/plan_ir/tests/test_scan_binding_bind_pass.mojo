@@ -616,6 +616,11 @@ def test_two_child_expressions_descend_both_sides() raises:
     _walk_expr(g, 2, 48)
 
 
+def test_zone_convert_descends_its_child() raises:
+    var e = Expr.zone_convert(_subq(4), String("UTC"), String("UTC"))
+    _walk_expr(e, 1, 4)
+
+
 def test_when_walks_every_condition_result_and_default() raises:
     var cases = List[WhenCaseData]()
     cases.append(WhenCaseData(_subq(1), _subq(2)))

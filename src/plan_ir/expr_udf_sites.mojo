@@ -84,6 +84,7 @@ from plan_expr.expr import (
     EXPR_UNARY_OP,
     EXPR_WHEN,
     EXPR_WINDOW_FN,
+    EXPR_ZONE_CONVERT,
     expr_tag_name,
 )
 from plan_ir.plan_helpers import _expr_fingerprint
@@ -216,6 +217,9 @@ def collect_udf_calls(
         return
     if tag == EXPR_EXTRACT:
         collect_udf_calls(expr.extract_child_ref(), out, refuse_correlated_subquery)
+        return
+    if tag == EXPR_ZONE_CONVERT:
+        collect_udf_calls(expr.zone_convert_child_ref(), out, refuse_correlated_subquery)
         return
     if tag == EXPR_MATH_FN:
         collect_udf_calls(expr.math_fn_child_ref(), out, refuse_correlated_subquery)

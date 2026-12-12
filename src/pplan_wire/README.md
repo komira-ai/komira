@@ -5,16 +5,22 @@ a `ParquetSourceData` (the Parquet source of `plan_ir`) and the
 `MorselOp` operators that run over it. `pplan_to_bytes` encodes the pair and
 `pplan_from_bytes` decodes it into a `PhysicalCollectPlan`. The format is
 little-endian and length-prefixed, starts with the magic `PPW1` and a format
-version (`PPLAN_WIRE_FORMAT_VERSION`), and needs no protobuf runtime. Encoding
-is deterministic: the same plan always gives the same bytes.
+version, and needs no protobuf runtime. Encoding is deterministic: the same
+plan always gives the same bytes.
+
+The writer writes version `PPLAN_WIRE_FORMAT_VERSION` (3). The reader accepts
+`PPLAN_WIRE_OLDEST_READ_VERSION` (2) through that version and refuses every
+other one before it reads the body. Version 3 adds one string at the end of
+each scalar, the time zone of a zoned timestamp literal (`ts_tz`, empty for a
+naive one); a version 2 plan decodes with every `ts_tz` empty.
 
 What it carries: the source's file path, projection, pushed filter, file
 system descriptor, explicit paths, row window and the two dictionary flags;
 the operators `FILTER`, `PROJECT` and `LIMIT`; the expression kinds column
 reference, literal, binary operator, unary operator and alias; and every field
-of a `ScalarValue`. Anything else is refused by name rather than dropped: a
+of a `ScalarValue`, its `ts_tz` included. Anything else is refused by name rather than dropped: a
 Hive partition column list or Hive predicate, any other operator or
-expression kind (a `CAST` or a string match included), and on decode a wrong
+expression kind (a `CAST`, a zone conversion or a string match included), and on decode a wrong
 magic or version, truncation, trailing bytes, an out-of-vocabulary code, a
 negative count, a non-UTF-8 identifier, a value out of range, a `PROJECT`
 whose name and expression counts differ, or an expression nested deeper than

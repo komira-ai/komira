@@ -59,6 +59,7 @@ from plan_expr.expr import (
     EXPR_STRUCT_FIELD,
     EXPR_STRUCT_FIELD_IDX,
     EXPR_MAP_GET,
+    EXPR_ZONE_CONVERT,
     COL_SIDE_NONE,
     WhenCaseData,
     BIN_AND,
@@ -880,6 +881,17 @@ def _expr_fingerprint(expr: Expr) -> String:
         # to the year value.
         var child_fp = _expr_fingerprint(expr.extract_child_ref())
         return "X:" + String(Int(expr.extract_unit())) + "(" + child_fp + ")"
+    elif expr.tag == EXPR_ZONE_CONVERT:
+        # A zone conversion's identity is (zone, result_tz, gap, fold, child).
+        # Any part left out would let two conversions that differ in it
+        # fingerprint equal and Phase A whole-expr dedup collapse them.
+        var child_fp = _expr_fingerprint(expr.zone_convert_child_ref())
+        return (
+            "Z:" + _fp_str(expr.zone_convert_zone())
+            + ":" + _fp_str(expr.zone_convert_result_tz())
+            + ":" + String(Int(expr.zone_convert_gap()))
+            + ":" + String(Int(expr.zone_convert_fold())) + "(" + child_fp + ")"
+        )
     elif expr.tag == EXPR_REGEXP:
         # CSE-FINGERPRINT-COMPLETENESS ★R3: op + pattern +
         # replacement + flags + group + group_name are ALL identity.
@@ -1093,6 +1105,10 @@ def _write_scalar_fingerprint[W: Writer](mut writer: W, sv: ScalarValue):
         return
     elif sv.is_timestamp():
         writer.write(String("L:ts") + String(Int(sv.ts_micros)))
+        # A zoned literal is a different value from the naive one with the same
+        # ticks; the naive fingerprint stays as it was.
+        if sv.ts_tz.byte_length() > 0:
+            writer.write(String("@") + _fp_str(sv.ts_tz))
         return
     # ★★ CSE-FINGERPRINT — EVERY REMAINING VALUE-BEARING `ScalarValue` KIND.
     #

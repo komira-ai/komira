@@ -62,6 +62,7 @@ from scalar_arithmetic.decimal_arith import (
 )
 from plan_expr.literal_domain import int_literal_fits
 from plan_expr.udf_type_field import udf_type_to_field
+from plan_expr.zone_convert import zone_convert_result_field
 from plan_expr.expr import (
     Expr,
     EXPR_COL_REF,
@@ -92,6 +93,7 @@ from plan_expr.expr import (
     EXPR_UDF_APPLY,
     EXPR_EXTRACT,
     EXPR_JSON_EXTRACT,
+    EXPR_ZONE_CONVERT,
     _is_trunc_unit,
     string_fn_returns_int,
     string_fn_n_returns_int,
@@ -326,7 +328,7 @@ def walk_expr_column_refs[S: ExprNameSink](expr: Expr, mut sink: S):
         ONLY under the un-armed tag, so the scan never reads it.
 
     # DERIVED FACTS — re-derive with the gate, never hand-count.
-    # arms: 24
+    # arms: 25
     # unwalked: EXPR_BETWEEN EXPR_COL_IDX EXPR_LITERAL EXPR_SORT_KEY
 
     `EXPR_COL_IDX` (a column by INDEX — no name to add) and `EXPR_LITERAL`
@@ -494,6 +496,9 @@ def walk_expr_column_refs[S: ExprNameSink](expr: Expr, mut sink: S):
         # PARQUET scan fails identically; a test that feeds an IN-MEMORY
         # source cannot see it, because that source prunes nothing.
         walk_expr_column_refs(expr.extract_child_ref(), sink)
+    elif expr.tag == EXPR_ZONE_CONVERT:
+        # One child, as `EXPR_EXTRACT`; the zone names are plan literals.
+        walk_expr_column_refs(expr.zone_convert_child_ref(), sink)
     # Unwalked tags are enumerated in the derived-facts block above and pinned
     # by a repository lint. There is no second copy to keep in sync — that is
     # the point of this module.
@@ -722,7 +727,7 @@ def walk_expr_field[P: ColRefFieldPolicy](
     everything else, it is this function.
 
     # DERIVED FACTS — re-derive with the gate, never hand-count.
-    # arms: 23
+    # arms: 24
     # unwalked: EXPR_AGG_FN EXPR_COL_IDX EXPR_CORRELATED_SUBQUERY EXPR_SORT_KEY EXPR_WINDOW_FN
 
     Every member of the unwalked set still lands on the `null` fallback and
@@ -815,11 +820,15 @@ def walk_expr_field[P: ColRefFieldPolicy](
         # ⚠ TIMESTAMP_US, matching `broadcast_scalar`'s arm: `ScalarValue`
         # holds ONE timestamp member (`ts_micros`), so there is no unit to
         # choose. The two sides must name the SAME ArrowType or the pair is
-        # broken again in the other direction.
+        # broken again in the other direction. The zone tag `ts_tz` is the
+        # field's `_tz` ("" for a naive literal); a Column carries no zone, so
+        # `broadcast_scalar` has nothing to match there.
         if sv.is_date32():
             return Field("literal", ArrowType.DATE32, False)
         if sv.is_timestamp():
-            return Field("literal", ArrowType.TIMESTAMP_US, False)
+            var ts_field = Field("literal", ArrowType.TIMESTAMP_US, False)
+            ts_field._tz = sv.ts_tz
+            return ts_field^
         # ⚠ AND THE REMAINING `_kind`-TAGGED KINDS STILL LAND ON
         # `ArrowType.NULL` HERE, DELIBERATELY UNFIXED: TIME, DURATION,
         # INTERVAL, DECIMAL256 and BINARY all leave `dtype` at its default, and
@@ -1401,6 +1410,19 @@ def walk_expr_field[P: ColRefFieldPolicy](
             mg_parent.child_name(1),
             mg_parent.child_arrow_type(1),
             mg_parent.child_nullable(1),
+        )
+
+    elif expr.tag == EXPR_ZONE_CONVERT:
+        # The child's unit and nullability under the zone tag `result_tz`
+        # (docs/design/time_zone_conversion.md, section 2). The shape
+        # (localize, to-local, retag) is checked by the plan check, not here:
+        # this function does not raise.
+        var zc_child = walk_expr_field[P](expr.zone_convert_child_ref(), schema, missing)
+        return zone_convert_result_field(
+            zc_child,
+            expr.zone_convert_result_tz(),
+            expr.zone_convert_gap(),
+            expr.zone_convert_fold(),
         )
 
     else:

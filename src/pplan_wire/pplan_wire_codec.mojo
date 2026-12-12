@@ -46,9 +46,10 @@
 #   The collect shape emits only these three; a plan carrying OP_JOIN_PROBE
 #   is a DIFFERENT shape and must not be silently flattened into this one.
 #
-# --- Expr: 5 of 29 tags modelled ----------------------------------------------
+# --- Expr: 5 of the tags modelled ---------------------------------------------
 #   ENCODED    COL_REF, LITERAL, BINARY_OP, UNARY_OP, ALIAS
 #   REFUSED    every other tag -> PPLAN_WIRE_UNSUPPORTED_EXPR_TAG
+#              (a ZONE_CONVERT included: this shape has not been shown to need it)
 #   ⚠ CAST is REFUSED, not encoded. Rebuilding one needs all six `CastData`
 #   parts including an `ArrowType`, and encoding an ArrowType is the logical
 #   codec's `_arrow_type_{to,from}_wire` pair — real work this shape has not
@@ -56,9 +57,11 @@
 #   needs it says so out loud instead of losing the cast.
 #
 # --- ScalarValue: ALL fields encoded ------------------------------------------
-#   Every one of the 19 fields, unconditionally. `ScalarValue` is flat POD +
-#   one String, so there is no shape to refuse — encoding all of it is both
-#   cheaper than a per-kind case analysis and total by construction.
+#   Every field, unconditionally. `ScalarValue` is flat POD + two Strings, so
+#   there is no shape to refuse — encoding all of it is both cheaper than a
+#   per-kind case analysis and total by construction. The last field, `ts_tz`,
+#   is a UTF-8 checked string present from version 3 on; a version 2 scalar
+#   ends at `dec256_high_hi` and decodes with `ts_tz` empty.
 #
 # --- CODES AND COUNTS: checked on BOTH sides ----------------------------------
 #   A byte that names a member of a closed vocabulary is checked against it,
@@ -66,7 +69,9 @@
 #   a bool byte (0 or 1), a binary operator (BIN_ADD..BIN_MOD, BIN_EQ..BIN_GE,
 #   BIN_AND, BIN_OR), a unary operator (UN_NOT..UN_BIT_COUNT), an fs scheme
 #   (FS_SCHEME_FILE..FS_SCHEME_AZURE), a scalar kind (..SCALAR_KIND_BINARY)
-#   and time unit (..SCALAR_TIME_UNIT_NANO).
+#   and time unit (..SCALAR_TIME_UNIT_NANO). A `ts_tz` on a scalar that is
+#   not a TIMESTAMP is refused as PPLAN_WIRE_BAD_ENUM too, naming its kind:
+#   only a timestamp carries a zone, as in the logical codec.
 #   A negative count (LIMIT, row-window offset/length, and on decode a string,
 #   list, op or project length) is PPLAN_WIRE_NEGATIVE_COUNT. A PROJECT whose
 #   name count differs from its expression count is
@@ -100,6 +105,7 @@ from plan_expr.expr import (
 from plan_expr.scalar_value import (
     ScalarValue,
     SCALAR_KIND_BINARY,
+    SCALAR_KIND_TIMESTAMP,
     SCALAR_TIME_UNIT_NANO,
 )
 from plan_ir.logical_plan import ExprArray
@@ -127,8 +133,14 @@ comptime PPLAN_WIRE_MAGIC_1: UInt8 = 0x50  # 'P'
 comptime PPLAN_WIRE_MAGIC_2: UInt8 = 0x57  # 'W'
 comptime PPLAN_WIRE_MAGIC_3: UInt8 = 0x31  # '1'
 
-comptime PPLAN_WIRE_FORMAT_VERSION: UInt32 = 2
-"""The only version `pplan_from_bytes` reads; every other one is refused by
+comptime PPLAN_WIRE_FORMAT_VERSION: UInt32 = 3
+"""The version `pplan_to_bytes` writes. Version 3 appends a scalar's `ts_tz`
+(the time zone of a zoned timestamp, "" for a naive one) after its last field."""
+
+comptime PPLAN_WIRE_OLDEST_READ_VERSION: UInt32 = 2
+"""The oldest version `pplan_from_bytes` still reads: a version 2 plan decodes
+with every scalar's `ts_tz` empty (naive). Every version outside
+`PPLAN_WIRE_OLDEST_READ_VERSION` to `PPLAN_WIRE_FORMAT_VERSION` is refused by
 `PPLAN_WIRE_BAD_VERSION` before the body is read. Version 1 is refused: its
 scalar carried an error-code byte that this layout does not have."""
 
@@ -185,10 +197,14 @@ struct _Cursor(Movable):
 
     var buf: List[UInt8]
     var pos: Int
+    var version: UInt32
+    """The format version read from the header; it decides whether a scalar
+    carries `ts_tz`."""
 
     def __init__(out self, var buf: List[UInt8]):
         self.buf = buf^
         self.pos = 0
+        self.version = PPLAN_WIRE_FORMAT_VERSION
 
     def _need(mut self, n: Int) raises:
         # ⚠ `n > len - pos`, NEVER `pos + n > len`: `n` can come off the wire
@@ -476,6 +492,11 @@ def _check_scalar_codes(v: ScalarValue) raises:
     _check_code(
         "scalar time unit", v.time_unit, v.time_unit <= SCALAR_TIME_UNIT_NANO
     )
+    _check_code(
+        "zone on a scalar of kind",
+        v._kind,
+        v.ts_tz.byte_length() == 0 or v._kind == SCALAR_KIND_TIMESTAMP,
+    )
 
 
 def _check_count(what: String, n: Int) raises:
@@ -518,6 +539,7 @@ def _put_scalar(mut out: List[UInt8], v: ScalarValue) raises:
     _put_u8(out, v.time_unit)
     _put_i64(out, v.dec256_high_lo)
     _put_i64(out, v.dec256_high_hi)
+    _put_str(out, v.ts_tz)
 
 
 def _get_i32(mut c: _Cursor, what: String) raises -> Int32:
@@ -551,6 +573,8 @@ def _get_scalar(mut c: _Cursor) raises -> ScalarValue:
     s.time_unit = _get_u8(c)
     s.dec256_high_lo = _get_i64(c)
     s.dec256_high_hi = _get_i64(c)
+    if c.version >= 3:
+        s.ts_tz = _get_str(c)
     _check_scalar_codes(s)
     return s^
 
@@ -773,8 +797,9 @@ def pplan_from_bytes(var raw: List[UInt8]) raises -> PhysicalCollectPlan:
         raise Error(PPLAN_WIRE_BAD_MAGIC)
     c.pos = 4
     var ver = _get_u32(c)
-    if ver != PPLAN_WIRE_FORMAT_VERSION:
+    if ver < PPLAN_WIRE_OLDEST_READ_VERSION or ver > PPLAN_WIRE_FORMAT_VERSION:
         raise Error(PPLAN_WIRE_BAD_VERSION, ": ", Int(ver))
+    c.version = ver
 
     var file_path = _get_str(c)
     var projection: Optional[List[String]] = None

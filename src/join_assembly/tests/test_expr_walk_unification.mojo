@@ -110,6 +110,7 @@ from plan_expr.expr import (
     EXPR_STRING_FN_N,
     EXPR_UDF_CALL,
     EXPR_UDF_APPLY,
+    EXPR_ZONE_CONVERT,
     BIN_ADD,
     BIN_GT,
     UN_NOT,
@@ -156,6 +157,7 @@ def _schema() raises -> Schema:
     sb.add_field(Field(String("j"), ArrowType.STRING, True))
     sb.add_field(Field(String("st"), ArrowType.INT64, True))
     sb.add_field(Field(String("m"), ArrowType.INT64, True))
+    sb.add_field(Field(String("ts"), ArrowType.TIMESTAMP_US, True))
     return sb.build()
 
 
@@ -310,6 +312,9 @@ def _corpus_expr(t: Int) raises -> Expr:
         return Expr.udf_apply(
             0, UdfType("r", ArrowType.FLOAT64, DType.float64, True), uargs^
         )
+    elif tag == EXPR_ZONE_CONVERT:
+        # A localize of a naive timestamp column into UTC.
+        return Expr.zone_convert(Expr.col_ref("ts"), "UTC", "UTC")
     raise Error(
         "EXPR_WALK_CORPUS_MISSING_TAG: no corpus expression for tag "
         + String(t)

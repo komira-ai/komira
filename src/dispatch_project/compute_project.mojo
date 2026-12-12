@@ -13,8 +13,9 @@
 #   * a literal is broadcast to the batch's row count;
 #   * CASE goes to `batch_eval._eval_when_expr`;
 #   * REGEXP, SUBSTRING, the string functions, the type-preserving numeric
-#     functions, an expression that calls a UDF anywhere, EXTRACT, the null
-#     tests, the nested extracts and CAST go to the column evaluator
+#     functions, an expression that calls a UDF anywhere, EXTRACT, a time zone
+#     conversion (ZONE_CONVERT; the declared field carries its result zone),
+#     the null tests, the nested extracts and CAST go to the column evaluator
 #     `batch_eval._eval_column_expr`;
 #   * a strict arithmetic expression over an input that holds a NULL, or one
 #     that holds a math op whose domain is checked, goes to the column
@@ -83,6 +84,7 @@ from .compute_project_routes import (
     _is_regexp_output,
     _is_string_fn_output,
     _is_substring_output,
+    _is_zone_convert_output,
     _passthrough_col_index,
     _passthrough_storage_compatible,
     _strict_overlay_input_scan,
@@ -478,11 +480,12 @@ def _eval_project_exprs_impl[
             sb.add_field(Field(out_name, declared_at, udf_nullable))
             continue
 
-        # EXTRACT and date_trunc. The output can be a TIMESTAMP, so the field
-        # is carried from `out_schema` (the three-argument ctor would drop the
-        # time zone); nullability follows the produced column, whose kernel
+        # EXTRACT and date_trunc, and ZONE_CONVERT. The output can be a
+        # TIMESTAMP, so the field is carried from `out_schema` (the
+        # three-argument ctor would drop the time zone, which a column does
+        # not hold either); nullability follows the produced column, whose kernel
         # keeps the operand's validity.
-        if _is_extract_output(e):
+        if _is_extract_output(e) or _is_zone_convert_output(e):
             var tm_col = _eval_column_expr(e, batch)
             if not _column_conforms(tm_col, declared_at, n_rows):
                 return None

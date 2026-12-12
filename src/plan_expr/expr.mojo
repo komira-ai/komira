@@ -25,6 +25,7 @@ from containers.slab import Slab
 from arrow.arrow_types import ArrowType
 from plan_expr.scalar_value import ScalarValue
 from plan_expr.render_text import write_escaped, write_quoted
+from plan_expr.zone_policy import ZONE_FOLD_ERROR, ZONE_GAP_ERROR
 # `PartitionFrame` comes from the ZERO-IMPORT leaf `partition_frame.mojo`, NOT
 # from `partition_expr.mojo`. Same type (that file re-exports this one); the
 # difference is the CLOSURE — `partition_expr` also declares
@@ -366,6 +367,20 @@ comptime EXPR_UDF_APPLY: UInt8 = 27
 # member answers NULL or treats it as `BIN_MOD`. Every walker of the `EXPR_*`
 # space is held to this tag by the walker-arms test and the tag count.
 comptime EXPR_ROUND_DIGITS: UInt8 = 28
+# A timestamp read or written in a time zone (docs/design/time_zone_conversion.md,
+# section 2). Payload `ZoneConvertData{child, zone, result_tz, gap, fold}`.
+# The child's type and `result_tz` pick one of three shapes:
+#   * naive child, `result_tz` non-empty: LOCALIZE. The child is a wall clock
+#     in `zone`; the result is the instant, tagged `result_tz`.
+#   * zoned child, `result_tz` empty: TO LOCAL. The result is the naive wall
+#     clock in `zone` that shows the child's instant.
+#   * zoned child, `result_tz` non-empty, `zone` empty: RETAG. The same ticks
+#     under another zone tag.
+# Every other combination is refused when the plan is checked
+# (`zone_convert.zone_convert_shape`). `gap` and `fold` are
+# `ZONE_GAP_*` / `ZONE_FOLD_*` (`zone_policy.mojo`) and are read by a
+# localize only. The result keeps the child's timestamp unit.
+comptime EXPR_ZONE_CONVERT: UInt8 = 29
 
 
 
@@ -387,7 +402,7 @@ comptime EXPR_ROUND_DIGITS: UInt8 = 28
 # Adding an `EXPR_*` constant above means bumping the count and adding one arm
 # below.
 
-comptime EXPR_TAG_COUNT: Int = 29
+comptime EXPR_TAG_COUNT: Int = 30
 """One past the highest `EXPR_*` tag id.
 
 Every `EXPR_*` constant is declared in this file, so this covers the whole
@@ -489,6 +504,9 @@ def _write_expr_tag_name[W: Writer](mut writer: W, tag: UInt8):
         return
     if tag == EXPR_ROUND_DIGITS:
         writer.write(String("EXPR_ROUND_DIGITS"))
+        return
+    if tag == EXPR_ZONE_CONVERT:
+        writer.write(String("EXPR_ZONE_CONVERT"))
         return
     writer.write(String("tag#") + String(Int(tag)))
     return
@@ -2203,6 +2221,38 @@ struct ExtractData(Movable):
         pass
 
 
+struct ZoneConvertData(Movable):
+    """Payload for `EXPR_ZONE_CONVERT` (tag 29).
+
+    `child` evaluates to a TIMESTAMP_* column; `zone` names the zone whose
+    wall clock is read or written (empty only for a retag); `result_tz` is the
+    result's `Field._tz` (empty for a naive result); `gap` and `fold` are the
+    `ZONE_GAP_*` / `ZONE_FOLD_*` policies a localize settles a skipped or a
+    repeated wall clock by. Constructed via `Expr.zone_convert(...)`.
+    """
+    var child: OwnedPointer[Expr]
+    var zone: String
+    var result_tz: String
+    var gap: UInt8
+    var fold: UInt8
+
+    def __init__(
+        out self, var child: Expr, zone: String, result_tz: String, gap: UInt8, fold: UInt8
+    ):
+        self.child = OwnedPointer(child^)
+        self.zone = zone
+        self.result_tz = result_tz
+        self.gap = gap
+        self.fold = fold
+
+    def copy(self) -> Self:
+        return Self(self.child[].copy(), self.zone, self.result_tz, self.gap, self.fold)
+
+    # PORT(1.0.0): explicit destructor, as on `ExtractData`.
+    def __deinit__(deinit self):
+        pass
+
+
 struct StringFnData(Movable):
     """Payload for `EXPR_STRING_FN` (tag 24).
 
@@ -2933,6 +2983,8 @@ struct Expr(Movable, Writable):
     var _udf_apply: Optional[UdfApplyData]
     # Rounding to a digit count. Populated when tag == EXPR_ROUND_DIGITS.
     var _round_digits: Optional[RoundDigitsData]
+    # A time zone conversion. Populated when tag == EXPR_ZONE_CONVERT.
+    var _zone_convert: Optional[ZoneConvertData]
 
     # --- Private constructor (all fields) ---
 
@@ -2966,6 +3018,7 @@ struct Expr(Movable, Writable):
         self._string_fn_n = None
         self._udf_apply = None
         self._round_digits = None
+        self._zone_convert = None
 
     def copy(self) -> Self:
         """Deep copy of the expression tree.
@@ -3034,6 +3087,8 @@ struct Expr(Movable, Writable):
             e._udf_apply = self._udf_apply.value().copy()
         elif self.tag == EXPR_ROUND_DIGITS:
             e._round_digits = self._round_digits.value().copy()
+        elif self.tag == EXPR_ZONE_CONVERT:
+            e._zone_convert = self._zone_convert.value().copy()
         # else: unknown tag — return placeholder Expr(tag) as-is.
         return e^
 
@@ -3687,6 +3742,57 @@ struct Expr(Movable, Writable):
         """Unit selector (EXTRACT_YEAR / ... / EXTRACT_TRUNC_*).
         Requires tag == EXPR_EXTRACT."""
         return self._extract.value().unit
+
+    # --- Time zone conversion ---
+
+    @staticmethod
+    @always_inline
+    def zone_convert(
+        var child: Expr,
+        zone: String,
+        result_tz: String,
+        gap: UInt8 = ZONE_GAP_ERROR,
+        fold: UInt8 = ZONE_FOLD_ERROR,
+    ) -> Expr:
+        """Create an `EXPR_ZONE_CONVERT` node (see the tag's comment for the
+        three shapes). `gap` and `fold` default to `ZONE_GAP_ERROR` and
+        `ZONE_FOLD_ERROR`. The shape is checked when the plan is
+        checked, not here."""
+        var e = Expr(EXPR_ZONE_CONVERT)
+        e._zone_convert = ZoneConvertData(child^, zone, result_tz, gap, fold)
+        return e^
+
+    @always_inline
+    def is_zone_convert(self) -> Bool:
+        """True if tag == EXPR_ZONE_CONVERT."""
+        return self.tag == EXPR_ZONE_CONVERT
+
+    @always_inline
+    def zone_convert_child_ref(self) -> ref [origin_of(self._zone_convert.value().child[])] Expr:
+        """Reference to the timestamp child. Requires tag == EXPR_ZONE_CONVERT."""
+        return self._zone_convert.value().child[]
+
+    @always_inline
+    def zone_convert_zone(self) -> String:
+        """The zone whose wall clock is read or written ("" for a retag).
+        Requires tag == EXPR_ZONE_CONVERT."""
+        return self._zone_convert.value().zone
+
+    @always_inline
+    def zone_convert_result_tz(self) -> String:
+        """The result's zone tag ("" for a naive result). Requires
+        tag == EXPR_ZONE_CONVERT."""
+        return self._zone_convert.value().result_tz
+
+    @always_inline
+    def zone_convert_gap(self) -> UInt8:
+        """The `ZONE_GAP_*` policy. Requires tag == EXPR_ZONE_CONVERT."""
+        return self._zone_convert.value().gap
+
+    @always_inline
+    def zone_convert_fold(self) -> UInt8:
+        """The `ZONE_FOLD_*` policy. Requires tag == EXPR_ZONE_CONVERT."""
+        return self._zone_convert.value().fold
 
     # --- Scalar math factories + accessors ---
 
@@ -5254,6 +5360,16 @@ struct Expr(Movable, Writable):
             writer.write("Extract(unit=", Int(ed.unit), ", ")
             ed.child[].write_to(writer)
             writer.write(")")
+        elif self.tag == EXPR_ZONE_CONVERT:
+            # Plan identity: every part, the zone names quoted.
+            ref zc = self._zone_convert.value()
+            writer.write("ZoneConvert(")
+            zc.child[].write_to(writer)
+            writer.write(", zone=")
+            write_quoted(writer, zc.zone)
+            writer.write(", result_tz=")
+            write_quoted(writer, zc.result_tz)
+            writer.write(", gap=", Int(zc.gap), ", fold=", Int(zc.fold), ")")
         elif self.tag == EXPR_MATH_FN:
             # Surface for EXPLAIN.
             ref mf = self._math_fn.value()

@@ -125,6 +125,7 @@ from plan_expr.expr import (
     EXPR_STRING_FN_N,
     EXPR_UDF_CALL,
     EXPR_UDF_APPLY,
+    EXPR_ZONE_CONVERT,
     expr_tag_name,
 )
 from plan_expr.expr_helpers import flatten_and_conjuncts
@@ -1198,6 +1199,15 @@ def resolve_expr_binding_leaves(
             return 0
         return resolve_expr_binding_leaves(
             expr._extract.value().child[], resolvers, scan_registry, snapshots
+        )
+    if tag == EXPR_ZONE_CONVERT:
+        if not expr._zone_convert:
+            return 0
+        return resolve_expr_binding_leaves(
+            expr._zone_convert.value().child[],
+            resolvers,
+            scan_registry,
+            snapshots,
         )
     if tag == EXPR_MATH_FN:
         if not expr._math_fn:

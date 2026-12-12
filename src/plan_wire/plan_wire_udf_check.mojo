@@ -88,6 +88,7 @@ from plan_expr.expr import (
     EXPR_UNARY_OP,
     EXPR_WHEN,
     EXPR_WINDOW_FN,
+    EXPR_ZONE_CONVERT,
     expr_tag_name,
 )
 from plan_expr.expr_walk import walk_expr_column_refs, ordered_name_sink
@@ -511,6 +512,8 @@ def _walk_expr(
         _walk_expr(e.round_digits_child_ref(), input, udfs, where, check, calls)
     elif tag == EXPR_EXTRACT:
         _walk_expr(e.extract_child_ref(), input, udfs, where, check, calls)
+    elif tag == EXPR_ZONE_CONVERT:
+        _walk_expr(e.zone_convert_child_ref(), input, udfs, where, check, calls)
     elif tag == EXPR_MATH_FN:
         _walk_expr(e.math_fn_child_ref(), input, udfs, where, check, calls)
     elif tag == EXPR_AGG_FN:

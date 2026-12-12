@@ -1988,6 +1988,12 @@ def test_every_expr_slot_descends_to_an_open_leaf() raises:
         Expr.extract(EXTRACT_YEAR, _exists(set)), set, "EXTRACT", seen
     )
     _assert_expr_descends(
+        Expr.zone_convert(_exists(set), String("UTC"), String("UTC")),
+        set,
+        "ZONE_CONVERT",
+        seen,
+    )
+    _assert_expr_descends(
         Expr.math_fn(MATH_SIN, _exists(set)), set, "MATH_FN", seen
     )
     _assert_expr_descends(

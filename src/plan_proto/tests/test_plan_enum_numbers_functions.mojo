@@ -6,7 +6,8 @@
 # part 2 of 2: the function, type and option enums: StringOp, StringFn, StringFnN, ColSide,
 # MathFn1, MathFn2, RoundDigitsOp, ExtractField, RegexpOp, ArrowType, WriteFormat,
 # WriteCompression, ScalarKind, ScalarTimeUnit, ParamTag,
-# PushdownGateMode, SnapshotPolicy, DTypeCode. The other part is test_plan_enum_numbers_nodes.mojo.
+# PushdownGateMode, SnapshotPolicy, DTypeCode, and the two time zone policies
+# ZoneGapPolicy and ZoneFoldPolicy (declared in plan.proto). The other part is test_plan_enum_numbers_nodes.mojo.
 #
 # An enum value's number is what is stored, like a field's: renumbering
 # `COL_SIDE_LEFT = 2` in the .proto moves the generated encoder and decoder
@@ -42,6 +43,9 @@ from plan_proto.plan import (
     WireStringFnN,
     WireStringOp,
     WireWriteTarget,
+    WireZoneConvert,
+    ZoneFoldPolicy,
+    ZoneGapPolicy,
 )
 from plan_proto.plan_vocabulary import (
     ArrowType,
@@ -441,6 +445,16 @@ def _check(enum: String, v: String, n: Int) raises:
         var b = _rec(3, n)  # WireField.dtype_code
         var m = decode_proto[WireField](b.copy())
         _host(m.dtype_code.json_name(), encode_proto(m), b, v, q)
+    elif enum == "ZoneGapPolicy":
+        _names_agree[ZoneGapPolicy](v, n, q)
+        var b = _rec(4, n)  # WireZoneConvert.gap
+        var m = decode_proto[WireZoneConvert](b.copy())
+        _host(m.gap.json_name(), encode_proto(m), b, v, q)
+    elif enum == "ZoneFoldPolicy":
+        _names_agree[ZoneFoldPolicy](v, n, q)
+        var b = _rec(5, n)  # WireZoneConvert.fold
+        var m = decode_proto[WireZoneConvert](b.copy())
+        _host(m.fold.json_name(), encode_proto(m), b, v, q)
     else:
         raise Error("no check for enum " + enum + ": add it to `_check`")
 
@@ -657,6 +671,17 @@ ScalarTimeUnit.SCALAR_TIME_UNIT_SECOND 1
 ScalarTimeUnit.SCALAR_TIME_UNIT_MILLI 2
 ScalarTimeUnit.SCALAR_TIME_UNIT_MICRO 3
 ScalarTimeUnit.SCALAR_TIME_UNIT_NANO 4
+ZoneGapPolicy.GAP_WIRE_UNSPECIFIED 0
+ZoneGapPolicy.GAP_ERROR 1
+ZoneGapPolicy.GAP_NULL 2
+ZoneGapPolicy.GAP_OFFSET_BEFORE 3
+ZoneGapPolicy.GAP_TRANSITION 4
+ZoneGapPolicy.GAP_BEFORE_TRANSITION 5
+ZoneFoldPolicy.FOLD_WIRE_UNSPECIFIED 0
+ZoneFoldPolicy.FOLD_ERROR 1
+ZoneFoldPolicy.FOLD_NULL 2
+ZoneFoldPolicy.FOLD_EARLIER 3
+ZoneFoldPolicy.FOLD_LATER 4
 ParamTag.PARAM_WIRE_UNSPECIFIED 0
 ParamTag.PARAM_STR 1
 ParamTag.PARAM_I64 2
