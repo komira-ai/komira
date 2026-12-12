@@ -322,7 +322,7 @@ test "the yank hint names the group of state.json, and only a plain group id" {
 const RUN = "0.1.9";
 const PROD_NS = "https://conda.mopm.dev/komira-ai/";
 /// The Mojo this release's files are built for, and the one `mopm init` writes (mopm's default, older).
-const RELEASE_MOJO = "1.1.0";
+const RELEASE_MOJO = "1.2.0";
 const INIT_MOJO = "1.0.0";
 /// The mopm.toml `mopm init --name release-check/prod_add` writes (mopm's template).
 const INIT_TOML = "[package]\nname = \"release-check/prod_add\"\nversion = \"0.1.0\"\n\n[toolchain]\nmojo = \"" ++ INIT_MOJO ++
@@ -592,7 +592,7 @@ test "add: prod serves the set; init, an add per package, then sync, and the loc
     try t.expectEqual(want.len, fake.calls.items.len);
     for (want, fake.calls.items) |w, got| try t.expectEqualStrings(w, got);
     // uuid's dependency clock is installed and checked too
-    const clock = try std.fmt.allocPrint(a, "installed {s} komira-ai/clock 0.1.9 mojo-komira-ai.clock-0.1.9-mojo1.1.0_0.conda\n", .{try sha(a, "clock bytes")});
+    const clock = try std.fmt.allocPrint(a, "installed {s} komira-ai/clock 0.1.9 mojo-komira-ai.clock-0.1.9-mojo1.2.0_0.conda\n", .{try sha(a, "clock bytes")});
     try t.expect(std.mem.indexOf(u8, log.written(), clock) != null);
     try t.expect(exists(&tmp, "work/project/mopm.toml"));
 }
@@ -693,9 +693,9 @@ test "add: prod also holds the release before, built for the Mojo init writes; t
     // init's mopm.toml with only the [toolchain] mojo line changed
     const want = try std.mem.replaceOwned(u8, a, INIT_TOML, "mojo = \"" ++ INIT_MOJO ++ "\"", "mojo = \"" ++ RELEASE_MOJO ++ "\"");
     try t.expectEqualStrings(want, try tmp.dir.readFileAlloc(a, "work/project/mopm.toml", 1 << 20));
-    try t.expect(std.mem.indexOf(u8, log.written(), "set [toolchain] mojo = \"1.1.0\" in mopm.toml: the Mojo this release was built for\n") != null);
+    try t.expect(std.mem.indexOf(u8, log.written(), "set [toolchain] mojo = \"1.2.0\" in mopm.toml: the Mojo this release was built for\n") != null);
     const lock = try tmp.dir.readFileAlloc(a, "work/project/mopm.lock", 1 << 20);
-    try t.expect(std.mem.indexOf(u8, lock, "\"mojo\":[\"1.1.0\"]") != null);
+    try t.expect(std.mem.indexOf(u8, lock, "\"mojo\":[\"1.2.0\"]") != null);
     try t.expect(std.mem.indexOf(u8, lock, "0.1.8") == null);
 }
 
@@ -712,7 +712,7 @@ test "add: a mopm that locks for the Mojo init wrote gets the release before, an
     var why: []const u8 = "";
     try t.expectError(error.Refused, runAdd(a, &tmp, &fake, &why, &log.writer));
     try t.expectEqualStrings("12 problem(s) with what `mopm add` installed from prod:\n" ++
-        "  mopm.lock is locked for mojo [1.0.0]; this release was built for mojo 1.1.0\n" ++
+        "  mopm.lock is locked for mojo [1.0.0]; this release was built for mojo 1.2.0\n" ++
         "  komira-ai/async_api: the lock records version 0.1.8; this release published 0.1.9\n" ++
         "  komira-ai/awslc: the lock records version 0.1.8; this release published 0.1.9\n" ++
         "  komira-ai/clock: the lock records version 0.1.8; this release published 0.1.9\n" ++
@@ -738,7 +738,7 @@ test "add: a channel with no build of a member for this release's Mojo fails at 
     defer log.deinit();
     var why: []const u8 = "";
     try t.expectError(error.Refused, runAdd(a, &tmp, &fake, &why, &log.writer));
-    try t.expectEqualStrings("`mopm add komira-ai/libc --registry prod` exited with 1: mopm add: no version of komira-ai/libc is built for mojo 1.1.0", why);
+    try t.expectEqualStrings("`mopm add komira-ai/libc --registry prod` exited with 1: mopm add: no version of komira-ai/libc is built for mojo 1.2.0", why);
     try t.expectEqual(@as(usize, 8), fake.calls.items.len);
 }
 
@@ -751,8 +751,8 @@ test "add: a mopm.toml from init with no [toolchain] mojo line, two of them, or 
     var why: []const u8 = "";
     const Case = struct { toml: ?[]const u8, want: []const u8 };
     const cases = [_]Case{
-        .{ .toml = "[package]\nname = \"release-check/prod_add\"\nmojo = [\"1.0.0\"]\n", .want = "the mopm.toml `mopm init` wrote has 0 `mojo =` line(s) in [toolchain]; add sets exactly one to this release's Mojo 1.1.0" },
-        .{ .toml = "[toolchain]\nmojo = \"1.0.0\"\nmojo = \"1.1.0\"\n", .want = "the mopm.toml `mopm init` wrote has 2 `mojo =` line(s) in [toolchain]; add sets exactly one to this release's Mojo 1.1.0" },
+        .{ .toml = "[package]\nname = \"release-check/prod_add\"\nmojo = [\"1.0.0\"]\n", .want = "the mopm.toml `mopm init` wrote has 0 `mojo =` line(s) in [toolchain]; add sets exactly one to this release's Mojo 1.2.0" },
+        .{ .toml = "[toolchain]\nmojo = \"1.0.0\"\nmojo = \"1.2.0\"\n", .want = "the mopm.toml `mopm init` wrote has 2 `mojo =` line(s) in [toolchain]; add sets exactly one to this release's Mojo 1.2.0" },
         .{ .toml = null, .want = "" },
     };
     for (cases) |c| {
@@ -774,10 +774,10 @@ test "add: setMojo changes only the mojo line of [toolchain], with or without sp
     defer ar.deinit();
     const a = ar.allocator();
     var why: []const u8 = "";
-    try t.expectEqualStrings("[toolchain]\nmojo = \"1.1.0\"", try pa.setMojo(a, &why, "[toolchain]\nmojo=\"1.0.0\"", "1.1.0"));
+    try t.expectEqualStrings("[toolchain]\nmojo = \"1.2.0\"", try pa.setMojo(a, &why, "[toolchain]\nmojo=\"1.0.0\"", "1.2.0"));
     const before = "# mojo = \"0\"\n[package]\nmojo_x = 1\nmojo = \"9\"\n[toolchain]\r\n  mojo   = \"1.0.0\"  \r\nmojox = 2\n\n";
-    const after = "# mojo = \"0\"\n[package]\nmojo_x = 1\nmojo = \"9\"\n[toolchain]\r\nmojo = \"1.1.0\"\r\nmojox = 2\n\n";
-    try t.expectEqualStrings(after, try pa.setMojo(a, &why, before, "1.1.0"));
+    const after = "# mojo = \"0\"\n[package]\nmojo_x = 1\nmojo = \"9\"\n[toolchain]\r\nmojo = \"1.2.0\"\r\nmojox = 2\n\n";
+    try t.expectEqualStrings(after, try pa.setMojo(a, &why, before, "1.2.0"));
 }
 
 test "add: releaseMojo reads the Mojo of the build string of every file of the names, and refuses a file named otherwise, two Mojo versions or no file" {
@@ -790,19 +790,19 @@ test "add: releaseMojo reads the Mojo of the build string of every file of the n
             return .{ .subdir = subdir, .filename = filename, .sha256 = "0" ** 64, .size = 1 };
         }
     }.file;
-    const json = rbf.Member{ .name = "komira-ai/json", .version = "0.1.9", .action = "upload", .files = &.{ f("linux-64", "mojo-komira-ai.json-0.1.9-mojo1.1.0_0.conda"), f("osx-arm64", "mojo-komira-ai.json-0.1.9-mojo1.1.0_0.conda") } };
-    const uuid = rbf.Member{ .name = "komira-ai/uuid", .version = "0.1.9", .action = "upload", .files = &.{f("linux-64", "mojo-komira-ai.uuid-0.1.9-mojo1.1.0_12.conda")} };
+    const json = rbf.Member{ .name = "komira-ai/json", .version = "0.1.9", .action = "upload", .files = &.{ f("linux-64", "mojo-komira-ai.json-0.1.9-mojo1.2.0_0.conda"), f("osx-arm64", "mojo-komira-ai.json-0.1.9-mojo1.2.0_0.conda") } };
+    const uuid = rbf.Member{ .name = "komira-ai/uuid", .version = "0.1.9", .action = "upload", .files = &.{f("linux-64", "mojo-komira-ai.uuid-0.1.9-mojo1.2.0_12.conda")} };
     const plan = rbf.Plan{ .members = &.{ json, uuid } };
-    try t.expectEqualStrings("1.1.0", try pa.releaseMojo(a, &why, plan, &.{ "komira-ai/json", "komira-ai/uuid" }));
+    try t.expectEqualStrings("1.2.0", try pa.releaseMojo(a, &why, plan, &.{ "komira-ai/json", "komira-ai/uuid" }));
 
     const Case = struct { file: []const u8, want: []const u8 };
     const bad = [_]Case{
-        .{ .file = "mojo-komira-ai.uuid-0.1.9-mojo1.1.0.conda", .want = "komira-ai/uuid: mojo-komira-ai.uuid-0.1.9-mojo1.1.0.conda is not named mojo-komira-ai.uuid-0.1.9-mojo<mojo>_<n>.conda, so it names no Mojo version" },
-        .{ .file = "mojo-komira-ai.uuid-0.1.9-mojo1.1.0_.conda", .want = "komira-ai/uuid: mojo-komira-ai.uuid-0.1.9-mojo1.1.0_.conda is not named mojo-komira-ai.uuid-0.1.9-mojo<mojo>_<n>.conda, so it names no Mojo version" },
+        .{ .file = "mojo-komira-ai.uuid-0.1.9-mojo1.2.0.conda", .want = "komira-ai/uuid: mojo-komira-ai.uuid-0.1.9-mojo1.2.0.conda is not named mojo-komira-ai.uuid-0.1.9-mojo<mojo>_<n>.conda, so it names no Mojo version" },
+        .{ .file = "mojo-komira-ai.uuid-0.1.9-mojo1.2.0_.conda", .want = "komira-ai/uuid: mojo-komira-ai.uuid-0.1.9-mojo1.2.0_.conda is not named mojo-komira-ai.uuid-0.1.9-mojo<mojo>_<n>.conda, so it names no Mojo version" },
         .{ .file = "mojo-komira-ai.uuid-0.1.9-mojo_0.conda", .want = "komira-ai/uuid: mojo-komira-ai.uuid-0.1.9-mojo_0.conda is not named mojo-komira-ai.uuid-0.1.9-mojo<mojo>_<n>.conda, so it names no Mojo version" },
-        .{ .file = "mojo-komira-ai.uuid-0.1.8-mojo1.1.0_0.conda", .want = "komira-ai/uuid: mojo-komira-ai.uuid-0.1.8-mojo1.1.0_0.conda is not named mojo-komira-ai.uuid-0.1.9-mojo<mojo>_<n>.conda, so it names no Mojo version" },
-        .{ .file = "mojo-komira-ai.uuid-0.1.9-mojo1.1.0_0.tar.bz2", .want = "komira-ai/uuid: mojo-komira-ai.uuid-0.1.9-mojo1.1.0_0.tar.bz2 is not named mojo-komira-ai.uuid-0.1.9-mojo<mojo>_<n>.conda, so it names no Mojo version" },
-        .{ .file = "mojo-komira-ai.uuid-0.1.9-mojo1.0.0_0.conda", .want = "plan.json names two Mojo versions for the packages add installs: 1.1.0 (mojo-komira-ai.json-0.1.9-mojo1.1.0_0.conda) and 1.0.0 (mojo-komira-ai.uuid-0.1.9-mojo1.0.0_0.conda); a project is set to one" },
+        .{ .file = "mojo-komira-ai.uuid-0.1.8-mojo1.2.0_0.conda", .want = "komira-ai/uuid: mojo-komira-ai.uuid-0.1.8-mojo1.2.0_0.conda is not named mojo-komira-ai.uuid-0.1.9-mojo<mojo>_<n>.conda, so it names no Mojo version" },
+        .{ .file = "mojo-komira-ai.uuid-0.1.9-mojo1.2.0_0.tar.bz2", .want = "komira-ai/uuid: mojo-komira-ai.uuid-0.1.9-mojo1.2.0_0.tar.bz2 is not named mojo-komira-ai.uuid-0.1.9-mojo<mojo>_<n>.conda, so it names no Mojo version" },
+        .{ .file = "mojo-komira-ai.uuid-0.1.9-mojo1.0.0_0.conda", .want = "plan.json names two Mojo versions for the packages add installs: 1.2.0 (mojo-komira-ai.json-0.1.9-mojo1.2.0_0.conda) and 1.0.0 (mojo-komira-ai.uuid-0.1.9-mojo1.0.0_0.conda); a project is set to one" },
     };
     for (bad) |c| {
         const other = rbf.Member{ .name = "komira-ai/uuid", .version = "0.1.9", .action = "upload", .files = &.{f("linux-64", c.file)} };
@@ -824,14 +824,14 @@ test "add: a plan whose packages name two Mojo versions is refused before anythi
     defer tmp.cleanup();
     try stageAdd(a, &tmp);
     const text = try tmp.dir.readFileAlloc(a, "committed/plan.json", 1 << 20);
-    const mixed = try std.mem.replaceOwned(u8, a, text, "mojo-komira-ai.libc-0.1.9-mojo1.1.0_0.conda", "mojo-komira-ai.libc-0.1.9-mojo1.0.0_0.conda");
+    const mixed = try std.mem.replaceOwned(u8, a, text, "mojo-komira-ai.libc-0.1.9-mojo1.2.0_0.conda", "mojo-komira-ai.libc-0.1.9-mojo1.0.0_0.conda");
     try tmp.dir.writeFile(.{ .sub_path = "committed/plan.json", .data = mixed });
     var fake = FakeMopm{};
     var log = sink();
     defer log.deinit();
     var why: []const u8 = "";
     try t.expectError(error.Refused, runAdd(a, &tmp, &fake, &why, &log.writer));
-    try t.expectEqualStrings("plan.json names two Mojo versions for the packages add installs: 1.1.0 (mojo-komira-ai.json-0.1.9-mojo1.1.0_0.conda) and 1.0.0 (mojo-komira-ai.libc-0.1.9-mojo1.0.0_0.conda); a project is set to one", why);
+    try t.expectEqualStrings("plan.json names two Mojo versions for the packages add installs: 1.2.0 (mojo-komira-ai.json-0.1.9-mojo1.2.0_0.conda) and 1.0.0 (mojo-komira-ai.libc-0.1.9-mojo1.0.0_0.conda); a project is set to one", why);
     try t.expectEqual(@as(usize, 0), fake.calls.items.len);
     try t.expect(!exists(&tmp, "work"));
 }
@@ -976,8 +976,8 @@ test "add: an installed file with other bytes than the plan's fails, naming the 
     var why: []const u8 = "";
     try t.expectError(error.Refused, runAdd(a, &tmp, &fake, &why, &log.writer));
     const want = try std.fmt.allocPrint(a, "2 problem(s) with what `mopm add` installed from prod:\n" ++
-        "  komira-ai/uuid 0.1.9: .mopm/pkgs/mojo-komira-ai.uuid-0.1.9-mojo1.1.0_0.conda has size 11, the plan says 10\n" ++
-        "  komira-ai/uuid 0.1.9: .mopm/pkgs/mojo-komira-ai.uuid-0.1.9-mojo1.1.0_0.conda has sha256 {s}, the plan says {s}", .{ try sha(a, "other bytes"), try sha(a, "uuid bytes") });
+        "  komira-ai/uuid 0.1.9: .mopm/pkgs/mojo-komira-ai.uuid-0.1.9-mojo1.2.0_0.conda has size 11, the plan says 10\n" ++
+        "  komira-ai/uuid 0.1.9: .mopm/pkgs/mojo-komira-ai.uuid-0.1.9-mojo1.2.0_0.conda has sha256 {s}, the plan says {s}", .{ try sha(a, "other bytes"), try sha(a, "uuid bytes") });
     try t.expectEqualStrings(want, why);
 }
 
@@ -994,7 +994,7 @@ test "add: an environment whose record names another sha256, or that lacks a pac
     var why: []const u8 = "";
     try t.expectError(error.Refused, runAdd(a, &tmp, &fake, &why, &log.writer));
     const want = try std.fmt.allocPrint(a, "2 problem(s) with what `mopm add` installed from prod:\n" ++
-        "  komira-ai/json 0.1.9: .mopm/env/conda-meta/mojo-komira-ai.json-0.1.9-mojo1.1.0_0.json records sha256 '{s}', the plan says {s}\n" ++
+        "  komira-ai/json 0.1.9: .mopm/env/conda-meta/mojo-komira-ai.json-0.1.9-mojo1.2.0_0.json records sha256 '{s}', the plan says {s}\n" ++
         "  komira-ai/libc 0.1.9: .mopm/env/lib/mojo/libc.mopm.json FileNotFound", .{ "0" ** 64, try sha(a, "json bytes, no dependency") });
     try t.expectEqualStrings(want, why);
 }
@@ -1011,7 +1011,7 @@ test "add: a lock that pins other bytes than the plan's fails, naming the file a
     defer log.deinit();
     var why: []const u8 = "";
     try t.expectError(error.Refused, runAdd(a, &tmp, &fake, &why, &log.writer));
-    const label = "komira-ai/json 0.1.9 linux-64/mojo-komira-ai.json-0.1.9-mojo1.1.0_0.conda";
+    const label = "komira-ai/json 0.1.9 linux-64/mojo-komira-ai.json-0.1.9-mojo1.2.0_0.conda";
     const want = try std.fmt.allocPrint(a, "2 problem(s) with what `mopm add` installed from prod:\n" ++
         "  " ++ label ++ ": the lock pins sha256 {s}, the plan says {s}\n" ++
         "  " ++ label ++ ": the lock pins size 20, the plan says 25", .{ try sha(a, "json bytes, but othe"), try sha(a, "json bytes, no dependency") });

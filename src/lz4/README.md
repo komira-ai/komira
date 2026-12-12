@@ -130,7 +130,7 @@ holds it at `lib/libkomira_lz4.a`. The files that are not sources:
 source, a test, `mopm.toml`, `mopm.lock` or `mopm-toolchain.toml`, run `buildrules mojo sync`, commit what it
 writes, and build `komira//src/lz4:lib` on the farm.
 
-`:conda` is the `.conda` of the mopm package (`mojo-komira-ai.lz4-0.1.0-mojo1.1.0_0.conda`): the `.mojoc` and
+`:conda` is the `.conda` of the mopm package (`mojo-komira-ai.lz4-0.1.0-mojo1.2.0_0.conda`): the `.mojoc` and
 `lib/libkomira_lz4.a`, requiring nothing. `:lz4` is `:lib` as komira's Mojo rules take it (`mojo_adopted_library`); it
 names the older `//third_party/lz4:lz4` in `c_deps` with `native_static`, so `:lz4_conda` (the release set's
 packaging) ships the archive and a dependent's link finds its owner.

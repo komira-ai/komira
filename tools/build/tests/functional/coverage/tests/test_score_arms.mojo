@@ -6,7 +6,8 @@
 # raising calls of trial.mojo, some raising into their `try`'s handler and
 # some never (normal_only's, and the outer `checked(` of `calls`), and the
 # `and`/`or`s of values.mojo, each left operand both ways but for
-# `passed`'s, `nested_values`'s inner `or` and `raising`'s.
+# `passed`'s, `nested_values`'s inner `or` and `raising`'s, and unrolled.mojo's
+# `lanes` at, between and above its three iterations.
 from branchlib import (
     any_positive,
     both,
@@ -19,6 +20,7 @@ from branchlib import (
     folded,
     guarded,
     keyed,
+    lanes,
     letters,
     lookup,
     looped,
@@ -114,3 +116,7 @@ def main() raises:
     assert_equal(folded(1, 2), 1, "folded: both")
     assert_equal(folded(1, 3), 0, "folded: the right operand decides")
     assert_equal(folded(0, 2), 0, "folded: the left operand decides")
+    assert_equal(lanes(0), 10, "lanes: the first iteration's if")
+    assert_equal(lanes(1), 11, "lanes: the first elif, then the second if")
+    assert_equal(lanes(2), 12, "lanes: two elifs, then the third if")
+    assert_equal(lanes(5), 3, "lanes: every elif")

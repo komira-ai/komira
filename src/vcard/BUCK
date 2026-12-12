@@ -2,6 +2,7 @@ load("@buildrules//rules/mojo:pack.bzl", "mojo_conda", "mojo_conda_holds")
 load("@komira//tools/build/mojo:adopt.bzl", "mojo_adopted_library")
 load("@komira//tools/build/package:conda.bzl", "conda_package")
 load(":buildrules.mojo.bzl", "mojo_package")
+load("@komira//tools/build/toolchains:mojo_versions.bzl", "mojo_version")
 
 # vCard (RFC 6350): raw cards from a .vcf stream (4.0, 3.0 and 2.1, with
 # quoted-printable values and input, line and card-count limits), the RFC
@@ -31,7 +32,7 @@ mojo_adopted_library(
 )
 
 # The mopm package: `mopm pack` over `:lib`, the `.conda` a mopm registry serves
-# (`mojo-komira-ai.vcard-0.1.0-mojo1.1.0_0.conda`), which records content_line as a dependency
+# (`mojo-komira-ai.vcard-0.1.0-mojo1.2.0_0.conda`), which records content_line as a dependency
 # (`mojo-komira-ai.content_line >=0.1,<0.2`) and holds that package's files nowhere. `members` is the
 # manifests of the path dependencies, staged at their repository paths, because `mopm pack` reads
 # the manifest of each beside the one it is given. `:lib` exists only once the tests passed, so this
@@ -44,7 +45,7 @@ mojo_conda(
     lib = ":lib",
     manifest = "mopm.toml",
     members = {"../content_line": "//src/content_line:mopm.toml"},
-    mojo = "1.1.0",
+    mojo = mojo_version(),
     mopm = "toolchains//:mopm_0_0_138",
     package = "komira-ai/vcard",
     version = "0.1.0",

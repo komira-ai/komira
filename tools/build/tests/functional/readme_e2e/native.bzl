@@ -1,5 +1,6 @@
 """A mopm package of a real Mojo library and a real static archive, made by the pinned `mopm pack`."""
 
+load("@komira//tools/build/toolchains:mojo_versions.bzl", "MOJO_VERSION")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 
 def _impl(ctx):
@@ -35,7 +36,7 @@ _native_conda = rule(
         "archive": attrs.dep(),
         "lib": attrs.dep(),
         "manifest": attrs.source(),
-        "mojo": attrs.string(default = "1.1.0"),
+        "mojo": attrs.string(default = MOJO_VERSION),
         "mopm": attrs.exec_dep(providers = [RunInfo]),
         "native_id": attrs.string(),
         "package": attrs.string(),

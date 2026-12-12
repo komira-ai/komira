@@ -162,7 +162,7 @@ def exit_with(error: CliError):
     """Print `error.text` (to standard output for the help and the version,
     to standard error otherwise) and end the process with
     `error.exit_status`. Does not return."""
-    print(error.text, end="", file=FileDescriptor(output_fd(error)))
+    print(error.text, end="", file=RawFileDescriptor(Int32(output_fd(error))))
     exit(error.exit_status)
 
 

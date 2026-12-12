@@ -141,9 +141,11 @@ What was measured remotely, on a test calling `quarter` (a function with an
 test's bitcode (`--lto-emit-asm`) holds 1425 instructions that update a
 `__profc_` counter, all 1425 `lock`-prefixed with the option and none
 without it; the counters of `quarter`, sorted, are exactly
-`0,2000000,2000000,6000000` with it (`:branch_counts_threads`), and without
-it 77% to 87% of the increments are lost (`0,268986,270087,801750` in one
-run; in six runs the largest counter read 0.80 to 1.36 million of 6 million;
+`0,2000000,2000000,4000000` with it (`:branch_counts_threads`; with Mojo
+1.2.0 they are the three arms), and without it 77% to 87% of the increments
+are lost (measured with Mojo 1.1.0, whose largest counter was the 6 million
+calls with `r != 0`: `0,268986,270087,801750` in one run; in six runs the
+largest counter read 0.80 to 1.36 million of 6 million;
 `tests//negative/coverage:branchnonatomic`, a copy of `cov_branch link`
 without the option, must fail). The cost is in [Cost](#cost).
 
@@ -365,7 +367,7 @@ as a record, not as a branch missing from the count:
 | class | tokens | kinds | evidence (`retry`'s six tests, test 47's `branchlib`, the sweep) |
 |---|---|---|---|
 | source decision | `if` (statement or ternary) | br, select, switch | `policy.mojo` 117:9 and every `if` statement; the ternaries 291:40 (`String("throttled") if verdict.throttled else ...`, a br) and `branchlib/shapes.mojo`'s `1 if flag else 2` (a select); the `if` of a plain `@always_inline` helper, a select at its own line with `inlinedAt` (`shapes.mojo`'s `pick`); `budget.mojo` 63:9 is both branched on and selected on (one decision, below). No switch has been seen; it is a decision by its meaning |
-| source decision | `elif` | br, select, switch | Mojo gives an `elif`'s branch its `if`'s location (`branchlib/score.mojo`: three branches at 4:5), so none has shown at an `elif` column yet; allowed as a decision by its meaning |
+| source decision | `elif` | br, select, switch | a br at the `elif`'s own line and column (`branchlib/score.mojo` 6:5 and 8:5, with Mojo 1.2.0; `unrolled.mojo` 12:9, one per copy of a `comptime for` body) |
 | source decision | `while` | br | `branchlib/shapes.mojo`'s `while i < n` (a select at a `while` is a String's capacity: above) |
 | source decision | `or`, `and` | br, select | `select` at `or` (`policy.mojo` 65:20, 94:27; `score.mojo` 4:18), a chain `a or b or c` (`shapes.mojo`: the first select's result is the second's condition), `br` at `or` (short-circuit, `budget.mojo` 63:21, whose result is a phi at the token), `select` at `and` (`score.mojo` 6:22) |
 | source decision | the head of a `for <targets> in <iterable>:` line's iterable: a call's `(` when it ends in `)` (`range(`, `reversed(`, `x.items(`, `f[T](`), an attribute's last `.` (`self.cases`, `p.data().keys`), a name's first character, a list literal's `[` (one running over lines too); a chain may start at a string literal (`"ab".as_bytes()`). Any other iterable (a subscript, an operator, a tuple) has no head | br | `policy.mojo` 121:23, `shapes.mojo`'s `for _ in range(n)`: two branches on one value per loop (one decision, below); arm 0 is the iterator's end (the loop exits), arm 1 an iteration. The sweep's `for` lines: the iteration branch at the head in every one (`clouds.mojo` 207:27 `env.items(`, `float32_parse.mojo` 178:24 `reversed(`, `split.mojo` 976:14 a name, `expr.mojo` 1983:22 `self.cases`, `auto_promotion.mojo` 336:16 a list literal, `plan_validator.mojo` 463:36 `plan.join_data_ref().left_on`, `workflow_reader.mojo` 235:14 `[` over lines, `split.mojo` 967:32 `"THSPLIT".as_bytes(`). Iterator shapes: `icmp eq i8 (extractvalue {T, i8} next, 1), 0` (arm 0 the end, as for `range(`) or `call i1 @...__next__` (a list literal's, `_ArrayIterOwned::__next__`: the `i1` is its raising flag, true when it raises StopIteration, so arm 0 is the end too). Test 47's `branchlib/loops.mojo` pins both: `for x in xs:` 9,14 is 2,3 (a three-element and an empty List), `for s in [String("a"), String("bcd")]:` 16,14 is 1,2. A raising call's error check at the head is a decision too (no rule drops it there: `__next__`'s bare `i1` would match one), so a raise never taken reads as an arm not covered, never as a pass. A select at the head is refused |
@@ -398,8 +400,9 @@ source decision gives one `BRDA:<line>,<col>:<kind>:<n>/<N>,<arm>,<count>`
 per arm: `<kind>` is `br`, `select`, `switch`, `try` or `rhs`; `<N>` is how many
 decisions of that kind one copy of a function (one LLVM function, or one
 inlined copy of it) holds at that location, and `<n>` which one, in IR
-order: Mojo puts `if` and `elif` on one location (`branchlib`'s
-`4,5:br:0/3`, `1/3`, `2/3`). Arms are numbered 0, 1, ... in the order of
+order: an `if` with an `elif` in a `comptime for` of three iterations is
+three decisions at the `if`'s location (`branchlib`'s `unrolled.mojo`,
+`10,9:br:0/3`, `1/3`, `2/3`). Arms are numbered 0, 1, ... in the order of
 LLVM's weights (true first for `br` and `select`, the default first for a
 `switch`), not named true and false; a `try` decision's are returned (0)
 and raised (1). The `<n>`-th of every copy (generic
@@ -504,8 +507,8 @@ or not joining them, refuses an and/or whose result no test reads: which
 phi its result is cannot be told, so it is not read as untested (a test of
 a candidate reads it as before, and such a phi is refused only when no
 candidate is). A value `and`/`or` (not `i1`) has no right operand that
-decides. Since an `elif` carries its `if`'s location, its records name the
-`if`'s line.
+decides. An `elif`'s records name the `elif`'s own line, where Mojo 1.2.0
+puts its branch.
 
 Known shapes, with what each gives:
 
@@ -515,9 +518,10 @@ Known shapes, with what each gives:
   Accepted. An `and`/`or` in such a condition is then never tested, and is
   its own two arms (above).
 - `<n>/<N>` numbers the decisions of one kind at one location in IR order.
-  It cannot tell an `elif` (Mojo gives it the `if`'s location) from a second
-  copy of one decision the optimizer made inside one function (loop
-  unrolling, jump threading). Such a copy gets its own `<n>` and its own
+  It cannot tell the copies of an `if` with an `elif` in a `comptime for`
+  body (one per iteration, all at that location) from a second copy of one
+  decision the optimizer made inside one function (loop unrolling, jump
+  threading). Such a copy gets its own `<n>` and its own
   counts, so the original's arms look less taken than they are: the error is
   a false "arm not covered", never a silent pass. If two copies of a
   function disagree on `<N>` the action fails (above).

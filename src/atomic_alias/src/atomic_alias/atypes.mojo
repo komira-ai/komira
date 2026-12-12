@@ -12,7 +12,7 @@
 #     1.0.0   struct Atomic[dtype: DType, *, scope: StringSpan[ImmStaticOrigin]]
 #     1.1.0   struct Atomic[T: Deinitable & Movable, *, scope: StringSpan[...]]
 #
-# The tree builds with Mojo 1.1.0, so the rows spell `Atomic[Int64]` and
+# The tree builds with Mojo 1.2.0, so the rows spell `Atomic[Int64]` and
 # friends; 1.0.0 refuses that spelling. Keeping every spelling in this file
 # bounds a later change of the parameter to these six lines instead of every
 # call site. Each row is the `Atomic` type itself, not a wrapper, so no

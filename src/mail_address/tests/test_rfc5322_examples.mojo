@@ -110,6 +110,19 @@ def test_a_1_3_group_addresses() raises:
     assert_equal(len(cc[0].group().members()), 0)
     assert_equal(format_address_list(cc), "Undisclosed recipients:;")
 
+    # One element formats as it does inside its list: a group as
+    # `name:members;` (`name:;` when empty), a mailbox as itself.
+    var group_text = (
+        "A Group:Ed Jones <c@a.test>, joe@where.test, John <jdoe@one.test>;"
+    )
+    assert_equal(to[0].format(), group_text)
+    assert_equal(g.format(), group_text)
+    assert_equal(cc[0].format(), "Undisclosed recipients:;")
+    assert_equal(cc[0].group().format(), "Undisclosed recipients:;")
+    var single = parse_address_list(" joe@where.test")
+    assert_false(single[0].is_group())
+    assert_equal(single[0].format(), "joe@where.test")
+
 
 def test_a_2_reply_messages() raises:
     var reply_to = parse_address_list(

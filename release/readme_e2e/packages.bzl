@@ -11,7 +11,7 @@ built says another.
 NAMESPACE = "komira-ai"
 
 # The compiler the packages are built for (`mojo` of each package's `mojo_conda`).
-MOJO = "1.1.0"
+MOJO = "1.2.0"
 
 # The pinned mopm the e2e installs with. It must have `mopm add --overlay`; one that lacks it fails every
 # target of //release/readme_e2e/verify at its install step, naming the option. It is the mopm every package
