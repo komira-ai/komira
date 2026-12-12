@@ -13,7 +13,8 @@
 # BLOB, non-ASCII text), a row of NULLs, a row of the other sign and the empty
 # string, and a row of text holding a TAB, a line feed and double quotes. Every
 # value is one both komira's reader and DuckDB's `sqlite_scanner` read: a
-# column holds values of the storage class its declared type takes, and the
+# column holds values of the storage class its declared type takes (the
+# BOOLEAN column the integers 0 and 1, as SQLite stores a boolean), and the
 # columns that take a number are never given a whole-number REAL (SQLite would
 # store it as an INTEGER there). A failed statement ends the program with an
 # error, so the build action fails.
@@ -58,7 +59,7 @@ def _statements() -> List[String]:
             " 'clob text', 'text value',"
             " X'00112233445566778899aabbccddeeff', X'cafe', 0.5, 1.5, 2.25,"
             " 3.75, 12.5, 7.25, 42, '2026-12-02', '2026-12-02 03:04:05',"
-            " '2026-12-02 03:04:05', '2026-12-02 03:04:05', 'true',"
+            " '2026-12-02 03:04:05', '2026-12-02 03:04:05', 1,"
             " '{\"a\":1}')"
         )
     )
@@ -70,7 +71,7 @@ def _statements() -> List[String]:
             " X'00', 1e10, -0.001, 1.7976931348623157e308, 1e-300,"
             " 99999999.99, -0.125, 9223372036854775807, '2000-02-29',"
             " '2000-02-29 23:59:59.123456', '1969-12-31 23:59:59.25',"
-            " '2026-12-31 12:00:00.5', 'false', '[1,2]')"
+            " '2026-12-31 12:00:00.5', 0, '[1,2]')"
         )
     )
     out.append(
@@ -86,7 +87,7 @@ def _statements() -> List[String]:
             " '', '', '', '', X'0102030405060708090a0b0c0d0e0f10', X'7f',"
             " 0.0, -1.5, -2.5e-5, -3.25, -0.5, 0.5, 0, '1969-12-31',"
             " '1969-12-31 00:00:00', '1969-12-31 00:00:00',"
-            " '1969-12-31 00:00:00', 'null', '{}')"
+            " '1969-12-31 00:00:00', 0, '{}')"
         )
     )
     out.append(
@@ -96,7 +97,7 @@ def _statements() -> List[String]:
             " X'00000000000000000000000000000000', X'ab', 1234.5678, 0.1,"
             " 1e-7, 123456.789, 1234.56, -3.5, 7, '2026-12-05',"
             " '2026-12-05 00:00:01', '2026-12-05 00:00:01.000001',"
-            " '2026-12-05 23:59:59', 'yes', '\"s\"')"
+            " '2026-12-05 23:59:59', 1, '\"s\"')"
         )
     )
     return out^
