@@ -51,9 +51,10 @@ whole-number REAL (SQLite stores it as an INTEGER).
   `blobs.tsv`;
 - `tests/test_sqlite_scan_parity.mojo` reads the table through
   `sqlite_table_resolver` (`build_binding`, then `open_scan`) and compares the
-  Arrow type of each column with DuckDB's (`BIGINT` int64, `BOOLEAN` bool, `VARCHAR` utf8,
-  `BLOB` binary, `DOUBLE` float64, `DATE` date32, `TIMESTAMP` timestamp[us])
-  and each value with DuckDB's text of it, by value; it also holds the types to
+  Arrow type of each column with DuckDB's (`BIGINT` int64, `BOOLEAN` bool,
+  `VARCHAR` utf8, `BLOB` binary, `DOUBLE` float64, `DATE` date32, `TIMESTAMP`
+  timestamp[us]; for `c_boolean`, the type of DuckDB's cast, below) and each
+  value with DuckDB's text of it, by value; it also holds the types to
   the table above and the int64 limits, the BOOLEAN column and the NULL row by
   their own text.
 

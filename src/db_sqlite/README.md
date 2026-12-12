@@ -32,7 +32,9 @@ value whose storage class its column does not take is refused by name
 read (`DATABASE_VALUE_UNREPRESENTABLE`). SQLite stores a boolean as the integer
 0 or 1, so a BOOLEAN column reads 0 as false and 1 as true; any other integer
 is `DATABASE_VALUE_UNREPRESENTABLE` and any other storage class (a text such as
-`'true'`) `DATABASE_VALUE_TYPE_MISMATCH`, each naming the column and the row. Unlike `SqliteDatabase`, it reads a
+`'true'`) `DATABASE_VALUE_TYPE_MISMATCH`, each naming the column and the row.
+`SqliteDatabase` binds a bool as the text `'true'` or `'false'`, so a BOOLEAN
+column it wrote is refused by this reader. Unlike `SqliteDatabase`, it reads a
 16-byte BLOB as bytes, not as a UUID. `columns=` (a table only) reads just the
 listed columns, in the given order; a name that is not a column of the table is
 `DATABASE_SCHEMA_CHANGED`. `args=` binds a list of `SqliteArg` values

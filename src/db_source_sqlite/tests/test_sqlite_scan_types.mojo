@@ -40,7 +40,7 @@ def test_every_declared_type_row_is_learned_and_read() raises:
         String(
             "INSERT INTO t VALUES (7, 8, 'v', 'c', 't', x'0102', x'03', 1.5,"
             " 2.5, 3.5, 4.25, 5.5, '2026-12-01', '2026-12-01 10:00:00',"
-             " '2026-12-01 10:00:00', '2026-12-01 10:00:00', 1, 9, 10,"
+            " '2026-12-01 10:00:00', '2026-12-01 10:00:00', 1, 9, 10,"
             " '{\"a\":1}')"
         ),
     ]
@@ -140,6 +140,44 @@ def test_a_null_in_every_declared_type_reads_as_null() raises:
     assert_equal(opened.num_rows(), 1)
     for i in range(7):
         assert_true(opened.batches[][0].column_at(i).is_null_at(0))
+
+
+def test_a_boolean_value_other_than_0_or_1_is_refused_at_open() raises:
+    """The reader's refusal of a BOOLEAN column's value reaches the open
+    unchanged, naming the column and the row."""
+    var path = mkdtemp() + "/flags.db"
+    var ddl: List[String] = [
+        String("CREATE TABLE t (id INTEGER, paid BOOLEAN)"),
+        String("INSERT INTO t VALUES (1, 1)"),
+        String("INSERT INTO t VALUES (2, 'true')"),
+        String("CREATE TABLE u (id INTEGER, paid BOOLEAN)"),
+        String("INSERT INTO u VALUES (1, 2)"),
+    ]
+    _exec_all(path, ddl)
+    var r = sqlite_table_resolver(0)
+    var expected: List[String] = [
+        String("DATABASE_VALUE_TYPE_MISMATCH: read sqlite:")
+        + path
+        + " table=t column=paid row=2: declared as 'BOOLEAN' (BOOLEAN), found"
+        " a value of storage class text",
+        String("DATABASE_VALUE_UNREPRESENTABLE: read sqlite:")
+        + path
+        + " table=u column=paid row=1: a BOOLEAN value is an integer other"
+        " than 0 and 1",
+    ]
+    var tables: List[String] = ["t", "u"]
+    for i in range(len(tables)):
+        var params = ScanParams()
+        params.put_str("path", String(path))
+        params.put_str("table", tables[i])
+        var b = r.build_binding(params)
+        assert_true(b.schema.field_arrow_type(1) == ArrowType.BOOL)
+        var got = String("<no error>")
+        try:
+            _ = r.open_scan(ScanRequest(b^))
+        except e:
+            got = String(e)
+        assert_equal(got, expected[i])
 
 
 def main() raises:

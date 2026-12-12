@@ -5,7 +5,9 @@ docs/design/database_source.md). Checked:
 
 - `read_sql_table`: every column type the type table maps (INTEGER, TEXT,
   REAL, BLOB, DATE, TIMESTAMP and a NULL of each) comes back as the Arrow type
-  and the value it should; `columns` selects columns in the order given; the
+  and the value it should; a BOOLEAN column's stored 0, 1 and NULL come back
+  as a bool column of False, True and None, and any other value in it raises
+  when the frame runs, naming the column and the row; `columns` selects columns in the order given; the
   table's name is matched without regard to ASCII case; a frame runs again and
   reads the rows the table holds then;
 - `read_sql` routes a name that is a table to a table read and any other text,
@@ -491,6 +493,29 @@ def test_a_value_that_is_not_its_columns_type_raises_only_when_the_frame_runs():
             lambda: komira.read_sql("m", con(path), session=s).materialize().to_arrow(),
             "DATABASE_VALUE_TYPE_MISMATCH",
             message,
+        )
+
+
+def test_a_boolean_column_reads_as_bool_and_refuses_any_other_value_when_the_frame_runs():
+    with work() as (s, d, _):
+        path = os.path.join(d, "flags.db")
+        run_sql(
+            path,
+            "CREATE TABLE f(id INTEGER, ok BOOLEAN)",
+            "INSERT INTO f VALUES (1, 1), (2, 0), (3, NULL)",
+            "CREATE TABLE g(id INTEGER, ok BOOLEAN)",
+            "INSERT INTO g VALUES (1, 0), (2, 'true')",
+        )
+        df = komira.read_sql_table("f", con(path), session=s)
+        assert df.dtypes == {"id": "int64", "ok": "bool"}, df.dtypes
+        assert rows_of(df) == [{"id": 1, "ok": True}, {"id": 2, "ok": False}, {"id": 3, "ok": None}]
+        bad = komira.read_sql_table("g", con(path), session=s)
+        assert bad.dtypes == {"id": "int64", "ok": "bool"}, bad.dtypes
+        failed_in_stream(
+            lambda: bad.materialize().to_arrow(),
+            "DATABASE_VALUE_TYPE_MISMATCH",
+            f"DATABASE_VALUE_TYPE_MISMATCH: read sqlite:{path} table=g column=ok row=2: "
+            "declared as 'BOOLEAN' (BOOLEAN), found a value of storage class text",
         )
 
 

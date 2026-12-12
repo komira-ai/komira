@@ -121,6 +121,73 @@ def test_zero_one_and_null_read_as_false_true_and_null() raises:
     assert_equal(_cells(e, 3), "true\nfalse\ntrue\n--\n")
 
 
+def test_bool_is_matched_after_every_other_row_of_the_table() raises:
+    """BOOL is the last row before "anything else": a declared type that also
+    holds INT, CHAR, BLOB, REAL, DATE or TIME has that row's type."""
+    var path = _db_file("order.db")
+    var ddl: List[String] = [
+        String(
+            "CREATE TABLE t (a BOOLEAN TINYINT(1), b BOOL TEXT, c BOOLBLOB, d"
+            " BOOL REAL, e BOOLEAN DATE, f BOOL TIME)"
+        ),
+    ]
+    _exec_all(path, ddl)
+    var r = SqliteTableReader(path, table=String("t"), batch_rows=10, busy_timeout_ms=0)
+    var s = r.schema()
+    var want: List[ArrowType] = [
+        ArrowType.INT64,
+        ArrowType.STRING,
+        ArrowType.BINARY,
+        ArrowType.FLOAT64,
+        ArrowType.DATE32,
+        ArrowType.TIMESTAMP_US,
+    ]
+    assert_equal(s.num_columns(), len(want))
+    for i in range(len(want)):
+        assert_true(
+            s.field_arrow_type(i) == want[i],
+            String("column ") + s.field_name(i) + " has the type of the earlier row",
+        )
+
+
+def test_a_refusal_names_the_boolean_column_of_a_projected_read_and_its_row() raises:
+    """In a table of several columns read through `columns=` (reordered) with
+    a limit, the refusal names the BOOLEAN column, not the column at its index
+    in the table, and the row's number in the read."""
+    var path = _db_file("mixed.db")
+    var ddl: List[String] = [
+        String("CREATE TABLE t (id INTEGER, name TEXT, paid BOOLEAN)"),
+        String("INSERT INTO t VALUES (1, 'a', 1)"),
+        String("INSERT INTO t VALUES (2, 'b', 0)"),
+        String("INSERT INTO t VALUES (3, 'c', 'yes')"),
+        String("INSERT INTO t VALUES (4, 'd', 'no')"),
+    ]
+    _exec_all(path, ddl)
+    var wanted: List[String] = ["paid", "id"]
+    var r = SqliteTableReader(
+        path,
+        table=String("t"),
+        columns=Optional[List[String]](wanted^),
+        limit=3,
+        batch_rows=2,
+        busy_timeout_ms=0,
+    )
+    var first = r.next_batch()
+    assert_equal(first.take().num_rows(), 2)
+    var refused = String("<no error>")
+    try:
+        _ = r.next_batch()
+    except e:
+        refused = String(e)
+    assert_equal(
+        refused,
+        String("DATABASE_VALUE_TYPE_MISMATCH: read sqlite:")
+        + path
+        + " table=t column=paid row=3: "
+        + _class_reason("text"),
+    )
+
+
 def test_a_query_reads_a_boolean_column_of_its_table_as_bool() raises:
     """A query's column that is a BOOLEAN table column keeps its declared
     type; a refusal there names no table."""

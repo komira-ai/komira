@@ -58,8 +58,9 @@
 # it reaches its end or its limit, or when the reader is destroyed.
 #
 # MESSAGES. `<CODE>: <operation> sqlite:<path> [table=<t>] [column=<c>
-# [row=<n>]]`, then a reason (the row only for a BOOLEAN column's value). A message carries SQLite's result code, never SQLite's error text
-# and never a value of a row.
+# [row=<n>]]`, then a reason (the row only for a BOOLEAN column's value). A
+# message carries SQLite's result code, never SQLite's error text and never a
+# value of a row.
 # =============================================================================
 
 from std.memory import UnsafePointer
