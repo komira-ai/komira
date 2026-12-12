@@ -16,7 +16,8 @@
 # everything that depends on them in the check set; or `komira//ci:pr`, the
 # whole check set, when a changed file cannot be mapped. The mapping is
 # buildrules' selector library (`rules/affected`, pinned by `.buckconfig`
-# `[external_cell_buildrules]`); this script passes it the data of rules.bzl.
+# `[external_cell_buildrules]`); this script passes it the data of rules.bzl
+# and its graph with the root markers mapped (`selector_graph`, below).
 # It FAILS, naming why, when:
 #   - the change drops a coverage hold (a hold is never dropped),
 #   - the change names no file (EMPTY),
@@ -34,10 +35,16 @@
 # paths of their row: a WIDENED answer is DEFAULT (the check set without their
 # roots) and an AFFECTED one loses what depends on them.
 #
+# A root marker of the aggregate's package (ci/roots/, ci/test_roots/) selects the root it
+# names and the checks that read the markers, not the whole check set (root_markers.bzl):
+# the script runs the library over its graph with the markers answered that way. Any other
+# file of `ci/` still widens.
+#
 # The script lives in this cell because the library answers for the cell of the
 # script that is run: `ctx.cell_root()` and the owner query are this cell's.
 
-load("@buildrules//rules/affected:defs.bzl", "affected_config", "affected_impl", "held_config")
+load("@buildrules//rules/affected:defs.bzl", "affected_answer", "affected_config", "affected_output", "held_config", "make_graph", "without_left_out")
+load(":root_markers.bzl", "with_root_markers")
 load(":rules.bzl", "AGGREGATE", "DEFAULT", "EXCLUDED", "HEAVY", "INERT", "UNIVERSE", "WIDEN")
 
 CONFIG = affected_config(
@@ -55,8 +62,38 @@ CONFIG = affected_config(
     where = struct(excluded = "rules.bzl EXCLUDED", heavy = "rules.bzl HEAVY"),
 )
 
+# The library's `--format` values (its README, "Output"). Its own check, `format_refusal`, is
+# not among the names its defs.bzl exports, so the refusal is written here with its text.
+FORMATS = ["labels", "json"]
+
+def selector_graph(g):
+    """The graph the selector answers over: the library's facade `g` with the root markers
+    mapped (root_markers.bzl). With an `--aggregate` in another package the two of `ci/` count
+    as readers of the markers, which only adds them to an answer."""
+    return with_root_markers(g, [CONFIG.aggregate, CONFIG.default])
+
+def selector_answer(changed, g, drop_excluded, held, head, aggregate):
+    """The library's answer for the changed files over `selector_graph(g)`: what `_impl` prints
+    from, and what root_marker_cases.bxl holds over table graphs and the real one."""
+    return affected_answer(CONFIG, [c for c in changed if c], selector_graph(g), drop_excluded, [l for l in held if l], head, aggregate)
+
 def _impl(ctx):
-    affected_impl(ctx, CONFIG)
+    # The library's `affected_impl` (which takes no graph from its caller), over `selector_answer`:
+    # the same arguments, log, failures and stdout.
+    a = ctx.cli_args
+    if a.format not in FORMATS:
+        fail("affected: --format is `labels` or `json`, not `{}`".format(a.format))
+    aggregate = a.aggregate or CONFIG.aggregate
+    g = make_graph(ctx, a.scope or CONFIG.universe, aggregate.split(":")[0] + ":")
+    left_out = [p for p, _ in CONFIG.excluded]
+    r = selector_answer(a.changed, g, lambda targets: without_left_out(ctx, targets, left_out), a.held, a.head, aggregate)
+    out = affected_output(r, a.format)
+    for line in out.log:
+        print(line)
+    if out.failure:
+        fail(out.failure)
+    for line in out.stdout:
+        ctx.output.print(line)
 
 affected = bxl_main(
     impl = _impl,
