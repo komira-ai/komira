@@ -12,11 +12,14 @@ literal and `len` for `len()`.
 
 The types are polars 1.44.2's where the engine can give them (komira/pl/
 _types.py): a sum keeps polars' type for a signed or a float input, `mean`,
-`median`, `std` and `var` of a Float32 are Float32, an int literal beside an
-Int32 column gives an Int32, and a bare int literal is an Int32. A count, `len()`
-and `str.len_chars()` are Int64 where polars gives UInt32, as is the sum of a
-boolean or a UInt32 column. The sum of no values is 0 (ruling 10). `/` is true
-division, and `//` and `%` floor as Python does (ruling 9).
+`median`, `quantile`, `std` and `var` of a Float32 are Float32, an int
+literal beside an Int32 column gives an Int32, and a bare int literal is an
+Int32. A count, `len()` and `str.len_chars()` are Int64 where polars gives
+UInt32, as is the sum of a boolean or a UInt32 column. The sum of no values
+is 0 (ruling 10). `/` is true division, and `//` and `%` floor as Python does
+(ruling 9). `quantile` interpolates linearly, SQL's `quantile_cont`, and
+takes only `interpolation="linear"`: polars' default, "nearest", and its
+other methods are refused by name.
 """
 
 from __future__ import annotations
@@ -108,6 +111,8 @@ _STATISTICS = {
     "std": "stddev_samp",
     "var": "var_samp",
 }
+# The engine aggregate of `std` and `var` for ddof=0, the population ones.
+_POPULATION = {"std": "stddev_pop", "var": "var_pop"}
 
 
 def _lower_value(value: object, scope) -> Node:
@@ -513,12 +518,19 @@ class Expr:
         return Expr(lower, name, True)
 
     def _statistic(self, verb: str, ddof: object = None) -> Expr:
-        if ddof is not None and (isinstance(ddof, bool) or ddof != 1):
-            raise UnsupportedOperation(f"{verb}: ddof={ddof!r} is not supported; only ddof=1 is")
+        func = _STATISTICS[verb]
+        if ddof is not None:
+            if isinstance(ddof, bool) or ddof not in (0, 1):
+                raise UnsupportedOperation(
+                    f"{verb}: ddof={ddof!r} is not supported; use ddof=1, the sample {verb}, "
+                    f"or ddof=0, the population {verb}"
+                )
+            if ddof == 0:
+                func = _POPULATION[verb]
 
         def build(arg, found):
             finish = (lambda ref: Cast(ref, "float32")) if found == "float32" else _same
-            return Agg(_STATISTICS[verb], (_wide(arg, found),)), finish
+            return Agg(func, (_wide(arg, found),)), finish
 
         return self._aggregate(verb, build)
 
@@ -531,12 +543,28 @@ class Expr:
         return self._statistic("median")
 
     def std(self, ddof: int = 1) -> Expr:
-        """The sample standard deviation (`ddof=1`)."""
+        """The standard deviation: the sample one (`ddof=1`) or the population
+        one (`ddof=0`); null over no values, and over one value for ddof=1."""
         return self._statistic("std", ddof)
 
     def var(self, ddof: int = 1) -> Expr:
-        """The sample variance (`ddof=1`)."""
+        """The variance: the sample one (`ddof=1`) or the population one
+        (`ddof=0`); null over no values, and over one value for ddof=1."""
         return self._statistic("var", ddof)
+
+    def quantile(self, quantile: float, interpolation: str = "nearest") -> Expr:
+        """The `quantile` quantile, by linear interpolation between the two
+        nearest values (SQL's `quantile_cont`); null over no values.
+        `quantile` is a number from 0 to 1. Only `interpolation="linear"` is
+        supported: polars' default, "nearest", and its other methods are
+        refused by name, so write `quantile(q, interpolation="linear")`."""
+        fraction = Lit(check_fraction(quantile, interpolation))
+
+        def build(arg, found):
+            finish = (lambda ref: Cast(ref, "float32")) if found == "float32" else _same
+            return Agg("quantile_cont", (_wide(arg, found), fraction)), finish
+
+        return self._aggregate("quantile", build)
 
     # ---- windows (komira/pl/_window.py) ---------------------------------------------
 
@@ -940,6 +968,25 @@ class ExprStringNameSpace:
 def _need_text(verb: str, what: str, value: object) -> None:
     if not isinstance(value, builtins.str):
         raise TypeError(f"{verb}: {what} must be a str, not {type(value).__name__}")
+
+
+def check_fraction(quantile: object, interpolation: object) -> float:
+    """`quantile`'s fraction once checked, as a float: a number from 0 to 1,
+    interpolated linearly (SQL's `quantile_cont`), the one method served."""
+    if isinstance(quantile, Expr):
+        raise UnsupportedOperation(
+            "quantile: a fraction given as an expression is not supported; give a number from 0 to 1"
+        )
+    if isinstance(quantile, bool) or not isinstance(quantile, (int, float)):
+        raise TypeError(f"quantile: the fraction must be a number from 0 to 1, not {type(quantile).__name__}")
+    if not 0 <= quantile <= 1:
+        raise ValueError(f"quantile should be between 0.0 and 1.0, not {quantile!r}")
+    if interpolation != "linear":
+        raise UnsupportedOperation(
+            f"quantile: interpolation={interpolation!r} is not supported; only 'linear' is, SQL's "
+            f"quantile_cont: write quantile({quantile!r}, interpolation='linear')"
+        )
+    return float(quantile)
 
 
 def concat_str(

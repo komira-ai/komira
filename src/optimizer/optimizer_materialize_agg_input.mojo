@@ -23,7 +23,8 @@
 #
 # Slot coverage:
 #   - slot 0 (`child`): unary aggs (SUM, COUNT, MIN, MAX, MEAN, STDDEV_SAMP).
-#   - slot 1 (`child1`): bivariate aggs (CORR, COVAR).
+#   - slot 1 (`child1`): bivariate aggs (CORR, COVAR). QUANTILE_CONT's slot 1
+#     is its fraction, a parameter: a literal there is kept, not lifted.
 #   - slot 2 (`child2`) / slot 3 (`child3`): aggs with three or four inputs.
 # All 4 slots scanned uniformly; empty (None) slots skipped cleanly.
 #
@@ -43,7 +44,10 @@ from plan_expr.expr import (
     EXPR_COL_IDX,
     EXPR_ALIAS,
 )
-from plan_expr.agg_expr import AggExpr
+from plan_expr.agg_expr import (
+    AGG_QUANTILE_CONT,
+    AggExpr,
+)
 from plan_ir.logical_plan import (
     LogicalPlan,
     ExprArray,
@@ -84,6 +88,20 @@ def _is_trivially_resolvable(expr: Expr) -> Bool:
     if expr.tag == EXPR_ALIAS:
         return _is_trivially_resolvable(expr.alias_child_ref())
     return False
+
+
+def _slot1_stays(func: UInt8, expr: Expr) -> Bool:
+    """True if an aggregate's slot 1 (`child1`) is kept as it is: a column
+    reference the aggregate resolves itself, or the literal fraction of a
+    QUANTILE_CONT. The fraction is a parameter the sink reads once, when it is
+    built, not an input column; lifted into `__agg_in_<n>` it reaches the sink
+    as a column reference, which the sink refuses as "takes a constant
+    fraction, not an expression". A fraction that is not a literal is lifted
+    like any derived input, and the sink refuses it by name.
+    """
+    if _is_trivially_resolvable(expr):
+        return True
+    return func == AGG_QUANTILE_CONT and expr.is_literal()
 
 
 # =============================================================================
@@ -143,9 +161,11 @@ def _note_retained_slot(
 
     Returns False — meaning the caller must DECLINE to narrow — only for a
     retained slot that cannot be resolved to a name. An EMPTY slot is nothing to
-    read, and a NON-trivial slot is about to be LIFTED into `__agg_in_<n>` (its
-    source columns are reached through the derived expr, which is appended to
-    the project whole), so neither contributes a passthrough.
+    read, and a NON-trivial slot is either about to be LIFTED into
+    `__agg_in_<n>` (its source columns are reached through the derived expr,
+    which is appended to the project whole) or is a QUANTILE_CONT's literal
+    fraction kept in place (`_slot1_stays`), which reads no column; so none
+    of them contributes a passthrough.
     """
     if not slot:
         return True
@@ -273,7 +293,7 @@ def _maybe_insert_materialize_project(mut plan: LogicalPlan) raises:
             if not _is_trivially_resolvable(agg_arr[i].child.value()):
                 rewrite_count += 1
         if agg_arr[i].child1:
-            if not _is_trivially_resolvable(agg_arr[i].child1.value()):
+            if not _slot1_stays(agg_arr[i].func, agg_arr[i].child1.value()):
                 rewrite_count += 1
         if agg_arr[i].child2:
             if not _is_trivially_resolvable(agg_arr[i].child2.value()):
@@ -318,7 +338,7 @@ def _maybe_insert_materialize_project(mut plan: LogicalPlan) raises:
         # Slot 1 (`child1`)
         if rewritten.child1:
             ref slot1_expr = rewritten.child1.value()
-            if not _is_trivially_resolvable(slot1_expr):
+            if not _slot1_stays(rewritten.func, slot1_expr):
                 var fresh = String("__agg_in_") + String(fresh_seq)
                 fresh_seq += 1
                 derived_exprs.append(

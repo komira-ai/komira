@@ -1408,6 +1408,28 @@ python_binding_test(
     ],
 )
 
+# The median, the standard deviation, the variance and the quantile of the
+# pandas- and polars-shaped frames (test_frame_statistics_answers.py), every
+# spelling of each, against the answers the pinned DuckDB committed for a
+# table with NULLs, an odd and an even group, a group of one value, a group of
+# only NULLs and no row: both files are the build outputs of
+# //src/tests/helpers/komira_test_oracle:frame_stats, staged at
+# <lib-dir>/frame_stats/, so the test runs no DuckDB itself.
+python_binding_test(
+    name = "frame_statistics_answers_test",
+    src = "test_frame_statistics_answers.py",
+    data = {
+        "frame_stats/answers.parquet": "komira//src/tests/helpers/komira_test_oracle:frame_stats[answers.parquet]",
+        "frame_stats/stats.parquet": "komira//src/tests/helpers/komira_test_oracle:frame_stats[stats.parquet]",
+        "libkomira": LIBKOMIRA,
+    },
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+)
+
 # The notebook display (komira/_display.py), with no library: a frame shows its
 # names over their types, equal to fixtures/display/frame.html, and calls
 # nothing on its session; a result shows its rows, equal to

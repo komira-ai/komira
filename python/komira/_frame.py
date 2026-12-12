@@ -19,9 +19,9 @@ older than ABI 1.12). No SQL text is written or read anywhere on this path.
   will, so `columns`, `dtypes`, `repr` and the notebook display
   (`_repr_html_`, the names and types) run nothing, and an unknown column is
   a `KeyError` at the verb that names it.
-- `groupby` gives a `GroupBy`, and `agg`, `sum`, `mean`, `median`, `std`,
-  `var`, `min`, `max`, `count` and `nunique` reduce the whole frame to one
-  row; each builds one aggregate node (komira/_groupby.py).
+- `groupby` gives a `GroupBy`, and `agg`, `sum`, `mean`, `median`,
+  `quantile`, `std`, `var`, `min`, `max`, `count` and `nunique` reduce the
+  whole frame to one row; each builds one aggregate node (komira/_groupby.py).
   `drop_duplicates` builds a distinct over every column, and over a `subset`
   of them, as `duplicated` does, a window per value (komira/_windows.py).
   `resample(rule, on=column)` gives a `GroupBy` by the day, week or month of
@@ -881,19 +881,48 @@ class DataFrame:
         """One row: the median of each column, as float64."""
         return self._reduce("median", axis, skipna, numeric_only)
 
+    def quantile(
+        self,
+        q: float = 0.5,
+        axis: int | str = 0,
+        numeric_only: bool = False,
+        interpolation: str = "linear",
+        method: str = "single",
+    ) -> DataFrame:
+        """One row: the `q` quantile of each column, as float64, by linear
+        interpolation between the two nearest values (SQL's
+        `quantile_cont`). `q` is one number from 0 to 1; a list of fractions,
+        another interpolation and `method="table"` are refused by name."""
+        q = _groupby.check_quantile(
+            q,
+            interpolation,
+            "quantile",
+            "quantile() of several fractions gives a frame indexed by them in pandas, and a komira frame "
+            "has no index: ask for one fraction at a time, as quantile(0.25)",
+        )
+        if method != "single":
+            raise UnsupportedOperation(
+                f"quantile(method={method!r}) is not supported: only 'single', a quantile of each column "
+                "on its own, is"
+            )
+        _groupby._check_axis(axis, "quantile")
+        return _groupby.reduce_frame(self, "quantile", numeric_only, q=q)
+
     def std(
         self, axis: int | str = 0, skipna: bool = True, ddof: int = 1, numeric_only: bool = False
     ) -> DataFrame:
-        """One row: the sample standard deviation (ddof=1) of each column."""
-        _groupby._check_ddof(ddof, "std")
-        return self._reduce("std", axis, skipna, numeric_only)
+        """One row: the standard deviation of each column, the sample one
+        (`ddof=1`) or the population one (`ddof=0`); another ddof is refused."""
+        ddof = _groupby._check_ddof(ddof, "std")
+        return self._reduce("std", axis, skipna, numeric_only, ddof)
 
     def var(
         self, axis: int | str = 0, skipna: bool = True, ddof: int = 1, numeric_only: bool = False
     ) -> DataFrame:
-        """One row: the sample variance (ddof=1) of each column."""
-        _groupby._check_ddof(ddof, "var")
-        return self._reduce("var", axis, skipna, numeric_only)
+        """One row: the variance of each column, the sample one (`ddof=1`)
+        or the population one (`ddof=0`); another ddof is refused."""
+        ddof = _groupby._check_ddof(ddof, "var")
+        return self._reduce("var", axis, skipna, numeric_only, ddof)
 
     def min(self, axis: int | str = 0, skipna: bool = True, numeric_only: bool = False) -> DataFrame:
         """One row: the least value of each column, of its type."""
@@ -916,10 +945,10 @@ class DataFrame:
         _groupby._check_dropna(dropna, "nunique")
         return _groupby.reduce_frame(self, "nunique")
 
-    def _reduce(self, how: str, axis: object, skipna: object, numeric_only: bool) -> DataFrame:
+    def _reduce(self, how: str, axis: object, skipna: object, numeric_only: bool, ddof: int = 1) -> DataFrame:
         _groupby._check_axis(axis, how)
         _groupby._check_skipna(skipna, how)
-        return _groupby.reduce_frame(self, how, numeric_only)
+        return _groupby.reduce_frame(self, how, numeric_only, ddof=ddof)
 
     def drop_duplicates(
         self,

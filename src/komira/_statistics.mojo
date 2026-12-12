@@ -1,0 +1,67 @@
+"""The statistics of a LazyFrame's aggregates: `median()`, `std(ddof)`,
+`var(ddof)` and `quantile(q, interpolation)`, as komira's Python frames
+build them (python/komira/pl/_expr.py).
+
+Each is a nullable float64 aggregate over Int64 and Float64: `median` is
+MEDIAN, `std` STDDEV_SAMP (ddof=1, the default) or STDDEV_POP (ddof=0), `var`
+VAR_SAMP or VAR_POP, and `quantile` QUANTILE_CONT, linear interpolation, its
+fraction the aggregate's second slot (`_plan`).
+
+Refused by name, with the message Python's komira.pl gives: a `ddof` that is
+neither 0 nor 1 and an interpolation other than "linear", polars' default
+"nearest" included (EXPRESSION_UNSUPPORTED); a fraction outside 0 to 1
+(ARGUMENT_INVALID); and a statistic over rows, inside `over` or beside a
+column, which no window function of the engine computes
+(EXPRESSION_UNSUPPORTED).
+"""
+
+from komira_error import KomiraError
+from plan_proto.plan_vocabulary import AggFn
+
+from ._plan import _agg_name, describe, output_name
+from ._types import invalid, unsupported
+from .expr import Expr
+
+
+def is_statistic(op: Int) -> Bool:
+    """Whether `op` is a nullable float64 aggregate: `mean` or a statistic."""
+    return op == AggFn.AGG_MEAN or has_no_window(op)
+
+
+def has_no_window(op: Int) -> Bool:
+    """Whether `op` is a statistic no window function of the engine computes."""
+    return (
+        op == AggFn.AGG_MEDIAN
+        or op == AggFn.AGG_QUANTILE_CONT
+        or op == AggFn.AGG_STDDEV_SAMP
+        or op == AggFn.AGG_STDDEV_POP
+        or op == AggFn.AGG_VAR_SAMP
+        or op == AggFn.AGG_VAR_POP
+    )
+
+
+def check_statistic(e: Expr) raises KomiraError:
+    """The arguments of `std`, `var` and `quantile`, refused as the library
+    would not serve them."""
+    var op = e._op
+    if op == AggFn.AGG_QUANTILE_CONT:
+        if not (e._float >= 0.0 and e._float <= 1.0):
+            raise invalid(describe(e) + ": the quantile is a number from 0 to 1, not " + String(e._float))
+        if e._text != "linear":
+            raise unsupported(
+                describe(e) + ": interpolation=\"" + e._text + "\" is not supported; only \"linear\" is, SQL's quantile_cont: write quantile(q, interpolation=\"linear\")"
+            )
+    elif _agg_name(op) == "std" or _agg_name(op) == "var":
+        if e._int != 0 and e._int != 1:
+            raise unsupported(
+                describe(e) + ": ddof=" + String(e._int) + " is not supported; use ddof=1, the sample " + _agg_name(op) + ", or ddof=0, the population " + _agg_name(op)
+            )
+
+
+def refuse_window(e: Expr, verb: String) raises KomiraError:
+    """The statistic `e` as a window (inside `over` or beside a column of a
+    row-wise verb), refused as Python's komira.pl refuses it."""
+    if has_no_window(e._op):
+        raise unsupported(
+            verb + ": " + _agg_name(e._op) + "() of \"" + output_name(e) + "\" over rows (a window) is not supported: the plan has no window function for it; aggregate it in group_by().agg(...) and join the result"
+        )

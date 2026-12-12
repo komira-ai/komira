@@ -128,6 +128,12 @@ runs only at a **terminal**:
   `Series` aggregate works inside `assign`, inside `df[...]` and inside `agg`. The number comes from a
   terminal: `df.agg(total=("v", "sum")).materialize()`. This is a departure from pandas (section 8,
   ruling 1).
+  The exceptions are the Series statistics `median()`, `quantile(q)`, `std(ddof=1)` and
+  `var(ddof=1)`: pandas gives a number, so each runs a one-row aggregate (`median`, `quantile_cont`,
+  `stddev_samp` or `stddev_pop`, `var_samp` or `var_pop`) over the Series' frame at once and returns a
+  Python float (NaN when there is no answer, as for a Series with no values). `quantile` takes one
+  `q` in [0, 1] and `interpolation="linear"`; `std` and `var` take `ddof` 0 or 1. A list of fractions,
+  another interpolation, another `ddof` and `skipna=False` are refused by name.
 - **`explain()` returns the engine's render of the plan** (`komira_plan_render`) as text. No SQL text
   exists anywhere on this path (section 3).
 - **The schema is known at every step.** A reader reads the file's schema when it is called, through

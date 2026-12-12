@@ -18,7 +18,10 @@ print(top.materialize().to_arrow().to_pylist())
 # [{'id': 5, 'value': 50.5, 'twice': 101.0}, {'id': 4, 'value': 40.5, 'twice': 81.0}]
 ```
 
-A frame is a plan. No verb runs a query: `materialize()` encodes the plan and
+A frame is a plan. No verb runs a query (the Series statistics `median`,
+`quantile`, `std` and `var`, newer than 0.1.1623, are the exception: like
+pandas each answers a number, so it runs its query when called;
+[Series](series.md)): `materialize()` encodes the plan and
 runs it through the engine's plan entry (`komira_plan_stream_run`, which takes
 no SQL), and returns a `Result`, read once as above. Every call runs the plan
 again. The install test runs this program on the installed wheel.

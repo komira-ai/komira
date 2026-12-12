@@ -6,8 +6,9 @@ literal, and a Bool too for `==` and `!=`), combines with `&`, `|` and `~`,
 computes with `+`, `-`, `*`, `//` and `%` (an Int or Float64 on either side
 is a literal; `//` and `%` floor as Python's do; `+` of two String
 expressions, or of one and a String, joins them, NULL where either is), tests
-a range with `is_between`, renames with `alias`, and aggregates with `sum`, `mean`, `min`, `max`
-(over Int64 and Float64) and `count`; the package's `len()` counts rows.
+a range with `is_between`, renames with `alias`, and aggregates with `sum`,
+`mean`, `median`, `quantile`, `std`, `var`, `min`, `max` (over Int64 and
+Float64) and `count`; the package's `len()` counts rows.
 `is_null`, `is_not_null`, `fill_null` and `cast` handle NULLs and types as
 komira's Python frames do, and so do the string functions under `.str` and
 the temporal ones under `.dt`. `when(...).then(...).otherwise(...)` picks a
@@ -314,7 +315,7 @@ struct Expr(Copyable, Movable):
         return Namespace[StringLiteral[v]() == "dt"](_of=self)
 
     def _agg(self, op: Int) -> Expr:
-        var out = Expr(_kind=_AGG, _op=op)
+        var out = Expr(_kind=_AGG, _op=op, _int=1)
         out._args.append(self.copy())
         return out^
 
@@ -325,6 +326,43 @@ struct Expr(Copyable, Movable):
     def mean(self) -> Expr:
         """The mean of the values, a float64; NULL when there are none."""
         return self._agg(AggFn.AGG_MEAN)
+
+    def median(self) -> Expr:
+        """The median, a float64: the mean of the two middle values of an
+        even count; NULL when there are none."""
+        return self._agg(AggFn.AGG_MEDIAN)
+
+    def quantile(self, quantile: Float64, interpolation: String = "nearest") -> Expr:
+        """The `quantile` quantile, a float64, by linear interpolation
+        between the two nearest values (SQL's quantile_cont); NULL when there
+        are none. Only `interpolation="linear"` is served: polars' default,
+        "nearest", and its other methods are refused when the frame is
+        collected (EXPRESSION_UNSUPPORTED), and so is a `quantile` outside 0
+        to 1 (ARGUMENT_INVALID)."""
+        var out = self._agg(AggFn.AGG_QUANTILE_CONT)
+        out._float = quantile
+        out._text = interpolation
+        return out^
+
+    def std(self, ddof: Int = 1) -> Expr:
+        """The standard deviation, a float64: the sample one (`ddof=1`, NULL
+        for one value) or the population one (`ddof=0`); NULL when there are
+        none. Another `ddof` is refused when the frame is collected
+        (EXPRESSION_UNSUPPORTED)."""
+        return self._spread(AggFn.AGG_STDDEV_SAMP, AggFn.AGG_STDDEV_POP, ddof)
+
+    def var(self, ddof: Int = 1) -> Expr:
+        """The variance, a float64: the sample one (`ddof=1`, NULL for one
+        value) or the population one (`ddof=0`); NULL when there are none.
+        Another `ddof` is refused when the frame is collected
+        (EXPRESSION_UNSUPPORTED)."""
+        return self._spread(AggFn.AGG_VAR_SAMP, AggFn.AGG_VAR_POP, ddof)
+
+    def _spread(self, sample: Int, population: Int, ddof: Int) -> Expr:
+        # The ddof is kept for the refusal of one that is neither 0 nor 1.
+        var out = self._agg(population if ddof == 0 else sample)
+        out._int = Int64(ddof)
+        return out^
 
     def min(self) -> Expr:
         """The least value, over Int64 and Float64; NULL when there are

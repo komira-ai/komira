@@ -3,6 +3,12 @@ from pathlib import Path
 import komira
 import komira.pl as pl
 
+
+def rounded(rows):
+    """Floats to 3 places, so the printed line does not depend on the last bit."""
+    return [{k: round(v, 3) for k, v in row.items()} for row in rows]
+
+
 # A column with a missing value: the statistics skip it.
 Path("prices.csv").write_text(
     "item,price\n"
@@ -29,11 +35,30 @@ df = komira.read_csv("prices.csv")
 prices = df[["price"]]
 print(prices.mean().materialize().to_arrow().to_pylist())
 print(prices.max().materialize().to_arrow().to_pylist())
+print(prices.median().materialize().to_arrow().to_pylist())
+print(rounded(prices.std().materialize().to_arrow().to_pylist()))
+print(rounded(prices.var().materialize().to_arrow().to_pylist()))
+print(prices.quantile(0.75).materialize().to_arrow().to_pylist())
 
 # Several statistics at once, each named.
 named = df.agg(n=("price", "count"), lo=("price", "min"), hi=("price", "max"), mean=("price", "mean"))
 print(named.materialize().to_arrow().to_pylist())
 
+# The quartiles: a quantile of a column is one number, a float, so
+# Series.quantile runs at once.
+print(df["price"].quantile(0.25), df["price"].quantile(0.75))
+
+# So are the column's median and spread: each Series statistic is a float.
+price = df["price"]
+print(price.median(), round(price.std(), 3), round(price.var(ddof=0), 3))
+
 # polars-shaped: aggregate expressions in select.
 lf = pl.scan_csv("prices.csv")
 print(lf.select(pl.col("price").mean().alias("mean"), pl.col("price").max().alias("hi")).collect().to_arrow().to_pylist())
+spread = lf.select(
+    pl.col("price").median().alias("median"),
+    pl.col("price").std().alias("std"),
+    pl.col("price").var(ddof=0).alias("var_pop"),
+    pl.col("price").quantile(0.25, interpolation="linear").alias("q1"),
+)
+print(rounded(spread.collect().to_arrow().to_pylist()))

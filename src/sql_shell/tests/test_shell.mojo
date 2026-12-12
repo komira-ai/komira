@@ -167,7 +167,7 @@ def test_refusals_are_run_sqls_text() raises:
         "CREATE TABLE u AS SELECT g FROM refused",
         "COPY refused TO 's3://bucket/out.parquet'",
         lz4,
-        "SELECT g, median(v) FROM refused GROUP BY g",
+        "SELECT min(g) FROM refused",
     ]
     var steps = ["parse", "bind", "bind", "bind", "bind", "execute"]
     for i in range(len(statements)):

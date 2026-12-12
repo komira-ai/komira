@@ -142,7 +142,9 @@ Import each module by name; the package root exports nothing.
   had.
 - `sink_agg`, `agg_fold`, `agg_output`: the ungrouped aggregation sink
   `(SINK_AGG, KEY_DTYPE_NONE, SINK_ORIENT_COLUMNAR)`: SUM, COUNT, COUNT(*),
-  COUNT(DISTINCT), MIN, MAX and AVG (`count_distinct` below). The aggregate arguments (`AggSinkData.agg_exprs`) are run by each
+  COUNT(DISTINCT), MIN, MAX, AVG (`count_distinct` below), STDDEV_SAMP,
+  STDDEV_POP, VAR_SAMP, VAR_POP, MEDIAN and QUANTILE_CONT (`agg_values`
+  below). The aggregate arguments (`AggSinkData.agg_exprs`) are run by each
   worker as a projection over the morsel, under its selection mask; the state
   of a worker is one cell per aggregate, a count, one 128-bit integer and one
   double. The folds over signed integers, DECIMAL128 (the unscaled value; the
@@ -155,6 +157,17 @@ Import each module by name; the package root exports nothing.
   is a DOUBLE: one conversion of the exact sum (`decimal_to_float64` for a
   decimal) divided by the count. Over no non-NULL row SUM, MIN, MAX and AVG
   are NULL and COUNT is zero, in one row of the declared schema.
+  STDDEV_SAMP, STDDEV_POP, VAR_SAMP and VAR_POP fold each value as DuckDB's
+  DOUBLE (an integer converted, a decimal converted and divided by 10 to its
+  scale) with DuckDB's Welford update into a mean and a sum of squared
+  distances kept in the cell, and merge with its parallel (Chan) combine; the
+  answer is a DOUBLE, NULL over no value and, for the sample forms, over one
+  (the population forms answer 0.0), and an answer that is not finite is
+  refused by name, as DuckDB refuses it. Their last bits depend on the order
+  of the merges, as a float SUM's do (query_semantics 2.11); on one worker
+  they are DuckDB's, each
+  product of the update rounded on its own (`unfused_product`) as DuckDB's
+  build rounds it, where a fused multiply-add would round once.
   `AggSinkData.presorted` and `estimated_groups` belong to grouped sinks and
   are ignored.
 
@@ -248,10 +261,22 @@ Import each module by name; the package root exports nothing.
   MIN or MAX is up to which of -0.0 and 0.0 is kept, so the groups and their
   values are the ones without a spill; a float SUM or AVG can differ in its
   last bits, as between worker counts. The spill files are deleted at the end
-  of `combine` or when the sink is dropped. A sink with COUNT(DISTINCT) does
-  not spill and says so in its refusal; the string-keyed sinks and the sort do
+  of `combine` or when the sink is dropped. A sink with COUNT(DISTINCT), MEDIAN
+  or QUANTILE_CONT does not spill and says so in its refusal; a variance's
+  state goes to disk with its cell; the string-keyed sinks and the sort do
   not spill. `AnyAggSink` is the
   one slot of the sink variant that holds the grouped or the ungrouped sink.
+- `agg_values`: the values MEDIAN and QUANTILE_CONT keep. Every non-NULL
+  value of such an aggregate (a signed or unsigned integer or a FLOAT64, as a
+  double; a DECIMAL128 or a FLOAT32 is refused by name, DuckDB's answer there
+  keeping the input's type) is
+  kept beside the cells with its worker group, charged to the worker's
+  reservation; `combine` moves each worker's values under the merged group,
+  then sorts each group's values and interpolates DuckDB's way: the values at
+  `floor((n - 1) * q)` and `ceil((n - 1) * q)`, `lo * (1 - d) + hi * d`
+  between them, NaN above every value and counted. MEDIAN is QUANTILE_CONT at
+  0.5; the fraction of QUANTILE_CONT is its second argument, a FLOAT64
+  constant in [0, 1], checked when the sink is built.
 - `group_positions`: the grouped sinks' float folds by source position. A
   FLOAT32 or FLOAT64 argument folds into a double as in the ungrouped sink
   (SUM from +0.0, MIN and MAX in DuckDB's order of floats). Folded into each
@@ -606,6 +631,65 @@ var out = run_plan(descs, builder, dispatch, 2, CancellationToken.new())
 assert_false(out.has(0))  # the consumer took it
 var counted = batch_values(out.take(1))
 assert_equal(counted[0], Int64(12))
+```
+
+The aggregates the sinks serve, the variance state a cell folds and merges,
+and the quantile of a group's kept values. Every value here is exact in
+doubles, so the answers compare exactly:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo
+from pipeline_exec.agg_fold import (
+    AggCell,
+    is_welford,
+    keeps_values,
+    sink_serves,
+    welford_merge,
+    welford_step,
+)
+from pipeline_exec.agg_output import welford_answer
+from pipeline_exec.agg_values import quantile_cont
+from plan_expr.agg_expr import (
+    AGG_CORR,
+    AGG_MEDIAN,
+    AGG_QUANTILE_CONT,
+    AGG_STDDEV_POP,
+    AGG_VAR_POP,
+    AGG_VAR_SAMP,
+)
+
+assert_true(sink_serves(AGG_QUANTILE_CONT))
+assert_false(sink_serves(AGG_CORR))
+assert_true(is_welford(AGG_STDDEV_POP))  # folded into the cell
+assert_true(keeps_values(AGG_MEDIAN))  # every value kept beside the cell
+assert_false(keeps_values(AGG_VAR_POP))
+
+# Two workers' cells, 1 and 3 and 5 and 7, merged: the mean is 4 and the sum
+# of squared distances 20.
+var left = AggCell()
+welford_step(left, 1.0)
+welford_step(left, 3.0)
+var right = AggCell()
+welford_step(right, 5.0)
+welford_step(right, 7.0)
+welford_merge(left, right)
+var label = String("VAR_POP(x)")
+assert_equal(left.count, 4)
+assert_equal(left.mean, 4.0)
+assert_equal(welford_answer(AGG_VAR_POP, left, label), 5.0)
+assert_equal(welford_answer(AGG_VAR_SAMP, left, label), 20.0 / 3.0)
+
+# DuckDB's quantile_cont: the values at floor and ceil of (n - 1) * q of the
+# sorted values, interpolated between.
+var values = List[Float64]()
+values.append(50.0)
+values.append(10.0)
+values.append(30.0)
+values.append(20.0)
+values.append(20.0)
+assert_equal(quantile_cont(values.copy(), 0.25), 20.0)
+assert_equal(quantile_cont(values.copy(), 0.5), 20.0)
+assert_equal(quantile_cont(values.copy(), 0.875), 40.0)
 ```
 
 A SOURCE_CSV spec through `source_csv` and `plan_harness`; reading a file is
