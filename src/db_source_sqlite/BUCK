@@ -8,6 +8,8 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # changed, and returns the batches). It sits above db_sqlite (the reader) and
 # db_source (the codes, param keys, fingerprint and schema check) and
 # implements morsel's resolver contract, so neither depends on an engine.
+# A table scan pushes the request's exact conjuncts and, with no predicate,
+# its row limit into the SELECT it runs (plan_expr: the predicate it reads).
 #
 # The welded tests build their database files in the run's scratch directory
 # through SqliteDatabase and use a busy timeout of 0:
@@ -16,6 +18,11 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #   (a free-form key, a `file:` path, an empty path, table or query, a wrong
 #   tag, an arg gap and a bad bound value are each refused by full message).
 # - test_sqlite_scan_identity: both corpora pass core's identity audit.
+# - test_sqlite_scan_pushdown: the pushdown table both ways through the
+#   resolver: each pushed comparison, IN list and conjunction by its exact
+#   SQL and the rows the database returns (every row with pushdown off);
+#   each shape, column type and literal type that is not pushed; head as a
+#   LIMIT only with no predicate; nothing into a query scan.
 # - test_sqlite_scan_query: the query kind: learned columns, every bound value
 #   type reaching the statement, row limit, parameter-count and
 #   statement-count refusals.
@@ -41,12 +48,14 @@ mojo_library(
         "//src/db_source:db_source",
         "//src/db_sqlite:db_sqlite",
         "//src/morsel:morsel",
+        "//src/plan_expr:plan_expr",
         "//src/plan_ir:plan_ir",
         "//src/scan_source:scan_source",
     ],
     test_srcs = [
         "tests/test_sqlite_scan_binding.mojo",
         "tests/test_sqlite_scan_identity.mojo",
+        "tests/test_sqlite_scan_pushdown.mojo",
         "tests/test_sqlite_scan_query.mojo",
         "tests/test_sqlite_scan_schema_changed.mojo",
         "tests/test_sqlite_scan_snapshot.mojo",

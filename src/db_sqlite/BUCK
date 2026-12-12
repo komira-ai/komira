@@ -57,6 +57,11 @@ mojo_library(
         # The declared-type table, every storage-class refusal, value
         # boundaries and batch sizes.
         "tests/test_sqlite_reader_types.mojo",
+        # The pushed WHERE and LIMIT of a table read: every exact condition
+        # written with its own bound parameter, every inexact one (a column
+        # without INTEGER or TEXT affinity, a value of another class, a text
+        # range in a UTF-16 file, a view, past a cap) left out.
+        "tests/test_sqlite_reader_where.mojo",
     ],
     visibility = ["PUBLIC"],
 )
