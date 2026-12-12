@@ -145,6 +145,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`group_ratchet`](../src/group_ratchet/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
 | [`grpc`](../src/grpc/) | depends on an unpublished library | imports `async_rt`, `connect`, `http_client`, `http_core` |
 | [`host_profile`](../src/host_profile/) | depends on an unpublished library | imports `physical_plan` |
+| [`hostkeeper_hook`](../src/hostkeeper_hook/) | native dependency pending | owns C (_hook_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
 | [`http_auth`](../src/http_auth/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `http_server`, `jose`, `jwks`, `secret_store` |
 | [`http_client`](../src/http_client/) | depends on an unpublished library | imports `async_rt`, `http_core`, `net` |
 | [`http_core`](../src/http_core/) | native dependency pending | links s2n-tls, built from third_party/s2n-tls, through a native shared library; it is not yet the static archive a mopm package declares |
@@ -230,7 +231,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`push_fcm`](../src/push_fcm/) | depends on an unpublished library | imports `gcp_core`, `gcp_fcm`, `http_core`, `push_provider` |
 | [`push_provider`](../src/push_provider/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`rate_limit`](../src/rate_limit/) | none | every library it imports is published, and its README.md holds 2 examples |
-| [`relay`](../src/relay/) | depends on an unpublished library | imports `async_rt` |
+| [`relay`](../src/relay/) | depends on an unpublished library | imports `async_rt`, `websocket` |
 | [`relay_sdk`](../src/relay_sdk/) | depends on an unpublished library | imports `async_rt`, `http_auth`, `http_client`, `http_core`, `jose`, `oauth`, `relay` |
 | [`resource_gate`](../src/resource_gate/) | depends on an unpublished library | imports `async_rt`, `authz_api`, `http_core`, `http_server` |
 | [`row_format`](../src/row_format/) | depends on an unpublished library | imports `scan_source`, `udf` |
@@ -277,6 +278,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`unicode_norm`](../src/unicode_norm/) | none | it imports no library, and its README.md holds an example |
 | [`viewport`](../src/viewport/) | depends on an unpublished library | imports `plan_expr` |
 | [`webpush`](../src/webpush/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `push_provider` |
+| [`websocket`](../src/websocket/) | none | every library it imports is published, and its README.md holds 3 examples |
 | [`wns`](../src/wns/) | depends on an unpublished library | imports `async_rt`, `http_client`, `http_core`, `oauth`, `push_provider` |
 | [`zip`](../src/zip/) | depends on an unpublished library | imports `fs` |
 | [`zip_testing`](../src/zip_testing/) | test-only | a zip archive writer and an in-memory file system for komira's own tests |

@@ -53,6 +53,7 @@ mojo_library(
         "//src/oauth:oauth",
         "//src/relay:relay",
         "//src/secret_store:secret_store",
+        "//src/websocket:websocket",
     ],
     test_srcs = [
         "tests/test_calls_loopback.mojo",
