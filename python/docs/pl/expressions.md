@@ -4,7 +4,8 @@
 `is_in`, `is_between`, `abs`, the aggregates, the [windows](windows.md)
 (newer than 0.1.1623), `.str` and `.dt`, whose `truncate(every)` cuts a Date
 or a Datetime to the start of its day (`"1d"`), week from Monday (`"1w"`) or
-month (`"1mo"`), keeping its type. `forward_fill()` and `backward_fill()` (newer than 0.1.1623) fill a null with
+month (`"1mo"`), keeping its type, and `.struct`, whose `field(name)` is one
+field of a struct, named by the field (newer than 0.1.1623). `forward_fill()` and `backward_fill()` (newer than 0.1.1623) fill a null with
 the last or next value in the frame's sort or `over(keys, order_by=...)`,
 `fill_null(strategy="forward")` and `strategy="backward"` are the same, and
 `interpolate()` puts a null between two values on the line between them by row

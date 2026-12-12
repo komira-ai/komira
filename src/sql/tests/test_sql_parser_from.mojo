@@ -53,6 +53,11 @@ from sql.sql_ast import (
     TVF_AVRO,
 )
 from sql.sql_parser import parse_sql
+from sql.sql_tvf_options import (
+    JSON_FORMAT_ARRAY,
+    JSON_FORMAT_AUTO,
+    JSON_FORMAT_NEWLINE_DELIMITED,
+)
 
 
 def _parse(sql: String) raises -> SqlStatement:
@@ -253,6 +258,20 @@ def test_neutral_options_are_accepted() raises:
     _json_ok("format = 'newline_delimited'")
     _json_ok("format = 'ND'")
     _json_ok("format = 'auto'")
+    _json_ok("format = 'ARRAY'")
+
+
+def test_json_format_is_recorded() raises:
+    var d = _tvf("read_json('f.json')")
+    assert_equal(Int(d.query.from_tables[0].tvf_opts.json_format), Int(JSON_FORMAT_AUTO))
+    var a = _tvf("read_json('f.json', format = 'Array')")
+    assert_equal(Int(a.query.from_tables[0].tvf_opts.json_format), Int(JSON_FORMAT_ARRAY))
+    var n = _tvf("read_json('f.json', format = 'nd')")
+    assert_equal(Int(n.query.from_tables[0].tvf_opts.json_format), Int(JSON_FORMAT_NEWLINE_DELIMITED))
+    var l = _tvf("read_json('f.json', format = 'newline_delimited')")
+    assert_equal(Int(l.query.from_tables[0].tvf_opts.json_format), Int(JSON_FORMAT_NEWLINE_DELIMITED))
+    var u = _tvf("read_json('f.json', format = 'auto')")
+    assert_equal(Int(u.query.from_tables[0].tvf_opts.json_format), Int(JSON_FORMAT_AUTO))
 
 
 def test_options_refused_by_name_and_kind() raises:
@@ -278,7 +297,7 @@ def test_options_refused_by_name_and_kind() raises:
     _refuses("SELECT * FROM read_csv('f', escape = '\\')", "read_csv escape='\\' — this reader is RFC-4180")
     _refuses("SELECT * FROM read_csv('f', autodetect = false)", "auto_detect=false requires an explicit columns={...} list")
     _refuses("SELECT * FROM read_csv('f', compression = 'brotli')", "compression='brotli' — this reader derives the codec")
-    _refuses("SELECT * FROM read_json('f', format = 'array')", "read_json format='array' — this reader is newline-delimited")
+    _refuses("SELECT * FROM read_json('f', format = 'xml')", "read_json format='xml' — the formats are 'auto', 'array' and 'newline_delimited'")
     _refuses("SELECT * FROM read_csv('f', skip = 1)", "read_csv option 'skip' is not implemented")
 
 

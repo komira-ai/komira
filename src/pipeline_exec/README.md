@@ -104,7 +104,9 @@ Import each module by name; the package root exports nothing.
   order, at its types; a missing key is NULL, a key it does not name is
   skipped), through `jsonl`: a plain file in chunks of whole lines, one batch
   each, a `.jsonl.gz`/`.zst`/`.lz4` (and `.ndjson`, `.json`) file decompressed
-  whole. The batches are served as a `BatchSource`; a file of no row is one
+  whole. A file whose first non-whitespace byte is `[` is one JSON array of
+  records: it is read whole, its elements become lines
+  (`jsonl.json_array_to_lines`) and the lines one batch. The batches are served as a `BatchSource`; a file of no row is one
   empty batch at the schema. A read that fails names the file.
 - `source_arrow_ipc`: `build_arrow_ipc_source` reads the Arrow IPC file a
   SOURCE_ARROW_IPC spec names (the File format, with the `ARROW1` magic and a

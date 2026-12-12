@@ -455,8 +455,8 @@ def komira_json_binding(
     out_cap: UInt64,
     out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
-    """Write the `WireScanBinding` of the newline-delimited JSON file at
-    `path` (two-call protocol). Errors are those of `komira_parquet_schema`.
+    """Write the `WireScanBinding` of the JSON file at `path` (JSON Lines, or
+    one array of records; two-call protocol). Errors are those of `komira_parquet_schema`.
     """
     var refused = _nulls(ctx, Int(path), Int(out_len), "komira_json_binding: path or out_len is NULL")
     if refused != KOMIRA_OK:
@@ -865,8 +865,9 @@ def komira_register_csv(
 
 @export
 def komira_register_json(ctx: Handle, name: CStr, path: CStr) abi("C") -> Int32:
-    """Register the newline-delimited JSON file at `path`, or every file the
-    glob pattern `path` matches, in the session as the table `name`.
+    """Register the JSON file at `path` (JSON Lines, or one array of
+    records), or every file the glob pattern `path` matches, in the session
+    as the table `name`.
 
     The table is what `read_json` reads for the same path: its schema is
     inferred here from the leading records of each file, with the keys of all

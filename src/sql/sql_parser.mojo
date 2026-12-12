@@ -54,7 +54,7 @@ from .sql_fn_table import POSITION_IN_DESUGAR_NAME as _POSITION_IN_DESUGAR_NAME
 from .sql_pivot_spec import PivotSpec
 from .sql_tvf_options import (
     TVF_PARQUET, TVF_CSV, TVF_JSON, TVF_AVRO, TVF_ICEBERG,
-    hive_partitioning_value, _replacement_scan_kind, _file_stem,
+    json_format_value, hive_partitioning_value, _replacement_scan_kind, _file_stem,
 )
 from .sql_ast import (
     SqlExpr, SelectItem, OrderKey, SelectStmt, FromRelation, CteDef, SubqueryDef,
@@ -1394,12 +1394,7 @@ struct _Parser(Movable):
                     raise Error(
                         "SQL not supported: 'format' is a read_json option"
                     )
-                var f = self._tvf_str_arg(fname, key).lower()
-                if f != "newline_delimited" and f != "nd" and f != "auto":
-                    raise Error(
-                        "SQL not supported: read_json format='" + f
-                        + "' — this reader is newline-delimited (JSONL) only"
-                    )
+                opts.json_format = json_format_value(self._tvf_str_arg(fname, key))
             else:
                 raise Error(
                     "SQL not supported: " + fname + " option '" + key

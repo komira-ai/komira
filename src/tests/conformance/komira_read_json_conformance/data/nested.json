@@ -1,0 +1,8 @@
+[
+  {"id": 1, "u": {"name": "ana", "age": 30, "score": 1}},
+  {"id": 2, "u": {"name": "bo", "score": 2.5}},
+  {"id": 3, "u": null},
+  {"id": 4},
+  {"id": 5, "u": {"name": "cy", "age": 41, "score": 3}},
+  {"id": 6, "u": {"age": 22, "name": "di", "score": 0.25}}
+]

@@ -68,7 +68,7 @@ file to hand to someone else. The catalogue tasks ([docs/tasks/catalogue.json](.
 | rank | task | status today | from this design |
 |---|---|---|---|
 | 21 | write a DataFrame to a database table | gap | `to_sql`, `write_database` |
-| 22 | read a JSON file and write the records to a database | partial | `to_sql` (the JSON half is komira-ai/komira#2338) |
+| 22 | read a JSON file and write the records to a database | partial | `to_sql` (the JSON half, `read_json`, is read today) |
 | 85 | upsert rows into a database table | gap | nothing: pandas and polars have no upsert, so it is the SQL process's (`INSERT ... ON CONFLICT`) |
 | 87 | copy a table from one database to another | gap | the write half; the read half is the read design's |
 | 88 | append rows to an existing database table | gap | `if_exists="append"` |
@@ -281,7 +281,7 @@ The task directories are under `python/docs/tasks/`.
 2. **polars' `write_database`**, where question 2 places it.
 3. **Postgres:** `COPY` binary, the codecs and the fakes' write side. The `probe_postgres.py` files are
    deleted with their `.error.txt`, and 21, 22, 88 and 89 become `works` when the held run passes
-   (22 also needs komira-ai/komira#2338; 87 needs the read design's slices).
+   (87 needs the read design's slices).
 4. **MySQL:** prepared inserts and the staging swap (question 1).
 
 `90-keep-history-changing-rows/probe_native_update.py` is an `UPDATE`, which no frame spells. It moves
