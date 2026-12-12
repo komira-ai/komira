@@ -1,5 +1,6 @@
 # =============================================================================
-# hashing -- FNV-1a, the one spelling of its constants and its fold.
+# hashing -- FNV-1a, the one spelling of its constants and its fold, and
+# CRC-32C (Castagnoli).
 # =============================================================================
 #
 # A leaf package with ZERO deps, so the observability packages, the name
@@ -12,7 +13,15 @@
 #
 # FNV-1a is NOT a cryptographic hash and is not collision resistant against an
 # adversary; use it for identifiers and table keys over trusted names only.
+#
+# `crc32c` is the checksum that checksummed formats store; `crc32c_append`
+# carries a finished CRC over more bytes:
+#
+#     from hashing import crc32c, crc32c_append
+#     var crc = crc32c_append(crc32c(head), tail)
 # =============================================================================
+
+from .crc32c import crc32c, crc32c_append
 
 from .fnv1a import (
     FNV1A_32_OFFSET_BASIS,
