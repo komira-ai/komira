@@ -734,6 +734,7 @@ def test_importing_komira_and_calling_a_reader_loads_no_database_module():
 
 
 TESTS = [
+    test_a_boolean_column_reads_as_bool_and_refuses_any_other_value_when_the_frame_runs,
     test_read_sql_table_reads_every_type_of_the_type_table,
     test_read_sql_table_columns_are_the_frames_own_selection_in_the_order_given,
     test_read_sql_table_matches_the_name_without_regard_to_ascii_case,
