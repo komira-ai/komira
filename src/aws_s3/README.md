@@ -2,10 +2,10 @@
 
 An Amazon S3 client for the operations an object store needs, generated at
 build time from botocore's pinned `s3` model (restXml). The module
-`aws_s3.aws_s3` holds, for GetObject, HeadObject, PutObject,
-CopyObject, DeleteObject, DeleteObjects, ListBuckets, ListObjects,
-ListObjectsV2 and the multipart upload operations (CreateMultipartUpload,
-UploadPart, CompleteMultipartUpload, AbortMultipartUpload):
+`aws_s3.aws_s3` holds, for each operation named in `operations` of the
+package's BUCK file (GetObject, HeadObject, PutObject, CopyObject,
+DeleteObject, DeleteObjects, ListBuckets, ListObjects, ListObjectsV2 and
+the multipart upload operations among them):
 
 - a request struct (`S3<Operation>Request`) and its builder
   `build_<operation>_request`, which returns a aws_core `AwsRequest`
@@ -21,6 +21,12 @@ UploadPart, CompleteMultipartUpload, AbortMultipartUpload):
 - `S3Client`, which resolves each call's endpoint, signs it with SigV4 per
   attempt and sends it over the http_core `Connector` it is given,
   retried as the AWS SDKs' standard mode retries.
+
+Some of the multipart upload operations serve an upload that is resumed,
+cleaned up or assembled from existing objects: ListParts (the parts of one
+upload, in pages), ListMultipartUploads (the uploads in progress in a
+bucket) and UploadPartCopy (a part copied server side from a range of an
+existing object, with no body sent).
 
 Beyond the model, as botocore does: a 200 whose body is an `<Error>` is
 raised as an HTTP 500 on the operations where S3 answers that way;
@@ -122,6 +128,43 @@ var missing = AwsResponse.of_text(
 var info = aws_rest_xml_error(missing)
 assert_equal(info.status, 404)
 assert_equal(info.code, "NoSuchKey")
+```
+
+Find the uploads in progress under a prefix, list the parts of one from a
+marker, and copy a range of an existing object in as its next part:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from aws_core import s3_copy_source
+from aws_s3.aws_s3 import S3ListMultipartUploadsRequest, build_list_multipart_uploads_request
+from aws_s3.aws_s3 import S3ListPartsRequest, build_list_parts_request
+from aws_s3.aws_s3 import S3UploadPartCopyRequest, build_upload_part_copy_request
+
+var uploads = S3ListMultipartUploadsRequest(String("lake"))
+uploads.set_prefix(String("data/"))
+var uploads_req = build_list_multipart_uploads_request(uploads)
+assert_equal(uploads_req.method, "GET")
+assert_equal(uploads_req.uri, "/?uploads&prefix=data%2F")
+
+var parts = S3ListPartsRequest(String("lake"), String("big.bin"), String("u1"))
+parts.set_part_number_marker(Int32(2))
+var list_req = build_list_parts_request(parts)
+assert_equal(list_req.method, "GET")
+assert_equal(list_req.uri, "/big.bin?part-number-marker=2&uploadId=u1")
+
+var copy = S3UploadPartCopyRequest(
+    String("lake"),
+    s3_copy_source(String("lake"), String("old.bin")),
+    String("big.bin"),
+    Int32(3),
+    String("u1"),
+)
+copy.set_copy_source_range(String("bytes=0-5242879"))
+var copy_req = build_upload_part_copy_request(copy)
+assert_equal(copy_req.method, "PUT")
+assert_equal(copy_req.uri, "/big.bin?partNumber=3&uploadId=u1")
+assert_equal(copy_req.header(String("x-amz-copy-source")), "lake/old.bin")
+assert_equal(copy_req.header(String("x-amz-copy-source-range")), "bytes=0-5242879")
 ```
 
 Resolve where a request goes: virtual-host addressing by default, path style

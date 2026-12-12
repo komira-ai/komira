@@ -1,9 +1,10 @@
+load("@komira//tools/build/one_definition:libraries.bzl", "third_party_upstream")
 load("@buildrules//rules/mojo:pack.bzl", "mojo_conda_holds")
 load("@buildrules//rules/core:platform.bzl", "by_os_cpu")
 load("@buildrules//rules/native:defs.bzl", "native_library")
 load("@komira//tools/build/mojo:adopt.bzl", "mojo_adopted_library")
 load("@komira//tools/build/package:conda.bzl", "conda_package")
-load("//third_party/aws-lc:files.bzl", "ARCHIVE_SIZE", "ASM_AARCH64_APPLE", "ASM_X86_64", "BIGNUM_ASM_AARCH64", "BIGNUM_ASM_X86_64", "COMMON_SRCS", "EXPORTED_INCLUDES", "FILES", "INCLUDES")
+load("//third_party/aws-lc:files.bzl", "ASM_AARCH64_APPLE", "ASM_X86_64", "BIGNUM_ASM_AARCH64", "BIGNUM_ASM_X86_64", "COMMON_SRCS", "EXPORTED_INCLUDES", "FILES", "INCLUDES")
 load(":buildrules.mojo.bzl", "mojo_package")
 
 # aws-lc 1.39.0 (Apache-2.0 OR ISC; LICENSE is in the archive), libcrypto as a static archive for linux x86_64 and macOS arm64, built the way aws-lc's CMake build
@@ -17,13 +18,7 @@ native_library(
     name = "awslc_native",
     # The archive keeps the name mopm.toml gives the native (`[native.awslc]`, libawslc.a); the target is `awslc_native` because `:awslc` is the library.
     soname = "libawslc.a",
-    upstream = {
-        "url": "https://github.com/aws/aws-lc/archive/refs/tags/v1.39.0.tar.gz",
-        "sha256": "37f5a379081b97adba3e1316017e09484d6c4ed6dc336d57fae6f0b7b27472fc",
-        "size": ARCHIVE_SIZE,
-        "strip": "aws-lc-1.39.0",
-        "files": FILES,
-    },
+    upstream = third_party_upstream("third_party/aws-lc", "aws-lc-1.39.0", FILES),
     srcs = by_os_cpu({
         "linux_x86_64": COMMON_SRCS + ASM_X86_64 + BIGNUM_ASM_X86_64 + ["native/umodti3.c"],
         "macos_aarch64": COMMON_SRCS + ASM_AARCH64_APPLE + BIGNUM_ASM_AARCH64 + ["native/umodti3.c"],

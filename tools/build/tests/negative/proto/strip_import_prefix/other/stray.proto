@@ -1,0 +1,8 @@
+// Not under proto/: refused with `strip_import_prefix = "proto"`.
+syntax = "proto3";
+
+package example.other.v1;
+
+message Stray {
+  string name = 1;
+}

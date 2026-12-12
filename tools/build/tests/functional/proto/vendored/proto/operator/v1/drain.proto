@@ -1,0 +1,8 @@
+// A second file of the shared directory, in another subdirectory.
+syntax = "proto3";
+
+package example.operator.v1;
+
+message Drain {
+  string reason = 1;
+}

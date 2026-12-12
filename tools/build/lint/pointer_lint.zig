@@ -30,6 +30,12 @@
 //!   libc_redeclare   `external_call["read", ...]` or `external_call["open", ...]`:
 //!                    a second declaration of a libc function the standard
 //!                    library already binds.
+//!   runtime_entry    `external_call["KGEN_CompilerRT_...", ...]`: a call of a
+//!                    compiler runtime entry point by its C name, in a file
+//!                    under the public root (tests directories included; a
+//!                    file outside it is not read for this rule). The name
+//!                    must start with `KGEN_CompilerRT_` right after the
+//!                    quote. Read like libc_redeclare.
 //!   public_pointer   a public function whose signature names UnsafePointer
 //!                    or OpaquePointer, in a library file: a file under the
 //!                    public root, not under its package's `tests` directory
@@ -76,6 +82,7 @@ pub const Rule = enum {
     partial_move,
     parallelize,
     libc_redeclare,
+    runtime_entry,
     public_pointer,
 
     pub fn describe(r: Rule) []const u8 {
@@ -85,12 +92,13 @@ pub const Rule = enum {
             .partial_move => "a partial move through a pointer: move the field out with Optional.take(), OwnedPointer.into_inner(), swap or List.pop()",
             .parallelize => "the standard library's parallelize[: run the work on a ParallelDispatch",
             .libc_redeclare => "a second declaration of libc read or open, which the standard library binds",
+            .runtime_entry => "a call of a compiler runtime entry point by its C name (KGEN_CompilerRT_): the names are internals of the compiler and a static program's runtime defines only some of them",
             .public_pointer => "a public function takes or returns a pointer",
         };
     }
 };
 
-const rule_list = "wildcard_origin, from_address, partial_move, parallelize, libc_redeclare, public_pointer";
+const rule_list = "wildcard_origin, from_address, partial_move, parallelize, libc_redeclare, runtime_entry, public_pointer";
 
 pub const Site = struct { rule: Rule, line: usize, text: []const u8 };
 
@@ -224,6 +232,23 @@ fn countLibc(s: []const u8) usize {
         if (!startsWithAt(s, j, "read\"") and !startsWithAt(s, j, "open\"")) continue;
         j = skipBlank(s, j + 5);
         if (j >= s.len or (s[j] != ']' and s[j] != ',')) continue;
+        n += 1;
+        p = j + 1;
+    }
+    return n;
+}
+
+/// `external_call`, blanks, `[`, blanks, `"KGEN_CompilerRT_`.
+fn countRuntimeEntry(s: []const u8) usize {
+    var n: usize = 0;
+    var p: usize = 0;
+    while (std.mem.indexOfPos(u8, s, p, "external_call")) |k| {
+        p = k + 1;
+        var j = skipBlank(s, k + "external_call".len);
+        if (j >= s.len or s[j] != '[') continue;
+        j = skipBlank(s, j + 1);
+        if (j >= s.len or s[j] != '"') continue;
+        if (!startsWithAt(s, j + 1, "KGEN_CompilerRT_")) continue;
         n += 1;
         p = j + 1;
     }
@@ -378,6 +403,7 @@ pub fn readFile(a: Allocator, path: []const u8, contents: []const u8, root: []co
         .a = a,
         .sites = std.ArrayList(Site).empty,
         .libfile = try isLibFile(a, path, root),
+        .under_root = std.mem.startsWith(u8, path, root),
         .bound = std.StringHashMap(usize).init(a),
         .buf = std.ArrayList(u8).empty,
         .rbuf = std.ArrayList(u8).empty,
@@ -436,6 +462,8 @@ const Reader = struct {
     a: Allocator,
     sites: std.ArrayList(Site),
     libfile: bool,
+    /// The file is under the public root.
+    under_root: bool,
     /// Inside a module-level struct or trait, and whether its name is private.
     container: bool = false,
     cpriv: bool = false,
@@ -527,6 +555,7 @@ const Reader = struct {
         try self.emitN(countFromAddress(s), .from_address, ln, s);
         try self.emitN(countBounded(s, &[_][]const u8{"parallelize"}, .bracket), .parallelize, ln, s);
         if (namesExternalCall(s)) try self.emitN(countLibc(raw), .libc_redeclare, ln, raw);
+        if (self.under_root and namesExternalCall(s)) try self.emitN(countRuntimeEntry(raw), .runtime_entry, ln, raw);
         // The two-statement form: a take through a name bound to a field's address.
         var it = self.bound.iterator();
         while (it.next()) |e| {
