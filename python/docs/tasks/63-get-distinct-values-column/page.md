@@ -1,6 +1,6 @@
 # How do I get the distinct values of a column?
 
-Use `SELECT DISTINCT column` (and `count(DISTINCT column)` for how many), or `drop_duplicates()` on a one-column pandas-shaped frame, or `unique()` on a polars-shaped one.
+Use `drop_duplicates()` on a one-column pandas-shaped frame (and `agg(name=(column, "nunique"))` for how many), or `unique()` and `n_unique()` on a polars-shaped one.
 
 <!-- include example.py -->
 ```python
@@ -18,19 +18,16 @@ Path("orders.csv").write_text(
     "5,Bo,west\n"
 )
 
-# SQL: DISTINCT for the values, count(DISTINCT ...) for how many there are.
-with komira.Session() as s:
-    s.register_csv("orders", "orders.csv")
-    values = s.sql("SELECT DISTINCT region FROM orders ORDER BY region")
-    print(values.to_arrow().to_pylist())
-    how_many = s.sql("SELECT count(DISTINCT region) AS regions FROM orders")
-    print(how_many.to_arrow().to_pylist())
-
 # pandas-shaped: keep the column, drop its duplicate rows, sort for a stable order.
 df = komira.read_csv("orders.csv")
-regions = df[["region"]].drop_duplicates().sort_values("region")
-print(regions.materialize().to_arrow().to_pylist())
+regions = df[["region"]].drop_duplicates()
+print(regions.sort_values("region").materialize().to_arrow().to_pylist())
 print(df.agg(regions=("region", "nunique")).materialize().to_arrow().to_pylist())
+
+# Or keep one whole row per value, then the column; and count the distinct rows.
+one_each = df.drop_duplicates(subset=["region"])[["region"]]
+print(one_each.sort_values("region").materialize().to_arrow().to_pylist())
+print(regions.agg(regions=("region", "size")).materialize().to_arrow().to_pylist())
 
 # polars-shaped: unique and n_unique.
 lf = pl.scan_csv("orders.csv")
@@ -52,10 +49,10 @@ Output:
 
 ## Notes
 
-- A distinct has no promised row order: add `ORDER BY`, `sort_values` or `sort` before you rely on the order, as the example does.
-- `drop_duplicates(subset=[...])` keeps whole rows, one for each value of the named columns. Select the column first, as `df[["region"]].drop_duplicates()`, to get the distinct values of one column or of a few.
-- `Series.unique()` is refused by name and `Series.nunique()` does not exist: a column is not a list of values until it runs. Select it as a one-column frame (`df[["region"]]`) instead, and use `DataFrame.nunique()` or `agg(name=(column, "nunique"))` to count.
-- `nunique` and `count(DISTINCT ...)` do not count NULL; polars-shaped `n_unique` counts a NULL as one value, as polars does. `nunique(dropna=False)` is refused.
+- A distinct has no promised row order: add `sort_values` or `sort` before you rely on the order, as the example does.
+- `drop_duplicates(subset=[...])` keeps whole rows, one for each value of the named columns. Select the column, before or after, as `df[["region"]].drop_duplicates()`, to get the distinct values of one column or of a few.
+- `Series.unique()` is refused by name and `Series.nunique()` does not exist: a column is not a list of values until it runs. Select it as a one-column frame (`df[["region"]]`) instead, and use `DataFrame.nunique()` or `agg(name=(column, "nunique"))` to count, or count the rows of the distinct frame with `"size"`.
+- `nunique` does not count a missing value; polars-shaped `n_unique` counts a missing value as one value, as polars does. `nunique(dropna=False)` is refused.
 - On the polars-shaped frame, `unique(keep="first")`, `keep="last"` and `maintain_order=True` are refused, since a plan has no row order; sort the result instead.
 
 ## Related

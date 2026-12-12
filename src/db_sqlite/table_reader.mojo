@@ -8,8 +8,9 @@
 # CREATE, never URI), prepare one SELECT, step a batch of rows into Arrow
 # column builders, finalize. The statement and connection handles are private
 # fields of private structs here; the public surface takes and returns Strings,
-# Ints, a Schema and RecordBatches, never a pointer (rule M1). The FFI is in
-# ffi.mojo, the module that owns libsqlite3 (rule M9).
+# Ints, a Schema, SqliteArgs and RecordBatches, never a pointer (rule M1). The
+# FFI is in ffi.mojo, the module that owns libsqlite3 (rule M9); the column
+# values and the parsers are in reader_support.mojo.
 #
 # TYPES. A column's type is fixed when the statement is prepared, from its
 # declared type (`sqlite3_column_decltype`), by the first row of this table
@@ -33,10 +34,20 @@
 # YYYY-MM-DD[ HH:MM[:SS[.ffffff]]] (a `T` may stand for the space) are
 # DATABASE_VALUE_UNREPRESENTABLE.
 #
+# PROJECTION, ARGUMENTS, LIMIT. `columns=` (a table only) reads just those
+# columns, in the given order, as `SELECT "c1", "c2" FROM "t"`; a name that is
+# not a column of the table (compared exactly, with case) is
+# DATABASE_SCHEMA_CHANGED. `schema()` is the columns read, and
+# `source_schema()` is every column of the table: for a table it is learned
+# from `SELECT *`, prepared and never stepped. `args=` binds the n-th value to
+# the parameter `?n`; the count must equal the statement's parameter count. A
+# `limit` of n reads at most n rows; 0 never steps the statement, so no row is
+# read and no value is checked.
+#
 # SNAPSHOT. The reader runs one statement, and SQLite holds that statement's
 # read transaction from its first step until it is finalized, so the batches
 # of one reader are the table at one moment. The statement is finalized when
-# it reaches its end, or when the reader is destroyed.
+# it reaches its end or its limit, or when the reader is destroyed.
 #
 # MESSAGES. `<CODE>: <operation> sqlite:<path> [table=<t>] [column=<c>]`, then
 # a reason. A message carries SQLite's result code, never SQLite's error text
@@ -46,30 +57,17 @@
 from std.memory import UnsafePointer
 from std.os.path import exists
 
-from arrow.arrow_types import ArrowType
-from arrow.column import Column
-from arrow.column_builder import ColumnBuilder
 from arrow.record_batch import RecordBatch, RecordBatchBuilder
 from arrow.schema import Field, Schema, SchemaBuilder
-from arrow.string_builder import ArrowStringBuilder
-from byte_buffer.heap_region import HeapRegion
-from datetime import days_from_date
 
 from db_sqlite.ffi import (
     SqliteHandle,
     sqlite_null_handle,
     _ffi_null_byte,
-    _FfiByte,
     _FFI_ORIGIN,
     SQLITE_OK,
     SQLITE_ROW,
     SQLITE_DONE,
-    SQLITE_BUSY,
-    SQLITE_LOCKED,
-    SQLITE_CANTOPEN,
-    SQLITE_NOTADB,
-    SQLITE_READONLY_CANTINIT,
-    SQLITE_READONLY_DIRECTORY,
     SQLITE_OPEN_READONLY,
     SQLITE_INTEGER,
     SQLITE_FLOAT,
@@ -82,6 +80,11 @@ from db_sqlite.ffi import (
     sqlite3_prepare_v2,
     sqlite3_step,
     sqlite3_finalize,
+    sqlite3_bind_parameter_count,
+    sqlite3_bind_int64,
+    sqlite3_bind_double,
+    sqlite3_bind_text,
+    sqlite3_bind_blob,
     sqlite3_column_count,
     sqlite3_column_type,
     sqlite3_column_int64,
@@ -92,17 +95,33 @@ from db_sqlite.ffi import (
     sqlite3_column_name,
     sqlite3_column_decltype,
 )
-
-
-# The komira type a declared type selects (the table in the header).
-comptime _BIGINT = 0
-comptime _VARCHAR = 1
-comptime _BLOB = 2
-comptime _DOUBLE = 3
-comptime _DATE = 4
-comptime _TIMESTAMP = 5
-
-comptime _MICROS_PER_DAY: Int64 = 86_400_000_000
+from db_sqlite.reader_support import (
+    _BIGINT,
+    _VARCHAR,
+    _BLOB,
+    _DOUBLE,
+    _DATE,
+    _ColumnValues,
+    _arrow_type,
+    _c_string,
+    _copy_bytes,
+    _kind_of_declared_type,
+    _location,
+    _nul_terminated,
+    _open_failure,
+    _parse_date,
+    _parse_timestamp,
+    _quote_identifier,
+    _read_failure,
+    _storage_class_name,
+    _type_name,
+)
+from db_sqlite.sqlite_arg import (
+    SqliteArg,
+    _ARG_INTEGER,
+    _ARG_REAL,
+    _ARG_TEXT,
+)
 
 
 # =============================================================================
@@ -112,9 +131,12 @@ struct SqliteTableReader(Movable):
     """Reads one SQLite table, or one query's result, into Arrow record
     batches, through a read-only connection that never creates the file.
 
-    Name exactly one source: `table=` (read every column of that table or
-    view, its name matched as SQLite matches names, without case) or `query=`
-    (one SELECT statement, in SQLite's own SQL). `batch_rows` is the most rows
+    Name exactly one source: `table=` (read the columns of that table or
+    view, its name matched as SQLite matches names, without case; every
+    column unless `columns=` lists the ones to read, in that order) or
+    `query=` (one SELECT statement, in SQLite's own SQL, whose parameters
+    `args=` binds in order). `limit` is the most rows read in all (-1: no
+    limit; 0: the statement is never stepped). `batch_rows` is the most rows
     one batch holds. `busy_timeout_ms` is how long a locked file is waited on
     before the read fails with DATABASE_BUSY.
 
@@ -123,8 +145,10 @@ struct SqliteTableReader(Movable):
     been read; an empty result yields no batch at all.
     """
 
-    # The statement is declared, and so destroyed, before its connection.
+    # The statement is declared, and so destroyed, before the buffers bound to
+    # it and before its connection.
     var _stmt: _Statement
+    var _bound: List[List[UInt8]]
     var _conn: _Connection
     var _path: String
     var _table: Optional[String]
@@ -132,7 +156,9 @@ struct SqliteTableReader(Movable):
     var _decls: List[String]
     var _kinds: List[Int]
     var _schema: Schema
+    var _source_schema: Schema
     var _batch_rows: Int
+    var _remaining: Int
     var _busy_timeout_ms: Int
 
     def __init__(
@@ -141,6 +167,9 @@ struct SqliteTableReader(Movable):
         *,
         table: Optional[String] = None,
         query: Optional[String] = None,
+        columns: Optional[List[String]] = None,
+        args: List[SqliteArg] = List[SqliteArg](),
+        limit: Int = -1,
         batch_rows: Int,
         busy_timeout_ms: Int,
     ) raises:
@@ -152,16 +181,29 @@ struct SqliteTableReader(Movable):
             STORAGE_ACCESS_DENIED: the file cannot be opened for reading, or
                 it is a WAL database whose -shm file is missing in a read-only
                 directory.
+            DATABASE_SCHEMA_CHANGED: a name of `columns` is not a column of
+                the table.
+            DATABASE_SERVER_ERROR: the number of `args` is not the number of
+                the statement's parameters.
             DATABASE_FILE_NOT_A_DATABASE, DATABASE_BUSY,
-            DATABASE_TABLE_NOT_FOUND, DATABASE_QUERY_NOT_ONE_RESULT,
-            DATABASE_SERVER_ERROR: see the module header.
+            DATABASE_TABLE_NOT_FOUND, DATABASE_QUERY_NOT_ONE_RESULT: see the
+                module header.
         """
         if Bool(table) == Bool(query):
             raise Error("SqliteTableReader: name exactly one of table= and query=")
+        if columns and query:
+            raise Error("SqliteTableReader: columns= applies to table= only")
+        if columns and len(columns.value()) == 0:
+            raise Error("SqliteTableReader: columns= must name at least one column")
         if batch_rows < 1:
             raise Error(
                 String("SqliteTableReader: batch_rows must be at least 1, got ")
                 + String(batch_rows)
+            )
+        if limit < -1:
+            raise Error(
+                String("SqliteTableReader: limit must be -1 or at least 0, got ")
+                + String(limit)
             )
         if path.startswith("file:"):
             raise Error(
@@ -179,54 +221,107 @@ struct SqliteTableReader(Movable):
         var conn = _Connection.open_read_only(path)
         _ = sqlite3_busy_timeout(conn.handle, Int32(busy_timeout_ms))
 
-        var sql: String
+        var stmt = _Statement()
+        var shape: _Shape
+        var source_schema: Schema
         if table:
             var name = _resolve_table(conn, path, table, busy_timeout_ms)
-            sql = String("SELECT * FROM ") + _quote_identifier(name)
-        else:
-            sql = query.value()
-        var stmt = _prepare_one(conn, sql, path, table, busy_timeout_ms)
-        var ncols = Int(sqlite3_column_count(stmt.handle))
-        if stmt.finished() or ncols == 0:
-            raise Error(
-                String("DATABASE_QUERY_NOT_ONE_RESULT: read ")
-                + _location(path, table)
-                + ": the query returns no result set"
+            var star = _open_statement(
+                conn,
+                String("SELECT * FROM ") + _quote_identifier(name),
+                path,
+                table,
+                busy_timeout_ms,
             )
+            var star_shape = _Shape(star)
+            source_schema = star_shape.schema.copy()
+            if columns:
+                var select_list = String()
+                for i in range(len(columns.value())):
+                    var want = columns.value()[i]
+                    var found = False
+                    for j in range(len(star_shape.names)):
+                        if star_shape.names[j] == want:
+                            found = True
+                    if not found:
+                        raise Error(
+                            String("DATABASE_SCHEMA_CHANGED: read ")
+                            + _location(path, table)
+                            + " column="
+                            + want
+                            + ": the column is not in the table"
+                        )
+                    if i > 0:
+                        select_list += ","
+                    select_list += _quote_identifier(want)
+                stmt = _open_statement(
+                    conn,
+                    String("SELECT ") + select_list + " FROM " + _quote_identifier(name),
+                    path,
+                    table,
+                    busy_timeout_ms,
+                )
+                shape = _Shape(stmt)
+            else:
+                shape = star_shape^
+                stmt = star^
+        else:
+            stmt = _open_statement(
+                conn, query.value(), path, table, busy_timeout_ms
+            )
+            shape = _Shape(stmt)
+            source_schema = shape.schema.copy()
 
-        var names = List[String]()
-        var decls = List[String]()
-        var kinds = List[Int]()
-        var sb = SchemaBuilder()
-        for c in range(ncols):
-            var name = _c_string(sqlite3_column_name(stmt.handle, Int32(c)))
-            var decl = _c_string(sqlite3_column_decltype(stmt.handle, Int32(c)))
-            var kind = _kind_of_declared_type(decl)
-            sb.add_field(Field(name, _arrow_type(kind), True))
-            names.append(name^)
-            decls.append(decl^)
-            kinds.append(kind)
+        var wanted = Int(sqlite3_bind_parameter_count(stmt.handle))
+        if wanted != len(args):
+            raise Error(
+                String("DATABASE_SERVER_ERROR: read ")
+                + _location(path, table)
+                + ": the query has "
+                + String(wanted)
+                + " parameters and "
+                + String(len(args))
+                + " values were given"
+            )
+        var bound = _bind_args(stmt, args, path, table, busy_timeout_ms)
+        if limit == 0:
+            # Never stepped: the lock a step would take is never taken.
+            stmt.finalize()
 
         self._conn = conn^
         self._stmt = stmt^
+        self._bound = bound^
         self._path = path
         self._table = table.copy()
-        self._names = names^
-        self._decls = decls^
-        self._kinds = kinds^
-        self._schema = sb.build()
+        # Copied, not moved field by field: `shape` is assigned on several
+        # paths, and the compiler refuses a partial move of it past a call
+        # that raises.
+        self._names = shape.names.copy()
+        self._decls = shape.decls.copy()
+        self._kinds = shape.kinds.copy()
+        self._schema = shape.schema.copy()
+        self._source_schema = source_schema^
         self._batch_rows = batch_rows
+        self._remaining = limit
         self._busy_timeout_ms = busy_timeout_ms
 
     def schema(self) -> Schema:
         """The columns of the read: names as SQLite reports them, types by the
-        declared-type table, every column nullable."""
+        declared-type table, every column nullable. With `columns=` these are
+        the listed columns, in that order."""
         return self._schema.copy()
+
+    def source_schema(self) -> Schema:
+        """The columns the source has, whatever `columns=` selected: for a
+        table every column of it, learned from `SELECT *` (prepared, never
+        stepped); for a query the same as `schema()`."""
+        return self._source_schema.copy()
 
     def next_batch(mut self) raises -> Optional[RecordBatch]:
         """The next at most `batch_rows` rows, or None once every row has been
-        read. A failing value or step ends the read: its statement is
-        finalized, its lock released, and every later call returns None.
+        read or `limit` rows have been. A failing value or step ends the read:
+        its statement is finalized, its lock released, and every later call
+        returns None.
 
         Raises:
             DATABASE_VALUE_TYPE_MISMATCH, DATABASE_VALUE_UNREPRESENTABLE,
@@ -238,8 +333,11 @@ struct SqliteTableReader(Movable):
         var cols = List[_ColumnValues]()
         for c in range(ncols):
             cols.append(_ColumnValues(self._kinds[c]))
+        var cap = self._batch_rows
+        if self._remaining >= 0 and self._remaining < cap:
+            cap = self._remaining
         var rows = 0
-        while rows < self._batch_rows:
+        while rows < cap:
             var rc = sqlite3_step(self._stmt.handle)
             if rc == SQLITE_DONE:
                 self._stmt.finalize()
@@ -257,6 +355,10 @@ struct SqliteTableReader(Movable):
                 self._stmt.finalize()
                 raise e^
             rows += 1
+        if self._remaining >= 0:
+            self._remaining -= rows
+            if self._remaining == 0:
+                self._stmt.finalize()
         if rows == 0:
             return None
         var rbb = RecordBatchBuilder()
@@ -338,6 +440,7 @@ struct SqliteTableReader(Movable):
             + ": "
             + reason
         )
+
 
 
 # =============================================================================
@@ -529,317 +632,116 @@ def _ascii_lower(c: UInt8) -> UInt8:
     return c
 
 
-# =============================================================================
-# One column's values of one batch.
-# =============================================================================
-struct _ColumnValues(Copyable, Movable):
-    var kind: Int
-    var ints: List[Int64]  # BIGINT, TIMESTAMP
-    var days: List[Int32]  # DATE
-    var floats: List[Float64]  # DOUBLE
-    var valid: List[Bool]  # BIGINT, TIMESTAMP, DATE, DOUBLE
-    var bytes: ArrowStringBuilder  # VARCHAR, BLOB (it tracks its own nulls)
 
-    def __init__(out self, kind: Int):
-        self.kind = kind
-        self.ints = List[Int64]()
-        self.days = List[Int32]()
-        self.floats = List[Float64]()
-        self.valid = List[Bool]()
-        self.bytes = ArrowStringBuilder()
 
-    def append_null(mut self):
-        if self.kind == _VARCHAR or self.kind == _BLOB:
-            self.bytes.push_null()
-            return
-        self.valid.append(False)
-        if self.kind == _DATE:
-            self.days.append(Int32(0))
-        elif self.kind == _DOUBLE:
-            self.floats.append(Float64(0))
+# =============================================================================
+# The shape of a prepared statement's result, and the binding of its arguments.
+# =============================================================================
+struct _Shape(Movable):
+    """The names, declared types, komira types and Arrow schema of a prepared
+    statement's result columns."""
+
+    var names: List[String]
+    var decls: List[String]
+    var kinds: List[Int]
+    var schema: Schema
+
+    def __init__(out self, stmt: _Statement):
+        var names = List[String]()
+        var decls = List[String]()
+        var kinds = List[Int]()
+        var sb = SchemaBuilder()
+        for c in range(Int(sqlite3_column_count(stmt.handle))):
+            var name = _c_string(sqlite3_column_name(stmt.handle, Int32(c)))
+            var decl = _c_string(sqlite3_column_decltype(stmt.handle, Int32(c)))
+            var kind = _kind_of_declared_type(decl)
+            sb.add_field(Field(name, _arrow_type(kind), True))
+            names.append(name^)
+            decls.append(decl^)
+            kinds.append(kind)
+        self.names = names^
+        self.decls = decls^
+        self.kinds = kinds^
+        self.schema = sb.build()
+
+
+def _open_statement(
+    conn: _Connection,
+    sql: String,
+    path: String,
+    table: Optional[String],
+    busy_timeout_ms: Int,
+) raises -> _Statement:
+    """Prepare `sql` (one statement) and require that it returns a result
+    set."""
+    var stmt = _prepare_one(conn, sql, path, table, busy_timeout_ms)
+    if stmt.finished() or Int(sqlite3_column_count(stmt.handle)) == 0:
+        raise Error(
+            String("DATABASE_QUERY_NOT_ONE_RESULT: read ")
+            + _location(path, table)
+            + ": the query returns no result set"
+        )
+    return stmt^
+
+
+def _bind_args(
+    stmt: _Statement,
+    args: List[SqliteArg],
+    path: String,
+    table: Optional[String],
+    busy_timeout_ms: Int,
+) raises -> List[List[UInt8]]:
+    """Bind `args[i]` to parameter `i + 1`. TEXT and BLOB are bound as
+    SQLITE_STATIC, so sqlite reads the bytes at each step: the returned
+    buffers are the ones bound, and the caller keeps them alive until the
+    statement is finalized. Each buffer ends in one byte past its length, so
+    its pointer is never NULL (a NULL pointer would bind NULL, not an empty
+    value)."""
+    var bufs = List[List[UInt8]]()
+    for i in range(len(args)):
+        ref a = args[i]
+        var idx = Int32(i + 1)
+        var rc = SQLITE_OK
+        if a.kind == _ARG_INTEGER:
+            rc = sqlite3_bind_int64(stmt.handle, idx, a.int_value)
+        elif a.kind == _ARG_REAL:
+            rc = sqlite3_bind_double(stmt.handle, idx, a.real_value)
         else:
-            self.ints.append(Int64(0))
-
-    def append_int(mut self, v: Int64):
-        self.valid.append(True)
-        self.ints.append(v)
-
-    def append_day(mut self, v: Int32):
-        self.valid.append(True)
-        self.days.append(v)
-
-    def append_float(mut self, v: Float64):
-        self.valid.append(True)
-        self.floats.append(v)
-
-    def append_bytes(mut self, v: List[UInt8]):
-        self.bytes.push_bytes(Span(v))
-
-    def build(self) raises -> Column[HeapRegion]:
-        if self.kind == _VARCHAR:
-            return self.bytes.copy().build()
-        if self.kind == _BLOB:
-            return self.bytes.copy().build_binary()
-        if self.kind == _DATE:
-            var b = ColumnBuilder[DType.int32].with_capacity(len(self.valid))
-            for i in range(len(self.valid)):
-                if self.valid[i]:
-                    b.append(self.days[i])
-                else:
-                    b.append_null()
-            var col = b^.materialize()
-            col.arrow_type = ArrowType.DATE32
-            return col^
-        if self.kind == _DOUBLE:
-            var b = ColumnBuilder[DType.float64].with_capacity(len(self.valid))
-            for i in range(len(self.valid)):
-                if self.valid[i]:
-                    b.append(self.floats[i])
-                else:
-                    b.append_null()
-            return b^.materialize()
-        var b = ColumnBuilder[DType.int64].with_capacity(len(self.valid))
-        for i in range(len(self.valid)):
-            if self.valid[i]:
-                b.append(self.ints[i])
+            var buf: List[UInt8]
+            if a.kind == _ARG_TEXT:
+                buf = _nul_terminated(a.text_value)
             else:
-                b.append_null()
-        var col = b^.materialize()
-        if self.kind == _TIMESTAMP:
-            col.arrow_type = ArrowType.TIMESTAMP_US
-        return col^
-
-
-# =============================================================================
-# Pure helpers.
-# =============================================================================
-def _kind_of_declared_type(decl: String) -> Int:
-    """The komira type of a declared type, by the first matching row of the
-    module header's table."""
-    var t = decl.upper()
-    if "INT" in t:
-        return _BIGINT
-    if "CHAR" in t or "CLOB" in t or "TEXT" in t:
-        return _VARCHAR
-    if "BLOB" in t or t.byte_length() == 0:
-        return _BLOB
-    if "REAL" in t or "FLOA" in t or "DOUB" in t or "DEC" in t or "NUM" in t:
-        return _DOUBLE
-    if "TIME" in t:
-        return _TIMESTAMP
-    if "DATE" in t:
-        return _DATE
-    return _VARCHAR
-
-
-def _arrow_type(kind: Int) -> ArrowType:
-    if kind == _BIGINT:
-        return ArrowType.INT64
-    if kind == _BLOB:
-        return ArrowType.BINARY
-    if kind == _DOUBLE:
-        return ArrowType.FLOAT64
-    if kind == _DATE:
-        return ArrowType.DATE32
-    if kind == _TIMESTAMP:
-        return ArrowType.TIMESTAMP_US
-    return ArrowType.STRING
-
-
-def _type_name(kind: Int) -> String:
-    if kind == _BIGINT:
-        return "BIGINT"
-    if kind == _DOUBLE:
-        return "DOUBLE"
-    if kind == _DATE:
-        return "DATE"
-    if kind == _TIMESTAMP:
-        return "TIMESTAMP"
-    return "VARCHAR"  # BLOB takes every storage class, so is never named
-
-
-def _storage_class_name(cls: Int32) -> String:
-    if cls == SQLITE_INTEGER:
-        return "integer"
-    if cls == SQLITE_FLOAT:
-        return "real"
-    if cls == SQLITE_TEXT:
-        return "text"
-    return "blob"  # NULL is never a mismatch
-
-
-def _location(path: String, table: Optional[String]) -> String:
-    var s = String("sqlite:") + path
-    if table:
-        s += String(" table=") + table.value()
-    return s^
-
-
-def _open_failure(path: String, rc: Int32) -> Error:
-    """The file exists (checked before the open) and SQLite could not open it
-    read-only."""
-    return Error(
-        String("STORAGE_ACCESS_DENIED: open sqlite:")
-        + path
-        + ": the file cannot be opened for reading (rc="
-        + String(Int(rc))
-        + ")"
-    )
-
-
-def _read_failure(
-    path: String, table: Optional[String], rc: Int32, busy_timeout_ms: Int
-) -> Error:
-    """Name a failed prepare or step by its extended result code `rc`.
-
-    After a successful read-only open, CANTOPEN, READONLY_DIRECTORY and
-    READONLY_CANTINIT come from the WAL side files: a WAL database read-only
-    needs its -shm (and -wal) file to exist or to be creatable, and komira
-    does not fall back to reading it as immutable."""
-    var primary = rc & 0xFF
-    var op = String("read ") + _location(path, table)
-    if primary == SQLITE_BUSY or primary == SQLITE_LOCKED:
-        return Error(
-            String("DATABASE_BUSY: ")
-            + op
-            + ": the database stayed locked past the busy timeout of "
-            + String(busy_timeout_ms)
-            + " ms"
-        )
-    if primary == SQLITE_NOTADB:
-        return Error(
-            String("DATABASE_FILE_NOT_A_DATABASE: ")
-            + op
-            + ": the file is not a SQLite database"
-        )
-    if (
-        primary == SQLITE_CANTOPEN
-        or rc == SQLITE_READONLY_DIRECTORY
-        or rc == SQLITE_READONLY_CANTINIT
-    ):
-        return Error(
-            String("STORAGE_ACCESS_DENIED: ")
-            + op
-            + ": the WAL database's shared-memory file '"
-            + path
-            + "-shm' does not exist and cannot be created: its directory is"
-            + " read-only"
-        )
-    return Error(
-        String("DATABASE_SERVER_ERROR: ") + op + " rc=" + String(Int(rc))
-    )
-
-
-def _quote_identifier(name: String) -> String:
-    """`name` as a SQL identifier: in double quotes, each double quote
-    doubled."""
-    var out = List[UInt8]()
-    out.append(UInt8(ord('"')))
-    var b = name.as_bytes()
-    for i in range(len(b)):
-        out.append(b[i])
-        if b[i] == UInt8(ord('"')):
-            out.append(b[i])
-    out.append(UInt8(ord('"')))
-    return String(unsafe_from_utf8=Span(out))
-
-
-def _two_digits(b: List[UInt8], at: Int) -> Int:
-    """The number written by the two ASCII digits at `at`, or -1."""
-    var hi = Int(b[at]) - ord("0")
-    var lo = Int(b[at + 1]) - ord("0")
-    if hi < 0 or hi > 9 or lo < 0 or lo > 9:
-        return -1
-    return hi * 10 + lo
-
-
-def _parse_date(b: List[UInt8]) -> Optional[Int]:
-    """Days since 1970-01-01 of `YYYY-MM-DD` in the first ten bytes of `b`, or
-    None. Bytes after the tenth are not read: a DATE value must be exactly
-    ten bytes, and a TIMESTAMP value's time follows them."""
-    if len(b) < 10 or b[4] != UInt8(ord("-")) or b[7] != UInt8(ord("-")):
-        return None
-    var y1 = _two_digits(b, 0)
-    var y2 = _two_digits(b, 2)
-    var m = _two_digits(b, 5)
-    var d = _two_digits(b, 8)
-    if y1 < 0 or y2 < 0 or m < 0 or d < 0:
-        return None
-    try:
-        return days_from_date(y1 * 100 + y2, m, d)
-    except:
-        return None
-
-
-def _parse_timestamp(b: List[UInt8]) -> Optional[Int64]:
-    """Microseconds since 1970-01-01 00:00 of
-    `YYYY-MM-DD[( |T)HH:MM[:SS[.f{1,6}]]]`, or None."""
-    var n = len(b)
-    var days = _parse_date(b)
-    if not days:
-        return None
-    var micros = Int64(days.value()) * _MICROS_PER_DAY
-    if n == 10:
-        return micros
-    if n < 16 or (b[10] != UInt8(ord(" ")) and b[10] != UInt8(ord("T"))):
-        return None
-    var hh = _two_digits(b, 11)
-    var mm = _two_digits(b, 14)
-    if b[13] != UInt8(ord(":")) or hh < 0 or hh > 23 or mm < 0 or mm > 59:
-        return None
-    var secs = hh * 3600 + mm * 60
-    var frac = 0
-    if n > 16:
-        if n < 19 or b[16] != UInt8(ord(":")):
-            return None
-        var ss = _two_digits(b, 17)
-        if ss < 0 or ss > 59:
-            return None
-        secs += ss
-        if n > 19:
-            var digits = n - 20
-            if b[19] != UInt8(ord(".")) or digits < 1 or digits > 6:
-                return None
-            for i in range(20, n):
-                var v = Int(b[i]) - ord("0")
-                if v < 0 or v > 9:
-                    return None
-                frac = frac * 10 + v
-            for _ in range(6 - digits):
-                frac *= 10
-    return micros + Int64(secs) * 1_000_000 + Int64(frac)
-
-
-def _copy_bytes(p: _FfiByte, n: Int) -> List[UInt8]:
-    """Copy `n` bytes that sqlite owns into an owned List."""
-    var out = List[UInt8](capacity=n)
-    # SAFETY: `p` is a sqlite-owned buffer of exactly `n` bytes, valid until
-    # the next step, reset or finalize of its statement; every byte is copied
-    # here and `p` is not kept. With `n` 0 nothing is read.
-    for i in range(n):
-        out.append(p[i])
-    return out^
-
-
-def _c_string(p: _FfiByte) -> String:
-    """Copy a sqlite-owned NUL-terminated UTF-8 string; NULL reads as ""."""
-    var out = List[UInt8]()
-    if Int(p) == 0:
-        return String()
-    # SAFETY: `p` is a sqlite-owned NUL-terminated string valid until its
-    # statement is finalized; it is read up to the NUL and not kept.
-    var i = 0
-    while p[i] != 0:
-        out.append(p[i])
-        i += 1
-    return String(unsafe_from_utf8=Span(out))
-
-
-def _nul_terminated(s: String) -> List[UInt8]:
-    """A NUL-terminated copy of `s`'s bytes, for a C `const char*`."""
-    var out = List[UInt8](capacity=s.byte_length() + 1)
-    var b = s.as_bytes()
-    for i in range(len(b)):
-        out.append(b[i])
-    out.append(0)
-    return out^
+                buf = List[UInt8](capacity=len(a.blob_value) + 1)
+                for j in range(len(a.blob_value)):
+                    buf.append(a.blob_value[j])
+                buf.append(0)
+            # SAFETY: SQLITE_STATIC (the NULL destructor): sqlite keeps the
+            # pointer and reads `len(buf) - 1` bytes from it at each step.
+            # `buf` is a heap List buffer that does not move when the List
+            # value is moved into `bufs`, and `bufs` is moved into the reader,
+            # which finalizes the statement before it frees them. Erased to the
+            # concrete `_FFI_ORIGIN`.
+            if a.kind == _ARG_TEXT:
+                rc = sqlite3_bind_text(
+                    stmt.handle,
+                    idx,
+                    buf.unsafe_ptr().unsafe_mut_cast[False]().unsafe_origin_cast[
+                        _FFI_ORIGIN
+                    ](),
+                    Int32(len(buf) - 1),
+                    _ffi_null_byte(),  # SQLITE_STATIC (null)
+                )
+            else:
+                rc = sqlite3_bind_blob(
+                    stmt.handle,
+                    idx,
+                    buf.unsafe_ptr().unsafe_mut_cast[False]().unsafe_origin_cast[
+                        _FFI_ORIGIN
+                    ](),
+                    Int32(len(buf) - 1),
+                    _ffi_null_byte(),  # SQLITE_STATIC (null)
+                )
+            bufs.append(buf^)
+        if rc != SQLITE_OK:
+            raise _read_failure(path, table, rc, busy_timeout_ms)
+    return bufs^

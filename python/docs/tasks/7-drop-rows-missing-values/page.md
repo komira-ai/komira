@@ -1,6 +1,6 @@
 # How do I drop rows with missing values?
 
-Keep the rows with `WHERE column IS NOT NULL` in SQL, or call `dropna()` on the pandas-shaped frame or `drop_nulls()` on the polars-shaped one.
+Keep the rows with a filter on `notna()`, or call `dropna()` on the pandas-shaped frame or `drop_nulls()` on the polars-shaped one.
 
 <!-- include example.py -->
 ```python
@@ -22,24 +22,19 @@ Path("people.csv").write_text(
     "5,,,\n"
 )
 
-# SQL: keep the rows whose values are not NULL.
-with komira.Session() as s:
-    s.register_csv("people", "people.csv")
-    complete = s.sql(
-        "SELECT * FROM people"
-        " WHERE name IS NOT NULL AND score IS NOT NULL AND city IS NOT NULL"
-    )
-    print(complete.to_arrow().to_pylist())
-    scored = s.sql("SELECT * FROM people WHERE score IS NOT NULL ORDER BY id")
-    print(scored.to_arrow().to_pylist())
-    either = s.sql(
-        "SELECT id FROM people WHERE name IS NOT NULL OR score IS NOT NULL ORDER BY id"
-    )
-    print(either.to_arrow().to_pylist())
-
-# pandas-shaped: dropna keeps the rows with no missing value, or with none in
-# the columns of subset=, or (how="all") with a value in at least one of them.
+# pandas-shaped: a filter keeps the rows whose values are not missing, with
+# notna() for each column: & of the tests keeps the rows with all of them, |
+# the rows with any.
 df = komira.read_csv("people.csv")
+complete = df[df["name"].notna() & df["score"].notna() & df["city"].notna()]
+print(complete.materialize().to_arrow().to_pylist())
+scored = df[df["score"].notna()]
+print(scored.sort_values("id").materialize().to_arrow().to_pylist())
+either = df[df["name"].notna() | df["score"].notna()][["id"]]
+print(either.sort_values("id").materialize().to_arrow().to_pylist())
+
+# dropna says the same: it keeps the rows with no missing value, or with none
+# in the columns of subset=, or (how="all") with a value in at least one of them.
 print(df.dropna().materialize().to_arrow().to_pylist())
 print(df.dropna(subset=["score"]).sort_values("id").materialize().to_arrow().to_pylist())
 any_value = df.dropna(how="all", subset=["name", "score"])[["id"]]
@@ -72,12 +67,12 @@ Output:
 
 ## Notes
 
-- A missing value is NULL, and an empty CSV field reads as NULL. On the pandas-shaped frame a NaN in a float column is missing too, so `dropna()` drops it; on the polars-shaped frame `drop_nulls()` drops NULL only, and a NaN is a value. In SQL a NaN is a value as well.
-- `dropna()` drops a row with a missing value in any column. `subset=` names the columns to look at, as a name or a list of names, and `how="all"` drops a row only when every one of them is missing. In SQL, `AND` of the `IS NOT NULL` tests is `how="any"` and `OR` is `how="all"`.
+- A missing value is NULL, and an empty CSV field reads as NULL. On the pandas-shaped frame a NaN in a float column is missing too, so `dropna()` drops it; on the polars-shaped frame `drop_nulls()` drops NULL only, and a NaN is a value.
+- `dropna()` drops a row with a missing value in any column. `subset=` names the columns to look at, as a name or a list of names, and `how="all"` drops a row only when every one of them is missing. As a filter, `&` of the `notna()` tests is `how="any"` and `|` is `how="all"`.
 - `thresh=` is refused with `UnsupportedOperation`; for `thresh=2` the message is `dropna(thresh=2) counts the values each row holds, which this release does not build: use how="any" or how="all", or name the columns with subset=`.
 - `dropna(axis=1)` and `inplace=True` are refused too: choose the columns you keep with `df[[...]]`, and use the frame `dropna` returns.
 - `drop_nulls` takes a column name or a list of names and has no `how` or `thresh`.
-- Rows come back in no promised order unless the query sorts them: add `ORDER BY`, `sort_values` or `sort`.
+- Rows come back in no promised order unless the frame is sorted: add `sort_values` or `sort`.
 
 ## Related
 

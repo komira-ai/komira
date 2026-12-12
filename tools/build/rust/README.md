@@ -105,7 +105,7 @@ crate root `src/lib.rs` reads it with `include_str!("../model.json")`
 unique across `srcs`; that is not checked, and of two files with the same
 short path one is silently dropped.
 
-The toolchain, `toolchains//:rust` (declared by `komira_rust_toolchains()`, see
+The toolchain, `toolchains//:komira_rust` (declared by `komira_rust_toolchains()`, see
 [toolchains](../toolchains/README.md)), is rustc 1.99.0
 and its standard library for `x86_64-unknown-linux-gnu`, both sha256-pinned
 release tarballs. They are the `.tar.gz` of the release, not the `.tar.xz`:

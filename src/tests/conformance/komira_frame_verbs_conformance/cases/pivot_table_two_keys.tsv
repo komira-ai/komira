@@ -1,0 +1,7 @@
+region	ch	cap	ink	pen
+east	shop			5
+east	web		0	10
+north	web		0	
+south	web	2		
+west	shop		3	
+west	web			7

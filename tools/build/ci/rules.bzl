@@ -97,6 +97,7 @@ def twins_pattern(package):
 # a row here while the pinned mopm lacked `--overlay`; they are Python-free and in the check now.)
 EXCLUDED = [
     ("komira//third_party/python/...", "the pinned CPython and wheels: inputs of Python tests only"),
+    ("tests//functional/surface_capability_matrix/src/tests/e2e/pandas_e2e:test_mac", "the surface capability matrix's fixture of a test incompatible with Linux (its negative `incompatible`): the lint only analyses it, and a change that selects it by name, such as one to src/scip_mojo/libraries.bzl, would fail the Linux build as incompatible"),
     ("komira//release/ci/tests:", "py_test of the CI scripts, not of the Python SDK"),
     ("komira//release:darwin_src_libs", "the macOS arm64 build of every //src library: it is built for the darwin-arm64 platform on the farm's macOS workers by release-macos.yml (step `build every //src library for macOS`), never by a pull request; pr.yml's last step holds its committed files to the graph and configures and analyses it (release/darwin_analysis.bxl), and a Linux build of its libraries is the aggregate's own"),
     ("komira//release:mopm_darwin_libs", "the macOS arm64 build of the release: it is built for the darwin-arm64 platform on the farm's macOS workers by release-macos.yml (job release-macos) and by pr.yml's macOS part (tools/build/ci/darwin.bxl), never by the Linux part of the check (a Linux build of its libraries is the aggregate's own)"),

@@ -14,22 +14,21 @@ Path("scores.csv").write_text(
     "7,100\n"
 )
 
-with komira.Session() as s:
-    s.register_csv("scores", "scores.csv")
+# pandas-shaped: komira.cut labels the bins of a list of edges ([lo, hi) with
+# right=False).
+df = komira.read_csv("scores.csv")
+edges = [float("-inf"), 70, 90, float("inf")]
+graded = df.assign(grade=komira.cut(df["score"], edges, right=False, labels=["C", "B", "A"]))
+print(graded.sort_values("id")[["id", "grade"]].materialize().to_arrow().to_pylist())
 
-    # SQL: CASE WHEN gives each range a label.
-    grades = s.sql(
-        "SELECT id, CASE WHEN score >= 90 THEN 'A' WHEN score >= 70 THEN 'B' ELSE 'C' END AS grade"
-        " FROM scores ORDER BY id"
-    )
-    print(grades.to_arrow().to_pylist())
-
-    # SQL: bins of equal width, here 20: score minus its remainder is the bin's start.
-    widths = s.sql(
-        "SELECT lo, count(*) AS n FROM (SELECT score - score % 20 AS lo FROM scores) AS b"
-        " GROUP BY lo ORDER BY lo"
-    )
-    print(widths.to_arrow().to_pylist())
+# Bins of equal width, here 20: // and % on a Series are Python's floor division
+# and remainder, so score // 20 * 20 and score - score % 20 both start the bin.
+widths = []
+for start in (df["score"] // 20 * 20, df["score"] - df["score"] % 20):
+    binned = df.assign(lo=start).groupby("lo").agg(n=("lo", "count"))
+    widths.append(binned.sort_values("lo").materialize().to_arrow().to_pylist())
+assert widths[0] == widths[1]
+print(widths[0])
 
 # polars-shaped: when / then / otherwise.
 score = pl.col("score")

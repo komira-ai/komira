@@ -16,24 +16,19 @@ Path("people.csv").write_text(
     "5,,,\n"
 )
 
-# SQL: keep the rows whose values are not NULL.
-with komira.Session() as s:
-    s.register_csv("people", "people.csv")
-    complete = s.sql(
-        "SELECT * FROM people"
-        " WHERE name IS NOT NULL AND score IS NOT NULL AND city IS NOT NULL"
-    )
-    print(complete.to_arrow().to_pylist())
-    scored = s.sql("SELECT * FROM people WHERE score IS NOT NULL ORDER BY id")
-    print(scored.to_arrow().to_pylist())
-    either = s.sql(
-        "SELECT id FROM people WHERE name IS NOT NULL OR score IS NOT NULL ORDER BY id"
-    )
-    print(either.to_arrow().to_pylist())
-
-# pandas-shaped: dropna keeps the rows with no missing value, or with none in
-# the columns of subset=, or (how="all") with a value in at least one of them.
+# pandas-shaped: a filter keeps the rows whose values are not missing, with
+# notna() for each column: & of the tests keeps the rows with all of them, |
+# the rows with any.
 df = komira.read_csv("people.csv")
+complete = df[df["name"].notna() & df["score"].notna() & df["city"].notna()]
+print(complete.materialize().to_arrow().to_pylist())
+scored = df[df["score"].notna()]
+print(scored.sort_values("id").materialize().to_arrow().to_pylist())
+either = df[df["name"].notna() | df["score"].notna()][["id"]]
+print(either.sort_values("id").materialize().to_arrow().to_pylist())
+
+# dropna says the same: it keeps the rows with no missing value, or with none
+# in the columns of subset=, or (how="all") with a value in at least one of them.
 print(df.dropna().materialize().to_arrow().to_pylist())
 print(df.dropna(subset=["score"]).sort_values("id").materialize().to_arrow().to_pylist())
 any_value = df.dropna(how="all", subset=["name", "score"])[["id"]]

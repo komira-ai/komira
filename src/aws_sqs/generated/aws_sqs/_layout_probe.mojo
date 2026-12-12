@@ -21,28 +21,32 @@ from aws_sqs.aws_sqs import (
     SQSInvalidAttributeName as _P11,
     SQSInvalidAttributeValue as _P12,
     SQSInvalidIdFormat as _P13,
-    SQSInvalidSecurity as _P14,
-    SQSKmsAccessDenied as _P15,
-    SQSKmsDisabled as _P16,
-    SQSKmsInvalidKeyUsage as _P17,
-    SQSKmsInvalidState as _P18,
-    SQSKmsNotFound as _P19,
-    SQSKmsOptInRequired as _P20,
-    SQSKmsThrottled as _P21,
-    SQSMessage as _P22,
-    SQSMessageAttributeValue as _P23,
-    SQSOverLimit as _P24,
-    SQSQueueDeletedRecently as _P25,
-    SQSQueueDoesNotExist as _P26,
-    SQSQueueNameExists as _P27,
-    SQSReceiptHandleIsInvalid as _P28,
-    SQSReceiveMessageRequest as _P29,
-    SQSReceiveMessageResult as _P30,
-    SQSRequestThrottled as _P31,
-    SQSSetQueueAttributesRequest as _P32,
-    SQSSetQueueAttributesResponse as _P33,
-    SQSUnsupportedOperation as _P34,
-    SQSEndpointConfig as _P35,
+    SQSInvalidMessageContents as _P14,
+    SQSInvalidSecurity as _P15,
+    SQSKmsAccessDenied as _P16,
+    SQSKmsDisabled as _P17,
+    SQSKmsInvalidKeyUsage as _P18,
+    SQSKmsInvalidState as _P19,
+    SQSKmsNotFound as _P20,
+    SQSKmsOptInRequired as _P21,
+    SQSKmsThrottled as _P22,
+    SQSMessage as _P23,
+    SQSMessageAttributeValue as _P24,
+    SQSMessageSystemAttributeValue as _P25,
+    SQSOverLimit as _P26,
+    SQSQueueDeletedRecently as _P27,
+    SQSQueueDoesNotExist as _P28,
+    SQSQueueNameExists as _P29,
+    SQSReceiptHandleIsInvalid as _P30,
+    SQSReceiveMessageRequest as _P31,
+    SQSReceiveMessageResult as _P32,
+    SQSRequestThrottled as _P33,
+    SQSSendMessageRequest as _P34,
+    SQSSendMessageResult as _P35,
+    SQSSetQueueAttributesRequest as _P36,
+    SQSSetQueueAttributesResponse as _P37,
+    SQSUnsupportedOperation as _P38,
+    SQSEndpointConfig as _P39,
 )
 
 comptime _SIZE_P0 = size_of[_P0]()
@@ -81,7 +85,11 @@ comptime _SIZE_P32 = size_of[_P32]()
 comptime _SIZE_P33 = size_of[_P33]()
 comptime _SIZE_P34 = size_of[_P34]()
 comptime _SIZE_P35 = size_of[_P35]()
+comptime _SIZE_P36 = size_of[_P36]()
+comptime _SIZE_P37 = size_of[_P37]()
+comptime _SIZE_P38 = size_of[_P38]()
+comptime _SIZE_P39 = size_of[_P39]()
 
 
 def main():
-    print(_SIZE_P0 + _SIZE_P1 + _SIZE_P2 + _SIZE_P3 + _SIZE_P4 + _SIZE_P5 + _SIZE_P6 + _SIZE_P7 + _SIZE_P8 + _SIZE_P9 + _SIZE_P10 + _SIZE_P11 + _SIZE_P12 + _SIZE_P13 + _SIZE_P14 + _SIZE_P15 + _SIZE_P16 + _SIZE_P17 + _SIZE_P18 + _SIZE_P19 + _SIZE_P20 + _SIZE_P21 + _SIZE_P22 + _SIZE_P23 + _SIZE_P24 + _SIZE_P25 + _SIZE_P26 + _SIZE_P27 + _SIZE_P28 + _SIZE_P29 + _SIZE_P30 + _SIZE_P31 + _SIZE_P32 + _SIZE_P33 + _SIZE_P34 + _SIZE_P35)
+    print(_SIZE_P0 + _SIZE_P1 + _SIZE_P2 + _SIZE_P3 + _SIZE_P4 + _SIZE_P5 + _SIZE_P6 + _SIZE_P7 + _SIZE_P8 + _SIZE_P9 + _SIZE_P10 + _SIZE_P11 + _SIZE_P12 + _SIZE_P13 + _SIZE_P14 + _SIZE_P15 + _SIZE_P16 + _SIZE_P17 + _SIZE_P18 + _SIZE_P19 + _SIZE_P20 + _SIZE_P21 + _SIZE_P22 + _SIZE_P23 + _SIZE_P24 + _SIZE_P25 + _SIZE_P26 + _SIZE_P27 + _SIZE_P28 + _SIZE_P29 + _SIZE_P30 + _SIZE_P31 + _SIZE_P32 + _SIZE_P33 + _SIZE_P34 + _SIZE_P35 + _SIZE_P36 + _SIZE_P37 + _SIZE_P38 + _SIZE_P39)

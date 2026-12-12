@@ -42,6 +42,18 @@ print(city.sort_values("name").materialize().to_arrow().to_pylist())
 with komira.Session() as s:
     s.register_csv("contacts", "contacts.csv")
     scores = s.sql("SELECT name, NULLIF(score, -1) AS score FROM contacts ORDER BY name")
-    print(scores.to_arrow().to_pylist())
+    sql_scores = scores.to_arrow().to_pylist()
+    print(sql_scores)
     mean = s.sql("SELECT avg(NULLIF(score, -1)) AS mean FROM contacts").to_arrow().to_pylist()
     print(mean)
+
+# pandas-shaped: Series.mask(cond) is missing where cond holds, and the mean
+# skips it; Series.where(cond) keeps the value where cond holds and puts None
+# elsewhere, so where(score != -1) is the same column.
+score = df["score"]
+masked = df.assign(score=score.mask(score == -1))[["name", "score"]]
+assert masked.sort_values("name").materialize().to_arrow().to_pylist() == sql_scores
+kept = df.assign(score=score.where(score != -1))[["name", "score"]]
+assert kept.sort_values("name").materialize().to_arrow().to_pylist() == sql_scores
+masked_mean = df.assign(score=score.mask(score == -1)).agg(mean=("score", "mean"))
+assert masked_mean.materialize().to_arrow().to_pylist() == mean

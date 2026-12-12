@@ -39,6 +39,27 @@ clean = df.replace(["N/A", "n/a", "-"], None).replace({"score": -1}, None)
 clean[["score"]].mean()     # the mean skips the cells replace made NULL
 ```
 
+On a sorted frame ([row order](row_order.md)), `s.ffill()` and `s.bfill()` of
+a column fill each missing value with the last value before it, or the next
+value after it, in the sort's order; a missing value with nothing before (or
+after) stays missing. The column keeps its type (int64, float64 or string).
+`s.interpolate()` of an int or float column puts a missing value between two
+values on the straight line between them, by row position, leaves the missing
+values before the first value, and gives the values after the last the last
+value, as pandas does. Its answer is float64.
+
+```python
+by_id = df.sort_values("id")
+by_id = by_id.assign(filled=by_id["score"].ffill(), line=by_id["score"].interpolate())
+```
+
+They run as windows of the plan, with no query at the call. Refused by name:
+a frame that is not sorted, a column of another type (a bool, date or
+decimal), `limit`, `limit_area`, `inplace=True`, an `axis` other than 0, an
+`interpolate` method other than `"linear"` and its other arguments, and
+`df.ffill()`, `df.bfill()` and `df.interpolate()` over every column of a
+frame: take one column.
+
 The aggregates still read a NaN as a value ([group-by](groupby.md)).
 
 Back to [the DataFrame overview](overview.md).

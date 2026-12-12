@@ -74,6 +74,6 @@ rust_version_check(
     visibility = ["PUBLIC"],
 )
 
-# The toolchain itself, `toolchains//:rust`, is declared by
+# The toolchain itself, `toolchains//:komira_rust`, is declared by
 # komira_rust_toolchains() in ../defs.bzl, which komira_toolchains() calls in
 # the root repository's `toolchains` cell.

@@ -1,0 +1,9 @@
+// Under protos/, whose name starts with "proto" but which is not proto/:
+// refused with `strip_import_prefix = "proto"`.
+syntax = "proto3";
+
+package example.near.v1;
+
+message Near {
+  string name = 1;
+}
