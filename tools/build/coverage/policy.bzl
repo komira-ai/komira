@@ -187,6 +187,7 @@ COVERAGE_BRANCH_GATE = {
     "komira//src/secret_store:secret_store": "its test's branches all classify (10 arms of 2 files)",
     "komira//src/snapshotter:snapshotter": "its two tests' branches all classify (30 arms of 1 file)",
     "komira//src/spsc_ring:spsc_ring": "its four tests' branches all classify (50 arms of 2 files, 2 of them `try` arms)",
+    "komira//src/ssh_client:ssh_client": "its tests' branches all classify",
     "komira//src/ssh_keys:ssh_keys": "its tests' branches all classify",
     "komira//src/sync:sync": "its test's branches all classify (4 arms of 1 file)",
     "komira//src/tar:tar": "its tests' branches all classify",
