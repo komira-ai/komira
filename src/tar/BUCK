@@ -1,0 +1,46 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# A tar reader and writer over bytes in memory: POSIX ustar and GNU headers,
+# GNU long-name and long-link records for a path or a target over 100
+# bytes, and a reproducible packer (entries sorted by path, owner 0:0, time
+# 0, fixed modes) whose output is byte for byte jobscheduler's Rust bundle
+# packer's. The reader gives each entry's kind, path, link target, mode,
+# size and data and applies no rule to them: a `..` path, an absolute path
+# or a link that leaves the tree is the caller's to refuse. No file system,
+# clock or environment. See __init__.mojo.
+#
+# The welded tests:
+# - test_gnu_long_names: `L` and `K` records around the 100-byte field, their
+#   layout and order, and the reader's refusals of records (two for one
+#   entry, none after, over the limit).
+# - test_reader_refusals: a truncated header or data, a bad checksum, sizes
+#   that are no number (octal and base-256), ustar's prefix, the ends of an
+#   archive.
+# - test_reader_reports_hostile: `..`, absolute and escaping paths and
+#   targets, set-id modes, devices, PAX records and unknown types reported
+#   as they are; each entry's data.
+# - test_reproducible_fixture: the Rust packer's fixture tree packs to
+#   tests/golden/rust_packer_fixture.tar (its SHA-256 is the Rust diff id);
+#   order independence; fixed metadata; a path given twice.
+# - test_writer_fields: both magics, ustar's prefix split and its refusals,
+#   octal then base-256 numbers, padding, refused fields, the kind names.
+mojo_library(
+    name = "tar",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    test_srcs = [
+        "tests/test_gnu_long_names.mojo",
+        "tests/test_reader_refusals.mojo",
+        "tests/test_reader_reports_hostile.mojo",
+        "tests/test_reproducible_fixture.mojo",
+        "tests/test_writer_fields.mojo",
+    ],
+    # Reaches the tests only: the fixture test checks the packed bytes'
+    # SHA-256 against the Rust packer's pinned diff id.
+    test_deps = [
+        "//src/crypto:crypto",
+    ],
+    test_data = {
+        "tests/test_reproducible_fixture.mojo": ["tests/golden/rust_packer_fixture.tar"],
+    },
+    visibility = ["PUBLIC"],
+)

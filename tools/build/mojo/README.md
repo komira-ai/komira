@@ -17,7 +17,7 @@ where to read the environment the compiler sees) and
 | rule | produces | example |
 |---|---|---|
 | `mojo_library(srcs, deps, test_srcs, import_name, test_optimization_level, readme)` | `<name>.mojoc` via `mojo precompile`. Each file in `test_srcs` is built against the package and run, and so are the ```` ```mojo ```` examples of the package's `README.md` (see [README examples](#readme-examples)); the package is published only if every one passes. `[ungated]` is the package file before its tests; it carries no `MojoInfo`, so it cannot be named in `deps`. | [`hellopkg`](../examples/BUCK), [`libgate_ok`](../examples/libgate_ok/BUCK) |
-| `mojo_binary(srcs, deps, main, optimization_level, expected_stdout, helpers)` | an executable via `mojo build`, and `RunInfo` for `buck2 run`. `[runnable]` is the binary together with its runtime libraries and its `helpers` (programs it runs, beside it: [helpers.bzl](helpers.bzl)). `[run_check]` runs it remotely and, with `expected_stdout`, fails unless its stdout matches exactly. `[shared]` is the same program as `lib<name>.so`, for a bundle (see [Packaging](../package/README.md)). | [`hello`, `hello_pkg_user`](../examples/BUCK) |
+| `mojo_binary(srcs, deps, main, optimization_level, expected_stdout, helpers)` | an executable via `mojo build`, and `RunInfo` for `buck2 run`. `[runnable]` is the binary together with its runtime libraries and its `helpers` (programs it runs, beside it: [helpers.bzl](helpers.bzl)). `[run_check]` runs it remotely and, with `expected_stdout`, fails unless its stdout matches exactly. `[shared]` is the same program as `lib<name>.so`, for a bundle (see [Packaging](../package/README.md)). `[sbom]` is its CycloneDX SBOM, `<name>.cdx.json` ([below](#the-sbom-of-a-program-sbom)). | [`hello`, `hello_pkg_user`](../examples/BUCK) |
 | `mojo_test(srcs, deps, main, optimization_level, data, env, args, labels)` | a test executable for `buck2 test`; `buck2 run` and `[runnable]` as for `mojo_binary`. | [`test_hellopkg`](../examples/BUCK) |
 | `mojo_shared_lib(srcs, main, deps, out_name, exports, c_exports, unlisted_exports, exports_exact, gate_srcs, force_load, native_owners, extra_runpath, optimization_level, toolchain)` | `<out_name>.so` (Linux) or `<out_name>.dylib` (macOS arm64): a C-ABI shared library via `mojo build --emit shared-lib` from one file of `@export` functions, published only if its gate passes (see [C-ABI shared libraries](#c-abi-shared-libraries)). | [`spike`](../examples/shared_lib/BUCK), [`mid`](../examples/shared_lib_mid/BUCK), [`spike_native`](../examples/shared_lib_native/README.md) |
 | `komira_abi_golden(src, golden, header_name, constants_src)` ([`abi_golden.bzl`](abi_golden.bzl)) | `<header_name>` (default `<name>.h`): the C header of a golden list of C-ABI symbols and constants, built only if the `@export abi("C")` functions of `src` are exactly its rows, with the same types, and the constants match `constants_src` (see [The ABI golden and the C header](#the-abi-golden-and-the-c-header)). | [`abi_header`](../examples/abi_golden/BUCK) |
@@ -384,6 +384,7 @@ A `mojo_library` whose code opens a shared library the build makes, rather than 
   A `run_check_wired` target ([`examples/BUCK`](../examples/BUCK),
   [`examples/rust/BUCK`](../examples/rust/BUCK)) fails analysis if a
   binary rule stops returning that validation.
+- **`[sbom]`** (`mojo_binary`): see [The SBOM of a program](#the-sbom-of-a-program-sbom).
 - **`buck2 run <target>`**: builds remotely and runs the binary on your
   machine (Linux x86_64) from its runnable directory, downloading the binary
   and its runtime libraries, never the compiler
@@ -512,6 +513,46 @@ runtime-library check keeps the subset equal to what a real run loads. Moving
 the gated tests onto the runnable directory would change the command of every
 gated test action, and so their cache keys.
 
+## The SBOM of a program: `[sbom]`
+
+`//p:prog[sbom]` is `prog.cdx.json`, a CycloneDX 1.5 JSON document of the
+`mojo_binary` `prog`, made from its build graph ([`sbom.bzl`](sbom.bzl)):
+
+- `metadata.component` is the program: type `application`, named by the target's name, `bom-ref`
+  `program:<name>`.
+- `components` holds, in `bom-ref` order:
+  - `native:<library>`: each vendored C library the program's link takes an archive of, through its own
+    C deps or those of its Mojo packages (aws-lc, s2n-tls, zstd, ...), with `version`, a `SHA-256` hash of
+    the pinned source archive and its URL (`externalReferences`, type `distribution`). They come from
+    `THIRD_PARTY_PINS` in [`one_definition/libraries.bzl`](../one_definition/libraries.bzl), the table
+    each library's BUCK file downloads its archive from; an archive of a `third_party` package with no row
+    there fails the analysis.
+  - `package:<import name>`: each package of the closure of `deps`, every Mojo package the program's
+    compile reads through `-I`, direct and transitive. A package outside the closure is never named, nor
+    is the program.
+  - `toolchain:mojo-compiler`: the Mojo compiler package the program is compiled with and its runtime
+    libraries are cut from, with the version, SHA-256 and URL of its pin in
+    [`platforms/table.bzl`](../platforms/table.bzl) (the toolchain's `mojo_version`, `mojo_sha256` and
+    `mojo_url`).
+- No timestamp and no serial number: one build graph gives the same bytes on every worker.
+
+Not listed: a library a package opens at run time rather than links (zlib, see `dlopen`), the C
+library of the host (a dynamic program links glibc of its `os_floor` at run time), and first-party C code
+under `src/`, which is part of its package.
+
+The document is written at analysis, then held by [`sbom_check`](tools/sbom_check.zig) to what the build
+reads, not to the walk that wrote it: its packages to the closure's `.mojoc` files, the ones the compile
+reads; its native libraries to the program's link inputs, the arguments the link of `mojo build` appends
+(`link_tail`), each archive mapped to a library by the package its path lies in; and each native and
+toolchain component to having a version and a SHA-256. A package or a library missing or extra, an
+archive of a `third_party` package with no pin, a component listed twice, without a version or a hash,
+a missing toolchain, or a document that is not CycloneDX 1.5 of the program fails the action, naming
+each, and there is no `[sbom]`. Building `[sbom]` builds every package of the closure (behind its welded
+tests) and the C archives the program links, not the program. Tests: `//tools/build/mojo:sbom_check_unit`,
+and on real programs `tests//functional/mojo_sbom:sbom_names_the_closure`,
+`tests//functional/mojo_sbom:sbom_names_the_native_libraries`,
+`tests//functional/mojo_sbom:sbom_check_refuses_a_missing_package` and
+`tests//functional/mojo_sbom:sbom_check_refuses_an_unlisted_library`.
 
 ## Optimization levels
 
@@ -1456,6 +1497,9 @@ rules, sub-targets, scope and fixtures are in [coverage.md](coverage.md).
 | `cov_zig: a link with the optimization level <level> is refused` | [`cov_zig.zig`](../coverage/kcov/cov_zig.zig) | a coverage link at a release level, where lld would merge string tails the relocation cannot see |
 | `cov_zig: debug_relocate refused <output>` | [`cov_zig.zig`](../coverage/kcov/cov_zig.zig) | the relocation refused a coverage link's output (a longer name starting with the directory, a compressed section); its own message follows |
 | `run_check: stdout of <binary> differs from <expected>` | [`act.zig`](tools/act.zig) | `[run_check]` output did not match `expected_stdout` |
+| ``sbom_check: <file>: the package `<name>` of the closure is not a component`` (or ``the component `<name>` is not a package of the closure``, ``is listed twice``) | [`sbom_check.zig`](tools/sbom_check.zig) | a program's `[sbom]` does not name its `deps` closure exactly: the document [`sbom.bzl`](sbom.bzl) wrote disagrees with the packages the compile reads |
+| ``sbom_check: <file>: the library `<name>` is linked (<archive>) but is not a component`` (or ``the component `native:<name>` is not linked``, ``... is of third_party/<dir>, which no --vendor names``) | [`sbom_check.zig`](tools/sbom_check.zig) | a program's `[sbom]` does not name the vendored C libraries its link takes exactly, or the link takes an archive of a vendored library with no row in `THIRD_PARTY_PINS` |
+| ``sbom_check: <file>: the component `<bom-ref>` has no version`` (or ``has no SHA-256 hash``, ``the component `toolchain:mojo-compiler` is missing``, ``component <i> has no bom-ref``, ``... has no name``, ``the bom-ref `<ref>` is no package:, native: or toolchain:mojo-compiler``, ``the bom-ref `<ref>` names `<a>`, its name is `<b>` ``) | [`sbom_check.zig`](tools/sbom_check.zig) | a component of a program's `[sbom]` lacks its pin, or the document lacks the toolchain or has a component of no known kind |
 | ``<target>: test_assert_level `<v>` is not one of none, warn, safe, all`` (or `assert_level`) | [`defines.bzl`](defines.bzl) | an assert level Mojo's `debug_assert` does not read |
 | ``<target>: test_defines sets ASSERT; set `test_assert_level` instead`` (or `defines`, `assert_level`) | [`defines.bzl`](defines.bzl) | the assert level is its own attribute |
 | `<target>: defines entry "<e>" is not NAME or NAME=VALUE with NAME an identifier`, `... sets <NAME> twice` | [`defines.bzl`](defines.bzl) | a define the compiler would misread, or two values for one name |

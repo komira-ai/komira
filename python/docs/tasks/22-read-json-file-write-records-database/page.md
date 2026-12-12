@@ -61,7 +61,7 @@ Output:
 ## Notes
 
 - komira reads JSON Lines and JSON array files; a nested object is a struct column ([rank 14](../14-read-json-file-table/page.md)).
-- komira has no database connector yet, so the write goes through the driver: komira-ai/komira#2335 tracks writing to a database table from komira itself.
+- komira reads a SQLite table (`komira.read_sql_table`) but has no database write yet, so the write goes through the driver: komira-ai/komira#2335 tracks writing to a database table from komira itself.
 - komira cannot yet write the rows itself: `probe_native_insert.py` beside this page tries `INSERT INTO ... SELECT` through komira and must fail with the line in `probe_native_insert.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
 
 ### Postgres
