@@ -6,14 +6,20 @@
 # docs/design/database_source.md, "Pushdown": a condition is written into the
 # database's WHERE only when the database then keeps exactly the rows komira's
 # own filter keeps; komira applies its whole filter again above the read. Every
-# other condition is left out, which is always correct. A condition is
+# other condition is left out, which is always correct. One outcome differs,
+# as the design states: a row holding a value komira would refuse (text in an
+# INTEGER column) can be excluded by the database instead of failing the read
+# with DATABASE_VALUE_TYPE_MISMATCH. Every row komira does read is kept or
+# dropped exactly as its filter would. A condition is
 # `column <op> value` (op one of =, <>, <, <=, >, >=) or `column IN (values)`.
 #
 # WRITTEN, each value bound to its own `?n` (never spliced into the text):
 #
 #   an INTEGER value, on a column whose declared type gives it INTEGER
-#   affinity (contains INT: the column komira reads as BIGINT). Every value
-#   komira reads from it is stored as an INTEGER (any other storage class is
+#   affinity (contains INT: the column komira reads as BIGINT). The affinity
+#   rules here are SQLite's, kept apart from reader_support's type map, which
+#   reads a VARCHAR from declared types (JSON) that SQLite gives NUMERIC
+#   affinity. Every value komira reads from it is stored as an INTEGER (any other storage class is
 #   refused when read), and an INTEGER against a bound INTEGER compares as
 #   numbers, as komira does.
 #

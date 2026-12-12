@@ -126,7 +126,7 @@ def _scan(path: String) raises -> LogicalPlan:
     )
 
 
-def _render(batches: List[RecordBatch]) -> String:
+def _render(batches: List[RecordBatch]) raises -> String:
     """`id:region` of every row, `;`-separated; a NULL region is `null`."""
     var out = String()
     for i in range(len(batches)):

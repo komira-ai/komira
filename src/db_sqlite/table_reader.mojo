@@ -43,7 +43,9 @@
 # conditions the read may write into its WHERE: the ones that are exact
 # (sqlite_condition.mojo) are written, joined by AND, each value bound to the
 # next `?n`; the others are left out, so a caller that needs every condition
-# applies them again above the read. `args=` binds the n-th value to the
+# applies them again above the read. Such a caller does not pass `limit=` with
+# `where=`: the database would stop after n rows of a wider set, and the
+# filter above could keep fewer than n. `args=` binds the n-th value to the
 # parameter `?n` of a query; the count must equal the statement's parameter
 # count. A `limit` of n reads at most n rows, and a table read writes it into
 # its SELECT as `LIMIT n`; 0 never steps the statement, so no row is read and
