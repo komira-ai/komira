@@ -14,7 +14,11 @@
 # counts it (lines from 1; columns from 1, in characters). Its
 # `parser_text()` is the statement with as many newlines and spaces before it
 # as put its first character at that place, so the parser's ` at line <L>,
-# column <C>` names the place in the script, not in the statement.
+# column <C>` names the place in the script, not in the statement. The SQL
+# parser reads `--` comments but not `/* ... */` ones, so `parser_text()` also
+# writes each character of a block comment as one space, keeping its newlines:
+# the statement reads as before and every place after the comment keeps its
+# line and column.
 """SQL text split into its statements, each with the line and column it
 starts at."""
 
@@ -31,13 +35,15 @@ struct ScriptStatement(Copyable, Movable):
 
     def parser_text(self) -> String:
         """The text, placed at `start`: `start.line - 1` newlines and
-        `start.column - 1` spaces, then the text."""
+        `start.column - 1` spaces, then the text with each `/* ... */`
+        comment written as blanks (one space a character, its newlines
+        kept)."""
         var out = String("")
         for _ in range(self.start.line - 1):
             out += "\n"
         for _ in range(self.start.column - 1):
             out += " "
-        return out + self.text
+        return out + _blank_block_comments(self.text)
 
 
 struct SplitScript(Movable):
@@ -72,6 +78,57 @@ comptime _BLOCK_COMMENT = 4
 
 def _is_blank(b: UInt8) -> Bool:
     return b == UInt8(ord(" ")) or b == UInt8(ord("\t")) or b == UInt8(ord("\n")) or b == UInt8(ord("\r"))
+
+
+def _blank_block_comments(text: String) -> String:
+    """`text` with each `/* ... */` comment outside strings, quoted names and
+    `--` comments written as one space a character, its newlines kept; an
+    unclosed one is blanked to the end. A statement starts outside every
+    string and comment, so its own text is scanned from the start."""
+    var src = text.as_bytes()
+    var n = len(src)
+    var out = String("")
+    var state = _NORMAL
+    var copied = 0
+    var i = 0
+    while i < n:
+        var b = src[i]
+        var next = src[i + 1] if i + 1 < n else UInt8(0)
+        if state == _SINGLE:
+            if b == UInt8(ord("'")):
+                state = _NORMAL
+        elif state == _DOUBLE:
+            if b == UInt8(ord('"')):
+                state = _NORMAL
+        elif state == _LINE_COMMENT:
+            if b == UInt8(ord("\n")):
+                state = _NORMAL
+        elif state == _BLOCK_COMMENT:
+            if b == UInt8(ord("*")) and next == UInt8(ord("/")):
+                out += "  "
+                state = _NORMAL
+                i += 1
+                copied = i + 1
+            elif b == UInt8(ord("\n")):
+                out += "\n"
+            elif (b & 0xC0) != 0x80:
+                # One space a character: a UTF-8 continuation byte adds none.
+                out += " "
+        elif b == UInt8(ord("-")) and next == UInt8(ord("-")):
+            state = _LINE_COMMENT
+            i += 1
+        elif b == UInt8(ord("/")) and next == UInt8(ord("*")):
+            out += String(text[byte=copied:i]) + "  "
+            state = _BLOCK_COMMENT
+            i += 1
+        elif b == UInt8(ord("'")):
+            state = _SINGLE
+        elif b == UInt8(ord('"')):
+            state = _DOUBLE
+        i += 1
+    if state != _BLOCK_COMMENT:
+        out += String(text[byte=copied:n])
+    return out^
 
 
 def split_script(text: String) -> SplitScript:

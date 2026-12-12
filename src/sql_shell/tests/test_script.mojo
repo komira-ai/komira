@@ -20,6 +20,11 @@
 #   * test_parser_text_places_the_statement: the parser text puts the
 #     statement's first character at its line and column, counting
 #     characters, not bytes, after a non-ASCII text.
+#   * test_parser_text_blanks_block_comments: a `/* */` comment reaches the
+#     parser as one space a character with its newlines kept, so what follows
+#     keeps its line and column; `/*` inside a string, a quoted name or a
+#     `--` comment is left as written; an unclosed comment is blanked to the
+#     end.
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from sql_shell import split_script
@@ -100,10 +105,21 @@ def test_parser_text_places_the_statement() raises:
     assert_equal(split.rest.parser_text(), "\n" + _spaces(11) + " SELECT 3")
 
 
+def test_parser_text_blanks_block_comments() raises:
+    var split = split_script("/* a né\n over */ SELECT 1 /**/ AS x; SELECT '/*' AS \"/*\" -- /*\n; SELECT 2 /* open")
+    assert_equal(split.statements[0].parser_text(), _spaces(7) + "\n" + _spaces(8) + " SELECT 1 " + _spaces(4) + " AS x")
+    assert_equal(split.statements[1].text, " SELECT '/*' AS \"/*\" -- /*\n")
+    assert_equal(split.statements[1].start.line, 2)
+    assert_equal(split.statements[1].start.column, 29)
+    assert_equal(split.statements[1].parser_text(), "\n" + _spaces(28) + " SELECT '/*' AS \"/*\" -- /*\n")
+    assert_equal(split.rest.parser_text(), "\n\n" + _spaces(1) + " SELECT 2 " + _spaces(7))
+
+
 def main() raises:
     var suite = TestSuite()
     suite.test[test_statements_split_at_semicolons]()
     suite.test[test_a_semicolon_inside_quotes_or_comments_does_not_split]()
     suite.test[test_the_rest_after_the_last_semicolon]()
+    suite.test[test_parser_text_blanks_block_comments]()
     suite.test[test_parser_text_places_the_statement]()
     suite^.run()
