@@ -447,7 +447,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/proto_codec/tests/test_proto_codec_unsigned_maps.mojo", "sha256": "477bf2e97294fcd850900c40784f3400ae5f3ff7121c8cba802ec381e08c9c60"}
+        {"path": "src/proto_codec/tests/test_proto_codec_unsigned_maps.mojo", "sha256": "603aae4294bf615fdb5e41c42c6681387c53893126b3e1e9fa91467480a32fdd"}
       ],
       "deps": ["komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -905,7 +905,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/proto_codec/tests/test_proto_codec_unsigned_maps.mojo", "sha256": "477bf2e97294fcd850900c40784f3400ae5f3ff7121c8cba802ec381e08c9c60"}
+        {"path": "src/proto_codec/tests/test_proto_codec_unsigned_maps.mojo", "sha256": "603aae4294bf615fdb5e41c42c6681387c53893126b3e1e9fa91467480a32fdd"}
       ],
       "deps": ["komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -1360,7 +1360,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/proto_codec/tests/test_proto_codec_unsigned_maps.mojo", "sha256": "477bf2e97294fcd850900c40784f3400ae5f3ff7121c8cba802ec381e08c9c60"}
+        {"path": "src/proto_codec/tests/test_proto_codec_unsigned_maps.mojo", "sha256": "603aae4294bf615fdb5e41c42c6681387c53893126b3e1e9fa91467480a32fdd"}
       ],
       "deps": ["komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
       "natives": [],
