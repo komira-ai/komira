@@ -454,8 +454,9 @@ def errno_is_connection_refused(err: Int32) -> Bool:
 
 def errno_is_connected(err: Int32) -> Bool:
     """Returns True iff `err` is EISCONN on the current platform: a connect
-    of a socket that is already connected, so an earlier connect of it
-    finished."""
+    of a socket whose earlier non-blocking connect has ended. On Linux that
+    connect succeeded; macOS also answers EISCONN after it failed, so the
+    result there is `get_so_error` (0: connected)."""
     # FFI-BOUNDARY: `komira_errno_eisconn` is the C shim of
     # reactor/_posix_shim.c (komira_async_native); it takes no argument and
     # returns <errno.h>'s value as an int. No pointer crosses.

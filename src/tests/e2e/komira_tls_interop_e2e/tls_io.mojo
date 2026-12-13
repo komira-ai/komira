@@ -34,6 +34,7 @@ from async_rt.reactor.socket_io import (
 from async_rt.reactor.socket_setup import (
     bind_inet,
     close_fd,
+    get_so_error,
     getsockname_port,
     inet_loopback_be,
     listen_socket,
@@ -122,11 +123,16 @@ def connect_to_listener(port: UInt16, timeout_ms: Int) raises -> Socket:
             return s^
         # A retried connect's errno, read by the platform's own values
         # (async_rt's socket_io, over <errno.h>): EISCONN, an earlier connect
-        # finished; ECONNREFUSED, a refusal; EALREADY, still under way.
+        # ended; ECONNREFUSED, a refusal; EALREADY, still under way. macOS
+        # answers EISCONN whether that connect succeeded or failed, so its
+        # result is the socket's pending error (SO_ERROR): 0, connected; any
+        # other, the errno it failed with (Linux reports that errno itself).
         if r.is_error():
             var errno = Int32(Int(r.value()))
             if errno_is_connected(errno):
-                return s^
+                errno = get_so_error(s.fd)
+                if errno == Int32(0):
+                    return s^
             if errno_is_connection_refused(errno):
                 raise Error("connection to 127.0.0.1:" + String(Int(port)) + " refused, though the peer reported it listens there")
             if not errno_is_already_connecting(errno):

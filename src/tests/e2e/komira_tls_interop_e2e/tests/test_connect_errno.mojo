@@ -6,19 +6,20 @@
 # never from one platform's table.
 #
 #   connected    a connect of a socket the listener has accepted reports
-#                EISCONN, which tls_io reads as a finished connect (and as
-#                neither a refusal nor a connect under way);
-#   refused      a connect to a port where a socket is bound but does not
-#                listen ends in ECONNREFUSED, which tls_io reports as a
-#                refusal (and as neither a finished connect nor one under
-#                way);
+#                EISCONN (neither a refusal nor a connect under way), and the
+#                socket has no pending error, which tls_io reads as connected;
+#   refused      a connect to a port whose listener was closed ends in
+#                ECONNREFUSED: Linux reports it to the retried connect, macOS
+#                answers that connect with EISCONN and holds the refusal as
+#                the socket's pending error (SO_ERROR); tls_io reads both as
+#                a refusal;
 #   in progress  EALREADY, a connect still under way, which no hermetic
 #                loopback connect can be held in, is read as such at the
 #                platform's value (Linux 114, macOS 37), and the other
 #                platform's value is not.
 
 from std.sys.info import CompilationTarget
-from std.testing import assert_false, assert_true
+from std.testing import assert_equal, assert_false, assert_true
 
 from async_rt.reactor.socket_io import (
     errno_is_already_connecting,
@@ -28,8 +29,7 @@ from async_rt.reactor.socket_io import (
     try_io_connect,
 )
 from async_rt.reactor.socket_setup import (
-    bind_inet,
-    getsockname_port,
+    get_so_error,
     inet_loopback_be,
     sockaddr_in_bytes,
     socket_tcp_nonblocking,
@@ -75,27 +75,28 @@ def test_connected() raises:
     assert_true(errno_is_connected(err), "errno " + String(Int(err)) + " is not EISCONN")
     assert_false(errno_is_connection_refused(err))
     assert_false(errno_is_already_connecting(err))
+    assert_equal(Int(get_so_error(s.fd)), 0)
     _ = accepted^
     _ = s^
 
 
 def test_refused() raises:
-    var bound = Socket(socket_tcp_nonblocking())
-    bind_inet(bound.fd, inet_loopback_be(), UInt16(0))
-    var addr = sockaddr_in_bytes(inet_loopback_be(), getsockname_port(bound.fd))
+    var closed = listen_loopback()
+    var addr = sockaddr_in_bytes(inet_loopback_be(), local_port(closed))
+    _ = closed^
     var s = Socket(socket_tcp_nonblocking())
     var deadline = deadline_after_ms(START_HANG_GUARD_MS)
     while True:
         var r = try_io_connect(s.fd, Span[UInt8](addr))
-        assert_true(not r.is_ready(), "a port nothing listens on accepted a connect")
+        assert_true(not r.is_ready(), "a closed port accepted a connect")
         if r.is_error() and not errno_is_already_connecting(Int32(Int(r.value()))):
             var err = Int32(Int(r.value()))
+            if errno_is_connected(err):
+                err = get_so_error(s.fd)
             assert_true(errno_is_connection_refused(err), "errno " + String(Int(err)) + " is not ECONNREFUSED")
-            assert_false(errno_is_connected(err))
             break
         assert_true(not past(deadline), "the refused connect never ended")
         tick()
-    _ = bound^
     _ = s^
 
 
