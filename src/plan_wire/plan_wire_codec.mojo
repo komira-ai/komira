@@ -1998,7 +1998,7 @@ def _expr_to_wire(e: Expr, optimized: Bool, mut has_access: Bool) raises -> Wire
         # Arm ordinal, not field number — `date_add` is field 29, arm 28.
         arm = 28
         var da_child = List[WireExpr]()
-        da_child.append(_expr_to_wire(e.date_add_child_ref(), optimized))
+        da_child.append(_expr_to_wire(e.date_add_child_ref(), optimized, has_access))
         date_add.append(
             WireDateAdd(da_child^, e.date_add_months(), e.date_add_days())
         )

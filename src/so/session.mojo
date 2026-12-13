@@ -145,8 +145,8 @@ struct Session(Movable):
         var credentials = SessionCredentials()
         var logins = SessionLogins(credentials)
         self.engine = EngineContext(options)
-        self.engine.register_scan_kind(postgres_query_resolver(logins))
-        self.engine.register_scan_kind(postgres_table_resolver(logins))
+        self.engine.register_scan_kind(postgres_query_resolver(logins.copy()))
+        self.engine.register_scan_kind(postgres_table_resolver(logins^))
         self.engine.register_scan_kind(
             sqlite_table_resolver(SQLITE_BUSY_TIMEOUT_MS)
         )
