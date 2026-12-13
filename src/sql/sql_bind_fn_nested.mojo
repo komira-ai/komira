@@ -17,13 +17,15 @@ from plan_expr.scalar_desugar import (
 from plan_expr.scalar_value import ScalarValue
 from plan_expr.temporal_delta import date_diff_of, date_sub_of
 from sql.sql_ast import (
-    SX_DATE, SX_STRING, SqlExpr,
+    SX_DATE, SX_INTERVAL, SX_STRING, SqlExpr,
 )
 from sql.sql_bind_cast import _bound_expr_is_string
 from sql.sql_bind_expr import (
     _bound_expr_is_float, _promote_int_literal_to_float, _bind_scalar,
+    _unify_integer_arms,
 )
 from sql.sql_bind_fn_args import _date_diff_days
+from sql.sql_bind_interval import bind_date_shift
 from sql.sql_bind_scope import (
     CteScope, _date_to_days, BindScope,
 )
@@ -390,6 +392,28 @@ def _bind_date_diff(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: SqlC
     return _bind_date_delta(sx, String("date_diff"), unit, schema, scope, catalog, cte_scope, prebound)
 
 
+def _bind_date_add(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: SqlCatalog, cte_scope: CteScope, prebound: List[Expr]) raises -> Expr:
+    """`date_add(date, INTERVAL '<n>' <unit>)`: the same lowering as
+    `date + INTERVAL '<n>' <unit>` (`bind_date_shift`). The second argument is
+    read as the INTERVAL literal it is and never bound as a value; anything
+    else there (DuckDB also takes an integer day count) is refused by name."""
+    ref args = sx._call.value().args
+    if len(args) != 2:
+        raise Error(
+            "SQL bind error: date_add expects 2 arguments (date, INTERVAL"
+            " '<n>' <unit>)"
+        )
+    if args[1].tag != SX_INTERVAL:
+        raise Error(
+            "SQL not supported: date_add(date, x) needs its second argument"
+            " to be an INTERVAL literal, `INTERVAL '<n>' <unit>`; a number of"
+            " days or any other expression is not served (write `date + n`"
+            " for a day count)"
+        )
+    var date = _bind_scalar(args[0], schema, scope, catalog, cte_scope, prebound)
+    return bind_date_shift(args[1], False, date^, schema)
+
+
 def _bind_date_sub(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: SqlCatalog, cte_scope: CteScope, prebound: List[Expr]) raises -> Expr:
     """`date_sub(unit, a, b)`: the complete `unit`s from `a` to `b`, the
     twin of `_bind_date_diff` with its own lowering (`date_sub_of`; see
@@ -472,6 +496,10 @@ def _bind_nullif(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: SqlCata
     since every arm must share one type. A string operand is refused by name:
     the string form (a THEN of `ScalarValue.null_string()`) is not bound here.
 
+    An integer `a` of a type narrower than INT64 is the exception to the
+    INT64 NULL: its ELSE is cast to INT64, and the CASE is cast back to INT32
+    when `a` is an INT32 (`_unify_integer_arms`).
+
     `nullif(NULL, 1)`: the comparison is NULL, so no branch fires and the ELSE
     returns `a`, which is NULL, as in DuckDB.
     """
@@ -493,14 +521,27 @@ def _bind_nullif(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: SqlCata
         na = _promote_int_literal_to_float(na^)
         nb = _promote_int_literal_to_float(nb^)
     var null_dt = DType.float64 if is_f else DType.int64
+    # The ELSE is `a`: an integer `a` narrower than INT64 is cast to INT64 to
+    # share the INT64 NULL's type, and the answer has `a`'s type, as DuckDB's
+    # (`sql_bind_expr._unify_integer_arms`). The comparison reads `a` as bound.
+    var else_arm = na.copy()
+    var narrow_to_int32 = False
+    if not is_f:
+        var one = List[Expr]()
+        one.append(na.copy())
+        var unified = _unify_integer_arms(one^, schema, narrow_to_int32)
+        else_arm = unified.pop()
     var ncases = List[WhenCaseData]()
     ncases.append(
         WhenCaseData(
-            Expr.binary(BIN_EQ, na.copy(), nb^),
+            Expr.binary(BIN_EQ, na^, nb^),
             Expr.literal(ScalarValue.null(null_dt)),
         )
     )
-    return Expr.when(ncases^, na^)
+    var tree = Expr.when(ncases^, else_arm^)
+    if narrow_to_int32:
+        return Expr.cast(tree^, DType.int32)
+    return tree^
 
 
 def _bind_days_in_month(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: SqlCatalog, cte_scope: CteScope, prebound: List[Expr]) raises -> Expr:

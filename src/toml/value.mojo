@@ -12,10 +12,13 @@
 # errors have no line and column (0). `get` and `at` return a reference into
 # the value, so reading a nested table copies nothing.
 #
+# A value to write is built with the keyword constructors (`string=`,
+# `integer=`, `boolean=`, `strings=`) and `TomlValue(TomlKind.TABLE)`, and a
+# table is filled with `set` (write.mojo writes it).
+#
 # Encapsulation: an owned recursive value over owned `String` and `List`
 # storage; no pointers. The parser (parse.mojo and numbers.mojo) builds it
-# with `TomlValue(kind)` and fills its underscore-named fields; the public API
-# only reads it.
+# with `TomlValue(kind)` and fills its underscore-named fields.
 # =============================================================================
 
 from toml.datetime import TomlDateTime
@@ -86,7 +89,8 @@ struct TomlValue(Copyable, Movable, Sized):
     var _keys: List[String]
 
     def __init__(out self, kind: TomlKind):
-        """An empty value of `kind`: the parser fills it in."""
+        """An empty value of `kind`. `TomlValue(TomlKind.TABLE)` is an empty
+        table, for `set`; the parser fills in the others."""
         self._kind = kind
         self._text = String()
         self._int = 0
@@ -95,6 +99,28 @@ struct TomlValue(Copyable, Movable, Sized):
         self._datetime = TomlDateTime()
         self._items = List[TomlValue]()
         self._keys = List[String]()
+
+    def __init__(out self, *, string: String):
+        """A string holding `string`."""
+        self = Self(TomlKind.STRING)
+        self._text = string.copy()
+
+    def __init__(out self, *, integer: Int64):
+        """An integer holding `integer`."""
+        self = Self(TomlKind.INTEGER)
+        self._int = integer
+
+    def __init__(out self, *, boolean: Bool):
+        """A boolean holding `boolean`."""
+        self = Self(TomlKind.BOOLEAN)
+        self._bool = boolean
+
+    def __init__(out self, *, strings: List[String]):
+        """An array of strings, one element per member of `strings`, in
+        order."""
+        self = Self(TomlKind.ARRAY)
+        for i in range(len(strings)):
+            self._items.append(TomlValue(string=strings[i]))
 
     def __init__(out self, *, copy: Self):
         """Deep copy, field by field, through the elements. Spelled out so the
@@ -198,6 +224,18 @@ struct TomlValue(Copyable, Movable, Sized):
                 ),
             )
         return self._items[index]
+
+    def set(mut self, var key: String, var value: TomlValue) raises TomlError:
+        """Sets `key` of a table to `value`. A new key goes after the others;
+        a key the table holds keeps its place and takes the new value. Any
+        other kind is refused with `WRONG_KIND`."""
+        self._expect(TomlKind.TABLE)
+        var i = self._find(key)
+        if i >= 0:
+            self._items[i] = value^
+            return
+        self._keys.append(key^)
+        self._items.append(value^)
 
     # `List.__getitem__` returns a reference whose origin is the list's
     # element origin, not the list's own, so the accessors above spell it as

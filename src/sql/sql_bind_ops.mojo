@@ -15,8 +15,8 @@ from plan_expr.agg_expr import (
 from plan_expr.col_expr_division import true_divide
 from plan_expr.expr import (
     BIN_ADD, BIN_AND, BIN_DIV, BIN_EQ, BIN_GE, BIN_GT, BIN_LE, BIN_LT, BIN_MOD, BIN_MUL,
-    BIN_NE, BIN_OR, BIN_SUB, COL_SIDE_NONE, EXPR_BINARY_OP, EXPR_CAST, EXPR_COL_REF,
-    EXPR_CORRELATED_SUBQUERY, EXPR_LITERAL, EXPR_UNARY_OP, Expr, MATH2_POW, STRFN_LOWER, STR_LIKE,
+    BIN_NE, BIN_OR, BIN_SUB, EXPR_BINARY_OP, EXPR_CAST,
+    EXPR_CORRELATED_SUBQUERY, EXPR_DATE_ADD, EXPR_LITERAL, EXPR_UNARY_OP, Expr, MATH2_POW, STRFN_LOWER, STR_LIKE,
     STR_STARTS_WITH, UN_ABS, UN_IS_NOT_NULL, UN_IS_NULL, UN_NEGATE, UN_NOT,
     WhenCaseData,
 )
@@ -31,10 +31,14 @@ from plan_ir.logical_plan import (
 )
 from sql.sql_ast import (
     SXAGG_AVG, SXAGG_COUNT, SXAGG_MAX, SXAGG_MIN, SXAGG_SUM, SXLIKE_ILIKE, SXOP_ADD,
-    SXOP_AND, SXOP_CONCAT, SXOP_DIV, SXOP_EQ, SXOP_GE, SXOP_GT, SXOP_IDIV, SXOP_LE,
-    SXOP_LT, SXOP_MOD, SXOP_MUL, SXOP_NE, SXOP_OR, SXOP_POW, SXOP_STARTS_WITH, SXOP_SUB,
-    SXUN_ABS, SXUN_IS_NOT_NULL, SXUN_IS_NULL, SXUN_NEGATE, SXUN_NOT, SX_BINARY, SX_CALL,
-    SX_COLUMN, SX_INT, SX_NULL, SX_STRING, SqlExpr,
+    SXOP_AND, SXOP_CONCAT, SXOP_DIV, SXOP_DISTINCT, SXOP_EQ, SXOP_GE, SXOP_GT, SXOP_IDIV, SXOP_LE,
+    SXOP_LT, SXOP_MOD, SXOP_MUL, SXOP_NE, SXOP_NOT_DISTINCT, SXOP_OR, SXOP_POW, SXOP_STARTS_WITH, SXOP_SUB,
+    SXUN_ABS, SXUN_IS_FALSE, SXUN_IS_NOT_FALSE, SXUN_IS_NOT_NULL, SXUN_IS_NOT_TRUE,
+    SXUN_IS_NULL, SXUN_IS_TRUE, SXUN_NEGATE, SXUN_NOT, SX_BINARY, SX_CALL,
+    SX_COLUMN, SX_INT, SX_NULL, SX_STRING, SX_UNARY, SqlExpr,
+)
+from sql.sql_bind_concat import (
+    _CONCAT_OPERAND_REFUSAL, _is_non_string_typed,
 )
 from sql.sql_bind_scope import (
     BindScope, _resolve_col,
@@ -64,6 +68,110 @@ def _map_unop(op: UInt8) raises -> UInt8:
     raise Error(
         "SQL internal error: unknown unary operator code " + String(Int(op))
     )
+
+
+comptime _BOOL_TEST_REFUSAL = (
+    "SQL not supported: `IS [NOT] TRUE` / `IS [NOT] FALSE` over an operand that"
+    " is not a BOOLEAN. DuckDB casts the operand to BOOLEAN first (`1 IS TRUE`"
+    " is true), and this engine has no cast to BOOLEAN, so only a BOOLEAN"
+    " operand is served; a column of another type can be compared instead"
+    " (`i <> 0`). An operand whose type is not known here, such as an"
+    " outer-query column inside a subquery, is refused too."
+)
+
+
+def _sxun_is_bool_test(op: UInt8) -> Bool:
+    """`op` is one of `IS [NOT] TRUE` / `IS [NOT] FALSE`."""
+    return (
+        op == SXUN_IS_TRUE or op == SXUN_IS_NOT_TRUE
+        or op == SXUN_IS_FALSE or op == SXUN_IS_NOT_FALSE
+    )
+
+
+def _lower_null_safe(sx: SqlExpr) -> Optional[SqlExpr]:
+    """The SQL tree an `IS [NOT] DISTINCT FROM` node, or a boolean test of a
+    NULL literal, stands for; None for every other node. Every binder site
+    that walks SX_BINARY / SX_UNARY calls this first and binds the result
+    instead, so no later step sees a distinct operator.
+
+    `a IS NOT DISTINCT FROM b` is true when both are NULL, false when exactly
+    one is, and `a = b` when neither is:
+    `(a IS NULL AND b IS NULL) OR ((a IS NOT NULL AND b IS NOT NULL) AND a = b)`.
+    Each disjunct is never NULL (the `=` is only reached beside two non-NULL
+    operands, and Kleene `false AND NULL` is false), so the whole is never
+    NULL. `IS DISTINCT FROM` is its NOT. The comparison is the ordinary `=`,
+    so int-width, DECIMAL and string operands behave as they do under `=`.
+
+    A NULL literal operand is folded here, since a bare NULL cannot be bound:
+    `x IS DISTINCT FROM NULL` (either side) is `x IS NOT NULL` and
+    `x IS NOT DISTINCT FROM NULL` is `x IS NULL`; two NULL literals are the
+    constant false (`IS DISTINCT FROM`) or true (`IS NOT DISTINCT FROM`).
+    `NULL IS TRUE` / `NULL IS FALSE` are the constant false, `NULL IS NOT
+    TRUE` / `NULL IS NOT FALSE` the constant true."""
+    if sx.tag == SX_UNARY:
+        if not _sxun_is_bool_test(sx.op) or sx._agg.value().arg[].tag != SX_NULL:
+            return None
+        return Optional[SqlExpr](
+            SqlExpr.bool_lit(sx.op == SXUN_IS_NOT_TRUE or sx.op == SXUN_IS_NOT_FALSE)
+        )
+    if sx.tag != SX_BINARY or (sx.op != SXOP_DISTINCT and sx.op != SXOP_NOT_DISTINCT):
+        return None
+    var same = sx.op == SXOP_NOT_DISTINCT
+    ref left = sx._binary.value().left[]
+    ref right = sx._binary.value().right[]
+    if left.tag == SX_NULL and right.tag == SX_NULL:
+        return Optional[SqlExpr](SqlExpr.bool_lit(same))
+    if left.tag == SX_NULL or right.tag == SX_NULL:
+        var other = right.copy() if left.tag == SX_NULL else left.copy()
+        return Optional[SqlExpr](
+            SqlExpr.unary(SXUN_IS_NULL if same else SXUN_IS_NOT_NULL, other^)
+        )
+    var both_null = SqlExpr.binary(
+        SXOP_AND,
+        SqlExpr.unary(SXUN_IS_NULL, left.copy()),
+        SqlExpr.unary(SXUN_IS_NULL, right.copy()),
+    )
+    var both_present = SqlExpr.binary(
+        SXOP_AND,
+        SqlExpr.unary(SXUN_IS_NOT_NULL, left.copy()),
+        SqlExpr.unary(SXUN_IS_NOT_NULL, right.copy()),
+    )
+    var values_equal = SqlExpr.binary(
+        SXOP_AND, both_present^, SqlExpr.binary(SXOP_EQ, left.copy(), right.copy())
+    )
+    var is_same = SqlExpr.binary(SXOP_OR, both_null^, values_equal^)
+    if same:
+        return Optional[SqlExpr](is_same^)
+    return Optional[SqlExpr](SqlExpr.unary(SXUN_NOT, is_same^))
+
+
+def _bind_sql_unary(op: UInt8, var child: Expr, typing: Schema) raises -> Expr:
+    """Every SX_UNARY site's LAST step: `child` is already bound by that
+    site's own walker. A boolean test is built from AND / OR / NOT and the NULL
+    tests, with Kleene logic making each never NULL:
+    `x IS TRUE` = `x IS NOT NULL AND x`, `x IS FALSE` = `x IS NOT NULL AND NOT x`,
+    `x IS NOT TRUE` = `x IS NULL OR NOT x`, `x IS NOT FALSE` = `x IS NULL OR x`.
+    Any other operator is its IR node. A boolean test over a non-BOOLEAN
+    operand is refused by name (`_BOOL_TEST_REFUSAL`)."""
+    if not _sxun_is_bool_test(op):
+        return Expr.unary(_map_unop(op), child^)
+    if _operand_type(child, typing) != ArrowType.BOOL:
+        raise Error(_BOOL_TEST_REFUSAL)
+    if op == SXUN_IS_TRUE:
+        return Expr.binary(
+            BIN_AND, Expr.unary(UN_IS_NOT_NULL, child.copy()), child^
+        )
+    if op == SXUN_IS_FALSE:
+        return Expr.binary(
+            BIN_AND,
+            Expr.unary(UN_IS_NOT_NULL, child.copy()),
+            Expr.unary(UN_NOT, child^),
+        )
+    if op == SXUN_IS_NOT_TRUE:
+        return Expr.binary(
+            BIN_OR, Expr.unary(UN_IS_NULL, child.copy()), Expr.unary(UN_NOT, child^)
+        )
+    return Expr.binary(BIN_OR, Expr.unary(UN_IS_NULL, child.copy()), child^)
 
 
 def _map_binop(op: UInt8) raises -> UInt8:
@@ -268,65 +376,8 @@ def _bind_sql_division(op: UInt8, var lhs: Expr, var rhs: Expr, typing: Schema) 
 # every walker recurses through a unary node, which lets `-sum(a)` and
 # `@(max(a) - min(a))` hoist their aggregates.
 #
-# `||` is `concat_null_propagating` (plan_expr/scalar_desugar): a CASE that is
-# the STRING-typed NULL when an operand is NULL and the NULL-skipping
-# `concat()` otherwise, one CASE for a whole chain. DuckDB casts a non-string
-# operand to VARCHAR; the plan's concat takes STRING operands only, so an
-# operand PROVABLY of another type is refused by name (`_is_non_string_typed`)
-# and the user writes the CAST. An operand whose type the binder cannot see
-# (an outer reference, an aggregate hoisted to a later stage) is passed on.
-
-comptime _CONCAT_OPERAND_REFUSAL = (
-    "SQL not supported: the `||` operator over a non-STRING operand. DuckDB"
-    " casts it to VARCHAR; this engine's concat takes STRING operands only, so"
-    " cast it first with CAST(x AS VARCHAR)"
-)
-
-
-def _is_non_string_typed(e: Expr, typing: Schema) -> Bool:
-    """`e`'s value is PROVABLY neither a string (STRING / LARGE_STRING / a
-    dictionary, whose values this check cannot see) nor a NULL-typed one.
-    A correlated body's OUTER reference (a side-qualified column) is not
-    typed here: `typing` is the inner relation's schema, where the same name
-    can be another column."""
-    if e.tag == EXPR_COL_REF and e.col_ref_side() != COL_SIDE_NONE:
-        return False
-    var missing = String("")
-    var t = walk_expr_field[PlanColRefFields](e, typing, missing).arrow_type
-    if missing.byte_length() > 0 or t == ArrowType.NULL:
-        return False
-    return not (
-        t == ArrowType.STRING
-        or t == ArrowType.LARGE_STRING
-        or t == ArrowType.DICTIONARY
-    )
-
-
-comptime CONCAT_NULL_LEFT = 1
-comptime CONCAT_NULL_RIGHT = 2
-
-
-def _concat_null_operands(sx: SqlExpr) -> Int:
-    """Which operands of `a || b` are the bare NULL keyword: CONCAT_NULL_LEFT,
-    CONCAT_NULL_RIGHT, both added, or 0 (also for every other operator).
-
-    DuckDB types such a NULL as VARCHAR and answers NULL (`'a' || NULL`). Each
-    SX_BINARY site binds that operand as the plan's STRING-typed NULL
-    (`ScalarValue.null_string`) instead of refusing the bare NULL, and binds
-    the other operand with its own walker."""
-    if sx.tag != SX_BINARY or sx.op != SXOP_CONCAT:
-        return 0
-    var sides = 0
-    if sx._binary.value().left[].tag == SX_NULL:
-        sides += CONCAT_NULL_LEFT
-    if sx._binary.value().right[].tag == SX_NULL:
-        sides += CONCAT_NULL_RIGHT
-    return sides
-
-
-def _string_null_operand() -> Expr:
-    """The bound form of a bare NULL operand of `||` (`_concat_null_operands`)."""
-    return Expr.literal(ScalarValue.null_string())
+# `||` is `concat_null_propagating`; its operand checks and the bound form of
+# a bare NULL operand are in sql/sql_bind_concat.mojo.
 
 
 def _bind_sql_operator(op: UInt8, var lhs: Expr, var rhs: Expr, typing: Schema) raises -> Expr:
@@ -355,12 +406,100 @@ def _bind_sql_operator(op: UInt8, var lhs: Expr, var rhs: Expr, typing: Schema) 
         if _is_non_string_typed(lhs, typing) or _is_non_string_typed(rhs, typing):
             raise Error(_CONCAT_OPERAND_REFUSAL)
         return concat_null_propagating(lhs^, rhs^)
+    if op == SXOP_ADD or op == SXOP_SUB:
+        var lt = _operand_type(lhs, typing)
+        var rt = _operand_type(rhs, typing)
+        # An operand that cannot be typed here (NULL) keeps the plain
+        # arithmetic node.
+        if (
+            (lt == ArrowType.DATE32) != (rt == ArrowType.DATE32)
+            and lt != ArrowType.NULL and rt != ArrowType.NULL
+        ):
+            return _bind_date_integer(op == SXOP_SUB, lhs^, rhs^, lt == ArrowType.DATE32, lt, rt)
     if (
         op == SXOP_EQ or op == SXOP_NE or op == SXOP_LT or op == SXOP_LE
         or op == SXOP_GT or op == SXOP_GE
     ):
         return _bind_comparison(_map_binop(op), lhs^, rhs^, typing)
     return Expr.binary(_map_binop(op), lhs^, rhs^)
+
+
+# =============================================================================
+# A DATE plus or minus a number of days
+# =============================================================================
+#
+# DuckDB: `date + n`, `n + date` and `date - n` over an INTEGER answer a DATE
+# (the date moved n days); `n - date`, `date + 1.5` and `date + 'x'` have no
+# operator. The plan carries the shift as a `DateAdd` with constant days, so n
+# must be an integer constant; a date column plus an integer column is refused
+# by name.
+
+
+def _const_int(e: Expr, mut out: Int) -> Bool:
+    """Whether `e` is an integer literal, or its negation; its value in
+    `out`."""
+    if e.tag == EXPR_LITERAL and e.literal_value().is_int():
+        out = Int(e.literal_value().int_val)
+        return True
+    if e.tag == EXPR_UNARY_OP and e.unary_op() == UN_NEGATE:
+        var inner = 0
+        if _const_int(e.unary_child_ref(), inner):
+            out = -inner
+            return True
+    return False
+
+
+def _bind_date_integer(
+    subtract: Bool, var lhs: Expr, var rhs: Expr, date_left: Bool,
+    lt: ArrowType, rt: ArrowType,
+) raises -> Expr:
+    """`lhs +/- rhs` where exactly one operand is DATE32-typed. `date_left`
+    says which. A DATE literal with an integer literal folds to a DATE
+    literal; otherwise the result is `DateAdd(0, +/-n, date)`, a DATE32."""
+    var other_type = rt if date_left else lt
+    if not other_type.is_integer():
+        raise Error(
+            "SQL not supported: a DATE +/- an operand of type "
+            + String(other_type) + "; add a constant integer number of days"
+            " (`d + 7`) or an INTERVAL"
+        )
+    if subtract and not date_left:
+        raise Error(
+            "SQL not supported: `<number> - DATE` (DuckDB has no such"
+            " operator); only `DATE - <number of days>` is served"
+        )
+    var n = 0
+    var const_ok = False
+    if date_left:
+        const_ok = _const_int(rhs, n)
+    else:
+        const_ok = _const_int(lhs, n)
+    if not const_ok:
+        raise Error(
+            "SQL not supported: a DATE plus or minus a non-constant integer;"
+            " add a constant number of days (`d + 7`), or an INTERVAL"
+        )
+    if subtract:
+        n = -n
+    if n < -2147483648 or n > 2147483647:
+        raise Error(
+            "SQL not supported: a DATE moved by " + String(n) + " days is"
+            " beyond the range of a DATE shift (32 bits)"
+        )
+    var date = Expr.literal(ScalarValue.date32(Int32(0)))
+    if date_left:
+        date = lhs^
+    else:
+        date = rhs^
+    if date.is_literal() and date.literal_value().is_date32():
+        var out = Int(date.literal_value().date32_val) + n
+        if out < -2147483648 or out > 2147483647:
+            raise Error(
+                "SQL bind error: DATE +/- integer result is out of range"
+                " (the day count does not fit a 32-bit DATE)"
+            )
+        return Expr.literal(ScalarValue.date32(Int32(out)))
+    return Expr.date_add(Int32(0), Int32(n), date^)
 
 
 # =============================================================================
@@ -396,6 +535,11 @@ def _subquery_free(e: Expr, mut fields: List[Field]) raises -> Expr:
         return Expr.unary(e.unary_op(), _subquery_free(e.unary_child_ref(), fields))
     if e.tag == EXPR_CAST:
         return Expr.cast_preserving_arrow(_subquery_free(e.cast_child_ref(), fields), e)
+    if e.tag == EXPR_DATE_ADD:
+        return Expr.date_add(
+            e.date_add_months(), e.date_add_days(),
+            _subquery_free(e.date_add_child_ref(), fields),
+        )
     return e.copy()
 
 
@@ -439,9 +583,29 @@ def _float_dtype(t: ArrowType) -> DType:
 
 def _bind_comparison(op: UInt8, var lhs: Expr, var rhs: Expr, typing: Schema) raises -> Expr:
     """`lhs <op> rhs`, the DECIMAL side cast to the float's type when the other
-    side is a float that is not a constant (see the section header)."""
+    side is a float that is not a constant (see the section header).
+
+    Two non-constant BOOLEAN operands of `=` / `<>` are bound through the
+    boolean operators, since the plan's column-vs-column comparison has no
+    boolean pair: `a = b` is `(a AND b) OR (NOT a AND NOT b)` and `a <> b` its
+    NOT. Under Kleene logic that is NULL exactly when an operand is NULL, as
+    DuckDB's `=` is. `IS [NOT] DISTINCT FROM` over two boolean columns reaches
+    this through its `=`. A boolean against a constant keeps the plain
+    comparison, which the literal kernels serve."""
     var lt = _operand_type(lhs, typing)
     var rt = _operand_type(rhs, typing)
+    if (
+        (op == BIN_EQ or op == BIN_NE) and lt == ArrowType.BOOL and rt == ArrowType.BOOL
+        and not _is_constant(lhs) and not _is_constant(rhs)
+    ):
+        var both_true = Expr.binary(BIN_AND, lhs.copy(), rhs.copy())
+        var both_false = Expr.binary(
+            BIN_AND, Expr.unary(UN_NOT, lhs^), Expr.unary(UN_NOT, rhs^)
+        )
+        var equal = Expr.binary(BIN_OR, both_true^, both_false^)
+        if op == BIN_NE:
+            return Expr.unary(UN_NOT, equal^)
+        return equal^
     # A float constant is left as it is: the optimizer folds it to a literal,
     # and the comparison kernels serve a DECIMAL against a float literal.
     if lt == ArrowType.DECIMAL128 and rt.is_floating() and not _is_constant(rhs):

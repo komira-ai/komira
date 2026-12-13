@@ -1,0 +1,57 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The `komira.sqlite.table` and `komira.sqlite.query` scan kinds: a SQLite
+# table, or one statement's result, read as a scan. Their descriptors, typed
+# and validating binding builders, identity corpora, and the tier-2 resolvers
+# an engine registers (the build learns the columns without stepping the
+# statement; an open reads one statement, checks the columns have not
+# changed, and returns the batches). It sits above db_sqlite (the reader) and
+# db_source (the codes, param keys, fingerprint and schema check) and
+# implements morsel's resolver contract, so neither depends on an engine.
+#
+# The welded tests build their database files in the run's scratch directory
+# through SqliteDatabase and use a busy timeout of 0:
+# - test_sqlite_scan_binding: the kind ids and names, descriptors, golden
+#   fingerprints, canonical bindings, that the only params are the typed keys
+#   (a free-form key, a `file:` path, an empty path, table or query, a wrong
+#   tag, an arg gap and a bad bound value are each refused by full message).
+# - test_sqlite_scan_identity: both corpora pass core's identity audit.
+# - test_sqlite_scan_query: the query kind: learned columns, every bound value
+#   type reaching the statement, row limit, parameter-count and
+#   statement-count refusals.
+# - test_sqlite_scan_schema_changed: DATABASE_SCHEMA_CHANGED for a retyped,
+#   dropped and added column, an unlearned binding and a query.
+# - test_sqlite_scan_snapshot: a commit between the build and the open is
+#   seen (journal and WAL mode), neither call holds a lock after it returns,
+#   and a locked file is DATABASE_BUSY.
+# - test_sqlite_scan_table: the table kind: the learned schema (never
+#   stepped), rows, projection, limit, missing file and table, foreign
+#   bindings.
+# - test_sqlite_scan_types: every row of the declared-type table through the
+#   kind, with the values read back.
+mojo_library(
+    name = "db_source_sqlite",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    deps = [
+        # The welded tests build their files through SqliteDatabase.
+        "//src/arrow:arrow",
+        "//src/async_rt:async_rt",
+        "//src/containers:containers",
+        "//src/db:db",
+        "//src/db_source:db_source",
+        "//src/db_sqlite:db_sqlite",
+        "//src/morsel:morsel",
+        "//src/plan_ir:plan_ir",
+        "//src/scan_source:scan_source",
+    ],
+    test_srcs = [
+        "tests/test_sqlite_scan_binding.mojo",
+        "tests/test_sqlite_scan_identity.mojo",
+        "tests/test_sqlite_scan_query.mojo",
+        "tests/test_sqlite_scan_schema_changed.mojo",
+        "tests/test_sqlite_scan_snapshot.mojo",
+        "tests/test_sqlite_scan_table.mojo",
+        "tests/test_sqlite_scan_types.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
