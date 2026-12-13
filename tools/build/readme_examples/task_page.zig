@@ -1,9 +1,10 @@
 //! The rules of a task page (`page.md` of a task directory; tasks.zig
 //! checks the directory and the catalogue, docs/tasks/README.md says how a
-//! page is written). A page that holds no include marker links its files,
+//! page is written). A page that holds no include marker and links a file
+//! of its directory links its files,
 //! `[example.py](example.py)`, in the form docblocks reads, and a fence of
 //! any profile's code word on it says `ignore (<reason>)` (include.zig says
-//! what such a page is held to). A page with an include marker shows its
+//! what such a page is held to). Every other page shows its
 //! files through include markers, held by the same rules, from the same
 //! code, as a package README's: the task row of include.zig's rule table for
 //! the profile of the tree (profiles.zig; its files are those of the task

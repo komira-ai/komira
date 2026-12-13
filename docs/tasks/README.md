@@ -82,8 +82,8 @@ The program is [example.py](example.py). komira's tests run it against the built
 what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 ```
 
-The pages check holds such a page (one that holds no include marker) to these rules
-(`tools/build/readme_examples/include.zig`):
+The pages check holds such a page (one that holds no include marker and links a file of its
+directory) to these rules (`tools/build/readme_examples/include.zig`):
 
 - every file a page of its form shows is the target of a link: its example and
   `expected_output.txt` by their names, and a shared file of the tree (`run_sql.py` of the SQL tree)

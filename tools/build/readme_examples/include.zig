@@ -34,7 +34,9 @@
 //!     why: `<!-- not-tested: <reason> -->` on the line before it. A
 //!     not-tested marker stands on the line just before a fence, and gives
 //!     a reason.
-//!   - A task page that holds no include marker links its files instead
+//!   - A task page that holds no include marker and links a file of its
+//!     directory (by its name, or `../<name>` for a shared one) links its
+//!     files instead
 //!     (docs/tasks/README.md, "A page that links its files"): every file
 //!     every task page shows is the target of a link, `[example.py](example.py)`
 //!     (a shared file, which lives beside the task directories,
@@ -132,8 +134,8 @@ pub const Kind = struct {
     near: []const Near,
     /// Whether a not-tested reason may stand for an include on such a fence.
     untested_code: bool,
-    /// Whether a document of the kind that holds no include marker links
-    /// its files instead (a task page; `check` says the rules).
+    /// Whether a document of the kind that holds no include marker and
+    /// links a file of its directory links its files instead (a task page; `check` says the rules).
     links: bool,
     /// The files of `required` that live beside the document's directory,
     /// not in it, so that a link names them `../<name>`.
@@ -580,8 +582,10 @@ pub fn check(alloc: Allocator, kind: *const Kind, text: []const u8, display: []c
     var fills = std.ArrayList(Fill).empty;
     var fillable = true;
     const comments = try md.htmlComments(alloc, lines, mask);
-    // A task page that holds no include marker links its files instead.
-    const linking = kind.links and !hasInclude(lines, comments);
+    // A task page that holds no include marker and links a file of its
+    // directory links its files instead.
+    const targets = try linkTargets(alloc, lines, mask);
+    const linking = kind.links and !hasInclude(lines, comments) and try linksListed(alloc, kind, targets, listed);
 
     for (comments) |cm| {
         const i = cm.open_line;
@@ -697,9 +701,8 @@ pub fn check(alloc: Allocator, kind: *const Kind, text: []const u8, display: []c
 
     var shown: usize = 0;
     if (linking) {
-        const targets = try linkTargets(alloc, lines, mask);
         for (listed) |l| {
-            const target = if (isBeside(kind, l.path)) try std.mem.concat(alloc, u8, &.{ "../", l.path }) else l.path;
+            const target = try linkOf(alloc, kind, l.path);
             if (contains(targets, target)) {
                 shown += 1;
                 continue;
@@ -758,6 +761,20 @@ fn linkTargets(alloc: Allocator, lines: []const []const u8, mask: []const bool) 
         try out.appendSlice(alloc, try md.inlineTargets(alloc, try md.maskCodeSpans(alloc, l)));
     }
     return out.toOwnedSlice(alloc);
+}
+
+/// The link target that names the listed file `path` from a page: its name,
+/// or `../<name>` for a file shared beside the directory.
+fn linkOf(alloc: Allocator, kind: *const Kind, path: []const u8) Allocator.Error![]const u8 {
+    return if (isBeside(kind, path)) std.mem.concat(alloc, u8, &.{ "../", path }) else path;
+}
+
+/// Whether one of `targets` names a file of `listed`.
+fn linksListed(alloc: Allocator, kind: *const Kind, targets: []const []const u8, listed: []const Listed) Allocator.Error!bool {
+    for (listed) |l| {
+        if (contains(targets, try linkOf(alloc, kind, l.path))) return true;
+    }
+    return false;
 }
 
 fn contains(items: []const []const u8, want: []const u8) bool {

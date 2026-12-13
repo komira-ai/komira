@@ -112,7 +112,7 @@ def _short_path(src):
 def _task_doc_examples_impl(ctx):
     srcs = sorted(ctx.attrs.srcs, key = _short_path)
     passed = []
-    for t in ctx.attrs.tests:
+    for t in ctx.attrs.runs:
         passed += t[DefaultInfo].default_outputs
 
     # The marker of doc_examples: the sha256 of the files, made only once every
@@ -132,7 +132,7 @@ _task_doc_examples_rule = rule(
         # The files of the task directory, files of the tree.
         "srcs": attrs.list(attrs.source()),
         # The wheel tests of the directory: its example's and each probe's.
-        "tests": attrs.list(attrs.dep()),
+        "runs": attrs.list(attrs.dep()),
         "_docblocks": attrs.exec_dep(default = "buildrules//tools/docs/docblocks:docblocks", providers = [RunInfo]),
     },
 )
@@ -150,7 +150,7 @@ def task_doc_examples(files, probe_ext = ".py"):
         _task_doc_examples(
             name = name,
             srcs = [f for f in files if f.split("/")[0] == t],
-            tests = [":" + t] + [":" + probe_target(p) for p in probes if p.split("/")[0] == t],
+            runs = [":" + t] + [":" + probe_target(p) for p in probes if p.split("/")[0] == t],
             exec_compatible_with = LINUX_X86_64,
         )
         out.append(":" + name)

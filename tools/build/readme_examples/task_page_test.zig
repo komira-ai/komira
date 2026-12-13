@@ -91,12 +91,10 @@ const TYPED = "a ```text fence right after code shows output no run printed: inc
 
 test "a page whose first line is not the question is refused" {
     try expectOne("# A\n\n" ++ SHOW_EXAMPLE ++ SHOW_EXPECTED, "p.md:1: the first line is not \"# How do I a?\"");
-    // An empty page holds no include marker, so it is a page that links its
-    // files, and links neither.
     try expectRefusals("", &FILES, &.{
         "p.md:1: the first line is not \"# How do I a?\"",
-        "p.md: example.py is a file every task page shows and no link [example.py](example.py) names it",
-        "p.md: expected_output.txt is a file every task page shows and no link [expected_output.txt](expected_output.txt) names it",
+        "p.md: example.py is a file every task page shows and no <!-- include example.py --> shows it",
+        "p.md: expected_output.txt is a file every task page shows and no <!-- include expected_output.txt --> shows it",
     });
 }
 
@@ -187,7 +185,8 @@ test "a probe of the directory may be shown, and need not be" {
 
 // ---- a page that links its files ------------------------------------------------
 
-// Line 5 links both files; a page with no include marker is held this way.
+// Line 5 links both files; a page with no include marker that links a file
+// of its directory is held this way.
 const LINKS = "The program is [example.py](example.py); it prints [expected_output.txt](expected_output.txt).\n";
 const LINKED = HEAD ++ LINKS;
 const LINKED_UNRUN = "a ```python fence on a page that links its files: no run backs it, so link the file that is run, or write `ignore (<reason>)` after its word";
@@ -230,8 +229,14 @@ test "a page that links its files refuses a code fence with no ignore, a not-tes
     try expectOne(LINKED ++ "\n```py\nx\n```\n", "p.md:7: a ```py fence: write ```python");
 }
 
-test "a page with one include marker is held by the include rules, not as a page that links its files" {
+test "a page with one include marker, or no link to a file of its directory, is held by the include rules" {
     try expectOne(HEAD ++ LINKS ++ "\n" ++ SHOW_EXPECTED, "p.md: example.py is a file every task page shows and no <!-- include example.py --> shows it");
+    // Links to another page, to a file by another path, or in a code span
+    // name no file of the directory.
+    try expectRefusals(HEAD ++ "See [a](../2-b/page.md), [b](./example.py) and `[c](example.py)`.\n", &FILES, &.{
+        "p.md: example.py is a file every task page shows and no <!-- include example.py --> shows it",
+        "p.md: expected_output.txt is a file every task page shows and no <!-- include expected_output.txt --> shows it",
+    });
 }
 
 test "an sql page that links its files links the shared files beside its directory, ../<name>" {
