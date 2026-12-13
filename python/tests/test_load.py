@@ -110,12 +110,18 @@ def main(args):
         "__version__",
         "abi_version",
         "concat",
+        "crosstab",
+        "cut",
         "files",
         "melt",
+        "pivot_table",
         "read_csv",
         "read_feather",
         "read_json",
         "read_parquet",
+        "read_sql",
+        "read_sql_query",
+        "read_sql_table",
     ]
     assert komira.__all__ == want, komira.__all__
     assert issubclass(LibraryLoadError, KomiraError) and issubclass(KomiraError, Exception)

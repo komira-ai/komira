@@ -82,7 +82,7 @@ def test_scan_refuses_a_bad_schema_path_or_format():
     refused(
         lambda: _ops.scan("t", "xml", FIELDS),
         ValueError,
-        "Scan format op 'xml' is not one of: arrow, avro, csv, json, ndjson, orc, parquet",
+        "Scan format op 'xml' is not one of: arrow, avro, csv, database, json, ndjson, orc, parquet",
     )
 
 

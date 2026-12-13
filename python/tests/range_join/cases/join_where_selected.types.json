@@ -1,0 +1,4 @@
+[
+	{"name":"id","type":"BIGINT"},
+	{"name":"band","type":"VARCHAR"}
+]

@@ -274,7 +274,6 @@ functions is the `common = yes` lines whose `row` is `FNK_REFUSED` or
 - `chr`
 - `current_date`
 - `current_timestamp`
-- `date_add`
 - `dayname`
 - `epoch`
 - `format` and `printf`

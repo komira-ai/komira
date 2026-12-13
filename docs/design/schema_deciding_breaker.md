@@ -1,7 +1,11 @@
 # Design: pivots whose output columns are decided by the data
 
-Status: design, not built; the decision of section 2 is the owner's. Nothing in this document exists in the
-code yet, and every "today" names the file it rests on. No komira code was built or run to write it.
+Status: the pandas pivot verbs (`pivot`, `pivot_table` and `crosstab`) are built in the form of section 3.1
+without the held table of section 3.2: each runs the plan of the distinct values at the call (capped at
+10,000 values, section 3.3), and `pivot` also checks for duplicate cells, then returns a frame over the same
+input, which reads the input again when it runs, since a frame over a registered table is not built. The
+polars `LazyFrame.pivot` is built as section 3.5 describes, given the values of the column. The rest of this
+document is design, not built; the decision of section 2 is the owner's. Every "today" names the file it rests on. No komira code was built or run to write it.
 pandas, polars and Spark are cited from their source at a named release tag: pandas `v3.0.6` and polars
 `py-1.44.2`, the versions komira's skins implement
 ([third_party/python/README.md](../../third_party/python/README.md)), and Spark `v4.0.0`. The only program

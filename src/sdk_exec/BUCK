@@ -2,6 +2,15 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
 load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 load(":copy_cases.bzl", "copy_cases")
 
+# The test data below is a block per test (its cases, its oracle, its
+# *_TEST_DATA map) and one `test_data` entry per test. The existing blocks
+# and lists keep the order they were added in and are not re-sorted. A new
+# one is placed by name all the same: a new block directly after the block of
+# the test whose name sorts last before its own, and a new list or
+# `test_data` entry on its own line directly after the entry that sorts last
+# before it (first when none does), never at the end. Two changes that each
+# add a test then change different lines.
+
 # DuckDB's answers for test_run_sql_csv: each line of tests/csv/cases.sql runs
 # one query over the committed CSV files and writes its answer.
 _CSV_CASES = [
@@ -32,7 +41,15 @@ _CSV_CASES = [
     "no_header_wide_rows",
 ]
 
-_CSV_FILES = ["typed", "quoted", "nulls", "pipe", "header_only", "no_header", "no_header_wide"]
+_CSV_FILES = [
+    "typed",
+    "quoted",
+    "nulls",
+    "pipe",
+    "header_only",
+    "no_header",
+    "no_header_wide",
+]
 
 sql_oracle(
     name = "csv_oracle",
@@ -264,6 +281,43 @@ _EXPR_BESIDE_AGG_TEST_DATA = {
 }
 
 _EXPR_BESIDE_AGG_TEST_DATA.update({c + ".tsv": ":expr_beside_agg_oracle[" + c + ".tsv]" for c in _EXPR_BESIDE_AGG_CASES})
+
+# DuckDB's table and answers for test_run_sql_date_shift:
+# tests/date_shift/data.sql writes orders.parquet (two DATE columns), and each
+# line of tests/date_shift/cases.sql shifts a DATE column by an INTERVAL or by
+# an integer and writes DuckDB's answer.
+_DATE_SHIFT_CASES = [
+    "date_add_form",
+    "filter_on_integer_shift",
+    "integer_on_left",
+    "interval_chain",
+    "interval_on_left",
+    "minus_integer",
+    "minus_month_interval",
+    "minus_year_clamps",
+    "negative_count_interval",
+    "negative_integer",
+    "plus_days_interval",
+    "plus_integer",
+    "plus_month_clamps",
+    "probe_ship_after_a_week",
+]
+
+sql_oracle(
+    name = "date_shift_oracle",
+    srcs = [
+        "tests/date_shift/data.sql",
+        "tests/date_shift/cases.sql",
+    ],
+    outputs = ["orders.parquet"] + [c + ".tsv" for c in _DATE_SHIFT_CASES],
+)
+
+_DATE_SHIFT_TEST_DATA = {
+    "cases.sql": "tests/date_shift/cases.sql",
+    "orders.parquet": ":date_shift_oracle[orders.parquet]",
+}
+
+_DATE_SHIFT_TEST_DATA.update({c + ".tsv": ":date_shift_oracle[" + c + ".tsv]" for c in _DATE_SHIFT_CASES})
 
 # DuckDB's tables and answers for test_run_sql_star_exclude:
 # tests/star_exclude/data.sql writes orders.parquet and customers.parquet, and
@@ -740,6 +794,12 @@ _WINDOW_CASES = [
     "expr_two_windows",
     "expr_window_in_case",
     "expr_window_in_function",
+    "group_order_by_unselected_count",
+    "group_order_by_unselected_key",
+    "group_partition_rank_by_sum",
+    "group_rank_by_count",
+    "group_rank_by_sum",
+    "group_windows_having",
     "lag_f_default",
     "lag_lead_default",
     "lag_lead_t",
@@ -751,6 +811,7 @@ _WINDOW_CASES = [
     "ordered_output",
     "over_where",
     "percent_rank_cume_dist",
+    "rank_decimal_m",
     "rank_dense_rank",
     "row_number_g",
     "row_number_s_desc",
@@ -759,6 +820,7 @@ _WINDOW_CASES = [
     "running_sum_f",
     "running_sum_v",
     "several_windows",
+    "subquery_rank_by_sum",
     "two_keys",
     "value_functions",
     "whole_partition_aggs",
@@ -1035,6 +1097,7 @@ mojo_library(
         "tests/test_run_sql_correlated.mojo": _CORRELATED_TEST_DATA,
         "tests/test_run_sql_csv.mojo": _CSV_TEST_DATA,
         "tests/test_run_sql_cte.mojo": _CTE_TEST_DATA,
+        "tests/test_run_sql_date_shift.mojo": _DATE_SHIFT_TEST_DATA,
         "tests/test_run_sql_group_keys_mixed.mojo": _MIXED_TEST_DATA,
         "tests/test_run_sql_expr_beside_agg.mojo": _EXPR_BESIDE_AGG_TEST_DATA,
         "tests/test_run_sql_make_date.mojo": _MAKE_DATE_TEST_DATA,

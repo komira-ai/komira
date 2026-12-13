@@ -10,7 +10,8 @@
 //! the root .buckconfig, which src/json's rules load from (lib/consumer.zig);
 //! its toolchains cell is a copy of tools/build/cells/toolchains and its
 //! platforms tools/build/platforms/default/BUCK. It names no tests cell and
-//! no alias of one. Nothing is built: every command is a query or analysis.
+//! no alias of one. The rows below until the consumer takes its own
+//! `toolchains//:rust` build nothing: every command is a query or analysis.
 //! The consumer's daemon fetches the buildrules cell at its pin from that
 //! cell's origin, as the checkout's own daemon and every scenario's do.
 //!
@@ -28,6 +29,31 @@
 //!     of the tests cell; the consumer at that commit refuses json with
 //!     buck2's `unknown cell alias`, naming that target. The consumer really
 //!     has no tests cell, so the rows above can fail.
+//!
+//! Then the consumer, back at the first commit, takes a `toolchains//:rust` of
+//! its own, as a repository whose Rust is buildrules' does: its toolchains/BUCK
+//! declares `rust` with a rule of the consumer's (stand_in_rust.bzl, a
+//! different rule giving a different provider) beside the unchanged
+//! `komira_toolchains()` call, which omits nothing. These rows analyse, and
+//! build nothing:
+//!
+//!   - own_rust_kept: `audit providers toolchains//:rust` shows the stand-in's
+//!     provider, so komira did not take the name.
+//!   - komira_rust_declared: `audit providers toolchains//:komira_rust` shows
+//!     komira's RustToolchainInfo beside it.
+//!   - proto_toolchain_analyses: `toolchains//:mojo_proto` and protoc-gen-mojo,
+//!     a komira rust_binary, analyse; every target of the plugin's Rust
+//!     closure takes komira's Rust toolchain.
+//!   - proto_library_analyses: a mojo_proto_library of komira
+//!     (src/proto_codec's copy_hazard_proto) and its `_gen` target, which
+//!     runs the plugin, analyse.
+//!
+//! A komira Rust rule that took the consumer's `:rust` fails these at
+//! analysis: the stand-in gives no RustToolchainInfo.
+//!
+//! Each catches komira's Rust rules or `komira_toolchains()` naming
+//! `toolchains//:rust` again: the toolchains cell then fails to load with the
+//! target declared twice.
 const std = @import("std");
 const lib = @import("lib/lib.zig");
 
@@ -35,6 +61,22 @@ const JSON = "komira//src/json:json";
 const TOOL = "komira//tools/build/readme_examples:tool";
 const TESTS_LABEL_BUCK = "tools/build/readme_examples/BUCK";
 const TESTS_LABEL_TARGET = "komira//tools/build/readme_examples:consumer_cell_tests_label";
+const PLUGIN = "komira//tools/build/proto-codegen:protoc-gen-mojo";
+const PROTO_LIBRARY = "komira//src/proto_codec:copy_hazard_proto";
+
+/// The consumer's own Rust toolchain rule: not komira's rule, and a provider
+/// komira's Rust rules do not take.
+const STAND_IN_RUST =
+    \\"""A Rust toolchain of the consuming repository's own (consumer_cell.zig)."""
+    \\
+    \\StandInRustToolchainInfo = provider(fields = ["rustc"])
+    \\
+    \\def _impl(_ctx):
+    \\    return [DefaultInfo(), StandInRustToolchainInfo(rustc = "stand-in")]
+    \\
+    \\stand_in_rust_toolchain = rule(impl = _impl, attrs = {}, is_toolchain_rule = True)
+    \\
+;
 
 /// `git <words>` in `cwd`, with an identity and no hooks or signing of the
 /// machine's: its stdout, or the scenario fails (error.Git) naming its stderr.
@@ -143,6 +185,32 @@ fn populate(c: *lib.Ctx, snap: []const u8, consumer: []const u8) !void {
     if (local) |bytes| try write(c, consumer, ".buckconfig.local", bytes);
 }
 
+/// The consumer's toolchains/BUCK as copied, with its own `:rust` declared
+/// by the stand-in rule beside the `komira_toolchains()` call.
+fn ownRust(c: *lib.Ctx, consumer: []const u8) !void {
+    try write(c, consumer, "toolchains/stand_in_rust.bzl", STAND_IN_RUST);
+    const buck = try read(c, consumer, "toolchains/BUCK");
+    try write(c, consumer, "toolchains/BUCK", try std.fmt.allocPrint(
+        c.a,
+        "load(\":stand_in_rust.bzl\", \"stand_in_rust_toolchain\")\n{s}\nstand_in_rust_toolchain(\n    name = \"rust\",\n    visibility = [\"PUBLIC\"],\n)\n",
+        .{buck},
+    ));
+}
+
+/// `buck2 <words>` in the consumer must succeed and, when `want` is not
+/// empty, print it on stdout.
+fn expectOk(c: *lib.Ctx, consumer: []const u8, name: []const u8, words: []const []const u8, want: []const u8, what: []const u8) !void {
+    const res = try c.run(words, .{ .cwd = consumer });
+    const shown = try std.mem.join(c.a, " ", words);
+    if (!res.ok()) {
+        c.fail("{s}: `{s}` failed in a consumer with its own toolchains//:rust (see {s}); its last lines:\n{s}", .{ name, shown, res.log, lib.text.tail(res.stderr, 16) });
+    } else if (want.len > 0 and !lib.text.contains(res.stdout, want)) {
+        c.fail("{s}: `{s}` does not print `{s}` (see {s})", .{ name, shown, want, res.log });
+    } else {
+        c.pass("{s}: {s}", .{ name, what });
+    }
+}
+
 fn body(c: *lib.Ctx) !void {
     const snap = (c.scratchTree() catch return).root;
     _ = try git(c, snap, &.{ "init", "-q" });
@@ -179,6 +247,14 @@ fn body(c: *lib.Ctx) !void {
         .also = &.{"`" ++ TESTS_LABEL_TARGET ++ "`"},
         .cwd = consumer,
     }});
+
+    // The consumer's own toolchains//:rust, at the first commit again.
+    try configure(c, snap, consumer, sha);
+    try ownRust(c, consumer);
+    try expectOk(c, consumer, "own_rust_kept", &.{ "audit", "providers", "toolchains//:rust" }, "StandInRustToolchainInfo", "toolchains//:rust is still the consumer's own toolchain");
+    try expectOk(c, consumer, "komira_rust_declared", &.{ "audit", "providers", "toolchains//:komira_rust" }, "RustToolchainInfo", "komira's Rust toolchain is toolchains//:komira_rust, beside the consumer's :rust");
+    try expectOk(c, consumer, "proto_toolchain_analyses", &.{ "audit", "providers", "toolchains//:mojo_proto", PLUGIN }, "RunInfo", "toolchains//:mojo_proto and " ++ PLUGIN ++ " analyse beside the consumer's :rust");
+    try expectOk(c, consumer, "proto_library_analyses", &.{ "audit", "providers", PROTO_LIBRARY, PROTO_LIBRARY ++ "_gen" }, "DefaultInfo", PROTO_LIBRARY ++ " and its _gen analyse beside the consumer's :rust");
 }
 
 pub fn main() u8 {

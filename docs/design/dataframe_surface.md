@@ -80,6 +80,9 @@ The public names of each module:
 | module | names it adds |
 |---|---|
 | `komira` | `DataFrame`, `Series`, `GroupBy`, `col` (pandas 3's `pd.col`), `concat`, `melt`, `merge_asof`, `from_arrow`, `add_sql_binding`; the readers `read_parquet`, `read_csv`, `read_json`, `read_feather`, `read_orc`, `read_avro` |
+| `komira` | the database reader `read_sql` |
+| `komira` | the database reader `read_sql_query` |
+| `komira` | the database reader `read_sql_table` |
 | `komira.pl` | `LazyFrame`, `LazyGroupBy`, `Expr`, `col`, `lit`, `when`, `len`, `concat`, `concat_str`, `from_arrow`; the readers `scan_parquet`, `scan_csv`, `scan_ndjson`, `scan_ipc`, `scan_orc`, `scan_avro` |
 
 The names `files`, `iceberg`, the credential classes, `AMBIENT`, `ANONYMOUS` and `read_table`'s catalog
@@ -237,7 +240,7 @@ behind a method of the same name. komira's skins do not do this:
   `AttributeError`, naming `df["x"] = ...` (pandas-shaped) or `with_columns` (polars-shaped). It does
   not set an attribute the plan never sees.
 - **The modules do the same.** `komira` and `komira.pl` each define a module `__getattr__` (PEP 562)
-  over their own refusal table. So `km.pivot_table` and `kpl.read_parquet` raise `AttributeError` with
+  over their own refusal table. So `km.get_dummies` and `kpl.read_parquet` raise `AttributeError` with
   the replacement, while `km.Timestamp` raises Python's own.
 
 The rule covers every public class of both skins: the frames, the group-bys, `Expr`, `Series`, and the

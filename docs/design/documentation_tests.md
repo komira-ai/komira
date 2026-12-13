@@ -53,7 +53,7 @@ few percent. The task row is `ls -d python/docs/tasks/*/ | wc -l` and
 | Python task directories in `python/docs/tasks/` / probes | 80 / 43 |
 | Whole repository: Markdown files / fenced blocks / `python` / `sh` | 488 / about 1,000 / about 65 / about 100 |
 
-Three mechanisms exist in this repository.
+These mechanisms exist in this repository.
 
 - **Inline Mojo README examples** ([README gate](../../tools/build/mojo/README.md#readme-examples)).
   The Zig tool `//tools/build/readme_examples:tool` cuts each `mojo` fence, with the `mojo-hidden`
@@ -78,6 +78,12 @@ Three mechanisms exist in this repository.
   [README gate](../../tools/build/mojo/README.md#source-first-readmes)). The fixture is the README
   of `src/anomaly` migrated, in
   [`tests//functional/readme_examples/source_first`](../../tools/build/tests/functional/readme_examples/source_first/BUCK).
+- **docblocks beside the README gate** ([tools/build/docs_readmes](../../tools/build/docs_readmes/README.md)).
+  Each package of `src/` with an inline README has `:docs_readmes`. It runs buildrules' docblocks over the
+  README, with the root [docs.toml](../../docs.toml) as its manifest and the README gate's own build
+  and run of a ```mojo block. It then holds the blocks docblocks finds, and the result of each, to
+  what the README examples tool finds and did. A disagreement fails the target, naming the README and
+  the line, unless `tools/build/docs_readmes/allow.bzl` waives it with a reason.
 
 What is missing: README examples cannot be copied and run (their imports are hidden), and the
 README gate does not map a failure back to `README.md:<line>` (`program.mapReport` exists; only

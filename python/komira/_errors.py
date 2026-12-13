@@ -125,8 +125,24 @@ _CODE_CLASSES: dict[str, type[KomiraError]] = {
             "STORAGE_RANGE_NOT_SUPPORTED",
             "STORAGE_WRITE_UNSUPPORTED",
             "PLAN_URL_QUERY_REFUSED",
+            "DATABASE_LOCATION_REFUSED",
         ],
         UnsupportedOperation,
+    ),
+    # Named rows, so that a refusal at the bind step is not turned into a
+    # BindError by its step.
+    **dict.fromkeys(
+        [
+            "DATABASE_BUSY",
+            "DATABASE_FILE_NOT_A_DATABASE",
+            "DATABASE_QUERY_NOT_ONE_RESULT",
+            "DATABASE_SCHEMA_CHANGED",
+            "DATABASE_SERVER_ERROR",
+            "DATABASE_TABLE_NOT_FOUND",
+            "DATABASE_VALUE_TYPE_MISMATCH",
+            "DATABASE_VALUE_UNREPRESENTABLE",
+        ],
+        KomiraError,
     ),
     **dict.fromkeys(["MEMORY_BUDGET_EXCEEDED"], MemoryLimitError),
     **dict.fromkeys(
