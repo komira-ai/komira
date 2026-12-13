@@ -163,3 +163,46 @@ assert_true(wait_readable(server_fd, Int32(-1), -1))  # the byte arrived
 close_fd(server_fd)
 close_fd(client_fd)
 ```
+
+Reading the errno of a retried non-blocking connect by the platform's own
+values, through this package's C (`reactor/socket_io.mojo` over `<errno.h>`):
+`errno_is_connected` (EISCONN: an earlier connect of the socket finished),
+`errno_is_connection_refused` (ECONNREFUSED) and `errno_is_already_connecting`
+(EALREADY: an earlier connect is still under way). A connect of a socket that
+is already connected reports EISCONN, after Linux has reported a parked
+connect's completion to the first such connect as a success:
+
+<!-- mojo-hidden from std.testing import assert_false, assert_true -->
+```mojo
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.reactor.socket_io import (
+    errno_is_already_connecting,
+    errno_is_connected,
+    errno_is_connection_refused,
+    try_io_connect,
+)
+from async_rt.reactor.socket_setup import close_fd, inet_loopback_be, sockaddr_in_bytes
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from async_rt.runtime.tcp_stream import TcpListener, TcpStream
+
+var rt = BlockingRuntime[NoopSink].new(NoopSink(_placeholder=UInt8(0)))
+ref reactor = rt.reactor()
+var listener = TcpListener.bind_loopback(port=UInt16(0), backlog=Int32(1))
+var client = TcpStream.connect_loopback[NoopSink](reactor, listener.local_port())
+var server = listener.accept[NoopSink](reactor)
+var server_fd = server.release_fd()
+var client_fd = client.release_fd()
+_ = rt^
+
+var addr = sockaddr_in_bytes(inet_loopback_be(), listener.local_port())
+var again = try_io_connect(client_fd, Span[UInt8](addr))
+if again.is_ready():  # Linux reports a parked connect's completion once
+    again = try_io_connect(client_fd, Span[UInt8](addr))
+assert_true(again.is_error())
+var err = Int32(Int(again.value()))
+assert_true(errno_is_connected(err))
+assert_false(errno_is_connection_refused(err))
+assert_false(errno_is_already_connecting(err))
+close_fd(server_fd)
+close_fd(client_fd)
+```

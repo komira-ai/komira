@@ -4,19 +4,28 @@
 # the pull request's check, darwin-arm64 in the macOS release set), never
 # from one platform's table.
 #
-#   connected    a second connect of a socket the listener has accepted
-#                reports EISCONN, which tls_io reads as a finished connect;
+#   connected    a connect of a socket the listener has accepted reports
+#                EISCONN, which tls_io reads as a finished connect (and as
+#                neither a refusal nor a connect under way);
 #   refused      a connect to a port where a socket is bound but does not
 #                listen ends in ECONNREFUSED, which tls_io reports as a
-#                refusal;
+#                refusal (and as neither a finished connect nor one under
+#                way);
 #   in progress  EALREADY, a connect still under way, which no hermetic
-#                loopback connect can be held in, is the platform's value
-#                (Linux 114, macOS 37).
+#                loopback connect can be held in, is read as such at the
+#                platform's value (Linux 114, macOS 37), and the other
+#                platform's value is not.
 
 from std.sys.info import CompilationTarget
-from std.testing import assert_equal, assert_true
+from std.testing import assert_false, assert_true
 
-from async_rt.reactor.socket_io import try_io_accept, try_io_connect
+from async_rt.reactor.socket_io import (
+    errno_is_already_connecting,
+    errno_is_connected,
+    errno_is_connection_refused,
+    try_io_accept,
+    try_io_connect,
+)
 from async_rt.reactor.socket_setup import (
     bind_inet,
     getsockname_port,
@@ -33,7 +42,6 @@ from komira_tls_interop_e2e import (
     past,
     tick,
 )
-from komira_tls_interop_e2e.tls_io import _EALREADY, _ECONNREFUSED, _EISCONN
 
 
 def _accept_one(listener: Socket) raises -> Socket:
@@ -62,7 +70,10 @@ def test_connected() raises:
     if again.is_ready():
         again = try_io_connect(s.fd, Span[UInt8](addr))
     assert_true(again.is_error(), "a connect of a connected socket did not fail")
-    assert_equal(Int(again.value()), _EISCONN)
+    var err = Int32(Int(again.value()))
+    assert_true(errno_is_connected(err), "errno " + String(Int(err)) + " is not EISCONN")
+    assert_false(errno_is_connection_refused(err))
+    assert_false(errno_is_already_connecting(err))
     _ = accepted^
     _ = s^
 
@@ -76,8 +87,10 @@ def test_refused() raises:
     while True:
         var r = try_io_connect(s.fd, Span[UInt8](addr))
         assert_true(not r.is_ready(), "a port nothing listens on accepted a connect")
-        if r.is_error() and Int(r.value()) != _EALREADY:
-            assert_equal(Int(r.value()), _ECONNREFUSED)
+        if r.is_error() and not errno_is_already_connecting(Int32(Int(r.value()))):
+            var err = Int32(Int(r.value()))
+            assert_true(errno_is_connection_refused(err), "errno " + String(Int(err)) + " is not ECONNREFUSED")
+            assert_false(errno_is_connected(err))
             break
         assert_true(not past(deadline), "the refused connect never ended")
         tick()
@@ -87,9 +100,11 @@ def test_refused() raises:
 
 def test_in_progress() raises:
     comptime if CompilationTarget.is_macos():
-        assert_equal(_EALREADY, 37)
+        assert_true(errno_is_already_connecting(Int32(37)))
+        assert_false(errno_is_already_connecting(Int32(114)))
     else:
-        assert_equal(_EALREADY, 114)
+        assert_true(errno_is_already_connecting(Int32(114)))
+        assert_false(errno_is_already_connecting(Int32(37)))
 
 
 def main() raises:

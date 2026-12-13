@@ -428,7 +428,7 @@ def try_io_write(fd: Int32, buf: Span[UInt8, _]) -> TryIoResult:
 
 @always_inline
 def _einprogress_errno() -> Int32:
-    """EINPROGRESS errno value. Linux & Darwin agree on 36."""
+    """EINPROGRESS errno value. Linux: 115; Darwin: 36."""
     comptime if CompilationTarget.is_macos():
         return Int32(36)
     else:
@@ -441,6 +441,34 @@ def errno_is_in_progress(err: Int32) -> Bool:
     Used by `try_io_connect` to distinguish the connect-specific
     "in-flight" path from EAGAIN / hard error."""
     return err == _einprogress_errno()
+
+
+def errno_is_connection_refused(err: Int32) -> Bool:
+    """Returns True iff `err` is ECONNREFUSED on the current platform: the
+    peer refused the connect (nothing listens on its port)."""
+    # FFI-BOUNDARY: `komira_errno_econnrefused` is the C shim of
+    # reactor/_posix_shim.c (komira_async_native); it takes no argument and
+    # returns <errno.h>'s value as an int. No pointer crosses.
+    return err == external_call["komira_errno_econnrefused", Int32]()
+
+
+def errno_is_connected(err: Int32) -> Bool:
+    """Returns True iff `err` is EISCONN on the current platform: a connect
+    of a socket that is already connected, so an earlier connect of it
+    finished."""
+    # FFI-BOUNDARY: `komira_errno_eisconn` is the C shim of
+    # reactor/_posix_shim.c (komira_async_native); it takes no argument and
+    # returns <errno.h>'s value as an int. No pointer crosses.
+    return err == external_call["komira_errno_eisconn", Int32]()
+
+
+def errno_is_already_connecting(err: Int32) -> Bool:
+    """Returns True iff `err` is EALREADY on the current platform: an
+    earlier non-blocking connect of the socket is still under way."""
+    # FFI-BOUNDARY: `komira_errno_ealready` is the C shim of
+    # reactor/_posix_shim.c (komira_async_native); it takes no argument and
+    # returns <errno.h>'s value as an int. No pointer crosses.
+    return err == external_call["komira_errno_ealready", Int32]()
 
 
 def try_io_connect(fd: Int32, addr: Span[UInt8, _]) -> TryIoResult:
