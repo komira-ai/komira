@@ -3,7 +3,7 @@ against polars itself, on the real libkomira.
 
 As test_pl_oracle_frames.py: each case is one program written once for both
 modules, run through komira.pl, whose frame is encoded as a plan and run by
-`komira_plan_stream`, and through the pinned polars; its answer must be the
+`komira_plan_stream_run`, and through the pinned polars; its answer must be the
 same frame, values and dtypes (`polars.testing.assert_frame_equal`, rows as a
 multiset, since komira's answer has no row order), and the schema komira.pl
 derives without running must be the answer's. polars' UInt32 `len()` is

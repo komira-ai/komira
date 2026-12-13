@@ -5,7 +5,9 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # in-memory record batches as morsels with the shared claim cursor and its
 # work-stealing claim, and the source that serves a registered intermediate
 # result to a later stage. Anything that turns bytes or batches into morsels
-# lives here; the operators that consume them are in the packages above.
+# lives here; the operators that consume them are in the packages above. It also
+# reads the schema and body codec of an Arrow IPC file's footer for a scan to bind
+# (`arrow_ipc_file_facts`).
 mojo_library(
     name = "op_sources",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
@@ -26,13 +28,19 @@ mojo_library(
         "//src/plan_stats:plan_stats",
         "//src/scan_source:scan_source",
     ],
+    test_deps = [
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
     test_srcs = [
+        "tests/test_arrow_ipc_file_facts.mojo",
+        "tests/test_arrow_ipc_file_of_no_batch.mojo",
         "tests/test_arrow_readers_round_trip.mojo",
         "tests/test_batch_morsel_options.mojo",
         "tests/test_batch_morsel_source.mojo",
         "tests/test_batch_morsel_source_dict_roundtrip.mojo",
         "tests/test_batch_morsel_source_raise_double_free.mojo",
         "tests/test_cte_morsel_source.mojo",
+        "tests/test_ipc_temporal_types.mojo",
     ],
     visibility = ["PUBLIC"],
 )

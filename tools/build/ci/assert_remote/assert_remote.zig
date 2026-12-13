@@ -8,15 +8,12 @@
 //! Exit 0: the log shows no local execution. Exit 1: it does not (the reason
 //! is on stderr). Exit 2: the log cannot be read or the usage is wrong.
 //!
-//!     assert_remote run --log <file> --summary <file> --farm-config <file> -- <buck2> <subcommand> [args...]
+//!     assert_remote run --log <file> -- <buck2> <subcommand> [args...]
 //!
-//! runs the buck2 command that writes that log and, when its only failures
-//! are the farm's (a cut connection to the farm, or a job the farm failed to
-//! start because an input was unavailable on its host), waits (bounded) for
-//! the farm to answer and
-//! runs it again, at most three runs in all (farm_retry.zig and farm_wait.zig,
-//! beside this file, say what it runs, reads and writes). One executable does both
-//! because the buck2-farm action gets one built tool from its caller.
+//! runs the buck2 command that writes that log, once, and exits with its code
+//! (farm_run.zig, beside this file, says what it runs and writes). One
+//! executable does both because the buck2-farm action gets one built tool from
+//! its caller.
 //!
 //! What buck2 prints (recorded in fixtures/, measured on the farm):
 //!   * a run that executed any action ends with
@@ -25,20 +22,28 @@
 //!   * `Cache hits: N%` is printed beside `Commands:`, and only then: both
 //!     count build actions, and a cache hit is one;
 //!   * a run that touched NO build action (everything already built, or a
-//!     query-only script) prints neither line. A build or bxl run of that
-//!     kind prints `Network: up 0B  down 0B`. A test run of that kind can
-//!     still move bytes, because it looks its test results up in the farm's
-//!     cache, and it ends with `Tests finished:`. Test executions themselves
-//!     are never counted in `Commands:`;
+//!     query-only script) prints neither line. A build run of that kind
+//!     prints `Network: up 0B  down 0B`. A test run of that kind can still
+//!     move bytes, because it looks its test results up in the farm's cache,
+//!     and it ends with `Tests finished:`. Test executions themselves are
+//!     never counted in `Commands:`. A bxl run of that kind can still move
+//!     bytes too: a script that only configures and analyses, run on a
+//!     change that added source files, sent `up 1.1MiB` and ran no action
+//!     (fixtures/bxl_analysis_cold.log; the same step on a warm cache sent
+//!     `up 0B`), and it ends with `BXL SUCCEEDED`;
+//!   * every run ends with a `Network:` line;
 //!   * `BUILD FAILED` / `BXL FAILED` end a failed run.
 //! So a missing summary is accepted only when the log shows that no build
-//! action was touched: the zero-network line, or a finished test run with no
-//! `Cache hits:` line. A missing summary beside network traffic in any other
-//! log, or beside a `Cache hits:` line, means buck2's output changed shape,
-//! and that is a failure: the check must not pass by not finding what it
-//! looks for.
+//! action was touched: the zero-network line, or, with no `Cache hits:`
+//! line, a finished test run or a bxl run that ended `BXL SUCCEEDED` and
+//! printed its `Network:` line. A local action is counted in `Commands:`
+//! whatever the subcommand, so none of these passes a run that executed one
+//! locally. A build run is never excused by its bytes: a missing summary
+//! beside network traffic in a build log, or beside a `Cache hits:` line in
+//! any log, means buck2's output changed shape, and that is a failure: the
+//! check must not pass by not finding what it looks for.
 const std = @import("std");
-const farm_retry = @import("farm_retry.zig");
+const farm_run = @import("farm_run.zig");
 
 pub const Verdict = union(enum) {
     ok,
@@ -83,8 +88,10 @@ fn isZeroNetwork(c: []const u8) bool {
 pub fn verdict(log: []const u8) Verdict {
     var summaries: usize = 0;
     var zero_network = false;
+    var network_line = false;
     var cache_hits_line = false;
     var tests_finished = false;
+    var bxl_succeeded = false;
     var failed = false;
     var local: u64 = 0;
     var unreadable = false;
@@ -98,12 +105,15 @@ pub fn verdict(log: []const u8) Verdict {
             } else {
                 unreadable = true;
             }
-        } else if (isZeroNetwork(c)) {
-            zero_network = true;
+        } else if (std.mem.startsWith(u8, c, "Network: ")) {
+            network_line = true;
+            if (isZeroNetwork(c)) zero_network = true;
         } else if (std.mem.startsWith(u8, c, "Cache hits: ")) {
             cache_hits_line = true;
         } else if (std.mem.startsWith(u8, c, "Tests finished: ")) {
             tests_finished = true;
+        } else if (std.mem.eql(u8, c, "BXL SUCCEEDED")) {
+            bxl_succeeded = true;
         } else if (std.mem.eql(u8, c, "BUILD FAILED") or std.mem.eql(u8, c, "BXL FAILED")) {
             failed = true;
         }
@@ -112,7 +122,8 @@ pub fn verdict(log: []const u8) Verdict {
     if (unreadable) return .unreadable_summary;
     if (local != 0) return .{ .local_execution = local };
     if (summaries == 0) {
-        const no_build_action = zero_network or (tests_finished and !cache_hits_line);
+        const analysis_only = bxl_succeeded and network_line;
+        const no_build_action = zero_network or (!cache_hits_line and (tests_finished or analysis_only));
         if (!no_build_action) return .missing_summary;
     }
     return .ok;
@@ -156,7 +167,7 @@ pub fn main() !u8 {
     var err = std.fs.File.stderr().writer(&buf);
     const args = try std.process.argsAlloc(a);
     defer std.process.argsFree(a, args);
-    if (args.len >= 2 and std.mem.eql(u8, args[1], "run")) return farm_retry.main(a, args[2..], max_log_bytes, &err.interface);
+    if (args.len >= 2 and std.mem.eql(u8, args[1], "run")) return farm_run.main(a, args[2..], &err.interface);
     if (args.len != 2) {
         try err.interface.writeAll("usage: assert_remote <log-file>\n");
         try err.interface.flush();

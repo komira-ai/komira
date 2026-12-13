@@ -9,14 +9,19 @@
 # its deadline with an error naming the step and what the peer printed.
 #
 # komira's sockets are IPv4 on 127.0.0.1. `listen_loopback` binds 127.0.0.1
-# on an ephemeral port. `connect_loopback` connects to 127.0.0.1 and is the
-# port handshake with a server peer: until the peer listens, a connection is
-# refused, and it is retried on a fresh socket after a tick; it fails at the
-# deadline, or as soon as the peer has exited. A `bssl s_server` peer does
+# on an ephemeral port. A server peer reports the port it listens on, once it
+# listens, with one line, `Listening on port <n>`: the CPython peer on stdout,
+# `bssl s_server` on stderr (third_party/aws-lc/bssl_listening.c, given
+# `-accept 0`, so the kernel picks the port). `await_listening` waits for that
+# line or for the peer to exit; it is the start-up's only event, and its bound
+# (`START_HANG_GUARD_MS`) is a hang guard. `connect_loopback` then connects
+# once: the peer listens, so a refused connection is an error, reported at
+# once with what the peer printed, never retried. A `bssl s_server` peer does
 # not listen on 127.0.0.1 alone: it binds the dual-stack wildcard `[::]`
 # (aws-lc's tool/transport_common.cc, Listener::Init), so it needs a kernel
 # with IPv6 and dual-stack sockets, and accepts komira's IPv4 connection as
-# an IPv4-mapped one.
+# an IPv4-mapped one; on a worker whose IPv6 sockets are not dual-stack, the
+# connection is refused after the line.
 # =============================================================================
 
 from async_rt.reactor.socket_io import try_io_accept, try_io_connect
@@ -40,6 +45,7 @@ from http_core.tls import (
 )
 
 from .children import PeerGroup, deadline_after_ms, past, tick
+from .cpython import LISTENING, listening_port
 
 # Linux errno values a non-blocking connect reports (the bssl target, and so
 # these tests, are linux x86_64 only).
@@ -74,18 +80,6 @@ def local_port(s: Socket) raises -> UInt16:
     return getsockname_port(s.fd)
 
 
-def free_loopback_port() raises -> UInt16:
-    """A port the kernel just handed out on 127.0.0.1, released again, for a
-    server peer that takes its port on the command line. Another process
-    could take it before the peer binds it. If the peer then fails to bind,
-    it exits and `connect_loopback` reports that; if the other process
-    listens on 127.0.0.1, `connect_loopback` succeeds to IT, and the test
-    fails later, at the handshake or on what the peer reports (it never
-    printed a connection). Either way the test fails loudly, never passes."""
-    var s = listen_loopback()
-    return local_port(s)
-
-
 def _peer_context(peers: PeerGroup, peer: Int) -> String:
     return "\n--- peer stdout ---\n" + peers.stdout(peer) + "--- peer stderr ---\n" + peers.stderr(peer)
 
@@ -98,7 +92,7 @@ def accept_one(listener: Socket, mut peers: PeerGroup, peer: Int, timeout_ms: In
         if r.is_ready():
             return Socket(Int32(Int(r.value())))
         if r.is_error():
-            raise Error("accept failed, errno " + String(Int(r.value())))
+            raise Error("accept failed, errno " + String(Int(r.value())) + _peer_context(peers, peer))
         _ = peers.pump()
         if peers.exited(peer):
             raise Error("the peer exited before connecting" + _peer_context(peers, peer))
@@ -107,35 +101,45 @@ def accept_one(listener: Socket, mut peers: PeerGroup, peer: Int, timeout_ms: In
         tick()
 
 
-def connect_loopback(port: UInt16, mut peers: PeerGroup, peer: Int, timeout_ms: Int) raises -> Socket:
-    """A connection to 127.0.0.1:`port`, where server peer `peer` listens
-    (or is about to)."""
+def await_listening(mut peers: PeerGroup, peer: Int, timeout_ms: Int) raises -> UInt16:
+    """The port server peer `peer` reports, once it listens, with its one
+    `Listening on port <n>` line (stdout or stderr). Raises, with what the
+    peer printed, if it exits first or `timeout_ms` (a hang guard) passes."""
+    peers.wait_for_line(peer, String(LISTENING), timeout_ms)
+    return listening_port(peers.stdout(peer) + "\n" + peers.stderr(peer))
+
+
+def connect_to_listener(port: UInt16, timeout_ms: Int) raises -> Socket:
+    """A connection to 127.0.0.1:`port`, where a socket already listens: one
+    socket, one connect. A refusal raises at once, as does any other error;
+    `timeout_ms` bounds a connect left in progress (a hang guard)."""
     var deadline = deadline_after_ms(timeout_ms)
     var addr = sockaddr_in_bytes(inet_loopback_be(), port)
+    var s = Socket(socket_tcp_nonblocking())
     while True:
-        var s = Socket(socket_tcp_nonblocking())
-        while True:
-            var r = try_io_connect(s.fd, Span[UInt8](addr))
-            if r.is_ready():
-                return s^
-            var errno = Int(r.value()) if r.is_error() else 0
-            if errno == _EISCONN:
-                return s^
-            if errno == _ECONNREFUSED:
-                break
-            if r.is_error() and errno != _EALREADY:
-                raise Error("connect to 127.0.0.1:" + String(Int(port)) + " failed, errno " + String(errno))
-            _ = peers.pump()
-            if past(deadline):
-                raise Error("connect to 127.0.0.1:" + String(Int(port)) + " did not finish" + _peer_context(peers, peer))
-            tick()
-        # Refused: the peer is not listening yet, or never will be.
-        _ = peers.pump()
-        if peers.exited(peer):
-            raise Error("the peer exited without listening on " + String(Int(port)) + _peer_context(peers, peer))
+        var r = try_io_connect(s.fd, Span[UInt8](addr))
+        if r.is_ready():
+            return s^
+        var errno = Int(r.value()) if r.is_error() else 0
+        if errno == _EISCONN:
+            return s^
+        if errno == _ECONNREFUSED:
+            raise Error("connection to 127.0.0.1:" + String(Int(port)) + " refused, though the peer reported it listens there")
+        if r.is_error() and errno != _EALREADY:
+            raise Error("connect to 127.0.0.1:" + String(Int(port)) + " failed, errno " + String(errno))
         if past(deadline):
-            raise Error("nothing listened on " + String(Int(port)) + " in " + String(timeout_ms) + " ms" + _peer_context(peers, peer))
+            raise Error("connect to 127.0.0.1:" + String(Int(port)) + " did not finish in " + String(timeout_ms) + " ms")
         tick()
+
+
+def connect_loopback(port: UInt16, mut peers: PeerGroup, peer: Int, timeout_ms: Int) raises -> Socket:
+    """`connect_to_listener` to the port server peer `peer` reported
+    (`await_listening`); an error carries what the peer printed."""
+    try:
+        return connect_to_listener(port, timeout_ms)
+    except e:
+        _ = peers.pump()
+        raise Error(String(e) + _peer_context(peers, peer))
 
 
 def handshake(mut conn: TlsConnection, mut peers: PeerGroup, peer: Int, timeout_ms: Int) raises -> String:

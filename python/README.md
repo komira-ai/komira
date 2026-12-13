@@ -70,7 +70,7 @@ import pyarrow.parquet as pq
 import komira
 
 print(komira.__version__)     # the installed version
-print(komira.abi_version())   # the engine's C ABI version: 1012 is 1.12
+print(komira.abi_version())   # the engine's C ABI version: 1013 is 1.13
 
 # A small Parquet file to query: six days of weather in three cities.
 weather = pa.table({
@@ -117,7 +117,7 @@ It prints:
 
 ```text
 0.1.1623
-1012
+1013
 [{'days': 6, 'rain': 9.5}]
 city: string
 days: int64 not null
@@ -362,7 +362,9 @@ answer's schema is read; neither on `import komira`.
 A DataFrame is a lazy plan: no verb runs a query, `materialize()` (pandas-shaped,
 `komira.read_parquet`) and `collect()` (polars-shaped, `komira.pl`) encode the
 plan and run it through the engine's plan entry, which takes no SQL, and the
-answer is a `Result`. Each thing a DataFrame can do has a page, with its
+answer is a `Result`. Both run the plan under a run handle, as `Session.sql`
+runs a query: Ctrl-C cancels it, and `progress=callback` is given the plan
+segments, as above. Each thing a DataFrame can do has a page, with its
 examples, in
 [python/docs](https://github.com/komira-ai/komira/tree/main/python/docs/): start
 with the overview in `dataframe/` for the pandas-shaped one and with `pl/` for
@@ -421,10 +423,10 @@ The package's layout and API are designed in
 | `komira/_plan/` | the plan encoder: `encode_plan`, a plan of `komira/_ops` as the `komira.plan.v1` `WirePlanEnvelope` the plan door takes, every node with the output schema the engine derives for it and every scan reading a source libkomira described (`parquet_source`, `binding_source`); calls of user functions (`UdfCall`, `MapBatches`) as `WireUdfApply` and `WireMapBatchesNode` over the envelope's `UdfRef` list, one per distinct function, each with the komira/python descriptor; `encode_expr`, an expression node as a `WireExpr`; and `expr_field`, the output field the engine derives for it. It writes no SQL text. It imports the generated plan modules, which the wheel ships at `komira/plan/v1/`; `import komira` does not import it |
 | `komira/_refusals.py` | the refusal tables of the frame, the GroupBy, the Series, the `.str` and `.dt` accessors and the module ([docs/design/dataframe_surface_verbs.md](https://github.com/komira-ai/komira/blob/main/docs/design/dataframe_surface_verbs.md)) |
 | `komira/_replace.py` | `DataFrame.replace` and `Series.replace`: pandas' argument forms read into each column's (old, new) pairs, which values each column type can hold, and the CASE of each changed column, computed in int64 or float64 and cast back for an int32 or float32 one |
-| `komira/_run.py` | `run_sql`, which `Session.sql` runs a query with on ABI 1.6: the call `komira_sql_stream_run` on a helper thread under a run handle of its own, while the calling thread waits, reads the handle's progress for the `progress` callback, and cancels the handle when anything is raised on it (a Ctrl-C's `KeyboardInterrupt`, the callback's exception) |
+| `komira/_run.py` | `run_sql`, which `Session.sql` runs a query with on ABI 1.6, and `run_plan`, which a frame's terminal runs its plan with on ABI 1.12: the call `komira_sql_stream_run` or `komira_plan_stream_run` on a helper thread under a run handle of its own, while the calling thread waits, reads the handle's progress for the `progress` callback, and cancels the handle when anything is raised on it (a Ctrl-C's `KeyboardInterrupt`, the callback's exception) |
 | `komira/_runtime.py` | `check_loaded_runtime`, called before libkomira is opened: it compares the Mojo runtime libraries already loaded in the process with komira's copies by build id, and the GNU build id reader it uses |
 | `komira/_series.py` | `Series`: an expression node over its frame's columns and the field the engine derives for it, bound to the frame and its generation |
-| `komira/_session.py` | `Session` with `register_parquet`, `register_csv`, `register_json`, `register` (a frame's rows, or an object's Arrow C stream, drained by `komira_register_arrow_stream`), `add_sql_binding` (which seals the source's credential, then calls `komira_add_sql_binding`, under one hold of the lock) and `sql`, `Result` (whose notebook display reads its stream at most one batch past the tenth row and puts back a reader that replays those batches before the rest, so the result stays unread), and the session's private `_seal_credential`, which defines a credential on the session through `komira_credential_add`, `_set` and `_seal`; the private calls a frame makes (`_parquet_schema`, `_csv_binding`, `_json_binding`, `_plan_stream`, `_plan_write`, `_plan_render`), each under the session's lock; and `default_session()`, the process's default session |
+| `komira/_session.py` | `Session` with `register_parquet`, `register_csv`, `register_json`, `register` (a frame's rows, or an object's Arrow C stream, drained by `komira_register_arrow_stream`), `add_sql_binding` (which seals the source's credential, then calls `komira_add_sql_binding`, under one hold of the lock) and `sql`, `Result` (whose notebook display reads its stream at most one batch past the tenth row and puts back a reader that replays those batches before the rest, so the result stays unread), and the session's private `_seal_credential`, which defines a credential on the session through `komira_credential_add`, `_set` and `_seal`; the private calls a frame makes (`_parquet_schema`, `_csv_binding`, `_json_binding`, `_arrow_binding`, `_plan_stream`, `_plan_write`, `_plan_render`), each under the session's lock; and `default_session()`, the process's default session |
 | `komira/_sources.py` | `files(location, *, credential=AMBIENT, endpoint=None, region=None, url_style=None)`, a file source: checked when built (types; a credential that fits the location's store; no setting on a local path, which is made absolute), its credential's secrets shown as `<set>`, no pickle or copy, and `_wire()`, its `WireBoundSource` bytes (src/plan_proto/bound_source.proto), which carry the credential's name and never a value |
 | `komira/_unpivot.py` | the plan of `melt` and of `komira.pl`'s `unpivot`: a `Union` of one `Project` per value column, the value columns checked to be of one type, and an integer, float or bool one that never holds a missing value read through a `try_cast` to its own type when another can (other types of mixed nullability refused) |
 | `komira/_verbs.py` | argument checks, literals and nodes of the pandas-shaped frame's verbs that the verbs share or that are too long for `komira/_frame.py`, which calls them; its module docstring describes the longer ones, one bullet per verb |
@@ -436,7 +438,7 @@ The package's layout and API are designed in
 | `task_examples.bzl` | `task_examples`, the wheel test of each common-task example and probe of `docs/tasks/`; the pages' check against the catalogue (`docs/tasks/catalogue.json`) is `task_pages_check` of `tools/build/readme_examples/task_pages.bzl`, shared with the other forms' trees |
 | `docs/reference/` | the API reference, generated by Sphinx autodoc from the installed wheel's docstrings, exactly `komira.__all__` and `komira.pl.__all__`; it fails on a public name with no docstring and on any Sphinx warning ([docs/reference/README.md](https://github.com/komira-ai/komira/blob/main/python/docs/reference/README.md)) |
 | `docs/tasks/` | the Python examples of the common data-analysis tasks, one directory `<rank>-<slug>/` per task with `example.py`, `expected_output.txt` and `page.md`, and `BUCK`, which runs each example against the installed wheel ([docs/tasks/README.md](https://github.com/komira-ai/komira/blob/main/docs/tasks/README.md)) |
-| `site/` | the committed copies of the site's generated pages, the Python and TypeScript references, each held to its generator's output byte for byte ([site/README.md](https://github.com/komira-ai/komira/blob/main/python/site/README.md)) |
+| `site/` | the site's output, `:site`: the Python and TypeScript references, each built from source by its generator, and `:site_test`, which holds the output to them; nothing generated is checked in ([site/README.md](https://github.com/komira-ai/komira/blob/main/python/site/README.md)) |
 | `pythons.bzl` | the supported Pythons, the one list of them (Supported Pythons, below) |
 | `CHANGELOG.md` | what the releases it keeps added or changed, newest first, and how a change gets an entry (Changelog entries, below) |
 | `changelog.d/` | the entries no kept release holds yet, one file `<slug>.md` for each change |
@@ -599,7 +601,7 @@ How the loader behaves:
   older than 1.7 answers only with `CREDENTIALS_INVALID`). The package never
   parses the message to choose the class.
 - **Private calls.** `parquet_schema`, `parquet_source`, `csv_binding`, `json_binding`,
-  `plan_render`, `plan_stream`, `credential_add`, `credential_set` and
+  `arrow_binding`, `plan_render`, `plan_stream`, `credential_add`, `credential_set` and
   `credential_seal` exist only on `_native.Native`, and so does
   `Native.add_sql_binding`, which the public `Session.add_sql_binding` makes. They have no public API and no stability
   promise.

@@ -80,6 +80,9 @@ The public names of each module:
 | module | names it adds |
 |---|---|
 | `komira` | `DataFrame`, `Series`, `GroupBy`, `col` (pandas 3's `pd.col`), `concat`, `melt`, `merge_asof`, `from_arrow`, `add_sql_binding`; the readers `read_parquet`, `read_csv`, `read_json`, `read_feather`, `read_orc`, `read_avro` |
+| `komira` | the database reader `read_sql` |
+| `komira` | the database reader `read_sql_query` |
+| `komira` | the database reader `read_sql_table` |
 | `komira.pl` | `LazyFrame`, `LazyGroupBy`, `Expr`, `col`, `lit`, `when`, `len`, `concat`, `concat_str`, `from_arrow`; the readers `scan_parquet`, `scan_csv`, `scan_ndjson`, `scan_ipc`, `scan_orc`, `scan_avro` |
 
 The names `files`, `iceberg`, the credential classes, `AMBIENT`, `ANONYMOUS` and `read_table`'s catalog
@@ -237,7 +240,7 @@ behind a method of the same name. komira's skins do not do this:
   `AttributeError`, naming `df["x"] = ...` (pandas-shaped) or `with_columns` (polars-shaped). It does
   not set an attribute the plan never sees.
 - **The modules do the same.** `komira` and `komira.pl` each define a module `__getattr__` (PEP 562)
-  over their own refusal table. So `km.pivot_table` and `kpl.read_parquet` raise `AttributeError` with
+  over their own refusal table. So `km.get_dummies` and `kpl.read_parquet` raise `AttributeError` with
   the replacement, while `km.Timestamp` raises Python's own.
 
 The rule covers every public class of both skins: the frames, the group-bys, `Expr`, `Series`, and the
@@ -640,7 +643,7 @@ package design). D4 to D18 are this design's own.
   polars-shaped skin leaves `between` and `subquery` empty by decision, and the pandas-shaped skin
   `json_extract` too (the verbs document's capability map lists them).
 - The early engine refuses at `lower` some of what the skins can build:
-  a distinct over an explicit column list, a source other than Parquet, in memory, CSV, JSON Lines or an
+  a distinct over an explicit column list, a source other than Parquet, in memory, CSV, JSON Lines, one Arrow IPC file or an
   Iceberg table ([src/lowering/README.md](../../src/lowering/README.md)); a whole-row distinct runs only
   over one fixed-width or string column, or several dictionary-encoded string columns. These plans raise at the terminal with the engine's code
   until the engine runs them.

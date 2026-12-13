@@ -1,6 +1,6 @@
 # How do I look at the first rows, row count and columns of a dataset?
 
-Read the column names from `df.columns`, take the first rows of a sorted frame with `head(n)` (or `ORDER BY ... LIMIT n` in SQL), and count the rows with `count(*)`, `df.agg(n=(column, "size"))` or `kpl.len()`.
+Read the column names from `df.columns`, take the first rows of a sorted frame with `head(n)`, and count the rows with `df.agg(n=(column, "size"))` or `kpl.len()`.
 
 <!-- include example.py -->
 ```python
@@ -19,24 +19,24 @@ Path("trips.csv").write_text(
     "5,Lima,11,\n"
 )
 
-# SQL: count(*) counts the rows, ORDER BY with LIMIT takes the first rows.
-with komira.Session() as s:
-    s.register_csv("trips", "trips.csv")
-    print(s.sql("SELECT count(*) AS n FROM trips").to_arrow().to_pylist())
-    for row in s.sql("SELECT * FROM trips ORDER BY id LIMIT 2").to_arrow().to_pylist():
-        print(row)
-
-# pandas-shaped: the column names and types are known without running a query.
+# pandas-shaped: the row count is a reduction, and "size" counts the rows.
 df = komira.read_csv("trips.csv")
+print(df.agg(n=("id", "size")).materialize().to_arrow().to_pylist())
+
+# The first rows of a sorted frame, one dict per row. An unsorted frame has
+# no first rows.
+first = df.sort_values("id").head(2).materialize().to_arrow().to_pylist()
+for row in first:
+    print(row)
+
+# The column names and types are known without running a query.
 print(df.columns)
 print(df.dtypes["id"], df.dtypes["km"], df.dtypes["fare"])
+print(first)
 
-# The first rows of a sorted frame. An unsorted frame has no first rows.
-print(df.sort_values("id").head(2).materialize().to_arrow().to_pylist())
-
-# The row count is a reduction: "size" counts rows, count() counts the
-# values that are not NULL in each column.
-print(df.agg(n=("id", "size")).materialize().to_arrow().to_pylist())
+# "size" counts every row whichever column it names, even one with a NULL;
+# count() counts the values that are not NULL in each column.
+print(df.agg(n=("fare", "size")).materialize().to_arrow().to_pylist())
 print(df.count().materialize().to_arrow().to_pylist())
 
 # polars-shaped: the same, with kpl.len() for the row count.
@@ -66,7 +66,7 @@ int64 int64 float64
 ## Notes
 
 - `df.columns` and `df.dtypes` (and `lf.columns`) come from the schema the engine inferred when the file was read; they run no query. `dtypes` gives each column's Arrow type name, such as `int64` and `float64`.
-- `head(n)` of an unsorted frame returns some `n` rows, and a SQL `LIMIT` with no `ORDER BY` does the same. Sort first, with keys that leave no ties among the rows you keep. `tail(n)` takes the last rows of a sorted frame.
+- `head(n)` of an unsorted frame returns some `n` rows. Sort first, with keys that leave no ties among the rows you keep. `tail(n)` takes the last rows of a sorted frame.
 - `size` counts the rows and `count` counts the values that are not NULL, so `df.count()` shows the NULLs: `fare` has four values in five rows. In polars-shaped code the row count is `kpl.len()`, named `len` in the result; `kpl.col("fare").count()` counts the values that are not NULL.
 - `len(df)` and `len(lf)` raise `UnsupportedOperation`, because a frame is a plan and the count needs a query to run. Count the rows as above.
 - `df.shape`, `df.size` and `df.empty` are refused: `.shape needs a query to run: count rows with df.agg(n=(column, "size")).materialize()`. `df.iloc[:5]` and `df[:5]` are refused too; write `df.sort_values(...).head(5)`.

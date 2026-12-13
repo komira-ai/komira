@@ -47,9 +47,9 @@ wheel_install_test(
 
 # The reference: the docstring check, then Sphinx with every warning an error,
 # writing the HTML and `names.tsv`. Each object links the task examples
-# (python/docs/tasks) that use it. The site's copy is python/site's
-# `reference/python/`, which `//python/site:reference_python_fresh` holds to
-# this directory byte for byte.
+# (python/docs/tasks) that use it. The site's output, `//python/site:site`,
+# copies this directory to `reference/python/`; its test,
+# `//python/site:site_test`, builds it in the pull request's check.
 wheel_install_build(
     name = "html",
     python = _PYTHON,

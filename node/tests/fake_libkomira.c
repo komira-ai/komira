@@ -1,4 +1,4 @@
-// A stand-in for libkomira that reports an ABI version and defines the seven
+// A stand-in for libkomira that reports an ABI version and defines the nine
 // functions the Node addon resolves from every library of ABI 1, each doing
 // nothing. The tests load it to
 // reach the addon's refusals: a library of another major version
@@ -22,6 +22,11 @@
 //   (ABI 1.7), which answer the code and step the last refusal set.
 // - komira_sql_stream (ABI 1.3) is exported by every build of version 1.3 or
 //   later, refusing every query with -3, unless FAKE_OMIT_SQL_STREAM.
+// - komira_plan_stream (ABI 1.8) is exported by every build of version 1.8 or
+//   later, refusing every plan with -3.
+// - komira_csv_binding and komira_json_binding (ABI 1.1) are exported by
+//   every build, each answering no bytes, unless FAKE_OMIT_CSV_BINDING or
+//   FAKE_OMIT_JSON_BINDING.
 // With FAKE_SCRIPTED komira_register_parquet answers by its `name`:
 //   "refuse <status> <step> [<code>]"  fails with that status, step number
 //       and code, and the last error `stand-in refusal status <status> step
@@ -51,6 +56,27 @@ EXPORT int32_t komira_abi_version(void) { return FAKE_VERSION; }
 EXPORT int32_t komira_sql_stream(void *ctx, const char *sql, void *out) {
   (void)ctx; (void)sql; (void)out;
   return -3;
+}
+#endif
+#if FAKE_VERSION % 1000 >= 8
+EXPORT int32_t komira_plan_stream(void *ctx, const uint8_t *p, uint64_t len, void *out) {
+  (void)ctx; (void)p; (void)len; (void)out;
+  return -3;
+}
+#endif
+#ifndef FAKE_OMIT_CSV_BINDING
+EXPORT int32_t komira_csv_binding(void *ctx, const char *path, uint8_t delimiter, int32_t has_header,
+                                  int32_t all_varchar, uint8_t *b, uint64_t cap, uint64_t *n) {
+  (void)ctx; (void)path; (void)delimiter; (void)has_header; (void)all_varchar; (void)b; (void)cap;
+  *n = 0;
+  return 0;
+}
+#endif
+#ifndef FAKE_OMIT_JSON_BINDING
+EXPORT int32_t komira_json_binding(void *ctx, const char *path, uint8_t *b, uint64_t cap, uint64_t *n) {
+  (void)ctx; (void)path; (void)b; (void)cap;
+  *n = 0;
+  return 0;
 }
 #endif
 static char the_ctx[] = "komira_ctx_new()";

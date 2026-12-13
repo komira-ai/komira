@@ -38,7 +38,7 @@ library's run call does not exist yet.
   dependency with the Arrow terminals, as decision 7 lists.
 - It has no dependency on any other distribution: the Mojo runtime libraries are in the wheel (decision 6).
 - The calls of ABI 1.1 that return protobuf bytes or plan text (`komira_parquet_schema`,
-  `komira_csv_binding`, `komira_json_binding`, `komira_plan_render`) are bound only as private methods of
+  `komira_csv_binding`, `komira_json_binding`, `komira_plan_render`), and `komira_arrow_binding` (1.13), are bound only as private methods of
   `komira._native.Native`: they have no Python type yet and no public API.
 - The loader accepts any minor of ABI major 1. A call added in a later minor than the library's is
   missing, and raises `KomiraError` when it is used, so one wheel loads on 1.1 and on later minors.
@@ -508,7 +508,14 @@ checks the annotations; the wheel rule's read-back check holds that `py.typed` i
     `LOWERING_SINK_UNSERVED`, `LOWERING_JOIN_UNSERVED`,
     `LOWERING_WINDOW_UNSERVED`, `LOWERING_UDF_UNSERVED`, `SQL_STATEMENT_UNSUPPORTED`,
     `COPY_OPTION_UNSUPPORTED`, `COPY_FORMAT_NOT_INFERRED`, `STORAGE_URL_REFUSED`,
-    `STORAGE_RANGE_NOT_SUPPORTED`, `STORAGE_WRITE_UNSUPPORTED`, `PLAN_URL_QUERY_REFUSED`.
+    `STORAGE_RANGE_NOT_SUPPORTED`, `STORAGE_WRITE_UNSUPPORTED`, `PLAN_URL_QUERY_REFUSED`,
+    `DATABASE_LOCATION_REFUSED`.
+  - `KomiraError` itself, by explicit rows, so that a `DATABASE_*` code raised at step `bind` is not
+    made a `BindError`: `DATABASE_BUSY`, `DATABASE_FILE_NOT_A_DATABASE`,
+    `DATABASE_QUERY_NOT_ONE_RESULT`, `DATABASE_SCHEMA_CHANGED`, `DATABASE_SERVER_ERROR`,
+    `DATABASE_TABLE_NOT_FOUND`, `DATABASE_VALUE_TYPE_MISMATCH` and
+    `DATABASE_VALUE_UNREPRESENTABLE`. A `DatabaseError` subclass for them awaits the owner's approval
+    ([database_source.md](database_source.md#invented-names)); until a yes they raise `KomiraError`.
   - `MemoryLimitError`: `MEMORY_BUDGET_EXCEEDED`, the engine's refusal at step `execute` when the
     memory budget (`Session(memory_limit=)`) denies an operator the bytes its state needs. The
     code is the first word of the engine's message, set by `pipeline_exec` at every site that

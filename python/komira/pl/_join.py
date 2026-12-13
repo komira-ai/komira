@@ -32,7 +32,7 @@ from __future__ import annotations
 from komira._errors import UnsupportedOperation
 from komira._ops import ColRef, Join, Project, rename
 
-__all__ = ["join"]
+__all__ = ["join", "join_where"]
 
 _HOWS = ("inner", "left", "right", "full", "semi", "anti", "cross")
 
@@ -53,16 +53,18 @@ def _fresh(base: str, taken: set) -> str:
     return name
 
 
-def join(left, other, on, how, left_on, right_on, suffix, validate, nulls_equal, coalesce, maintain_order):
+def join(left, other, on, how, left_on, right_on, suffix, validate, nulls_equal, coalesce, maintain_order, verb="join"):
+    """The join of `left` and `other`; `verb` is the name the messages give
+    the call (`join`, or `join_where`, which is a cross join here)."""
     from ._frame import LazyFrame, _encoder
 
     if not isinstance(other, LazyFrame):
-        raise TypeError(f"join takes a komira.pl LazyFrame, not {type(other).__name__}")
+        raise TypeError(f"{verb} takes a komira.pl LazyFrame, not {type(other).__name__}")
     if how not in _HOWS:
         raise ValueError(f"join: how must be one of {', '.join(map(repr, _HOWS))}, not {how!r}")
     if other._session is not left._session:
         raise UnsupportedOperation(
-            "join: the other frame runs on another session than this one; frames of two "
+            f"{verb}: the other frame runs on another session than this one; frames of two "
             "sessions never meet"
         )
     if nulls_equal is not False:
@@ -80,7 +82,7 @@ def join(left, other, on, how, left_on, right_on, suffix, validate, nulls_equal,
             "promises none; sort the result"
         )
     if not isinstance(suffix, str) or not suffix:
-        raise TypeError("join: suffix must be a non-empty str")
+        raise TypeError(f"{verb}: suffix must be a non-empty str")
     if coalesce is not None and not isinstance(coalesce, bool):
         raise TypeError("join: coalesce must be None or a bool")
     if how == "cross":
@@ -135,7 +137,7 @@ def join(left, other, on, how, left_on, right_on, suffix, validate, nulls_equal,
             name = c + suffix if c in L else c
             if name in L or name in names:
                 raise ValueError(
-                    f"join: the right column '{c}' would be named '{name}', which the output "
+                    f"{verb}: the right column '{c}' would be named '{name}', which the output "
                     "already has; rename one side's column first"
                 )
             names.append(name)
@@ -175,3 +177,24 @@ def join(left, other, on, how, left_on, right_on, suffix, validate, nulls_equal,
     if items != tuple((c, ColRef(c)) for c in plan.columns):
         plan = Project(plan, items)
     return LazyFrame(left._session, plan, sources, None)
+
+
+def join_where(left, other, predicates, suffix):
+    """polars' `join_where`: the cross join of `left` and `other`, the right
+    columns named as `join(how="cross", suffix=suffix)` names them, filtered by
+    every predicate, which names the columns so. An aggregate in a predicate
+    is refused: it would be over the pairs of rows, which no frame holds."""
+    from ._expr import Expr
+
+    if not predicates:
+        raise ValueError("join_where needs at least one predicate")
+    for p in predicates:
+        if not isinstance(p, Expr):
+            raise TypeError(f"join_where takes komira.pl expressions, not {type(p).__name__}")
+        if p._has_agg:
+            raise UnsupportedOperation(
+                "join_where: a predicate compares a row of each frame, and an aggregate in one is "
+                "not supported; aggregate first, then join"
+            )
+    pairs = join(left, other, None, "cross", None, None, suffix, "m:m", False, None, None, verb="join_where")
+    return pairs._filter("join_where", predicates)

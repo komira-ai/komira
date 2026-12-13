@@ -6,6 +6,7 @@ load("@komira//tools/build/mojo:download.bzl", "pinned_file")
 load("@komira//tools/build/node:defs.bzl", "c_shared_lib")
 load("@komira//tools/build/platforms:defs.bzl", "DARWIN_ARM64", "LINUX_X86_64")
 load("@komira//tools/build/python:defs.bzl", _py_test = "py_test", _python_binding_test = "python_binding_test", "python_wheel")
+load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
 load(":families.bzl", "register", "require_all_run", "test_target_name")
 
 # Every `py_test` and `python_binding_test` below is declared through these two,
@@ -994,6 +995,75 @@ _PLAN_EXPR_RUNTIMES = [
     **_ON[p["suffix"]]
 ) for suffix, p, runtime in _PLAN_EXPR_RUNTIMES for area in ["rel", "rel_goldens", "no_sql", "udf", "udf_goldens"]]
 
+# Ctrl-C and progress during a frame's terminal (DataFrame.materialize and the
+# polars-shaped LazyFrame.collect), the cases of sql_cancel_test made through a
+# frame, on the stand-in built for ABI 1.12 (fake_threads.c with FAKE_RUN and
+# FAKE_PLAN=12), whose komira_plan_stream_run takes its command from the
+# plan's bytes and holds the run at a gate until the test opens it or the run
+# is cancelled: Ctrl-C cancels the run's handle and the terminal raises
+# KeyboardInterrupt once the run returned, the handle freed after the call; a
+# second Ctrl-C while it stops is not raised; an answer that stood after the
+# cancel and a refusal during Ctrl-C are dropped; a handler that does not raise
+# leaves the plan running; progress gets each reading on the calling thread,
+# never for a plan with no segment; the callback's exception, and its call into
+# the session, cancel the plan and are raised; a refusal and an unasked cancel
+# raise their message; a progress that is not callable is refused first; an
+# abandoned call makes no call; the log lines word for word; no plan runs
+# through komira_plan_stream.
+c_shared_lib(
+    name = "fake_plan_run",
+    target_os = True,
+    srcs = ["fake_threads.c"],
+    copts = [
+        "-DFAKE_PLAN=12",
+        "-DFAKE_RUN",
+    ],
+    out = "libkomira_fake_plan_run.so",
+)
+
+[python_binding_test(
+    name = "frame_cancel_test" + p["suffix"],
+    src = "test_frame_cancel.py",
+    data = {"fake_plan_run/libkomira.so": ":fake_plan_run"},
+    deps = [
+        "//python:komira_with_plan_modules",
+        _PROTOBUF[p["suffix"]]["7.36.2"],
+        _PYARROW[p["suffix"]],
+    ],
+    **_ON[p["suffix"]]
+) for p in PYTHONS]
+
+# Ctrl-C during a frame's terminal on a library older than ABI 1.12, the cases
+# of sql_interrupt_test made through a frame, on the stand-in built for ABI
+# 1.11 (fake_threads.c with FAKE_RUN and FAKE_PLAN=11), which has
+# komira_plan_stream and no komira_plan_stream_run: the plan runs on the
+# calling thread, an interrupted plan raises KeyboardInterrupt once it
+# returned and its stream is released, the session answers after, a handler
+# that does not raise and an ignored SIGINT leave the answer standing, and a
+# progress is refused naming ABI 1.12 before any handle or call is made.
+c_shared_lib(
+    name = "fake_plan_v1_11",
+    target_os = True,
+    srcs = ["fake_threads.c"],
+    copts = [
+        "-DFAKE_PLAN=11",
+        "-DFAKE_RUN",
+    ],
+    out = "libkomira_fake_plan_v1_11.so",
+)
+
+[python_binding_test(
+    name = "frame_interrupt_test" + p["suffix"],
+    src = "test_frame_interrupt.py",
+    data = {"fake_plan_v1_11/libkomira.so": ":fake_plan_v1_11"},
+    deps = [
+        "//python:komira_with_plan_modules",
+        _PROTOBUF[p["suffix"]]["7.36.2"],
+        _PYARROW[p["suffix"]],
+    ],
+    **_ON[p["suffix"]]
+) for p in PYTHONS]
+
 # ---- the test families ----------------------------------------------------------
 #
 # A test of one of these shapes is a file `<dir>/test_<name>.py` and no stanza:
@@ -1108,6 +1178,64 @@ python_binding_test(
     ],
 )
 
+# The string verbs of both frames (test_frame_strings.py) against DuckDB's
+# answers, written at build time by the pinned DuckDB (`strings_oracle`, no
+# komira code): strings/data.sql writes the table, strings/cases.sql one
+# answer per case, each the SQL that means the program of the same name.
+_STRING_CASES = [
+    "cat_na_rep",
+    "cat_one",
+    "cat_sep",
+    "empty",
+    "extract_groups",
+    "literal_plus",
+    "lstrip",
+    "partition",
+    "pl_concat_str",
+    "pl_concat_str_ignore_nulls",
+    "pl_empty",
+    "pl_plus",
+    "pl_split",
+    "pl_strip_chars",
+    "pl_strip_chars_given",
+    "plus",
+    "plus_literal",
+    "rstrip",
+    "split_list",
+    "split_n1",
+    "split_n2",
+    "split_sorted",
+    "strip",
+    "strip_chars",
+]
+
+sql_oracle(
+    name = "strings_oracle",
+    srcs = [
+        "strings/data.sql",
+        "strings/cases.sql",
+    ],
+    outputs = ["strings.parquet"] + [c + ".parquet" for c in _STRING_CASES],
+)
+
+_STRING_DATA = {"strings/" + c + ".parquet": ":strings_oracle[" + c + ".parquet]" for c in _STRING_CASES}
+
+_STRING_DATA.update({
+    "libkomira": LIBKOMIRA,
+    "strings/strings.parquet": ":strings_oracle[strings.parquet]",
+})
+
+python_binding_test(
+    name = "frame_strings_test",
+    src = "test_frame_strings.py",
+    data = _STRING_DATA,
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+)
+
 # DataFrame.resample (test_frame_resample_duckdb.py): the duckdb/ family's
 # inputs and the pinned pandas. Each rule over a date and a timestamp column of
 # a file written in the test, at the edges of weeks and months, equals DuckDB's
@@ -1121,6 +1249,132 @@ python_binding_test(
         "//python:komira_with_plan_modules",
         "komira//third_party/python:duckdb",
         "komira//third_party/python:pandas",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+)
+
+# The frame verbs held to the pinned DuckDB's committed answers
+# (src/tests/conformance/komira_frame_verbs_conformance, whose build checks each
+# answer is DuckDB's): test_pandas_frame_verbs_duckdb.py runs the pandas-shaped
+# program of each case (where, mask, case_when, between, // and %, cut, ffill,
+# bfill, interpolate, pivot, pivot_table and crosstab), and
+# test_polars_frame_verbs_duckdb.py the komira.pl one (forward_fill,
+# backward_fill, the fill_null strategies, interpolate and pivot), on the same
+# Parquet tables; names, types, row order and values equal the answer's, and
+# each refusal's type and full message are exact.
+[python_binding_test(
+    name = "{}_frame_verbs_duckdb_test".format(skin),
+    src = "test_{}_frame_verbs_duckdb.py".format(skin),
+    data = {
+        "frame_verbs": "//src/tests/conformance/komira_frame_verbs_conformance:data",
+        "libkomira": LIBKOMIRA,
+    },
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+) for skin in [
+    "pandas",
+    "polars",
+]]
+
+# ---- range joins and between, held to committed DuckDB answers --------------
+#
+# range_join/ (README.md there): tables.sql makes the tables, and each
+# cases/<case>.sql is one SELECT over them whose answer the pinned DuckDB
+# gives, committed beside it as cases/<case>.rows.json and
+# cases/<case>.types.json. `:range_join_tables` writes the tables as the
+# Parquet files the frame tests read; `:range_join/<case>` runs a case in the
+# pinned DuckDB (no komira code) and fails unless its answer equals the
+# committed one byte for byte. `-c komira_range_join.write=true` writes the
+# answers without holding them to the committed ones, to regenerate them.
+_RANGE_JOIN_CASES = [p[len("range_join/cases/"):-len(".sql")] for p in glob(["range_join/cases/*.sql"])]
+
+_RANGE_JOIN_WRITE = read_config("komira_range_join", "write", "false") == "true"
+
+sql_oracle(
+    name = "range_join_tables",
+    srcs = [
+        "range_join/tables.sql",
+        "range_join/write_tables.sql",
+    ],
+    outputs = [
+        "bands.parquet",
+        "no_bands.parquet",
+        "no_readings.parquet",
+        "readings.parquet",
+    ],
+)
+
+[sql_oracle(
+    name = "range_join/" + case,
+    srcs = [
+        "range_join/tables.sql",
+        "range_join/answer.sql",
+    ] + ([] if _RANGE_JOIN_WRITE else ["range_join/check.sql"]),
+    inputs = dict(
+        {"case.sql": "range_join/cases/" + case + ".sql"},
+        **({} if _RANGE_JOIN_WRITE else {
+            "expected.rows.json": "range_join/cases/" + case + ".rows.json",
+            "expected.types.json": "range_join/cases/" + case + ".types.json",
+        })
+    ),
+    outputs = [
+        "rows.json",
+        "types.json",
+    ],
+) for case in _RANGE_JOIN_CASES]
+
+# The data of a range-join frame test: libkomira, the tables at
+# tables/<table>.parquet, and the checked answer of each case of its prefix at
+# answers/<case>.rows.json and answers/<case>.types.json.
+_RANGE_JOIN_TABLES = {
+    "tables/" + t: ":range_join_tables[" + t + "]"
+    for t in [
+        "bands.parquet",
+        "no_bands.parquet",
+        "no_readings.parquet",
+        "readings.parquet",
+    ]
+}
+
+_RANGE_JOIN_DATA = {
+    prefix: dict(
+        {"libkomira": LIBKOMIRA},
+        **(_RANGE_JOIN_TABLES | {
+            "answers/" + case + "." + kind + ".json": ":range_join/" + case + "[" + kind + ".json]"
+            for case in _RANGE_JOIN_CASES
+            if case.startswith(prefix)
+            for kind in ["rows", "types"]
+        })
+    )
+    for prefix in ["between_", "join_where_"]
+}
+
+# Series.between of the pandas-shaped frame (test_frame_between_duckdb.py),
+# and the range join it makes with merge(how="cross"): each `between_` case's
+# program equals its committed DuckDB answer.
+python_binding_test(
+    name = "frame_between_duckdb_test",
+    src = "test_frame_between_duckdb.py",
+    data = _RANGE_JOIN_DATA["between_"],
+    deps = [
+        "//python:komira_with_plan_modules",
+        "komira//third_party/python:protobuf",
+        "komira//third_party/python:pyarrow",
+    ],
+)
+
+# LazyFrame.join_where of komira.pl (test_pl_join_where_duckdb.py): each
+# `join_where_` case's program equals its committed DuckDB answer.
+python_binding_test(
+    name = "pl_join_where_duckdb_test",
+    src = "test_pl_join_where_duckdb.py",
+    data = _RANGE_JOIN_DATA["join_where_"],
+    deps = [
+        "//python:komira_with_plan_modules",
         "komira//third_party/python:protobuf",
         "komira//third_party/python:pyarrow",
     ],
@@ -1282,14 +1536,18 @@ export_file(
 )
 
 # The fixtures its refusing cases run (python/docs/tasks/BUCK): the wrong
-# expected output they hold rank 1's example to, an example that raises, and
-# probes that run to the end or raise another line than their recorded one.
+# expected output they hold rank 1's example to, an example that raises,
+# examples whose code calls SQL or is not Python, and probes that run to the
+# end or raise another line than their recorded one.
 [export_file(
     name = f,
     visibility = ["komira//python/docs/tasks:"],
 ) for f in [
     "fixtures/task_wrong_expected_output.txt",
+    "fixtures/task_example_calls_sql.py",
+    "fixtures/task_example_not_python.py",
     "fixtures/task_example_raises.py",
+    "fixtures/task_example_registers_csv.py",
     "fixtures/task_probe_raises.py",
     "fixtures/task_probe_runs.py",
     "fixtures/task_probe_other_error.txt",

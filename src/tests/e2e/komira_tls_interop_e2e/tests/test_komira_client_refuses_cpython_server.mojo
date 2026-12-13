@@ -21,16 +21,16 @@ from http_core.tls import TlsConnection, tls_init
 from komira_tls_interop_e2e import (
     LEAF_CERT_PATH,
     LEAF_KEY_PATH,
-    LISTENING,
     OTHER_CA_PATH,
     ROOT_CA_PATH,
     SERVER_NAME,
+    START_HANG_GUARD_MS,
     PeerGroup,
+    await_listening,
     client_tls_config,
     connect_loopback,
     flag,
     handshake,
-    listening_port,
     start_cpython_peer,
 )
 
@@ -48,9 +48,8 @@ def _handshake_with_cpython(python: String, trust: StaticString, name: String) r
         "--version", "tls1.3", "--alpn", "http/1.1",
     ]
     var server = start_cpython_peer(peers, String("cpython server"), python, args)
-    peers.wait_for_line(server, String(LISTENING), _STEP_MS)
-    var port = listening_port(peers.stdout(server))
-    var sock = connect_loopback(port, peers, server, _STEP_MS)
+    var port = await_listening(peers, server, START_HANG_GUARD_MS)
+    var sock = connect_loopback(port, peers, server, START_HANG_GUARD_MS)
     var config = client_tls_config(trust, offer_h2=False)
     var conn = TlsConnection.new_client(config)
     conn.bind_fd(sock.fd)

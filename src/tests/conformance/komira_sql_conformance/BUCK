@@ -102,13 +102,18 @@ sql_oracle(
     outputs = ["compare_check.tsv"],
 )
 
-# The runners of the corpus through an SDK (README.md, "Runners"): today
-# node's :sql_conformance_test. They read the cases as one directory
+# The runners of the corpus (README.md, "Runners"): node's
+# :sql_conformance_test, and the SQL shell's test_corpus_slice
+# (//src/sql_shell), which runs a slice of the cases through run_sql and
+# through libkomira's plan door. They read the cases as one directory
 # (`:cases_tree`, cases/ at its root), each corpus's tables as Parquet
 # (`:<corpus>_tables[<table>.parquet]`, written by the pinned DuckDB from its
 # tables.sql: tables.bzl), and the two lists of the cases komira does not
 # answer as DuckDB does, refusals.tsv and differences.tsv.
-_RUNNERS = ["//node/..."]
+_RUNNERS = [
+    "//node/...",
+    "//src/sql_shell/...",
+]
 
 check_corpora(_CORPORA)
 

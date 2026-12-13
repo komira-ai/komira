@@ -45,6 +45,21 @@
 // stream komira_sql_stream answers; fake_streams counts the streams made and
 // released.
 //
+// Built with -DFAKE_RUN and -DFAKE_PLAN=<minor> (11 or 12) it reports ABI
+// 1.<minor> and has the calls of ABI 1.7 to 1.11 the loader requires of it:
+// komira_last_error_code (empty) and komira_last_error_step (0), and
+// komira_register_arrow_stream, komira_add_sql_binding and
+// komira_parquet_source, which the tests never make. komira_plan_stream of ABI
+// 1.8 takes its command from the plan's bytes: the text between the first two
+// `@@` in them (a frame's scan path carries it), `ok` when there is none. It
+// runs the command as komira_sql_stream does (journaled as `plan`), except
+// that `interrupted:<cmd>` first raises SIGINT in the calling thread, as a
+// Ctrl-C during the call does, and then runs <cmd>. At minor 12 it also has
+// komira_plan_stream_run, which takes the command from the plan's bytes the
+// same way and runs it as komira_sql_stream_run does (journaled as
+// `plan_run`), for the tests of a frame cancelled and watched through a run
+// handle (test_frame_cancel.py).
+//
 // A call that enters while another call is inside the same context is
 // journaled as `overlap` and counted (fake_overlaps), and so is a call on a
 // context after its komira_ctx_free (`after free`; the context's memory is
@@ -134,7 +149,9 @@ static int32_t run(Ctx *c, const char *op, const char *cmd) {
   return rc;
 }
 
-#ifdef FAKE_RUN
+#if defined(FAKE_RUN) && defined(FAKE_PLAN)
+EXPORT int32_t komira_abi_version(void) { return 1000 + FAKE_PLAN; }
+#elif defined(FAKE_RUN)
 EXPORT int32_t komira_abi_version(void) { return 1006; }
 #else
 EXPORT int32_t komira_abi_version(void) { return 1003; }
@@ -429,14 +446,12 @@ static bool hold_run_locked(int k, Run *r) {
   return !opened[k] && r->cancelled;
 }
 
-EXPORT int32_t komira_sql_stream_run(void *ctx, const char *sql, void *run, struct ArrowArrayStream *out) {
-  Ctx *c = ctx;
-  Run *r = run;
-  if (c == NULL) return -1;
-  if (sql == NULL || r == NULL || out == NULL) return -2;
+// Runs the command `sql` of a call `op` under the run handle `r` on `c`, as
+// the header says komira_sql_stream_run does, and returns its status.
+static int32_t run_under(Ctx *c, Run *r, const char *op, const char *sql, struct ArrowArrayStream *out) {
   pthread_mutex_lock(&mu);
-  enter_locked(c, "sql_run", sql);
-  check_run_locked(r, "sql_run");
+  enter_locked(c, op, sql);
+  check_run_locked(r, op);
   int32_t rc = 0;
   const char *text = NULL;
   if (strncmp(sql, "hold:", 5) == 0) {
@@ -476,11 +491,95 @@ EXPORT int32_t komira_sql_stream_run(void *ctx, const char *sql, void *run, stru
   } else if (rc == -3) {
     snprintf(c->last, sizeof c->last, "%s", text == NULL ? "" : text + 1);
   }
-  leave_locked(c, "sql_run", sql);
+  leave_locked(c, op, sql);
   pthread_mutex_unlock(&mu);
   if (rc == 0) fill_stream(out);
   return rc;
 }
+
+EXPORT int32_t komira_sql_stream_run(void *ctx, const char *sql, void *run, struct ArrowArrayStream *out) {
+  Ctx *c = ctx;
+  Run *r = run;
+  if (c == NULL) return -1;
+  if (sql == NULL || r == NULL || out == NULL) return -2;
+  return run_under(c, r, "sql_run", sql, out);
+}
+
+#ifdef FAKE_PLAN
+// ---- ABI 1.7 to 1.12 --------------------------------------------------------------
+
+EXPORT int32_t komira_last_error_code(void *ctx, uint8_t *b, uint64_t cap, uint64_t *n) {
+  (void)ctx, (void)b, (void)cap;
+  return nothing(n);
+}
+
+EXPORT int32_t komira_last_error_step(void *ctx) {
+  (void)ctx;
+  return 0;
+}
+
+EXPORT int32_t komira_register_arrow_stream(void *ctx, const char *name, void *stream) {
+  (void)stream;
+  return run(ctx, "register_arrow", name);
+}
+
+EXPORT int32_t komira_add_sql_binding(void *ctx, const char *name, const uint8_t *source, uint64_t len,
+                                      int32_t scope) {
+  (void)source, (void)len, (void)scope;
+  return run(ctx, "add_sql_binding", name);
+}
+
+EXPORT int32_t komira_parquet_source(void *ctx, const char *path, int32_t hive, uint8_t *b, uint64_t cap,
+                                     uint64_t *n) {
+  (void)ctx, (void)path, (void)hive, (void)b, (void)cap;
+  return nothing(n);
+}
+
+// The command of a plan: the bytes between the first two `@@` of `plan`, or
+// `ok` when it has none, NUL-terminated in `cmd`.
+static void plan_command(const uint8_t *plan, uint64_t len, char *cmd, size_t cap) {
+  snprintf(cmd, cap, "ok");
+  for (uint64_t i = 0; i + 1 < len; i++) {
+    if (plan[i] != '@' || plan[i + 1] != '@') continue;
+    uint64_t start = i + 2, end = start;
+    while (end + 1 < len && !(plan[end] == '@' && plan[end + 1] == '@')) end++;
+    if (end + 1 >= len) return;
+    size_t n = (size_t)(end - start) < cap - 1 ? (size_t)(end - start) : cap - 1;
+    memcpy(cmd, plan + start, n);
+    cmd[n] = 0;
+    return;
+  }
+}
+
+EXPORT int32_t komira_plan_stream(void *ctx, const uint8_t *plan, uint64_t len, struct ArrowArrayStream *out) {
+  if (ctx == NULL) return -1;
+  if (plan == NULL || out == NULL) return -2;
+  char cmd[256];
+  plan_command(plan, len, cmd, sizeof cmd);
+  static const char interrupted[] = "interrupted:";
+  const char *rest = cmd;
+  if (strncmp(cmd, interrupted, sizeof interrupted - 1) == 0) {
+    raise(SIGINT);
+    rest = cmd + sizeof interrupted - 1;
+  }
+  int32_t rc = run(ctx, "plan", rest);
+  if (rc == 0) fill_stream(out);
+  return rc;
+}
+
+#if FAKE_PLAN >= 12
+EXPORT int32_t komira_plan_stream_run(void *ctx, const uint8_t *plan, uint64_t len, void *run,
+                                      struct ArrowArrayStream *out) {
+  Ctx *c = ctx;
+  Run *r = run;
+  if (c == NULL) return -1;
+  if (plan == NULL || r == NULL || out == NULL) return -2;
+  char cmd[256];
+  plan_command(plan, len, cmd, sizeof cmd);
+  return run_under(c, r, "plan_run", cmd, out);
+}
+#endif
+#endif
 
 // Waits until komira_run_cancel has been called n times in all. No clock: the
 // test made the call that cancels before it waits.

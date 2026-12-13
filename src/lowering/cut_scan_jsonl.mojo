@@ -25,9 +25,14 @@ from physical_plan.physical_plan import SourceSpecPod, MorselOp, SOURCE_JSONL
 
 
 def _projected(
-    node: LogicalPlan, full: Schema, ref names: List[String]
+    node: LogicalPlan,
+    full: Schema,
+    ref names: List[String],
+    what: String = "a JSON scan",
 ) raises -> Schema:
-    """The fields of `full` that `names` name, in the order of `names`."""
+    """The fields of `full` that `names` name, in the order of `names`; `what`
+    names the scan in the refusal of a name `full` lacks (`cut_scan_arrow_ipc`
+    shares this)."""
     var sb = SchemaBuilder()
     for i in range(len(names)):
         var found = False
@@ -39,7 +44,8 @@ def _projected(
         if not found:
             raise _uncuttable(
                 node,
-                "a JSON scan that projects '"
+                what
+                + " that projects '"
                 + names[i]
                 + "', a column its schema does not hold",
             )

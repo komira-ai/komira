@@ -2,15 +2,15 @@
 libkomira, by every reader of a file:
 
 - `Session.register_parquet`, `register_csv` and `register_json`,
-  `komira.read_parquet`, `read_csv` and `read_json(lines=True)`, and
-  `komira.pl.scan_parquet`, `scan_csv` and `scan_ndjson` pass a string that
+  `komira.read_parquet`, `read_csv`, `read_feather` and `read_json(lines=True)`,
+  and `komira.pl.scan_parquet`, `scan_csv`, `scan_ipc` and `scan_ndjson` pass a string that
   starts with `<letters>://` to the library as written, and the library
   refuses it: an `UnsupportedOperation` with the code `STORAGE_URL_REFUSED`,
   the step "bind" and the status -3, whose text is the reason word for word;
 - a store's URL (`s3://`) read as Parquet names the spelling that reads an
-  object (`add_sql_binding` with `komira.files`); read as CSV or JSON it says
-  those objects are not read from an object store yet; any other scheme
-  (`https://`) says no store of this library reads that scheme; a glob URL is
+  object (`add_sql_binding` with `komira.files`); read as CSV, Arrow IPC or
+  JSON it says those objects are not read from an object store yet; any other
+  scheme (`https://`) says no store of this library reads that scheme; a glob URL is
   refused the same way, not listed;
 - SQL's `FROM '<url>.parquet'`, `read_parquet`, `read_csv`, `read_json` and
   `read_avro` refuse the same reasons, with the text `bind: ` before them;
@@ -79,6 +79,7 @@ def work():
             yield s, os.path.realpath(d)
 
 
+S3_ARROW = "s3://b/k.arrow"
 S3_PARQUET = "s3://b/k.parquet"
 S3_CSV = "s3://b/k.csv"
 S3_JSON = "s3://b/k.jsonl"
@@ -100,6 +101,7 @@ def test_komira_readers_refuse_a_url_by_name():
     with work() as (s, _):
         refused(lambda: komira.read_parquet(S3_PARQUET, session=s), reason(S3_PARQUET, "Parquet"))
         refused(lambda: komira.read_csv(S3_CSV, session=s), reason(S3_CSV, "CSV"))
+        refused(lambda: komira.read_feather(S3_ARROW, session=s), reason(S3_ARROW, "Arrow IPC"))
         refused(lambda: komira.read_json(S3_JSON, lines=True, session=s), reason(S3_JSON, "JSON"))
 
 
@@ -107,6 +109,7 @@ def test_pl_scans_refuse_a_url_by_name():
     with work() as (s, _):
         refused(lambda: kpl.scan_parquet(S3_PARQUET, session=s), reason(S3_PARQUET, "Parquet"))
         refused(lambda: kpl.scan_csv(S3_CSV, session=s), reason(S3_CSV, "CSV"))
+        refused(lambda: kpl.scan_ipc(S3_ARROW, session=s), reason(S3_ARROW, "Arrow IPC"))
         refused(lambda: kpl.scan_ndjson(S3_JSON, session=s), reason(S3_JSON, "JSON"))
 
 

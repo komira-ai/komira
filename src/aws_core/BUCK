@@ -45,6 +45,17 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # suite byte for byte. The suite is not copied here: it is read from the
 # aws-c-auth archive //third_party/aws_c_auth pins by sha256, and staged at
 # aws_c_auth/.
+# test_sigv4_verify runs the SigV4 verifier (sigv4_verify.mojo) over every
+# case of the same suite, staged the same way: each case's signed request, in
+# both forms, verifies at the case's time, and each byte the signature covers,
+# changed on its own, is refused. test_sigv4_verify_refusals checks each
+# refusal by its code and message (an expired presigned URL, a date too far
+# from the clock, a claim that cannot be read, a scope of another region or
+# service, the headers that must be signed). test_aws_chunked checks the
+# aws-chunked decoder (aws_chunked.mojo) against AWS's two published
+# streaming examples, the head of the first verified and its chunk chain
+# checking the body, fed in pieces of every size, and every way a body can be
+# wrong.
 # test_credential_wire checks each credential request builder byte for byte
 # against tests/fixtures/*.request, and test_signed_request each signed
 # service request against one recorded from an independent SigV4
@@ -140,6 +151,7 @@ mojo_library(
         "//src/xml:xml",
     ],
     test_srcs = [
+        "tests/test_aws_chunked.mojo",
         "tests/test_aws_codec.mojo",
         "tests/test_aws_json.mojo",
         "tests/test_aws_query.mojo",
@@ -176,6 +188,8 @@ mojo_library(
         "tests/test_signed_request.mojo",
         "tests/test_sigv4_refusals.mojo",
         "tests/test_sigv4_test_suite.mojo",
+        "tests/test_sigv4_verify.mojo",
+        "tests/test_sigv4_verify_refusals.mojo",
         "tests/test_text_codec_edges.mojo",
     ],
     test_data = {
@@ -190,6 +204,9 @@ mojo_library(
         } | {"aws_c_auth": "//third_party/aws_c_auth:files"},
         "tests/test_env_source_only.mojo": glob(["*.mojo"]),
         "tests/test_sigv4_test_suite.mojo": {
+            "aws_c_auth": "//third_party/aws_c_auth:files",
+        },
+        "tests/test_sigv4_verify.mojo": {
             "aws_c_auth": "//third_party/aws_c_auth:files",
         },
         "tests/test_s3_endpoint_rules.mojo": _ENDPOINT_RULES,

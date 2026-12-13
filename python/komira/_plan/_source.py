@@ -12,8 +12,9 @@ own readers:
                      whole: the files a glob or a directory names, sorted,
                      their schema and their Hive partition columns, which the
                      scan reads after the files' columns (`scan_schema`)
-    binding_source   the `WireScanBinding` bytes of `komira_csv_binding` or
-                     `komira_json_binding`, whole: its fingerprint and
+    binding_source   the `WireScanBinding` bytes of `komira_csv_binding`,
+                     `komira_json_binding` or `komira_arrow_binding`, or of a
+                     database read (komira/_db.py), whole: its fingerprint and
                      snapshot token are the file's identity
 
 `encode_plan` takes these keyed by the scan's path. A `Scan` names its columns
@@ -41,6 +42,7 @@ _FORMAT_VARIANTS = {
     "orc": ("orc",),
     "avro": ("avro",),
     "arrow": ("arrow_uncompressed", "arrow_lz4_frame", "arrow_zstd"),
+    "database": ("binding",),
 }
 
 _LAYOUTS = (vocab.SOURCE_KIND_COLUMNAR, vocab.SOURCE_KIND_ROW)

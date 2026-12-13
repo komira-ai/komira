@@ -4,8 +4,9 @@ load("@komira//tools/build/platforms:defs.bzl", "TOOL_EXEC")
 load(":zig_sample.bzl", "zig_sample", "zig_unresolved_report")
 
 # The buildrules files test_buildrules_sample_resolves and the unresolved
-# report read: every file of buildrules' `cli/src` (Zig 0.15 code, at the
-# commit .buckconfig pins) but its tests, and five of its tests.
+# report read: every Zig file of buildrules' `cli/src` (Zig 0.15 code, at the
+# commit .buckconfig pins) but its tests and its fixtures, and five of its
+# tests. A move of that pin that adds or deletes such a file edits this list.
 _BUILDRULES_SAMPLE = [
     "src/all_test.zig",
     "src/autopin.zig",
@@ -28,7 +29,10 @@ _BUILDRULES_SAMPLE = [
     "src/autopin_zip.zig",
     "src/buckgen.zig",
     "src/cargo_cmd.zig",
+    "src/cargo_graph.zig",
     "src/cargo_lock.zig",
+    "src/cargo_units.zig",
+    "src/cargo_walk.zig",
     "src/check.zig",
     "src/contract.zig",
     "src/ctx.zig",
@@ -47,7 +51,9 @@ _BUILDRULES_SAMPLE = [
     "src/mopm_pins.zig",
     "src/npm_cmd.zig",
     "src/pins_toml.zig",
+    "src/query_cmd.zig",
     "src/rust_project.zig",
+    "src/sources.zig",
     "src/sync.zig",
     "src/testkit.zig",
     "src/toml.zig",

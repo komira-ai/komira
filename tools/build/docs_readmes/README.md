@@ -1,0 +1,98 @@
+# docs_readmes
+
+docblocks, the docs tool of buildrules, runs the code blocks of a Markdown page. This package runs it over the README of
+every package of `src/` whose README has an inline gate, next to the README examples tool
+([tools/build/readme_examples](../readme_examples/)) that runs today. It then holds the two to each other, block by block.
+Nothing of the README gate changes: each README still passes its gate first, and the comparison runs only after every
+example passed.
+
+- **The target.** `//src/<package>:docs_readmes`, which mojo_library and mojo_adopted_library declare for a package of `src/`
+  with an inline README (defs.bzl, `docs_readmes_for`). Its output, `agree.txt`, exists only when the two tools agree. It
+  names the README, its count of blocks, the count both ran, and each line the allow list waived.
+- **The manifest.** docblocks reads the pages and their settings from [docs.toml](../../../docs.toml) at the repository
+  root. That file lists every package README, a section per area of [docs/architecture.md](../../../docs/architecture.md).
+  `sh` and `sql` blocks are skipped with a reason (`[code] skip`) because the README examples tool does not run them either.
+- **The pull request check.** It selects a package's `:docs_readmes` for a change to its README, to its library (or anything
+  its library depends on) or to docs.toml, and for nothing else. A change to one package's README never reruns another
+  package's comparison. `tools/build/ci/docs_readmes_cases.bzl` holds this, in `cases.bxl:run`
+  (`unrelated_change_does_not_rerun_docs_readmes`). A change under `tools/build/` widens to every check, as any change to
+  the build does.
+
+## What is compared
+
+For each README, `docs_readmes page` (cli.zig) runs `docblocks run --docs docs.toml --page <README>` and reads docblocks'
+report. It then reads the README as the README examples tool reads it, with that tool's own reader
+(`//tools/build/readme_examples:examples`). For every fenced block of the README it compares (agree.zig):
+
+- **The blocks found.** The line of each block's opening fence, and its language (the first word of the info string).
+  Neither tool counts an `output` fence as a block: it is the expected output of the block before it.
+- **The result of each block.** Each tool's result is one of:
+  - *passed*: the block ran, as a program, and passed.
+  - *not run*: the block is shown, skipped, written or checked without running.
+  - *failed*: anything else.
+
+  On the README examples tool's side, a ```mojo block is an example that passed (its gate passed), and every other
+  block is *not run*. On docblocks' side the result comes from the report's row. A row with a `diff` failed. A `ran` row
+  passed, or is *not run* when docblocks only built it (`no_run`). A row of `ignored`, `written`, `shown`, `skipped` or
+  `checked` is *not run*. Every other class (`hang`, `oom`, `signal`, `output-too-big`, `refused`, and a class docblocks
+  adds later) failed.
+- **Refusals.** A page docblocks refuses (a fence with no language, a language with no runner, a manifest it refuses) is
+  compared nowhere. Each refusal is a disagreement at its line, because the README examples tool reads that README. A
+  README the README examples tool refuses is a disagreement too, although its gate has already failed.
+
+Each disagreement is one line that names the README and the line:
+
+```text
+src/x/README.md:9: the `mojo` block: the README examples tool ran it and it passed; docblocks ran it and it failed (ran): exit 1, expected 0
+src/x/README.md:12: the README examples tool reads a `text` block here and docblocks reports none
+src/x/README.md:41: docblocks refuses the page (fence-no-lang: ...), and the README examples tool reads it
+```
+
+## How a ```mojo block runs
+
+A README example imports its own package and the packages that package depends on. docblocks gives its Mojo program only
+the block and `-I .`, so this tool is that program (shim.zig). docblocks runs `<work>/shim/mojo run -I . <block>.mojo`, or
+`build` for a block it only builds. The shim then builds the block with the README gate's exact command:
+
+- the compile wrapper and the pinned Mojo of `tools/build/toolchains`;
+- the test optimization level;
+- `--target-cpu`;
+- the includes of the library's closure;
+- the link tail of its C libraries.
+
+For `run`, it then runs the program in its own place, with the gate's library path and `--env` values. The gate writes
+these arguments, one per line and each path absolute, as `[tests][readme][docblocks]`. The sections are `@compile`,
+`@runtime-lib` and `@run` (tools/build/mojo/readme.bzl, `_docblocks_mojo`). Each block builds and runs in the fresh
+directory docblocks gives it, inside docblocks' sandbox: no network, and writes only under that directory.
+
+## The allow list
+
+[allow.bzl](allow.bzl) waives the disagreements of a README line, each with its reason. A waived line is written to
+`agree.txt` as `<README>:<line>: allowed: <reason>`. An entry on a line where the two tools agree is itself a disagreement,
+so the list holds only what still differs. Each README is one entry and each line is one line of the file, in sorted
+order.
+
+`NOT_COMPARED` in the same file names the READMEs no `:docs_readmes` is declared for, each with its reason: one whose
+comparison cannot finish as one build action.
+
+## Where docblocks comes from
+
+Until a buildrules release ships the docs tools, the build runs `buildrules//tools/docs/docblocks:docblocks_linux_x86_64`. That target is built from the
+buildrules cell at the commit `.buckconfig` pins (`[external_cell_buildrules] commit_hash`), and its bytes are the ones a
+release of that commit ships as `buildrules-docs-docblocks-<version>-linux-x86_64`. Once a release ships them, the pin
+moves to that release's commit, and docblocks comes from the release's pins file through `pinned_file`.
+
+## Tests
+
+- **`:docs_readmes_unit`.** `zig test` of main.zig, the unit tests:
+  - agree_test.zig: the comparison, every kind of disagreement, the allow list, and the result of each class of row.
+  - report_test.zig: reading docblocks' report.
+  - shim_test.zig: the Mojo program's arguments file and its plan.
+  - cli_test.zig: the commands over a fake machine.
+- **`:docblocks_agrees_with_readme_examples`.** driver_test.zig: `docs_readmes page` end to end. It runs the docblocks the
+  build pins over the fixture READMEs in `fixtures/`, with a stand-in for the gate's build (fake_compile.zig):
+  - a README both tools read the same way agrees;
+  - the disagreement fixture (`fixtures/disagree.md`, an example the README examples tool passed and docblocks fails) is
+    red, naming the README and line 9;
+  - a fence with no language is red at its line;
+  - an allow entry waives its line, and an entry for a line where the two tools agree is red.

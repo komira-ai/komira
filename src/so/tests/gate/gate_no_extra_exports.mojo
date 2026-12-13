@@ -100,6 +100,7 @@ def _exports() -> List[String]:
         "komira_plan_stream_run",
         "komira_register_arrow_stream",
         "komira_add_sql_binding",
+        "komira_arrow_binding",
     ]:
         names.append(String(name))
     return names^

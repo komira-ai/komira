@@ -20,6 +20,7 @@ from http_core.tls import TlsConnection, tls_init
 from komira_tls_interop_e2e import (
     ROOT_CA_PATH,
     SERVER_NAME,
+    START_HANG_GUARD_MS,
     PeerGroup,
     accept_one,
     close_notify,
@@ -54,7 +55,7 @@ def _case(bssl: String, busybox: String, stdin_file: String, version: String, of
         "-min-version", version, "-max-version", version,
     ]
     var client = peers.start(String("bssl s_client"), bssl, args, stdin_file, busybox)
-    var sock = accept_one(listener, peers, client, _STEP_MS)
+    var sock = accept_one(listener, peers, client, START_HANG_GUARD_MS)
     var config = server_tls_config()
     var conn = TlsConnection(config)
     conn.bind_fd(sock.fd)

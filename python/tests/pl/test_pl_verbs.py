@@ -88,7 +88,7 @@ class StandIn(Session):
         fields = [field(n, arrow_id(t), True) for n, t in self.schemas[path]]
         return pb.WireSchema(fields=fields).SerializeToString()
 
-    def _plan_stream(self, plan):
+    def _plan_stream(self, plan, progress=None):
         self.ran.append(plan)
         return "result"
 
@@ -366,10 +366,10 @@ def test_missing_values_membership_and_cast():
 
 def test_expression_refusals():
     refused(
-        lambda: kpl.col("x").fill_null(strategy="forward"),
+        lambda: kpl.col("x").fill_null(strategy="mean"),
         UnsupportedOperation,
-        "fill_null: strategy= and limit= fill from neighbouring rows, which a plan does not order; "
-        "fill with a value: fill_null(value)",
+        "fill_null: strategy='mean' is not supported; 'forward' and 'backward' are, "
+        "or fill with a value: fill_null(value)",
     )
     refused(lambda: kpl.col("x").fill_null(), TypeError, "fill_null needs a value")
     refused(

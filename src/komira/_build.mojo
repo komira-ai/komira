@@ -14,15 +14,8 @@
 """
 
 from komira_error import KomiraError
-from plan_proto.plan import (
-    WireDistinctNode,
-    WireField,
-    WireFrame,
-    WireParquetSource,
-    WirePartitionByNode,
-    WirePartitionExpr,
-)
-from plan_proto.plan_vocabulary import DTypeCode, FrameBound, FrameUnits, ScalarKind, WindowFn
+from plan_proto.plan import WireDistinctNode, WireField, WireParquetSource
+from plan_proto.plan_vocabulary import DTypeCode, WindowFn
 
 from ._plan import (
     AGG,
@@ -40,7 +33,6 @@ from ._plan import (
     _find,
     _plan,
     _project,
-    _scalar,
     aggregate,
     col_ref,
     field,
@@ -52,6 +44,7 @@ from ._plan import (
     with_columns,
 )
 from ._types import ARROW_INT64, invalid, unsupported
+from ._window import partition_by
 from .expr import Expr, col, lit
 
 
@@ -112,35 +105,13 @@ def _window(var input: Node, keys: List[String], func: Int, column: String, name
     """`input` with the int64 column `name` appended: the window `func` of
     `column` over the partitions of `keys`, ordered by `order` (its frame up
     to the row) or unordered (its frame the whole partition)."""
-    var frame: WireFrame
     var order_keys = List[String]()
     var descending = List[Bool]()
     if order:
         order_keys.append(order.value())
         descending.append(False)
-        frame = WireFrame(
-            FrameUnits(FrameUnits.FRAME_UNITS_RANGE), FrameBound(FrameBound.FRAME_BOUND_UNBOUNDED_PRECEDING), 0,
-            FrameBound(FrameBound.FRAME_BOUND_CURRENT_ROW), 0,
-        )
-    else:
-        frame = WireFrame(
-            FrameUnits(FrameUnits.FRAME_UNITS_ROWS), FrameBound(FrameBound.FRAME_BOUND_UNBOUNDED_PRECEDING), 0,
-            FrameBound(FrameBound.FRAME_BOUND_UNBOUNDED_FOLLOWING), 0,
-        )
-    var exprs = List[WirePartitionExpr]()
-    exprs.append(
-        WirePartitionExpr(
-            WindowFn(func), column, 0, Optional(_scalar(ScalarKind.SCALAR_KIND_DTYPE, 0, 0, 0, "", False)), False,
-            Optional(frame^), name,
-        )
-    )
-    var fields = input.fields.copy()
-    fields.append(field(name, ARROW_INT64, DTypeCode._DT_INT64, False))
-    var plan = _plan(fields.copy(), 11)
-    plan.partition_by.append(
-        WirePartitionByNode(keys.copy(), order_keys^, descending^, exprs^, _child(input.plan.copy()), List[Bool]())
-    )
-    return Node(plan^, fields^)
+    var out = field(name, ARROW_INT64, DTypeCode._DT_INT64, False)
+    return partition_by(input^, keys, order_keys, descending, func, column, out)
 
 
 def unique(var input: Node, o: Options) raises KomiraError -> Node:

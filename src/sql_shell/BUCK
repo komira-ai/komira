@@ -1,0 +1,133 @@
+load("@komira//src/tests/conformance/komira_sql_conformance:tables.bzl", "CORPUS_TABLES")
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# The SQL shell's library (docs/design/sql_frontend.md, section 2.4): what the
+# SQL process holds for one session. `SqlShell` owns a table catalog (sql's
+# `SqlCatalog`) and the Parquet footers the binder reads (`parquet_footers`),
+# binds and encodes each statement in this process (`plan_statement`: sql's
+# parser and binder, then `plan_wire`'s encoder), and runs the plan bytes
+# through libkomira's plan door, komira_plan_stream. libkomira is opened at
+# run time from the loader's search path by `_libkomira`, the one module that
+# holds a foreign pointer (tests/pointer_lint_ffi.tsv); the package compiles
+# no engine code. Every refusal is a `ShellRefusal`: the step and the text
+# libkomira's SQL call gives today, `<step>: <reason>`.
+#
+# `lib_dirs` gives every run of the welded tests and of the README examples
+# (and of any library that depends on this one) libkomira's directory as
+# `--lib-dir`, as the Mojo SDK's package does.
+#
+# The welded tests (each file's header says what it holds):
+# - test_corpus_slice: the first 200 cases of the SQL conformance corpus, in
+#   byte order of `<corpus>/<case>`, run through the engine's `run_sql` in
+#   process and through the shell and libkomira's plan door: equal canonical
+#   answers, or equal refusal text, and the shell's refusals exactly the
+#   slice's lines of the corpus's `refusals.tsv`.
+# - test_library: the checks before libkomira is used and every way a
+#   refusal of the plan door is read, against komira's stand-in libraries.
+# - test_shell: queries, COPY files and refusals against libkomira itself,
+#   each held to what `run_sql` answers or refuses.
+# - test_statement: SQL text to plan bytes with no library: queries, COPY
+#   write targets, and every refusal with its step and text.
+#
+# `deps` is the full transitive closure of the imports: sql, parquet_footers
+# and plan_wire with theirs. sdk_exec (the engine's `run_sql`, the old path
+# the tests compare with), komira_plan_harness (the canonical result text)
+# and runtime_paths are for the welded tests only.
+_CONFORMANCE = "//src/tests/conformance/komira_sql_conformance:"
+
+# The corpus as its runners read it: every case, the refusal list, and every
+# corpus's tables as Parquet.
+_CORPUS_DATA = {
+    "cases": _CONFORMANCE + "cases_tree",
+    "refusals.tsv": _CONFORMANCE + "refusals.tsv",
+} | {
+    "tables/{}/{}.parquet".format(corpus, t): "{}{}_tables[{}.parquet]".format(_CONFORMANCE, corpus, t)
+    for corpus, tables in CORPUS_TABLES.items()
+    for t in tables
+}
+
+# komira's stand-ins for libkomira, at one file name on every platform.
+_STANDINS = {
+    "standin/modes.lib": "//src/komira:standin_modes",
+    "standin/not_komira.lib": "//src/komira:standin_not_komira",
+    "standin/old_abi.lib": "//src/komira:standin_old_abi",
+    "standin/partial.lib": "//src/komira:standin_partial",
+}
+
+mojo_library(
+    name = "sql_shell",
+    srcs = glob(["*.mojo"]),
+    deps = [
+        "//src/arrow:arrow",
+        "//src/arrow_ipc:arrow_ipc",
+        "//src/async_api:async_api",
+        "//src/async_rt:async_rt",
+        "//src/atomic_alias:atomic_alias",
+        "//src/avro:avro",
+        "//src/byte_buffer:byte_buffer",
+        "//src/clock:clock",
+        "//src/column_kernels:column_kernels",
+        "//src/compression:compression",
+        "//src/containers:containers",
+        "//src/counters:counters",
+        "//src/csv:csv",
+        "//src/decimal_literal:decimal_literal",
+        "//src/dynamic_filter:dynamic_filter",
+        "//src/encoding:encoding",
+        "//src/fork_join:fork_join",
+        "//src/fs:fs",
+        "//src/hashing:hashing",
+        "//src/host_probe:host_probe",
+        "//src/host_profile:host_profile",
+        "//src/iceberg_scan:iceberg_scan",
+        "//src/join_assembly:join_assembly",
+        "//src/json:json",
+        "//src/json_index:json_index",
+        "//src/jsonl:jsonl",
+        "//src/libc:libc",
+        "//src/log:log",
+        "//src/lowering:lowering",
+        "//src/lz4:lz4",
+        "//src/metrics:metrics",
+        "//src/name_registry:name_registry",
+        "//src/parquet:parquet",
+        "//src/parquet_api:parquet_api",
+        "//src/parquet_codec:parquet_codec",
+        "//src/parquet_footers:parquet_footers",
+        "//src/physical_plan:physical_plan",
+        "//src/plan_expr:plan_expr",
+        "//src/plan_ir:plan_ir",
+        "//src/plan_proto:plan_proto",
+        "//src/plan_stats:plan_stats",
+        "//src/plan_wire:plan_wire",
+        "//src/proto_codec:proto_codec",
+        "//src/protobuf:protobuf",
+        "//src/row_format:row_format",
+        "//src/scalar_arithmetic:scalar_arithmetic",
+        "//src/scan_source:scan_source",
+        "//src/simd_ops:simd_ops",
+        "//src/spsc_ring:spsc_ring",
+        "//src/sql:sql",
+        "//src/sync:sync",
+        "//src/trace:trace",
+        "//src/udf:udf",
+        "//src/zlib:zlib",
+    ],
+    lib_dirs = ["//src/so:libkomira[mojo_host_dist]"],
+    test_data = {
+        "tests/test_corpus_slice.mojo": _CORPUS_DATA,
+        "tests/test_library.mojo": _STANDINS,
+    },
+    test_deps = [
+        "//src/sdk_exec:sdk_exec",
+        "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    test_srcs = [
+        "tests/test_corpus_slice.mojo",
+        "tests/test_library.mojo",
+        "tests/test_shell.mojo",
+        "tests/test_statement.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)

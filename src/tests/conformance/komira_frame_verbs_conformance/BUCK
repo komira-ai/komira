@@ -1,0 +1,83 @@
+load("@komira//src/tests/conformance/komira_sql_conformance:tables.bzl", "corpus_tables")
+load("@komira//tools/build/ci:aggregate.bzl", "ci_aggregate")
+load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
+
+# Test-only: the answers of the pinned DuckDB that the frame verbs are held
+# to. where, mask, case_when, between, // and %, cut, ffill, bfill,
+# interpolate, pivot, pivot_table and crosstab of the pandas-shaped frame
+# (python/tests/test_pandas_frame_verbs_duckdb.py), forward_fill,
+# backward_fill, the fill_null strategies, interpolate and pivot of komira.pl
+# (python/tests/test_polars_frame_verbs_duckdb.py), and //, % and is_between
+# of the Mojo SDK (src/komira/tests/test_arith.mojo). The tests live with the
+# surface they test; this package holds no Python.
+#
+#   tables.sql         the tables, written as Parquet by the pinned DuckDB
+#                      (`:tables[<table>.parquet]`); komira reads these files
+#   cases/<case>.sql   the SQL that means one frame program's answer (its
+#                      second line names the program)
+#   cases/<case>.tsv   that answer, committed
+#
+# `:<case>` runs a case in the pinned DuckDB with the corpus runner of
+# komira_sql_conformance (its sql/answer.sql writes answer.tsv, its
+# sql/check.sql fails the action unless that equals the committed <case>.tsv
+# byte for byte). The tests read those answers, so a committed answer that is
+# not DuckDB's fails the build before a test runs.
+# `-c komira_frame_verbs_conformance.write=true` writes the answers without
+# the check, to regenerate them: copy each `:<case>` output over its .tsv.
+_CASES = [p[len("cases/"):-len(".sql")] for p in glob(["cases/*.sql"])]
+
+_TABLES = [
+    "days",
+    "num",
+    "sales",
+    "seq",
+    "wide",
+]
+
+_WRITE = read_config("komira_frame_verbs_conformance", "write", "false") == "true"
+
+_RUNNER = "//src/tests/conformance/komira_sql_conformance:sql/"
+
+[sql_oracle(
+    name = case,
+    srcs = [
+        _RUNNER + "compare.sql",
+        "tables.sql",
+        _RUNNER + "answer.sql",
+    ] + ([] if _WRITE else [_RUNNER + "check.sql"]),
+    inputs = dict(
+        {"case.sql": "cases/" + case + ".sql"},
+        **({} if _WRITE else {"expected.tsv": "cases/" + case + ".tsv"})
+    ),
+    outputs = ["answer.tsv"],
+) for case in _CASES]
+
+corpus_tables(
+    name = "tables",
+    tables_sql = "tables.sql",
+    tables = _TABLES,
+)
+
+# The tables and the answers as one directory: `tables/<table>.parquet` and
+# `answers/<case>.tsv`. The Python tests (python/tests/BUCK) and the Mojo SDK's
+# tests of //, % and is_between (src/komira/BUCK) read it.
+filegroup(
+    name = "data",
+    srcs = dict(
+        {"tables/" + t + ".parquet": ":tables[" + t + ".parquet]" for t in _TABLES},
+        **{"answers/" + c + ".tsv": ":" + c for c in _CASES}
+    ),
+    visibility = [
+        "//python/tests:",
+        "//src/komira/...",
+    ],
+)
+
+# `:all` builds, and so checks, every case. It and `:tables`, which only the
+# `data` of other packages' tests reads, are the package's roots of the check
+# set (ci/roots/komira/src/tests/conformance/komira_frame_verbs_conformance:all
+# and :tables).
+ci_aggregate(
+    name = "all",
+    deps = [":" + c for c in sorted(_CASES)],
+)

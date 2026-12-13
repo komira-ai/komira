@@ -265,14 +265,12 @@ def decode_arrow_ipc_file_path_mmap_chunked(
     #    compressed / dict-encoded → fallback to standard owning path.
     var n_rb = len(footer.record_batches)
     if n_rb == 0:
-        var empty_builder = RecordBatchBuilder.with_capacity(
-            schema.num_columns()
-        )
         _ = src^
         # Chunked contract: carry a single 0-row RB so the downstream
-        # `InMemorySource.from_record_batches` can derive the schema.
+        # `InMemorySource.from_record_batches` can derive the schema; it has one
+        # 0-length column per schema field.
         var empty_block = Slab[RecordBatch]()
-        empty_block.append(empty_builder.build(schema^))
+        empty_block.append(RecordBatch.empty_from_schema(schema^))
         return empty_block^
 
     var per_block = Slab[RecordBatch]()
@@ -617,15 +615,13 @@ def decode_arrow_ipc_file_path_mmap_codec_chunked[
     #    Then dispatch to the coalesced decompress driver.
     var n_rb = len(footer.record_batches)
     if n_rb == 0:
-        var empty_builder = RecordBatchBuilder.with_capacity(
-            schema.num_columns()
-        )
         _ = src^
         _ = cancel_token^
         # Chunked contract: carry a single 0-row RB so the downstream
-        # `InMemorySource.from_record_batches` can derive the schema.
+        # `InMemorySource.from_record_batches` can derive the schema; it has one
+        # 0-length column per schema field.
         var empty_block = Slab[RecordBatch]()
-        empty_block.append(empty_builder.build(schema^))
+        empty_block.append(RecordBatch.empty_from_schema(schema^))
         return empty_block^
 
     # PASS 0: build rb_frames slab as borrowed-from-mmap AlignedBuffers.
