@@ -26,6 +26,7 @@ from plan_proto.plan import (
     WireColIdx,
     WireColRef,
     WireCorrelatedSubquery,
+    WireDateAdd,
     WireExpr,
     WireExtract,
     WireFrame,
@@ -606,6 +607,20 @@ def test_udf_call(mut L: _Ledger) raises:
     _same(encode_proto(m), b, "WireUdfCall")
 
 
+def test_date_add(mut L: _Ledger) raises:
+    """WireDateAdd: 1 child, 2 months, 3 days; both counts are signed, so a
+    negative is the ten-byte varint of its two's complement."""
+    var b = List[UInt8]()
+    _m(L, b, "WireDateAdd.child", _expr(L, 36))
+    _i(L, b, "WireDateAdd.months", -13)
+    _i(L, b, "WireDateAdd.days", 9)
+    var m = decode_proto[WireDateAdd](b.copy())
+    assert_equal(_idx(m.child[0]), 36, "WireDateAdd: _idx(m.child[0])")
+    assert_equal(m.months, Int32(-13), "WireDateAdd: m.months")
+    assert_equal(m.days, Int32(9), "WireDateAdd: m.days")
+    _same(encode_proto(m), b, "WireDateAdd")
+
+
 def test_substring_and_string_op(mut L: _Ledger) raises:
     var b = List[UInt8]()
     _m(L, b, "WireSubstring.child", _expr(L, 34))
@@ -792,6 +807,8 @@ def _arm_of(e: WireExpr) -> String:
         out.append("udf_apply")
     if len(e.round_digits) > 0:
         out.append("round_digits")
+    if len(e.date_add) > 0:
+        out.append("date_add")
     if len(e.zone_convert) > 0:
         out.append("zone_convert")
     var joined = String("")
@@ -801,14 +818,14 @@ def _arm_of(e: WireExpr) -> String:
 
 
 def test_expr_arms(mut L: _Ledger) raises:
-    """oneof node { 2 col_ref .. 29 zone_convert } (1 is reserved): each arm,
+    """oneof node { 2 col_ref .. 30 zone_convert } (1 is reserved): each arm,
     written under its ledger number, decodes as that arm by name."""
     var arms = _names(
         "col_ref col_idx literal binary_op unary_op alias in_list cast"
         + " correlated_subquery when agg_fn extract math_fn math_fn2 substring"
         + " string_op regexp struct_field struct_field_idx map_get json_extract"
         + " window_fn string_fn string_fn_n udf_call udf_apply"
-        + " round_digits"
+        + " round_digits date_add"
         + " zone_convert"
     )
     for k in range(len(arms)):
@@ -873,6 +890,7 @@ def main() raises:
     test_math_fn2_and_string_fn_n(L)
     test_round_digits(L)
     test_udf_call(L)
+    test_date_add(L)
     test_substring_and_string_op(L)
     test_regexp(L)
     test_struct_and_map_access(L)
@@ -919,6 +937,9 @@ WireAggFn.op 1
 WireAggFn.child 2
 WireExtract.unit 1
 WireExtract.child 2
+WireDateAdd.child 1
+WireDateAdd.months 2
+WireDateAdd.days 3
 WireZoneConvert.child 1
 WireZoneConvert.zone 2
 WireZoneConvert.result_tz 3
@@ -1002,7 +1023,8 @@ WireExpr.string_fn_n 25
 WireExpr.udf_call 26
 WireExpr.udf_apply 27
 WireExpr.round_digits 28
-WireExpr.zone_convert 29
+WireExpr.date_add 29
+WireExpr.zone_convert 30
 WireAggExpr.func 1
 WireAggExpr.has_child0 2
 WireAggExpr.child0 3
