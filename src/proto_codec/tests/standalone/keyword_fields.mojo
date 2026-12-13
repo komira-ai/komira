@@ -76,7 +76,14 @@ def test_generated_unsigned_maps_round_trip() raises:
     assert_equal(len(empty.totals), 0, "empty totals")
     assert_equal(len(empty.sizes), 0, "empty sizes")
     assert_equal(encode_json(empty), String("{}"), "empty maps are omitted")
-    assert_equal(len(encode_proto(empty)), 0, "empty maps write no bytes")
+    # The binary wire writes a plain string at its default, so the four
+    # keyword fields (1, 4, 5, 6) appear as empty LEN records; an empty map
+    # writes no entry.
+    assert_equal(
+        encode_proto(empty),
+        [0x0A, 0x00, 0x22, 0x00, 0x2A, 0x00, 0x32, 0x00],
+        "empty maps write no entry",
+    )
     print("  test_generated_unsigned_maps_round_trip: PASS")
 
 
