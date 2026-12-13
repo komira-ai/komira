@@ -221,6 +221,7 @@ def collect_udf_calls(
         return
     if tag == EXPR_DATE_ADD:
         collect_udf_calls(expr.date_add_child_ref(), out, refuse_correlated_subquery)
+        return
     if tag == EXPR_ZONE_CONVERT:
         collect_udf_calls(expr.zone_convert_child_ref(), out, refuse_correlated_subquery)
         return
