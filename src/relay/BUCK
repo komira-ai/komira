@@ -1,11 +1,11 @@
 load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 
-# The environment's WebSocket relay (docs/design/environment_relay.md): the
-# RFC 6455 frame codec (ws_frame), the /v1/connect handshake with the ticket in
-# Sec-WebSocket-Protocol (ws_handshake, its accept key over crypto's SHA-1 and
-# encoding's base64), the ticket check against the issuer's keys over jose and
-# the ledger that spends each ticket once (relay_ticket), the signal frame
-# (relay_signal), the connection table, its routing by share and the app-scoped
+# The environment's WebSocket relay (docs/design/environment_relay.md), over
+# websocket's RFC 6455 frame codec and accept key: the /v1/connect handshake
+# with the ticket in Sec-WebSocket-Protocol (ws_handshake), the ticket check
+# against the issuer's keys over jose and the ledger that spends each ticket
+# once (relay_ticket), the signal frame (relay_signal), the connection table,
+# its routing by share and the app-scoped
 # publish, send, close and list (relay_core), the admin calls with an app's
 # service token (relay_admin), the state both listeners step (relay_service)
 # and the non-blocking serve step over async_rt's sockets (relay_serve). A
@@ -46,13 +46,7 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #   test_ticket_refused    Relay.admit's every connect refusal in order: the
 #                          start window, the request, the ticket, the ledger,
 #                          and a restart.
-#   test_ws_frame          the codec: RFC 6455 section 5.7 vectors, each cut
-#                          that needs more bytes, each refusal (RSV bit,
-#                          unmasked, over the cap, a negative 64-bit length),
-#                          the cap itself, FIN and opcode as sent, each length
-#                          form encoded.
-#   test_ws_handshake      the accept key against independent values; the
-#                          connect request's every refusal in order, header
+#   test_ws_handshake      the connect request's every refusal in order, header
 #                          spellings and lists; the exact 101 and refusal
 #                          bytes.
 #   test_no_product_vocabulary  the sources name no product concept and hold
@@ -79,6 +73,7 @@ mojo_library(
         "//src/json:json",
         "//src/jwks:jwks",
         "//src/secret_store:secret_store",
+        "//src/websocket:websocket",
     ],
     test_srcs = [
         "tests/test_admin_calls.mojo",
@@ -91,7 +86,6 @@ mojo_library(
         "tests/test_signal.mojo",
         "tests/test_ticket_check.mojo",
         "tests/test_ticket_refused.mojo",
-        "tests/test_ws_frame.mojo",
         "tests/test_ws_handshake.mojo",
     ],
     test_deps = [

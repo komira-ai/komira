@@ -110,6 +110,7 @@ enum ExprTag {
   EXPR_STRING_FN_N = 27;
   EXPR_UDF_APPLY = 28;
   EXPR_ROUND_DIGITS = 29;
+  EXPR_DATE_ADD = 30;
   reserved 11;  // EXPR_BETWEEN
   reserved 12;  // EXPR_SORT_KEY
 }

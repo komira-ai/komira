@@ -243,7 +243,7 @@ def test_refusal_families_2() raises:
     _refused(
         _R_INTERVAL,
         [
-            "ago", "date_add",
+            "ago",
         ],
     )
     _refused(

@@ -1,12 +1,13 @@
 # How do I group by month or week?
 
-Cut the date down with `date_trunc('month', d)` or `date_trunc('week', d)`, `GROUP BY` that and `ORDER BY` it; on a pandas-shaped frame, add `.dt.year` and `.dt.month` as columns and group by them.
+On a polars-shaped frame, cut the date down with `col("order_date").dt.truncate("1mo")` or `.dt.truncate("1w")`, group by that and sort it; on a pandas-shaped frame, add `.dt.year` and `.dt.month` as columns and group by them.
 
 <!-- include example.py -->
 ```python
 from pathlib import Path
 
 import komira
+import komira.pl as kpl
 
 Path("orders.csv").write_text(
     "order_id,order_date,amount\n"
@@ -18,22 +19,24 @@ Path("orders.csv").write_text(
     "6,2024-02-29,30\n"
 )
 
-# SQL: date_trunc cuts a date down to the first day of its month or week,
-# and ORDER BY sorts the periods by date.
-with komira.Session() as s:
-    s.register_csv("orders", "orders.csv")
-    by_month = s.sql(
-        "SELECT date_trunc('month', order_date) AS month_start, count(*) AS n"
-        " FROM orders GROUP BY 1 ORDER BY month_start"
-    )
-    print(by_month.to_arrow().to_pylist())
+# polars-shaped: dt.truncate cuts a date down to the first day of its month or
+# week (a week starts on Monday), and sort orders the periods by date.
+lf = kpl.scan_csv("orders.csv")
+by_month = (
+    lf.with_columns(kpl.col("order_date").dt.truncate("1mo").alias("month_start"))
+    .group_by("month_start")
+    .agg(kpl.len().alias("n"))
+    .sort("month_start")
+)
+print(by_month.collect().to_arrow().to_pylist())
 
-    # Weeks start on Monday.
-    by_week = s.sql(
-        "SELECT date_trunc('week', order_date) AS week_start, count(*) AS n"
-        " FROM orders GROUP BY 1 ORDER BY week_start"
-    )
-    print(by_week.to_arrow().to_pylist())
+by_week = (
+    lf.with_columns(kpl.col("order_date").dt.truncate("1w").alias("week_start"))
+    .group_by("week_start")
+    .agg(kpl.len().alias("n"))
+    .sort("week_start")
+)
+print(by_week.collect().to_arrow().to_pylist())
 
 # pandas-shaped: add the year and the month as columns, then group by them.
 df = komira.read_csv("orders.csv")
@@ -52,11 +55,11 @@ Output:
 
 ## Notes
 
-- `date_trunc` of a date is a date: the first day of the month, or the Monday that starts the week (ISO weeks). `date_trunc` of a timestamp stays a timestamp, cut to the start of the unit (midnight of the first day for month and week).
-- `date_trunc` also takes `year`, `quarter` and `day`, and the same unit's DuckDB aliases.
+- `dt.truncate` of a date is a date: the first day of the month, or the Monday that starts the week (ISO weeks). `dt.truncate` of a timestamp stays a timestamp, cut to the start of the unit (midnight of the first day for month and week).
+- `dt.truncate` takes `"1d"`, `"1w"` and `"1mo"`; a multiple such as `"2w"` or another unit is refused by name. `group_by_dynamic("order_date", every="1mo")` groups by the same cut, under the column's own name.
+- A polars-shaped `group_by` takes column names, so the cut date is added with `with_columns(...alias(...))` first. It promises no row order, so the answer is sorted with `.sort(...)`.
 - The pandas-shaped frame has no `.dt.week` and no `.dt.to_period`: group by `.dt.year` and `.dt.month` as above, or bucket the rows by week or month with `df.resample("W", on="sold_on")` or `df.resample("MS", on="sold_on")` (pandas labels a week by its Sunday; see [rank 38](../38-resample-time-series-daily-weekly-monthly/page.md)).
-- komira.pl (the polars-shaped door) has `col("sold_on").dt.truncate("1w")` and `"1mo"`, and `group_by_dynamic("sold_on", every="1mo")`.
-- Rows come back in no promised order without `ORDER BY`. `ORDER BY` a date sorts by the day, earliest first, and puts NULLs last in both directions, as DuckDB does; write `NULLS FIRST` to put them first. `ORDER BY ... LIMIT n` keeps the first `n` periods. A pandas-shaped `groupby` sorts by its keys.
+- A pandas-shaped `groupby` sorts by its keys.
 
 ## Related
 

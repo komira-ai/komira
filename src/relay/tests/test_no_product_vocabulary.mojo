@@ -16,8 +16,9 @@ from komira_test_vocabulary import scan_library
 
 
 def test_library_names_no_product_vocabulary() raises:
-    # All nine library files, so a partial staging cannot be a vacuous green.
-    var report = scan_library(String("src/relay"), 9)
+    # All eight library files (the frame codec is websocket's), so a partial
+    # staging cannot be a vacuous green.
+    var report = scan_library(String("src/relay"), 8)
     assert_equal(
         report,
         String(""),

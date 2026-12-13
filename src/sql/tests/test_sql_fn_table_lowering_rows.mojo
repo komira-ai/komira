@@ -122,6 +122,7 @@ from sql.sql_fn_table import (
     DSG_CAST,
     DSG_CENTURY,
     DSG_COALESCE,
+    DSG_DATE_ADD,
     DSG_DATE_DIFF,
     DSG_DATE_PART,
     DSG_DATE_SUB,
@@ -338,6 +339,7 @@ def test_lowering_rows_3() raises:
     _lowers("microsecond", FNK_EXTRACT_FIELD, EXTRACT_MICROSECOND, 1, 1)
     _lowers("dayname", FNK_EXTRACT_FIELD, EXTRACT_DAYNAME, 1, 1)
     _lowers("monthname", FNK_EXTRACT_FIELD, EXTRACT_MONTHNAME, 1, 1)
+    _lowers("date_add", FNK_DESUGAR, DSG_DATE_ADD, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("date_diff", FNK_DESUGAR, DSG_DATE_DIFF, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("datediff", FNK_DESUGAR, DSG_DATE_DIFF, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)
     _lowers("coalesce", FNK_DESUGAR, DSG_COALESCE, FN_ARITY_OWN, FN_ARITY_UNBOUNDED)

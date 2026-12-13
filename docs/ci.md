@@ -263,11 +263,17 @@ and 60 (`//:buck2_farm_cases` holds every step to a bound under the job's).
 
 The tool step fails when a `Commands:` summary line says `local:` anything
 but `0`, when the log ends a failed run (`BUILD FAILED`, `BXL FAILED`), or when
-there is no summary line although the run used the network. A run that executed
-no action (everything cached, or a query-only bxl script) prints no summary line
-at all, only `Network: up 0B  down 0B`, and passes on that line. `build` and
-`bxl` print the same summary. The caller builds the tool first, on the farm, and passes
-its path as `assert-remote`. That build, and the few other `./buck2` steps
+there is no summary line and the log does not show that no build action ran.
+`build`, `bxl` and `test` print the same summary, and it counts every action that
+ran locally. A run that touched no build action prints no summary line and no
+`Cache hits:` line. A build of that kind prints `Network: up 0B  down 0B` and
+passes on that line; a build with no summary that used the network fails. A test
+run of that kind passes on its `Tests finished:` line and a bxl run on its
+`BXL SUCCEEDED` and `Network:` lines, even when they moved bytes: a test run looks
+its results up in the farm's cache, and a bxl script that only configures and
+analyses sent bytes and ran no action on a change that added source files.
+The caller builds the tool first, on the farm, and passes its path as
+`assert-remote`. That build, and the few other `./buck2` steps
 that do not go through the action (pr.yml's build of its change tool, for
 one), run buck2 once too. The cases are recorded buck2 output
 (`//tools/build/ci:assert_remote_unit`; `//tools/build/ci:farm_run_unit`, the command
@@ -869,8 +875,9 @@ then-current `main`. Nothing is half-done, because the replaced run never starte
 
 kci, the build and deploy CLI the repository once had, was retired and removed: no workflow runs it.
 The `kci_*` libraries are not release members: `release/artifacts.textproto` and the release set list none and their
-source is deleted. Their names stay reserved on the prod registry (`release/prod_claimed_names.txt`) as global
-(flat) names: the prune of the flat names kept them, and prod has no `komira-ai/kci_*` package.
+source is deleted. Their names are reserved in `release/prod_claimed_names.txt` only: the prod registry serves no
+`kci_*` package. Their global (flat) names were taken down like the other flat names, prod refuses a new flat name,
+and prod has no `komira-ai/kci_*` package, which only a member of the `komira-ai` namespace can create.
 
 ### The mopm jobs
 
@@ -973,9 +980,9 @@ release/prod_claimed_names.txt: claim it on the prod registry first, then add it
 A maintainer adds a name to the file only after claiming it on the prod registry, in the pull request that adds the
 member or ahead of it: names claimed for libraries not published yet (each with its row in `release/UNPUBLISHED.md`)
 are listed too, and the check accepts a name no member has. The file keeps the names of deleted packages (the
-`kci_*` libraries), whose names stay reserved as flat names, and refuses the dropping of one of them, an unsorted or repeated line, and an empty file. It is a
-committed claim, not a live read: it does not notice a claim the registry lost, and `prod-stage` stays the
-last word.
+`kci_*` libraries), whose names are reserved in the file only, and refuses the dropping of one of them, an unsorted
+or repeated line, and an empty file. It is a committed claim, not a live read: it does not notice a claim the
+registry lost, and `prod-stage` stays the last word.
 
 **Every library not published says why.** Every Mojo library under `src/` (a directory with a `BUCK` file and a
 `.mojo` file outside its `tests/`) is either a member or has a row in
