@@ -267,7 +267,6 @@ def _expr(arm: Int) -> WireExpr:
         List[WireStructField](), List[WireStructFieldIdx](), List[WireMapGet](), List[WireJsonExtract](), None,
         List[WireStringFn](), List[WireStringFnN](), List[WireUdfCall](), List[WireUdfApply](),
         List[WireRoundDigits](), List[WireDateAdd](),
-        List[WireRoundDigits](),
         List[WireZoneConvert](),
     )
 
