@@ -66,8 +66,8 @@ Output:
 ## Notes
 
 - `date_diff('day', a, b)` counts the day boundaries crossed from `a` to `b`, so it is negative when `b` is before `a`; `'week'`, `'month'`, `'year'` and the units below a day work the same way, and `date_sub` counts complete units instead. Both take two dates or two timestamps, as columns or literals, and answer an integer (NULL when either is NULL). `datediff` is another spelling of `date_diff`.
-- Adding days inside SQL works only for a constant: `DATE '2024-03-01' + INTERVAL '30' DAY` (units day, week, month, year) is folded to a date when the query is bound. Adding an interval to a date column is not supported yet (komira-ai/komira#2388): `probe_column_plus_interval.py` beside this page tries `order_date + INTERVAL '7' DAY` and must fail with the line in `probe_column_plus_interval.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it. Until then, add the days in Python as above, or select the dates and shift them there.
-- `date_add` is refused by name (it takes an interval), and there is no interval value in a query, so `date - date` giving an interval is not available: use `date_diff`.
+- Adding days inside SQL: `DATE '2024-03-01' + INTERVAL '30' DAY` (units day, week, month, year) is folded to a date when the query is bound. This page adds the days in Python, as above.
+- There is no interval value in a query, so `date - date` giving an interval is not available: use `date_diff`.
 - In the polars-shaped frame a date less a date is a duration, whose `.dt.total_days()` counts whole days, and a date plus a `timedelta` of whole days stays a date. The pandas-shaped frame (`komira.read_csv`) takes the difference the same way, `(df["ship_date"] - df["order_date"]).dt.days`, but a date plus a `timedelta` there is a timestamp at midnight, as pandas gives.
 
 ## Related
