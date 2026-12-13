@@ -35,9 +35,9 @@
 # =============================================================================
 
 from containers.slab import Slab
+from websocket import encode_frame
 
 from .relay_ticket import Ticket
-from .ws_frame import encode_frame
 
 
 # A connection's routing role (see the file header).
