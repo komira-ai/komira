@@ -812,7 +812,7 @@ test "check and fill --kind task hold a page to its profile's program and fence:
     try t.expectEqualStrings("", ts_ok.stdout);
     try t.expectEqual(@as(u8, 0), ts_ok.code);
     try t.expectEqualStrings("node/docs/tasks/1-a/page.md: 2 file(s) shown, each fence its file byte for byte\n", try tmp.dir.readFileAlloc(a, "ts.passed", 1 << 20));
-    // A page with no include that links its two files passes, and says so; fill writes it unchanged.
+    // A page with no include that links its two files passes, and check says it links them.
     try tmp.dir.writeFile(.{ .sub_path = "linked.md", .data = "# How do I a?\n\nThe program is [example.ts](example.ts); it prints [expected_output.txt](expected_output.txt).\n" });
     const linked_args = [_][]const u8{ "tool", "check", "--kind", "task", "--profile", "typescript", "--page", "linked.md", "--display", "node/docs/tasks/1-a/page.md", "--example", "example.ts=example.ts", "--example", "expected_output.txt=expected_output.txt", "--out", "linked.passed" };
     const linked_ok = cli.run(a, tmp.dir, &linked_args);

@@ -569,7 +569,7 @@ test "run-task-example: a task folder without its program or its expected file i
     try expectUsage(&c, try taskArgs(&c, "", &.{ "--task", "75-x" }), "node_act: cannot read tree/75-x/expected_output.txt: FileNotFound\n");
     try expectUsage(&c, try taskArgs(&c, "", &.{ "--probe", "75-x/asof" }), "node_act: cannot read tree/75-x/probe_asof.ts: FileNotFound\n");
     try c.write("tree/75-x/probe_asof.ts", "throw new Error('x');\n", 0o644);
-    try expectUsage(&c, try taskArgs(&c, "", &.{ "--probe", "75-x/asof" }), "node_act: cannot read tree/75-x/probe_asof.error.txt: FileNotFound\n");
+    try expectUsage(&c, try taskArgs(&c, "", &.{ "--out", "out.pass", "--probe", "75-x/asof" }), "node_act: cannot read tree/75-x/probe_asof.error.txt: FileNotFound\n");
     try t.expect(!c.exists("out.pass"));
 }
 

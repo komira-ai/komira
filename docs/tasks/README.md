@@ -75,8 +75,7 @@ In each tree (`<ext>` is the form's extension, `.sql`, `.py` or `.ts`):
 A page names its example and `expected_output.txt` in one of two ways. A page with no include
 marker links each of them, `[example.ts](example.ts)` and
 `[expected_output.txt](expected_output.txt)`: the file is the source a reader opens, the
-directory's test runs it, and the page holds no copy of it. Every TypeScript page of ranks 1 to 36
-is written so. Any other page shows a file through an include marker, on the line directly before a
+directory's test runs it, and the page holds no copy of it. Any other page shows a file through an include marker, on the line directly before a
 fence, both at the start of their lines:
 
 ````markdown
