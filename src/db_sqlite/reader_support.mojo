@@ -130,8 +130,6 @@ def _kind_of_declared_type(decl: String) -> Int:
     var t = decl.upper()
     if "INT" in t:
         return _BIGINT
-    if "BOOL" in t:
-        return _BIGINT
     if "CHAR" in t or "CLOB" in t or "TEXT" in t:
         return _VARCHAR
     if "BLOB" in t or t.byte_length() == 0:

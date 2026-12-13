@@ -17,8 +17,6 @@
 # whose words the upper-cased declared type contains:
 #
 #   INT                          -> BIGINT    (Arrow int64)
-#   BOOL                         -> BIGINT    (Arrow int64; what the pinned
-#                                              DuckDB 1.5.6 does)
 #   CHAR, CLOB or TEXT           -> VARCHAR   (Arrow utf8)
 #   BLOB, or no declared type    -> BLOB      (Arrow binary)
 #   REAL, FLOA, DOUB, DEC or NUM -> DOUBLE    (Arrow float64)

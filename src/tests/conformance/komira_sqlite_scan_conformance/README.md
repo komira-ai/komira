@@ -21,8 +21,8 @@ type below, and five rows.
 
 | declared types | komira type |
 |---|---|
-| `INTEGER`, `INT`, `BIGINT`, `TINYINT`, `FLOATING POINT` (it contains `INT`), `BOOLEAN` (DuckDB 1.5.6 reads it as BIGINT) | int64 |
-| `VARCHAR(10)`, `CHARACTER(5)`, `NCHAR(5)`, `CLOB`, `TEXT`, `JSON` (`JSON` is "anything else") | utf8 |
+| `INTEGER`, `INT`, `BIGINT`, `TINYINT`, `FLOATING POINT` (it contains `INT`) | int64 |
+| `VARCHAR(10)`, `CHARACTER(5)`, `NCHAR(5)`, `CLOB`, `TEXT`, `BOOLEAN`, `JSON` (the last two are "anything else") | utf8 |
 | `BLOB`, and a column with no declared type | binary |
 | `REAL`, `FLOAT`, `DOUBLE`, `DOUBLE PRECISION`, `DECIMAL(10,2)`, `NUMERIC` | float64 |
 | `DATE` | date32 |

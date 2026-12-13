@@ -134,7 +134,7 @@ def test_every_column_has_the_type_the_design_table_gives_it() raises:
             "c_datetime: timestamp_us\n"
             "c_timestamp: timestamp_us\n"
             "c_time: timestamp_us\n"
-            "c_boolean: int64\n"
+            "c_boolean: string\n"
             "c_json: string\n"
         ),
     )
