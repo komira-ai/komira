@@ -94,6 +94,7 @@ a promise every surface makes that no plan node expresses.
 | `string_functions` | `EXPR_STRING_OP`, `EXPR_STRING_FN`, `EXPR_STRING_FN_N`, `EXPR_SUBSTRING` | string functions: case, trim, length, substring, concat, replace, pad, position |
 | `regexp` | `EXPR_REGEXP` | regular-expression match, extract, replace and split |
 | `temporal_extract` | `EXPR_EXTRACT` | extract a date or time field, or truncate to a period |
+| `date_shift` | `EXPR_DATE_ADD` | shift a date by a constant interval (days, weeks, months, years) or a number of days |
 | `math_functions` | `EXPR_MATH_FN`, `EXPR_MATH_FN2`, `EXPR_ROUND_DIGITS` | math functions of one or two arguments, and round or trunc to a digit count |
 | `nested_access` | `EXPR_STRUCT_FIELD`, `EXPR_STRUCT_FIELD_IDX`, `EXPR_MAP_GET` | a struct field or a map value by key |
 | `json_extract` | `EXPR_JSON_EXTRACT` | a path extracted from a JSON column |
@@ -231,8 +232,8 @@ cells. The lint's `[report]` and `[matrix]` are the source of truth, so
 rebuild them for today's numbers:
 `./buck2 build '//:surface_capability_matrix[report]' --show-full-output`.
 
-**Totals.** 6 surfaces x 52 capabilities = 312 cells;
-**86 filled (27.6%)**; 226 missing; floor 86. A filled `sql` cell
+**Totals.** 6 surfaces x 53 capabilities = 318 cells;
+**86 filled (27.0%)**; 232 missing; floor 86. A filled `sql` cell
 is named by its own `test_sql_<capability>` target of `src/tests/e2e/sql_e2e`;
 a filled `pandas` or `polars` cell by its own `test_<capability>_equals_pandas`
 or `test_<capability>_equals_polars` target of `src/tests/e2e/pandas_e2e` or
@@ -241,12 +242,12 @@ library. The ledger's note of each missing cell says why it is missing.
 
 | Surface | Filled | Cells | % |
 |---|---:|---:|---:|
-| `pandas` | 27 | 52 | 51.9% |
-| `polars` | 28 | 52 | 53.8% |
-| `sql` | 31 | 52 | 59.6% |
-| `mojo_polars` | 0 | 52 | 0.0% |
-| `ts_polars` | 0 | 52 | 0.0% |
-| `excel` | 0 | 52 | 0.0% |
+| `pandas` | 27 | 53 | 50.9% |
+| `polars` | 28 | 53 | 52.8% |
+| `sql` | 31 | 53 | 58.5% |
+| `mojo_polars` | 0 | 53 | 0.0% |
+| `ts_polars` | 0 | 53 | 0.0% |
+| `excel` | 0 | 53 | 0.0% |
 
 Every cell, `yes` when filled and `-` when missing:
 
@@ -272,6 +273,7 @@ Every cell, `yes` when filled and `-` when missing:
 | `string_functions` | yes | yes | yes | - | - | - |
 | `regexp` | yes | - | yes | - | - | - |
 | `temporal_extract` | yes | - | yes | - | - | - |
+| `date_shift` | - | - | - | - | - | - |
 | `math_functions` | - | yes | yes | - | - | - |
 | `nested_access` | - | - | - | - | - | - |
 | `json_extract` | - | - | - | - | - | - |
