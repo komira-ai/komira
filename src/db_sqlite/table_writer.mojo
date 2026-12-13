@@ -141,8 +141,9 @@ def _bind_cell(
     # SQLITE_STATIC (the NULL destructor): sqlite keeps the pointer and reads
     # `length` bytes from it at the step. `cells.data` is a heap List buffer
     # the caller keeps alive and unmoved until the step returns; after it the
-    # statement is rebound before it is stepped again. Erased to the concrete
-    # `_FFI_ORIGIN`.
+    # statement is rebound before it is stepped again. The pointer is cast to
+    # `_FFI_ORIGIN`, the concrete `ImmStaticOrigin` every parameter of the
+    # binding takes, never an any-origin; sqlite only reads through it.
     var p = (
         (cells.data.unsafe_ptr() + start)
         .unsafe_mut_cast[False]()

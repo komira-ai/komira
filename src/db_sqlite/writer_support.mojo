@@ -245,10 +245,19 @@ def _open_read_write(
     var flags = SQLITE_OPEN_READWRITE
     if create:
         flags = flags | SQLITE_OPEN_CREATE
-    # SAFETY: `path_buf` is a local NUL-terminated buffer kept alive past the
-    # call by the keepalive below; `handle_local` is a stack out-slot the call
-    # writes once. Both are erased to the concrete `_FFI_ORIGIN`; sqlite reads
-    # the path synchronously and keeps no pointer to it.
+    # SAFETY: both pointers are cast to `_FFI_ORIGIN`, which is the concrete
+    # `ImmStaticOrigin` (ffi.mojo), never an any-origin; it is the origin every
+    # parameter of the binding takes. The cast is sound because neither pointer
+    # outlives this call:
+    # - `path_buf` is a local NUL-terminated buffer that `_ = path_buf` below
+    #   keeps alive until the call has returned. sqlite3_open_v2 reads it
+    #   synchronously and keeps no pointer to it.
+    # - `handle_local` is a stack slot of this frame that sqlite writes exactly
+    #   once before it returns, on success and on failure alike. Nothing in
+    #   Mojo reads or writes the slot during the call. The mutability cast to
+    #   False only matches the binding's parameter type; the one write is
+    #   sqlite's own, and Mojo next reads the slot after the call returns,
+    #   through the variable itself.
     var rc = sqlite3_open_v2(
         path_buf.unsafe_ptr().unsafe_mut_cast[False]().unsafe_origin_cast[
             _FFI_ORIGIN
