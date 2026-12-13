@@ -68,6 +68,7 @@ from plan_proto.plan import (
     WireColRef,
     WireCorrelatedSubquery,
     WireCseRefNode,
+    WireDateAdd,
     WireDistinctNode,
     WireExpr,
     WireExtract,
@@ -266,7 +267,7 @@ def _expr(arm: Int) -> WireExpr:
         List[WireMathFn](), List[WireMathFn2](), List[WireSubstring](), List[WireStringOp](), List[WireRegexp](),
         List[WireStructField](), List[WireStructFieldIdx](), List[WireMapGet](), List[WireJsonExtract](), None,
         List[WireStringFn](), List[WireStringFnN](), List[WireUdfCall](), List[WireUdfApply](),
-        List[WireRoundDigits](),
+        List[WireRoundDigits](), List[WireDateAdd](),
     )
 
 
@@ -898,8 +899,7 @@ def _one_agg(e: Expr, index: Int, fields: List[WireField], verb_name: String) ra
     if op == AggFn.AGG_COUNT:
         f = field(slot, ARROW_INT64, DTypeCode._DT_INT64, False)
     elif not _is_number(child.field):
-        # sum and the statistics need numbers, and the engine's MIN and MAX
-        # answer numbers only.
+        # sum and the statistics need numbers; the engine's MIN and MAX too.
         raise _refuse(
             EXPRESSION_UNSUPPORTED,
             describe(inner) + ": " + _agg_name(op) + " is over Int64 and Float64 columns, not " + type_name(child.field),
