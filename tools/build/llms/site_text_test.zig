@@ -566,13 +566,13 @@ test "a fence whose ignore has no reason in parentheses, and a file with no fina
     const tasks = [_]st.Task{
         .{ .name = "1-read-csv", .files = &.{
             .{ .name = "example.py", .data = "print(1)" },
-            .{ .name = "page.md", .data = "# How do I read a CSV file?\n\nSee [example.py](example.py)\n```python ignore\nx\n```\n```text x) ignore (\ny\n```\n" },
+            .{ .name = "page.md", .data = "# How do I read a CSV file?\n\nSee [example.py](example.py)\n```python ignore\nx\n```\n```text x) ignore (\ny\n```\n```text ignore (no close\nz\n```\n" },
         } },
         .{ .name = "2-write-csv", .files = &.{.{ .name = "page.md", .data = PAGE_2 }} },
     };
     const r = try st.build(a, inputs(&tasks));
     try t.expectEqual(@as(usize, 0), r.refusals.len);
-    try t.expectEqualStrings("# How do I read a CSV file?\n\nSee [example.py](https://komira.dev/tasks/read-csv/example.py)\n\n```python\nprint(1)\n```\n```python ignore\nx\n```\n```text x) ignore (\ny\n```\n", try output(r, "tasks/read-csv/index.md"));
+    try t.expectEqualStrings("# How do I read a CSV file?\n\nSee [example.py](https://komira.dev/tasks/read-csv/example.py)\n\n```python\nprint(1)\n```\n```python ignore\nx\n```\n```text x) ignore (\ny\n```\n```text ignore (no close\nz\n```\n", try output(r, "tasks/read-csv/index.md"));
 }
 
 test "the fence word of a linked file comes from its extension" {

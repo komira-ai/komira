@@ -95,8 +95,8 @@ The pages check holds such a page (one that holds no include marker) to these ru
 - a not-tested marker is refused (the fence says `ignore` instead), and so is a `text` fence directly
   after code, as below, since the run's output is the linked `expected_output.txt`.
 
-The Python pages of ranks 1 to 22 have this form; the other pages still show their files through
-include markers, as below, until they are moved to it. A page with an include marker is held by the
+The Python pages are moving to this form; the ones not moved yet still show their files through
+include markers, as below (`git grep -l '<!-- include ' python/docs/tasks` lists them). A page with an include marker is held by the
 include rules alone.
 
 ### A page that shows its files through include markers

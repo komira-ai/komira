@@ -65,8 +65,8 @@ These mechanisms exist in this repository.
   optional probe pairs. `tasks-check` holds the catalogue to the directories and each page to the
   same include rules a README is held to (piece 5); `//python/docs/tasks:pages[check]` and
   `[fill]` are the same `check` and `fill` a README has; one wheel test per directory and per probe
-  runs the file against the built wheel; four fixtures prove those runs can fail. The pages of
-  ranks 1 to 22 hold no include marker: each is plain Markdown that links its `example.py` and
+  runs the file against the built wheel; four fixtures prove those runs can fail. A page with
+  no include marker (the first ranks so far; the others are moving to it) is plain Markdown that links its `example.py` and
   `expected_output.txt`, and a fence it does not run says `ignore (<reason>)`
   ([A page that links its files](../tasks/README.md#a-page-that-links-its-files)).
   `//python/docs/tasks:docs_check` runs buildrules' `docs_site` over every page with

@@ -220,6 +220,8 @@ test "a page that links its files refuses a code fence with no ignore, a not-tes
     try expectOne(LINKED ++ "\n```python\nimport psycopg\n```\n", "p.md:7: " ++ LINKED_UNRUN);
     // `ignore` with no reason in parentheses is no ignore.
     try expectOne(LINKED ++ "\n```python ignore\nimport psycopg\n```\n", "p.md:7: a ```python ignore fence on a page that links its files: no run backs it, so link the file that is run, or write `ignore (<reason>)` after its word");
+    // An `ignore (` that never closes is no ignore either.
+    try expectOne(LINKED ++ "\n```python ignore (no close\nimport psycopg\n```\n", "p.md:7: a ```python ignore (no close fence on a page that links its files: no run backs it, so link the file that is run, or write `ignore (<reason>)` after its word");
     // Another form's code word is code on every page too.
     try expectOne(LINKED ++ "\n```sql\nSELECT 1\n```\n", "p.md:7: a ```sql fence on a page that links its files: no run backs it, so link the file that is run, or write `ignore (<reason>)` after its word");
     try expectOne(LINKED ++ "\n<!-- not-tested: no Postgres in the check -->\n```python ignore (no Postgres in the check)\nimport psycopg\n```\n", "p.md:7: a not-tested marker on a page that links its files: write `ignore (<reason>)` after the word of the fence's info string instead, where docblocks reads it");

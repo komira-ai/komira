@@ -515,9 +515,10 @@ fn ignoredFence(alloc: Allocator, out: *std.ArrayList([]const u8), fences: []con
         if (f.open_line != i) continue;
         const why = ignoreReason(f.info) orelse return line;
         try out.append(alloc, try notTested(alloc, why));
-        const info_at = std.mem.indexOf(u8, line, f.info) orelse return line;
+        // The fence's indent and run, then its word: the info string's first
+        // word, which the reason follows.
         const word_end = std.mem.indexOfAny(u8, f.info, " \t") orelse f.info.len;
-        return line[0 .. info_at + word_end];
+        return std.mem.concat(alloc, u8, &.{ line[0 .. f.indent + f.length], f.info[0..word_end] });
     }
     return line;
 }

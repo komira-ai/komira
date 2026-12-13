@@ -90,6 +90,8 @@ docs_site(
     manifest = "docs.toml",
     examples = task_doc_examples(_FILES),
     example_roots = task_dirs(_FILES),
+    # The task pages alone: llms_head.md is the head of the site text, no
+    # page of docs.toml's.
     pages = glob(["*/page.md"]),
 )
 
