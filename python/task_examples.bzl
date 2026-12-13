@@ -29,9 +29,8 @@ and wheels. Each test then has a macOS twin, the same run on those, named
 `<test>_macos_arm64` (`macos_twin`), configured for darwin-arm64 alone and
 reading the same `<task>__files`, and `<name>_macos_arm64` is the
 `ci_aggregate` of the twins. The twins are left out of the check set
-(tools/build/ci/rules.bzl, EXCLUDED): the macOS part of the pull request check
-(tools/build/ci/darwin.bzl) builds the twin of each test a change reaches, and
-release-macos.yml builds the aggregate.
+(tools/build/ci/rules.bzl, EXCLUDED): no pull request builds them, and
+release-macos.yml builds the aggregate after the merge.
 
 The check of the catalogue against the directories, the pages' freshness
 check and the helpers `task_dirs(files)` and `task_probes(files, ext)` that

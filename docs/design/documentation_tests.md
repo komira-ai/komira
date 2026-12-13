@@ -370,7 +370,7 @@ What each person sees:
   check passed. No dynamic action: the list is the `glob`. Each file is staged at its repository
   path, so a failure names `src/<pkg>/examples/<name>.mojo:<line>`.
 - **Both platforms.** On linux-x86_64 in the pull request's check; on darwin-arm64 for the libraries
-  of the macOS set, in the macOS part of the check, as the README gate builds them today.
+  of the macOS set, in `release-macos.yml` after the merge, as the README gate builds them today.
 - **Against the installed package.** `release/readme_e2e` keeps reading the README the staged set
   holds. Its filled fences are the files byte for byte, so each runs as a whole program (the
   `mojo module` path) against the installed `.conda`, with nothing from the source tree. Shipping

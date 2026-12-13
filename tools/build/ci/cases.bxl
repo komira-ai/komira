@@ -15,7 +15,7 @@
 #   shipped cases  rules.bzl as shipped and affected.bxl's configuration: the
 #                  paths that must widen, the log and failure text.
 #   the rest       the aggregate's committed roots and guards, the
-#                  toolchains per platform, the macOS selection, the checks of
+#                  toolchains per platform, the checks of
 #                  the Python tests' suite (python/tests/families.bzl), the
 #                  python macros' platform default (python_platform_cases.bzl),
 #                  the rust macros' platform default (rust_platform_cases.bzl),
@@ -31,10 +31,7 @@
 load("@prelude//cxx:cxx_toolchain_types.bzl", "CxxToolchainInfo")
 load("@buildrules//rules/affected:defs.bzl", "AFFECTED", "VACUOUS", "WIDENED", "affected_answer", "affected_output", "is_inert", "make_graph", "select", "widen_reason", "without_left_out")
 load("//python/tests:families_cases.bzl", "python_tests_cases")
-load("//release:darwin_libs.bzl", "DARWIN_PACKAGES")
 load("//release:darwin_src.bxl", darwin_src_real_cases = "real_cases")
-load(":darwin.bzl", "DARWIN_TWIN_SETS")
-load(":darwin_cases.bzl", "darwin_answer_cases", "darwin_real_cases", "darwin_table_cases")
 load(":docs_readmes_cases.bzl", "docs_readmes_cases")
 load(":heavy_cases.bzl", "heavy_cases")
 load(":python_platform_cases.bzl", "python_platform_cases")
@@ -386,7 +383,7 @@ def _shipped_rules_cases():
 # ---- the shipped configuration -----------------------------------------------
 #
 # affected.bxl's CONFIG run through the library over the table graph: what a run
-# prints and fails with, by exact equality. pr.yml, darwin.bzl and the scripts that
+# prints and fails with, by exact equality. pr.yml and the scripts that
 # read the selector's log match these lines, so the configuration's `held` message
 # and `where` names hold the text they read.
 
@@ -790,8 +787,8 @@ def _root_file_cases():
     return out
 
 def _run(ctx):
-    table = _root_file_cases() + _python_cases(ctx) + _roots_cases() + _shipped_rules_cases() + _shipped_config_cases() + heavy_cases() + _registration_cases(ctx) + _cxx_toolchain_cases(ctx) + _proto_toolchain_cases(ctx) + _adopted_darwin_cases(ctx) + darwin_table_cases() + python_tests_cases() + python_platform_cases(ctx) + rust_platform_cases(ctx)
-    real = _real_cases(ctx) + darwin_real_cases(ctx, DARWIN_PACKAGES, "komira//release:mopm_darwin_libs", DARWIN_TWIN_SETS, ["komira//python/docs/tasks:examples"]) + darwin_answer_cases(ctx, DARWIN_PACKAGES, "komira//release:mopm_darwin_libs", DARWIN_TWIN_SETS) + darwin_src_real_cases(ctx) + task_tree_cases(ctx)
+    table = _root_file_cases() + _python_cases(ctx) + _roots_cases() + _shipped_rules_cases() + _shipped_config_cases() + heavy_cases() + _registration_cases(ctx) + _cxx_toolchain_cases(ctx) + _proto_toolchain_cases(ctx) + _adopted_darwin_cases(ctx) + python_tests_cases() + python_platform_cases(ctx) + rust_platform_cases(ctx)
+    real = _real_cases(ctx) + darwin_src_real_cases(ctx) + task_tree_cases(ctx)
     real += docs_readmes_cases(ctx)
     failures = table + real
     if failures:

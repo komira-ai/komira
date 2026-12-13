@@ -22,7 +22,7 @@
 //!  - the job's `timeout-minutes` is below the queue's `check_response_timeout_minutes` that docs/ci.md
 //!    sets, so a stalled check ends red before the queue gives up on it;
 //!  - no other workflow has a job `check`, so the required context has one source.
-//! Every defect above is planted in the real text and must be refused with its message.
+//! Every defect above is written into the real text and must be refused with its message.
 
 const std = @import("std");
 const t = std.testing;
