@@ -54,10 +54,13 @@ def test_connected() raises:
     var s = Socket(socket_tcp_nonblocking())
     var first = try_io_connect(s.fd, Span[UInt8](addr))
     assert_true(not first.is_error(), "the first connect failed, errno " + String(Int(first.value())))
-    # Once the listener has the connection the handshake is complete, so the
-    # client socket is connected and another connect reports EISCONN.
+    # Once the listener has the connection the handshake is complete. A
+    # first connect left in progress may report that completion as a success
+    # to the next connect (Linux does); after it, a connect reports EISCONN.
     var accepted = _accept_one(listener)
     var again = try_io_connect(s.fd, Span[UInt8](addr))
+    if again.is_ready():
+        again = try_io_connect(s.fd, Span[UInt8](addr))
     assert_true(again.is_error(), "a connect of a connected socket did not fail")
     assert_equal(Int(again.value()), _EISCONN)
     _ = accepted^
