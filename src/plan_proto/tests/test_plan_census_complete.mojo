@@ -71,6 +71,9 @@ from plan_proto.optimized_plan import (
 from plan_proto.plan import (
     CodeDigest,
     CodeForm,
+    DatabaseKind,
+    DatabaseTlsMode,
+    DatabaseWriteMode,
     RecordedFields,
     UdfCode,
     UdfKind,
@@ -92,6 +95,7 @@ from plan_proto.plan import (
     WireColRef,
     WireCorrelatedSubquery,
     WireCseRefNode,
+    WireDatabaseTable,
     WireDistinctNode,
     WireExpr,
     WireExtract,
@@ -189,6 +193,7 @@ from plan_proto.plan_vocabulary import (
 comptime _CENSUS = (
     "test_plan_field_numbers_scan.mojo test_plan_field_numbers_expr.mojo"
     + " test_plan_field_numbers_plan.mojo test_plan_enum_numbers_nodes.mojo"
+    + " test_plan_field_numbers_database.mojo"
     + " test_plan_enum_numbers_functions.mojo test_optimized_plan_field_numbers.mojo"
     + " test_plan_field_numbers_udf.mojo"
 )
@@ -522,6 +527,8 @@ def _fields_of(message: String) raises -> _Shape:
         return _vocabulary[WirePlan]()
     elif message == "WireWriteTarget":
         return _vocabulary[WireWriteTarget]()
+    elif message == "WireDatabaseTable":
+        return _vocabulary[WireDatabaseTable]()
     elif message == "WirePlanEnvelope":
         return _vocabulary[WirePlanEnvelope]()
     elif message == "DeclaredNeeds":
@@ -634,6 +641,12 @@ def _values_of(enum: String) raises -> String:
         return SnapshotPolicy.known_json_names()
     elif enum == "DTypeCode":
         return DTypeCode.known_json_names()
+    elif enum == "DatabaseKind":
+        return DatabaseKind.known_json_names()
+    elif enum == "DatabaseTlsMode":
+        return DatabaseTlsMode.known_json_names()
+    elif enum == "DatabaseWriteMode":
+        return DatabaseWriteMode.known_json_names()
     elif enum == "UdfKind":
         return UdfKind.known_json_names()
     elif enum == "CodeForm":

@@ -306,7 +306,7 @@ def test_a_write_target_is_carried_by_version_5() raises:
     assert_equal(Int(env.format_version), 5)
     assert_equal(env.plan.value()._oneof0_case, 7)
     var t = env.write_target.value().copy()
-    assert_equal(t.path, "/out/t.csv")
+    assert_equal(t.path.value(), "/out/t.csv")
     assert_equal(t.format.value, WriteFormat.WFMT_CSV)
     assert_equal(t.codec.value, WriteCompression.WCOMP_GZIP)
 

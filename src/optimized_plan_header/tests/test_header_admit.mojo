@@ -23,6 +23,9 @@
 #   test_needs_missing: no `needs` is OPTIMIZED_PLAN_NEEDS_MISSING.
 #   test_write_target_empty_path: a `write_target` with an empty path is
 #     OPTIMIZED_PLAN_WRITE_TARGET_EMPTY_PATH; no `write_target` is admitted.
+#   test_write_target_database_arm_is_understated_not_an_empty_path: a
+#     `write_target` that is the database arm is OPTIMIZED_PLAN_VERSION_UNSUPPORTED
+#     naming field 14, not an empty path.
 #   test_check_order: a header with two defects is refused by the earlier
 #     check, in the design's order (producer, revocation, digest, needs).
 #   test_contract: contract version 1 passes step 4; 0 and 2 are
@@ -40,6 +43,7 @@ from optimized_plan_header import (
     OPTIMIZED_PLAN_NEEDS_MISSING,
     OPTIMIZED_PLAN_PRODUCER_MISSING,
     OPTIMIZED_PLAN_PRODUCER_REVOKED,
+    OPTIMIZED_PLAN_VERSION_UNSUPPORTED,
     OPTIMIZED_PLAN_WRITE_TARGET_EMPTY_PATH,
     admit_optimized_plan_header,
     check_optimized_plan_contract,
@@ -57,7 +61,13 @@ from plan_proto.optimized_plan import (
     RuntimeNeed,
     ScanStats,
 )
-from plan_proto.plan import WireWriteTarget
+from plan_proto.plan import (
+    DatabaseKind,
+    DatabaseTlsMode,
+    DatabaseWriteMode,
+    WireDatabaseTable,
+    WireWriteTarget,
+)
 from plan_proto.plan_vocabulary import WriteCompression, WriteFormat
 
 
@@ -71,7 +81,7 @@ def _bytes(n: Int, v: UInt8) -> List[UInt8]:
 def _valid() -> OptimizedPlan:
     var stamp = ProducerStamp(_bytes(32, 0xAB), 1, _bytes(32, 0x11), "komira/mojo-sdk")
     var needs = DeclaredNeeds([], [String("orders")], False, [RuntimeNeed("komira/python", "cp312")])
-    var write = WireWriteTarget("out/", WriteFormat(1), WriteCompression(3))
+    var write = WireWriteTarget(WriteFormat(1), WriteCompression(3), 1, Optional(String("out/")), None)
     var advice = PlanAdvice([ScanStats(0, 10)])
     return OptimizedPlan(1, stamp^, _bytes(32, 0xCD), _bytes(32, 0xEF), needs^, write^, advice^, _bytes(3, 1))
 
@@ -113,7 +123,7 @@ def test_valid_header_admitted() raises:
     assert_equal(h.format_version, UInt32(1), "format_version")
     assert_equal(len(h.plan_digest), 32, "plan_digest")
     assert_equal(h.needs.value().data_scopes[0], "orders", "needs.data_scopes[0]")
-    assert_equal(h.write_target.value().path, "out/", "write_target.path")
+    assert_equal(h.write_target.value().path.value(), "out/", "write_target.path")
     assert_equal(len(h.body), 3, "body")
     # The check also runs on a header the caller built or decoded itself.
     check_optimized_plan_header(_valid(), _no_revocations())
@@ -171,11 +181,43 @@ def test_needs_missing() raises:
 
 def test_write_target_empty_path() raises:
     var h = _valid()
-    h.write_target.value().path = ""
+    h.write_target.value().path = Optional(String(""))
     _refused(h, _no_revocations(), OPTIMIZED_PLAN_WRITE_TARGET_EMPTY_PATH, "write_target.path is empty", "empty path")
     var plain = _valid()
     plain.write_target = None
     _ = _admit(plain, _no_revocations())
+
+
+def test_write_target_database_arm_is_understated_not_an_empty_path() raises:
+    var h = _valid()
+    var table = WireDatabaseTable(
+        DatabaseKind(DatabaseKind.DATABASE_KIND_SQLITE),
+        String("/d/x.db"),
+        String(""),
+        UInt32(0),
+        String(""),
+        DatabaseTlsMode(DatabaseTlsMode.DATABASE_TLS_MODE_UNSPECIFIED),
+        String(""),
+        String("t"),
+        DatabaseWriteMode(1),
+    )
+    h.write_target = Optional(
+        WireWriteTarget(WriteFormat(0), WriteCompression(0), 2, None, Optional(table^))
+    )
+    # A header the caller built is checked as it is (the decoder refuses the
+    # same field in decoded bytes with its own, longer text).
+    var text = String("<admitted>")
+    try:
+        check_optimized_plan_header(h, _no_revocations())
+    except e:
+        text = String(e)
+    assert_equal(
+        text,
+        OPTIMIZED_PLAN_VERSION_UNSUPPORTED
+        + ": format_version 1 does not include a database write_target (field 14);"
+        " a header that carries it understates its version"
+        " (docs/design/optimized_plan.md §9.2)",
+    )
 
 
 def test_check_order() raises:
@@ -193,7 +235,7 @@ def test_check_order() raises:
     _refused(c, _no_revocations(), OPTIMIZED_PLAN_DIGEST_MALFORMED, "1 bytes", "the digest before needs")
     var d = _valid()
     d.needs = None
-    d.write_target.value().path = ""
+    d.write_target.value().path = Optional(String(""))
     _refused(d, _no_revocations(), OPTIMIZED_PLAN_NEEDS_MISSING, "needs", "needs before the write target")
 
 
@@ -229,6 +271,7 @@ def main() raises:
     test_digest_malformed()
     test_needs_missing()
     test_write_target_empty_path()
+    test_write_target_database_arm_is_understated_not_an_empty_path()
     test_check_order()
     test_contract()
     test_accepted_sets()

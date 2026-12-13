@@ -89,6 +89,19 @@ class CredentialsError(KomiraError):
     11)."""
 
 
+class DatabaseError(KomiraError, ValueError):
+    """A database refused a write, or a write could not be finished: the table
+    exists and `if_exists` is "fail" (`DATABASE_TABLE_EXISTS`), a column of the
+    frame is not a column of the table (`DATABASE_COLUMN_MISMATCH`), a value
+    does not cast to its column's type (`DATABASE_CAST_FAILED`), a row broke a
+    constraint of the table (`DATABASE_CONSTRAINT_VIOLATED`), the database
+    refused a privilege the write needs (`DATABASE_PRIVILEGE_DENIED`), or the
+    outcome of the commit is not known (`DATABASE_COMMIT_UNKNOWN`). The
+    message names the table, and the column or constraint when there is one,
+    and never a value of a row. A failed write leaves the table as it was.
+    The class is also a `ValueError`."""
+
+
 class StorageError(KomiraError):
     """Storage answered a read or a write with a failure: the object or region
     is not there, access is denied, the request was throttled, the transport
@@ -126,6 +139,7 @@ _CODE_CLASSES: dict[str, type[KomiraError]] = {
             "STORAGE_WRITE_UNSUPPORTED",
             "PLAN_URL_QUERY_REFUSED",
             "DATABASE_LOCATION_REFUSED",
+            "DATABASE_TYPE_UNSUPPORTED",
         ],
         UnsupportedOperation,
     ),
@@ -143,6 +157,17 @@ _CODE_CLASSES: dict[str, type[KomiraError]] = {
             "DATABASE_VALUE_UNREPRESENTABLE",
         ],
         KomiraError,
+    ),
+    **dict.fromkeys(
+        [
+            "DATABASE_CAST_FAILED",
+            "DATABASE_COLUMN_MISMATCH",
+            "DATABASE_COMMIT_UNKNOWN",
+            "DATABASE_CONSTRAINT_VIOLATED",
+            "DATABASE_PRIVILEGE_DENIED",
+            "DATABASE_TABLE_EXISTS",
+        ],
+        DatabaseError,
     ),
     **dict.fromkeys(["MEMORY_BUDGET_EXCEEDED"], MemoryLimitError),
     **dict.fromkeys(

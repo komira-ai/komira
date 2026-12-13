@@ -8,7 +8,13 @@ plan renders to the same text as the original, so its structural hash is the
 same; `plan_round_trip` does both directions in one call.
 `plan_to_bytes_with_write_target` adds a destination (`COPY <plan> TO
 <target>`) and declares format version 5; a plain plan declares version 4,
-and `plan_wire_supported_versions` is the set this build reads.
+and `plan_wire_supported_versions` is the set this build reads, `{4, 5, 7}`.
+`plan_to_bytes_with_database_target` writes the rows into a SQLite table
+instead (`DatabaseTableTarget`: an absolute database file, a table name and
+one of the four `DATABASE_WRITE_*` modes) and declares version 7. Version 6 is
+held by the partitioned file write and is not read. A reader that speaks only
+`{4, 5}` refuses a version-7 envelope by version, so it cannot run the query
+and write no row.
 `schema_to_bytes` and `binding_to_bytes` let a frontend in another language
 write the schema of a Parquet scan or a whole scan binding without computing
 the engine's codes itself; `parquet_source_to_bytes` gives it the whole
@@ -17,7 +23,8 @@ directory (its sorted files, schema and Hive partition columns).
 
 Decoding treats the bytes as untrusted. Before parsing, `plan_wire_admit`
 refuses a message over `PLAN_WIRE_MAX_BYTES` (16 MiB), a version this build
-does not read, a write target under a version that predates it, and a plan
+does not read, a write target under a version that predates it (a file
+target under 5, and, once decoded, a database target under 7), and a plan
 deeper than `PLAN_WIRE_MAX_DEPTH` (64) or larger than `PLAN_WIRE_MAX_NODES`.
 After parsing, `plan_wire_check_values` refuses values the engine cannot
 execute, such as a column name the input schema does not have, a positional
@@ -123,6 +130,66 @@ assert_true(PLAN_WIRE_UNRESOLVED_COLUMN in decode_error(unknown_column^))
 # Field 1 claims 127 bytes and one follows.
 var truncated: List[UInt8] = [0x0A, 0x7F, 0x00]
 assert_true(decode_error(truncated^) != "decoded")
+```
+
+A plan can write its rows into a SQLite table. The envelope declares version 7,
+`plan_envelope_from_bytes` returns the table in `database_target` (and leaves
+`write_target` unset), `plan_from_bytes` refuses it by name because a plan
+alone would write nothing, and a target the decoder would refuse (a relative
+database file, an empty table name, a mode that is not one of the four) is
+refused when it is encoded:
+
+<!-- mojo-hidden
+from std.testing import assert_true
+from arrow.schema import Field
+from arrow.arrow_types import ArrowType
+from arrow.schema import Schema, SchemaBuilder
+from plan_ir.logical_plan import LogicalPlan
+from scan_source.parquet_source import ParquetSource
+from scan_source.source_variant import SourceVariant
+
+def orders_schema() raises -> Schema:
+    var sb = SchemaBuilder()
+    sb.add_field(Field("id", ArrowType.INT64, False))
+    return sb.build()
+
+def orders_plan() raises -> LogicalPlan:
+    return LogicalPlan.scan_from_source(
+        SourceVariant(ParquetSource("orders.parquet", orders_schema())), orders_schema()
+    )
+-->
+```mojo
+from plan_wire import (
+    DATABASE_WRITE_APPEND_OR_CREATE,
+    PLAN_WIRE_DATABASE_PATH_RELATIVE,
+    PLAN_WIRE_WRITE_TARGET_DROPPED,
+    DatabaseTableTarget,
+    plan_envelope_from_bytes,
+    plan_from_bytes,
+    plan_to_bytes_with_database_target,
+)
+
+var target = DatabaseTableTarget("/data/app.db", "orders", DATABASE_WRITE_APPEND_OR_CREATE)
+var wire = plan_to_bytes_with_database_target(orders_plan(), target.copy())
+assert_true(wire[1] == 7)  # format_version
+
+var decoded = plan_envelope_from_bytes(wire.copy())
+assert_true(not decoded.write_target)
+assert_true(decoded.database_target.value().describe() == "sqlite:/data/app.db table=orders")
+
+var dropped = String("")
+try:
+    _ = plan_from_bytes(wire^)
+except e:
+    dropped = String(e)
+assert_true(PLAN_WIRE_WRITE_TARGET_DROPPED in dropped)
+
+var relative = String("")
+try:
+    _ = plan_to_bytes_with_database_target(orders_plan(), DatabaseTableTarget("app.db", "orders", 1))
+except e:
+    relative = String(e)
+assert_true(PLAN_WIRE_DATABASE_PATH_RELATIVE in relative)
 ```
 
 `parquet_source_to_bytes` writes a whole source, the way a frontend in

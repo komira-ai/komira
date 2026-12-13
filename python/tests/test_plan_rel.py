@@ -17,6 +17,7 @@ from komira._ops import (
     Aggregate,
     ColRef,
     Compare,
+    DatabaseTable,
     Distinct,
     Field,
     Filter,
@@ -150,6 +151,33 @@ def test_each_explicit_codec_is_its_wire_value():
     ):
         out = encode_plan(Write(ORDERS, WriteTarget("/out/o.parquet", "parquet", codec)), ORDERS_SOURCES)
         assert out.write_target.codec == wire, codec
+
+
+def test_a_database_table_target_is_format_7_with_only_the_database_case():
+    out = encode_plan(Write(ORDERS, DatabaseTable("/db/o.db", "orders", "append")), ORDERS_SOURCES)
+    assert out.format_version == 7
+    assert [d.name for d, _ in out.ListFields()] == ["format_version", "plan", "write_target"]
+    assert [d.name for d, _ in out.write_target.ListFields()] == ["database"]
+    assert out.write_target.WhichOneof("destination") == "database"
+    assert out.write_target.format == vocab.WFMT_WIRE_UNSPECIFIED and out.write_target.codec == vocab.WCOMP_WIRE_UNSPECIFIED
+    assert out.write_target.database == pb.WireDatabaseTable(
+        kind=pb.DATABASE_KIND_SQLITE,
+        path="/db/o.db",
+        table="orders",
+        mode=pb.DATABASE_WRITE_MODE_APPEND_OR_CREATE,
+    )
+    assert out.plan == encode_plan(ORDERS, ORDERS_SOURCES).plan
+
+
+def test_each_database_write_mode_is_its_wire_value():
+    for mode, wire in (
+        ("create", pb.DATABASE_WRITE_MODE_CREATE),
+        ("replace", pb.DATABASE_WRITE_MODE_REPLACE),
+        ("append", pb.DATABASE_WRITE_MODE_APPEND_OR_CREATE),
+        ("delete_rows", pb.DATABASE_WRITE_MODE_DELETE_ROWS_OR_CREATE),
+    ):
+        out = encode_plan(Write(ORDERS, DatabaseTable("/db/o.db", "t", mode)), ORDERS_SOURCES)
+        assert out.write_target.database.mode == wire, mode
 
 
 def test_a_write_over_a_composed_plan_encodes_the_plan_under_it():

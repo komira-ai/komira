@@ -1,0 +1,7 @@
+3 rows written
+('east', 1)
+('north', 5)
+('south', 5)
+refused: DATABASE_TABLE_EXISTS
+3 rows written
+(3,)

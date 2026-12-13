@@ -1040,6 +1040,16 @@ polars-shaped (`kpl`):
 
 - `lf.sink_parquet(path)`; `compression` zstd by default
 
+### `write_database`
+
+Plan: the envelope's `write_target`, the `database` case (a SQLite file, a table name and one of four modes), under `format_version` 7 ([database_table_write.md](database_table_write.md)).
+
+Engine today: run by the plan door's database write: the rows are written in one transaction through `db_sqlite`, and the engine answers `Count`.
+
+pandas-shaped (`km`):
+
+- `df.to_sql(name, con, *, schema=None, if_exists="fail", index=True, index_label=None, chunksize=None, dtype=None, method=None)` returns the rows written; `con` is a `sqlite:` connection string; `schema`, `index_label`, `dtype` and a callable `method` are refused, and `index` and `chunksize` are accepted and change nothing
+
 ## Verbs that reach a capability through another row
 
 These verbs have no capability of their own. Each one builds the plan of the capability named:
@@ -1168,7 +1178,6 @@ scan), the second points at `Session.register` of a table pyarrow reads.
 | `to_pandas` | `DataFrame` | `a komira DataFrame is a plan: run it with .materialize(), then call .<name>() on the Result` |
 | `to_polars` | `DataFrame` | `a komira DataFrame is a plan: run it with .materialize(), then call .<name>() on the Result` |
 | `to_records` | `DataFrame` | `.<name>() is pandas' own: run with materialize(), then call to_pandas().<name>()` |
-| `to_sql` | `DataFrame` | `.<name>() is pandas' own: run with materialize(), then call to_pandas().<name>()` |
 | `to_string` | `DataFrame` | `.<name>() is pandas' own: run with materialize(), then call to_pandas().<name>()` |
 | `tolist` | both | `.<name> needs the rows: run the frame with materialize(), then convert the Result with to_pandas()` |
 | `transpose` | `DataFrame` | `.<name>() is not supported yet: the plan has no node for it` |

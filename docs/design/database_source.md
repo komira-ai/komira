@@ -150,7 +150,7 @@ Checked with `git ls-tree` and `git grep` on `main`.
   (`python/docs/tasks/90-keep-history-changing-rows/example.py`) builds the history rows with komira,
   takes them with `to_arrow().to_pylist()`, and inserts them with `sqlite3`. Its page says komira
   "cannot read the history table back from the database (komira-ai/komira#2334)".
-- **`to_sql` is refused** at attribute lookup (`python/komira/_refusals.py`); no `read_sql` row exists.
+- **`to_sql`** is a verb of the frame ([database_table_write.md](database_table_write.md)); it is no longer refused at attribute lookup.
 
 What the existing drivers give a database source:
 
@@ -736,7 +736,7 @@ komira-ai/komira#2335 owns every call that changes a database. This design stops
 
 | this design (read) | komira-ai/komira#2335 (write) |
 |---|---|
-| `read_sql`, `read_sql_query`, `read_sql_table`, `kpl.read_database`, `kpl.read_database_uri` | `DataFrame.to_sql`, `kpl` `write_database`; the `to_sql` refusal row stays until then |
+| `read_sql`, `read_sql_query`, `read_sql_table`, `kpl.read_database`, `kpl.read_database_uri` | `DataFrame.to_sql` (built, for SQLite), `kpl` `write_database` |
 | the connection strings of [Connection strings](#connection-strings-and-credentials), parsed by the SDK | the same strings, parsed the same way |
 | a read-only transaction; the reader opens SQLite read-only | a write transaction and its all-or-nothing rule |
 | the type mapping from the database | the type mapping into the database, and its refusals |

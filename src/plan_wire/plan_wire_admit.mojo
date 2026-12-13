@@ -664,6 +664,18 @@ BUILD speaks; what lives here is which version a given SHAPE requires, which is
 a property of the format and not of any build."""
 
 
+comptime PLAN_WIRE_DATABASE_WRITE_MIN_VERSION: UInt32 = 7
+"""The `format_version` floor an envelope whose write target is the DATABASE arm
+(`WireWriteTarget.database`, field 14) must declare.
+
+6 is skipped on purpose: the open pull request komira-ai/komira#2637 declares 6
+for partitioned file writes. The prescan cannot see field 14, which is inside
+field 3, so the floor is enforced after the decode (`_decode_envelope`) with the
+same `PLAN_WIRE_WRITE_TARGET_VERSION_UNDERSTATED` token. A reader that speaks
+only `{4, 5}` refuses version 7 by `PLAN_WIRE_VERSION_MISMATCH` before it reads
+the arm, and that is what keeps it from running the query and writing no row."""
+
+
 def plan_wire_admit(bytes: List[UInt8], accepted: PlanWireVersionSet) raises:
     """THE GATE. Refuse hostile or merely-broken bytes BEFORE they are parsed.
 

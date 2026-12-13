@@ -15,6 +15,10 @@
     which it still carries;
   - the memory budget's refusal, MEMORY_BUDGET_EXCEEDED, is a MemoryLimitError
     at the execute step, and the same code at another step is one too;
+  - the codes of a database write (DATABASE_TABLE_EXISTS and five more) are a
+    DatabaseError, which is also a ValueError, whether the refusal comes at a
+    call or while the stream is read, and DATABASE_TYPE_UNSUPPORTED is an
+    UnsupportedOperation;
   - a credential refusal is a CredentialsError with its code and the bind step;
   - the last error's code and step read as None when there is no error;
 - on an ABI 1.3 stand-in, which has neither call: `code` and `step` are None,
@@ -65,6 +69,16 @@ TABLE = {
         "STORAGE_WRITE_UNSUPPORTED",
         "PLAN_URL_QUERY_REFUSED",
         "DATABASE_LOCATION_REFUSED",
+        "DATABASE_TYPE_UNSUPPORTED",
+    ],
+    # The refusals of a database write; the class is also a ValueError.
+    "DatabaseError": [
+        "DATABASE_CAST_FAILED",
+        "DATABASE_COLUMN_MISMATCH",
+        "DATABASE_COMMIT_UNKNOWN",
+        "DATABASE_CONSTRAINT_VIOLATED",
+        "DATABASE_PRIVILEGE_DENIED",
+        "DATABASE_TABLE_EXISTS",
     ],
     # Named rows, so that a refusal at the bind step stays a KomiraError.
     "KomiraError": [
@@ -131,6 +145,7 @@ def check_classes():
     assert _errors.error_class(-2, "SQL_SYNTAX_ERROR", "parse", komira.CredentialsError) is komira.KomiraError
     e = komira.KomiraError("m")
     assert (e.status, e.code, e.step) == (None, None, None)
+    assert issubclass(komira.DatabaseError, ValueError)
     check_stream_failures()
 
 
@@ -145,6 +160,10 @@ def check_stream_failures():
         assert (e.status, e.code, e.step) == (None, "DATABASE_VALUE_TYPE_MISMATCH", step), (e.status, e.code, e.step)
     e = _session._stream_failure(OSError(5, "DATABASE_LOCATION_REFUSED: open sqlite:/d/a.db"))
     assert type(e) is komira.UnsupportedOperation and e.code == "DATABASE_LOCATION_REFUSED", repr(e)
+    text = "DATABASE_CONSTRAINT_VIOLATED: write sqlite:/d/a.db table=t: row 3 broke a NOT NULL constraint"
+    e = _session._stream_failure(OSError(5, text))
+    assert type(e) is komira.DatabaseError and isinstance(e, ValueError), repr(e)
+    assert (e.status, e.code, e.step) == (None, "DATABASE_CONSTRAINT_VIOLATED", "execute"), (e.status, e.code, e.step)
     for message in ("execute: the stand-in fails at batch 2", "MEMORY_BUDGET_EXCEEDED: Sort"):
         e = _session._stream_failure(OSError(5, message))
         assert type(e) is komira.KomiraError, repr(e)

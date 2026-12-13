@@ -31,7 +31,11 @@ inputs differ in a column's type or nullability.
 
 A `Write` is the root of a plan only. It is not a node: `encode_plan` encodes its
 child as the envelope's plan and its target as `WirePlanEnvelope.write_target`,
-and gives the envelope the format version that carries a write target.
+and gives the envelope the format version that carries a write target. A
+`DatabaseTable` target is the `database` case of the target, built from typed
+fields (the kind, the absolute path of the file, the table, the mode) and
+nothing of the connection string it was parsed from; its envelope declares the
+version that carries it, and `format` and `codec` stay unset.
 
 The `UdfRef`s of the plan's user functions are collected in a `UdfTable` while
 the nodes are encoded, leaf to root, and become `WirePlanEnvelope.udfs`.
@@ -49,6 +53,7 @@ from komira._ops._expr import Alias, ColRef, Node
 from komira._ops._rel import (
     PLAN_NODES,
     Aggregate,
+    DatabaseTable,
     Distinct,
     Filter,
     Join,
@@ -81,6 +86,18 @@ FORMAT_VERSION = 4
 # The format version of a plan that carries one
 # (`PLAN_WIRE_WRITE_TARGET_MIN_VERSION`, the same file).
 WRITE_FORMAT_VERSION = 5
+
+# The format version of a plan whose target is a database table
+# (`PLAN_WIRE_DATABASE_WRITE_MIN_VERSION`, src/plan_wire/plan_wire_admit.mojo).
+DATABASE_WRITE_FORMAT_VERSION = 7
+
+# Each database write mode's wire name (`DatabaseWriteMode`).
+_DATABASE_MODES = {
+    "create": "DATABASE_WRITE_MODE_CREATE",
+    "replace": "DATABASE_WRITE_MODE_REPLACE",
+    "append": "DATABASE_WRITE_MODE_APPEND_OR_CREATE",
+    "delete_rows": "DATABASE_WRITE_MODE_DELETE_ROWS_OR_CREATE",
+}
 
 # Each write format's wire name and its default codec: the codec a target that
 # names none gets (komira/_ops/_rel.py, `WriteTarget`).
@@ -247,7 +264,14 @@ def encode_plan(plan, sources: Mapping[str, pb.WireScanSource]) -> pb.WirePlanEn
     udfs = UdfTable()
     out.plan.CopyFrom(encode_node(plan, sources, udfs))
     out.udfs.extend(udfs.refs)
-    if target is not None:
+    if isinstance(target, DatabaseTable):
+        out.format_version = DATABASE_WRITE_FORMAT_VERSION
+        table = out.write_target.database
+        table.kind = pb.DATABASE_KIND_SQLITE
+        table.path = target.path
+        table.table = target.table
+        table.mode = getattr(pb, _DATABASE_MODES[target.mode])
+    elif target is not None:
         wire_format, default_codec = _WRITE_FORMATS[target.format]
         out.format_version = WRITE_FORMAT_VERSION
         out.write_target.path = target.path

@@ -1,6 +1,6 @@
 # How do I copy a table from one database to another?
 
-Read the table with `komira.read_sql_table`, take the rows as Arrow, and insert them with the target database's own driver; komira cannot write to a database yet.
+Read the table with `komira.read_sql_table`, take the rows as Arrow, and insert them with the target database's own driver (komira writes a SQLite table itself with `to_sql`, rank 21).
 
 <!-- include example.py -->
 ```python
@@ -51,7 +51,7 @@ True
 ## Notes
 
 - The connection string is `sqlite:///<path>` (a path relative to the directory the program runs in), `sqlite:////<absolute path>` or `sqlite://<path>`. komira opens the file read-only through its own SQLite library, so the program needs no driver and no SQLAlchemy engine. A path with a query parameter, a fragment, `:memory:` or a `file:` prefix is refused with `DATABASE_LOCATION_REFUSED`, and a connection object of another library (a `sqlite3.Connection`) is refused by name: pass the string.
-- The read half is komira's: `read_sql_table` returns the table as a frame, and `materialize().to_arrow().to_pylist()` gives a list of dicts that the driver binds to named parameters. The write half goes through the driver (`sqlite3` ships with Python) because komira has no database write yet: komira-ai/komira#2335 tracks it.
+- The read half is komira's: `read_sql_table` returns the table as a frame, and `materialize().to_arrow().to_pylist()` gives a list of dicts that the driver binds to named parameters. The write half goes through the driver (`sqlite3` ships with Python) here; komira writes a SQLite table itself with `df.to_sql` (rank 21), and Postgres and MySQL writes are tracked by komira-ai/komira#2335.
 - The target table is created by the driver, so its column types are the ones the program declares. NULL is `None` on both sides.
 - The source is read in one statement, so the copy is the table at one moment. The program reads the copy back with komira and compares it with the rows it read, as the check that the copy is whole.
 - Only SQLite is read today (komira-ai/komira#2334 for Postgres and MySQL). Copying from a server database reads the table with that server's driver; the target half is the same.
@@ -61,4 +61,5 @@ True
 
 - [How do I read a whole table from Postgres, MySQL or SQLite?](../86-read-whole-table-postgres-mysql-sqlite/page.md) (rank 86, partial)
 - [How do I read a JSON file and write the records to a database?](../22-read-json-file-write-records-database/page.md) (rank 22, partial)
-- How do I append rows to an existing database table? (rank 88, gap; no page yet)
+- [How do I write a DataFrame to a database table?](../21-write-dataframe-database-table/page.md) (rank 21, partial)
+- [How do I append rows to an existing database table?](../88-append-rows-existing-database-table/page.md) (rank 88, partial)

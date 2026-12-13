@@ -3,8 +3,10 @@
 Test-only. komira's SQLite table reader (`db_source_sqlite`), held to the
 answers of the pinned DuckDB's `sqlite_scanner` extension over one table with a
 column for every row of the declared-type table of
-[docs/design/database_source.md](../../../../docs/design/database_source.md).
-Nothing depends on this package.
+[docs/design/database_source.md](../../../../docs/design/database_source.md);
+and komira's SQLite table writer (`db_sqlite`'s `SqliteTableWriter`), held to
+the file the pinned DuckDB's `sqlite` extension writes for the same values
+([the write side](#the-write-side)). Nothing depends on this package.
 
 ```sql
 SELECT column_name, column_type
@@ -56,3 +58,31 @@ whole-number REAL (SQLite stores it as an INTEGER).
   the table above and the int64 limits and the NULL row by their own text.
 
 The extension is pinned in [third_party/duckdb](../../../../third_party/duckdb/README.md).
+
+## The write side
+
+The other direction: both programs write a SQLite file and the files are
+compared.
+
+- [`oracle/written.sql`](oracle/written.sql) runs in the pinned DuckDB
+  (`:duck_written`, a `sql_oracle` with `output_dirs = ["duck"]`): it `ATTACH`es
+  `duck/duck.db` as `TYPE sqlite` and creates the table `t` with `CREATE TABLE
+  ... AS`, four rows (ordinary values, NULLs, limits and negatives, zeros and
+  text with a line feed, quotes and a non-ASCII letter) and a column for every
+  type komira writes. The first statement is a partitioned `COPY` that only
+  makes the directory.
+- `runner/written.mojo` (`:written_writer`, run by `:komira_written`) writes
+  `komira.db` through `SqliteTableWriter` from an Arrow batch holding the same
+  typed values.
+- `tests/test_sqlite_types_match_duckdb.mojo`:
+  - `test_sqlite_types_match_duckdb` compares, column by column, the declared
+    type and NOT NULL flag (`pragma_table_info`) and, for each row, the storage
+    class and the value (`typeof(c)`, `quote(c)`);
+  - `test_types_komira_refuses_on_purpose_are_refused` holds each type komira
+    refuses (`UINT64`, interval, list, struct, map, the NULL type), in a named
+    list with its reason, to `DATABASE_TYPE_UNSUPPORTED` naming the column,
+    before a file is made.
+
+komira has no Arrow type for DuckDB's UUID, JSON, HUGEINT and UHUGEINT, so a
+frame holds a UUID or JSON as a string and the table above has no column of
+those.

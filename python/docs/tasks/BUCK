@@ -249,6 +249,7 @@ wheel_install_test(
 _FRAMES_ONLY = [
     "1-read-csv-file",
     "2-select-columns-filter-rows",
+    "21-write-dataframe-database-table",
     "3-add-computed-column",
     "4-group-by-column-and-sum",
     "5-look-at-first-rows-and-columns",
@@ -272,6 +273,8 @@ _FRAMES_ONLY = [
     "76-compute-rolling-average",
     "77-compare-row-previous-row",
     "80-group-month-week",
+    "88-append-rows-existing-database-table",
+    "92-export-table-sqlite-duckdb-file",
 ]
 
 filegroup(

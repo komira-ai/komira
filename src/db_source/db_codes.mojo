@@ -12,6 +12,26 @@
 comptime DATABASE_BUSY: StaticString = "DATABASE_BUSY"
 """The database stayed locked past the busy timeout."""
 
+comptime DATABASE_CAST_FAILED: StaticString = "DATABASE_CAST_FAILED"
+"""A value written does not cast to the type of the existing column it was
+written to (SQLite: a STRICT table refused it)."""
+
+comptime DATABASE_COLUMN_MISMATCH: StaticString = "DATABASE_COLUMN_MISMATCH"
+"""A write the table's columns do not fit: a frame column the table lacks, a
+NOT NULL column with no default that the frame does not give, no column at
+all, or two columns the database takes as one name."""
+
+comptime DATABASE_COMMIT_UNKNOWN: StaticString = "DATABASE_COMMIT_UNKNOWN"
+"""The commit of a write failed with an I/O error: the rows may or may not be
+in the database."""
+
+comptime DATABASE_CONSTRAINT_VIOLATED: StaticString = (
+    "DATABASE_CONSTRAINT_VIOLATED"
+)
+"""The database refused a row of a write for a constraint (NOT NULL, UNIQUE,
+PRIMARY KEY, CHECK, FOREIGN KEY); the message names the kind and the row,
+never the value."""
+
 comptime DATABASE_FILE_NOT_A_DATABASE: StaticString = (
     "DATABASE_FILE_NOT_A_DATABASE"
 )
@@ -20,6 +40,9 @@ comptime DATABASE_FILE_NOT_A_DATABASE: StaticString = (
 comptime DATABASE_LOCATION_REFUSED: StaticString = "DATABASE_LOCATION_REFUSED"
 """A location or a binding parameter this source does not read: an empty path,
 a `file:` URI, a param no kind defines, a param of the wrong type."""
+
+comptime DATABASE_PRIVILEGE_DENIED: StaticString = "DATABASE_PRIVILEGE_DENIED"
+"""The database file, or the directory it is in, may not be written."""
 
 comptime DATABASE_QUERY_NOT_ONE_RESULT: StaticString = (
     "DATABASE_QUERY_NOT_ONE_RESULT"
@@ -33,8 +56,15 @@ learned."""
 comptime DATABASE_SERVER_ERROR: StaticString = "DATABASE_SERVER_ERROR"
 """The database refused the statement for a reason with no code of its own."""
 
+comptime DATABASE_TABLE_EXISTS: StaticString = "DATABASE_TABLE_EXISTS"
+"""A write that must create the table found one of that name (or a view)."""
+
 comptime DATABASE_TABLE_NOT_FOUND: StaticString = "DATABASE_TABLE_NOT_FOUND"
 """The table does not exist."""
+
+comptime DATABASE_TYPE_UNSUPPORTED: StaticString = "DATABASE_TYPE_UNSUPPORTED"
+"""A column's type the database cannot hold; the message names the column and
+the type."""
 
 comptime DATABASE_VALUE_TYPE_MISMATCH: StaticString = (
     "DATABASE_VALUE_TYPE_MISMATCH"
