@@ -34,6 +34,16 @@
 //!     why: `<!-- not-tested: <reason> -->` on the line before it. A
 //!     not-tested marker stands on the line just before a fence, and gives
 //!     a reason.
+//!   - A task page that holds no include marker links its files instead
+//!     (docs/tasks/README.md, "A page that links its files"): every file
+//!     every task page shows is the target of a link, `[example.py](example.py)`
+//!     (a shared file, which lives beside the task directories,
+//!     `[run_sql.py](../run_sql.py)`); a fence of a code word carries
+//!     `ignore (<reason>)` in its info string, the word docblocks reads, for
+//!     nothing runs a task page's block of code yet; a not-tested marker is
+//!     refused, since `ignore` says the same where docblocks reads it; and a
+//!     ```text fence right after code is refused as above. Such a page is
+//!     what `fill` writes it as already.
 //!   - The inline model's hidden lines (`<!-- mojo-hidden`) are refused: the
 //!     lines go in the file, where the reader sees them. So is a comment that
 //!     misspells a marker (`<!--include`, `<!-- Include`, `<!-- not-tested -->`,
@@ -122,6 +132,12 @@ pub const Kind = struct {
     near: []const Near,
     /// Whether a not-tested reason may stand for an include on such a fence.
     untested_code: bool,
+    /// Whether a document of the kind that holds no include marker links
+    /// its files instead (a task page; `check` says the rules).
+    links: bool,
+    /// The files of `required` that live beside the document's directory,
+    /// not in it, so that a link names them `../<name>`.
+    beside: []const []const u8,
     /// The refusal of a code fence that shows no file, after its fence.
     code_rule: []const u8,
     /// Where the files are listed, as the refusal of an unlisted include
@@ -149,6 +165,8 @@ pub const README = Kind{
     .codes = &.{"mojo"},
     .near = &.{},
     .untested_code = false,
+    .links = false,
+    .beside = &.{},
     .code_rule = "every example of a source-first README is a file of examples/, shown by <!-- include examples/<name>.mojo --> on the line before its fence",
     .unlisted = "no such example: the library's readme_examples (its BUCK file) lists no",
     .unshown = "is listed in readme_examples",
@@ -193,6 +211,11 @@ fn TaskRow(comptime i: usize) type {
             for (p.shared, 0..) |sh, k| out[2 + k] = sh.name;
             break :blk out;
         };
+        const beside = blk: {
+            var out: [p.shared.len][]const u8 = undefined;
+            for (p.shared, 0..) |sh, k| out[k] = sh.name;
+            break :blk out;
+        };
         const kind = Kind{
             .name = "task",
             .doc = "a task page",
@@ -204,6 +227,8 @@ fn TaskRow(comptime i: usize) type {
             .codes = &TASK_CODES,
             .near = &TASK_NEAR,
             .untested_code = true,
+            .links = true,
+            .beside = &beside,
             .code_rule = "put <!-- include <file> --> or <!-- not-tested: <reason> --> on the line before it",
             .unlisted = "the task directory has no",
             .unshown = "is a file every task page shows",
@@ -554,8 +579,11 @@ pub fn check(alloc: Allocator, kind: *const Kind, text: []const u8, display: []c
     @memset(included, false);
     var fills = std.ArrayList(Fill).empty;
     var fillable = true;
+    const comments = try md.htmlComments(alloc, lines, mask);
+    // A task page that holds no include marker links its files instead.
+    const linking = kind.links and !hasInclude(lines, comments);
 
-    for (try md.htmlComments(alloc, lines, mask)) |cm| {
+    for (comments) |cm| {
         const i = cm.open_line;
         const at = i + 1;
         const body = commentText(lines[i]);
@@ -624,6 +652,10 @@ pub fn check(alloc: Allocator, kind: *const Kind, text: []const u8, display: []c
             continue;
         }
         if (markers.marker(lines[i], MARKERS.not_tested)) |why| {
+            if (linking) {
+                try c.refuse(at, "a not-tested marker on a page that links its files: write `ignore (<reason>)` after the word of the fence's info string instead, where docblocks reads it", .{});
+                continue;
+            }
             if (md.strip(why).len == 0) try c.refuse(at, "a not-tested marker gives no reason", .{});
             if (fenceAt(fences, i + 1) == null) try c.refuse(at, "a not-tested marker is not on the line just before a fence", .{});
             continue;
@@ -642,6 +674,10 @@ pub fn check(alloc: Allocator, kind: *const Kind, text: []const u8, display: []c
         const word = firstWord(f.info);
         const reason = f.open_line > 0 and markers.marker(lines[f.open_line - 1], MARKERS.not_tested) != null;
         if (isCodeWord(kind, word)) {
+            if (linking) {
+                if (!ignored(f.info)) try c.refuse(f.open_line + 1, "a ```{s} fence on a page that links its files: no run backs it, so link the file that is run, or write `ignore (<reason>)` after its word", .{f.info});
+                continue;
+            }
             if (!(reason and kind.untested_code)) try c.refuse(f.open_line + 1, "a ```{s} fence that shows no file: {s}", .{ f.info, kind.code_rule });
             continue;
         }
@@ -651,18 +687,34 @@ pub fn check(alloc: Allocator, kind: *const Kind, text: []const u8, display: []c
         }
         if (!std.mem.eql(u8, word, "text")) continue;
         if (!reason and followsCode(lines, fences, included, f.open_line)) {
-            try c.refuse(f.open_line + 1, "a ```text fence right after code shows output no run printed: include its file, or put <!-- not-tested: <reason> --> on the line before it", .{});
+            if (linking) {
+                try c.refuse(f.open_line + 1, "a ```text fence right after code shows output no run printed: link the file the run compares instead, as [{s}]({s})", .{ profiles.EXPECTED, profiles.EXPECTED });
+            } else {
+                try c.refuse(f.open_line + 1, "a ```text fence right after code shows output no run printed: include its file, or put <!-- not-tested: <reason> --> on the line before it", .{});
+            }
         }
     }
 
     var shown: usize = 0;
-    for (listed, shown_at) |l, at| {
-        if (at != 0) {
-            shown += 1;
-            continue;
+    if (linking) {
+        const targets = try linkTargets(alloc, lines, mask);
+        for (listed) |l| {
+            const target = if (isBeside(kind, l.path)) try std.mem.concat(alloc, u8, &.{ "../", l.path }) else l.path;
+            if (contains(targets, target)) {
+                shown += 1;
+                continue;
+            }
+            if (isRequired(kind, l.path)) try c.refuse(null, "{s} {s} and no link [{s}]({s}) names it", .{ l.path, kind.unshown, l.path, target });
         }
-        const must = if (extOf(kind, l.path)) |e| e.shown or isRequired(kind, l.path) else kind.show_unknown;
-        if (must) try c.refuse(null, "{s} {s} and no <!-- include {s} --> shows it", .{ l.path, kind.unshown, l.path });
+    } else {
+        for (listed, shown_at) |l, at| {
+            if (at != 0) {
+                shown += 1;
+                continue;
+            }
+            const must = if (extOf(kind, l.path)) |e| e.shown or isRequired(kind, l.path) else kind.show_unknown;
+            if (must) try c.refuse(null, "{s} {s} and no <!-- include {s} --> shows it", .{ l.path, kind.unshown, l.path });
+        }
     }
     for (listed) |l| {
         const e = extOf(kind, l.path) orelse continue;
@@ -681,6 +733,42 @@ pub fn check(alloc: Allocator, kind: *const Kind, text: []const u8, display: []c
         .fillable = fillable,
         .shown = shown,
     };
+}
+
+/// Whether one of `comments` (of `lines`) is an include marker.
+fn hasInclude(lines: []const []const u8, comments: []const md.Comment) bool {
+    for (comments) |cm| {
+        if (markers.marker(lines[cm.open_line], MARKERS.include) != null) return true;
+    }
+    return false;
+}
+
+/// Whether a fence's info string says `ignore (<reason>)` after its word,
+/// as docblocks reads it (its own grammar holds the reason's length).
+fn ignored(info: []const u8) bool {
+    const at = std.mem.indexOf(u8, info, " ignore (") orelse return false;
+    return std.mem.indexOfScalarPos(u8, info, at, ')') != null;
+}
+
+/// The target of every inline link outside code and code spans of `lines`.
+fn linkTargets(alloc: Allocator, lines: []const []const u8, mask: []const bool) Allocator.Error![]const []const u8 {
+    var out = std.ArrayList([]const u8).empty;
+    for (lines, mask) |l, code| {
+        if (code) continue;
+        try out.appendSlice(alloc, try md.inlineTargets(alloc, try md.maskCodeSpans(alloc, l)));
+    }
+    return out.toOwnedSlice(alloc);
+}
+
+fn contains(items: []const []const u8, want: []const u8) bool {
+    for (items) |x| {
+        if (std.mem.eql(u8, x, want)) return true;
+    }
+    return false;
+}
+
+fn isBeside(kind: *const Kind, path: []const u8) bool {
+    return contains(kind.beside, path);
 }
 
 fn isCodeWord(kind: *const Kind, word: []const u8) bool {

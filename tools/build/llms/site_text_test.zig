@@ -425,14 +425,14 @@ test "refuses a comment, a reference definition or a link the copy cannot carry"
         .{ "<!-- include\nexample.py -->\n", "python/docs/tasks/2-write-csv/page.md:5: an HTML comment over more than one line" },
         .{ "<!-- open\n", "python/docs/tasks/2-write-csv/page.md:5: an HTML comment over more than one line" },
         .{ "[r]: ../1-read-csv/page.md\n", "python/docs/tasks/2-write-csv/page.md:5: a reference definition (write the link inline)" },
-        .{ "- [x](../1-read-csv/example.py)\n", "python/docs/tasks/2-write-csv/page.md:5: the link ../1-read-csv/example.py is not a task page of python/docs/tasks at its rank" },
-        .{ "- [x](../9-read-csv/page.md)\n", "python/docs/tasks/2-write-csv/page.md:5: the link ../9-read-csv/page.md is not a task page of python/docs/tasks at its rank" },
-        .{ "- [x](../3-read-excel/page.md)\n", "python/docs/tasks/2-write-csv/page.md:5: the link ../3-read-excel/page.md is not a task page of python/docs/tasks at its rank" },
-        .{ "- [x](../page.md)\n", "python/docs/tasks/2-write-csv/page.md:5: the link ../page.md is not a task page of python/docs/tasks at its rank" },
-        .{ "- [x](../1-nothing/page.md)\n", "python/docs/tasks/2-write-csv/page.md:5: the link ../1-nothing/page.md is not a task page of python/docs/tasks at its rank" },
+        .{ "- [x](../1-read-csv/example.py)\n", "python/docs/tasks/2-write-csv/page.md:5: the link ../1-read-csv/example.py is neither a task page of python/docs/tasks at its rank nor a file of the page's own directory" },
+        .{ "- [x](../9-read-csv/page.md)\n", "python/docs/tasks/2-write-csv/page.md:5: the link ../9-read-csv/page.md is neither a task page of python/docs/tasks at its rank nor a file of the page's own directory" },
+        .{ "- [x](../3-read-excel/page.md)\n", "python/docs/tasks/2-write-csv/page.md:5: the link ../3-read-excel/page.md is neither a task page of python/docs/tasks at its rank nor a file of the page's own directory" },
+        .{ "- [x](../page.md)\n", "python/docs/tasks/2-write-csv/page.md:5: the link ../page.md is neither a task page of python/docs/tasks at its rank nor a file of the page's own directory" },
+        .{ "- [x](../1-nothing/page.md)\n", "python/docs/tasks/2-write-csv/page.md:5: the link ../1-nothing/page.md is neither a task page of python/docs/tasks at its rank nor a file of the page's own directory" },
         .{ "- [x](<../1-read-csv/page.md>)\n", "python/docs/tasks/2-write-csv/page.md:5: the link ../1-read-csv/page.md is not written `](../1-read-csv/page.md` once per link on its line (no `<...>`, no space after `(`, no code span with the same text)" },
         .{ "A `[y](../1-read-csv/page.md)` span and [x](../1-read-csv/page.md).\n", "python/docs/tasks/2-write-csv/page.md:5: the link ../1-read-csv/page.md is not written `](../1-read-csv/page.md` once per link on its line (no `<...>`, no space after `(`, no code span with the same text)" },
-        .{ "- [x](../../docs/install.md)\n", "python/docs/tasks/2-write-csv/page.md:5: the link ../../docs/install.md is not a task page of python/docs/tasks at its rank" },
+        .{ "- [x](../../docs/install.md)\n", "python/docs/tasks/2-write-csv/page.md:5: the link ../../docs/install.md is neither a task page of python/docs/tasks at its rank nor a file of the page's own directory" },
     };
     for (cases) |c| {
         const tasks = try tree(a, PAGE_1, try std.mem.concat(a, u8, &.{ top, c[0] }));
@@ -452,11 +452,136 @@ test "every refusal of every page is reported, and nothing is written" {
     const want = [_][]const u8{
         "python/docs/tasks/llms_head.md:1: the first line is not `# ` and the site's name",
         "python/docs/tasks/1-read-csv/page.md:1: the title is not \"# How do I read a CSV file?\", the catalogue's question",
-        "python/docs/tasks/2-write-csv/page.md:3: the link y.md is not a task page of python/docs/tasks at its rank",
-        "python/docs/tasks/2-write-csv/page.md:3: the link w.md is not a task page of python/docs/tasks at its rank",
+        "python/docs/tasks/2-write-csv/page.md:3: the link y.md is neither a task page of python/docs/tasks at its rank nor a file of the page's own directory",
+        "python/docs/tasks/2-write-csv/page.md:3: the link w.md is neither a task page of python/docs/tasks at its rank nor a file of the page's own directory",
     };
     try t.expectEqual(want.len, r.refusals.len);
     for (want, r.refusals) |w, got| try t.expectEqualStrings(w, got);
+}
+
+// Rank 1's page in the form docblocks reads: it links its own files, and a
+// fence it does not run says `ignore (<why>)`.
+const PAGE_LINKED =
+    \\# How do I read a CSV file?
+    \\
+    \\Read it with `komira.read_csv`.
+    \\
+    \\The program is [example.py](example.py); it prints
+    \\[expected_output.txt](expected_output.txt) and [example.py](example.py) again.
+    \\
+    \\## Notes
+    \\
+    \\- See [the program](example.py) and [writing one](../2-write-csv/page.md).
+    \\
+    \\```python ignore (needs a server, which the check does not have)
+    \\connect()
+    \\```
+    \\
+;
+
+const COPY_LINKED =
+    \\# How do I read a CSV file?
+    \\
+    \\Read it with `komira.read_csv`.
+    \\
+    \\The program is [example.py](https://komira.dev/tasks/read-csv/example.py); it prints
+    \\[expected_output.txt](https://komira.dev/tasks/read-csv/expected_output.txt) and [example.py](https://komira.dev/tasks/read-csv/example.py) again.
+    \\
+    \\````python
+    \\print("```")
+    \\````
+    \\
+    \\```text
+    \\1
+    \\```
+    \\
+    \\## Notes
+    \\
+    \\- See [the program](https://komira.dev/tasks/read-csv/example.py) and [writing one](https://komira.dev/tasks/write-csv/).
+    \\
+    \\````python
+    \\print("```")
+    \\````
+    \\
+    \\Not run by komira's tests: needs a server, which the check does not have.
+    \\```python
+    \\connect()
+    \\```
+    \\
+;
+
+test "a page that links its files: each link is the file's URL, the file follows its block, and the files are written beside the copy" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const example = "print(\"```\")\n";
+    const tasks = [_]st.Task{
+        .{ .name = "1-read-csv", .files = &.{
+            .{ .name = "example.py", .data = example },
+            .{ .name = "expected_output.txt", .data = "1\n" },
+            .{ .name = "page.md", .data = PAGE_LINKED },
+        } },
+        .{ .name = "2-write-csv", .files = &.{.{ .name = "page.md", .data = PAGE_2 }} },
+    };
+    const r = try st.build(a, inputs(&tasks));
+    try t.expectEqual(@as(usize, 0), r.refusals.len);
+    const paths = [_][]const u8{ "tasks/read-csv/index.md", "tasks/read-csv/example.py", "tasks/read-csv/expected_output.txt", "tasks/write-csv/index.md", "llms.txt", "llms-full.txt", "sitemap.xml", "robots.txt" };
+    try t.expectEqual(paths.len, r.outputs.len);
+    for (paths, r.outputs) |p, o| try t.expectEqualStrings(p, o.path);
+    // The first block links example.py twice and shows it once; a fence
+    // holding a run of three backticks is four long.
+    const copy = try output(r, "tasks/read-csv/index.md");
+    try t.expectEqualStrings(COPY_LINKED, copy);
+    try t.expectEqualStrings(example, try output(r, "tasks/read-csv/example.py"));
+    try t.expectEqualStrings("1\n", try output(r, "tasks/read-csv/expected_output.txt"));
+    // The answer is the first paragraph, and the sitemap names pages alone.
+    const llms = try output(r, "llms.txt");
+    try t.expect(std.mem.indexOf(u8, llms, "- [How do I read a CSV file?](https://komira.dev/tasks/read-csv/index.md): Read it with `komira.read_csv`.\n") != null);
+    try t.expectEqualStrings(SITEMAP, try output(r, "sitemap.xml"));
+    // llms-full.txt carries the copy, the files in it.
+    try t.expect(std.mem.indexOf(u8, try output(r, "llms-full.txt"), "```text\n1\n```\n\n### Notes\n") != null);
+}
+
+test "a link to page.md, to a file the directory does not hold, or to a file of another directory is refused" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const top = "# How do I read a CSV file?\n\nAnswer.\n\n";
+    const cases = [_][2][]const u8{
+        .{ "[me](page.md)\n", "python/docs/tasks/1-read-csv/page.md:5: the link page.md is neither a task page of python/docs/tasks at its rank nor a file of the page's own directory" },
+        .{ "[out](expected_output.txt)\n", "python/docs/tasks/1-read-csv/page.md:5: the link expected_output.txt is neither a task page of python/docs/tasks at its rank nor a file of the page's own directory" },
+        .{ "[it](./example.py)\n", "python/docs/tasks/1-read-csv/page.md:5: the link ./example.py is neither a task page of python/docs/tasks at its rank nor a file of the page's own directory" },
+        .{ "[it](<example.py>)\n", "python/docs/tasks/1-read-csv/page.md:5: the link example.py is not written `](example.py` once per link on its line (no `<...>`, no space after `(`, no code span with the same text)" },
+    };
+    for (cases) |c| {
+        const tasks = try tree(a, try std.mem.concat(a, u8, &.{ top, c[0] }), PAGE_2);
+        try t.expectEqualStrings(c[1], try refusal(a, inputs(&tasks)));
+    }
+}
+
+test "a fence whose ignore has no reason in parentheses, and a file with no final line feed, are copied as they are" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const tasks = [_]st.Task{
+        .{ .name = "1-read-csv", .files = &.{
+            .{ .name = "example.py", .data = "print(1)" },
+            .{ .name = "page.md", .data = "# How do I read a CSV file?\n\nSee [example.py](example.py)\n```python ignore\nx\n```\n```text x) ignore (\ny\n```\n" },
+        } },
+        .{ .name = "2-write-csv", .files = &.{.{ .name = "page.md", .data = PAGE_2 }} },
+    };
+    const r = try st.build(a, inputs(&tasks));
+    try t.expectEqual(@as(usize, 0), r.refusals.len);
+    try t.expectEqualStrings("# How do I read a CSV file?\n\nSee [example.py](https://komira.dev/tasks/read-csv/example.py)\n\n```python\nprint(1)\n```\n```python ignore\nx\n```\n```text x) ignore (\ny\n```\n", try output(r, "tasks/read-csv/index.md"));
+}
+
+test "the fence word of a linked file comes from its extension" {
+    try t.expectEqualStrings("python", st.fenceWord("example.py"));
+    try t.expectEqualStrings("sql", st.fenceWord("example.sql"));
+    try t.expectEqualStrings("typescript", st.fenceWord("example.ts"));
+    try t.expectEqualStrings("mojo", st.fenceWord("example.mojo"));
+    try t.expectEqualStrings("text", st.fenceWord("expected_output.txt"));
+    try t.expectEqualStrings("text", st.fenceWord("data.csv"));
 }
 
 test "a link with a title, two links to one page, and an answer opening with a number are carried" {

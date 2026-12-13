@@ -65,7 +65,14 @@ These mechanisms exist in this repository.
   optional probe pairs. `tasks-check` holds the catalogue to the directories and each page to the
   same include rules a README is held to (piece 5); `//python/docs/tasks:pages[check]` and
   `[fill]` are the same `check` and `fill` a README has; one wheel test per directory and per probe
-  runs the file against the built wheel; four fixtures prove those runs can fail.
+  runs the file against the built wheel; four fixtures prove those runs can fail. The pages of
+  ranks 1 to 22 hold no include marker: each is plain Markdown that links its `example.py` and
+  `expected_output.txt`, and a fence it does not run says `ignore (<reason>)`
+  ([A page that links its files](../tasks/README.md#a-page-that-links-its-files)).
+  `//python/docs/tasks:docs_check` runs buildrules' `docs_site` over every page with
+  [python/docs/tasks/docs.toml](../../python/docs/tasks/docs.toml): docblocks reads each page's
+  blocks, checks its links, and holds every file of every task directory to the doc_examples target
+  whose marker is written after that directory's wheel tests passed (`example-untested` otherwise).
 - **The Python quickstart pair**: `python/smoke/src/readme.zig` holds the quickstart blocks of
   [python/README.md](../../python/README.md) and [docs/install.md](../install.md) equal to
   `python/examples/quickstart.{py,expected}`.

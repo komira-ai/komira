@@ -7,9 +7,20 @@
 //!     its HTML page `tasks/<slug>/`. It is page.md with each include marker
 //!     line dropped (the fence after it is the file it shows, which the pages
 //!     check holds equal byte for byte), each `<!-- not-tested: <why> -->`
-//!     line made the visible line `Not run by komira's tests: <why>.`, and
-//!     each link to another task page, `../<rank>-<slug>/page.md`, made
-//!     that page's canonical URL `<base>/tasks/<slug>/`.
+//!     line, and each fence whose info string says `ignore (<why>)` after
+//!     its word, given the visible line `Not run by komira's tests: <why>.`
+//!     (the fence keeps its word alone), and each link to another task page,
+//!     `../<rank>-<slug>/page.md`, made that page's canonical URL
+//!     `<base>/tasks/<slug>/`. A page that links a file of its own directory
+//!     (`[example.py](example.py)`, the form of page docblocks reads) has
+//!     the link made the file's URL, `<base>/tasks/<slug>/<file>`, and the
+//!     file itself in a fence after the block that links it (a blank line
+//!     before it; its word from the file's extension; longer than any run
+//!     of backticks in the file), each file once per block, in the order
+//!     linked: so a copy shows the program and its output whichever way its
+//!     page shows them.
+//!   - `tasks/<slug>/<file>`: each file of a task directory its page links,
+//!     byte for byte, after that task's copy.
 //!   - `llms.txt`: the head (a Markdown file of the site's own: its first
 //!     line `# ` and the name, then a `> ` summary line, as llmstxt.org
 //!     asks), then `## Tasks`, one item per task page in rank order,
@@ -38,8 +49,9 @@
 //! row); an HTML comment on a page other than the two markers above, or
 //! over more than one line; a reference definition; a link that is neither
 //! a URL with a scheme, nor an anchor, nor a task page of the tree at its
-//! rank; a task-page link not written `](<target>` (in `<...>`, or with a
-//! code span on its line holding the same text). The catalogue's own rules (ranks, slugs, forms)
+//! rank, nor a file of the page's own directory other than page.md; such a
+//! link not written `](<target>` (in `<...>`, or with a code span on its
+//! line holding the same text). The catalogue's own rules (ranks, slugs, forms)
 //! are the pages check's (tools/build/readme_examples/tasks.zig); here an
 //! entry is read only as far as the files need it.
 //!
@@ -306,9 +318,62 @@ fn issueUrl(alloc: Allocator, issue: []const u8) Allocator.Error!?[]const u8 {
     return try std.fmt.allocPrint(alloc, "https://github.com/{s}/issues/{s}", .{ issue[0 .. owner.len + hash], num });
 }
 
-/// One task page made its Markdown copy: its lines, and its answer (the
-/// first paragraph under the title, joined into one line).
-const Copy = struct { lines: []const []const u8, answer: []const u8 };
+/// One task page made its Markdown copy: its lines, its answer (the first
+/// paragraph under the title, joined into one line), and the files of its
+/// directory it links, each once, in the order first linked.
+const Copy = struct { lines: []const []const u8, answer: []const u8, files: []const File };
+
+/// The file of the task directory `files` that a link `target` names: a
+/// plain name (no `/`) of a file there other than page.md.
+fn ownFile(files: []const File, target: []const u8) ?File {
+    if (std.mem.indexOfScalar(u8, target, '/') != null or std.mem.eql(u8, target, "page.md")) return null;
+    return findFile(files, target);
+}
+
+/// The fence word of a linked file, by its extension.
+pub fn fenceWord(name: []const u8) []const u8 {
+    const words = [_][2][]const u8{ .{ ".py", "python" }, .{ ".sql", "sql" }, .{ ".ts", "typescript" }, .{ ".mojo", "mojo" } };
+    for (words) |w| {
+        if (std.mem.endsWith(u8, name, w[0])) return w[1];
+    }
+    return "text";
+}
+
+/// Appends to `out` the lines of `f` in a fence: a blank line, the fence of
+/// backticks longer than any run of them in the file (three at least) and
+/// its word, the file less its final line feed, and the fence again.
+fn appendFile(alloc: Allocator, out: *std.ArrayList([]const u8), f: File) Allocator.Error!void {
+    var longest: usize = 0;
+    var run: usize = 0;
+    for (f.data) |c| {
+        run = if (c == '`') run + 1 else 0;
+        longest = @max(longest, run);
+    }
+    const fence = try alloc.alloc(u8, @max(3, longest + 1));
+    @memset(fence, '`');
+    try out.append(alloc, "");
+    try out.append(alloc, try std.mem.concat(alloc, u8, &.{ fence, fenceWord(f.name) }));
+    const body = if (std.mem.endsWith(u8, f.data, "\n")) f.data[0 .. f.data.len - 1] else f.data;
+    var it = std.mem.splitScalar(u8, body, '\n');
+    while (it.next()) |l| try out.append(alloc, l);
+    try out.append(alloc, fence);
+}
+
+/// The reason of a fence whose info string says `ignore (<reason>)` after
+/// its word, or null.
+fn ignoreReason(info: []const u8) ?[]const u8 {
+    const word = " ignore (";
+    const at = std.mem.indexOf(u8, info, word) orelse return null;
+    const close = std.mem.lastIndexOfScalar(u8, info, ')') orelse return null;
+    if (close < at + word.len) return null;
+    return markdown.strip(info[at + word.len .. close]);
+}
+
+/// The line `Not run by komira's tests: <why>.`
+fn notTested(alloc: Allocator, why: []const u8) Allocator.Error![]const u8 {
+    const dot: []const u8 = if (std.mem.endsWith(u8, why, ".")) "" else ".";
+    return std.mem.concat(alloc, u8, &.{ NOT_TESTED, why, dot });
+}
 
 /// The task page that a relative link `../<rank>-<slug>/page.md` names,
 /// when it is one of the tree's at its rank.
@@ -332,7 +397,7 @@ fn paragraphStart(line: []const u8) bool {
     return !(d > 0 and d < line.len and (line[d] == '.' or line[d] == ')'));
 }
 
-fn copyOf(b: *Build, entries: []Entry, e: *const Entry, page: []const u8, display: []const u8) Allocator.Error!?Copy {
+fn copyOf(b: *Build, entries: []Entry, e: *const Entry, dir: Task, page: []const u8, display: []const u8) Allocator.Error!?Copy {
     const alloc = b.alloc;
     const before = b.refusals.items.len;
     const lines = try markdown.splitLines(alloc, page);
@@ -352,10 +417,16 @@ fn copyOf(b: *Build, entries: []Entry, e: *const Entry, page: []const u8, displa
     }
     var out = std.ArrayList([]const u8).empty;
     const comments = try markdown.htmlComments(alloc, lines, code);
+    const fences = try markdown.fences(alloc, lines);
+    // The files of the directory the page links, and those the block being
+    // read links, which follow it in the copy.
+    var linked = std.ArrayList(File).empty;
+    var pending = std.ArrayList(File).empty;
     var ci: usize = 0;
     for (lines, 0..) |line, i| {
         if (code[i]) {
-            try out.append(alloc, line);
+            const kept = try ignoredFence(alloc, &out, fences, line, i);
+            try out.append(alloc, kept);
             continue;
         }
         if (ci < comments.len and comments[ci].open_line == i) {
@@ -369,9 +440,7 @@ fn copyOf(b: *Build, entries: []Entry, e: *const Entry, page: []const u8, displa
             if (std.mem.startsWith(u8, s, "<!-- include ") and std.mem.endsWith(u8, s, " -->")) continue;
             const nt = "<!-- not-tested: ";
             if (std.mem.startsWith(u8, s, nt) and std.mem.endsWith(u8, s, " -->") and s.len > nt.len + 4) {
-                const why = markdown.strip(s[nt.len .. s.len - 4]);
-                const dot: []const u8 = if (std.mem.endsWith(u8, why, ".")) "" else ".";
-                try out.append(alloc, try std.mem.concat(alloc, u8, &.{ NOT_TESTED, why, dot }));
+                try out.append(alloc, try notTested(alloc, markdown.strip(s[nt.len .. s.len - 4])));
                 continue;
             }
             try b.refuse("{s}:{d}: an HTML comment the copy cannot carry: {s}", .{ display, i + 1, s });
@@ -385,10 +454,12 @@ fn copyOf(b: *Build, entries: []Entry, e: *const Entry, page: []const u8, displa
         const targets = try markdown.inlineTargets(alloc, try markdown.maskCodeSpans(alloc, line));
         for (targets) |t| {
             if (markdown.isExternal(t) or t[0] == '#') continue;
-            const to = linkedTask(entries, t) orelse {
-                try b.refuse("{s}:{d}: the link {s} is not a task page of {s} at its rank", .{ display, i + 1, t, b.in.tree_display });
+            const own = ownFile(dir.files, t);
+            const to = linkedTask(entries, t);
+            if (own == null and to == null) {
+                try b.refuse("{s}:{d}: the link {s} is neither a task page of {s} at its rank nor a file of the page's own directory", .{ display, i + 1, t, b.in.tree_display });
                 continue;
-            };
+            }
             const from = try std.mem.concat(alloc, u8, &.{ "](", t });
             // The target is replaced where it is written `](<target>`: a
             // link in `<...>` or after a space, or a code span on the line
@@ -401,10 +472,21 @@ fn copyOf(b: *Build, entries: []Entry, e: *const Entry, page: []const u8, displa
                 try b.refuse("{s}:{d}: the link {s} is not written `]({s}` once per link on its line (no `<...>`, no space after `(`, no code span with the same text)", .{ display, i + 1, t, t });
                 continue;
             }
-            const into = try std.mem.concat(alloc, u8, &.{ "](", try pageUrl(alloc, b.in.base, to.slug) });
-            made = try std.mem.replaceOwned(u8, alloc, made, from, into);
+            const url = if (own) |f| try fileUrl(alloc, b.in.base, e.slug, f.name) else try pageUrl(alloc, b.in.base, to.?.slug);
+            made = try std.mem.replaceOwned(u8, alloc, made, from, try std.mem.concat(alloc, u8, &.{ "](", url }));
+            if (own) |f| {
+                if (!hasFile(pending.items, f.name)) try pending.append(alloc, f);
+                if (!hasFile(linked.items, f.name)) try linked.append(alloc, f);
+            }
         }
         try out.append(alloc, made);
+        // The block ends at a blank line, a line of code or a comment, or the
+        // page's end: the files it links follow it.
+        const last = i + 1 == lines.len or code[i + 1] or markdown.strip(lines[i + 1]).len == 0 or std.mem.startsWith(u8, markdown.strip(lines[i + 1]), "<!--");
+        if (last) {
+            for (pending.items) |f| try appendFile(alloc, &out, f);
+            pending.clearRetainingCapacity();
+        }
     }
     if (b.refusals.items.len > before) return null;
     // The answer as the copy has it (its links made URLs): lines a up to the
@@ -417,7 +499,32 @@ fn copyOf(b: *Build, entries: []Entry, e: *const Entry, page: []const u8, displa
         if (z > a) try answer.append(alloc, ' ');
         try answer.appendSlice(alloc, markdown.strip(out.items[z]));
     }
-    return .{ .lines = out.items, .answer = answer.items };
+    return .{ .lines = out.items, .answer = answer.items, .files = linked.items };
+}
+
+fn hasFile(files: []const File, name: []const u8) bool {
+    return findFile(files, name) != null;
+}
+
+/// The line of code `line` (line `i` of the page) as the copy has it: an
+/// opening fence whose info string says `ignore (<why>)` after its word is
+/// the fence with its word alone, after the line `Not run by komira's
+/// tests: <why>.` (appended to `out` here); every other line as it is.
+fn ignoredFence(alloc: Allocator, out: *std.ArrayList([]const u8), fences: []const markdown.Fence, line: []const u8, i: usize) Allocator.Error![]const u8 {
+    for (fences) |f| {
+        if (f.open_line != i) continue;
+        const why = ignoreReason(f.info) orelse return line;
+        try out.append(alloc, try notTested(alloc, why));
+        const info_at = std.mem.indexOf(u8, line, f.info) orelse return line;
+        const word_end = std.mem.indexOfAny(u8, f.info, " \t") orelse f.info.len;
+        return line[0 .. info_at + word_end];
+    }
+    return line;
+}
+
+/// The URL of a file of the task directory of `slug`, as the site holds it.
+pub fn fileUrl(alloc: Allocator, base: []const u8, slug: []const u8, name: []const u8) Allocator.Error![]const u8 {
+    return std.fmt.allocPrint(alloc, "{s}/tasks/{s}/{s}", .{ base, slug, name });
 }
 
 fn joinLines(alloc: Allocator, lines: []const []const u8) Allocator.Error![]const u8 {
@@ -511,9 +618,10 @@ pub fn build(alloc: Allocator, in: Inputs) Allocator.Error!Result {
             try b.refuse("{s}/{s}: no page.md", .{ in.tree_display, dir.name });
             continue;
         };
-        const copy = (try copyOf(&b, entries, e, page.data, display)) orelse continue;
+        const copy = (try copyOf(&b, entries, e, dir, page.data, display)) orelse continue;
         const url = try pageUrl(alloc, in.base, e.slug);
         try outputs.append(alloc, .{ .path = try std.fmt.allocPrint(alloc, "tasks/{s}/index.md", .{e.slug}), .data = try joinLines(alloc, copy.lines) });
+        for (copy.files) |f| try outputs.append(alloc, .{ .path = try std.fmt.allocPrint(alloc, "tasks/{s}/{s}", .{ e.slug, f.name }), .data = f.data });
         try tasks_list.print(alloc, "- [{s}]({s}): {s}{s}\n", .{ e.question, try copyUrl(alloc, in.base, e.slug), copy.answer, if (e.partial) PARTIAL_NOTE else "" });
         try full.print(alloc, "\n{s}", .{try section(alloc, copy, url)});
         try urls.append(alloc, url);

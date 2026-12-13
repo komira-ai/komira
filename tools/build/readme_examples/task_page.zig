@@ -1,7 +1,9 @@
 //! The rules of a task page (`page.md` of a task directory; tasks.zig
 //! checks the directory and the catalogue, docs/tasks/README.md says how a
-//! page is written). A page shows its files through include markers, held
-//! by the same rules, from the same code, as a package README's: the task
+//! page is written). A page links its files, `[example.py](example.py)`, in
+//! the form docblocks reads, or still shows them through include markers;
+//! both are held by the same rules, from the same code, as a package
+//! README's (include.zig says what a page that links its files is held to): the task
 //! row of include.zig's rule table for the profile of the tree (profiles.zig;
 //! its files are those of the task directory, named alone; the profile's
 //! program is shown in the profile's fence word and `.txt` in ```text; it
