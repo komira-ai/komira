@@ -158,9 +158,13 @@ from containers.sorted_set import SortedSet
 
 def main() raises:
     var leases = SortedMap[Int, String](capacity=8)
+    assert_true(leases.is_empty())
     _ = leases.insert(30, "c")  # inserted in any order,
     _ = leases.insert(10, "a")
     _ = leases.insert(20, "b")
+    assert_equal(len(leases), 3)
+    assert_equal(leases.capacity(), 8)  # fixed when made: a 9th key raises
+    assert_true(leases.contains(10))
 
     var seen = String()
     var cursor = leases.open_range(10, 30)  # keys 10 <= k < 30
@@ -179,13 +183,40 @@ def main() raises:
     leases.close_range(from_20^)
     assert_equal(leases.remove(30).value(), "c")  # closed: removal works
 
+    var all = leases.open_range_all()  # every key
+    var keys = String()
+    while leases.next(all):
+        keys += String(leases.key(all)) + " "
+    leases.close_range(all^)
+    assert_equal(keys, "10 20 ")
+
     var hosts = SortedSet[String](capacity=4)
-    _ = hosts.insert("b")
-    _ = hosts.insert("a")
-    var all = hosts.open_range_all()
-    _ = hosts.next(all)
-    assert_equal(hosts.key(all), "a")
-    hosts.close_range(all^)
+    assert_true(hosts.is_empty())
+    assert_equal(hosts.capacity(), 4)
+    assert_true(hosts.insert("c"))
+    assert_true(hosts.insert("a"))
+    assert_true(hosts.insert("b"))
+    assert_true(not hosts.insert("a"))  # already there
+    assert_true(hosts.contains("b"))
+
+    var first = hosts.open_range("a", "c")  # keys "a" <= k < "c"
+    var names = String()
+    while hosts.next(first):
+        names += hosts.key(first)
+    hosts.close_range(first^)
+    assert_equal(names, "ab")
+
+    var tail = hosts.open_range_from("b")  # keys "b" <= k
+    _ = hosts.next(tail)
+    assert_equal(hosts.key(tail), "b")
+    hosts.close_range(tail^)
+
+    assert_true(hosts.remove("a"))
+    assert_true(not hosts.contains("a"))
+    var rest = hosts.open_range_all()
+    _ = hosts.next(rest)
+    assert_equal(hosts.key(rest), "b")
+    hosts.close_range(rest^)
 ```
 
 ## Build files

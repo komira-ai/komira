@@ -8,7 +8,7 @@ MANIFEST_SHA256 = {
     "../atomic_alias/mopm.toml": "397daeb6e28dc079575eeb7efc7155ab0afc5eecf3a9c888e95201b1fe5e3f7c",
     "mopm-toolchain.toml": "6ce400c706ab5b64376ca561ee1f1eaf1edcea19279cce60fe7510fc218d7249",
     "mopm.lock": "e3adcbe71c31b730a422f1a97a2f60494dc11b544a215bcc1abe996fcd7062a4",
-    "mopm.toml": "d349a01f68c7df56e84011d3760c4a8939bea39d099992fd29c7bae63612c8b8",
+    "mopm.toml": "2bfb7cf9fa4b3adb0e6bac637fa6da32c6376c6e72b1f4ed06a0ca88459f9eac",
 }
 GRAPH_JSON = r'''{
   "unit_graph": 6,
