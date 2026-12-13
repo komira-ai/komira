@@ -92,8 +92,8 @@ test "a page whose first line is not the question is refused" {
     try expectOne("# A\n\n" ++ SHOW_EXAMPLE ++ SHOW_EXPECTED, "p.md:1: the first line is not \"# How do I a?\"");
     try expectRefusals("", &FILES, &.{
         "p.md:1: the first line is not \"# How do I a?\"",
-        "p.md: example.py is a file every task page shows and no <!-- include example.py --> shows it",
-        "p.md: expected_output.txt is a file every task page shows and no <!-- include expected_output.txt --> shows it",
+        "p.md: example.py is a file every task page shows: a page with no include links it, [example.py](example.py)",
+        "p.md: expected_output.txt is a file every task page shows: a page with no include links it, [expected_output.txt](expected_output.txt)",
     });
 }
 
@@ -262,4 +262,56 @@ test "a near miss of a profile's fence word is refused by name, naming the word 
 
 test "a typescript page's text fence after code needs an include or a reason, as a python page's does" {
     try expectOneTs(HEAD ++ TS_SHOW_EXAMPLE ++ "\n```text\n1\n```\n\n" ++ SHOW_EXPECTED, "p.md:11: " ++ TYPED);
+}
+
+// ---- a page with no include links its files ------------------------------------
+
+const TS_LINKED = HEAD ++ "The program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt).\n\n## Notes\n\n- A note.\n";
+
+test "a typescript page with no include that links example.ts and expected_output.txt passes, probes or not" {
+    try expectRefusalsFor(typescript(), TS_LINKED, &TS_FILES, &.{});
+    const files = TS_FILES ++ [_]page.File{ .{ .name = "probe_x.ts", .data = "export {};\n" }, .{ .name = "probe_x.error.txt", .data = "Error: no\n" } };
+    try expectRefusalsFor(typescript(), TS_LINKED, &files, &.{});
+    // The links may be on lines of their own, in a list, or as reference definitions.
+    try expectRefusalsFor(typescript(), HEAD ++ "- [The program](example.ts)\n\n[out]: expected_output.txt\n\nIt prints [this][out].\n", &TS_FILES, &.{});
+}
+
+test "a python page with no include links example.py and expected_output.txt as a typescript page does" {
+    try expectRefusals(HEAD ++ "See [example.py](example.py) and [expected_output.txt](expected_output.txt).\n", &FILES, &.{});
+}
+
+test "a page with no include that links one file is refused, naming the other and the link to write" {
+    try expectRefusalsFor(typescript(), HEAD ++ "The program is [example.ts](example.ts).\n", &TS_FILES, &.{
+        "p.md: expected_output.txt is a file every task page shows: a page with no include links it, [expected_output.txt](expected_output.txt)",
+    });
+    try expectRefusalsFor(typescript(), HEAD ++ "It prints [expected_output.txt](expected_output.txt).\n", &TS_FILES, &.{
+        "p.md: example.ts is a file every task page shows: a page with no include links it, [example.ts](example.ts)",
+    });
+}
+
+test "a link to the file by another spelling, inside code, or in a comment is no link to it" {
+    const unlinked = "p.md: example.ts is a file every task page shows: a page with no include links it, [example.ts](example.ts)";
+    const tail = " and [expected_output.txt](expected_output.txt).\n";
+    const cases = [_][]const u8{
+        HEAD ++ "See [example.ts](./example.ts)" ++ tail,
+        HEAD ++ "See [example.ts](example.ts#L1)" ++ tail,
+        HEAD ++ "See [example.ts](../1-a/example.ts)" ++ tail,
+        HEAD ++ "See [example.py](example.py)" ++ tail,
+        HEAD ++ "See `[example.ts](example.ts)`" ++ tail,
+        HEAD ++ "<!-- [example.ts](example.ts) -->\n\nSee" ++ tail,
+        HEAD ++ "~~~text\n[example.ts](example.ts)\n~~~\n\nSee" ++ tail,
+    };
+    for (cases) |text| try expectRefusalsFor(typescript(), text, &TS_FILES, &.{unlinked});
+}
+
+test "a page with an include shows every file by one: a link does not stand for the other include" {
+    try expectRefusalsFor(typescript(), HEAD ++ TS_SHOW_EXAMPLE ++ "\nIt prints [expected_output.txt](expected_output.txt).\n", &TS_FILES, &.{
+        "p.md: expected_output.txt is a file every task page shows and no <!-- include expected_output.txt --> shows it",
+    });
+}
+
+test "a page that links its files still refuses a code fence that shows no file and a text fence after code" {
+    try expectOneTs(TS_LINKED ++ "\n```typescript\nconst x = 1;\n```\n", "p.md:11: " ++ TS_UNSHOWN);
+    try expectRefusalsFor(typescript(), TS_LINKED ++ "\n<!-- not-tested: shown only -->\n```typescript\nconst x = 1;\n```\n", &TS_FILES, &.{});
+    try expectOneTs(TS_LINKED ++ "\n<!-- not-tested: shown only -->\n```typescript\nconst x = 1;\n```\n\n```text\n1\n```\n", "p.md:16: " ++ TYPED);
 }

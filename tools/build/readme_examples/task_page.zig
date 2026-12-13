@@ -1,7 +1,8 @@
 //! The rules of a task page (`page.md` of a task directory; tasks.zig
 //! checks the directory and the catalogue, docs/tasks/README.md says how a
 //! page is written). A page shows its files through include markers, held
-//! by the same rules, from the same code, as a package README's: the task
+//! by the same rules, from the same code, as a package README's, or, with no
+//! include marker at all, links each file it must show: the task
 //! row of include.zig's rule table for the profile of the tree (profiles.zig;
 //! its files are those of the task directory, named alone; the profile's
 //! program is shown in the profile's fence word and `.txt` in ```text; it

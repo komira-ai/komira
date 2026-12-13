@@ -72,8 +72,12 @@ In each tree (`<ext>` is the form's extension, `.sql`, `.py` or `.ts`):
 - `page.md` is the task's page in that form: its first line is `# ` and the question, then a
   one-line answer, the program, its output, notes, and the related tasks by rank.
 
-A page shows a file through an include marker, on the line directly before a fence, both at the
-start of their lines:
+A page names its example and `expected_output.txt` in one of two ways. A page with no include
+marker links each of them, `[example.ts](example.ts)` and
+`[expected_output.txt](expected_output.txt)`: the file is the source a reader opens, the
+directory's test runs it, and the page holds no copy of it. Every TypeScript page of ranks 1 to 36
+is written so. Any other page shows a file through an include marker, on the line directly before a
+fence, both at the start of their lines:
 
 ````markdown
 <!-- include example.py -->
@@ -83,8 +87,8 @@ start of their lines:
 ````
 
 The fence's word is fixed by the file's extension (`.sql` is `sql`, `.py` is `python`, `.ts` is
-`typescript`, `.txt` is `text`), and the marker names a file of the task directory by its file name. Every page includes
-its form's example and `expected_output.txt`. A fence that shows no file says why on the line before
+`typescript`, `.txt` is `text`), and the marker names a file of the task directory by its file name. A page with an
+include marker includes its form's example and `expected_output.txt`; a link does not stand for one of them. A fence that shows no file says why on the line before
 it, as `<!-- not-tested: <reason> -->`, and the page should say so in its prose too. A fence of any
 form's code word (`sql`, `python`, `typescript` or `mojo`) needs an include or that marker, on every
 page, so a TypeScript page cannot slip in an unchecked Python fence. So does a `text` fence that
@@ -155,7 +159,8 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
   - every entry whose record for the tree's form is `works` or `partial` has a directory;
   - every directory holds the three files and nothing but probe pairs, a probe's error file is one
     line, and only a `partial` form has probes;
-  - every page follows the marker rules above, each include equal to its file byte for byte.
+  - every page follows the marker rules above, each include equal to its file byte for byte, or,
+    with no include marker, links its example and `expected_output.txt`.
 
   It is `tasks-check --profile <form>` of the Zig tool `//tools/build/readme_examples:tool`
   (`task_pages_check`, `tools/build/readme_examples/task_pages.bzl`), which reads the page through
@@ -203,6 +208,16 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
   dependency, declared from the directories, so a pull request that adds or removes a task
   directory changes no file outside the directory and adds no root file. A run that fails is still
   named by its own label, `//<package>:<rank>-<slug>`.
+- In the TypeScript tree each of those runs is a `doc_examples` target of buildrules (rules/docs):
+  a task's lists its directory's `example.ts`, `expected_output.txt` and `page.md`, a probe's its
+  two files, and its run is `run-task-example` over them, so an edit of one directory runs its
+  examples alone. `:docs_check` runs the pages through docblocks with
+  [node/docs/tasks/docs.toml](../../node/docs/tasks/docs.toml) (buildrules `docs_site`): the
+  manifest (every page in its section), every link and anchor of the pages (a link to a task's
+  file must reach a file of its directory), every file of every task directory listed by a run
+  that passed (`example-untested`), and the code blocks of each page. A page with an include
+  marker holds a `typescript` copy of its example, which docs.toml skips with its reason: the
+  directory's run runs the file.
 - `//python/docs/tasks:frames_only` reads the `example.py` of each directory its list names, one
   per line in sorted order, and runs none: it is red when one's code calls a method that reaches
   SQL (`sql`, `register`, `register_<anything>` or `add_sql_binding`), naming the line of the

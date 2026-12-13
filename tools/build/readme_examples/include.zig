@@ -19,7 +19,9 @@
 //!   - Every file the document must show is shown by exactly one include
 //!     (a README: each `.mojo` its library lists; a task page: its profile's
 //!     example, such as `example.py`, and `expected_output.txt`), and no file
-//!     is shown twice.
+//!     is shown twice. A task page with no include at all links each of
+//!     them instead, `[example.ts](example.ts)`: the file is the source, its
+//!     directory's test runs it, and the page holds no copy of it.
 //!   - A fence of one of the kind's code words (`mojo`, `mojo module` too, for
 //!     a README; the word of every profile, profiles.zig, for a task page:
 //!     `sql`, `python`, `typescript` and `mojo`) is an include; a task page
@@ -122,6 +124,11 @@ pub const Kind = struct {
     near: []const Near,
     /// Whether a not-tested reason may stand for an include on such a fence.
     untested_code: bool,
+    /// Whether a document with no include marker may link each file it must
+    /// show, `[<path>](<path>)`, in place of showing it: the file is the
+    /// source and a test runs it, and the page names it (a task page). A
+    /// document with an include shows every such file by one.
+    linked: bool,
     /// The refusal of a code fence that shows no file, after its fence.
     code_rule: []const u8,
     /// Where the files are listed, as the refusal of an unlisted include
@@ -149,6 +156,7 @@ pub const README = Kind{
     .codes = &.{"mojo"},
     .near = &.{},
     .untested_code = false,
+    .linked = false,
     .code_rule = "every example of a source-first README is a file of examples/, shown by <!-- include examples/<name>.mojo --> on the line before its fence",
     .unlisted = "no such example: the library's readme_examples (its BUCK file) lists no",
     .unshown = "is listed in readme_examples",
@@ -204,6 +212,7 @@ fn TaskRow(comptime i: usize) type {
             .codes = &TASK_CODES,
             .near = &TASK_NEAR,
             .untested_code = true,
+            .linked = true,
             .code_rule = "put <!-- include <file> --> or <!-- not-tested: <reason> --> on the line before it",
             .unlisted = "the task directory has no",
             .unshown = "is a file every task page shows",
@@ -260,6 +269,9 @@ pub const Checked = struct {
     fillable: bool,
     /// How many listed files an include shows.
     shown: usize,
+    /// How many files the document must show it links in place of an
+    /// include (a document with no include, of a kind that may).
+    linked: usize = 0,
 };
 
 const Refusal = struct { line: usize, text: []const u8 };
@@ -554,12 +566,14 @@ pub fn check(alloc: Allocator, kind: *const Kind, text: []const u8, display: []c
     @memset(included, false);
     var fills = std.ArrayList(Fill).empty;
     var fillable = true;
+    var any_include = false;
 
     for (try md.htmlComments(alloc, lines, mask)) |cm| {
         const i = cm.open_line;
         const at = i + 1;
         const body = commentText(lines[i]);
         if (markers.marker(lines[i], MARKERS.include)) |path| {
+            any_include = true;
             const k_fence = fenceAt(fences, i + 1) orelse {
                 try c.refuse(at, "the include of {s} is not on the line just before a fence", .{path});
                 fillable = false;
@@ -655,14 +669,26 @@ pub fn check(alloc: Allocator, kind: *const Kind, text: []const u8, display: []c
         }
     }
 
+    // A document with no include, of a kind that may, links each file it
+    // must show instead; one with an include shows each by one.
+    const by_link = kind.linked and !any_include;
+    const links = if (by_link) try md.relativeLinks(alloc, lines) else &[_]md.Link{};
     var shown: usize = 0;
+    var linked: usize = 0;
     for (listed, shown_at) |l, at| {
         if (at != 0) {
             shown += 1;
             continue;
         }
         const must = if (extOf(kind, l.path)) |e| e.shown or isRequired(kind, l.path) else kind.show_unknown;
-        if (must) try c.refuse(null, "{s} {s} and no <!-- include {s} --> shows it", .{ l.path, kind.unshown, l.path });
+        if (!must) continue;
+        if (!by_link) {
+            try c.refuse(null, "{s} {s} and no <!-- include {s} --> shows it", .{ l.path, kind.unshown, l.path });
+        } else if (linksTo(links, l.path)) {
+            linked += 1;
+        } else {
+            try c.refuse(null, "{s} {s}: a page with no include links it, [{s}]({s})", .{ l.path, kind.unshown, l.path, l.path });
+        }
     }
     for (listed) |l| {
         const e = extOf(kind, l.path) orelse continue;
@@ -680,7 +706,17 @@ pub fn check(alloc: Allocator, kind: *const Kind, text: []const u8, display: []c
         .filled = if (fillable) try render(alloc, text, sp, fills.items) else text,
         .fillable = fillable,
         .shown = shown,
+        .linked = linked,
     };
+}
+
+/// Whether one of `links` is to `path` itself: the target is the path,
+/// with no `./`, no anchor and no query.
+fn linksTo(links: []const md.Link, path: []const u8) bool {
+    for (links) |l| {
+        if (std.mem.eql(u8, l.target, path)) return true;
+    }
+    return false;
 }
 
 fn isCodeWord(kind: *const Kind, word: []const u8) bool {
