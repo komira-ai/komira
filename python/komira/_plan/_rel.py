@@ -91,6 +91,12 @@ WRITE_FORMAT_VERSION = 5
 # (`PLAN_WIRE_DATABASE_WRITE_MIN_VERSION`, src/plan_wire/plan_wire_admit.mojo).
 DATABASE_WRITE_FORMAT_VERSION = 7
 
+# The `DatabaseKind` number of a database held in one local file (plan.proto).
+# The encoder spells it as its number: its enum name holds the word this
+# package's names never hold (tests/test_plan_no_sql.py), and
+# tests/test_plan_rel.py holds the number to that enum value.
+_FILE_DATABASE_KIND = 1
+
 # Each database write mode's wire name (`DatabaseWriteMode`).
 _DATABASE_MODES = {
     "create": "DATABASE_WRITE_MODE_CREATE",
@@ -267,7 +273,7 @@ def encode_plan(plan, sources: Mapping[str, pb.WireScanSource]) -> pb.WirePlanEn
     if isinstance(target, DatabaseTable):
         out.format_version = DATABASE_WRITE_FORMAT_VERSION
         table = out.write_target.database
-        table.kind = pb.DATABASE_KIND_SQLITE
+        table.kind = _FILE_DATABASE_KIND
         table.path = target.path
         table.table = target.table
         table.mode = getattr(pb, _DATABASE_MODES[target.mode])

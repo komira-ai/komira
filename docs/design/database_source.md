@@ -565,6 +565,7 @@ From the declared type, by DuckDB's rules
 | declared type contains | komira type |
 |---|---|
 | `INT` | BIGINT |
+| `BOOL` | BIGINT (the pinned DuckDB 1.5.6 does this, and the DuckDB 1.4 page does not list it) |
 | `CHAR`, `CLOB` or `TEXT` | VARCHAR |
 | `BLOB`, or no declared type | BLOB |
 | `REAL`, `FLOA`, `DOUB`, `DEC` or `NUM` | DOUBLE |
