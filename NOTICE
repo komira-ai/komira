@@ -3,8 +3,9 @@ Licensed under the Apache License, Version 2.0 (see LICENSE).
 
 This file records third-party material that text committed to this repository
 is derived from, the third-party code compiled into the native files of the
-Python wheel, and, in its last section, the third-party runtime that the
-wheel carries and the conda packages built from this repository depend on.
+Python wheel, the third-party runtime that the wheel carries and the conda
+packages built from this repository depend on, and, in its last section, the
+third-party code a static Mojo program carries.
 Material that
 is only built or tested against (the C and C++ libraries of third_party/, the
 toolchains) is fetched from pinned archives at build time and is not
@@ -151,7 +152,7 @@ items 1 to 6 is inside it as well, under the same notices. The owners' own share
 carried by their conda packages
 (docs/design/wheel_licence_audit.md lists every native file of the wheel). The
 other native code is komira's own, except the three Mojo runtime libraries the
-wheel carries, which are Modular's (the last section). Redistributed here in
+wheel carries, which are Modular's (the section on the Mojo runtime). Redistributed here in
 binary form, with the notices their licenses require.
 
 1. snappy 1.3.1, statically linked into `libkomira_compression_native.so.1`.
@@ -374,3 +375,88 @@ conda package carries only LICENSE.
 
 `mojo_bundle` outputs (tools/build/package), such as the base image under
 packaging/images, also carry the Mojo runtime libraries in their `lib/`.
+
+Static programs: what a static Mojo program carries
+---------------------------------------------------
+
+A program built with `mojo_binary(static = True)` (tools/build/mojo/static.bzl;
+docs/design/static_mojo_programs.md) is one file. No wheel or conda package
+carries one; a program that ships as one file carries, in binary form, the
+code below, under these notices. It carries no file of Modular's binary
+package: none of the three Mojo runtime libraries of the section above.
+
+1. The static Mojo runtime, third_party/mojo_compiler_rt/static_rt.c. komira's
+   own file, Apache-2.0, except the functions derived from Modular's
+   published runtime source at the tag mojo/v1.1.0 (the file's header names
+   them and says what was changed), which are under the Apache License
+   v2.0 with LLVM Exceptions. The exception lets object code that embeds
+   parts of the software be redistributed without the conditions of sections
+   4(a), 4(b) and 4(d) of the License; it is recorded here regardless. The
+   source file keeps Modular's notice:
+
+       Copyright (c) 2026, Modular Inc. All rights reserved.
+
+   The license text, as Modular's repository states it at that tag, is
+   third_party/mojo_compiler_rt/LICENSE.modular.
+
+2. musl, the C library the Zig toolchain ships (zig 0.12.0, pinned in
+   tools/build/platforms/table.bzl), linked statically. MIT. Its COPYRIGHT
+   file:
+
+       musl as a whole is licensed under the following standard MIT license:
+
+       Copyright © 2005-2020 Rich Felker, et al.
+
+       Permission is hereby granted, free of charge, to any person obtaining
+       a copy of this software and associated documentation files (the
+       "Software"), to deal in the Software without restriction, including
+       without limitation the rights to use, copy, modify, merge, publish,
+       distribute, sublicense, and/or sell copies of the Software, and to
+       permit persons to whom the Software is furnished to do so, subject to
+       the following conditions:
+
+       The above copyright notice and this permission notice shall be
+       included in all copies or substantial portions of the Software.
+
+       THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+       EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+       MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+       IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+       CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+       TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+       SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+   The file goes on to name musl's contributors and the parts derived from
+   other projects (under licenses it names as compatible); it is
+   lib/libc/musl/COPYRIGHT of the pinned zig archive.
+
+3. Zig's compiler runtime (compiler_rt), which every link by the Zig toolchain
+   adds. MIT:
+
+       Copyright (c) Zig contributors
+
+       Permission is hereby granted, free of charge, to any person obtaining a copy
+       of this software and associated documentation files (the "Software"), to deal
+       in the Software without restriction, including without limitation the rights
+       to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+       copies of the Software, and to permit persons to whom the Software is
+       furnished to do so, subject to the following conditions:
+
+       The above copyright notice and this permission notice shall be included in
+       all copies or substantial portions of the Software.
+
+       THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+       IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+       FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+       AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+       LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+       OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+       THE SOFTWARE.
+
+   It is the LICENSE of the pinned zig archive.
+
+The program's own code is compiled from komira's Mojo and the Mojo standard
+library, which Modular publishes under the Apache License v2.0 with LLVM
+Exceptions (the exception above applies to what the compiler embeds of it).
+A static program's closure holds no C library of the earlier sections yet: a
+closure that links one is refused when it is built.

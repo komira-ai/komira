@@ -74,20 +74,43 @@ def _os_error(rc: Int) -> OsError:
     return OsError(errno, text + " (os error " + String(errno) + ")")
 
 
-def _open_dir_path(path: String) -> Int32:
+def _dir_path(path: String, pass_only: Bool) -> Int32:
     var p = path
     # SAFETY: `p` pins the NUL-terminated path for the synchronous call.
     return external_call["komira_hostkeeper_hook_open_dir_path", Int32](
-        p.as_c_string_slice().unsafe_ptr()
+        p.as_c_string_slice().unsafe_ptr(), Int32(1) if pass_only else Int32(0)
     )
 
 
-def _open_dir_at(dirfd: Int32, name: String) -> Int32:
+def _dir_at(dirfd: Int32, name: String, pass_only: Bool) -> Int32:
     var n = name
     # SAFETY: `n` pins the NUL-terminated name for the synchronous call.
     return external_call["komira_hostkeeper_hook_open_dir_at", Int32](
-        dirfd, n.as_c_string_slice().unsafe_ptr()
+        dirfd,
+        n.as_c_string_slice().unsafe_ptr(),
+        Int32(1) if pass_only else Int32(0),
     )
+
+
+def _open_dir_path(path: String) -> Int32:
+    """The folder `path`, opened read-only: it can be locked and synced."""
+    return _dir_path(path, False)
+
+
+def _open_dir_at(dirfd: Int32, name: String) -> Int32:
+    """The folder `name` of `dirfd`, opened read-only."""
+    return _dir_at(dirfd, name, False)
+
+
+def _pass_dir_path(path: String) -> Int32:
+    """The folder `path`, opened for search alone: it can be looked at and
+    opened in, and needs no right to list it."""
+    return _dir_path(path, True)
+
+
+def _pass_dir_at(dirfd: Int32, name: String) -> Int32:
+    """The folder `name` of `dirfd`, opened for search alone."""
+    return _dir_at(dirfd, name, True)
 
 
 def _open_file_at(dirfd: Int32, name: String, how: Int32) -> Int32:
@@ -155,6 +178,11 @@ def _unlinkat(dirfd: Int32, name: String) -> Int32:
 
 def _fsync(fd: Int32) -> Int32:
     return external_call["komira_hostkeeper_hook_fsync", Int32](fd)
+
+
+def _fsync_dir_at(dirfd: Int32) -> Int32:
+    """Syncs the folder `dirfd`, which may be open for search alone."""
+    return external_call["komira_hostkeeper_hook_fsync_dir_at", Int32](dirfd)
 
 
 def _sync_all(fd: Int32) -> Int32:
