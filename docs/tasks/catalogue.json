@@ -1042,14 +1042,11 @@
     "slug": "add-days-date-take-difference-dates",
     "category": "Time",
     "question": "How do I add days to a date or take the difference between dates?",
-    "status": "partial",
-    "issues": [
-      "komira-ai/komira#2388"
-    ],
+    "status": "works",
     "forms": {
-      "sql": {"status": "partial", "issues": ["komira-ai/komira#2388"]},
+      "sql": {"status": "works"},
       "python": {"status": "partial"},
-      "typescript": {"status": "partial", "issues": ["komira-ai/komira#2388"]},
+      "typescript": {"status": "partial"},
       "mojo": {"status": "not-shown", "reason": "no Mojo library a user can install runs a query yet"}
     }
   },

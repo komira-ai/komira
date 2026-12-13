@@ -6,9 +6,11 @@ and no shared library. Today `mojo_binary` cannot make that file. It links Modul
 library `libKGENCompilerRTShared.so` and glibc, and its runnable directory carries the runtime
 libraries in `lib/` (tools/build/mojo/README.md, "Outputs and the runnable directory").
 
-This page designs a static link mode for `mojo_binary`. It is a design: nothing here is built yet.
-Every package, target, tool and attribute it names that does not exist today is marked (new) where
-it first appears.
+This page designs a static link mode for `mojo_binary`. Step 1 of section 9 is built: the static
+runtime (`third_party/mojo_compiler_rt`), `rt_entries`, `static_elf`, `mojo_binary(static = True)`
+on linux-x86_64 for closures with no C library, and the fixtures of `tools/build/examples/static`.
+The rest is design. Every package, target, tool and attribute it names that did not exist when it
+was written is marked (new) where it first appears.
 The page first gives the end state, then the measurements it rests on, then how each part works,
 then the order of work. Each step is one pull request, and each step writes its tests first.
 
@@ -161,11 +163,12 @@ farm (section 4.4).
 
 `//third_party/mojo_compiler_rt` (new) holds:
 
-- `static_rt.c`: the 12 entry points, in C. It is built by the prelude's `cxx_library` with
-  `toolchains//:cxx`, as komira builds its C today (zig's clang, tools/build/mojo/README.md, "C and
-  C++"), for the musl triple of the platform (section 4.1). It needs no C++ library.
-- `BUCK`: the `cxx_library` `:mojo_compiler_rt`, the entry-point list `:entries` (section 3.3) and
-  its tests.
+- `static_rt.c`: the 12 entry points, in C. It is built by `mojo_static_runtime`
+  (tools/build/mojo/static.bzl): the pinned zig compiles it for the musl triple of the platform
+  (section 4.1) and archives it. Not the prelude's `cxx_library`: `toolchains//:cxx` compiles for
+  the glibc triple until step 2 builds C for musl. It needs no C++ library.
+- `BUCK`: the archive `:mojo_compiler_rt`, the entry-point list `entries.tsv` (section 3.3) and
+  its golden, `:entries_golden`.
 - `README.md`: the table of section 3.2, the pinned tag the copied code comes from, and how to
   re-check it at a pin bump.
 - `LICENSE.modular`: the Apache-2.0 text with the LLVM exceptions, as Modular's repository root
@@ -185,7 +188,7 @@ struct of a pointer and a `size_t` (INFERRED from the two ABIs; the behaviour te
 | `AsyncRT_GetOrCreateCPUDevice` | returns the address of one static byte: a device handle that never runs work | no thread pool is started. Modular's library starts one when the program starts: a thread pool is the default work queue (`AsyncRT/include/AsyncRT/Runtime/CPUDevice.h:143`) |
 | `AsyncRT_GetCurrentCPUDevice` | returns null: no thread of this program belongs to a device | none for these callers: Modular's returns null too on a thread the pool did not start (`AsyncRT.cpp:151-153`) |
 | `AsyncRT_ReleaseCPUDevice` | does nothing with the static handle | |
-| `GetOrCreateGlobal`, `DestroyGlobals` | a table under one mutex: a name is looked up by its bytes; `init` runs once per name, under the lock; a null `init` returns null; a null result of `init` is not stored; `DestroyGlobals` calls each `destroy` in the reverse order of creation, as `GlobalTable` does (`GlobalTable.cpp`, "LIFO destruction order") | Modular's table is lock-free for its first 4096 names. komira's takes a lock on each call. INFERRED: the standard library calls it when a global is first used, not per operation |
+| `GetOrCreateGlobal`, `DestroyGlobals` | a table of at most 4096 names under one recursive mutex (a 4097th name stops the program with a message): a name is looked up by its bytes; `init` runs once per name, under the lock, and when it creates the same name in turn, the value made first is kept and the other passed to `destroy`; a null `init` returns null; a null result of `init` is not stored; `DestroyGlobals` calls each `destroy` in the reverse order of creation, as `GlobalTable` does (`GlobalTable.cpp`, "LIFO destruction order") | Modular's table is lock-free for its first 4096 names. komira's takes a lock on each call. INFERRED: the standard library calls it when a global is first used, not per operation |
 | `SetArgV`, `GetArgV` | `System.cpp:65-105` with `std::vector` and `std::string` replaced by one allocation of `{pointer, length}` pairs over the `argv` the C start code passes, which lives as long as the process | the strings are not copied |
 | `GetStackTrace` | returns 0: no trace | none by default: Modular's returns 0 too unless the configuration key `max-debug.stack-trace-on-error` is set, through `MODULAR_DEBUG` or `modular.cfg` (`System.cpp:132-151`, `Support/lib/Configuration.cpp:353-365`). A static program reads neither: its configuration is flags (rule S2) |
 | `PrintStackTraceOnFault` | does nothing | a fault ends the program by the signal's default action, with no stack trace printed. Modular's installs LLVM's handler, which prints one |
@@ -196,8 +199,8 @@ reach it. It carries one `FFI-BOUNDARY` comment at its top, as rule M9 asks of F
 compiled Mojo calls it by C name:
 
 - who calls: the compiler and the standard library, never komira's Mojo code by name. A
-  `komira//tools/build/lint` rule refuses an `external_call["KGEN_CompilerRT_` in `src/`
-  (INFERRED: none exists today; step 1 adds the rule with its negative fixture);
+  `komira//tools/build/lint` rule, `runtime_entry` of `//:pointer_lint`, refuses an
+  `external_call["KGEN_CompilerRT_` in `src/`;
 - memory from `AlignedAlloc` is freed by `AlignedFree`, by the same program;
 - a global's value is owned by the table from `init` until `DestroyGlobals`, which calls its
   `destroy`;
@@ -211,7 +214,7 @@ Every static link runs a check before the link: `rt_entries`, a Zig tool
 runtime's archive. It is red when the object imports a name that one of the pinned runtime
 libraries of the toolchain defines (`komira//tools/build/toolchains:mojo_runtime`, read with the
 ELF symbol reader of `tools/build/native/native_elf.zig`) and the archive does not define. The message
-names the program, the entry point, and, from the table in `:entries`, the source file of the
+names the program, the entry point, and, from the table `entries.tsv`, the source file of the
 pinned tag that defines it:
 
 ```
@@ -225,10 +228,12 @@ lacks turns every static program that imports it red, by name, before the linker
 depend on which programs exist: the reference list is read from the pinned runtime libraries, not
 from a list kept by hand.
 
-The pin bump also moves one golden: `:entries` lists each entry point `static_rt.c` defines with
-its source file and line at the pinned tag. A test compares it with the fixture objects of step 1
-(the union of the runtime names they import) and with the archive's defined names, and fails on any
-difference in either direction (rule T19). A pin bump that changes a copied function's source
+The pin bump also moves one golden: `entries.tsv` lists every entry point the pinned runtime
+libraries define, with its source file and line at the pinned tag, and marks the ones `static_rt.c`
+defines. `:entries_golden` compares the marked rows with the fixture objects of step 1 (the union
+of the runtime names they import) and with the archive's defined names, and the whole list with
+the names the runtime libraries define, and fails on any difference in either direction (rule
+T19). A pin bump that changes a copied function's source
 changes the golden's line, and the reviewer reads the change.
 
 ## 4. The link
@@ -327,10 +332,10 @@ touches the host's real files). Every target and fixture this table names is new
 | test | what it proves | step |
 |---|---|---|
 | `static_elf` validation of every static program | the file is an ELF executable for the platform's CPU with no `PT_INTERP`, no `PT_DYNAMIC` and so no `DT_NEEDED`; a Zig tool (new) that adds a program-header reader to `tools/build/native/native_elf.zig`, which reads symbols and `DT_NEEDED` today; not `file` or `readelf` (rule B4). Its negative fixture: the ordinary `hello`, refused for its interpreter and its 3 `NEEDED` entries (MEASURED: `libKGENCompilerRTShared.so`, `libpthread.so.0`, `libc.so.6`) | 1 |
-| `[run_check]` of `//tools/build/examples/static:hello` and the fixtures `globals`, `argv`, `alloc` | the program runs from its runnable directory, which has no `lib/`; each fixture asserts one row of section 3.2 by its output: two lookups of one global give one pointer and `destroy` runs in reverse order at exit; `argv` round-trips; `alloc` of alignment 0, 8, 64 and 4096 gives aligned addresses | 1 |
+| `[run_check]` of `//tools/build/examples/static:hello` and the fixtures `globals`, `argv`, `alloc`, `raises` | the program runs from its runnable directory, which has no `lib/`; each fixture asserts one row of section 3.2 by its output: two lookups of one global give one pointer and `destroy` runs in reverse order at exit; `argv` round-trips; `alloc` of alignment 0, 8, 64 and 4096 gives aligned addresses | 1 |
 | `maps` fixture | the running program reads `/proc/self/maps` and prints each file-backed mapping; its expected output is its own path only: no shared object is mapped, on a host that has `ld.so` and `libc.so.6` | 1 |
 | `rt_entries` negative fixtures | a program that uses the standard library's tasks is refused naming `KGEN_CompilerRT_AsyncRT_Execute` and its file (rule T15); a closure that declares `dlopen` is refused at analysis naming the soname | 1 |
-| `:entries` golden | the defined names equal the fixtures' imports and the golden (section 3.3) | 1 |
+| `:entries_golden` | the defined names equal the fixtures' imports and the golden (section 3.3) | 1 |
 | `//src/job_supervisor:job_supervisor_main_static` | the service of section 2 links static with its C libraries built for musl, and `static_elf` passes | 2 |
 | `static_pid1` | a Zig runner starts the program as PID 1 of a new PID namespace; the program starts a child that starts a grandchild and exits; the runner sends SIGTERM; the program reaps the orphan (no zombie is left in the namespace, read from `/proc`), forwards SIGTERM to its job and exits with its stated code | 3 |
 | `static_root_integration` | a farm job in an image that holds only the program (no `ld.so`, no `libc.so`, no shell) runs it, as PID 1 of the container, and the job's result is the program's output and exit status | 3 |
@@ -419,7 +424,7 @@ that page asks komira to design) builds against step 1: its fixture program uses
 
 | step | what | where | tests (first) | what it proves |
 |---|---|---|---|---|
-| 1 | `static_rt.c`, `:entries`, `rt_entries`, `static_elf`; `mojo_binary(static = ...)` on linux-x86_64 for closures with no C library (a closure with one is refused at analysis by name until step 2), the `dlopen` and macOS refusals; `NOTICE` and the audit | `third_party/mojo_compiler_rt`, `tools/build/mojo`, `tools/build/native`, `tools/build/examples/static` | the rows of section 5 marked 1 | a Mojo program is one static file that runs with no library mapped, and a pin bump that adds an entry point fails by name |
+| 1 | `static_rt.c`, `entries.tsv`, `rt_entries`, `static_elf`; `mojo_binary(static = ...)` on linux-x86_64 for closures with no C library (a closure with one is refused at analysis by name until step 2), the `dlopen` and macOS refusals; `NOTICE` and the audit | `third_party/mojo_compiler_rt`, `tools/build/mojo`, `tools/build/native`, `tools/build/examples/static` | the rows of section 5 marked 1 | a Mojo program is one static file that runs with no library mapped, and a pin bump that adds an entry point fails by name |
 | 2 | The `static_zig_triple` column; the C libraries of a static closure built for musl, with s2n-tls's probes run for musl; the C refusal of step 1 removed | `tools/build/platforms`, `tools/build/mojo`, `third_party/s2n-tls`, `third_party/aws-lc` | `job_supervisor_main_static` links and `static_elf` passes; the s2n-tls and aws-lc known-answer and handshake examples pass in their musl build | a service-size program with TLS, HTTP and processes is static |
 | 3 | `static_pid1` and its Zig runner; `static_root_integration` | `tools/build/mojo/static`, `src/job_supervisor` | the two rows of section 5 | the program is a container's init and runs in a root with nothing else |
 | 4 | Static program bundles: `mojo_bundle`, `bundle_tarball` and `oci_image` accept a static binary and carry no `lib/` | `tools/build/package` | the package formats test (section 16 of tools/build/tests/README.md) for a static hello | a static program ships with the existing formats |
@@ -436,7 +441,7 @@ Steps 2 and 3 can run at the same time once step 1 has merged.
    integration target stays a held step.
 2. **The pin.** `mojo/v1.2.0` is the newest published tag; the toolchain pins 1.1.0 (tools/build/platforms/
    table.bzl). Every file this page copies from is byte-identical at the two tags (section 2), so
-   the choice does not change the design; `:entries` names the tag of the pin it is built at.
+   the choice does not change the design; `entries.tsv` names the tag of the pin it is built at.
 3. **A stack trace on a fault.** The static runtime prints none (section 3.2). If an operator
    needs one, a later change can install komira's own handler; this page does not design it.
 4. **Programs that need the standard library's tasks.** They are refused (section 3.3). Serving
