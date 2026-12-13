@@ -117,7 +117,9 @@ Mojo keyword such as `import`), or two bundled files with one basename
 (`google/rpc/status.proto` beside `google/cloud/run/v2/status.proto`), which
 the flat package cannot hold apart. A generated file whose stem is not a module name and is not renamed is
 refused, and so is a `module_names` entry for a file the target does not
-generate; two files generating one module are refused as before.
+generate; two files generating one module are refused as before. The check
+is `check_module_names` of tools/build/mojo/proto.bzl, which
+mojo_proto_library's `module_names` shares.
 
 Runtime. `deps` is required and non-empty, and nothing is added to it: the
 generated code imports its runtime (proto_codec, wkt, and with
@@ -141,17 +143,19 @@ load(
     "@komira//tools/build/mojo:proto.bzl",
     "MojoProtoToolchainInfo",
     "PARTS_DIR",
+    "PLUGIN_LIST_SEPARATOR",
     "ProtoSrcsInfo",
+    "check_module_names",
     "check_proto_import_name",
     "generate_proto_dir",
+    "module_names_opt",
     "proto_closure",
     "select_generated",
     "stage_proto_srcs",
 )
 
-# protoc-gen-mojo's list separator (tools/build/proto-codegen/src/lib.rs,
-# LIST_SEPARATOR) and the generated layout probe (emit.rs, LAYOUT_PROBE_FILE).
-_LIST_SEPARATOR = "+"
+# The generated layout probe (tools/build/proto-codegen/src/emit.rs,
+# LAYOUT_PROBE_FILE).
 _LAYOUT_PROBE = "_layout_probe.mojo"
 
 # Values of `protocol`.
@@ -165,44 +169,11 @@ def _check_items(ctx, attr, items):
                 ctx.label,
                 attr,
                 item,
-                _LIST_SEPARATOR,
+                PLUGIN_LIST_SEPARATOR,
             ))
         if item in seen:
             fail("{}: `{}` names `{}` twice".format(ctx.label, attr, item))
         seen[item] = True
-
-_MODULE_NAME = "^[A-Za-z_][A-Za-z0-9_]*$"
-
-# Mojo keywords: an identifier no import can name. The plugin refuses the
-# same list (proto-codegen's mojo_names.rs `KEYWORDS`); this one reports it
-# at analysis, against the target's own attribute.
-_MOJO_KEYWORDS = [
-    "alias", "and", "as", "async", "await", "break", "comptime", "continue",
-    "def", "del", "elif", "else", "except", "False", "fieldwise_init",
-    "finally", "fn", "for", "from", "global", "if", "import", "in", "is",
-    "lambda", "mut", "None", "nonlocal", "not", "or", "out", "owned", "pass",
-    "raise", "raises", "read", "ref", "return", "self", "struct", "trait",
-    "True", "try", "var", "while", "with", "yield",
-    "imm", "deinit",
-]
-
-def _is_module_name(m):
-    return regex_match(_MODULE_NAME, m) and m not in _MOJO_KEYWORDS
-
-def _check_module_names(ctx, generate, module_names):
-    for p, m in module_names.items():
-        if p not in generate:
-            fail("{}: `module_names` names `{}`, which this target does not generate".format(ctx.label, p))
-        if not _is_module_name(m) or m in ["__init__", _LAYOUT_PROBE[:-len(".mojo")]]:
-            fail("{}: `module_names` gives `{}` the module `{}`, which is not a Mojo module name the generated package can hold".format(ctx.label, p, m))
-        if _LIST_SEPARATOR in p or "," in p or ":" in p:
-            fail("{}: `module_names` path `{}` holds `{}`, `,` or `:`, which the plugin option cannot carry".format(ctx.label, p, _LIST_SEPARATOR))
-    for p in generate:
-        if p in module_names:
-            continue
-        stem = p.rsplit("/", 1)[-1][:-len(".proto")]
-        if not _is_module_name(stem):
-            fail("{}: `{}` would be generated as module `{}`, which is not a Mojo module name: give it one in `module_names`".format(ctx.label, p, stem))
 
 def _gcp_client_gen_impl(ctx):
     ptc = ctx.attrs.proto_toolchain[MojoProtoToolchainInfo]
@@ -232,7 +203,7 @@ def _gcp_client_gen_impl(ctx):
     generate, names = select_generated(ctx, own_paths, dep_paths, module_names)
     if not generate:
         fail("{}: nothing to generate: `protos` and `bundle_only` are both empty".format(ctx.label))
-    _check_module_names(ctx, generate, module_names)
+    check_module_names(ctx, generate, module_names, ["__init__", _LAYOUT_PROBE[:-len(".mojo")]])
     if _LAYOUT_PROBE in names:
         fail("{}: a .proto generates `{}`, the layout probe's name".format(ctx.label, _LAYOUT_PROBE))
 
@@ -244,13 +215,13 @@ def _gcp_client_gen_impl(ctx):
         "gcp=true",
     ]
     if ctx.attrs.roots:
-        opt.append("roots=" + _LIST_SEPARATOR.join(ctx.attrs.roots))
+        opt.append("roots=" + PLUGIN_LIST_SEPARATOR.join(ctx.attrs.roots))
     if ctx.attrs.methods:
-        opt.append("methods=" + _LIST_SEPARATOR.join(ctx.attrs.methods))
+        opt.append("methods=" + PLUGIN_LIST_SEPARATOR.join(ctx.attrs.methods))
     if module_names:
-        opt.append("module_names=" + _LIST_SEPARATOR.join(["{}:{}".format(p, m) for p, m in sorted(module_names.items())]))
+        opt.append(module_names_opt(module_names))
     if ctx.attrs.omit_fields:
-        opt.append("omit_fields=" + _LIST_SEPARATOR.join(ctx.attrs.omit_fields))
+        opt.append("omit_fields=" + PLUGIN_LIST_SEPARATOR.join(ctx.attrs.omit_fields))
     if ctx.attrs.service_config:
         # The file is an input of the generation action, named by its path
         # in the action's working directory, where protoc runs the plugin.

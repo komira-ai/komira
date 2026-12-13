@@ -23,6 +23,11 @@ package root exports nothing; import from the modules. The main ones:
   that does not convert, or yield NULL for it in `try_mode` (TRY_CAST).
 - `cast_to_varchar_kernels`: integer, float, boolean, dictionary and null
   columns written as strings.
+- `date_add`: `date32_add_months_days` moves a `DATE32` column by a constant
+  number of calendar months (the day of month clamps to the last day of the
+  target month) and then by a constant number of days, raising when a result
+  does not fit `DATE32`; `date32_to_timestamp_us` widens it to microsecond
+  timestamps at midnight. NULL rows stay NULL.
 - `sel_kernels`, `match_fn`, `binary_fn`, `hash_fn` and their `builtin_*`
   conformers: compile-time specialised comparison, arithmetic and hash loops
   over columns and selection vectors; `kleene` and `comparison_kleene`:
@@ -78,6 +83,7 @@ from arrow.primitive_array import PrimitiveArray
 from arrow.string_array import StringArray
 from kernels.cast_string_to_number import cast_string_to_int64, parse_text_float64, parse_text_int64
 from kernels.cast_to_varchar_kernels import cast_int64_to_string
+from kernels.date_add import date32_add_months_days, date32_to_timestamp_us
 from kernels.temporal_extract import date_trunc_date32, extract_day_date32, extract_month_date32, extract_quarter_date32, extract_year_date32, parse_trunc_unit
 
 # 2026-11-04 and 2028-02-29, as days since 1970-01-01.
@@ -97,6 +103,11 @@ assert_equal(months.get(1), 2)
 assert_equal(day_of_month.get(1), 29)
 var month_start = date_trunc_date32(dates, parse_trunc_unit("month"))
 assert_equal(month_start.get(0), 20758)  # 2026-11-01
+
+# One month later, then 3 days later: 2026-12-04 plus 3 days is 2026-12-07.
+var shifted = date32_add_months_days(dates, 1, 3)
+assert_equal(shifted.get(0), 20794)  # 2026-12-07
+assert_equal(date32_to_timestamp_us(dates).get(0), 20761 * 86_400_000_000)
 
 var text = List[String]()
 text.append("42")

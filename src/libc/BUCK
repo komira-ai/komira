@@ -6,12 +6,13 @@ load("@komira//tools/build/package:conda.bzl", "conda_package")
 load(":buildrules.mojo.bzl", "mojo_package")
 
 # The libc and POSIX layer every package shares: one getenv, the access probes and pthread_self, file and
-# memory-map syscall wrappers with the C shim symbols they call, chunked large writes, RAII file descriptor.
+# memory-map syscall wrappers with the C shim symbols they call, chunked large writes, RAII file descriptor,
+# Unix sockets with descriptor passing, pipes and splice.
 #
 # Built with buildrules' `mojo_package` from mopm.toml (README.md, "Build files"). `:lib` is the library
 # file and exists only once every test of tests/ has passed. The C it owns, native/komira_libc_posix.c
-# (fixed-arity wrappers over the POSIX file and memory-map calls: 19 symbols, the only definition of each, and
-# the two memory-map counters), is `[native.komira_libc_posix]` of mopm.toml: `mojo_package` compiles it
+# (fixed-arity wrappers over the POSIX file, memory-map, socket, pipe and splice calls, the only definition of
+# each, and the two memory-map counters), is `[native.komira_libc_posix]` of mopm.toml: `mojo_package` compiles it
 # into `:native_komira_libc_posix` (`libkomira_libc_posix.a`), links it into every test of the package and
 # of the packages that depend on it, and packs it into `:conda` (`lib/libkomira_libc_posix.a`).
 mojo_package(path = ".")

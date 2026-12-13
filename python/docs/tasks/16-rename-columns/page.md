@@ -60,7 +60,7 @@ Output:
 - A name the frame lacks is skipped, as pandas does; pass `errors="raise"` to the pandas-shaped `rename`, or leave the polars-shaped `strict=True` default, to have it refused. Two columns given the same name are refused.
 - `rename(index=...)` renames row labels, and komira frames have no index, so it is refused by name.
 - Not built: `set_axis`, a Series `rename`, `pl.all().name.prefix(...)` and the other `name` namespace methods, and DuckDB's `SELECT * RENAME (...)` (refused by name), the column list of an alias (`FROM t AS x(a, b)`) and `ALTER TABLE ... RENAME COLUMN`. Rename in `SELECT ... AS ...` or with the frame's `rename` instead.
-- A SQL alias is a plain name: a double-quoted identifier such as `AS "Total Amount"` is refused with a syntax error (komira-ai/komira#2382). Give such a name on the frame (`rename(columns={"amount": "Total Amount"})`).
+- A double-quoted SQL alias keeps its case and spaces (`SELECT amount AS "Total Amount" FROM orders`), and `""` inside it is one `"`.
 - `DataFrame.rename` and `add_prefix` are newer than the PyPI release 0.1.1623.
 
 ## Related
