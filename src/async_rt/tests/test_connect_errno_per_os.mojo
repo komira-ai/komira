@@ -8,7 +8,8 @@
 # Each recognises its own value and no other: not the other platform's value
 # for the same errno, not the other two errnos, and not 0 (no error). The
 # test runs on linux x86_64 in the pull request's check and on darwin-arm64
-# in the macOS release set, so each platform's row is held where it applies.
+# in release-macos.yml's build of //release:darwin_src_libs, so each
+# platform's row is held where it applies.
 
 from std.sys.info import CompilationTarget
 from std.testing import assert_equal

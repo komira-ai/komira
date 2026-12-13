@@ -1,8 +1,9 @@
-# The errno values by which `connect_to_listener` (tls_io.mojo) reads a
-# retried non-blocking connect are the platform's own: each is taken here from
-# real sockets on 127.0.0.1 on the platform the test runs on (linux x86_64 in
-# the pull request's check, darwin-arm64 in the macOS release set), never
-# from one platform's table.
+# The predicates by which `connect_to_listener` (tls_io.mojo) reads a
+# retried non-blocking connect's errno (async_rt's socket_io) recognise the
+# platform's own values: each is taken here from real sockets on 127.0.0.1 on
+# the platform the test runs on (linux x86_64 in the pull request's check,
+# darwin-arm64 in release-macos.yml's build of //release:darwin_src_libs),
+# never from one platform's table.
 #
 #   connected    a connect of a socket the listener has accepted reports
 #                EISCONN, which tls_io reads as a finished connect (and as

@@ -53,6 +53,7 @@ from http_core.tls import (
 from .children import PeerGroup, deadline_after_ms, past, tick
 from .cpython import LISTENING, listening_port
 
+
 struct Socket(Movable):
     """A socket file descriptor, closed when dropped. A TlsConnection bound
     to it does not close it, so the Socket must outlive the connection."""
