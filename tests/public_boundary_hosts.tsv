@@ -63,6 +63,7 @@ context7.com	Context7, the documentation index coding agents query, cited by doc
 databricks.com	Databricks documentation cited by docs/design/storage_stack.md
 dremio.com	Dremio documentation cited by docs/design/storage_stack.md
 duckdb.org	DuckDB documentation cited by docs/design/storage_stack.md and docs/design/optimized_plan_udfs.md
+motherduck.com	MotherDuck documentation cited by docs/design/sql_endpoint.md
 pydata.org	pandas documentation cited by docs/design/object_store_urls.md
 pola.rs	polars documentation cited by docs/design/object_store_urls.md
 readthedocs.io	the s3fs and gcsfs documentation cited by docs/design/object_store_urls.md
