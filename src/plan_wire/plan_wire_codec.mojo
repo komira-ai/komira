@@ -162,7 +162,7 @@
 #              CAST, CORRELATED_SUBQUERY, WHEN, AGG_FN, EXTRACT, MATH_FN,
 #              MATH_FN2, SUBSTRING, STRING_OP, STRING_FN, STRING_FN_N, REGEXP,
 #              STRUCT_FIELD, STRUCT_FIELD_IDX, MAP_GET, LIST_GET, JSON_EXTRACT,
-#              WINDOW_FN, UDF_CALL, UDF_APPLY, ROUND_DIGITS
+#              WINDOW_FN, UDF_CALL, UDF_APPLY, ROUND_DIGITS, DATE_ADD
 #   REFUSED    the other 2 — BETWEEN and SORT_KEY. They are tags NO factory
 #              builds a payload for: `Expr` declares no `_between` /
 #              `_sort_key` field, so the only way to construct one is the bare
@@ -409,6 +409,7 @@ from plan_proto.plan import (
     WireWhen,
     WireAggFn,
     WireExtract,
+    WireDateAdd,
     WireMathFn,
     WireMathFn2,
     WireSubstring,
@@ -511,6 +512,7 @@ from plan_expr.expr import (
     EXPR_WHEN,
     EXPR_AGG_FN,
     EXPR_EXTRACT,
+    EXPR_DATE_ADD,
     EXPR_MATH_FN,
     EXPR_MATH_FN2,
     EXPR_SUBSTRING,
@@ -1527,6 +1529,7 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
     var udf_call = List[WireUdfCall]()
     var udf_apply = List[WireUdfApply]()
     var round_digits = List[WireRoundDigits]()
+    var date_add = List[WireDateAdd]()
     var regexp = List[WireRegexp]()
     var struct_field = List[WireStructField]()
     var struct_field_idx = List[WireStructFieldIdx]()
@@ -1822,8 +1825,8 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
         mkk.append(_expr_to_wire(e.map_get_key_ref(), optimized))
         map_get.append(WireMapGet(mpk^, mkk^))
     elif tag == EXPR_LIST_GET:
-        # Arm ordinal, not field number — field 29, arm 28.
-        arm = 28
+        # Arm ordinal, not field number — field 30, arm 29.
+        arm = 29
         # `parent` and `index` are two recursion boxes of the same type in a
         # non-interchangeable order, like `WireMapGet`.
         var lgp = List[WireExpr]()
@@ -1986,6 +1989,14 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
                 e.round_digits_count(),
             )
         )
+    elif tag == EXPR_DATE_ADD:
+        # Arm ordinal, not field number — `date_add` is field 29, arm 28.
+        arm = 28
+        var da_child = List[WireExpr]()
+        da_child.append(_expr_to_wire(e.date_add_child_ref(), optimized))
+        date_add.append(
+            WireDateAdd(da_child^, e.date_add_months(), e.date_add_days())
+        )
     else:
         raise Error(
             PLAN_WIRE_UNSUPPORTED_EXPR_TAG + ": '"
@@ -2000,7 +2011,8 @@ def _expr_to_wire(e: Expr, optimized: Bool) raises -> WireExpr:
         alias_^, in_list^, cast^, corr_subq^, when_^, agg_fn^, extract^,
         math_fn^, math_fn2^, substring^, string_op^, regexp^, struct_field^,
         struct_field_idx^, map_get^, json_extract^, window_fn^,
-        string_fn^, string_fn_n^, udf_call^, udf_apply^, round_digits^, list_get^,
+        string_fn^, string_fn_n^, udf_call^, udf_apply^, round_digits^, date_add^,
+        list_get^,
     )
 
 
@@ -2118,6 +2130,8 @@ def _expr_tag_of_arm(arm: Int) raises -> UInt8:
     if arm == 27:
         return EXPR_ROUND_DIGITS
     if arm == 28:
+        return EXPR_DATE_ADD
+    if arm == 29:
         return EXPR_LIST_GET
     if arm == 0:
         raise _malformed(
@@ -2603,6 +2617,16 @@ def _expr_from_wire(w: WireExpr, ctx: _DecodeCtx) raises -> Expr:
             rd_op,
             _one_expr(rd.child, "WireRoundDigits.child", ctx),
             rd.digits,
+        )
+    if tag == EXPR_DATE_ADD:
+        if not w.date_add:
+            raise _malformed("EXPR_DATE_ADD with no date_add payload")  # cov: unreachable the generated decoder sets the oneof case with its payload
+        ref da = w.date_add[0]
+        # `months` and `days` are int32 on the wire and Int32 in the engine,
+        # so every wire value is a valid engine value; only the child can be
+        # absent.
+        return Expr.date_add(
+            da.months, da.days, _one_expr(da.child, "WireDateAdd.child", ctx)
         )
     # UNREACHABLE BY CONSTRUCTION and kept anyway: `_expr_tag_of_arm` returns
     # only the tags the ladder above handles and raises on everything else,

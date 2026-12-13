@@ -9,7 +9,10 @@
 # one name at a time without following a link. Every real folder on the way is
 # held to the rules (`check_ancestor` above the state folder, `check_dir` for
 # it), and checked through the descriptor it was opened as, so what is checked
-# is what is returned.
+# is what is returned. A folder above the state folder is opened for search
+# alone: it is looked at and passed through, never listed, so the walk needs
+# no more right to it than a lookup of the whole path does. The state folder
+# is opened read-only, to be locked and synced.
 #
 # This file holds what the walk needs and what it says: `DirStat` and the two
 # checks, `StatFn` (how a folder is looked at), `DirProblem` and `StateError`
@@ -30,12 +33,14 @@ from hostkeeper_hook._ffi import (
     _fchmod,
     _fchown_egid,
     _fstat,
-    _fsync,
+    _fsync_dir_at,
     _is_symlink_at,
     _mkdirat,
     _open_dir_at,
     _open_dir_path,
     _os_error,
+    _pass_dir_at,
+    _pass_dir_path,
     _renameat,
 )
 from hostkeeper_hook.link import real_path
@@ -633,22 +638,32 @@ def _make_dir_at(
     _io_ok(Int(owned), here)
     _io_ok(Int(moded), here)
     _io_ok(Int(_renameat(parent, making, name, True)), here)
-    _io_ok(Int(_fsync(parent)), here)
+    _io_ok(Int(_fsync_dir_at(parent)), here)
 
 
 def _enter_dir_at(
     parent: Int32, name: String, here: String, make: Bool, last: Bool
 ) raises StateError -> Int32:
-    """Opens the folder `name` of `parent` without following a link. With
+    """Opens the folder `name` of `parent` without following a link: the
+    state folder (`last`) read-only, a folder above it for search alone. With
     `make`, when nothing is at `name`, it is made first: mode 0700 when it is
-    the state folder (`last`) and 0755 when it is one above it."""
-    var rc = Int(_open_dir_at(parent, name))
+    the state folder and 0755 when it is one above it."""
+    var rc = Int(_enter_open(parent, name, last))
     if rc < 0 and -rc == _enoent() and make:
         _make_dir_at(
             parent, name, here, _STATE_DIR_MODE if last else _ANCESTOR_MODE
         )
-        rc = Int(_open_dir_at(parent, name))
+        rc = Int(_enter_open(parent, name, last))
     return _refused(rc, parent, name, here, last)
+
+
+def _enter_open(parent: Int32, name: String, last: Bool) -> Int32:
+    """The open of the folder `name` of `parent` the walk makes: read-only for
+    the state folder (`last`), which is locked and synced, and for search
+    alone above it, where the walk only looks and goes on."""
+    if last:
+        return _open_dir_at(parent, name)
+    return _pass_dir_at(parent, name)
 
 
 def _open_checked[
@@ -668,7 +683,10 @@ def _open_checked[
         raise StateError.dir(dir, DirProblem.not_plain())
     var parts = _components(_real_location(dir))
     var here = String("/")
-    var root = _open_dir_path("/")
+    # `/` is passed through unless it is the state folder itself.
+    var root = (
+        _open_dir_path("/") if len(parts) == 0 else _pass_dir_path("/")
+    )
     _io_ok(Int(root), here)
     var fd = root
     var i = 0

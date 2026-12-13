@@ -252,19 +252,19 @@ def plan_tag_wire_name(wire: Int32) -> String:
 #     SortData/TopNData, not as an Expr arm
 # ==========================================================================
 
-comptime EXPR_TAG_WIRE_MEMBERS: Int = 30
+comptime EXPR_TAG_WIRE_MEMBERS: Int = 31
 comptime EXPR_TAG_ENGINE_MIN: UInt8 = 0
-comptime EXPR_TAG_ENGINE_MAX: UInt8 = 29
+comptime EXPR_TAG_ENGINE_MAX: UInt8 = 30
 comptime EXPR_TAG_WIRE_MIN: Int32 = 1
-comptime EXPR_TAG_WIRE_MAX: Int32 = 30
+comptime EXPR_TAG_WIRE_MAX: Int32 = 31
 
 
 def expr_tag_is_declared(engine_tag: UInt8) -> Bool:
     """Does the engine declare this ExprTag value?
 
-    Runs: [(0, 29)]. Total, never raising.
+    Runs: [(0, 30)]. Total, never raising.
     """
-    return engine_tag <= 29
+    return engine_tag <= 30
 
 
 def expr_tag_to_wire(engine_tag: UInt8) raises -> Int32:
@@ -420,6 +420,9 @@ def write_expr_tag_wire_name[W: Writer](mut writer: W, wire: Int32):
         writer.write("EXPR_ROUND_DIGITS")
         return
     if wire == 30:
+        writer.write("EXPR_DATE_ADD")
+        return
+    if wire == 31:
         writer.write("EXPR_LIST_GET")
         return
     writer.write("ExprTag#", Int(wire))

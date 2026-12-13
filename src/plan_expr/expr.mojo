@@ -367,9 +367,25 @@ comptime EXPR_UDF_APPLY: UInt8 = 27
 # space is held to this tag by the walker-arms test and the tag count.
 comptime EXPR_ROUND_DIGITS: UInt8 = 28
 
+# A DATE shifted by a constant calendar amount: `{months, days, child}`.
+# `child` evaluates to a DATE32 column; the node answers DATE32, the date
+# `months` calendar months and then `days` days on (either may be negative).
+# Adding months keeps the day of the month and clamps it to the last day of
+# the target month (2024-01-31 + 1 month = 2024-02-29, 2024-02-29 - 12
+# months = 2023-02-28), as PostgreSQL and DuckDB do. A NULL date answers
+# NULL; a result outside the 32-bit day range of DATE32 is refused by name
+# by the evaluator.
+#
+# The SQL binder lowers `d + n` (integer n) to `{0, n, d}` and
+# `d +/- INTERVAL` / `date_add(d, INTERVAL)` to `{months, days, d}` under a
+# cast to TIMESTAMP, which is the type DuckDB answers for a DATE plus an
+# INTERVAL. The pair is a plan constant, never a column: the plan has no
+# INTERVAL value.
+comptime EXPR_DATE_ADD: UInt8 = 29
+
 # LIST[index] subscript, as DuckDB's `l[i]` / `list_extract(l, i)`.
 #
-# `EXPR_LIST_GET` (tag 29) — per-row element of a LIST-typed parent.
+# `EXPR_LIST_GET` (tag 30) — per-row element of a LIST-typed parent.
 # Payload `ListGetData{parent: Expr, index: Expr}`; both are Expr because
 # the index may be a per-row column. The index is 1-based: `l[1]` is the
 # first element and `l[-1]` the last (a negative index counts from the
@@ -379,7 +395,7 @@ comptime EXPR_ROUND_DIGITS: UInt8 = 28
 #
 # Not `EXPR_MAP_GET`: that tag looks a key up among a map's entries; this
 # one takes a position in a list.
-comptime EXPR_LIST_GET: UInt8 = 29
+comptime EXPR_LIST_GET: UInt8 = 30
 
 
 
@@ -401,7 +417,7 @@ comptime EXPR_LIST_GET: UInt8 = 29
 # Adding an `EXPR_*` constant above means bumping the count and adding one arm
 # below.
 
-comptime EXPR_TAG_COUNT: Int = 30
+comptime EXPR_TAG_COUNT: Int = 31
 """One past the highest `EXPR_*` tag id.
 
 Every `EXPR_*` constant is declared in this file, so this covers the whole
@@ -503,6 +519,9 @@ def _write_expr_tag_name[W: Writer](mut writer: W, tag: UInt8):
         return
     if tag == EXPR_ROUND_DIGITS:
         writer.write(String("EXPR_ROUND_DIGITS"))
+        return
+    if tag == EXPR_DATE_ADD:
+        writer.write(String("EXPR_DATE_ADD"))
         return
     if tag == EXPR_LIST_GET:
         writer.write(String("EXPR_LIST_GET"))
@@ -2145,7 +2164,7 @@ struct MapGetData(Movable):
 
 
 struct ListGetData(Movable):
-    """Payload for `EXPR_LIST_GET` (tag 29).
+    """Payload for `EXPR_LIST_GET` (tag 30).
 
     Per-row LIST[index] subscript. `parent` evaluates to a LIST-typed
     Column; `index` evaluates to an integer literal (broadcast) or a
@@ -2436,6 +2455,28 @@ struct RoundDigitsData(Movable):
         return Self(self.op, self.digits, self.child[].copy())
 
     # PORT(1.0.0): explicit destructor, as on `MathFn2Data`.
+    def __deinit__(deinit self):
+        pass
+
+
+struct DateAddData(Movable):
+    """Payload for `EXPR_DATE_ADD` (tag 29): the DATE32 `child` shifted by
+    `months` calendar months (the day clamped to the month's end) and then by
+    `days` days. Constructed via `Expr.date_add(months, days, child)`."""
+
+    var child: OwnedPointer[Expr]
+    var months: Int32
+    var days: Int32
+
+    def __init__(out self, var child: Expr, months: Int32, days: Int32):
+        self.child = OwnedPointer(child^)
+        self.months = months
+        self.days = days
+
+    def copy(self) -> Self:
+        return Self(self.child[].copy(), self.months, self.days)
+
+    # PORT(1.0.0): explicit destructor, as on `ExtractData`.
     def __deinit__(deinit self):
         pass
 
@@ -2977,6 +3018,9 @@ struct Expr(Movable, Writable):
     var _udf_apply: Optional[UdfApplyData]
     # Rounding to a digit count. Populated when tag == EXPR_ROUND_DIGITS.
     var _round_digits: Optional[RoundDigitsData]
+    # A DATE shifted by constant months and days. Populated when
+    # tag == EXPR_DATE_ADD.
+    var _date_add: Optional[DateAddData]
 
     # --- Private constructor (all fields) ---
 
@@ -3011,6 +3055,7 @@ struct Expr(Movable, Writable):
         self._string_fn_n = None
         self._udf_apply = None
         self._round_digits = None
+        self._date_add = None
 
     def copy(self) -> Self:
         """Deep copy of the expression tree.
@@ -3079,6 +3124,8 @@ struct Expr(Movable, Writable):
             e._udf_apply = self._udf_apply.value().copy()
         elif self.tag == EXPR_ROUND_DIGITS:
             e._round_digits = self._round_digits.value().copy()
+        elif self.tag == EXPR_DATE_ADD:
+            e._date_add = self._date_add.value().copy()
         elif self.tag == EXPR_LIST_GET:
             e._list_get = self._list_get.value().copy()
         # else: unknown tag — return placeholder Expr(tag) as-is.
@@ -4307,6 +4354,40 @@ struct Expr(Movable, Writable):
         """The rounded operand. Requires tag == EXPR_ROUND_DIGITS."""
         return self._round_digits.value().child[]
 
+    # -- a DATE shifted by constant months and days (EXPR_DATE_ADD) --------
+
+    @staticmethod
+    @always_inline
+    def date_add(months: Int32, days: Int32, var child: Expr) -> Expr:
+        """Create an `EXPR_DATE_ADD` node: the DATE32 `child` moved
+        `months` calendar months (the day clamped to the end of the target
+        month) and then `days` days. Answers DATE32."""
+        var e = Expr(EXPR_DATE_ADD)
+        e._date_add = DateAddData(child^, months, days)
+        return e^
+
+    @always_inline
+    def is_date_add(self) -> Bool:
+        """True if tag == EXPR_DATE_ADD."""
+        return self.tag == EXPR_DATE_ADD
+
+    @always_inline
+    def date_add_child_ref(self) -> ref [origin_of(self._date_add.value().child[])] Expr:
+        """The DATE32 operand. Requires tag == EXPR_DATE_ADD."""
+        return self._date_add.value().child[]
+
+    @always_inline
+    def date_add_months(self) -> Int32:
+        """The calendar months added (negative to go back). Requires
+        tag == EXPR_DATE_ADD."""
+        return self._date_add.value().months
+
+    @always_inline
+    def date_add_days(self) -> Int32:
+        """The days added after the months (negative to go back). Requires
+        tag == EXPR_DATE_ADD."""
+        return self._date_add.value().days
+
     @staticmethod
     @always_inline
     def math_fn2(op: UInt8, var left: Expr, var right: Expr) -> Expr:
@@ -5427,6 +5508,15 @@ struct Expr(Movable, Writable):
             for i in range(len(ua.args)):
                 writer.write(", ")
                 ua.args[i].write_to(writer)
+            writer.write(")")
+        elif self.tag == EXPR_DATE_ADD:
+            # ⛔ PLAN IDENTITY: both constants and the child, so that two
+            # shifts by different amounts never share a compiled plan.
+            ref da = self._date_add.value()
+            writer.write(
+                "DateAdd(months=", Int(da.months), ", days=", Int(da.days), ", "
+            )
+            da.child[].write_to(writer)
             writer.write(")")
         elif self.tag == EXPR_MATH_FN2:
             ref mf2 = self._math_fn2.value()
