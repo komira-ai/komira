@@ -1113,6 +1113,25 @@ _FAMILY_FILES = {d: glob([d + "/test_*.py"]) for d in _FAMILIES}
     **_ON[p["suffix"]]
 ) for p in PYTHONS for f in _FAMILY_FILES["run"]]
 
+# komira.read_parquet, komira.pl.scan_parquet and the CSV and JSON readers over
+# a komira.files source on the real library, against the loopback stand-ins of
+# S3 and Azure Blob (objectstore_fakes.py): the rows of s3:// and az:// objects,
+# a wrong secret refused, an object store's CSV and JSON refused by name before
+# any request, the plan and its explain text holding no secret or endpoint, and
+# the last seal of a credential name winning.
+[python_binding_test(
+    name = "frame_files_source_test" + p["suffix"],
+    src = "test_frame_files_source.py",
+    srcs = ["objectstore_fakes.py"],
+    data = {"libkomira": LIBKOMIRA},
+    deps = [
+        "//python:komira_with_plan_modules",
+        _PROTOBUF[p["suffix"]]["7.36.2"],
+        _PYARROW[p["suffix"]],
+    ],
+    **_ON[p["suffix"]]
+) for p in PYTHONS]
+
 # duckdb/: tests of the real libkomira against DuckDB, on CPython 3.13 alone
 # (the minor with a pinned DuckDB): the plan modules, duckdb, protobuf and
 # pyarrow.

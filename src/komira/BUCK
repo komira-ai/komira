@@ -32,9 +32,15 @@ load("@komira//tools/build/node:defs.bzl", "c_shared_lib")
 #   its refusals, with no library.
 # - test_case_windows: when, over, broadcast aggregates and rank against
 #   libkomira itself.
+# - test_credentials: each credential kind, what it writes (never a secret)
+#   and the names and values it refuses, with no library.
 # - test_display: the printer's exact text, chunks, the row limit, every type
 #   name and reader, and a Result whose cell cannot be printed.
-# - test_files: what `files` keeps, refuses and sends.
+# - test_files: what `files` keeps, refuses and sends, with its credential and
+#   settings.
+# - test_files_sources: a `files` source read by the frames against libkomira
+#   itself: Parquet bound on a session, CSV and JSON from a local source, and
+#   what each refuses of a remote one.
 # - test_frame: LazyFrame queries that answer, and what collect refuses,
 #   against libkomira itself.
 # - test_frame_run_handle: LazyFrame.collect under a run handle against
@@ -101,8 +107,10 @@ mojo_library(
         "tests/test_arith_plan.mojo",
         "tests/test_case_plan.mojo",
         "tests/test_case_windows.mojo",
+        "tests/test_credentials.mojo",
         "tests/test_display.mojo",
         "tests/test_files.mojo",
+        "tests/test_files_sources.mojo",
         "tests/test_frame.mojo",
         "tests/test_frame_run_handle.mojo",
         "tests/test_library.mojo",
@@ -164,6 +172,11 @@ mojo_shared_lib(
     srcs = ["tests/standin/modes.mojo"],
     exports = [
         "komira_abi_version",
+        "komira_bind_source",
+        "komira_bound_source",
+        "komira_credential_add",
+        "komira_credential_seal",
+        "komira_credential_set",
         "komira_csv_binding",
         "komira_ctx_free",
         "komira_ctx_new",

@@ -23,6 +23,13 @@ What it holds:
   between the calls is RESULT_NOT_READ at stage BIND;
 - a CSV and a JSON binding's bytes are read by the same protocol, and their
   refusals name their call;
+- the calls of a `files` source (komira_credential_add, _set and _seal,
+  komira_bind_source) answer their id or raise the library's refusal naming
+  their call; komira_bound_source's bytes are read by the two-call protocol as
+  a Parquet source's are, with the same three refusals;
+- a frame over a `files` source on a library older than ABI 1.15 is refused
+  naming komira_bound_source and 1.15 before any call that seals or binds is
+  made (LIBRARY_VERSION_UNSUPPORTED at stage SETUP);
 - a frame reads its source, refusing bytes that are not a WireParquetSource,
   or for CSV and JSON not a WireScanBinding (RESULT_NOT_READ at stage BIND),
   then runs its plan, raising the plan's refusal.
@@ -37,6 +44,11 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from komira._lib import (
     Library,
+    bind_source,
+    bound_source,
+    credential_add,
+    credential_seal,
+    credential_set,
     c_string,
     check_abi_version,
     check_cpu_flags,
@@ -53,7 +65,8 @@ from komira._lib import (
     x86_64_v3_flags,
 )
 from komira._plan import Verb
-from komira._run import CSV, NDJSON, Scan, parquet_scan, run_frame
+from komira._run import CSV, NDJSON, Scan, files_scan, parquet_scan, run_frame
+from komira.files import files
 from komira_error import KomiraError, Stage
 
 comptime _MODES = "standin/modes.lib"
@@ -419,6 +432,76 @@ def test_a_frame_reads_its_source_then_runs_its_plan() raises:
     e = _frame_refusal(lib, new_context(lib, 30000 + 4, 0))
     assert_equal(String(e), "stand-in refusal")
     assert_true(e.stage == Stage.PHYSICAL_PLAN)
+
+
+def test_the_calls_of_a_files_source_answer_or_name_their_refusal() raises:
+    var lib = open_library(_MODES)
+    var ok = new_context(lib, 10000, 0)
+    assert_equal(credential_add(lib, ok, 1, "lake"), 7)
+    credential_set(lib, ok, 7, 1, "value")
+    credential_seal(lib, ok, 7)
+    bind_source(lib, ok, "#frame-source-1", List[UInt8](String("wire").as_bytes()))
+    var no = new_context(lib, 100030, 0)
+    var message = String("")
+    try:
+        _ = credential_add(lib, no, 1, "lake")
+    except e:
+        message = String(e)
+    assert_equal(message, "komira_credential_add failed with status -3 and no message")
+    try:
+        credential_set(lib, no, 7, 1, "value")
+    except e:
+        message = String(e)
+    assert_equal(message, "komira_credential_set failed with status -3 and no message")
+    try:
+        credential_seal(lib, no, 7)
+    except e:
+        message = String(e)
+    assert_equal(message, "komira_credential_seal failed with status -3 and no message")
+    try:
+        bind_source(lib, no, "#frame-source-1", List[UInt8]())
+    except e:
+        message = String(e)
+    assert_equal(message, "komira_bind_source failed with status -3 and no message")
+
+
+def _bound_refusal(lib: Library, ctx: Int) -> KomiraError:
+    try:
+        _ = bound_source(lib, ctx, "#frame-source-1")
+    except e:
+        return e^
+    return KomiraError(Stage.SETUP, "answered")
+
+
+def test_a_bound_sources_bytes_are_read_by_the_two_call_protocol() raises:
+    var lib = open_library(_MODES)
+    assert_equal(String(from_utf8_lossy=Span(bound_source(lib, new_context(lib, 10000, 0), "#frame-source-1"))), "abc")
+    assert_equal(len(bound_source(lib, new_context(lib, 30000, 0), "#frame-source-1")), 0)
+    var e = _bound_refusal(lib, new_context(lib, 30, 0))
+    assert_equal(String(e), "komira_bound_source failed with status -3 and no message")
+    e = _bound_refusal(lib, new_context(lib, 40000, 0))
+    assert_equal(String(e), "stand-in refusal")
+    e = _bound_refusal(lib, new_context(lib, 20000, 0))
+    assert_equal(String(e), "komira_bound_source changed its length between the two calls")
+    assert_equal(e.code.value(), "RESULT_NOT_READ")
+    assert_true(e.stage == Stage.BIND)
+
+
+def test_a_files_frame_on_a_library_before_1_15_is_refused_before_anything_is_sealed() raises:
+    var lib = open_library(_MODES)
+    # Were a credential or a bind call made, this context would refuse it
+    # with status -3; the refusal below is the ABI's.
+    var e: KomiraError
+    try:
+        _ = run_frame(lib, new_context(lib, 110000, 0), files_scan(files("/data/t.parquet")), List[Verb]())
+        e = KomiraError(Stage.RUNTIME, "answered")
+    except err:
+        e = err^
+    assert_true(e.stage == Stage.SETUP)
+    assert_equal(e.code.value(), "LIBRARY_VERSION_UNSUPPORTED")
+    assert_true("komira_bound_source" in String(e), String(e))
+    assert_true("ABI 1.15" in String(e), String(e))
+    assert_true("ABI version 1.11" in String(e), String(e))
 
 
 def main() raises:

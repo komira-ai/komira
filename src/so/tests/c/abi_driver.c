@@ -47,7 +47,9 @@
  * And it binds tables with komira_bind_source and with komira_add_sql_binding,
  * the same call under two names: a WireBoundSource it encodes by hand names a
  * local Parquet file, SQL reads the table by name, and a second binding of the
- * name replaces it (binding_cases.h, run through each name).
+ * name replaces it (binding_cases.h, run through each name). It reads a bound
+ * table back with komira_bound_source: a local binding answers its source, an
+ * unbound name and a CSV table are refused by name.
  *
  * Exit 0 only if every check holds; each failure prints one line. */
 #include <dlfcn.h>
@@ -99,6 +101,7 @@ DECLARE(komira_plan_stream);
 DECLARE(komira_plan_stream_run);
 DECLARE(komira_register_arrow_stream);
 DECLARE(komira_bind_source);
+DECLARE(komira_bound_source);
 DECLARE(komira_add_sql_binding);
 
 static int bind_all(void *lib) {
@@ -141,6 +144,7 @@ static int bind_all(void *lib) {
     BIND(komira_plan_stream_run);
     BIND(komira_register_arrow_stream);
     BIND(komira_bind_source);
+    BIND(komira_bound_source);
     BIND(komira_add_sql_binding);
 #undef BIND
     return missing;
@@ -1218,5 +1222,6 @@ int main(void) {
     arrow_stream_cases();
     binding_cases(p_komira_bind_source, "komira_bind_source");
     binding_cases(p_komira_add_sql_binding, "komira_add_sql_binding");
+    bound_source_cases();
     return failures == 0 ? 0 : 1;
 }

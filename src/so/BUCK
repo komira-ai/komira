@@ -226,6 +226,7 @@ mojo_library(
         "tests/test_add_sql_binding.mojo",
         "tests/test_arrow_binding.mojo",
         "tests/test_bind_source.mojo",
+        "tests/test_bound_source.mojo",
         "tests/test_credentials.mojo",
         "tests/test_credentials_reveal.mojo",
         "tests/test_gcs_binding.mojo",
