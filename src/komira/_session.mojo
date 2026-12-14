@@ -19,6 +19,7 @@ struct Session(Movable):
 
     var _lib: Library
     var _ctx: Int
+    var _sources: Int
 
     def __init__(out self, threads: Optional[Int] = None, memory_limit: Optional[Int] = None) raises KomiraError:
         """A new engine. `threads` is its number of workers and `memory_limit`
@@ -33,6 +34,13 @@ struct Session(Movable):
         var ctx = new_context(lib, t, m)
         self._lib = lib^
         self._ctx = ctx
+        self._sources = 0
+
+    def _next_source_name(mut self) -> String:
+        """The name the next `files` source of a frame is bound as on this
+        session: `#frame-source-1`, `#frame-source-2`, and so on."""
+        self._sources += 1
+        return String("#frame-source-") + String(self._sources)
 
     def __deinit__(deinit self):
         free_context(self._lib, self._ctx)

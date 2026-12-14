@@ -684,6 +684,7 @@ pandas-shaped (`km`):
 - `km.read_parquet(directory)`, a directory (`komira_parquet_source`)
 - `km.read_parquet(glob)`, a glob (`komira_parquet_source`)
 - `km.read_parquet(path)`, one local file
+- `km.read_parquet(komira.files(...))`, a local or object-store source bound on the session (`komira_bind_source`)
 - Hive columns when every file has the same keys
 
 polars-shaped (`kpl`):
@@ -692,6 +693,7 @@ polars-shaped (`kpl`):
 - `kpl.scan_parquet(directory)`, a directory
 - `kpl.scan_parquet(glob)`, a glob
 - `kpl.scan_parquet(path, hive_partitioning=None)`, one local file
+- `kpl.scan_parquet(komira.files(...))`, a local or object-store source bound on the session (`hive_partitioning=None` only)
 - Hive columns as polars reads them (a directory by default, a glob with `hive_partitioning=True`)
 
 ### `scan_s3`

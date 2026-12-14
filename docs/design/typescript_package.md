@@ -206,7 +206,7 @@ Fixed before this design, and not reopened here:
 
 ### The library under it
 
-- **EXISTS** `libkomira` is at ABI 1.14, with the exports of its golden
+- **EXISTS** `libkomira` is at ABI 1.15, with the exports of its golden
   ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)).
   - `komira_sql_stream` (1.3) runs SQL text and answers an Arrow C stream.
     `komira_sql_stream_run` (1.6) runs it under a run handle that another thread cancels
@@ -229,6 +229,8 @@ Fixed before this design, and not reopened here:
     `komira_json_binding` does for a JSON Lines file. The addon does not bind it.
   - `komira_bind_source` (1.14) is `komira_add_sql_binding` under the name of what it does; a
     plan's Parquet scan reads the source by that name (`WireParquetSource.bound_source`).
+  - `komira_bound_source` (1.15) answers the `WireParquetSource` of a table bound that way, with
+    its keys, schema and that name. The addon does not bind it.
   - On linux-x86_64 it is one file with its native owners' C linked in, as on macOS, with run path
     `$ORIGIN/lib:$ORIGIN`; its size is in the table of [src/so/README.md](../../src/so/README.md).
   - It needs the three Mojo runtime libraries at load time: `libKGENCompilerRTShared`,

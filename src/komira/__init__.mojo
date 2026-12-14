@@ -16,13 +16,24 @@ given as `collect(progress=...)` reads its plan segments), and
 `sink_parquet`, `sink_csv` and `sink_ndjson` write its rows to a file.
 `when(...).then(...).otherwise(...)` picks a value by conditions, and
 `Expr.over` and `Expr.rank` compute windows. `collect` answers a `Result`;
-`files` names a location as the readers and sinks make it absolute. Every
+`files` names a location as the readers and sinks make it absolute, and with a
+`Credential` (`aws_keys`, `gcp_token`, `azure_key`, `azure_sas`, `ambient`,
+`anonymous`) a Parquet source in an object store that `scan_parquet` reads. Every
 call raises komira_error's
 `KomiraError`. `len` is polars' name, so `from komira import len` hides the
 builtin; `import komira` and `komira.len()` keep both. The engine is libkomira, opened from the loader's search path;
 this package compiles no engine code.
 """
 
+from .credentials import (
+    Credential,
+    ambient,
+    anonymous,
+    aws_keys,
+    azure_key,
+    azure_sas,
+    gcp_token,
+)
 from .expr import (
     Expr,
     _len as len,
