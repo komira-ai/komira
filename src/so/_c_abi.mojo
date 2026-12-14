@@ -1,6 +1,5 @@
 # =============================================================================
-# FFI-BOUNDARY: the C ABI of libkomira, the one file of so that holds
-# pointers.
+# FFI-BOUNDARY: the C ABI of libkomira, the one file of so that holds pointers.
 # =============================================================================
 # The `@export abi("C")` functions are the library's whole surface. `//src/so:komira_abi` makes
 # their prototypes, komira.h, from the golden `abi/komira.tsv` (one row per export, with its types
@@ -32,11 +31,12 @@ from std.memory import OwnedPointer, unsafe_memcpy
 from arrow_ipc.c_data_stream import CArrowArrayStream, build_record_batch_stream, consumer_release_c_stream
 from arrow_ipc.c_stream_table import drain_record_batch_stream_table
 
-from so.bindings import add_sql_binding
+from so.bindings import add_sql_binding, plan_bound_sources
 from so.session import Session, session_options, try_new_session
 from sdk_exec.run_control import RunControl
 from so.sources import (
     arrow_binding_bytes,
+    bound_source_bytes,
     check_table_name,
     csv_binding_bytes,
     is_cancelled_error,
@@ -82,9 +82,8 @@ comptime _Len = UnsafePointer[UInt64, MutUntrackedOrigin]
 # SAFETY: `const char *`, a NUL-terminated string the caller keeps alive for the call; it is
 # copied into a `String` before any use.
 comptime CStr = UnsafePointer[UInt8, MutUntrackedOrigin]
-# SAFETY: `const uint8_t *`, the bytes of `komira_plan_render`, `komira_plan_stream` (and
-# `_run`), `komira_add_sql_binding` and `komira_credential_set`: read for their length argument,
-# copied in full, never written.
+# SAFETY: `const uint8_t *`, the bytes of `komira_plan_render`, `komira_plan_stream` (and `_run`),
+# `komira_bind_source`, `komira_add_sql_binding` and `komira_credential_set`: read for their length, copied whole.
 comptime ConstBytes = UnsafePointer[UInt8, MutUntrackedOrigin]
 # SAFETY: `struct ArrowArrayStream *`, a stream the caller allocated. As an output
 # (`komira_sql_stream`, `komira_plan_stream`, their `_run` forms) it is never read, written once,
@@ -342,16 +341,9 @@ def _emit(
 
 
 @export
-def komira_register_parquet(
-    ctx: Handle, name: CStr, path: CStr
-) abi("C") -> Int32:
-    """Register the Parquet file at `path` in the session under `name`.
-
-    The footer is read at registration, so a missing or unreadable file is
-    `KOMIRA_ERR_ENGINE` here, with the reader's message as the last error.
-    Returns `KOMIRA_ERR_NULL_CTX` for a NULL `ctx` and `KOMIRA_ERR_NULL_ARG`
-    for a NULL `name` or `path`.
-    """
+def komira_register_parquet(ctx: Handle, name: CStr, path: CStr) abi("C") -> Int32:
+    """Register the Parquet file at `path` under `name`, reading its footer now: a bad file is `KOMIRA_ERR_ENGINE`;
+    NULL `ctx` is `KOMIRA_ERR_NULL_CTX`, NULL `name` or `path` `KOMIRA_ERR_NULL_ARG`."""
     var refused = _nulls(ctx, Int(name), Int(path), "komira_register_parquet: name or path is NULL")
     if refused != KOMIRA_OK:
         return refused
@@ -371,15 +363,9 @@ def komira_parquet_schema(
     out_cap: UInt64,
     out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
-    """Write the Arrow schema of the Parquet file at `path` as `WireSchema`
-    bytes (two-call protocol).
-
-    The bytes are what a plan author splices into a Parquet scan. Returns
-    `KOMIRA_ERR_NULL_CTX` for a NULL `ctx`, `KOMIRA_ERR_NULL_ARG` for a NULL
-    `path` or `out_len`, `KOMIRA_ERR_ENGINE` for a file that cannot be read,
-    and `KOMIRA_ERR_BUFFER_TOO_SMALL` with `*out_len` set when `out_cap` is
-    below the length.
-    """
+    """Write the Arrow schema of the Parquet file at `path` as `WireSchema` bytes (two-call protocol).
+    NULL `ctx`: `KOMIRA_ERR_NULL_CTX`; NULL `path` or `out_len`: `KOMIRA_ERR_NULL_ARG`; an unreadable file:
+    `KOMIRA_ERR_ENGINE`; `out_cap` below the length: `KOMIRA_ERR_BUFFER_TOO_SMALL` with `*out_len` set."""
     var refused = _nulls(ctx, Int(path), Int(out_len), "komira_parquet_schema: path or out_len is NULL")
     if refused != KOMIRA_OK:
         return refused
@@ -426,14 +412,8 @@ def komira_csv_binding(
     out_cap: UInt64,
     out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
-    """Write the `WireScanBinding` of the CSV file at `path` (two-call
-    protocol).
-
-    The schema is inferred from a bounded prefix of an uncompressed file; a
-    compressed file is read whole. `has_header` and `all_varchar` are
-    `int32_t` and any non-zero value is true. Errors are those of
-    `komira_parquet_schema`.
-    """
+    """Write the `WireScanBinding` of the CSV file at `path` (two-call protocol), its schema inferred from a bounded
+    prefix (a compressed file is read whole); non-zero `has_header`, `all_varchar` are true; errors as `komira_parquet_schema`."""
     var refused = _nulls(ctx, Int(path), Int(out_len), "komira_csv_binding: path or out_len is NULL")
     if refused != KOMIRA_OK:
         return refused
@@ -455,9 +435,8 @@ def komira_json_binding(
     out_cap: UInt64,
     out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
-    """Write the `WireScanBinding` of the newline-delimited JSON file at
-    `path` (two-call protocol). Errors are those of `komira_parquet_schema`.
-    """
+    """Write the `WireScanBinding` of the newline-delimited JSON file at `path` (two-call protocol);
+    errors as `komira_parquet_schema`."""
     var refused = _nulls(ctx, Int(path), Int(out_len), "komira_json_binding: path or out_len is NULL")
     if refused != KOMIRA_OK:
         return refused
@@ -505,8 +484,9 @@ def komira_plan_render(
     (two-call protocol). The plan is not run.
 
     The text is UTF-8, not NUL-terminated, and is the plan as authored, before
-    any optimizer rule. A malformed or hostile plan is refused by the decoder
-    as `KOMIRA_ERR_ENGINE`. Returns `KOMIRA_ERR_NULL_CTX` for a NULL `ctx` and
+    any optimizer rule (a bound scan prints its store). A malformed or hostile
+    plan, or an unbound scan name, is refused by the decoder as
+    `KOMIRA_ERR_ENGINE`. Returns `KOMIRA_ERR_NULL_CTX` for a NULL `ctx` and
     `KOMIRA_ERR_NULL_ARG` for a NULL `plan` or `out_len`, and
     `KOMIRA_ERR_TOO_LARGE` for a `plan_len` above `KOMIRA_MAX_INPUT_BYTES`
     (64 MiB), checked before the plan is read.
@@ -518,7 +498,7 @@ def komira_plan_render(
     if input_length_status(plan_len) != KOMIRA_OK:
         return _too_large(session[], "komira_plan_render: plan_len")
     try:
-        var text = plan_render_text(_copy_in(plan, plan_len))
+        var text = plan_render_text(_copy_in(plan, plan_len), plan_bound_sources(session[]))
         return _emit(session, text.as_bytes(), out_buf, out_cap, out_len)
     except e:
         session[].set_error(String(e))
@@ -550,10 +530,7 @@ def komira_credential_add(
     try:
         text = _c_string(name)
     except:
-        session[].set_error(
-            String("CREDENTIALS_INVALID: add credential: the name is not UTF-8"),
-            KOMIRA_STEP_BIND,
-        )
+        session[].set_error(String("CREDENTIALS_INVALID: add credential: the name is not UTF-8"), KOMIRA_STEP_BIND)
         return KOMIRA_ERR_ENGINE
     try:
         var id = session[].credentials.add(kind, text)
@@ -649,12 +626,7 @@ def _sql_stream(
     `KOMIRA_ERR_ENGINE`."""
     var n = _c_text_length(sql)
     if not n:
-        session[].set_error(
-            call
-            + String(": sql is above ")
-            + String(KOMIRA_MAX_INPUT_BYTES)
-            + String(" bytes")
-        )
+        session[].set_error(call + ": sql is above " + String(KOMIRA_MAX_INPUT_BYTES) + " bytes")
         return KOMIRA_ERR_TOO_LARGE
     var bytes = _copy_in(sql, UInt64(n.value()))
     var text: String
@@ -975,25 +947,53 @@ def komira_register_arrow_stream(
         return _bind_refusal(session[], e)
 
 
+def _bind_source(export: String, ctx: Handle, name: CStr, src: ConstBytes, n: UInt64, scope: Int32) -> Int32:
+    var refused = _nulls(ctx, Int(name), Int(src), export + ": name or source is NULL")
+    if refused != KOMIRA_OK:
+        return refused
+    var session = _session(ctx)
+    if input_length_status(n) != KOMIRA_OK:
+        return _too_large(session[], export + ": source_len")
+    try:
+        add_sql_binding(session[], _c_string(name), _copy_in(src, n), scope)
+        return KOMIRA_OK
+    except e:
+        return _bind_refusal(session[], e)
+
+
+@export
+def komira_bind_source(
+    ctx: Handle, name: CStr, source: ConstBytes, source_len: UInt64, scope: Int32
+) abi("C") -> Int32:
+    """Bind or replace the table `name` as the `WireBoundSource` bytes `source[0..source_len]`, which a
+    plan's scan reads by that name (`WireParquetSource.bound_source`); refusals: src/so/README.md."""
+    return _bind_source("komira_bind_source", ctx, name, source, source_len, scope)
+
+
 @export
 def komira_add_sql_binding(
     ctx: Handle, name: CStr, source: ConstBytes, source_len: UInt64, scope: Int32
 ) abi("C") -> Int32:
-    """Bind the table `name` to the `WireBoundSource` bytes `source[0..source_len]`,
-    replacing the session's table of that name (`so.add_sql_binding`). -1 NULL
-    `ctx`, -2 NULL `name` or `source`, -5 `source_len` above the bound (not
-    read), else -3 with a last error (step `bind`): `scope` other than
-    `KOMIRA_BIND_SESSION`, an empty or non-UTF-8 name, a source that is not a
-    `WireBoundSource` or names no kind, or a source the reader refuses; nothing
-    is bound or replaced then (src/so/README.md lists each)."""
-    var refused = _nulls(ctx, Int(name), Int(source), "komira_add_sql_binding: name or source is NULL")
+    """`komira_bind_source` under its first name (ABI 1.10), naming itself in its NULL and length errors."""
+    return _bind_source("komira_add_sql_binding", ctx, name, source, source_len, scope)
+
+
+@export
+def komira_bound_source(
+    ctx: Handle, name: CStr,
+    # SAFETY: the caller's buffer of `out_cap` writable bytes, alive for the call, not kept; `_emit` writes at most `out_cap`.
+    out_buf: UnsafePointer[UInt8, MutUntrackedOrigin],
+    out_cap: UInt64,
+    # SAFETY: the caller's one `uint64_t` slot, alive for the call, not kept, written after `_nulls` refuses NULL.
+    out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
+) abi("C") -> Int32:
+    """The `WireParquetSource` of the table `name` bound by `komira_bind_source` (two-call); -3 (bind) if unbound or not Parquet."""
+    var refused = _nulls(ctx, Int(name), Int(out_len), "komira_bound_source: name or out_len is NULL")
     if refused != KOMIRA_OK:
         return refused
     var session = _session(ctx)
-    if input_length_status(source_len) != KOMIRA_OK:
-        return _too_large(session[], "komira_add_sql_binding: source_len")
     try:
-        add_sql_binding(session[], _c_string(name), _copy_in(source, source_len), scope)
-        return KOMIRA_OK
+        var bytes = bound_source_bytes(session[], _c_string(name))
+        return _emit(session, Span(bytes), out_buf, out_cap, out_len)
     except e:
         return _bind_refusal(session[], e)
