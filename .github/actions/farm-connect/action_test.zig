@@ -416,8 +416,8 @@ test "a macOS config file without library directories holds no macos_library_dir
     );
 }
 
-/// A VM booking as a farm with kbf's words would give it.
-const VM_BOOKING = "kbf-lease=vm,vm.image={image},kbf-book-cpus={cpus},kbf-book-mem-gib={memory_gib}";
+/// A VM booking of the shape a farm gives one (the keys are this test's own, no farm's).
+const VM_BOOKING = "lease=vm,image={image},cpus={cpus},memory={memory_gib}";
 
 /// LINUX_ONLY with the VM booking after the linux set.
 const LINUX_AND_VM =
@@ -433,7 +433,7 @@ const LINUX_AND_VM =
     \\  max_concurrent_uploads_per_action = 4
     \\[komira_re]
     \\  linux_x86_64_properties = OSFamily=Linux,pool=linux
-    \\  vm_properties = kbf-lease=vm,vm.image={image},kbf-book-cpus={cpus},kbf-book-mem-gib={memory_gib}
+    \\  vm_properties = lease=vm,image={image},cpus={cpus},memory={memory_gib}
     \\
 ;
 
@@ -463,7 +463,7 @@ test "vm-properties with the macOS keys: the VM booking after the linux set, the
         \\  max_concurrent_uploads_per_action = 4
         \\[komira_re]
         \\  linux_x86_64_properties = OSFamily=Linux,pool=linux
-        \\  vm_properties = kbf-lease=vm,vm.image={image},kbf-book-cpus={cpus},kbf-book-mem-gib={memory_gib}
+        \\  vm_properties = lease=vm,image={image},cpus={cpus},memory={memory_gib}
         \\  darwin_arm64_properties = OSFamily=Darwin,label.pool=mac
         \\  darwin_macos_hosts = 26.5-0123456789abcdef
         \\
@@ -614,16 +614,16 @@ test "a relative or $-holding macOS config file is refused" {
 }
 
 test "a vm-properties without one of the three values a VM test fills in is refused, naming it" {
-    try expectRefused(&.{.{ .name = "vm-properties", .value = "kbf-lease=vm,kbf-book-cpus={cpus},kbf-book-mem-gib={memory_gib}" }}, "vm-properties has no value {image}");
-    try expectRefused(&.{.{ .name = "vm-properties", .value = "kbf-lease=vm,vm.image={image},kbf-book-mem-gib={memory_gib}" }}, "vm-properties has no value {cpus}");
-    try expectRefused(&.{.{ .name = "vm-properties", .value = "kbf-lease=vm,vm.image={image},kbf-book-cpus={cpus}" }}, "vm-properties has no value {memory_gib}");
+    try expectRefused(&.{.{ .name = "vm-properties", .value = "lease=vm,cpus={cpus},memory={memory_gib}" }}, "vm-properties has no value {image}");
+    try expectRefused(&.{.{ .name = "vm-properties", .value = "lease=vm,image={image},memory={memory_gib}" }}, "vm-properties has no value {cpus}");
+    try expectRefused(&.{.{ .name = "vm-properties", .value = "lease=vm,image={image},cpus={cpus}" }}, "vm-properties has no value {memory_gib}");
     // A field that is not a whole value (no `=` before it) is not given.
-    try expectRefused(&.{.{ .name = "vm-properties", .value = "kbf-lease=vm,vm.image=x{image},kbf-book-cpus={cpus},kbf-book-mem-gib={memory_gib}" }}, "vm-properties has no value {image}");
-    try expectRefused(&.{.{ .name = "vm-properties", .value = "kbf-lease=vm" }}, "vm-properties has no value {image}");
+    try expectRefused(&.{.{ .name = "vm-properties", .value = "lease=vm,image=x{image},cpus={cpus},memory={memory_gib}" }}, "vm-properties has no value {image}");
+    try expectRefused(&.{.{ .name = "vm-properties", .value = "lease=vm" }}, "vm-properties has no value {image}");
 }
 
 test "a vm-properties holding $ is refused" {
-    try expectRefused(&.{.{ .name = "vm-properties", .value = "kbf-lease=$(config komira_re.x),vm.image={image},kbf-book-cpus={cpus},kbf-book-mem-gib={memory_gib}" }}, "vm-properties holds a $");
+    try expectRefused(&.{.{ .name = "vm-properties", .value = "lease=$(config komira_re.x),image={image},cpus={cpus},memory={memory_gib}" }}, "vm-properties holds a $");
 }
 
 test "tls neither true nor false is refused, the empty string included" {
