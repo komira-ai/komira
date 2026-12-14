@@ -29,6 +29,12 @@
 //!    and the machine buckconfig is the linux-only one, both compared whole, so
 //!    a writer that leaves the keys in the machine buckconfig (and registers the
 //!    macOS platform for every step of the job) or drops one from the file fails;
+//!  - the VM booking: `vm-properties` set writes exactly one `vm_properties`
+//!    line under `[komira_re]`, after the linux set and before the macOS keys,
+//!    and stays in the machine buckconfig when the macOS keys go to a file of
+//!    their own; left out or empty, it writes none. A value without one of
+//!    `{image}`, `{cpus}` and `{memory_gib}` as a whole value, or holding `$`,
+//!    is refused naming the input;
 //!  - each refusal (macOS set without hosts and the reverse, a macOS set equal
 //!    to the linux one, macOS library directories without a macOS set, a
 //!    relative one, one holding `$`, or none at all, a macOS config file without
@@ -410,6 +416,74 @@ test "a macOS config file without library directories holds no macos_library_dir
     );
 }
 
+/// A VM booking as a farm with kbf's words would give it.
+const VM_BOOKING = "kbf-lease=vm,vm.image={image},kbf-book-cpus={cpus},kbf-book-mem-gib={memory_gib}";
+
+/// LINUX_ONLY with the VM booking after the linux set.
+const LINUX_AND_VM =
+    \\[buck2_re_client]
+    \\  engine_address = grpc://re.example.com:8980
+    \\  action_cache_address = grpc://re.example.com:8980
+    \\  cas_address = grpc://re.example.com:8980
+    \\  instance_name = main
+    \\  cas_ttl_secs = 300
+    \\  tls = false
+    \\  execution_concurrency_limit = 256
+    \\  grpc_keepalive_timeout_secs = 120
+    \\  max_concurrent_uploads_per_action = 4
+    \\[komira_re]
+    \\  linux_x86_64_properties = OSFamily=Linux,pool=linux
+    \\  vm_properties = kbf-lease=vm,vm.image={image},kbf-book-cpus={cpus},kbf-book-mem-gib={memory_gib}
+    \\
+;
+
+test "vm-properties: vm_properties under [komira_re], after the linux set, written verbatim" {
+    try expectWritten(&.{.{ .name = "vm-properties", .value = VM_BOOKING }}, LINUX_AND_VM);
+}
+
+test "an empty vm-properties writes no vm_properties: the linux-only buckconfig" {
+    try expectWritten(&.{.{ .name = "vm-properties", .value = "" }}, LINUX_ONLY);
+}
+
+test "vm-properties with the macOS keys: the VM booking after the linux set, then the macOS keys" {
+    try expectWritten(&.{
+        .{ .name = "vm-properties", .value = VM_BOOKING },
+        .{ .name = "darwin-properties", .value = "OSFamily=Darwin,label.pool=mac" },
+        .{ .name = "darwin-macos-hosts", .value = "26.5-0123456789abcdef" },
+    },
+        \\[buck2_re_client]
+        \\  engine_address = grpc://re.example.com:8980
+        \\  action_cache_address = grpc://re.example.com:8980
+        \\  cas_address = grpc://re.example.com:8980
+        \\  instance_name = main
+        \\  cas_ttl_secs = 300
+        \\  tls = false
+        \\  execution_concurrency_limit = 256
+        \\  grpc_keepalive_timeout_secs = 120
+        \\  max_concurrent_uploads_per_action = 4
+        \\[komira_re]
+        \\  linux_x86_64_properties = OSFamily=Linux,pool=linux
+        \\  vm_properties = kbf-lease=vm,vm.image={image},kbf-book-cpus={cpus},kbf-book-mem-gib={memory_gib}
+        \\  darwin_arm64_properties = OSFamily=Darwin,label.pool=mac
+        \\  darwin_macos_hosts = 26.5-0123456789abcdef
+        \\
+    );
+}
+
+test "vm-properties with a macOS config file: the VM booking stays in the machine buckconfig, the file holds the macOS keys alone" {
+    try expectWrittenApart(&.{
+        .{ .name = "vm-properties", .value = VM_BOOKING },
+        .{ .name = "darwin-properties", .value = "OSFamily=Darwin,label.pool=mac" },
+        .{ .name = "darwin-macos-hosts", .value = "26.5-0123456789abcdef" },
+        .{ .name = "darwin-config-file", .value = HOME_TOKEN ++ "/darwin.buckconfig" },
+    }, LINUX_AND_VM,
+        \\[komira_re]
+        \\  darwin_arm64_properties = OSFamily=Darwin,label.pool=mac
+        \\  darwin_macos_hosts = 26.5-0123456789abcdef
+        \\
+    );
+}
+
 test "tls true with no CA file: tls = true and no tls_ca_certs (the system's roots)" {
     try expectWritten(&.{.{ .name = "tls", .value = "true" }},
         \\[buck2_re_client]
@@ -539,6 +613,19 @@ test "a relative or $-holding macOS config file is refused" {
     try expectRefused(&(mac ++ [_]Value{.{ .name = "darwin-config-file", .value = "/opt/$HOME/darwin.buckconfig" }}), "darwin-config-file holds a $");
 }
 
+test "a vm-properties without one of the three values a VM test fills in is refused, naming it" {
+    try expectRefused(&.{.{ .name = "vm-properties", .value = "kbf-lease=vm,kbf-book-cpus={cpus},kbf-book-mem-gib={memory_gib}" }}, "vm-properties has no value {image}");
+    try expectRefused(&.{.{ .name = "vm-properties", .value = "kbf-lease=vm,vm.image={image},kbf-book-mem-gib={memory_gib}" }}, "vm-properties has no value {cpus}");
+    try expectRefused(&.{.{ .name = "vm-properties", .value = "kbf-lease=vm,vm.image={image},kbf-book-cpus={cpus}" }}, "vm-properties has no value {memory_gib}");
+    // A field that is not a whole value (no `=` before it) is not given.
+    try expectRefused(&.{.{ .name = "vm-properties", .value = "kbf-lease=vm,vm.image=x{image},kbf-book-cpus={cpus},kbf-book-mem-gib={memory_gib}" }}, "vm-properties has no value {image}");
+    try expectRefused(&.{.{ .name = "vm-properties", .value = "kbf-lease=vm" }}, "vm-properties has no value {image}");
+}
+
+test "a vm-properties holding $ is refused" {
+    try expectRefused(&.{.{ .name = "vm-properties", .value = "kbf-lease=$(config komira_re.x),vm.image={image},kbf-book-cpus={cpus},kbf-book-mem-gib={memory_gib}" }}, "vm-properties holds a $");
+}
+
 test "tls neither true nor false is refused, the empty string included" {
     try expectRefused(&.{.{ .name = "tls", .value = "yes" }}, "tls is 'yes', not true or false");
     try expectRefused(&.{.{ .name = "tls", .value = "" }}, "tls is '', not true or false");
@@ -564,7 +651,7 @@ test "a CA path that is missing, or a directory, is refused" {
 
 test "a line break or carriage return in any value written is refused" {
     const msg = "an input holds a line break";
-    const names = [_][]const u8{ "farm-address", "farm-instance", "farm-properties", "darwin-properties", "darwin-macos-hosts", "macos-library-dirs", "darwin-config-file", "tls", "tls-ca-certs", "farm-qos" };
+    const names = [_][]const u8{ "farm-address", "farm-instance", "farm-properties", "darwin-properties", "darwin-macos-hosts", "macos-library-dirs", "darwin-config-file", "vm-properties", "tls", "tls-ca-certs", "farm-qos" };
     for (names) |name| {
         // The macOS pair is given whole, so only the line break can be refused.
         try expectRefused(&.{
@@ -636,7 +723,34 @@ test "every input is used, and every use names a declared input" {
     defer arena.deinit();
     const ar = arena.allocator();
     const action = try loadAction(ar);
-    try t.expectEqual(@as(usize, 14), action.inputs.len);
+    // Every input the action declares, one per line, sorted: an input added or dropped changes this list, and a parse that
+    // loses one fails here.
+    const want = [_][]const u8{
+        "darwin-config-file",
+        "darwin-macos-hosts",
+        "darwin-properties",
+        "execution-concurrency-limit",
+        "farm-address",
+        "farm-instance",
+        "farm-properties",
+        "farm-qos",
+        "farm-wait-minutes",
+        "macos-library-dirs",
+        "tls",
+        "tls-ca-certs",
+        "ts-audience",
+        "ts-client-id",
+        "vm-properties",
+    };
+    var names = std.ArrayList([]const u8).empty;
+    for (action.inputs) |in| try names.append(ar, in.name);
+    std.mem.sort([]const u8, names.items, {}, struct {
+        fn lt(_: void, a: []const u8, b: []const u8) bool {
+            return std.mem.order(u8, a, b) == .lt;
+        }
+    }.lt);
+    try t.expectEqual(want.len, names.items.len);
+    for (want, names.items) |w, n| try t.expectEqualStrings(w, n);
     for (action.inputs) |in| {
         const use = try std.fmt.allocPrint(ar, "${{{{ inputs.{s} }}}}", .{in.name});
         if (std.mem.indexOf(u8, action.runs, use) == null) std.debug.print("input '{s}' is never used\n", .{in.name});
