@@ -7,9 +7,12 @@ holds. Building one does no I/O and calls no library.
         var lake = files("s3://lake/trips/*.parquet", credential=aws_keys("lake", key_id="...", secret="..."), region="us-east-1")
         print(scan_parquet(lake).collect())
 
-A credential has a name, which is all a plan carries, and the fields the
-library seals into the engine's secret store when a frame is run
-(komira_credential_add, _set and _seal). The kinds a file source takes are
+A credential has a name and the fields the library seals into the engine's
+secret store, as the session's value of that name, when a frame is run
+(komira_credential_add, _set and _seal). The name goes into the source's
+binding (`komira_bind_source`), which reads with the sealed value; the frame's
+plan carries the binding's name (`#frame-source-<n>`), the object keys and the
+schema, and neither the credential's name nor its fields. The kinds a file source takes are
 `aws_keys` (for `s3://`), `gcp_token` (for `gs://`), `azure_key` and
 `azure_sas` (for `az://`, `abfs://` and `abfss://`), and the two built-in ones,
 `ambient` (the process's own identity, the default) and `anonymous` (an
@@ -75,7 +78,9 @@ struct Credential(Copyable, Movable, Writable):
         self._fields = _fields^
 
     def name(self) -> String:
-        """The name a plan carries."""
+        """The name the credential is sealed under: the source's binding
+        names it, and the binding reads with the value sealed under it. A
+        frame's plan carries the binding's name, not this one."""
         return self._name.copy()
 
     def write_to(self, mut writer: Some[Writer]):

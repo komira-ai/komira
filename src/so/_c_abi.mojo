@@ -1,6 +1,5 @@
 # =============================================================================
-# FFI-BOUNDARY: the C ABI of libkomira, the one file of so that holds
-# pointers.
+# FFI-BOUNDARY: the C ABI of libkomira, the one file of so that holds pointers.
 # =============================================================================
 # The `@export abi("C")` functions are the library's whole surface. `//src/so:komira_abi` makes
 # their prototypes, komira.h, from the golden `abi/komira.tsv` (one row per export, with its types
@@ -981,10 +980,11 @@ def komira_add_sql_binding(
 
 @export
 def komira_bound_source(
-    ctx: Handle,
-    name: CStr,
+    ctx: Handle, name: CStr,
+    # SAFETY: the caller's buffer of `out_cap` writable bytes, alive for the call, not kept; `_emit` writes at most `out_cap`.
     out_buf: UnsafePointer[UInt8, MutUntrackedOrigin],
     out_cap: UInt64,
+    # SAFETY: the caller's one `uint64_t` slot, alive for the call, not kept, written after `_nulls` refuses NULL.
     out_len: UnsafePointer[UInt64, MutUntrackedOrigin],
 ) abi("C") -> Int32:
     """The `WireParquetSource` of the table `name` bound by `komira_bind_source` (two-call); -3 (bind) if unbound or not Parquet."""

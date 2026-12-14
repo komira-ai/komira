@@ -27,7 +27,7 @@ What it holds:
 from std.os import getenv
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
-from komira import Files, anonymous, aws_keys, azure_key, azure_sas, files, gcp_token
+from komira import Credential, Files, anonymous, aws_keys, azure_key, azure_sas, files, gcp_token
 from komira._lib import working_directory
 from komira.files import _absolute, _scheme_length
 from komira_error import KomiraError, Stage
@@ -217,13 +217,29 @@ def test_a_credential_or_setting_that_does_not_fit_the_source_is_refused() raise
         assert_false(Bool(e.status))
 
 
+def _accepted(location: String, var credential: Credential, expected_location: String, expected_name: String) raises:
+    """`files(location, credential=credential)` is accepted, keeps the location
+    and binds the credential by its name alone."""
+    var source = files(location, credential=credential^)
+    assert_equal(source.location(), expected_location)
+    var bound = decode_proto[WireBoundSource](source._wire())
+    assert_equal(bound.files.value().location, expected_location)
+    var access = bound.files.value().access.value().copy()
+    assert_equal(access.credential, expected_name)
+    assert_equal(access.endpoint, "")
+    assert_equal(access.region, "")
+    assert_equal(access.addressing.number(), 0)
+
+
 def test_each_stores_own_credentials_and_unlisted_schemes_are_accepted() raises:
-    _ = files("s3://b/t", credential=aws_keys("a", key_id="k", secret="s"))
-    _ = files("gcs://b/t", credential=gcp_token("g", token="t"))
-    _ = files("az://c/t", credential=azure_key("z", account="acct", key="k"))
-    _ = files("abfss://c/t", credential=azure_sas("s", account="acct", sas="t"))
-    _ = files("gs://b/t", credential=anonymous())
-    _ = files("https://example.com/t.parquet", credential=aws_keys("a", key_id="k", secret="s"))
+    _accepted("s3://b/t", aws_keys("a", key_id="k", secret="s"), "s3://b/t", "a")
+    _accepted("GCS://b/t", gcp_token("g", token="t"), "gcs://b/t", "g")
+    _accepted("az://c/t", azure_key("z", account="acct", key="k"), "az://c/t", "z")
+    _accepted("abfss://c/t", azure_sas("s", account="acct", sas="t"), "abfss://c/t", "s")
+    _accepted("gs://b/t", anonymous(), "gs://b/t", "anonymous")
+    # A scheme no store of the package lists is left to the library, which
+    # refuses it when the source is bound: files() keeps it as written.
+    _accepted("https://example.com/t.parquet", aws_keys("a", key_id="k", secret="s"), "https://example.com/t.parquet", "a")
 
 
 def main() raises:
