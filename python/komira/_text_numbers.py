@@ -38,7 +38,8 @@ message, since it may be such a digit.
 The failure is the engine's cast error. A text that does not pass is cast
 with a prefix that cannot read as a number, so the error names the text and
 why: `Could not convert string 'astype(int64) cannot read the text: 3.5' to
-INT64`.
+INT64`. pandas' float32 is read as a float64 first, so its message names
+DOUBLE.
 """
 
 from __future__ import annotations

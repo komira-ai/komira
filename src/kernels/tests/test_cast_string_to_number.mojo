@@ -181,9 +181,11 @@ def test_fraction_rounds_half_away_from_zero_on_its_first_digit() raises:
 def test_exponent_shifts_digits_as_duckdb_does() raises:
     """An exponent moves digits between the integer and its fraction and the
     first-digit rounding follows, with DuckDB's answers where they differ
-    from exact arithmetic: `'5e-2'` and `'0.5e-1'` are 1, `'0.55e-1'` is 0, and
-    a 19-digit fraction wraps the 10^19 divisor (`'1.9000000000000000000e0'`
-    is 0)."""
+    from exact arithmetic: under a negative exponent the last digit shifted
+    out of the integer decides (`'95e-2'` and `'50e-2'` are 1, `'5e-2'` and
+    `'5e-32768'` are 0) and a fraction is dropped (`'0.5e-1'` and `'0.9e-1'`
+    are 0), and a 19-digit fraction wraps the 10^19 divisor
+    (`'1.9000000000000000000e0'` is 0)."""
     _i64("1e2", 100)
     _i32("1e2", 100)
     _i64("1E2", 100)
@@ -200,16 +202,26 @@ def test_exponent_shifts_digits_as_duckdb_does() raises:
     _i32("125e-2", 1)
     _i64("-125e-2", -1)
     _i32("-125e-2", -1)
-    _i64("0.5e-1", 1)
-    _i32("0.5e-1", 1)
-    _i64("0.9e-1", 1)
-    _i32("0.9e-1", 1)
+    _i64("0.5e-1", 0)
+    _i32("0.5e-1", 0)
+    _i64("0.9e-1", 0)
+    _i32("0.9e-1", 0)
     _i64("0.55e-1", 0)
     _i32("0.55e-1", 0)
-    _i64("5e-2", 1)
-    _i32("5e-2", 1)
-    _i64("-5e-2", -1)
-    _i32("-5e-2", -1)
+    _i64("5e-2", 0)
+    _i32("5e-2", 0)
+    _i64("-5e-2", 0)
+    _i32("-5e-2", 0)
+    _i64("95e-2", 1)
+    _i32("95e-2", 1)
+    _i64("-95e-2", -1)
+    _i32("-95e-2", -1)
+    _i64("50e-2", 1)
+    _i32("50e-2", 1)
+    _i64("500e-3", 1)
+    _i32("500e-3", 1)
+    _i64("0.05e-1", 0)
+    _i32("0.05e-1", 0)
     _i64("1.0500e2", 105)
     _i32("1.0500e2", 105)
     _i64("0.5e3", 500)
@@ -234,8 +246,8 @@ def test_exponent_shifts_digits_as_duckdb_does() raises:
     _i32("1e2. ", 100)
     _i64("1e1 ", 10)
     _i32("1e1 ", 10)
-    _i64("5e-32768", 1)
-    _i32("5e-32768", 1)
+    _i64("5e-32768", 0)
+    _i32("5e-32768", 0)
     _i64("1e1_0", 10000000000)
     _no_i32("1e1_0")
     _i64("1e+2", 100)

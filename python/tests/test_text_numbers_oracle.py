@@ -91,15 +91,17 @@ NULL_ID = len(TEXTS)
 POLARS = {"int64": pl.Int64, "int32": pl.Int32, "float64": pl.Float64, "float32": pl.Float32}
 # The engine's name of each target in its cast error.
 ENGINE = {"int64": "INT64", "int32": "INT32", "float64": "DOUBLE", "float32": "FLOAT"}
+# The engine type pandas' astype casts the text to: a float32 is read as a
+# float64 and rounded again (komira/_text_numbers.py), so its text fails in
+# the cast to DOUBLE.
+PANDAS_ENGINE = {**ENGINE, "float32": "DOUBLE"}
 
 
-def names_the_text(message, prefix, text, target):
-    """`message` is the engine's cast error for `text`: behind `prefix` where
-    the skin's grammar does not read it, or alone where it reads but is out
-    of the target's range."""
-    return any(
-        f"Could not convert string '{shown}' to {ENGINE[target]}" in message for shown in (prefix + text, text)
-    )
+def names_the_text(message, prefix, text, engine_type):
+    """`message` is the engine's cast error for `text` cast to `engine_type`:
+    behind `prefix` where the skin's grammar does not read it, or alone where
+    it reads but is out of the target's range."""
+    return any(f"Could not convert string '{shown}' to {engine_type}" in message for shown in (prefix + text, text))
 
 
 def same(a, b, target):
@@ -209,7 +211,7 @@ def test_polars_strict_cast_fails_where_polars_fails(session, files):
             if message is None:
                 raise AssertionError(f"cast({name}, strict=True) of {TEXTS[i]!r} gave a value; polars fails")
             prefix = f"cast({name}, strict=True) cannot read the text: "
-            assert names_the_text(message, prefix, TEXTS[i], target), (target, TEXTS[i], message)
+            assert names_the_text(message, prefix, TEXTS[i], ENGINE[target]), (target, TEXTS[i], message)
 
 
 def test_polars_strict_message_names_the_text(session, files):
@@ -260,7 +262,7 @@ def test_pandas_astype_equals_pandas(session, files):
                 prefix = f"astype({target}) cannot read the text, which holds a character outside ASCII: "
             else:
                 prefix = f"astype({target}) cannot read the text: "
-            assert names_the_text(message, prefix, text, target), (target, text, message)
+            assert names_the_text(message, prefix, text, PANDAS_ENGINE[target]), (target, text, message)
 
 
 def test_pandas_messages_name_the_text(session, files):
@@ -274,6 +276,9 @@ def test_pandas_messages_name_the_text(session, files):
         "outside ASCII: \u0663' to DOUBLE"
     )
     assert expected in message, message
+    i = TEXTS.index("--1")
+    message = raised(lambda: astype_column(session, files, "float32", [i]))
+    assert "Could not convert string 'astype(float32) cannot read the text: --1' to DOUBLE" in message, message
 
 
 def test_a_computed_string_is_cast_as_a_column_is(session, files):

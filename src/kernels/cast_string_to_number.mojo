@@ -25,10 +25,13 @@
 #   * an exponent, `e` / `E`, an optional sign and digits (an INT16), applied
 #     the way DuckDB applies it: the digits are shifted between the integer
 #     and its fraction and the same first-digit rounding follows. Where that
-#     differs from exact arithmetic the answer is DuckDB's: `'5e-2'` is 1 (the
-#     last digit shifted out decides), `'0.5e-1'` is 1, `'0.55e-1'` is 0, and
-#     a fraction of 19 digits under an exponent wraps the 10^19 divisor
-#     (`'1.9000000000000000000e0'` is 0). Each is measured.
+#     differs from exact arithmetic the answer is DuckDB's: a negative
+#     exponent shifts the integer's digits out one at a time and the last digit
+#     shifted out decides (`'95e-2'` is 1, `'5e-2'` is 0), a fraction under a
+#     negative exponent is dropped (`'0.5e-1'` and `'0.9e-1'` are 0), and a
+#     fraction of 19 digits under an exponent wraps the 10^19 divisor
+#     (`'1.9000000000000000000e0'` is 0). Each is measured against the pinned
+#     DuckDB.
 #
 #   The value is built in an INT64 for both targets; INTEGER range-checks the
 #   rounded value (`'30000000000e-2'` is 300000000 as an INTEGER).
@@ -210,12 +213,16 @@ def _apply_exponent(mut st: _IntCast, exponent: Int, negative: Bool) -> Bool:
     """`HandleExponent`: shift digits between the integer and the fraction."""
     if exponent < 0:
         # Each step moves the integer's last digit into `decimal`, which keeps
-        # only that one digit; the loop stops early once the integer is 0.
+        # only that one digit (any fraction is overwritten); the loop runs for
+        # the whole exponent and stops early only once both the integer and
+        # the digit just shifted out are 0.
         var e = exponent
-        while st.result != 0 and e < 0:
+        while e < 0:
             e += 1
             st.decimal = _trem(st.result, 10)
             st.result = _tdiv(st.result, 10)
+            if st.result == 0 and st.decimal == 0:
+                break
         if st.decimal < 0:
             st.decimal = -st.decimal
         st.decimal_digits = 1

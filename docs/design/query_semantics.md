@@ -556,7 +556,7 @@ The rulings that settled each item once open or departing, the table of parity g
   - underscores between digits: `'1_000'` is 1000;
   - hexadecimal and binary prefixes: `'0x1F'` is 31, `'0b101'` is 5.
 
-  The oracle measures each before a case relies on it. The exponent is applied as DuckDB applies it, which is not exact arithmetic everywhere: `'5e-2'` and `'0.5e-1'` are 1, `'0.55e-1'` is 0, and a fraction of 19 digits under an exponent wraps the 10^19 divisor (`'1.9000000000000000000e0'` is 0). A sign followed only by whitespace (`'- '`) is 0. A hexadecimal or binary number takes no sign and no trailing whitespace. An INTEGER target reads the value as a BIGINT and range-checks it after rounding.
+  The oracle measures each before a case relies on it. The exponent is applied as DuckDB applies it, which is not exact arithmetic everywhere: under a negative exponent the last digit shifted out of the integer decides (`'95e-2'` is 1, `'5e-2'` is 0) and a fraction is dropped (`'0.5e-1'` is 0), and a fraction of 19 digits under an exponent wraps the 10^19 divisor (`'1.9000000000000000000e0'` is 0). A sign followed only by whitespace (`'- '`) is 0. A hexadecimal or binary number takes no sign and no trailing whitespace. An INTEGER target reads the value as a BIGINT and range-checks it after rounding.
 - **Current behaviour.** `src/kernels/cast_string_to_number.mojo` follows the rule, step for step with DuckDB's `TrySimpleIntegerCast` (its header lists the grammar); SQL `CAST` and `TRY_CAST` from a string reach it (`src/sql/sql_bind_cast.mojo`, `_bind_cast`). The SQL end-to-end cases `cast_text_strict` and `cast_text_try_integers` (`src/tests/e2e/sql_e2e`) hold it to the pinned DuckDB.
 - **Mark.** MATCHES.
 
