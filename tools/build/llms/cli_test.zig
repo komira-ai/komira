@@ -73,6 +73,36 @@ test "site-text writes the site's text for machines into --out-dir" {
     try t.expectEqual(@as(usize, 5), n);
 }
 
+test "site-text writes each file a page links beside its copy, byte for byte, and links it by its URL" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = try Scratch.init(a, "site_linked");
+    defer tmp.done();
+    try writeTree(tmp.dir, "# How do I read a CSV file?\n\nRead it.\n\nThe program is [example.py](example.py); it prints [expected_output.txt](expected_output.txt).\n");
+    try tmp.dir.writeFile(.{ .sub_path = "tree/1-read-csv/expected_output.txt", .data = "1\n" });
+    const o = cli.run(a, tmp.dir, &SITE_ARGS);
+    try t.expectEqualStrings("", o.stdout);
+    try t.expectEqual(@as(u8, 0), o.code);
+    try t.expectEqualStrings("print(1)\n", try tmp.dir.readFileAlloc(a, "out/site/tasks/read-csv/example.py", 1 << 20));
+    try t.expectEqualStrings("1\n", try tmp.dir.readFileAlloc(a, "out/site/tasks/read-csv/expected_output.txt", 1 << 20));
+    try t.expectEqualStrings(
+        "# How do I read a CSV file?\n\nRead it.\n\n" ++
+            "The program is [example.py](https://komira.dev/tasks/read-csv/example.py); it prints [expected_output.txt](https://komira.dev/tasks/read-csv/expected_output.txt).\n" ++
+            "\n```python\nprint(1)\n```\n\n```text\n1\n```\n",
+        try tmp.dir.readFileAlloc(a, "out/site/tasks/read-csv/index.md", 1 << 20),
+    );
+    // The five files of a page that links none, and the two it links.
+    var top = try tmp.dir.openDir("out/site", .{ .iterate = true });
+    defer top.close();
+    var walker = try top.walk(a);
+    var n: usize = 0;
+    while (try walker.next()) |e| {
+        if (e.kind == .file) n += 1;
+    }
+    try t.expectEqual(@as(usize, 7), n);
+}
+
 test "site-text refused prints every refusal, exits 1 and writes nothing" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
