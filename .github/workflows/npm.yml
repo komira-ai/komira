@@ -44,7 +44,8 @@
 #              holds with the set's integrity is not published again, and one it holds with other bytes stops
 #              the job).
 #   `smoke`    after the publish, with the set the publish took (its output `set`, so a re-run of the macOS
-#              job alone cannot change which set the smoke reads): installs @komira-ai/komira at exactly the
+#              job alone cannot change which set the smoke reads): waits until the registry serves every
+#              package of the set and its tarball, then installs @komira-ai/komira at exactly the
 #              set's version from the registry into an empty project, holds the integrity npm recorded for
 #              each package to npm_set.json and runs SELECT 1 through it (`npm_smoke smoke`). The one place a
 #              job reaches the network for a test, and it reaches only the npm registry.
@@ -438,7 +439,8 @@ jobs:
   # "Staged, then latest"): the runner, which has the network a farm action lacks, downloads every package of
   # the set the publish took by its name from the registry and holds each tarball to npm_set.json
   # (`npm_smoke fetch`: it first waits up to ten minutes, asking every 30 seconds, until the registry serves
-  # every package of the set at the version, then each download is tried up to five times, 30 seconds apart),
+  # every package of the set at the version and its tarball, then each download is tried up to five times, 30
+  # seconds apart),
   # into node/docs/tasks/npmjs/ of the checkout; //node/docs/tasks:install_from_npmjs serves those
   # bytes from a loopback registry on a Linux worker, `npm install @komira-ai/komira` resolves them by name, and
   # every example of the catalogue runs there. The job holds `contents: read` and the `id-token: write` that the
