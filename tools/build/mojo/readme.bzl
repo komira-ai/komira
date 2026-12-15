@@ -34,8 +34,8 @@ test_limit.bzl, opt_level.bzl, system_libs.bzl, the doc tree and rerun
 modules: none of them loads defs.bzl, so defs.bzl can load it.
 """
 
-load(":compile.bzl", "build_executable", "c_link", "dep_closure", "link_tail", "mojo_compile_cmd")
-load(":opt_level.bzl", "TEST_OPT_LEVEL", "opt_level_args")
+load(":compile.bzl", "build_executable", "c_link", "dep_closure", "link_tail")
+load(":opt_level.bzl", "TEST_OPT_LEVEL")
 load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "MojoToolchainInfo", "ZigExeInfo")
 load(":system_libs.bzl", "dep_system_libs", "run_args")
 load(":test_limit.bzl", "HANG_LIMIT_ATTRS", "hang_limit_flags")
@@ -373,11 +373,13 @@ def readme_gate(ctx, tc, import_name, ungated_tset, link_args, env_args, ships, 
     else:
         marker = ctx.actions.declare_output("tests/readme.passed")
         objects = ctx.actions.declare_output("tests/readme/objects", dir = True)
+        programs = ctx.actions.declare_output("tests/readme/programs", dir = True)
         ctx.actions.dynamic_output_new(readme_test(
             label = ctx.label,
             gate_label = "{}:{}".format(ctx.label.raw_target(), readme.short_path),
             examples = examples,
             package = import_name,
+            programs = programs.as_output(),
             src = src,
             marker = marker.as_output(),
             objects = objects.as_output(),
@@ -403,30 +405,24 @@ def readme_gate(ctx, tc, import_name, ungated_tset, link_args, env_args, ships, 
             category = "mojo_readme_migrate_verify",
         )
         subs["migrated"] = [DefaultInfo(default_output = migrated, other_outputs = [verified])]
-        subs["docblocks"] = _docblocks_mojo(ctx, tc, ungated_tset, link_args, env_args)
+        subs["docblocks"] = _docblocks_mojo(ctx, tc, programs, env_args)
     subs["objects"] = [DefaultInfo(default_output = objects)]
     return struct(marker = marker, generated = src, objects = objects, sub_targets = subs)
 
-def _docblocks_mojo(ctx, tc, closure, link_args, env_args):
+def _docblocks_mojo(ctx, tc, programs, env_args):
     """`[tests][readme][docblocks]`: the arguments file of the Mojo program docblocks runs this README's ```mojo blocks with
-    (tools/build/docs_readmes, shim.zig), so `:docs_readmes` builds and runs a block as this gate builds and runs an example.
-    `@compile` is the gate's build (_readme_test of defs.bzl, `_build_executable`) up to the program and its output:
-    the wrapper, the toolchain, the test optimization level, `--target-cpu`, the includes of the closure and the link tail
-    of its C libraries; `@runtime-lib` the Mojo runtime's library directory and `@run` the `--env` and `--lib-dir`
-    arguments, as `gate mojo` takes them (test_runtime.bzl, gate_mojo). One argument per line, each path under
-    ACTION_DIR_TOKEN, since a block builds in a directory of its own."""
-    build = mojo_compile_cmd(tc, [
-        "build",
-        opt_level_args(ctx.label, ctx.attrs.test_optimization_level, "mojo_build_test", None),
-        "--target-cpu",
-        tc.target_cpu,
-        closure.project_as_args("include"),
-    ], link_tail = link_args)
+    (tools/build/docs_readmes, shim.zig), so `:docs_readmes` runs a block as this gate's build of that example.
+    `@programs` is the directory `_readme_test` of defs.bzl writes: each example's program, `<stem>.mojo`, and its build,
+    `<stem>`, the one the gate runs. The Mojo program builds nothing: docblocks' program of a block is the README examples
+    tool's program of the example, and one action that compiled every block of a README after another would outlast the
+    time an action may run on the build farm for a package of a large closure. `@runtime-lib` is the Mojo runtime's library
+    directory and `@run` the `--env` and `--lib-dir` arguments, as `gate mojo` takes them (test_runtime.bzl, gate_mojo). One
+    argument per line, each path under ACTION_DIR_TOKEN, since a block runs in a directory of its own."""
     args, inputs = ctx.actions.write(
         "tests/readme/docblocks_mojo.args",
         cmd_args(
-            "@compile",
-            build,
+            "@programs",
+            programs,
             "@runtime-lib",
             cmd_args(tc.compiler, format = "{}/lib"),
             "@run",

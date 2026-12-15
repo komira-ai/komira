@@ -343,19 +343,24 @@ def _library_impl(ctx):
 # dynamic action, which compiles and runs each example (the convention and
 # the gate are described there).
 
-def _readme_test_impl(actions, label, gate_label, examples, package, src, marker, objects, owner, tc, closure, opt_level, link_tail, env_args, rerun, hang_flags):
+def _readme_test_impl(actions, label, gate_label, examples, package, programs, src, marker, objects, owner, tc, closure, opt_level, link_tail, env_args, rerun, hang_flags):
     lines = [x.strip() for x in examples.read_string().split("\n") if x.strip()]
     if not lines:
         actions.write(marker, "NO EXAMPLE {}: no ```mojo example, so nothing was compiled or run\n".format(gate_label))
         actions.copied_dir(objects, {})
+        actions.copied_dir(programs, {})
         return []
     shim = struct(actions = actions, label = label)
     markers = []
     built = {}
+    # Each example's program and its build, which `:docs_readmes` runs (tools/build/docs_readmes, shim.zig).
+    gate = {}
     for line in lines:
         stem = "readme_{}_{}".format(package, line)
         program = src.project(stem + ".mojo")
         exe = _build_executable(shim, tc, "tests/readme/bin/" + stem, [program], program, [closure], opt_level, "mojo_build_test", "readme_" + line, None, link_extra = link_tail)
+        gate[stem + ".mojo"] = program
+        gate[stem] = exe
         if owner:
             built[stem + ".o"] = _build_executable(shim, tc, "tests/readme/obj/" + stem + ".o", [program], program, [closure], opt_level, "mojo_readme_object", "readme_" + line, None, emit_object = True)
         root, staged = _test_root(shim, "tests/readme/root/" + line, exe, {})
@@ -376,6 +381,7 @@ def _readme_test_impl(actions, label, gate_label, examples, package, src, marker
         category = "mojo_readme_join",
     )
     actions.copied_dir(objects, built)
+    actions.copied_dir(programs, gate)
     return []
 
 _readme_test = dynamic_actions(
@@ -391,6 +397,7 @@ _readme_test = dynamic_actions(
         "marker": dynattrs.output(),
         "opt_level": dynattrs.value(str),
         "package": dynattrs.value(str),
+        "programs": dynattrs.output(),
         "rerun": dynattrs.value(dict[str, str]),
         "objects": dynattrs.output(),
         "owner": dynattrs.value(bool),
