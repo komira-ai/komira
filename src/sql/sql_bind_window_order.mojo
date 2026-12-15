@@ -460,8 +460,9 @@ def _bind_window_projection(stmt: SelectStmt, schema: Schema, scope: BindScope, 
     The ORDER BY carry is `_bind_projection`'s: a column key the list does
     not produce, and an expression no item produces (a window in it
     included), are appended as hidden columns the SELECT binder prunes after
-    the sort. The caller refuses window functions beside GROUP BY /
-    aggregation.
+    the sort. In a SELECT that aggregates,
+    `sql_bind_window_group._bind_grouped_windows` calls this over the
+    aggregate's output, with every name rewritten to a column of it.
 
     A QUALIFY predicate (`sql_bind_qualify`, its SELECT aliases rewritten)
     filters between the window nodes and the Project; its windows are
