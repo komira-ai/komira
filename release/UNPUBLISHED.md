@@ -227,6 +227,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`plan_ir`](../src/plan_ir/) | depends on an unpublished library | imports `plan_expr`, `plan_stats`, `scan_source` |
 | [`plan_stats`](../src/plan_stats/) | depends on an unpublished library | imports `plan_expr` |
 | [`plan_wire`](../src/plan_wire/) | depends on an unpublished library | imports `plan_expr`, `plan_ir`, `scan_source` |
+| [`plist`](../src/plist/) | none | every library it imports is published, and its README.md holds examples |
 | [`pplan_wire`](../src/pplan_wire/) | depends on an unpublished library | imports `physical_plan`, `plan_expr`, `plan_ir` |
 | [`push_fcm`](../src/push_fcm/) | depends on an unpublished library | imports `gcp_core`, `gcp_fcm`, `http_core`, `push_provider` |
 | [`push_provider`](../src/push_provider/) | none | every library it imports is published, and its README.md holds 2 examples |

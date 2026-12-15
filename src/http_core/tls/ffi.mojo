@@ -20,8 +20,9 @@
 #     are the public-facing surface that callers reach for; they hide
 #     these declarations behind safe APIs (TlsConfig, TlsConnection).
 #
-# This module MUST NOT be imported by anything other than `s2n_shim.mojo`
-# (and the package `__init__.mojo` if it re-exports the safe surface).
+# This module MUST NOT be imported by anything other than `s2n_shim.mojo`,
+# `ffi_client_auth.mojo` and `server_tls.mojo` (and the package
+# `__init__.mojo` if it re-exports the safe surface).
 #
 # C symbol surface:
 #   - s2n_init / s2n_cleanup
