@@ -2,59 +2,7 @@
 
 Flag the values far from the mean in SQL with a z-score, or outside the quartile fences with the interquartile-range rule, whose quartiles come from `Series.quantile`.
 
-<!-- include example.py -->
-```python
-from pathlib import Path
-
-import komira
-
-# Ten order totals; two of them are far from the rest.
-totals = [10, 12, 11, 13, 12, 11, 10, 95, 12, -40]
-Path("orders.csv").write_text(
-    "id,total\n" + "".join(f"{i},{t}\n" for i, t in enumerate(totals, 1))
-)
-
-# A z-score rule: flag a value more than 1.5 standard deviations from the mean.
-# The standard deviation is written as sqrt(avg(x*x) - avg(x)^2), the population form.
-query = """
-WITH stats AS (
-    SELECT avg(total) AS mean,
-           sqrt(avg(total * total) - avg(total) * avg(total)) AS sd
-    FROM orders
-)
-SELECT id, total, (total - mean) / sd AS z
-FROM orders, stats
-WHERE abs(total - mean) > 1.5 * sd
-ORDER BY id
-"""
-
-with komira.Session() as s:
-    s.register_csv("orders", "orders.csv")
-    for row in s.sql(query).to_arrow().to_pylist():
-        print(f"id={row['id']} total={row['total']} z={row['z']:.2f}")
-
-# The interquartile-range rule: flag a value below Q1 - 1.5 * IQR or above
-# Q3 + 1.5 * IQR. Series.quantile runs at once and gives a float.
-df = komira.read_csv("orders.csv")
-q1, q3 = df["total"].quantile(0.25), df["total"].quantile(0.75)
-iqr = q3 - q1
-low, high = q1 - 1.5 * iqr, q3 + 1.5 * iqr
-print(f"q1={q1} q3={q3} iqr={iqr} fences=({low}, {high})")
-outliers = df[(df["total"] < low) | (df["total"] > high)].sort_values("id")
-for row in outliers.materialize().to_arrow().to_pylist():
-    print(f"id={row['id']} total={row['total']}")
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-id=8 total=95 z=2.60
-id=10 total=-40 z=-1.77
-q1=10.25 q3=12.0 iqr=1.75 fences=(7.625, 14.625)
-id=8 total=95
-id=10 total=-40
-```
+The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 
