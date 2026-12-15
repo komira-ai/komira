@@ -55,6 +55,19 @@ pub fn lastLines(a: Allocator, text: []const u8, n: usize) Error![]const u8 {
     return std.mem.join(a, "\n", lines.items[from..]);
 }
 
+/// The first `n` non-blank lines of `text`, joined by line feeds; a fixed text when there are none.
+pub fn firstLines(a: Allocator, text: []const u8, n: usize) Error![]const u8 {
+    var lines = std.ArrayList([]const u8).empty;
+    var it = std.mem.splitScalar(u8, text, '\n');
+    while (it.next()) |line| {
+        if (lines.items.len == n) break;
+        const s = std.mem.trimRight(u8, line, " \t\r");
+        if (s.len != 0) try lines.append(a, s);
+    }
+    if (lines.items.len == 0) return "(nothing on stderr)";
+    return std.mem.join(a, "\n", lines.items);
+}
+
 /// `out` is a directory that does not exist or is empty (`flag` names it in the refusal).
 pub fn requireFreeDir(a: Allocator, why: *[]const u8, flag: []const u8, out: []const u8) Error!void {
     var dir = std.fs.cwd().openDir(out, .{ .iterate = true }) catch |e| switch (e) {
