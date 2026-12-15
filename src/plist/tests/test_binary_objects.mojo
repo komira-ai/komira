@@ -223,9 +223,9 @@ def test_a_date_is_rounded_to_the_nearest_nanosecond_a_tie_to_even() raises:
     # carries into the seconds.
     assert_equal(_date(7.5e-10), "2001-01-01T00:00:00.000000001Z")
     assert_equal(_date(0.9999999996), "2001-01-01T00:00:01Z")
-    # The double nearest 790,000,000.6 is 790,000,000.600000023841...:
+    # The double nearest 820,000,000.6 is 820,000,000.600000023841...:
     # rounded up to the nanosecond, not cut.
-    assert_equal(_date(790_000_000.6), "2026-01-13T12:26:40.600000024Z")
+    assert_equal(_date(820_000_000.6), "2026-12-26T17:46:40.600000024Z")
     assert_equal(_date(0.3), "2001-01-01T00:00:00.3Z")
     assert_equal(_date(-1.1), "2000-12-31T23:59:58.9Z")
     # Under half a nanosecond, the smallest double included, is no time.
