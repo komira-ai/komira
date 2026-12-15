@@ -85,7 +85,6 @@ from relay import (
     Relay,
     TicketPolicy,
     conn_name,
-    encode_close_code,
     is_share_id,
     share_app,
     signal_frame,
@@ -101,6 +100,7 @@ from relay_sdk import (
     Signal,
     TicketId,
 )
+from websocket import encode_close_code
 
 
 comptime ISS = "https://id.example.test"
