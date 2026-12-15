@@ -2,45 +2,7 @@
 
 Aggregate the column in one `SELECT`: `count`, `count(DISTINCT ...)`, `min`, `max`, `sum` and `avg`. The median is not run yet.
 
-<!-- include example.ts -->
-```typescript
-import { writeFileSync } from "node:fs";
-
-import { Session, type Result } from "@komira-ai/komira";
-
-// A column with a missing value (an empty cell): the statistics skip it.
-writeFileSync("prices.csv", "item,price\na,10\nb,20\nc,20\nd,30\ne,51\nf,\n");
-
-// Prints a result: a line of its column names, then a line per row, the
-// values separated by a tab.
-async function print(result: Result): Promise<void> {
-  const table = await result.toArrow();
-  const names = table.schema.fields.map((f) => f.name);
-  console.log(names.join("\t"));
-  for (const row of table) {
-    console.log(names.map((n) => { const v: unknown = row[n]; return v == null ? "NULL" : String(v); }).join("\t"));
-  }
-}
-
-const s = new Session();
-
-// One row of aggregates over the column.
-await print(await s.sql(
-  "SELECT count(*) AS rows, count(price) AS n, count(DISTINCT price) AS distinct_n," +
-    " min(price) AS lo, max(price) AS hi, sum(price) AS total, avg(price) AS mean" +
-    " FROM read_csv('prices.csv')",
-));
-
-s.close();
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-rows	n	distinct_n	lo	hi	total	mean
-6	5	4	10	51	131	26.2
-```
+The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 

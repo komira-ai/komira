@@ -76,7 +76,7 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
    `expected_output.txt` and `page.md`, as today. The site design,
    [komira_dev.md](komira_dev.md), uses these names.
 2. **One page per form.** Each page shows its form's program and output through the include markers
-   that exist. The site joins a task's pages into one page with a tab per form. A form that does not
+   that exist, or, with no include marker, links them (docs/tasks/README.md). The site joins a task's pages into one page with a tab per form. A form that does not
    show a task says so in the catalogue, with a reason.
 3. **One expected output per form.** Each tree keeps its own `expected_output.txt`, because each
    language prints in its own way.
@@ -347,7 +347,8 @@ Output:
 
 - The first line is `# ` and the catalogue's question, the same on every form's page.
 - Every page includes its own example (`example.sql`, `example.py`, `example.ts` or `example.mojo`)
-  and `expected_output.txt`. The fences are `sql`, `python`, `typescript` or `mojo`, then `text`.
+  and `expected_output.txt`, or, with no include marker at all, links both. The fences are `sql`,
+  `python`, `typescript` or `mojo`, then `text`.
 - A fence that shows no file has `<!-- not-tested: <reason> -->` on the line before it. Today only
   `python` fences need an include or that marker. Under this design, every code word of every
   profile needs one, so a TypeScript page cannot slip in an unchecked Python or SQL fence. A `text`

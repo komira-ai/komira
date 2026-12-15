@@ -2,70 +2,7 @@
 
 Cut each date down to the start of its day, week or month with `date_trunc` in SQL, then group by the result and aggregate; or write `df.resample(rule, on=column)` on the pandas-shaped frame, or `group_by_dynamic(column, every=...)` on `komira.pl`.
 
-<!-- include example.py -->
-```python
-from pathlib import Path
-
-import komira
-import komira.pl as kpl
-
-Path("sales.csv").write_text(
-    "sold_on,amount\n"
-    "2026-10-01,10.5\n"
-    "2026-10-01,4.5\n"
-    "2026-10-02,20.0\n"
-    "2026-10-05,7.5\n"
-    "2026-10-07,8.5\n"
-    "2026-10-31,4.0\n"
-    "2026-11-02,6.5\n"
-    "2026-11-03,9.5\n"
-)
-
-# SQL: date_trunc cuts each date down to the start of its day, week (Monday) or month,
-# and ORDER BY sorts the buckets by date.
-with komira.Session() as s:
-    s.register_csv("sales", "sales.csv")
-    for unit in ("day", "week", "month"):
-        rows = s.sql(
-            "SELECT bucket, sum(amount) AS total, count(*) AS n FROM ("
-            f"SELECT date_trunc('{unit}', sold_on) AS bucket, amount FROM sales"
-            ") AS b GROUP BY bucket ORDER BY bucket"
-        )
-        print(unit, rows.to_arrow().to_pylist())
-
-# pandas-shaped: resample by the date column. pandas labels a day by itself, a
-# week ("W") by the Sunday that ends it, and a month by its first day ("MS") or
-# its last ("ME"). The buckets come in no order, so they are sorted in Python.
-df = komira.read_csv("sales.csv")
-for rule in ("D", "W", "MS", "ME"):
-    totals = df.resample(rule, on="sold_on")["amount"].sum()
-    print(rule, sorted(totals.materialize().to_arrow().to_pylist(), key=lambda r: r["sold_on"]))
-
-# polars-shaped: group_by_dynamic names each window by its start, as
-# col("sold_on").dt.truncate(every) does (a week starts on Monday).
-lf = kpl.scan_csv("sales.csv")
-for every in ("1d", "1w", "1mo"):
-    windows = lf.group_by_dynamic("sold_on", every=every).agg(
-        kpl.col("amount").sum().alias("total"), kpl.len().alias("n")
-    )
-    print(every, sorted(windows.collect().to_arrow().to_pylist(), key=lambda r: r["sold_on"]))
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-day [{'bucket': datetime.date(2026, 10, 1), 'total': 15.0, 'n': 2}, {'bucket': datetime.date(2026, 10, 2), 'total': 20.0, 'n': 1}, {'bucket': datetime.date(2026, 10, 5), 'total': 7.5, 'n': 1}, {'bucket': datetime.date(2026, 10, 7), 'total': 8.5, 'n': 1}, {'bucket': datetime.date(2026, 10, 31), 'total': 4.0, 'n': 1}, {'bucket': datetime.date(2026, 11, 2), 'total': 6.5, 'n': 1}, {'bucket': datetime.date(2026, 11, 3), 'total': 9.5, 'n': 1}]
-week [{'bucket': datetime.date(2026, 9, 28), 'total': 35.0, 'n': 3}, {'bucket': datetime.date(2026, 10, 5), 'total': 16.0, 'n': 2}, {'bucket': datetime.date(2026, 10, 26), 'total': 4.0, 'n': 1}, {'bucket': datetime.date(2026, 11, 2), 'total': 16.0, 'n': 2}]
-month [{'bucket': datetime.date(2026, 10, 1), 'total': 55.0, 'n': 6}, {'bucket': datetime.date(2026, 11, 1), 'total': 16.0, 'n': 2}]
-D [{'sold_on': datetime.date(2026, 10, 1), 'amount': 15.0}, {'sold_on': datetime.date(2026, 10, 2), 'amount': 20.0}, {'sold_on': datetime.date(2026, 10, 5), 'amount': 7.5}, {'sold_on': datetime.date(2026, 10, 7), 'amount': 8.5}, {'sold_on': datetime.date(2026, 10, 31), 'amount': 4.0}, {'sold_on': datetime.date(2026, 11, 2), 'amount': 6.5}, {'sold_on': datetime.date(2026, 11, 3), 'amount': 9.5}]
-W [{'sold_on': datetime.date(2026, 10, 4), 'amount': 35.0}, {'sold_on': datetime.date(2026, 10, 11), 'amount': 16.0}, {'sold_on': datetime.date(2026, 11, 1), 'amount': 4.0}, {'sold_on': datetime.date(2026, 11, 8), 'amount': 16.0}]
-MS [{'sold_on': datetime.date(2026, 10, 1), 'amount': 55.0}, {'sold_on': datetime.date(2026, 11, 1), 'amount': 16.0}]
-ME [{'sold_on': datetime.date(2026, 10, 31), 'amount': 55.0}, {'sold_on': datetime.date(2026, 11, 30), 'amount': 16.0}]
-1d [{'sold_on': datetime.date(2026, 10, 1), 'total': 15.0, 'n': 2}, {'sold_on': datetime.date(2026, 10, 2), 'total': 20.0, 'n': 1}, {'sold_on': datetime.date(2026, 10, 5), 'total': 7.5, 'n': 1}, {'sold_on': datetime.date(2026, 10, 7), 'total': 8.5, 'n': 1}, {'sold_on': datetime.date(2026, 10, 31), 'total': 4.0, 'n': 1}, {'sold_on': datetime.date(2026, 11, 2), 'total': 6.5, 'n': 1}, {'sold_on': datetime.date(2026, 11, 3), 'total': 9.5, 'n': 1}]
-1w [{'sold_on': datetime.date(2026, 9, 28), 'total': 35.0, 'n': 3}, {'sold_on': datetime.date(2026, 10, 5), 'total': 16.0, 'n': 2}, {'sold_on': datetime.date(2026, 10, 26), 'total': 4.0, 'n': 1}, {'sold_on': datetime.date(2026, 11, 2), 'total': 16.0, 'n': 2}]
-1mo [{'sold_on': datetime.date(2026, 10, 1), 'total': 55.0, 'n': 6}, {'sold_on': datetime.date(2026, 11, 1), 'total': 16.0, 'n': 2}]
-```
+The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 
