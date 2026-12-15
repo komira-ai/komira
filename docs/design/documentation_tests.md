@@ -87,8 +87,8 @@ These mechanisms exist in this repository.
   [`tests//functional/readme_examples/source_first`](../../tools/build/tests/functional/readme_examples/source_first/BUCK).
 - **docblocks beside the README gate** ([tools/build/docs_readmes](../../tools/build/docs_readmes/README.md)).
   Each package of `src/` with an inline README has `:docs_readmes`. It runs buildrules' docblocks over the
-  README, with the root [docs.toml](../../docs.toml) as its manifest and the README gate's own build
-  and run of a ```mojo block. It then holds the blocks docblocks finds, and the result of each, to
+  README, with the root [docs.toml](../../docs.toml) as its manifest, and runs each ```mojo block as
+  the README gate's own build of that example, so it compiles nothing itself. It then holds the blocks docblocks finds, and the result of each, to
   what the README examples tool finds and did. A disagreement fails the target, naming the README and
   the line, unless `tools/build/docs_readmes/allow.bzl` waives it with a reason.
 
