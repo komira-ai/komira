@@ -1,5 +1,6 @@
 //! A stand-in for the README gate's build of an example (tools/build/mojo/tools/mojo_compile.zig), for the driver test of
-//! docs_readmes (driver_test.zig): what the `@compile` section of the Mojo program's arguments file names there.
+//! docs_readmes (driver_test.zig): it builds each program the README examples tool writes for a fixture README into the
+//! gate's programs, which the Mojo program's arguments file names there.
 //!
 //!     fake_compile ... <file>.mojo ... [-o <out>]
 //!         Reads the block's program, the last argument that ends in `.mojo`. When it holds `build-error`, prints
