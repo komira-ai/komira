@@ -23,6 +23,15 @@
 #   asks for the length into a List[UInt64] it owns, then for the bytes into
 #   a List[UInt8] of exactly that length, and copies them into a String. Both
 #   lists are dropped when it returns.
+# - A run handle (`void *` from komira_run_new, ABI 1.12): made by
+#   `stream_plan_run` for one plan, carried as an Int word, freed once with
+#   komira_run_free after the call that used it has returned, on every path.
+# - The job of native/komira_mojo_run.c (`//src/komira:komira_mojo_run`) that
+#   makes the komira_plan_stream_run call on a helper thread: started and
+#   joined once by `stream_plan_run`, which keeps the plan bytes, the stream's
+#   slot and the run handle alive until the join. The address of
+#   komira_plan_stream_run handed to it is the library's, which is never
+#   closed.
 # - The ArrowArrayStream: `_stream_box` allocates one heap slot (a stack slot
 #   is not kept alive across the callbacks, as arrow_ipc's
 #   c_data_stream.mojo records for its scratch structs) and writes a released
@@ -43,7 +52,7 @@ reads the context's last error before any other call on it: its step
 library already writes as `<step>: <reason>`.
 """
 
-from std.ffi import OwnedDLHandle
+from std.ffi import OwnedDLHandle, external_call
 from std.memory import alloc
 from std.sys import CompilationTarget
 
@@ -51,6 +60,7 @@ from arrow.table import Table
 from arrow_ipc.c_data_stream import CArrowArrayStream
 from arrow_ipc.c_stream_table import drain_record_batch_stream_table
 
+from .interrupt import SigintMark
 from .refusal import (
     STEP_BIND,
     STEP_EXECUTE,
@@ -67,6 +77,14 @@ comptime ABI_MAJOR = 1
 comptime ABI_MINOR = 8
 """The oldest ABI the shell can use: 1.8, the version that added
 komira_plan_stream."""
+
+comptime RUN_ABI = 1012
+"""The ABI (1.12) whose komira_plan_stream_run runs a plan under a run handle
+that another thread cancels."""
+
+comptime POLL_MS: Int32 = 50
+"""How long the calling thread waits for a run before it asks the SIGINT
+latch again."""
 
 comptime KOMIRA_OK = 0
 comptime KOMIRA_ERR_BUFFER_TOO_SMALL = -4
@@ -215,6 +233,29 @@ def free_context(lib: Libkomira, ctx: Int):
     lib.handle[].call["komira_ctx_free", NoneType](ctx)
 
 
+def run_calls() -> List[String]:
+    """The calls a plan run under a run handle makes, beside `calls()`: there
+    in every library of ABI 1.12 or later."""
+    return [
+        "komira_run_new",
+        "komira_run_free",
+        "komira_run_cancel",
+        "komira_plan_stream_run",
+    ]
+
+
+def can_cancel(lib: Libkomira) -> Bool:
+    """Whether `lib` runs a plan under a run handle: its ABI is 1.12 or later
+    and every call of `run_calls()` is there."""
+    if lib.version < RUN_ABI:
+        return False
+    var names = run_calls()
+    for i in range(len(names)):
+        if not lib.handle[].check_symbol(names[i]):
+            return False
+    return True
+
+
 def step_name(step: Int) -> String:
     """The library's name of a step number (`komira_last_error_step`): 1
     parse, 2 bind, 3 optimize, 4 lower, 5 execute; `""` for 0 and for a
@@ -327,9 +368,20 @@ def stream_plan(
         )
     )
     _ = len(bytes)
+    return _read_stream(lib, ctx, "komira_plan_stream", rc, box)
+
+
+# SAFETY: `box` is the slot `_stream_box` allocated for one call, owned by the
+# caller until it is passed here; this function frees it exactly once, on
+# every path, and the caller never touches it again.
+def _read_stream(
+    lib: Libkomira, ctx: Int, op: String, rc: Int, box: UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
+) raises ShellRefusal -> Table:
+    """The Table of the stream `op` wrote into `box` when it answered `rc`, or
+    its refusal; `box` is freed on every path."""
     if rc != KOMIRA_OK:
         box.unsafe_free()
-        raise refusal(lib, ctx, "komira_plan_stream", rc)
+        raise refusal(lib, ctx, op, rc)
     try:
         # SAFETY: on KOMIRA_OK the box holds a stream this call owns; the drain
         # copies every buffer and calls its release once, on every path.
@@ -343,3 +395,40 @@ def stream_plan(
             String(RESULT_NOT_READ) + ": the result could not be read: "
             + String(e),
         )
+
+
+def stream_plan_run(
+    lib: Libkomira, ctx: Int, plan: List[UInt8], mark: SigintMark
+) raises ShellRefusal -> Table:
+    """Runs `plan` as `stream_plan` does, under a new run handle, on a helper
+    thread, while this thread waits for it POLL_MS milliseconds at a time
+    and cancels the handle once a SIGINT came after `mark`. A
+    cancelled run is the library's refusal (`QUERY_CANCELLED: execute: ...`);
+    a run that answered before the cancel landed answers. `lib` must be one
+    `can_cancel` takes."""
+    # The library refuses a NULL plan even when it is empty, and an empty list
+    # may hold no buffer: one byte is kept past the end of the bytes.
+    var bytes = plan.copy()
+    bytes.append(0)
+    var run = lib.handle[].call["komira_run_new", Int]()
+    var box = _stream_box()
+    # SAFETY: the address of the library's komira_plan_stream_run, which
+    # can_cancel checked is there; the library is never closed, so it stays
+    # valid. It is only handed to the job, which calls it with the C signature
+    # of src/so/abi/komira.tsv.
+    var call = lib.handle[].get_symbol[NoneType]("komira_plan_stream_run")
+    # SAFETY: the job borrows the bytes' buffer, the box and the handle, all
+    # owned by this frame and kept until komira_mojo_run_finish has joined the
+    # job's thread below; `bytes` is read after the join, so it lives past it.
+    var job = external_call["komira_mojo_run_start", Int](
+        call, ctx, bytes.unsafe_ptr(), UInt64(len(plan)), run, box
+    )
+    var cancelled = False
+    while external_call["komira_mojo_run_wait", Int32](job, POLL_MS) == 0:
+        if not cancelled and mark.since() > 0:
+            _ = lib.handle[].call["komira_run_cancel", Int32](run)
+            cancelled = True
+    var rc = Int(external_call["komira_mojo_run_finish", Int32](job))
+    _ = len(bytes)
+    lib.handle[].call["komira_run_free", NoneType](run)
+    return _read_stream(lib, ctx, "komira_plan_stream_run", rc, box)
