@@ -35,6 +35,7 @@ comptime _BLOB = 2
 comptime _DOUBLE = 3
 comptime _DATE = 4
 comptime _TIMESTAMP = 5
+comptime _BOOLEAN = 6
 
 comptime _MICROS_PER_DAY: Int64 = 86_400_000_000
 
@@ -45,10 +46,10 @@ comptime _MICROS_PER_DAY: Int64 = 86_400_000_000
 # =============================================================================
 struct _ColumnValues(Copyable, Movable):
     var kind: Int
-    var ints: List[Int64]  # BIGINT, TIMESTAMP
+    var ints: List[Int64]  # BIGINT, TIMESTAMP, BOOLEAN (0 or 1)
     var days: List[Int32]  # DATE
     var floats: List[Float64]  # DOUBLE
-    var valid: List[Bool]  # BIGINT, TIMESTAMP, DATE, DOUBLE
+    var valid: List[Bool]  # BIGINT, TIMESTAMP, BOOLEAN, DATE, DOUBLE
     var bytes: ArrowStringBuilder  # VARCHAR, BLOB (it tracks its own nulls)
 
     def __init__(out self, kind: Int):
@@ -109,6 +110,14 @@ struct _ColumnValues(Copyable, Movable):
                 else:
                     b.append_null()
             return b^.materialize()
+        if self.kind == _BOOLEAN:
+            var b = ColumnBuilder[DType.bool].with_capacity(len(self.valid))
+            for i in range(len(self.valid)):
+                if self.valid[i]:
+                    b.append(Scalar[DType.bool](self.ints[i] != 0))
+                else:
+                    b.append_null()
+            return b^.materialize()
         var b = ColumnBuilder[DType.int64].with_capacity(len(self.valid))
         for i in range(len(self.valid)):
             if self.valid[i]:
@@ -140,6 +149,8 @@ def _kind_of_declared_type(decl: String) -> Int:
         return _TIMESTAMP
     if "DATE" in t:
         return _DATE
+    if "BOOL" in t:
+        return _BOOLEAN
     return _VARCHAR
 
 
@@ -154,6 +165,8 @@ def _arrow_type(kind: Int) -> ArrowType:
         return ArrowType.DATE32
     if kind == _TIMESTAMP:
         return ArrowType.TIMESTAMP_US
+    if kind == _BOOLEAN:
+        return ArrowType.BOOL
     return ArrowType.STRING
 
 
@@ -166,6 +179,8 @@ def _type_name(kind: Int) -> String:
         return "DATE"
     if kind == _TIMESTAMP:
         return "TIMESTAMP"
+    if kind == _BOOLEAN:
+        return "BOOLEAN"
     return "VARCHAR"  # BLOB takes every storage class, so is never named
 
 
