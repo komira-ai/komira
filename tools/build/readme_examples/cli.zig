@@ -656,9 +656,7 @@ fn checkCmd(alloc: Allocator, dir: std.fs.Dir, argv: []const []const u8) Outcome
     for (s.pages) |p| {
         const r = include.check(alloc, s.kind, p.text, p.display, p.listed) catch oom();
         refusals.appendSlice(alloc, r.refusals) catch oom();
-        if (r.linked > 0) {
-            lines.writer(alloc).print("{s}: {d} file(s) linked, each run by its directory's test\n", .{ p.display, r.linked }) catch oom();
-        } else if (r.shown == 0) {
+        if (r.shown == 0) {
             lines.writer(alloc).print("NO EXAMPLE {s}: it lists no file it shows and shows none, so nothing was compiled or run\n", .{p.display}) catch oom();
         } else {
             lines.writer(alloc).print("{s}: {d} file(s) shown, each fence its file byte for byte\n", .{ p.display, r.shown }) catch oom();

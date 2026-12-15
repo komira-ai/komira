@@ -1,14 +1,18 @@
 //! The rules of a task page (`page.md` of a task directory; tasks.zig
 //! checks the directory and the catalogue, docs/tasks/README.md says how a
-//! page is written). A page shows its files through include markers, held
-//! by the same rules, from the same code, as a package README's, or, with no
-//! include marker at all, links each file it must show: the task
-//! row of include.zig's rule table for the profile of the tree (profiles.zig;
-//! its files are those of the task directory, named alone; the profile's
-//! program is shown in the profile's fence word and `.txt` in ```text; it
-//! shows the profile's example and `expected_output.txt`; a fence of any
-//! profile's code word that shows no file gives a not-tested reason; a near
-//! miss of such a word is refused by name). Its own rules are the first line,
+//! page is written). A page that holds no include marker and links a file
+//! of its directory links its files,
+//! `[example.py](example.py)`, in the form docblocks reads, and a fence of
+//! any profile's code word on it says `ignore (<reason>)` (include.zig says
+//! what such a page is held to). Every other page shows its
+//! files through include markers, held by the same rules, from the same
+//! code, as a package README's: the task row of include.zig's rule table for
+//! the profile of the tree (profiles.zig; its files are those of the task
+//! directory, named alone; the profile's program is shown in the profile's
+//! fence word and `.txt` in ```text; it shows the profile's example and
+//! `expected_output.txt`; a fence of any profile's code word that shows no
+//! file gives a not-tested reason; a near miss of such a word is refused by
+//! name). Its own rules are the first line,
 //! `# ` and the task's question, and, for a profile with steps, that the page
 //! holds them (profiles.zig) word for word as whole consecutive lines, once.
 //!

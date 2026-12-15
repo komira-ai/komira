@@ -41,6 +41,7 @@ SRC_C_LIBRARIES = [
     "//src/metrics:komira_metrics_ea_flag",
     "//src/objectstore:komira_objectstore_posix",
     "//src/scan_source:komira_scan_source_inmem_id",
+    "//src/sql_shell:komira_sql_input",
     "//src/supervisor:komira_supervisor_proc",
     "//src/tests/helpers/komira_test_arrow_c_consumer:komira_test_arrow_c_consumer_c",
     "//src/tests/helpers/komira_test_rss:komira_test_rss_c",

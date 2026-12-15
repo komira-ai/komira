@@ -254,20 +254,4 @@ test "a README links no example in place of its include: every listed example is
     const a = arena.allocator();
     const c = try check(a, "# p\n\nSee [a](examples/a.mojo).\n", &.{.{ .path = "examples/a.mojo", .data = MAIN }});
     try t.expectEqualStrings("src/p/README.md: examples/a.mojo is listed in readme_examples and no <!-- include examples/a.mojo --> shows it", try refusals(a, c));
-    try t.expectEqual(@as(usize, 0), c.linked);
-}
-
-test "a task page with no include that links its files is fresh: fill changes nothing, and it counts the links, not includes" {
-    var arena = Arena.init(t.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const kind = inc.taskKind(@import("profiles.zig").named("typescript").?);
-    const text = "# How do I a?\n\nThe program is [example.ts](example.ts); it prints [expected_output.txt](expected_output.txt).\n";
-    const listed = [_]inc.Listed{ .{ .path = "example.ts", .data = "console.log(1);\n" }, .{ .path = "expected_output.txt", .data = "1\n" } };
-    const c = try inc.check(a, kind, text, "p.md", &listed);
-    try t.expectEqualStrings("", try refusals(a, c));
-    try t.expect(c.fillable);
-    try t.expectEqualStrings(text, c.filled);
-    try t.expectEqual(@as(usize, 0), c.shown);
-    try t.expectEqual(@as(usize, 2), c.linked);
 }

@@ -1,7 +1,8 @@
 //! The rules of a task page (task_page.zig, the task rows of include.zig):
-//! includes, fences that show no file, near-miss fence words, and the title,
-//! each refusal word for word with its line, for the python and the
-//! typescript profile.
+//! includes, fences that show no file, near-miss fence words, the title, and
+//! a page that links its files instead of including them, each refusal word
+//! for word with its line, for the python and the typescript profile (and the
+//! sql profile's shared files, which such a page links beside its directory).
 
 const std = @import("std");
 const page = @import("task_page.zig");
@@ -92,8 +93,8 @@ test "a page whose first line is not the question is refused" {
     try expectOne("# A\n\n" ++ SHOW_EXAMPLE ++ SHOW_EXPECTED, "p.md:1: the first line is not \"# How do I a?\"");
     try expectRefusals("", &FILES, &.{
         "p.md:1: the first line is not \"# How do I a?\"",
-        "p.md: example.py is a file every task page shows: a page with no include links it, [example.py](example.py)",
-        "p.md: expected_output.txt is a file every task page shows: a page with no include links it, [expected_output.txt](expected_output.txt)",
+        "p.md: example.py is a file every task page shows and no <!-- include example.py --> shows it",
+        "p.md: expected_output.txt is a file every task page shows and no <!-- include expected_output.txt --> shows it",
     });
 }
 
@@ -182,6 +183,78 @@ test "a probe of the directory may be shown, and need not be" {
     try expectRefusals(GOOD ++ "\n<!-- include probe_x.py -->\n```python\nimport komira\n```\n", &files, &.{});
 }
 
+// ---- a page that links its files ------------------------------------------------
+
+// Line 5 links both files; a page with no include marker that links a file
+// of its directory is held this way.
+const LINKS = "The program is [example.py](example.py); it prints [expected_output.txt](expected_output.txt).\n";
+const LINKED = HEAD ++ LINKS;
+const LINKED_UNRUN = "a ```python fence on a page that links its files: no run backs it, so link the file that is run, or write `ignore (<reason>)` after its word";
+
+test "a page that links its files, and marks the fence it does not run with ignore, passes" {
+    try expectRefusals(LINKED, &FILES, &.{});
+    try expectRefusals(LINKED ++ "\n```python ignore (needs a Postgres server, which the check does not have)\nimport psycopg\n```\n", &FILES, &.{});
+    // The two links in paragraphs of their own, and a ```text fence of the
+    // page's own after prose.
+    try expectRefusals(HEAD ++ "See [example.py](example.py).\n\nIt prints [expected_output.txt](expected_output.txt).\n\nA table:\n\n```text\na | b\n```\n", &FILES, &.{});
+    // fill writes such a page as it is.
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const r = try include.check(a, include.taskKind(python()), LINKED, "p.md", try page.listed(a, &FILES));
+    try t.expect(r.fillable);
+    try t.expectEqualStrings(LINKED, r.filled);
+    try t.expectEqual(@as(usize, 2), r.shown);
+}
+
+test "a page that links its files names each file it does not link; a link in code or a code span is none" {
+    try expectOne(HEAD ++ "The program is [example.py](example.py).\n", "p.md: expected_output.txt is a file every task page shows and no link [expected_output.txt](expected_output.txt) names it");
+    try expectOne(HEAD ++ "Run `[example.py](example.py)`; it prints [expected_output.txt](expected_output.txt).\n", "p.md: example.py is a file every task page shows and no link [example.py](example.py) names it");
+    try expectOne(HEAD ++ "It prints [expected_output.txt](expected_output.txt).\n\n```text\n[example.py](example.py)\n```\n", "p.md: example.py is a file every task page shows and no link [example.py](example.py) names it");
+    // A link to the file by another path is not a link to the directory's file.
+    try expectOne(HEAD ++ "[example.py](./example.py) prints [expected_output.txt](expected_output.txt).\n", "p.md: example.py is a file every task page shows and no link [example.py](example.py) names it");
+}
+
+test "a page that links its files refuses a code fence with no ignore, a not-tested marker and output typed after code" {
+    try expectOne(LINKED ++ "\n```python\nimport psycopg\n```\n", "p.md:7: " ++ LINKED_UNRUN);
+    // `ignore` with no reason in parentheses is no ignore.
+    try expectOne(LINKED ++ "\n```python ignore\nimport psycopg\n```\n", "p.md:7: a ```python ignore fence on a page that links its files: no run backs it, so link the file that is run, or write `ignore (<reason>)` after its word");
+    // An `ignore (` that never closes is no ignore either.
+    try expectOne(LINKED ++ "\n```python ignore (no close\nimport psycopg\n```\n", "p.md:7: a ```python ignore (no close fence on a page that links its files: no run backs it, so link the file that is run, or write `ignore (<reason>)` after its word");
+    // Another form's code word is code on every page too.
+    try expectOne(LINKED ++ "\n```sql\nSELECT 1\n```\n", "p.md:7: a ```sql fence on a page that links its files: no run backs it, so link the file that is run, or write `ignore (<reason>)` after its word");
+    try expectOne(LINKED ++ "\n<!-- not-tested: no Postgres in the check -->\n```python ignore (no Postgres in the check)\nimport psycopg\n```\n", "p.md:7: a not-tested marker on a page that links its files: write `ignore (<reason>)` after the word of the fence's info string instead, where docblocks reads it");
+    try expectOne(LINKED ++ "\n```python ignore (needs a Postgres server)\nimport psycopg\n```\n\n```text\nINSERT 0 4\n```\n", "p.md:11: a ```text fence right after code shows output no run printed: link the file the run compares instead, as [expected_output.txt](expected_output.txt)");
+    // A near miss of a code word is named as on any page.
+    try expectOne(LINKED ++ "\n```py\nx\n```\n", "p.md:7: a ```py fence: write ```python");
+}
+
+test "a page with one include marker, or no link to a file of its directory, is held by the include rules" {
+    try expectOne(HEAD ++ LINKS ++ "\n" ++ SHOW_EXPECTED, "p.md: example.py is a file every task page shows and no <!-- include example.py --> shows it");
+    // Links to another page, to a file by another path, or in a code span
+    // name no file of the directory.
+    try expectRefusals(HEAD ++ "See [a](../2-b/page.md), [b](./example.py) and `[c](example.py)`.\n", &FILES, &.{
+        "p.md: example.py is a file every task page shows and no <!-- include example.py --> shows it",
+        "p.md: expected_output.txt is a file every task page shows and no <!-- include expected_output.txt --> shows it",
+    });
+}
+
+test "an sql page that links its files links the shared files beside its directory, ../<name>" {
+    const sql = profiles.named("sql").?;
+    const files = [_]page.File{
+        .{ .name = "example.sql", .data = "SELECT 1;\n" },
+        .{ .name = "expected_output.txt", .data = EXPECTED },
+        .{ .name = "page.md", .data = "" },
+        .{ .name = "run_sql.py", .data = EXAMPLE },
+        .{ .name = "run_sql.ts", .data = TS_EXAMPLE },
+    };
+    const body = HEAD ++ "The statements are [example.sql](example.sql); they print [expected_output.txt](expected_output.txt).\n\n" ++ profiles.SQL_STEPS ++ "\n";
+    try expectRefusalsFor(sql, body ++ "[run_sql.py](../run_sql.py) and [run_sql.ts](../run_sql.ts).\n", &files, &.{});
+    try expectRefusalsFor(sql, body ++ "[run_sql.py](../run_sql.py) and [run_sql.ts](run_sql.ts).\n", &files, &.{
+        "p.md: run_sql.ts is a file every task page shows and no link [run_sql.ts](../run_sql.ts) names it",
+    });
+}
+
 test "the marker words are spelled in one place" {
     try t.expectEqualStrings("<!-- ", page.MARKERS.open);
     try t.expectEqualStrings("include ", page.MARKERS.include);
@@ -264,54 +337,21 @@ test "a typescript page's text fence after code needs an include or a reason, as
     try expectOneTs(HEAD ++ TS_SHOW_EXAMPLE ++ "\n```text\n1\n```\n\n" ++ SHOW_EXPECTED, "p.md:11: " ++ TYPED);
 }
 
-// ---- a page with no include links its files ------------------------------------
+// ---- a typescript page that links its files -----------------------------------
 
 const TS_LINKED = HEAD ++ "The program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt).\n\n## Notes\n\n- A note.\n";
 
-test "a typescript page with no include that links example.ts and expected_output.txt passes, probes or not" {
+test "a typescript page that links example.ts and expected_output.txt passes, with its probes or without" {
     try expectRefusalsFor(typescript(), TS_LINKED, &TS_FILES, &.{});
     const files = TS_FILES ++ [_]page.File{ .{ .name = "probe_x.ts", .data = "export {};\n" }, .{ .name = "probe_x.error.txt", .data = "Error: no\n" } };
     try expectRefusalsFor(typescript(), TS_LINKED, &files, &.{});
-    // The links may be on lines of their own, in a list, or as reference definitions.
-    try expectRefusalsFor(typescript(), HEAD ++ "- [The program](example.ts)\n\n[out]: expected_output.txt\n\nIt prints [this][out].\n", &TS_FILES, &.{});
 }
 
-test "a python page with no include links example.py and expected_output.txt as a typescript page does" {
-    try expectRefusals(HEAD ++ "See [example.py](example.py) and [expected_output.txt](expected_output.txt).\n", &FILES, &.{});
-}
-
-test "a page with no include that links one file is refused, naming the other and the link to write" {
+test "a typescript page that links one of its files is refused, naming the other and the link to write" {
     try expectRefusalsFor(typescript(), HEAD ++ "The program is [example.ts](example.ts).\n", &TS_FILES, &.{
-        "p.md: expected_output.txt is a file every task page shows: a page with no include links it, [expected_output.txt](expected_output.txt)",
+        "p.md: expected_output.txt is a file every task page shows and no link [expected_output.txt](expected_output.txt) names it",
     });
     try expectRefusalsFor(typescript(), HEAD ++ "It prints [expected_output.txt](expected_output.txt).\n", &TS_FILES, &.{
-        "p.md: example.ts is a file every task page shows: a page with no include links it, [example.ts](example.ts)",
+        "p.md: example.ts is a file every task page shows and no link [example.ts](example.ts) names it",
     });
-}
-
-test "a link to the file by another spelling, inside code, or in a comment is no link to it" {
-    const unlinked = "p.md: example.ts is a file every task page shows: a page with no include links it, [example.ts](example.ts)";
-    const tail = " and [expected_output.txt](expected_output.txt).\n";
-    const cases = [_][]const u8{
-        HEAD ++ "See [example.ts](./example.ts)" ++ tail,
-        HEAD ++ "See [example.ts](example.ts#L1)" ++ tail,
-        HEAD ++ "See [example.ts](../1-a/example.ts)" ++ tail,
-        HEAD ++ "See [example.py](example.py)" ++ tail,
-        HEAD ++ "See `[example.ts](example.ts)`" ++ tail,
-        HEAD ++ "<!-- [example.ts](example.ts) -->\n\nSee" ++ tail,
-        HEAD ++ "~~~text\n[example.ts](example.ts)\n~~~\n\nSee" ++ tail,
-    };
-    for (cases) |text| try expectRefusalsFor(typescript(), text, &TS_FILES, &.{unlinked});
-}
-
-test "a page with an include shows every file by one: a link does not stand for the other include" {
-    try expectRefusalsFor(typescript(), HEAD ++ TS_SHOW_EXAMPLE ++ "\nIt prints [expected_output.txt](expected_output.txt).\n", &TS_FILES, &.{
-        "p.md: expected_output.txt is a file every task page shows and no <!-- include expected_output.txt --> shows it",
-    });
-}
-
-test "a page that links its files still refuses a code fence that shows no file and a text fence after code" {
-    try expectOneTs(TS_LINKED ++ "\n```typescript\nconst x = 1;\n```\n", "p.md:11: " ++ TS_UNSHOWN);
-    try expectRefusalsFor(typescript(), TS_LINKED ++ "\n<!-- not-tested: shown only -->\n```typescript\nconst x = 1;\n```\n", &TS_FILES, &.{});
-    try expectOneTs(TS_LINKED ++ "\n<!-- not-tested: shown only -->\n```typescript\nconst x = 1;\n```\n\n```text\n1\n```\n", "p.md:16: " ++ TYPED);
 }

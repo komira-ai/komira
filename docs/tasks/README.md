@@ -72,11 +72,38 @@ In each tree (`<ext>` is the form's extension, `.sql`, `.py` or `.ts`):
 - `page.md` is the task's page in that form: its first line is `# ` and the question, then a
   one-line answer, the program, its output, notes, and the related tasks by rank.
 
-A page names its example and `expected_output.txt` in one of two ways. A page with no include
-marker links each of them, `[example.ts](example.ts)` and
-`[expected_output.txt](expected_output.txt)`: the file is the source a reader opens, the
-directory's test runs it, and the page holds no copy of it. Any other page shows a file through an include marker, on the line directly before a
-fence, both at the start of their lines:
+### A page that links its files
+
+A page is plain Markdown that docblocks, the docs tool of buildrules, reads: it links its program
+and its expected output, and shows neither as a copy.
+
+```markdown
+The program is [example.py](example.py). komira's tests run it against the built wheel and hold
+what it prints to [expected_output.txt](expected_output.txt), byte for byte.
+```
+
+The pages check holds such a page (one that holds no include marker and links a file of its
+directory) to these rules (`tools/build/readme_examples/include.zig`):
+
+- every file a page of its form shows is the target of a link: its example and
+  `expected_output.txt` by their names, and a shared file of the tree (`run_sql.py` of the SQL tree)
+  as `../<name>`. A link inside code or a code span is none;
+- a fence of any form's code word (`sql`, `python`, `typescript` or `mojo`) says
+  `ignore (<reason>)` after its word, as ```` ```python ignore (needs a Postgres server, which the
+  check does not have) ````: no run backs a block of code on a page yet. docblocks reads the reason,
+  and the site shows it as "Not run by komira's tests: <reason>.";
+- a not-tested marker is refused (the fence says `ignore` instead), and so is a `text` fence directly
+  after code, as below, since the run's output is the linked `expected_output.txt`.
+
+The Python and TypeScript pages are moving to this form; the ones not moved yet still show their
+files through include markers, as below (`git grep -l '<!-- include ' python/docs/tasks
+node/docs/tasks` lists them). A page with an include marker is held by the
+include rules alone.
+
+### A page that shows its files through include markers
+
+A page shows a file through an include marker, on the line directly before a fence, both at the
+start of their lines:
 
 ````markdown
 <!-- include example.py -->
@@ -86,8 +113,8 @@ fence, both at the start of their lines:
 ````
 
 The fence's word is fixed by the file's extension (`.sql` is `sql`, `.py` is `python`, `.ts` is
-`typescript`, `.txt` is `text`), and the marker names a file of the task directory by its file name. A page with an
-include marker includes its form's example and `expected_output.txt`; a link does not stand for one of them. A fence that shows no file says why on the line before
+`typescript`, `.txt` is `text`), and the marker names a file of the task directory by its file name. Every page includes
+its form's example and `expected_output.txt`. A fence that shows no file says why on the line before
 it, as `<!-- not-tested: <reason> -->`, and the page should say so in its prose too. A fence of any
 form's code word (`sql`, `python`, `typescript` or `mojo`) needs an include or that marker, on every
 page, so a TypeScript page cannot slip in an unchecked Python fence. So does a `text` fence that
@@ -106,7 +133,8 @@ own directory, and fences its examples in `mojo` where a page uses its form's wo
 is [docs/design/documentation_tests.md](../design/documentation_tests.md). The marker words are
 spelled once, in `MARKERS` of `tools/build/readme_examples/markers.zig`.
 
-**A stale page is mended by `fill`, as a README is.** After editing an example or its
+**A stale page is mended by `fill`, as a README is.** (A page that links its files is never stale:
+`fill` writes it as it is.) After editing an example or its
 `expected_output.txt`, build the `:pages[fill]` of its tree (`//python/docs/sql_tasks:pages[fill]`,
 `//python/docs/tasks:pages[fill]`, `//node/docs/tasks:pages[fill]`) and apply the patch it writes from the repository root with
 `git apply`: it rewrites every stale include block of every page from its file and touches nothing
@@ -158,8 +186,8 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
   - every entry whose record for the tree's form is `works` or `partial` has a directory;
   - every directory holds the three files and nothing but probe pairs, a probe's error file is one
     line, and only a `partial` form has probes;
-  - every page follows the marker rules above, each include equal to its file byte for byte, or,
-    with no include marker, links its example and `expected_output.txt`.
+  - every page follows the rules above: it links its files, or follows the marker rules, each
+    include equal to its file byte for byte.
 
   It is `tasks-check --profile <form>` of the Zig tool `//tools/build/readme_examples:tool`
   (`task_pages_check`, `tools/build/readme_examples/task_pages.bzl`), which reads the page through
@@ -207,16 +235,24 @@ Each tree's BUCK file declares the same kinds of targets, all in the pull reques
   dependency, declared from the directories, so a pull request that adds or removes a task
   directory changes no file outside the directory and adds no root file. A run that fails is still
   named by its own label, `//<package>:<rank>-<slug>`.
-- In the TypeScript tree each of those runs is a `doc_examples` target of buildrules (rules/docs):
-  a task's lists its directory's `example.ts`, `expected_output.txt` and `page.md`, a probe's its
-  two files, and its run is `run-task-example` over them, so an edit of one directory runs its
-  examples alone. `:docs_check` runs the pages through docblocks with
-  [node/docs/tasks/docs.toml](../../node/docs/tasks/docs.toml) (buildrules `docs_site`): the
-  manifest (every page in its section), every link and anchor of the pages (a link to a task's
-  file must reach a file of its directory), every file of every task directory listed by a run
-  that passed (`example-untested`), and the code blocks of each page. A page with an include
-  marker holds a `typescript` copy of its example, which docs.toml skips with its reason: the
-  directory's run runs the file.
+- `//python/docs/tasks:docs_check` is the docs check of the Python pages, buildrules'
+  `docs_site` over [python/docs/tasks/docs.toml](../../python/docs/tasks/docs.toml), with the
+  docblocks of the buildrules cell: `:docs_manifest` holds docs.toml to every page,
+  `:docs_links` every link and anchor of the pages (a link to a file of a task directory, an
+  example root, must name a file there), `:docs_blocks_<page>` reads each page's blocks with
+  `docblocks run` (a fence that says `ignore (<reason>)` is not run; docs.toml skips the python
+  fences of the pages that still include their files), and `:docs_examples` holds every file of
+  every task directory to `:doc_examples_<rank>-<slug>`, whose marker is written only after that
+  directory's runs above passed (`task_doc_examples`, `python/task_examples.bzl`): a file under a
+  task directory that no such target lists fails with `example-untested`. `:llms` depends on it, so
+  it is in the check whenever the pages are.
+- `//node/docs/tasks:docs_check` is the same check of the TypeScript pages, over
+  [node/docs/tasks/docs.toml](../../node/docs/tasks/docs.toml). There each task's and each probe's
+  run is itself a `doc_examples` target of buildrules (`npm_task_examples`,
+  `node/task_examples.bzl`): a task's lists its directory's `example.ts`, `expected_output.txt` and
+  `page.md`, a probe's its two files, and its run is `run-task-example` over them, so an edit of one
+  directory runs its examples alone. docs.toml skips the typescript fences of the pages that still
+  include their files.
 - `//python/docs/tasks:frames_only` reads the `example.py` of each directory its list names, one
   per line in sorted order, and runs none: it is red when one's code calls a method that reaches
   SQL (`sql`, `register`, `register_<anything>` or `add_sql_binding`), naming the line of the
