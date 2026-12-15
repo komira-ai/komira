@@ -6,7 +6,7 @@ The program is [example.py](example.py). komira's tests run it against the built
 
 ## Notes
 
-- A string the pattern does not match gives an empty string `''`, as in DuckDB, where pandas gives `NaN`. Row 3 shows it.
+- A string the pattern does not match gives an empty string `''`, as in DuckDB, where pandas gives `NaN`. Row 3 (`'no email'`) of expected_output.txt shows it.
 - In SQL, `group` is an integer literal: 1 is the first pair of parentheses and 0 (or leaving it out) is the whole match. The pattern is a string literal too.
 - `str.extract(pat, expand=False)` takes a pattern with exactly one capture group and returns it as a column; a pattern with several groups is refused by name there. `str.extract(pat)` (`expand=True`) returns a frame with a column per group, up to nine ([rank 44](../44-split-string-column-columns/page.md)). Python `re` flags are refused; in SQL pass DuckDB's option letters as a fourth argument, for example `'i'` to ignore case.
 - To keep only the rows that match, filter with `regexp_matches(contact, '@')` in SQL or `str.contains` on the frame.
