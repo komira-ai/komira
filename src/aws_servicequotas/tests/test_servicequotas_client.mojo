@@ -18,6 +18,10 @@
 # aws_core's classifier (as it is to botocore), so the call is resent once
 # after one backoff and the same request goes out both times; an
 # AccessDeniedException is not retried, and no wait is taken.
+#
+# Last, the client's two accessors: region() is the region it was built with,
+# and into_creds_source() consumes the client and hands back the credential
+# source that was moved in, which then builds a second client.
 from aws_servicequotas.aws_servicequotas import (
     ServiceQuotasClient,
     ServiceQuotasEndpointConfig,
@@ -273,6 +277,27 @@ def test_access_denied_is_not_resent() raises:
     assert_equal(len(loop.sleeper().slept), 0)
 
 
+def test_region_is_the_region_the_client_was_built_with() raises:
+    var client = _client(_mk_ok)
+    assert_equal(client.region(), "us-east-1")
+
+
+def test_the_credential_source_comes_back_out_of_the_client() raises:
+    var client = _client(_mk_ok)
+    var src = client^.into_creds_source()
+    var cred = src.credentials()
+    assert_equal(cred.access_key_id, "AKIDEXAMPLE")
+    assert_equal(cred.secret_access_key, "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY")
+    assert_equal(cred.session_token, "")
+    # The same source signs for a second client, in another region.
+    var again = ServiceQuotasClient[ScriptedConnector, StaticCredsSource](
+        _mk_ok, HttpClientConfig.defaults(), src^, String("eu-west-1")
+    )
+    assert_equal(again.region(), "eu-west-1")
+    var back = again^.into_creds_source()
+    assert_equal(back.credentials().access_key_id, "AKIDEXAMPLE")
+
+
 def main() raises:
     test_get_service_quota()
     test_an_error_is_raised_under_its_code()
@@ -281,4 +306,6 @@ def main() raises:
     test_get_service_quota_on_the_wire()
     test_too_many_requests_is_resent_after_one_backoff()
     test_access_denied_is_not_resent()
+    test_region_is_the_region_the_client_was_built_with()
+    test_the_credential_source_comes_back_out_of_the_client()
     print("OK")

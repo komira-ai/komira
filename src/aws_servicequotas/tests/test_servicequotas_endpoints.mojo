@@ -6,7 +6,9 @@
 # test time, never copied), resolved through GetServiceQuota's resolver
 # and signed as `servicequotas`, then the cases a caller depends on, by name: the
 # regional default, FIPS, dual-stack, a custom endpoint (a local
-# emulator), and the ruleset's refusals.
+# emulator), and the ruleset's refusals. Last, `aws_servicequotas_host`, the
+# host name the module also exports: the regional name for a region, and an
+# empty region refused by name.
 from json import (
     JSON_ARRAY,
     JSON_BOOL,
@@ -22,6 +24,7 @@ from aws_servicequotas.aws_servicequotas import (
     ServiceQuotasEndpointConfig,
     ServiceQuotasGetServiceQuotaRequest,
     aws_servicequotas_endpoint_rules,
+    aws_servicequotas_host,
     resolve_get_service_quota_endpoint,
 )
 from std.testing import assert_equal, assert_raises
@@ -265,10 +268,18 @@ def test_ruleset_refusals() raises:
         _ = _resolve(dual)
 
 
+def test_the_host_of_a_region() raises:
+    assert_equal(aws_servicequotas_host(String("us-east-1")), "servicequotas.us-east-1.amazonaws.com")
+    assert_equal(aws_servicequotas_host(String("eu-central-1")), "servicequotas.eu-central-1.amazonaws.com")
+    with assert_raises(contains="aws_servicequotas_host: REFUSED an EMPTY region"):
+        _ = aws_servicequotas_host(String(""))
+
+
 def main() raises:
     test_botocore_endpoint_cases()
     test_regional_default()
     test_fips_and_dual_stack()
     test_custom_endpoint()
     test_ruleset_refusals()
+    test_the_host_of_a_region()
     print("OK")

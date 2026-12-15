@@ -6,7 +6,8 @@
 # tests (read from the pinned archive at test time, never copied), then the
 # cases a caller of this library depends on, by name: the regional default,
 # FIPS, dual-stack, a custom endpoint (LocalStack), and the ruleset's
-# refusals.
+# refusals. Last, `aws_pricing_host`, the host name the module also exports:
+# the regional name for a region, and an empty region refused by name.
 from json import (
     JSON_ARRAY,
     JSON_BOOL,
@@ -25,6 +26,7 @@ from aws_pricing.aws_pricing import (
     PricingEndpointConfig,
     PricingGetProductsRequest,
     aws_pricing_endpoint_rules,
+    aws_pricing_host,
     build_get_products_request,
     resolve_get_products_endpoint,
 )
@@ -261,10 +263,18 @@ def test_ruleset_refusals() raises:
         _ = _resolve(dual)
 
 
+def test_the_host_of_a_region() raises:
+    assert_equal(aws_pricing_host(String("us-east-1")), "api.pricing.us-east-1.amazonaws.com")
+    assert_equal(aws_pricing_host(String("eu-central-1")), "api.pricing.eu-central-1.amazonaws.com")
+    with assert_raises(contains="aws_pricing_host: REFUSED an EMPTY region"):
+        _ = aws_pricing_host(String(""))
+
+
 def main() raises:
     test_botocore_endpoint_cases()
     test_regional_default()
     test_fips_and_dual_stack()
     test_custom_endpoint()
     test_ruleset_refusals()
+    test_the_host_of_a_region()
     print("OK")

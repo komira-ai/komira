@@ -234,6 +234,74 @@ assert_equal(e.code, "InvalidGroup.NotFound")
 assert_equal(e.request_id, "r-2")
 ```
 
+The other listing requests: where an instance type is offered, the spot
+price history of two types in one zone, the Capacity Block offerings of a
+duration, and the capacity reservations in a state. Each list is written
+under its singular name from 1, and a `NextToken` from the page before goes
+on the request as it is:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from aws_ec2.aws_ec2 import (
+    EC2DescribeCapacityBlockOfferingsRequest,
+    EC2DescribeCapacityReservationsRequest,
+    EC2DescribeInstanceTypeOfferingsRequest,
+    EC2DescribeSpotPriceHistoryRequest,
+    EC2Filter,
+    build_describe_capacity_block_offerings_request,
+    build_describe_capacity_reservations_request,
+    build_describe_instance_type_offerings_request,
+    build_describe_spot_price_history_request,
+)
+
+var offerings = EC2DescribeInstanceTypeOfferingsRequest()
+offerings.set_location_type(String("availability-zone"))
+var type_filter = EC2Filter()
+type_filter.set_name(String("instance-type"))
+var wanted: List[String] = ["g5.xlarge"]
+type_filter.set_values(wanted^)
+var type_filters = List[EC2Filter]()
+type_filters.append(type_filter^)
+offerings.set_filters(type_filters^)
+assert_equal(
+    build_describe_instance_type_offerings_request(offerings).body_text(),
+    "Action=DescribeInstanceTypeOfferings&Version=2016-11-15"
+    + "&LocationType=availability-zone&Filter.1.Name=instance-type&Filter.1.Value.1=g5.xlarge",
+)
+
+var prices = EC2DescribeSpotPriceHistoryRequest()
+var types: List[String] = ["g5.xlarge", "m7i.large"]
+prices.set_instance_types(types^)
+prices.set_availability_zone(String("us-east-1a"))
+prices.set_max_results(Int32(50))
+assert_equal(
+    build_describe_spot_price_history_request(prices).body_text(),
+    "Action=DescribeSpotPriceHistory&Version=2016-11-15"
+    + "&InstanceType.1=g5.xlarge&InstanceType.2=m7i.large&AvailabilityZone=us-east-1a&MaxResults=50",
+)
+
+assert_equal(
+    build_describe_capacity_block_offerings_request(EC2DescribeCapacityBlockOfferingsRequest(Int32(24))).body_text(),
+    "Action=DescribeCapacityBlockOfferings&Version=2016-11-15&CapacityDurationHours=24",
+)
+
+var reservations = EC2DescribeCapacityReservationsRequest()
+reservations.set_next_token(String("page-2"))
+reservations.set_max_results(Int32(5))
+var state_filter = EC2Filter()
+state_filter.set_name(String("state"))
+var states: List[String] = ["active"]
+state_filter.set_values(states^)
+var state_filters = List[EC2Filter]()
+state_filters.append(state_filter^)
+reservations.set_filters(state_filters^)
+assert_equal(
+    build_describe_capacity_reservations_request(reservations).body_text(),
+    "Action=DescribeCapacityReservations&Version=2016-11-15"
+    + "&NextToken=page-2&MaxResults=5&Filter.1.Name=state&Filter.1.Value.1=active",
+)
+```
+
 The client end to end, with no socket: `http_core`'s
 `ScriptedConnector` answers with canned HTTP responses, so each call is
 built, resolved, signed, sent, and its answer decoded or raised, all in
