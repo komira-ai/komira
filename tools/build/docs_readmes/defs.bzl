@@ -3,15 +3,15 @@ block (README.md of this directory).
 
 mojo_library and mojo_adopted_library call `docs_readmes_for` when they take a README, so every package of src/ with an
 inline README gate has the target `//src/<package>:docs_readmes`. It is one action: `docs_readmes page` (cli.zig) runs
-`docblocks run` over the README with the root docs.toml, the README's ```mojo blocks built and run as the gate builds and runs
-an example (the gate's `[tests][readme][docblocks]`, shim.zig), and compares its report with what the README examples tool
-finds and did (agree.zig); the gate's marker is an input, so the comparison runs after every example passed. The target's
+`docblocks run` over the README with the root docs.toml, each of the README's ```mojo blocks run as the gate's build of that
+example, so the action compiles nothing (the gate's `[tests][readme][docblocks]`, shim.zig), and compares its report with
+what the README examples tool finds and did (agree.zig); the gate's marker is an input, so the comparison runs after every example passed. The target's
 output, `agree.txt`, exists only when the two agree. Its inputs are the package's README, its library and the root docs.toml,
 so the pull request check (tools/build/ci/affected.bxl) selects it for a change to those and leaves it out otherwise.
 """
 
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
-load(":allow.bzl", "ALLOW", "NOT_COMPARED")
+load(":allow.bzl", "ALLOW")
 load(":providers.bzl", "DocblocksMojoInfo")
 
 # The docblocks the build runs: buildrules' linux-x86_64 release executable, built from the buildrules cell at the commit
@@ -73,7 +73,7 @@ def docs_readmes_for(lib, readme, listed):
     """Declares `:docs_readmes` for the library `lib` (its target name) of this package, whose README is `readme` (None
     without one) and whose README example files are `listed` (None for an inline README): only for a package of komira's
     src/ with an inline README. A source-first README is not plain Markdown yet, and a package outside src/ (a fixture of
-    tools/build, the tests cell) has no README gate to compare with. A README of `NOT_COMPARED` (allow.bzl) has none either."""
+    tools/build, the tests cell) has no README gate to compare with."""
     if readme == None or listed != None:
         return
     if get_cell_name() != "komira" or not package_name().startswith("src/"):
@@ -82,8 +82,6 @@ def docs_readmes_for(lib, readme, listed):
     if rule_exists("docs_readmes"):
         return
     path = "{}/{}".format(package_name(), readme)
-    if path in NOT_COMPARED:
-        return
     _docs_readmes(
         name = "docs_readmes",
         allow = ALLOW.get(path, {}),

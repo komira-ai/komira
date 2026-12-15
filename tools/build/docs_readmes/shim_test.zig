@@ -1,5 +1,5 @@
-//! The plan of one call of docblocks' Mojo program: the arguments file read and refused, the build of `build` and `run`, and
-//! the environment a run's program gets.
+//! The plan of one call of docblocks' Mojo program: the arguments file read and refused, which of the gate's programs a block's
+//! program is, the calls docblocks makes and refuses, and the environment a run's program gets.
 
 const std = @import("std");
 const shim = @import("shim.zig");
@@ -8,12 +8,8 @@ const t = std.testing;
 const Arena = std.heap.ArenaAllocator;
 
 const FILE =
-    \\@compile
-    \\/root/mojo_compile
-    \\--compiler=/root/compiler
-    \\--
-    \\build
-    \\-I/root/pkgs/json
+    \\@programs
+    \\/root/tests/readme/programs
     \\@runtime-lib
     \\/root/compiler/lib
     \\@run
@@ -41,6 +37,16 @@ fn refusal(a: std.mem.Allocator, text: []const u8) ![]const u8 {
     };
 }
 
+fn planned(a: std.mem.Allocator, x: shim.Args, argv: []const []const u8, dir: []const u8) !shim.Plan {
+    return switch (try shim.plan(a, x, argv, dir)) {
+        .plan => |p| p,
+        .refused => |why| {
+            std.debug.print("refused: {s}\n", .{why});
+            return error.TestUnexpectedResult;
+        },
+    };
+}
+
 fn expectStrings(want: []const []const u8, got: []const []const u8) !void {
     try t.expectEqual(want.len, got.len);
     for (want, got) |w, g| try t.expectEqualStrings(w, g);
@@ -54,60 +60,85 @@ test "every action directory token is replaced, and nothing else" {
     try t.expectEqualStrings("", try shim.substitute(a, "", "/w"));
 }
 
-test "the arguments file gives the build, the runtime's library directory and the run's arguments" {
+test "the arguments file gives the gate's programs, the runtime's library directory and the run's arguments" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     const x = try parsed(a, FILE);
-    try expectStrings(&.{ "/root/mojo_compile", "--compiler=/root/compiler", "--", "build", "-I/root/pkgs/json" }, x.compile);
+    try t.expectEqualStrings("/root/tests/readme/programs", x.programs);
     try t.expectEqualStrings("/root/compiler/lib", x.runtime_lib);
     try expectStrings(&.{ "--lib-dir", "/root/sys/lib", "--env", "KOMIRA_X=1" }, x.run);
     // The last line feed is optional, and `@run` may hold nothing.
-    const y = try parsed(a, "@compile\nc\n@runtime-lib\nl\n@run");
-    try expectStrings(&.{"c"}, y.compile);
+    const y = try parsed(a, "@programs\np\n@runtime-lib\nl\n@run");
+    try t.expectEqualStrings("p", y.programs);
     try t.expectEqual(@as(usize, 0), y.run.len);
 }
 
-test "an arguments file with a section missing, out of order, empty or with two directories is refused" {
+test "an arguments file with a section missing, out of order, or with no directory or two where one belongs is refused" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    try t.expectEqualStrings("no `@compile` line", try refusal(a, "@runtime-lib\nl\n@run\n"));
-    try t.expectEqualStrings("no `@runtime-lib` line", try refusal(a, "@compile\nc\n@run\n"));
-    try t.expectEqualStrings("no `@run` line", try refusal(a, "@compile\nc\n@runtime-lib\nl\n"));
-    try t.expectEqualStrings("the sections are not `@compile`, `@runtime-lib`, `@run`, in that order, from the first line", try refusal(a, "x\n@compile\nc\n@runtime-lib\nl\n@run\n"));
-    try t.expectEqualStrings("the sections are not `@compile`, `@runtime-lib`, `@run`, in that order, from the first line", try refusal(a, "@compile\nc\n@run\n@runtime-lib\nl\n"));
-    try t.expectEqualStrings("`@compile` holds no argument", try refusal(a, "@compile\n@runtime-lib\nl\n@run\n"));
-    try t.expectEqualStrings("`@runtime-lib` holds other than one directory", try refusal(a, "@compile\nc\n@runtime-lib\n@run\n"));
-    try t.expectEqualStrings("`@runtime-lib` holds other than one directory", try refusal(a, "@compile\nc\n@runtime-lib\nl\nm\n@run\n"));
-    try t.expectEqualStrings("no `@compile` line", try refusal(a, ""));
+    try t.expectEqualStrings("no `@programs` line", try refusal(a, "@runtime-lib\nl\n@run\n"));
+    try t.expectEqualStrings("no `@runtime-lib` line", try refusal(a, "@programs\np\n@run\n"));
+    try t.expectEqualStrings("no `@run` line", try refusal(a, "@programs\np\n@runtime-lib\nl\n"));
+    try t.expectEqualStrings("the sections are not `@programs`, `@runtime-lib`, `@run`, in that order, from the first line", try refusal(a, "x\n@programs\np\n@runtime-lib\nl\n@run\n"));
+    try t.expectEqualStrings("the sections are not `@programs`, `@runtime-lib`, `@run`, in that order, from the first line", try refusal(a, "@programs\np\n@run\n@runtime-lib\nl\n"));
+    try t.expectEqualStrings("`@programs` holds other than one directory", try refusal(a, "@programs\n@runtime-lib\nl\n@run\n"));
+    try t.expectEqualStrings("`@programs` holds other than one directory", try refusal(a, "@programs\np\nq\n@runtime-lib\nl\n@run\n"));
+    try t.expectEqualStrings("`@runtime-lib` holds other than one directory", try refusal(a, "@programs\np\n@runtime-lib\n@run\n"));
+    try t.expectEqualStrings("`@runtime-lib` holds other than one directory", try refusal(a, "@programs\np\n@runtime-lib\nl\nm\n@run\n"));
+    // The build of an earlier docs_readmes wrote a `@compile` section, which this one does not read.
+    try t.expectEqualStrings("no `@programs` line", try refusal(a, "@compile\nc\n@runtime-lib\nl\n@run\n"));
+    try t.expectEqualStrings("no `@programs` line", try refusal(a, ""));
 }
 
-test "build is the gate's build with docblocks' arguments after it, and nothing runs" {
+const GATE = "# Generated by //tools/build/readme_examples from src/x/README.md, the example at line 3. Do not edit: line n is README line n.\ndef main() raises:\n    print(1)\n";
+const BLOCK = "# Generated by docblocks from src/x/README.md, the block at line 3. Do not edit: line n is page line n.\ndef main() raises:\n    print(1)\n";
+
+test "a block's program is the gate's when every line is the same but line 1, where each tool may name itself" {
+    try t.expect(shim.same(GATE, BLOCK));
+    try t.expect(shim.same(BLOCK, BLOCK));
+    // No room for a comment: both programs start with the code.
+    try t.expect(shim.same("def main() raises:\n    print(1)\n", "def main() raises:\n    print(1)\n"));
+    try t.expect(shim.same("", ""));
+}
+
+test "a block's program is not the gate's when any other line differs, or one is longer" {
+    // A line of code.
+    try t.expect(!shim.same(GATE, "# Generated by docblocks from src/x/README.md, the block at line 3.\ndef main() raises:\n    print(2)\n"));
+    // Line 1: a comment naming the tool in one and code or a blank line in the other.
+    try t.expect(!shim.same(GATE, "\ndef main() raises:\n    print(1)\n"));
+    try t.expect(!shim.same("def main() raises:\n    print(1)\n", BLOCK));
+    // A comment naming a tool on a line other than line 1 is code like any other line.
+    try t.expect(!shim.same("\n# Generated by a\n", "\n# Generated by b\n"));
+    // One program a line longer than the other, either way round.
+    try t.expect(!shim.same(GATE, BLOCK ++ "    print(2)\n"));
+    try t.expect(!shim.same(GATE ++ "\n", BLOCK));
+}
+
+test "build copies the gate's build of the block to -o, and nothing runs" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     const x = try parsed(a, FILE);
-    const p = switch (try shim.plan(a, x, &.{ "/w/shim/mojo", "build", "-I", ".", "-o", "docblocks-check.out", "/w/run/text/b12.mojo" }, "/w/run/dirs/b12")) {
-        .plan => |p| p,
-        .refused => return error.TestUnexpectedResult,
-    };
-    try expectStrings(&.{ "/root/mojo_compile", "--compiler=/root/compiler", "--", "build", "-I/root/pkgs/json", "-I", ".", "-o", "docblocks-check.out", "/w/run/text/b12.mojo" }, p.compile);
-    try t.expect(p.exec == null);
+    const p = try planned(a, x, &.{ "/w/shim/mojo", "build", "-I", ".", "-o", "docblocks-check.out", "/w/run/text/b12.mojo" }, "/w/run/dirs/b12");
+    try t.expectEqualStrings("/w/run/text/b12.mojo", p.file);
+    try t.expectEqualStrings("docblocks-check.out", p.out.?);
     try t.expectEqual(@as(usize, 0), p.env.len);
+    // The flags in any order.
+    const q = try planned(a, x, &.{ "/w/shim/mojo", "build", "/w/run/text/b12.mojo", "-o", "o", "-I", "." }, "/d");
+    try t.expectEqualStrings("/w/run/text/b12.mojo", q.file);
+    try t.expectEqualStrings("o", q.out.?);
 }
 
-test "run builds the block into its directory and runs it with the gate's environment" {
+test "run runs the gate's build of the block with the gate's environment" {
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     const x = try parsed(a, FILE);
-    const p = switch (try shim.plan(a, x, &.{ "/w/shim/mojo", "run", "-I", ".", "/w/run/text/b12.mojo" }, "/w/run/dirs/b12")) {
-        .plan => |p| p,
-        .refused => return error.TestUnexpectedResult,
-    };
-    try expectStrings(&.{ "/root/mojo_compile", "--compiler=/root/compiler", "--", "build", "-I/root/pkgs/json", "-I", ".", "/w/run/text/b12.mojo", "-o", "/w/run/dirs/b12/docblocks-run.out" }, p.compile);
-    try t.expectEqualStrings("/w/run/dirs/b12/docblocks-run.out", p.exec.?);
+    const p = try planned(a, x, &.{ "/w/shim/mojo", "run", "-I", ".", "/w/run/text/b12.mojo" }, "/w/run/dirs/b12");
+    try t.expectEqualStrings("/w/run/text/b12.mojo", p.file);
+    try t.expect(p.out == null);
     try expectStrings(&.{ "LD_LIBRARY_PATH=/root/compiler/lib:/root/sys/lib", "TMPDIR=/w/run/dirs/b12", "KOMIRA_X=1" }, p.env);
 }
 
@@ -115,11 +146,8 @@ test "run with no library directory and no variable puts only the runtime's dire
     var arena = Arena.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const x = try parsed(a, "@compile\nc\n@runtime-lib\n/rt\n@run\n");
-    const p = switch (try shim.plan(a, x, &.{ "/s/mojo", "run", "/f.mojo" }, "/d")) {
-        .plan => |p| p,
-        .refused => return error.TestUnexpectedResult,
-    };
+    const x = try parsed(a, "@programs\np\n@runtime-lib\n/rt\n@run\n");
+    const p = try planned(a, x, &.{ "/s/mojo", "run", "/f.mojo" }, "/d");
     try expectStrings(&.{ "LD_LIBRARY_PATH=/rt", "TMPDIR=/d" }, p.env);
 }
 
@@ -132,12 +160,20 @@ test "a call docblocks does not make, and a run section that is not --env and --
         .{ .argv = &.{ "/s/mojo", "run" }, .run = "", .why = "expected `run` or `build` and docblocks' arguments" },
         .{ .argv = &.{"/s/mojo"}, .run = "", .why = "expected `run` or `build` and docblocks' arguments" },
         .{ .argv = &.{ "/s/mojo", "test", "f.mojo" }, .run = "", .why = "`test` is not `run` or `build`" },
+        .{ .argv = &.{ "/s/mojo", "run", "f.mojo", "-I" }, .run = "", .why = "`-I` has no value" },
+        .{ .argv = &.{ "/s/mojo", "build", "f.mojo", "-o" }, .run = "", .why = "`-o` has no value" },
+        .{ .argv = &.{ "/s/mojo", "run", "-o", "o", "f.mojo" }, .run = "", .why = "`-o` is given to `build`, not to `run`" },
+        .{ .argv = &.{ "/s/mojo", "build", "-o", "o", "-o", "p", "f.mojo" }, .run = "", .why = "`-o` given twice" },
+        .{ .argv = &.{ "/s/mojo", "run", "-g", "f.mojo" }, .run = "", .why = "`-g` is not an argument docblocks gives" },
+        .{ .argv = &.{ "/s/mojo", "run", "f.mojo", "g.mojo" }, .run = "", .why = "more than one program" },
+        .{ .argv = &.{ "/s/mojo", "run", "-I", "." }, .run = "", .why = "no program" },
+        .{ .argv = &.{ "/s/mojo", "build", "f.mojo" }, .run = "", .why = "`build` has no `-o`" },
         .{ .argv = &.{ "/s/mojo", "run", "f.mojo" }, .run = "--env\n", .why = "`--env` of `@run` has no value" },
         .{ .argv = &.{ "/s/mojo", "run", "f.mojo" }, .run = "--env\nNOVALUE\n", .why = "`--env NOVALUE` is not NAME=VALUE" },
         .{ .argv = &.{ "/s/mojo", "run", "f.mojo" }, .run = "--arg\nx\n", .why = "`--arg` of `@run` is not `--env` or `--lib-dir`" },
     };
     for (cases) |c| {
-        const y = if (c.run.len == 0) x else try parsed(a, try std.fmt.allocPrint(a, "@compile\nc\n@runtime-lib\nl\n@run\n{s}", .{c.run}));
+        const y = if (c.run.len == 0) x else try parsed(a, try std.fmt.allocPrint(a, "@programs\np\n@runtime-lib\nl\n@run\n{s}", .{c.run}));
         switch (try shim.plan(a, y, c.argv, "/d")) {
             .plan => return error.TestUnexpectedResult,
             .refused => |why| try t.expectEqualStrings(c.why, why),
