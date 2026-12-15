@@ -11,7 +11,10 @@
 
 @fieldwise_init
 struct Step(Equatable, ImplicitlyCopyable, Writable):
-    """One of the five steps, in the order a successful update runs them."""
+    """One of the five steps, in the order a successful update runs them, or
+    one of the three steps the updater runs alone: `UNINSTALL`, `DRAIN` and
+    `RESUME`. `all()` and `parse` know the five only; the updater's table
+    (`next`) and the conformance harness know all eight."""
 
     var _value: Int
 
@@ -26,6 +29,15 @@ struct Step(Equatable, ImplicitlyCopyable, Writable):
     """Undo what `prepare` and `cutover` did, as far as they can be undone."""
     comptime CLEANUP = Step(4)
     """Remove what only the update needed."""
+    comptime UNINSTALL = Step(5)
+    """No step of an update: run once, from the installed release, when the
+    service is removed from the host."""
+    comptime DRAIN = Step(6)
+    """No step of an update: a maintenance run takes the service out of
+    service with it (`MaintenanceStep.DRAIN` on the hook's side)."""
+    comptime RESUME = Step(7)
+    """No step of an update: a maintenance run puts the service back with it
+    (`MaintenanceStep.RESUME` on the hook's side)."""
 
     @staticmethod
     def all() -> List[Step]:
@@ -42,7 +54,13 @@ struct Step(Equatable, ImplicitlyCopyable, Writable):
             return "verify"
         if self._value == 3:
             return "rollback"
-        return "cleanup"
+        if self._value == 4:
+            return "cleanup"
+        if self._value == 5:
+            return "uninstall"
+        if self._value == 6:
+            return "drain"
+        return "resume"
 
     @staticmethod
     def parse(word: String) raises UnknownStep -> Step:

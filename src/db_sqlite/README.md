@@ -26,10 +26,15 @@ starts with `file:` is refused (`DATABASE_LOCATION_REFUSED`). Each column's
 type comes from its declared type: one containing `INT` reads as int64; `CHAR`,
 `CLOB` or `TEXT` as utf8; `BLOB` or none as binary; `REAL`, `FLOA`, `DOUB`,
 `DEC` or `NUM` as float64; `DATE` (and not `TIME`) as date32; `TIME` as
-timestamp[us]; anything else as utf8. The first match wins. A value whose
-storage class its column does not take is refused by name
+timestamp[us]; `BOOL` as bool; anything else as utf8. The first match wins. A
+value whose storage class its column does not take is refused by name
 (`DATABASE_VALUE_TYPE_MISMATCH`), and so is a DATE or TIMESTAMP text it cannot
-read (`DATABASE_VALUE_UNREPRESENTABLE`). Unlike `SqliteDatabase`, it reads a
+read (`DATABASE_VALUE_UNREPRESENTABLE`). SQLite stores a boolean as the integer
+0 or 1, so a BOOLEAN column reads 0 as false and 1 as true; any other integer
+is `DATABASE_VALUE_UNREPRESENTABLE` and any other storage class (a text such as
+`'true'`) `DATABASE_VALUE_TYPE_MISMATCH`, each naming the column and the row.
+`SqliteDatabase` binds a bool as the text `'true'` or `'false'`, so a BOOLEAN
+column it wrote is refused by this reader. Unlike `SqliteDatabase`, it reads a
 16-byte BLOB as bytes, not as a UUID. `columns=` (a table only) reads just the
 listed columns, in the given order; a name that is not a column of the table is
 `DATABASE_SCHEMA_CHANGED`. `args=` binds a list of `SqliteArg` values
@@ -166,13 +171,13 @@ var path = mkdtemp() + "/shop.db"
 var db = SqliteDatabase(path)
 _ = db.execute[RT](
     reactor,
-    "CREATE TABLE orders (id INTEGER, region TEXT, placed DATE)",
+    "CREATE TABLE orders (id INTEGER, region TEXT, placed DATE, paid BOOLEAN)",
     List[DbValue](),
 )
 _ = db.execute[RT](
     reactor,
-    "INSERT INTO orders VALUES (1, 'eu', '2026-12-01'), (2, 'us', '2026-12-02'),"
-    + " (3, 'eu', NULL)",
+    "INSERT INTO orders VALUES (1, 'eu', '2026-12-01', 1),"
+    + " (2, 'us', '2026-12-02', 0), (3, 'eu', NULL, NULL)",
     List[DbValue](),
 )
 
@@ -183,11 +188,14 @@ var schema = reader.schema()
 assert_true(schema.field_arrow_type(0) == ArrowType.INT64)
 assert_true(schema.field_arrow_type(1) == ArrowType.STRING)
 assert_true(schema.field_arrow_type(2) == ArrowType.DATE32)
+assert_true(schema.field_arrow_type(3) == ArrowType.BOOL)  # stored 0 and 1
 
 var b1 = reader.next_batch()
 var first = b1.take()
 assert_equal(first.num_rows(), 2)
 assert_equal(first.column_at(1).as_string().get(1), "us")
+assert_true(first.column_at(3).as_boolean().get(0))
+assert_false(first.column_at(3).as_boolean().get(1))
 var b2 = reader.next_batch()
 var second = b2.take()
 assert_equal(second.num_rows(), 1)

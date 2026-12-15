@@ -247,3 +247,11 @@ test "a not-tested marker stands on the line just before a fence" {
     const c = try check(a, "<!-- not-tested: by hand -->\n\nProse.\n<!-- not-tested: by hand -->\n```sh\nmopm add p\n```\n", &.{});
     try t.expectEqualStrings("src/p/README.md:1: a not-tested marker is not on the line just before a fence", try refusals(a, c));
 }
+
+test "a README links no example in place of its include: every listed example is shown by one" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try check(a, "# p\n\nSee [a](examples/a.mojo).\n", &.{.{ .path = "examples/a.mojo", .data = MAIN }});
+    try t.expectEqualStrings("src/p/README.md: examples/a.mojo is listed in readme_examples and no <!-- include examples/a.mojo --> shows it", try refusals(a, c));
+}
