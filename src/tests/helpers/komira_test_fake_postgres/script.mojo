@@ -131,12 +131,16 @@ struct FakePgScript(Movable):
     """What the fake does. `password` is verified by SCRAM-SHA-256 (a fixed
     salt, 4096 iterations) when `auth` is `FAKE_PG_AUTH_SCRAM`; `tls_accept`
     answers SSLRequest `S` (TLS with http_core's throwaway certificate) or
-    `N`; `connections` is how many connections are served in sequence."""
+    `N`; `connections` is how many connections are served in sequence;
+    `begin_sqlstate` and `commit_sqlstate`, when not empty, answer BEGIN and
+    COMMIT with an ErrorResponse of that SQLSTATE."""
 
     var user: String
     var password: String
     var database: String
     var auth: UInt8
+    var begin_sqlstate: String
+    var commit_sqlstate: String
     var tls_accept: Bool
     var connections: Int
     var parses: List[FakePgParse]
@@ -150,11 +154,15 @@ struct FakePgScript(Movable):
         auth: UInt8 = FAKE_PG_AUTH_SCRAM,
         tls_accept: Bool = True,
         connections: Int = 1,
+        var begin_sqlstate: String = "",
+        var commit_sqlstate: String = "",
     ):
         self.user = user^
         self.password = password^
         self.database = database^
         self.auth = auth
+        self.begin_sqlstate = begin_sqlstate^
+        self.commit_sqlstate = commit_sqlstate^
         self.tls_accept = tls_accept
         self.connections = connections
         self.parses = List[FakePgParse]()

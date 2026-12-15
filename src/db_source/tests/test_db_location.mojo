@@ -99,6 +99,8 @@ def test_a_host_that_starts_with_a_scheme_is_refused() raises:
     assert_equal(_host("postgres:5432"), expected)
     assert_equal(_host("a:b"), expected)
     assert_equal(_host("x1+y.z-w:"), expected)
+    assert_equal(_host("Postgres:5432"), expected)
+    assert_equal(_host("HTTPS:x"), expected)
 
 
 def test_a_database_that_starts_with_a_scheme_is_refused() raises:
@@ -114,6 +116,7 @@ def test_a_colon_that_is_not_after_a_scheme_is_accepted() raises:
     assert_equal(_host("::1"), "<no error>")
     assert_equal(_host("1a:b"), "<no error>")
     assert_equal(_host("a_b:c"), "<no error>")
+    assert_equal(_host("A_B:c"), "<no error>")
     assert_equal(_database("1shop:x"), "<no error>")
     assert_equal(_host("abc"), "<no error>")
 

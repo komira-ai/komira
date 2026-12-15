@@ -416,6 +416,35 @@ def test_a_table_read_without_a_projection_names_every_column_in_order() raises:
     assert_equal(len(log.statements(1)), 4)
 
 
+def test_an_empty_projection_reads_every_column_in_order() raises:
+    var script = _script()
+    script.add_parse(
+        FakePgParse.with_columns(String('SELECT * FROM "public"."t"'), _t_columns())
+    )
+    var copy = FakePgCopy(
+        String('COPY (SELECT "Id", "no""te" FROM "public"."t"' + _COPY_TAIL), 2
+    )
+    var row = FakePgRow()
+    row.add(FakePgValue.int8(6))
+    row.add(FakePgValue.text("six"))
+    copy.add_row(row)
+    script.add_copy(copy^)
+    var body = _Body()
+    body.projection = Optional(List[String]())
+    var log = run_fake_postgres(script^, body)
+    assert_equal(body.error, "")
+    var opened = body.opened.take()
+    ref batch = opened.batches[][0]
+    assert_equal(batch.num_columns(), 2)
+    assert_equal(batch.column_as_primitive[DType.int64](0).get(0), Int64(6))
+    assert_equal(batch.column_as_string(1).get(0), "six")
+    var sent = log.statements(1)
+    assert_equal(len(sent), 4)
+    assert_equal(
+        sent[2], 'COPY (SELECT "Id", "no""te" FROM "public"."t"' + _COPY_TAIL
+    )
+
+
 def test_a_query_is_described_and_copied_as_written_and_ignores_the_limit() raises:
     var sql = String("SELECT id, note FROM t WHERE id > 1 -- keep")
     var script = _script()

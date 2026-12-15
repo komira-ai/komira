@@ -653,8 +653,15 @@ struct FakePgServer(Movable):
     ):
         self.log.record_sql(index, sql)
         if sql.startswith("BEGIN"):
+            if len(self.script.begin_sqlstate.as_bytes()) > 0:
+                session.fail(out, self.script.begin_sqlstate, "scripted")
+                return
             session.status = UInt8(ord("T"))
             _complete(out, "BEGIN")
+            return
+        if sql.startswith("COMMIT") and len(self.script.commit_sqlstate.as_bytes()) > 0:
+            session.status = UInt8(ord("I"))
+            session.fail(out, self.script.commit_sqlstate, "scripted")
             return
         if sql.startswith("COMMIT") or sql.startswith("ROLLBACK"):
             # A COMMIT of a failed transaction rolls it back.

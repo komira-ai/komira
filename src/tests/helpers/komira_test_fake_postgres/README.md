@@ -26,7 +26,9 @@ Test-only (no conda package): a package names it in `test_deps`.
   reads on to Sync, as Postgres does.
 - A simple Query starting `BEGIN`, `COMMIT` or `ROLLBACK`: CommandComplete and
   ReadyForQuery with the transaction status (`T` in a transaction, `E` after
-  an error; a COMMIT of a failed transaction is a ROLLBACK).
+  an error; a COMMIT of a failed transaction is a ROLLBACK). The script's
+  `begin_sqlstate` or `commit_sqlstate` answers BEGIN or COMMIT with an
+  ErrorResponse of that SQLSTATE instead.
 - A simple Query that is exactly a `FakePgCopy` text: a binary COPY
   (CopyOutResponse, the 19-byte header, one CopyData per scripted row, the
   trailer, CopyDone, CommandComplete, ReadyForQuery), or an ErrorResponse

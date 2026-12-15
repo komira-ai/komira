@@ -178,7 +178,11 @@ def _columns() -> List[FakePgColumn]:
 
 
 def _script(
-    auth: UInt8 = 0, tls: Bool = True, connections: Int = 1
+    auth: UInt8 = 0,
+    tls: Bool = True,
+    connections: Int = 1,
+    begin_sqlstate: String = "",
+    commit_sqlstate: String = "",
 ) -> FakePgScript:
     var s = FakePgScript(
         String(_USER),
@@ -187,6 +191,8 @@ def _script(
         auth=auth,
         tls_accept=tls,
         connections=connections,
+        begin_sqlstate=begin_sqlstate,
+        commit_sqlstate=commit_sqlstate,
     )
     s.add_parse(FakePgParse.with_columns(String(_SELECT), _columns()))
     return s^
@@ -388,6 +394,54 @@ def test_a_write_refused_by_the_read_only_transaction_is_a_server_error() raises
     assert_equal(sent[1], _SELECT)
     assert_equal(sent[2], _COPY)
     assert_equal(len(sent), 3)
+
+
+def test_a_refused_begin_is_a_server_error_and_nothing_is_described() raises:
+    var body = _Body(mode=_OPEN)
+    var log = run_fake_postgres(_script(begin_sqlstate="57014"), body)
+    assert_equal(
+        body.error,
+        "DATABASE_SERVER_ERROR: begin "
+        + body.location()
+        + " sqlstate=57014 tls=require",
+    )
+    var sent = log.statements(0)
+    assert_equal(len(sent), 1)
+    assert_equal(sent[0], "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+
+
+def test_a_table_dropped_after_the_probe_is_table_not_found_on_open() raises:
+    var script = _script()
+    script.parses.clear()
+    script.add_parse(FakePgParse.error(String(_SELECT), "42P01"))
+    var body = _Body(mode=_OPEN)
+    var log = run_fake_postgres(script^, body)
+    assert_equal(
+        body.error,
+        "DATABASE_TABLE_NOT_FOUND: describe "
+        + body.location()
+        + " table=public.t tls=require",
+    )
+    var sent = log.statements(0)
+    assert_equal(len(sent), 2)
+    assert_equal(sent[1], _SELECT)
+
+
+def test_a_refused_commit_is_a_server_error_after_the_copy() raises:
+    var script = _script(commit_sqlstate="40001")
+    script.add_copy(FakePgCopy(String(_COPY), 2))
+    var body = _Body(mode=_OPEN)
+    var log = run_fake_postgres(script^, body)
+    assert_equal(
+        body.error,
+        "DATABASE_SERVER_ERROR: commit "
+        + body.location()
+        + " sqlstate=40001 tls=require",
+    )
+    var sent = log.statements(0)
+    assert_equal(len(sent), 4)
+    assert_equal(sent[2], _COPY)
+    assert_equal(sent[3], "COMMIT")
 
 
 def test_a_retyped_added_and_dropped_column_is_schema_changed() raises:
