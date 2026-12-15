@@ -5,10 +5,12 @@
 #
 # Holds what `read_plist_xml` reads as Rust's `plist` crate reads it (the
 # root with and without `<plist>`, `<string>` as a key and `<key>` as a
-# value, a key inserted twice, whitespace and entities in text, each
-# integer, real, date and data form) and what it refuses: elements and text
-# where none may stand, a key with no value, each scalar's bad text, what the
-# `xml` reader refuses, and nesting one past `MAX_NESTING`.
+# value, a key inserted twice, whitespace and entities in text, Unicode
+# whitespace between elements, CDATA kept, each integer, real, date and data
+# form) and what it refuses: elements and text where none may stand, a key
+# with no value, each scalar's bad text, a date past 9999, what the `xml`
+# reader refuses (an unknown entity, empty text), and nesting one past
+# `MAX_NESTING`.
 # =============================================================================
 
 from std.math import isinf, isnan
@@ -81,6 +83,11 @@ def test_the_root_may_be_plist_or_a_value() raises:
 def test_plist_must_hold_exactly_one_value() raises:
     _assert_refused(
         "<plist></plist>",
+        PlistRefusal.BAD_STRUCTURE,
+        "the <plist> element holds 0 values, not one",
+    )
+    _assert_refused(
+        '<plist version="1.0"/>',
         PlistRefusal.BAD_STRUCTURE,
         "the <plist> element holds 0 values, not one",
     )
@@ -159,6 +166,59 @@ def test_text_keeps_its_whitespace_and_decodes_its_entities() raises:
     assert_equal(_read("<string>a<!-- c -->b</string>").as_string(), "ab")
 
 
+def test_unicode_whitespace_may_stand_between_elements() raises:
+    # Every White_Space code point XML text can hold, as Rust's
+    # `char::is_whitespace` reads them.
+    var points: List[Int] = [
+        0x09,
+        0x0A,
+        0x0D,
+        0x20,
+        0x85,
+        0xA0,
+        0x1680,
+        0x2000,
+        0x2005,
+        0x200A,
+        0x2028,
+        0x2029,
+        0x202F,
+        0x205F,
+        0x3000,
+    ]
+    var space = String()
+    for i in range(len(points)):
+        space += chr(points[i])
+    var a = _in_plist(String("<array>", space, "<true/>", space, "</array>"))
+    assert_equal(len(a), 1)
+    assert_true(a.at(0).as_bool())
+    # Next to them, code points that are not whitespace; the message shows
+    # the ASCII control escaped.
+    var others: List[Int] = [0x7F, 0x84, 0x1FFF, 0x200B, 0x3001]
+    var shown: List[String] = [
+        "\\u007F",
+        chr(0x84),
+        chr(0x1FFF),
+        chr(0x200B),
+        chr(0x3001),
+    ]
+    for i in range(len(others)):
+        _assert_refused(
+            String("<array> ", chr(others[i]), "<true/></array>"),
+            PlistRefusal.BAD_STRUCTURE,
+            String(
+                '<array> holds the text " ',
+                shown[i],
+                '" where only elements belong',
+            ),
+        )
+
+
+def test_cdata_is_part_of_the_text_of_its_element() raises:
+    assert_equal(_read("<string>a<![CDATA[<b>]]>c</string>").as_string(), "a<b>c")
+    assert_equal(_read("<integer>1<![CDATA[2]]></integer>").as_signed(), 12)
+
+
 def test_an_element_inside_a_scalar_is_refused() raises:
     _assert_refused(
         "<string>a<b/></string>",
@@ -193,6 +253,12 @@ def test_an_element_that_is_no_plist_element_is_refused() raises:
 
 def test_what_the_xml_reader_refuses_is_not_xml() raises:
     var e = _refusal("<plist><dict></plist>")
+    assert_equal(String(e.refusal), "NOT_XML")
+    assert_true(e.message.startswith("xml: "), e.message)
+    e = _refusal("")
+    assert_equal(String(e.refusal), "NOT_XML")
+    assert_true(e.message.startswith("xml: "), e.message)
+    e = _refusal("<plist>&nbsp;</plist>")
     assert_equal(String(e.refusal), "NOT_XML")
     assert_true(e.message.startswith("xml: "), e.message)
     e = _refusal('<!DOCTYPE plist [<!ENTITY x "boom">]><plist>&x;</plist>')
@@ -275,6 +341,11 @@ def test_integers_read_in_each_form() raises:
     assert_equal(_integer("0xff").as_signed(), 255)
     assert_equal(_integer("0xffffffffffffffff").as_unsigned(), UInt64.MAX)
     assert_equal(_integer("0x0000000000000001").as_signed(), 1)
+    # The crate's grammar: every leading 0x trimmed, a `+`, any number of
+    # leading zeros.
+    assert_equal(_integer("0x0x5").as_signed(), 5)
+    assert_equal(_integer("0x+ff").as_signed(), 255)
+    assert_equal(_integer("0x00000000000000000001").as_signed(), 1)
 
 
 def test_each_bad_integer_is_refused() raises:
@@ -290,6 +361,10 @@ def test_each_bad_integer_is_refused() raises:
         "99999999999999999999",
         "-9223372036854775809",
         "0x",
+        "0x+",
+        "0x0x",
+        "0x++1",
+        "0x0xg",
         "0X1F",
         "0xg",
         "0x-1",
@@ -351,6 +426,8 @@ def test_each_bad_real_is_refused() raises:
         " 1",
         "1 ",
         "1..2",
+        "1e5x",
+        "1e5-",
         "infinit",
         "nan1",
         "0x10",
@@ -385,9 +462,14 @@ def test_dates_read_in_each_form() raises:
     assert_equal(_date("2026-09-01T12:30:45+02:00"), "2026-09-01T10:30:45Z")
     assert_equal(_date("2026-09-01T00:30:00-01:30"), "2026-09-01T02:00:00Z")
     assert_equal(_date("2028-02-29T00:00:00Z"), "2028-02-29T00:00:00Z")
+    assert_equal(_date("2026-06-30T00:00:00Z"), "2026-06-30T00:00:00Z")
+    assert_equal(_date("2026-11-30T00:00:00Z"), "2026-11-30T00:00:00Z")
+    assert_equal(_date("2026-09-01T12:30:45.5+02:00"), "2026-09-01T10:30:45.5Z")
+    assert_equal(_date("2026-09-01T12:30:45.5-02:00"), "2026-09-01T14:30:45.5Z")
     assert_equal(_date("2400-02-29T23:59:59Z"), "2400-02-29T23:59:59Z")
     assert_equal(_date("0000-01-01T00:00:00Z"), "0000-01-01T00:00:00Z")
     assert_equal(_date("9999-12-31T23:59:59+23:59"), "9999-12-31T00:00:59Z")
+    assert_equal(_date("0000-01-01T00:00:00+01:00"), "-0001-12-31T23:00:00Z")
 
 
 def test_each_bad_date_is_refused() raises:
@@ -403,6 +485,9 @@ def test_each_bad_date_is_refused() raises:
         "2026-09-01T12-30-45Z",
         "2026-09-01T12:30:45.Z",
         "2026-09-01T12:30:45ZZ",
+        "2026-09-01T12:30:45X",
+        "2026-09-01T12:30:45.5",
+        "2026-09-01T12:30:45.5X",
         "2026-09-01T12:30:45+0200",
         "2026-09-01T12:30:45+02",
         "2026-09-01T12:30:45+02:0",
@@ -423,6 +508,9 @@ def test_each_bad_date_is_refused() raises:
         "2027-02-29T00:00:00Z",
         "2100-02-29T00:00:00Z",
         "2026-04-31T00:00:00Z",
+        "2026-06-31T00:00:00Z",
+        "2026-09-31T00:00:00Z",
+        "2026-11-31T00:00:00Z",
         "2026-13-01T00:00:00Z",
         "2026-00-01T00:00:00Z",
         "2026-01-00T00:00:00Z",
@@ -447,6 +535,22 @@ def test_each_bad_date_is_refused() raises:
             PlistRefusal.BAD_DATE,
             String(
                 'the date "', no_time[i], '" names a time that does not exist'
+            ),
+        )
+    # The crate panics on these; they lie past 9999-12-31T23:59:59Z.
+    var too_late: List[String] = [
+        "9999-12-31T23:59:59-00:01",
+        "9999-12-31T23:59:59.5-23:59",
+    ]
+    for i in range(len(too_late)):
+        _scalar_refused(
+            "date",
+            too_late[i],
+            PlistRefusal.BAD_DATE,
+            String(
+                'the date "',
+                too_late[i],
+                '" names an instant after the year 9999',
             ),
         )
     var no_offset: List[String] = [

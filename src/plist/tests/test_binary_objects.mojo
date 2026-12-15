@@ -6,7 +6,8 @@
 # The lists are built here, object by object (`_bplist`: the magic, the
 # objects in order from byte 8, an offset table and a trailer), so each case
 # holds exactly the bytes it is about. Holds integers of 1, 2, 4, 8 and 16
-# bytes, reals of 4 and 8, dates at both ends of their range, data and
+# bytes, reals of 4 and 8, dates at both ends of their range and rounded
+# to the nanosecond, data and
 # strings with the length in the marker and after it, UTF-16 with surrogate
 # pairs, UIDs, arrays and dictionaries, every valid entry and reference
 # size; and the refusals: unknown markers, contents that run into the
@@ -212,6 +213,28 @@ def test_dates_read_from_seconds_since_2001() raises:
     assert_equal(_date(-378_683_424_000.0), "-9999-01-01T00:00:00Z")
 
 
+def test_a_date_is_rounded_to_the_nearest_nanosecond_a_tie_to_even() raises:
+    # 2^-10 seconds is 976,562.5 ns, a tie: kept even; 3 * 2^-10 is
+    # 2,929,687.5 ns: rounded up to even.
+    assert_equal(_date(0.0009765625), "2001-01-01T00:00:00.000976562Z")
+    assert_equal(_date(0.0029296875), "2001-01-01T00:00:00.002929688Z")
+    assert_equal(_date(-0.0009765625), "2000-12-31T23:59:59.999023438Z")
+    # 0.75 ns rounds up to 1; a fraction that rounds to a whole second
+    # carries into the seconds.
+    assert_equal(_date(7.5e-10), "2001-01-01T00:00:00.000000001Z")
+    assert_equal(_date(0.9999999996), "2001-01-01T00:00:01Z")
+    # The double nearest 790,000,000.6 is 790,000,000.600000023841...:
+    # rounded up to the nanosecond, not cut.
+    assert_equal(_date(790_000_000.6), "2026-01-13T12:26:40.600000024Z")
+    assert_equal(_date(0.3), "2001-01-01T00:00:00.3Z")
+    assert_equal(_date(-1.1), "2000-12-31T23:59:58.9Z")
+    # Under half a nanosecond, the smallest double included, is no time.
+    assert_equal(_date(1.0e-10), "2001-01-01T00:00:00Z")
+    assert_equal(
+        _date(bitcast[DType.float64](UInt64(1))), "2001-01-01T00:00:00Z"
+    )
+
+
 def test_a_date_outside_the_range_or_not_finite_is_refused() raises:
     var bad: List[Float64] = [
         252_423_993_600.0,
@@ -273,6 +296,50 @@ def test_strings_read_in_both_forms() raises:
     assert_equal(_read(_one(ascii_long)).as_string(), "yyyyyyyyyyyyyyyy")
 
 
+def test_utf16_reads_at_each_boundary_of_utf8_and_the_surrogates() raises:
+    # The last and first unit of each UTF-8 length, the units around the
+    # surrogates, and the lowest and highest pair.
+    var units: List[Int] = [
+        0x007F,
+        0x0080,
+        0x07FF,
+        0x0800,
+        0xD7FF,
+        0xE000,
+        0xFFFF,
+        0xD800,
+        0xDC00,
+        0xDBFF,
+        0xDFFF,
+    ]
+    var object: List[UInt8] = [0x6B]
+    for i in range(len(units)):
+        _append_be(object, UInt64(units[i]), 2)
+    assert_equal(
+        _read(_one(object)).as_string(),
+        String(
+            chr(0x7F),
+            chr(0x80),
+            chr(0x7FF),
+            chr(0x800),
+            chr(0xD7FF),
+            chr(0xE000),
+            chr(0xFFFF),
+            chr(0x10000),
+            chr(0x10FFFF),
+        ),
+    )
+
+
+def test_the_top_object_is_the_one_the_trailer_names() raises:
+    var objects = List[List[UInt8]]()
+    objects.append(_ascii("first"))
+    objects.append(_ascii("second"))
+    objects.append([0x09])
+    assert_equal(_read(_bplist(objects, top=1)).as_string(), "second")
+    assert_true(_read(_bplist(objects, top=2)).as_bool())
+
+
 def test_a_string_that_is_not_utf8_or_utf16_is_refused() raises:
     _assert_refused(
         _one([0x52, 0x41, 0xFF]),
@@ -286,6 +353,7 @@ def test_a_string_that_is_not_utf8_or_utf16_is_refused() raises:
         [0x62, 0xD8, 0x3C, 0x00, 0x41],
         # A high surrogate before another high one.
         [0x62, 0xD8, 0x3C, 0xDB, 0xFF],
+        [0x62, 0xD8, 0x3C, 0xE0, 0x00],
         # A low surrogate alone.
         [0x61, 0xDC, 0x00],
         [0x61, 0xDF, 0xFF],

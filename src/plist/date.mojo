@@ -13,17 +13,20 @@
 #     is refused, and so is a leap second (`:60`). A fraction keeps nine
 #     digits; further digits are dropped.
 #   * the binary form is a double: seconds since 2001-01-01T00:00:00Z (the
-#     plist epoch). A NaN or an infinity is refused. The fraction is kept to
-#     the nanosecond, the further digits dropped toward zero.
+#     plist epoch). A NaN or an infinity is refused. Its magnitude is rounded
+#     to the nearest nanosecond, a tie to the even one, as Rust's
+#     `Duration::try_from_secs_f64` rounds it, and the sign applied after.
 #
 # Either way the instant must lie in the years -9999 to 9999, the range Rust's
-# `plist` crate holds (`BAD_DATE` outside it). A date writes its RFC 3339 text
+# `plist` crate holds (`BAD_DATE` outside it; the crate panics on an XML date
+# whose offset carries it past 9999). A date writes its RFC 3339 text
 # in UTC, `Z`, its fraction with no trailing zero.
 #
 # Encapsulation: plain integers; no pointers.
 # =============================================================================
 
 from std.math import isinf, isnan
+from std.memory import bitcast
 
 from plist.error import PlistError, PlistRefusal, _quoted
 
@@ -230,6 +233,8 @@ def _parse_date(text: String) raises PlistError -> PlistDate:
         + second
         - offset
     )
+    if seconds > Int(_MAX_SECONDS):
+        raise _bad_date(text, "names an instant after the year 9999")
     return PlistDate(unix_seconds=Int64(seconds), nanoseconds=nanos)
 
 
@@ -249,9 +254,9 @@ def _date_from_plist_seconds(
                 " seconds from 2001-01-01, outside the years -9999 to 9999",
             ),
         )
-    var magnitude = abs(seconds)
-    var whole = Int64(Int(magnitude))
-    var nanos = Int((magnitude - Float64(whole)) * Float64(_NANOS))
+    var rounded = _rounded_to_nanos(abs(seconds))
+    var whole = rounded[0]
+    var nanos = rounded[1]
     var unix: Int64
     if seconds < 0:
         unix = _PLIST_EPOCH - whole
@@ -272,3 +277,27 @@ def _date_from_plist_seconds(
             ),
         )
     return PlistDate(unix_seconds=unix, nanoseconds=nanos)
+
+
+def _rounded_to_nanos(magnitude: Float64) -> Tuple[Int64, Int]:
+    """`magnitude` (0 to 1e12 seconds) as whole seconds and nanoseconds,
+    rounded to the nearest nanosecond with a tie to the even one: Rust's
+    `Duration::try_from_secs_f64`, read from the double's exact value."""
+    var bits = bitcast[DType.uint64](magnitude)
+    var exponent = Int((bits >> 52) & 0x7FF) - 1023
+    if exponent < -31:
+        # Below 2^-31 seconds, under half a nanosecond (zero included).
+        return (Int64(0), 0)
+    # The value is mantissa / 2^shift; at most 1e12 < 2^40, so shift >= 13.
+    var mantissa = UInt128((bits & 0xF_FFFF_FFFF_FFFF) | 0x10_0000_0000_0000)
+    var shift = UInt128(52 - exponent)
+    var whole = mantissa >> shift
+    var scaled = (mantissa - (whole << shift)) * UInt128(_NANOS)
+    var nanos = scaled >> shift
+    var remainder = scaled - (nanos << shift)
+    var half = UInt128(1) << (shift - 1)
+    if remainder > half or (remainder == half and nanos % 2 == 1):
+        nanos += 1
+    if nanos == UInt128(_NANOS):
+        return (Int64(whole) + 1, 0)
+    return (Int64(whole), Int(nanos))

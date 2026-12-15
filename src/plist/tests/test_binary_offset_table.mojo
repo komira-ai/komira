@@ -100,6 +100,27 @@ def test_a_table_that_runs_into_the_trailer_is_refused() raises:
     )
 
 
+def test_an_empty_table_may_end_at_the_trailer_but_names_no_top_object() raises:
+    # A table of no entries at byte 109 ends where the trailer starts, so
+    # the table passes; the top object 0 is then none of the objects.
+    var bytes = _fixture()
+    _set_be(bytes, _TRAILER + 8, 8, 0)
+    _set_be(bytes, _TRAILER + 24, 8, _TRAILER)
+    _assert_refused(
+        bytes,
+        PlistRefusal.BAD_REFERENCE,
+        "the top object 0 is not one of the 0 objects",
+    )
+    # The same table holding its eleven entries runs into the trailer.
+    _set_be(bytes, _TRAILER + 8, 8, 11)
+    _assert_refused(
+        bytes,
+        PlistRefusal.BAD_OFFSET_TABLE,
+        "the offset table at byte 109 (11 entries of size 1) runs into the"
+        " trailer at byte 109",
+    )
+
+
 def test_a_table_at_the_largest_offset_is_refused() raises:
     var bytes = _fixture()
     _set_be(bytes, _TRAILER + 24, 8, UInt64.MAX)

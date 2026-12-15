@@ -98,9 +98,20 @@ def test_each_control_character_is_refused() raises:
         )
 
 
+def test_a_refused_text_is_quoted_whole_in_the_message() raises:
+    # A quote and a backslash are escaped so the message shows the text on
+    # one line and whole.
+    _assert_refused(
+        PlistValue(string=String('say "a\\b"', chr(0x1B))),
+        PlistRefusal.CONTROL_CHARACTER,
+        'the text "say \\"a\\\\b\\"\\u001B" holds a control character',
+    )
+
+
 def _shown(text: String) -> String:
-    """`text` quoted as the writer's messages quote it: `"` and `\\`
-    escaped, each ASCII control character as `\\u00XX`, other bytes kept."""
+    """`text` quoted as the writer's messages quote it for the texts these
+    tests refuse, which hold no `"` and no `\\`: each ASCII control
+    character as `\\u00XX`, other bytes kept."""
     var hex = String("0123456789ABCDEF")
     var digits = hex.as_bytes()
     var escape = String("\\u00")

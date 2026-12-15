@@ -392,6 +392,29 @@ def test_a_copy_stands_alone() raises:
     assert_true(b.has("new"))
 
 
+def _nested(text: String) raises -> PlistValue:
+    """A dictionary holding an array holding an array holding `text`."""
+    var deepest = PlistValue(PlistKind.ARRAY)
+    deepest.append(PlistValue(string=text))
+    var middle = PlistValue(PlistKind.ARRAY)
+    middle.append(deepest^)
+    var top = PlistValue(PlistKind.DICTIONARY)
+    top.insert("list", middle^)
+    return top^
+
+
+def test_a_copy_owns_its_nested_values() raises:
+    var a = _nested("deep")
+    var b = a.copy()
+    # The original and its whole tree are destroyed; the copy's nested
+    # values are its own, so it still reads whole.
+    a = PlistValue(string="gone")
+    assert_equal(a.as_string(), "gone")
+    assert_equal(b.get("list").at(0).at(0).as_string(), "deep")
+    assert_true(b == _nested("deep"))
+    assert_false(b == _nested("other"))
+
+
 # =============================================================================
 # Dates.
 # =============================================================================

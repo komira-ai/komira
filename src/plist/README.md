@@ -57,9 +57,9 @@ Both forms of one list read to equal values:
 
 <!-- mojo-hidden from std.testing import assert_equal, assert_true -->
 ```mojo
-from plist import PlistKind, read_plist
+from plist import PlistKind, read_plist, read_plist_xml
 
-var xml = read_plist(
+var xml = read_plist_xml(
     String(
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         + '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"'
@@ -88,6 +88,9 @@ for b in [0, 0, 0, 0, 0, 0, 0, 32]:
 var binary = read_plist(Span(bytes))
 assert_true(xml == binary)
 assert_true(binary.kind() == PlistKind.DICTIONARY)
+assert_equal(len(binary), 2)
+assert_equal(binary.keys()[0], "Count")
+assert_true(binary.has("Name"))
 assert_equal(binary.get("Count").as_signed(), 3)
 assert_equal(binary.get("Name").as_string(), "build")
 ```
