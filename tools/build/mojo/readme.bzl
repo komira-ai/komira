@@ -39,8 +39,9 @@ load(":opt_level.bzl", "TEST_OPT_LEVEL")
 load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "MojoToolchainInfo", "ZigExeInfo")
 load(":system_libs.bzl", "dep_system_libs", "run_args")
 load(":test_limit.bzl", "HANG_LIMIT_ATTRS", "hang_limit_flags")
-load(":test_runtime.bzl", "gate_mojo", "test_root")
+load(":test_runtime.bzl", "ACTION_DIR_TOKEN", "gate_mojo", "test_root")
 load("@komira//tools/build/bench_salt:bench_salt.bzl", "salted")
+load("@komira//tools/build/docs_readmes:providers.bzl", "DocblocksMojoInfo")
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
 load("@komira//tools/build/readme_examples:pages.bzl", "page", "pages_check_and_fill")
 load("@komira//tools/build/rerun:rerun.bzl", "RERUN_ATTRS", "rerun_env", "rerun_info")
@@ -139,7 +140,15 @@ def with_expected_outputs(kwargs):
 _ZIG_OS = {"darwin": "macos", "linux": "linux"}
 
 # The sub-targets of `[tests][readme]` that are not an example's.
-_RESERVED = ["check", "file", "fill", "generated", "migrated", "objects"]
+_RESERVED = [
+    "check",
+    "docblocks",
+    "file",
+    "fill",
+    "generated",
+    "migrated",
+    "objects",
+]
 
 # The suffix of a README example's expected output, beside its `.mojo`.
 _EXPECTED = ".expected_output.txt"
@@ -364,11 +373,13 @@ def readme_gate(ctx, tc, import_name, ungated_tset, link_args, env_args, ships, 
     else:
         marker = ctx.actions.declare_output("tests/readme.passed")
         objects = ctx.actions.declare_output("tests/readme/objects", dir = True)
+        programs = ctx.actions.declare_output("tests/readme/programs", dir = True)
         ctx.actions.dynamic_output_new(readme_test(
             label = ctx.label,
             gate_label = "{}:{}".format(ctx.label.raw_target(), readme.short_path),
             examples = examples,
             package = import_name,
+            programs = programs.as_output(),
             src = src,
             marker = marker.as_output(),
             objects = objects.as_output(),
@@ -394,8 +405,34 @@ def readme_gate(ctx, tc, import_name, ungated_tset, link_args, env_args, ships, 
             category = "mojo_readme_migrate_verify",
         )
         subs["migrated"] = [DefaultInfo(default_output = migrated, other_outputs = [verified])]
+        subs["docblocks"] = _docblocks_mojo(ctx, tc, programs, env_args)
     subs["objects"] = [DefaultInfo(default_output = objects)]
     return struct(marker = marker, generated = src, objects = objects, sub_targets = subs)
+
+def _docblocks_mojo(ctx, tc, programs, env_args):
+    """`[tests][readme][docblocks]`: the arguments file of the Mojo program docblocks runs this README's ```mojo blocks with
+    (tools/build/docs_readmes, shim.zig), so `:docs_readmes` runs a block as this gate's build of that example.
+    `@programs` is the directory `_readme_test` of defs.bzl writes: each example's program, `<stem>.mojo`, and its build,
+    `<stem>`, the one the gate runs. The Mojo program builds nothing: docblocks' program of a block is the README examples
+    tool's program of the example, and one action that compiled every block of a README after another would outlast the
+    time an action may run on the build farm for a package of a large closure. `@runtime-lib` is the Mojo runtime's library
+    directory and `@run` the `--env` and `--lib-dir` arguments, as `gate mojo` takes them (test_runtime.bzl, gate_mojo). One
+    argument per line, each path under ACTION_DIR_TOKEN, since a block runs in a directory of its own."""
+    args, inputs = ctx.actions.write(
+        "tests/readme/docblocks_mojo.args",
+        cmd_args(
+            "@programs",
+            programs,
+            "@runtime-lib",
+            cmd_args(tc.compiler, format = "{}/lib"),
+            "@run",
+            env_args,
+            absolute_prefix = ACTION_DIR_TOKEN + "/",
+        ),
+        allow_args = True,
+        with_inputs = True,
+    )
+    return [DefaultInfo(default_output = args), DocblocksMojoInfo(args = args, inputs = inputs)]
 
 # ---- A README example that must fail ----------------------------------------------
 
