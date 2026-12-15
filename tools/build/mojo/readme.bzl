@@ -34,13 +34,14 @@ test_limit.bzl, opt_level.bzl, system_libs.bzl, the doc tree and rerun
 modules: none of them loads defs.bzl, so defs.bzl can load it.
 """
 
-load(":compile.bzl", "build_executable", "c_link", "dep_closure", "link_tail")
-load(":opt_level.bzl", "TEST_OPT_LEVEL")
+load(":compile.bzl", "build_executable", "c_link", "dep_closure", "link_tail", "mojo_compile_cmd")
+load(":opt_level.bzl", "TEST_OPT_LEVEL", "opt_level_args")
 load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "MojoToolchainInfo", "ZigExeInfo")
 load(":system_libs.bzl", "dep_system_libs", "run_args")
 load(":test_limit.bzl", "HANG_LIMIT_ATTRS", "hang_limit_flags")
-load(":test_runtime.bzl", "gate_mojo", "test_root")
+load(":test_runtime.bzl", "ACTION_DIR_TOKEN", "gate_mojo", "test_root")
 load("@komira//tools/build/bench_salt:bench_salt.bzl", "salted")
+load("@komira//tools/build/docs_readmes:providers.bzl", "DocblocksMojoInfo")
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
 load("@komira//tools/build/readme_examples:pages.bzl", "page", "pages_check_and_fill")
 load("@komira//tools/build/rerun:rerun.bzl", "RERUN_ATTRS", "rerun_env", "rerun_info")
@@ -139,7 +140,15 @@ def with_expected_outputs(kwargs):
 _ZIG_OS = {"darwin": "macos", "linux": "linux"}
 
 # The sub-targets of `[tests][readme]` that are not an example's.
-_RESERVED = ["check", "file", "fill", "generated", "migrated", "objects"]
+_RESERVED = [
+    "check",
+    "docblocks",
+    "file",
+    "fill",
+    "generated",
+    "migrated",
+    "objects",
+]
 
 # The suffix of a README example's expected output, beside its `.mojo`.
 _EXPECTED = ".expected_output.txt"
@@ -394,8 +403,40 @@ def readme_gate(ctx, tc, import_name, ungated_tset, link_args, env_args, ships, 
             category = "mojo_readme_migrate_verify",
         )
         subs["migrated"] = [DefaultInfo(default_output = migrated, other_outputs = [verified])]
+        subs["docblocks"] = _docblocks_mojo(ctx, tc, ungated_tset, link_args, env_args)
     subs["objects"] = [DefaultInfo(default_output = objects)]
     return struct(marker = marker, generated = src, objects = objects, sub_targets = subs)
+
+def _docblocks_mojo(ctx, tc, closure, link_args, env_args):
+    """`[tests][readme][docblocks]`: the arguments file of the Mojo program docblocks runs this README's ```mojo blocks with
+    (tools/build/docs_readmes, shim.zig), so `:docs_readmes` builds and runs a block as this gate builds and runs an example.
+    `@compile` is the gate's build (_readme_test of defs.bzl, `_build_executable`) up to the program and its output:
+    the wrapper, the toolchain, the test optimization level, `--target-cpu`, the includes of the closure and the link tail
+    of its C libraries; `@runtime-lib` the Mojo runtime's library directory and `@run` the `--env` and `--lib-dir`
+    arguments, as `gate mojo` takes them (test_runtime.bzl, gate_mojo). One argument per line, each path under
+    ACTION_DIR_TOKEN, since a block builds in a directory of its own."""
+    build = mojo_compile_cmd(tc, [
+        "build",
+        opt_level_args(ctx.label, ctx.attrs.test_optimization_level, "mojo_build_test", None),
+        "--target-cpu",
+        tc.target_cpu,
+        closure.project_as_args("include"),
+    ], link_tail = link_args)
+    args, inputs = ctx.actions.write(
+        "tests/readme/docblocks_mojo.args",
+        cmd_args(
+            "@compile",
+            build,
+            "@runtime-lib",
+            cmd_args(tc.compiler, format = "{}/lib"),
+            "@run",
+            env_args,
+            absolute_prefix = ACTION_DIR_TOKEN + "/",
+        ),
+        allow_args = True,
+        with_inputs = True,
+    )
+    return [DefaultInfo(default_output = args), DocblocksMojoInfo(args = args, inputs = inputs)]
 
 # ---- A README example that must fail ----------------------------------------------
 
