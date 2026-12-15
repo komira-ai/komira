@@ -9,7 +9,7 @@ The program is [example.py](example.py). komira's tests run it against the built
 - komira reads newline-delimited JSON (one object per line) with flat values today. A file that is one array of records, or records with nested objects, is not read yet: komira-ai/komira#2338.
 - `to_sql` writes the frame's rows into a SQLite table, creating it with the SQLite type of each column's type (`BIGINT`, `DOUBLE`, `VARCHAR`, `BLOB`), and `if_exists="append"` adds to a table that exists. The default, `"fail"`, refuses a table that exists with `DatabaseError`. The rows are written in one transaction: all of them or none.
 - Only SQLite is written today. `probe_postgres.py` beside this page calls `to_sql` with a `postgresql://` string and must fail with the line in `probe_postgres.error.txt`; komira-ai/komira#2335 tracks the Postgres and MySQL writes. The day the probe runs, this page's check goes red, and the page and the catalogue status change with it.
-- The SQL form of the task is partial: komira's SQL reads the file and aggregates it, but writes the rows to no database yet. Its page is [the SQL page of this question](../../sql_tasks/22-read-json-file-write-records-database/page.md), and its probe `probe_native_insert.sql` tries `INSERT INTO ... SELECT`.
+- The SQL form of the task is partial: komira's SQL reads the file and aggregates it, but writes the rows to no database yet. Its page is `python/docs/sql_tasks/22-read-json-file-write-records-database/page.md`, and its probe `probe_native_insert.sql` tries `INSERT INTO ... SELECT`.
 
 ### Postgres
 

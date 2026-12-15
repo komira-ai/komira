@@ -51,7 +51,7 @@ Output:
 - komira runs the frame's plan and writes its rows from one result; it does not yet stream the result batch by batch into the database, so memory holds the result of the plan. The file here has 12,000 rows to stay small; the call is the same for a larger one.
 - The table was made by the program with a primary key, and `if_exists="append"` writes into it by column name. Without the program's `CREATE TABLE`, `"append"` creates the table with the SQLite types of the frame's columns.
 - Only SQLite is written today. `probe_postgres.py` beside this page calls `to_sql` with a `postgresql://` string and must fail with the line in `probe_postgres.error.txt`; komira-ai/komira#2335 tracks the Postgres and MySQL writes. The day the probe runs, this page's check goes red, and the page and the catalogue status change with it.
-- The SQL form of the task is partial: komira's SQL reads and filters the file, but cannot write to a database yet. Its page is [the SQL page of this question](../../sql_tasks/89-bulk-load-large-file-database/page.md), and its probe `probe_native_attach.sql` tries `ATTACH`.
+- The SQL form of the task is partial: komira's SQL reads and filters the file, but cannot write to a database yet. Its page is `python/docs/sql_tasks/89-bulk-load-large-file-database/page.md`, and its probe `probe_native_attach.sql` tries `ATTACH`.
 
 ### Postgres
 
