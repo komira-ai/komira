@@ -7,8 +7,9 @@
 //!         The site's text for machines (site_text.zig) from the catalogue
 //!         and the task directories under --root (each subdirectory one,
 //!         with the files directly in it; files at the top of --root are not
-//!         read): writes llms.txt, llms-full.txt, sitemap.xml, robots.txt and
-//!         tasks/<slug>/index.md into --out-dir (made if absent). Each
+//!         read): writes llms.txt, llms-full.txt, sitemap.xml, robots.txt,
+//!         tasks/<slug>/index.md and each file a page links,
+//!         tasks/<slug>/<file>, into --out-dir (made if absent). Each
 //!         --page is a page of the site's own for the sitemap, in the order
 //!         given. Refused, prints each refusal on its own line and writes
 //!         nothing (exit 1).

@@ -2,52 +2,7 @@
 
 Read the JSON Lines file into a frame with `komira.read_json(path, lines=True)` and write it with `df.to_sql("table", "sqlite:///<file>")`: komira inserts the records in one transaction and returns the number of rows written.
 
-<!-- include example.py -->
-```python
-import json
-import sqlite3
-from pathlib import Path
-
-import komira
-
-# A JSON Lines file: one object per line. A key a record lacks reads as NULL.
-events = [
-    {"id": 1, "name": "ana", "kind": "click", "ms": 120},
-    {"id": 2, "name": "bo", "kind": "view", "ms": 40},
-    {"id": 3, "name": "ana", "kind": "view", "ms": 75},
-    {"id": 4, "name": "cy", "kind": "click"},
-]
-Path("events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events))
-
-df = komira.read_json("events.jsonl", lines=True).sort_values("id")
-per_name = df.groupby("name").agg(events=("id", "count"), slowest=("ms", "max")).sort_values("name")
-
-# to_sql writes each frame's rows to a table of the SQLite file and returns
-# the number of rows written. Each write is one transaction.
-print(df.to_sql("events", "sqlite:///events.db", index=False), per_name.to_sql("per_name", "sqlite:///events.db", index=False))
-
-# Read the tables back with the standard library's sqlite3.
-db = sqlite3.connect("events.db")
-for row in db.execute("SELECT * FROM events ORDER BY id"):
-    print(row)
-for row in db.execute("SELECT * FROM per_name ORDER BY name"):
-    print(row)
-db.close()
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-4 3
-(1, 'ana', 'click', 120)
-(2, 'bo', 'view', 40)
-(3, 'ana', 'view', 75)
-(4, 'cy', 'click', None)
-('ana', 2, 120)
-('bo', 1, 40)
-('cy', 1, None)
-```
+The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 
@@ -60,8 +15,7 @@ Output:
 
 Until komira writes Postgres, the same shape works with `psycopg` (`pip install psycopg`) and a Postgres server; `rows` is the frame's rows as dicts.
 
-<!-- not-tested: needs a Postgres server, which the check does not have -->
-```python
+```python ignore (needs a Postgres server, which the check does not have)
 import psycopg
 
 rows = df.materialize().to_arrow().to_pylist()
