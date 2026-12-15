@@ -1,4 +1,4 @@
-load("@komira//tools/build/one_definition:libraries.bzl", "THIRD_PARTY_OWNERS")
+load("@komira//tools/build/one_definition:libraries.bzl", "THIRD_PARTY_OWNERS", "third_party_archive", "third_party_upstream")
 load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 load("@buildrules//rules/core:platform.bzl", "by_os_cpu")
 load("@buildrules//rules/native:defs.bzl", "native_library")
@@ -9,12 +9,7 @@ load("@komira//tools/build/mojo:toolchain.bzl", "zig_test")
 load("@komira//tools/build/native:defs.bzl", "checked_cxx_library", "prefix_header", "prefixed_archive_check")
 
 # google/snappy 1.3.1, BSD-3-Clause (COPYING in the archive).
-pinned_file(
-    name = "snappy-1.3.1.tar.gz",
-    url = "https://github.com/google/snappy/archive/refs/tags/1.3.1.tar.gz",
-    sha256 = "893f708a0bf4b5529d555ffcee390e940e932fcf90261f682604475a76cd0247",
-    size_bytes = 1116583,
-)
+pinned_file(**third_party_archive("third_party/snappy"))
 
 archive_files(
     name = "src",
@@ -266,13 +261,7 @@ _NATIVE_FILES = [
 # unchanged: it is what the packages still on the older rules link.
 native_library(
     name = "snappy_native",
-    upstream = {
-        "url": "https://github.com/google/snappy/archive/refs/tags/1.3.1.tar.gz",
-        "sha256": "893f708a0bf4b5529d555ffcee390e940e932fcf90261f682604475a76cd0247",
-        "size": 1116583,
-        "strip": "snappy-1.3.1",
-        "files": _NATIVE_FILES,
-    },
+    upstream = third_party_upstream("third_party/snappy", "snappy-1.3.1", _NATIVE_FILES),
     srcs = [
         "snappy-c.cc",
         "snappy-sinksource.cc",
