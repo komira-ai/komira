@@ -187,7 +187,7 @@ var cert = certificate_sign(host, Span(request.public_key_der), ca_key, Span(ca_
 
 assert_true(host_key.matches_certificate(Span(cert)))
 assert_false(ca_key.matches_certificate(Span(cert)))
-var names = x509_subject_alt_names(x509_parse_certificate(Span(cert))).value()
+var names = x509_subject_alt_names(x509_parse_certificate(Span(cert))).value().copy()
 assert_equal(names.dns_names[0], "h-1")
 
 var refused = String()
