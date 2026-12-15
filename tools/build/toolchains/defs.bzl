@@ -197,7 +197,12 @@ RUST_TOOLCHAIN_ATTRS = dict(
 )
 
 def komira_rust_toolchains(**overrides):
-    """Declare `:rust`, the toolchain of rust_library and rust_binary, in the calling package.
+    """Declare `:komira_rust`, the toolchain of rust_library and rust_binary, in the calling package.
+
+    The name is komira's own, not the prelude's `:rust`: a repository using
+    komira as a cell keeps its own `toolchains//:rust` (another Rust
+    toolchain, such as buildrules') beside it, and komira's Rust rules, and
+    so the protobuf plugins they build, never read that name.
 
     rustc 1.99.0 from `komira//tools/build/toolchains/rust:sysroot`. Compiles
     run on the linux execution platform, like Mojo compiles. rustc loads only glibc from the worker (everything
@@ -209,7 +214,7 @@ def komira_rust_toolchains(**overrides):
     attrs = dict(RUST_TOOLCHAIN_ATTRS)
     attrs.update(overrides)
     rust_toolchain(
-        name = "rust",
+        name = "komira_rust",
         # It builds for linux x86_64 only (see _LINUX_X86_64).
         target_compatible_with = _LINUX_X86_64,  # komira-limit:rust-toolchain-x86-64
         exec_compatible_with = _LINUX_X86_64,
@@ -228,7 +233,7 @@ PROTO_TOOLCHAIN_ATTRS = dict(
 def komira_proto_toolchains(**overrides):
     """Declare `:mojo_proto`, the toolchain of mojo_proto_library, in the calling package.
 
-    protoc 29.1, protoc-gen-mojo, protoc-gen-mojo-db and protoc-gen-mojo-routes, built from source with `:rust`. It
+    protoc 29.1, protoc-gen-mojo, protoc-gen-mojo-db and protoc-gen-mojo-routes, built from source with `:komira_rust`. It
     states no execution constraint: a mojo_proto_library also precompiles the
     generated package, and one target has one execution platform, so code
     generation runs where the Mojo toolchain puts that target (the linux
@@ -275,9 +280,11 @@ def komira_toolchains(mojo = None, cxx = None, rust = None, proto = None, omit =
     or `mojo = {"darwin": ...}` for komira_mojo_toolchains, `cxx = {...}` for
     komira_cxx_toolchains, `rust = {...}`, `proto = {...}`. `omit` names the
     families the repository declares itself, e.g. `omit = ["cxx"]` to keep
-    its own `:cxx`, `:cxx_no_default_deps` and `:python_bootstrap`. `proto`
-    builds its plugin with `:rust`, so omitting `rust` needs a `:rust` of the
-    repository's own.
+    its own `:cxx`, `:cxx_no_default_deps` and `:python_bootstrap`. The
+    family `rust` declares `:komira_rust`, never `:rust`, so a repository's
+    own `:rust` stands beside it without omitting anything; `proto` builds
+    its plugin with `:komira_rust`, so omitting `rust` needs a `:komira_rust`
+    of the repository's own.
     Calling it with no arguments gives the same action digests as a
     standalone checkout.
     """

@@ -3,7 +3,10 @@
 The analytical SQL front end: a tokenizer, a parser and a binder. `sql.sql_token` lexes a
 SQL string into a flat `List[Token]` that ends in `TK_EOF`: unquoted
 identifiers are lower-folded (keywords and function names are ordinary
-identifiers that the parser classifies by text), a single-quoted literal keeps
+identifiers that the parser classifies by text), a double-quoted identifier
+(`"Total"`) keeps its case and bytes with `""` read as one `"` and is flagged
+in `Token.int_val`, so the parser never reads it as a keyword (an unterminated
+or an empty one is refused), a single-quoted literal keeps
 its bytes with `''` read as one quote, and an integer past `Int64.MAX` keeps
 its decimal digits in `Token.text`. Bad input raises an `Error` that starts
 with `SQL syntax error` (or `SQL not supported` for an operator this dialect
@@ -124,10 +127,12 @@ The expression binder (`sql_bind_expr`, `sql_bind_call`, `sql_bind_cast`,
 `sql_bind_fn_args`, `sql_bind_fn_nested`, `sql_bind_timestamp`,
 `sql_bind_civil`) lowers one `SqlExpr` to a plan `Expr` against a schema and a
 `BindScope`. `sql_bind_expr` binds literals, columns, operators, `CASE` and a
-scalar subquery by index into the bodies the caller bound first;
-`sql_bind_call` resolves a function call through `sql_fn_table` (a declared
-UDF fills in for a name no row lowers) and enforces the arity of each row that
-does not check its own; the other five hold the desugars: `CAST` and
+scalar subquery by index into the bodies the caller bound first, and gives the
+arms of a `CASE`, `coalesce`, `nullif`, `greatest` or `least` that are integers
+of different widths one type (`_unify_integer_arms`); `sql_bind_call` resolves
+a function call through `sql_fn_table` (a declared UDF fills in for a name no
+row lowers) and enforces the arity of each row that does not check its own; the
+other five hold the desugars: `CAST` and
 `DECIMAL` literals, the argument-shape functions (`greatest`, `coalesce`,
 `date_part`, `left`, `substring` and the like), the nested-value and
 date-arithmetic functions, `TIMESTAMP` literals and `make_timestamp`, and the
@@ -181,6 +186,15 @@ the expression binder, one module each, in name order:
   DuckDB.
 - `sql_bind_qualify` rewrites a `QUALIFY` predicate's SELECT aliases into
   their items for the window binder.
+- `sql_bind_window_group` runs the windows of a SELECT that aggregates over
+  the groups: one aggregate computes the SELECT items, the columns the windows
+  name (each must be a group key) and each computed window key, then the windows
+  run over its output. A window key there may be an expression that starts with
+  a call, such as `rank() OVER (ORDER BY count(*) DESC, g)` (`sql_window_keys`);
+  in a SELECT that does not aggregate a computed key is refused by name at parse.
+  A statement `ORDER BY` key the list does not produce is carried through the
+  aggregate to the sort. Beside aggregation, a window nested in an expression or
+  an `ORDER BY` key, `QUALIFY` and `*` are refused by name.
 - `sql_bind_window_order` binds window functions with their `PARTITION BY` and
   `ORDER BY` (each window order key may carry `NULLS FIRST` / `NULLS LAST`; an
   unwritten one is the derived default), and the statement-level `ORDER BY`
@@ -371,36 +385,49 @@ Nothing is optimized, lowered or run.
 
 `INTERVAL '<n>' <unit>` (also `INTERVAL <n> <unit>`) parses to an `SX_INTERVAL`
 node holding a signed count (magnitude at most 10^9) and a unit. The units
-accepted are YEAR, MONTH, WEEK and DAY, singular or plural. The binder folds
-`<constant DATE> + INTERVAL`, `<constant DATE> - INTERVAL` and
-`INTERVAL + <constant DATE>` into a `date32` literal while binding
-(`sql_bind_interval`), in the WHERE, correlated-subquery, aggregate and
-select-list binders alike, so `date '1998-12-01' - interval '90' day` and
-the nine intervals in the TPC-H queries bind: Q1 `- interval '90' day`;
-Q4, Q10 and Q15 `+ interval '3' month`; Q14 `+ interval '1' month`; Q5, Q6,
-Q12 and Q20 `+ interval '1' year`. The plan has no INTERVAL
-type and no INTERVAL value ever reaches it. Chains fold left to right
-(`date '1994-01-01' + interval '1' year - interval '1' day`).
+accepted are YEAR, MONTH, WEEK and DAY, singular or plural. The binder reads
+the node as a constant pair of calendar months and days (`IntervalConst`: a
+year is 12 months, a week 7 days); there is no INTERVAL value or type in the
+plan. A constant DATE `+ INTERVAL`, `- INTERVAL` and `INTERVAL + <constant
+DATE>` fold into a `date32` literal while binding (`sql_bind_interval`), in the
+WHERE, correlated-subquery, aggregate and select-list binders alike, so `date
+'1998-12-01' - interval '90' day` and the nine intervals in the TPC-H queries
+bind: Q1 `- interval '90' day`; Q4, Q10 and Q15 `+ interval '3' month`; Q14
+`+ interval '1' month`; Q5, Q6, Q12 and Q20 `+ interval '1' year`. Chains fold
+left to right (`date '1994-01-01' + interval '1' year - interval '1' day`).
+
+A DATE column or other DATE-typed expression takes the same forms, `d +
+INTERVAL`, `d - INTERVAL`, `INTERVAL + d` and `date_add(d, INTERVAL ...)`, and
+binds to a `DateAdd(months, days, d)` node cast to TIMESTAMP: DuckDB answers
+`DATE +/- INTERVAL` as a TIMESTAMP at midnight whatever the unit. A chain
+nests one `DateAdd` per interval under one cast. `d + n`, `n + d` and `d - n`
+for an integer constant n bind to `DateAdd(0, +/-n, d)` and stay a DATE; a
+constant DATE with an integer folds to a DATE literal. A DATE plus an integer
+column, `n - d`, and a DATE with any other type are refused by name.
 
 Month and year arithmetic clamps the day to the end of the target month, as
 PostgreSQL and DuckDB do: 31 Jan + 1 month is 28 Feb (29 in a leap year),
-29 Feb + 1 year is 28 Feb, 31 Mar - 1 month is 29 Feb in a leap year. A year
-is 12 months, a week 7 days. A clamped day is not restored by the next step
-of a chain (31 Jan + 1 month + 1 month is 29 Mar in 2024). A result outside
-years 1 to 9999 is refused.
+29 Feb + 1 year is 28 Feb, 31 Mar - 1 month is 29 Feb in a leap year. A clamped
+day is not restored by the next step of a chain (31 Jan + 1 month + 1 month is
+29 Mar in 2024). A constant DATE result outside years 1 to 9999 is refused at
+bind time; a shifted column is checked when it runs, against the 32-bit day
+range of a DATE (and the 64-bit microsecond range of the TIMESTAMP it is cast
+to).
 
 Refused by name: a unit outside the accepted four (QUARTER, HOUR, MINUTE,
 SECOND, MILLISECOND, and the rest), a unit written inside the string
-(`'3 month'`), a non-integer or oversize count, a missing unit, a non-constant
-DATE operand (`col + interval '1' day`; the interval is folded at bind time,
-so a column cannot take it), a TIMESTAMP or string operand, and an INTERVAL
-anywhere else (a projection, a comparison, `INTERVAL - DATE`, `INTERVAL * n`,
-`INTERVAL + INTERVAL`). Because the fold happens in the expression binder, ORDER BY and GROUP BY see
-a constant expression like `1 + 1`, which they already accept, and not a bare
-date literal, which ORDER BY refuses as a constant key. A count
-may be signed and unquoted (`interval -3 day`). One difference from DuckDB: its `DATE + INTERVAL` is
-a TIMESTAMP, here the result stays a DATE; a comparison against a DATE column
-gives the same rows.
+(`'3 month'`), a non-integer or oversize count, a missing unit, a count that
+is an expression or a column (`INTERVAL (x) DAY`, `INTERVAL col DAY`), a
+count whose months or days do not fit 32 bits, a TIMESTAMP, string or number
+operand of `+/- INTERVAL`, a second argument of `date_add` that is not an
+INTERVAL literal, and an INTERVAL anywhere else (a projection, a comparison,
+`INTERVAL - DATE`, `INTERVAL * n`, `INTERVAL + INTERVAL`). Because the fold
+happens in the expression binder, ORDER BY and GROUP BY see a constant
+expression like `1 + 1`, which they already accept, and not a bare date
+literal, which ORDER BY refuses as a constant key. A count may be signed and
+unquoted (`interval -3 day`). One difference from DuckDB: its constant `DATE +
+INTERVAL` is a TIMESTAMP, here a constant DATE stays a DATE; a comparison
+against a DATE column gives the same rows.
 
 ## Examples
 

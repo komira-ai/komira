@@ -2,59 +2,7 @@
 
 Read a JSON file with `komira.read_json(path, lines=True)` for one object per line or `komira.read_json(path)` (`lines=False`) for one JSON array of records; a nested object is a struct column.
 
-<!-- include example.py -->
-```python
-import json
-from pathlib import Path
-
-import komira
-import komira.pl as pl
-
-# A JSON Lines file: one flat object per line. A key a record lacks reads as NULL.
-people = [
-    {"id": 1, "name": "ana", "score": 9.5},
-    {"id": 2, "name": "bo", "score": 7.0},
-    {"id": 3, "name": "cy"},
-]
-Path("people.jsonl").write_text("".join(json.dumps(p) + "\n" for p in people))
-
-# pandas-shaped: read_json(lines=True) is a plan; materialize() runs it.
-df = komira.read_json("people.jsonl", lines=True)
-print(df.sort_values("id").materialize().to_arrow().to_pylist())
-
-# polars-shaped: scan_ndjson is lazy; collect() runs it.
-print(pl.scan_ndjson("people.jsonl").sort("id").collect().to_arrow().to_pylist())
-
-# A file that is one JSON array of records, as pandas read_json reads by
-# default: lines=False (the default) reads it.
-Path("records.json").write_text(json.dumps(people, indent=1))
-array_df = komira.read_json("records.json")
-print(array_df.sort_values("id").materialize().to_arrow().to_pylist())
-
-# A record's nested object is a STRUCT column; a missing field and a null or
-# absent object read as NULL.
-orders = [
-    {"id": 1, "user": {"name": "ana", "age": 30}},
-    {"id": 2, "user": {"name": "bo"}},
-    {"id": 3, "user": None},
-    {"id": 4},
-]
-Path("orders.jsonl").write_text("".join(json.dumps(o) + "\n" for o in orders))
-table = komira.read_json("orders.jsonl", lines=True).materialize().to_arrow()
-print(table.schema.field("user").type)
-print(sorted(table.to_pylist(), key=lambda row: row["id"]))
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-[{'id': 1, 'name': 'ana', 'score': 9.5}, {'id': 2, 'name': 'bo', 'score': 7.0}, {'id': 3, 'name': 'cy', 'score': None}]
-[{'id': 1, 'name': 'ana', 'score': 9.5}, {'id': 2, 'name': 'bo', 'score': 7.0}, {'id': 3, 'name': 'cy', 'score': None}]
-[{'id': 1, 'name': 'ana', 'score': 9.5}, {'id': 2, 'name': 'bo', 'score': 7.0}, {'id': 3, 'name': 'cy', 'score': None}]
-struct<name: string, age: int64>
-[{'id': 1, 'user': {'name': 'ana', 'age': 30}}, {'id': 2, 'user': {'name': 'bo', 'age': None}}, {'id': 3, 'user': None}, {'id': 4, 'user': None}]
-```
+The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 
