@@ -178,6 +178,7 @@ COVERAGE_BRANCH_GATE = {
     "komira//src/physical_plan:physical_plan": "its two tests' branches all classify (148 arms of 2 files)",
     "komira//src/plan_ir:plan_ir": "its 25 tests' branches all classify (1514 arms of 10 files)",
     "komira//src/plan_stats:plan_stats": "its test's branches all classify (116 arms of 2 files)",
+    "komira//src/plist:plist": "its tests' branches all classify",
     "komira//src/protobuf:protobuf": "its two tests' branches all classify (106 arms of 2 files)",
     "komira//src/resources:resources": "its test's branches all classify (2 arms of 1 file)",
     "komira//src/retry:retry": "its six tests' branches all classify (74 arms of 4 files)",

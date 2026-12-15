@@ -263,6 +263,7 @@ Run by nobody:
 | [`plan_proto`](../src/plan_proto/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`plan_stats`](../src/plan_stats/README.md) | no | no | mojo_library | yes | build gate |
 | [`plan_wire`](../src/plan_wire/README.md) | no | no | mojo_library | yes | build gate |
+| [`plist`](../src/plist/README.md) | no | no | mojo_library | yes | build gate |
 | [`pplan_wire`](../src/pplan_wire/README.md) | no | no | mojo_library | yes | build gate |
 | [`proto_codec`](../src/proto_codec/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
 | [`protobuf`](../src/protobuf/README.md) | yes | yes | mojo_adopted_library | yes | release e2e, build gate |
