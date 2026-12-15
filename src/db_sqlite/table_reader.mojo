@@ -22,16 +22,17 @@
 #   REAL, FLOA, DOUB, DEC or NUM -> DOUBLE    (Arrow float64)
 #   DATE (and not TIME)          -> DATE      (Arrow date32)
 #   TIME                         -> TIMESTAMP (Arrow timestamp[us], no zone)
+#   BOOL                         -> BOOLEAN   (Arrow bool)
 #   anything else                -> VARCHAR
 #
 # An expression column of a query has no declared type, so it reads as BLOB.
 # Each value's storage class is checked against its column's type: BIGINT
 # takes INTEGER; DOUBLE takes REAL or INTEGER; VARCHAR, DATE and TIMESTAMP
-# take TEXT; BLOB takes every class, read as SQLite's bytes of the value. Any
-# other class is DATABASE_VALUE_TYPE_MISMATCH, naming the column, its declared
-# type and the class found, never the value. A TEXT value that is not UTF-8, a
-# DATE that is not YYYY-MM-DD, and a TIMESTAMP that is not
-# YYYY-MM-DD[ HH:MM[:SS[.ffffff]]] (a `T` may stand for the space) are
+# take TEXT; BOOLEAN takes INTEGER; BLOB takes every class, read as SQLite's
+# bytes of the value. Any other class is DATABASE_VALUE_TYPE_MISMATCH, naming
+# the column, its declared type and the class found, never the value. A TEXT
+# value that is not UTF-8, a DATE that is not YYYY-MM-DD, and a TIMESTAMP that
+# is not YYYY-MM-DD[ HH:MM[:SS[.ffffff]]] (a `T` may stand for the space) are
 # DATABASE_VALUE_UNREPRESENTABLE.
 #
 # PARTITIONS. `partition=` (a query only, partition.mojo) reads the query in
@@ -45,6 +46,13 @@
 # a column of the query's result whose declared type reads as BIGINT, and the
 # query must prepare as a subquery; both are checked when the reader is made,
 # also with a `limit` of 0, and refused with DATABASE_PARTITION_UNSUPPORTED.
+#
+# BOOLEAN. SQLite has no boolean storage class; it stores a boolean as the
+# integer 0 or 1, so a BOOLEAN column reads 0 as false and 1 as true. Any
+# other integer is DATABASE_VALUE_UNREPRESENTABLE, and any other storage
+# class (a text such as 'true' among them) DATABASE_VALUE_TYPE_MISMATCH; a
+# refusal of a BOOLEAN column's value also names its row (`row=<n>`, counted
+# from 1 over the whole read), never the value.
 #
 # PROJECTION, ARGUMENTS, LIMIT. `columns=` (a table only) reads just those
 # columns, in the given order, as `SELECT "c1", "c2" FROM "t"`; a name that is
@@ -64,9 +72,10 @@
 # statement holds open, ended (the pin finalized) when the last range ends,
 # the limit is reached, a read fails, or the reader is destroyed.
 #
-# MESSAGES. `<CODE>: <operation> sqlite:<path> [table=<t>] [column=<c>]`, then
-# a reason. A message carries SQLite's result code, never SQLite's error text
-# and never a value of a row.
+# MESSAGES. `<CODE>: <operation> sqlite:<path> [table=<t>] [column=<c>
+# [row=<n>]]`, then a reason (the row only for a BOOLEAN column's value). A
+# message carries SQLite's result code, never SQLite's error text and never a
+# value of a row.
 # =============================================================================
 
 from std.memory import UnsafePointer
@@ -114,6 +123,7 @@ from db_sqlite.reader_support import (
     _BIGINT,
     _VARCHAR,
     _BLOB,
+    _BOOLEAN,
     _DOUBLE,
     _DATE,
     _ColumnValues,
@@ -195,6 +205,7 @@ struct SqliteTableReader(Movable):
     var _parts: Int
     var _next_part: Int
     var _pin: _Statement
+    var _rows_read: Int  # rows of the batches already returned
 
     def __init__(
         out self,
@@ -406,6 +417,7 @@ struct SqliteTableReader(Movable):
         self._parts = parts
         self._next_part = 1
         self._pin = pin^
+        self._rows_read = 0
 
     def schema(self) -> Schema:
         """The columns of the read: names as SQLite reports them, types by the
@@ -454,7 +466,7 @@ struct SqliteTableReader(Movable):
                 )
             try:
                 for c in range(ncols):
-                    self._read_value(cols[c], c)
+                    self._read_value(cols[c], c, self._rows_read + rows + 1)
             except e:
                 self._end()
                 raise e^
@@ -463,6 +475,7 @@ struct SqliteTableReader(Movable):
             self._remaining -= rows
             if self._remaining == 0:
                 self._end()
+        self._rows_read += rows
         if rows == 0:
             return None
         var rbb = RecordBatchBuilder()
@@ -508,8 +521,9 @@ struct SqliteTableReader(Movable):
         self._next_part = self._parts
         self._pin.finalize()
 
-    def _read_value(self, mut dst: _ColumnValues, c: Int) raises:
-        """Append the current row's value of column `c` to `dst`."""
+    def _read_value(self, mut dst: _ColumnValues, c: Int, row: Int) raises:
+        """Append the current row's value of column `c` to `dst`; `row` is
+        the row's number in the read, from 1."""
         var stmt = self._stmt.handle
         var col = Int32(c)
         var cls = sqlite3_column_type(stmt, col)
@@ -530,6 +544,17 @@ struct SqliteTableReader(Movable):
             if cls != SQLITE_FLOAT and cls != SQLITE_INTEGER:
                 raise self._mismatch(c, cls)
             dst.append_float(sqlite3_column_double(stmt, col))
+        elif kind == _BOOLEAN:
+            if cls != SQLITE_INTEGER:
+                raise self._mismatch(c, cls, row)
+            var v = sqlite3_column_int64(stmt, col)
+            if v != 0 and v != 1:
+                raise self._unrepresentable(
+                    c,
+                    "a BOOLEAN value is an integer other than 0 and 1",
+                    row,
+                )
+            dst.append_int(v)
         else:
             # VARCHAR, DATE and TIMESTAMP take TEXT only.
             if cls != SQLITE_TEXT:
@@ -559,12 +584,18 @@ struct SqliteTableReader(Movable):
                     )
                 dst.append_int(micros.value())
 
-    def _mismatch(self, c: Int, cls: Int32) -> Error:
+    def _column_at(self, c: Int, row: Int) -> String:
+        """` column=<c>`, and ` row=<row>` when `row` is at least 1."""
+        var s = String(" column=") + self._names[c]
+        if row >= 1:
+            s += String(" row=") + String(row)
+        return s^
+
+    def _mismatch(self, c: Int, cls: Int32, row: Int = 0) -> Error:
         return Error(
             String("DATABASE_VALUE_TYPE_MISMATCH: read ")
             + _location(self._path, self._table)
-            + " column="
-            + self._names[c]
+            + self._column_at(c, row)
             + ": declared as '"
             + self._decls[c]
             + "' ("
@@ -573,12 +604,11 @@ struct SqliteTableReader(Movable):
             + _storage_class_name(cls)
         )
 
-    def _unrepresentable(self, c: Int, reason: String) -> Error:
+    def _unrepresentable(self, c: Int, reason: String, row: Int = 0) -> Error:
         return Error(
             String("DATABASE_VALUE_UNREPRESENTABLE: read ")
             + _location(self._path, self._table)
-            + " column="
-            + self._names[c]
+            + self._column_at(c, row)
             + ": "
             + reason
         )

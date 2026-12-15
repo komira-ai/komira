@@ -42,6 +42,10 @@ mojo_library(
     # it statically.
     native_static = True,
     test_srcs = [
+        # A BOOLEAN column: 0, 1 and NULL read as false, true and null;
+        # every other stored value refused by its full message, with its
+        # column and row.
+        "tests/test_sqlite_reader_boolean.mojo",
         # Opening a file read-only and preparing the one statement: every
         # refusal by its full message (file: path, missing file, not a
         # database, missing table, two statements, no result set, locked,

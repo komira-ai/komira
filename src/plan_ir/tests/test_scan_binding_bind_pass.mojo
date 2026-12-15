@@ -584,6 +584,8 @@ def test_one_child_expressions_descend_their_child() raises:
     _walk_expr(e15, 1, 64)
     var e16 = Expr.round_digits(RDG_TRUNC, _subq(128), -1)
     _walk_expr(e16, 1, 128)
+    var e17 = Expr.date_add(1, 2, _subq(256))
+    _walk_expr(e17, 1, 256)
 
 
 def test_n_child_string_fn_walks_every_argument() raises:

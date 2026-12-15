@@ -44,7 +44,9 @@ from sql.sql_bind_window_order import (
     _OK_COLUMN, _OK_OUTPUT, _bind_order, _bind_window_projection,
     _classify_order_keys, _has_window, _order_key_name, _order_output_column,
 )
+from sql.sql_bind_window_group import _bind_grouped_windows
 from sql.sql_catalog import SqlCatalog
+from sql.sql_window_keys import _select_is_grouped
 from sql.sql_parser import parse_sql
 from sql.sql_token import tokenize
 
@@ -140,15 +142,16 @@ def _select(stmt: SelectStmt, cat: SqlCatalog) raises -> LogicalPlan:
         order_expr_names,
     )
     if has_window:
-        if has_agg or grouped:
-            raise Error(
-                "SQL not supported: a window function combined with GROUP BY /"
-                " aggregation in the same SELECT"
+        if _select_is_grouped(stmt):
+            plan = _bind_grouped_windows(
+                stmt, schema, scope, plan^, cat, cte, prebound, order_names,
+                order_carry, order_expr_idx, order_expr_names,
             )
-        plan = _bind_window_projection(
-            stmt, schema, scope, plan^, cat, cte, prebound, order_names,
-            order_carry, order_expr_idx, order_expr_names,
-        )
+        else:
+            plan = _bind_window_projection(
+                stmt, schema, scope, plan^, cat, cte, prebound, order_names,
+                order_carry, order_expr_idx, order_expr_names,
+            )
     elif has_agg or grouped:
         plan = _bind_aggregate(
             stmt, schema, scope, plan^, cat, cte, prebound, order_names,
@@ -872,6 +875,42 @@ def test_having_null_comparisons_and_literals() raises:
     _check(
         "SELECT k FROM t GROUP BY k HAVING abs(sum(v), 1) > 0",
         "ERR: SQL bind error: abs() takes exactly 1 argument here — got 2. DuckDB has no 2-argument form of abs().",
+    )
+
+
+def test_having_null_safe_tests() raises:
+    # `IS DISTINCT FROM` over an aggregate hoists the aggregate once and
+    # lowers to the NULL tests and `=`; a boolean test types its operand
+    # against the aggregate outputs.
+    _check(
+        "SELECT k FROM t GROUP BY k HAVING max(v) IS NOT DISTINCT FROM NULL",
+        "Project(exprs=[ColRef(k)])\n"
+        "  Filter(predicate=UnaryOp(IS_NULL, ColRef(_agg_x0)))\n"
+        "    Aggregate(group_by=[ColRef(k)], aggs=[MAX(ColRef(v)).alias(\"_agg_x0\")])\n"
+        "      Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+    _check(
+        "SELECT k FROM t GROUP BY k HAVING max(v) IS DISTINCT FROM min(v)",
+        "Project(exprs=[ColRef(k)])\n"
+        "  Filter(predicate=UnaryOp(NOT, BinaryOp(OR, BinaryOp(AND, UnaryOp(IS_NULL, ColRef(_agg_x0)), UnaryOp(IS_NULL, ColRef(_agg_x1))), BinaryOp(AND, BinaryOp(AND, UnaryOp(IS_NOT_NULL, ColRef(_agg_x0)), UnaryOp(IS_NOT_NULL, ColRef(_agg_x1))), BinaryOp(EQ, ColRef(_agg_x0), ColRef(_agg_x1))))))\n"
+        "    Aggregate(group_by=[ColRef(k)], aggs=[MAX(ColRef(v)).alias(\"_agg_x0\"), MIN(ColRef(v)).alias(\"_agg_x1\")])\n"
+        "      Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+    _check(
+        "SELECT k FROM t GROUP BY k HAVING max(v) > 1 IS NOT FALSE",
+        "Project(exprs=[ColRef(k)])\n"
+        "  Filter(predicate=BinaryOp(OR, UnaryOp(IS_NULL, BinaryOp(GT, ColRef(_agg_x0), Literal(ScalarValue(int64, 1)))), BinaryOp(GT, ColRef(_agg_x0), Literal(ScalarValue(int64, 1)))))\n"
+        "    Aggregate(group_by=[ColRef(k)], aggs=[MAX(ColRef(v)).alias(\"_agg_x0\")])\n"
+        "      Scan(path=\"t.parquet\", type=PARQUET, source_kind=COLUMNAR)\n"
+    )
+    _check(
+        "SELECT k FROM t GROUP BY k HAVING max(v) IS TRUE",
+        "ERR: SQL not supported: `IS [NOT] TRUE` / `IS [NOT] FALSE` over an operand that"
+        " is not a BOOLEAN. DuckDB casts the operand to BOOLEAN first (`1 IS TRUE`"
+        " is true), and this engine has no cast to BOOLEAN, so only a BOOLEAN"
+        " operand is served; a column of another type can be compared instead"
+        " (`i <> 0`). An operand whose type is not known here, such as an"
+        " outer-query column inside a subquery, is refused too."
     )
 
 
