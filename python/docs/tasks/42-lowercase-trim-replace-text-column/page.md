@@ -2,41 +2,7 @@
 
 Use `lower`, `trim` and `replace` in SQL, or `.str.strip()`, `.str.lower()` and `.str.replace()` on the pandas-shaped frame.
 
-<!-- include example.py -->
-```python
-from pathlib import Path
-
-import komira
-
-Path("people.csv").write_text(
-    "id,name\n"
-    '1,"  Ana SMITH "\n'
-    "2,bo-JONES\n"
-    '3," cy   LEE"\n'
-)
-
-# SQL: lower, trim and replace compose as functions.
-with komira.Session() as s:
-    s.register_csv("people", "people.csv")
-    clean = s.sql(
-        "SELECT id, replace(lower(trim(name)), '-', ' ') AS name"
-        " FROM people ORDER BY id"
-    )
-    print(clean.to_arrow().to_pylist())
-
-# pandas-shaped: .str.strip(), .str.lower() and .str.replace().
-df = komira.read_csv("people.csv")
-df["name"] = df["name"].str.strip().str.lower().str.replace("-", " ", regex=False)
-print(df.sort_values("id").materialize().to_arrow().to_pylist())
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-[{'id': 1, 'name': 'ana smith'}, {'id': 2, 'name': 'bo jones'}, {'id': 3, 'name': 'cy   lee'}]
-[{'id': 1, 'name': 'ana smith'}, {'id': 2, 'name': 'bo jones'}, {'id': 3, 'name': 'cy   lee'}]
-```
+The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 
