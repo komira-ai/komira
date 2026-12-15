@@ -145,6 +145,22 @@ mod tests {
     }
 
     #[test]
+    fn keywords_mojo_refuses_as_identifiers_are_escaped() {
+        for n in ["assert", "case", "class", "match"] {
+            assert_eq!(flatten(&[n.into()]), format!("{n}_"), "flatten({n})");
+            assert_eq!(escape_member(n), format!("{n}_"), "escape_member({n})");
+        }
+        // a name that merely contains one of them is untouched
+        assert_eq!(escape_member("class_name"), "class_name");
+        assert_eq!(escape_member("subclass"), "subclass");
+        assert_eq!(escape_member("matches"), "matches");
+        // words Mojo 1.x parses as identifiers stay as they are
+        for n in ["borrowed", "inout", "let"] {
+            assert_eq!(escape_member(n), n, "escape_member({n})");
+        }
+    }
+
+    #[test]
     fn collision_resolver_suffixes_deterministically() {
         let mut r = CollisionResolver::new();
         assert_eq!(r.resolve("Foo"), "Foo");

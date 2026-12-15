@@ -441,6 +441,20 @@ GRAPH_JSON = r'''{
       "outputs": ["test_proto_codec_roundtrip.pass"]
     },
     {
+      "id": "komira-ai/proto_codec@0.1.0#mojo1.1.0/test:src/proto_codec/tests/test_proto_codec_unsigned_maps.mojo",
+      "package": "komira-ai/proto_codec",
+      "import": "proto_codec",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/proto_codec/tests/test_proto_codec_unsigned_maps.mojo", "sha256": "603aae4294bf615fdb5e41c42c6681387c53893126b3e1e9fa91467480a32fdd"}
+      ],
+      "deps": ["komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_proto_codec_unsigned_maps.pass"]
+    },
+    {
       "id": "komira-ai/protobuf@0.1.0#mojo1.1.0/lib",
       "package": "komira-ai/protobuf",
       "import": "protobuf",
@@ -885,6 +899,20 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "outputs": ["test_proto_codec_roundtrip.pass"]
     },
     {
+      "id": "komira-ai/proto_codec@0.1.0#mojo1.1.0/test:src/proto_codec/tests/test_proto_codec_unsigned_maps.mojo",
+      "package": "komira-ai/proto_codec",
+      "import": "proto_codec",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/proto_codec/tests/test_proto_codec_unsigned_maps.mojo", "sha256": "603aae4294bf615fdb5e41c42c6681387c53893126b3e1e9fa91467480a32fdd"}
+      ],
+      "deps": ["komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_proto_codec_unsigned_maps.pass"]
+    },
+    {
       "id": "komira-ai/protobuf@0.1.0#mojo1.1.0/lib",
       "package": "komira-ai/protobuf",
       "import": "protobuf",
@@ -1324,6 +1352,20 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "natives": [],
       "profile": {"opt": 1, "assert": "all", "debug": false},
       "outputs": ["test_proto_codec_roundtrip.pass"]
+    },
+    {
+      "id": "komira-ai/proto_codec@0.1.0#mojo1.1.0/test:src/proto_codec/tests/test_proto_codec_unsigned_maps.mojo",
+      "package": "komira-ai/proto_codec",
+      "import": "proto_codec",
+      "version": "0.1.0",
+      "kind": "test",
+      "srcs": [
+        {"path": "src/proto_codec/tests/test_proto_codec_unsigned_maps.mojo", "sha256": "603aae4294bf615fdb5e41c42c6681387c53893126b3e1e9fa91467480a32fdd"}
+      ],
+      "deps": ["komira-ai/proto_codec@0.1.0#mojo1.1.0/lib"],
+      "natives": [],
+      "profile": {"opt": 1, "assert": "all", "debug": false},
+      "outputs": ["test_proto_codec_unsigned_maps.pass"]
     },
     {
       "id": "komira-ai/protobuf@0.1.0#mojo1.1.0/lib",
