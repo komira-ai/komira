@@ -1,6 +1,6 @@
 //! docs_readmes: runs docblocks (the docs tool of buildrules) over a package's README.md and holds what it finds and does to
 //! what the README examples tool (//tools/build/readme_examples) finds and does, block by block (agree.zig); and, started as
-//! docblocks' Mojo program, builds and runs a README's ```mojo block as the README gate builds and runs an example (shim.zig).
+//! docblocks' Mojo program, runs a README's ```mojo block as the README gate's build of that example (shim.zig).
 //! cli.zig has the commands. The build runs `page` for each package with a README gate (defs.bzl, `:docs_readmes`).
 
 const std = @import("std");
