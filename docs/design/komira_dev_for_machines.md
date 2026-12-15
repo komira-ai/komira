@@ -76,6 +76,7 @@ the HTML pages: the catalogue and each task's `page.md`, `example.py` and `expec
 | `/llms.txt` | the head ([python/docs/tasks/llms_head.md](../../python/docs/tasks/llms_head.md): what komira is, the install line and its platforms, the start links), then `## Tasks`, one item per task page in rank order (its question, the link to its Markdown copy, its one-line answer, and for a partial task that part of it works), then `## Not yet`, each task with no Python page, tagged specified and linking its first issue when it has one |
 | `/llms-full.txt` | the head, then every task page in rank order: its question, its URL, its program and its exact output, its notes |
 | `/tasks/<slug>/index.md` | the Markdown copy of the task page `/tasks/<slug>/` |
+| `/tasks/<slug>/<file>` | each file of the task's directory its page links (`example.py`, `expected_output.txt`), byte for byte |
 | `/sitemap.xml` | the home, install, catalogue and reference pages, and every task page |
 | `/robots.txt` | every crawler allowed, and the sitemap |
 
@@ -85,9 +86,14 @@ the HTML pages: the catalogue and each task's `page.md`, `example.py` and `expec
   href="index.md">` (the site's generator writes the head).
 - **The copy is the page.** It is `page.md` with the include markers dropped (the fence after
   each is the file, which the pages check holds equal byte for byte), each `<!-- not-tested: ...
-  -->` marker made the visible line "Not run by komira's tests: ...", and each link to another task
-  page made its canonical URL. The tool refuses anything else it would have to guess about: another
-  HTML comment, a reference definition, a relative link that is not a task page at its rank.
+  -->` marker, and each fence whose info string says `ignore (...)`, given the visible line "Not
+  run by komira's tests: ...", and each link to another task page made its canonical URL. A page
+  that links its files ([docs/tasks/README.md](../tasks/README.md#a-page-that-links-its-files))
+  has each such link made the file's URL, `/tasks/<slug>/<file>`, and the file itself in a fence
+  after the block that links it, so its copy holds the program and its output as an included page's
+  does. The tool refuses anything else it would have to guess about: another HTML comment, a
+  reference definition, a relative link that is neither a task page at its rank nor a file of the
+  page's own directory.
 - **The copies sit at `index.md`**, which the llms.txt format allows for a URL that ends in `/`, and
   which the site design already names.
 - **No content negotiation.** GitHub Pages serves a file for a path and cannot answer

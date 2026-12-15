@@ -38,7 +38,7 @@ node_act node-test --node <dir> --libs <dir> --out <file> --dir <dir> --script <
 node_act binding-test --node <dir> --libs <dir> --out <file> --dir <dir> [--cover <path>]... -- <test file>...
 node_act install-test --node <dir> --libs <dir> --npm <dir> --out <file> --dir <dir> --install <tgz> [--tarball <tgz>]... -- <test file>...
 node_act registry-install --node <dir> --libs <dir> --npm <dir> --tsc <dir> --out <file> --tree <dir> --display <name> --package <name> --tarball <tgz>... [--absent <name>]... [--expect-failure <line>]
-node_act run-task-example --node <dir> --libs <dir> --npm <dir> --tsc <dir> --out <file> --tree <dir> --display <name> --install <tgz> [--tarball <tgz>]... (--task <rank>-<slug> | --probe <rank>-<slug>/<name>) [--expect-failure <line>]
+node_act run-task-example --node <dir> --libs <dir> --npm <dir> --tsc <dir> [--out <file>] --tree <dir> --display <name> --install <tgz> [--tarball <tgz>]... (--task <rank>-<slug> | --probe <rank>-<slug>/<name>) [--expect-failure <line>]
 node_act esbuild-bundle --esbuild <exe> --dir <dir> --entry <path> --out <file> --format <cjs|esm>
 ```
 
