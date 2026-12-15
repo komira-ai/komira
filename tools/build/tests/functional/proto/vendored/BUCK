@@ -1,0 +1,12 @@
+# `.proto` files kept in one directory, proto/, that another build reads too,
+# as a Rust crate's build script would: this package only exports them, each
+# named by its path here. ../cross_package generates Mojo from them.
+export_file(
+    name = "proto/agent/v1/host.proto",
+    visibility = ["//functional/proto/cross_package:"],
+)
+
+export_file(
+    name = "proto/operator/v1/drain.proto",
+    visibility = ["//functional/proto/cross_package:"],
+)

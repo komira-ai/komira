@@ -1,0 +1,40 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# RFC 6455, server side: the frame codec (client frames decoded and unmasked,
+# server frames encoded unmasked with FIN set), `decode_message`, which reads
+# a browser's whole messages and refuses each break of the protocol by name
+# (an unmasked frame, a reserved bit, a fragment, a control frame over 125
+# bytes, an opcode not taken, text that is not UTF-8, a message past the
+# caller's limit), and the opening handshake's checks with its accept key over
+# crypto's SHA-1 and encoding's base64. It reads only the bytes it is given:
+# no socket, no clock. See __init__.mojo.
+#
+# The welded tests:
+# - test_frame: the codec: RFC 6455 section 5.7 vectors, each cut that needs
+#   more bytes, each refusal by name (RSV bit, unmasked, over the cap, a
+#   negative 64-bit length), the cap itself, FIN and opcode as sent, each
+#   length form encoded, a close's status and its reason cut at a
+#   character's edge.
+# - test_handshake: the accept key against independent values; the upgrade
+#   check's every refusal by name and in order, tokens in lists and in any
+#   case, the version and key read from their first field; the header
+#   readers.
+# - test_message: whole messages in each length form and at the limit; each
+#   cut that needs more bytes; ping, pong and close; UTF-8 text; each
+#   refusal by name at its boundary, a message over the limit refused from
+#   its header alone.
+mojo_library(
+    name = "websocket",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The full transitive closure of the Mojo libraries this package builds on.
+    deps = [
+        "//src/crypto:crypto",
+        "//src/encoding:encoding",
+    ],
+    test_srcs = [
+        "tests/test_frame.mojo",
+        "tests/test_handshake.mojo",
+        "tests/test_message.mojo",
+    ],
+    visibility = ["PUBLIC"],
+)
