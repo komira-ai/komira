@@ -1,11 +1,16 @@
 # hostkeeper_hook
 
-The side of hostkeeper's update-hook contract that does not depend on the
-service a hook updates, ported from the Rust crate `js-update-hook` of
-komira-ai/jobscheduler: the step names, how a step ends (its exit status and
-the JSON last line of its output), the locked state folder and its record, the
-unit managers over `systemctl` and `launchctl`, the release link swap and the
-kill-point gate.
+hostkeeper's update-hook contract, both sides. The hook's side does not depend
+on the service a hook updates and is ported from the Rust crate
+`js-update-hook` of komira-ai/jobscheduler: the step names, how a step ends
+(its exit status and the JSON last line of its output), the locked state
+folder and its record, the unit managers over `systemctl` and `launchctl`,
+the release link swap and the kill-point gate. The updater's side and the
+conformance harness are ported from the Rust crate `hostkeeper-hook` of
+komira-ai/hostkeeper: the updater's lenient reading of the last line, what it
+runs after each step (`next`), the params file it writes, the readers of
+`systemctl show` and `launchctl print`, and the harness a service's tests run
+its hook through (`hostkeeper_hook.conformance`).
 
 | item | what it is |
 |---|---|
@@ -18,6 +23,11 @@ kill-point gate.
 | `swap_link`, `read_link`, `real_path`, `resolved`, `leads_to`, `points_at`, `same_dir`, `Link`, `SystemLink`, `OsError` | the release link and where it leads |
 | `Clock`, `SystemClock`, `Gate`, `NoGate` | the time a wait reads, and the points a test stops a step at |
 | `is_plain`, the `*_SECS` bounds | a path spelt as its canonical form; the bounds of a step's waits |
+| `StepReport`, `LenientRead`, `LineError`, `LineErrorKind`, `REASON_LEASES_LIVE`, `REASON_PACKAGE_MANAGER_BUSY` | the updater's reading of the last line: strict (`parse_line`, `from_stdout`) and lenient (`read`, `read_with_warnings`); `reversible` printed only when stated or false |
+| `next`, `Next`, `NextKind`, `Context`, `Verdict`, `VerdictKind`, `Phase` | what the updater runs after a step ended, as a pure function of the step, its outcome, its report and a small context |
+| `Params`, `Scalar`, `ScalarKind`, `ParamsError`, `ParamsErrorKind`, the `*_KEY` names | the `--params` file the updater writes (`to_toml`), and its check before writing (`validate`) |
+| `read_systemctl_show`, `ShownUnit`, `ShownActive`, `ShownRestarts`, `SYSTEMCTL_SHOW_PROPERTIES`, `read_launchctl_print`, `PrintedJob`, `JobState`, `JobStateKind`, `UnitTextError`, `UnitTextErrorKind` | the text `systemctl show` and `launchctl print` print, read into what a unit is doing |
+| `hostkeeper_hook.conformance`: `Conformance`, `check`, `FakeService`, `HookRunner`, `HookCommand`, `Fault`, `Violation`, `Allowances`, `Sandbox`, `snapshot`, `changes` | the harness: runs a hook through every check of the contract against a fake service, through a runner the caller gives |
 
 ## Examples
 
@@ -421,4 +431,62 @@ def main() raises:
     rmdir(dir + "/releases/1.1")
     rmdir(dir + "/releases")
     rmdir(dir)
+```
+
+The updater reads a step's last line, decides what runs next, and writes the
+params file of the next update:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_true -->
+```mojo module
+from hostkeeper_hook import (
+    PROMOTION_CEILING_KEY,
+    Class,
+    Context,
+    Next,
+    Outcome,
+    Params,
+    Phase,
+    Scalar,
+    ShownActive,
+    Step,
+    StepReport,
+    Verdict,
+    next,
+    read_systemctl_show,
+)
+
+
+def main() raises:
+    # A cleanup that failed and said it can still be undone is rolled back.
+    var report = StepReport.read(
+        'progress\n{"class":"environment","reversible":true}\n'
+    )
+    assert_true(report.reversible_stated)
+    var ctx = Context()
+    ctx.observe(Step.CLEANUP, report)
+    assert_equal(
+        next(Step.CLEANUP, Outcome.FAILURE, report, ctx),
+        Next.rollback(Verdict.failed(Phase.BEFORE_COMMIT, Class.ENVIRONMENT)),
+    )
+    # A line that leaves `reversible` out is an old hook's: retried, never
+    # rolled back.
+    var old = StepReport.read('{"class":"release"}')
+    assert_false(old.reversible_stated)
+    ctx.retries_left = True
+    assert_equal(
+        next(Step.CLEANUP, Outcome.FAILURE, old, ctx),
+        Next.again(Step.CLEANUP, None),
+    )
+    # The updater writes one params file per update; a dotted key is quoted.
+    var params = Params().with_promotion_ceiling_secs(3600)
+    params.insert("drain_bound_secs", Scalar.integer(300))
+    assert_equal(
+        params.to_toml(),
+        'drain_bound_secs = 300\n"' + PROMOTION_CEILING_KEY + '" = 3600\n',
+    )
+    # What `systemctl show` says of a unit.
+    var unit = read_systemctl_show(
+        "LoadState=loaded\nActiveState=active\nSubState=running\nMainPID=42\n"
+    )
+    assert_true(unit.active == ShownActive.ACTIVE)
 ```

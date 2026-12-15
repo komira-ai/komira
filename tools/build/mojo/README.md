@@ -129,7 +129,11 @@ reads Markdown through the shared Zig module
 links). Only
 `buildtools.doc_links` (the link check) still reads Markdown through a Mojo
 reader, the `markdown` of the package's Mojo library `readme_examples`,
-until it moves to the Zig module.
+until it moves to the Zig module. For a package of `src/`, buildrules'
+docblocks also runs the README's blocks, and `:docs_readmes` holds it to this
+gate block by block ([tools/build/docs_readmes](../docs_readmes/README.md)).
+For that it reads `[tests][readme][docblocks]`, the arguments file of the
+gate's build and run of an example.
 
 - **An example** is a fenced block whose info string is `mojo` or
   `mojo module` (```` ``` ```` or `~~~`; a closing fence is the same
