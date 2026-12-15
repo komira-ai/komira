@@ -153,7 +153,9 @@ def test_a_table_that_is_not_there_raises_at_the_reader():
     with served() as (fake, s):
         e = raised(lambda: komira.read_sql_table("nothing", con(fake), session=s))
         assert isinstance(e, komira.KomiraError) and e.code == "DATABASE_TABLE_NOT_FOUND" and e.step == "bind", repr(e)
-        assert str(e) == f"bind: DATABASE_TABLE_NOT_FOUND: read postgres://127.0.0.1:{fake.port}/crm table=public.nothing", str(e)
+        assert str(e) == (
+            f"bind: DATABASE_TABLE_NOT_FOUND: describe postgres://127.0.0.1:{fake.port}/crm table=public.nothing tls=require"
+        ), str(e)
 
 
 def test_the_password_of_a_later_read_is_the_value_of_the_same_credential_name():
@@ -175,7 +177,7 @@ def test_a_wrong_password_raises_the_auth_failure_without_the_servers_text():
         assert (e.code, e.step) == ("DATABASE_AUTH_FAILED", "bind"), (e.code, e.step)
         name = credential_of(fake)
         assert str(e) == (
-            f"bind: DATABASE_AUTH_FAILED: connect postgres://127.0.0.1:{fake.port}/crm sqlstate=28P01 credential={name}"
+            f"bind: DATABASE_AUTH_FAILED: connect postgres://127.0.0.1:{fake.port}/crm sqlstate=28P01 tls=require credential={name}"
         ), str(e)
         assert fake.auth_failures == 1, fake.auth_failures
         for secret in (WRONG, PASSWORD, USER):
@@ -192,6 +194,12 @@ def test_a_server_that_refuses_tls_is_refused_by_name():
             assert secret not in str(e), str(e)
 
 
+def state_of(obj):
+    """Every attribute `obj` holds: its slots, through every class it derives from."""
+    names = [n for cls in type(obj).__mro__ for n in getattr(cls, "__slots__", ())]
+    return {n: getattr(obj, n, None) for n in names}
+
+
 def test_no_marker_is_in_a_message_a_log_a_repr_or_a_plan():
     logger = logging.getLogger("komira")
     handler = Records()
@@ -205,7 +213,7 @@ def test_no_marker_is_in_a_message_a_log_a_repr_or_a_plan():
             df = komira.read_sql_table("orders", string, session=s)
             assert rows_of(df) == ROWS
             messages.append(repr(df))
-            messages.append(str(vars(df)))
+            messages.append(str(state_of(df)))
             from komira._plan import encode_plan
 
             messages.append(encode_plan(df._plan, df._sources).SerializeToString().decode("latin-1"))

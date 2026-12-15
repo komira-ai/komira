@@ -658,7 +658,7 @@ def test_read_sql_table_reads_the_schema_public_by_default_and_the_names_as_writ
 
 
 def test_read_sql_reads_a_table_first_and_a_query_when_there_is_no_such_table():
-    missing = KomiraError("DATABASE_TABLE_NOT_FOUND: read postgres://db.example.com:5432/crm table=public.x", code="DATABASE_TABLE_NOT_FOUND", step="bind")
+    missing = KomiraError("DATABASE_TABLE_NOT_FOUND: describe postgres://db.example.com:5432/crm table=public.x", code="DATABASE_TABLE_NOT_FOUND", step="bind")
     session = Recording([columns("id")])
     df = komira.read_sql("orders", BASE, session=session)
     assert [kind for kind, _ in session.events] == ["seal", "plan"]
