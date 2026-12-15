@@ -2,13 +2,21 @@
 
 An Amazon EC2 client generated at build time from botocore's `ec2` service
 model (ec2Query). EC2's model declares several hundred operations; this
-package has the twelve that cover an instance's, a spot request's and a
-security group's lifecycle: `RunInstances`, `DescribeInstances`,
-`TerminateInstances`, `DescribeSpotInstanceRequests`,
-`CancelSpotInstanceRequests`, `DescribeVpcs`, `DescribeSubnets`,
-`CreateSecurityGroup`, `DescribeSecurityGroups`,
+package has the ones for an instance's, a spot request's and a security
+group's lifecycle (`RunInstances`, `DescribeInstances`, `TerminateInstances`,
+`DescribeSpotInstanceRequests`, `CancelSpotInstanceRequests`, `DescribeVpcs`,
+`DescribeSubnets`, `CreateSecurityGroup`, `DescribeSecurityGroups`,
 `AuthorizeSecurityGroupIngress`, `RevokeSecurityGroupIngress` and
-`DeleteSecurityGroup`.
+`DeleteSecurityGroup`), and the ones for choosing and reserving capacity: the
+instance type catalog and where each type is offered
+(`DescribeInstanceTypes`, `DescribeInstanceTypeOfferings`), spot price
+history (`DescribeSpotPriceHistory`), Capacity Block offerings and their
+purchase (`DescribeCapacityBlockOfferings`, `PurchaseCapacityBlock`) and
+capacity reservations (`DescribeCapacityReservations`).
+
+The listing calls page with `NextToken` and `MaxResults`: the result's
+`next_token` is sent back as the next request's `NextToken` until a page has
+none.
 
 The module `aws_ec2.aws_ec2` has, for each operation, a
 request struct (`EC2RunInstancesRequest`, ...), `build_<op>_request` (a POST
@@ -60,6 +68,111 @@ assert_equal(
     build_terminate_instances_request(EC2TerminateInstancesRequest(ids^)).body_text(),
     "Action=TerminateInstances&Version=2016-11-15&InstanceId.1=i-0123456789abcdef0",
 )
+```
+
+A paged listing: `DescribeInstanceTypes` answered in two pages. The first
+page names a `next_token`, which goes into the next request, and the second
+has none, so the walk ends:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from aws_core import AwsResponse
+from aws_ec2.aws_ec2 import (
+    EC2DescribeInstanceTypesRequest,
+    build_describe_instance_types_request,
+    parse_describe_instance_types_response,
+)
+
+var input = EC2DescribeInstanceTypesRequest()
+input.set_max_results(Int32(5))
+assert_equal(
+    build_describe_instance_types_request(input).body_text(),
+    "Action=DescribeInstanceTypes&Version=2016-11-15&MaxResults=5",
+)
+
+var first = parse_describe_instance_types_response(
+    AwsResponse.of_text(
+        200,
+        String(
+            '<DescribeInstanceTypesResponse xmlns="http://ec2.amazonaws.com/doc/2016-11-15/">'
+            + "<requestId>r-1</requestId><instanceTypeSet><item>"
+            + "<instanceType>m5.large</instanceType></item></instanceTypeSet>"
+            + "<nextToken>page-2</nextToken></DescribeInstanceTypesResponse>"
+        ),
+    )
+)
+var first_rows = first.instance_types.value().copy()
+assert_equal(first_rows[0].instance_type.value(), "m5.large")
+assert_equal(first.next_token.value(), "page-2")
+
+input.set_next_token(first.next_token.value().copy())
+assert_equal(
+    build_describe_instance_types_request(input).body_text(),
+    "Action=DescribeInstanceTypes&Version=2016-11-15&MaxResults=5&NextToken=page-2",
+)
+
+var second = parse_describe_instance_types_response(
+    AwsResponse.of_text(
+        200,
+        String(
+            '<DescribeInstanceTypesResponse xmlns="http://ec2.amazonaws.com/doc/2016-11-15/">'
+            + "<requestId>r-2</requestId><instanceTypeSet><item>"
+            + "<instanceType>m5.xlarge</instanceType></item></instanceTypeSet>"
+            + "</DescribeInstanceTypesResponse>"
+        ),
+    )
+)
+var second_rows = second.instance_types.value().copy()
+assert_equal(second_rows[0].instance_type.value(), "m5.xlarge")
+assert_equal(Bool(second.next_token), False)
+```
+
+A Capacity Block bought from an offering (`PurchaseCapacityBlock` has no
+client token, so a caller checks `DescribeCapacityReservations` before it
+buys again), and the reservation it answers with:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from aws_core import AwsResponse
+from aws_ec2.aws_ec2 import EC2PurchaseCapacityBlockRequest, build_purchase_capacity_block_request, parse_describe_capacity_reservations_response, parse_purchase_capacity_block_response
+
+var buy = EC2PurchaseCapacityBlockRequest(String("cbr-0123456789abcdef0"), String("Linux/UNIX"))
+assert_equal(
+    build_purchase_capacity_block_request(buy).body_text(),
+    "Action=PurchaseCapacityBlock&Version=2016-11-15"
+    + "&CapacityBlockOfferingId=cbr-0123456789abcdef0&InstancePlatform=Linux%2FUNIX",
+)
+
+var bought = parse_purchase_capacity_block_response(
+    AwsResponse.of_text(
+        200,
+        String(
+            '<PurchaseCapacityBlockResponse xmlns="http://ec2.amazonaws.com/doc/2016-11-15/">'
+            + "<requestId>r-1</requestId><capacityReservation>"
+            + "<capacityReservationId>cr-0123456789abcdef0</capacityReservationId>"
+            + "<instanceType>p5.48xlarge</instanceType><state>payment-pending</state>"
+            + "<reservationType>capacity-block</reservationType>"
+            + "</capacityReservation></PurchaseCapacityBlockResponse>"
+        ),
+    )
+)
+var reservation = bought.capacity_reservation.value().copy()
+assert_equal(reservation.capacity_reservation_id.value(), "cr-0123456789abcdef0")
+assert_equal(reservation.state.value(), "payment-pending")
+
+var listed = parse_describe_capacity_reservations_response(
+    AwsResponse.of_text(
+        200,
+        String(
+            '<DescribeCapacityReservationsResponse xmlns="http://ec2.amazonaws.com/doc/2016-11-15/">'
+            + "<requestId>r-2</requestId><capacityReservationSet><item>"
+            + "<capacityReservationId>cr-0123456789abcdef0</capacityReservationId><state>active</state>"
+            + "</item></capacityReservationSet></DescribeCapacityReservationsResponse>"
+        ),
+    )
+)
+assert_equal(listed.capacity_reservations.value()[0].state.value(), "active")
+assert_equal(Bool(listed.next_token), False)
 ```
 
 Where a call goes, from the endpoint ruleset:
