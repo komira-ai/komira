@@ -139,6 +139,7 @@ The constants that are no capability:
 | `PLAN_STEP` | a user function as a childless source run once per run, named by its `UdfRef`; made only by the plan-wire decoder, so no surface builds it; lowering cuts it, and nothing in this tree runs it yet |
 | `EXPR_AGG_FN` | an aggregate inside an expression, made and consumed by the optimizer's scalar-broadcast rewrite; a surface's aggregates are the aggregate and group_by capabilities |
 | `EXPR_UDF_APPLY` | any runtime's user function inside an expression, keyed by content (`UdfRef`), not the registered Mojo function of `udf_map`; made only by the plan-wire decoder, so no surface builds it; lowering cuts a call that is a whole projection column, and nothing in this tree evaluates it yet |
+| `EXPR_ZONE_CONVERT` | a zone-aware timestamp converted between zones (localize, to-local, retag), with UTC the only zone served; made only by the plan-wire decoder, so no surface builds it, and it gets a capability when a surface's door produces it |
 | `SOURCE_BINDING` | the open arm: a source kind named by its binding, not by this enum; a kind gets a capability when a surface reaches it |
 | `SOURCE_KIND_COLUMNAR`, `SOURCE_KIND_ROW`, `SOURCE_KIND_UNSET` | the layout a source format derives, which picks a reader; not something a query asks for |
 | `JOIN_ALGO_AUTO`, `JOIN_ALGO_HASH`, `JOIN_ALGO_SORT_MERGE` | the join algorithm, a physical choice with the same result |
