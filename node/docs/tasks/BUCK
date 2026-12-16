@@ -73,10 +73,10 @@ _RUNS = npm_task_examples(
 # and every page to a section; `:docs_links` holds every link and anchor of the
 # pages, a link to a task's example.ts or expected_output.txt to a file of its
 # directory; `:docs_examples` holds every file of every task directory to a run
-# above that lists it (`example-untested`); and `:docs_blocks_<page>` runs the
-# code blocks of one page (a page with an include marker holds a typescript
-# copy of its example, which docs.toml skips with its reason). `:docs_check`
-# is all of them, the root of the check set for them.
+# above that lists it (`example-untested`); and `:docs_blocks_<page>` reads the
+# code blocks of one page (a page links its example.ts and expected_output.txt
+# and holds no copy of either). `:docs_check` is all of them, the root of the
+# check set for them.
 docs_site(
     name = "docs",
     manifest = "docs.toml",
