@@ -293,10 +293,10 @@ def test_to_sql_refuses_each_connection_string_in_the_words_of_a_write():
     stub = Stub()
     df, _, _ = frame(stub)
     cases = [
-        ("postgresql://u:secret@h/db", f"is a postgresql URL, which komira does not write yet: {SPELLING}", None),
-        ("postgres+psycopg://u@h/db", f"is a postgres URL, which komira does not write yet: {SPELLING}", None),
-        ("mysql://u@h/db", f"is a mysql URL, which komira does not write yet: {SPELLING}", None),
-        ("oracle://h/db", f"is a oracle URL, which komira does not write: {SPELLING}", None),
+        ("postgresql://u:secret@db.example.com/db", f"is a postgresql URL, which komira does not write yet: {SPELLING}", None),
+        ("postgres+psycopg://u@db.example.com/db", f"is a postgres URL, which komira does not write yet: {SPELLING}", None),
+        ("mysql://u@db.example.com/db", f"is a mysql URL, which komira does not write yet: {SPELLING}", None),
+        ("oracle://db.example.com/db", f"is a oracle URL, which komira does not write: {SPELLING}", None),
         (
             "sqlite+pysqlite:///x.db",
             f"names a driver after sqlite: komira writes through its own driver, so {SPELLING}",
@@ -333,7 +333,7 @@ def test_to_sql_refuses_each_connection_string_in_the_words_of_a_write():
 
 
 def test_the_parser_says_read_unless_it_is_asked_to_write():
-    e = raised(lambda: _db.parse_sqlite_connection("postgresql://h/db", "read_sql"))
+    e = raised(lambda: _db.parse_sqlite_connection("postgresql://db.example.com/db", "read_sql"))
     assert str(e) == f"DATABASE_LOCATION_REFUSED: read_sql(con=...) is a postgresql URL, which komira does not read yet: {SPELLING}"
     e = raised(lambda: _db.parse_sqlite_connection(object(), "read_sql"))
     assert str(e) == f"read_sql(con=<object>) reads through komira's own driver: {SPELLING}"

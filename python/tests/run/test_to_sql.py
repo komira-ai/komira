@@ -283,8 +283,8 @@ def test_to_sql_refuses_by_name():
             assert type(e) is cls and str(e) == message, repr(e)
             assert (getattr(e, "code", None), getattr(e, "step", None)) == (None, None), repr(e)
         for string, reason in (
-            ("postgresql://u:secret@h/db", f"is a postgresql URL, which komira does not write yet: {SPELLING}"),
-            ("mysql://u@h/db", f"is a mysql URL, which komira does not write yet: {SPELLING}"),
+            ("postgresql://u:secret@db.example.com/db", f"is a postgresql URL, which komira does not write yet: {SPELLING}"),
+            ("mysql://u@db.example.com/db", f"is a mysql URL, which komira does not write yet: {SPELLING}"),
             ("sqlite:///x.db?mode=ro", "has the query parameter 'mode', which komira does not write on sqlite: remove it"),
         ):
             failed(
