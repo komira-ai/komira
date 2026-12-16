@@ -148,6 +148,81 @@ with assert_raises():
     cipher.open_in_place(nonce, aad, Span(copy))
 ```
 
+The three X.509 decoders on the roots `mozilla_root_store` ships: each root
+is a CA certificate, so `x509_basic_constraints` gives cA with no
+pathLenConstraint, and a root carries neither a subjectAltName nor an
+extKeyUsage, so the other two decoders give None:
+
+<!-- mojo-hidden from std.testing import assert_false, assert_true -->
+```mojo
+from crypto.cert import mozilla_root_store, x509_basic_constraints
+from crypto.cert import x509_extended_key_usage, x509_subject_alt_names
+
+var roots = mozilla_root_store()
+assert_true(len(roots) > 0)
+for i in range(len(roots)):
+    var constraints = x509_basic_constraints(roots[i]).value().copy()
+    assert_true(constraints.ca)
+    assert_false(Bool(constraints.path_len))
+    assert_false(Bool(x509_subject_alt_names(roots[i])))
+    assert_false(Bool(x509_extended_key_usage(roots[i])))
+```
+
+A server's certificate carries the two extensions a root does not. The
+decoders read `cert.extensions`, where each value is the extension's DER, so
+here a parsed root is given the values a server certificate holds: its names
+come back as `SubjectAltNames` and its purposes as `ExtendedKeyUsage`. An
+extension that appears twice, or an extKeyUsage with no purpose, is refused:
+
+<!-- mojo-hidden from std.testing import assert_equal, assert_false, assert_raises, assert_true -->
+```mojo
+from crypto.cert import Extension, mozilla_root_store
+from crypto.cert import x509_extended_key_usage, x509_oid_kp_client_auth
+from crypto.cert import x509_oid_kp_server_auth, x509_subject_alt_names
+
+# subjectAltName (2.5.29.17): SEQUENCE { dNSName "a.example", iPAddress 192.0.2.7 }
+var san_oid: List[UInt32] = [2, 5, 29, 17]
+var san: List[UInt8] = [0x30, 0x11, 0x82, 0x09]
+for b in "a.example".as_bytes():
+    san.append(b)
+var address: List[UInt8] = [0x87, 0x04, 192, 0, 2, 7]
+for i in range(len(address)):
+    san.append(address[i])
+# extKeyUsage (2.5.29.37): SEQUENCE { id-kp-serverAuth (1.3.6.1.5.5.7.3.1) }
+var eku_oid: List[UInt32] = [2, 5, 29, 37]
+var eku: List[UInt8] = [0x30, 0x0A, 0x06, 0x08, 0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x01]
+
+var roots = mozilla_root_store()
+var cert = roots[0].copy()
+cert.extensions.append(Extension(san_oid.copy(), False, san.copy()))
+cert.extensions.append(Extension(eku_oid.copy(), False, eku^))
+
+var names = x509_subject_alt_names(cert).value().copy()
+assert_equal(len(names.dns_names), 1)
+assert_equal(names.dns_names[0], "a.example")
+assert_equal(len(names.uris), 0)
+assert_equal(len(names.ip_addresses), 1)
+assert_equal(len(names.ip_addresses[0]), 4)
+assert_equal(names.ip_addresses[0][0], UInt8(192))
+assert_equal(names.ip_addresses[0][3], UInt8(7))
+assert_equal(names.other_names, 0)
+
+var usage = x509_extended_key_usage(cert).value().copy()
+assert_equal(len(usage.purposes), 1)
+assert_true(usage.has(x509_oid_kp_server_auth()))
+assert_false(usage.has(x509_oid_kp_client_auth()))
+
+cert.extensions.append(Extension(san_oid^, False, san^))
+with assert_raises(contains="subjectAltName: the extension appears more than once"):
+    _ = x509_subject_alt_names(cert)
+
+var bare = roots[1].copy()
+var no_purpose: List[UInt8] = [0x30, 0x00]
+bare.extensions.append(Extension(eku_oid^, False, no_purpose^))
+with assert_raises(contains="extKeyUsage: no key purpose"):
+    _ = x509_extended_key_usage(bare)
+```
+
 A CA, a host's request, and the host's certificate issued from it. The
 request's self-signature is checked as it is parsed; the certificate carries
 the request's key, and a key that is not the CA's is refused as the issuer

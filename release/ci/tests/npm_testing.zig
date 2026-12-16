@@ -85,9 +85,9 @@ pub const Rule = struct {
 /// An npm and a node in memory: records each command (the work directory shown as `W`) and its directory
 /// (the same), answers from `rules`, and otherwise succeeds: `npm view <name>@<version>` with no output (the
 /// version is absent), `npm view <name> dist-tags` printing `dist_tags`, `npm install` writing `lock` into its
-/// directory, `npm pack <name>@<version> --pack-destination <dir>` writing `pack_bytes` (or, when null, the
-/// stand-in tarball of `name`) into `<dir>` under npm pack's file name, and `node smoke.mjs` printing
-/// `query_output`.
+/// directory, `npm pack <name>@<version> --dry-run` writing nothing (the tarball downloaded and dropped),
+/// `npm pack <name>@<version> --pack-destination <dir>` writing `pack_bytes` (or, when null, the stand-in
+/// tarball of `name`) into `<dir>` under npm pack's file name, and `node smoke.mjs` printing `query_output`.
 pub const FakeNpm = struct {
     alloc: Alloc,
     work: []const u8,
@@ -99,6 +99,15 @@ pub const FakeNpm = struct {
     query_output: []const u8 = "0.1.7 n 1\n",
     dist_tags: []const u8 = "{\"latest\": \"0.0.0\", \"next\": \"0.1.7\"}\n",
     pack_bytes: ?[]const u8 = null,
+    /// A package whose version the registry lists but whose tarball it does not serve yet, as npmjs.com does for
+    /// some minutes after a publish: the first `tarball_404s` commands that download it (`npm pack` of it, or
+    /// `npm install`, which downloads every package it installs) do not get it. `npm pack` ends with npm's E404
+    /// for the tarball; `npm install` exits 0 without it, as npm skips an optional dependency it cannot fetch,
+    /// and the query after it then fails, finding no platform package. The rules come after this.
+    missing_tarball: []const u8 = "",
+    tarball_404s: usize = 0,
+    /// Whether an install skipped `missing_tarball`.
+    skipped: bool = false,
 
     pub fn runner(self: *FakeNpm) lib.npm.Runner {
         return .{ .ctx = self, .runFn = run };
@@ -109,6 +118,19 @@ pub const FakeNpm = struct {
         const line = try std.mem.replaceOwned(u8, self.alloc, try std.mem.join(a, " ", argv), self.work, "W");
         try self.calls.append(self.alloc, line);
         try self.cwds.append(self.alloc, try std.mem.replaceOwned(u8, self.alloc, cwd, self.work, "W"));
+        if (self.tarball_404s > 0) {
+            const pack_it = try std.fmt.allocPrint(a, " pack {s}@", .{self.missing_tarball});
+            if (std.mem.indexOf(u8, line, pack_it) != null) {
+                self.tarball_404s -= 1;
+                return .{ .code = 1, .stderr = try e404(self.alloc, self.missing_tarball, line) };
+            }
+            if (std.mem.indexOf(u8, line, " install ") != null) {
+                self.tarball_404s -= 1;
+                self.skipped = true;
+            }
+        }
+        if (self.skipped and std.mem.endsWith(u8, line, " smoke.mjs"))
+            return .{ .code = 1, .stderr = try std.fmt.allocPrint(self.alloc, "Error: no platform package of @komira-ai/komira in node_modules ({s} is not installed)\n", .{self.missing_tarball}) };
         while (self.hits.items.len < self.rules.len) try self.hits.append(self.alloc, 0);
         for (self.rules, 0..) |r, i| {
             if (self.hits.items[i] >= r.times or std.mem.indexOf(u8, line, r.contains) == null) continue;
@@ -122,6 +144,7 @@ pub const FakeNpm = struct {
         }
         if (std.mem.endsWith(u8, line, " smoke.mjs")) return .{ .code = 0, .stdout = self.query_output };
         if (std.mem.indexOf(u8, line, " dist-tags ") != null) return .{ .code = 0, .stdout = self.dist_tags };
+        if (std.mem.indexOf(u8, line, " --dry-run ") != null) return .{ .code = 0 };
         if (std.mem.indexOf(u8, line, " pack ") != null) {
             try self.pack(a, argv);
             return .{ .code = 0 };
@@ -146,8 +169,22 @@ pub const FakeNpm = struct {
     }
 };
 
+/// What npm prints when the registry answers 404 for the tarball of `name` at the version of the spec in `line`:
+/// the error first, the path of npm's log last.
+fn e404(a: Alloc, name: []const u8, line: []const u8) ![]const u8 {
+    const at = std.mem.indexOf(u8, line, name).? + name.len + 1;
+    const end = std.mem.indexOfScalarPos(u8, line, at, ' ').?;
+    const version = line[at..end];
+    const base = name[std.mem.indexOfScalar(u8, name, '/').? + 1 ..];
+    return std.fmt.allocPrint(a, "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/{s}/-/{s}-{s}.tgz - Not found\nnpm error 404\nnpm error A complete log of this run can be found in: W/npm-cache/_logs/debug-0.log\n", .{ name, base, version });
+}
+
 /// The flags every npm command of the cases ends with, `W` the work directory.
 pub const NPM_FLAGS = "--registry=https://registry.npmjs.org/ --userconfig=W/npmrc --globalconfig=W/npmrc-global --cache=W/npm-cache --no-update-notifier --no-audit --no-fund --loglevel=warn";
+
+/// The flags the registry wait's tarball downloads end with: config files and npm cache of their own,
+/// `W/registry-wait`.
+pub const WAIT_FLAGS = "--registry=https://registry.npmjs.org/ --userconfig=W/registry-wait/npmrc --globalconfig=W/registry-wait/npmrc-global --cache=W/registry-wait/npm-cache --no-update-notifier --no-audit --no-fund --loglevel=warn";
 
 /// The absolute path of `rel` in the scratch directory.
 pub fn path(a: Alloc, tmp: *t.TmpDir, rel: []const u8) ![]u8 {
