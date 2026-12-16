@@ -336,3 +336,22 @@ test "a near miss of a profile's fence word is refused by name, naming the word 
 test "a typescript page's text fence after code needs an include or a reason, as a python page's does" {
     try expectOneTs(HEAD ++ TS_SHOW_EXAMPLE ++ "\n```text\n1\n```\n\n" ++ SHOW_EXPECTED, "p.md:11: " ++ TYPED);
 }
+
+// ---- a typescript page that links its files -----------------------------------
+
+const TS_LINKED = HEAD ++ "The program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt).\n\n## Notes\n\n- A note.\n";
+
+test "a typescript page that links example.ts and expected_output.txt passes, with its probes or without" {
+    try expectRefusalsFor(typescript(), TS_LINKED, &TS_FILES, &.{});
+    const files = TS_FILES ++ [_]page.File{ .{ .name = "probe_x.ts", .data = "export {};\n" }, .{ .name = "probe_x.error.txt", .data = "Error: no\n" } };
+    try expectRefusalsFor(typescript(), TS_LINKED, &files, &.{});
+}
+
+test "a typescript page that links one of its files is refused, naming the other and the link to write" {
+    try expectRefusalsFor(typescript(), HEAD ++ "The program is [example.ts](example.ts).\n", &TS_FILES, &.{
+        "p.md: expected_output.txt is a file every task page shows and no link [expected_output.txt](expected_output.txt) names it",
+    });
+    try expectRefusalsFor(typescript(), HEAD ++ "It prints [expected_output.txt](expected_output.txt).\n", &TS_FILES, &.{
+        "p.md: example.ts is a file every task page shows and no link [example.ts](example.ts) names it",
+    });
+}

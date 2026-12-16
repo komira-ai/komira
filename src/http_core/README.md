@@ -15,7 +15,11 @@ other). The package root exports nothing; import the submodules:
   connection preface and ALPN.
 - `http_core.tls`: TLS over s2n-tls (`TlsConfig`, `TlsConnection`,
   `TlsStream`), with certificate verification, SNI, ALPN and session
-  resumption.
+  resumption. `ServerTls` is a server's TLS: it can ask clients for a
+  certificate they need not give, checked against the certificates of a CA
+  file, and `swap` serves a new certificate and key from the next connection
+  on while open connections keep theirs; `client_cert_chain` is the chain a
+  client presented.
 - `http_core.transport`: the `IoStream` and `Connector` traits, plain
   TCP on `async_rt`'s reactor, a scripted in-memory stream for tests,
   stream parking, and gRPC trailer and `grpc-timeout` handling.
@@ -118,4 +122,18 @@ config.set_alpn_protocols(protocols)
 var conn = TlsConnection.new_client(config)
 conn.set_server_name("example.com")
 assert_equal(conn.bytes_buffered(), 0)
+```
+
+A client that checks the server's certificate chain and not its host name
+(libpq's `verify-ca`; `add_trust_pem` gives the chain its roots): the server
+name is still sent, and `skip_host_name_check` keeps s2n from comparing it
+with the certificate:
+
+```mojo
+from http_core.tls import TlsConfig, TlsConnection
+
+var config = TlsConfig()
+var conn = TlsConnection.new_client(config)
+conn.set_server_name("db.example.com")
+conn.skip_host_name_check()
 ```
