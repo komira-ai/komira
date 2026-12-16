@@ -15,9 +15,9 @@ ALLOW = {
     "src/operator_api/README.md": {41: "A fence with no language: docblocks refuses the page (fence-no-lang), and the README examples tool shows the block without running it."},
     "src/relay/README.md": {233: "The block opens a TCP socket on 127.0.0.1; the docblocks sandbox refuses every socket but a unix one, and the README examples tool runs it with loopback."},
     "src/so/README.md": {
-        350: "The block reads test_tmpdir(), which reads TEST_TMPDIR; docblocks gives a block only PATH, HOME, LC_ALL and NO_COLOR, so the directory is not there.",
-        381: "The block reads test_tmpdir(), which reads TEST_TMPDIR; docblocks gives a block only PATH, HOME, LC_ALL and NO_COLOR, so the directory is not there.",
-        603: "The block reads test_tmpdir(), which reads TEST_TMPDIR; docblocks gives a block only PATH, HOME, LC_ALL and NO_COLOR, so the directory is not there.",
+        361: "The block reads test_tmpdir(), which reads TEST_TMPDIR; docblocks gives a block only PATH, HOME, LC_ALL and NO_COLOR, so the directory is not there.",
+        392: "The block reads test_tmpdir(), which reads TEST_TMPDIR; docblocks gives a block only PATH, HOME, LC_ALL and NO_COLOR, so the directory is not there.",
+        617: "The block reads test_tmpdir(), which reads TEST_TMPDIR; docblocks gives a block only PATH, HOME, LC_ALL and NO_COLOR, so the directory is not there.",
     },
     "src/supervisor/README.md": {132: "The block runs `exec sleep 30` through the shell; the PATH docblocks gives a block holds only the tools docs.toml binds, so sleep is not found and the run is not timed out."},
     "src/tests/conformance/komira_sql_conformance/README.md": {88: "A fence with no language: docblocks refuses the page (fence-no-lang), and the README examples tool shows the block without running it."},
