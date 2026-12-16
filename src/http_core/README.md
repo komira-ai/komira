@@ -123,3 +123,261 @@ var conn = TlsConnection.new_client(config)
 conn.set_server_name("example.com")
 assert_equal(conn.bytes_buffered(), 0)
 ```
+
+`ServerTls` is a server's TLS. The next two examples read the throwaway test
+certificates under `tests/fixtures/tls`, which the library lists in
+`readme_data` (its BUCK file), so each example runs with them at the paths the
+tests open them by. Each handshake runs over a loopback TCP connection that
+the hidden lines above the example open: `handshake` binds a server-mode and a
+client-mode `TlsConnection` to its two ends, drives both until each is done or
+one fails, and names the two outcomes.
+
+With a client CA file the server asks every client for a certificate that
+chains to a certificate of the file, and a client may give none.
+`client_cert_chain` is the chain the client presented, leaf first, as DER:
+
+<!-- mojo-hidden
+from std.pathlib import Path
+
+from async_rt.reactor.socket_io import try_io_connect
+from async_rt.reactor.socket_setup import (
+    close_fd,
+    inet_loopback_be,
+    sockaddr_in_bytes,
+    socket_tcp_nonblocking,
+    wait_readable,
+)
+from async_rt.runtime.tcp_stream import TcpListener
+from http_core.tls import (
+    TLS_OUTCOME_BLOCKED_ON_READ,
+    TLS_OUTCOME_BLOCKED_ON_WRITE,
+    TLS_OUTCOME_DONE,
+    TLS_OUTCOME_ERROR,
+    TlsConfig,
+    TlsConnection,
+)
+from std.testing import assert_equal, assert_true
+
+comptime FIXTURES = "src/http_core/tests/fixtures/tls/"
+
+
+def pem(name: String) raises -> String:
+    return Path(FIXTURES + name).read_text()
+
+
+def outcome(o: UInt8) -> String:
+    if o == TLS_OUTCOME_DONE:
+        return "DONE"
+    if o == TLS_OUTCOME_ERROR:
+        return "ERROR"
+    if o == TLS_OUTCOME_BLOCKED_ON_READ:
+        return "BLOCKED_ON_READ"
+    if o == TLS_OUTCOME_BLOCKED_ON_WRITE:
+        return "BLOCKED_ON_WRITE"
+    return "not run"
+
+
+def handshake(mut server: TlsConnection, mut client: TlsConnection) raises -> String:
+    var listener = TcpListener.bind_loopback(0, 1)
+    var client_fd = socket_tcp_nonblocking()
+    var addr = sockaddr_in_bytes(inet_loopback_be(), listener.local_port())
+    if try_io_connect(client_fd, Span[UInt8](addr)).is_error():
+        close_fd(client_fd)
+        raise Error("connect failed")
+    _ = wait_readable(listener.fd(), -1, -1)
+    var accepted = listener.try_accept()
+    if not accepted.is_ready():
+        close_fd(client_fd)
+        raise Error("accept failed")
+    var server_fd = Int32(accepted.value())
+    server.bind_fd(server_fd)
+    client.bind_fd(client_fd)
+    client.set_server_name("localhost")
+    var s = UInt8(255)
+    var c = UInt8(255)
+    for _ in range(64):
+        if s != TLS_OUTCOME_DONE:
+            s = server.handshake()
+        if c != TLS_OUTCOME_DONE and s != TLS_OUTCOME_ERROR:
+            c = client.handshake()
+        if s == TLS_OUTCOME_ERROR or c == TLS_OUTCOME_ERROR or (s == TLS_OUTCOME_DONE and c == TLS_OUTCOME_DONE):
+            break
+        if s != TLS_OUTCOME_BLOCKED_ON_WRITE and c != TLS_OUTCOME_BLOCKED_ON_WRITE:
+            _ = wait_readable(server_fd if s != TLS_OUTCOME_DONE else -1, client_fd if c != TLS_OUTCOME_DONE else -1, -1)
+    close_fd(server_fd)
+    close_fd(client_fd)
+    return "server " + outcome(s) + ", client " + outcome(c)
+-->
+```mojo module
+from crypto.cert.x509 import x509_parse_certificate, x509_subject_alt_names
+from http_core.tls import ServerTls, client_cert_chain
+
+
+def client(ca: String, cert: String = "", key: String = "") raises -> TlsConfig:
+    """A client that trusts only the CA in `ca` and presents `cert` (its key
+    `key`), or no certificate when `cert` is empty."""
+    var config = TlsConfig()
+    config.wipe_trust()
+    config.add_trust_pem(pem(ca))
+    var alpn: List[String] = ["http/1.1"]
+    config.set_alpn_protocols(alpn)
+    if cert != "":
+        config.load_cert(pem(cert), pem(key))
+    return config^
+
+
+def main() raises:
+    var alpn: List[String] = ["http/1.1"]
+    var ca_file = FIXTURES + "root_ca.pem"
+    var server_tls = ServerTls(pem("leaf_cert.pem"), pem("leaf_key.pem"), alpn, Optional[String](ca_file))
+
+    # A client with no certificate is served; the chain the server reads is empty.
+    var anonymous = client("root_ca.pem")
+    var server = server_tls.connection()
+    var conn = TlsConnection.new_client(anonymous)
+    assert_equal(handshake(server, conn), "server DONE, client DONE")
+    assert_equal(len(client_cert_chain(server)), 0)
+
+    # A certificate the CA file's CA issued is served and read back.
+    var known = client("root_ca.pem", "client_cert.pem", "client_key.pem")
+    server = server_tls.connection()
+    conn = TlsConnection.new_client(known)
+    assert_equal(handshake(server, conn), "server DONE, client DONE")
+    var chain = client_cert_chain(server)
+    assert_equal(len(chain), 1)
+    var leaf = x509_parse_certificate(Span(chain[0]))
+    var names = x509_subject_alt_names(leaf).value().copy()
+    assert_equal(names.dns_names[0], "host-a.example")
+
+    # A certificate another CA issued fails the server's handshake.
+    var stranger = client("root_ca.pem", "other_client_cert.pem", "other_client_key.pem")
+    server = server_tls.connection()
+    conn = TlsConnection.new_client(stranger)
+    assert_true(handshake(server, conn).startswith("server ERROR"))
+```
+
+`swap` serves a new certificate and key from the next `connection()` on. A
+connection made before the swap keeps the pair it was made with, and a swap
+that fails changes nothing:
+
+<!-- mojo-hidden
+from std.pathlib import Path
+
+from async_rt.reactor.socket_io import try_io_connect
+from async_rt.reactor.socket_setup import (
+    close_fd,
+    inet_loopback_be,
+    sockaddr_in_bytes,
+    socket_tcp_nonblocking,
+    wait_readable,
+)
+from async_rt.runtime.tcp_stream import TcpListener
+from http_core.tls import (
+    TLS_OUTCOME_BLOCKED_ON_READ,
+    TLS_OUTCOME_BLOCKED_ON_WRITE,
+    TLS_OUTCOME_DONE,
+    TLS_OUTCOME_ERROR,
+    TlsConfig,
+    TlsConnection,
+)
+from std.testing import assert_equal, assert_true
+
+comptime FIXTURES = "src/http_core/tests/fixtures/tls/"
+
+
+def pem(name: String) raises -> String:
+    return Path(FIXTURES + name).read_text()
+
+
+def outcome(o: UInt8) -> String:
+    if o == TLS_OUTCOME_DONE:
+        return "DONE"
+    if o == TLS_OUTCOME_ERROR:
+        return "ERROR"
+    if o == TLS_OUTCOME_BLOCKED_ON_READ:
+        return "BLOCKED_ON_READ"
+    if o == TLS_OUTCOME_BLOCKED_ON_WRITE:
+        return "BLOCKED_ON_WRITE"
+    return "not run"
+
+
+def handshake(mut server: TlsConnection, mut client: TlsConnection) raises -> String:
+    var listener = TcpListener.bind_loopback(0, 1)
+    var client_fd = socket_tcp_nonblocking()
+    var addr = sockaddr_in_bytes(inet_loopback_be(), listener.local_port())
+    if try_io_connect(client_fd, Span[UInt8](addr)).is_error():
+        close_fd(client_fd)
+        raise Error("connect failed")
+    _ = wait_readable(listener.fd(), -1, -1)
+    var accepted = listener.try_accept()
+    if not accepted.is_ready():
+        close_fd(client_fd)
+        raise Error("accept failed")
+    var server_fd = Int32(accepted.value())
+    server.bind_fd(server_fd)
+    client.bind_fd(client_fd)
+    client.set_server_name("localhost")
+    var s = UInt8(255)
+    var c = UInt8(255)
+    for _ in range(64):
+        if s != TLS_OUTCOME_DONE:
+            s = server.handshake()
+        if c != TLS_OUTCOME_DONE and s != TLS_OUTCOME_ERROR:
+            c = client.handshake()
+        if s == TLS_OUTCOME_ERROR or c == TLS_OUTCOME_ERROR or (s == TLS_OUTCOME_DONE and c == TLS_OUTCOME_DONE):
+            break
+        if s != TLS_OUTCOME_BLOCKED_ON_WRITE and c != TLS_OUTCOME_BLOCKED_ON_WRITE:
+            _ = wait_readable(server_fd if s != TLS_OUTCOME_DONE else -1, client_fd if c != TLS_OUTCOME_DONE else -1, -1)
+    close_fd(server_fd)
+    close_fd(client_fd)
+    return "server " + outcome(s) + ", client " + outcome(c)
+
+
+def client(ca: String, cert: String = "", key: String = "") raises -> TlsConfig:
+    """A client that trusts only the CA in `ca` and presents `cert` (its key
+    `key`), or no certificate when `cert` is empty."""
+    var config = TlsConfig()
+    config.wipe_trust()
+    config.add_trust_pem(pem(ca))
+    var alpn: List[String] = ["http/1.1"]
+    config.set_alpn_protocols(alpn)
+    if cert != "":
+        config.load_cert(pem(cert), pem(key))
+    return config^
+-->
+```mojo module
+from http_core.tls import ServerTls
+
+
+def main() raises:
+    var alpn: List[String] = ["http/1.1"]
+    var server_tls = ServerTls(pem("leaf_cert.pem"), pem("leaf_key.pem"), alpn)
+    var trusts_old = client("root_ca.pem")
+    var trusts_new = client("other_ca.pem")
+
+    var made_before = server_tls.connection()
+    server_tls.swap(pem("other_leaf_cert.pem"), pem("other_leaf_key.pem"))
+
+    # The next connection is served the new certificate, which the other CA issued.
+    var server = server_tls.connection()
+    var conn = TlsConnection.new_client(trusts_new)
+    assert_equal(handshake(server, conn), "server DONE, client DONE")
+    server = server_tls.connection()
+    conn = TlsConnection.new_client(trusts_old)
+    assert_true(handshake(server, conn).endswith("client ERROR"))
+
+    # The connection made before the swap is served the old one.
+    conn = TlsConnection.new_client(trusts_old)
+    assert_equal(handshake(made_before, conn), "server DONE, client DONE")
+
+    # A key that is not the certificate's is refused, and the new pair stays.
+    var message = String("no error")
+    try:
+        server_tls.swap(pem("leaf_cert.pem"), pem("other_leaf_key.pem"))
+    except e:
+        message = String(e)
+    assert_true(message.startswith("TlsConfig.load_cert: "), message)
+    server = server_tls.connection()
+    conn = TlsConnection.new_client(trusts_new)
+    assert_equal(handshake(server, conn), "server DONE, client DONE")
+```

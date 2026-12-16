@@ -72,6 +72,23 @@ test "the arguments file gives the gate's programs, the runtime's library direct
     const y = try parsed(a, "@programs\np\n@runtime-lib\nl\n@run");
     try t.expectEqualStrings("p", y.programs);
     try t.expectEqual(@as(usize, 0), y.run.len);
+    // Without `@share` the examples run with no data.
+    try t.expect(x.share == null);
+}
+
+test "the arguments file of a README whose examples run with data names the data's directory in `@share`" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const x = try parsed(a, "@programs\np\n@runtime-lib\nl\n@share\n/root/share\n@run\n--env\nA=1\n");
+    try t.expectEqualStrings("p", x.programs);
+    try t.expectEqualStrings("l", x.runtime_lib);
+    try t.expectEqualStrings("/root/share", x.share.?);
+    try expectStrings(&.{ "--env", "A=1" }, x.run);
+    // After `@run` every line is an argument of the run, `@share` too.
+    const y = try parsed(a, "@programs\np\n@runtime-lib\nl\n@run\n--env\n@share\n");
+    try t.expect(y.share == null);
+    try expectStrings(&.{ "--env", "@share" }, y.run);
 }
 
 test "an arguments file with a section missing, out of order, or with no directory or two where one belongs is refused" {
@@ -87,6 +104,12 @@ test "an arguments file with a section missing, out of order, or with no directo
     try t.expectEqualStrings("`@programs` holds other than one directory", try refusal(a, "@programs\np\nq\n@runtime-lib\nl\n@run\n"));
     try t.expectEqualStrings("`@runtime-lib` holds other than one directory", try refusal(a, "@programs\np\n@runtime-lib\n@run\n"));
     try t.expectEqualStrings("`@runtime-lib` holds other than one directory", try refusal(a, "@programs\np\n@runtime-lib\nl\nm\n@run\n"));
+    // `@share`, when there, is between `@runtime-lib`'s directory and `@run`, and holds one directory.
+    try t.expectEqualStrings("`@share` comes before `@runtime-lib`", try refusal(a, "@programs\np\n@share\ns\n@runtime-lib\nl\n@run\n"));
+    try t.expectEqualStrings("`@runtime-lib` holds other than one directory", try refusal(a, "@programs\np\n@runtime-lib\nl\nm\n@share\ns\n@run\n"));
+    try t.expectEqualStrings("`@runtime-lib` holds other than one directory", try refusal(a, "@programs\np\n@runtime-lib\n@share\ns\n@run\n"));
+    try t.expectEqualStrings("`@share` holds other than one directory", try refusal(a, "@programs\np\n@runtime-lib\nl\n@share\n@run\n"));
+    try t.expectEqualStrings("`@share` holds other than one directory", try refusal(a, "@programs\np\n@runtime-lib\nl\n@share\ns\nt\n@run\n"));
     // The build of an earlier docs_readmes wrote a `@compile` section, which this one does not read.
     try t.expectEqualStrings("no `@programs` line", try refusal(a, "@compile\nc\n@runtime-lib\nl\n@run\n"));
     try t.expectEqualStrings("no `@programs` line", try refusal(a, ""));
@@ -140,6 +163,21 @@ test "run runs the gate's build of the block with the gate's environment" {
     try t.expectEqualStrings("/w/run/text/b12.mojo", p.file);
     try t.expect(p.out == null);
     try expectStrings(&.{ "LD_LIBRARY_PATH=/root/compiler/lib:/root/sys/lib", "TMPDIR=/w/run/dirs/b12", "KOMIRA_X=1" }, p.env);
+    // No `@share`: the program starts in the block's directory, where docblocks started this one.
+    try t.expect(p.cwd == null);
+}
+
+test "run of a README whose examples run with data starts in the data's directory, and build is not given one" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const x = try parsed(a, "@programs\np\n@runtime-lib\n/rt\n@share\n/root/share\n@run\n");
+    const p = try planned(a, x, &.{ "/s/mojo", "run", "/f.mojo" }, "/d");
+    try t.expectEqualStrings("/root/share", p.cwd.?);
+    // TMPDIR stays the block's directory: the data's directory is an input of the build, not scratch.
+    try expectStrings(&.{ "LD_LIBRARY_PATH=/rt", "TMPDIR=/d" }, p.env);
+    const q = try planned(a, x, &.{ "/s/mojo", "build", "-o", "o", "/f.mojo" }, "/d");
+    try t.expect(q.cwd == null);
 }
 
 test "run with no library directory and no variable puts only the runtime's directory on the library path" {

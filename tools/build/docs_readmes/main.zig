@@ -12,7 +12,8 @@ fn spawn(_: ?*anyopaque, alloc: Allocator, argv: []const []const u8) anyerror!cl
     return .{ .term = r.term, .stdout = r.stdout, .stderr = r.stderr };
 }
 
-fn exec(_: ?*anyopaque, alloc: Allocator, argv: []const []const u8, env: []const []const u8) anyerror {
+fn exec(_: ?*anyopaque, alloc: Allocator, argv: []const []const u8, env: []const []const u8, cwd: ?[]const u8) anyerror {
+    if (cwd) |d| std.posix.chdir(d) catch |e| return e;
     var map = std.process.getEnvMap(alloc) catch |e| return e;
     for (env) |kv| {
         const eq = std.mem.indexOfScalar(u8, kv, '=') orelse continue;
