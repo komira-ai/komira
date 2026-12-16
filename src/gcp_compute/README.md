@@ -1,7 +1,7 @@
 # gcp_compute
 
-A REST/JSON client for 39 methods of Google Compute Engine v1, generated at
-build time from the pinned googleapis `compute.proto`. Each
+A REST/JSON client for the methods of Google Compute Engine v1 its callers
+make, generated at build time from the pinned googleapis `compute.proto`. Each
 `<Service>Client[C, T]` (`InstancesClient`, `ZoneOperationsClient`,
 `NetworksClient`, `FirewallsClient`, `BackendServicesClient`, ...) sends
 through http_client's `HttpClient` over the http_core
@@ -16,8 +16,18 @@ and Delete of Networks and Subnetworks; Firewalls Get, Insert, Patch and
 Delete; and Get and Insert (Patch where the load balancer is repointed,
 UrlMaps InvalidateCache) of GlobalAddresses, SslCertificates, BackendBuckets,
 RegionNetworkEndpointGroups, BackendServices, UrlMaps, TargetHttpProxies,
-TargetHttpsProxies and GlobalForwardingRules. Nothing else: no listings, and
-no deletes of the load-balancer resources.
+TargetHttpsProxies and GlobalForwardingRules. And the listings: the
+aggregated lists of Instances, MachineTypes and AcceleratorTypes, and the
+Zones and Regions lists. Nothing else: no per-zone list, and no deletes of
+the load-balancer resources.
+
+A listing answers one page at a time: send the page's `next_page_token` back
+as the request's `page_token` until it is absent or empty (gcp_core's
+`PageCursor` keeps that loop). An aggregated list holds its items by scope
+(`zones/<zone>`), each scope either the list or a `warning` in its place,
+and names in `unreachables` the scopes the server could not reach. The
+pinned `compute.proto` has no `returnPartialSuccess`, so the client cannot
+ask for a partial answer.
 
 Writes answer Compute Engine's own `Operation` (not google.longrunning's):
 its `status` is PENDING, RUNNING or DONE, and a failure is `error.errors`
@@ -292,4 +302,67 @@ except e:
 assert_true(raised.startswith("POST Insert: HTTP 409, ABORTED (code 10), reason alreadyExists, "))
 assert_false("secret-vm" in raised)
 assert_equal(gcp_status_error_code("POST", "Insert", raised), CODE_ABORTED)
+```
+
+Reading every page of an aggregated list: the machine types of a zone,
+over two pages:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from gcp_compute.compute import AggregatedListMachineTypesRequest, MachineTypesClient
+from gcp_core import PageCursor, StaticTokenSource
+from http_client.client import HttpClient
+from http_core.transport.scripted import ScriptedConnector, ScriptedStream
+from proto_codec.codec import decode_json
+
+comptime Runtime = BlockingRuntime[NoopSink]
+
+def page_answer(body: String) -> List[UInt8]:
+    var text = (
+        String("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n")
+        + "Content-Length: " + String(body.byte_length())
+        + "\r\nConnection: close\r\n\r\n" + body
+    )
+    var out = List[UInt8]()
+    out.extend(Span(text.as_bytes()))
+    return out^
+
+var connector = ScriptedConnector.with_stream_tls(ScriptedStream.from_read_script(page_answer(
+    '{"items":{"zones/us-central1-a":{"machineTypes":[{"name":"e2-small","guestCpus":2}]}},'
+    + '"nextPageToken":"page-2"}'
+)))
+connector.arm_next(ScriptedStream.from_read_script(page_answer(
+    '{"items":{"zones/us-central1-a":{"machineTypes":[{"name":"n1-standard-4","guestCpus":4}]},'
+    + '"zones/us-east1-b":{"warning":{"code":"NO_RESULTS_ON_PAGE"}}}}'
+)))
+var c = MachineTypesClient[ScriptedConnector, StaticTokenSource](
+    HttpClient[ScriptedConnector].with_defaults(connector^),
+    StaticTokenSource(String("test-access-token")),
+)
+c.set_rest_host(String("localhost"))
+var rt = Runtime.new(NoopSink(_placeholder=UInt8(0)))
+ref reactor = rt.reactor()
+
+var cursor = PageCursor()
+var names = List[String]()
+while not cursor.done():
+    var req = decode_json[AggregatedListMachineTypesRequest](
+        '{"project":"demo","maxResults":500}'
+    )
+    var token = cursor.page_token()
+    if token.byte_length() > 0:
+        req.page_token = token^
+    var page = c.aggregated_list[Runtime](req, reactor)
+    if "zones/us-central1-a" in page.items:
+        ref types = page.items["zones/us-central1-a"].machine_types
+        for i in range(len(types)):
+            names.append(types[i].name.value().copy())
+    cursor.advance(page.next_page_token.or_else(String("")))
+
+assert_equal(cursor.pages(), 2)
+assert_equal(len(names), 2)
+assert_equal(names[0], "e2-small")
+assert_equal(names[1], "n1-standard-4")
 ```
