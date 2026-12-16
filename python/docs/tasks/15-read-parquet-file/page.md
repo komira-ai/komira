@@ -2,59 +2,7 @@
 
 Bind the file to a SQL name with `Session.add_sql_binding` and `komira.files` (or name it in SQL with `read_parquet('file')`), or read it as a pandas-shaped frame with `komira.read_parquet`, or as a lazy polars-shaped frame with `komira.pl.scan_parquet`.
 
-<!-- include example.py -->
-```python
-from pathlib import Path
-
-import pyarrow as pa
-import pyarrow.parquet as pq
-
-import komira
-import komira.pl as kpl
-
-# A small Parquet file to read: a null in the file reads as NULL.
-pq.write_table(
-    pa.table(
-        {
-            "id": [3, 1, 2],
-            "name": ["Cy", "Ana", "Bo"],
-            "score": [None, 9.5, 7.0],
-        }
-    ),
-    "people.parquet",
-)
-
-# SQL: bind the file to a name, or name it in the query.
-with komira.Session() as s:
-    s.add_sql_binding("people", komira.files("people.parquet"))
-    print(s.sql("SELECT * FROM people ORDER BY id").to_arrow().to_pylist())
-    print(s.sql("SELECT name FROM read_parquet('people.parquet') ORDER BY name").to_arrow().to_pylist())
-    print(s.sql("SELECT count(*) AS n FROM 'people.parquet'").to_arrow().to_pylist())
-
-# pandas-shaped: komira.read_parquet reads the schema from the file's footer
-# now and the rows when the frame runs.
-df = komira.read_parquet(Path("people.parquet"))
-print(df.columns)
-print(df.dtypes["id"], df.dtypes["name"], df.dtypes["score"])
-print(df[["id", "name"]].sort_values("id").materialize().to_arrow().to_pylist())
-
-# polars-shaped: scan_parquet is lazy; collect() runs it.
-lf = kpl.scan_parquet("people.parquet")
-print(lf.select("id", "score").sort("id").collect().to_arrow().to_pylist())
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-[{'id': 1, 'name': 'Ana', 'score': 9.5}, {'id': 2, 'name': 'Bo', 'score': 7.0}, {'id': 3, 'name': 'Cy', 'score': None}]
-[{'name': 'Ana'}, {'name': 'Bo'}, {'name': 'Cy'}]
-[{'n': 3}]
-['id', 'name', 'score']
-int64 string float64
-[{'id': 1, 'name': 'Ana'}, {'id': 2, 'name': 'Bo'}, {'id': 3, 'name': 'Cy'}]
-[{'id': 1, 'score': 9.5}, {'id': 2, 'score': 7.0}, {'id': 3, 'score': None}]
-```
+The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 

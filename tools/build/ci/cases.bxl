@@ -25,6 +25,9 @@
 #                  the real graph and files (release/darwin_src.bxl `real_cases`),
 #                  and the selection of each README's `:docs_readmes`
 #                  (docs_readmes_cases.bzl).
+#   root markers   a change to a marker of ci/roots/ or ci/test_roots/
+#                  selects its root and the readers of the markers
+#                  (root_marker_cases.bxl).
 #
 # Each case names what it proves.
 
@@ -35,6 +38,7 @@ load("//release:darwin_src.bxl", darwin_src_real_cases = "real_cases")
 load(":docs_readmes_cases.bzl", "docs_readmes_cases")
 load(":heavy_cases.bzl", "heavy_cases")
 load(":python_platform_cases.bzl", "python_platform_cases")
+load(":root_marker_cases.bxl", "root_marker_cases")
 load(":rust_platform_cases.bzl", "rust_platform_cases")
 load(":tasks_cases.bzl", "task_tree_cases")
 load(":rules.bzl", "EXCLUDED", "INERT", "WIDEN")
@@ -791,6 +795,7 @@ def _run(ctx):
     real = _real_cases(ctx) + darwin_src_real_cases(ctx) + task_tree_cases(ctx)
     real += docs_readmes_cases(ctx)
     failures = table + real
+    failures += root_marker_cases(ctx)
     if failures:
         fail("{} case(s) failed:\n  ".format(len(failures)) + "\n  ".join(failures))
     ctx.output.print("cases: table and real cases all passed")

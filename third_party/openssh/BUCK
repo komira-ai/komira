@@ -1,0 +1,92 @@
+load("@komira//tools/build/mojo:archive.bzl", "archive_files")
+load("@komira//tools/build/mojo:download.bzl", "pinned_file")
+load("@komira//tools/build/node:defs.bzl", "c_shared_lib")
+load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
+
+# OpenSSH's sshd (BSD licensed), conda-forge's build 10.6p2 for linux-64, and
+# the shared libraries it loads beyond glibc, each from the conda-forge
+# package that holds it, pinned by sha256 and size as downloaded from
+# conda.anaconda.org. Nothing of it is committed here, and nothing ships it:
+# it is test data of //src/ssh_client:ssh_client_openssh_integration only,
+# which runs `sshd -i` as a child process over pipes and logs in to it with
+# ssh_client. No library or binary depends on it.
+#
+# A `.conda` file is a zip whose member `pkg-<package>.tar.zst` holds the
+# package's files, so each package is taken apart in two steps: `<name>_pkg`
+# takes that member out, and `<name>` the files the test needs from it, as
+# they are (conda's install-prefix placeholders in them are not rewritten:
+# sshd reads none of those paths when its configuration names its helpers).
+# sshd, sshd-session and sshd-auth come from openssh; each other package
+# gives the shared libraries of it that sshd loads, under `lib/<soname>`,
+# and the test names every such `lib` directory in LD_LIBRARY_PATH. They are
+# linux-64 builds, so the test is limited to linux-x86_64
+# (komira-limit:openssh-oracle-linux-x86-64, on its platform constraint).
+#
+# A newer pin changes a package's file name, sha256 and size below; the
+# captured sessions of src/ssh_client/tests/fixtures are not tied to it.
+_CONDA = "https://conda.anaconda.org/conda-forge/linux-64/"
+
+# name -> (package, sha256 of its .conda file, its size, the files taken).
+# The libraries are what `readelf -d` lists as NEEDED by the three programs
+# and by these libraries, beyond glibc's.
+_PACKAGES = {
+    "keyutils": ("keyutils-1.6.3-h7cc23a3_1", "dd053c96dcb0dcfd59422aefea9d2fe937a190167f34fba7893ec1e10a7e8963", 135295, [
+        "lib/libkeyutils.so.1",
+    ]),
+    "krb5": ("krb5-1.22.3-hcdfc7bb_1", "371de7877c5bd7298e7aa4c541b8d401166e142de7c21baef8b631e1c53647b5", 1397282, [
+        "lib/libcom_err.so.3",
+        "lib/libgssapi_krb5.so.2",
+        "lib/libk5crypto.so.3",
+        "lib/libkrb5.so.3",
+        "lib/libkrb5support.so.0",
+    ]),
+    "libxcrypt": ("libxcrypt-4.4.38-h280c20c_0", "f7e9292dd219a6435bbb1223da9586c3e70d66d169c5a92f08db3f2127df04e9", 101957, [
+        "lib/libcrypt.so.2",
+    ]),
+    "libzlib": ("libzlib-1.3.2-hc0fcb76_4", "0b0ff174da9faea7d76cbb844cc6bc566a1bb2ab7a03d1d4d2959ea984d247c3", 64244, [
+        "lib/libz.so.1",
+    ]),
+    "openssh": ("openssh-10.6p2-h2a9badf_0", "7ca0598e72b90375d730c624a58f051ca127ea5bd577c8620c0b6878e71358dc", 1293884, [
+        "bin/sshd",
+        "libexec/sshd-auth",
+        "libexec/sshd-session",
+    ]),
+    "openssl": ("openssl-3.5.10-h781a0a9_0", "57e4df9df78560e0399ed0c43d13889f9f3196a7d34da00b804dd22477dbf735", 3164517, [
+        "lib/libcrypto.so.3",
+    ]),
+}
+
+[
+    [
+        pinned_file(
+            name = name + ".conda",
+            url = _CONDA + package + ".conda",
+            sha256 = sha256,
+            size_bytes = size,
+        ),
+        archive_files(
+            name = name + "_pkg",
+            exec_compatible_with = LINUX_X86_64,
+            archive = ":{}.conda".format(name),
+            files = ["pkg-{}.tar.zst".format(package)],
+        ),
+        archive_files(
+            name = name,
+            exec_compatible_with = LINUX_X86_64,
+            archive = ":{}_pkg[pkg-{}.tar.zst]".format(name, package),
+            files = files,
+            one_tree = True,
+            visibility = ["//src/ssh_client:"],
+        ),
+    ]
+    for name, (package, sha256, size, files) in _PACKAGES.items()
+]
+
+# Loaded into sshd with LD_PRELOAD by the test: no `tty` group and no shadow
+# entries, so sshd runs as the worker's own user (tty_group_shim.c says why).
+c_shared_lib(
+    name = "tty_group_shim",
+    srcs = ["tty_group_shim.c"],
+    copts = ["-lc"],
+    visibility = ["//src/ssh_client:"],
+)
