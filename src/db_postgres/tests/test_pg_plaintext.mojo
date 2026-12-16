@@ -27,6 +27,12 @@ What each test holds:
      (DATABASE_TLS_REQUIRED) and nothing follows on the socket; under
      `prefer`, an answer that is neither `S` nor `N` is refused the same
      way.
+  5b. A server that goes wrong in plaintext is refused, each by its message,
+     and the client sends nothing after: no answer to SSLRequest, an
+     ErrorResponse or AuthenticationOk in place of SASL, a SASLFinal in
+     place of SASLContinue, a nonce not built on the client's, a SASLFinal
+     without v= or with a signature the password does not give, no
+     AuthenticationOk after it, and AuthenticationOk or SASL in its place.
   6. The modes' names and predicates, and the `tls=<mode>` part of a
      message: `disable` and `prefer` name themselves, `require` keeps
      `tls=require`, the verify modes add nothing; `pg_ssl_reply_check` lets
@@ -96,6 +102,20 @@ comptime _ANSWER_S = UInt8(ord("S"))
 comptime _ANSWER_E = UInt8(ord("E"))
 comptime _ANSWER_S_THEN_ALERT: UInt8 = 1  # `S`, then a TLS fatal alert
 comptime _ANSWER_N_THEN_END: UInt8 = 2  # `N`, and the client must close
+comptime _CLOSE_AT_SSL_REQUEST: UInt8 = 3  # read SSLRequest, answer nothing
+
+# Where the fake server's startup goes wrong, if anywhere. After the fault
+# the client must close the connection without sending more.
+comptime _FAULT_NONE: UInt8 = 0
+comptime _FAULT_ERROR: UInt8 = 1  # an ErrorResponse after the StartupMessage
+comptime _FAULT_OK_FIRST: UInt8 = 2  # AuthenticationOk in place of SASL
+comptime _FAULT_WRONG_CONTINUE: UInt8 = 3  # SASLFinal in place of SASLContinue
+comptime _FAULT_FOREIGN_NONCE: UInt8 = 4  # a nonce not built on the client's
+comptime _FAULT_NO_V: UInt8 = 5  # a SASLFinal with no v=
+comptime _FAULT_BAD_SIGNATURE: UInt8 = 6  # a v= the password does not give
+comptime _FAULT_NO_OK: UInt8 = 7  # SASLContinue in place of AuthenticationOk
+comptime _FAULT_SKIP_FINAL: UInt8 = 8  # AuthenticationOk in place of SASLFinal
+comptime _FAULT_WRONG_FINAL: UInt8 = 9  # SASL in place of SASLFinal
 
 # The fake server's exit codes.
 comptime _OK: Int32 = 0
@@ -325,9 +345,14 @@ def _auth(code: Int32, payload: String) -> List[UInt8]:
 # -----------------------------------------------------------------------------
 # The fake server's script
 # -----------------------------------------------------------------------------
-def _serve_session(mut wire: _Wire) raises -> Int32:
+def _closed_after_fault(mut wire: _Wire) raises -> Int32:
+    """What a fault ends with: the client closes without sending more."""
+    return _OK if wire.at_end() else _SENT_AFTER_REFUSAL
+
+
+def _serve_session(mut wire: _Wire, fault: UInt8) raises -> Int32:
     """From the StartupMessage to one statement's answer, then the client's
-    close."""
+    close; or, with a `fault`, to the fault and the client's close."""
     var head = wire.read_exact(4)
     var startup = head.copy()
     startup.extend(wire.read_exact(_be32(head, 0) - 4))
@@ -335,6 +360,20 @@ def _serve_session(mut wire: _Wire) raises -> Int32:
         return _GOT_SSL_REQUEST
     if not _same(startup, encode_startup(String(_USER), String(_DATABASE))):
         return _BAD_STARTUP
+    if fault == _FAULT_ERROR:
+        var fields = List[UInt8]()
+        fields.extend(_bytes("SFATAL"))
+        fields.append(0)
+        fields.extend(_bytes("C28000"))
+        fields.append(0)
+        fields.extend(_bytes("Mpassword authentication failed"))
+        fields.append(0)
+        fields.append(0)
+        wire.send(_backend("E", fields))
+        return _closed_after_fault(wire)
+    if fault == _FAULT_OK_FIRST:
+        wire.send(_auth(Int32(0), String("")))
+        return _closed_after_fault(wire)
 
     # AuthenticationSASL, offering SCRAM-SHA-256.
     var sasl = List[UInt8]()
@@ -354,15 +393,23 @@ def _serve_session(mut wire: _Wire) raises -> Int32:
     if _text(initial, nul + 5, nul + 8) != "n,,":
         return _BAD_SASL
     var first_bare = _text(initial, nul + 8, len(initial))
+    var client_nonce = scram_field(first_bare, String("r="))
+    if fault == _FAULT_FOREIGN_NONCE:
+        client_nonce = String("not-the-clients")
     var server_first = (
         String("r=")
-        + scram_field(first_bare, String("r="))
+        + client_nonce
         + "fake-server-nonce,s="
         + _SALT_B64
         + ",i="
         + String(_ITERATIONS)
     )
+    if fault == _FAULT_WRONG_CONTINUE:
+        wire.send(_auth(Int32(12), String("v=AAAA")))
+        return _closed_after_fault(wire)
     wire.send(_auth(Int32(11), server_first))
+    if fault == _FAULT_FOREIGN_NONCE:
+        return _closed_after_fault(wire)
 
     # SASLResponse: the client-final message and its proof.
     var response = wire.read_message(UInt8(ord("p")))
@@ -382,6 +429,27 @@ def _serve_session(mut wire: _Wire) raises -> Int32:
     )
     if expected.client_proof_b64 != proof:
         return _BAD_PROOF
+    if fault == _FAULT_SKIP_FINAL:
+        wire.send(_auth(Int32(0), String("")))
+        return _closed_after_fault(wire)
+    if fault == _FAULT_WRONG_FINAL:
+        wire.send(_auth(Int32(10), String("SCRAM-SHA-256")))
+        return _closed_after_fault(wire)
+    if fault == _FAULT_NO_V:
+        wire.send(_auth(Int32(12), String("x=1")))
+        return _closed_after_fault(wire)
+    if fault == _FAULT_BAD_SIGNATURE:
+        var zeros = List[UInt8](length=32, fill=0)
+        wire.send(_auth(Int32(12), String("v=") + base64_encode(Span[UInt8](zeros))))
+        return _closed_after_fault(wire)
+    if fault == _FAULT_NO_OK:
+        var wrong = _auth(
+            Int32(12),
+            String("v=") + base64_encode(Span[UInt8](expected.server_signature)),
+        )
+        wrong.extend(_auth(Int32(11), String("r=again")))
+        wire.send(wrong)
+        return _closed_after_fault(wire)
     var tail = _auth(
         Int32(12),
         String("v=") + base64_encode(Span[UInt8](expected.server_signature)),
@@ -407,7 +475,9 @@ def _serve_session(mut wire: _Wire) raises -> Int32:
     return _OK
 
 
-def _serve(listener_fd: Int32, first: UInt8, cert: String, key: String) -> Int32:
+def _serve(
+    listener_fd: Int32, first: UInt8, fault: UInt8, cert: String, key: String
+) -> Int32:
     """The child's whole run: accept one connection and answer it."""
     try:
         _ = wait_readable(listener_fd, Int32(-1), -1)
@@ -417,9 +487,11 @@ def _serve(listener_fd: Int32, first: UInt8, cert: String, key: String) -> Int32
             return _RAISED
         var wire = _Wire(Int32(Int(accepted.value())))
         if first == _EXPECT_STARTUP:
-            return _serve_session(wire)
+            return _serve_session(wire, fault)
         if not _same(wire.read_exact(8), encode_ssl_request()):
             return _NO_SSL_REQUEST
+        if first == _CLOSE_AT_SSL_REQUEST:
+            return _OK
         if first == _ANSWER_S_THEN_ALERT:
             # `S`, then a TLS fatal alert (handshake_failure) where the
             # ServerHello belongs: the client's handshake fails at once.
@@ -447,9 +519,9 @@ def _serve(listener_fd: Int32, first: UInt8, cert: String, key: String) -> Int32
         if first == _ANSWER_S:
             if not wire.start_tls(cert, key):
                 return _TLS_FAILED
-            return _serve_session(wire)
+            return _serve_session(wire, fault)
         if first == _ANSWER_N:
-            return _serve_session(wire)
+            return _serve_session(wire, fault)
         return _OK if wire.at_end() else _SENT_AFTER_REFUSAL
     except e:
         print("  fake server raised:", e, flush=True)
@@ -463,7 +535,7 @@ struct _FakeServer(Movable):
     var port: UInt16
     var listener: TcpListener
 
-    def __init__(out self, first: UInt8) raises:
+    def __init__(out self, first: UInt8, fault: UInt8 = _FAULT_NONE) raises:
         tls_init()
         var cert = Path("src/http_core/tests/fixtures/tls/leaf_cert.pem").read_text()
         var key = Path("src/http_core/tests/fixtures/tls/leaf_key.pem").read_text()
@@ -471,7 +543,7 @@ struct _FakeServer(Movable):
         self.port = self.listener.local_port()
         self.pid = _fork()
         if self.pid == 0:
-            _exit_child(_serve(self.listener.fd(), first, cert, key))
+            _exit_child(_serve(self.listener.fd(), first, fault, cert, key))
 
     def finish(var self) raises -> Int32:
         """The child's exit code, once it has ended. A connection is dialled
@@ -511,11 +583,16 @@ def _open_session(mode: PgTlsMode, first: UInt8) raises:
     var raised = String("")
     var affected = UInt64(0)
     var pid = Int32(0)
+    var after_close = String("")
     try:
         var conn = PgConnection.connect[BRT](reactor, _config(server.port, mode))
         affected = conn.execute[BRT](reactor, String(_SQL))
         pid = conn.cancel_key().value().pid
         conn.close()
+        try:
+            _ = conn.execute[BRT](reactor, String(_SQL))
+        except e:
+            after_close = String(e)
     except e:
         raised = String(e)
     var code = server^.finish()
@@ -523,13 +600,17 @@ def _open_session(mode: PgTlsMode, first: UInt8) raises:
     assert_equal(raised, "")
     assert_equal(affected, UInt64(7))
     assert_equal(pid, _BACKEND_PID)
+    assert_equal(after_close, "PgConnection.execute: connection is closed")
     _ = rt^
 
 
-def _refused(mode: PgTlsMode, first: UInt8) raises -> String:
+def _refused(
+    mode: PgTlsMode, first: UInt8, fault: UInt8 = _FAULT_NONE
+) raises -> String:
     """What connecting in `mode` raises against a fake server that answers
-    `first`; the fake server must have seen nothing after its answer."""
-    var server = _FakeServer(first)
+    `first` (and goes wrong at `fault`); the fake server must have seen
+    nothing after its answer or its fault."""
+    var server = _FakeServer(first, fault)
     var rt = BRT.new(NoopSink(_placeholder=UInt8(0)))
     ref reactor = rt.reactor()
     var raised = String("")
@@ -583,6 +664,53 @@ def test_an_answer_the_mode_refuses_ends_the_connection() raises:
     print("  ok: require refuses N; prefer refuses an answer other than S or N")
 
 
+def test_a_server_that_goes_wrong_ends_the_connection() raises:
+    var plain = PgTlsMode.disable()
+    assert_equal(
+        _refused(PgTlsMode.prefer(), _CLOSE_AT_SSL_REQUEST),
+        "pg_tls: reading SSLRequest reply returned 0",
+    )
+    assert_equal(
+        _refused(plain.copy(), _EXPECT_STARTUP, _FAULT_ERROR),
+        "PgError[FATAL 28000]: password authentication failed",
+    )
+    assert_equal(
+        _refused(plain.copy(), _EXPECT_STARTUP, _FAULT_OK_FIRST),
+        "expected AuthenticationSASL, got auth subcode 0",
+    )
+    assert_equal(
+        _refused(plain.copy(), _EXPECT_STARTUP, _FAULT_WRONG_CONTINUE),
+        "expected SASLContinue, got auth subcode 12",
+    )
+    assert_equal(
+        _refused(plain.copy(), _EXPECT_STARTUP, _FAULT_FOREIGN_NONCE),
+        "SCRAM: server nonce does not start with client nonce (possible MITM)",
+    )
+    assert_equal(
+        _refused(plain.copy(), _EXPECT_STARTUP, _FAULT_NO_V),
+        "SCRAM: server-final missing v= (got 'x=1')",
+    )
+    assert_equal(
+        _refused(plain.copy(), _EXPECT_STARTUP, _FAULT_BAD_SIGNATURE),
+        "SCRAM: server signature verification FAILED — rejecting connection"
+        + " (server impersonation?)",
+    )
+    assert_equal(
+        _refused(plain.copy(), _EXPECT_STARTUP, _FAULT_NO_OK),
+        "expected AuthenticationOk, got subcode 11",
+    )
+    assert_equal(
+        _refused(plain.copy(), _EXPECT_STARTUP, _FAULT_SKIP_FINAL),
+        "SCRAM: server skipped AuthenticationSASLFinal (no v= to verify)"
+        + " — rejecting",
+    )
+    assert_equal(
+        _refused(plain.copy(), _EXPECT_STARTUP, _FAULT_WRONG_FINAL),
+        "expected SASLFinal, got auth subcode 10",
+    )
+    print("  ok: each startup fault in plaintext is refused and ends the connection")
+
+
 # -----------------------------------------------------------------------------
 # 6. Modes, names and messages
 # -----------------------------------------------------------------------------
@@ -607,7 +735,7 @@ def test_mode_names_predicates_and_messages() raises:
     assert_false(ca.takes_plaintext(), "verify-ca never is")
     assert_false(Bool(prefer.root_file()), "prefer names no root file")
 
-    var loc = String("postgres://db:5432/crm")
+    var loc = String("postgres://db.example.com:5432/crm")
     assert_equal(
         PgSite(loc.copy(), disable).message("DATABASE_TRANSPORT", "query"),
         "DATABASE_TRANSPORT: query " + loc + " tls=disable",
@@ -768,6 +896,7 @@ def main() raises:
     test_prefer_takes_tls_when_the_server_answers_s()
     test_prefer_does_not_fall_back_when_the_handshake_fails()
     test_an_answer_the_mode_refuses_ends_the_connection()
+    test_a_server_that_goes_wrong_ends_the_connection()
     test_mode_names_predicates_and_messages()
     test_plain_stream_moves_bytes_as_they_are()
     test_plain_send_parks_until_the_peer_reads()
