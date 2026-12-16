@@ -10,7 +10,7 @@
 # test checks the request line of every page and that the items of every
 # page reach the caller, in page order. No socket is opened.
 from std.memory import ArcPointer
-from std.testing import assert_equal, assert_true
+from std.testing import assert_equal
 
 from async_rt.ops.waker_sink import NoopSink
 from async_rt.runtime.blocking_runtime import BlockingRuntime
@@ -256,7 +256,26 @@ def test_the_listing_stops_at_its_page_limit() raises:
     except e:
         got = String(e)
     assert_equal(got, "PageCursor: more than 2 pages; stopping")
-    assert_true(c._client._connector.connect_call_count() == 2)
+    assert_equal(c._client._connector.connect_call_count(), 2)
+
+
+def test_a_listing_of_exactly_the_page_limit_is_read() raises:
+    # The limit bounds the pages read, not one fewer: a listing whose last
+    # page is the limit's is read whole.
+    var pages = List[String]()
+    pages.append(_machine_type_page(["e2-small"], "p2"))
+    pages.append(_machine_type_page(["e2-medium"], ""))
+    var captures = _captures(2)
+    var c = MachineTypesClient[SC, TS](
+        HttpClient[SC].with_defaults(_connector(pages, captures)),
+        TS(String("test-access-token")),
+    )
+    c.set_rest_host(String("localhost"))
+    var names = _read_machine_types(c, 2)
+    assert_equal(len(names), 2)
+    assert_equal(names[0], "e2-small")
+    assert_equal(names[1], "e2-medium")
+    assert_equal(c._client._connector.connect_call_count(), 2)
 
 
 def main() raises:
@@ -265,4 +284,5 @@ def main() raises:
     test_a_page_with_no_items_is_not_the_last()
     test_a_repeated_token_stops_the_listing()
     test_the_listing_stops_at_its_page_limit()
+    test_a_listing_of_exactly_the_page_limit_is_read()
     print("OK")

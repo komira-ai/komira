@@ -51,12 +51,14 @@ load("@komira//tools/build/gen:defs.bzl", "committed_data")
 # `warning`, and names the scopes it could not reach in `unreachables`. The
 # pinned compute.proto has no `returnPartialSuccess` field (the REST API
 # takes one), so the generated aggregated lists cannot ask for a partial
-# answer.
+# answer: when a scope fails, the service answers the call with its
+# default, an error rather than the scopes it could read.
 #
 # Not generated: every other method, the per-zone lists and the other
-# aggregated lists among them, and RegionNetworkEndpointGroups.InsertBeta, which is not a v1
-# method (the beta API's NEG insert is a different service; a caller that
-# needs a beta-only field cannot reach it through this client).
+# aggregated lists among them, and RegionNetworkEndpointGroups.InsertBeta,
+# which is not a v1 method (the beta API's NEG insert is a different
+# service; a caller that needs a beta-only field cannot reach it through
+# this client).
 # RegionOperations.Get and GlobalOperations.Get are not generated either:
 # regional and global operations are followed with Wait. Nor are the
 # load-balancer teardown deletes (GlobalAddresses, SslCertificates,
@@ -99,10 +101,10 @@ load("@komira//tools/build/gen:defs.bzl", "committed_data")
 # test_compute_instances (the VM, zonal operation, region and
 # operation-wait methods, and requestId sent only when set),
 # test_compute_listings (each listing's request line and its answer decoded:
-# scopes, warnings, unreachables; a refused listing; an empty project
-# refused before a dial), test_compute_paging (a listing read page by page
-# to its last, each token sent back, and stopped on a repeated token or at
-# the page limit),
+# scopes, warnings, unreachables; a refused listing; an empty, `.` or `..`
+# project refused before a dial), test_compute_paging (a listing read page
+# by page to its last, each token sent back, read whole at exactly the page
+# limit, and stopped on a repeated token or past the limit),
 # test_compute_network (networks, subnetworks and firewalls, with the exact
 # body of a sparse firewall patch), test_compute_load_balancing (each
 # load-balancing method, with the exact body of a sparse backend-service
@@ -113,8 +115,9 @@ load("@komira//tools/build/gen:defs.bzl", "committed_data")
 # test_compute_default_host (every client starts at
 # compute.googleapis.com; `set_rest_host` replaces it) and
 # test_no_env_reads (no generated file reads the environment; exactly the
-# methods of `_METHODS` are generated, counted by verb from the list). Each request's bearer header is checked
-# in test_compute_instances; that the token source is asked once per
+# methods of `_METHODS` are generated, counted by verb from the list, and
+# the per-zone lists are not). Each request's bearer header is checked in
+# test_compute_instances; that the token source is asked once per
 # request and that no token means no dial is generator code shared by every
 # REST client, tested in gcp_logging's test_logging_token_hook.
 #

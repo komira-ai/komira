@@ -199,10 +199,25 @@ def test_the_listing_stops_at_its_page_limit() raises:
     assert_equal(c._client._connector.connect_call_count(), 2)
 
 
+def test_a_listing_of_exactly_the_page_limit_is_read() raises:
+    # The limit bounds the pages read, not one fewer.
+    var pages = List[String]()
+    pages.append(_page(["0009-6F35-3126"], "p2"))
+    pages.append(_page(["1A2B-3C4D-5E6F"], ""))
+    var captures = _captures(2)
+    var c = _client(pages, captures)
+    var ids = _read_every_sku(c, 2)
+    assert_equal(len(ids), 2)
+    assert_equal(ids[0], "0009-6F35-3126")
+    assert_equal(ids[1], "1A2B-3C4D-5E6F")
+    assert_equal(c._client._connector.connect_call_count(), 2)
+
+
 def main() raises:
     test_a_sku_listing_reads_every_page()
     test_a_page_with_no_skus_is_not_the_last()
     test_a_single_page_listing()
     test_a_repeated_token_stops_the_listing()
     test_the_listing_stops_at_its_page_limit()
+    test_a_listing_of_exactly_the_page_limit_is_read()
     print("OK")

@@ -276,14 +276,15 @@ def test_zones_list() raises:
     ref reactor = rt.reactor()
     var page = c.list[_RT](
         decode_json[ListZonesRequest](
-            '{"project":"demo-project","filter":"name = us-central1-*","orderBy":"name"}'
+            '{"project":"demo-project","filter":"name = us-central1-*",'
+            + '"maxResults":2,"orderBy":"name"}'
         ),
         reactor,
     )
     assert_equal(
         _head(capture),
         "GET /compute/v1/projects/demo-project/zones"
-        + "?filter=name%20%3D%20us-central1-%2A&orderBy=name HTTP/1.1",
+        + "?filter=name%20%3D%20us-central1-%2A&maxResults=2&orderBy=name HTTP/1.1",
     )
     assert_equal(len(page.items), 2)
     assert_equal(page.items[0].name.value(), "us-central1-a")
@@ -425,23 +426,84 @@ def test_a_refused_listing_raises_without_the_body() raises:
     assert_false("private-project" in got)
 
 
-def test_an_empty_project_is_refused_before_sending() raises:
-    # The project is the one path variable of every listing; an empty one
-    # would name another resource, so it is refused before a dial.
+def _client_refusal(
+    listing: Int, project: String
+) raises -> String:
+    """What listing `listing` (0 to 4: Instances, MachineTypes and
+    AcceleratorTypes AggregatedList, Zones and Regions List) raises for
+    `project`; fails if it sends anything first."""
     var capture = _capture()
-    var c = ZonesClient[SC, TS](
-        _http(capture, _answer("200 OK", "{}")), _token()
-    )
-    c.set_rest_host(String("localhost"))
     var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
     ref reactor = rt.reactor()
     var got = String("")
-    try:
-        _ = c.list[_RT](decode_json[ListZonesRequest]('{"project":""}'), reactor)
-    except e:
-        got = String(e)
-    assert_equal(got, "path variable `project` is empty, `.` or `..`")
-    assert_equal(c._client._connector.connect_call_count(), 0)
+    var dials = -1
+    if listing == 0:
+        var c = InstancesClient[SC, TS](_http(capture, _answer("200 OK", "{}")), _token())
+        c.set_rest_host(String("localhost"))
+        var req = decode_json[AggregatedListInstancesRequest]('{"project":"p"}')
+        req.project = project.copy()
+        try:
+            _ = c.aggregated_list[_RT](req, reactor)
+        except e:
+            got = String(e)
+        dials = c._client._connector.connect_call_count()
+    elif listing == 1:
+        var c = MachineTypesClient[SC, TS](_http(capture, _answer("200 OK", "{}")), _token())
+        c.set_rest_host(String("localhost"))
+        var req = decode_json[AggregatedListMachineTypesRequest]('{"project":"p"}')
+        req.project = project.copy()
+        try:
+            _ = c.aggregated_list[_RT](req, reactor)
+        except e:
+            got = String(e)
+        dials = c._client._connector.connect_call_count()
+    elif listing == 2:
+        var c = AcceleratorTypesClient[SC, TS](_http(capture, _answer("200 OK", "{}")), _token())
+        c.set_rest_host(String("localhost"))
+        var req = decode_json[AggregatedListAcceleratorTypesRequest]('{"project":"p"}')
+        req.project = project.copy()
+        try:
+            _ = c.aggregated_list[_RT](req, reactor)
+        except e:
+            got = String(e)
+        dials = c._client._connector.connect_call_count()
+    elif listing == 3:
+        var c = ZonesClient[SC, TS](_http(capture, _answer("200 OK", "{}")), _token())
+        c.set_rest_host(String("localhost"))
+        var req = decode_json[ListZonesRequest]('{"project":"p"}')
+        req.project = project.copy()
+        try:
+            _ = c.list[_RT](req, reactor)
+        except e:
+            got = String(e)
+        dials = c._client._connector.connect_call_count()
+    else:
+        var c = RegionsClient[SC, TS](_http(capture, _answer("200 OK", "{}")), _token())
+        c.set_rest_host(String("localhost"))
+        var req = decode_json[ListRegionsRequest]('{"project":"p"}')
+        req.project = project.copy()
+        try:
+            _ = c.list[_RT](req, reactor)
+        except e:
+            got = String(e)
+        dials = c._client._connector.connect_call_count()
+    assert_equal(dials, 0, "a refused listing dialled")
+    assert_equal(len(capture[]), 0, "a refused listing wrote bytes")
+    return got^
+
+
+def test_a_project_that_names_no_project_is_refused_before_sending() raises:
+    # The project is the one path variable of every listing; an empty one,
+    # `.` or `..` would name another resource once a URL is normalized, so
+    # each listing refuses it before a dial.
+    var projects: List[String] = ["", ".", ".."]
+    for listing in range(5):
+        for i in range(len(projects)):
+            assert_equal(
+                _client_refusal(listing, projects[i]),
+                "path variable `project` is empty, `.` or `..`",
+                String("listing ") + String(listing) + " project '" + projects[i] + "'",
+            )
 
 
 def main() raises:
@@ -452,5 +514,5 @@ def main() raises:
     test_regions_list()
     test_an_empty_listing()
     test_a_refused_listing_raises_without_the_body()
-    test_an_empty_project_is_refused_before_sending()
+    test_a_project_that_names_no_project_is_refused_before_sending()
     print("OK")

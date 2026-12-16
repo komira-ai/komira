@@ -27,7 +27,8 @@ as the request's `page_token` until it is absent or empty (gcp_core's
 (`zones/<zone>`), each scope either the list or a `warning` in its place,
 and names in `unreachables` the scopes the server could not reach. The
 pinned `compute.proto` has no `returnPartialSuccess`, so the client cannot
-ask for a partial answer.
+ask for a partial answer: when a scope fails, the service answers the call
+with its default, an error rather than the scopes it could read.
 
 Writes answer Compute Engine's own `Operation` (not google.longrunning's):
 its `status` is PENDING, RUNNING or DONE, and a failure is `error.errors`

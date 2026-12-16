@@ -104,7 +104,7 @@ comptime _L4_SPOT = (
 
 def test_list_skus_request_line() raises:
     # The parent is the path; the currency, the page size and the page
-    # token are the query, in the order the request declares them.
+    # token are the query, in the order the client writes them.
     var capture = ArcPointer[List[UInt8]](List[UInt8]())
     var c = _client(capture, '{"skus":[]}')
     var rt = _RT.new(NoopSink(_placeholder=UInt8(0)))
