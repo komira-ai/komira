@@ -5,7 +5,7 @@
 //! of its probes, run as a user gets the package.
 //!
 //!   node_act run-task-example --node <dir> --libs <dir> --npm <dir> --tsc <dir>
-//!       --out <file> --tree <dir> --display <tree name> --install <tgz>
+//!       [--out <file>] --tree <dir> --display <tree name> --install <tgz>
 //!       [--tarball <tgz>]... (--task <rank>-<slug> | --probe <rank>-<slug>/<name>)
 //!       [--expect-failure <line>]
 //!
@@ -53,7 +53,7 @@
 //! The detail (tsc's output, the run's standard error, both texts of a
 //! differing output) is printed before the verdict, which is the last line of
 //! standard error. Without --expect-failure the run exits 0 and writes <out>
-//! when there is no refusal, and exits 1 otherwise. With it, the run passes
+//! (when --out is given) when there is no refusal, and exits 1 otherwise. With it, the run passes
 //! only when the refusal is that line.
 
 const std = @import("std");
@@ -427,12 +427,13 @@ pub fn splitProbe(s: []const u8) ?struct { task: []const u8, name: []const u8 } 
 }
 
 /// The end of a run: the detail and the verdict (or the decision's message)
-/// on standard error, and `out` written on a pass.
-fn finish(a: std.mem.Allocator, out: []const u8, expected: ?[]const u8, verdict: ?Verdict) u8 {
+/// on standard error, and `out`, when given, written on a pass.
+fn finish(a: std.mem.Allocator, out: ?[]const u8, expected: ?[]const u8, verdict: ?Verdict) u8 {
     const decision = decide(a, expected, if (verdict) |v| v.line else null) catch return 2;
     switch (decision) {
         .pass => |text| {
-            U.writeAll(std.fs.cwd(), out, text) catch |e| return N.usage("cannot write {s}: {s}", .{ out, @errorName(e) });
+            const path = out orelse return 0;
+            U.writeAll(std.fs.cwd(), path, text) catch |e| return N.usage("cannot write {s}: {s}", .{ path, @errorName(e) });
             return 0;
         },
         .fail => |line| {
@@ -548,7 +549,9 @@ pub fn cmdRunTaskExample(a: std.mem.Allocator, args: []const []const u8) u8 {
     const libs = f.need("libs") catch return N.usage(cmd ++ " needs --libs", .{});
     const npm = f.need("npm") catch return N.usage(cmd ++ " needs --npm", .{});
     const tsc = f.need("tsc") catch return N.usage(cmd ++ " needs --tsc", .{});
-    const out = f.need("out") catch return N.usage(cmd ++ " needs --out", .{});
+    // Without --out the exit status alone is the verdict: the run of a
+    // doc_examples target (node/task_examples.bzl), whose marker is its own.
+    const out = f.one("out");
     const tree = f.need("tree") catch return N.usage(cmd ++ " needs --tree", .{});
     const display_tree = f.need("display") catch return N.usage(cmd ++ " needs --display", .{});
     const install = f.need("install") catch return N.usage(cmd ++ " needs --install", .{});
