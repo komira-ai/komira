@@ -67,11 +67,13 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`aws_lambda_http`](../src/aws_lambda_http/) | depends on an unpublished library | imports `async_rt`, `http_core`, `http_server` |
 | [`aws_logs`](../src/aws_logs/) | depends on an unpublished library | imports `aws_core`; its client is generated at build time by the AWS client generator |
 | [`aws_metrics`](../src/aws_metrics/) | depends on an unpublished library | imports `aws_core`, `metrics_reader` |
+| [`aws_pricing`](../src/aws_pricing/) | depends on an unpublished library | imports `aws_core`; its client is generated at build time by the AWS client generator |
 | [`aws_route53`](../src/aws_route53/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
 | [`aws_s3`](../src/aws_s3/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
 | [`aws_scheduler`](../src/aws_scheduler/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
 | [`aws_secret_store`](../src/aws_secret_store/) | depends on an unpublished library | imports `aws_core`, `aws_secretsmanager`, `http_core`, `secret_store` |
 | [`aws_secretsmanager`](../src/aws_secretsmanager/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
+| [`aws_servicequotas`](../src/aws_servicequotas/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
 | [`aws_ses`](../src/aws_ses/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
 | [`aws_sesv2`](../src/aws_sesv2/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
 | [`aws_sns`](../src/aws_sns/) | depends on an unpublished library | imports `aws_core`, `http_client`, `http_core`; its client is generated at build time by the AWS client generator |
@@ -265,6 +267,7 @@ superseded" are read from the code by hand, and no library has either today. In 
 | [`source_url`](../src/source_url/) | depends on an unpublished library | imports `plan_expr` |
 | [`sql`](../src/sql/) | depends on an unpublished library | imports `avro`, `column_kernels`, `csv`, `decimal_literal`, `jsonl`, `parquet_codec`, `plan_expr`, `plan_ir`, `scan_source` |
 | [`sql_shell`](../src/sql_shell/) | depends on an unpublished library | imports `csv`, `parquet_footers`, `plan_wire`, `sql` |
+| [`ssh_client`](../src/ssh_client/) | depends on an unpublished library | imports `ssh_keys` |
 | [`ssh_keys`](../src/ssh_keys/) | none | every library it imports is published, and its README.md holds 2 examples |
 | [`supervisor`](../src/supervisor/) | native dependency pending | owns C (_proc_shim.c, _proc_io_shim.c) linked through a native shared library; it is not yet the static archive a mopm package declares |
 | [`table_store`](../src/table_store/) | no README example | its README.md holds no mojo example, which the release README gate refuses |
