@@ -21,18 +21,21 @@
 //!   main package then never asked for), an npm that cannot start or ends on a signal, each named.
 //! - npm_smoke_run_test.zig: the project (package.json naming the main package at the set's version, the
 //!   program) and the exact install and query commands with nothing between them; the install only after the
-//!   registry serves every package of the set, a package not served yet asked again after the pause, refused
-//!   after ten minutes naming each package and npm's last answer (no version, another version, an error, a
-//!   signal), an npm that cannot start; an install tried again while the registry lags, the pause between
-//!   attempts, refused after the last; a work directory not empty;
+//!   registry serves every package of the set and its tarball, a package not served yet asked again after the
+//!   pause, a listed package whose tarball answers 404 waited for (its listing not asked again), refused after
+//!   ten minutes naming each package and npm's last answer (no version, another version, an error, a signal, a
+//!   tarball's 404 without npm's log path), an npm that cannot start; an install tried again while the
+//!   registry lags, the pause between attempts, refused after the last; a work directory not empty;
 //!   the query's answer held exactly, and a failing query; every check of the lock (no main, no platform,
 //!   other bytes, another version, a package of the scope outside the set, a nested copy, an install script,
 //!   no lock, not a lock).
 //! - npm_fetch_test.zig: the exact `npm pack <name>@<version>` commands in the set's order, the tarballs written
-//!   out as the set's bytes and nothing else; a download tried again while the registry lags, the pause between
-//!   attempts, refused after the last with nothing written; other bytes than the set's (both digests named), a
-//!   record whose integrity is not its sha256's, a tarball npm did not write, a work or output directory that is
-//!   not empty or cannot be opened.
+//!   out as the set's bytes and nothing else; the downloads only after every tarball answered, a tarball that
+//!   answers 404 for longer than a download's attempts waited for, and one that never answers refused with
+//!   nothing downloaded; a download tried again while the registry lags, the pause between attempts, refused
+//!   after the last with nothing written; other bytes than the set's (both digests named), a record whose
+//!   integrity is not its sha256's, a tarball npm did not write, a work or output directory that is not empty or
+//!   cannot be opened.
 //! - npm_promote_test.zig: the exact commands, the platform package's `latest` moved before the main package's,
 //!   each after the registry was asked for the version and its dist-tags; a `latest` that names the version
 //!   already (not tagged again) or no `latest` at all; a newer `latest` never moved back, versions compared by
