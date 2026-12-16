@@ -110,6 +110,7 @@ test "an arguments file with a section missing, out of order, or with no directo
     try t.expectEqualStrings("`@runtime-lib` holds other than one directory", try refusal(a, "@programs\np\n@runtime-lib\n@share\ns\n@run\n"));
     try t.expectEqualStrings("`@share` holds other than one directory", try refusal(a, "@programs\np\n@runtime-lib\nl\n@share\n@run\n"));
     try t.expectEqualStrings("`@share` holds other than one directory", try refusal(a, "@programs\np\n@runtime-lib\nl\n@share\ns\nt\n@run\n"));
+    try t.expectEqualStrings("`@share` holds other than one directory", try refusal(a, "@programs\np\n@runtime-lib\nl\n@share\ns\n@share\nt\n@run\n"));
     // The build of an earlier docs_readmes wrote a `@compile` section, which this one does not read.
     try t.expectEqualStrings("no `@programs` line", try refusal(a, "@compile\nc\n@runtime-lib\nl\n@run\n"));
     try t.expectEqualStrings("no `@programs` line", try refusal(a, ""));

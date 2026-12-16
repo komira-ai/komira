@@ -190,20 +190,25 @@ def handshake(mut server: TlsConnection, mut client: TlsConnection) raises -> St
         close_fd(client_fd)
         raise Error("accept failed")
     var server_fd = Int32(accepted.value())
-    server.bind_fd(server_fd)
-    client.bind_fd(client_fd)
-    client.set_server_name("localhost")
     var s = UInt8(255)
     var c = UInt8(255)
-    for _ in range(64):
-        if s != TLS_OUTCOME_DONE:
-            s = server.handshake()
-        if c != TLS_OUTCOME_DONE and s != TLS_OUTCOME_ERROR:
-            c = client.handshake()
-        if s == TLS_OUTCOME_ERROR or c == TLS_OUTCOME_ERROR or (s == TLS_OUTCOME_DONE and c == TLS_OUTCOME_DONE):
-            break
-        if s != TLS_OUTCOME_BLOCKED_ON_WRITE and c != TLS_OUTCOME_BLOCKED_ON_WRITE:
-            _ = wait_readable(server_fd if s != TLS_OUTCOME_DONE else -1, client_fd if c != TLS_OUTCOME_DONE else -1, -1)
+    try:
+        server.bind_fd(server_fd)
+        client.bind_fd(client_fd)
+        client.set_server_name("localhost")
+        for _ in range(64):
+            if s != TLS_OUTCOME_DONE:
+                s = server.handshake()
+            if c != TLS_OUTCOME_DONE and s != TLS_OUTCOME_ERROR:
+                c = client.handshake()
+            if s == TLS_OUTCOME_ERROR or c == TLS_OUTCOME_ERROR or (s == TLS_OUTCOME_DONE and c == TLS_OUTCOME_DONE):
+                break
+            if s != TLS_OUTCOME_BLOCKED_ON_WRITE and c != TLS_OUTCOME_BLOCKED_ON_WRITE:
+                _ = wait_readable(server_fd if s != TLS_OUTCOME_DONE else -1, client_fd if c != TLS_OUTCOME_DONE else -1, -1)
+    except e:
+        close_fd(server_fd)
+        close_fd(client_fd)
+        raise e^
     close_fd(server_fd)
     close_fd(client_fd)
     return "server " + outcome(s) + ", client " + outcome(c)
@@ -314,20 +319,25 @@ def handshake(mut server: TlsConnection, mut client: TlsConnection) raises -> St
         close_fd(client_fd)
         raise Error("accept failed")
     var server_fd = Int32(accepted.value())
-    server.bind_fd(server_fd)
-    client.bind_fd(client_fd)
-    client.set_server_name("localhost")
     var s = UInt8(255)
     var c = UInt8(255)
-    for _ in range(64):
-        if s != TLS_OUTCOME_DONE:
-            s = server.handshake()
-        if c != TLS_OUTCOME_DONE and s != TLS_OUTCOME_ERROR:
-            c = client.handshake()
-        if s == TLS_OUTCOME_ERROR or c == TLS_OUTCOME_ERROR or (s == TLS_OUTCOME_DONE and c == TLS_OUTCOME_DONE):
-            break
-        if s != TLS_OUTCOME_BLOCKED_ON_WRITE and c != TLS_OUTCOME_BLOCKED_ON_WRITE:
-            _ = wait_readable(server_fd if s != TLS_OUTCOME_DONE else -1, client_fd if c != TLS_OUTCOME_DONE else -1, -1)
+    try:
+        server.bind_fd(server_fd)
+        client.bind_fd(client_fd)
+        client.set_server_name("localhost")
+        for _ in range(64):
+            if s != TLS_OUTCOME_DONE:
+                s = server.handshake()
+            if c != TLS_OUTCOME_DONE and s != TLS_OUTCOME_ERROR:
+                c = client.handshake()
+            if s == TLS_OUTCOME_ERROR or c == TLS_OUTCOME_ERROR or (s == TLS_OUTCOME_DONE and c == TLS_OUTCOME_DONE):
+                break
+            if s != TLS_OUTCOME_BLOCKED_ON_WRITE and c != TLS_OUTCOME_BLOCKED_ON_WRITE:
+                _ = wait_readable(server_fd if s != TLS_OUTCOME_DONE else -1, client_fd if c != TLS_OUTCOME_DONE else -1, -1)
+    except e:
+        close_fd(server_fd)
+        close_fd(client_fd)
+        raise e^
     close_fd(server_fd)
     close_fd(client_fd)
     return "server " + outcome(s) + ", client " + outcome(c)
