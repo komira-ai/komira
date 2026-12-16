@@ -12,11 +12,6 @@ home = "node/docs/tasks/1-read-csv-file/page.md"
 [pages]
 roots = ["node/docs/tasks"]
 
-[code]
-# A page that still shows example.ts through an include marker holds a copy of it in a typescript fence; the directory's
-# doc_examples target runs the file itself, with the package installed.
-skip = { typescript = "A copy of the directory's example.ts, which its doc_examples target runs with the package installed." }
-
 [[section]]
 name = "Tasks"
 pages = [
