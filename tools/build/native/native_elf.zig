@@ -1,6 +1,10 @@
 //! The object reading of `native_so` (native_so.zig): the symbols of every
 //! member of a static archive, and a shared object's dynamic section and
-//! dynamic symbol table with each symbol's version.
+//! dynamic symbol table with each symbol's version; and, for `static_elf`
+//! (static_elf.zig), the program headers of an ELF file of any type, its
+//! interpreter and the `DT_NEEDED` names its dynamic segment lists, read
+//! through the program headers alone (`readProgramHeaders`), as the loader
+//! reads them: a linked program may carry no section headers.
 //!
 //! 64-bit little-endian ELF is read here; a Mach-O file (a `.dylib`, an
 //! object, or an archive of Mach-O objects) is read by native_macho.zig into
@@ -97,6 +101,8 @@ const SHN_UNDEF: u16 = 0;
 
 const DT_NULL: u64 = 0;
 const DT_NEEDED: u64 = 1;
+const DT_STRTAB: u64 = 5;
+const DT_STRSZ: u64 = 10;
 const DT_SONAME: u64 = 14;
 const DT_RPATH: u64 = 15;
 const DT_SYMBOLIC: u64 = 16;
@@ -104,9 +110,9 @@ const DT_RUNPATH: u64 = 29;
 const DT_FLAGS: u64 = 30;
 const DT_FLAGS_1: u64 = 0x6ffffffb;
 
-const ET_REL: u16 = 1;
-const ET_EXEC: u16 = 2;
-const ET_DYN: u16 = 3;
+pub const ET_REL: u16 = 1;
+pub const ET_EXEC: u16 = 2;
+pub const ET_DYN: u16 = 3;
 
 fn rd(comptime T: type, b: []const u8, at: usize) Error!T {
     if (at > b.len or b.len - at < @sizeOf(T)) return bad("a header lies outside the file");
@@ -412,4 +418,112 @@ fn writeMachO(w: anytype, s: Shared) !void {
         if (y.lib) |l| try w.print(" from {s}", .{l});
         try w.writeAll("\n");
     }
+}
+
+pub const PT_NULL: u32 = 0;
+pub const PT_LOAD: u32 = 1;
+pub const PT_DYNAMIC: u32 = 2;
+pub const PT_INTERP: u32 = 3;
+
+/// One entry of the program header table.
+pub const Phdr = struct { ptype: u32, flags: u32, offset: u64, vaddr: u64, filesz: u64, memsz: u64 };
+
+/// What `readProgramHeaders` reads of an executable or shared object.
+pub const Image = struct {
+    etype: u16,
+    machine: u16,
+    entry: u64,
+    phdrs: []const Phdr,
+    /// The PT_INTERP path, when the table has one.
+    interp: ?[]const u8 = null,
+    /// A PT_DYNAMIC segment is present.
+    has_dynamic: bool = false,
+    /// The DT_NEEDED names of the PT_DYNAMIC segment, in order.
+    needed: []const []const u8 = &.{},
+};
+
+/// The address `vaddr` of a loaded image as an offset in the file, through the
+/// PT_LOAD segment that holds it; null when no segment does.
+fn fileOffset(phdrs: []const Phdr, vaddr: u64) ?u64 {
+    for (phdrs) |p| {
+        if (p.ptype != PT_LOAD or vaddr < p.vaddr) continue;
+        const rel = vaddr - p.vaddr;
+        if (rel < p.filesz) return std.math.add(u64, p.offset, rel) catch null;
+    }
+    return null;
+}
+
+fn segment(b: []const u8, offset: u64, size: u64) Error![]const u8 {
+    if (offset > b.len or b.len - offset < size) return bad("a segment lies outside the file");
+    return b[@intCast(offset)..][0..@intCast(size)];
+}
+
+/// The ELF header and the program header table of a 64-bit little-endian
+/// file of any type, with the PT_INTERP path and the DT_NEEDED names. The
+/// section headers are not read (a linked program may have none): the
+/// dynamic segment is found through its program header, and its string
+/// table through DT_STRTAB (a virtual address) mapped back to the file by the
+/// PT_LOAD segment holding it, as the dynamic loader finds it, sized by
+/// DT_STRSZ when the section has one.
+pub fn readProgramHeaders(alloc: Alloc, b: []const u8) !Image {
+    if (b.len < 4 or !std.mem.eql(u8, b[0..4], "\x7fELF")) return bad("not an ELF file");
+    if (b.len < 6 or b[4] != 2 or b[5] != 1) return bad("not 64-bit little-endian ELF");
+    const phoff = try rd(u64, b, 32);
+    const phentsize = try rd(u16, b, 54);
+    const phnum = try rd(u16, b, 56);
+    if (phnum > 0 and phentsize != 56) return bad("program headers are not 56 bytes");
+    var out = Image{
+        .etype = try rd(u16, b, 16),
+        .machine = try rd(u16, b, 18),
+        .entry = try rd(u64, b, 24),
+        .phdrs = &.{},
+    };
+    const phdrs = try alloc.alloc(Phdr, phnum);
+    for (phdrs, 0..) |*p, i| {
+        const h = std.math.add(usize, @intCast(std.math.cast(usize, phoff) orelse return bad("a header lies outside the file")), i * 56) catch return bad("a header lies outside the file");
+        p.* = .{
+            .ptype = try rd(u32, b, h),
+            .flags = try rd(u32, b, h + 4),
+            .offset = try rd(u64, b, h + 8),
+            .vaddr = try rd(u64, b, h + 16),
+            .filesz = try rd(u64, b, h + 32),
+            .memsz = try rd(u64, b, h + 40),
+        };
+    }
+    out.phdrs = phdrs;
+    for (phdrs) |p| switch (p.ptype) {
+        PT_INTERP => {
+            const seg = try segment(b, p.offset, p.filesz);
+            out.interp = try cstr(seg, 0);
+        },
+        PT_DYNAMIC => {
+            out.has_dynamic = true;
+            const raw = try segment(b, p.offset, p.filesz);
+            var strtab: ?u64 = null;
+            var strsz: ?u64 = null;
+            var names = std.ArrayList(u64).empty;
+            var k: usize = 0;
+            while (k + 16 <= raw.len) : (k += 16) {
+                const tag = try rd(u64, raw, k);
+                const val = try rd(u64, raw, k + 8);
+                switch (tag) {
+                    DT_NULL => break,
+                    DT_NEEDED => try names.append(alloc, val),
+                    DT_STRTAB => strtab = val,
+                    DT_STRSZ => strsz = val,
+                    else => {},
+                }
+            }
+            if (names.items.len == 0) continue;
+            const at = strtab orelse return bad("a dynamic section with DT_NEEDED has no DT_STRTAB");
+            const off = fileOffset(phdrs, at) orelse return bad("DT_STRTAB lies in no loadable segment");
+            const size = strsz orelse (if (off <= b.len) b.len - off else 0);
+            const tab = try segment(b, off, size);
+            var list = std.ArrayList([]const u8).empty;
+            for (names.items) |n| try list.append(alloc, try cstr(tab, n));
+            out.needed = try list.toOwnedSlice(alloc);
+        },
+        else => {},
+    };
+    return out;
 }

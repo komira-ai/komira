@@ -263,11 +263,17 @@ and 60 (`//:buck2_farm_cases` holds every step to a bound under the job's).
 
 The tool step fails when a `Commands:` summary line says `local:` anything
 but `0`, when the log ends a failed run (`BUILD FAILED`, `BXL FAILED`), or when
-there is no summary line although the run used the network. A run that executed
-no action (everything cached, or a query-only bxl script) prints no summary line
-at all, only `Network: up 0B  down 0B`, and passes on that line. `build` and
-`bxl` print the same summary. The caller builds the tool first, on the farm, and passes
-its path as `assert-remote`. That build, and the few other `./buck2` steps
+there is no summary line and the log does not show that no build action ran.
+`build`, `bxl` and `test` print the same summary, and it counts every action that
+ran locally. A run that touched no build action prints no summary line and no
+`Cache hits:` line. A build of that kind prints `Network: up 0B  down 0B` and
+passes on that line; a build with no summary that used the network fails. A test
+run of that kind passes on its `Tests finished:` line and a bxl run on its
+`BXL SUCCEEDED` and `Network:` lines, even when they moved bytes: a test run looks
+its results up in the farm's cache, and a bxl script that only configures and
+analyses sent bytes and ran no action on a change that added source files.
+The caller builds the tool first, on the farm, and passes its path as
+`assert-remote`. That build, and the few other `./buck2` steps
 that do not go through the action (pr.yml's build of its change tool, for
 one), run buck2 once too. The cases are recorded buck2 output
 (`//tools/build/ci:assert_remote_unit`; `//tools/build/ci:farm_run_unit`, the command
@@ -869,8 +875,9 @@ then-current `main`. Nothing is half-done, because the replaced run never starte
 
 kci, the build and deploy CLI the repository once had, was retired and removed: no workflow runs it.
 The `kci_*` libraries are not release members: `release/artifacts.textproto` and the release set list none and their
-source is deleted. Their names stay reserved on the prod registry (`release/prod_claimed_names.txt`) as global
-(flat) names: the prune of the flat names kept them, and prod has no `komira-ai/kci_*` package.
+source is deleted. Their names are reserved in `release/prod_claimed_names.txt` only: the prod registry serves no
+`kci_*` package. Their global (flat) names were taken down like the other flat names, prod refuses a new flat name,
+and prod has no `komira-ai/kci_*` package, which only a member of the `komira-ai` namespace can create.
 
 ### The mopm jobs
 
@@ -973,9 +980,9 @@ release/prod_claimed_names.txt: claim it on the prod registry first, then add it
 A maintainer adds a name to the file only after claiming it on the prod registry, in the pull request that adds the
 member or ahead of it: names claimed for libraries not published yet (each with its row in `release/UNPUBLISHED.md`)
 are listed too, and the check accepts a name no member has. The file keeps the names of deleted packages (the
-`kci_*` libraries), whose names stay reserved as flat names, and refuses the dropping of one of them, an unsorted or repeated line, and an empty file. It is a
-committed claim, not a live read: it does not notice a claim the registry lost, and `prod-stage` stays the
-last word.
+`kci_*` libraries), whose names are reserved in the file only, and refuses the dropping of one of them, an unsorted
+or repeated line, and an empty file. It is a committed claim, not a live read: it does not notice a claim the
+registry lost, and `prod-stage` stays the last word.
 
 **Every library not published says why.** Every Mojo library under `src/` (a directory with a `BUCK` file and a
 `.mojo` file outside its `tests/`) is either a member or has a row in
@@ -1854,8 +1861,8 @@ kept, so two runs never publish at once.
 | `test` | `build` | `contents: read`, `id-token: write` (the tailnet only) | on the farm: downloads the two artifacts, builds `//release:npm_packages[npm_set.json]` again with the build job's stamp and the release values, and runs `npm_smoke verify --built`: the kept directory is its record, and the record is the one this stamp builds, so the tarballs the install test installs (built from the same stamp, reproducible) are the kept ones. Then builds `//node:install_test` with the same stamp: npm installs the tarballs into an empty project and the package's tests import it by its name, on Node.js 22, 24 and 26. Then `//node/docs/tasks:install_from_registry` with the same stamp: the same tarballs served by a loopback registry, `npm install @komira-ai/komira` in an empty folder, and every TypeScript task example run there and held to its expected output. No npm identity. |
 | `build-macos-arm64` | `build` | `contents: read`, `id-token: write` (the tailnet only) | on the farm with its macOS workers, beside `test`, with the build job's stamp ([below](#the-macos-package-in-npmyml)): builds `//node:install_test_macos_arm64` and `//node/docs/tasks:install_from_registry_macos_arm64` for darwin-arm64, then `//release:npm_packages_macos_arm64` (with the release values as well), holds the directory to its record (`npm_smoke verify`), and keeps it as `npm-set-macos-arm64-<sha>` for 14 days. No npm identity. |
 | `publish` | `npm` | `contents: read`, `id-token: write` (trusted publishing) | only when `build`'s output `publish` is `true`, after `build` and `test` passed and `build-macos-arm64` ended, whatever its result (a cancelled run publishes nothing); no checkout, no farm, no build, no token. Downloads the set with the macOS package (`npm-set-macos-arm64-<sha>`) when `build-macos-arm64` succeeded and the set without it (`npm-set-<sha>`) otherwise, and the tools, and runs `npm_smoke publish`: holds the directory to `npm_set.json` again, then, for each platform package and last the main package (which names them in its `optionalDependencies`), asks the registry for that version and runs `npm publish <file> --access public --tag next` when it is absent. |
-| `smoke` | none | none | only when `publish` ran and succeeded, with the set `publish` took (its output `set`); no checkout, no identity. Runs `npm_smoke smoke`: waits until the registry serves every package of the set at the set's version (`npm view <name>@<version> version`, asked every 30 seconds for at most 10 minutes, since npmjs.com serves a version some minutes after its publish; a package not served by then fails the job, naming it and npm's last answer), then installs `@komira-ai/komira` at exactly that version from the registry into an empty project (`npm install --ignore-scripts --engine-strict --prefer-online`, tried up to five times, 30 seconds apart), holds the `integrity` npm recorded in `package-lock.json` for each package to `npm_set.json`, and, with no step between, runs `SELECT 1 AS n` through the installed package, which must print the set's version, `n` and `1`. The one job whose test reaches the network, and it reaches only the npm registry. |
-| `staged-test` | `build` | `contents: read`, `id-token: write` (the tailnet only) | only when `publish` ran and succeeded, with the set `publish` took. On the runner, `npm_smoke fetch` waits, as `smoke` does, until the registry serves every package of the set at its version, then downloads every package of it at its version from the registry by name into `node/docs/tasks/npmjs/` of the checkout, each held to `npm_set.json`; then, on the farm, `//node/docs/tasks:install_from_npmjs`: those bytes served by a loopback registry, `npm install @komira-ai/komira` in an empty folder, and every TypeScript task example run there and held to its expected output ([below](#staged-then-latest)). No npm identity. |
+| `smoke` | none | none | only when `publish` ran and succeeded, with the set `publish` took (its output `set`); no checkout, no identity. Runs `npm_smoke smoke`: waits until the registry serves every package of the set at the set's version and its tarball (`npm view <name>@<version> version`, then, once that names the version, `npm pack <name>@<version> --dry-run`, which downloads the tarball with an npm cache of its own and writes nothing; asked every 30 seconds for at most 10 minutes, since npmjs.com serves a version some minutes after its publish and can list it minutes before its tarball answers, when an install would skip the platform package; a package not served by then fails the job, naming it and npm's last answer), then installs `@komira-ai/komira` at exactly that version from the registry into an empty project (`npm install --ignore-scripts --engine-strict --prefer-online`, tried up to five times, 30 seconds apart), holds the `integrity` npm recorded in `package-lock.json` for each package to `npm_set.json`, and, with no step between, runs `SELECT 1 AS n` through the installed package, which must print the set's version, `n` and `1`. The one job whose test reaches the network, and it reaches only the npm registry. |
+| `staged-test` | `build` | `contents: read`, `id-token: write` (the tailnet only) | only when `publish` ran and succeeded, with the set `publish` took. On the runner, `npm_smoke fetch` waits, as `smoke` does, until the registry serves every package of the set at its version and its tarball, then downloads every package of it at its version from the registry by name into `node/docs/tasks/npmjs/` of the checkout, each held to `npm_set.json`; then, on the farm, `//node/docs/tasks:install_from_npmjs`: those bytes served by a loopback registry, `npm install @komira-ai/komira` in an empty folder, and every TypeScript task example run there and held to its expected output ([below](#staged-then-latest)). No npm identity. |
 | `staged-test-macos-arm64` | `build` | `contents: read`, `id-token: write` (the tailnet only) | the same on the farm's macOS workers (`//node/docs/tasks:install_from_npmjs_macos_arm64`, for darwin-arm64), only when `build-macos-arm64` succeeded as well, so the set `publish` took names the macOS package. No npm identity. |
 | `promote` | `npm` | `contents: read`, `id-token: write` (trusted publishing) | only when `smoke`, `staged-test` and `staged-test-macos-arm64` succeeded; no checkout, no farm, no build, no token. Runs `npm_smoke promote` on the set `publish` took: for each platform package and last the main package, the registry must hold the version with the set's integrity; a package whose `latest` names it already is not tagged again, one whose `latest` names a newer version stops the job, and otherwise `npm dist-tag add <name>@<version> latest`. |
 
@@ -1965,9 +1972,11 @@ the release.
    ([fetch.zig](../release/ci/npm_smoke/fetch.zig)) runs `npm pack <name>@<version>` for every package of the
    set `publish` took (npm resolves the name on the registry and holds the download to the registry's
    `dist.integrity`), after it has waited, as `smoke` does, until the registry serves every package of the
-   set at the version (`npm view <name>@<version> version`, asked every 30 seconds for at most 10 minutes; a
-   package not served by then fails the job, naming it, and nothing is downloaded); each download is tried up
-   to five times 30 seconds apart should the registry still lag, and it writes the
+   set at the version and its tarball (`npm view <name>@<version> version`, then `npm pack <name>@<version>
+   --dry-run` once the version is listed, since the registry can list a version minutes before its tarball
+   answers; asked every 30 seconds for at most 10 minutes; a package not served by then fails the job, naming
+   it, and nothing is downloaded); each download is tried up to five times 30 seconds apart should it still
+   fail, and it writes the
    tarballs into `node/docs/tasks/npmjs/` only when each has the set's SHA-256 and integrity, the bytes the
    `test` and macOS jobs built and tested. Then `//node/docs/tasks:install_from_npmjs` (or
    `:install_from_npmjs_macos_arm64` for darwin-arm64, on a macOS worker) serves those tarballs and the pinned

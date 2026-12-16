@@ -2,63 +2,7 @@
 
 In SQL, `UNPIVOT (score FOR quarter IN (q1, q2, q3))` turns the listed columns into a name column and a value column; on the pandas-shaped frame call `df.melt(id_vars=..., var_name=..., value_name=...)`, and on `komira.pl` `lf.unpivot(on, index=..., variable_name=..., value_name=...)`.
 
-<!-- include example.py -->
-```python
-from pathlib import Path
-
-import komira
-from komira import pl
-
-Path("scores.csv").write_text(
-    "name,q1,q2,q3\n"
-    "Ana,10,20,30\n"
-    "Bo,5,,7\n"
-    "Cy,1,2,3\n"
-)
-
-# SQL UNPIVOT: one row per name and quarter; a NULL score is left out.
-with komira.Session() as s:
-    s.register_csv("scores", "scores.csv")
-    long = s.sql(
-        "SELECT * FROM scores UNPIVOT (score FOR quarter IN (q1, q2, q3))"
-        " ORDER BY name, quarter"
-    )
-    print(long.to_arrow().to_pylist())
-
-    # The same rows by hand: one SELECT per column, stacked with UNION ALL,
-    # which keeps the NULL score.
-    long = s.sql(
-        "SELECT name, 'q1' AS quarter, q1 AS score FROM scores"
-        " UNION ALL SELECT name, 'q2', q2 FROM scores"
-        " UNION ALL SELECT name, 'q3', q3 FROM scores"
-        " ORDER BY name, quarter"
-    )
-    print(long.to_arrow().to_pylist())
-
-# pandas-shaped: melt, every column not in id_vars becoming rows.
-df = komira.read_csv("scores.csv")
-long = df.melt(id_vars=["name"], var_name="quarter", value_name="score")
-print(long.sort_values(["name", "quarter"]).materialize().to_arrow().to_pylist())
-
-# polars-shaped: unpivot, the same with polars' names.
-lf = pl.scan_csv("scores.csv")
-long = lf.unpivot(["q1", "q2", "q3"], index="name", variable_name="quarter", value_name="score")
-print(long.sort("name", "quarter").collect().to_arrow().to_pylist())
-
-# Without the missing scores: drop the rows whose score is missing.
-print(long.drop_nulls("score").sort("name", "quarter").collect().to_arrow().to_pylist())
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-[{'name': 'Ana', 'quarter': 'q1', 'score': 10}, {'name': 'Ana', 'quarter': 'q2', 'score': 20}, {'name': 'Ana', 'quarter': 'q3', 'score': 30}, {'name': 'Bo', 'quarter': 'q1', 'score': 5}, {'name': 'Bo', 'quarter': 'q3', 'score': 7}, {'name': 'Cy', 'quarter': 'q1', 'score': 1}, {'name': 'Cy', 'quarter': 'q2', 'score': 2}, {'name': 'Cy', 'quarter': 'q3', 'score': 3}]
-[{'name': 'Ana', 'quarter': 'q1', 'score': 10}, {'name': 'Ana', 'quarter': 'q2', 'score': 20}, {'name': 'Ana', 'quarter': 'q3', 'score': 30}, {'name': 'Bo', 'quarter': 'q1', 'score': 5}, {'name': 'Bo', 'quarter': 'q2', 'score': None}, {'name': 'Bo', 'quarter': 'q3', 'score': 7}, {'name': 'Cy', 'quarter': 'q1', 'score': 1}, {'name': 'Cy', 'quarter': 'q2', 'score': 2}, {'name': 'Cy', 'quarter': 'q3', 'score': 3}]
-[{'name': 'Ana', 'quarter': 'q1', 'score': 10}, {'name': 'Ana', 'quarter': 'q2', 'score': 20}, {'name': 'Ana', 'quarter': 'q3', 'score': 30}, {'name': 'Bo', 'quarter': 'q1', 'score': 5}, {'name': 'Bo', 'quarter': 'q2', 'score': None}, {'name': 'Bo', 'quarter': 'q3', 'score': 7}, {'name': 'Cy', 'quarter': 'q1', 'score': 1}, {'name': 'Cy', 'quarter': 'q2', 'score': 2}, {'name': 'Cy', 'quarter': 'q3', 'score': 3}]
-[{'name': 'Ana', 'quarter': 'q1', 'score': 10}, {'name': 'Ana', 'quarter': 'q2', 'score': 20}, {'name': 'Ana', 'quarter': 'q3', 'score': 30}, {'name': 'Bo', 'quarter': 'q1', 'score': 5}, {'name': 'Bo', 'quarter': 'q2', 'score': None}, {'name': 'Bo', 'quarter': 'q3', 'score': 7}, {'name': 'Cy', 'quarter': 'q1', 'score': 1}, {'name': 'Cy', 'quarter': 'q2', 'score': 2}, {'name': 'Cy', 'quarter': 'q3', 'score': 3}]
-[{'name': 'Ana', 'quarter': 'q1', 'score': 10}, {'name': 'Ana', 'quarter': 'q2', 'score': 20}, {'name': 'Ana', 'quarter': 'q3', 'score': 30}, {'name': 'Bo', 'quarter': 'q1', 'score': 5}, {'name': 'Bo', 'quarter': 'q3', 'score': 7}, {'name': 'Cy', 'quarter': 'q1', 'score': 1}, {'name': 'Cy', 'quarter': 'q2', 'score': 2}, {'name': 'Cy', 'quarter': 'q3', 'score': 3}]
-```
+The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 

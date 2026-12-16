@@ -1,3 +1,4 @@
+load("@komira//tools/build/one_definition:libraries.bzl", "third_party_archive")
 load("@komira//tools/build/mojo:archive.bzl", "archive_files")
 load("@komira//tools/build/mojo:cxx.bzl", "staged_files")
 load("@komira//tools/build/mojo:download.bzl", "pinned_file")
@@ -10,12 +11,7 @@ load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64")
 # welded tests of //src/tests/conformance/komira_git_conformance and into
 # nothing that ships. Nothing of it is committed here: the archive is fetched
 # at build time and checked against its sha256.
-pinned_file(
-    name = "sha1collisiondetection-stable-v1.0.3.tar.gz",
-    url = "https://github.com/cr-marcstevens/sha1collisiondetection/archive/refs/tags/stable-v1.0.3.tar.gz",
-    sha256 = "77a1c2b2a4fbe4f78de288fa4831ca63938c3cb84a73a92c79f436238bd9ac07",
-    size_bytes = 780306,
-)
+pinned_file(**third_party_archive("third_party/sha1collisiondetection"))
 
 archive_files(
     name = "src",

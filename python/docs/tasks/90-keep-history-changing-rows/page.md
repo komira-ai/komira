@@ -1,6 +1,6 @@
 # How do I keep history of changing rows (slowly changing dimension)?
 
-Build the history rows in SQL with komira (`lag` finds each change, `lead` gives each version its end day), take them as Arrow, and store them with the database's own driver; `sqlite3` ships with Python.
+Build the history rows in SQL with komira (`lag` finds each change, `lead` gives each version its end day), take them as Arrow, store them with the database's own driver (`sqlite3` ships with Python), and read the table back with `komira.read_sql_table`.
 
 <!-- include example.py -->
 ```python
@@ -51,7 +51,9 @@ db.execute("CREATE TABLE tier_history (customer INTEGER, tier INTEGER, valid_fro
 db.executemany("INSERT INTO tier_history VALUES (:customer, :tier, :valid_from, :valid_to)", history)
 db.commit()
 
-for row in db.execute("SELECT * FROM tier_history ORDER BY customer, valid_from"):
+# komira reads the history table back from the database file.
+history_back = komira.read_sql_table("tier_history", "sqlite:///history.db")
+for row in history_back.sort_values(["customer", "valid_from"]).materialize().to_arrow().to_pylist():
     print(row)
 print("current:", db.execute("SELECT customer, tier FROM tier_history WHERE valid_to IS NULL ORDER BY customer").fetchall())
 as_of = 20260903
@@ -67,12 +69,12 @@ Output:
 
 <!-- include expected_output.txt -->
 ```text
-(1, 1, 20260901, 20260903)
-(1, 2, 20260903, 20260905)
-(1, 3, 20260905, None)
-(2, 1, 20260901, None)
-(3, 2, 20260902, 20260904)
-(3, 1, 20260904, None)
+{'customer': 1, 'tier': 1, 'valid_from': 20260901, 'valid_to': 20260903}
+{'customer': 1, 'tier': 2, 'valid_from': 20260903, 'valid_to': 20260905}
+{'customer': 1, 'tier': 3, 'valid_from': 20260905, 'valid_to': None}
+{'customer': 2, 'tier': 1, 'valid_from': 20260901, 'valid_to': None}
+{'customer': 3, 'tier': 2, 'valid_from': 20260902, 'valid_to': 20260904}
+{'customer': 3, 'tier': 1, 'valid_from': 20260904, 'valid_to': None}
 current: [(1, 3), (2, 1), (3, 1)]
 as of 20260903 [(1, 2), (2, 1), (3, 2)]
 ```
@@ -81,7 +83,7 @@ as of 20260903 [(1, 2), (2, 1), (3, 2)]
 
 - This is the type 2 form of a slowly changing dimension: one row per version of a customer, with the day it began (`valid_from`) and the day the next version began (`valid_to`, NULL for the current one). A point-in-time question is then a range test on those two columns, as the last line of the output shows.
 - komira computes the versions from the whole snapshot log each run. `lag(tier)` is NULL on a customer's first snapshot and differs from `tier` where the tier changed; the `WHERE` keeps those rows only, and `lead(day_key)` over the kept rows is the start of the next version. The window functions are those of rank 77.
-- komira cannot read the history table back from the database (komira-ai/komira#2334) or change it (komira-ai/komira#2335), so the history is rebuilt from the log rather than extended in place by closing the current row and adding a new one. The driver stores the result.
+- komira reads the history table back from a SQLite file with `komira.read_sql_table` (Postgres and MySQL are not read yet: komira-ai/komira#2334). It cannot change the table (komira-ai/komira#2335), so the history is rebuilt from the log rather than extended in place by closing the current row and adding a new one. The driver stores the result.
 - komira cannot yet write the rows itself: `probe_native_update.py` beside this page tries `UPDATE` through komira and must fail with the line in `probe_native_update.error.txt`. The day it runs, this page's check goes red, and the page and the catalogue status change with it.
 - The days are integers of the form YYYYMMDD, which sort and compare as days do. A DATE column cannot be the argument of `lag` or `lead` yet (the lowering refuses it with `LOWERING_WINDOW_UNSERVED`; integer, float and text columns are served), which is why the days are integers.
 
@@ -91,4 +93,5 @@ as of 20260903 [(1, 2), (2, 1), (3, 2)]
 - How do I upsert rows into a database table? (rank 85, gap; no page yet)
 - How do I append rows to an existing database table? (rank 88, gap; no page yet)
 - How do I read a JSON file and write the records to a database? (rank 22, partial)
+- [How do I read a whole table from Postgres, MySQL or SQLite?](../86-read-whole-table-postgres-mysql-sqlite/page.md) (rank 86, partial)
 - How do I compare two datasets and show the differences? (rank 70, works)

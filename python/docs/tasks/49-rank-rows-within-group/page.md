@@ -2,60 +2,7 @@
 
 In SQL use `RANK()`, `DENSE_RANK()` or `ROW_NUMBER()` with `OVER (PARTITION BY ... ORDER BY ...)`; in the pandas-shaped frame use `groupby(key)[column].rank(method="min")` or `method="dense"`.
 
-<!-- include example.py -->
-```python
-from pathlib import Path
-
-import komira
-
-Path("sales.csv").write_text(
-    "rep,region,amount\n"
-    "ana,north,100\n"
-    "bo,north,100\n"
-    "cy,north,70\n"
-    "di,south,90\n"
-    "ed,south,40\n"
-)
-
-# SQL: window functions over a partition. RANK leaves a gap after a tie,
-# DENSE_RANK does not, ROW_NUMBER numbers the rows without ties.
-with komira.Session() as s:
-    s.register_csv("sales", "sales.csv")
-    over = "OVER (PARTITION BY region ORDER BY amount DESC"
-    sql = (
-        "SELECT region, rep, amount,"
-        f" RANK() {over}) AS rnk,"
-        f" DENSE_RANK() {over}) AS dense,"
-        f" ROW_NUMBER() {over}, rep) AS rn"
-        " FROM sales ORDER BY region, rn"
-    )
-    for row in s.sql(sql).to_arrow().to_pylist():
-        print(row)
-
-# pandas-shaped: groupby(...).rank, with the tie method named.
-df = komira.read_csv("sales.csv")
-df["rnk"] = df.groupby("region")["amount"].rank(method="min", ascending=False)
-df["dense"] = df.groupby("region")["amount"].rank(method="dense", ascending=False)
-out = df.sort_values(["region", "rep"]).materialize().to_arrow()
-for row in out.to_pylist():
-    print(row)
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-{'region': 'north', 'rep': 'ana', 'amount': 100, 'rnk': 1, 'dense': 1, 'rn': 1}
-{'region': 'north', 'rep': 'bo', 'amount': 100, 'rnk': 1, 'dense': 1, 'rn': 2}
-{'region': 'north', 'rep': 'cy', 'amount': 70, 'rnk': 3, 'dense': 2, 'rn': 3}
-{'region': 'south', 'rep': 'di', 'amount': 90, 'rnk': 1, 'dense': 1, 'rn': 1}
-{'region': 'south', 'rep': 'ed', 'amount': 40, 'rnk': 2, 'dense': 2, 'rn': 2}
-{'rep': 'ana', 'region': 'north', 'amount': 100, 'rnk': 1.0, 'dense': 1.0}
-{'rep': 'bo', 'region': 'north', 'amount': 100, 'rnk': 1.0, 'dense': 1.0}
-{'rep': 'cy', 'region': 'north', 'amount': 70, 'rnk': 3.0, 'dense': 2.0}
-{'rep': 'di', 'region': 'south', 'amount': 90, 'rnk': 1.0, 'dense': 1.0}
-{'rep': 'ed', 'region': 'south', 'amount': 40, 'rnk': 2.0, 'dense': 2.0}
-```
+The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 
