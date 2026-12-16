@@ -11,16 +11,23 @@
 # API reference documents: an instance launched (on demand and spot),
 # found by tag, terminated; a spot request read and cancelled; the VPCs,
 # subnets and security groups of an account read; a security group
-# created, opened, closed and deleted.
+# created, opened, closed and deleted; the instance types of a region and where
+# they are offered, the spot price history, and capacity blocks and reservations
+# read and bought.
 from aws_ec2.aws_ec2 import (
     EC2_API_VERSION,
     EC2AuthorizeSecurityGroupIngressRequest,
     EC2CancelSpotInstanceRequestsRequest,
     EC2CreateSecurityGroupRequest,
     EC2DeleteSecurityGroupRequest,
+    EC2DescribeCapacityBlockOfferingsRequest,
+    EC2DescribeCapacityReservationsRequest,
+    EC2DescribeInstanceTypeOfferingsRequest,
+    EC2DescribeInstanceTypesRequest,
     EC2DescribeInstancesRequest,
     EC2DescribeSecurityGroupsRequest,
     EC2DescribeSpotInstanceRequestsRequest,
+    EC2DescribeSpotPriceHistoryRequest,
     EC2DescribeSubnetsRequest,
     EC2DescribeVpcsRequest,
     EC2Filter,
@@ -28,6 +35,7 @@ from aws_ec2.aws_ec2 import (
     EC2InstanceMarketOptionsRequest,
     EC2IpPermission,
     EC2IpRange,
+    EC2PurchaseCapacityBlockRequest,
     EC2RevokeSecurityGroupIngressRequest,
     EC2RunInstancesRequest,
     EC2SpotMarketOptions,
@@ -39,11 +47,17 @@ from aws_ec2.aws_ec2 import (
     build_cancel_spot_instance_requests_request,
     build_create_security_group_request,
     build_delete_security_group_request,
+    build_describe_capacity_block_offerings_request,
+    build_describe_capacity_reservations_request,
+    build_describe_instance_type_offerings_request,
+    build_describe_instance_types_request,
     build_describe_instances_request,
     build_describe_security_groups_request,
     build_describe_spot_instance_requests_request,
+    build_describe_spot_price_history_request,
     build_describe_subnets_request,
     build_describe_vpcs_request,
+    build_purchase_capacity_block_request,
     build_revoke_security_group_ingress_request,
     build_run_instances_request,
     build_terminate_instances_request,
@@ -351,6 +365,198 @@ def test_delete_security_group() raises:
     )
 
 
+def test_describe_instance_types_paged() raises:
+    var input = EC2DescribeInstanceTypesRequest()
+    var types: List[String] = ["g5.xlarge", "m7i.large"]
+    input.set_instance_types(types^)
+    input.set_max_results(Int32(20))
+    input.set_next_token(String("eyJ2IjoyfQ=="))
+    # The list is `InstanceType.<i>` (locationName InstanceType), ahead of
+    # the paging members.
+    assert_equal(
+        _body(build_describe_instance_types_request(input), String("DescribeInstanceTypes")),
+        "&InstanceType.1=g5.xlarge&InstanceType.2=m7i.large&MaxResults=20&NextToken=eyJ2IjoyfQ%3D%3D",
+    )
+
+
+def test_describe_instance_types_filtered() raises:
+    var input = EC2DescribeInstanceTypesRequest()
+    var filters = List[EC2Filter]()
+    var values: List[String] = ["spot", "on-demand"]
+    filters.append(_filter(String("supported-usage-class"), values^))
+    input.set_filters(filters^)
+    input.set_include_unsupported_in_region(True)
+    assert_equal(
+        _body(build_describe_instance_types_request(input), String("DescribeInstanceTypes")),
+        "&Filter.1.Name=supported-usage-class&Filter.1.Value.1=spot&Filter.1.Value.2=on-demand"
+        + "&IncludeUnsupportedInRegion=true",
+    )
+
+
+def test_describe_instance_types_no_input() raises:
+    assert_equal(
+        _body(build_describe_instance_types_request(EC2DescribeInstanceTypesRequest()), String("DescribeInstanceTypes")),
+        "",
+    )
+
+
+def test_describe_instance_type_offerings() raises:
+    var input = EC2DescribeInstanceTypeOfferingsRequest()
+    input.set_location_type(String("availability-zone"))
+    var filters = List[EC2Filter]()
+    var values: List[String] = ["g5.xlarge"]
+    filters.append(_filter(String("instance-type"), values^))
+    input.set_filters(filters^)
+    assert_equal(
+        _body(build_describe_instance_type_offerings_request(input), String("DescribeInstanceTypeOfferings")),
+        "&LocationType=availability-zone&Filter.1.Name=instance-type&Filter.1.Value.1=g5.xlarge",
+    )
+
+
+def test_describe_instance_type_offerings_paged() raises:
+    var input = EC2DescribeInstanceTypeOfferingsRequest()
+    input.set_max_results(Int32(100))
+    input.set_next_token(String("tok/1"))
+    assert_equal(
+        _body(build_describe_instance_type_offerings_request(input), String("DescribeInstanceTypeOfferings")),
+        "&MaxResults=100&NextToken=tok%2F1",
+    )
+    assert_equal(
+        _body(
+            build_describe_instance_type_offerings_request(EC2DescribeInstanceTypeOfferingsRequest()),
+            String("DescribeInstanceTypeOfferings"),
+        ),
+        "",
+    )
+
+
+def test_describe_spot_price_history() raises:
+    var input = EC2DescribeSpotPriceHistoryRequest()
+    # 2026-10-01T00:00:00Z: an ec2 timestamp is ISO 8601, its colons encoded.
+    input.set_start_time(Float64(1790812800))
+    var types: List[String] = ["g5.xlarge", "m7i.large"]
+    input.set_instance_types(types^)
+    var products: List[String] = ["Linux/UNIX", "Linux/UNIX (Amazon VPC)"]
+    input.set_product_descriptions(products^)
+    input.set_availability_zone(String("us-east-1a"))
+    input.set_max_results(Int32(50))
+    input.set_next_token(String("eyJ2IjoyfQ=="))
+    assert_equal(
+        _body(build_describe_spot_price_history_request(input), String("DescribeSpotPriceHistory")),
+        "&StartTime=2026-10-01T00%3A00%3A00Z"
+        + "&InstanceType.1=g5.xlarge&InstanceType.2=m7i.large"
+        + "&ProductDescription.1=Linux%2FUNIX&ProductDescription.2=Linux%2FUNIX%20%28Amazon%20VPC%29"
+        + "&AvailabilityZone=us-east-1a&MaxResults=50&NextToken=eyJ2IjoyfQ%3D%3D",
+    )
+
+
+def test_describe_spot_price_history_window() raises:
+    var input = EC2DescribeSpotPriceHistoryRequest()
+    input.set_start_time(Float64(1790812800))
+    input.set_end_time(Float64(1790899200))
+    assert_equal(
+        _body(build_describe_spot_price_history_request(input), String("DescribeSpotPriceHistory")),
+        "&StartTime=2026-10-01T00%3A00%3A00Z&EndTime=2026-10-02T00%3A00%3A00Z",
+    )
+    assert_equal(
+        _body(
+            build_describe_spot_price_history_request(EC2DescribeSpotPriceHistoryRequest()),
+            String("DescribeSpotPriceHistory"),
+        ),
+        "",
+    )
+
+
+def test_describe_capacity_block_offerings() raises:
+    # CapacityDurationHours is required; it sits where the model declares it,
+    # after the date range and before the paging members.
+    var input = EC2DescribeCapacityBlockOfferingsRequest(Int32(48))
+    input.set_instance_type(String("p5.48xlarge"))
+    input.set_instance_count(Int32(2))
+    input.set_start_date_range(Float64(1790812800))
+    input.set_end_date_range(Float64(1790899200))
+    input.set_next_token(String("eyJ2IjoyfQ=="))
+    input.set_max_results(Int32(10))
+    assert_equal(
+        _body(build_describe_capacity_block_offerings_request(input), String("DescribeCapacityBlockOfferings")),
+        "&InstanceType=p5.48xlarge&InstanceCount=2"
+        + "&StartDateRange=2026-10-01T00%3A00%3A00Z&EndDateRange=2026-10-02T00%3A00%3A00Z"
+        + "&CapacityDurationHours=48&NextToken=eyJ2IjoyfQ%3D%3D&MaxResults=10",
+    )
+
+
+def test_describe_capacity_block_offerings_required_only() raises:
+    assert_equal(
+        _body(
+            build_describe_capacity_block_offerings_request(EC2DescribeCapacityBlockOfferingsRequest(Int32(24))),
+            String("DescribeCapacityBlockOfferings"),
+        ),
+        "&CapacityDurationHours=24",
+    )
+
+
+def test_purchase_capacity_block() raises:
+    var input = EC2PurchaseCapacityBlockRequest(String("cbr-0123456789abcdef0"), String("Linux/UNIX"))
+    var tag = EC2Tag()
+    tag.set_key(String("komira-placement"))
+    tag.set_value(String("p-1"))
+    var tags = List[EC2Tag]()
+    tags.append(tag^)
+    var spec = EC2TagSpecification()
+    spec.set_resource_type(String("capacity-reservation"))
+    spec.set_tags(tags^)
+    var specs = List[EC2TagSpecification]()
+    specs.append(spec^)
+    input.set_tag_specifications(specs^)
+    # The tag specifications come before the two required members.
+    assert_equal(
+        _body(build_purchase_capacity_block_request(input), String("PurchaseCapacityBlock")),
+        "&TagSpecification.1.ResourceType=capacity-reservation"
+        "&TagSpecification.1.Tag.1.Key=komira-placement&TagSpecification.1.Tag.1.Value=p-1"
+        "&CapacityBlockOfferingId=cbr-0123456789abcdef0&InstancePlatform=Linux%2FUNIX",
+    )
+
+
+def test_purchase_capacity_block_required_only() raises:
+    var input = EC2PurchaseCapacityBlockRequest(String("cbr-0123456789abcdef0"), String("Linux/UNIX"))
+    assert_equal(
+        _body(build_purchase_capacity_block_request(input), String("PurchaseCapacityBlock")),
+        "&CapacityBlockOfferingId=cbr-0123456789abcdef0&InstancePlatform=Linux%2FUNIX",
+    )
+    input.set_dry_run(True)
+    assert_equal(
+        _body(build_purchase_capacity_block_request(input), String("PurchaseCapacityBlock")),
+        "&DryRun=true&CapacityBlockOfferingId=cbr-0123456789abcdef0&InstancePlatform=Linux%2FUNIX",
+    )
+
+
+def test_describe_capacity_reservations() raises:
+    var input = EC2DescribeCapacityReservationsRequest()
+    var ids: List[String] = ["cr-0123456789abcdef0", "cr-0fedcba9876543210"]
+    input.set_capacity_reservation_ids(ids^)
+    input.set_next_token(String("eyJ2IjoyfQ=="))
+    input.set_max_results(Int32(5))
+    var filters = List[EC2Filter]()
+    var states: List[String] = ["active"]
+    filters.append(_filter(String("state"), states^))
+    input.set_filters(filters^)
+    assert_equal(
+        _body(build_describe_capacity_reservations_request(input), String("DescribeCapacityReservations")),
+        "&CapacityReservationId.1=cr-0123456789abcdef0&CapacityReservationId.2=cr-0fedcba9876543210"
+        + "&NextToken=eyJ2IjoyfQ%3D%3D&MaxResults=5&Filter.1.Name=state&Filter.1.Value.1=active",
+    )
+
+
+def test_describe_capacity_reservations_no_input() raises:
+    assert_equal(
+        _body(
+            build_describe_capacity_reservations_request(EC2DescribeCapacityReservationsRequest()),
+            String("DescribeCapacityReservations"),
+        ),
+        "",
+    )
+
+
 def main() raises:
     test_api_version()
     test_run_instances_on_demand()
@@ -369,4 +575,17 @@ def main() raises:
     test_authorize_security_group_ingress()
     test_revoke_security_group_ingress()
     test_delete_security_group()
+    test_describe_instance_types_paged()
+    test_describe_instance_types_filtered()
+    test_describe_instance_types_no_input()
+    test_describe_instance_type_offerings()
+    test_describe_instance_type_offerings_paged()
+    test_describe_spot_price_history()
+    test_describe_spot_price_history_window()
+    test_describe_capacity_block_offerings()
+    test_describe_capacity_block_offerings_required_only()
+    test_purchase_capacity_block()
+    test_purchase_capacity_block_required_only()
+    test_describe_capacity_reservations()
+    test_describe_capacity_reservations_no_input()
     print("OK")
