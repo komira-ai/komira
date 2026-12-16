@@ -174,9 +174,20 @@ ca.path_len = 0
 ca.key_usage = KeyUsage(False, True, True)  # keyCertSign, cRLSign
 var ca_cert = certificate_self_sign(ca, ca_key)
 
+# The forms of a key: PKCS#8 DER and PEM, SEC1 PEM, and its public key.
 var host_key = P256PrivateKey.from_pem(P256PrivateKey.generate().sec1_pem())
+var pkcs8 = host_key.pkcs8_der()
+var again = P256PrivateKey.from_pkcs8_der(Span(pkcs8))
+assert_equal(again.pkcs8_pem(), host_key.pkcs8_pem())
+assert_true(again.pkcs8_pem().startswith("-----BEGIN PRIVATE KEY-----"))
+var spki = host_key.public_key_der()
+assert_equal(len(spki), 91)  # a P-256 SubjectPublicKeyInfo, uncompressed point
+
 var request = csr_parse(Span(csr_build(host_key, "host:pending")))
 assert_equal(request.subject_common_name.value(), "host:pending")
+assert_equal(len(request.public_key_der), len(spki))
+for i in range(len(spki)):
+    assert_equal(request.public_key_der[i], spki[i])  # the request carries the key
 
 var host = CertificateTemplate(2, 1796083200, 1796688000, "host:h-1")
 host.uri_names.append("urn:example:host-role:host")

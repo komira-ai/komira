@@ -67,8 +67,24 @@ from crypto.cert.pki_types import (
 # holds the buffer.
 # -----------------------------------------------------------------------------
 comptime _FFI_ORIGIN = ImmStaticOrigin
+# SAFETY: `_FfiHandle` is an aws-lc object pointer (EVP_PKEY, X509, ...). It
+# is NULL or the one object an owner struct below holds, which frees it once in
+# `__del__`, or a `get0` pointer into an object such an owner holds while the
+# borrowing function runs. Mojo never reads or writes through it: it is only
+# passed to `external_call`. Its concrete origin, ImmStaticOrigin, does not tie
+# the owner, so each call site keeps the owner alive past the call (see
+# Ownership above).
 comptime _FfiHandle = UnsafePointer[NoneType, _FFI_ORIGIN]
+# SAFETY: `_FfiByte` points at bytes that are alive for one synchronous call:
+# a span the caller borrows (`_byte_ptr`), a list the caller holds mutably
+# (`_out_ptr`), or a buffer aws-lc allocated that a `_Bytes` owner frees once.
+# Mojo reads through it only in `_copy_out`, at most the length aws-lc
+# returned, while that owner is borrowed. Concrete origin: ImmStaticOrigin.
 comptime _FfiByte = UnsafePointer[UInt8, _FFI_ORIGIN]
+# SAFETY: `_FfiBytePtr` is the address of a local or a `_Bytes` field holding
+# a `_FfiByte` (`_addr_of`): a `uint8_t **` that aws-lc writes one pointer
+# through during one synchronous call while the caller's variable is alive.
+# Concrete origin: ImmStaticOrigin.
 comptime _FfiBytePtr = UnsafePointer[_FfiByte, _FFI_ORIGIN]
 
 # aws-lc's numbers (include/openssl/nid.h, evp.h).
