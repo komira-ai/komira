@@ -1,0 +1,61 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
+
+# Apple property lists: `read_plist` reads the XML and the binary
+# (`bplist00`) form into a `PlistValue` tree, as Rust's `plist` crate reads
+# them, and `write_plist_xml` writes strings, booleans, arrays and
+# dictionaries as the text hostkeeper's launchd plist writer writes. The
+# XML form is read over `xml` (its mode that steps over a DOCTYPE); the
+# binary form's trailer and offset table are checked before any object is
+# read. Collections nest at most `MAX_NESTING` deep, and a binary list builds
+# no more values than it has bytes. It reads and writes bytes in memory: no
+# file, network or clock. See __init__.mojo.
+#
+# The welded tests:
+# - test_forms_agree: the XML and the binary form of each fixture
+#   (tests/fixtures/: hostkeeper's version.plist pair, and a pair holding
+#   every kind) read to the same values, equal to the values written out in
+#   the test, through `read_plist` and through each form's own reader.
+# - test_binary_offset_table: a binary list with a bad offset table is
+#   refused, for each way the table can be bad (past the trailer, too many
+#   entries, an entry outside the objects), and a bad trailer or magic.
+# - test_binary_objects: each object type read, at each size and length
+#   form; each object refusal (unknown markers, runs into the trailer,
+#   strings that are not UTF-8 or UTF-16, references, recursion, nesting,
+#   the value bound).
+# - test_xml_read: the root forms, keys and values of a dictionary, each
+#   scalar's grammar and its refusals, text and elements where none belong,
+#   what the XML reader refuses, nesting.
+# - test_value: each kind through its accessor and the others refused;
+#   integers at the ends of both ranges; building, replacing and equality;
+#   the names every kind and refusal writes; dates written as RFC 3339.
+# - test_write_golden: the three launchd plists of hostkeeper
+#   (tests/golden/), byte for byte, each read back equal to its value.
+# - test_write_refusals: escaping, control characters, the kinds the writer
+#   does not write, empty collections, nesting at the bound and past it.
+mojo_library(
+    name = "plist",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
+    # The full transitive closure of the Mojo libraries this package builds on.
+    deps = [
+        "//src/encoding:encoding",
+        "//src/json:json",
+        "//src/proto_codec:proto_codec",
+        "//src/protobuf:protobuf",
+        "//src/xml:xml",
+    ],
+    test_srcs = [
+        "tests/test_binary_objects.mojo",
+        "tests/test_binary_offset_table.mojo",
+        "tests/test_forms_agree.mojo",
+        "tests/test_value.mojo",
+        "tests/test_write_golden.mojo",
+        "tests/test_write_refusals.mojo",
+        "tests/test_xml_read.mojo",
+    ],
+    test_data = {
+        "tests/test_binary_offset_table.mojo": glob(["tests/fixtures/version.binary.plist"]),
+        "tests/test_forms_agree.mojo": glob(["tests/fixtures/*.plist"]),
+        "tests/test_write_golden.mojo": glob(["tests/golden/*.plist"]),
+    },
+    visibility = ["PUBLIC"],
+)

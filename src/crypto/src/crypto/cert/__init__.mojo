@@ -70,11 +70,19 @@ from .asn1 import (
 )
 
 from .x509 import (
+    BasicConstraints,
     Extension,
+    SubjectAltNames,
     DnAttribute,
+    ExtendedKeyUsage,
     X509Certificate,
+    x509_basic_constraints,
+    x509_extended_key_usage,
     x509_parse_certificate,
+    x509_subject_alt_names,
     x509_find_extension,
+    x509_oid_kp_client_auth,
+    x509_oid_kp_server_auth,
 )
 
 # RFC 6125 hostname matcher
