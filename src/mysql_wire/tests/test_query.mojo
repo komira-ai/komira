@@ -893,10 +893,15 @@ def test_sequence_ids_wrap_past_255() raises:
 
 
 def _unix_pair() raises -> Array[Int32, 2]:
-    """A connected Unix-domain stream pair. A write on one end is in the
+    """A connected Unix-domain stream pair, both ends non-blocking as every
+    socket the connection is given in use is. A write on one end is in the
     other's queue when it returns, so a socket found full stays full while
     its peer reads nothing (over loopback TCP, bytes still on their way could
-    free room later)."""
+    free room later).
+
+    Non-blocking ends, not only the send's MSG_DONTWAIT: on macOS a send
+    with that flag on a blocking Unix-domain socket that is full does not
+    return, so filling a blocking pair never ends there."""
     var pair = Array[Int32, 2](fill=Int32(-1))
     # SAFETY: `pair` is a local of two int32 that outlives the call; the
     # kernel writes the two fds into it and keeps no pointer.
@@ -904,6 +909,15 @@ def _unix_pair() raises -> Array[Int32, 2]:
         Int32(1), Int32(1), Int32(0), pair.unsafe_ptr()
     )
     assert_equal(rc, Int32(0), "socketpair failed")
+    for i in range(2):
+        # FFI-BOUNDARY: `komira_fcntl_set_nonblock` is the C shim of libc
+        # (native/komira_libc_posix.c), which async_rt links; it takes a
+        # descriptor and returns 0 or -1. No pointer crosses.
+        assert_equal(
+            external_call["komira_fcntl_set_nonblock", Int32](pair[i]),
+            Int32(0),
+            "fcntl O_NONBLOCK failed",
+        )
     return pair^
 
 
@@ -920,10 +934,13 @@ def test_a_full_socket_waits_for_write() raises:
     # Fill the client's end: large writes, then single bytes, until a write
     # of any size would block. The server's end reads nothing.
     var junk = List[UInt8](length=65536, fill=UInt8(0))
+    var rounds = 0
     while try_send(pair[1], Span(junk)) > Int64(0):
-        pass
+        rounds += 1
+        assert_true(rounds < 4096, "the socket did not fill")
     while try_send(pair[1], Span(junk)[0:1]) > Int64(0):
-        pass
+        rounds += 1
+        assert_true(rounds < 1 << 20, "the socket did not fill")
     assert_equal(conn.poll_connect(String("s3cret").as_bytes()), MYSQL_WANT_WRITE)
     close_fd(pair[0])
     print("  ok: a full socket waits for write")

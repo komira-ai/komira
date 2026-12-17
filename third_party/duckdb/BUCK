@@ -153,3 +153,24 @@ archive_files(
     files = ["avro.duckdb_extension"],
     visibility = _USERS,
 )
+
+# The sqlite extension of this DuckDB release for linux amd64 (MIT licensed,
+# github.com/duckdb/duckdb-sqlite), gzip as the extension repository serves
+# it, test data only: a sql_oracle loads it (`extensions`) to read SQLite files
+# with a reader that is not komira's (`sqlite_scan`). The repository publishes
+# no checksum, so the sha256 is of the file as downloaded twice from its URL
+# (http and https).
+pinned_file(
+    name = "sqlite_scanner.duckdb_extension.gz",
+    url = "https://extensions.duckdb.org/v{}/linux_amd64/sqlite_scanner.duckdb_extension.gz".format(_VERSION),
+    sha256 = "edc79e292b069187f9dc95bfa735fbe578718e0b1df71d4f9ce2ca671b6dd51b",
+    size_bytes = 12289932,
+)
+
+archive_files(
+    name = "sqlite_scanner_extension",
+    exec_compatible_with = LINUX_X86_64,
+    archive = ":sqlite_scanner.duckdb_extension.gz",
+    files = ["sqlite_scanner.duckdb_extension"],
+    visibility = _USERS,
+)

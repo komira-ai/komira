@@ -10,15 +10,13 @@ Path("orders.csv").write_text(
     "3,Cy,200\n"
 )
 
-# SQL: the columns come out in the order SELECT names them.
-with komira.Session() as s:
-    s.register_csv("orders", "orders.csv")
-    table = s.sql("SELECT amount, order_id, customer FROM orders ORDER BY order_id").to_arrow()
-    print(table.column_names)
-    print(table.to_pylist()[0])
-
-# pandas-shaped: index with the list of names in the order you want.
+# pandas-shaped: index with the list of names in the order you want. Moving one
+# column to the front keeps the others in their order.
 df = komira.read_csv("orders.csv")
+front = df[["amount"] + [c for c in df.columns if c != "amount"]]
+print(front.columns)
+print(front.sort_values("order_id").materialize().to_arrow().to_pylist()[0])
+
 print(df.columns)
 print(sorted(df.columns))
 reordered = df[["amount", "customer", "order_id"]]

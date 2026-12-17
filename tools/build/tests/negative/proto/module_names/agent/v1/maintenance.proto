@@ -1,0 +1,11 @@
+// The agent's view of a maintenance window. Its basename is the operator's
+// file's too: the two are one flat package's modules only through
+// `module_names`.
+syntax = "proto3";
+
+package example.agent.v1;
+
+message Window {
+  string host = 1;
+  int64 starts_at = 2;
+}

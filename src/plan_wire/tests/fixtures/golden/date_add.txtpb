@@ -1,0 +1,179 @@
+# proto-message: komira.plan.v1.WirePlanEnvelope
+format_version: 4
+plan {
+  output_schema {
+    fields {
+      name: "d"
+      arrow_type_id: 15
+      nullable: true
+      dict_index_type_id: 4
+    }
+    fields {
+      name: "plus_month"
+      arrow_type_id: 15
+      nullable: true
+      dict_index_type_id: 4
+    }
+    fields {
+      name: "minus_week"
+      arrow_type_id: 15
+      nullable: true
+      dict_index_type_id: 4
+    }
+    fields {
+      name: "as_timestamp"
+      arrow_type_id: 24
+      dtype_code: _DT_INT64
+      nullable: true
+      dict_index_type_id: 4
+    }
+    fields {
+      name: "nested"
+      arrow_type_id: 15
+      nullable: true
+      dict_index_type_id: 4
+    }
+  }
+  project {
+    exprs {
+      col_ref {
+        name: "d"
+        side: COL_SIDE_NONE
+      }
+    }
+    exprs {
+      alias {
+        child {
+          date_add {
+            child {
+              col_ref {
+                name: "d"
+                side: COL_SIDE_NONE
+              }
+            }
+            months: 1
+          }
+        }
+        name: "plus_month"
+      }
+    }
+    exprs {
+      alias {
+        child {
+          date_add {
+            child {
+              col_ref {
+                name: "d"
+                side: COL_SIDE_NONE
+              }
+            }
+            days: -7
+          }
+        }
+        name: "minus_week"
+      }
+    }
+    exprs {
+      alias {
+        child {
+          cast {
+            child {
+              date_add {
+                child {
+                  col_ref {
+                    name: "d"
+                    side: COL_SIDE_NONE
+                  }
+                }
+                months: -14
+                days: -3
+              }
+            }
+            target_dtype_code: _DT_INT64
+            target_arrow_type_id: 24
+          }
+        }
+        name: "as_timestamp"
+      }
+    }
+    exprs {
+      alias {
+        child {
+          date_add {
+            child {
+              date_add {
+                child {
+                  col_ref {
+                    name: "d"
+                    side: COL_SIDE_NONE
+                  }
+                }
+                days: -30
+              }
+            }
+            months: 12
+            days: 5
+          }
+        }
+        name: "nested"
+      }
+    }
+    child {
+      output_schema {
+        fields {
+          name: "d"
+          arrow_type_id: 15
+          nullable: true
+          dict_index_type_id: 4
+        }
+        fields {
+          name: "n"
+          arrow_type_id: 5
+          dtype_code: _DT_INT64
+          nullable: true
+          dict_index_type_id: 4
+        }
+      }
+      scan {
+        source {
+          parquet {
+            paths: "/data/dates.parquet"
+            schema {
+              fields {
+                name: "d"
+                arrow_type_id: 15
+                nullable: true
+                dict_index_type_id: 4
+              }
+              fields {
+                name: "n"
+                arrow_type_id: 5
+                dtype_code: _DT_INT64
+                nullable: true
+                dict_index_type_id: 4
+              }
+            }
+            fs_is_local: true
+          }
+        }
+        has_schema: true
+        schema {
+          fields {
+            name: "d"
+            arrow_type_id: 15
+            nullable: true
+            dict_index_type_id: 4
+          }
+          fields {
+            name: "n"
+            arrow_type_id: 5
+            dtype_code: _DT_INT64
+            nullable: true
+            dict_index_type_id: 4
+          }
+        }
+        source_kind: SOURCE_KIND_COLUMNAR
+      }
+    }
+  }
+}

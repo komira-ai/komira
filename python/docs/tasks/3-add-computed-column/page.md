@@ -2,56 +2,7 @@
 
 Pass a Series expression to `assign` (or `df["name"] = ...`) on a pandas-shaped frame, or an aliased expression to `with_columns` on a polars-shaped one.
 
-<!-- include example.py -->
-```python
-from pathlib import Path
-
-import komira
-import komira.pl as kpl
-
-Path("orders.csv").write_text(
-    "item,qty,spare,price\n"
-    "pen,5,1,2.5\n"
-    "ink,3,0,7.25\n"
-    "pad,4,2,6.0\n"
-)
-
-# pandas-shaped: assign(name=...) returns a new frame, and df["name"] = ...
-# adds the column to the frame itself. Nothing runs until materialize().
-# int + int is an int, int * float is a float, and / always gives a float.
-df = komira.read_csv("orders.csv")
-df = df.assign(stock=df["qty"] + df["spare"], total=df["price"] * df["qty"])
-df["half"] = df["stock"] / 2
-out = df[["item", "stock", "total", "half"]].sort_values("item")
-rows = out.materialize().to_arrow().to_pylist()
-for row in rows:
-    print(row)
-print(df.columns)
-print(df.dtypes["stock"], df.dtypes["total"], df.dtypes["half"])
-print(rows)
-
-# polars-shaped: with_columns takes expressions named with alias.
-lf = kpl.scan_csv("orders.csv").with_columns(
-    (kpl.col("qty") + kpl.col("spare")).alias("stock"),
-    (kpl.col("price") * kpl.col("qty")).alias("total"),
-)
-lf = lf.with_columns((kpl.col("stock") / 2).alias("half"))
-out = lf.select("item", "stock", "total", "half").sort("item").collect()
-print(out.to_arrow().to_pylist())
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-{'item': 'ink', 'stock': 3, 'total': 21.75, 'half': 1.5}
-{'item': 'pad', 'stock': 6, 'total': 24.0, 'half': 3.0}
-{'item': 'pen', 'stock': 6, 'total': 12.5, 'half': 3.0}
-['item', 'qty', 'spare', 'price', 'stock', 'total', 'half']
-int64 float64 float64
-[{'item': 'ink', 'stock': 3, 'total': 21.75, 'half': 1.5}, {'item': 'pad', 'stock': 6, 'total': 24.0, 'half': 3.0}, {'item': 'pen', 'stock': 6, 'total': 12.5, 'half': 3.0}]
-[{'item': 'ink', 'stock': 3, 'total': 21.75, 'half': 1.5}, {'item': 'pad', 'stock': 6, 'total': 24.0, 'half': 3.0}, {'item': 'pen', 'stock': 6, 'total': 12.5, 'half': 3.0}]
-```
+The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 
@@ -61,7 +12,7 @@ int64 float64 float64
 - A value is a Series of the same frame or a single literal (`df["flag"] = 1`). A Series of another frame is refused, since a komira frame has no index to line two frames up by, and so is a Python list of values.
 - A polars-shaped expression is named with `.alias("name")`; an expression with no alias is named after its leftmost column, so `kpl.col("qty") + 1` replaces `qty`. `with_columns` adds new names after the existing columns.
 - The pandas-shaped and polars-shaped frames only plan the work: the rows are computed at `materialize()` and `collect()`. `columns` and `dtypes` of the pandas-shaped frame answer at once, without running anything.
-- `df.eval(...)` and `df.query(...)` are refused, because komira does not parse an expression given as text; write the expression with Series, as above.
+- `df.eval(...)` and `df.query(...)` are refused, because komira does not parse an expression given as text; write the expression with Series, as example.py does.
 
 ## Related
 

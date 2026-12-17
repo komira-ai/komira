@@ -30,9 +30,13 @@
 # A reply other than 'S' is refused (`DATABASE_TLS_REQUIRED`): there is no
 # plaintext connection. The handshake runs in the site's `PgTlsMode`:
 # `verify-full` keeps s2n's certificate verification (the chain against the
-# default trust store, the host name against the configured host) and a
-# certificate it refuses is `DATABASE_TLS_VERIFY_FAILED`; `require` turns the
-# verification off. Any other handshake failure is `DATABASE_TRANSPORT`.
+# trust store, the host name against the configured host), `verify-ca` keeps
+# the chain check and skips the name, and a certificate either refuses is
+# `DATABASE_TLS_VERIFY_FAILED`; `require` turns the verification off. A mode
+# that names a root file trusts the certificates of that PEM file and no
+# other (the platform's store is emptied first); a root file that cannot be
+# read or holds no certificate is `DATABASE_TLS_VERIFY_FAILED` before any
+# byte is sent. Any other handshake failure is `DATABASE_TRANSPORT`.
 #
 # TLS 1.3 is required: `set_cipher_preferences("default_tls13")` makes the
 # client offer it (a fresh s2n config defaults to TLS 1.2 only in s2n 1.5.6,
@@ -54,6 +58,8 @@
 # the framing-side borrow discipline (the tight-scoped Span that is fully dead
 # before the next recv).
 # =============================================================================
+
+from std.pathlib import Path
 
 from async_rt.ops.waker_sink import WakerSink
 from async_rt.reactor.reactor import Reactor
@@ -173,6 +179,10 @@ struct PgReactorStream(Movable, Deinitable):
         no pointer crosses any boundary. A poll-shaped op parks on read-
         readiness of this fd. -1 if there is no real fd."""
         return self._stream.fd()
+
+    def has_buffered(self) -> Bool:
+        """Whether the TLS session holds decrypted bytes not yet received."""
+        return self._conn.has_buffered_readable()
 
     def send_all[
         RT: Runtime,
@@ -368,12 +378,39 @@ def pg_ssl_reply_check(reply: UInt8, site: PgSite) raises:
         raise Error(site.message(DATABASE_TLS_REQUIRED, "connect"))
 
 
+def _trust_root(mut config: TlsConfig, site: PgSite, path: String) raises:
+    """Trust the root certificates of the PEM file `path` and no other."""
+    var pem = String("")
+    try:
+        pem = Path(path).read_text()
+    except:
+        raise Error(
+            site.message(
+                DATABASE_TLS_VERIFY_FAILED,
+                "connect",
+                reason="the root certificate file cannot be read: " + path,
+            )
+        )
+    config.wipe_trust()
+    try:
+        config.add_trust_pem(pem)
+    except:
+        raise Error(
+            site.message(
+                DATABASE_TLS_VERIFY_FAILED,
+                "connect",
+                reason="the root certificate file holds no certificate: " + path,
+            )
+        )
+
+
 struct PgTlsHandshake(Movable):
     """The client half of a TLS handshake for `site`'s mode, on a socket
     already past SSLRequest. `verify-full` keeps s2n's certificate
     verification (the chain against the trust store, the host name against
-    `server_name`); `require` turns it off. `step` runs one round of the
-    handshake; `into_stream` hands the finished session to a
+    `server_name`); `verify-ca` checks the chain and not the name; `require`
+    turns both off. A mode's root file replaces the trust store. `step` runs
+    one round of the handshake; `into_stream` hands the finished session to a
     `PgReactorStream`.
 
     Field order is load-bearing: `_conn` is declared after `_config`, so it
@@ -388,10 +425,15 @@ struct PgTlsHandshake(Movable):
         config.set_cipher_preferences(String("default_tls13"))
         if not site.tls.verifies():
             config.disable_verify()
+        var root = site.tls.root_file()
+        if site.tls.verifies() and Bool(root):
+            _trust_root(config, site, root.value())
         var conn = TlsConnection.new_client(config)
         conn.bind_fd(fd)
         if len(server_name.as_bytes()) > 0:
             conn.set_server_name(server_name)
+        if site.tls.verifies() and not site.tls.checks_host_name():
+            conn.skip_host_name_check()
         self._config = config^
         self._conn = conn^
         self._site = site.copy()
@@ -399,8 +441,8 @@ struct PgTlsHandshake(Movable):
     def step(mut self) raises -> UInt8:
         """One round of the handshake: `TLS_OUTCOME_DONE`, or the direction
         (`TLS_OUTCOME_BLOCKED_ON_READ` / `_WRITE`) to wait for before the next
-        round. A failure raises: `DATABASE_TLS_VERIFY_FAILED` when
-        `verify-full` refused the server's certificate (s2n fails while it
+        round. A failure raises: `DATABASE_TLS_VERIFY_FAILED` when a
+        `verify` mode refused the server's certificate (s2n fails while it
         reads the server's Certificate message), `DATABASE_TRANSPORT`
         otherwise."""
         var outcome = self._conn.handshake()
