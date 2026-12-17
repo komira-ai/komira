@@ -39,7 +39,7 @@ def binding(credential: String) raises -> ScanBinding:
     return ScanBinding(
         kind_id=scan_kind_id("komira.postgres.table"),
         kind_name="komira.postgres.table",
-        name="postgres://h:5432/d table=public.t",
+        name="postgres://db.example.com:5432/d table=public.t",
         params=ScanParams(),
         schema=sb.build(),
         fingerprint=UInt64(7),

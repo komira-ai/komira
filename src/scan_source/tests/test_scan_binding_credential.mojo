@@ -27,7 +27,7 @@ def _binding(credential: String) raises -> ScanBinding:
     return ScanBinding(
         kind_id=scan_kind_id(String("komira.postgres.table")),
         kind_name=String("komira.postgres.table"),
-        name=String("postgres://h:5432/d table=public.t"),
+        name=String("postgres://db.example.com:5432/d table=public.t"),
         params=ScanParams(),
         schema=sb.build(),
         fingerprint=UInt64(7),
@@ -45,7 +45,7 @@ def test_a_credential_moves_the_identity_and_the_text() raises:
     assert_true(a.identity_hash() != none.identity_hash(), "a name moves the id")
     assert_equal(
         a.render(),
-        "komira.postgres.table(postgres://h:5432/d table=public.t)"
+        "komira.postgres.table(postgres://db.example.com:5432/d table=public.t)"
         " credential=uri.aaaaaaaaaaaaaaaa",
     )
     assert_equal(a.fingerprint, none.fingerprint)
@@ -56,7 +56,7 @@ def test_no_credential_leaves_identity_and_text_unchanged() raises:
     var none = _binding(String())
     assert_equal(
         none.render(),
-        "komira.postgres.table(postgres://h:5432/d table=public.t)",
+        "komira.postgres.table(postgres://db.example.com:5432/d table=public.t)",
     )
     var copy = none.copy()
     assert_equal(copy.credential, String())

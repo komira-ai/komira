@@ -56,7 +56,7 @@ QUERY_GOLDEN = 11907660263214471446
 QUERY_TEXT = "SELECT id FROM orders"
 # SHA-256 of `postgresql://app@db.example.com:5432/crm`, first 16 hex digits.
 APP_NAME = "uri.96ad63487a1b6ea8"
-# SHA-256 of `postgresql://ann smith@::1:6543/my_db`.
+# SHA-256 of the login text of user `ann smith` on host `::1`, port 6543, database `my_db`.
 ANN_NAME = "uri.2531743d1e15bf60"
 # SHA-256 of `postgresql://p@q@db.example.com:5432/crm`.
 AT_NAME = "uri.40f5df8aef591802"
@@ -127,9 +127,9 @@ def test_every_spelling_of_the_string_gives_its_parsed_fields():
 
 
 def test_names_postgres_tells_the_spellings_of_the_scheme_from_every_other_value():
-    for string in ("postgres://h/d", "postgresql://h/d", "postgresql+psycopg://h/d", "POSTGRES://h/d", "Postgresql+x://h/d"):
+    for string in ("postgres://db.example.com/d", "postgresql://db.example.com/d", "postgresql+psycopg://db.example.com/d", "POSTGRES://db.example.com/d", "Postgresql+x://db.example.com/d"):
         assert _db.names_postgres(string), string
-    for value in ("sqlite:///a.db", "mysql://h/d", "postgresqlx://h/d", "postgresql+://h/d", "postgresql:h/d", "", None, 5, b"postgres://h/d"):
+    for value in ("sqlite:///a.db", "mysql://db.example.com/d", "postgresqlx://db.example.com/d", "postgresql+://db.example.com/d", "postgresql:h/d", "", None, 5, b"postgres://db.example.com/d"):
         assert not _db.names_postgres(value), repr(value)
 
 

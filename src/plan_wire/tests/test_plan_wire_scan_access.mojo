@@ -354,7 +354,7 @@ def test_a_malformed_access_is_refused_by_full_message() raises:
     )
     var tail = ", which a scan binding does not carry: its access holds only `credential`"
     assert_equal(
-        _decode_error(_plan_bytes_with(_access(_CREDENTIAL, endpoint="https://h"))),
+        _decode_error(_plan_bytes_with(_access(_CREDENTIAL, endpoint="https://endpoint.example.com"))),
         prefix + "sets access.endpoint" + tail,
     )
     assert_equal(

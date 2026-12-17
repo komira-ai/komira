@@ -580,13 +580,13 @@ def test_a_remapped_error_never_carries_the_servers_text() raises:
 
 
 def test_a_named_message_passes_through_and_a_method_refusal_gains_the_credential() raises:
-    var named = String("DATABASE_TLS_REQUIRED: connect postgres://h:1/d tls=require")
+    var named = String("DATABASE_TLS_REQUIRED: connect postgres://db.example.com:1/d tls=require")
     assert_equal(_remap(named), named)
-    var malformed = String("STORAGE_MALFORMED: copy postgres://h:1/d: a COPY under 3 bytes")
+    var malformed = String("STORAGE_MALFORMED: copy postgres://db.example.com:1/d: a COPY under 3 bytes")
     assert_equal(_remap(malformed), malformed)
     assert_equal(
-        _remap("DATABASE_AUTH_METHOD_UNSUPPORTED: connect postgres://h:1/d method=md5"),
-        "DATABASE_AUTH_METHOD_UNSUPPORTED: connect postgres://h:1/d method=md5"
+        _remap("DATABASE_AUTH_METHOD_UNSUPPORTED: connect postgres://db.example.com:1/d method=md5"),
+        "DATABASE_AUTH_METHOD_UNSUPPORTED: connect postgres://db.example.com:1/d method=md5"
         " credential=" + _CRED,
     )
 
@@ -596,11 +596,11 @@ def test_the_sqlstate_of_a_text_is_read_from_either_form() raises:
     assert_equal(pg_sqlstate_of("PgError[transport]: x"), "")
     assert_equal(pg_sqlstate_of("PgError[broken"), "")
     assert_equal(
-        pg_sqlstate_of("DATABASE_SERVER_ERROR: copy postgres://h:1/d sqlstate=25006 tls=require"),
+        pg_sqlstate_of("DATABASE_SERVER_ERROR: copy postgres://db.example.com:1/d sqlstate=25006 tls=require"),
         "25006",
     )
     assert_equal(
-        pg_sqlstate_of("DATABASE_SERVER_ERROR: describe postgres://h:1/d sqlstate=42P01"),
+        pg_sqlstate_of("DATABASE_SERVER_ERROR: describe postgres://db.example.com:1/d sqlstate=42P01"),
         "42P01",
     )
     assert_equal(pg_sqlstate_of("no state here"), "")

@@ -32,7 +32,7 @@ def _refused(reason: String) -> String:
 
 def test_a_plain_name_and_an_ipv4_literal_are_accepted() raises:
     assert_equal(_error("db.internal", 5432, "shop", "verify-full"), "<no error>")
-    assert_equal(_error("10.0.0.7", 5432, "shop", "require"), "<no error>")
+    assert_equal(_error("192.0.2.7", 5432, "shop", "require"), "<no error>")
     assert_equal(_error("::1", 5432, "my-shop_2", "require"), "<no error>")
 
 

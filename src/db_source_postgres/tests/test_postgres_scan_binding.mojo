@@ -293,7 +293,7 @@ def _contains(bytes: List[UInt8], text: String) -> Bool:
 
 def test_a_param_no_kind_defines_is_refused_by_name() raises:
     var p = _table_params()
-    p.put_str("connection", "postgresql://u:p@h/db")
+    p.put_str("connection", "postgresql://u:p@db.example.com/db")
     assert_equal(
         _table_error(p),
         _refused_table("the param 'connection' is not defined by this kind"),
