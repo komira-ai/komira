@@ -52,7 +52,7 @@ row's words still match its package is for review.
 | [`dynamic_filter`](../src/dynamic_filter/) | Bloom, range, IN-list and constant filters and the selectivity tracker. |
 | [`exec_types`](../src/exec_types/) | The result and error types that cross the operator / scheduler / caller boundary: EngineError, ExecResult, ProcessResult, QueryContext, the byte-budget parser, the PartitionBy output contract. |
 | [`fork_join`](../src/fork_join/) | run one body on `n` real threads and return only after every thread has exited. |
-| [`hashing`](../src/hashing/) | byte-wise FNV-1a, 32 and 64 bit, with the published constants and no dependencies: a stable hash for identifiers, table keys and sharding, not a cryptographic one. |
+| [`hashing`](../src/hashing/) | byte-wise FNV-1a, 32 and 64 bit, with the published constants, and CRC-32C (Castagnoli, `crc32c` and `crc32c_append`), with no dependencies: a stable hash for identifiers, table keys and sharding, and the checksum of checksummed formats; neither is a cryptographic one. |
 | [`host_probe`](../src/host_probe/) | What the host looks like: cgroup-aware CPU topology, memory and hugepage probes, worker placement. |
 | [`join_assembly`](../src/join_assembly/) | Join result assembly: gather-index planning, chunked parallel gather, join-key common-subexpression. |
 | [`libc`](../src/libc/) | the canonical libc / POSIX FFI declarations: one declaration per C symbol, so two packages in one link unit never declare the same symbol with conflicting signatures. |
