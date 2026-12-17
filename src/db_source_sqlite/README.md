@@ -17,20 +17,30 @@ kind defines is refused by name. The kind ids are 238064540 (table) and
   `db_source.db_binding_fingerprint`: every param is in it. The schema is the
   learned columns, empty only in the zero-row probe that learns them.
 - `sqlite_table_descriptor()` and `sqlite_query_descriptor()` are the kinds as
-  the optimizer sees them: the conjunctive-comparison gate (the kind reads
-  every row and the engine keeps the whole filter), columnar, no snapshot
-  token.
+  the optimizer sees them: the conjunctive-comparison gate (the engine keeps
+  the whole filter above the scan), columnar, no snapshot token.
 - `sqlite_table_resolver(busy_timeout_ms)` and
   `sqlite_query_resolver(busy_timeout_ms)` are the erased resolvers an engine
   registers (`SQLITE_BUSY_TIMEOUT_MS` is the product value, 5000).
   `build_binding(params)` opens the file read-only, prepares the statement
   without stepping it, and returns the binding with the columns the file has.
   `open_scan(request)` reads: a table scan reads only the projected columns,
-  a query scan reads every column, the request's row limit stops the read, and
-  the database's columns now must be the binding's (`DATABASE_SCHEMA_CHANGED`
-  otherwise). One open is one statement, so its batches show the database at
-  one moment, and it holds no lock once it returns. A binding of the other
-  kind is refused (`SCAN_RESOLVER_FOREIGN_KIND`).
+  a query scan reads every column, and the database's columns now must be the
+  binding's (`DATABASE_SCHEMA_CHANGED` otherwise). One open is one statement,
+  so its batches show the database at one moment, and it holds no lock once it
+  returns. A binding of the other kind is refused
+  (`SCAN_RESOLVER_FOREIGN_KIND`).
+- Pushdown (docs/design/database_source.md, "Pushdown"):
+  a table scan writes into its SELECT's WHERE each conjunct of the request's
+  predicate that keeps exactly the rows komira's filter keeps (a column
+  against a literal of its type, or an IN list, on an INTEGER or TEXT column;
+  a text comparison under `COLLATE BINARY`, a text range only in a UTF-8
+  file), with every value bound to a `?n`; the engine applies the whole filter
+  again above the scan. A request with no predicate writes its row limit as
+  `LIMIT n` (a query scan stops stepping there instead). Nothing is pushed into
+  a query scan's text. `SqliteScanResolver(query, busy_timeout_ms,
+  pushdown=False)` pushes neither, and `remote_sql(request)` is the text of
+  the statement `open_scan(request)` runs.
 - `sqlite_scan_identity_corpus()` lists what makes two scans of a kind
   different, for core's identity audit.
 
@@ -167,4 +177,53 @@ var resolver = sqlite_query_resolver(5000)
 var opened = resolver.open_scan(ScanRequest(resolver.build_binding(params)))
 assert_equal(opened.num_rows(), 1)
 assert_equal(opened.batches[][0].column_at(0).as_primitive[DType.int64]().get(0), Int64(3))
+```
+
+A filter on a table scan is written into the SELECT the database runs; the
+float conjunct is left to komira, which applies the whole filter again:
+
+<!-- mojo-hidden from std.testing import assert_equal -->
+```mojo
+from std.tempfile import mkdtemp
+from async_rt.ops.waker_sink import NoopSink
+from async_rt.runtime.blocking_runtime import BlockingRuntime
+from db import DbValue
+from db_source_sqlite import SqliteScanResolver
+from db_sqlite import SqliteDatabase
+from morsel.scan_morsel_resolver import ScanRequest
+from plan_expr.expr import BIN_AND, BIN_EQ, BIN_GT, Expr
+from plan_expr.scalar_value import ScalarValue
+from scan_source.scan_params import ScanParams
+
+comptime RT = BlockingRuntime[NoopSink]
+
+var rt = RT.new(NoopSink(_placeholder=UInt8(0)))
+ref reactor = rt.reactor()
+var path = mkdtemp() + "/shop.db"
+var db = SqliteDatabase(path)
+_ = db.execute[RT](
+    reactor, "CREATE TABLE orders (id INTEGER, region TEXT, cents REAL)", List[DbValue]()
+)
+_ = db.execute[RT](
+    reactor,
+    "INSERT INTO orders VALUES (1, 'eu', 10.5), (2, 'us', 20.5), (3, 'eu', 30.5)",
+    List[DbValue](),
+)
+
+var resolver = SqliteScanResolver(False, 5000)
+var params = ScanParams()
+params.put_str("path", path)
+params.put_str("table", "orders")
+var binding = resolver.build_binding(params)
+var predicate = Expr.binary(
+    BIN_AND,
+    Expr.binary(BIN_EQ, Expr.col_ref("region"), Expr.literal(ScalarValue.from_string("eu"))),
+    Expr.binary(BIN_GT, Expr.col_ref("cents"), Expr.literal(ScalarValue.from_float(20.0))),
+)
+var request = ScanRequest(binding^, None, Optional(predicate^))
+assert_equal(
+    resolver.remote_sql(request),
+    'SELECT * FROM "orders" WHERE "region" COLLATE BINARY = ?1',
+)
+assert_equal(resolver.open_scan(request).num_rows(), 2)
 ```

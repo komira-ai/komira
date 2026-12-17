@@ -12,15 +12,27 @@
 #                          canonical binding that carries them.
 #   open_scan(request)     validates the binding's params, opens the reader (a
 #                          table scan reads only the projected columns; a query
-#                          scan reads every column; the request's row limit
-#                          stops the read), compares the database's columns now
-#                          with the binding's, and drains the one statement
-#                          into batches. One open is one statement, so its
-#                          batches show the database at one moment.
+#                          scan reads every column), compares the database's
+#                          columns now with the binding's, and drains the one
+#                          statement into batches. One open is one statement,
+#                          so its batches show the database at one moment.
+#   remote_sql(request)    the text of the statement `open_scan(request)` runs,
+#                          prepared and never stepped.
 #
-# The request's predicate is a hint and is not used: the engine keeps the whole
-# filter above the scan. The resolver holds no state but its busy timeout (the
-# milliseconds a locked database is waited for before DATABASE_BUSY).
+# PUSHDOWN (docs/design/database_source.md, "Pushdown"). The engine keeps the
+# whole filter above the scan, so what a table scan pushes only has to keep
+# every row komira keeps:
+#   * the request's predicate, on a table scan: each conjunct of the shape
+#     sqlite_pushdown.mojo offers, and of those the ones the reader finds exact
+#     on the file, written into the SELECT's WHERE with bound values;
+#   * the request's row limit, only when the request has no predicate (the
+#     limit then counts the rows of the scan itself): written as `LIMIT n` in a
+#     table scan's SELECT, and a query scan stops stepping its statement there.
+# A query scan's text is sent as written: nothing is pushed into it. A
+# resolver built with `pushdown=False` pushes neither (a test compares the
+# answers of the two). The resolver holds no state but that switch and its
+# busy timeout (the milliseconds a locked database is waited for before
+# DATABASE_BUSY).
 # =============================================================================
 
 from std.memory import ArcPointer
@@ -36,7 +48,7 @@ from db_source import (
     db_args_from_params,
     db_hex_decode,
 )
-from db_sqlite import SqliteArg, SqliteTableReader
+from db_sqlite import SqliteArg, SqliteCondition, SqliteTableReader
 from morsel.scan_morsel_resolver import (
     SCAN_RESOLVER_FOREIGN_KIND,
     ErasedScanMorselResolver,
@@ -55,6 +67,7 @@ from scan_source.scan_params import (
     ScanParams,
 )
 
+from db_source_sqlite.sqlite_pushdown import _pushed_conditions
 from db_source_sqlite.sqlite_scan_binding import (
     sqlite_binding_from_params,
     sqlite_query_descriptor,
@@ -93,6 +106,7 @@ def _open_reader(
     query: Bool,
     params: ScanParams,
     var columns: Optional[List[String]],
+    var where: List[SqliteCondition],
     limit: Int,
     busy_timeout_ms: Int,
 ) raises -> SqliteTableReader:
@@ -110,6 +124,7 @@ def _open_reader(
         path,
         table=params.get_str(String(DB_PARAM_TABLE)),
         columns=columns^,
+        where=where^,
         limit=limit,
         batch_rows=SQLITE_SCAN_BATCH_ROWS,
         busy_timeout_ms=busy_timeout_ms,
@@ -125,14 +140,17 @@ def _location(query: Bool, params: ScanParams) -> String:
 
 struct SqliteScanResolver(ScanMorselResolver, Movable, Deinitable):
     """The resolver of `komira.sqlite.query` when `query` is true, of
-    `komira.sqlite.table` otherwise."""
+    `komira.sqlite.table` otherwise. With `pushdown` false it pushes no
+    predicate and no row limit into the database (module header)."""
 
     var _query: Bool
     var _busy_timeout_ms: Int
+    var _pushdown: Bool
 
-    def __init__(out self, query: Bool, busy_timeout_ms: Int):
+    def __init__(out self, query: Bool, busy_timeout_ms: Int, pushdown: Bool = True):
         self._query = query
         self._busy_timeout_ms = busy_timeout_ms
+        self._pushdown = pushdown
 
     def epoch(self) -> UInt64:
         return SCAN_EPOCH_NONE
@@ -167,6 +185,7 @@ struct SqliteScanResolver(ScanMorselResolver, Movable, Deinitable):
             self._query,
             checked.params,
             None,
+            List[SqliteCondition](),
             0,
             self._busy_timeout_ms,
         )
@@ -192,20 +211,7 @@ struct SqliteScanResolver(ScanMorselResolver, Movable, Deinitable):
         var checked = sqlite_binding_from_params(
             self._kind_id(), req.binding.params, req.binding.schema
         )
-        var columns: Optional[List[String]] = None
-        if not self._query and Bool(req.projection):
-            if len(req.projection.value()) > 0:
-                columns = Optional(req.projection.value().copy())
-        var limit = -1
-        if req.has_limit():
-            limit = Int(req.limit)
-        var reader = _open_reader(
-            self._query,
-            checked.params,
-            columns^,
-            limit,
-            self._busy_timeout_ms,
-        )
+        var reader = self._reader(req, checked.params)
         check_schema_unchanged(
             req.binding.schema,
             reader.source_schema(),
@@ -218,6 +224,53 @@ struct SqliteScanResolver(ScanMorselResolver, Movable, Deinitable):
                 break
             batches.append(batch.take())
         return ScanOpened(ArcPointer(batches^), ScanParams())
+
+    def remote_sql(self, req: ScanRequest) raises -> String:
+        """The text of the statement `open_scan(req)` runs: a table scan's
+        SELECT with the columns, conditions and limit it pushes, or a query
+        scan's text as written. The statement is prepared and never stepped.
+
+        Raises:
+            SCAN_RESOLVER_FOREIGN_KIND: the binding is of another kind.
+            DATABASE_LOCATION_REFUSED, STORAGE_NOT_FOUND,
+            STORAGE_ACCESS_DENIED, DATABASE_FILE_NOT_A_DATABASE,
+            DATABASE_BUSY, DATABASE_TABLE_NOT_FOUND,
+            DATABASE_QUERY_NOT_ONE_RESULT, DATABASE_SCHEMA_CHANGED,
+            DATABASE_SERVER_ERROR: as `open_scan`, before any row is read.
+        """
+        self._refuse_foreign(req.binding, String("describe"))
+        var checked = sqlite_binding_from_params(
+            self._kind_id(), req.binding.params, req.binding.schema
+        )
+        return self._reader(req, checked.params).sql()
+
+    def _reader(
+        self, req: ScanRequest, params: ScanParams
+    ) raises -> SqliteTableReader:
+        """The reader of `req` over its validated `params`: the projection of a
+        table scan, and what the module header says is pushed."""
+        var columns: Optional[List[String]] = None
+        if not self._query and Bool(req.projection):
+            if len(req.projection.value()) > 0:
+                columns = Optional(req.projection.value().copy())
+        var where = List[SqliteCondition]()
+        var limit = -1
+        if self._pushdown:
+            if req.predicate:
+                if not self._query:
+                    where = _pushed_conditions(
+                        req.binding.schema, req.predicate.value()
+                    )
+            elif req.has_limit():
+                limit = Int(req.limit)
+        return _open_reader(
+            self._query,
+            params,
+            columns^,
+            where^,
+            limit,
+            self._busy_timeout_ms,
+        )
 
     def _kind_id(self) -> UInt32:
         if self._query:
