@@ -164,8 +164,9 @@ zig_test(
 # The cases of the pull request's check on its two events (.github/workflows/pr_workflow_test.zig
 # says what each catches): pr.yml runs the job `check`, the one required status check, on a pull
 # request and on a merge group of the merge queue, with a concurrency group per merge group, the
-# change base of each event and a bound below the queue's check timeout that docs/ci.md sets; and no
-# other workflow has a job `check`. A build action.
+# change base of each event and a bound below the queue's check timeout that docs/ci.md sets; no
+# other workflow has a job `check`; and the job `group_watch` runs on every merge group alone and runs
+# the group watch (tools/build/ci/group_watch) with its flags. A build action.
 zig_test(
     name = "pr_workflow_cases",
     exec_compatible_with = LINUX_X86_64,

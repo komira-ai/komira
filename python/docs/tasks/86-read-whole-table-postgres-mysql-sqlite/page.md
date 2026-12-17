@@ -2,50 +2,7 @@
 
 Call `komira.read_sql_table(table, con)` with a connection string: SQLite and Postgres are read by komira; MySQL is not yet, and its own driver reads it.
 
-<!-- include example.py -->
-```python
-import sqlite3
-
-import komira
-
-db = sqlite3.connect("shop.db")
-db.execute("CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT, price REAL, added DATE, note TEXT)")
-db.executemany(
-    "INSERT INTO products VALUES (?, ?, ?, ?, ?)",
-    [
-        (1, "pen", 1.5, "2026-09-01", None),
-        (2, "ink", 12.25, "2026-09-15", "refill"),
-        (3, "pad", 4.0, "2026-10-02", None),
-    ],
-)
-db.commit()
-db.close()
-
-# A whole table: the connection string names the file, and the column types
-# come from the types the table declares (INTEGER, TEXT, REAL, DATE).
-products = komira.read_sql_table("products", "sqlite:///shop.db")
-for row in products.sort_values("id").materialize().to_arrow().to_pylist():
-    print(row)
-
-# columns= reads only those columns, in the order given.
-some = komira.read_sql_table("products", "sqlite:///shop.db", columns=["price", "name"])
-print(some.sort_values("name").materialize().to_arrow().to_pylist())
-
-# read_sql with a table name is the same read.
-same = komira.read_sql("products", "sqlite:///shop.db")
-print(same.sort_values("id").materialize().to_arrow().to_pylist() == products.sort_values("id").materialize().to_arrow().to_pylist())
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-{'id': 1, 'name': 'pen', 'price': 1.5, 'added': datetime.date(2026, 9, 1), 'note': None}
-{'id': 2, 'name': 'ink', 'price': 12.25, 'added': datetime.date(2026, 9, 15), 'note': 'refill'}
-{'id': 3, 'name': 'pad', 'price': 4.0, 'added': datetime.date(2026, 10, 2), 'note': None}
-[{'price': 12.25, 'name': 'ink'}, {'price': 4.0, 'name': 'pad'}, {'price': 1.5, 'name': 'pen'}]
-True
-```
+The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 
@@ -58,8 +15,7 @@ True
 
 ### Postgres
 
-<!-- not-tested: needs a Postgres server, which the check does not have -->
-```python
+```python ignore (needs a Postgres server, which the check does not have)
 import komira
 
 products = komira.read_sql_table(
@@ -70,8 +26,7 @@ print(products.materialize().to_arrow().to_pylist())
 
 ### MySQL
 
-<!-- not-tested: needs a MySQL server and PyMySQL, which the check does not have -->
-```python
+```python ignore (needs a MySQL server and PyMySQL, which the check does not have)
 import pymysql
 import pyarrow as pa
 
