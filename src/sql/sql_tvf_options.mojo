@@ -51,6 +51,14 @@ comptime HIVE_PARTITIONING_AUTO: UInt8 = 0
 comptime HIVE_PARTITIONING_ON: UInt8 = 1
 comptime HIVE_PARTITIONING_OFF: UInt8 = 2
 
+# `read_json(..., format = ...)`: AUTO (no option written, or 'auto') reads the
+# file as one JSON array when its first non-whitespace byte is `[` and as
+# newline-delimited records otherwise; NEWLINE_DELIMITED ('newline_delimited',
+# 'nd') and ARRAY ('array') demand that shape and refuse a file of the other.
+comptime JSON_FORMAT_AUTO: UInt8 = 0
+comptime JSON_FORMAT_NEWLINE_DELIMITED: UInt8 = 1
+comptime JSON_FORMAT_ARRAY: UInt8 = 2
+
 
 struct TvfOptions(Copyable, Movable):
     """The SEMANTICS-BEARING options of a `read_csv` / `read_json` TVF call.
@@ -81,6 +89,11 @@ struct TvfOptions(Copyable, Movable):
         snapshot_from_id: DuckDB `snapshot_from_id=` (`iceberg_scan`), the
                       snapshot to read instead of the current one. Default
                       None. Honored by the same reader.
+        json_format:  DuckDB `format=` (`read_json`), one of `JSON_FORMAT_AUTO`
+                      (the default, no option written, or 'auto'),
+                      `JSON_FORMAT_NEWLINE_DELIMITED` or `JSON_FORMAT_ARRAY`.
+                      Honored by `json_tvf_schema`, which checks it against the
+                      file's first character.
     """
 
     var all_varchar: Bool
@@ -89,6 +102,7 @@ struct TvfOptions(Copyable, Movable):
     var hive_partitioning: UInt8
     var allow_moved_paths: Bool
     var snapshot_from_id: Optional[Int64]
+    var json_format: UInt8
 
     def __init__(out self):
         self.all_varchar = False
@@ -97,7 +111,24 @@ struct TvfOptions(Copyable, Movable):
         self.hive_partitioning = HIVE_PARTITIONING_AUTO
         self.allow_moved_paths = False
         self.snapshot_from_id = None
+        self.json_format = JSON_FORMAT_AUTO
 
+
+
+def json_format_value(word: String) raises -> UInt8:
+    """The `JSON_FORMAT_*` a `read_json(..., format='<word>')` names (any
+    case), or a refusal naming the word and the formats there are."""
+    var f = word.lower()
+    if f == "newline_delimited" or f == "nd":
+        return JSON_FORMAT_NEWLINE_DELIMITED
+    if f == "array":
+        return JSON_FORMAT_ARRAY
+    if f == "auto":
+        return JSON_FORMAT_AUTO
+    raise Error(
+        "SQL not supported: read_json format='" + f
+        + "' — the formats are 'auto', 'array' and 'newline_delimited'"
+    )
 
 def _replacement_scan_kind(path: String) raises -> UInt8:
     """The TVF kind a `FROM '<path>'` replacement scan reads, by extension —
