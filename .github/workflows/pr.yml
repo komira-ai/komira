@@ -101,7 +101,8 @@ jobs:
     # request's code.
     permissions:
       contents: read
-      # for farm-connect only: the token Tailscale trusts
+      # for farm-connect only: the token Tailscale trusts, and on a merge group
+      # the run token the farm orders its queue by
       id-token: write
     # Every step has a timeout-minutes of its own, so a step that hangs ends at
     # its own bound, never at the job's: 5 or 10 for a step that builds
@@ -138,6 +139,9 @@ jobs:
           macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}
           darwin-config-file: ${{ runner.temp }}/darwin.buckconfig
           tls: ${{ vars.FARM_TLS || 'false' }}
+          # A merge group's check sends the run token, so the farm can run the merge queue's
+          # builds first; a pull request's check sends none (docs/ci.md, Priority).
+          run-token: ${{ github.event_name == 'merge_group' }}
       - name: the buckconfig names the farm
         timeout-minutes: 10
         run: |
