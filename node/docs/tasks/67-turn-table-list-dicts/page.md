@@ -2,54 +2,7 @@
 
 Read the answer with `toArrow()`, then `table.toArray().map((row) => row.toJSON())` gives an array of plain objects, one per row, keyed by column name.
 
-<!-- include example.ts -->
-```typescript
-import { writeFileSync } from "node:fs";
-
-import { Session } from "@komira-ai/komira";
-
-writeFileSync("people.csv", "id,name,city\n1,Ana,Oslo\n2,Bo,Lima\n3,Cy,Oslo\n");
-
-// JSON.stringify refuses a bigint, which is how a row gives a 64-bit integer:
-// this writes it as a number.
-function json(value: unknown): string {
-  return JSON.stringify(value, (_key, v: unknown) => (typeof v === "bigint" ? Number(v) : v));
-}
-
-const s = new Session();
-
-// The answer is read into an apache-arrow Table; toArray() gives its rows, and
-// toJSON() makes each row a plain object keyed by column name.
-const table = await (await s.sql("SELECT id, name FROM read_csv('people.csv') ORDER BY id")).toArrow();
-const rows = table.toArray().map((row) => row.toJSON());
-console.log(json(rows));
-console.log(rows.length, typeof rows[0].id, typeof rows[0].name);
-
-// The other shape: one array per column.
-const columns = Object.fromEntries(table.schema.fields.map((f) => [f.name, [...(table.getChild(f.name) ?? [])]]));
-console.log(json(columns));
-
-// Every column of the file, in its order.
-const all = await (await s.sql("SELECT * FROM read_csv('people.csv') ORDER BY id")).toArrow();
-console.log(json(all.toArray().map((row) => row.toJSON())));
-
-// An answer with no row is an empty array.
-const none = await (await s.sql("SELECT id, name FROM read_csv('people.csv') WHERE id > 10")).toArrow();
-console.log(json(none.toArray().map((row) => row.toJSON())));
-
-s.close();
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-[{"id":1,"name":"Ana"},{"id":2,"name":"Bo"},{"id":3,"name":"Cy"}]
-3 bigint string
-{"id":[1,2,3],"name":["Ana","Bo","Cy"]}
-[{"id":1,"name":"Ana","city":"Oslo"},{"id":2,"name":"Bo","city":"Lima"},{"id":3,"name":"Cy","city":"Oslo"}]
-[]
-```
+The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 

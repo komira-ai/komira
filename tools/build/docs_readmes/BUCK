@@ -3,8 +3,8 @@ load("@komira//tools/build/platforms:defs.bzl", "LINUX_X86_64", "TOOL_EXEC")
 load(":defs.bzl", "DOCBLOCKS")
 
 # docs_readmes (README.md of this directory): runs docblocks over a package's README.md and holds what it finds and does to
-# what the README examples tool finds and does, block by block; and, as docblocks' Mojo program, builds and runs a README's
-# ```mojo block as the README gate builds and runs an example. Each package of src/ with an inline README gate runs it as
+# what the README examples tool finds and does, block by block; and, as docblocks' Mojo program, runs a README's ```mojo
+# block as the README gate's build of that example. Each package of src/ with an inline README gate runs it as
 # `:docs_readmes` (defs.bzl). Zig, as every build tool under tools/build is; the README examples tool's own reader of a
 # README's examples (//tools/build/readme_examples:examples) says what that tool takes from a README.
 
@@ -52,7 +52,7 @@ zig_exe(
     visibility = ["PUBLIC"],
 )
 
-# The stand-in for the README gate's build of an example that the driver test names in the Mojo program's arguments file.
+# The stand-in for the README gate's build of an example, with which the driver test builds the gate's programs of a fixture.
 zig_exe(
     name = "fake_compile",
     exec_compatible_with = LINUX_X86_64,
@@ -62,10 +62,11 @@ zig_exe(
 )
 
 # The differential test of the two tools end to end (driver_test.zig): `docs_readmes page` with the docblocks the build pins
-# over fixture READMEs: one both read the same way agrees; the disagreement fixture (fixtures/disagree.md), an example the
-# README examples tool passed and docblocks fails, is red naming the README and the line; a refused fence is red at its
-# line; an allow entry waives its line, and one that waives nothing is red. No target depends on it; the pull request check
-# builds it as a root of `//ci:pr`.
+# over fixture READMEs, the gate's programs of each made by the README examples tool the build pins: one both read the same
+# way agrees; the disagreement fixture (fixtures/disagree.md), an example the README examples tool passed and docblocks
+# fails, is red naming the README and the line; a block whose program the gate did not build is red at its line; a refused
+# fence is red at its line; an allow entry waives its line, and one that waives nothing is red. No target depends on it;
+# the pull request check builds it as a root of `//ci:pr`.
 zig_test(
     name = "docblocks_agrees_with_readme_examples",
     exec_compatible_with = LINUX_X86_64,
@@ -73,6 +74,7 @@ zig_test(
         "DOCBLOCKS": DOCBLOCKS,
         "DOCS_READMES": ":docs_readmes",
         "FAKE_COMPILE": ":fake_compile",
+        "README_EXAMPLES": "//tools/build/readme_examples:tool",
     },
     data = {"fixtures": "fixtures"},
     src = "driver_test.zig",

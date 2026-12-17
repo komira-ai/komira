@@ -310,8 +310,8 @@ test "each edit of the real pr.yml that leaves a merge group without the check i
     try expectRefused(ar, try replaced(ar, pr, "      - name: the change\n", "      - name: the files\n"), doc, "has no step the change");
     try expectRefused(ar, try replaced(ar, pr, GROUP_BASE ++ "\n", GROUP_BASE ++ "\n          PR_BASE: ${{ github.event.pull_request.base.sha }}\n"), doc, "reads pull_request.base.sha");
     // the job's bound against the queue's
-    try expectRefused(ar, try replaced(ar, pr, "    timeout-minutes: 330\n", "    timeout-minutes: 360\n"), doc, "not below the queue's");
-    try expectRefused(ar, try replaced(ar, pr, "    timeout-minutes: 330\n", ""), doc, "has no timeout-minutes");
+    try expectRefused(ar, try replaced(ar, pr, "    timeout-minutes: 350\n", "    timeout-minutes: 360\n"), doc, "not below the queue's");
+    try expectRefused(ar, try replaced(ar, pr, "    timeout-minutes: 350\n", ""), doc, "has no timeout-minutes");
     try expectRefused(ar, pr, try replaced(ar, doc, QUEUE_TIMEOUT_KEY ++ "360", QUEUE_TIMEOUT_KEY ++ "300"), "not below the queue's");
     try expectRefused(ar, pr, try replaced(ar, doc, QUEUE_TIMEOUT_KEY, "\"check_timeout\": "), "sets no check_response_timeout_minutes");
 }
