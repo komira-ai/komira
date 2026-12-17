@@ -27,20 +27,16 @@ filegroup(
 
 # The catalogue against the directories (tools/build/readme_examples/task_pages.bzl):
 # each directory is a task whose python form works or is partial, holds exactly
-# its three files, and its page shows example.py and expected_output.txt byte
-# for byte, or links both (docs/tasks/README.md, "A page that links its
-# files"); every such entry has its directory; every gap names its issues and
-# every other entry records each form. `:pages[check]` is the same commands' freshness check of
-# the pages that a package README has, `:pages[fill]` the patch that mends a
-# stale page (git apply it from the repository root).
+# its three files, and its page links example.py and expected_output.txt
+# (docs/tasks/README.md, "A page that links its files"); every such entry has
+# its directory; every gap names its issues and every other entry records each
+# form.
 task_pages_check(
     name = "pages",
     profile = "python",
     catalogue = "komira//docs/tasks:catalogue.json",
     catalogue_display = "docs/tasks/catalogue.json",
-    srcs = _FILES,
     tree = ":tree",
-    display = "python/docs/tasks",
 )
 
 # The site's text for machines (docs/design/komira_dev_for_machines.md;
