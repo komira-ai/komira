@@ -142,7 +142,14 @@ It does three things, in this order:
    (only with `darwin-properties`; an absolute path on the runner) writes those
    macOS keys to that file instead of the machine buckconfig, so only a command
    that names it with `--config-file` configures the macOS platform (`pr.yml`,
-   [The macOS part of the check](#the-macos-part-of-the-check)); `tls`
+   [The macOS part of the check](#the-macos-part-of-the-check));
+   `vm-properties` writes `vm_properties`, the platform properties with which
+   the farm books a VM for a test, for a repository's `.buckconfig` to hand to
+   buildrules' `[buildrules_re] vm_properties` (buildrules'
+   `rules/blackbox/README.md`, "A VM"): `key=value` pairs, comma separated,
+   whose values `{image}`, `{cpus}` and `{memory_gib}` must each appear, and no
+   `$`; left out or empty, no key is written and a VM test is incompatible on
+   the farm; `tls`
    (`false` by default) and `tls-ca-certs`, the absolute path of a PEM CA file
    on the runner, only with `tls: true`, write `tls` and `tls_ca_certs`.
    A user buckconfig is read before the repository's own, so a key the
@@ -190,6 +197,7 @@ repository variables (Settings > Secrets and variables > Actions > Variables):
 | `FARM_INSTANCE` | its instance name |
 | `FARM_LINUX_X86_64_PROPERTIES` | the worker property set of the linux x86_64 actions |
 | `FARM_DARWIN_ARM64_PROPERTIES`, `FARM_DARWIN_MACOS_HOSTS`, `FARM_MACOS_LIBRARY_DIRS` | the macOS arm64 worker property set, the host identities of those workers, and the directories a macOS test run searches for a library (the last is optional): the `darwin-properties`, `darwin-macos-hosts` and `macos-library-dirs` inputs, passed by the job `release-macos` of `release-macos.yml`, by the job `build-macos-arm64` of `pypi.yml`, by the job `build-macos-arm64` of `npm.yml` and by the job `check` of `pr.yml` (which also passes `darwin-config-file`, so that only its step `build for macOS` sees them: [The macOS part of the check](#the-macos-part-of-the-check)), and by the job `mopm-stage` of `release.yml` (which also passes `darwin-config-file`, so that only its step `build the packages`, the build of `//release:mopm_release_artifacts`, sees them: [the mopm jobs](#the-mopm-jobs)), and by no other job |
+| `FARM_VM_PROPERTIES` | the platform properties with which the farm books a VM for a test, the values a test fills in written `{image}`, `{cpus}` and `{memory_gib}`: the `vm-properties` input, for a repository whose black-box tests book a VM. Unset means no VM test runs |
 | `FARM_TLS` | `true` when the service serves REAPI over TLS; unset or empty means `false`. Each workflow passes it as farm-connect's `tls`, so the address and its transport change together |
 
 Variables are not masked, and a job's logs are public. The action masks the
