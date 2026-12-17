@@ -661,6 +661,61 @@ test "no run script holds a ${{ }} expression: inputs arrive through env only" {
     try t.expectEqual(@as(usize, 3), scripts);
 }
 
+/// The 1-based lines of `text` whose value, at a key of `inputs:` (`description:`,
+/// `default:`, `required:`), is a plain YAML scalar holding `: ` or ` #`: GitHub
+/// refuses such a manifest ("mapping values are not allowed") before any step runs,
+/// or cuts the value at the comment.
+fn plainValueFaults(ar: std.mem.Allocator, text: []const u8) ![]const usize {
+    var faults = std.ArrayList(usize).empty;
+    var in_inputs = false;
+    var it = std.mem.splitScalar(u8, text, '\n');
+    var n: usize = 0;
+    while (it.next()) |l| {
+        n += 1;
+        if (l.len > 0 and l[0] != ' ' and l[0] != '#') in_inputs = std.mem.eql(u8, l, "inputs:");
+        if (!in_inputs or indentOf(l) != 4) continue;
+        const colon = std.mem.indexOf(u8, l, ": ") orelse continue;
+        const value = l[colon + 2 ..];
+        if (value.len == 0 or value[0] == '"' or value[0] == '\'' or value[0] == '|' or value[0] == '>') continue;
+        if (std.mem.indexOf(u8, value, ": ") != null or std.mem.indexOf(u8, value, " #") != null or std.mem.endsWith(u8, value, ":"))
+            try faults.append(ar, n);
+    }
+    return faults.items;
+}
+
+test "a plain input value holding `: ` or ` #` is a fault; a quoted or block one is not" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const got = try plainValueFaults(arena.allocator(),
+        \\inputs:
+        \\  a:
+        \\    description: Needs `id-token: write`, which the join needs.
+        \\    required: false
+        \\  b:
+        \\    description: "Needs `id-token: write`."
+        \\    default: x # a comment
+        \\  c:
+        \\    description: >-
+        \\      Needs `id-token: write`.
+        \\    default: "false"
+        \\runs:
+        \\  steps:
+        \\    - run: echo "a: b"
+        \\
+    );
+    try t.expectEqualSlices(usize, &.{ 3, 7 }, got);
+}
+
+test "action.yml's inputs hold no plain value that GitHub would refuse or cut" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const text = try std.fs.cwd().readFileAlloc(ar, try std.fs.path.join(ar, &.{ try std.process.getEnvVarOwned(ar, "KOMIRA_TEST_WORK"), "action.yml" }), 1 << 20);
+    const faults = try plainValueFaults(ar, text);
+    for (faults) |f| std.debug.print("action.yml:{d}: a plain value holds `: ` or ` #`; quote it or reword it\n", .{f});
+    try t.expectEqual(@as(usize, 0), faults.len);
+}
+
 test "every input is used, and every use names a declared input" {
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();

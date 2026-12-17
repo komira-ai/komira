@@ -63,7 +63,7 @@ inputs:
     required: false
     default: ""
   run-token:
-    description: Whether to send the run's GitHub OIDC token, for the audience `kbf-job-class`, as the request header `x-ci-oidc-token` (buck2's `http_headers`, after x-kbf-qos), `true` or `false`. The farm picks the run's job class from it, which orders its job queue; a run that sends none is the default class. The token is masked in the log. A failed request writes no token header and one warning, and the step still succeeds. Needs `id-token: write`, which the tailnet join needs already.
+    description: Whether to send the run's GitHub OIDC token, for the audience `kbf-job-class`, as the request header `x-ci-oidc-token` (buck2's `http_headers`, after x-kbf-qos), `true` or `false`. The farm picks the run's job class from it, which orders its job queue; a run that sends none is the default class. The token is masked in the log. A failed request writes no token header and one warning, and the step still succeeds. Needs the permission `id-token` set to `write`, which the tailnet join needs already.
     required: false
     default: "false"
   darwin-config-file:
