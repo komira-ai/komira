@@ -256,11 +256,13 @@ nothing for it) ends at its step's `timeout-minutes`. Every step of
 `pr / check` has one of its own, under the job's 350 minutes: 5 or 10 for a
 step that builds nothing, 30 for farm-connect and for a buck2 step whose
 longest run in 35 green checks took under a minute, 45 for the three whose
-longest took 5 to 6 minutes, and build, test and the macOS build keep 240, 90
+longest took 5 to 6 minutes, and build, test and the macOS build keep 320, 90
 and 60 (`//:buck2_farm_cases` holds every step to a bound under the job's, and
-the job's under the merge queue's 360). The build's 240 is for a saturated
-farm, on which a full merge-group build took over 150 minutes while it still
-progressed: 240 lets such a build finish and still ends a real stall.
+the job's under the merge queue's 360). The build's 320 sits just under the
+job's 350: on a busy farm a full merge-group build takes over 4 hours while it
+still progresses, and 320 lets such a build finish and still ends a real stall.
+The steps' bounds add up to more than the job's; the job's bound, not their
+sum, is what ends a very slow check, before the queue's 360.
 
 #### What the step checks after buck2
 
@@ -473,8 +475,8 @@ Loading the addon in `node` on a Mac stays with `npm.yml`'s macOS job after the 
   `timeout-minutes: 60` bounds that: past it the step fails and the check is red, which takes a queued
   pull request out of the merge queue (it is queued again after a re-run). So the macOS part holds a merge
   at most 60 minutes past the Linux part, and never past the job's own bound of 350 minutes, which ends
-  the check red before the queue's 360. The bounds of the three long steps add up to 390 minutes (build
-  240, test 90, macOS 60), more than the job's 350; the other steps are seconds each. A very slow check
+  the check red before the queue's 360. The bounds of the three long steps add up to 470 minutes (build
+  320, test 90, macOS 60), more than the job's 350; the other steps are seconds each. A very slow check
   is ended by the job's bound, not by the sum of its steps' bounds, and that still ends it before the
   queue's 360.
 - **How much it costs.** Measured on the farm (four Mac Studios, 32 cores each, 27 of them booked per Mac
