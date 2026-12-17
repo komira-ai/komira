@@ -112,9 +112,8 @@ roots = [
 ]
 
 [code]
-# A page that links its files (docs/tasks/README.md) holds no Python block that runs: its program is example.py, which the
-# directory's wheel test runs, and a fence it shows and does not run says `ignore (<reason>)`. A page that still shows its files
-# through include markers holds them in python fences, copies of the files those tests run.
+# Every page links its files (docs/tasks/README.md) and holds no Python block that runs: its program is example.py, which the
+# directory's wheel test runs, and a fence it shows and does not run says `ignore (<reason>)`.
 skip = { python = "Each task page's program is its example.py, run by the directory's wheel test against the built wheel." }
 
 [[section]]
