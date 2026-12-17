@@ -6,8 +6,12 @@
 # path encoding modes the test suite does not exercise (S3's verbatim path,
 # double encoding of an already-encoded path), that SigningKeyCache yields
 # the uncached signature byte for byte as each key field changes on its own,
-# and that `omit_session_token` attaches the token without signing it, in
-# both header and query signing.
+# that `omit_session_token` attaches the token without signing it, in
+# both header and query signing, and that an S3 Express session
+# (`s3express_session`) sends and signs its token as x-amz-s3session-token
+# and never X-Amz-Security-Token, with the signature an independent SigV4
+# implementation computes, and is refused without a token, with
+# `omit_session_token`, and by the presigner.
 # =============================================================================
 
 from std.testing import assert_equal, assert_true
@@ -135,6 +139,7 @@ def test_refusals() raises:
     owned.append("Authorization")
     owned.append("X-Amz-Date")
     owned.append("X-Amz-Security-Token")
+    owned.append("x-amz-s3session-token")
     owned.append("x-amz-content-sha256")
     for i in range(len(owned)):
         var h = _host()
@@ -301,9 +306,67 @@ def test_omit_session_token() raises:
     )
 
 
+def _express_ctx(
+    token: String = _TOKEN, omit_session_token: Bool = False
+) -> SigV4SigningContext:
+    return SigV4SigningContext(
+        AwsCredential(String("AKIDEXAMPLE"), String(_SECRET), token),
+        String("us-west-2"),
+        String("s3express"),
+        String("20260901T000000Z"),
+        sign_payload_header=True,
+        normalize_path=False,
+        uri_encode_path=False,
+        omit_session_token=omit_session_token,
+        s3express_session=True,
+    )
+
+
+def test_s3express_session_token() raises:
+    var r = sigv4_sign_payload_hash(
+        String("GET"), String("/k"), _host(), String(EMPTY_PAYLOAD_SHA256), _express_ctx()
+    )
+    assert_equal(
+        r.signed_headers, "host;x-amz-content-sha256;x-amz-date;x-amz-s3session-token"
+    )
+    assert_true(
+        r.canonical_request.find(String("\nx-amz-s3session-token:") + _TOKEN + "\n") >= 0,
+        r.canonical_request,
+    )
+    assert_true(r.canonical_request.find("x-amz-security-token") < 0)
+    # The signature an independent SigV4 implementation computes for the
+    # same canonical request, key, date, region and signing name.
+    assert_equal(
+        r.signature, "4ec298107e6106837e8d84dce70ba8e3fa6cad937fcf8c32fb7b73faf1f2bacb"
+    )
+    assert_true(
+        _has_header(r.headers_to_add, "x-amz-s3session-token", String(_TOKEN))
+    )
+    for i in range(len(r.headers_to_add)):
+        assert_true(
+            r.headers_to_add[i].name.lower() != "x-amz-security-token",
+            "an S3 Express session sends no X-Amz-Security-Token",
+        )
+
+    _refused(_sign_error(_host(), _express_ctx(token="")), "needs the session's token")
+    _refused(
+        _sign_error(_host(), _express_ctx(omit_session_token=True)),
+        "omit_session_token does not apply",
+    )
+    var presigned = String("")
+    try:
+        _ = sigv4_presign(
+            String("GET"), String("/k"), _host(), String(UNSIGNED_PAYLOAD), _express_ctx(), 60
+        )
+    except e:
+        presigned = String(e)
+    assert_equal(presigned, "SigV4: an S3 Express session request is not presigned here")
+
+
 def main() raises:
     test_refusals()
     test_path_modes()
     test_signing_key_cache()
     test_omit_session_token()
+    test_s3express_session_token()
     print("OK")
