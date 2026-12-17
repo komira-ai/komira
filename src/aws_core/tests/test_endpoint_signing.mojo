@@ -9,6 +9,10 @@
 # bucket (`sigv4a` then `sigv4` under `s3-outposts`), an S3 Express bucket
 # (`sigv4-s3express`, or `sigv4` under `s3express` with session auth
 # disabled) and an Object Lambda access point (`s3-object-lambda`).
+#
+# `sigv4-s3express` is taken only from a caller that signs with S3 Express
+# sessions (`allow_s3express_session`), and the target then says so
+# (`s3express_session`); every other caller is refused as before.
 
 from std.testing import assert_equal, assert_true
 
@@ -125,6 +129,71 @@ def test_unsignable_schemes_are_refused_by_name() raises:
     )
 
 
+comptime _ZONAL = "https://mybucket--usw2-az1--x-s3.s3express-usw2-az1.us-west-2.amazonaws.com"
+
+
+def test_s3express_session_scheme_when_the_caller_signs_sessions() raises:
+    # A directory bucket's data request: the session scheme, under the
+    # scheme's signing name and region.
+    var r = _endpoint(
+        _ZONAL,
+        '{"backend": "S3Express", "authSchemes": [{"name": "sigv4-s3express",'
+        ' "signingName": "s3express", "signingRegion": "us-west-2",'
+        ' "disableDoubleEncoding": true}]}',
+    )
+    var t = aws_signing_target(r, "us-east-1", "s3", allow_s3express_session=True)
+    assert_true(t.s3express_session)
+    assert_equal(t.signing_name, "s3express")
+    assert_equal(t.signing_region, "us-west-2")
+    assert_equal(t.endpoint.host, "mybucket--usw2-az1--x-s3.s3express-usw2-az1.us-west-2.amazonaws.com")
+    # botocore signs the first of the two it meets: a sigv4 after it is not
+    # reached, and a sigv4 before it wins and is no session.
+    var after = _endpoint(
+        _ZONAL,
+        '{"authSchemes": [{"name": "sigv4-s3express", "signingName":'
+        ' "s3express", "signingRegion": "us-west-2"},'
+        ' {"name": "sigv4", "signingName": "s3express",'
+        ' "signingRegion": "us-west-2"}]}',
+    )
+    assert_true(aws_signing_target(after, "us-west-2", "s3", allow_s3express_session=True).s3express_session)
+    # CreateSession's own answer (session auth disabled): plain sigv4 under
+    # `s3express`, with the caller's credential.
+    var create = _endpoint(
+        _ZONAL,
+        '{"authSchemes": [{"name": "sigv4", "signingName": "s3express",'
+        ' "signingRegion": "us-west-2", "disableDoubleEncoding": true}]}',
+    )
+    var c = aws_signing_target(create, "us-west-2", "s3", allow_s3express_session=True)
+    assert_true(not c.s3express_session)
+    assert_equal(c.signing_name, "s3express")
+    # A plain bucket is no session, and neither is a target built without
+    # the flag.
+    var plain = _endpoint(
+        "https://bucket-name.s3.us-west-2.amazonaws.com",
+        '{"authSchemes": [{"name": "sigv4", "signingName": "s3",'
+        ' "signingRegion": "us-west-2", "disableDoubleEncoding": true}]}',
+    )
+    assert_true(not aws_signing_target(plain, "us-west-2", "s3", allow_s3express_session=True).s3express_session)
+    assert_true(not aws_signing_target(plain, "us-west-2", "s3").s3express_session)
+    # What the caller still cannot sign is refused, naming both schemes it
+    # signs.
+    var mrap = _endpoint(
+        "https://mfzwi23gnjvgw.mrap.accesspoint.s3-global.amazonaws.com",
+        '{"authSchemes": [{"name": "sigv4a", "signingName": "s3",'
+        ' "signingRegionSet": ["*"], "disableDoubleEncoding": true}]}',
+    )
+    try:
+        _ = aws_signing_target(mrap, "us-east-1", "s3", allow_s3express_session=True)
+    except e:
+        assert_equal(
+            String(e),
+            "the endpoint must be signed with the auth scheme(s) sigv4a, and"
+            " aws_core signs sigv4 and sigv4-s3express only",
+        )
+        return
+    raise Error("a sigv4a-only endpoint was signed")
+
+
 def test_s3_signing_names_sign_once() raises:
     # sigv4 under each S3 signing name is signed, as botocore signs it with
     # S3SigV4Auth: the name and region are the scheme's.
@@ -212,6 +281,7 @@ def main() raises:
     test_path_style_url_is_the_base_path()
     test_first_signable_scheme_is_chosen()
     test_unsignable_schemes_are_refused_by_name()
+    test_s3express_session_scheme_when_the_caller_signs_sessions()
     test_s3_signing_names_sign_once()
     test_double_encoding_against_the_signer_is_refused()
     test_headers_are_carried()
