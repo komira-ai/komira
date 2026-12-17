@@ -77,6 +77,24 @@ package with no README.md and for a `readme` that is not True or False; those
 refusals, and `owner_base` having no `[tests][readme]`, are the scenario
 [`analysis_refusals_readme`](../selftest/analysis_refusals_readme.zig).
 
+README examples that run with data (the library's `readme_data`,
+[tools/build/mojo/README.md](../mojo/README.md#readme-examples)):
+[`functional/readme_examples/data`](functional/readme_examples/data/BUCK)
+lists `fixtures/listed.txt`, and its two inline examples each read it by its
+path from the cell root and find `fixtures/unlisted.txt`, beside it in the
+repository but not listed, absent; the target must build.
+[`functional/readme_examples/data_source_first`](functional/readme_examples/data_source_first/BUCK)
+gives the dict form, `{"greeting.txt": "fixtures/greeting.txt"}`, to a
+source-first README whose example opens `greeting.txt`; it must build. In
+the first package, `:not_listed` runs an example that opens
+`fixtures/listed.txt` for a library that lists no data, and `:unlisted` one
+that opens `fixtures/unlisted.txt` with only `fixtures/listed.txt` listed:
+each builds only when its run fails (`mojo_readme_example_failure`). The
+refusals of `readme_data` (with `readme = False`, without a README.md, and in
+a package with a `mopm.toml`,
+[`negative/readme_examples/readme_data_published`](negative/readme_examples/readme_data_published/BUCK))
+are rows of [`analysis_refusals_readme`](../selftest/analysis_refusals_readme.zig).
+
 A source-first README (its library lists `readme_examples`; the design is
 [docs/design/documentation_tests.md](../../../docs/design/documentation_tests.md)):
 [`functional/readme_examples/source_first`](functional/readme_examples/source_first/BUCK)
@@ -97,6 +115,7 @@ byte, and `migrate --verify` proves it and refuses an edited one.
 ./buck2 build tests//functional/readme_examples/...
 ./buck2 build 'tests//functional/readme_examples/source_first:source_first[tests][readme]'
 ./buck2 build tests//functional/readme_examples/source_first:changed_assert   # builds: the run failed at example_1.mojo:9
+./buck2 build tests//functional/readme_examples/data:not_listed tests//functional/readme_examples/data:unlisted   # build: each run failed
 ./buck2 build tests//negative/readme_examples/unowned:unowned_base   # must fail: readme_unowned_base_6.mojo:7
 ./buck2 test //tools/build/selftest:analysis_refusals_readme
 ./buck2 build tests//negative/readme_examples/raises:raises   # must fail: GATED TEST FAILED: ...:README.md:13
