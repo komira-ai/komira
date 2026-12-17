@@ -1,6 +1,7 @@
 import sqlite3
 
 import komira
+import komira.pl as kpl
 
 # A SQLite file, made with the sqlite3 module that ships with Python.
 db = sqlite3.connect("shop.db")
@@ -32,3 +33,13 @@ by_ana = komira.read_sql(
     params=["Ana"],
 )
 print(by_ana.materialize().to_arrow().to_pylist())
+
+# The polars-shaped reader returns a LazyFrame. partition_on reads the query in
+# ranges of an integer column, all in one read of the file: the rows are the same.
+lf = kpl.read_database_uri(
+    "SELECT id, customer, cents FROM orders",
+    "sqlite:///shop.db",
+    partition_on="id",
+    partition_num=2,
+)
+print(lf.filter(kpl.col("cents") > 1000).sort("id").collect().to_arrow().to_pylist())
