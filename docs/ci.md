@@ -220,7 +220,10 @@ first; the rest of the work, a pull request's check (which sends no token)
 included, is ordered by the job service's class and age rules. A run that sends
 no token is the farm's default class, and the farm never refuses a run for its
 class, so a failed token request is one warning in the job log and no header,
-never a failed step. The token is masked in the log. A farm whose front end is
+never a failed step. The token is masked in the log. buck2 sends the one token
+the action wrote with every request of the build, and the farm takes it for 6
+hours after it was issued rather than to its own 5-minute expiry, so a check of
+up to its 350 minutes keeps its class. A farm whose front end is
 not configured for the class ignores the header. The class changes the order of
 the queue only: a running action keeps its slot.
 
