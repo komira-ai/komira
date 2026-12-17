@@ -11,12 +11,12 @@
 #     Arrow-type mapping (annotation-aware).
 # The nullable expansion helpers are in null_expand.mojo.
 #
-# SAFETY: Array helpers use UnsafePointer internally for raw-buffer writes,
+# SAFETY: Array helpers use Pointer internally for raw-buffer writes,
 # but never launder through Int. The `values` List is borrowed for the
 # lifetime of the function so the compiler keeps it alive through the loop.
 # =============================================================================
 
-from std.memory import unsafe_memcpy, unsafe_memset, UnsafePointer
+from std.memory import unsafe_memcpy, unsafe_memset, Pointer
 from std.sys import size_of
 
 from arrow.primitive_array import PrimitiveArray
@@ -58,7 +58,7 @@ from parquet_api.types import (
 def _set_bits_bulk[
     o: Origin[mut=True]
 ](
-    dst: UnsafePointer[UInt8, o],
+    dst: Pointer[UInt8, o],
     start_bit: Int,
     num_bits: Int,
 ):
@@ -585,7 +585,7 @@ def _list_to_int32_array(
     SAFETY: `values` is borrowed for
     the function body; its backing storage stays alive until we return.
     `values.unsafe_ptr()` returns a typed pointer tied to that borrow, and
-    memcpy takes both pointers as UnsafePointer arguments — no laundering
+    memcpy takes both pointers as Pointer arguments — no laundering
     through Int, no wildcard origins. An address rebuilt from an integer
     would not keep the List alive; this borrow does.
     """
@@ -599,7 +599,7 @@ def _list_to_int32_array(
         # SAFETY: bounded; view alive.
         unsafe_memcpy(
             dest=dst_view._unsafe_ptr(),
-            src=values.unsafe_ptr().bitcast[UInt8](),
+            src=values.unsafe_ptr().unsafe_bitcast[UInt8](),
             count=byte_count,
         )
     buf.set_length(Int64(byte_count))
@@ -632,7 +632,7 @@ def _list_to_int64_array_from_values(
         var dst_view = buf.view_range_mut(0, byte_count)
         unsafe_memcpy(
             dest=dst_view._unsafe_ptr(),
-            src=values.unsafe_ptr().bitcast[UInt8](),
+            src=values.unsafe_ptr().unsafe_bitcast[UInt8](),
             count=byte_count,
         )
     buf.set_length(Int64(byte_count))
@@ -656,7 +656,7 @@ def _list_to_float32_array_from_values(
         var dst_view = buf.view_range_mut(0, byte_count)
         unsafe_memcpy(
             dest=dst_view._unsafe_ptr(),
-            src=values.unsafe_ptr().bitcast[UInt8](),
+            src=values.unsafe_ptr().unsafe_bitcast[UInt8](),
             count=byte_count,
         )
     buf.set_length(Int64(byte_count))
@@ -680,7 +680,7 @@ def _list_to_float64_array_from_values(
         var dst_view = buf.view_range_mut(0, byte_count)
         unsafe_memcpy(
             dest=dst_view._unsafe_ptr(),
-            src=values.unsafe_ptr().bitcast[UInt8](),
+            src=values.unsafe_ptr().unsafe_bitcast[UInt8](),
             count=byte_count,
         )
     buf.set_length(Int64(byte_count))

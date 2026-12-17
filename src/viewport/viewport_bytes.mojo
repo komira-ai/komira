@@ -18,7 +18,7 @@
 # the one battle-tested LEB128 impl — so we do not fork the varint codec.
 #
 # Encapsulation: the writer is a `List[UInt8]` accumulator; the
-# reader walks a `Span[UInt8]` view with pure index arithmetic. No UnsafePointer
+# reader walks a `Span[UInt8]` view with pure index arithmetic. No Pointer
 # crosses this module boundary. Mojo 1.0.0b2 (def-only).
 # =============================================================================
 

@@ -123,7 +123,7 @@
 #   children are `_schema()`-shaped, so the join's output schema is identical
 #   under the swap.
 #
-# Encapsulation: no UnsafePointer crosses a signature here, no wildcard
+# Encapsulation: no Pointer crosses a signature here, no wildcard
 # origins, no unsafe_from_address, no take_pointee.
 # =============================================================================
 

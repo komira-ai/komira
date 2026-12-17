@@ -12,7 +12,7 @@
 # passed the same way on both supported targets); NULL is the word 0.
 
 from std.ffi import OwnedDLHandle
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.sys import CompilationTarget
 
 comptime LIB = "./libkomira.dylib" if CompilationTarget.is_macos() else "./libkomira.so"
@@ -33,8 +33,8 @@ def main() raises:
     if rc != -2:
         raise Error("NULL out_len on a live context returned " + String(rc) + ", want -2")
     # SAFETY: allocated here, freed below; out_len is one UInt64 slot.
-    var len_a = alloc[UInt64](1)
-    var len_b = alloc[UInt64](1)
+    var len_a = unsafe_alloc[UInt64](1)
+    var len_b = unsafe_alloc[UInt64](1)
     len_a[0] = UInt64(99)
     len_b[0] = UInt64(99)
     rc = lib.call["komira_last_error", Int32](a, Int(0), UInt64(0), len_a)

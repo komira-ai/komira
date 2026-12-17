@@ -10,7 +10,7 @@
 # the set records it in a flag (`has_min_key`) that every lookup consults.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys.intrinsics import prefetch, PrefetchOptions
 
 from arrow.primitive_array import PrimitiveArray
@@ -61,7 +61,7 @@ def _arr_is_null(keys: PrimitiveArray[DType.int64], row: Int) -> Bool:
 @always_inline
 def _probe_bit_is_null[
     o: Origin
-](valid_ptr: UnsafePointer[UInt8, o], valid_offset: Int, row: Int) -> Bool:
+](valid_ptr: Pointer[UInt8, o], valid_offset: Int, row: Int) -> Bool:
     """Is probe `row` NULL per the Arrow validity bitmap?"""
     var bit_idx = valid_offset + row
     var byte = (valid_ptr + (bit_idx >> 3))[]
@@ -71,7 +71,7 @@ def _probe_bit_is_null[
 @always_inline
 def _table_contains[
     o: Origin
-](keys_ptr: UnsafePointer[Int64, o], part_mask: UInt64, part_shift: Int, key: Int64) -> Bool:
+](keys_ptr: Pointer[Int64, o], part_mask: UInt64, part_shift: Int, key: Int64) -> Bool:
     """Linear-probe lookup of `key` (never `_EMPTY_KEY`) in its partition."""
     var h = _hash_key(key)
     var base = _partition_of(h) << part_shift
@@ -143,7 +143,7 @@ struct SemiJoinBuildTask(Segment):
         # range of `keys` and slot p of `part_dedup_counts`; the Lists are
         # sized before the dispatch and never resized during it, and the
         # dispatch barrier ends every task before the driver reads them.
-        var sp = UnsafePointer(to=state).bitcast[SemiJoinBuildState]()
+        var sp = Pointer(to=state).unsafe_bitcast[SemiJoinBuildState]()
         var p = Int(task_id)
         var base = p << sp[].part_shift
         var mask = sp[].part_mask
@@ -189,26 +189,26 @@ struct _ProbeInput(Deinitable):
     the probe column, both borrowed by the driver for the whole
     `parallel_steal` call, which joins every worker before it returns."""
 
-    var ht_keys_ptr: UnsafePointer[Int64, ImmStaticOrigin]
+    var ht_keys_ptr: Pointer[Int64, ImmStaticOrigin]
     var part_mask: UInt64
     var part_shift: Int
-    var probe_key_ptr: UnsafePointer[Scalar[DType.int64], ImmStaticOrigin]
+    var probe_key_ptr: Pointer[Scalar[DType.int64], ImmStaticOrigin]
     var num_probe_rows: Int
     var morsel_size: Int
-    var probe_valid_ptr: UnsafePointer[UInt8, ImmStaticOrigin]
+    var probe_valid_ptr: Pointer[UInt8, ImmStaticOrigin]
     var probe_valid_offset: Int
     var probe_has_nulls: Bool
     var has_min_key: Bool
 
     def __init__(
         out self,
-        ht_keys_ptr: UnsafePointer[Int64, ImmStaticOrigin],
+        ht_keys_ptr: Pointer[Int64, ImmStaticOrigin],
         part_mask: UInt64,
         part_shift: Int,
-        probe_key_ptr: UnsafePointer[Scalar[DType.int64], ImmStaticOrigin],
+        probe_key_ptr: Pointer[Scalar[DType.int64], ImmStaticOrigin],
         num_probe_rows: Int,
         morsel_size: Int,
-        probe_valid_ptr: UnsafePointer[UInt8, ImmStaticOrigin],
+        probe_valid_ptr: Pointer[UInt8, ImmStaticOrigin],
         probe_valid_offset: Int,
         probe_has_nulls: Bool,
         has_min_key: Bool,
@@ -255,7 +255,7 @@ struct _ProbeWork(StealWork):
         WS: Movable & Deinitable
     ](self, n_items: Int, mut out_slot: Optional[WS]) raises:
         var acc = _ProbeMatches()
-        var op = UnsafePointer(to=out_slot).bitcast[Optional[_ProbeMatches]]()
+        var op = Pointer(to=out_slot).unsafe_bitcast[Optional[_ProbeMatches]]()
         op[] = Optional[_ProbeMatches](acc^)
 
     def process_item[
@@ -267,8 +267,8 @@ struct _ProbeWork(StealWork):
         ref input: In,
         mut ws: WS,
     ) raises:
-        var ip = UnsafePointer(to=input).bitcast[_ProbeInput]()
-        var ap = UnsafePointer(to=ws).bitcast[_ProbeMatches]()
+        var ip = Pointer(to=input).unsafe_bitcast[_ProbeInput]()
+        var ap = Pointer(to=ws).unsafe_bitcast[_ProbeMatches]()
 
         var morsel_size = ip[].morsel_size
         var num_probe_rows = ip[].num_probe_rows
@@ -342,7 +342,7 @@ struct _ProbeCountWork(StealWork):
         WS: Movable & Deinitable
     ](self, n_items: Int, mut out_slot: Optional[WS]) raises:
         var acc = _ProbeCount()
-        var op = UnsafePointer(to=out_slot).bitcast[Optional[_ProbeCount]]()
+        var op = Pointer(to=out_slot).unsafe_bitcast[Optional[_ProbeCount]]()
         op[] = Optional[_ProbeCount](acc^)
 
     def process_item[
@@ -354,8 +354,8 @@ struct _ProbeCountWork(StealWork):
         ref input: In,
         mut ws: WS,
     ) raises:
-        var ip = UnsafePointer(to=input).bitcast[_ProbeInput]()
-        var ap = UnsafePointer(to=ws).bitcast[_ProbeCount]()
+        var ip = Pointer(to=input).unsafe_bitcast[_ProbeInput]()
+        var ap = Pointer(to=ws).unsafe_bitcast[_ProbeCount]()
 
         var morsel_size = ip[].morsel_size
         var num_probe_rows = ip[].num_probe_rows

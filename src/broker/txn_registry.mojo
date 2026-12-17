@@ -22,7 +22,7 @@
 # id->pid indirection; the registry is the epoch authority. Keeping them
 # separate reuses the idempotent-producer monotonic-epoch fence verbatim for the txn case.
 #
-# Encapsulation: generic over `ConditionalWriteStore`; ZERO UnsafePointer in
+# Encapsulation: generic over `ConditionalWriteStore`; ZERO Pointer in
 # any signature; the body is a single i64. POD-ish (Int64 + one owned String
 # etag); a stack value, NEVER a byte-slab element. A broker
 # LEAF (objectstore-only dep).

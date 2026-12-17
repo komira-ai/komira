@@ -45,7 +45,7 @@
 # cap, so a regression that breaks the wiring fails rather than hangs.
 #
 # The test drives only the safe public surface (install_native_index_idle_hook
-# and the read fan-out). No UnsafePointer here.
+# and the read fan-out). No Pointer here.
 # =============================================================================
 
 from std.testing import (
@@ -72,7 +72,7 @@ from async_rt.runtime.runtime import (
     PLACEMENT_FIXED,
 )
 
-from std.memory import OwnedPointer, UnsafePointer
+from std.memory import OwnedPointer, Pointer
 
 from log_index import (
     LOG_INDEX_TEXT_FIELD,

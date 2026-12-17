@@ -41,7 +41,8 @@
 # (`scan_registry.mojo`, the BINDING section header).
 # =============================================================================
 
-from std.memory import ArcPointer, OwnedPointer, UnsafePointer, alloc
+from std.memory import ArcPointer, OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from arrow.record_batch import RecordBatch
 from containers.slab import Slab
@@ -266,21 +267,21 @@ trait ScanMorselResolver(ScanResolver):
 # and the trampoline bodies, never a struct field) plus value-typed arguments.
 # =============================================================================
 
-comptime _EpochFn = def (UnsafePointer[UInt8, MutUntrackedOrigin]) thin -> UInt64
+comptime _EpochFn = def (Pointer[UInt8, MutUntrackedOrigin]) thin -> UInt64
 comptime _IsBoundFn = def (
-    UnsafePointer[UInt8, MutUntrackedOrigin], UInt32, Int
+    Pointer[UInt8, MutUntrackedOrigin], UInt32, Int
 ) thin -> Bool
 comptime _ResolveSnapshotFn = def (
-    UnsafePointer[UInt8, MutUntrackedOrigin], ScanBinding
+    Pointer[UInt8, MutUntrackedOrigin], ScanBinding
 ) raises thin -> UInt64
 comptime _BuildBindingFn = def (
-    UnsafePointer[UInt8, MutUntrackedOrigin], ScanParams
+    Pointer[UInt8, MutUntrackedOrigin], ScanParams
 ) raises thin -> ScanBinding
 comptime _OpenScanFn = def (
-    UnsafePointer[UInt8, MutUntrackedOrigin], ScanRequest
+    Pointer[UInt8, MutUntrackedOrigin], ScanRequest
 ) raises thin -> ScanOpened
 comptime _DropScanResolverFn = def (
-    UnsafePointer[UInt8, MutUntrackedOrigin]
+    Pointer[UInt8, MutUntrackedOrigin]
 ) thin -> None
 
 
@@ -299,7 +300,7 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
     refused (`SCAN_RESOLVER_FOREIGN_KIND`) on the way in and on the way out.
     """
 
-    # `_home` owns the raw bytes of the concrete R (`alloc[R](1)` + a move into
+    # `_home` owns the raw bytes of the concrete R (`unsafe_alloc[R](1)` + a move into
     # it + `bitcast[UInt8]()`). CONCRETE origin, ASAP-tracked. The single
     # pointer field — no wildcard origin in any field.
     var _home: OwnedPointer[UInt8]
@@ -343,18 +344,18 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
         comptime param do not lower as stable fn-ptrs). This is the ONE site
         where `R` is instantiated for a consumer.
 
-        SAFETY: `alloc[R](1)` + an in-place move puts `resolver` on a fresh heap
+        SAFETY: `unsafe_alloc[R](1)` + an in-place move puts `resolver` on a fresh heap
         slot; `OwnedPointer(unsafe_from_raw_pointer=...)` takes single ownership
         of the byte-cast slot (concrete origin, ASAP-tracked). Every trampoline
         is bound for the SAME `R`, so the in-body reinterpret of the home ptr is
         type-correct by construction.
         """
         var descriptor = resolver.descriptor()
-        var home_typed = alloc[R](1)
+        var home_typed = unsafe_alloc[R](1)
         # SAFETY: fresh allocation we own; move-construct `resolver` into it.
-        UnsafePointer(to=home_typed[]).unsafe_write(resolver^)
+        Pointer(to=home_typed[]).unsafe_write(resolver^)
         var home = OwnedPointer[UInt8](
-            unsafe_from_raw_pointer=home_typed.bitcast[UInt8]()
+            unsafe_from_raw_pointer=home_typed.unsafe_bitcast[UInt8]()
         )
         var epoch_t: _EpochFn = _erased_scan_epoch_for[R]
         var is_bound_t: _IsBoundFn = _erased_scan_is_bound_for[R]
@@ -501,48 +502,48 @@ struct ErasedScanMorselResolver(ScanMorselResolver, Movable, Deinitable):
 
 def _erased_scan_epoch_for[
     R: ScanMorselResolver
-](home: UnsafePointer[UInt8, MutUntrackedOrigin]) -> UInt64:
-    var rp = home.bitcast[R]()
+](home: Pointer[UInt8, MutUntrackedOrigin]) -> UInt64:
+    var rp = home.unsafe_bitcast[R]()
     return rp[].epoch()
 
 
 def _erased_scan_is_bound_for[
     R: ScanMorselResolver
-](home: UnsafePointer[UInt8, MutUntrackedOrigin], kind_id: UInt32, handle: Int) -> Bool:
-    var rp = home.bitcast[R]()
+](home: Pointer[UInt8, MutUntrackedOrigin], kind_id: UInt32, handle: Int) -> Bool:
+    var rp = home.unsafe_bitcast[R]()
     return rp[].is_bound(kind_id, handle)
 
 
 def _erased_scan_resolve_snapshot_for[
     R: ScanMorselResolver
 ](
-    home: UnsafePointer[UInt8, MutUntrackedOrigin], binding: ScanBinding
+    home: Pointer[UInt8, MutUntrackedOrigin], binding: ScanBinding
 ) raises -> UInt64:
-    var rp = home.bitcast[R]()
+    var rp = home.unsafe_bitcast[R]()
     return rp[].resolve_snapshot(binding)
 
 
 def _erased_scan_build_binding_for[
     R: ScanMorselResolver
 ](
-    home: UnsafePointer[UInt8, MutUntrackedOrigin], params: ScanParams
+    home: Pointer[UInt8, MutUntrackedOrigin], params: ScanParams
 ) raises -> ScanBinding:
-    var rp = home.bitcast[R]()
+    var rp = home.unsafe_bitcast[R]()
     return rp[].build_binding(params)
 
 
 def _erased_scan_open_for[
     R: ScanMorselResolver
 ](
-    home: UnsafePointer[UInt8, MutUntrackedOrigin], req: ScanRequest
+    home: Pointer[UInt8, MutUntrackedOrigin], req: ScanRequest
 ) raises -> ScanOpened:
-    var rp = home.bitcast[R]()
+    var rp = home.unsafe_bitcast[R]()
     return rp[].open_scan(req)
 
 
 def _erased_scan_drop_for[
     R: ScanMorselResolver
-](home: UnsafePointer[UInt8, MutUntrackedOrigin]):
+](home: Pointer[UInt8, MutUntrackedOrigin]):
     """Reconstruct ONE `OwnedPointer[R]` over the home bytes and let it run R's
     destructor + free the allocation in a single tracked consume.
 
@@ -550,7 +551,7 @@ def _erased_scan_drop_for[
     facade's `__deinit__` relinquished (`unsafe_leak()`); reconstructing the
     single owner over the SAME bytes makes destroy + free happen exactly once.
     """
-    var owned = OwnedPointer[R](unsafe_from_raw_pointer=home.bitcast[R]())
+    var owned = OwnedPointer[R](unsafe_from_raw_pointer=home.unsafe_bitcast[R]())
     var r = owned^.into_inner()
     _ = r^
 

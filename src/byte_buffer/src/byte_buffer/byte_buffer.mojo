@@ -7,7 +7,7 @@
 # ByteBuffer always owns its data via List[UInt8].
 #
 # PUBLIC API BOUNDARY:
-#   NO UnsafePointer in any constructor, method parameter, or return type.
+#   NO Pointer in any constructor, method parameter, or return type.
 #   Internal hot-path methods use `self._data.unsafe_ptr()` for zero-overhead
 #   byte access, but this is encapsulated -- callers never see raw pointers.
 #
@@ -197,7 +197,7 @@ struct ByteBuffer(Movable):
             raise Error("ByteBuffer: read_u32_le needs 4 bytes")
         # SAFETY: bounds-checked above; _data is alive and not resized.
         var ptr = self._data.unsafe_ptr() + self._pos
-        var val = ptr.bitcast[UInt32]()[]
+        var val = ptr.unsafe_bitcast[UInt32]()[]
         self._pos += 4
         return val
 
@@ -215,7 +215,7 @@ struct ByteBuffer(Movable):
             raise Error("ByteBuffer: read_i32_le needs 4 bytes")
         # SAFETY: bounds-checked above; _data is alive and not resized.
         var ptr = self._data.unsafe_ptr() + self._pos
-        var val = ptr.bitcast[Int32]()[]
+        var val = ptr.unsafe_bitcast[Int32]()[]
         self._pos += 4
         return val
 
@@ -233,7 +233,7 @@ struct ByteBuffer(Movable):
             raise Error("ByteBuffer: read_u64_le needs 8 bytes")
         # SAFETY: bounds-checked above; _data is alive and not resized.
         var ptr = self._data.unsafe_ptr() + self._pos
-        var val = ptr.bitcast[UInt64]()[]
+        var val = ptr.unsafe_bitcast[UInt64]()[]
         self._pos += 8
         return val
 
@@ -251,7 +251,7 @@ struct ByteBuffer(Movable):
             raise Error("ByteBuffer: read_i64_le needs 8 bytes")
         # SAFETY: bounds-checked above; _data is alive and not resized.
         var ptr = self._data.unsafe_ptr() + self._pos
-        var val = ptr.bitcast[Int64]()[]
+        var val = ptr.unsafe_bitcast[Int64]()[]
         self._pos += 8
         return val
 

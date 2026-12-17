@@ -101,15 +101,15 @@ GRAPH_JSON = r'''{
       "root": "src/metrics/src/metrics",
       "srcs": [
         {"path": "src/metrics/src/metrics/__init__.mojo", "sha256": "5641b91f2b6c3e09a0d871979ebde49918d951571545475b960175f343af3981"},
-        {"path": "src/metrics/src/metrics/attr_set.mojo", "sha256": "e23b80ea82658e8f6442524d27c129b4ad03a72112ba62a1f53f54b7047b6fb5"},
+        {"path": "src/metrics/src/metrics/attr_set.mojo", "sha256": "57de100feae9d0ba7fcbabcf90888fd80db4254f0942a550988aafa3434a47d8"},
         {"path": "src/metrics/src/metrics/explain_analyze.mojo", "sha256": "1379380e8859796de8ffbb6903da89c5d420936a3aead7e0fa8d2d99e28d764f"},
-        {"path": "src/metrics/src/metrics/explain_analyze_collect.mojo", "sha256": "7c14cfcff0f1788158275dfac58b444a9de782eac9e64feef604798aa49fac08"},
+        {"path": "src/metrics/src/metrics/explain_analyze_collect.mojo", "sha256": "edd247c8007d91018ede00cd8d6969cf2081d44b1b02b69d1090a3f9638cf254"},
         {"path": "src/metrics/src/metrics/family.mojo", "sha256": "43a7b8204044ccb74856bcc83685496b3e567606acd77368090701d896e825c8"},
-        {"path": "src/metrics/src/metrics/histogram.mojo", "sha256": "543c53a1834a8ce1c8b3498afaabfb766fbd6f6ec8e9dffdad7759bef302ee2a"},
-        {"path": "src/metrics/src/metrics/metric_point.mojo", "sha256": "76aa9747823ebfed1044f9b29760cbc9f16444e5b11cf2f4a198c385fee3f922"},
-        {"path": "src/metrics/src/metrics/metric_sweep.mojo", "sha256": "3af44ae7bc3d582e5ee1a399ff98247b1b0e33a061c3164daa219344a24819cf"},
-        {"path": "src/metrics/src/metrics/metrics_set.mojo", "sha256": "4134f2339e7c680e5a734720863330cc582c24acb748a5a4e61684cbab716d4a"},
-        {"path": "src/metrics/src/metrics/series_table.mojo", "sha256": "ad7df467e91829d42a0fba50d94767e6b52a7abff2ac625a2f96a2ba02fe9e83"},
+        {"path": "src/metrics/src/metrics/histogram.mojo", "sha256": "3f5b885bb35a3c1c0f46add8ba2ed61947ae5b995dbf264e5bab7185912f0757"},
+        {"path": "src/metrics/src/metrics/metric_point.mojo", "sha256": "84886afff1f7f049054db64d1b49b3c72c40ff1412ba57ddf135cfcb8ff4f104"},
+        {"path": "src/metrics/src/metrics/metric_sweep.mojo", "sha256": "1ac998d884da90d052ecd7d3ac2893556c96f37e4661ac2d38a839d725a90717"},
+        {"path": "src/metrics/src/metrics/metrics_set.mojo", "sha256": "27b1c9ad4c33042bf39103ec65b008891db5c0a18a014d4db3d901cff85f5750"},
+        {"path": "src/metrics/src/metrics/series_table.mojo", "sha256": "f2948127fbc8144cc671540a6286700a5e7129e7490090215363d08187a760ee"},
         {"path": "src/metrics/src/metrics/text_format.mojo", "sha256": "860cd9b996c296517a531847554cc59c8ea5eb8fb6331743779338a39494e639"}
       ],
       "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib", "komira-ai/clock@0.1.0#mojo1.1.0/lib", "komira-ai/containers@0.1.0#mojo1.1.0/lib", "komira-ai/hashing@0.1.0#mojo1.1.0/lib", "komira-ai/name_registry@0.1.0#mojo1.1.0/lib"],
@@ -190,7 +190,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/metrics/tests/test_histogram.mojo", "sha256": "e288fa1129cba26a82e48f976af7699e32d250c9d98e7defaa868fd02bcb6064"}
+        {"path": "src/metrics/tests/test_histogram.mojo", "sha256": "af9a8ed07930262630ebcb5c17301063f3155172a1ce3a4701ffc97da48259da"}
       ],
       "deps": ["komira-ai/metrics@0.1.0#mojo1.1.0/lib", "komira-ai/fork_join@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -206,7 +206,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/metrics/tests/test_metric_point_and_attr_set.mojo", "sha256": "5c8a147b9a132b9137ea07ed8fd5d43c521cb58c60c36814f5e08dfd71786631"}
+        {"path": "src/metrics/tests/test_metric_point_and_attr_set.mojo", "sha256": "9d5124f5b70bcf6a1e75314cdfb41b67d24e57dff3adc7752e4f93d4c494b5dc"}
       ],
       "deps": ["komira-ai/metrics@0.1.0#mojo1.1.0/lib", "komira-ai/fork_join@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -222,7 +222,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/metrics/tests/test_metric_sweep.mojo", "sha256": "610389ae46f0effd2ed990610217964f064c106ce7b72124b67c100b892c60f1"}
+        {"path": "src/metrics/tests/test_metric_sweep.mojo", "sha256": "1939aa1f418f92e9e3275b4840dd860947267418b3e17a976354b6c4491cd793"}
       ],
       "deps": ["komira-ai/metrics@0.1.0#mojo1.1.0/lib", "komira-ai/fork_join@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -270,7 +270,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/metrics/tests/test_metrics_set_owned_factory_dirty_slot.mojo", "sha256": "0a3e88624eaff45522d6f9db9252b926049fe4d3dd19ee7ab5fc88aff030fbeb"}
+        {"path": "src/metrics/tests/test_metrics_set_owned_factory_dirty_slot.mojo", "sha256": "5607e98910ddfe8f9dbb5b96975492b6da228b4bd6302f3508379b781879b516"}
       ],
       "deps": ["komira-ai/metrics@0.1.0#mojo1.1.0/lib", "komira-ai/fork_join@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -286,7 +286,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/metrics/tests/test_metrics_set_unregistered_lookup_quarantine.mojo", "sha256": "d0a813c29ee04c024bd918a10da45fc9dccb9356b7974f6ab84906fcd200500c"}
+        {"path": "src/metrics/tests/test_metrics_set_unregistered_lookup_quarantine.mojo", "sha256": "80695db47ec95cc000d57ac49f201f007d4ebe0fb029c49fc1822bd68ea870c6"}
       ],
       "deps": ["komira-ai/metrics@0.1.0#mojo1.1.0/lib", "komira-ai/fork_join@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -302,7 +302,7 @@ GRAPH_JSON = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/metrics/tests/test_series_table.mojo", "sha256": "6394efb7547c9b941bd6148b505cdaa25f98e9cf872b0c9c23083282d24d3f81"}
+        {"path": "src/metrics/tests/test_series_table.mojo", "sha256": "979d49a66c4202e1ddf66fdffda25947350e8581ec9164f83d7b04458c71adf2"}
       ],
       "deps": ["komira-ai/metrics@0.1.0#mojo1.1.0/lib", "komira-ai/fork_join@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -444,15 +444,15 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "root": "src/metrics/src/metrics",
       "srcs": [
         {"path": "src/metrics/src/metrics/__init__.mojo", "sha256": "5641b91f2b6c3e09a0d871979ebde49918d951571545475b960175f343af3981"},
-        {"path": "src/metrics/src/metrics/attr_set.mojo", "sha256": "e23b80ea82658e8f6442524d27c129b4ad03a72112ba62a1f53f54b7047b6fb5"},
+        {"path": "src/metrics/src/metrics/attr_set.mojo", "sha256": "57de100feae9d0ba7fcbabcf90888fd80db4254f0942a550988aafa3434a47d8"},
         {"path": "src/metrics/src/metrics/explain_analyze.mojo", "sha256": "1379380e8859796de8ffbb6903da89c5d420936a3aead7e0fa8d2d99e28d764f"},
-        {"path": "src/metrics/src/metrics/explain_analyze_collect.mojo", "sha256": "7c14cfcff0f1788158275dfac58b444a9de782eac9e64feef604798aa49fac08"},
+        {"path": "src/metrics/src/metrics/explain_analyze_collect.mojo", "sha256": "edd247c8007d91018ede00cd8d6969cf2081d44b1b02b69d1090a3f9638cf254"},
         {"path": "src/metrics/src/metrics/family.mojo", "sha256": "43a7b8204044ccb74856bcc83685496b3e567606acd77368090701d896e825c8"},
-        {"path": "src/metrics/src/metrics/histogram.mojo", "sha256": "543c53a1834a8ce1c8b3498afaabfb766fbd6f6ec8e9dffdad7759bef302ee2a"},
-        {"path": "src/metrics/src/metrics/metric_point.mojo", "sha256": "76aa9747823ebfed1044f9b29760cbc9f16444e5b11cf2f4a198c385fee3f922"},
-        {"path": "src/metrics/src/metrics/metric_sweep.mojo", "sha256": "3af44ae7bc3d582e5ee1a399ff98247b1b0e33a061c3164daa219344a24819cf"},
-        {"path": "src/metrics/src/metrics/metrics_set.mojo", "sha256": "4134f2339e7c680e5a734720863330cc582c24acb748a5a4e61684cbab716d4a"},
-        {"path": "src/metrics/src/metrics/series_table.mojo", "sha256": "ad7df467e91829d42a0fba50d94767e6b52a7abff2ac625a2f96a2ba02fe9e83"},
+        {"path": "src/metrics/src/metrics/histogram.mojo", "sha256": "3f5b885bb35a3c1c0f46add8ba2ed61947ae5b995dbf264e5bab7185912f0757"},
+        {"path": "src/metrics/src/metrics/metric_point.mojo", "sha256": "84886afff1f7f049054db64d1b49b3c72c40ff1412ba57ddf135cfcb8ff4f104"},
+        {"path": "src/metrics/src/metrics/metric_sweep.mojo", "sha256": "1ac998d884da90d052ecd7d3ac2893556c96f37e4661ac2d38a839d725a90717"},
+        {"path": "src/metrics/src/metrics/metrics_set.mojo", "sha256": "27b1c9ad4c33042bf39103ec65b008891db5c0a18a014d4db3d901cff85f5750"},
+        {"path": "src/metrics/src/metrics/series_table.mojo", "sha256": "f2948127fbc8144cc671540a6286700a5e7129e7490090215363d08187a760ee"},
         {"path": "src/metrics/src/metrics/text_format.mojo", "sha256": "860cd9b996c296517a531847554cc59c8ea5eb8fb6331743779338a39494e639"}
       ],
       "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib", "komira-ai/clock@0.1.0#mojo1.1.0/lib", "komira-ai/containers@0.1.0#mojo1.1.0/lib", "komira-ai/hashing@0.1.0#mojo1.1.0/lib", "komira-ai/name_registry@0.1.0#mojo1.1.0/lib"],
@@ -533,7 +533,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/metrics/tests/test_histogram.mojo", "sha256": "e288fa1129cba26a82e48f976af7699e32d250c9d98e7defaa868fd02bcb6064"}
+        {"path": "src/metrics/tests/test_histogram.mojo", "sha256": "af9a8ed07930262630ebcb5c17301063f3155172a1ce3a4701ffc97da48259da"}
       ],
       "deps": ["komira-ai/metrics@0.1.0#mojo1.1.0/lib", "komira-ai/fork_join@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -549,7 +549,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/metrics/tests/test_metric_point_and_attr_set.mojo", "sha256": "5c8a147b9a132b9137ea07ed8fd5d43c521cb58c60c36814f5e08dfd71786631"}
+        {"path": "src/metrics/tests/test_metric_point_and_attr_set.mojo", "sha256": "9d5124f5b70bcf6a1e75314cdfb41b67d24e57dff3adc7752e4f93d4c494b5dc"}
       ],
       "deps": ["komira-ai/metrics@0.1.0#mojo1.1.0/lib", "komira-ai/fork_join@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -565,7 +565,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/metrics/tests/test_metric_sweep.mojo", "sha256": "610389ae46f0effd2ed990610217964f064c106ce7b72124b67c100b892c60f1"}
+        {"path": "src/metrics/tests/test_metric_sweep.mojo", "sha256": "1939aa1f418f92e9e3275b4840dd860947267418b3e17a976354b6c4491cd793"}
       ],
       "deps": ["komira-ai/metrics@0.1.0#mojo1.1.0/lib", "komira-ai/fork_join@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -613,7 +613,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/metrics/tests/test_metrics_set_owned_factory_dirty_slot.mojo", "sha256": "0a3e88624eaff45522d6f9db9252b926049fe4d3dd19ee7ab5fc88aff030fbeb"}
+        {"path": "src/metrics/tests/test_metrics_set_owned_factory_dirty_slot.mojo", "sha256": "5607e98910ddfe8f9dbb5b96975492b6da228b4bd6302f3508379b781879b516"}
       ],
       "deps": ["komira-ai/metrics@0.1.0#mojo1.1.0/lib", "komira-ai/fork_join@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -629,7 +629,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/metrics/tests/test_metrics_set_unregistered_lookup_quarantine.mojo", "sha256": "d0a813c29ee04c024bd918a10da45fc9dccb9356b7974f6ab84906fcd200500c"}
+        {"path": "src/metrics/tests/test_metrics_set_unregistered_lookup_quarantine.mojo", "sha256": "80695db47ec95cc000d57ac49f201f007d4ebe0fb029c49fc1822bd68ea870c6"}
       ],
       "deps": ["komira-ai/metrics@0.1.0#mojo1.1.0/lib", "komira-ai/fork_join@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -645,7 +645,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/metrics/tests/test_series_table.mojo", "sha256": "6394efb7547c9b941bd6148b505cdaa25f98e9cf872b0c9c23083282d24d3f81"}
+        {"path": "src/metrics/tests/test_series_table.mojo", "sha256": "979d49a66c4202e1ddf66fdffda25947350e8581ec9164f83d7b04458c71adf2"}
       ],
       "deps": ["komira-ai/metrics@0.1.0#mojo1.1.0/lib", "komira-ai/fork_join@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -784,15 +784,15 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "root": "src/metrics/src/metrics",
       "srcs": [
         {"path": "src/metrics/src/metrics/__init__.mojo", "sha256": "5641b91f2b6c3e09a0d871979ebde49918d951571545475b960175f343af3981"},
-        {"path": "src/metrics/src/metrics/attr_set.mojo", "sha256": "e23b80ea82658e8f6442524d27c129b4ad03a72112ba62a1f53f54b7047b6fb5"},
+        {"path": "src/metrics/src/metrics/attr_set.mojo", "sha256": "57de100feae9d0ba7fcbabcf90888fd80db4254f0942a550988aafa3434a47d8"},
         {"path": "src/metrics/src/metrics/explain_analyze.mojo", "sha256": "1379380e8859796de8ffbb6903da89c5d420936a3aead7e0fa8d2d99e28d764f"},
-        {"path": "src/metrics/src/metrics/explain_analyze_collect.mojo", "sha256": "7c14cfcff0f1788158275dfac58b444a9de782eac9e64feef604798aa49fac08"},
+        {"path": "src/metrics/src/metrics/explain_analyze_collect.mojo", "sha256": "edd247c8007d91018ede00cd8d6969cf2081d44b1b02b69d1090a3f9638cf254"},
         {"path": "src/metrics/src/metrics/family.mojo", "sha256": "43a7b8204044ccb74856bcc83685496b3e567606acd77368090701d896e825c8"},
-        {"path": "src/metrics/src/metrics/histogram.mojo", "sha256": "543c53a1834a8ce1c8b3498afaabfb766fbd6f6ec8e9dffdad7759bef302ee2a"},
-        {"path": "src/metrics/src/metrics/metric_point.mojo", "sha256": "76aa9747823ebfed1044f9b29760cbc9f16444e5b11cf2f4a198c385fee3f922"},
-        {"path": "src/metrics/src/metrics/metric_sweep.mojo", "sha256": "3af44ae7bc3d582e5ee1a399ff98247b1b0e33a061c3164daa219344a24819cf"},
-        {"path": "src/metrics/src/metrics/metrics_set.mojo", "sha256": "4134f2339e7c680e5a734720863330cc582c24acb748a5a4e61684cbab716d4a"},
-        {"path": "src/metrics/src/metrics/series_table.mojo", "sha256": "ad7df467e91829d42a0fba50d94767e6b52a7abff2ac625a2f96a2ba02fe9e83"},
+        {"path": "src/metrics/src/metrics/histogram.mojo", "sha256": "3f5b885bb35a3c1c0f46add8ba2ed61947ae5b995dbf264e5bab7185912f0757"},
+        {"path": "src/metrics/src/metrics/metric_point.mojo", "sha256": "84886afff1f7f049054db64d1b49b3c72c40ff1412ba57ddf135cfcb8ff4f104"},
+        {"path": "src/metrics/src/metrics/metric_sweep.mojo", "sha256": "1ac998d884da90d052ecd7d3ac2893556c96f37e4661ac2d38a839d725a90717"},
+        {"path": "src/metrics/src/metrics/metrics_set.mojo", "sha256": "27b1c9ad4c33042bf39103ec65b008891db5c0a18a014d4db3d901cff85f5750"},
+        {"path": "src/metrics/src/metrics/series_table.mojo", "sha256": "f2948127fbc8144cc671540a6286700a5e7129e7490090215363d08187a760ee"},
         {"path": "src/metrics/src/metrics/text_format.mojo", "sha256": "860cd9b996c296517a531847554cc59c8ea5eb8fb6331743779338a39494e639"}
       ],
       "deps": ["komira-ai/atomic_alias@0.1.0#mojo1.1.0/lib", "komira-ai/clock@0.1.0#mojo1.1.0/lib", "komira-ai/containers@0.1.0#mojo1.1.0/lib", "komira-ai/hashing@0.1.0#mojo1.1.0/lib", "komira-ai/name_registry@0.1.0#mojo1.1.0/lib"],
@@ -873,7 +873,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/metrics/tests/test_histogram.mojo", "sha256": "e288fa1129cba26a82e48f976af7699e32d250c9d98e7defaa868fd02bcb6064"}
+        {"path": "src/metrics/tests/test_histogram.mojo", "sha256": "af9a8ed07930262630ebcb5c17301063f3155172a1ce3a4701ffc97da48259da"}
       ],
       "deps": ["komira-ai/metrics@0.1.0#mojo1.1.0/lib", "komira-ai/fork_join@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -889,7 +889,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/metrics/tests/test_metric_point_and_attr_set.mojo", "sha256": "5c8a147b9a132b9137ea07ed8fd5d43c521cb58c60c36814f5e08dfd71786631"}
+        {"path": "src/metrics/tests/test_metric_point_and_attr_set.mojo", "sha256": "9d5124f5b70bcf6a1e75314cdfb41b67d24e57dff3adc7752e4f93d4c494b5dc"}
       ],
       "deps": ["komira-ai/metrics@0.1.0#mojo1.1.0/lib", "komira-ai/fork_join@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -905,7 +905,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/metrics/tests/test_metric_sweep.mojo", "sha256": "610389ae46f0effd2ed990610217964f064c106ce7b72124b67c100b892c60f1"}
+        {"path": "src/metrics/tests/test_metric_sweep.mojo", "sha256": "1939aa1f418f92e9e3275b4840dd860947267418b3e17a976354b6c4491cd793"}
       ],
       "deps": ["komira-ai/metrics@0.1.0#mojo1.1.0/lib", "komira-ai/fork_join@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -953,7 +953,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/metrics/tests/test_metrics_set_owned_factory_dirty_slot.mojo", "sha256": "0a3e88624eaff45522d6f9db9252b926049fe4d3dd19ee7ab5fc88aff030fbeb"}
+        {"path": "src/metrics/tests/test_metrics_set_owned_factory_dirty_slot.mojo", "sha256": "5607e98910ddfe8f9dbb5b96975492b6da228b4bd6302f3508379b781879b516"}
       ],
       "deps": ["komira-ai/metrics@0.1.0#mojo1.1.0/lib", "komira-ai/fork_join@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -969,7 +969,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/metrics/tests/test_metrics_set_unregistered_lookup_quarantine.mojo", "sha256": "d0a813c29ee04c024bd918a10da45fc9dccb9356b7974f6ab84906fcd200500c"}
+        {"path": "src/metrics/tests/test_metrics_set_unregistered_lookup_quarantine.mojo", "sha256": "80695db47ec95cc000d57ac49f201f007d4ebe0fb029c49fc1822bd68ea870c6"}
       ],
       "deps": ["komira-ai/metrics@0.1.0#mojo1.1.0/lib", "komira-ai/fork_join@0.1.0#mojo1.1.0/lib"],
       "natives": [
@@ -985,7 +985,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "version": "0.1.0",
       "kind": "test",
       "srcs": [
-        {"path": "src/metrics/tests/test_series_table.mojo", "sha256": "6394efb7547c9b941bd6148b505cdaa25f98e9cf872b0c9c23083282d24d3f81"}
+        {"path": "src/metrics/tests/test_series_table.mojo", "sha256": "979d49a66c4202e1ddf66fdffda25947350e8581ec9164f83d7b04458c71adf2"}
       ],
       "deps": ["komira-ai/metrics@0.1.0#mojo1.1.0/lib", "komira-ai/fork_join@0.1.0#mojo1.1.0/lib"],
       "natives": [

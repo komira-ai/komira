@@ -16,7 +16,7 @@
 # it. The worst assumption is about `private_data`:
 #
 #     if a.private_data:
-#         var st = a.private_data.bitcast[_CArrayState]()
+#         var st = a.private_data.unsafe_bitcast[_CArrayState]()
 #         st.destroy_pointee()      # <-- runs Slab[Column[HeapRegion]]'s
 #         st.free()                 #     destructor over the FOREIGN
 #                                   #     producer's private struct, then
@@ -64,7 +64,6 @@
 
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
 
-from std.memory import alloc
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
@@ -81,27 +80,28 @@ from arrow_ipc.c_data_stream import (
     release_c_stream,
 )
 from containers.slab import Slab
+from std.memory.alloc import unsafe_alloc
 from byte_buffer.heap_region import HeapRegion
 
 
-comptime _OpaquePtr = UnsafePointer[NoneType, MutUntrackedOrigin]
-comptime _CSchemaPtr = UnsafePointer[CArrowSchema, MutUntrackedOrigin]
-comptime _CArrayPtr = UnsafePointer[CArrowArray, MutUntrackedOrigin]
-comptime _CStreamPtr = UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
+comptime _OpaquePtr = Pointer[NoneType, MutUntrackedOrigin]
+comptime _CSchemaPtr = Pointer[CArrowSchema, MutUntrackedOrigin]
+comptime _CArrayPtr = Pointer[CArrowArray, MutUntrackedOrigin]
+comptime _CStreamPtr = Pointer[CArrowArrayStream, MutUntrackedOrigin]
 
 comptime _ArrayReleaseFn = def (_CArrayPtr) thin -> None
 comptime _StreamReleaseFn = def (_CStreamPtr) thin -> None
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin.
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer; `None` is the all-zero (NULL) bit pattern. Never dereferenced.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 # =============================================================================
@@ -127,14 +127,14 @@ comptime _FP_ARRAY_PRIV_SLOT = 37
 comptime _FP_MAGIC = 0x4645_4F52_4749_4E01  # "FEORIGN\x01"
 
 
-def _new_foreign_priv() -> UnsafePointer[Int, MutUntrackedOrigin]:
+def _new_foreign_priv() -> Pointer[Int, MutUntrackedOrigin]:
     """Allocate + zero one foreign private block.
 
     # SAFETY: FFI carve-out. This file is a C-ABI producer; the block is opaque
     # `void*` to everything but the callbacks below, exactly as a real
     # producer's private struct is.
     """
-    var p = alloc[Int](_FP_WORDS).unsafe_origin_cast[MutUntrackedOrigin]()
+    var p = unsafe_alloc[Int](_FP_WORDS).unsafe_origin_cast[MutUntrackedOrigin]()
     for i in range(_FP_WORDS):
         (p + i).unsafe_write(0)
     p[_FP_MAGIC_SLOT] = _FP_MAGIC
@@ -142,7 +142,7 @@ def _new_foreign_priv() -> UnsafePointer[Int, MutUntrackedOrigin]:
 
 
 @always_inline
-def _ptr_slots(p: UnsafePointer[Int, MutUntrackedOrigin]) -> UnsafePointer[
+def _ptr_slots(p: Pointer[Int, MutUntrackedOrigin]) -> Pointer[
     _OpaquePtr, MutUntrackedOrigin
 ]:
     """A pointer-typed view of the same block — `Int` and `void*` are both one
@@ -151,7 +151,7 @@ def _ptr_slots(p: UnsafePointer[Int, MutUntrackedOrigin]) -> UnsafePointer[
     # SAFETY: same allocation, same word size; used only for slots this file
     # writes as pointers and reads back as pointers.
     """
-    return p.bitcast[_OpaquePtr]()
+    return p.unsafe_bitcast[_OpaquePtr]()
 
 
 # =============================================================================
@@ -172,7 +172,7 @@ def _foreign_array_release(arr_ptr: _CArrayPtr) -> None:
     ref a = arr_ptr[]
     if a.is_released():
         return
-    var fp = a.private_data.bitcast[Int]()
+    var fp = a.private_data.unsafe_bitcast[Int]()
     fp[_FP_CALLS_SLOT] += 1
     var slots = _ptr_slots(fp)
     a.private_data = slots[_FP_INNER_PRIVATE_SLOT]
@@ -187,10 +187,10 @@ def _foreign_stream_release(stream_ptr: _CStreamPtr) -> None:
     ref st = stream_ptr[]
     if st.is_released():
         return
-    var fp = st.private_data.bitcast[Int]()
+    var fp = st.private_data.unsafe_bitcast[Int]()
     fp[_FP_CALLS_SLOT] += 1
     var slots = _ptr_slots(fp)
-    var inner = slots[_FP_INNER_STREAM_SLOT].bitcast[CArrowArrayStream]()
+    var inner = slots[_FP_INNER_STREAM_SLOT].unsafe_bitcast[CArrowArrayStream]()
     if Int(inner) != 0:
         release_c_stream(inner)
     st.release = _null_ptr[NoneType, MutUntrackedOrigin]()
@@ -198,10 +198,10 @@ def _foreign_stream_release(stream_ptr: _CStreamPtr) -> None:
 
 def _foreign_get_schema(stream: _OpaquePtr, out_schema: _CSchemaPtr) abi("C") -> Int32:
     """Delegate to the inner stream so the schema is a real, importable one."""
-    var sp = stream.bitcast[CArrowArrayStream]()
-    var fp = sp[].private_data.bitcast[Int]()
-    var inner = _ptr_slots(fp)[_FP_INNER_STREAM_SLOT].bitcast[CArrowArrayStream]()
-    return inner[].get_schema(inner.bitcast[NoneType](), out_schema)
+    var sp = stream.unsafe_bitcast[CArrowArrayStream]()
+    var fp = sp[].private_data.unsafe_bitcast[Int]()
+    var inner = _ptr_slots(fp)[_FP_INNER_STREAM_SLOT].unsafe_bitcast[CArrowArrayStream]()
+    return inner[].get_schema(inner.unsafe_bitcast[NoneType](), out_schema)
 
 
 def _foreign_get_next(stream: _OpaquePtr, out_array: _CArrayPtr) abi("C") -> Int32:
@@ -212,26 +212,26 @@ def _foreign_get_next(stream: _OpaquePtr, out_array: _CArrayPtr) abi("C") -> Int
     replaced, which is the entire difference between "an array we produced" and
     "an array someone else produced".
     """
-    var sp = stream.bitcast[CArrowArrayStream]()
-    var wfp = sp[].private_data.bitcast[Int]()
+    var sp = stream.unsafe_bitcast[CArrowArrayStream]()
+    var wfp = sp[].private_data.unsafe_bitcast[Int]()
     var wslots = _ptr_slots(wfp)
-    var inner = wslots[_FP_INNER_STREAM_SLOT].bitcast[CArrowArrayStream]()
-    var rc = inner[].get_next(inner.bitcast[NoneType](), out_array)
+    var inner = wslots[_FP_INNER_STREAM_SLOT].unsafe_bitcast[CArrowArrayStream]()
+    var rc = inner[].get_next(inner.unsafe_bitcast[NoneType](), out_array)
     if rc != 0:
         return rc
     if out_array[].is_released():
         return rc  # end of stream: leave the sentinel alone
-    var afp = wslots[_FP_ARRAY_PRIV_SLOT].bitcast[Int]()
+    var afp = wslots[_FP_ARRAY_PRIV_SLOT].unsafe_bitcast[Int]()
     var aslots = _ptr_slots(afp)
     aslots[_FP_INNER_PRIVATE_SLOT] = out_array[].private_data
     aslots[_FP_INNER_RELEASE_SLOT] = out_array[].release
-    out_array[].private_data = afp.bitcast[NoneType]()
+    out_array[].private_data = afp.unsafe_bitcast[NoneType]()
     var f: _ArrayReleaseFn = _foreign_array_release
-    out_array[].release = UnsafePointer(to=f).bitcast[_OpaquePtr]()[]
+    out_array[].release = Pointer(to=f).unsafe_bitcast[_OpaquePtr]()[]
     return rc
 
 
-def _foreign_get_last_error(stream: _OpaquePtr) abi("C") -> UnsafePointer[Int8, MutUntrackedOrigin]:
+def _foreign_get_last_error(stream: _OpaquePtr) abi("C") -> Pointer[Int8, MutUntrackedOrigin]:
     _ = stream
     return _null_ptr[Int8, MutUntrackedOrigin]()
 
@@ -267,14 +267,14 @@ struct _Foreign(Movable):
     `free_all` for why only one of the three is reclaimed."""
 
     var stream: _CStreamPtr
-    var stream_priv: UnsafePointer[Int, MutUntrackedOrigin]
-    var array_priv: UnsafePointer[Int, MutUntrackedOrigin]
+    var stream_priv: Pointer[Int, MutUntrackedOrigin]
+    var array_priv: Pointer[Int, MutUntrackedOrigin]
 
     def __init__(
         out self,
         stream: _CStreamPtr,
-        stream_priv: UnsafePointer[Int, MutUntrackedOrigin],
-        array_priv: UnsafePointer[Int, MutUntrackedOrigin],
+        stream_priv: Pointer[Int, MutUntrackedOrigin],
+        array_priv: Pointer[Int, MutUntrackedOrigin],
     ):
         self.stream = stream
         self.stream_priv = stream_priv
@@ -298,29 +298,29 @@ def _make_foreign_stream() raises -> _Foreign:
     """A foreign `ArrowArrayStream*` over one batch exported by this library.
 
     Heap storage throughout: `drain_record_batch_stream` documents why a stack
-    `var` + `UnsafePointer(to=)` is unsound across an FFI callback.
+    `var` + `Pointer(to=)` is unsound across an FFI callback.
     """
     var batches = Slab[RecordBatch].with_capacity(1)
     batches.append(_batch())
 
-    var inner = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var inner = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     inner.unsafe_write(CArrowArrayStream())
     build_record_batch_stream(batches^, _schema2(), inner)
 
     var spriv = _new_foreign_priv()
     var apriv = _new_foreign_priv()
     var sslots = _ptr_slots(spriv)
-    sslots[_FP_INNER_STREAM_SLOT] = inner.bitcast[NoneType]()
-    sslots[_FP_ARRAY_PRIV_SLOT] = apriv.bitcast[NoneType]()
+    sslots[_FP_INNER_STREAM_SLOT] = inner.unsafe_bitcast[NoneType]()
+    sslots[_FP_ARRAY_PRIV_SLOT] = apriv.unsafe_bitcast[NoneType]()
 
-    var outer = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var outer = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     outer.unsafe_write(CArrowArrayStream())
     outer[].get_schema = _foreign_get_schema
     outer[].get_next = _foreign_get_next
     outer[].get_last_error = _foreign_get_last_error
-    outer[].private_data = spriv.bitcast[NoneType]()
+    outer[].private_data = spriv.unsafe_bitcast[NoneType]()
     var f: _StreamReleaseFn = _foreign_stream_release
-    outer[].release = UnsafePointer(to=f).bitcast[_OpaquePtr]()[]
+    outer[].release = Pointer(to=f).unsafe_bitcast[_OpaquePtr]()[]
 
     return _Foreign(stream=outer, stream_priv=spriv, array_priv=apriv)
 
@@ -396,10 +396,10 @@ def test_foreign_array_private_data_is_not_freed_by_us() raises:
     var batches = drain_record_batch_stream(fx.stream)
     _ = len(batches)
 
-    var probes = List[UnsafePointer[Int, MutUntrackedOrigin]]()
+    var probes = List[Pointer[Int, MutUntrackedOrigin]]()
     var collided = False
     for _ in range(8):
-        var q = alloc[Int](_FP_WORDS).unsafe_origin_cast[MutUntrackedOrigin]()
+        var q = unsafe_alloc[Int](_FP_WORDS).unsafe_origin_cast[MutUntrackedOrigin]()
         if q == fx.array_priv or q == fx.stream_priv:
             collided = True
         probes.append(q)

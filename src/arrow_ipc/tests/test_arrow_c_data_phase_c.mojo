@@ -51,16 +51,16 @@ from containers.slab import Slab
 from byte_buffer.heap_region import HeapRegion
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin.
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer (modular/mojo/proposals/non-null-pointer.md); `None` is the all-zero
     # (NULL) bit pattern. Origin `o` is concrete; the NULL sentinel is never
     # dereferenced (placeholder / explicit C-NULL arg).
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 
@@ -82,7 +82,7 @@ def _stream_round_trip(
     """Push batches through a CArrowArrayStream + drain it back; helper to
     keep the per-test boilerplate compact."""
     var c_stream = CArrowArrayStream()
-    var stream_ptr = UnsafePointer(to=c_stream).unsafe_origin_cast[MutUntrackedOrigin]()
+    var stream_ptr = Pointer(to=c_stream).unsafe_origin_cast[MutUntrackedOrigin]()
     build_record_batch_stream(batches^, schema_for_stream^, stream_ptr)
     var out = drain_record_batch_stream(stream_ptr)
     assert_true(c_stream.is_released(), "stream released after drain")
@@ -92,7 +92,7 @@ def _stream_round_trip(
 # --- Metadata helper round-trip (pure helper, no C-Data stream) -------------
 
 
-def _is_null_int8_ptr(p: UnsafePointer[Int8, MutUntrackedOrigin]) -> Bool:
+def _is_null_int8_ptr(p: Pointer[Int8, MutUntrackedOrigin]) -> Bool:
     return p == _null_ptr[Int8, MutUntrackedOrigin]()
 
 

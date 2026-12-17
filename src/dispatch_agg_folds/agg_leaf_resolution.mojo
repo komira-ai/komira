@@ -61,7 +61,7 @@
 #   design; it is checked ONCE per query (not on any per-row path) at the point
 #   the leaf becomes a resident batch.
 #
-# Encapsulation (pointer rules): NO UnsafePointer, NO wildcard origins,
+# Encapsulation (pointer rules): NO Pointer, NO wildcard origins,
 #   NO `unsafe_from_address`, NO partial-move via `take_pointee` in this file.
 # =============================================================================
 

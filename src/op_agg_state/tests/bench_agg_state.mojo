@@ -59,10 +59,10 @@ def main() raises:
         fvals[i] = Float64(i % 1000)
     var gspan = Span(gids)
     var vbytes = Span[UInt8, origin_of(vals)](
-        unsafe_ptr=vals.unsafe_ptr().bitcast[UInt8](), length=N * 8
+        unsafe_ptr=vals.unsafe_ptr().unsafe_bitcast[UInt8](), length=N * 8
     )
     var fbytes = Span[UInt8, origin_of(fvals)](
-        unsafe_ptr=fvals.unsafe_ptr().bitcast[UInt8](), length=N * 8
+        unsafe_ptr=fvals.unsafe_ptr().unsafe_bitcast[UInt8](), length=N * 8
     )
 
     # --- SoA monomorphic kernel (Sum/Count/Min i64) ---

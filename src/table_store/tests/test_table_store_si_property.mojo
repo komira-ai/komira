@@ -43,7 +43,7 @@
 # because the interleaving here is single-thread-driven over a shared backend —
 # proving the SAME generic code is correct on the shared-store path too).
 #
-# Encapsulation / stale-reuse: ZERO UnsafePointer in any signature; ZERO wildcard
+# Encapsulation / stale-reuse: ZERO Pointer in any signature; ZERO wildcard
 # origins / unsafe_from_address / take_pointee. Sessions / the reference model
 # are plain owned structs in plain Lists (reuse-safe trivially), never byte-slab
 # elements.

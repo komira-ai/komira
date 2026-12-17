@@ -18,7 +18,7 @@ from std.sys import simd_width_of
 # Bit-unpacking helpers
 # =============================================================================
 #
-# These take UnsafePointer for both input (pack_data) and output because:
+# These take Pointer for both input (pack_data) and output because:
 # 1. Input: they receive a slice pointer obtained from an origin-tied
 #    `ByteBuffer.current_view()` + `ByteView._unsafe_ptr()` — the ByteBuffer
 #    holds the bounds-checked state; the view's lifetime is borrow-tracked.
@@ -34,9 +34,9 @@ from std.sys import simd_width_of
 def _unpack_bitwidth1[
     o_in: Origin[mut=True], o_out: Origin[mut=True]
 ](
-    pack_data: UnsafePointer[UInt8, o_in],
+    pack_data: Pointer[UInt8, o_in],
     pack_len: Int,
-    output: UnsafePointer[Int32, o_out],
+    output: Pointer[Int32, o_out],
     out_offset: Int,
     max_values: Int,
 ) -> Int:
@@ -95,9 +95,9 @@ def _unpack_bitwidth1[
 def _unpack_bitwidth2[
     o_in: Origin[mut=True], o_out: Origin[mut=True]
 ](
-    pack_data: UnsafePointer[UInt8, o_in],
+    pack_data: Pointer[UInt8, o_in],
     pack_len: Int,
-    output: UnsafePointer[Int32, o_out],
+    output: Pointer[Int32, o_out],
     out_offset: Int,
     max_values: Int,
 ) -> Int:
@@ -146,9 +146,9 @@ def _unpack_bitwidth2[
 def _unpack_bitwidth4[
     o_in: Origin[mut=True], o_out: Origin[mut=True]
 ](
-    pack_data: UnsafePointer[UInt8, o_in],
+    pack_data: Pointer[UInt8, o_in],
     pack_len: Int,
-    output: UnsafePointer[Int32, o_out],
+    output: Pointer[Int32, o_out],
     out_offset: Int,
     max_values: Int,
 ) -> Int:
@@ -224,9 +224,9 @@ def _unpack_bitwidth4[
 def _unpack_bitwidth8[
     o_in: Origin[mut=True], o_out: Origin[mut=True]
 ](
-    pack_data: UnsafePointer[UInt8, o_in],
+    pack_data: Pointer[UInt8, o_in],
     pack_len: Int,
-    output: UnsafePointer[Int32, o_out],
+    output: Pointer[Int32, o_out],
     out_offset: Int,
     max_values: Int,
 ) -> Int:
@@ -300,9 +300,9 @@ def _build_shift_amounts[BW: Int, W: Int]() -> SIMD[DType.uint64, W]:
 def _unpack_generic_simd[
     BW: Int, o_in: Origin[mut=True], o_out: Origin[mut=True]
 ](
-    pack_data: UnsafePointer[UInt8, o_in],
+    pack_data: Pointer[UInt8, o_in],
     pack_len: Int,
-    output: UnsafePointer[Int32, o_out],
+    output: Pointer[Int32, o_out],
     out_offset: Int,
     max_values: Int,
 ) -> Int:
@@ -365,7 +365,7 @@ def _unpack_generic_simd[
             # SAFETY: byte_idx + 8 <= pack_len by the safe_byte_limit
             # guard. `pack_data` is bounded by the caller (module
             # docstring). Cast preserves origin.
-            var word = (pack_data + byte_idx).bitcast[UInt64]().load[width=1]()
+            var word = (pack_data + byte_idx).unsafe_bitcast[UInt64]().load[width=1]()
 
             # Verify all W lanes are inside this word's available bits:
             # we need `bit_offset + W*BW <= 64`. By construction of W
@@ -398,7 +398,7 @@ def _unpack_generic_simd[
         var bit_offset = bit_pos & 7
 
         # SAFETY: same as above.
-        var word = (pack_data + byte_idx).bitcast[UInt64]().load[width=1]()
+        var word = (pack_data + byte_idx).unsafe_bitcast[UInt64]().load[width=1]()
 
         var avail = (64 - bit_offset) // BW
         var to_extract = min(avail, max_values - written)
@@ -437,10 +437,10 @@ def _unpack_generic_simd[
 def _unpack_generic_runtime[
     o_in: Origin[mut=True], o_out: Origin[mut=True]
 ](
-    pack_data: UnsafePointer[UInt8, o_in],
+    pack_data: Pointer[UInt8, o_in],
     pack_len: Int,
     bit_width: Int,
-    output: UnsafePointer[Int32, o_out],
+    output: Pointer[Int32, o_out],
     out_offset: Int,
     max_values: Int,
 ) -> Int:
@@ -469,7 +469,7 @@ def _unpack_generic_runtime[
         var bit_offset = bit_pos & 7
 
         # SAFETY: byte_idx + 8 <= pack_len by the safe_byte_limit guard.
-        var word = (pack_data + byte_idx).bitcast[UInt64]().load[width=1]()
+        var word = (pack_data + byte_idx).unsafe_bitcast[UInt64]().load[width=1]()
 
         var avail = (64 - bit_offset) // bit_width
         var to_extract = min(avail, max_values - written)
@@ -507,10 +507,10 @@ def _unpack_generic_runtime[
 def _unpack_generic[
     o_in: Origin[mut=True], o_out: Origin[mut=True]
 ](
-    pack_data: UnsafePointer[UInt8, o_in],
+    pack_data: Pointer[UInt8, o_in],
     pack_len: Int,
     bit_width: Int,
-    output: UnsafePointer[Int32, o_out],
+    output: Pointer[Int32, o_out],
     out_offset: Int,
     max_values: Int,
 ) -> Int:

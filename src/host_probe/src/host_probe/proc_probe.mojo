@@ -48,7 +48,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.sys.info import CompilationTarget
 
 
@@ -89,7 +89,7 @@ def _read_small_file_to_string(var path: String) -> String:
     libSystem.dylib on macOS — though we only call from the Linux arm).
 
     SAFETY:
-      (a) `buf` is heap-allocated via `alloc[UInt8]` and freed before
+      (a) `buf` is heap-allocated via `unsafe_alloc[UInt8]` and freed before
           return. Pointer is valid for the lifetime of the function frame.
       (b) `fopen` returns a FILE* as Int64; `0` is the null-on-failure
           sentinel. We branch on non-zero before fread/fclose.
@@ -107,7 +107,7 @@ def _read_small_file_to_string(var path: String) -> String:
         var fp = external_call["fopen", Int64](c_path, c_mode)
         if fp == 0:
             return String("")
-        var buf = alloc[UInt8](_LINUX_SMALL_FILE_MAX)
+        var buf = unsafe_alloc[UInt8](_LINUX_SMALL_FILE_MAX)
         # FFI-BOUNDARY: fread(ptr, size, nmemb, FILE*) -> size_t.
         # Library: libc.so.6.
         var n_read = external_call["fread", Int64](

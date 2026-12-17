@@ -34,7 +34,7 @@
 #
 # Read-only: every write verb raises.
 #
-# No Arc, no wildcard origin, no UnsafePointer in any signature, no
+# No Arc, no wildcard origin, no Pointer in any signature, no
 # unsafe_from_address, no take_pointee.
 # =============================================================================
 

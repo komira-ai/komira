@@ -37,7 +37,7 @@
 # Encapsulation
 # -----------------------------------------------------------------------------
 # Generic over `ConditionalWriteStore` (the SAME trait the manifest + segment
-# stores use). ZERO UnsafePointer in any signature — bytes flow as owned
+# stores use). ZERO Pointer in any signature — bytes flow as owned
 # `List[UInt8]`, the precondition is a value POD, the returned ObjectMeta
 # carries the etag by value. POD-ish struct (Int64 fields + one owned String
 # etag); not a byte-slab element. This module is a broker

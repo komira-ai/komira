@@ -37,11 +37,11 @@
 #      out via that shard's channel).
 #   4. Cross-shard collect works (sum-of-per-shard produced bytes equals
 #      total bytes received by consumer; 0 dropped).
-#   5. Pointer discipline clean (ZERO new UnsafePointer in public sigs;
+#   5. Pointer discipline clean (ZERO new Pointer in public sigs;
 #      ZERO wildcard origins; ZERO unsafe_from_address introduced beyond
 #      what the substrate already documents).
 #
-# Pointer discipline: ZERO new UnsafePointer in public sigs;
+# Pointer discipline: ZERO new Pointer in public sigs;
 # ZERO new wildcard origins; ZERO new unsafe_from_address. The substrate's
 # existing documented carve-outs (pthread launch in PerCoreAsyncRuntime,
 # the channels' internal seq arrays) are inherited — not introduced.
@@ -237,7 +237,7 @@ def test_criterion_4_cross_shard_collect_via_mpsc() raises:
 
 def test_criterion_5_pointer_discipline_clean() raises:
     """Acceptance criterion 5: the public surface of every primitive used
-    in this test exposes only typed values — no UnsafePointer, no
+    in this test exposes only typed values — no Pointer, no
     wildcard origins, no unsafe_from_address.
 
     This is structurally enforced by the substrate's build; the

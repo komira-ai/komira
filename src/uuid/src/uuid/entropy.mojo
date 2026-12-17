@@ -47,12 +47,12 @@
 #
 # The `external_call` and the raw byte pointer stay INSIDE this file. The
 # public symbol `system_entropy` takes a `Span[UInt8, o]` with a CONCRETE
-# mutable origin and returns nothing — no `UnsafePointer` crosses the module
+# mutable origin and returns nothing — no `Pointer` crosses the module
 # boundary, and no wildcard origin appears on the public surface.
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 
 # -----------------------------------------------------------------------------
@@ -65,7 +65,7 @@ from std.memory import UnsafePointer
 # the synchronous `external_call`; AWS-LC retains no pointer past the call.
 # -----------------------------------------------------------------------------
 comptime _FFI_ORIGIN = ImmStaticOrigin
-comptime _FfiByte = UnsafePointer[UInt8, _FFI_ORIGIN]
+comptime _FfiByte = Pointer[UInt8, _FFI_ORIGIN]
 
 
 @always_inline

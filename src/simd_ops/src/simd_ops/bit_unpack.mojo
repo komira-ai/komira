@@ -16,7 +16,7 @@
 # explicit.
 #
 # Encapsulation: the PUBLIC API takes a borrowed `Span[UInt8, _]` source view
-# and a mutable `Span[Int64, _]` destination view — NO raw UnsafePointer crosses
+# and a mutable `Span[Int64, _]` destination view — NO raw Pointer crosses
 # this module boundary. The internal helpers use concrete-origin pointers
 # obtained from those spans for SIMD load/store only (with # SAFETY: notes);
 # they never escape.
@@ -107,9 +107,9 @@ def _build_be_spread_table_u64[B: Int]() -> SIMD[DType.uint8, 16]:
 def _unpack_byte_aligned_le4[
     so: Origin[mut=False], do: Origin[mut=True]
 ](
-    src: UnsafePointer[UInt8, so],
+    src: Pointer[UInt8, so],
     count: Int,
-    dst: UnsafePointer[Int64, do],
+    dst: Pointer[Int64, do],
     B: Int,
 ):
     """Byte-aligned unpack for B in {1,2,3,4} bytes/value via uint32-lane PSHUFB
@@ -155,9 +155,9 @@ def _unpack_byte_aligned_le4[
 def _unpack_byte_aligned_le8[
     so: Origin[mut=False], do: Origin[mut=True]
 ](
-    src: UnsafePointer[UInt8, so],
+    src: Pointer[UInt8, so],
     count: Int,
-    dst: UnsafePointer[Int64, do],
+    dst: Pointer[Int64, do],
     B: Int,
 ):
     """Byte-aligned unpack for B in {5,6,7,8} bytes/value via uint64-lane PSHUFB
@@ -200,9 +200,9 @@ def _unpack_byte_aligned_le8[
 def _unpack_w1[
     so: Origin[mut=False], do: Origin[mut=True]
 ](
-    src: UnsafePointer[UInt8, so],
+    src: Pointer[UInt8, so],
     count: Int,
-    dst: UnsafePointer[Int64, do],
+    dst: Pointer[Int64, do],
 ):
     """1-bit unpack: each byte = 8 values, MSB-first.
 
@@ -240,9 +240,9 @@ def _unpack_w1[
 def _unpack_w2[
     so: Origin[mut=False], do: Origin[mut=True]
 ](
-    src: UnsafePointer[UInt8, so],
+    src: Pointer[UInt8, so],
     count: Int,
-    dst: UnsafePointer[Int64, do],
+    dst: Pointer[Int64, do],
 ):
     """2-bit unpack: each byte = 4 values, MSB-first (bits [7:6],[5:4],[3:2],[1:0]).
 

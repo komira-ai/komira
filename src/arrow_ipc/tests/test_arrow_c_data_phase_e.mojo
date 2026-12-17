@@ -41,7 +41,7 @@ def _stream_round_trip(
 ) raises -> Slab[RecordBatch]:
     """Push batches through a CArrowArrayStream + drain it back."""
     var c_stream = CArrowArrayStream()
-    var stream_ptr = UnsafePointer(to=c_stream).unsafe_origin_cast[MutUntrackedOrigin]()
+    var stream_ptr = Pointer(to=c_stream).unsafe_origin_cast[MutUntrackedOrigin]()
     build_record_batch_stream(batches^, schema_for_stream^, stream_ptr)
     var out = drain_record_batch_stream(stream_ptr)
     assert_true(c_stream.is_released(), "stream released after drain")

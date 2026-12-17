@@ -44,7 +44,7 @@
 #
 # # Encapsulation
 #
-# No `UnsafePointer` in any signature. `List[UInt8]` is the encapsulated
+# No `Pointer` in any signature. `List[UInt8]` is the encapsulated
 # byte buffer; `Span[UInt8, _]` borrowed reads are the typed-view path.
 # =============================================================================
 

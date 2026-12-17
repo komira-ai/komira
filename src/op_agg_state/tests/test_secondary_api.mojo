@@ -231,7 +231,7 @@ def test_agg_fn_acc_flush_partial_is_finalize() raises:
     var g: List[Int] = [1, 0, 1]
     var v: List[Float64] = [Float64(2.5), Float64(-1.0), Float64(4.0)]
     var bytes = Span[UInt8, origin_of(v)](
-        unsafe_ptr=v.unsafe_ptr().bitcast[UInt8](), length=len(v) * 8
+        unsafe_ptr=v.unsafe_ptr().unsafe_bitcast[UInt8](), length=len(v) * 8
     )
     a.update_batch(Span(g), bytes, 0, 3)
     var col = a.flush_partial_to_column()
@@ -247,7 +247,7 @@ def test_agg_fn_acc_update_batch_refuses_an_out_of_range_gid() raises:
     var g: List[Int] = [0, 1]
     var v: List[Float64] = [Float64(2.0), Float64(3.0)]
     var bytes = Span[UInt8, origin_of(v)](
-        unsafe_ptr=v.unsafe_ptr().bitcast[UInt8](), length=len(v) * 8
+        unsafe_ptr=v.unsafe_ptr().unsafe_bitcast[UInt8](), length=len(v) * 8
     )
     var msg = String("")
     var raised = False

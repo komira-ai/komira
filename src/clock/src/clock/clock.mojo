@@ -31,7 +31,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys.info import CompilationTarget
 
 # CLOCK_REALTIME is 0 on Linux and Darwin.
@@ -69,7 +69,7 @@ def _read_ns(clock_id: Int32) -> UInt64:
     # this frame destroys `ts`), and the kernel retains no address. The
     # pointer is not stored or returned.
     var rc = external_call["clock_gettime", Int32](
-        clock_id, UnsafePointer(to=ts)
+        clock_id, Pointer(to=ts)
     )
     if rc != 0:
         return 0

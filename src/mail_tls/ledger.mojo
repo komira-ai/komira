@@ -19,7 +19,8 @@
 
 from atomic_alias import AtomicI64
 from std.ffi import _Global
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 
 def _init_tally() -> OwnedPointer[AtomicI64]:
@@ -29,7 +30,7 @@ def _init_tally() -> OwnedPointer[AtomicI64]:
     # initialises it through an int64 view of the same bytes (an `AtomicI64`
     # holds one int64). From then on the `OwnedPointer` owns and frees it, and
     # `_Global` keeps that `OwnedPointer` for the life of the process.
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(
         Scalar[DType.int64](0)
     )

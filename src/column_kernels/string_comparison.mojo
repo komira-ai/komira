@@ -33,7 +33,7 @@
 # =============================================================================
 
 from std.ffi import external_call, c_int
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from simd_ops.byte_class.byte_equal import bytes_equal
 from simd_ops.byte_class.horizontal_reduce import any_true
@@ -55,7 +55,7 @@ from byte_buffer.memory_region import MemoryRegion
 # CRITICAL CORRECTNESS NOTE. Do not write:
 #
 #     var val_copy = value                    # local String
-#     var val_ptr = UnsafePointer[UInt8](     # raw pointer via unsafe_from_address
+#     var val_ptr = Pointer[UInt8](     # raw pointer via unsafe_from_address
 #         unsafe_from_address=Int(val_copy.as_c_string_slice().unsafe_ptr())
 #     )
 #
@@ -107,8 +107,8 @@ def _bytes_eq[
     a_origin: ImmOrigin,
     b_origin: ImmOrigin,
 ](
-    a: UnsafePointer[UInt8, a_origin],
-    b: UnsafePointer[UInt8, b_origin],
+    a: Pointer[UInt8, a_origin],
+    b: Pointer[UInt8, b_origin],
     n: Int,
 ) -> Bool:
     """True iff the `n` bytes at `a` and `b` are equal.
@@ -154,8 +154,8 @@ def _memcmp[
     a_origin: ImmOrigin,
     b_origin: ImmOrigin,
 ](
-    a: UnsafePointer[UInt8, a_origin],
-    b: UnsafePointer[UInt8, b_origin],
+    a: Pointer[UInt8, a_origin],
+    b: Pointer[UInt8, b_origin],
     n: Int,
 ) -> Int:
     """Compare n bytes at a and b. Returns 0 if equal, <0 if a<b, >0 if a>b.
@@ -185,9 +185,9 @@ def _memmem[
     h_origin: ImmOrigin,
     n_origin: ImmOrigin,
 ](
-    h: UnsafePointer[UInt8, h_origin],
+    h: Pointer[UInt8, h_origin],
     hlen: Int,
-    needle: UnsafePointer[UInt8, n_origin],
+    needle: Pointer[UInt8, n_origin],
     nlen: Int,
 ) -> Int:
     """Return the index of the first occurrence of `needle[0:nlen]` in
@@ -209,7 +209,7 @@ def _memmem[
         return 0
     if hlen < nlen:
         return -1
-    var res = external_call["memmem", UnsafePointer[UInt8, MutUntrackedOrigin]](
+    var res = external_call["memmem", Pointer[UInt8, MutUntrackedOrigin]](
         h, UInt(hlen), needle, UInt(nlen)
     )
     if Int(res) == 0:
@@ -222,10 +222,10 @@ def _string_bytes_equal[
     data_origin: ImmOrigin,
     val_origin: ImmOrigin,
 ](
-    data_ptr: UnsafePointer[UInt8, data_origin],
+    data_ptr: Pointer[UInt8, data_origin],
     elem_start: Int,
     elem_len: Int,
-    val_ptr: UnsafePointer[UInt8, val_origin],
+    val_ptr: Pointer[UInt8, val_origin],
     val_len: Int,
 ) -> Bool:
     """Check if bytes [data_ptr+elem_start .. +elem_len] equal [val_ptr .. +val_len].
@@ -245,10 +245,10 @@ def _string_bytes_cmp[
     data_origin: ImmOrigin,
     val_origin: ImmOrigin,
 ](
-    data_ptr: UnsafePointer[UInt8, data_origin],
+    data_ptr: Pointer[UInt8, data_origin],
     elem_start: Int,
     elem_len: Int,
-    val_ptr: UnsafePointer[UInt8, val_origin],
+    val_ptr: Pointer[UInt8, val_origin],
     val_len: Int,
 ) -> Int:
     """Lexicographic comparison of two byte sequences.
@@ -453,7 +453,7 @@ def _string_eqne_kernel_w[
     var offsets_view = offsets.view_ro()
     # SAFETY: `data` is borrowed for this function body. `view_ro` ties the
     # ByteView's origin to the borrowed buffer's lifetime; `_unsafe_ptr`
-    # returns `UnsafePointer[UInt8, view_origin]`, and `.as_immutable()`
+    # returns `Pointer[UInt8, view_origin]`, and `.as_immutable()`
     # preserves the origin tag while flipping to ImmutOrigin. No wildcard
     # origin, and nothing escapes this body.
     var data_view = data.view_ro()
@@ -613,7 +613,7 @@ def _string_eq_kernel_generic[
     var offsets_view = offsets.view_ro()
     # SAFETY: `data` is borrowed for this function body. `view_ro` ties the
     # ByteView's origin to the borrowed buffer's lifetime; `_unsafe_ptr`
-    # returns `UnsafePointer[UInt8, view_origin]`. `.as_immutable()` preserves
+    # returns `Pointer[UInt8, view_origin]`. `.as_immutable()` preserves
     # the origin tag while flipping to ImmutOrigin (the shape that the
     # parametric `_string_bytes_equal` / `_string_bytes_cmp` callees expect).
     var data_view = data.view_ro()
@@ -1417,9 +1417,9 @@ def _like_plan_match[
     s_origin: ImmOrigin,
     p_origin: ImmOrigin,
 ](
-    s_ptr: UnsafePointer[UInt8, s_origin],
+    s_ptr: Pointer[UInt8, s_origin],
     s_len: Int,
-    p_ptr: UnsafePointer[UInt8, p_origin],
+    p_ptr: Pointer[UInt8, p_origin],
     plan: _LikePlan,
 ) -> Bool:
     """Match one string against a precomputed `_LikePlan` (segments point into
@@ -1481,9 +1481,9 @@ def _like_row_dispatch[
     s_origin: ImmOrigin,
     p_origin: ImmOrigin,
 ](
-    s_ptr: UnsafePointer[UInt8, s_origin],
+    s_ptr: Pointer[UInt8, s_origin],
     s_len: Int,
-    p_ptr: UnsafePointer[UInt8, p_origin],
+    p_ptr: Pointer[UInt8, p_origin],
     p_len: Int,
     plan: _LikePlan,
     use_fast: Bool,
@@ -1701,10 +1701,10 @@ def _bytes_contains[
     data_origin: ImmOrigin,
     pat_origin: ImmOrigin,
 ](
-    data_ptr: UnsafePointer[UInt8, data_origin],
+    data_ptr: Pointer[UInt8, data_origin],
     start: Int,
     elem_len: Int,
-    pat_ptr: UnsafePointer[UInt8, pat_origin],
+    pat_ptr: Pointer[UInt8, pat_origin],
     pat_len: Int,
 ) -> Bool:
     """Check if data[start..start+elem_len] contains pat[0..pat_len].
@@ -1773,9 +1773,9 @@ def _like_match[
     s_origin: ImmOrigin,
     p_origin: ImmOrigin,
 ](
-    s_ptr: UnsafePointer[UInt8, s_origin],
+    s_ptr: Pointer[UInt8, s_origin],
     s_len: Int,
-    p_ptr: UnsafePointer[UInt8, p_origin],
+    p_ptr: Pointer[UInt8, p_origin],
     p_len: Int,
 ) -> Bool:
     """Match string s against SQL LIKE pattern p.

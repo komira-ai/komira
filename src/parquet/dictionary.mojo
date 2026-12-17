@@ -345,7 +345,7 @@ struct DictionaryDecoder(Movable):
         # tail memset. `output_ptr` is then a typed Int32* alias into
         # this borrow.
         var buf_view = buf.view_mut()
-        var output_ptr = buf_view._unsafe_ptr().bitcast[Int32]()
+        var output_ptr = buf_view._unsafe_ptr().unsafe_bitcast[Int32]()
 
         # First byte is the bit_width.
         var bit_width = Int(data[0])
@@ -353,7 +353,7 @@ struct DictionaryDecoder(Movable):
             # PERF-CRITICAL: bulk memset, not a
             # per-element zero loop. All indices are 0 (single dict entry).
             comptime i32sz = size_of[Int32]()
-            unsafe_memset(output_ptr.bitcast[UInt8](), 0, num_values * i32sz)
+            unsafe_memset(output_ptr.unsafe_bitcast[UInt8](), 0, num_values * i32sz)
             return PrimitiveArray[DType.int32](buf^, num_values, None, 0, 0)
 
         var decoder = RleDecoder(data[1:], bit_width)
@@ -365,7 +365,7 @@ struct DictionaryDecoder(Movable):
             # PERF-CRITICAL: bulk memset trailing zeros.
             comptime i32sz2 = size_of[Int32]()
             unsafe_memset(
-                (output_ptr + decoded).bitcast[UInt8](),
+                (output_ptr + decoded).unsafe_bitcast[UInt8](),
                 0,
                 (num_values - decoded) * i32sz2,
             )
@@ -410,7 +410,7 @@ struct DictionaryDecoder(Movable):
         if bit_width == 0:
             # PERF-CRITICAL: bulk memset, not a scalar zero loop.
             comptime i32sz = size_of[Int32]()
-            unsafe_memset(dest.unsafe_ptr().bitcast[UInt8](), 0, num_values * i32sz)
+            unsafe_memset(dest.unsafe_ptr().unsafe_bitcast[UInt8](), 0, num_values * i32sz)
             return
         var decoder = RleDecoder(data[1:], bit_width)
         var decoded = decoder.decode_int32(num_values, dest)
@@ -418,7 +418,7 @@ struct DictionaryDecoder(Movable):
             # PERF-CRITICAL: bulk memset trailing zeros.
             comptime i32sz2 = size_of[Int32]()
             unsafe_memset(
-                (dest.unsafe_ptr() + decoded).bitcast[UInt8](),
+                (dest.unsafe_ptr() + decoded).unsafe_bitcast[UInt8](),
                 0,
                 (num_values - decoded) * i32sz2,
             )

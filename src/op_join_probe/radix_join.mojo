@@ -3,7 +3,8 @@
 # SEMI, ANTI and LEFT probes.
 # =============================================================================
 
-from std.memory import alloc, unsafe_memset, UnsafePointer
+from std.memory import unsafe_memset, Pointer
+from std.memory.alloc import unsafe_alloc
 from containers.slab import Slab
 from std.sys.intrinsics import prefetch, PrefetchOptions
 from std.sys import simd_width_of
@@ -74,7 +75,7 @@ struct PartitionTable(Movable):
         self._buckets = List[Int](capacity=cap)
         self._buckets.resize(unsafe_uninit_length=cap)
 
-        unsafe_memset(self._buckets.unsafe_ptr().bitcast[UInt8](), 0xFF, cap * 8)
+        unsafe_memset(self._buckets.unsafe_ptr().unsafe_bitcast[UInt8](), 0xFF, cap * 8)
 
 
     # --- Mutable-origin pointer helpers ---
@@ -85,25 +86,25 @@ struct PartitionTable(Movable):
     # reallocation (the arrays are never grown).
 
     @always_inline
-    def _keys_mut_ptr(mut self) -> UnsafePointer[Int64, origin_of(self)]:
+    def _keys_mut_ptr(mut self) -> Pointer[Int64, origin_of(self)]:
         return self._keys.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             origin_of(self)
         ]()
 
     @always_inline
-    def _indices_mut_ptr(mut self) -> UnsafePointer[Int, origin_of(self)]:
+    def _indices_mut_ptr(mut self) -> Pointer[Int, origin_of(self)]:
         return self._indices.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             origin_of(self)
         ]()
 
     @always_inline
-    def _next_chain_mut_ptr(mut self) -> UnsafePointer[Int, origin_of(self)]:
+    def _next_chain_mut_ptr(mut self) -> Pointer[Int, origin_of(self)]:
         return self._next_chain.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             origin_of(self)
         ]()
 
     @always_inline
-    def _buckets_mut_ptr(mut self) -> UnsafePointer[Int, origin_of(self)]:
+    def _buckets_mut_ptr(mut self) -> Pointer[Int, origin_of(self)]:
         return self._buckets.unsafe_ptr().unsafe_mut_cast[True]().unsafe_origin_cast[
             origin_of(self)
         ]()
@@ -115,7 +116,7 @@ struct PartitionTable(Movable):
     # software prefetches on the bucket array without exposing the field.
 
     @always_inline
-    def _unsafe_buckets_ptr(mut self) -> UnsafePointer[Int, origin_of(self)]:
+    def _unsafe_buckets_ptr(mut self) -> Pointer[Int, origin_of(self)]:
         """Raw bucket-array pointer. Used for software prefetch only."""
         return self._buckets_mut_ptr()
 
@@ -222,14 +223,14 @@ struct RadixPartitionedHashJoin(Movable):
 
         # Phase 1: Build histogram of partition sizes.
         # SAFETY: Stack-allocated histogram, zeroed.
-        var histogram = alloc[Int](_NUM_PARTITIONS)
-        unsafe_memset(histogram.bitcast[UInt8](), 0, _NUM_PARTITIONS * 8)
+        var histogram = unsafe_alloc[Int](_NUM_PARTITIONS)
+        unsafe_memset(histogram.unsafe_bitcast[UInt8](), 0, _NUM_PARTITIONS * 8)
 
         # Pre-compute hashes and partition IDs for all build rows.
         # Store them to avoid recomputing during scatter.
         # SAFETY: Temporary arrays freed at end of this method.
-        var hashes = alloc[UInt64](n)
-        var part_ids = alloc[Int](n)
+        var hashes = unsafe_alloc[UInt64](n)
+        var part_ids = unsafe_alloc[Int](n)
 
         # PERF-CRITICAL: SIMD hash pre-pass — vectorize hash computation,
         # then scalar histogram update (histogram is scatter-add, serial).
@@ -240,11 +241,11 @@ struct RadixPartitionedHashJoin(Movable):
         var simd_end = (n // W) * W
         var ri = 0
         while ri < simd_end:
-            var keys_u64 = key_ptr.bitcast[Scalar[DType.uint64]]().load[width=W](ri)
+            var keys_u64 = key_ptr.unsafe_bitcast[Scalar[DType.uint64]]().load[width=W](ri)
             var h = keys_u64 * fib_vec
             h = h ^ (h >> 32)
             h = (h.eq(zero_vec)).select(one_vec, h)
-            hashes.bitcast[Scalar[DType.uint64]]().store[width=W](ri, h)
+            hashes.unsafe_bitcast[Scalar[DType.uint64]]().store[width=W](ri, h)
             ri += W
         while ri < n:
             (hashes + ri)[] = _hash_key(Int64((key_ptr + ri)[]))
@@ -265,7 +266,7 @@ struct RadixPartitionedHashJoin(Movable):
         # PERF-CRITICAL: one base pointer to the partition Slab for the inner
         # loop (through the Slab's interior-mutability primitive). SAFETY: the
         # Slab is local, filled above and not resized while the pointer lives.
-        var parts_ptr = UnsafePointer(to=partitions.get_mut_interior(0))
+        var parts_ptr = Pointer(to=partitions.get_mut_interior(0))
         for i in range(n):
             if has_nulls and keys.is_null(i):
                 continue
@@ -312,8 +313,8 @@ struct RadixPartitionedHashJoin(Movable):
 
         # Phase 1: Pre-compute hashes and partition IDs.
         # SAFETY: Temporary arrays, freed at end of this method.
-        var hashes = alloc[UInt64](n)
-        var part_ids = alloc[Int](n)
+        var hashes = unsafe_alloc[UInt64](n)
+        var part_ids = unsafe_alloc[Int](n)
 
         for i in range(n):
             var key = Int64((probe_key_ptr + i)[])
@@ -321,23 +322,23 @@ struct RadixPartitionedHashJoin(Movable):
             (hashes + i)[] = h
             (part_ids + i)[] = _partition_of(h)
 
-        var histogram = alloc[Int](_NUM_PARTITIONS)
-        unsafe_memset(histogram.bitcast[UInt8](), 0, _NUM_PARTITIONS * 8)
+        var histogram = unsafe_alloc[Int](_NUM_PARTITIONS)
+        unsafe_memset(histogram.unsafe_bitcast[UInt8](), 0, _NUM_PARTITIONS * 8)
         for i in range(n):
             if probe_has_nulls and probe_keys.is_null(i):
                 continue
             (histogram + (part_ids + i)[])[] += 1
 
-        var part_offsets = alloc[Int](_NUM_PARTITIONS + 1)
+        var part_offsets = unsafe_alloc[Int](_NUM_PARTITIONS + 1)
         var running = 0
         for p in range(_NUM_PARTITIONS):
             (part_offsets + p)[] = running
             running += (histogram + p)[]
         (part_offsets + _NUM_PARTITIONS)[] = running
 
-        var flat_probe_idx = alloc[Int](n)
-        var flat_probe_hash = alloc[UInt64](n)
-        var write_cursors = alloc[Int](_NUM_PARTITIONS)
+        var flat_probe_idx = unsafe_alloc[Int](n)
+        var flat_probe_hash = unsafe_alloc[UInt64](n)
+        var write_cursors = unsafe_alloc[Int](_NUM_PARTITIONS)
         for p in range(_NUM_PARTITIONS):
             (write_cursors + p)[] = (part_offsets + p)[]
 
@@ -355,7 +356,7 @@ struct RadixPartitionedHashJoin(Movable):
             var end = (part_offsets + p + 1)[]
             if start == end:
                 continue
-            var pt_ptr = UnsafePointer(to=self._partitions.get_mut_interior(p))
+            var pt_ptr = Pointer(to=self._partitions.get_mut_interior(p))
             for j in range(start, end):
                 var probe_idx = (flat_probe_idx + j)[]
                 var h = (flat_probe_hash + j)[]
@@ -402,19 +403,19 @@ struct RadixPartitionedHashJoin(Movable):
         # or _NUM_PARTITIONS, written before they are read, and freed once at
         # the end of this method; none escapes it.
         # PERF-CRITICAL: SIMD hash pre-pass for probe side.
-        var hashes_buf = alloc[UInt64](n)
-        var part_ids_buf = alloc[Int](n)
+        var hashes_buf = unsafe_alloc[UInt64](n)
+        var part_ids_buf = unsafe_alloc[Int](n)
         var _fib_v = SIMD[DType.uint64, W](_FIB_HASH_CONST)
         var _z_v = SIMD[DType.uint64, W](0)
         var _o_v = SIMD[DType.uint64, W](1)
         var _se = (n // W) * W
         var _ri = 0
         while _ri < _se:
-            var _ku = probe_key_ptr.bitcast[Scalar[DType.uint64]]().load[width=W](_ri)
+            var _ku = probe_key_ptr.unsafe_bitcast[Scalar[DType.uint64]]().load[width=W](_ri)
             var _hv = _ku * _fib_v
             _hv = _hv ^ (_hv >> 32)
             _hv = (_hv.eq(_z_v)).select(_o_v, _hv)
-            hashes_buf.bitcast[Scalar[DType.uint64]]().store[width=W](_ri, _hv)
+            hashes_buf.unsafe_bitcast[Scalar[DType.uint64]]().store[width=W](_ri, _hv)
             _ri += W
         while _ri < n:
             (hashes_buf + _ri)[] = _hash_key(Int64((probe_key_ptr + _ri)[]))
@@ -422,23 +423,23 @@ struct RadixPartitionedHashJoin(Movable):
         for i in range(n):
             (part_ids_buf + i)[] = _partition_of((hashes_buf + i)[])
 
-        var histogram = alloc[Int](_NUM_PARTITIONS)
-        unsafe_memset(histogram.bitcast[UInt8](), 0, _NUM_PARTITIONS * 8)
+        var histogram = unsafe_alloc[Int](_NUM_PARTITIONS)
+        unsafe_memset(histogram.unsafe_bitcast[UInt8](), 0, _NUM_PARTITIONS * 8)
         for i in range(n):
             if probe_has_nulls and probe_keys.is_null(i):
                 continue
             (histogram + (part_ids_buf + i)[])[] += 1
 
-        var part_offsets = alloc[Int](_NUM_PARTITIONS + 1)
+        var part_offsets = unsafe_alloc[Int](_NUM_PARTITIONS + 1)
         var running = 0
         for p in range(_NUM_PARTITIONS):
             (part_offsets + p)[] = running
             running += (histogram + p)[]
         (part_offsets + _NUM_PARTITIONS)[] = running
 
-        var flat_probe_idx = alloc[Int](n)
-        var flat_probe_hash = alloc[UInt64](n)
-        var write_cursors = alloc[Int](_NUM_PARTITIONS)
+        var flat_probe_idx = unsafe_alloc[Int](n)
+        var flat_probe_hash = unsafe_alloc[UInt64](n)
+        var write_cursors = unsafe_alloc[Int](_NUM_PARTITIONS)
         for p in range(_NUM_PARTITIONS):
             (write_cursors + p)[] = (part_offsets + p)[]
 
@@ -456,7 +457,7 @@ struct RadixPartitionedHashJoin(Movable):
             var end = (part_offsets + p + 1)[]
             if start == end:
                 continue
-            var pt_ptr = UnsafePointer(to=self._partitions.get_mut_interior(p))
+            var pt_ptr = Pointer(to=self._partitions.get_mut_interior(p))
             for j in range(start, end):
                 var probe_idx = (flat_probe_idx + j)[]
                 var h = (flat_probe_hash + j)[]
@@ -488,19 +489,19 @@ struct RadixPartitionedHashJoin(Movable):
         # or _NUM_PARTITIONS, written before they are read, and freed once at
         # the end of this method; none escapes it.
         # PERF-CRITICAL: SIMD hash pre-pass for probe side.
-        var hashes_buf = alloc[UInt64](n)
-        var part_ids_buf = alloc[Int](n)
+        var hashes_buf = unsafe_alloc[UInt64](n)
+        var part_ids_buf = unsafe_alloc[Int](n)
         var _fib_v = SIMD[DType.uint64, W](_FIB_HASH_CONST)
         var _z_v = SIMD[DType.uint64, W](0)
         var _o_v = SIMD[DType.uint64, W](1)
         var _se = (n // W) * W
         var _ri = 0
         while _ri < _se:
-            var _ku = probe_key_ptr.bitcast[Scalar[DType.uint64]]().load[width=W](_ri)
+            var _ku = probe_key_ptr.unsafe_bitcast[Scalar[DType.uint64]]().load[width=W](_ri)
             var _hv = _ku * _fib_v
             _hv = _hv ^ (_hv >> 32)
             _hv = (_hv.eq(_z_v)).select(_o_v, _hv)
-            hashes_buf.bitcast[Scalar[DType.uint64]]().store[width=W](_ri, _hv)
+            hashes_buf.unsafe_bitcast[Scalar[DType.uint64]]().store[width=W](_ri, _hv)
             _ri += W
         while _ri < n:
             (hashes_buf + _ri)[] = _hash_key(Int64((probe_key_ptr + _ri)[]))
@@ -508,23 +509,23 @@ struct RadixPartitionedHashJoin(Movable):
         for i in range(n):
             (part_ids_buf + i)[] = _partition_of((hashes_buf + i)[])
 
-        var histogram = alloc[Int](_NUM_PARTITIONS)
-        unsafe_memset(histogram.bitcast[UInt8](), 0, _NUM_PARTITIONS * 8)
+        var histogram = unsafe_alloc[Int](_NUM_PARTITIONS)
+        unsafe_memset(histogram.unsafe_bitcast[UInt8](), 0, _NUM_PARTITIONS * 8)
         for i in range(n):
             if probe_has_nulls and probe_keys.is_null(i):
                 continue
             (histogram + (part_ids_buf + i)[])[] += 1
 
-        var part_offsets = alloc[Int](_NUM_PARTITIONS + 1)
+        var part_offsets = unsafe_alloc[Int](_NUM_PARTITIONS + 1)
         var running = 0
         for p in range(_NUM_PARTITIONS):
             (part_offsets + p)[] = running
             running += (histogram + p)[]
         (part_offsets + _NUM_PARTITIONS)[] = running
 
-        var flat_probe_idx = alloc[Int](n)
-        var flat_probe_hash = alloc[UInt64](n)
-        var write_cursors = alloc[Int](_NUM_PARTITIONS)
+        var flat_probe_idx = unsafe_alloc[Int](n)
+        var flat_probe_hash = unsafe_alloc[UInt64](n)
+        var write_cursors = unsafe_alloc[Int](_NUM_PARTITIONS)
         for p in range(_NUM_PARTITIONS):
             (write_cursors + p)[] = (part_offsets + p)[]
 
@@ -543,7 +544,7 @@ struct RadixPartitionedHashJoin(Movable):
             var end = (part_offsets + p + 1)[]
             if start == end:
                 continue
-            var pt_ptr = UnsafePointer(to=self._partitions.get_mut_interior(p))
+            var pt_ptr = Pointer(to=self._partitions.get_mut_interior(p))
             for j in range(start, end):
                 var probe_idx = (flat_probe_idx + j)[]
                 var h = (flat_probe_hash + j)[]
@@ -584,8 +585,8 @@ struct RadixPartitionedHashJoin(Movable):
         # histogram, offsets, flat index, flat hash, cursors) are sized from n
         # or _NUM_PARTITIONS, written before they are read, and freed once at
         # the end of this method; none escapes it.
-        var hashes_buf = alloc[UInt64](n)
-        var part_ids_buf = alloc[Int](n)
+        var hashes_buf = unsafe_alloc[UInt64](n)
+        var part_ids_buf = unsafe_alloc[Int](n)
 
         for i in range(n):
             var key = Int64((probe_key_ptr + i)[])
@@ -593,23 +594,23 @@ struct RadixPartitionedHashJoin(Movable):
             (hashes_buf + i)[] = h
             (part_ids_buf + i)[] = _partition_of(h)
 
-        var histogram = alloc[Int](_NUM_PARTITIONS)
-        unsafe_memset(histogram.bitcast[UInt8](), 0, _NUM_PARTITIONS * 8)
+        var histogram = unsafe_alloc[Int](_NUM_PARTITIONS)
+        unsafe_memset(histogram.unsafe_bitcast[UInt8](), 0, _NUM_PARTITIONS * 8)
         for i in range(n):
             if probe_has_nulls and probe_keys.is_null(i):
                 continue
             (histogram + (part_ids_buf + i)[])[] += 1
 
-        var part_offsets = alloc[Int](_NUM_PARTITIONS + 1)
+        var part_offsets = unsafe_alloc[Int](_NUM_PARTITIONS + 1)
         var running = 0
         for p in range(_NUM_PARTITIONS):
             (part_offsets + p)[] = running
             running += (histogram + p)[]
         (part_offsets + _NUM_PARTITIONS)[] = running
 
-        var flat_probe_idx = alloc[Int](n)
-        var flat_probe_hash = alloc[UInt64](n)
-        var write_cursors = alloc[Int](_NUM_PARTITIONS)
+        var flat_probe_idx = unsafe_alloc[Int](n)
+        var flat_probe_hash = unsafe_alloc[UInt64](n)
+        var write_cursors = unsafe_alloc[Int](_NUM_PARTITIONS)
         for p in range(_NUM_PARTITIONS):
             (write_cursors + p)[] = (part_offsets + p)[]
 
@@ -629,7 +630,7 @@ struct RadixPartitionedHashJoin(Movable):
             var end = (part_offsets + p + 1)[]
             if start == end:
                 continue
-            var pt_ptr = UnsafePointer(to=self._partitions.get_mut_interior(p))
+            var pt_ptr = Pointer(to=self._partitions.get_mut_interior(p))
             for j in range(start, end):
                 var probe_idx = (flat_probe_idx + j)[]
                 var h = (flat_probe_hash + j)[]

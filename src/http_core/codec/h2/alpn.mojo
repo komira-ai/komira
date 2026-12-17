@@ -8,7 +8,7 @@
 # work; this module provides the canonical protocol identifier strings +
 # a comparison helper for the post-handshake check.
 #
-# No UnsafePointer; pure constants + helper.
+# No Pointer; pure constants + helper.
 # =============================================================================
 
 

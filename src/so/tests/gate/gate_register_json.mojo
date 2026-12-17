@@ -15,7 +15,7 @@
 # files the driver writes under $TEST_TMPDIR.
 
 from std.ffi import OwnedDLHandle
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.os import getenv
 from std.sys import CompilationTarget
 
@@ -41,7 +41,7 @@ def _cstr(s: String) -> Int:
     var b = s.as_bytes()
     # SAFETY: a fresh allocation of len(b) + 1 bytes, owned by this process
     # for its life; every write below is inside it.
-    var p = alloc[UInt8](len(b) + 1)
+    var p = unsafe_alloc[UInt8](len(b) + 1)
     for i in range(len(b)):
         p[i] = b[i]
     p[len(b)] = UInt8(0)
@@ -52,7 +52,7 @@ def _not_utf8_path() -> Int:
     # A NUL-terminated path whose second byte, 0xFF, is never valid UTF-8.
     # SAFETY: a fresh allocation of 4 bytes, owned by this process for its
     # life; the four writes below are inside it.
-    var p = alloc[UInt8](4)
+    var p = unsafe_alloc[UInt8](4)
     p[0] = UInt8(ord("/"))
     p[1] = UInt8(0xFF)
     p[2] = UInt8(ord("x"))
@@ -70,8 +70,8 @@ def _write_text(name: String, text: String) raises -> String:
 def _last_error(lib: OwnedDLHandle, ctx: Int) raises -> String:
     # SAFETY: allocated here and freed below; the library writes the 8 bytes of
     # `out_len` and at most CAP bytes of `buf`.
-    var out_len = alloc[UInt64](1)
-    var buf = alloc[UInt8](CAP)
+    var out_len = unsafe_alloc[UInt64](1)
+    var buf = unsafe_alloc[UInt8](CAP)
     var rc = lib.call["komira_last_error", Int32](ctx, buf, UInt64(CAP), out_len)
     _expect(rc == 0, "komira_last_error returned " + String(rc))
     var text = List[UInt8]()

@@ -74,7 +74,7 @@ def _str_col_nullable(
         var s = values[i]
         var s_len = s.byte_length()
         if s_len > 0:
-            var s_ptr = s.unsafe_ptr().bitcast[UInt8]()
+            var s_ptr = s.unsafe_ptr().unsafe_bitcast[UInt8]()
             for k in range(s_len):
                 (data_ptr + offset + k).unsafe_write(copy=(s_ptr + k)[])
         offset += s_len
@@ -389,7 +389,7 @@ def test_sort_string_slice_offset() raises:
         var s = all_values[i]
         var s_len = s.byte_length()
         if s_len > 0:
-            var s_ptr = s.unsafe_ptr().bitcast[UInt8]()
+            var s_ptr = s.unsafe_ptr().unsafe_bitcast[UInt8]()
             for k in range(s_len):
                 (data_ptr + offset + k).unsafe_write(copy=(s_ptr + k)[])
         offset += s_len

@@ -62,7 +62,7 @@
 #           return prefetch_source_step_inline(self^, ctx)
 #
 # Pointer discipline:
-#   * ZERO `UnsafePointer` in any public method signature.
+#   * ZERO `Pointer` in any public method signature.
 #   * ZERO new wildcard origins.
 #   * `_in_flight: List[Int64]` is a stack-tracking primitive; List[Int64]
 #     is Movable + carries trivial drop.

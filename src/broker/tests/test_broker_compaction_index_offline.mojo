@@ -19,7 +19,7 @@
 #         - straddling [A,X] compacted + [X+1,B] live -> both tiers, in offset
 #           order, no double-cover, no gap.
 #
-# Hard-rule audit: no UnsafePointer in any signature, no wildcard origins,
+# Hard-rule audit: no Pointer in any signature, no wildcard origins,
 # no unsafe_from_address / take_pointee.
 # =============================================================================
 

@@ -28,7 +28,6 @@
 # A second stream of zero rows covers the shapes that hold no child at all.
 # =============================================================================
 
-from std.memory import alloc
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -48,9 +47,10 @@ from arrow_ipc.c_data_stream import (
 from byte_buffer.heap_region import HeapRegion
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
 from containers.slab import Slab
+from std.memory.alloc import unsafe_alloc
 
-comptime _SP = UnsafePointer[CArrowSchema, MutUntrackedOrigin]
-comptime _STP = UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
+comptime _SP = Pointer[CArrowSchema, MutUntrackedOrigin]
+comptime _STP = Pointer[CArrowArrayStream, MutUntrackedOrigin]
 comptime _D128 = ArrowType.DECIMAL128
 comptime _D256 = ArrowType.DECIMAL256
 
@@ -199,16 +199,16 @@ def _stream(var fields: List[Field], var cols: List[Column[HeapRegion]], rows: I
     b._num_rows = rows
     var bs = Slab[RecordBatch].with_capacity(1)
     bs.append(b^)
-    var sp = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sp = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     sp.unsafe_write(CArrowArrayStream())
     build_record_batch_stream(bs^, schema^, sp)
     return sp
 
 
 def _get_schema(sp: _STP) raises -> _SP:
-    var sb = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sb = unsafe_alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
     sb.unsafe_write(CArrowSchema())
-    assert_equal(Int(sp[].get_schema(sp.bitcast[NoneType](), sb)), 0, "get_schema")
+    assert_equal(Int(sp[].get_schema(sp.unsafe_bitcast[NoneType](), sb)), 0, "get_schema")
     return sb
 
 

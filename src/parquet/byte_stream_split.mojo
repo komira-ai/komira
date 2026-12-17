@@ -60,10 +60,10 @@ comptime BLOCK_SIZE = 64
 def _decode_byte_stream_split_impl[
     _mut: Bool, o_data: Origin[mut=_mut], //, o_out: Origin[mut=True]
 ](
-    data: UnsafePointer[UInt8, o_data],
+    data: Pointer[UInt8, o_data],
     num_values: Int,
     type_size: Int,
-    output: UnsafePointer[UInt8, o_out],
+    output: Pointer[UInt8, o_out],
 ):
     """Decode BYTE_STREAM_SPLIT using block transposition for cache locality.
 
@@ -118,9 +118,9 @@ def _decode_byte_stream_split_impl[
 def _simd_decode_f32[
     _mut: Bool, o_data: Origin[mut=_mut], //, o_dst: Origin[mut=True]
 ](
-    data: UnsafePointer[UInt8, o_data],
+    data: Pointer[UInt8, o_data],
     num_values: Int,
-    dst: UnsafePointer[UInt8, o_dst],
+    dst: Pointer[UInt8, o_dst],
 ):
     """f32 BSS decode via stdlib comptime shuffle.
 
@@ -203,9 +203,9 @@ def _simd_decode_f32[
 def _simd_decode_f64[
     _mut: Bool, o_data: Origin[mut=_mut], //, o_dst: Origin[mut=True]
 ](
-    data: UnsafePointer[UInt8, o_data],
+    data: Pointer[UInt8, o_data],
     num_values: Int,
-    dst: UnsafePointer[UInt8, o_dst],
+    dst: Pointer[UInt8, o_dst],
 ):
     """f64 BSS decode via stdlib comptime shuffle.
 
@@ -543,7 +543,7 @@ def decode_byte_stream_split_float64(
 # ALIGNMENT: the kernel's SIMD stores are 16 bytes wide and a destination
 # offset need not be 16-aligned. That is safe because the kernel is unaligned
 # on both sides: its source loads are `(data + k * n + i).load[width=16](0)`
-# at arbitrary byte offsets for arbitrary `n`, and Mojo's `UnsafePointer`
+# at arbitrary byte offsets for arbitrary `n`, and Mojo's `Pointer`
 # load/store default to element alignment (1 for `UInt8`) on CPU targets.
 
 

@@ -6,7 +6,7 @@
 # The libc declaration lives here, not in libc, so that this
 # library touches only its own package. The wrapper returns a plain value;
 # the `external_call` and its pointer stay inside this file, so no
-# `UnsafePointer` crosses a module boundary.
+# `Pointer` crosses a module boundary.
 #
 # `chmod` is declared nowhere else in the tree; if a second site ever needs
 # it, move the declaration to libc in one change instead. (The

@@ -30,7 +30,8 @@
 # failed to compile with each assert's message.
 # =============================================================================
 
-from std.memory import Pointer, alloc
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 from std.testing import assert_equal, assert_false, assert_raises, assert_true
 
 from containers.dyn_value import DynValue, _noop_destroy
@@ -67,7 +68,7 @@ struct Boxed[W: Int](Movable):
 
 
 # ★ THE ORIGIN IS A STRUCT PARAMETER, NOT A WILDCARD.
-# A wildcard-origin pointer field (`UnsafePointer[Int, MutExternalOrigin]`)
+# A wildcard-origin pointer field (`Pointer[Int, MutExternalOrigin]`)
 # is banned on any struct built and destroyed repeatedly in one process run,
 # which is exactly a drop-observer fixture: tcmalloc byte reuse across
 # destroy-recreate cycles reinterprets stale bytes under the new struct. The
@@ -84,7 +85,7 @@ struct Boxed[W: Int](Movable):
 #   * `Pointer[Int, co]`       -> exclusivity error; `Slab[TrackedValue[co]]` and
 #                                 the appended value both embed a `co` mutable
 #                                 borrow, so `append` aliases one cell twice.
-#   * `UnsafePointer[Int, co]` -> the SAME error. The checker keys on the ORIGIN,
+#   * `Pointer[Int, co]` -> the SAME error. The checker keys on the ORIGIN,
 #                                 not on the pointer type.
 #   * construct-then-`append(v^)` (two-step, to split the arguments) -> same.
 #   * `ArcPointer[Int]`        -> compiles and passes, and is WRONG: a
@@ -273,7 +274,7 @@ def test_noop_destroy_touches_nothing() raises:
     # SAFETY: a 16-byte heap buffer this test owns and frees below. `alloc`
     # already returns the origin the destructor slot's signature names, so
     # the pointer reaches `_noop_destroy` with no origin cast.
-    var buf = alloc[UInt8](16)
+    var buf = unsafe_alloc[UInt8](16)
     for i in range(16):
         (buf + i).unsafe_write(copy=UInt8(0xAB))
     _noop_destroy(buf)

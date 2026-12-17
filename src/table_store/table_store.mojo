@@ -32,7 +32,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation / stale-reuse discipline (the repository pointer rules)
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any signature. The store flows as a typed value /
+#   * ZERO Pointer in any signature. The store flows as a typed value /
 #     `ref [origin] T`; the WAL is owned by value (`CasManifestStore[Store]`).
 #   * `Txn` has NO store-pointer field — the store is passed `mut`/`ref` per
 #     method (avoids a borrowed pointer field nulled between uses, which the
@@ -608,7 +608,7 @@ struct TableStore[Store: ConditionalWriteStore](Movable, Deinitable):
     #
     # REUSE-SAFETY: the unified `Slab[T]` (`containers/slab.mojo`)
     # is REUSE-SAFE by construction — it stores T BY VALUE in CONCRETE-ORIGIN byte
-    # storage (`self._bytes.unsafe_ptr().bitcast[T]()`, origin tied to `self`,
+    # storage (`self._bytes.unsafe_ptr().unsafe_bitcast[T]()`, origin tied to `self`,
     # NO wildcard) with a hand-written `__del__` that destroys each live slot. It
     # is NOT the engine's separate wildcard byte-arena; element T here is the POD
     # 8-byte `OwnedPointer[KeyIndex]` handle (the KeyIndex's heap-owning
@@ -655,7 +655,7 @@ struct TableStore[Store: ConditionalWriteStore](Movable, Deinitable):
     # caught by the 412 -> re-LIST -> re-OCC against the now-visible competitor.
     #
     # stale-reuse: PLAIN VALUE FIELDS (Bool + Int64) — NO byte-slab element, NO heap-
-    # owning inner field, NO wildcard origin, NO UnsafePointer. reuse-safe (no heap fields), by the
+    # owning inner field, NO wildcard origin, NO Pointer. reuse-safe (no heap fields), by the
     # same reasoning the `_LocalHeadCache` header gives (cas_manifest.mojo:546).
     #
     #   * `_lease_fastpath_enabled` — the DEFAULT-ON flag (was
@@ -2064,7 +2064,7 @@ def _sort_kv(mut xs: List[KeyValue]):
 # is on the caller's `AsyncCommitOp` (a concrete owned value, reuse-safe on a
 # caller's `Slab` by the concrete-origin Slab access) — plain owned/POD fields,
 # NO byte-slab + wildcard cast. The transient `AsyncManifestAppendOp[Store]` each
-# poll reconstructs holds only POD + borrows the WAL per call. ZERO UnsafePointer
+# poll reconstructs holds only POD + borrows the WAL per call. ZERO Pointer
 # / wildcard origin / unsafe_from_address; the reactor is a per-call `mut` borrow.
 
 

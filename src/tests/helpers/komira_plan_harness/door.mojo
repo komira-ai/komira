@@ -78,7 +78,7 @@
 # =============================================================================
 
 from std.ffi import OwnedDLHandle
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.sys import size_of
 
 from arrow.schema import RecordBatch, Schema
@@ -105,8 +105,8 @@ comptime DOOR_ERR_NULL_ARG: Int32 = -2
 comptime DOOR_ERR_ENGINE: Int32 = -3
 comptime DOOR_ERR_BUFFER_TOO_SMALL: Int32 = -4
 
-comptime _Void = UnsafePointer[NoneType, MutUntrackedOrigin]
-comptime _Bytes = UnsafePointer[UInt8, MutUntrackedOrigin]
+comptime _Void = Pointer[NoneType, MutUntrackedOrigin]
+comptime _Bytes = Pointer[UInt8, MutUntrackedOrigin]
 
 comptime _SENTINEL: UInt64 = 0xA5A5A5A5A5A5A5A5
 comptime _STREAM_WORDS = 5
@@ -225,7 +225,7 @@ def _null_bytes() -> _Bytes:
     # None is the all-zero (NULL) pattern; the result is only passed as a C
     # NULL argument, never dereferenced.
     var none: Optional[_Bytes] = None
-    return UnsafePointer(to=none).bitcast[_Bytes]()[]
+    return Pointer(to=none).unsafe_bitcast[_Bytes]()[]
 
 
 struct _DoorSession(Movable):
@@ -237,10 +237,10 @@ struct _DoorSession(Movable):
     # in `__deinit__`. Neither leaves this file.
     """
 
-    var lib: UnsafePointer[OwnedDLHandle, MutUntrackedOrigin]
+    var lib: Pointer[OwnedDLHandle, MutUntrackedOrigin]
     var ctx: _Void
 
-    def __init__(out self, lib: UnsafePointer[OwnedDLHandle, MutUntrackedOrigin], ctx: _Void):
+    def __init__(out self, lib: Pointer[OwnedDLHandle, MutUntrackedOrigin], ctx: _Void):
         self.lib = lib
         self.ctx = ctx
 
@@ -286,7 +286,7 @@ struct PlanDoor(Movable):
         # freed once written (the file header says why). Every `lib[]` below
         # reads that slot, which `unsafe_write` initialised before the first
         # one; on a raise the slot (and the library) leak by design.
-        var lib = alloc[OwnedDLHandle](1).unsafe_origin_cast[MutUntrackedOrigin]()
+        var lib = unsafe_alloc[OwnedDLHandle](1).unsafe_origin_cast[MutUntrackedOrigin]()
         try:
             # SAFETY: `lib` is a fresh one-element allocation; written once.
             lib.unsafe_write(OwnedDLHandle(path))
@@ -361,8 +361,8 @@ struct PlanDoor(Movable):
         # every path below. `words` views the same five pointer-sized slots as
         # UInt64s (size asserted next); every `words[i]` and `box[]` below
         # stays inside that one slot.
-        var box = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
-        var words = box.bitcast[UInt64]()
+        var box = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+        var words = box.unsafe_bitcast[UInt64]()
         comptime assert size_of[CArrowArrayStream]() == _STREAM_WORDS * 8, "ArrowArrayStream is five pointer slots"
         for i in range(_STREAM_WORDS):
             # SAFETY: the box holds _STREAM_WORDS words (asserted above).
@@ -414,7 +414,7 @@ struct PlanDoor(Movable):
         var schema: Schema
         try:
             schema = c_abi_stream_schema(
-                box.bitcast[NoneType](), box[].get_schema, box[].get_last_error
+                box.unsafe_bitcast[NoneType](), box[].get_schema, box[].get_last_error
             )
         except e:
             consumer_release_c_stream(box)

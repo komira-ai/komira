@@ -22,7 +22,7 @@
 #     Connect-JSON error envelope (`code` string + `message`) into a
 #     GrpcError; reuses connect.codec_connect_json's parser.
 #
-# Encapsulation: NO UnsafePointer in any public sig. ZERO wildcard origins.
+# Encapsulation: NO Pointer in any public sig. ZERO wildcard origins.
 # ZERO take_pointee. ZERO new ArcPointer.
 # =============================================================================
 

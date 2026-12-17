@@ -39,7 +39,7 @@ def _mk_string_array(values: List[String]) raises -> StringArray[HeapRegion]:
         if slen > 0:
             unsafe_memcpy(
                 dest=data.view_typed_mut[DType.uint8]() + w,
-                src=UnsafePointer[UInt8, MutUntrackedOrigin](
+                src=Pointer[UInt8, MutUntrackedOrigin](
                     unsafe_from_address=Int(s.unsafe_ptr())
                 ),
                 count=slen,
@@ -81,7 +81,7 @@ def _resolve_dict_column(c: Column[HeapRegion]) raises -> List[String]:
         if slen == 0:
             out.append(String(""))
         else:
-            var tmp = UnsafePointer[UInt8, MutUntrackedOrigin](
+            var tmp = Pointer[UInt8, MutUntrackedOrigin](
                 unsafe_from_address=Int(data) + s
             )
             var buf = List[UInt8](capacity=slen + 1)

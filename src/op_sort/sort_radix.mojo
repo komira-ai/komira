@@ -22,7 +22,8 @@
 #     top bit would corrupt their order, so they are sorted as they are.
 # =============================================================================
 
-from std.memory import alloc, unsafe_memcpy
+from std.memory import unsafe_memcpy
+from std.memory.alloc import unsafe_alloc
 from std.sys import simd_width_of
 
 from arrow.primitive_array import PrimitiveArray
@@ -45,9 +46,9 @@ def radix_sort_int64(
         return _identity_indices(n)
     # SAFETY: `ukeys` is owned by this frame and handed to `_radix_sort_u64`,
     # which reads it and returns before the free below.
-    var ukeys = alloc[UInt64](n)
+    var ukeys = unsafe_alloc[UInt64](n)
     var keys_view = keys.view_ro()
-    var key_ptr = keys_view._unsafe_ptr().bitcast[Scalar[DType.uint64]]()
+    var key_ptr = keys_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint64]]()
     # PERF-CRITICAL: SIMD sign-bit XOR (load, xor a broadcast constant, store).
     comptime _WK = simd_width_of[DType.uint64]()
     var mask_vec = SIMD[DType.uint64, _WK](_SIGN_BIT_MASK)
@@ -73,9 +74,9 @@ def radix_sort_u64_keys(
     if n <= 1:
         return _identity_indices(n)
     # SAFETY: as in `radix_sort_int64`.
-    var ukeys = alloc[UInt64](n)
+    var ukeys = unsafe_alloc[UInt64](n)
     var keys_view = keys.view_ro()
-    var key_ptr = keys_view._unsafe_ptr().bitcast[Scalar[DType.uint64]]()
+    var key_ptr = keys_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint64]]()
     unsafe_memcpy(dest=ukeys, src=key_ptr, count=n)
     var result = _radix_sort_u64(ukeys, n)
     ukeys.free()
@@ -85,17 +86,17 @@ def radix_sort_u64_keys(
 def _radix_sort_u64[
     o_keys: Origin
 ](
-    ukeys: UnsafePointer[UInt64, o_keys],
+    ukeys: Pointer[UInt64, o_keys],
     n: Int,
 ) -> PrimitiveArray[DType.int32]:
     """The kernel: the permutation that orders `ukeys[0:n)` ascending,
     unsigned, stably. `n >= 2`."""
     var indices = _identity_indices(n)
     var indices_view = indices.view_mut()
-    var idx_ptr = indices_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var idx_ptr = indices_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     # SAFETY: `tmp` and `counts` are owned by this frame and freed below.
-    var tmp = alloc[Scalar[DType.int32]](n)
-    var counts = alloc[Int](_RADIX_BUCKETS)
+    var tmp = unsafe_alloc[Scalar[DType.int32]](n)
+    var counts = unsafe_alloc[Int](_RADIX_BUCKETS)
 
     # The permutation ping-pongs between `indices` and `tmp`. `in_tmp` says
     # which buffer holds it now; the two buffers are never swapped as
@@ -122,10 +123,10 @@ def _radix_pass[
     o_src: Origin[mut=True], o_dst: Origin[mut=True], o_keys: Origin,
     o_counts: Origin[mut=True],
 ](
-    src: UnsafePointer[Scalar[DType.int32], o_src],
-    dst: UnsafePointer[Scalar[DType.int32], o_dst],
-    ukeys: UnsafePointer[UInt64, o_keys],
-    counts: UnsafePointer[Int, o_counts],
+    src: Pointer[Scalar[DType.int32], o_src],
+    dst: Pointer[Scalar[DType.int32], o_dst],
+    ukeys: Pointer[UInt64, o_keys],
+    counts: Pointer[Int, o_counts],
     n: Int,
     shift: UInt64,
 ) -> Bool:

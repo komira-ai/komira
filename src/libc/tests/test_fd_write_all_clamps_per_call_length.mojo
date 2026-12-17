@@ -122,7 +122,7 @@ def _set_buf(fd: Int32, optname: Int32) raises:
         _sol_socket(),
         optname,
         # SAFETY: `val` is a stack local read synchronously; nothing retains it.
-        UnsafePointer(to=val).bitcast[UInt8](),
+        Pointer(to=val).unsafe_bitcast[UInt8](),
         UInt32(4),
     )
     if rc < 0:

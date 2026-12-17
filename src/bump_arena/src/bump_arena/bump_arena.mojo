@@ -190,7 +190,7 @@ struct BumpArena(Movable, Deinitable):
             self._storage.unsafe_ptr()
             .unsafe_origin_cast[origin_of(self._storage)]()
             + boff
-        ).bitcast[Scalar[dt]]().store[alignment=1](val)
+        ).unsafe_bitcast[Scalar[dt]]().store[alignment=1](val)
 
     @always_inline
     def load_simd[dt: DType, W: Int](self, handle: Int, elem_i: Int) -> SIMD[
@@ -210,7 +210,7 @@ struct BumpArena(Movable, Deinitable):
             self._storage.unsafe_ptr()
             .unsafe_origin_cast[origin_of(self._storage)]()
             + boff
-        ).bitcast[Scalar[dt]]().load[width=W, alignment=1]()
+        ).unsafe_bitcast[Scalar[dt]]().load[width=W, alignment=1]()
 
     @always_inline
     def store_scalar[dt: DType](mut self, handle: Int, elem_i: Int, val: Scalar[dt]):

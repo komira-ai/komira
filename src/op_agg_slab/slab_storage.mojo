@@ -33,7 +33,7 @@
 
 from std.collections import Array
 from std.collections.optional import Optional
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys import size_of
 
 from containers.slab import Slab
@@ -271,7 +271,7 @@ struct SlabStorage(Movable, Deinitable):
     @always_inline
     def _agg_slab_byte_base[
         mut: Bool, o: Origin[mut=mut], //, AggIdx: Int
-    ](ref [o] self) -> UnsafePointer[UInt8, o]:
+    ](ref [o] self) -> Pointer[UInt8, o]:
         """Base byte pointer of `_agg_slab_<AggIdx>`, with the origin of the
         borrow of `self`. The caller bitcasts it to `Agg.StateStruct` and
         indexes it by entry id.
@@ -360,7 +360,7 @@ struct SlabStorage(Movable, Deinitable):
     ](mut self, handle: EntryHandle):
         """Write `Agg.init()` into aggregate `AggIdx`'s state for the group
         `handle` names (call once, when the probe reports a new group)."""
-        var inner_base = self._agg_slab_byte_base[AggIdx]().bitcast[
+        var inner_base = self._agg_slab_byte_base[AggIdx]().unsafe_bitcast[
             Agg.StateStruct
         ]()
         var eid = Int(handle._entry_idx)
@@ -383,12 +383,12 @@ struct SlabStorage(Movable, Deinitable):
         copied out and back: for a 520-byte median state that copy would
         dominate the update.
         """
-        var values_ptr = values.unsafe_ptr().bitcast[
+        var values_ptr = values.unsafe_ptr().unsafe_bitcast[
             Scalar[Agg.InputDType]
         ]()
         if self._num_groups == 0:
             return
-        var inner_base = self._agg_slab_byte_base[AggIdx]().bitcast[
+        var inner_base = self._agg_slab_byte_base[AggIdx]().unsafe_bitcast[
             Agg.StateStruct
         ]()
         # SAFETY: every entry id came from a probe of this storage, so it
@@ -416,11 +416,11 @@ struct SlabStorage(Movable, Deinitable):
 
         SAFETY: `x_values` and `y_values` each hold `num_rows` Float64s.
         """
-        var x_ptr = x_values.unsafe_ptr().bitcast[Scalar[DType.float64]]()
-        var y_ptr = y_values.unsafe_ptr().bitcast[Scalar[DType.float64]]()
+        var x_ptr = x_values.unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
+        var y_ptr = y_values.unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
         if self._num_groups == 0:
             return
-        var inner_base = self._agg_slab_byte_base[AggIdx]().bitcast[
+        var inner_base = self._agg_slab_byte_base[AggIdx]().unsafe_bitcast[
             CorrelationAggregator.StateStruct
         ]()
         for i in range(num_rows):
@@ -465,10 +465,10 @@ struct SlabStorage(Movable, Deinitable):
                     self._ensure_pre_reserved_capacity(self_eid + 1)
                 comptime for ai in range(Ss.__len__()):
                     comptime A = Ss[ai]
-                    var donor_base = donor._agg_slab_byte_base[ai]().bitcast[
+                    var donor_base = donor._agg_slab_byte_base[ai]().unsafe_bitcast[
                         A.StateStruct
                     ]()
-                    var self_base = self._agg_slab_byte_base[ai]().bitcast[
+                    var self_base = self._agg_slab_byte_base[ai]().unsafe_bitcast[
                         A.StateStruct
                     ]()
                     (self_base + self_eid)[] = (
@@ -477,10 +477,10 @@ struct SlabStorage(Movable, Deinitable):
             else:
                 comptime for ai in range(Ss.__len__()):
                     comptime A = Ss[ai]
-                    var donor_base = donor._agg_slab_byte_base[ai]().bitcast[
+                    var donor_base = donor._agg_slab_byte_base[ai]().unsafe_bitcast[
                         A.StateStruct
                     ]()
-                    var self_base = self._agg_slab_byte_base[ai]().bitcast[
+                    var self_base = self._agg_slab_byte_base[ai]().unsafe_bitcast[
                         A.StateStruct
                     ]()
                     var s = (self_base + self_eid)[].copy()
@@ -500,10 +500,10 @@ struct SlabStorage(Movable, Deinitable):
         _check_key_len(
             out_buf, n_groups * size_of[Scalar[Agg.OutputDType]](), exact=False
         )
-        var out_ptr = out_buf.unsafe_ptr().bitcast[
+        var out_ptr = out_buf.unsafe_ptr().unsafe_bitcast[
             Scalar[Agg.OutputDType]
         ]()
-        var inner_base = self._agg_slab_byte_base[AggIdx]().bitcast[
+        var inner_base = self._agg_slab_byte_base[AggIdx]().unsafe_bitcast[
             Agg.StateStruct
         ]()
         for i in range(n_groups):
@@ -646,9 +646,9 @@ struct SlabStorage(Movable, Deinitable):
         var base_slot = (Int(h) & mask) & ~(_SIMD_GROUP - 1)
         var target_fp = SIMD[DType.uint8, _SIMD_GROUP](fp)
         var empty_fp = SIMD[DType.uint8, _SIMD_GROUP](_FP_EMPTY)
-        var ht_base = self._ht_entries._unsafe_ptr().bitcast[UInt64]()
+        var ht_base = self._ht_entries._unsafe_ptr().unsafe_bitcast[UInt64]()
         var fp_base = self._fingerprints._unsafe_ptr()
-        var keys_base_i64 = self._key_bytes._unsafe_ptr().bitcast[Int64]()
+        var keys_base_i64 = self._key_bytes._unsafe_ptr().unsafe_bitcast[Int64]()
         for _ in range(self._capacity >> 4):
             var fp_vec = (fp_base + base_slot).load[width=_SIMD_GROUP]()
             var match_mask = fp_vec.eq(target_fp)
@@ -684,10 +684,10 @@ struct SlabStorage(Movable, Deinitable):
         self._grow_key_bytes((new_eid + 1) * 16, 16)
         var dst_i64 = (
             self._key_bytes._unsafe_ptr() + new_eid * 16
-        ).bitcast[Int64]()
+        ).unsafe_bitcast[Int64]()
         dst_i64[] = k0
         (dst_i64 + 1)[] = k1
-        (self._ht_entries._unsafe_ptr().bitcast[UInt64]() + found_slot)[] = (
+        (self._ht_entries._unsafe_ptr().unsafe_bitcast[UInt64]() + found_slot)[] = (
             UInt64(new_eid) + 1
         )
         (self._fingerprints._unsafe_ptr() + found_slot)[] = fp
@@ -695,7 +695,7 @@ struct SlabStorage(Movable, Deinitable):
         return new_eid
 
     def _lookup_multi_key(
-        self, h: UInt64, key_ptr: UnsafePointer[UInt8, _]
+        self, h: UInt64, key_ptr: Pointer[UInt8, _]
     ) -> Int:
         """SIMD-16 fingerprint probe; the entry id of the packed key at
         `key_ptr`, or -1. An 8-byte key compares as one Int64 and a 16-byte
@@ -705,19 +705,19 @@ struct SlabStorage(Movable, Deinitable):
         var base_slot = (Int(h) & mask) & ~(_SIMD_GROUP - 1)
         var target_fp = SIMD[DType.uint8, _SIMD_GROUP](fp)
         var empty_fp = SIMD[DType.uint8, _SIMD_GROUP](_FP_EMPTY)
-        var ht_base = self._ht_entries._unsafe_ptr().bitcast[UInt64]()
+        var ht_base = self._ht_entries._unsafe_ptr().unsafe_bitcast[UInt64]()
         var fp_base = self._fingerprints._unsafe_ptr()
         var keys_base = self._key_bytes._unsafe_ptr()
         var stride = self._key_stride_bytes
-        var keys_base_i64 = keys_base.bitcast[Int64]()
+        var keys_base_i64 = keys_base.unsafe_bitcast[Int64]()
         var probe_key_i64: Int64 = 0
         var probe_key_i64_lo: Int64 = 0
         var probe_key_i64_hi: Int64 = 0
         if stride == 8:
-            probe_key_i64 = key_ptr.bitcast[Int64]()[]
+            probe_key_i64 = key_ptr.unsafe_bitcast[Int64]()[]
         elif stride == 16:
-            probe_key_i64_lo = key_ptr.bitcast[Int64]()[]
-            probe_key_i64_hi = (key_ptr + 8).bitcast[Int64]()[]
+            probe_key_i64_lo = key_ptr.unsafe_bitcast[Int64]()[]
+            probe_key_i64_hi = (key_ptr + 8).unsafe_bitcast[Int64]()[]
         for _ in range(self._capacity >> 4):
             var fp_vec = (fp_base + base_slot).load[width=_SIMD_GROUP]()
             var match_mask = fp_vec.eq(target_fp)
@@ -758,7 +758,7 @@ struct SlabStorage(Movable, Deinitable):
 
     @staticmethod
     def _ck_find_empty_slot(
-        fp_base: UnsafePointer[UInt8, _], h: UInt64, capacity: Int
+        fp_base: Pointer[UInt8, _], h: UInt64, capacity: Int
     ) -> Int:
         """The first empty slot of the SIMD-16 group walk from `h`, or -1
         when no slot is empty (the caller raises)."""
@@ -789,7 +789,7 @@ struct SlabStorage(Movable, Deinitable):
         _grow_zero_filled(self._key_bytes, current_bytes, new_bytes)
 
     def _insert_new_multi_key(
-        mut self, h: UInt64, key_ptr: UnsafePointer[UInt8, _]
+        mut self, h: UInt64, key_ptr: Pointer[UInt8, _]
     ) raises -> Int:
         """Insert the packed key at `key_ptr` as a new group; the caller has
         checked it is absent with `_lookup_multi_key`."""
@@ -806,15 +806,15 @@ struct SlabStorage(Movable, Deinitable):
         # SAFETY: `_key_bytes` holds at least (new_eid + 1) * stride bytes.
         var dst = self._key_bytes._unsafe_ptr() + new_eid * stride
         if stride == 8:
-            dst.bitcast[Int64]()[] = key_ptr.bitcast[Int64]()[]
+            dst.unsafe_bitcast[Int64]()[] = key_ptr.unsafe_bitcast[Int64]()[]
         elif stride == 16:
-            var dst_i64 = dst.bitcast[Int64]()
-            dst_i64[] = key_ptr.bitcast[Int64]()[]
-            (dst_i64 + 1)[] = (key_ptr + 8).bitcast[Int64]()[]
+            var dst_i64 = dst.unsafe_bitcast[Int64]()
+            dst_i64[] = key_ptr.unsafe_bitcast[Int64]()[]
+            (dst_i64 + 1)[] = (key_ptr + 8).unsafe_bitcast[Int64]()[]
         else:
             for i in range(stride):
                 (dst + i)[] = (key_ptr + i)[]
-        (self._ht_entries._unsafe_ptr().bitcast[UInt64]() + found_slot)[] = (
+        (self._ht_entries._unsafe_ptr().unsafe_bitcast[UInt64]() + found_slot)[] = (
             UInt64(new_eid) + 1
         )
         (self._fingerprints._unsafe_ptr() + found_slot)[] = fp
@@ -834,7 +834,7 @@ struct SlabStorage(Movable, Deinitable):
             new_cap = _SLAB_DEFAULT_INITIAL_CAPACITY
         var new_ht = Slab[UInt8].create_prefilled(new_cap * 8)
         var new_fp = Slab[UInt8].create_prefilled(new_cap * 1)
-        var new_ht_base = new_ht._unsafe_ptr().bitcast[UInt64]()
+        var new_ht_base = new_ht._unsafe_ptr().unsafe_bitcast[UInt64]()
         var new_fp_base = new_fp._unsafe_ptr()
         var stride = self._key_stride_bytes
         var keys_base = self._key_bytes._unsafe_ptr()
@@ -893,9 +893,9 @@ struct SlabStorage(Movable, Deinitable):
         if n_groups == 0:
             return
         _check_key_len(out_buf, n_groups * 8, exact=False)
-        var out_ptr = out_buf.unsafe_ptr().bitcast[Int64]()
+        var out_ptr = out_buf.unsafe_ptr().unsafe_bitcast[Int64]()
         # SAFETY: `_key_bytes` holds at least n_groups * 8 bytes.
-        var keys_i64 = self._key_bytes._unsafe_ptr().bitcast[Int64]()
+        var keys_i64 = self._key_bytes._unsafe_ptr().unsafe_bitcast[Int64]()
         for i in range(n_groups):
             (out_ptr + i)[] = (keys_i64 + i)[]
 
@@ -932,11 +932,11 @@ struct SlabStorage(Movable, Deinitable):
             return
         _check_key_len(out_buf_0, n_groups * 8, exact=False)
         _check_key_len(out_buf_1, n_groups * 8, exact=False)
-        var out0_ptr = out_buf_0.unsafe_ptr().bitcast[Int64]()
-        var out1_ptr = out_buf_1.unsafe_ptr().bitcast[Int64]()
+        var out0_ptr = out_buf_0.unsafe_ptr().unsafe_bitcast[Int64]()
+        var out1_ptr = out_buf_1.unsafe_ptr().unsafe_bitcast[Int64]()
         # SAFETY: `_key_bytes` holds at least n_groups * 16 bytes; group i
         # is k0 at Int64 lane 2i and k1 at lane 2i + 1.
-        var keys_i64 = self._key_bytes._unsafe_ptr().bitcast[Int64]()
+        var keys_i64 = self._key_bytes._unsafe_ptr().unsafe_bitcast[Int64]()
         for i in range(n_groups):
             (out0_ptr + i)[] = (keys_i64 + 2 * i)[]
             (out1_ptr + i)[] = (keys_i64 + 2 * i + 1)[]

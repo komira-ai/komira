@@ -29,7 +29,7 @@
 #   cross the module boundary to callers.
 # =============================================================================
 
-from std.memory import UnsafePointer, unsafe_memcpy, unsafe_memset
+from std.memory import Pointer, unsafe_memcpy, unsafe_memset
 from std.sys import size_of
 
 # the core packages imports nothing from the core packages, so this
@@ -38,18 +38,18 @@ from simd_ops.fast_copy import fast_copy_bytes
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin (the stdlib has no
-    `UnsafePointer[T, o]()` null ctor).
+    `Pointer[T, o]()` null ctor).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
     # bare pointer (modular/mojo/proposals/non-null-pointer.md); `None` is
     # the all-zero (NULL) bit pattern. Origin `o` is the caller's concrete
     # origin (here `Self.origin`). The NULL/empty view is len-0-gated so the
     # dangling pointer is never dereferenced.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
@@ -73,7 +73,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
     # all access is routed through the typed read/slice methods below.
     # The `//` syntax in the struct header marks `mut` as inferred from
     # the `origin` argument at use-sites.
-    var _data: UnsafePointer[UInt8, Self.origin]
+    var _data: Pointer[UInt8, Self.origin]
     var _len: Int
 
     # =========================================================================
@@ -92,7 +92,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
 
     @always_inline
     def __init__(
-        out self, ptr: UnsafePointer[UInt8, Self.origin], length: Int
+        out self, ptr: Pointer[UInt8, Self.origin], length: Int
     ):
         """Construct a view over `length` bytes starting at `ptr`.
 
@@ -140,7 +140,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
         )
         # SAFETY: offset is bounds-checked; unaligned load is sound on x86/arm.
         return (
-            (self._data + offset).bitcast[UInt16]().load[alignment=1]()
+            (self._data + offset).unsafe_bitcast[UInt16]().load[alignment=1]()
         )
 
     @always_inline
@@ -151,7 +151,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             "ByteView.read_u32_le_at: offset+4 > len",
         )
         return (
-            (self._data + offset).bitcast[UInt32]().load[alignment=1]()
+            (self._data + offset).unsafe_bitcast[UInt32]().load[alignment=1]()
         )
 
     @always_inline
@@ -162,7 +162,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             "ByteView.read_u64_le_at: offset+8 > len",
         )
         return (
-            (self._data + offset).bitcast[UInt64]().load[alignment=1]()
+            (self._data + offset).unsafe_bitcast[UInt64]().load[alignment=1]()
         )
 
     @always_inline
@@ -173,7 +173,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             "ByteView.read_i32_le_at: offset+4 > len",
         )
         return (
-            (self._data + offset).bitcast[Int32]().load[alignment=1]()
+            (self._data + offset).unsafe_bitcast[Int32]().load[alignment=1]()
         )
 
     @always_inline
@@ -184,7 +184,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             "ByteView.read_i64_le_at: offset+8 > len",
         )
         return (
-            (self._data + offset).bitcast[Int64]().load[alignment=1]()
+            (self._data + offset).unsafe_bitcast[Int64]().load[alignment=1]()
         )
 
     # =========================================================================
@@ -268,7 +268,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             dest.append((self._data + start + i)[])
 
     # =========================================================================
-    # Typed element access (for callers migrating off _unsafe_data_ptr().bitcast[T]())
+    # Typed element access (for callers migrating off _unsafe_data_ptr().unsafe_bitcast[T]())
     # =========================================================================
 
     @always_inline
@@ -277,7 +277,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
     ](self, index: Int) -> T:
         """Return the T at element-index `index` (byte-offset = index * size_of[T]()).
 
-        Intended as a drop-in replacement for `ptr.bitcast[T]()[index]` at
+        Intended as a drop-in replacement for `ptr.unsafe_bitcast[T]()[index]` at
         call sites that can express the slot by element index (most PLAIN
         decoders).
 
@@ -293,7 +293,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             "ByteView.get_typed: element index out of range",
         )
         # SAFETY: bounds-checked above; T is TrivialRegisterPassable.
-        return (self._data + index * sz).bitcast[T]()[]
+        return (self._data + index * sz).unsafe_bitcast[T]()[]
 
     @always_inline
     def set_typed[
@@ -309,7 +309,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             "ByteView.set_typed: element index out of range",
         )
         # SAFETY: bounds-checked above; T is TrivialRegisterPassable.
-        (self._mut_data() + index * sz).bitcast[T]()[] = val
+        (self._mut_data() + index * sz).unsafe_bitcast[T]()[] = val
 
     # =========================================================================
     # SIMD bulk load -- universal, any mut (hot kernels)
@@ -336,7 +336,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
         # SAFETY: bounds-checked above; unaligned load is sound.
         return (
             (self._data + byte_offset)
-            .bitcast[Scalar[T]]()
+            .unsafe_bitcast[Scalar[T]]()
             .load[width=width, alignment=1]()
         )
 
@@ -363,7 +363,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
     @always_inline
     def _mut_data(
         self,
-    ) -> UnsafePointer[
+    ) -> Pointer[
         UInt8, Self.origin.unsafe_mut_cast[True]()
     ] where Self.mut:
         """The backing pointer, re-typed at a mutable origin.
@@ -405,7 +405,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             offset >= 0 and offset + 2 <= self._len,
             "ByteView.write_u16_le_at: offset+2 > len",
         )
-        (self._mut_data() + offset).bitcast[UInt16]().store[alignment=1](val)
+        (self._mut_data() + offset).unsafe_bitcast[UInt16]().store[alignment=1](val)
 
     @always_inline
     def write_u32_le_at(
@@ -416,7 +416,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             offset >= 0 and offset + 4 <= self._len,
             "ByteView.write_u32_le_at: offset+4 > len",
         )
-        (self._mut_data() + offset).bitcast[UInt32]().store[alignment=1](val)
+        (self._mut_data() + offset).unsafe_bitcast[UInt32]().store[alignment=1](val)
 
     @always_inline
     def write_u64_le_at(
@@ -427,7 +427,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             offset >= 0 and offset + 8 <= self._len,
             "ByteView.write_u64_le_at: offset+8 > len",
         )
-        (self._mut_data() + offset).bitcast[UInt64]().store[alignment=1](val)
+        (self._mut_data() + offset).unsafe_bitcast[UInt64]().store[alignment=1](val)
 
     @always_inline
     def write_i32_le_at(
@@ -438,7 +438,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             offset >= 0 and offset + 4 <= self._len,
             "ByteView.write_i32_le_at: offset+4 > len",
         )
-        (self._mut_data() + offset).bitcast[Int32]().store[alignment=1](val)
+        (self._mut_data() + offset).unsafe_bitcast[Int32]().store[alignment=1](val)
 
     @always_inline
     def write_i64_le_at(
@@ -449,7 +449,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             offset >= 0 and offset + 8 <= self._len,
             "ByteView.write_i64_le_at: offset+8 > len",
         )
-        (self._mut_data() + offset).bitcast[Int64]().store[alignment=1](val)
+        (self._mut_data() + offset).unsafe_bitcast[Int64]().store[alignment=1](val)
 
     def write_bytes_at(
         self, offset: Int, src: ByteView[_]
@@ -536,7 +536,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
             byte_offset >= 0 and byte_offset + lane_bytes <= self._len,
             "ByteView.store_simd: byte_offset + width*size_of[T] > len",
         )
-        (self._mut_data() + byte_offset).bitcast[Scalar[T]]().store[
+        (self._mut_data() + byte_offset).unsafe_bitcast[Scalar[T]]().store[
             alignment=1
         ](val)
 
@@ -622,7 +622,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
     # with a named, SAFETY-documented method callable from
     # OUTSIDE the core packages (e.g. a Parquet producer, which cannot
     # reach `_unsafe_ptr`). Encapsulation-clean: ByteView in, ByteView out — no
-    # UnsafePointer in the signature, no wildcard origin (`o2` is a concrete,
+    # Pointer in the signature, no wildcard origin (`o2` is a concrete,
     # witnessed origin).
     # =========================================================================
 
@@ -695,7 +695,7 @@ struct ByteView[mut: Bool, //, origin: Origin[mut=mut]](
     # =========================================================================
 
     @always_inline
-    def _unsafe_ptr(self) -> UnsafePointer[UInt8, Self.origin]:
+    def _unsafe_ptr(self) -> Pointer[UInt8, Self.origin]:
         """Module-private: raw origin-tied pointer for decoder hot loops.
 
         SAFETY: caller must not escape the pointer past `self`'s lifetime.

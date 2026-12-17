@@ -28,6 +28,7 @@ from std.sys import size_of
 
 from arrow.string_array import StringArray
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
+from std.memory.alloc import unsafe_alloc
 from byte_buffer.heap_region import HeapRegion
 
 from .delta import DeltaDecoder, delta_binary_packed_byte_count
@@ -240,7 +241,7 @@ def decode_delta_byte_array[
         length is negative, or the values reconstruct to more than the
         Int32 offset ceiling (2147483647 bytes).
     """
-    from std.memory import alloc, unsafe_memcpy
+    from std.memory import unsafe_memcpy
 
     if num_values == 0:
         # Write via `set_typed[Int32]`.
@@ -326,10 +327,10 @@ def decode_delta_byte_array[
     var out_pos = 0
 
     # SAFETY: prev_value tracks the most recently reconstructed string
-    # for prefix reuse. We use a UnsafePointer-based growable buffer to
+    # for prefix reuse. We use a Pointer-based growable buffer to
     # avoid List[UInt8] Copyable constraint overhead. Freed at end.
     var prev_value_cap = 256
-    var prev_value = alloc[UInt8](prev_value_cap)
+    var prev_value = unsafe_alloc[UInt8](prev_value_cap)
     var prev_value_len = 0
 
     for i in range(num_values):
@@ -363,7 +364,7 @@ def decode_delta_byte_array[
         if val_len > prev_value_cap:
             prev_value.free()
             prev_value_cap = val_len * 2
-            prev_value = alloc[UInt8](prev_value_cap)
+            prev_value = unsafe_alloc[UInt8](prev_value_cap)
         # Copy the reconstructed value into prev_value.
         if val_len > 0:
             unsafe_memcpy(

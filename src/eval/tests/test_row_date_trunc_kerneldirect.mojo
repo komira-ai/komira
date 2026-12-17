@@ -41,7 +41,7 @@
 #   * `ExpressionExecutor._eval_i64_from_source[RowCellSource]`  (DATE_TRUNC_I64)
 # over a `RowCellSource` borrowing a hand-built `RowBlock`.
 #
-# Encapsulation: NO UnsafePointer / wildcard origins /
+# Encapsulation: NO Pointer / wildcard origins /
 # unsafe_from_address / take_pointee. eval surface only. `fn` style.
 # =============================================================================
 

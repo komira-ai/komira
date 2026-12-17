@@ -122,7 +122,7 @@ int32_t komira_plan_stream(komira_handle ctx, const uint8_t *plan,
 **PROPOSED, golden tool.** `ArrowStream` is a new named type in the golden's type
 map.
 - It is declared in `_c_abi.mojo` as
-  `comptime ArrowStream = UnsafePointer[CArrowArrayStream, ...]`, and spelt
+  `comptime ArrowStream = Pointer[CArrowArrayStream, ...]`, and spelt
   `struct ArrowArrayStream *` in the header. This is the way `CStr` and
   `ConstBytes` are handled today.
 - The header defines `ArrowSchema`, `ArrowArray` and `ArrowArrayStream` exactly as

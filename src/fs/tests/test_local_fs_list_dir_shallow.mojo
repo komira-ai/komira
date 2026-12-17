@@ -20,7 +20,7 @@
 #
 # Discipline (mirrors test_local_fs_list_recursive.mojo):
 #   * Tree built under the runner's private TEST_TMPDIR (never /tmp).
-#   * ZERO UnsafePointer in test code; assertions over owned List/String/Bool.
+#   * ZERO Pointer in test code; assertions over owned List/String/Bool.
 # =============================================================================
 
 from std.ffi import external_call

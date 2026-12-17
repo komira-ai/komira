@@ -12,10 +12,10 @@
 #      raises the process's count (the field reads ru_minflt, not another).
 # =============================================================================
 
-from std.memory import alloc
 from std.testing import TestSuite, assert_equal, assert_true
 
 from engine_runtime.counters import Counters
+from std.memory.alloc import unsafe_alloc
 
 
 # --- Zero initialization ----------------------------------------------------
@@ -115,7 +115,7 @@ def test_touching_fresh_memory_raises_the_minor_fault_count() raises:
     fresh memory (a huge page may map 2 MiB at a time, so one is the floor)."""
     var before = Counters.now()
     var n = 64 * 1024 * 1024
-    var buf = alloc[UInt8](n)
+    var buf = unsafe_alloc[UInt8](n)
     for i in range(0, n, 4096):
         buf[i] = UInt8(1)
     var after = Counters.now()

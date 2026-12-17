@@ -29,7 +29,7 @@
 # the three do not collapse onto one value, which is the property a reader of
 # the log actually depends on.
 #
-# No UnsafePointer crosses a boundary here; no wildcard origin.
+# No Pointer crosses a boundary here; no wildcard origin.
 # =============================================================================
 
 from std.sys.info import CompilationTarget

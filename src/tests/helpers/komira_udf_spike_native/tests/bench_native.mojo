@@ -35,7 +35,7 @@
 # only sets up and reports.
 
 from std.ffi import OwnedDLHandle, RTLD
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.os import getenv
 from std.time import perf_counter_ns
 
@@ -259,7 +259,7 @@ def _library(path: String, name: String) raises -> String:
     var t3 = perf_counter_ns()
     # SAFETY: one heap slot that keeps the handle, never freed, so the copy
     # is never dlclosed (a library may register exit handlers).
-    var keep = alloc[OwnedDLHandle](1)
+    var keep = unsafe_alloc[OwnedDLHandle](1)
     keep.unsafe_write(h^)
     return (
         '{"library": ' + _json_str(name) + ', "bytes": ' + String(size) + ', "sha256_ns": ' + String(t1 - t0)

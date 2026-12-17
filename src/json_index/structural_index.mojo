@@ -109,7 +109,7 @@ struct JsonlPartitions(Movable):
     (the caller must detect `len(indices) == 0`).
 
     Encapsulation: all fields are Movable + Copyable (List[Int] /
-    List[StructuralIndex]); no UnsafePointer, no wildcard origins. The
+    List[StructuralIndex]); no Pointer, no wildcard origins. The
     bounds carried are `\n`-aligned (`_compute_jsonl_line_ranges`
     contract), so the materializer can safely reuse them.
 

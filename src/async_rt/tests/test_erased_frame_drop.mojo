@@ -36,7 +36,8 @@
 # FAILS against the two-step drop and PASSES against the single-consume drop.
 # =============================================================================
 
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from std.testing import assert_equal, assert_true
 
 from async_rt.ops.waker_sink import NoopSink, WakerSink
@@ -108,7 +109,7 @@ struct _HeapHandler(Movable, Deinitable, SuspendableHandler):
 
     def __init__(out self, var items: List[Int]):
         self._items = items^
-        var raw = alloc[Int](1)
+        var raw = unsafe_alloc[Int](1)
         raw[] = 0
         self._accum = OwnedPointer[Int](unsafe_from_raw_pointer=raw)
 
@@ -181,7 +182,7 @@ def test_erased_frame_drop_no_double_free() raises:
     var probes = Slab[OwnedPointer[Int]]()
     var n_probes = 64
     for i in range(n_probes):
-        var raw = alloc[Int](1)
+        var raw = unsafe_alloc[Int](1)
         raw[] = 0xBEEF_0000 + i  # distinct per-probe sentinel
         probes.append(OwnedPointer[Int](unsafe_from_raw_pointer=raw))
 
@@ -242,7 +243,7 @@ def test_erased_frame_drop_undelivered_parked_frame() raises:
     # Slab (NOT List) — OwnedPointer[Int] is Movable-not-Copyable.
     var probes = Slab[OwnedPointer[Int]]()
     for i in range(64):
-        var raw = alloc[Int](1)
+        var raw = unsafe_alloc[Int](1)
         raw[] = 0xCAFE_0000 + i
         probes.append(OwnedPointer[Int](unsafe_from_raw_pointer=raw))
     for i in range(64):

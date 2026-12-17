@@ -45,7 +45,7 @@
 #   * RE-OPEN-PER-PASS (decision #6): stateless — each pass opens the watch after
 #     the derived cursor, drains one batch, and returns.
 #
-# ENCAPSULATION. ZERO UnsafePointer in any signature; ZERO wildcard
+# ENCAPSULATION. ZERO Pointer in any signature; ZERO wildcard
 # origins; ZERO unsafe_from_address. The source `Src` is moved in; owned String /
 # List config. `def`-based, Mojo 1.0.0b2.
 # =============================================================================
@@ -222,7 +222,7 @@ struct FirestoreWatchListener[Src: FirestoreListenSource](
                                 cursor from the batch's resumable TargetChange.
 
     Layout: the source `Src` (moved in) + owned FirestoreWatchConfig. No wildcard-
-    origin field, no UnsafePointer field, no byte-slab."""
+    origin field, no Pointer field, no byte-slab."""
 
     var _source: Self.Src
     var _config: FirestoreWatchConfig

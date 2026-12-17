@@ -2753,7 +2753,7 @@ struct UdfCallData(Movable):
       `EXPR_UDF_CALL`; nesting is the whole reason this is a tag.
 
     ⚠ THE THUNK IS NOT A FIELD, AND IT MUST NOT BECOME ONE. `UdfRunBatchThunk`
-    is a function type over `UnsafePointer[..., MutExternalOrigin]`, so putting
+    is a function type over `Pointer[..., MutExternalOrigin]`, so putting
     it here would (a) put a wildcard-origin pointer in a plan-IR field, (b)
     make the plan packages depend on the engine's operators (not in this tree)
     — a package CYCLE, since those depend on the plan compiler, which depends

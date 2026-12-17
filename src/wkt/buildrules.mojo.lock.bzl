@@ -99,7 +99,7 @@ GRAPH_JSON = r'''{
       "kind": "lib",
       "root": "src/wkt/src/wkt",
       "srcs": [
-        {"path": "src/wkt/src/wkt/__init__.mojo", "sha256": "179246444b1ab7808c612ce3c86706a45588dec42774b81ba683f3a76bb171f5"},
+        {"path": "src/wkt/src/wkt/__init__.mojo", "sha256": "b1a4187cfaee52e74af5b25432744007cb2efdd572d64a992001d8943b2f2042"},
         {"path": "src/wkt/src/wkt/any.mojo", "sha256": "8b724a905acfb6fde4a50141d281bbe330798c4207e1489189e9943badea41d7"},
         {"path": "src/wkt/src/wkt/empty.mojo", "sha256": "9be2d87f9fa47f8877233fd41503df14a861a95a45faef7124f091fba62929ee"},
         {"path": "src/wkt/src/wkt/field_mask.mojo", "sha256": "888e3ea7b5450fa030899ef82415be73da72e8688b2196216e8f65ead7927c39"},
@@ -313,7 +313,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "kind": "lib",
       "root": "src/wkt/src/wkt",
       "srcs": [
-        {"path": "src/wkt/src/wkt/__init__.mojo", "sha256": "179246444b1ab7808c612ce3c86706a45588dec42774b81ba683f3a76bb171f5"},
+        {"path": "src/wkt/src/wkt/__init__.mojo", "sha256": "b1a4187cfaee52e74af5b25432744007cb2efdd572d64a992001d8943b2f2042"},
         {"path": "src/wkt/src/wkt/any.mojo", "sha256": "8b724a905acfb6fde4a50141d281bbe330798c4207e1489189e9943badea41d7"},
         {"path": "src/wkt/src/wkt/empty.mojo", "sha256": "9be2d87f9fa47f8877233fd41503df14a861a95a45faef7124f091fba62929ee"},
         {"path": "src/wkt/src/wkt/field_mask.mojo", "sha256": "888e3ea7b5450fa030899ef82415be73da72e8688b2196216e8f65ead7927c39"},
@@ -524,7 +524,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "kind": "lib",
       "root": "src/wkt/src/wkt",
       "srcs": [
-        {"path": "src/wkt/src/wkt/__init__.mojo", "sha256": "179246444b1ab7808c612ce3c86706a45588dec42774b81ba683f3a76bb171f5"},
+        {"path": "src/wkt/src/wkt/__init__.mojo", "sha256": "b1a4187cfaee52e74af5b25432744007cb2efdd572d64a992001d8943b2f2042"},
         {"path": "src/wkt/src/wkt/any.mojo", "sha256": "8b724a905acfb6fde4a50141d281bbe330798c4207e1489189e9943badea41d7"},
         {"path": "src/wkt/src/wkt/empty.mojo", "sha256": "9be2d87f9fa47f8877233fd41503df14a861a95a45faef7124f091fba62929ee"},
         {"path": "src/wkt/src/wkt/field_mask.mojo", "sha256": "888e3ea7b5450fa030899ef82415be73da72e8688b2196216e8f65ead7927c39"},

@@ -45,7 +45,7 @@ def _random_hex() raises -> String:
     var v = UInt64(0)
     # SAFETY: `v` is a local out-param the shim writes during the synchronous
     # call only.
-    var rc = external_call["komira_fs_random_u64", Int32](UnsafePointer(to=v))
+    var rc = external_call["komira_fs_random_u64", Int32](Pointer(to=v))
     if rc != 0:
         raise Error(
             String(STORAGE_IO) + ": no random name for a temporary file: "
@@ -113,7 +113,7 @@ def write_file_atomic(path: String, data: Span[UInt8, _]) raises:
     # SAFETY: `tmp` pins the NUL-terminated path and `fd` is a local
     # out-param, both for the synchronous call only.
     var rc = external_call["komira_fs_create_exclusive", Int32](
-        tmp.as_c_string_slice().unsafe_ptr(), UnsafePointer(to=fd)
+        tmp.as_c_string_slice().unsafe_ptr(), Pointer(to=fd)
     )
     if rc != 0:
         if rc == _fs_enoent():

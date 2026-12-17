@@ -41,7 +41,8 @@
 
 from atomic_alias import AtomicI64
 from std.ffi import _Global
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 from join_assembly.join_payload_inline import join_payload_entry_bytes
 
@@ -131,7 +132,7 @@ comptime JOIN_PS_MIN_INDEX_BYTES: Int = 32 * 1024 * 1024
 
 
 def _init_ps_i64() -> OwnedPointer[AtomicI64]:
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     raw.unsafe_bitcast[Scalar[DType.int64]]().unsafe_write(Scalar[DType.int64](0))
     return OwnedPointer[AtomicI64](unsafe_from_raw_pointer=raw)
 

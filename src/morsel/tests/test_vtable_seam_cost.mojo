@@ -70,7 +70,8 @@
 # =============================================================================
 
 from atomic_alias import AtomicI64
-from std.memory import alloc, UnsafePointer
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 from std.testing import TestSuite, assert_true
 from std.time import perf_counter_ns
 
@@ -119,8 +120,8 @@ struct _SCConn:
     # heap-owning-element shape. Non-null from construction to teardown; the
     # wildcard origin is load-bearing because these buffers are handed ACROSS
     # an `abi("C")` boundary, where no Mojo origin can be named.
-    var data: UnsafePointer[Int64, MutUntrackedOrigin]
-    var colp: UnsafePointer[CScanI64Ptr, MutUntrackedOrigin]
+    var data: Pointer[Int64, MutUntrackedOrigin]
+    var colp: Pointer[CScanI64Ptr, MutUntrackedOrigin]
     var caps_bits: Int64
     # ⭐ THE M1 INSTRUMENT. The fn-ptr lives on the HEAP, not in a local, so
     # LLVM cannot DEVIRTUALIZE the indirect arm into a direct one -- which is
@@ -130,14 +131,14 @@ struct _SCConn:
     var ticks: Int64
 
 
-comptime _SCConnPtr = UnsafePointer[_SCConn, MutUntrackedOrigin]
+comptime _SCConnPtr = Pointer[_SCConn, MutUntrackedOrigin]
 
 
 @always_inline
 def _sc_state(h: CScanOpaque) -> _SCConnPtr:
     # SAFETY: the handle is the `_SCConn*` this file minted; it outlives the
     # source (freed only after the source is dropped).
-    return h.bitcast[_SCConn]()
+    return h.unsafe_bitcast[_SCConn]()
 
 
 @export
@@ -220,12 +221,12 @@ def _sc_close(h: CScanOpaque) abi("C") -> None:
 
 
 def _sc_make(mt_safe: Bool) -> _SCConnPtr:
-    var s = alloc[_SCConn](1)
+    var s = unsafe_alloc[_SCConn](1)
     s[].cursor = AtomicI64(0)
     s[].calls = AtomicI64(0)
     s[].releases = AtomicI64(0)
-    s[].data = alloc[Int64](_SC_NCOLS * Int(_SC_BATCH))
-    s[].colp = alloc[CScanI64Ptr](_SC_NCOLS)
+    s[].data = unsafe_alloc[Int64](_SC_NCOLS * Int(_SC_BATCH))
+    s[].colp = unsafe_alloc[CScanI64Ptr](_SC_NCOLS)
     s[].caps_bits = KOMIRA_SCAN_CAP_MT_SAFE if mt_safe else Int64(0)
     s[].tick_fn = _sc_tick
     s[].ticks = Int64(0)
@@ -241,7 +242,7 @@ def _sc_free(s: _SCConnPtr):
 def _sc_vtable(s: _SCConnPtr) -> KomiraScanVTable:
     return KomiraScanVTable(
         KOMIRA_SCAN_VTABLE_ABI_VERSION,
-        s.bitcast[NoneType](),
+        s.unsafe_bitcast[NoneType](),
         _sc_open,
         _sc_next,
         _sc_release,
@@ -274,12 +275,12 @@ struct _MonoSource(MorselSourceImpl):
     # SAFETY (safety model §7.11): heap slab of non-Movable Atomics, owned
     # here, allocated in `__init__`, freed in `__del__`, never aliased. No
     # nested heap in the element type -- not the gap6 shape.
-    var _c: UnsafePointer[_SCCounters, MutUntrackedOrigin]
+    var _c: Pointer[_SCCounters, MutUntrackedOrigin]
     var _schema: Schema
 
     def __init__(out self):
         # SAFETY: heap slab for non-Movable Atomics; freed in __del__.
-        self._c = alloc[_SCCounters](1)
+        self._c = unsafe_alloc[_SCCounters](1)
         self._c[].cursor = AtomicI64(0)
         self._c[].next_id = AtomicI64(0)
         self._schema = _sc_schema()
@@ -339,16 +340,16 @@ struct _MonoCopySource(MorselSourceImpl):
     # counters and the scratch buffer that makes this arm pay arm B's byte
     # cost. Both allocated in `__init__`, freed in `__del__`, never aliased;
     # element types are machine words / Atomics, so not the gap6 shape.
-    var _c: UnsafePointer[_SCCounters, MutUntrackedOrigin]
-    var _scratch: UnsafePointer[Int64, MutUntrackedOrigin]
+    var _c: Pointer[_SCCounters, MutUntrackedOrigin]
+    var _scratch: Pointer[Int64, MutUntrackedOrigin]
     var _schema: Schema
 
     def __init__(out self):
         # SAFETY: heap slabs; freed in __del__; never aliased outside.
-        self._c = alloc[_SCCounters](1)
+        self._c = unsafe_alloc[_SCCounters](1)
         self._c[].cursor = AtomicI64(0)
         self._c[].next_id = AtomicI64(0)
-        self._scratch = alloc[Int64](_SC_NCOLS * Int(_SC_BATCH))
+        self._scratch = unsafe_alloc[Int64](_SC_NCOLS * Int(_SC_BATCH))
         self._schema = _sc_schema()
 
     def __deinit__(deinit self):
@@ -468,7 +469,7 @@ def test_seam_indirect_call_overhead_ns() raises:
     """
     comptime N = 4_000_000
     var s = _sc_make(mt_safe=True)
-    var h = s.bitcast[NoneType]()
+    var h = s.unsafe_bitcast[NoneType]()
 
     var ind_ns = List[Float64]()
     var dir_ns = List[Float64]()

@@ -140,7 +140,7 @@ struct IncrementingClock(Clock, Movable, Deinitable):
 # =============================================================================
 #
 # Actually the cleanest path is to give the IncrementingClock
-# a self-mutating state via UnsafePointer-managed internal counter…
+# a self-mutating state via Pointer-managed internal counter…
 # but that violates the pointer rules.
 #
 # Mojo 1.0.0b1 trick: declare `_counter` as a heap-allocated single-

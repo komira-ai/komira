@@ -33,7 +33,7 @@
 # NO byte-erased fn-ptr dispatch (no trampolines); NO @parameter
 # recursion (the compiler rejects it).
 #
-# Encapsulation: no UnsafePointer crosses any module boundary. The decoder
+# Encapsulation: no Pointer crosses any module boundary. The decoder
 # consumes a borrowed block-payload Span via the AvroByteReader cursor and
 # accumulates into the same owned ColumnAccVariant slab the runtime path uses,
 # so the output RecordBatch is byte-identical.

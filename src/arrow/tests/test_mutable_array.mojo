@@ -8,7 +8,8 @@
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
-from std.memory import UnsafePointer, alloc
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 
 from containers.slab import Slab
 from arrow.column import Column
@@ -28,9 +29,9 @@ struct TrackedValue(Movable):
     SAFETY: _counter points to a caller-owned Int that must outlive this value.
     """
     var _id: Int
-    var _counter: UnsafePointer[Int, MutUntrackedOrigin]
+    var _counter: Pointer[Int, MutUntrackedOrigin]
 
-    def __init__(out self, id: Int, counter: UnsafePointer[Int, MutUntrackedOrigin]):
+    def __init__(out self, id: Int, counter: Pointer[Int, MutUntrackedOrigin]):
         self._id = id
         self._counter = counter
 
@@ -47,9 +48,9 @@ struct TrackedValue(Movable):
         return self._id
 
 
-def _alloc_counter() -> UnsafePointer[Int, MutUntrackedOrigin]:
+def _alloc_counter() -> Pointer[Int, MutUntrackedOrigin]:
     """Allocate a counter on the heap, initialized to 0."""
-    var ptr = alloc[Int](1)
+    var ptr = unsafe_alloc[Int](1)
     # SAFETY: ptr points to one Int slot. Initialize to 0.
     ptr.unsafe_write(0)
     return ptr

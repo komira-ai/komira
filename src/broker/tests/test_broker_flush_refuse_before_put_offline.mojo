@@ -32,7 +32,7 @@
 # Cases (1)-(3) run for all four variants. The counters on `flush_leak_stats()`
 # are asserted on every path.
 #
-# Hard-rule audit: no UnsafePointer in any signature, no wildcard origins,
+# Hard-rule audit: no Pointer in any signature, no wildcard origins,
 # no unsafe_from_address / take_pointee.
 # =============================================================================
 

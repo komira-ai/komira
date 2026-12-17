@@ -15,14 +15,14 @@
 # Like `db_postgres.wire.PgValue`, `DbValue` holds
 # EXACTLY ONE heap field — `_text: String` — the canonical carrier value, and
 # DERIVES every other rendering on demand. No second heap container, no nested
-# heap container, no UnsafePointer. The TEXT[] elements are carried inside the
+# heap container, no Pointer. The TEXT[] elements are carried inside the
 # single `_text` String as a pg array literal (`text_array_literal`); `text_array_elements()`
 # re-parses it. This keeps the doubly-nested-container relocation trap off the
 # row path entirely (see the PgValue / PgRow banners).
 
 #
 # Encapsulation: every public surface here takes / returns String /
-# typed scalars / Array / List — ZERO UnsafePointer crosses any boundary.
+# typed scalars / Array / List — ZERO Pointer crosses any boundary.
 # =============================================================================
 
 from db.timestamptz import Timestamptz

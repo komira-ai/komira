@@ -50,13 +50,13 @@
 #   * No-realloc: `worker_batches` is pre-sized to N and never grows;
 #     per-worker writes are `__setitem__` (destroy-then-init) on
 #     `Optional[RecordBatch]` slots.
-#   * Encapsulation: no `UnsafePointer` in any signature. No wildcard
+#   * Encapsulation: no `Pointer` in any signature. No wildcard
 #     origins. The `_load_u8x*` helpers in csv_scanner_phase1 are
 #     private + carry SAFETY blocks (inherited).
 # =============================================================================
 
 from async_rt.runtime.sched_trace import SITE_FORMAT_READ
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys import num_physical_cores
 from std.time import perf_counter_ns
 
@@ -379,10 +379,10 @@ struct _CsvScanState[
         already were.
 
     ⚠ THE SECOND BULLET IS A CORRECTNESS RULE, NOT A STYLE PREFERENCE.
-    Borrowing those four like the first two (`UnsafePointer(to=los).
+    Borrowing those four like the first two (`Pointer(to=los).
     unsafe_origin_cast[in_o]()`) is a use-after-free. `in_o` is the BYTES buffer's origin —
     it says nothing about a local named `los`, and the `unsafe_origin_cast`
-    DISCARDS the true `origin_of(los)` that `UnsafePointer(to=)` had just
+    DISCARDS the true `origin_of(los)` that `Pointer(to=)` had just
     produced. With no liveness edge left, ASAP destruction freed `los` and
     `his` at their last source use — the pointer-taking line itself, BEFORE
     `run_with_state` posts a single task — and every worker reads its
@@ -405,9 +405,9 @@ struct _CsvScanState[
     # SAFETY: Internal typed pointers — never exposed to public API. Both
     # point at parameters of the enclosing driver fn, which outlive the
     # synchronous dispatch barrier by construction.
-    var bytes_base: UnsafePointer[UInt8, Self.in_o]
+    var bytes_base: Pointer[UInt8, Self.in_o]
     var bytes_len: Int
-    var options_ptr: UnsafePointer[CsvReadOptions, Self.in_o]
+    var options_ptr: Pointer[CsvReadOptions, Self.in_o]
     var timing_enabled: Bool
     # OWNED read-only scan inputs — moved in from the driver frame, taken
     # back after the barrier. Workers read these; no worker mutates them.
@@ -422,9 +422,9 @@ struct _CsvScanState[
 
     def __init__(
         out self,
-        bytes_base: UnsafePointer[UInt8, Self.in_o],
+        bytes_base: Pointer[UInt8, Self.in_o],
         bytes_len: Int,
-        options_ptr: UnsafePointer[CsvReadOptions, Self.in_o],
+        options_ptr: Pointer[CsvReadOptions, Self.in_o],
         timing_enabled: Bool,
         var los: List[Int],
         var his: List[Int],
@@ -464,7 +464,7 @@ struct _CsvScanTask[
         # SAFETY: the dispatch helper parameterizes run_with_state over
         # (_CsvScanState[Q, in_o], _CsvScanTask[Q, in_o]); the bitcast
         # resolves to the concrete state at the call site.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _CsvScanState[Self.Q, Self.in_o]
         ]()
         var tid = Int(task_id)
@@ -948,9 +948,9 @@ def read_csv_bytes_to_batch_parallel_impl[
     # ⛔ `los` / `his` / `header_names` / `shared_col_types` ARE LOCALS OF THIS
     # FN AND MUST NOT BE BORROWED INTO THE STATE. They were, until
     # Via
-    # `UnsafePointer(to=los).unsafe_mut_cast[False]().unsafe_origin_cast[in_o]()`
+    # `Pointer(to=los).unsafe_mut_cast[False]().unsafe_origin_cast[in_o]()`
     # — and that cast is the defect: it throws away the `origin_of(los)` the
-    # `UnsafePointer(to=)` had just produced and relabels the pointer with the
+    # `Pointer(to=)` had just produced and relabels the pointer with the
     # BYTES buffer's origin, which names a different object entirely. The
     # compiler was then free to run `los`'s destructor at this very line, and
     # did. They are moved into the State below instead.
@@ -959,7 +959,7 @@ def read_csv_bytes_to_batch_parallel_impl[
     # outlives the dispatch and borrowing it is sound; `in_o` is a truthful
     # label for it in the only sense that matters — the pointee outlives the
     # barrier.
-    var options_p = UnsafePointer(to=options).unsafe_origin_cast[in_o]()
+    var options_p = Pointer(to=options).unsafe_origin_cast[in_o]()
 
     comptime if has_dispatcher:
         # PERF-CRITICAL: dispatcher.run_with_state per-worker scan dispatch.
@@ -1074,7 +1074,7 @@ def read_csv_bytes_to_batch_parallel_impl[
     # Keepalive of the borrowed inputs across the dispatch.
     #
     # ⚠ THIS BLOCK IS WEAKER THAN IT LOOKS. `bytes_base` and `options_p` are
-    # `UnsafePointer` — POD. `_ =` on a POD pointer keeps an ADDRESS alive,
+    # `Pointer` — POD. `_ =` on a POD pointer keeps an ADDRESS alive,
     # never the pointee, so it cannot pin a driver-frame list across the
     # barrier; the driver-frame lists are MOVED INTO the State instead
     # (see `_CsvScanState`).
@@ -1596,7 +1596,7 @@ struct _CsvConcatState[in_o: ImmOrigin](KeepAlive, Movable):
     var col_errors: Optional[List[Optional[String]]]
     # Borrowed read-only column types — pinned to caller via `in_o`.
     # SAFETY: Internal typed pointer — never exposed to public API.
-    var types_ptr: UnsafePointer[List[ArrowType], Self.in_o]
+    var types_ptr: Pointer[List[ArrowType], Self.in_o]
     var k: Int
 
     def __init__(
@@ -1604,7 +1604,7 @@ struct _CsvConcatState[in_o: ImmOrigin](KeepAlive, Movable):
         var batches: Slab[Optional[RecordBatch]],
         var out_columns: Slab[Column[HeapRegion]],
         var col_errors: List[Optional[String]],
-        types_ptr: UnsafePointer[List[ArrowType], Self.in_o],
+        types_ptr: Pointer[List[ArrowType], Self.in_o],
         k: Int,
     ):
         self.batches = Optional[Slab[Optional[RecordBatch]]](batches^)
@@ -1628,18 +1628,18 @@ struct _CsvConcatTask[in_o: ImmOrigin](Segment):
         # SAFETY: the dispatch helper parameterizes run_with_state over
         # (_CsvConcatState[in_o], _CsvConcatTask[in_o]); the bitcast
         # resolves to the concrete state at the call site.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _CsvConcatState[Self.in_o]
         ]()
         var c = Int(task_id)
         var k_local = sp[].k
         # Derive the staging pointer from the State-owned slab. The
-        # streaming-concat helpers consume an `UnsafePointer[Optional[
+        # streaming-concat helpers consume a `Pointer[Optional[
         # RecordBatch], mut_o]`; column workers READ the c-th column of
         # every slot in place (the per-column variant does NOT .take()).
         # Disjoint c values touch disjoint Column slots → no alias.
         ref slot0 = sp[].batches.value().get_mut_interior(0)
-        var staging_ptr = UnsafePointer(to=slot0)
+        var staging_ptr = Pointer(to=slot0)
         try:
             var at = sp[].types_ptr[][c]
             var concatted: Column[HeapRegion]
@@ -1721,7 +1721,7 @@ def _concat_csv_batches_column_parallel[
     # Drain the input slab into a contiguous storage Slab[Optional[
     # RecordBatch]] over which we hand a stable byte pointer to each
     # column-parallel worker. The streaming_concat helpers consume an
-    # `UnsafePointer[Optional[RecordBatch], o]` pointing at slot 0 and
+    # `Pointer[Optional[RecordBatch], o]` pointing at slot 0 and
     # walk by index; we need that pointer to remain valid across the
     # `parallelize[]` call. Move ownership in here so the storage Slab
     # outlives the parallel dispatch.
@@ -1768,7 +1768,7 @@ def _concat_csv_batches_column_parallel[
     #   * Encapsulation: no raw pointer crosses the public signature; the
     #     staging pointer is module-internal, derived from a Slab interior.
     comptime in_o = origin_of(shared_col_types)
-    var types_p = UnsafePointer(to=shared_col_types).unsafe_mut_cast[
+    var types_p = Pointer(to=shared_col_types).unsafe_mut_cast[
         False
     ]().unsafe_origin_cast[in_o]()
 
@@ -1797,7 +1797,7 @@ def _concat_csv_batches_column_parallel[
         # Serial fallback (no dispatcher): per-column concat loop.
         _ = cancel_token^
         ref slot0 = batches.get_mut_interior(0)
-        var staging_ptr = UnsafePointer(to=slot0)
+        var staging_ptr = Pointer(to=slot0)
         var c = 0
         while c < num_cols:
             try:
@@ -1911,7 +1911,7 @@ def _arrow_type_has_fixed_width_concat(at: ArrowType) -> Bool:
 
 
 def _concat_one_column_pairwise[o: Origin[mut=True]](
-    rg_batches: UnsafePointer[Optional[RecordBatch], o],
+    rg_batches: Pointer[Optional[RecordBatch], o],
     num_rgs: Int,
     col_idx: Int,
 ) raises -> Column[HeapRegion]:

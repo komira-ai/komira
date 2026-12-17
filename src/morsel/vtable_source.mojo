@@ -30,7 +30,7 @@
 #    it raises on the connector's STATUS CODE, translated at this boundary.
 #
 # 2. ⛔ `abi("C")` REFUSES PARAMETRIC FUNCTIONS. Every signature is monomorphic
-#    over an OPAQUE HANDLE (`UnsafePointer[NoneType]`) — never over a Komira
+#    over an OPAQUE HANDLE (`Pointer[NoneType]`) — never over a Komira
 #    type. an internal tool measured the alternative: a door
 #    naming a VENDOR TYPE fails the consumer with `unable to locate module
 #    'vendorlib'`; the opaque-handle door compiles, links and runs with no
@@ -198,7 +198,8 @@
 # =============================================================================
 
 from atomic_alias import AtomicI8, AtomicI64
-from std.memory import alloc, UnsafePointer
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column, HeapRegion
@@ -229,26 +230,26 @@ from .morsel_source import MorselSourceImpl
 # =============================================================================
 
 @always_inline
-def _vt_null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _vt_null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer. Mojo removed the null ctor; this is the
     tree's established replacement (`arrow_ipc/c_data_interface.mojo`
     `_null_ptr`), copied here rather than imported so this file's `-I` closure
     stays the core packages plus `morsel`.
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer and `None` is the all-zero bit pattern. No `unsafe_from_address`.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 comptime KOMIRA_SCAN_VTABLE_ABI_VERSION: Int32 = 1
 """Bumped ONLY when an EXISTING slot's signature changes. Appending a slot at
 the end and NULL-checking it is not a bump — see `_HOOK_MODE`."""
 
-comptime CScanOpaque = UnsafePointer[NoneType, MutUntrackedOrigin]
-comptime CScanI64Ptr = UnsafePointer[Int64, MutUntrackedOrigin]
-comptime CScanI32Ptr = UnsafePointer[Int32, MutUntrackedOrigin]
+comptime CScanOpaque = Pointer[NoneType, MutUntrackedOrigin]
+comptime CScanI64Ptr = Pointer[Int64, MutUntrackedOrigin]
+comptime CScanI32Ptr = Pointer[Int32, MutUntrackedOrigin]
 
 # ---- status codes (returned by every fallible entry) ------------------------
 comptime KOMIRA_SCAN_OK: Int32 = 0
@@ -305,11 +306,11 @@ struct KomiraScanBatch(Copyable, Movable):
     #       connector reclaims it in `release`.
     var n_rows: Int64
     var n_cols: Int64
-    var col_ptrs: UnsafePointer[CScanI64Ptr, MutUntrackedOrigin]
+    var col_ptrs: Pointer[CScanI64Ptr, MutUntrackedOrigin]
     var token: Int64
 
 
-comptime CScanBatchPtr = UnsafePointer[KomiraScanBatch, MutUntrackedOrigin]
+comptime CScanBatchPtr = Pointer[KomiraScanBatch, MutUntrackedOrigin]
 
 # ---- the six thunk types ----------------------------------------------------
 # ⛔ Not one of these is `raises` (`abi("C")` refuses it) and not one is
@@ -392,7 +393,7 @@ struct _VtCounters:
     # ⛔⛔ THE OUT-PARAM SLOT MUST NOT BE A STACK LOCAL. MEASURED 2026-09-06 in
     # an internal tool: an engine that declared
     # `var cb = KomiraScanBatch(0, 0, null, 0)` and handed
-    # `UnsafePointer(to=cb)` to an `abi("C")` callee BUILT GREEN AND READ BACK
+    # `Pointer(to=cb)` to an `abi("C")` callee BUILT GREEN AND READ BACK
     # ITS OWN INITIALISER -- rows=0, checksum=0, while the connector's own
     # counter said it had been called six times and filled five batches. The
     # loads were forwarded from the stores across the foreign call. Moving the
@@ -420,7 +421,7 @@ struct _VtCounters:
     #       elements; every field of `KomiraScanBatch` is a machine word.
     #   (d) TEARDOWN: freed in `VTableMorselSource.__del__` immediately before
     #       the counters slab itself, and the source is the only holder.
-    var slots: UnsafePointer[KomiraScanBatch, MutUntrackedOrigin]
+    var slots: Pointer[KomiraScanBatch, MutUntrackedOrigin]
 
 
 struct VTableMorselSource(MorselSourceImpl):
@@ -453,11 +454,11 @@ struct VTableMorselSource(MorselSourceImpl):
     # SAFETY: heap slab holding non-Movable Atomics; allocated in __init__,
     # freed in __del__, never aliased outside this struct. Same shape as
     # `MockMorselSource._counters` and `ParquetMorselSource`'s `_Counters`.
-    var _counters: UnsafePointer[_VtCounters, MutUntrackedOrigin]
+    var _counters: Pointer[_VtCounters, MutUntrackedOrigin]
     # SAFETY: non-owning ExprPool pointer installed by `set_expr_pool`. The
     # framework invariant in `MorselSourceImpl.set_expr_pool` is the lifetime
     # proof: the pool outlives every `next_morsel` reachable from this source.
-    var _pool: UnsafePointer[ExprPool, MutUntrackedOrigin]
+    var _pool: Pointer[ExprPool, MutUntrackedOrigin]
     var _pushed: Bool
 
     def __init__(
@@ -492,11 +493,11 @@ struct VTableMorselSource(MorselSourceImpl):
         self._schema = schema^
         # SAFETY: alloc returns uninitialized storage; Atomic is non-Movable so
         # each field is constructed in place through the pointer.
-        self._counters = alloc[_VtCounters](1)
+        self._counters = unsafe_alloc[_VtCounters](1)
         self._counters[].next_id = AtomicI64(0)
         self._counters[].lock = AtomicI8(0)
         self._counters[].eof = AtomicI8(0)
-        self._counters[].slots = alloc[KomiraScanBatch](_VT_SLOT_CELLS)
+        self._counters[].slots = unsafe_alloc[KomiraScanBatch](_VT_SLOT_CELLS)
         self._pool = _vt_null_ptr[ExprPool, MutUntrackedOrigin]()
         self._pushed = False
         self._vt = vt^
@@ -551,7 +552,7 @@ struct VTableMorselSource(MorselSourceImpl):
             if not mt_safe:
                 self._release_lock()
             AtomicI8.store(
-                UnsafePointer(to=self._counters[].eof)
+                Pointer(to=self._counters[].eof)
                 .unsafe_bitcast[Scalar[DType.int8]](),
                 Int8(1),
             )
@@ -641,7 +642,7 @@ struct VTableMorselSource(MorselSourceImpl):
     @always_inline
     def _release_lock(self):
         AtomicI8.store(
-            UnsafePointer(to=self._counters[].lock)
+            Pointer(to=self._counters[].lock)
             .unsafe_bitcast[Scalar[DType.int8]](),
             Int8(0),
         )
@@ -707,7 +708,7 @@ struct VTableMorselSource(MorselSourceImpl):
             buf[i] = Int32(cols[i])
         var rc = self._vt.set_projection(
             self._vt.handle,
-            UnsafePointer(to=buf[0]).unsafe_origin_cast[MutUntrackedOrigin](),
+            Pointer(to=buf[0]).unsafe_origin_cast[MutUntrackedOrigin](),
             Int32(n),
         )
         if rc != KOMIRA_SCAN_OK:
@@ -783,7 +784,7 @@ struct VTableMorselSource(MorselSourceImpl):
 
     def set_expr_pool[
         origin: Origin[mut=True]
-    ](mut self, pool: UnsafePointer[ExprPool, origin]) -> None:
+    ](mut self, pool: Pointer[ExprPool, origin]) -> None:
         """Stash the non-owning ExprPool pointer.
 
         SAFETY: the widening to `MutExternalOrigin` at this PRIVATE field is

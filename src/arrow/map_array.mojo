@@ -144,7 +144,7 @@ struct MapArray[K: MemoryRegion = HeapRegion](Movable, Sized):
             total_entries += len(maps[i])
 
         # Build offsets buffer (N+1 entries of Int32)
-        # Migrated `_unsafe_data_ptr().bitcast[Int32]()` +
+        # Migrated `_unsafe_data_ptr().unsafe_bitcast[Int32]()` +
         # init_pointee_copy onto `MmapAlignedBuffer.set_typed[Int32]`.
         comptime int32_size = size_of[Int32]()
         var offsets_buf = OwnedAlignedBuffer(

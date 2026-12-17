@@ -85,7 +85,7 @@
 # is the only ordinal `is_allowed()` returns True for.
 #
 # ENCAPSULATION: owned values across every boundary — `String`,
-# `List[String]`, `Dict[String, String]`. No `UnsafePointer`, no wildcard
+# `List[String]`, `Dict[String, String]`. No `Pointer`, no wildcard
 # origin.
 # =============================================================================
 

@@ -123,7 +123,7 @@ def test_no_raw_pointer_in_a_public_signature() raises:
         seen += len(sigs)
         for j in range(len(sigs)):
             assert_equal(
-                _count(sigs[j], "UnsafePointer"),
+                _count(sigs[j], "Pointer"),
                 0,
                 files[i] + ": a public signature names a raw pointer:\n" + sigs[j],
             )

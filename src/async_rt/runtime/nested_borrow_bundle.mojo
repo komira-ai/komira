@@ -82,7 +82,8 @@
 # Mojo 1.0.0b1 pin.
 # =============================================================================
 
-from std.memory import UnsafePointer, alloc
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 from std.sys import size_of
 
 from async_rt.cancellation.token import CancellationToken
@@ -139,7 +140,7 @@ struct NestedBorrowBundle[
     comptime _SLOT_POOL = 1
     comptime _SLOT_CANCEL = 2
     comptime _N_SLOTS = 3
-    comptime _PTR_BYTES = size_of[UnsafePointer[UInt8, MutUntrackedOrigin]]()
+    comptime _PTR_BYTES = size_of[Pointer[UInt8, MutUntrackedOrigin]]()
 
     # SAFETY (FFI-POD-CARVEOUT type-erasure handle — the pointer rules +
     #         destroy-recreate safety argument; identical justification to
@@ -182,15 +183,15 @@ struct NestedBorrowBundle[
     # `lint_wildcard_field.sh` matches the literal wildcard text at struct-body
     # indent, and this is the ONE blessed wildcard FIELD the encapsulation leaves
     # — it MUST stay visible to that gate (allowlisted, count=1).
-    var _home: UnsafePointer[UInt8, MutUntrackedOrigin]
+    var _home: Pointer[UInt8, MutUntrackedOrigin]
 
     @staticmethod
     def new(
-        outer_state_ptr: UnsafePointer[Self.State, MutUntrackedOrigin],
-        pool_ptr: UnsafePointer[
+        outer_state_ptr: Pointer[Self.State, MutUntrackedOrigin],
+        pool_ptr: Pointer[
             MorselPool[Self.MorselT], MutUntrackedOrigin,
         ],
-        cancel_token_ptr: UnsafePointer[
+        cancel_token_ptr: Pointer[
             CancellationToken, MutUntrackedOrigin,
         ],
     ) -> NestedBorrowBundle[Self.State, Self.MorselT]:
@@ -204,38 +205,38 @@ struct NestedBorrowBundle[
         machine words, so this is the SAME `alloc + store` shape the erasure
         handles use, with the recover confined to method bodies.
 
-        SAFETY: `alloc[UInt8](_N_SLOTS * _PTR_BYTES)` is a fresh allocation we
+        SAFETY: `unsafe_alloc[UInt8](_N_SLOTS * _PTR_BYTES)` is a fresh allocation we
         own; each typed-pointer store writes a POD machine word into its slot (no
         double-init). The three pointers are BORROWS the caller guarantees live
         for the dispatch window (the wake-word barrier holds the workers). The
         byte-ptr is the type-erasure handle; `__del__` frees the slot buffer.
         """
-        var raw = alloc[UInt8](Self._N_SLOTS * Self._PTR_BYTES)
+        var raw = unsafe_alloc[UInt8](Self._N_SLOTS * Self._PTR_BYTES)
         var home = raw.unsafe_origin_cast[MutUntrackedOrigin]()
         # SAFETY: store each borrowed typed pointer into its fixed slot. The slot
         # base is computed by byte offset; the typed bitcast writes one POD
         # machine word. No struct field carries the wildcard — only `_home` does.
-        (home + Self._SLOT_STATE * Self._PTR_BYTES).bitcast[
-            UnsafePointer[Self.State, MutUntrackedOrigin]
+        (home + Self._SLOT_STATE * Self._PTR_BYTES).unsafe_bitcast[
+            Pointer[Self.State, MutUntrackedOrigin]
         ]()[] = outer_state_ptr
-        (home + Self._SLOT_POOL * Self._PTR_BYTES).bitcast[
-            UnsafePointer[MorselPool[Self.MorselT], MutUntrackedOrigin]
+        (home + Self._SLOT_POOL * Self._PTR_BYTES).unsafe_bitcast[
+            Pointer[MorselPool[Self.MorselT], MutUntrackedOrigin]
         ]()[] = pool_ptr
-        (home + Self._SLOT_CANCEL * Self._PTR_BYTES).bitcast[
-            UnsafePointer[CancellationToken, MutUntrackedOrigin]
+        (home + Self._SLOT_CANCEL * Self._PTR_BYTES).unsafe_bitcast[
+            Pointer[CancellationToken, MutUntrackedOrigin]
         ]()[] = cancel_token_ptr
         return NestedBorrowBundle[Self.State, Self.MorselT](_home=home)
 
     def __init__(
         out self,
-        _home: UnsafePointer[UInt8, MutUntrackedOrigin],
+        _home: Pointer[UInt8, MutUntrackedOrigin],
     ):
         self._home = _home
 
     @always_inline
     def _state_slot(
         self,
-    ) -> UnsafePointer[Self.State, MutUntrackedOrigin]:
+    ) -> Pointer[Self.State, MutUntrackedOrigin]:
         """Recover the borrowed State pointer from slot 0 of the `_home` buffer.
         Confined to this primitive's method bodies (NOT a struct FIELD).
 
@@ -245,12 +246,12 @@ struct NestedBorrowBundle[
         the public accessor that calls this."""
         return (
             self._home + Self._SLOT_STATE * Self._PTR_BYTES
-        ).bitcast[UnsafePointer[Self.State, MutUntrackedOrigin]]()[]
+        ).unsafe_bitcast[Pointer[Self.State, MutUntrackedOrigin]]()[]
 
     @always_inline
     def _pool_slot(
         self,
-    ) -> UnsafePointer[MorselPool[Self.MorselT], MutUntrackedOrigin]:
+    ) -> Pointer[MorselPool[Self.MorselT], MutUntrackedOrigin]:
         """Recover the borrowed NON-Movable MorselPool pointer from slot 1.
 
         SAFETY: as `_state_slot` — slot 1 holds the valid borrowed pool pointer
@@ -258,21 +259,21 @@ struct NestedBorrowBundle[
         borrowed pointer (it cannot live in an OwnedPointer)."""
         return (
             self._home + Self._SLOT_POOL * Self._PTR_BYTES
-        ).bitcast[
-            UnsafePointer[MorselPool[Self.MorselT], MutUntrackedOrigin]
+        ).unsafe_bitcast[
+            Pointer[MorselPool[Self.MorselT], MutUntrackedOrigin]
         ]()[]
 
     @always_inline
     def _cancel_slot(
         self,
-    ) -> UnsafePointer[CancellationToken, MutUntrackedOrigin]:
+    ) -> Pointer[CancellationToken, MutUntrackedOrigin]:
         """Recover the borrowed CancellationToken pointer from slot 2.
 
         SAFETY: as `_state_slot` — slot 2 holds the valid borrowed token pointer
         `new` stored."""
         return (
             self._home + Self._SLOT_CANCEL * Self._PTR_BYTES
-        ).bitcast[UnsafePointer[CancellationToken, MutUntrackedOrigin]]()[]
+        ).unsafe_bitcast[Pointer[CancellationToken, MutUntrackedOrigin]]()[]
 
     @always_inline
     def outer_ref(self) -> ref [MutUntrackedOrigin] Self.State:
@@ -313,7 +314,7 @@ struct NestedBorrowBundle[
         join-before-drop `_ForEachState` always relied on).
 
         SAFETY: `_home` owns the slot buffer's heap home (a fresh
-        `alloc[UInt8](...)` from `new`); we free it as raw bytes. The slots have no
+        `unsafe_alloc[UInt8](...)` from `new`); we free it as raw bytes. The slots have no
         heap-owning interior, so no destructor needs to run on the three borrow
         pointers (they are machine words borrowing caller-owned memory). Runs
         exactly once per bundle."""

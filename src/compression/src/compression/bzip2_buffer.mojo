@@ -41,7 +41,7 @@ comptime _UINT_MAX: Int = 4294967295
 @always_inline
 def _ptr(
     s: Span[UInt8, _], ref scratch: Array[UInt8, 1]
-) -> UnsafePointer[UInt8, MutUntrackedOrigin]:
+) -> Pointer[UInt8, MutUntrackedOrigin]:
     """The address libbz2 uses for `s`: the Span's own, or `scratch` when `s`
     is empty (an empty Span may carry a null pointer)."""
     # SAFETY: used only for the synchronous call it is built for; the Span's
@@ -97,7 +97,7 @@ def bzip2_compress_into[
     # this synchronous call; libbz2 keeps none of the pointers.
     var rc = handle_ptr[].call["BZ2_bzBuffToBuffCompress", Int32](
         _ptr(dst, dst_scratch),
-        UnsafePointer(to=dest_len).unsafe_origin_cast[MutUntrackedOrigin](),
+        Pointer(to=dest_len).unsafe_origin_cast[MutUntrackedOrigin](),
         _ptr(src, src_scratch),
         UInt32(n),
         block_size_100k,
@@ -133,7 +133,7 @@ def bzip2_decompress_into[
     # most `dest_len` (<= `len(dst)`) and stores the count in the stack local `dest_len`.
     var rc = handle_ptr[].call["BZ2_bzBuffToBuffDecompress", Int32](
         _ptr(dst, dst_scratch),
-        UnsafePointer(to=dest_len).unsafe_origin_cast[MutUntrackedOrigin](),
+        Pointer(to=dest_len).unsafe_origin_cast[MutUntrackedOrigin](),
         _ptr(src, src_scratch),
         UInt32(n),
         Int32(0),  # small = 0: the faster decoder, which uses more memory

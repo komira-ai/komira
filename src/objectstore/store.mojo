@@ -20,7 +20,7 @@
 # to exactly the verbs it implements.
 #
 # Encapsulation discipline:
-#   * ZERO UnsafePointer in any public surface.
+#   * ZERO Pointer in any public surface.
 #   * ZERO wildcard origins.
 # =============================================================================
 
@@ -126,7 +126,7 @@ trait ObjectStore(Movable, Deinitable):
     methods couple to the `ObjectStoreHttp` seam and the `async_rt`
     `WakerSink` substrate, so they live on refining traits.
 
-    Pointer discipline: ZERO UnsafePointer in any method signature.
+    Pointer discipline: ZERO Pointer in any method signature.
     """
 
     # ---- Metadata ops (sync; cheap; bounded) ----
@@ -167,7 +167,7 @@ trait ObjectStore(Movable, Deinitable):
 # addition strictly ADDITIVE: only the conformers that opt into
 # `ConditionalWriteStore` carry the verb.
 #
-# Pointer discipline: ZERO UnsafePointer in any method signature — bytes flow
+# Pointer discipline: ZERO Pointer in any method signature — bytes flow
 # as an owned `List[UInt8]`, the precondition is a value-passable POD, and the
 # returned `ObjectMeta` carries the new committed etag/version by value.
 #
@@ -206,7 +206,7 @@ trait ConditionalWriteStore(ObjectStore):
       * `get`              — full-object fetch convenience.
       * `delete`           — the `ScheduledForDelete` lifecycle.
 
-    Pointer discipline: ZERO UnsafePointer in any method signature. Bytes
+    Pointer discipline: ZERO Pointer in any method signature. Bytes
     flow as owned `List[UInt8]`; the precondition is a value-passable POD;
     the returned `ObjectMeta` carries the committed etag/version by value.
 
@@ -315,7 +315,7 @@ trait ConditionalWriteStore(ObjectStore):
 # the addition strictly ADDITIVE: only the clone-shared conformers
 # (`SharedInMemoryConditionalStore`, `S3ConditionalStore[C]`) opt in.
 #
-# Pointer discipline: ZERO UnsafePointer in the signature — `clone()` returns
+# Pointer discipline: ZERO Pointer in the signature — `clone()` returns
 # an owned `Self` by value.
 # -----------------------------------------------------------------------------
 
@@ -357,7 +357,7 @@ trait CloneableConditionalWriteStore(ConditionalWriteStore):
 # addition strictly ADDITIVE: S3 opts in first; GCS / Azure follow.
 #
 # THE ENCAPSULATION CONTRACT. The fan-out's machinery — the `Reactor`, the op-handles, the
-# `UnsafePointer` scatter-writes, the per-connection transport — is all
+# `Pointer` scatter-writes, the per-connection transport — is all
 # unsafe-or-runtime-shaped, and ALL of it stays INSIDE the conformer
 # (Option-A conformer-owns-runtime, proven by `S3Fs[C]`). The trait surface
 # exposes ONLY:
@@ -366,7 +366,7 @@ trait CloneableConditionalWriteStore(ConditionalWriteStore):
 #   * Output: bytes scattered into `dst` (order-preserving: bytes for input
 #             range `i` land at `dst[dst_offsets[i] ..]`), plus a small typed
 #             `RangeFetchResult` POD (per-range status / fetched-byte counts).
-# NO `Reactor`, NO `OpHandle`, NO `UnsafePointer`, NO wildcard origin, NO
+# NO `Reactor`, NO `OpHandle`, NO `Pointer`, NO wildcard origin, NO
 # `[RT]/[C]` in this signature. The `dst_origin` parameter is a CONCRETE
 # mutable origin (`MutableOrigin`), NOT a wildcard — the same shape the
 # in-tree `get_ranges_into[RT, O: Origin[mut=True]]` uses. This is the
@@ -386,7 +386,7 @@ trait RangeFetchStore(ObjectStore):
     `dst` buffer is order-faithful, and `RangeFetchResult` is indexed by
     INPUT-range order. See the design's order-preservation contract.
 
-    Pointer discipline: ZERO UnsafePointer / Reactor / OpHandle / wildcard
+    Pointer discipline: ZERO Pointer / Reactor / OpHandle / wildcard
     origin / `[RT]/[C]` in the signature. The conformer owns its runtime +
     connector + reactor internally (Option-A).
     """
@@ -459,7 +459,7 @@ trait RangeFetchStore(ObjectStore):
 # laundered through a wildcard origin. AT MOST ONE poll-shaped op is in flight
 # per conformer at a time (the coordinator drives one reassign at a time).
 #
-# Pointer discipline: ZERO UnsafePointer in any signature. The reactor is a
+# Pointer discipline: ZERO Pointer in any signature. The reactor is a
 # per-call `mut reactor: Reactor[S]` borrow (never stored as a field — matches
 # the suspendable-handler discipline). The op_id is a plain biased Int64.
 # -----------------------------------------------------------------------------
@@ -573,7 +573,7 @@ trait AsyncCasStore(ConditionalWriteStore):
     via the conformer's concrete-origin handle; it never crosses this trait
     boundary (the heap-reuse contract — see the trait header).
 
-    Pointer discipline: ZERO UnsafePointer in any signature; the reactor is a
+    Pointer discipline: ZERO Pointer in any signature; the reactor is a
     per-call `mut reactor: Reactor[S]` borrow (never stored); the op_id is a
     plain biased Int64. An `expected_etag` of length 0 means create-if-absent
     (If-None-Match), else If-Match on that etag.

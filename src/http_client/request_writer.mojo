@@ -27,7 +27,7 @@
 # discipline.
 #
 # Pointer discipline:
-#   * ZERO UnsafePointer in any signature.
+#   * ZERO Pointer in any signature.
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address`.
 #   * Output is a `mut out: List[UInt8]` — owned-buffer append.

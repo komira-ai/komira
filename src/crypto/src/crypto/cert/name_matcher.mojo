@@ -41,7 +41,7 @@
 #
 # # Encapsulation invariants
 #
-#   * ZERO UnsafePointer in any public signature.
+#   * ZERO Pointer in any public signature.
 #   * ZERO wildcards / `unsafe_from_address` / `take_pointee`.
 #   * Pure-Mojo decoding consuming X509Certificate POD + asn1.mojo
 #     substrate.

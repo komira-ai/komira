@@ -38,7 +38,7 @@
 # =============================================================================
 # This file follows the same pointer / origin discipline as its sibling
 # columnar_acc_typed.mojo: typed `update_batch` takes parametric Origin,
-# no MutExternalOrigin fields, no UnsafePointer arithmetic outside the
+# no MutExternalOrigin fields, no Pointer arithmetic outside the
 # tight inner loops. The trait-conforming `update_batch` overloads take
 # borrowed `Span`s (a raw pointer never appears in a signature); each body
 # forms its typed pointer from them locally.
@@ -348,7 +348,7 @@ struct MinF64Acc(Accumulator):
             .unsafe_mut_cast[True]()
             .unsafe_origin_cast[MutUntrackedOrigin]()
         )
-        var data_ptr = col_data_ptr.bitcast[Float64]()
+        var data_ptr = col_data_ptr.unsafe_bitcast[Float64]()
         var off = col_offset
         for i in range(n):
             var g = gids_ptr[i]
@@ -501,7 +501,7 @@ struct MaxF64Acc(Accumulator):
             .unsafe_mut_cast[True]()
             .unsafe_origin_cast[MutUntrackedOrigin]()
         )
-        var data_ptr = col_data_ptr.bitcast[Float64]()
+        var data_ptr = col_data_ptr.unsafe_bitcast[Float64]()
         var off = col_offset
         for i in range(n):
             var g = gids_ptr[i]
@@ -663,7 +663,7 @@ struct AvgAcc(Accumulator):
             .unsafe_mut_cast[True]()
             .unsafe_origin_cast[MutUntrackedOrigin]()
         )
-        var data_ptr = col_data_ptr.bitcast[Float64]()
+        var data_ptr = col_data_ptr.unsafe_bitcast[Float64]()
         var off = col_offset
         for i in range(n):
             var g = gids_ptr[i]

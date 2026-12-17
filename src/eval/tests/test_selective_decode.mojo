@@ -12,7 +12,8 @@
 
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
 
-from std.memory import alloc, unsafe_memcpy, unsafe_memset
+from std.memory import unsafe_memcpy, unsafe_memset
+from std.memory.alloc import unsafe_alloc
 from std.sys import size_of
 
 from arrow.primitive_array import PrimitiveArray
@@ -47,8 +48,8 @@ def test_selective_decode_int64() raises:
     comptime elem_size = size_of[Scalar[DType.int64]]()
     var buf_size = num_rows * elem_size
     # SAFETY: Allocating raw buffer to simulate PLAIN-encoded Parquet page data.
-    var buf = alloc[UInt8](buf_size)
-    var typed_ptr = buf.bitcast[Scalar[DType.int64]]()
+    var buf = unsafe_alloc[UInt8](buf_size)
+    var typed_ptr = buf.unsafe_bitcast[Scalar[DType.int64]]()
     for i in range(num_rows):
         (typed_ptr + i)[] = Scalar[DType.int64](i * 10)
 
@@ -77,8 +78,8 @@ def test_selective_decode_int32() raises:
     comptime elem_size = size_of[Scalar[DType.int32]]()
     var buf_size = num_rows * elem_size
     # SAFETY: Raw buffer for simulated page data.
-    var buf = alloc[UInt8](buf_size)
-    var typed_ptr = buf.bitcast[Scalar[DType.int32]]()
+    var buf = unsafe_alloc[UInt8](buf_size)
+    var typed_ptr = buf.unsafe_bitcast[Scalar[DType.int32]]()
     for i in range(num_rows):
         (typed_ptr + i)[] = Scalar[DType.int32](100 + i)
 
@@ -105,8 +106,8 @@ def test_selective_decode_float64() raises:
     comptime elem_size = size_of[Scalar[DType.float64]]()
     var buf_size = num_rows * elem_size
     # SAFETY: Raw buffer for simulated page data.
-    var buf = alloc[UInt8](buf_size)
-    var typed_ptr = buf.bitcast[Scalar[DType.float64]]()
+    var buf = unsafe_alloc[UInt8](buf_size)
+    var typed_ptr = buf.unsafe_bitcast[Scalar[DType.float64]]()
     for i in range(num_rows):
         (typed_ptr + i)[] = Scalar[DType.float64](i) * 1.5
 
@@ -135,7 +136,7 @@ def test_selective_decode_empty_selection() raises:
     comptime elem_size = size_of[Scalar[DType.int64]]()
     var buf_size = num_rows * elem_size
     # SAFETY: Raw buffer for simulated page data.
-    var buf = alloc[UInt8](buf_size)
+    var buf = unsafe_alloc[UInt8](buf_size)
 
     var sel = SelectionVector(PrimitiveArray[DType.int32].allocate(0))
     # Wrap raw alloc buffer in ByteView.
@@ -158,7 +159,7 @@ def test_selective_decode_boolean() raises:
     # Byte 1: row 8=bit0=T, row 9=bit1=T -> 0b00000011 = 0x03
     var bm_bytes = 2
     # SAFETY: Raw buffer for simulated boolean page data.
-    var buf = alloc[UInt8](bm_bytes)
+    var buf = unsafe_alloc[UInt8](bm_bytes)
     (buf + 0)[] = UInt8(0x4D)  # rows 0,2,3,6 = True
     (buf + 1)[] = UInt8(0x03)  # rows 8,9 = True
 
@@ -185,7 +186,7 @@ def test_selective_decode_boolean_mixed() raises:
     # row 1=F, row 4=F, row 8=T
     var bm_bytes = 2
     # SAFETY: Raw buffer for simulated boolean page data.
-    var buf = alloc[UInt8](bm_bytes)
+    var buf = unsafe_alloc[UInt8](bm_bytes)
     (buf + 0)[] = UInt8(0x4D)
     (buf + 1)[] = UInt8(0x03)
 
@@ -212,7 +213,7 @@ def test_selective_decode_string() raises:
     # Total: 4 * (4 + 2) = 24 bytes
     var buf_size = 24
     # SAFETY: Raw buffer for simulated BYTE_ARRAY page data.
-    var buf = alloc[UInt8](buf_size)
+    var buf = unsafe_alloc[UInt8](buf_size)
     var offset = 0
     var strings: List[String] = ["aa", "bb", "cc", "dd"]
     for i in range(4):
@@ -228,7 +229,7 @@ def test_selective_decode_string() raises:
         var s_ptr = s.as_c_string_slice().unsafe_ptr()
         unsafe_memcpy(
             dest=buf + offset,
-            src=UnsafePointer[UInt8, MutUntrackedOrigin](unsafe_from_address=Int(s_ptr)),
+            src=Pointer[UInt8, MutUntrackedOrigin](unsafe_from_address=Int(s_ptr)),
             count=s_len,
         )
         offset += s_len
@@ -270,7 +271,7 @@ def test_gather_strings_basic() raises:
             var s_ptr = s.as_c_string_slice().unsafe_ptr()
             unsafe_memcpy(
                 dest=data.view_typed_mut[DType.uint8]() + write_pos,
-                src=UnsafePointer[UInt8, MutUntrackedOrigin](unsafe_from_address=Int(s_ptr)),
+                src=Pointer[UInt8, MutUntrackedOrigin](unsafe_from_address=Int(s_ptr)),
                 count=s_len,
             )
         write_pos += s_len

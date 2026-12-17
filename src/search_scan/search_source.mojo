@@ -42,7 +42,7 @@
 # -----------------------------------------------------------------------------
 # ENCAPSULATION / SAFETY
 # -----------------------------------------------------------------------------
-#   * No UnsafePointer anywhere in this module.
+#   * No Pointer anywhere in this module.
 #   * No wildcard origins / unsafe_from_address / take_pointee.
 #   * FastFieldPushdownGate is a stack value holding a List of plain value
 #     structs; it is never stored in a byte-backed slab.

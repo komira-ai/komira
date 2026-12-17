@@ -44,13 +44,13 @@
 # SIMD body and the scalar fallback (wide widths + tail + width-0) are
 # load-bearing.
 #
-# SAFETY: pack_fixed_width_into uses UnsafePointer for the strided bit
+# SAFETY: pack_fixed_width_into uses Pointer for the strided bit
 # writes across byte boundaries. The pointer is module-internal (the public
 # pack_fixed_width returns a List[UInt8]); the dest pointer's origin is the
 # caller's List. No pointer crosses a module boundary in a public signature.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from simd_ops.width_policy import komira_simd_width_bitpack
 
@@ -77,10 +77,10 @@ comptime _SIMD_MAX_BW = 56
 def _pack_group8_simd[
     o_dst: Origin[mut=True]
 ](
-    values: UnsafePointer[Int64, _],
+    values: Pointer[Int64, _],
     bw: Int,
     mask: UInt64,
-    dst: UnsafePointer[UInt8, o_dst],
+    dst: Pointer[UInt8, o_dst],
 ):
     """Pack exactly 8 values at width `bw` (1..56), LSB-first, into `dst`.
 
@@ -145,7 +145,7 @@ def _pack_group8_simd[
         # SAFETY: PW contiguous Int64s at values+c; bitcast to u64 reinterprets
         # the same bytes (values are pre-masked below). c+PW <= 8 always (8 is a
         # multiple of PW for PW in {2,4,8}).
-        var v = (values + c).bitcast[UInt64]().load[width=PW](0)
+        var v = (values + c).unsafe_bitcast[UInt64]().load[width=PW](0)
         var masked = v & SIMD[DType.uint64, PW](mask)
         var lo = masked << shifts_lo
 
@@ -166,19 +166,19 @@ def _pack_group8_simd[
         # SAFETY: boff <= ((7*bw) >> 3) <= bw-1 for bw>=1; dst has bw bytes
         # plus >=8 slack (caller guarantee), so [boff, boff+8) is writable.
         # lane_ptr[k] is in-bounds (k in [0,8)).
-        var cur = (dst + boff).bitcast[UInt64]().load[width=1](0)
-        (dst + boff).bitcast[UInt64]().store[width=1](0, cur | lane_ptr[k])
+        var cur = (dst + boff).unsafe_bitcast[UInt64]().load[width=1](0)
+        (dst + boff).unsafe_bitcast[UInt64]().store[width=1](0, cur | lane_ptr[k])
 
 
 @always_inline
 def _pack_group8_scalar[
     o_dst: Origin[mut=True]
 ](
-    values: UnsafePointer[Int64, _],
+    values: Pointer[Int64, _],
     n: Int,
     bw: Int,
     mask: UInt64,
-    dst: UnsafePointer[UInt8, o_dst],
+    dst: Pointer[UInt8, o_dst],
 ):
     """Scalar pack of `n` (1..8) values at width `bw` into `dst`.
 
@@ -223,10 +223,10 @@ def _pack_group8_scalar[
 def _pack_fixed_width_into[
     o_dst: Origin[mut=True]
 ](
-    values: UnsafePointer[Int64, _],
+    values: Pointer[Int64, _],
     count: Int,
     bit_width: Int,
-    dst: UnsafePointer[UInt8, o_dst],
+    dst: Pointer[UInt8, o_dst],
 ):
     """Pack `count` Int64 values at `bit_width` bits each, LSB-first, into dst.
 

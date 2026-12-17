@@ -10,7 +10,7 @@
 # wire format (8-byte LE) is the contract, not the function identity. The shuffle
 # entry / seal / segment codecs all share these so their framing is uniform.
 #
-# Pointer discipline: ZERO UnsafePointer. Plain List[UInt8] byte buffers.
+# Pointer discipline: ZERO Pointer. Plain List[UInt8] byte buffers.
 # =============================================================================
 
 

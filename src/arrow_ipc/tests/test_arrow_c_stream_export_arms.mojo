@@ -40,7 +40,6 @@
 #     reports a failing get_schema, with and without error text.
 # =============================================================================
 
-from std.memory import alloc
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -81,12 +80,13 @@ from arrow_ipc.c_data_stream import (
 from byte_buffer.heap_region import HeapRegion
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
 from containers.slab import Slab
+from std.memory.alloc import unsafe_alloc
 
-comptime _VP = UnsafePointer[NoneType, MutUntrackedOrigin]
-comptime _AP = UnsafePointer[CArrowArray, MutUntrackedOrigin]
-comptime _SP = UnsafePointer[CArrowSchema, MutUntrackedOrigin]
-comptime _STP = UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
-comptime _CP = UnsafePointer[Int8, MutUntrackedOrigin]
+comptime _VP = Pointer[NoneType, MutUntrackedOrigin]
+comptime _AP = Pointer[CArrowArray, MutUntrackedOrigin]
+comptime _SP = Pointer[CArrowSchema, MutUntrackedOrigin]
+comptime _STP = Pointer[CArrowArrayStream, MutUntrackedOrigin]
+comptime _CP = Pointer[Int8, MutUntrackedOrigin]
 
 
 # --- columns -----------------------------------------------------------------
@@ -226,7 +226,7 @@ def _batch(var schema: Schema, var cols: List[Column[HeapRegion]], rows: Int) ->
 
 
 def _export(var batches: Slab[RecordBatch], var schema: Schema) raises -> _STP:
-    var sp = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sp = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     sp.unsafe_write(CArrowArrayStream())
     build_record_batch_stream(batches^, schema^, sp)
     return sp
@@ -249,19 +249,19 @@ def _close(sp: _STP):
 
 
 def _sbox() -> _SP:
-    var p = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var p = unsafe_alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
     p.unsafe_write(CArrowSchema())
     return p
 
 
 def _abox() -> _AP:
-    var p = alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var p = unsafe_alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
     p.unsafe_write(CArrowArray())
     return p
 
 
 def _me(sp: _STP) -> _VP:
-    return sp.bitcast[NoneType]()
+    return sp.unsafe_bitcast[NoneType]()
 
 
 def _last_error(sp: _STP) -> String:
@@ -305,9 +305,9 @@ def _slot(f: CArrowArrayStream) -> List[Int]:
     var gn = f.get_next
     var ge = f.get_last_error
     var out = List[Int]()
-    out.append(UnsafePointer(to=gs).bitcast[Int]()[])
-    out.append(UnsafePointer(to=gn).bitcast[Int]()[])
-    out.append(UnsafePointer(to=ge).bitcast[Int]()[])
+    out.append(Pointer(to=gs).unsafe_bitcast[Int]()[])
+    out.append(Pointer(to=gn).unsafe_bitcast[Int]()[])
+    out.append(Pointer(to=ge).unsafe_bitcast[Int]()[])
     return out^
 
 
@@ -321,7 +321,7 @@ def _flat_batch() raises -> RecordBatch:
 
 
 def test_zeroed_stream_slots_answer_einval_and_write_nothing() raises:
-    var sp = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sp = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     sp.unsafe_write(CArrowArrayStream())
     var sb = _sbox()
     var ab = _abox()
@@ -386,10 +386,10 @@ def test_release_helpers_leave_a_released_struct_alone() raises:
     assert_equal(Int(a[].n_buffers), 7)
     a.free()
 
-    var marker = alloc[Int](1).unsafe_origin_cast[MutUntrackedOrigin]()
-    var st = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var marker = unsafe_alloc[Int](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var st = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     st.unsafe_write(CArrowArrayStream())
-    st[].private_data = marker.bitcast[NoneType]()
+    st[].private_data = marker.unsafe_bitcast[NoneType]()
     release_c_stream(st)
     consumer_release_c_stream(st)
     assert_equal(Int(st[].private_data), Int(marker), "a released stream keeps private_data")
@@ -467,7 +467,7 @@ def test_exported_callbacks_refuse_null_arguments() raises:
 
 def test_exported_callbacks_refuse_a_stream_without_state() raises:
     var sp = _export1(_flat_batch())
-    var det = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var det = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     det.unsafe_write(CArrowArrayStream())
     det[].get_schema = sp[].get_schema
     det[].get_next = sp[].get_next
@@ -499,7 +499,7 @@ def test_build_refuses_a_null_out_stream() raises:
 
 
 def test_build_refuses_a_type_outside_the_subset() raises:
-    var sp = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sp = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     sp.unsafe_write(CArrowArrayStream())
     var schema = _schema([
         Field("a", ArrowType.INT64, False),
@@ -663,7 +663,7 @@ def test_drain_refuses_a_root_that_is_not_a_struct() raises:
 
 
 def test_drain_of_a_failing_stream_without_error_text() raises:
-    var sp = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sp = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     sp.unsafe_write(CArrowArrayStream())
     _set_stream_release(sp[])
     assert_equal(

@@ -23,7 +23,6 @@
 # `_release_cb`, which releases what the stream holds, never the struct.
 # =============================================================================
 
-from std.memory import alloc
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -33,6 +32,7 @@ from arrow.string_array import StringArray
 from arrow.primitive_array import PrimitiveArray
 from byte_buffer.heap_region import HeapRegion
 from containers.slab import Slab
+from std.memory.alloc import unsafe_alloc
 from arrow_ipc.c_data_stream import (
     CArrowArrayStream,
     CArrowSchema,
@@ -43,13 +43,13 @@ from arrow_ipc.c_data_stream import (
     _set_schema_release,
 )
 
-comptime _VP = UnsafePointer[NoneType, MutUntrackedOrigin]
-comptime _SP = UnsafePointer[CArrowSchema, MutUntrackedOrigin]
-comptime _STP = UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
+comptime _VP = Pointer[NoneType, MutUntrackedOrigin]
+comptime _SP = Pointer[CArrowSchema, MutUntrackedOrigin]
+comptime _STP = Pointer[CArrowArrayStream, MutUntrackedOrigin]
 
 
 def _release_cb(self_ptr: _VP) abi("C") -> None:
-    release_c_stream(self_ptr.bitcast[CArrowArrayStream]())
+    release_c_stream(self_ptr.unsafe_bitcast[CArrowArrayStream]())
 
 
 def _int_root_get_schema(stream: _VP, out_schema: _SP) abi("C") -> Int32:
@@ -100,7 +100,7 @@ def _batch(base: Int, offset: Int = 0) raises -> RecordBatch:
 
 
 def _export(var batches: Slab[RecordBatch], var schema: Schema) raises -> _STP:
-    var sp = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sp = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     sp.unsafe_write(CArrowArrayStream())
     build_record_batch_stream(batches^, schema^, sp)
     return sp
@@ -108,7 +108,7 @@ def _export(var batches: Slab[RecordBatch], var schema: Schema) raises -> _STP:
 
 def _drain(sp: _STP) raises -> Slab[RecordBatch]:
     return drain_c_abi_record_batch_stream(
-        sp.bitcast[NoneType](),
+        sp.unsafe_bitcast[NoneType](),
         sp[].get_schema,
         sp[].get_next,
         sp[].get_last_error,
@@ -168,7 +168,7 @@ def test_a_root_the_import_refuses_releases() raises:
     var msg = String("")
     try:
         _ = drain_c_abi_record_batch_stream(
-            sp.bitcast[NoneType](),
+            sp.unsafe_bitcast[NoneType](),
             _int_root_get_schema,
             sp[].get_next,
             sp[].get_last_error,

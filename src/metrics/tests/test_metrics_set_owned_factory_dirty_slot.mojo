@@ -28,7 +28,8 @@
 #   the planted-pointer test runs first so that build fails fast instead.
 # =============================================================================
 
-from std.memory import alloc, UnsafePointer
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 from std.sys import size_of
 from std.testing import assert_equal, assert_true
 
@@ -66,11 +67,11 @@ def test_factory_frees_nothing_planted_in_the_slot() raises:
     # SAFETY: `victim` and `dirty` are owned raw blocks local to this test.
     # `dirty` is written within its n bytes and freed once; `victim` is
     # freed below only when the factory did not free it.
-    var victim = alloc[UInt8](PROBE_BYTES)
-    var dirty = alloc[UInt8](n)
+    var victim = unsafe_alloc[UInt8](PROBE_BYTES)
+    var dirty = unsafe_alloc[UInt8](n)
     for i in range(n):
         dirty[i] = UInt8(0)
-    var words = (dirty + times_off).bitcast[Int]()
+    var words = (dirty + times_off).unsafe_bitcast[Int]()
     for w in range(len(header)):
         words[w] = header[w]
     words[buf_word] = Int(victim)
@@ -106,10 +107,10 @@ def _read_live_times_header(
 ):
     """Record the `times` offset and Slab header words of a live MetricsSet."""
     var live = MetricsSet()
-    var base = Int(UnsafePointer(to=live))
-    times_off = Int(UnsafePointer(to=live.times)) - base
-    var buf = Int(UnsafePointer(to=live.times[0]))
-    var hdr = UnsafePointer(to=live.times).bitcast[Int]()
+    var base = Int(Pointer(to=live))
+    times_off = Int(Pointer(to=live.times)) - base
+    var buf = Int(Pointer(to=live.times[0]))
+    var hdr = Pointer(to=live.times).unsafe_bitcast[Int]()
     for w in range(header_words):
         header.append(hdr[w])
         if hdr[w] == buf:

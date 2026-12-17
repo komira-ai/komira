@@ -40,7 +40,7 @@ every generated client can import this package cheaply.
 
 Encapsulation: the public API exposes only typed values, owned
 `List`/`String`, `Span` views, and the codec handle structs. No
-UnsafePointer crosses the module boundary; no wildcard origins; no
+Pointer crosses the module boundary; no wildcard origins; no
 `unsafe_from_address`.
 """
 

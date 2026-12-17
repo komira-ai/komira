@@ -35,7 +35,7 @@
 #
 # # Encapsulation invariants
 #
-#   - NO `UnsafePointer` in any public method signature. Probe accepts
+#   - NO `Pointer` in any public method signature. Probe accepts
 #     `Span[UInt8, ImmO]`; the internal `memcmp` is gated with `# SAFETY:`.
 #   - NO wildcard origins. Concrete `Origin[mut=False]` parameter on the
 #     Span-based public API; internal `unsafe_ptr()` arithmetic resolves
@@ -272,7 +272,7 @@ struct _DenseByteAggDirectory(Copyable, Movable):
         """Return a COPY of the byte key at dense group_id (0..n_groups).
 
         The copy keeps the public API encapsulation-clean (no Span / origin
-        gymnastics, no UnsafePointer in the surface). A future polish slot
+        gymnastics, no Pointer in the surface). A future polish slot
         can swap in a borrowed-Span accessor for the drain hot path."""
         var start = self._key_offset(group_id)
         var n = self._key_length(group_id)

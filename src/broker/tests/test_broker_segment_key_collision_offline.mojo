@@ -22,7 +22,7 @@
 # one record set lost; the broker must leave TWO distinct `.seg` objects, both
 # record sets independently readable.
 #
-# Hard-rule audit: no UnsafePointer in any signature, no wildcard origins,
+# Hard-rule audit: no Pointer in any signature, no wildcard origins,
 # no unsafe_from_address / take_pointee.
 # =============================================================================
 

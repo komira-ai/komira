@@ -35,14 +35,14 @@
 #
 # === SAFETY contract on each conformer ===
 #
-#   - No raw `UnsafePointer` crosses the trait boundary. `write_all` takes
+#   - No raw `Pointer` crosses the trait boundary. `write_all` takes
 #     `Span[UInt8, _]` (the canonical view-of-bytes in this codebase, see
 #     `csv/reader.mojo` for the established idiom); `read_all`
 #     returns `List[UInt8]` by value.
 #   - No wildcard origins. `Span[UInt8, _]` infers a concrete origin per
 #     call site.
 #   - No `unsafe_from_address=Int(...)`.
-#   - No partial-move-via-UnsafePointer. `FileHandleWriter` /
+#   - No partial-move-via-Pointer. `FileHandleWriter` /
 #     `FileHandleReader` use `Optional[FileHandle].take()` to extract the
 #     inner FileHandle on close (idempotent — `take()` on `None` returns
 #     `None`, second `close()` is a no-op).

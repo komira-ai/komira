@@ -10,7 +10,7 @@
 # (the inverse of the reader's zip network) and a byte-at-a-time tail.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from arrow.primitive_array import PrimitiveArray
 from parquet_api.metadata import Statistics
@@ -29,9 +29,9 @@ from .writer_float_stats import float_column_statistics
 def _simd_encode_f32[
     o_out: Origin[mut=True]
 ](
-    data: UnsafePointer[UInt8, _],
+    data: Pointer[UInt8, _],
     num_values: Int,
-    output: UnsafePointer[UInt8, o_out],
+    output: Pointer[UInt8, o_out],
 ):
     """f32 transpose: two rounds of byte unzip per 16 values.
 
@@ -71,9 +71,9 @@ def _simd_encode_f32[
 def _simd_encode_f64[
     o_out: Origin[mut=True]
 ](
-    data: UnsafePointer[UInt8, _],
+    data: Pointer[UInt8, _],
     num_values: Int,
-    output: UnsafePointer[UInt8, o_out],
+    output: Pointer[UInt8, o_out],
 ):
     """f64 transpose: three rounds of byte unzip per 16 values.
 

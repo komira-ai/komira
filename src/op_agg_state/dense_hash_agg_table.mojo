@@ -33,7 +33,7 @@
 # Encapsulation invariants:
 #   - Storage = `List[UInt64]` / `List[Int64]` POD (RFC §7.1) — NOT
 #     MmapAlignedBuffer (wildcard-origin gap6 hazard). gap6-clean by construction.
-#   - NO `UnsafePointer` in any public method signature; no wildcard origins.
+#   - NO `Pointer` in any public method signature; no wildcard origins.
 #   - `Movable` only (no ArcPointer — single-owner; RFC §7.7).
 #   - Owned directly by the caller's table (which is owned by the
 #     BreakerState / Stage.state, NOT byte-slab) so heap-owning Lists are

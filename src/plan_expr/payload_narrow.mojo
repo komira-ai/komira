@@ -37,7 +37,7 @@
 #
 # POINTER DISCIPLINE: Copyable + Movable,
 # owns only `String` + `UInt8` + `Int64`. No OwnedPointer, no ArcPointer, no
-# UnsafePointer in any signature. It sits on `ParquetSourceData`
+# Pointer in any signature. It sits on `ParquetSourceData`
 # BY VALUE, never as a byte-slab element, so the stale-bytes hazard of a
 # List stored inside a byte slab does not apply.
 # =============================================================================

@@ -337,8 +337,8 @@ struct HashDirectory(Movable, Deinitable):
     # from disassembly for `col_buffers`. Handing the base out as a VALUE is
     # the only thing that removes it.
     #
-    # ⚠ `ByteView`, NOT `UnsafePointer`. The view is the safe origin-tied slice
-    # type (the pointer rules's encapsulation rule: no `UnsafePointer` in a public
+    # ⚠ `ByteView`, NOT `Pointer`. The view is the safe origin-tied slice
+    # type (the pointer rules's encapsulation rule: no `Pointer` in a public
     # signature); it carries `_entries`'s length, so a `read_u64_le_at` on it
     # is bounds-asserted in a checked build. Byte offsets are `bucket * 8`.
     # ─────────────────────────────────────────────────────────────────────

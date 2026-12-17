@@ -6,7 +6,8 @@
 
 from std.atomic import Atomic
 from std.ffi import _Global
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 
 def _init_residual_latemat_counter() -> OwnedPointer[Atomic[Int64]]:
@@ -15,7 +16,7 @@ def _init_residual_latemat_counter() -> OwnedPointer[Atomic[Int64]]:
     (`alloc` + `init_pointee_move` + `OwnedPointer(unsafe_from_raw_pointer=)`)
     since `Atomic` is not movable-by-value.
     """
-    var raw = alloc[Atomic[Int64]](1)
+    var raw = unsafe_alloc[Atomic[Int64]](1)
     raw.unsafe_write(Atomic[Int64](Int64(0)))
     return OwnedPointer[Atomic[Int64]](unsafe_from_raw_pointer=raw)
 

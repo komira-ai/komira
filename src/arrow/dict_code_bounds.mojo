@@ -106,7 +106,7 @@ def validate_dict_codes[
     # extent was just checked to cover n * sz bytes. The raw pointer does
     # not escape this function; `codes` outlives the loop by construction
     # (it is a borrowed parameter).
-    var p = codes._unsafe_ptr().bitcast[Scalar[code_dt]]()
+    var p = codes._unsafe_ptr().unsafe_bitcast[Scalar[code_dt]]()
 
     comptime W: Int = simd_width_of[code_dt]()
     var min_code = p.load[width=1](0)

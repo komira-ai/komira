@@ -6,7 +6,8 @@
 # Mojo 1.0.0 ships no threading module, so the threads are raw
 # pthread_create and pthread_join over std.ffi.external_call.
 from std.ffi import external_call
-from std.memory import UnsafePointer, alloc
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 from std.testing import assert_equal
 
 from branchmt import quarter
@@ -16,15 +17,15 @@ comptime N_THREADS: Int = 8
 comptime N_CALLS: Int = 1_000_000
 
 # SAFETY: the C `void*` of pthread's start routine; used only at that FFI call.
-comptime _VoidPtr = UnsafePointer[NoneType, MutUntrackedOrigin]
+comptime _VoidPtr = Pointer[NoneType, MutUntrackedOrigin]
 
 
 # SAFETY: returns NULL, used only as an FFI NULL argument.
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
-    var none: Optional[UnsafePointer[T, o]] = None
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
+    var none: Optional[Pointer[T, o]] = None
     # SAFETY: `None` is the all-zero bit pattern of the pointer it wraps.
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 def _worker(arg: _VoidPtr) -> _VoidPtr:
@@ -38,13 +39,13 @@ def _worker(arg: _VoidPtr) -> _VoidPtr:
     for i in range(N_CALLS):
         s += quarter(i)
     # SAFETY: this thread's own Int slot, alive until after the join.
-    arg.bitcast[Int]()[] = s
+    arg.unsafe_bitcast[Int]()[] = s
     return _null_ptr[NoneType, MutUntrackedOrigin]()
 
 
 def main() raises:
     # SAFETY: freed after the join below; each index < N_THREADS.
-    var slots = alloc[Int](N_THREADS)
+    var slots = unsafe_alloc[Int](N_THREADS)
     for t in range(N_THREADS):
         (slots + t).unsafe_write(-1)
     # SAFETY: the untracked copy goes only to pthread_create, before the free.
@@ -57,11 +58,11 @@ def main() raises:
     for t in range(N_THREADS):
         # SAFETY: `tids[t]` and the slot outlive the thread (joined below).
         rc = external_call["pthread_create", Int32](
-            UnsafePointer(to=tids[t]).bitcast[UInt8](),
+            Pointer(to=tids[t]).unsafe_bitcast[UInt8](),
             _null_ptr[UInt8, MutUntrackedOrigin](),
             _worker,
             # SAFETY: slot t is in bounds and freed only after the join.
-            (slots_u + t).bitcast[NoneType](),
+            (slots_u + t).unsafe_bitcast[NoneType](),
         )
         if rc != Int32(0):
             break

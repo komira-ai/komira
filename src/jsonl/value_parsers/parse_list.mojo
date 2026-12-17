@@ -23,7 +23,7 @@
 #
 # Encapsulation discipline:
 #   - `Span[UInt8, _]` input, `StructuralIndex` read-only ref input. No raw
-#     `UnsafePointer` in any public surface.
+#     `Pointer` in any public surface.
 #   - Recursion via runtime `depth` parameter (free-function recursion;
 #     depth > 20 raises).
 #

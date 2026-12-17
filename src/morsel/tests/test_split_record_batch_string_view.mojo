@@ -40,7 +40,7 @@
 #   * T9 `split_record_batch(..., string_view=False)` takes the copy arm for the
 #     whole split.
 #
-# Encapsulation: no UnsafePointer. The aliasing proof is a write through a
+# Encapsulation: no Pointer. The aliasing proof is a write through a
 # retained `SharedAlignedBuffer.share()` of the source payload, the same
 # technique the batch evaluator's string-column share test uses.
 # =============================================================================

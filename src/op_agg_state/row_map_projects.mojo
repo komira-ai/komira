@@ -53,7 +53,7 @@
 #    parameter list, it CAN read off a struct's fields.
 #
 # ── Encapsulation invariants ──────────────────────────
-#   - NO `UnsafePointer` in any signature. The one offset read lives inside
+#   - NO `Pointer` in any signature. The one offset read lives inside
 #     `eval.row_builder._read_row_field`, over the caller's own local.
 #   - NO wildcard origins — `bo: Origin[mut=False]` threads end to end.
 #   - NO `unsafe_from_address`, no `take_pointee`, no `ArcPointer`.

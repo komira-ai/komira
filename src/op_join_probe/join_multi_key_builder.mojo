@@ -15,7 +15,7 @@
 # general body, so the arm cannot change an answer.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 from arrow.primitive_array import PrimitiveArray
 from arrow.string_array import StringArray
@@ -159,13 +159,13 @@ struct MultiKeyHashJoinBuilder(Movable):
         # `unsafe_origin_cast[ko]` re-tags each view's pointer with the
         # Slab's origin so they fit one `List`.
         comptime ko = origin_of(keys.int_keys.value())
-        var build_ptrs = List[UnsafePointer[Scalar[DType.int64], ko]]()
+        var build_ptrs = List[Pointer[Scalar[DType.int64], ko]]()
         for k in range(n_keys):
             ref kref = keys.int_keys.value()[k]
             build_ptrs.append(
                 kref.view_ro()
                     ._unsafe_ptr()
-                    .bitcast[Scalar[DType.int64]]()
+                    .unsafe_bitcast[Scalar[DType.int64]]()
                     .unsafe_mut_cast[ko.mut]()
                     .unsafe_origin_cast[ko]()
             )
@@ -239,7 +239,7 @@ struct MultiKeyHashJoinBuilder(Movable):
         for k in range(self._num_keys):
             ref kref = self._build_keys[k]
             var kref_view = kref.view_ro()
-            var src = kref_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+            var src = kref_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
             if Int64(src[chain_idx]) != probe_buf[k]:
                 _ = kref
                 return False
@@ -298,22 +298,22 @@ struct MultiKeyHashJoinBuilder(Movable):
         comptime bso = origin_of(self._build_string_keys)
         comptime pdo = origin_of(probe_keys.dict_keys.value())
         comptime bdo = origin_of(self._build_dict_keys)
-        var probe_ptrs = List[UnsafePointer[Scalar[DType.int64], po]]()
-        var build_ptrs = List[UnsafePointer[Scalar[DType.int64], bo]]()
+        var probe_ptrs = List[Pointer[Scalar[DType.int64], po]]()
+        var build_ptrs = List[Pointer[Scalar[DType.int64], bo]]()
         var is_string = List[Bool]()
-        var p_str_offs = List[UnsafePointer[Scalar[DType.int32], pso]]()
-        var p_str_data = List[UnsafePointer[Scalar[DType.uint8], pso]]()
-        var b_str_offs = List[UnsafePointer[Scalar[DType.int32], bso]]()
-        var b_str_data = List[UnsafePointer[Scalar[DType.uint8], bso]]()
+        var p_str_offs = List[Pointer[Scalar[DType.int32], pso]]()
+        var p_str_data = List[Pointer[Scalar[DType.uint8], pso]]()
+        var b_str_offs = List[Pointer[Scalar[DType.int32], bso]]()
+        var b_str_data = List[Pointer[Scalar[DType.uint8], bso]]()
         var is_same_dict = List[Bool]()
-        var p_dict_idx = List[UnsafePointer[Scalar[DType.int32], pdo]]()
-        var b_dict_idx = List[UnsafePointer[Scalar[DType.int32], bdo]]()
+        var p_dict_idx = List[Pointer[Scalar[DType.int32], pdo]]()
+        var b_dict_idx = List[Pointer[Scalar[DType.int32], bdo]]()
         for k in range(n_keys):
             ref pref = probe_keys.int_keys.value()[k]
             probe_ptrs.append(
                 pref.view_ro()
                     ._unsafe_ptr()
-                    .bitcast[Scalar[DType.int64]]()
+                    .unsafe_bitcast[Scalar[DType.int64]]()
                     .unsafe_mut_cast[po.mut]()
                     .unsafe_origin_cast[po]()
             )
@@ -322,7 +322,7 @@ struct MultiKeyHashJoinBuilder(Movable):
             build_ptrs.append(
                 bref.view_ro()
                     ._unsafe_ptr()
-                    .bitcast[Scalar[DType.int64]]()
+                    .unsafe_bitcast[Scalar[DType.int64]]()
                     .unsafe_mut_cast[bo.mut]()
                     .unsafe_origin_cast[bo]()
             )
@@ -335,14 +335,14 @@ struct MultiKeyHashJoinBuilder(Movable):
                 p_str_offs.append(
                     pstr.offsets.view_ro()
                         ._unsafe_ptr()
-                        .bitcast[Scalar[DType.int32]]()
+                        .unsafe_bitcast[Scalar[DType.int32]]()
                         .unsafe_mut_cast[pso.mut]()
                         .unsafe_origin_cast[pso]()
                 )
                 p_str_data.append(
                     pstr.data.view_ro()
                         ._unsafe_ptr()
-                        .bitcast[Scalar[DType.uint8]]()
+                        .unsafe_bitcast[Scalar[DType.uint8]]()
                         .unsafe_mut_cast[pso.mut]()
                         .unsafe_origin_cast[pso]()
                 )
@@ -351,14 +351,14 @@ struct MultiKeyHashJoinBuilder(Movable):
                 b_str_offs.append(
                     bstr.offsets.view_ro()
                         ._unsafe_ptr()
-                        .bitcast[Scalar[DType.int32]]()
+                        .unsafe_bitcast[Scalar[DType.int32]]()
                         .unsafe_mut_cast[bso.mut]()
                         .unsafe_origin_cast[bso]()
                 )
                 b_str_data.append(
                     bstr.data.view_ro()
                         ._unsafe_ptr()
-                        .bitcast[Scalar[DType.uint8]]()
+                        .unsafe_bitcast[Scalar[DType.uint8]]()
                         .unsafe_mut_cast[bso.mut]()
                         .unsafe_origin_cast[bso]()
                 )
@@ -385,7 +385,7 @@ struct MultiKeyHashJoinBuilder(Movable):
                 p_dict_idx.append(
                     pdict.indices.view_ro()
                         ._unsafe_ptr()
-                        .bitcast[Scalar[DType.int32]]()
+                        .unsafe_bitcast[Scalar[DType.int32]]()
                         .unsafe_mut_cast[pdo.mut]()
                         .unsafe_origin_cast[pdo]()
                 )
@@ -394,7 +394,7 @@ struct MultiKeyHashJoinBuilder(Movable):
                 b_dict_idx.append(
                     bdict.indices.view_ro()
                         ._unsafe_ptr()
-                        .bitcast[Scalar[DType.int32]]()
+                        .unsafe_bitcast[Scalar[DType.int32]]()
                         .unsafe_mut_cast[bdo.mut]()
                         .unsafe_origin_cast[bdo]()
                 )
@@ -520,22 +520,22 @@ struct MultiKeyHashJoinBuilder(Movable):
         comptime bso = origin_of(self._build_string_keys)
         comptime pdo = origin_of(probe_keys.dict_keys.value())
         comptime bdo = origin_of(self._build_dict_keys)
-        var probe_ptrs = List[UnsafePointer[Scalar[DType.int64], po]]()
-        var build_ptrs = List[UnsafePointer[Scalar[DType.int64], bo]]()
+        var probe_ptrs = List[Pointer[Scalar[DType.int64], po]]()
+        var build_ptrs = List[Pointer[Scalar[DType.int64], bo]]()
         var is_string = List[Bool]()
-        var p_str_offs = List[UnsafePointer[Scalar[DType.int32], pso]]()
-        var p_str_data = List[UnsafePointer[Scalar[DType.uint8], pso]]()
-        var b_str_offs = List[UnsafePointer[Scalar[DType.int32], bso]]()
-        var b_str_data = List[UnsafePointer[Scalar[DType.uint8], bso]]()
+        var p_str_offs = List[Pointer[Scalar[DType.int32], pso]]()
+        var p_str_data = List[Pointer[Scalar[DType.uint8], pso]]()
+        var b_str_offs = List[Pointer[Scalar[DType.int32], bso]]()
+        var b_str_data = List[Pointer[Scalar[DType.uint8], bso]]()
         var is_same_dict = List[Bool]()
-        var p_dict_idx = List[UnsafePointer[Scalar[DType.int32], pdo]]()
-        var b_dict_idx = List[UnsafePointer[Scalar[DType.int32], bdo]]()
+        var p_dict_idx = List[Pointer[Scalar[DType.int32], pdo]]()
+        var b_dict_idx = List[Pointer[Scalar[DType.int32], bdo]]()
         for k in range(n_keys):
             ref pref = probe_keys.int_keys.value()[k]
             probe_ptrs.append(
                 pref.view_ro()
                     ._unsafe_ptr()
-                    .bitcast[Scalar[DType.int64]]()
+                    .unsafe_bitcast[Scalar[DType.int64]]()
                     .unsafe_mut_cast[po.mut]()
                     .unsafe_origin_cast[po]()
             )
@@ -544,7 +544,7 @@ struct MultiKeyHashJoinBuilder(Movable):
             build_ptrs.append(
                 bref.view_ro()
                     ._unsafe_ptr()
-                    .bitcast[Scalar[DType.int64]]()
+                    .unsafe_bitcast[Scalar[DType.int64]]()
                     .unsafe_mut_cast[bo.mut]()
                     .unsafe_origin_cast[bo]()
             )
@@ -557,14 +557,14 @@ struct MultiKeyHashJoinBuilder(Movable):
                 p_str_offs.append(
                     pstr.offsets.view_ro()
                         ._unsafe_ptr()
-                        .bitcast[Scalar[DType.int32]]()
+                        .unsafe_bitcast[Scalar[DType.int32]]()
                         .unsafe_mut_cast[pso.mut]()
                         .unsafe_origin_cast[pso]()
                 )
                 p_str_data.append(
                     pstr.data.view_ro()
                         ._unsafe_ptr()
-                        .bitcast[Scalar[DType.uint8]]()
+                        .unsafe_bitcast[Scalar[DType.uint8]]()
                         .unsafe_mut_cast[pso.mut]()
                         .unsafe_origin_cast[pso]()
                 )
@@ -573,14 +573,14 @@ struct MultiKeyHashJoinBuilder(Movable):
                 b_str_offs.append(
                     bstr.offsets.view_ro()
                         ._unsafe_ptr()
-                        .bitcast[Scalar[DType.int32]]()
+                        .unsafe_bitcast[Scalar[DType.int32]]()
                         .unsafe_mut_cast[bso.mut]()
                         .unsafe_origin_cast[bso]()
                 )
                 b_str_data.append(
                     bstr.data.view_ro()
                         ._unsafe_ptr()
-                        .bitcast[Scalar[DType.uint8]]()
+                        .unsafe_bitcast[Scalar[DType.uint8]]()
                         .unsafe_mut_cast[bso.mut]()
                         .unsafe_origin_cast[bso]()
                 )
@@ -608,7 +608,7 @@ struct MultiKeyHashJoinBuilder(Movable):
                 p_dict_idx.append(
                     pdict.indices.view_ro()
                         ._unsafe_ptr()
-                        .bitcast[Scalar[DType.int32]]()
+                        .unsafe_bitcast[Scalar[DType.int32]]()
                         .unsafe_mut_cast[pdo.mut]()
                         .unsafe_origin_cast[pdo]()
                 )
@@ -617,7 +617,7 @@ struct MultiKeyHashJoinBuilder(Movable):
                 b_dict_idx.append(
                     bdict.indices.view_ro()
                         ._unsafe_ptr()
-                        .bitcast[Scalar[DType.int32]]()
+                        .unsafe_bitcast[Scalar[DType.int32]]()
                         .unsafe_mut_cast[bdo.mut]()
                         .unsafe_origin_cast[bdo]()
                 )

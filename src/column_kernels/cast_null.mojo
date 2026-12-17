@@ -45,8 +45,8 @@ def eval_cast[
 
     @always_inline
     def kernel[w: Int](idx: Int) {col_view, res_view}:
-        var col_ptr = col_view._unsafe_ptr().bitcast[Scalar[from_dtype]]()
-        var res_ptr = res_view._unsafe_ptr().bitcast[Scalar[to_dtype]]()
+        var col_ptr = col_view._unsafe_ptr().unsafe_bitcast[Scalar[from_dtype]]()
+        var res_ptr = res_view._unsafe_ptr().unsafe_bitcast[Scalar[to_dtype]]()
         var values = col_ptr.load[width=w](idx)
         var casted = values.cast[to_dtype]()
         res_ptr.store[width=w](idx, casted)
@@ -424,8 +424,8 @@ def eval_gt_nullable[
 
     @always_inline
     def kernel[w: Int](idx: Int) {var col_view, var res_view, var threshold}:
-        var col_ptr = col_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-        var res_ptr = res_view._unsafe_ptr().bitcast[Scalar[DType.bool]]()
+        var col_ptr = col_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+        var res_ptr = res_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.bool]]()
         var values = col_ptr.load[width=w](idx)
         var mask = values.gt(SIMD[dtype, w](threshold))
         res_ptr.store[width=w](idx, mask)

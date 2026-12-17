@@ -9,7 +9,7 @@ Public surface:
   to_pg_params       — DbValue list -> Postgres bind parameters
   PgPool             — the pooled Postgres connections
 
-Encapsulation: no UnsafePointer crosses any public boundary; no wildcard
+Encapsulation: no Pointer crosses any public boundary; no wildcard
 origins; no unsafe_from_address.
 """
 

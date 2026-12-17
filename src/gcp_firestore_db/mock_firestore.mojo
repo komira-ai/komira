@@ -45,7 +45,7 @@
 # crash-recover) see the SAME durable state, as two clients of one database
 # do.
 #
-# ENCAPSULATION. ZERO UnsafePointer in any signature; ZERO wildcard origins;
+# ENCAPSULATION. ZERO Pointer in any signature; ZERO wildcard origins;
 # ZERO unsafe_from_address. Owned lists of generated `Document`s behind an
 # ArcPointer.
 # =============================================================================

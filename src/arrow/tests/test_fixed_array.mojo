@@ -7,7 +7,8 @@
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
-from std.memory import UnsafePointer, alloc
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 
 from containers.slab import Slab
 from arrow.column import Column
@@ -29,9 +30,9 @@ struct TrackedValue(Movable):
     This is only used in tests where the counter lives in the test function scope.
     """
     var _id: Int
-    var _counter: UnsafePointer[Int, MutUntrackedOrigin]
+    var _counter: Pointer[Int, MutUntrackedOrigin]
 
-    def __init__(out self, id: Int, counter: UnsafePointer[Int, MutUntrackedOrigin]):
+    def __init__(out self, id: Int, counter: Pointer[Int, MutUntrackedOrigin]):
         self._id = id
         self._counter = counter
 
@@ -54,12 +55,12 @@ struct TrackedValue(Movable):
 # Helper: create a counter pointer for TrackedValue tests
 # =============================================================================
 
-def _alloc_counter() -> UnsafePointer[Int, MutUntrackedOrigin]:
+def _alloc_counter() -> Pointer[Int, MutUntrackedOrigin]:
     """Allocate a counter on the heap, initialized to 0.
 
     Returns: pointer to Int. Caller must free it.
     """
-    var ptr = alloc[Int](1)
+    var ptr = unsafe_alloc[Int](1)
     # SAFETY: ptr points to one Int slot. Initialize to 0.
     ptr.unsafe_write(0)
     return ptr

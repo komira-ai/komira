@@ -20,10 +20,13 @@
 //! `<stdint.h>`, the version macros, the opaque handle typedef and one prototype
 //! per row, in the golden's order.
 //!
-//! Types are compared as written, after dropping blanks, with an
-//! `UnsafePointer[T, <origin>...]` reduced to `UnsafePointer[T]` and an
-//! `OpaquePointer[...]` or `UnsafePointer[NoneType]` to `OpaquePointer`: the
-//! origin is a lifetime of the Mojo side and has no C spelling.
+//! Types are compared as written, after dropping blanks, with a
+//! `Pointer[T, <origin>...]` reduced to `Pointer[T]` and an
+//! `OpaquePointer[...]` or `Pointer[NoneType]` to `OpaquePointer`: the
+//! origin is a lifetime of the Mojo side and has no C spelling. `MutPointer`,
+//! `ImmPointer` and `UnsafePointer` (Mojo 1.1's other name for `Pointer`) are
+//! read as `Pointer`, and `MutOpaquePointer` and `ImmOpaquePointer` as
+//! `OpaquePointer`, in the source and in the golden alike.
 //!
 //! A golden may also list constants, rows `constant<TAB>NAME<TAB>VALUE<TAB>since`
 //! (NAME starts with `KOMIRA_`, VALUE is a decimal integer). They become
@@ -35,12 +38,12 @@
 //!
 //! `CStr` (`const char *`) and `ConstBytes` (`const uint8_t *`) are named types
 //! like `Handle`: a source that uses one must declare it as
-//! `comptime CStr = UnsafePointer[UInt8, ...]` at the top level, and a
+//! `comptime CStr = Pointer[UInt8, ...]` at the top level, and a
 //! declaration that is any other type is a finding.
 //!
 //! `ArrowStream` (`struct ArrowArrayStream *`) is a named type of the same kind:
 //! a source that uses it must declare `comptime ArrowStream =
-//! UnsafePointer[CArrowArrayStream, ...]` at the top level. When any golden row
+//! Pointer[CArrowArrayStream, ...]` at the top level. When any golden row
 //! uses `ArrowStream` (as a return, an argument or inside a pointer), the header
 //! carries, after the handle typedef and before the prototypes, the Arrow C Data
 //! Interface (`ArrowSchema`, `ArrowArray`) and C Stream Interface
@@ -184,6 +187,23 @@ fn indexTop(s: []const u8, c: u8) ?usize {
     return null;
 }
 
+/// The spellings of an opaque pointer type, each with its parameters.
+const opaque_heads = [_][]const u8{ "OpaquePointer[", "MutOpaquePointer[", "ImmOpaquePointer[" };
+
+/// The spellings of a typed pointer: `Pointer`, its aliases, and
+/// `UnsafePointer`, Mojo 1.1's other name for it.
+const pointer_heads = [_][]const u8{ "Pointer[", "MutPointer[", "ImmPointer[", "UnsafePointer[" };
+
+/// The parameters of a typed pointer spelled without blanks, `s` being
+/// `<head>...]` for a head of `pointer_heads`; null for any other type.
+fn pointerInner(s: []const u8) ?[]const u8 {
+    if (!std.mem.endsWith(u8, s, "]")) return null;
+    for (pointer_heads) |h| {
+        if (std.mem.startsWith(u8, s, h)) return s[h.len .. s.len - 1];
+    }
+    return null;
+}
+
 /// The canonical spelling of a Mojo type (see the module comment).
 pub fn canonType(a: Alloc, raw: []const u8) Alloc.Error![]const u8 {
     var buf = std.ArrayList(u8).empty;
@@ -191,9 +211,12 @@ pub fn canonType(a: Alloc, raw: []const u8) Alloc.Error![]const u8 {
         if (c != ' ' and c != '\t' and c != '\r') try buf.append(a, c);
     }
     const s = buf.items;
-    if (std.mem.startsWith(u8, s, "OpaquePointer[") and std.mem.endsWith(u8, s, "]")) return "OpaquePointer";
-    if (std.mem.startsWith(u8, s, "UnsafePointer[") and std.mem.endsWith(u8, s, "]")) {
-        const inner = s["UnsafePointer[".len .. s.len - 1];
+    if (std.mem.endsWith(u8, s, "]")) {
+        for (opaque_heads) |h| {
+            if (std.mem.startsWith(u8, s, h)) return "OpaquePointer";
+        }
+    }
+    if (pointerInner(s)) |inner| {
         const parts = try splitTop(a, inner, ',');
         var pointee: []const u8 = parts[0];
         for (parts) |p| {
@@ -204,7 +227,7 @@ pub fn canonType(a: Alloc, raw: []const u8) Alloc.Error![]const u8 {
         }
         const c = try canonType(a, pointee);
         if (std.mem.eql(u8, c, "NoneType")) return "OpaquePointer";
-        return std.fmt.allocPrint(a, "UnsafePointer[{s}]", .{c});
+        return std.fmt.allocPrint(a, "Pointer[{s}]", .{c});
     }
     return buf.toOwnedSlice(a);
 }
@@ -243,8 +266,8 @@ pub fn cValueType(a: Alloc, canon: []const u8) (Alloc.Error || error{UnknownType
     for (scalar_map) |m| {
         if (std.mem.eql(u8, canon, m[0])) return m[1];
     }
-    if (std.mem.startsWith(u8, canon, "UnsafePointer[") and std.mem.endsWith(u8, canon, "]")) {
-        const c = try cValueType(a, canon["UnsafePointer[".len .. canon.len - 1]);
+    if (std.mem.startsWith(u8, canon, "Pointer[") and std.mem.endsWith(u8, canon, "]")) {
+        const c = try cValueType(a, canon["Pointer[".len .. canon.len - 1]);
         if (std.mem.endsWith(u8, c, "*")) return std.fmt.allocPrint(a, "{s}*", .{c});
         return std.fmt.allocPrint(a, "{s} *", .{c});
     }
@@ -342,9 +365,9 @@ const NamedAlias = struct {
 };
 
 const named_aliases = [_]NamedAlias{
-    .{ .name = "CStr", .canon = "UnsafePointer[UInt8]", .reason = "the header makes it a pointer to const" },
-    .{ .name = "ConstBytes", .canon = "UnsafePointer[UInt8]", .reason = "the header makes it a pointer to const" },
-    .{ .name = "ArrowStream", .canon = "UnsafePointer[CArrowArrayStream]", .reason = "the header makes it a pointer to struct ArrowArrayStream" },
+    .{ .name = "CStr", .canon = "Pointer[UInt8]", .reason = "the header makes it a pointer to const" },
+    .{ .name = "ConstBytes", .canon = "Pointer[UInt8]", .reason = "the header makes it a pointer to const" },
+    .{ .name = "ArrowStream", .canon = "Pointer[CArrowArrayStream]", .reason = "the header makes it a pointer to struct ArrowArrayStream" },
 };
 
 fn usesType(s: Sig, name: []const u8) bool {

@@ -6,7 +6,7 @@
 # a search-side consumer (`log_index`). It is the POD-returning,
 # inspectable twin of the text drain: it carries the record's scalars PLUS the
 # already-interpolated `message` String PLUS the already-decoded arg key=value
-# pairs — all OWNED (no arena reference, no `UnsafePointer`, no wildcard origin
+# pairs — all OWNED (no arena reference, no `Pointer`, no wildcard origin
 # crosses the engine boundary).
 #
 # WHY THIS SHAPE:

@@ -23,7 +23,7 @@
 #
 # Remediation: replace each wildcard with one of
 #   * a typed `ref [origin] T` return / parameter,
-#   * a private `UnsafePointer[T, concrete_origin]` field + `# SAFETY:`
+#   * a private `Pointer[T, concrete_origin]` field + `# SAFETY:`
 #     comment (inside a single struct only),
 #   * a byte-view (`ByteView` / `ByteViewMut`) + typed scalar reads/writes.
 #
@@ -289,7 +289,7 @@ def _concat_columns[
     RecordBatch owners keep their exclusivity distinct per Mojo's lifetime
     checker.
 
-    Inputs are borrowed as `ref [o] Column`, so no `UnsafePointer`
+    Inputs are borrowed as `ref [o] Column`, so no `Pointer`
     crosses the module boundary; the copy walks AlignedBuffers via
     origin-tied views.
 
@@ -1255,7 +1255,7 @@ def concat_record_batches_nway(
 
     # Drop all source batches.
     for b_idx in range(n_batches):
-        UnsafePointer(to=batches.get_mut_interior(b_idx)).unsafe_deinit_pointee()
+        Pointer(to=batches.get_mut_interior(b_idx)).unsafe_deinit_pointee()
     batches.set_len_unchecked(0)
     _ = batches^
 

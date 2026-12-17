@@ -21,7 +21,7 @@
 # =============================================================================
 
 from std.ffi import OwnedDLHandle, RTLD, external_call
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.sys import size_of
 
 from ._cabi import (
@@ -47,7 +47,7 @@ def open_library(path: String) raises -> Word:
     # SAFETY: one heap slot for the handle, re-originated untracked because it
     # outlives every Mojo scope: it is never freed once written (the file
     # header says why). On a failed open the slot is freed unwritten.
-    var lib = alloc[OwnedDLHandle](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var lib = unsafe_alloc[OwnedDLHandle](1).unsafe_origin_cast[MutUntrackedOrigin]()
     try:
         lib.unsafe_write(OwnedDLHandle(path, RTLD.NOW | RTLD.LOCAL))
     except e:
@@ -55,20 +55,20 @@ def open_library(path: String) raises -> Word:
         raise Error("UDF_RUNTIME_OPEN_FAILED: " + path + ": " + String(e))
     if not lib[].check_symbol(INIT_SYMBOL):
         raise Error("UDF_RUNTIME_MISSING_SYMBOL: " + path + " has no " + INIT_SYMBOL)
-    return Word(lib.bitcast[NoneType]())
+    return Word(lib.unsafe_bitcast[NoneType]())
 
 
 def init_runtime(lib: Word, host: Word, rt_slot: Word, err: Word) -> Word:
     """Call the init export; the table, or NULL with `err` filled."""
     # SAFETY: `lib` is open_library's live slot; the three arguments are arena
     # blocks of the sizes the C prototype names.
-    return Word(lib.p.bitcast[OwnedDLHandle]()[].call[INIT_SYMBOL, Void](host.p, rt_slot.p, err.p))
+    return Word(lib.p.unsafe_bitcast[OwnedDLHandle]()[].call[INIT_SYMBOL, Void](host.p, rt_slot.p, err.p))
 
 
 def slot_value(slot: Word) -> Word:
     """The pointer a runtime wrote into an out-slot (`komira_udf_xxx** out`)."""
     # SAFETY: `slot` is an 8-byte arena block.
-    return Word(slot.p.bitcast[Void]()[])
+    return Word(slot.p.unsafe_bitcast[Void]()[])
 
 
 # --- the table ------------------------------------------------------------------
@@ -79,8 +79,8 @@ def slot_value(slot: Word) -> Word:
 # optional entry, is read only after memory_report_present.
 
 
-def _tbl(t: Word) -> UnsafePointer[CUdfRuntime, MutUntrackedOrigin]:
-    return t.p.bitcast[CUdfRuntime]()
+def _tbl(t: Word) -> Pointer[CUdfRuntime, MutUntrackedOrigin]:
+    return t.p.unsafe_bitcast[CUdfRuntime]()
 
 
 def table_abi(t: Word) -> UInt32:
@@ -223,14 +223,14 @@ def new_caps(mut arena: _Arena, fill: UInt8 = 0) -> Word:
     # SAFETY: a zeroed arena block of the struct's size, written in place.
     if fill != 0:
         for i in range(size_of[CUdfCapabilities]()):
-            b.bitcast[UInt8]()[i] = fill
-    var c = b.bitcast[CUdfCapabilities]()
+            b.unsafe_bitcast[UInt8]()[i] = fill
+    var c = b.unsafe_bitcast[CUdfCapabilities]()
     c[].struct_size = size_of[CUdfCapabilities]()
-    return Word(c.bitcast[NoneType]())
+    return Word(c.unsafe_bitcast[NoneType]())
 
 
 def read_caps(c: Word) -> CapsText:
-    var p = c.p.bitcast[CUdfCapabilities]()
+    var p = c.p.unsafe_bitcast[CUdfCapabilities]()
     var w: List[UInt32] = [
         p[].max_descriptor_version, p[].shapes, p[].devices, p[].features, p[].udf_class,
     ]
@@ -255,7 +255,7 @@ def new_spec(
 ) -> Word:
     """A komira_udf_spec; its code objects are `roles[i]` with sha256
     `digests[i]` (32 bytes each) under `code_root`."""
-    var s = arena.bytes(size_of[CUdfSpec]()).bitcast[CUdfSpec]()
+    var s = arena.bytes(size_of[CUdfSpec]()).unsafe_bitcast[CUdfSpec]()
     s[].struct_size = size_of[CUdfSpec]()
     s[].shape = Int32(shape)
     s[].form = form
@@ -263,7 +263,7 @@ def new_spec(
     s[].descriptor_version = descriptor_version
     var d = arena.bytes(len(descriptor))
     for i in range(len(descriptor)):
-        d.bitcast[UInt8]()[i] = descriptor[i]
+        d.unsafe_bitcast[UInt8]()[i] = descriptor[i]
     s[].descriptor = d
     s[].descriptor_len = len(descriptor)
     s[].args = args.p
@@ -281,24 +281,24 @@ def new_spec(
         var r = arena.bytes(8 * n)
         var d32 = arena.bytes(32 * n)
         for i in range(n):
-            r.bitcast[Void]()[i] = arena.cstr(roles[i])
+            r.unsafe_bitcast[Void]()[i] = arena.cstr(roles[i])
             for k in range(32):
-                d32.bitcast[UInt8]()[32 * i + k] = digests[i][k] if k < len(digests[i]) else 0
+                d32.unsafe_bitcast[UInt8]()[32 * i + k] = digests[i][k] if k < len(digests[i]) else 0
         s[].code_roles = r
         s[].code_sha256 = d32
-    return Word(s.bitcast[NoneType]())
+    return Word(s.unsafe_bitcast[NoneType]())
 
 
 def new_call(mut arena: _Arena, deadline_ns: Int64, call_id: Int64, cancel: Bool) -> Word:
     """A komira_udf_call whose cancel flag is already set when `cancel`."""
     var flag = arena.bytes(8)
-    flag.bitcast[Int32]()[] = 1 if cancel else 0
-    var c = arena.bytes(size_of[CUdfCall]()).bitcast[CUdfCall]()
+    flag.unsafe_bitcast[Int32]()[] = 1 if cancel else 0
+    var c = arena.bytes(size_of[CUdfCall]()).unsafe_bitcast[CUdfCall]()
     c[].struct_size = size_of[CUdfCall]()
     c[].deadline_ns = deadline_ns
     c[].call_id = call_id
     c[].cancel = flag
-    return Word(c.bitcast[NoneType]())
+    return Word(c.unsafe_bitcast[NoneType]())
 
 
 def pipe_call(mut arena: _Arena, pipe: Word, outer: Word) -> Word:
@@ -317,7 +317,7 @@ def word_array(mut arena: _Arena, words: List[Word]) -> Word:
     # SAFETY: a zeroed arena block of one pointer per word.
     var p = arena.bytes(8 * len(words))
     for i in range(len(words)):
-        p.bitcast[Void]()[i] = words[i].p
+        p.unsafe_bitcast[Void]()[i] = words[i].p
     return Word(p)
 
 
@@ -326,7 +326,7 @@ def read_words(p: Word, n: Int) -> List[Int64]:
     # SAFETY: `p` is an arena block of n or more Int64s.
     var out = List[Int64]()
     for i in range(n):
-        out.append(p.p.bitcast[Int64]()[i])
+        out.append(p.p.unsafe_bitcast[Int64]()[i])
     return out^
 
 
@@ -359,7 +359,7 @@ def time_calls_mt(
 def cancel_flag_of(call: Word) -> Word:
     """The cancel flag of `call` (an arena block new_call allocated)."""
     # SAFETY: `call` is a CUdfCall block new_call filled.
-    return Word(call.p.bitcast[CUdfCall]()[].cancel)
+    return Word(call.p.unsafe_bitcast[CUdfCall]()[].cancel)
 
 
 def cancel_value(call: Word) -> Bool:
@@ -367,4 +367,4 @@ def cancel_value(call: Word) -> Bool:
     the time the call returned)."""
     # SAFETY: `call` is a CUdfCall block new_call filled; its flag an arena
     # block of 8 bytes, written by the host's release store only.
-    return Word(call.p.bitcast[CUdfCall]()[].cancel).p.bitcast[Int32]()[] != 0
+    return Word(call.p.unsafe_bitcast[CUdfCall]()[].cancel).p.unsafe_bitcast[Int32]()[] != 0

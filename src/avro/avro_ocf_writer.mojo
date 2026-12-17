@@ -32,7 +32,7 @@
 # reader -> assert equality, across all 6 codecs.
 #
 # Encapsulation: public API takes a borrowed RecordBatch + a path / returns
-# owned List[UInt8]. No UnsafePointer crosses any module boundary.
+# owned List[UInt8]. No Pointer crosses any module boundary.
 # =============================================================================
 
 from std.time import perf_counter_ns
@@ -175,7 +175,7 @@ struct _EncodedBlocks(Movable):
     and consumed by `_finalize_blocks_serial` / `_finalize_blocks_parallel`.
 
     Fields wrapped in `Optional[...]` so the consumer can `.take()` each one
-    out without a partial move through UnsafePointer. After both `.take()`
+    out without a partial move through Pointer. After both `.take()`
     calls the struct drops with None-state
     payloads (no double-free)."""
     var raw_blocks: Optional[Slab[List[UInt8]]]
@@ -271,7 +271,7 @@ def _finalize_blocks_serial(
     Used when no dispatcher is available (test fixtures, library callers
     without a EngineContext). Returns the flush-phase nanos for timing."""
     var t_flush_ns = 0
-    # Extract slabs via Optional.take (never a partial move via UnsafePointer).
+    # Extract slabs via Optional.take (never a partial move via Pointer).
     var raw_blocks = encoded.raw_blocks.take()
     var object_counts = encoded.object_counts.take()
     _ = encoded^
@@ -316,7 +316,7 @@ def _finalize_blocks_parallel[disp_o: Origin[mut=True]](
     raw-frame fast path as the serial finalize (no per-block compress; the
     per-byte memcpy isn't worth the dispatch overhead)."""
     var t_flush_ns = 0
-    # Extract slabs via Optional.take (never a partial move via UnsafePointer).
+    # Extract slabs via Optional.take (never a partial move via Pointer).
     var raw_blocks = encoded.raw_blocks.take()
     var object_counts = encoded.object_counts.take()
     _ = encoded^

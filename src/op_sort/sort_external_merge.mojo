@@ -209,7 +209,7 @@ struct RunMergeComparator(LoserTreeComparator):
 
     Non-Movable: Slab[RunCursor] is not Copyable and the LoserTree API
     only ever borrows `mut cmp`, never moves it, so Movable would be
-    gratuitous (and would force us back to UnsafePointer for the cursors).
+    gratuitous (and would force us back to Pointer for the cursors).
     """
 
     var _cursors: Slab[RunCursor]
@@ -337,7 +337,7 @@ def k_way_merge_cursors(
     the caller.
 
     All cursor storage moves into the `RunMergeComparator` (Slab). No
-    UnsafePointer crosses a module boundary. Stability: ties broken by lower
+    Pointer crosses a module boundary. Stability: ties broken by lower
     stream index winning (the comparator's `is_less` final clause), so feeding
     runs in a deterministic order reproduces a stable global sort.
 

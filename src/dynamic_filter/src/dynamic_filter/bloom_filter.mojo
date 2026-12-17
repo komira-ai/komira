@@ -29,15 +29,15 @@
 # xxHash64 spec: https://github.com/Cyan4973/xxHash/blob/dev/doc/xxhash_spec.md
 # Parquet spec: https://github.com/apache/parquet-format/blob/master/BloomFilter.md
 #
-# SAFETY: Functions in this module take UnsafePointer[UInt8] and
-# UnsafePointer[UInt32] for raw byte-level access to bloom filter blocks.
+# SAFETY: Functions in this module take Pointer[UInt8] and
+# Pointer[UInt32] for raw byte-level access to bloom filter blocks.
 # The SBBF format requires direct word-level reads/writes into 32-byte
 # blocks. Raw pointers are required for the bitwise hash probing logic.
 # =============================================================================
 
 
 from atomic_alias import AtomicU32
-from std.memory import unsafe_memcpy, unsafe_memset, alloc
+from std.memory import unsafe_memcpy, unsafe_memset
 from std.sys import simd_width_of
 
 from byte_buffer.owned_aligned_buffer import OwnedAlignedBuffer
@@ -194,7 +194,7 @@ def _xxh_avalanche(h: UInt64) -> UInt64:
 
 
 @always_inline
-def _read_u64_le(data: UnsafePointer[UInt8, _], offset: Int) -> UInt64:
+def _read_u64_le(data: Pointer[UInt8, _], offset: Int) -> UInt64:
     """Read an 8-byte little-endian u64. Unaligned-safe (byte-wise OR)."""
     # SAFETY: caller asserts offset+8 <= length. Bytewise OR avoids
     # alignment / aliasing assumptions; LLVM constant-folds + vectorizes.
@@ -212,7 +212,7 @@ def _read_u64_le(data: UnsafePointer[UInt8, _], offset: Int) -> UInt64:
 
 
 @always_inline
-def _read_u32_le(data: UnsafePointer[UInt8, _], offset: Int) -> UInt32:
+def _read_u32_le(data: Pointer[UInt8, _], offset: Int) -> UInt32:
     """Read a 4-byte little-endian u32. Unaligned-safe."""
     var p = data + offset
     return (
@@ -224,7 +224,7 @@ def _read_u32_le(data: UnsafePointer[UInt8, _], offset: Int) -> UInt32:
 
 
 @always_inline
-def xxhash64(data: UnsafePointer[UInt8, _], length: Int) -> UInt64:
+def xxhash64(data: Pointer[UInt8, _], length: Int) -> UInt64:
     """Compute xxHash64(seed=0) of `length` bytes at `data`.
 
     Spec-compliant per
@@ -324,7 +324,7 @@ def xxhash64_int64(value: Int64) -> UInt64:
 
 
 @always_inline
-def _fnv1a_hash(data: UnsafePointer[UInt8, _], length: Int) -> UInt64:
+def _fnv1a_hash(data: Pointer[UInt8, _], length: Int) -> UInt64:
     """FNV-1a 64-bit hash. LEGACY — use xxhash64 for new code.
 
     Args:
@@ -518,7 +518,7 @@ def _block_insert_atomic[
     # is 64-byte aligned by `OwnedAlignedBuffer`, so each u32 word is naturally
     # aligned and its CAS is a single uncontended-fast-path atomic on every
     # supported target.
-    var wp = block_view._unsafe_ptr().bitcast[Scalar[DType.uint32]]()
+    var wp = block_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint32]]()
     for w in range(WORDS_PER_BLOCK):
         var m = mask_vec[w]
         while True:
@@ -686,7 +686,7 @@ struct BloomFilter(Movable):
 
     @staticmethod
     def from_bytes(
-        raw: UnsafePointer[UInt8, _],
+        raw: Pointer[UInt8, _],
         num_bytes: Int,
         hash_family: HashFamily = HashFamily.xxhash64(),
     ) -> BloomFilter:
@@ -751,7 +751,7 @@ struct BloomFilter(Movable):
 
     @always_inline
     def hash_bytes(
-        self, data: UnsafePointer[UInt8, _], length: Int
+        self, data: Pointer[UInt8, _], length: Int
     ) -> UInt64:
         """Hash bytes: xxHash64 on an XXHASH64 filter, else FNV-1a (FIBONACCI_JOIN too).
 
@@ -844,7 +844,7 @@ struct BloomFilter(Movable):
             self.insert_int64(value)
 
     def insert_bytes(
-        mut self, data: UnsafePointer[UInt8, _], length: Int
+        mut self, data: Pointer[UInt8, _], length: Int
     ):
         """Insert a byte array value into the filter.
 
@@ -918,7 +918,7 @@ struct BloomFilter(Movable):
         return self.might_contain_int64(value)
 
     def might_contain_bytes(
-        self, data: UnsafePointer[UInt8, _], length: Int
+        self, data: Pointer[UInt8, _], length: Int
     ) -> Bool:
         """Check if a byte array value MIGHT be in the set.
 
@@ -978,8 +978,8 @@ struct BloomFilter(Movable):
         # before the implicit return.
         var dst_view = self.data.view_mut()
         var src_view = other.data.view_ro()
-        var dst_u64 = dst_view._unsafe_ptr().bitcast[Scalar[DType.uint64]]()
-        var src_u64 = src_view._unsafe_ptr().bitcast[Scalar[DType.uint64]]()
+        var dst_u64 = dst_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint64]]()
+        var src_u64 = src_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint64]]()
         var u64_start = byte_start // 8
         var u64_count = byte_len // 8
         var simd_end = (u64_count // W) * W

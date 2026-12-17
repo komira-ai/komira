@@ -155,17 +155,17 @@ reasons behind the pointer rules are in
 holds M1 and M4 to M8.
 
 - **M1 BLOCK.** No pointer type in a public API. No public `fn`, `def` or struct field takes or
-  returns `UnsafePointer`, `Pointer[`, or an alias that resolves to one. Expose values,
-  `ref [origin] T`, `ByteView`, `OwnedPointer[T]`, or `ArcPointer[T]`.
+  returns `Pointer[` (Mojo 1.1 also spells it `UnsafePointer`), or an alias that resolves to one.
+  Expose values, `ref [origin] T`, `ByteView`, `OwnedPointer[T]`, or `ArcPointer[T]`.
 - **M2 SHOULD.** Prefer, in order: no pointer, `OwnedPointer`, `ArcPointer` (shared ownership only),
-  then a concrete-origin `UnsafePointer` inside a body or a private signature.
-- **M3 BLOCK.** Every `UnsafePointer` carries an adjacent `# SAFETY:` comment with a real soundness
+  then a concrete-origin `Pointer` inside a body or a private signature.
+- **M3 BLOCK.** Every `Pointer` carries an adjacent `# SAFETY:` comment with a real soundness
   argument and a concrete origin.
 - **M4 BLOCK.** Banned outside a module's FFI internals: `MutAnyOrigin`, `ImmutAnyOrigin`,
   `MutExternalOrigin`, `MutUntrackedOrigin`.
 - **M5 BLOCK.** Banned: `unsafe_from_address=`.
 - **M6 BLOCK.** Banned: moving a field out through a pointer
-  (`UnsafePointer(to=x.f).take_pointee()`). Use `Optional.take()`, `OwnedPointer.into_inner()`,
+  (`Pointer(to=x.f).unsafe_take_pointee()`). Use `Optional.take()`, `OwnedPointer.into_inner()`,
   `swap`, `List.pop()`, or `Slab.take_slot_*`.
 - **M7 BLOCK.** Banned: stdlib `parallelize[`. Use a `ParallelDispatch` or `fork_join_shared` from
   `komira_core`.

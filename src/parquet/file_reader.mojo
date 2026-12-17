@@ -26,7 +26,7 @@
 # maps the file once and lends out views of the mapping; any other reads each
 # range through `fs.read_at`.
 #
-# Pointer discipline: no `UnsafePointer` in any public signature and no
+# Pointer discipline: no `Pointer` in any public signature and no
 # wildcard origin.
 # =============================================================================
 
@@ -434,7 +434,7 @@ struct _ParquetFileReaderImpl[FS: FileSystem](Movable):
           * `_fs` — `self._fs.clone()`, so each clone keeps its own FS
             handle.
 
-        No wildcard origin, no UnsafePointer crosses a module boundary.
+        No wildcard origin, no Pointer crosses a module boundary.
         `ArcPointer`'s refcount is atomic.
         """
         var mmap_share: Optional[ArcPointer[MmapRegion]]

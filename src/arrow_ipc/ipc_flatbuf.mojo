@@ -65,7 +65,7 @@
 #     no origin-tangle.
 #
 # Encapsulation invariants:
-#   - NO `UnsafePointer` in any public method signature.
+#   - NO `Pointer` in any public method signature.
 #   - NO wildcard origins.
 #   - MmapAlignedBuffer internal use respects same-file/typed-ptr disciplines.
 #
@@ -642,7 +642,7 @@ struct FlatbufWriter(Movable):
 # **Origin discipline**: the reader carries a `Pointer[MmapAlignedBuffer,
 # origin]` so the borrowed buffer's lifetime tracks through reads.
 # Returned `String` instances are OWNED COPIES of the byte data — no
-# UnsafePointer leaks across the public surface.
+# Pointer leaks across the public surface.
 # =============================================================================
 
 
@@ -778,7 +778,7 @@ struct FlatbufReader[bo: Origin[mut=False]](Copyable, Movable):
 
         Layout at target: `[u32 length, bytes[length], 0x00 null, pad]`.
         Returns an owned String (copy of the byte data). No
-        UnsafePointer leaks.
+        Pointer leaks.
         """
         var target = self.read_offset_u32(slot_pos)
         return self.read_string_at(target)
@@ -793,7 +793,7 @@ struct FlatbufReader[bo: Origin[mut=False]](Copyable, Movable):
             )
         var data_pos = length_pos + 4
         self._check_bounds(data_pos, length)
-        # Copy bytes into a String. Avoids UnsafePointer leak.
+        # Copy bytes into a String. Avoids Pointer leak.
         var bytes = List[UInt8]()
         bytes.reserve(length + 1)
         for i in range(length):
@@ -2072,7 +2072,7 @@ def write_schema(
 # =============================================================================
 #
 # Symmetric reader entry points. Each returns a small descriptor
-# struct that owns its data (no UnsafePointer leaks).
+# struct that owns its data (no Pointer leaks).
 # =============================================================================
 
 
@@ -3684,7 +3684,7 @@ def write_ipc_message(
     yields the output buffer).
 
     Body bytes are written as a Span<UInt8> with read-only access;
-    no UnsafePointer leak.
+    no Pointer leak.
     """
     # NOTE: this writer goes FORWARD (unlike FlatbufWriter's back-to-front
     # core discipline). We use MmapAlignedBuffer.write_u8_at at increasing

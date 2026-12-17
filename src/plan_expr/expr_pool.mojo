@@ -8,7 +8,7 @@
 # The pool is owned by
 # the plan compiler (or the test harness's stack); it outlives every source,
 # sink, and worker by construction. Hooks carry a non-owning
-# `UnsafePointer[ExprPool]`. Refcounting is pure overhead.
+# `Pointer[ExprPool]`. Refcounting is pure overhead.
 #
 # Storage: `Slab[Expr]` because `Expr` is Movable-only (owns
 # OwnedPointer children). `List[Expr]` will not compile against Mojo's
@@ -28,7 +28,7 @@ struct ExprPool(Movable, Sized):
     """Append-only registry mapping ExprId -> Expr.
 
     Built once by the plan compiler, then shared read-only across workers
-    through a non-owning `UnsafePointer[ExprPool]` threaded through
+    through a non-owning `Pointer[ExprPool]` threaded through
     `LoweredSourceHooks`. The append-only invariant is what makes the
     read-only sharing safe -- ExprIds never become stale once handed
     out, and no slot is ever mutated or destroyed except by pool teardown.

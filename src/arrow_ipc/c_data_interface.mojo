@@ -11,7 +11,7 @@
 #     Mojo heap. The consumer MUST call release before dropping the
 #     struct.
 #   - All pointer fields in the structs (name, format, buffers, children)
-#     are `UnsafePointer[UInt8, MutExternalOrigin]` because (a) the C
+#     are `Pointer[UInt8, MutExternalOrigin]` because (a) the C
 #     ABI does not speak Mojo origins; (b) the ABI's own lifetime
 #     contract (release callback) replaces Mojo's compile-time tracking.
 #   - Caller promises the Mojo-owned backing buffers outlive the
@@ -48,7 +48,8 @@
 # heap-byte defect this replaced.
 # =============================================================================
 
-from std.memory import alloc, bitcast, unsafe_memcpy
+from std.memory import bitcast, unsafe_memcpy
+from std.memory.alloc import unsafe_alloc
 from std.sys import size_of
 
 from arrow.arrow_types import ArrowType
@@ -57,11 +58,11 @@ from arrow.primitive_array import PrimitiveArray
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
-    """A NULL typed pointer (replaces the b2-removed `UnsafePointer[T, o]()`
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
+    """A NULL typed pointer (replaces the b2-removed `Pointer[T, o]()`
     null ctor).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
     # bare pointer (the non-null-pointer layout guarantee); `None` is
     # the all-zero (NULL) bit pattern. Replaces the removed null ctor with
     # NO `unsafe_from_address=Int(0)`. Used for FFI NULL sentinels/args
@@ -73,17 +74,17 @@ def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
     # migration to a concrete origin is a separate effort, OUT OF SCOPE for
     # the b2 null-ctor unblock.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 # =============================================================================
 # NULL TESTS AT THE C ABI BOUNDARY — and why they are not `Bool(ptr)`
 # =============================================================================
 #
-# `Bool(UnsafePointer)` is deprecated: "UnsafePointer is non-null by design, so
+# `Bool(Pointer)` is deprecated: "Pointer is non-null by design, so
 # Bool(ptr) is no longer meaningful. To model a null pointer, use
-# `Optional[UnsafePointer[...]]`."
+# `Optional[Pointer[...]]`."
 #
 # ⚠ THE SUGGESTED MIGRATION IS INAPPLICABLE HERE, AND SILENTLY SO. `Optional`
 # models OUR optionality. Every pointer in a CArrowSchema / CArrowArray is a
@@ -100,7 +101,7 @@ def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
 
 
 @always_inline
-def _is_null[T: AnyType, o: Origin](p: UnsafePointer[T, o]) -> Bool:
+def _is_null[T: AnyType, o: Origin](p: Pointer[T, o]) -> Bool:
     """True iff `p` is the C NULL pointer.
 
     # SAFETY: FFI boundary. The address is only COMPARED, never dereferenced;
@@ -112,7 +113,7 @@ def _is_null[T: AnyType, o: Origin](p: UnsafePointer[T, o]) -> Bool:
 
 
 @always_inline
-def _non_null[T: AnyType, o: Origin](p: UnsafePointer[T, o]) -> Bool:
+def _non_null[T: AnyType, o: Origin](p: Pointer[T, o]) -> Bool:
     """True iff `p` is a non-NULL pointer. See `_is_null`."""
     return Int(p) != 0
 
@@ -159,7 +160,7 @@ struct CArrowSchema(Movable):
     in it is the address of `_release_schema`.
     """
 
-    # SAFETY: ALL UnsafePointer fields in CArrowSchema and CArrowArray are
+    # SAFETY: ALL Pointer fields in CArrowSchema and CArrowArray are
     # REQUIRED by the Arrow C Data Interface spec. The struct layout must
     # match the C ABI exactly (raw pointers, not smart pointers). These
     # cannot use OwnedPointer/ArcPointer because:
@@ -167,15 +168,15 @@ struct CArrowSchema(Movable):
     # 2. The release callback (function pointer) manages ownership.
     # 3. Cross-language interop (Python/PyArrow) requires exact C layout.
 
-    var format: UnsafePointer[Int8, MutUntrackedOrigin]
+    var format: Pointer[Int8, MutUntrackedOrigin]
     """Mandatory. A null-terminated, UTF8-encoded string describing the
     data type. Must not be null."""
 
-    var name: UnsafePointer[Int8, MutUntrackedOrigin]
+    var name: Pointer[Int8, MutUntrackedOrigin]
     """Optional. A null-terminated, UTF8-encoded string giving the field
     name. May be null."""
 
-    var metadata: UnsafePointer[Int8, MutUntrackedOrigin]
+    var metadata: Pointer[Int8, MutUntrackedOrigin]
     """Optional. Binary-encoded key-value metadata in Arrow's metadata
     format. May be null."""
 
@@ -185,21 +186,21 @@ struct CArrowSchema(Movable):
     var n_children: Int64
     """The number of child schemas (for nested types)."""
 
-    var children: UnsafePointer[
-        UnsafePointer[CArrowSchema, MutUntrackedOrigin], MutUntrackedOrigin
+    var children: Pointer[
+        Pointer[CArrowSchema, MutUntrackedOrigin], MutUntrackedOrigin
     ]
     """Pointer to an array of n_children pointers to child CArrowSchema."""
 
-    var dictionary: UnsafePointer[CArrowSchema, MutUntrackedOrigin]
+    var dictionary: Pointer[CArrowSchema, MutUntrackedOrigin]
     """Optional. Points to the dictionary value type schema for
     dictionary-encoded arrays. Null if not dictionary-encoded."""
 
-    var release: UnsafePointer[NoneType, MutUntrackedOrigin]
+    var release: Pointer[NoneType, MutUntrackedOrigin]
     """Release callback: `void (*release)(struct ArrowSchema*)`. Holds the
     address of a real function (`_release_schema`), stored in a `void*`-typed
     slot — same one machine word the C ABI expects. NULL means released."""
 
-    var private_data: UnsafePointer[NoneType, MutUntrackedOrigin]
+    var private_data: Pointer[NoneType, MutUntrackedOrigin]
     """Optional opaque pointer for the producer's private use."""
 
     def __init__(out self):
@@ -213,7 +214,7 @@ struct CArrowSchema(Movable):
         self.metadata = _null_ptr[Int8, MutUntrackedOrigin]()
         self.flags = 0
         self.n_children = 0
-        self.children = _null_ptr[UnsafePointer[CArrowSchema, MutUntrackedOrigin], MutUntrackedOrigin]()
+        self.children = _null_ptr[Pointer[CArrowSchema, MutUntrackedOrigin], MutUntrackedOrigin]()
         self.dictionary = _null_ptr[CArrowSchema, MutUntrackedOrigin]()
         self.release = _null_ptr[NoneType, MutUntrackedOrigin]()
         self.private_data = _null_ptr[NoneType, MutUntrackedOrigin]()
@@ -273,26 +274,26 @@ struct CArrowArray(Movable):
     # SAFETY: All pointer fields mandated by Arrow C Data Interface spec.
     # See CArrowSchema SAFETY comment for rationale.
 
-    var buffers: UnsafePointer[
-        UnsafePointer[NoneType, MutUntrackedOrigin], MutUntrackedOrigin
+    var buffers: Pointer[
+        Pointer[NoneType, MutUntrackedOrigin], MutUntrackedOrigin
     ]
     """Pointer to an array of n_buffers pointers. Each points to
     a contiguous memory region. The meaning depends on the data type."""
 
-    var children: UnsafePointer[
-        UnsafePointer[CArrowArray, MutUntrackedOrigin], MutUntrackedOrigin
+    var children: Pointer[
+        Pointer[CArrowArray, MutUntrackedOrigin], MutUntrackedOrigin
     ]
     """Pointer to an array of n_children pointers to child CArrowArrays."""
 
-    var dictionary: UnsafePointer[CArrowArray, MutUntrackedOrigin]
+    var dictionary: Pointer[CArrowArray, MutUntrackedOrigin]
     """Optional. Points to the dictionary values array for
     dictionary-encoded arrays. Null if not dictionary-encoded."""
 
-    var release: UnsafePointer[NoneType, MutUntrackedOrigin]
+    var release: Pointer[NoneType, MutUntrackedOrigin]
     """Release callback: `void (*release)(struct ArrowArray*)`. Holds the
     address of a real function (`_release_array`) — see CArrowSchema."""
 
-    var private_data: UnsafePointer[NoneType, MutUntrackedOrigin]
+    var private_data: Pointer[NoneType, MutUntrackedOrigin]
     """Optional opaque pointer for the producer's private use."""
 
     def __init__(out self):
@@ -305,8 +306,8 @@ struct CArrowArray(Movable):
         self.offset = 0
         self.n_buffers = 0
         self.n_children = 0
-        self.buffers = _null_ptr[UnsafePointer[NoneType, MutUntrackedOrigin], MutUntrackedOrigin]()
-        self.children = _null_ptr[UnsafePointer[CArrowArray, MutUntrackedOrigin], MutUntrackedOrigin]()
+        self.buffers = _null_ptr[Pointer[NoneType, MutUntrackedOrigin], MutUntrackedOrigin]()
+        self.children = _null_ptr[Pointer[CArrowArray, MutUntrackedOrigin], MutUntrackedOrigin]()
         self.dictionary = _null_ptr[CArrowArray, MutUntrackedOrigin]()
         self.release = _null_ptr[NoneType, MutUntrackedOrigin]()
         self.private_data = _null_ptr[NoneType, MutUntrackedOrigin]()
@@ -322,7 +323,7 @@ struct CArrowArray(Movable):
 
 
 @always_inline
-def _copy_string_to_c(s: String) -> UnsafePointer[Int8, MutUntrackedOrigin]:
+def _copy_string_to_c(s: String) -> Pointer[Int8, MutUntrackedOrigin]:
     """Copy a Mojo String to a heap-allocated null-terminated C string.
 
     The caller is responsible for freeing the returned pointer.
@@ -334,7 +335,7 @@ def _copy_string_to_c(s: String) -> UnsafePointer[Int8, MutUntrackedOrigin]:
         A pointer to a null-terminated C string on the heap.
     """
     var n = s.byte_length()
-    var buf = alloc[Int8](n + 1)
+    var buf = unsafe_alloc[Int8](n + 1)
     # memcpy from the String's underlying storage instead of byte-by-byte loop
     var s_ref = s
     var src = s_ref.as_c_string_slice().unsafe_ptr()
@@ -377,8 +378,8 @@ def _copy_string_to_c(s: String) -> UnsafePointer[Int8, MutUntrackedOrigin]:
 # spec-compliant on the release-callback contract and leak-free.
 
 # Type aliases for the by-pointer release helpers.
-comptime _SchemaPtrRel = UnsafePointer[CArrowSchema, MutUntrackedOrigin]
-comptime _ArrayPtrRel = UnsafePointer[CArrowArray, MutUntrackedOrigin]
+comptime _SchemaPtrRel = Pointer[CArrowSchema, MutUntrackedOrigin]
+comptime _ArrayPtrRel = Pointer[CArrowArray, MutUntrackedOrigin]
 
 # The spec's callback types, verbatim:
 #     void (*release)(struct ArrowSchema*);
@@ -432,14 +433,14 @@ def _release_schema(sch_ptr: _SchemaPtrRel) -> None:
         s.metadata.free()
         s.metadata = _null_ptr[Int8, MutUntrackedOrigin]()
     if s.n_children > 0 and _non_null(s.children):
-        var child_arr = s.children.bitcast[_SchemaPtrRel]()
+        var child_arr = s.children.unsafe_bitcast[_SchemaPtrRel]()
         for i in range(Int(s.n_children)):
             var c = (child_arr + i)[]
             if _non_null(c):
                 _release_schema(c)
                 c.free()
         s.children.free()
-        s.children = _null_ptr[UnsafePointer[CArrowSchema, MutUntrackedOrigin], MutUntrackedOrigin]()
+        s.children = _null_ptr[Pointer[CArrowSchema, MutUntrackedOrigin], MutUntrackedOrigin]()
     if _non_null(s.dictionary):
         _release_schema(s.dictionary)
         s.dictionary.free()
@@ -466,21 +467,21 @@ def _release_array(arr_ptr: _ArrayPtrRel) -> None:
     if a.is_released():
         return
     if a.n_children > 0 and _non_null(a.children):
-        var child_arr = a.children.bitcast[_ArrayPtrRel]()
+        var child_arr = a.children.unsafe_bitcast[_ArrayPtrRel]()
         for i in range(Int(a.n_children)):
             var c = (child_arr + i)[]
             if _non_null(c):
                 _release_array(c)
                 c.free()
         a.children.free()
-        a.children = _null_ptr[UnsafePointer[CArrowArray, MutUntrackedOrigin], MutUntrackedOrigin]()
+        a.children = _null_ptr[Pointer[CArrowArray, MutUntrackedOrigin], MutUntrackedOrigin]()
     if _non_null(a.dictionary):
         _release_array(a.dictionary)
         a.dictionary.free()
         a.dictionary = _null_ptr[CArrowArray, MutUntrackedOrigin]()
     if _non_null(a.buffers):
         a.buffers.free()
-        a.buffers = _null_ptr[UnsafePointer[NoneType, MutUntrackedOrigin], MutUntrackedOrigin]()
+        a.buffers = _null_ptr[Pointer[NoneType, MutUntrackedOrigin], MutUntrackedOrigin]()
     a.n_children = 0
     a.n_buffers = 0
     # "Released structure": the spec REQUIRES the callback to null its own
@@ -519,8 +520,8 @@ def _set_schema_release(mut s: CArrowSchema):
     # reader is the consumer, through the C ABI.
     """
     var f: SchemaReleaseFn = _release_schema_entry
-    s.release = UnsafePointer(to=f).bitcast[
-        UnsafePointer[NoneType, MutUntrackedOrigin]
+    s.release = Pointer(to=f).unsafe_bitcast[
+        Pointer[NoneType, MutUntrackedOrigin]
     ]()[]
 
 
@@ -533,8 +534,8 @@ def _set_array_release(mut a: CArrowArray):
     # SAFETY: see `_set_schema_release`.
     """
     var f: ArrayReleaseFn = _release_array_entry
-    a.release = UnsafePointer(to=f).bitcast[
-        UnsafePointer[NoneType, MutUntrackedOrigin]
+    a.release = Pointer(to=f).unsafe_bitcast[
+        Pointer[NoneType, MutUntrackedOrigin]
     ]()[]
 
 
@@ -604,16 +605,16 @@ def release_c_array(arr_ptr: _ArrayPtrRel) -> None:
 
 
 @always_inline
-def _i32_to_bytes(value: Int32, mut out: UnsafePointer[Int8, MutUntrackedOrigin]):
+def _i32_to_bytes(value: Int32, mut out: Pointer[Int8, MutUntrackedOrigin]):
     """Write a 32-bit signed integer to `out` in little-endian order, 4 bytes.
 
-    ⛔ DO NOT "SIMPLIFY" THIS TO A memcpy FROM `UnsafePointer(to=<local>)`.
+    ⛔ DO NOT "SIMPLIFY" THIS TO A memcpy FROM `Pointer(to=<local>)`.
     That is SILENTLY WRONG ON MOJO 1.1:
     a local used ONLY as a memcpy SOURCE is never materialised, so the copy
     reads ZEROS. Measured on both compilers, isolated repro:
 
         var w = Int32(1234567)
-        unsafe_memcpy(dest=buf, src=UnsafePointer(to=w).unsafe_bitcast[Int8](), count=4)
+        unsafe_memcpy(dest=buf, src=Pointer(to=w).unsafe_bitcast[Int8](), count=4)
         buf as i32  ->  1.0.0: 1234567    1.1.0: 0
 
     ⚠ The opposite direction (a local as the memcpy DESTINATION, then reading
@@ -633,7 +634,7 @@ def _i32_to_bytes(value: Int32, mut out: UnsafePointer[Int8, MutUntrackedOrigin]
 
 
 @always_inline
-def _bytes_to_i32(p: UnsafePointer[Int8, MutUntrackedOrigin]) -> Int32:
+def _bytes_to_i32(p: Pointer[Int8, MutUntrackedOrigin]) -> Int32:
     """Read a 32-bit signed integer from `p` in little-endian order, 4 bytes.
 
     ⚠ THE PAIR MUST AGREE. `_i32_to_bytes` above is byte-wise little-endian
@@ -656,7 +657,7 @@ def _bytes_to_i32(p: UnsafePointer[Int8, MutUntrackedOrigin]) -> Int32:
 
 def encode_metadata(
     keys: List[String], values: List[String]
-) -> UnsafePointer[Int8, MutUntrackedOrigin]:
+) -> Pointer[Int8, MutUntrackedOrigin]:
     """Encode a kv-list into Arrow C Data Interface packed metadata bytes.
 
     Returns a heap-allocated, *not* null-terminated buffer suitable for
@@ -678,7 +679,7 @@ def encode_metadata(
     for i in range(n):
         total += 4 + keys[i].byte_length()
         total += 4 + values[i].byte_length()
-    var buf = alloc[Int8](total).unsafe_origin_cast[MutUntrackedOrigin]()
+    var buf = unsafe_alloc[Int8](total).unsafe_origin_cast[MutUntrackedOrigin]()
     var cursor = buf
     _i32_to_bytes(Int32(n), cursor)
     cursor = cursor + 4
@@ -705,7 +706,7 @@ def encode_metadata(
 
 
 def decode_metadata(
-    p: UnsafePointer[Int8, MutUntrackedOrigin]
+    p: Pointer[Int8, MutUntrackedOrigin]
 ) raises -> Tuple[List[String], List[String]]:
     """Decode an Arrow C Data Interface packed metadata buffer into a
     (keys, values) kv-pair.  Returns empty lists when `p` is NULL.
@@ -767,7 +768,7 @@ def export_schema(field: Field) -> CArrowSchema:
     The release callback is installed (see `_set_schema_release`).
 
     The heap-allocated `format` and `name` strings ARE freed by the release callback machinery.
-    Callers MUST invoke `release_c_schema(UnsafePointer(to=returned_schema))`
+    Callers MUST invoke `release_c_schema(Pointer(to=returned_schema))`
     before the returned struct goes out of scope, per the Arrow C Data
     Interface release-callback protocol. Without that call, the strings leak.
     See module §"Release-callback discipline" for the full protocol.
@@ -816,7 +817,7 @@ def export_primitive[dtype: DType](array: PrimitiveArray[dtype]) -> CArrowArray:
     callback.
 
     The heap-allocated `buffers` array IS freed by the release callback machinery. Callers MUST
-    invoke `release_c_array(UnsafePointer(to=returned_array))` before the
+    invoke `release_c_array(Pointer(to=returned_array))` before the
     returned struct goes out of scope, per the Arrow C Data Interface
     release-callback protocol. Without that call, the buffers array leaks.
     The BORROWED buffer BYTES (`array.data` / `array.validity`) are NOT
@@ -847,14 +848,14 @@ def export_primitive[dtype: DType](array: PrimitiveArray[dtype]) -> CArrowArray:
     result.n_buffers = 2
 
     # Allocate the buffers array (2 pointers)
-    var bufs = alloc[UnsafePointer[NoneType, MutUntrackedOrigin]](2)
+    var bufs = unsafe_alloc[Pointer[NoneType, MutUntrackedOrigin]](2)
 
     # Buffer 0: validity bitmap (null pointer if non-nullable)
     # FFI-CARVE-OUT: FFI boundary — `bufs` is the Arrow C
     # Data Interface buffers array, consumed by external C/Python
     # processes. We MUST hand out raw bytes here; no view-based API
     # can SUBSTITUTE for the receiver type (the C ABI requires
-    # `UnsafePointer[NoneType, MutExternalOrigin]`). This file is an FFI
+    # `Pointer[NoneType, MutExternalOrigin]`). This file is an FFI
     # boundary.
     #
     # Uses the `view_ro() + view._unsafe_ptr()` pattern (never a
@@ -866,7 +867,7 @@ def export_primitive[dtype: DType](array: PrimitiveArray[dtype]) -> CArrowArray:
     # ties to the bitmap's buffer (i.e. to the validity bitmap object's
     # lifetime). Within this expression scope, the buffer is alive
     # (`array.validity.value()` borrows it). `_unsafe_ptr()` returns
-    # the raw `UnsafePointer[UInt8, origin]`; the `bitcast[NoneType]`
+    # the raw `Pointer[UInt8, origin]`; the `bitcast[NoneType]`
     # preserves origin, `unsafe_mut_cast[True]` flips immut→mut to
     # match the C ABI receiver, and `unsafe_origin_cast[MutExternalOrigin]`
     # widens origin to satisfy the FFI receiver — the C consumer's
@@ -875,7 +876,7 @@ def export_primitive[dtype: DType](array: PrimitiveArray[dtype]) -> CArrowArray:
     if array.validity:
         # Point to the bitmap's raw data
         var bm_view = array.validity.value().buffer.view_ro()
-        var bm_ptr = bm_view._unsafe_ptr().bitcast[
+        var bm_ptr = bm_view._unsafe_ptr().unsafe_bitcast[
             NoneType
         ]().unsafe_mut_cast[True]().unsafe_origin_cast[MutUntrackedOrigin]()
         (bufs + 0).unsafe_write(bm_ptr)
@@ -899,7 +900,7 @@ def export_primitive[dtype: DType](array: PrimitiveArray[dtype]) -> CArrowArray:
     # or caller-scope aliasing per file header), which is why the
     # widening to MutExternalOrigin is correct here.
     var data_view = array.data.view_ro()
-    var data_ptr = data_view._unsafe_ptr().bitcast[
+    var data_ptr = data_view._unsafe_ptr().unsafe_bitcast[
         NoneType
     ]().unsafe_mut_cast[True]().unsafe_origin_cast[MutUntrackedOrigin]()
     (bufs + 1).unsafe_write(data_ptr)

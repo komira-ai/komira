@@ -55,16 +55,17 @@
 # =============================================================================
 
 from std.ffi import OwnedDLHandle
-from std.memory import alloc, bitcast
+from std.memory import bitcast
+from std.memory.alloc import unsafe_alloc
 from std.sys import CompilationTarget
 
 comptime LIB = "./arrow_c_abi_probe.dylib" if CompilationTarget.is_macos() else "./arrow_c_abi_probe.so"
 
-comptime Void = UnsafePointer[NoneType, MutUntrackedOrigin]
+comptime Void = Pointer[NoneType, MutUntrackedOrigin]
 """`void *`."""
-comptime Words = UnsafePointer[Void, MutUntrackedOrigin]
+comptime Words = Pointer[Void, MutUntrackedOrigin]
 """A C struct viewed as an array of pointer-sized slots."""
-comptime Bytes = UnsafePointer[UInt8, MutUntrackedOrigin]
+comptime Bytes = Pointer[UInt8, MutUntrackedOrigin]
 
 comptime ReleaseFn = def (Words) abi("C") thin -> None
 comptime GetSchemaFn = def (Words, Words) abi("C") thin -> Int32
@@ -118,11 +119,11 @@ comptime EINVAL: Int32 = 22
 def _null() -> Void:
     """The NULL `void *`.
 
-    # SAFETY: `Optional[UnsafePointer]` has the pointer's layout and `None` is
+    # SAFETY: `Optional[Pointer]` has the pointer's layout and `None` is
     # its all-zero pattern; the result is compared or stored, never read.
     """
     var none: Optional[Void] = None
-    return UnsafePointer(to=none).bitcast[Void]()[]
+    return Pointer(to=none).unsafe_bitcast[Void]()[]
 
 
 def _is_null(p: Void) -> Bool:
@@ -138,20 +139,20 @@ def _set_ptr(s: Words, i: Int, v: Void):
 
 
 def _i64(s: Words, i: Int) -> Int64:
-    return (s.bitcast[Int64]() + i)[]
+    return (s.unsafe_bitcast[Int64]() + i)[]
 
 
 def _set_i64(s: Words, i: Int, v: Int64):
-    (s.bitcast[Int64]() + i)[] = v
+    (s.unsafe_bitcast[Int64]() + i)[] = v
 
 
 def _words_at(p: Void) -> Words:
-    return p.bitcast[Void]()
+    return p.unsafe_bitcast[Void]()
 
 
 def _slot_list(p: Void, i: Int) -> Words:
     """Element `i` of a `struct X **` array (children)."""
-    return _words_at((p.bitcast[Void]() + i)[])
+    return _words_at((p.unsafe_bitcast[Void]() + i)[])
 
 
 # --- function pointers in slots -------------------------------------------------
@@ -168,42 +169,42 @@ def _slot_list(p: Void, i: Int) -> Words:
 
 def _release_word(f: ReleaseFn) -> Void:
     var g = f
-    return UnsafePointer(to=g).bitcast[Void]()[]
+    return Pointer(to=g).unsafe_bitcast[Void]()[]
 
 
 def _schema_fn_word(f: GetSchemaFn) -> Void:
     var g = f
-    return UnsafePointer(to=g).bitcast[Void]()[]
+    return Pointer(to=g).unsafe_bitcast[Void]()[]
 
 
 def _next_fn_word(f: GetNextFn) -> Void:
     var g = f
-    return UnsafePointer(to=g).bitcast[Void]()[]
+    return Pointer(to=g).unsafe_bitcast[Void]()[]
 
 
 def _error_fn_word(f: LastErrorFn) -> Void:
     var g = f
-    return UnsafePointer(to=g).bitcast[Void]()[]
+    return Pointer(to=g).unsafe_bitcast[Void]()[]
 
 
 def _as_release(w: Void) -> ReleaseFn:
     var x = w
-    return UnsafePointer(to=x).bitcast[ReleaseFn]()[]
+    return Pointer(to=x).unsafe_bitcast[ReleaseFn]()[]
 
 
 def _as_get_schema(w: Void) -> GetSchemaFn:
     var x = w
-    return UnsafePointer(to=x).bitcast[GetSchemaFn]()[]
+    return Pointer(to=x).unsafe_bitcast[GetSchemaFn]()[]
 
 
 def _as_get_next(w: Void) -> GetNextFn:
     var x = w
-    return UnsafePointer(to=x).bitcast[GetNextFn]()[]
+    return Pointer(to=x).unsafe_bitcast[GetNextFn]()[]
 
 
 def _as_last_error(w: Void) -> LastErrorFn:
     var x = w
-    return UnsafePointer(to=x).bitcast[LastErrorFn]()[]
+    return Pointer(to=x).unsafe_bitcast[LastErrorFn]()[]
 
 
 # --- the arena: every block the driver allocates --------------------------------
@@ -218,10 +219,10 @@ struct _Arena(Movable):
     def bytes(mut self, n: Int) -> Void:
         """`n` zeroed bytes, 8-byte aligned (one byte when `n` is 0)."""
         var words = (n + 7) // 8 if n > 0 else 1
-        var p = alloc[Int64](words).unsafe_origin_cast[MutUntrackedOrigin]()
+        var p = unsafe_alloc[Int64](words).unsafe_origin_cast[MutUntrackedOrigin]()
         for k in range(words):
             (p + k).unsafe_write(Int64(0))
-        var v = p.bitcast[NoneType]()
+        var v = p.unsafe_bitcast[NoneType]()
         self.blocks.append(v)
         return v
 
@@ -231,19 +232,19 @@ struct _Arena(Movable):
     def cstr(mut self, s: String) -> Void:
         var b = s.as_bytes()
         var p = self.bytes(len(b) + 1)
-        var d = p.bitcast[UInt8]()
+        var d = p.unsafe_bitcast[UInt8]()
         for k in range(len(b)):
             d[k] = b[k]
         return p
 
     def free_all(mut self):
         for k in range(len(self.blocks)):
-            self.blocks[k].bitcast[Int64]().free()
+            self.blocks[k].unsafe_bitcast[Int64]().free()
         self.blocks = List[Void]()
 
 
 def _read_cstr(p: Void) -> String:
-    var b = p.bitcast[UInt8]()
+    var b = p.unsafe_bitcast[UInt8]()
     var out = String("")
     var k = 0
     while b[k] != 0:
@@ -278,7 +279,7 @@ def _buffer(a: Words, i: Int, what: String) raises -> Void:
     var bufs = _ptr(a, A_BUFFERS)
     if _is_null(bufs):
         _fail(what + ": buffers is NULL")
-    var p = (bufs.bitcast[Void]() + i)[]
+    var p = (bufs.unsafe_bitcast[Void]() + i)[]
     if _is_null(p):
         _fail(what + ": buffers[" + String(i) + "] is NULL")
     return p
@@ -290,7 +291,7 @@ def _child(a: Words, n_slot: Int, children_slot: Int, i: Int, what: String) rais
     if _is_null(_ptr(a, children_slot)):
         _fail(what + ": children is NULL")
     var c = _slot_list(_ptr(a, children_slot), i)
-    if _is_null(c.bitcast[NoneType]()):
+    if _is_null(c.unsafe_bitcast[NoneType]()):
         _fail(what + ": children[" + String(i) + "] is NULL")
     return c
 
@@ -318,9 +319,9 @@ def _check_validity(a: Words, what: String, valid: List[Bool], null_count: Int) 
     if null_count == 0:
         return
     var bufs = _ptr(a, A_BUFFERS)
-    if _is_null(bufs) or _is_null((bufs.bitcast[Void]() + 0)[]):
+    if _is_null(bufs) or _is_null((bufs.unsafe_bitcast[Void]() + 0)[]):
         _fail(what + ": buffers[0] (validity) is NULL with null_count " + String(null_count))
-    var bm = (bufs.bitcast[Void]() + 0)[].bitcast[UInt8]()
+    var bm = (bufs.unsafe_bitcast[Void]() + 0)[].unsafe_bitcast[UInt8]()
     for r in range(len(valid)):
         var bit = ((bm[r >> 3] >> UInt8(r & 7)) & UInt8(1)) == UInt8(1)
         if bit != valid[r]:
@@ -331,19 +332,19 @@ def _check_bytes(a: Words, i: Int, what: String, want: String) raises:
     var w = want.as_bytes()
     if len(w) == 0:
         return  # a zero-size buffer MAY be NULL
-    var p = _buffer(a, i, what).bitcast[UInt8]()
+    var p = _buffer(a, i, what).unsafe_bitcast[UInt8]()
     for k in range(len(w)):
         _eq(what + " byte " + String(k), Int64(p[k]), Int64(w[k]))
 
 
 def _check_i32s(a: Words, i: Int, what: String, want: List[Int32]) raises:
-    var p = _buffer(a, i, what).bitcast[Int32]()
+    var p = _buffer(a, i, what).unsafe_bitcast[Int32]()
     for k in range(len(want)):
         _eq(what + "[" + String(k) + "]", Int64(p[k]), Int64(want[k]))
 
 
 def _check_i64s(a: Words, i: Int, what: String, want: List[Int64]) raises:
-    var p = _buffer(a, i, what).bitcast[Int64]()
+    var p = _buffer(a, i, what).unsafe_bitcast[Int64]()
     for k in range(len(want)):
         _eq(what + "[" + String(k) + "]", p[k], want[k])
 
@@ -425,7 +426,7 @@ def _check_chunk(root: Words, ref want: _Chunk, what: String) raises:
 
     var f = _child(root, A_N_CHILDREN, A_CHILDREN, 1, what)
     _check_array(f, what + ".f", n, 0, 2, False)
-    var fp = _buffer(f, 1, what + ".f").bitcast[Float64]()
+    var fp = _buffer(f, 1, what + ".f").unsafe_bitcast[Float64]()
     for r in range(n):
         _eq(
             what + ".f[" + String(r) + "] bits",
@@ -527,7 +528,7 @@ def _export_direction(lib: OwnedDLHandle) raises:
         if len(chunks) > 2:
             _fail("the stream delivered more than 2 chunks")
     _eq("chunks delivered", Int64(len(chunks)), 2)
-    if not _is_null(_as_last_error(_ptr(st, ST_GET_LAST_ERROR))(st).bitcast[NoneType]()):
+    if not _is_null(_as_last_error(_ptr(st, ST_GET_LAST_ERROR))(st).unsafe_bitcast[NoneType]()):
         _fail("get_last_error after a clean drain is not NULL")
 
     # The stream goes first; every chunk must survive it.
@@ -645,7 +646,7 @@ def _drv_get_next(st: Words, dst: Words) abi("C") -> Int32:
 
 def _drv_get_last_error(st: Words) abi("C") -> Bytes:
     _ = st
-    return _null().bitcast[UInt8]()
+    return _null().unsafe_bitcast[UInt8]()
 
 
 struct _Producer(Movable):
@@ -661,10 +662,10 @@ struct _Producer(Movable):
     def record(mut self, name: String, home: Words) -> Void:
         """A zeroed record for the struct built at `home`."""
         var r = self.arena.words(_R_WORDS)
-        _set_ptr(r, _R_HOME, home.bitcast[NoneType]())
+        _set_ptr(r, _R_HOME, home.unsafe_bitcast[NoneType]())
         self.records.append(r)
         self.names.append(name)
-        return r.bitcast[NoneType]()
+        return r.unsafe_bitcast[NoneType]()
 
     def calls(self, k: Int) -> Int64:
         return _i64(self.records[k], _R_CALLS)
@@ -684,8 +685,8 @@ def _schema_struct(
     if len(children) > 0:
         var kids = p.arena.words(len(children))
         for k in range(len(children)):
-            _set_ptr(kids, k, children[k].bitcast[NoneType]())
-        _set_ptr(s, S_CHILDREN, kids.bitcast[NoneType]())
+            _set_ptr(kids, k, children[k].unsafe_bitcast[NoneType]())
+        _set_ptr(s, S_CHILDREN, kids.unsafe_bitcast[NoneType]())
     _set_ptr(s, S_DICTIONARY, dictionary)
     _set_ptr(s, S_RELEASE, _release_word(_drv_release_schema))
     _set_ptr(s, S_PRIVATE, p.record(label, s))
@@ -702,13 +703,13 @@ def _array_struct(
     var b = p.arena.words(len(bufs))
     for k in range(len(bufs)):
         _set_ptr(b, k, bufs[k])
-    _set_ptr(a, A_BUFFERS, b.bitcast[NoneType]())
+    _set_ptr(a, A_BUFFERS, b.unsafe_bitcast[NoneType]())
     _set_i64(a, A_N_CHILDREN, Int64(len(children)))
     if len(children) > 0:
         var kids = p.arena.words(len(children))
         for k in range(len(children)):
-            _set_ptr(kids, k, children[k].bitcast[NoneType]())
-        _set_ptr(a, A_CHILDREN, kids.bitcast[NoneType]())
+            _set_ptr(kids, k, children[k].unsafe_bitcast[NoneType]())
+        _set_ptr(a, A_CHILDREN, kids.unsafe_bitcast[NoneType]())
     _set_ptr(a, A_DICTIONARY, dictionary)
     _set_ptr(a, A_RELEASE, _release_word(_drv_release_array))
     _set_ptr(a, A_PRIVATE, p.record(label, a))
@@ -769,30 +770,30 @@ def _all_valid(n: Int) -> List[Bool]:
 def _i64_buf(mut p: _Producer, v: List[Int64]) -> Void:
     var b = p.arena.bytes(8 * len(v))
     for k in range(len(v)):
-        (b.bitcast[Int64]() + k)[] = v[k]
+        (b.unsafe_bitcast[Int64]() + k)[] = v[k]
     return b
 
 
 def _f64_buf(mut p: _Producer, v: List[Float64]) -> Void:
     var b = p.arena.bytes(8 * len(v))
     for k in range(len(v)):
-        (b.bitcast[Float64]() + k)[] = v[k]
+        (b.unsafe_bitcast[Float64]() + k)[] = v[k]
     return b
 
 
 def _i32_buf(mut p: _Producer, v: List[Int32]) -> Void:
     var b = p.arena.bytes(4 * len(v))
     for k in range(len(v)):
-        (b.bitcast[Int32]() + k)[] = v[k]
+        (b.unsafe_bitcast[Int32]() + k)[] = v[k]
     return b
 
 
 def _bitmap(mut p: _Producer, valid: List[Bool]) -> Void:
-    var b = p.arena.bytes((len(valid) + 7) // 8).bitcast[UInt8]()
+    var b = p.arena.bytes((len(valid) + 7) // 8).unsafe_bitcast[UInt8]()
     for r in range(len(valid)):
         if valid[r]:
             b[r >> 3] = b[r >> 3] | (UInt8(1) << UInt8(r & 7))
-    return b.bitcast[NoneType]()
+    return b.unsafe_bitcast[NoneType]()
 
 
 def _offsets(mut p: _Producer, values: List[String], valid: List[Bool], wide: Bool) -> Void:
@@ -802,9 +803,9 @@ def _offsets(mut p: _Producer, values: List[String], valid: List[Bool], wide: Bo
     var at = 0
     for r in range(len(values) + 1):
         if wide:
-            (b.bitcast[Int64]() + r)[] = Int64(at)
+            (b.unsafe_bitcast[Int64]() + r)[] = Int64(at)
         else:
-            (b.bitcast[Int32]() + r)[] = Int32(at)
+            (b.unsafe_bitcast[Int32]() + r)[] = Int32(at)
         if r < len(values) and valid[r]:
             at += values[r].byte_length()
     return b
@@ -818,7 +819,7 @@ def _text(mut p: _Producer, values: List[String], valid: List[Bool]) -> Void:
     var src = all.as_bytes()
     var b = p.arena.bytes(len(src))
     for k in range(len(src)):
-        (b.bitcast[UInt8]() + k)[] = src[k]
+        (b.unsafe_bitcast[UInt8]() + k)[] = src[k]
     return b
 
 
@@ -858,7 +859,7 @@ def _chunk_array(mut p: _Producer, ref src: _Src, label: String) -> Words:
         _null(),
         label + ".d.dictionary",
     )
-    var d = _array_struct(p, n, 0, [_null(), _i32_buf(p, src.d_idx)], none, dv.bitcast[NoneType](), label + ".d")
+    var d = _array_struct(p, n, 0, [_null(), _i32_buf(p, src.d_idx)], none, dv.unsafe_bitcast[NoneType](), label + ".d")
     var words = List[Int64]()
     for r in range(n):
         words.append(src.m_lo[r])
@@ -874,7 +875,7 @@ def _schema_tree(mut p: _Producer) -> Words:
     var f = _schema_struct(p, "g", "f", 0, none, _null(), "schema.f")
     var s = _schema_struct(p, "u", "s", ARROW_FLAG_NULLABLE, none, _null(), "schema.s")
     var ls = _schema_struct(p, "U", "ls", 0, none, _null(), "schema.ls")
-    var d = _schema_struct(p, "i", "d", 0, none, dv.bitcast[NoneType](), "schema.d")
+    var d = _schema_struct(p, "i", "d", 0, none, dv.unsafe_bitcast[NoneType](), "schema.d")
     var m = _schema_struct(p, "d:10,2", "m", 0, none, _null(), "schema.m")
     return _schema_struct(p, "+s", "", 0, [i, f, s, ls, d, m], _null(), "schema")
 
@@ -953,16 +954,16 @@ def _import_direction(lib: OwnedDLHandle) raises:
     var src0 = _src0()
     var src1 = _src1()
     var state = p.arena.words(_P_WORDS)
-    _set_ptr(state, _P_SCHEMA, _schema_tree(p).bitcast[NoneType]())
-    _set_ptr(state, _P_CHUNK0, _chunk_array(p, src0, "chunk0").bitcast[NoneType]())
-    _set_ptr(state, _P_CHUNK0 + 1, _chunk_array(p, src1, "chunk1").bitcast[NoneType]())
+    _set_ptr(state, _P_SCHEMA, _schema_tree(p).unsafe_bitcast[NoneType]())
+    _set_ptr(state, _P_CHUNK0, _chunk_array(p, src0, "chunk0").unsafe_bitcast[NoneType]())
+    _set_ptr(state, _P_CHUNK0 + 1, _chunk_array(p, src1, "chunk1").unsafe_bitcast[NoneType]())
     var st = p.arena.words(ST_WORDS)
     _set_ptr(st, ST_GET_SCHEMA, _schema_fn_word(_drv_get_schema))
     _set_ptr(st, ST_GET_NEXT, _next_fn_word(_drv_get_next))
     _set_ptr(st, ST_GET_LAST_ERROR, _error_fn_word(_drv_get_last_error))
     _set_ptr(st, ST_RELEASE, _release_word(_drv_release_stream))
-    _set_ptr(st, ST_PRIVATE, state.bitcast[NoneType]())
-    var sum_box = p.arena.bytes(8).bitcast[UInt64]()
+    _set_ptr(st, ST_PRIVATE, state.unsafe_bitcast[NoneType]())
+    var sum_box = p.arena.bytes(8).unsafe_bitcast[UInt64]()
     var err = p.arena.bytes(512)
 
     var rc = lib.call["probe_import_stream", Int32](st, sum_box, err, Int64(512))
@@ -997,7 +998,7 @@ def main() raises:
     # runs at exit refers to the library's code once the library has run.
     # Unloading is not what this gate tests, so the handle is moved to a heap
     # block that is never freed and the library stays mapped until the end.
-    var lib = alloc[OwnedDLHandle](1)
+    var lib = unsafe_alloc[OwnedDLHandle](1)
     lib.unsafe_write(OwnedDLHandle(LIB))
     _export_direction(lib[])
     _import_direction(lib[])

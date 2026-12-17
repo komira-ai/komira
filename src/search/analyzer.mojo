@@ -23,7 +23,7 @@
 # -----------------------------------------------------------------------------
 # ENCAPSULATION / SAFETY (this module is the safety owner)
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in ANY public (or private) signature. The surface is
+#   * ZERO Pointer in ANY public (or private) signature. The surface is
 #     value structs (AnalyzerConfig / Token / AnalyzedField) + String / List +
 #     StringColumnView[origin] with a CONCRETE Origin[mut=False].
 #   * ZERO wildcard origins (MutAnyOrigin / ImmutAnyOrigin / MutExternalOrigin).
@@ -52,7 +52,7 @@
 #     must stay out of the hot loop.
 #   - To get a contiguous Span[UInt8, origin] over the cell I would have to
 #     reach into the column's private `_data: SharedAlignedBuffer`, whose
-#     internal `_ptr` is an UnsafePointer[UInt8, MutExternalOrigin] (a WILDCARD
+#     internal `_ptr` is a Pointer[UInt8, MutExternalOrigin] (a WILDCARD
 #     origin). Building a Span from it would surface a wildcard / sever the
 #     origin chain, which the safety rules forbid.
 # So the fallback applies: ONE String copy per cell (not per byte).
@@ -557,7 +557,7 @@ def _fold_latin_ext_a_into(mut out: List[UInt8], lead: UInt8, b2: UInt8) -> Bool
 #
 # `lowered` / `ws` are plain `List[UInt8]` held on the stack inside
 # `_analyze_bytes_resolved` (and reused across the cell's tokens) — NEVER a
-# byte-slab element. No wildcard origin, no UnsafePointer crosses any boundary.
+# byte-slab element. No wildcard origin, no Pointer crosses any boundary.
 
 
 @always_inline

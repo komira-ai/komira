@@ -31,7 +31,8 @@
 
 from atomic_alias import AtomicI64
 from std.ffi import _Global
-from std.memory import OwnedPointer, alloc
+from std.memory import OwnedPointer
+from std.memory.alloc import unsafe_alloc
 
 from arrow.arrow_types import ArrowType
 from arrow.column import Column
@@ -163,8 +164,8 @@ def compact_codes_by_lut(
     # store); `lp` reads `lut[min(code, d)]`, an index in `[0, d]`. The three
     # pointers never leave this function, and the views keep the buffers
     # alive until it returns.
-    var cp = cview._unsafe_ptr().bitcast[Scalar[DType.int32]]()
-    var op = oview._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var cp = cview._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
+    var op = oview._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var lp = lut.unsafe_ptr()
     var ud = UInt32(d)
     var mx = UInt32(0)
@@ -219,7 +220,7 @@ def gather_selected(batch: RecordBatch, sel: SelectionVector) raises -> RecordBa
 
 def _init_counter() -> OwnedPointer[AtomicI64]:
     """`_Global` init function: one zeroed counter per process."""
-    var raw = alloc[AtomicI64](1)
+    var raw = unsafe_alloc[AtomicI64](1)
     # SAFETY: `raw` is the one fresh allocation above; the scalar is written
     # in place before `OwnedPointer` takes ownership, and `raw` never leaves
     # this function. The write relies on `AtomicI64` holding exactly one

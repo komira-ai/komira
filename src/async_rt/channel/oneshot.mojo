@@ -22,14 +22,15 @@
 #   - OneshotSender / OneshotReceiver public API: typed scalars + status codes
 #     + TryRecvOutcome[T] (reused from SPSC).
 #   - `_shared: ArcPointer[_OneshotShared[T]]` is the encapsulated internal field.
-#   - Zero UnsafePointer in public signatures; zero wildcard origins.
+#   - Zero Pointer in public signatures; zero wildcard origins.
 #
 # T bound: matches SPSC + MPSC — `Movable & Copyable & ImplicitlyCopyable &
 # Deinitable`.
 # =============================================================================
 
-from std.memory import ArcPointer, OwnedPointer, alloc
-from std.memory import UnsafePointer
+from std.memory import ArcPointer, OwnedPointer
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI32
 
 from async_rt.channel.spsc import (
@@ -86,7 +87,7 @@ struct _OneshotShared[
     var _wake_word: OwnedPointer[AtomicI32]   # park-by-address gen counter
 
     def __init__(out self) raises:
-        var s_raw = alloc[AtomicI32](1)
+        var s_raw = unsafe_alloc[AtomicI32](1)
         s_raw[] = AtomicI32(_STATE_EMPTY)
         self._state = OwnedPointer[AtomicI32](
             unsafe_from_raw_pointer=s_raw
@@ -96,13 +97,13 @@ struct _OneshotShared[
         # Use init_pointee_move / pthread_worker idiom — the
         # raw slot is uninitialized memory; assignment requires a
         # destructor on the prior value, which would read garbage.
-        var slot_raw = alloc[Optional[Self.T]](1)
-        UnsafePointer(to=slot_raw[]).unsafe_write(Optional[Self.T]())
+        var slot_raw = unsafe_alloc[Optional[Self.T]](1)
+        Pointer(to=slot_raw[]).unsafe_write(Optional[Self.T]())
         self._slot = OwnedPointer[Optional[Self.T]](
             unsafe_from_raw_pointer=slot_raw
         )
 
-        var wake_raw = alloc[AtomicI32](1)
+        var wake_raw = unsafe_alloc[AtomicI32](1)
         wake_raw[] = AtomicI32(Int32(0))
         self._wake_word = OwnedPointer[AtomicI32](
             unsafe_from_raw_pointer=wake_raw

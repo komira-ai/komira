@@ -59,7 +59,7 @@
 # safe in a growing `List[PgRow]`.
 #
 # ── ENCAPSULATION ────────────────────────────────────────────────────────────
-# ZERO UnsafePointer in any public signature. ZERO wildcard origin. ZERO
+# ZERO Pointer in any public signature. ZERO wildcard origin. ZERO
 # unsafe_from_address. The reactor is threaded per-call (`mut reactor:
 # Reactor[RT.Sink]`), never stored as a field. The fd the op parks on comes from
 # the owned connection's stream, resolved fresh at each start/poll (no stored

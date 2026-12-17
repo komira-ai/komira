@@ -50,7 +50,7 @@
 #     entry point (the same code the serve path calls), so serve == fold by
 #     construction; the gate verifies end-to-end record stability.
 #
-# No UnsafePointer in any signature, no wildcard origins, no
+# No Pointer in any signature, no wildcard origins, no
 # unsafe_from_address / take_pointee. Substrate held / built by value.
 # =============================================================================
 

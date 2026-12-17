@@ -57,7 +57,7 @@
 # well-formed XML 1.0 is refused, naming the reader's reason; Azure escapes
 # `&` and `<` in every name it returns.
 #
-# No UnsafePointer in any signature, no wildcard origin.
+# No Pointer in any signature, no wildcard origin.
 # =============================================================================
 
 

@@ -85,7 +85,7 @@
 #
 # # ENCAPSULATION
 #
-# Public API takes `Span[UInt8, origin]` — **no raw `UnsafePointer` crosses a
+# Public API takes `Span[UInt8, origin]` — **no raw `Pointer` crosses a
 # module boundary**. `Span.unsafe_ptr()` is extracted locally, confined to the
 # kernel below under a `# SAFETY:` comment, and never escapes. No wildcard
 # origins.

@@ -26,7 +26,7 @@
 # argument here would make every conformer an access-control enforcer.
 #
 # Encapsulation: the PUBLIC surface takes/returns only value types (`String`,
-# `Int`, `ServiceLogPage`) + owned `Self`. ZERO UnsafePointer crosses a public
+# `Int`, `ServiceLogPage`) + owned `Self`. ZERO Pointer crosses a public
 # signature; the `OwnedPointer[UInt8]` home is a private CONCRETE-origin field;
 # the fn-ptrs are FFI-POD fields (code pointers, no heap; the untracked origin
 # lives only in the alias signature and the cast-site bodies); NO
@@ -36,7 +36,8 @@
 # byte-slab element, not a destroy-recreate pool field.
 # =============================================================================
 
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from log_query.hit import ServiceLogPage, ServiceLogQuery
 
@@ -97,12 +98,12 @@ trait ServiceLogSearch(Movable, Deinitable):
 # raise.
 # =============================================================================
 comptime _SearchLogFn = def (
-    UnsafePointer[UInt8, MutUntrackedOrigin],  # the erased S home
+    Pointer[UInt8, MutUntrackedOrigin],  # the erased S home
     ServiceLogQuery,  # the window + optional term + limit
 ) raises thin -> ServiceLogPage
 
 comptime _DropLogSearchFn = def (
-    UnsafePointer[UInt8, MutUntrackedOrigin],  # the erased S home (consumed)
+    Pointer[UInt8, MutUntrackedOrigin],  # the erased S home (consumed)
 ) thin -> None
 
 
@@ -118,7 +119,7 @@ struct ErasedServiceLogSearch(ServiceLogSearch, Movable, Deinitable):
     ITSELF conforms `ServiceLogSearch`, so anything written against the trait
     accepts the erased facade directly."""
 
-    # `_home` owns the raw bytes of the concrete S (an `alloc[S](1) +
+    # `_home` owns the raw bytes of the concrete S (an `unsafe_alloc[S](1) +
     # init_pointee_move(source) + bitcast[UInt8]()` home). CONCRETE origin,
     # ASAP-tracked. The single private pointer field — no wildcard origin.
     var _home: OwnedPointer[UInt8]
@@ -148,17 +149,17 @@ struct ErasedServiceLogSearch(ServiceLogSearch, Movable, Deinitable):
         fn-ptrs). This is the ONE site where `S` — and, for the shipped
         conformer, its object-store transport — is instantiated for a consumer.
 
-        SAFETY: `alloc[S](1) + init_pointee_move(source)` moves `source` onto a
+        SAFETY: `unsafe_alloc[S](1) + init_pointee_move(source)` moves `source` onto a
         fresh heap slot; `OwnedPointer(unsafe_from_raw_pointer=...)` takes single
         ownership of the byte-cast slot (concrete origin, ASAP-tracked). Both
         trampolines are bound for the SAME `S`, so the in-body reinterpret of the
         home ptr is type-correct by construction. The wildcard origin is confined
         to this cast-site + the trampoline bodies — never a struct field."""
-        var home_typed = alloc[S](1)
+        var home_typed = unsafe_alloc[S](1)
         # SAFETY: fresh allocation we own; in-place move-construct source into it.
-        UnsafePointer(to=home_typed[]).unsafe_write(source^)
+        Pointer(to=home_typed[]).unsafe_write(source^)
         var home = OwnedPointer[UInt8](
-            unsafe_from_raw_pointer=home_typed.bitcast[UInt8]()
+            unsafe_from_raw_pointer=home_typed.unsafe_bitcast[UInt8]()
         )
         var search_t: _SearchLogFn = _erased_search_log_for[S]
         var drop_t: _DropLogSearchFn = _erased_drop_log_search_for[S]
@@ -199,25 +200,25 @@ struct ErasedServiceLogSearch(ServiceLogSearch, Movable, Deinitable):
 def _erased_search_log_for[
     S: ServiceLogSearch
 ](
-    home: UnsafePointer[UInt8, MutUntrackedOrigin], q: ServiceLogQuery
+    home: Pointer[UInt8, MutUntrackedOrigin], q: ServiceLogQuery
 ) raises -> ServiceLogPage:
     """`scan` trampoline for concrete `S`. SAFETY: `home` is the byte-cast of a
     live `OwnedPointer[S]` home (same S bound here at `erase[S]`); reinterpret to
     `S*` and call in-place (S is NOT moved/freed — the facade owns it). `q` is a
     borrowed value type; the returned page is an owned value."""
-    var sp = home.bitcast[S]()
+    var sp = home.unsafe_bitcast[S]()
     return sp[].scan(q)
 
 
 def _erased_drop_log_search_for[
     S: ServiceLogSearch
-](home: UnsafePointer[UInt8, MutUntrackedOrigin]):
+](home: Pointer[UInt8, MutUntrackedOrigin]):
     """The drop trampoline for concrete `S`: reconstruct ONE `OwnedPointer[S]`
     over the home bytes and let it run `S.__deinit__` + free the allocation in a
     single tracked consume. SAFETY: `home` is the byte-cast of the S-home
     allocation whose free was relinquished by the facade's `__deinit__`
     (`unsafe_leak()`); we reconstruct the single owner over the SAME bytes so
     destroy+free happens exactly once."""
-    var owned = OwnedPointer[S](unsafe_from_raw_pointer=home.bitcast[S]())
+    var owned = OwnedPointer[S](unsafe_from_raw_pointer=home.unsafe_bitcast[S]())
     var s = owned^.into_inner()
     _ = s^

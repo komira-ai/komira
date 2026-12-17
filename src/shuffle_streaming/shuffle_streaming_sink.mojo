@@ -71,7 +71,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation discipline (the Mojo pointer rules)
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any public signature.
+#   * ZERO Pointer in any public signature.
 #   * ZERO wildcard origins / `unsafe_from_address` / `take_pointee`.
 #   * `consume` takes the delta morsel by OWNED MOVE; `pre_commit` returns a
 #     SAFE POD `CommitToken`.

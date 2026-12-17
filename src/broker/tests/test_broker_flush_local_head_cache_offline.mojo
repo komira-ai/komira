@@ -47,7 +47,7 @@
 #     `_HEAD` absent) still resolves correct offsets (the cache is absent so the
 #     existing LIST-recovery path runs).
 #
-# Hard-rule audit: no UnsafePointer in any signature, no wildcard origins, no
+# Hard-rule audit: no Pointer in any signature, no wildcard origins, no
 # unsafe_from_address / take_pointee. The local cache is a plain typed field.
 # =============================================================================
 

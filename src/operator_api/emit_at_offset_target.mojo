@@ -34,7 +34,7 @@
 # (the orchestrator).
 #
 # Encapsulation invariants (the internal development notes hard bans):
-#   - NO `UnsafePointer` in any public signature. The write kernels take
+#   - NO `Pointer` in any public signature. The write kernels take
 #     `mut _EmitColTarget` and use the buffer's typed public API (`set_typed` /
 #     `copy_from_view_at`). Internal pointer arithmetic (the string byte copy's
 #     `ByteView` over an owned `List[UInt8]`) stays inside the conformer with a

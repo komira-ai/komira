@@ -29,7 +29,7 @@
 # from the broker's i64/segment `_base` fold-body guards (test_sublineage_base_fold
 # / test_sublineage_segment_fold), which stay GREEN unchanged.
 #
-# Encapsulation / heap-reuse: ZERO UnsafePointer / wildcard origin / unsafe_from_address.
+# Encapsulation / heap-reuse: ZERO Pointer / wildcard origin / unsafe_from_address.
 # All state is value / List / POD. No byte-slab element introduced.
 # =============================================================================
 

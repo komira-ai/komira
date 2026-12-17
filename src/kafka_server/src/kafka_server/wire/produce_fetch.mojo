@@ -18,7 +18,7 @@
 # versions omit are all trailing per-partition response fields, which we always
 # emit at the advertised max so the client parses them).
 #
-# Encapsulation: ZERO UnsafePointer in any signature. Decode borrows
+# Encapsulation: ZERO Pointer in any signature. Decode borrows
 # `Span[UInt8, origin]` via KafkaDecoder; encode appends to an owned List.
 # =============================================================================
 

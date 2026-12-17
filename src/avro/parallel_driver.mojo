@@ -35,10 +35,10 @@
 #     `schema`, the per-worker output `worker_batches: Slab[Optional[
 #     RecordBatch]]` + `worker_errors: List[Optional[String]]`), and BORROWS
 #     the caller-owned read-only `bytes` Span via a CONCRETE typed-origin
-#     UnsafePointer field (`bytes_o: ImmutOrigin`). ZERO MutExternalOrigin
+#     Pointer field (`bytes_o: ImmutOrigin`). ZERO MutExternalOrigin
 #     wildcard fields. The output Slab / lists move IN at
 #     dispatch time and are reclaimed via `Optional.take()` post-dispatch
-#     (never a partial move through UnsafePointer).
+#     (never a partial move through Pointer).
 #   * `_DecodeBlockRangeTask[bytes_o]` (Segment) carries only a POD Int32
 #     discriminant; `execute` reaches the concrete State via the canonical
 #     one-line bitcast and runs ONE worker-shard `[lo, hi)` decode.
@@ -66,9 +66,9 @@
 #   * No-realloc: `worker_batches` + `worker_errors` are pre-sized to K and
 #     only ever written via __setitem__, never `append`.
 #   * Encapsulation: the only raw pointer is the State's `bytes_ptr` field,
-#     a CONCRETE typed-origin UnsafePointer (NOT wildcard); the per-shard
+#     a CONCRETE typed-origin Pointer (NOT wildcard); the per-shard
 #     state pointer the dispatcher hands `execute` is the bitcast resolved
-#     at the `run_with_state[State, T]` call site. No UnsafePointer crosses
+#     at the `run_with_state[State, T]` call site. No Pointer crosses
 #     any public module/function boundary.
 # =============================================================================
 
@@ -127,12 +127,12 @@ comptime _MAX_WORKERS: Int = 32
 #
 # OWNS the per-dispatch scratch + the per-worker output Slab + error list;
 # BORROWS the caller-owned read-only `bytes` Span via a CONCRETE typed-origin
-# UnsafePointer field. ZERO wildcard fields.
+# Pointer field. ZERO wildcard fields.
 #
 # The output Slab + error list are moved IN at dispatch time and extracted via
 # `Optional.take()` at dispatch return — this avoids the `mut state` ↔
 # caller-held mut borrow aliasing the compiler would flag: `Optional.take()` is
-# the safe replacement for `UnsafePointer(to=state.field).take_pointee()`.
+# the safe replacement for `Pointer(to=state.field).unsafe_take_pointee()`.
 
 
 struct _DecodeBlockRangeState[bytes_o: ImmOrigin](KeepAlive, Movable):
@@ -144,10 +144,10 @@ struct _DecodeBlockRangeState[bytes_o: ImmOrigin](KeepAlive, Movable):
     # wildcard like MutExternalOrigin), so this is the canonical typed-origin-
     # borrow pattern (no stale-pointer hazard across destroy and recreate).
     # Mojo struct fields cannot hold `ref`
-    # directly; a typed-origin UnsafePointer is the canonical encoding (same
+    # directly; a typed-origin Pointer is the canonical encoding (same
     # shape as `_CompressBuffersState.raw_body_ptr`). The decode reads the
     # bytes read-only regardless of the origin's mutability.
-    var bytes_ptr: UnsafePointer[UInt8, Self.bytes_o]
+    var bytes_ptr: Pointer[UInt8, Self.bytes_o]
     var bytes_len: Int
     # OWNED per-dispatch scratch (via Optional.take pattern so the State drop
     # sees None placeholders rather than moved-out bits).
@@ -166,7 +166,7 @@ struct _DecodeBlockRangeState[bytes_o: ImmOrigin](KeepAlive, Movable):
 
     def __init__(
         out self,
-        bytes_ptr: UnsafePointer[UInt8, Self.bytes_o],
+        bytes_ptr: Pointer[UInt8, Self.bytes_o],
         bytes_len: Int,
         var blocks: List[OcfBlock],
         var block_los: List[Int],
@@ -211,7 +211,7 @@ struct _DecodeBlockRangeTask[bytes_o: ImmOrigin](Segment):
         # SAFETY: the dispatch helper parameterizes run_with_state over
         # (_DecodeBlockRangeState[bytes_o], _DecodeBlockRangeTask[bytes_o]);
         # the bitcast resolves to the concrete state at the call site.
-        var sp = UnsafePointer(to=state).bitcast[
+        var sp = Pointer(to=state).unsafe_bitcast[
             _DecodeBlockRangeState[Self.bytes_o]
         ]()
         var tid = Int(task_id)
@@ -497,7 +497,7 @@ def _read_avro_bytes_parallel_impl[
         ](state, task^, k, cancel_token^, site_id=SITE_FORMAT_READ)
 
         # Reclaim the output Slab + error list + schema from State via
-        # Optional.take (never a partial move through UnsafePointer). State
+        # Optional.take (never a partial move through Pointer). State
         # drops at scope exit with Optional fields in None state.
         var batches_back = state.worker_batches.take()
         var errors_back = state.worker_errors.take()

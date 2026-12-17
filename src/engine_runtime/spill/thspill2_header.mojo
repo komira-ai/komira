@@ -165,29 +165,29 @@ def pack_header[
     (base + 3)[] = THSPILL2_MAGIC_3
 
     # bytes 4..7 — version (UInt32 LE)
-    (base + 4).bitcast[UInt32]().store[alignment=1](header.version)
+    (base + 4).unsafe_bitcast[UInt32]().store[alignment=1](header.version)
 
     # bytes 8..15 — body_length (UInt64 LE)
-    (base + 8).bitcast[UInt64]().store[alignment=1](header.body_length)
+    (base + 8).unsafe_bitcast[UInt64]().store[alignment=1](header.body_length)
 
     # bytes 16..23 — row_count (UInt64 LE)
-    (base + 16).bitcast[UInt64]().store[alignment=1](header.row_count)
+    (base + 16).unsafe_bitcast[UInt64]().store[alignment=1](header.row_count)
 
     # bytes 24..31 — schema_fingerprint (UInt64 LE)
-    (base + 24).bitcast[UInt64]().store[alignment=1](
+    (base + 24).unsafe_bitcast[UInt64]().store[alignment=1](
         header.schema_fingerprint
     )
 
     # bytes 32..39 — uncompressed_body_length (UInt64 LE)
-    (base + 32).bitcast[UInt64]().store[alignment=1](
+    (base + 32).unsafe_bitcast[UInt64]().store[alignment=1](
         header.uncompressed_body_length
     )
 
     # bytes 40..43 — flags (UInt32 LE)
-    (base + 40).bitcast[UInt32]().store[alignment=1](header.flags)
+    (base + 40).unsafe_bitcast[UInt32]().store[alignment=1](header.flags)
 
     # bytes 44..47 — reserved_b (UInt32 LE; zero on write)
-    (base + 44).bitcast[UInt32]().store[alignment=1](UInt32(0))
+    (base + 44).unsafe_bitcast[UInt32]().store[alignment=1](UInt32(0))
 
     # bytes 48..95 — reserved extension (48 bytes; zero)
     var i = 48
@@ -261,7 +261,7 @@ def parse_header(src: Span[UInt8, _]) raises -> THSpill2Header:
         )
 
     # bytes 4..7 — version
-    var version = (base + 4).bitcast[UInt32]().load[alignment=1]()
+    var version = (base + 4).unsafe_bitcast[UInt32]().load[alignment=1]()
     if version != THSPILL2_VERSION_V2:
         raise Error(
             "parse_header: unknown version "
@@ -271,15 +271,15 @@ def parse_header(src: Span[UInt8, _]) raises -> THSpill2Header:
             + ")"
         )
 
-    var body_length = (base + 8).bitcast[UInt64]().load[alignment=1]()
-    var row_count = (base + 16).bitcast[UInt64]().load[alignment=1]()
+    var body_length = (base + 8).unsafe_bitcast[UInt64]().load[alignment=1]()
+    var row_count = (base + 16).unsafe_bitcast[UInt64]().load[alignment=1]()
     var schema_fingerprint = (
-        (base + 24).bitcast[UInt64]().load[alignment=1]()
+        (base + 24).unsafe_bitcast[UInt64]().load[alignment=1]()
     )
     var uncompressed_body_length = (
-        (base + 32).bitcast[UInt64]().load[alignment=1]()
+        (base + 32).unsafe_bitcast[UInt64]().load[alignment=1]()
     )
-    var flags = (base + 40).bitcast[UInt32]().load[alignment=1]()
+    var flags = (base + 40).unsafe_bitcast[UInt32]().load[alignment=1]()
     # bytes 44..47 + 48..95 — reserved and not read; a later writer
     # may populate them.
 

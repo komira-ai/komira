@@ -75,7 +75,8 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import alloc, unsafe_memcpy
+from std.memory import unsafe_memcpy
+from std.memory.alloc import unsafe_alloc
 from std.sys.info import CompilationTarget
 
 from arrow.arrow_types import ArrowType
@@ -107,12 +108,12 @@ from byte_buffer.heap_region import HeapRegion
 from byte_buffer.shared_aligned_buffer import SharedAlignedBuffer
 from containers.slab import Slab
 
-comptime _VoidPtr = UnsafePointer[NoneType, MutUntrackedOrigin]
-comptime _BytesPtr = UnsafePointer[UInt8, MutUntrackedOrigin]
-comptime _U64Ptr = UnsafePointer[UInt64, MutUntrackedOrigin]
-comptime _StreamPtr = UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
-comptime _SchemaPtr = UnsafePointer[CArrowSchema, MutUntrackedOrigin]
-comptime _ArrayPtr = UnsafePointer[CArrowArray, MutUntrackedOrigin]
+comptime _VoidPtr = Pointer[NoneType, MutUntrackedOrigin]
+comptime _BytesPtr = Pointer[UInt8, MutUntrackedOrigin]
+comptime _U64Ptr = Pointer[UInt64, MutUntrackedOrigin]
+comptime _StreamPtr = Pointer[CArrowArrayStream, MutUntrackedOrigin]
+comptime _SchemaPtr = Pointer[CArrowSchema, MutUntrackedOrigin]
+comptime _ArrayPtr = Pointer[CArrowArray, MutUntrackedOrigin]
 comptime _ReleaseFn = def (_StreamPtr) thin -> None
 
 # The door ABI version this library implements; door.mojo's
@@ -202,10 +203,10 @@ def _noop_sink() -> NoopSink:
     return NoopSink(_placeholder=UInt8(0))
 
 
-def _session(ctx: _VoidPtr) -> UnsafePointer[_Session, MutUntrackedOrigin]:
+def _session(ctx: _VoidPtr) -> Pointer[_Session, MutUntrackedOrigin]:
     # SAFETY: `ctx` is non-NULL (checked by every caller) and came from
     # komira_ctx_new, so it addresses a live `_Session`.
-    return ctx.bitcast[_Session]()
+    return ctx.unsafe_bitcast[_Session]()
 
 
 def _copy_plan(plan: _BytesPtr, n: UInt64) -> List[UInt8]:
@@ -235,8 +236,8 @@ struct _IdWork(SharedChunkWork):
         _ = n_chunks
         # SAFETY: the one dispatch site (_ids_on_pool) instantiates In and P
         # as List[Int64] and List[UInt64].
-        var ip = UnsafePointer(to=input).bitcast[List[Int64]]()
-        var pp = UnsafePointer(to=payload).bitcast[List[UInt64]]()
+        var ip = Pointer(to=input).unsafe_bitcast[List[Int64]]()
+        var pp = Pointer(to=payload).unsafe_bitcast[List[UInt64]]()
         pp[][chunk_id] = UInt64(ip[][chunk_id] * 10)
         pp[][self.n + chunk_id] = external_call["pthread_self", UInt64]()
 
@@ -362,13 +363,13 @@ struct _CountedStream(Movable):
     # released the stream (the file header's ownership list)."""
 
     var inner: _StreamPtr
-    var session: UnsafePointer[_Session, MutUntrackedOrigin]
+    var session: Pointer[_Session, MutUntrackedOrigin]
     var keep_slot: Bool
 
     def __init__(
         out self,
         inner: _StreamPtr,
-        session: UnsafePointer[_Session, MutUntrackedOrigin],
+        session: Pointer[_Session, MutUntrackedOrigin],
         keep_slot: Bool,
     ):
         self.inner = inner
@@ -376,10 +377,10 @@ struct _CountedStream(Movable):
         self.keep_slot = keep_slot
 
 
-def _counted(stream: _VoidPtr) -> UnsafePointer[_CountedStream, MutUntrackedOrigin]:
+def _counted(stream: _VoidPtr) -> Pointer[_CountedStream, MutUntrackedOrigin]:
     # SAFETY: `stream` is a live exported stream of this library, whose
     # private_data is the `_CountedStream` `_export_counted` stored.
-    return stream.bitcast[CArrowArrayStream]()[].private_data.bitcast[_CountedStream]()
+    return stream.unsafe_bitcast[CArrowArrayStream]()[].private_data.unsafe_bitcast[_CountedStream]()
 
 
 # SAFETY (the three forwarding callbacks below): the consumer calls them only
@@ -389,20 +390,20 @@ def _counted(stream: _VoidPtr) -> UnsafePointer[_CountedStream, MutUntrackedOrig
 # struct passes through unread.
 def _counted_get_schema(stream: _VoidPtr, out_schema: _SchemaPtr) abi("C") -> Int32:
     var inner = _counted(stream)[].inner
-    return inner[].get_schema(inner.bitcast[NoneType](), out_schema)
+    return inner[].get_schema(inner.unsafe_bitcast[NoneType](), out_schema)
 
 
 def _counted_get_next(stream: _VoidPtr, out_array: _ArrayPtr) abi("C") -> Int32:
     var inner = _counted(stream)[].inner
-    return inner[].get_next(inner.bitcast[NoneType](), out_array)
+    return inner[].get_next(inner.unsafe_bitcast[NoneType](), out_array)
 
 
-def _counted_get_last_error(stream: _VoidPtr) abi("C") -> UnsafePointer[Int8, MutUntrackedOrigin]:
+def _counted_get_last_error(stream: _VoidPtr) abi("C") -> Pointer[Int8, MutUntrackedOrigin]:
     var inner = _counted(stream)[].inner
-    return inner[].get_last_error(inner.bitcast[NoneType]())
+    return inner[].get_last_error(inner.unsafe_bitcast[NoneType]())
 
 
-def _release_inner(cs: UnsafePointer[_CountedStream, MutUntrackedOrigin]):
+def _release_inner(cs: Pointer[_CountedStream, MutUntrackedOrigin]):
     """One release of the stream's state: counted, then the inner stream's
     batches freed (release_c_stream is the producer half, and arrow_ipc
     produced the inner stream)."""
@@ -423,7 +424,7 @@ def _counted_release(stream_ptr: _StreamPtr) -> None:
         return
     if Int(stream_ptr[].private_data) == 0:
         return
-    var cs = _counted(stream_ptr.bitcast[NoneType]())
+    var cs = _counted(stream_ptr.unsafe_bitcast[NoneType]())
     var keep_slot = cs[].keep_slot
     _release_inner(cs)
     cs[].inner.free()
@@ -439,12 +440,12 @@ def _counted_release(stream_ptr: _StreamPtr) -> None:
         # this function, which the private_data check above makes a no-op):
         # the fault door.mojo must report.
         var f: _ReleaseFn = _counted_release
-        stream_ptr[].release = UnsafePointer(to=f).bitcast[_VoidPtr]()[]
+        stream_ptr[].release = Pointer(to=f).unsafe_bitcast[_VoidPtr]()[]
 
 
 def _export_counted(
     var batches: Slab[RecordBatch],
-    session: UnsafePointer[_Session, MutUntrackedOrigin],
+    session: Pointer[_Session, MutUntrackedOrigin],
     out_stream: _StreamPtr,
     keep_slot: Bool,
 ) raises:
@@ -453,14 +454,14 @@ def _export_counted(
     # holds the stream). Each is initialised by `unsafe_write` before any
     # read, and `_counted_release` frees both, once; `inner` is freed here
     # if build_record_batch_stream raises.
-    var inner = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var inner = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     inner.unsafe_write(CArrowArrayStream())
     try:
         build_record_batch_stream(batches^, _schema(), inner)
     except e:
         inner.free()
         raise e^
-    var cs = alloc[_CountedStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var cs = unsafe_alloc[_CountedStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     cs.unsafe_write(_CountedStream(inner, session, keep_slot))
     var outer = CArrowArrayStream()
     outer.get_schema = _counted_get_schema
@@ -470,8 +471,8 @@ def _export_counted(
     # SAFETY: a thin fn-ptr and the struct's `void*` release slot are both one
     # machine word; the consumer reads the slot back as this function type
     # (arrow_ipc's _set_stream_release does the same).
-    outer.release = UnsafePointer(to=f).bitcast[_VoidPtr]()[]
-    outer.private_data = cs.bitcast[NoneType]()
+    outer.release = Pointer(to=f).unsafe_bitcast[_VoidPtr]()[]
+    outer.private_data = cs.unsafe_bitcast[NoneType]()
     # SAFETY: the caller's struct, written once, on success only.
     out_stream.unsafe_write(outer^)
 
@@ -483,7 +484,7 @@ def _null_void() -> _VoidPtr:
     # SAFETY: Optional of a pointer has the bare pointer's layout and None is
     # NULL; returned to the caller as a C NULL, never dereferenced here.
     var none: Optional[_VoidPtr] = None
-    return UnsafePointer(to=none).bitcast[_VoidPtr]()[]
+    return Pointer(to=none).unsafe_bitcast[_VoidPtr]()[]
 
 
 @export
@@ -498,7 +499,7 @@ def komira_ctx_new() abi("C") -> _VoidPtr:
     # holds it as a `void*` between calls. `unsafe_write` initialises it
     # before `p[]` is read; on a failed start the session is destroyed and
     # freed here, otherwise komira_ctx_free does both, once.
-    var p = alloc[_Session](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var p = unsafe_alloc[_Session](1).unsafe_origin_cast[MutUntrackedOrigin]()
     p.unsafe_write(_Session())
     try:
         # Started in place: the runtime is not moved after its threads run.
@@ -511,7 +512,7 @@ def komira_ctx_new() abi("C") -> _VoidPtr:
         p.unsafe_deinit_pointee()
         p.free()
         return _null_void()
-    return p.bitcast[NoneType]()
+    return p.unsafe_bitcast[NoneType]()
 
 
 @export
@@ -531,7 +532,7 @@ def komira_ctx_free(ctx: _VoidPtr) abi("C"):
 @export
 def komira_last_error(ctx: _VoidPtr) abi("C") -> _BytesPtr:
     if Int(ctx) == 0:
-        return _null_void().bitcast[UInt8]()
+        return _null_void().unsafe_bitcast[UInt8]()
     # SAFETY: the session's NUL-terminated `err`, valid until the next call.
     return _session(ctx)[].err.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
 
@@ -569,7 +570,7 @@ def komira_plan_stream(
         if which == _DIRTY_REFUSE:
             # SAFETY: the caller's struct is writable (that is the contract);
             # writing it on a refusal is the fault this plan exists to show.
-            out_stream.bitcast[UInt64]()[0] = 0
+            out_stream.unsafe_bitcast[UInt64]()[0] = 0
         s[].set_error(_REFUSAL)
         return _ERR_ENGINE
     if which == _UNKNOWN:

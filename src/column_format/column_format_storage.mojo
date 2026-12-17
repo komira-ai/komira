@@ -5,7 +5,7 @@
 # Per-column contiguous hash-slot storage for the Column UNTYPED quadrant.
 # Sister primitive to Row UNTYPED's `RowBlock` at
 # an internal module; mirrors its encapsulation
-# contract (no raw UnsafePointer in any public signature) but differs in
+# contract (no raw Pointer in any public signature) but differs in
 # layout:
 #
 #   RowBlock          : ONE  fixed-row-stride buffer + ONE  var-storage blob.
@@ -43,7 +43,7 @@
 #     for Phase C-G.1.
 #
 # Encapsulation invariants (mirror RowBlock):
-#   * Zero UnsafePointer in any public signature.
+#   * Zero Pointer in any public signature.
 #   * Zero wildcard origins (no MutExternalOrigin / MutAnyOrigin).
 #   * Zero unsafe_from_address.
 #   * Zero ArcPointer.
@@ -725,7 +725,7 @@ struct ColumnFormatStorage(Movable, Deinitable):
 
     Encapsulation:
         - All read/write APIs return / accept typed scalars or refs.
-        - No UnsafePointer in any public signature.
+        - No Pointer in any public signature.
         - Slot index is bounds-checked via `debug_assert` in the read
           path; the write path is bounds-asserted at the cell-byte
           level by MmapAlignedBuffer.set_typed.

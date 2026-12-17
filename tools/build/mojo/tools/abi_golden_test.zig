@@ -20,7 +20,7 @@ const source =
     "@export  # a comment\n" ++
     "@always_inline\n" ++
     "def k_fill(\n" ++
-    "    buf: UnsafePointer[UInt8, MutExternalOrigin],\n" ++
+    "    buf: Pointer[UInt8, MutExternalOrigin],\n" ++
     "    n: Int,\n" ++
     ") abi(\"C\"):\n" ++
     "    pass\n" ++
@@ -40,7 +40,7 @@ const golden =
     "version\t1.2\n" ++
     "# comment\n" ++
     "k_add\tInt32\tInt32,Int32\t1.0\n" ++
-    "k_fill\tNone\tUnsafePointer[UInt8],Int\t1.1\n" ++
+    "k_fill\tNone\tPointer[UInt8],Int\t1.1\n" ++
     "\n" ++
     "k_open\tOpaquePointer\t-\t1.2\n";
 
@@ -71,7 +71,7 @@ test "parseSource: C ABI exports only, multi-line signatures, decorators, commen
     try t.expectEqual(@as(usize, 2), sigs[0].args.len);
     try t.expectEqualStrings("k_fill", sigs[1].symbol);
     try t.expectEqualStrings("None", sigs[1].ret);
-    try t.expectEqualStrings("UnsafePointer[UInt8]", sigs[1].args[0]);
+    try t.expectEqualStrings("Pointer[UInt8]", sigs[1].args[0]);
     try t.expectEqualStrings("Int", sigs[1].args[1]);
     try t.expectEqualStrings("OpaquePointer", sigs[2].ret);
     try t.expectEqual(@as(usize, 0), sigs[2].args.len);
@@ -108,12 +108,41 @@ test "canonType: blanks and origins are dropped, a NoneType pointer is an Opaque
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    try t.expectEqualStrings("UnsafePointer[UInt8]", try G.canonType(a, " UnsafePointer[ UInt8 , MutExternalOrigin ] "));
-    try t.expectEqualStrings("UnsafePointer[UInt8]", try G.canonType(a, "UnsafePointer[mut=True, UInt8, origin]"));
-    try t.expectEqualStrings("UnsafePointer[UnsafePointer[Int32]]", try G.canonType(a, "UnsafePointer[UnsafePointer[Int32, O], O]"));
-    try t.expectEqualStrings("OpaquePointer", try G.canonType(a, "UnsafePointer[NoneType, MutExternalOrigin]"));
+    try t.expectEqualStrings("Pointer[UInt8]", try G.canonType(a, " Pointer[ UInt8 , MutExternalOrigin ] "));
+    try t.expectEqualStrings("Pointer[UInt8]", try G.canonType(a, "Pointer[mut=True, UInt8, origin]"));
+    try t.expectEqualStrings("Pointer[Pointer[Int32]]", try G.canonType(a, "Pointer[Pointer[Int32, O], O]"));
+    try t.expectEqualStrings("OpaquePointer", try G.canonType(a, "Pointer[NoneType, MutExternalOrigin]"));
     try t.expectEqualStrings("OpaquePointer", try G.canonType(a, "OpaquePointer[MutExternalOrigin]"));
     try t.expectEqualStrings("Int32", try G.canonType(a, "Int32"));
+}
+
+test "canonType: MutPointer, ImmPointer and UnsafePointer read as Pointer, the opaque aliases as OpaquePointer" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try t.expectEqualStrings("Pointer[UInt8]", try G.canonType(a, "UnsafePointer[UInt8, MutExternalOrigin]"));
+    try t.expectEqualStrings("Pointer[UInt8]", try G.canonType(a, "MutPointer[UInt8, O]"));
+    try t.expectEqualStrings("Pointer[UInt8]", try G.canonType(a, "ImmPointer[UInt8, O]"));
+    try t.expectEqualStrings("Pointer[Pointer[Int32]]", try G.canonType(a, "UnsafePointer[MutPointer[Int32, O], O]"));
+    try t.expectEqualStrings("OpaquePointer", try G.canonType(a, "MutOpaquePointer[O]"));
+    try t.expectEqualStrings("OpaquePointer", try G.canonType(a, "ImmOpaquePointer[O]"));
+    try t.expectEqualStrings("OpaquePointer", try G.canonType(a, "UnsafePointer[NoneType, O]"));
+    // A longer name that ends in Pointer is not a pointer type.
+    try t.expectEqualStrings("OwnedPointer[UInt8]", try G.canonType(a, "OwnedPointer[UInt8]"));
+    try t.expectEqualStrings("ArcPointer[Int32]", try G.canonType(a, "ArcPointer[Int32]"));
+}
+
+test "check: a golden written with UnsafePointer agrees with a source written with Pointer" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var f = G.Findings{ .a = a };
+    _ = try run(a, source,
+        "version\t1.2\n" ++
+        "k_add\tInt32\tInt32,Int32\t1.0\n" ++
+        "k_fill\tNone\tUnsafePointer[UInt8],Int\t1.1\n" ++
+        "k_open\tOpaquePointer\t-\t1.2\n", &f);
+    try t.expectEqual(@as(usize, 0), f.list.items.len);
 }
 
 test "cValueType: the type map, and the types it refuses" {
@@ -126,16 +155,16 @@ test "cValueType: the type map, and the types it refuses" {
     try t.expectEqualStrings("size_t", try G.cValueType(a, "UInt"));
     try t.expectEqualStrings("double", try G.cValueType(a, "Float64"));
     try t.expectEqualStrings("void *", try G.cValueType(a, "OpaquePointer"));
-    try t.expectEqualStrings("uint8_t *", try G.cValueType(a, "UnsafePointer[UInt8]"));
-    try t.expectEqualStrings("uint8_t **", try G.cValueType(a, "UnsafePointer[UnsafePointer[UInt8]]"));
-    try t.expectEqualStrings("void **", try G.cValueType(a, "UnsafePointer[OpaquePointer]"));
+    try t.expectEqualStrings("uint8_t *", try G.cValueType(a, "Pointer[UInt8]"));
+    try t.expectEqualStrings("uint8_t **", try G.cValueType(a, "Pointer[Pointer[UInt8]]"));
+    try t.expectEqualStrings("void **", try G.cValueType(a, "Pointer[OpaquePointer]"));
     try t.expectEqualStrings("komira_handle", try G.cValueType(a, "Handle"));
     try t.expectEqualStrings("void", try G.cReturnType(a, "None"));
     try t.expectError(error.UnknownType, G.cValueType(a, "Bool"));
     try t.expectError(error.UnknownType, G.cValueType(a, "String"));
     try t.expectError(error.UnknownType, G.cValueType(a, "None"));
-    try t.expectError(error.UnknownType, G.cValueType(a, "UnsafePointer[None]"));
-    try t.expectError(error.UnknownType, G.cValueType(a, "UnsafePointer[Bool]"));
+    try t.expectError(error.UnknownType, G.cValueType(a, "Pointer[None]"));
+    try t.expectError(error.UnknownType, G.cValueType(a, "Pointer[Bool]"));
 }
 
 test "check: a source and a golden that agree have no finding" {
@@ -156,11 +185,11 @@ test "check: a changed return type, a changed argument type and a changed argume
     _ = try run(a, source,
         "version\t1.2\n" ++
         "k_add\tInt64\tInt32,Int32\t1.0\n" ++
-        "k_fill\tNone\tUnsafePointer[UInt8],Int32\t1.1\n" ++
+        "k_fill\tNone\tPointer[UInt8],Int32\t1.1\n" ++
         "k_open\tOpaquePointer\tInt\t1.2\n", &f);
     try t.expectEqual(@as(usize, 3), f.list.items.len);
     try t.expect(has(f, "`k_add`: the return type changed: golden `Int64`, source `Int32`"));
-    try t.expect(has(f, "`k_fill`: the argument types changed: golden (UnsafePointer[UInt8], Int32), source (UnsafePointer[UInt8], Int)"));
+    try t.expect(has(f, "`k_fill`: the argument types changed: golden (Pointer[UInt8], Int32), source (Pointer[UInt8], Int)"));
     try t.expect(has(f, "`k_open`: the argument types changed: golden (Int), source ()"));
 }
 
@@ -188,7 +217,7 @@ test "check: since above the golden version, and a symbol twice" {
         "version\t1.1\n" ++
         "k_add\tInt32\tInt32,Int32\t1.0\n" ++
         "k_add\tInt32\tInt32,Int32\t1.0\n" ++
-        "k_fill\tNone\tUnsafePointer[UInt8],Int\t1.1\n" ++
+        "k_fill\tNone\tPointer[UInt8],Int\t1.1\n" ++
         "k_open\tOpaquePointer\t-\t1.2\n", &f);
     try t.expect(has(f, "`k_open`: since 1.2 is above the golden version 1.1"));
     try t.expect(has(f, "`k_add` is listed twice"));
@@ -393,7 +422,7 @@ test "named types: CStr and ConstBytes map to const C pointers and the source mu
     const fn_src = "@export\ndef k_open(path: CStr, plan: ConstBytes) abi(\"C\") -> Int32:\n    return 0\n";
 
     var f = G.Findings{ .a = a };
-    _ = try G.parseSource(a, "comptime CStr = UnsafePointer[UInt8, MutUntrackedOrigin]\ncomptime ConstBytes = UnsafePointer[UInt8, MutUntrackedOrigin]\n" ++ fn_src, &f);
+    _ = try G.parseSource(a, "comptime CStr = Pointer[UInt8, MutUntrackedOrigin]\ncomptime ConstBytes = Pointer[UInt8, MutUntrackedOrigin]\n" ++ fn_src, &f);
     try t.expectEqual(@as(usize, 0), f.list.items.len);
 
     // Used and never declared.
@@ -405,12 +434,12 @@ test "named types: CStr and ConstBytes map to const C pointers and the source mu
 
     // Declared as some other type: a `const char *` over an Int32 pointer.
     var f2 = G.Findings{ .a = a };
-    _ = try G.parseSource(a, "comptime CStr = UnsafePointer[Int32, MutUntrackedOrigin]\ncomptime ConstBytes = UnsafePointer[UInt8, MutUntrackedOrigin]\n" ++ fn_src, &f2);
+    _ = try G.parseSource(a, "comptime CStr = Pointer[Int32, MutUntrackedOrigin]\ncomptime ConstBytes = Pointer[UInt8, MutUntrackedOrigin]\n" ++ fn_src, &f2);
     try t.expectEqual(@as(usize, 1), f2.list.items.len);
-    try t.expect(has(f2, "`CStr` is declared as `UnsafePointer[Int32]` and must be `UnsafePointer[UInt8]`"));
+    try t.expect(has(f2, "`CStr` is declared as `Pointer[Int32]` and must be `Pointer[UInt8]`"));
 }
 
-const arrow_src_prefix = "comptime CStr = UnsafePointer[UInt8, MutUntrackedOrigin]\n";
+const arrow_src_prefix = "comptime CStr = Pointer[UInt8, MutUntrackedOrigin]\n";
 const arrow_fn_src = "@export\ndef k_run(ctx: Handle, sql: CStr, out: ArrowStream) abi(\"C\") -> Int32:\n    return 0\n";
 const arrow_golden = "version\t1.0\nkomira_sql_stream\tInt32\tHandle,CStr,ArrowStream\t1.0\n";
 
@@ -419,7 +448,7 @@ test "cValueType: ArrowStream is a pointer to the Arrow stream struct and the ba
     defer arena.deinit();
     const a = arena.allocator();
     try t.expectEqualStrings("struct ArrowArrayStream *", try G.cValueType(a, "ArrowStream"));
-    try t.expectEqualStrings("struct ArrowArrayStream **", try G.cValueType(a, "UnsafePointer[ArrowStream]"));
+    try t.expectEqualStrings("struct ArrowArrayStream **", try G.cValueType(a, "Pointer[ArrowStream]"));
     try t.expectError(error.UnknownType, G.cValueType(a, "CArrowArrayStream"));
     try t.expectError(error.UnknownType, G.cValueType(a, "ArrowArrayStream"));
 }
@@ -430,7 +459,7 @@ test "parseSource: ArrowStream must be declared as a pointer to CArrowArrayStrea
     const a = arena.allocator();
 
     var f = G.Findings{ .a = a };
-    _ = try G.parseSource(a, arrow_src_prefix ++ "comptime ArrowStream = UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]\n" ++ arrow_fn_src, &f);
+    _ = try G.parseSource(a, arrow_src_prefix ++ "comptime ArrowStream = Pointer[CArrowArrayStream, MutUntrackedOrigin]\n" ++ arrow_fn_src, &f);
     try t.expectEqual(@as(usize, 0), f.list.items.len);
 
     // Used and never declared.
@@ -441,9 +470,9 @@ test "parseSource: ArrowStream must be declared as a pointer to CArrowArrayStrea
 
     // Declared as a pointer to something else.
     var f2 = G.Findings{ .a = a };
-    _ = try G.parseSource(a, arrow_src_prefix ++ "comptime ArrowStream = UnsafePointer[UInt8, MutUntrackedOrigin]\n" ++ arrow_fn_src, &f2);
+    _ = try G.parseSource(a, arrow_src_prefix ++ "comptime ArrowStream = Pointer[UInt8, MutUntrackedOrigin]\n" ++ arrow_fn_src, &f2);
     try t.expectEqual(@as(usize, 1), f2.list.items.len);
-    try t.expect(has(f2, "`ArrowStream` is declared as `UnsafePointer[UInt8]` and must be `UnsafePointer[CArrowArrayStream]`"));
+    try t.expect(has(f2, "`ArrowStream` is declared as `Pointer[UInt8]` and must be `Pointer[CArrowArrayStream]`"));
     try t.expect(has(f2, "pointer to struct ArrowArrayStream"));
 }
 
@@ -451,7 +480,7 @@ test "check: an ArrowStream argument agrees with the golden, and an OpaquePointe
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const src = arrow_src_prefix ++ "comptime ArrowStream = UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]\n" ++ arrow_fn_src;
+    const src = arrow_src_prefix ++ "comptime ArrowStream = Pointer[CArrowArrayStream, MutUntrackedOrigin]\n" ++ arrow_fn_src;
 
     var f = G.Findings{ .a = a };
     _ = try run(a, src, "version\t1.0\nk_run\tInt32\tHandle,CStr,ArrowStream\t1.0\n", &f);
@@ -547,7 +576,7 @@ test "header: a golden using ArrowStream carries the Arrow struct block between 
 
     // ArrowStream inside a pointer, or as a return type, also brings the block.
     var f2 = G.Findings{ .a = a };
-    const nested = try G.header(a, (try G.parseGolden(a, "version\t1.0\nk_n\tNone\tUnsafePointer[ArrowStream]\t1.0\n", &f2)).?, "komira.h", "abi.tsv");
+    const nested = try G.header(a, (try G.parseGolden(a, "version\t1.0\nk_n\tNone\tPointer[ArrowStream]\t1.0\n", &f2)).?, "komira.h", "abi.tsv");
     try t.expect(std.mem.indexOf(u8, nested, "struct ArrowArrayStream **") != null);
     try t.expect(std.mem.indexOf(u8, nested, "#ifndef ARROW_C_STREAM_INTERFACE") != null);
     const ret = try G.header(a, (try G.parseGolden(a, "version\t1.0\nk_r\tArrowStream\t-\t1.0\n", &f2)).?, "komira.h", "abi.tsv");

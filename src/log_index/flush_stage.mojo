@@ -43,7 +43,7 @@
 # object if the process dies before the next step) and its summary is appended
 # to the metastore second (the step that makes it searchable).
 #
-# Encapsulation: no UnsafePointer in any signature. The in-flight counters are
+# Encapsulation: no Pointer in any signature. The in-flight counters are
 # `Atomic` fields; the batches are held in a `Slab[RecordBatch]` (RecordBatch is
 # move-only, so it cannot live in a `List`), reached by concrete-origin
 # `__getitem__`, `take_slot_unchecked` and `pop`.

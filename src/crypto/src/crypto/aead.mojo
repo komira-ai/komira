@@ -33,7 +33,7 @@
 #
 # # Encapsulation invariants
 #
-#   * ZERO UnsafePointer in any public function signature.
+#   * ZERO Pointer in any public function signature.
 #   * ZERO wildcard origins — Span[UInt8, _] is origin-inferred per call
 #     site (NOT wildcard widening; same idiom as the rest of the package).
 #   * ZERO `unsafe_from_address`.

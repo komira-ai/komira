@@ -23,21 +23,22 @@
 #   (b) `_seq_array: OwnedPointer[Atomic[uint64]]` — single contiguous
 #       allocation of capacity * sizeof(Atomic[uint64]) bytes. Indexed
 #       via `seq_base + idx` pointer arithmetic INSIDE this module per
-#       encapsulation rule (UnsafePointer never crosses module
+#       encapsulation rule (Pointer never crosses module
 #       boundary).
 #
 # Pointer discipline:
-#   - ZERO UnsafePointer in any public method signature.
+#   - ZERO Pointer in any public method signature.
 #   - ZERO ArcPointer in any field — single-owner.
 #   - ZERO wildcard origins on public surface.
-#   - UnsafePointer ONLY for in-module Atomic-storage pointer arithmetic
+#   - Pointer ONLY for in-module Atomic-storage pointer arithmetic
 #     and `Atomic[D].store(unsafe_ptr, value)` static-method form (Mojo
 #     0.26.3 instance-store does not exist). Each site has SAFETY block.
 #
 # Self.T qualification mandatory in field decls + method bodies.
 # =============================================================================
 
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI32, AtomicI64, AtomicU64
 
 
@@ -92,7 +93,7 @@ struct _VyukovMpmcQueue[
         # SAFETY: seq_raw is a fresh capacity-sized allocation we own.
         # OwnedPointer absorbs ownership and frees on drop. Indexed
         # access via `seq_base + idx` is bounded by `& _mask`.
-        var seq_raw = alloc[AtomicU64](Int(capacity))
+        var seq_raw = unsafe_alloc[AtomicU64](Int(capacity))
         for i in range(Int(capacity)):
             (seq_raw + i)[] = AtomicU64(UInt64(i))
         self._seq_array = OwnedPointer[AtomicU64](
@@ -104,13 +105,13 @@ struct _VyukovMpmcQueue[
         for _ in range(Int(capacity)):
             self._slots.append(Optional[Self.T]())
 
-        var enq_raw = alloc[AtomicU64](1)
+        var enq_raw = unsafe_alloc[AtomicU64](1)
         enq_raw[] = AtomicU64(UInt64(0))
         self._enqueue_pos = OwnedPointer[AtomicU64](
             unsafe_from_raw_pointer=enq_raw
         )
 
-        var deq_raw = alloc[AtomicU64](1)
+        var deq_raw = unsafe_alloc[AtomicU64](1)
         deq_raw[] = AtomicU64(UInt64(0))
         self._dequeue_pos = OwnedPointer[AtomicU64](
             unsafe_from_raw_pointer=deq_raw
@@ -130,7 +131,7 @@ struct _VyukovMpmcQueue[
         the lifetime of self._seq_array. idx is bounded by `& _mask`
         so always within [0, capacity).
         """
-        var seq_base = UnsafePointer(to=self._seq_array[]).unsafe_bitcast[Scalar[DType.uint64]]()
+        var seq_base = Pointer(to=self._seq_array[]).unsafe_bitcast[Scalar[DType.uint64]]()
         var max_attempts = Int(self._capacity) * 2
         var attempts = 0
         while attempts < max_attempts:
@@ -158,7 +159,7 @@ struct _VyukovMpmcQueue[
         SAFETY: pointer arithmetic on `_seq_array` via `seq_base + idx`
         is INSIDE this module. idx is bounded by `& _mask`.
         """
-        var seq_base = UnsafePointer(to=self._seq_array[]).unsafe_bitcast[Scalar[DType.uint64]]()
+        var seq_base = Pointer(to=self._seq_array[]).unsafe_bitcast[Scalar[DType.uint64]]()
         var max_attempts = Int(self._capacity) * 2
         var attempts = 0
         while attempts < max_attempts:
@@ -237,13 +238,13 @@ struct MorselPool[
         ring index masking)."""
         var queue = _VyukovMpmcQueue[Self.T](initial)
 
-        var c_raw = alloc[AtomicI32](1)
+        var c_raw = unsafe_alloc[AtomicI32](1)
         c_raw[] = AtomicI32(_CLOSED_OPEN)
         var closed_op = OwnedPointer[AtomicI32](
             unsafe_from_raw_pointer=c_raw
         )
 
-        var cnt_raw = alloc[AtomicI64](1)
+        var cnt_raw = unsafe_alloc[AtomicI64](1)
         cnt_raw[] = AtomicI64(Int64(0))
         var claimed_op = OwnedPointer[AtomicI64](
             unsafe_from_raw_pointer=cnt_raw
@@ -287,7 +288,7 @@ struct MorselPool[
             # method on the address of `_claimed_count[].value`. The
             # OwnedPointer's origin is stable for the lifetime of self.
             _ = AtomicI64.fetch_add(
-                UnsafePointer(to=self._claimed_count[]).unsafe_bitcast[Scalar[DType.int64]](), Int64(1)
+                Pointer(to=self._claimed_count[]).unsafe_bitcast[Scalar[DType.int64]](), Int64(1)
             )
         return item^
 
@@ -315,7 +316,7 @@ struct MorselPool[
         if len(result) > 0:
             # SAFETY: see try_claim().
             _ = AtomicI64.fetch_add(
-                UnsafePointer(to=self._claimed_count[]).unsafe_bitcast[Scalar[DType.int64]](),
+                Pointer(to=self._claimed_count[]).unsafe_bitcast[Scalar[DType.int64]](),
                 Int64(len(result)),
             )
         return result^
@@ -327,7 +328,7 @@ struct MorselPool[
         # SAFETY: Atomic.store on _closed[].value via static-method
         # form (Mojo 0.26.3 instance-store does not exist).
         AtomicI32.store(
-            UnsafePointer(to=self._closed[]).unsafe_bitcast[Scalar[DType.int32]](),
+            Pointer(to=self._closed[]).unsafe_bitcast[Scalar[DType.int32]](),
             _CLOSED_CLOSED,
         )
 

@@ -60,7 +60,7 @@
 #
 # # Encapsulation discipline
 #
-#   * ZERO UnsafePointer in any public function signature.
+#   * ZERO Pointer in any public function signature.
 #   * ZERO wildcard origins — `Span[UInt8, _]` is origin-inferred per
 #     call site (NOT wildcard widening).
 #   * ZERO `unsafe_from_address`.
@@ -109,7 +109,7 @@ def ed25519_sign(
     This is the defining property of Ed25519 vs ECDSA.
 
     # Encapsulation
-    Public API takes `Span[UInt8, _]` (origin-inferred). No UnsafePointer.
+    Public API takes `Span[UInt8, _]` (origin-inferred). No Pointer.
     No wildcard origins.
 
     # Constant-time

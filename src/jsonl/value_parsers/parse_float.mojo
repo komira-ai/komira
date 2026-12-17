@@ -41,7 +41,7 @@
 #   - `parse_float_f64(bytes, start, end) raises -> Float64`
 #
 # Encapsulation:
-#   - `Span[UInt8, _]` input + Float64 return; no UnsafePointer.
+#   - `Span[UInt8, _]` input + Float64 return; no Pointer.
 # =============================================================================
 
 from jsonl.value_parsers.float_decimal_to_f64 import decimal_to_f64

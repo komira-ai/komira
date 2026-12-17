@@ -27,12 +27,12 @@
 # WHY THE PACK (over a stored fn-ptr table): only the pack (a) PRESERVES the
 # `[RT]` generic — the trait method stays `[RT]`-parametric, which a stored
 # `def(...) thin` fn-ptr CANNOT carry (dispatch.mojo:189/244); (b) has ZERO
-# stale-pointer / wildcard / UnsafePointer / fn-ptr risk (Tuple[*Pack] of concrete
+# stale-pointer / wildcard / Pointer / fn-ptr risk (Tuple[*Pack] of concrete
 # Movable structs — no byte-slab, no wildcard origin, no raw pointer crosses any
 # boundary); (c) turns an unregistered / duplicate route into a COMPILE error,
 # not a runtime 500.
 #
-# ENCAPSULATION: no UnsafePointer crosses any boundary; no wildcard origin; no
+# ENCAPSULATION: no Pointer crosses any boundary; no wildcard origin; no
 # `unsafe_from_address`. The route structs are value types (HttpRequest moved
 # in, HttpResponse moved out). pointer-free: nothing here is stored in a
 # byte-slab; the pack is a plain `Tuple[*Routes]` of concrete structs.
@@ -106,7 +106,7 @@ trait Route(Movable, Deinitable):
 # Mojo 1.0.0b2. `AppRouter`'s ctor needs to accept the variadic route pack,
 # so the routes are pre-wrapped in this one-pack block. `Optional`-wraps the
 # inner `Tuple[*Routes]` so it lifts out via `.take()` — NEVER via
-# `UnsafePointer.take_pointee`, which is a banned partial move. This is the
+# `Pointer.take_pointee`, which is a banned partial move. This is the
 # one-pack payload-block pattern for variadic constructors.
 
 
@@ -123,7 +123,7 @@ struct RouteBlock[*Routes: Route](Movable):
     @always_inline
     def take(mut self) -> Tuple[*Self.Routes]:
         """Lift the route Tuple out (one-shot consume — Optional.take, NOT
-        UnsafePointer.take_pointee)."""
+        Pointer.take_pointee)."""
         return self._routes.take()
 
 
@@ -200,7 +200,7 @@ struct AppRouter[*Routes: Route](Movable, RequestDispatcher):
         `Optional` up front; the matched arm does `slot.take()` (leaving the
         Optional in `None` state for every other arm) so the borrow checker
         sees exactly one move. (`Optional.take()`, NOT
-        `UnsafePointer.take_pointee`, a banned partial move.)"""
+        `Pointer.take_pointee`, a banned partial move.)"""
         # PASS 1 — resolve the pack index (borrow; fills req.path_params).
         var hid = self._table.match_route(req.method, req.path, req.path_params)
         if not hid:

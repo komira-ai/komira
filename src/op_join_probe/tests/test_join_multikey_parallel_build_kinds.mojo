@@ -391,7 +391,7 @@ def _string_array(
             bm.set(i)
             var len_i = values[i].byte_length()
             if len_i > 0:
-                var src = ByteView(values[i].unsafe_ptr().bitcast[UInt8](), len_i)
+                var src = ByteView(values[i].unsafe_ptr().unsafe_bitcast[UInt8](), len_i)
                 data.view_range_mut(off, len_i).copy_from_view_at(0, src)
             off += len_i
         offsets.set_typed[Int32](i + 1, Int32(off))

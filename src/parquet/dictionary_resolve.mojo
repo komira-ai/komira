@@ -100,7 +100,7 @@ def _validate_dict_indices(
         )
 
     var idx_view = indices.view_ro()
-    var p = idx_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var p = idx_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
 
     comptime W: Int = simd_width_of[DType.int32]()
     var min_code = p.load[width=1](0)
@@ -156,7 +156,7 @@ struct _Gathers:
         """The legacy arm of `DictionaryDecoder.resolve_int32`: validate the whole
         code stream, then gather."""
         # The dict and idx pointers come from origin-tied `view_ro() +
-        # _unsafe_ptr().bitcast[Scalar[Int32]]()`. The `_view` locals are held in
+        # _unsafe_ptr().unsafe_bitcast[Scalar[Int32]]()`. The `_view` locals are held in
         # scope for the entire SIMD+scalar-tail loop body so the
         # ByteView borrow keeps the underlying PrimitiveArray.data
         # alive.
@@ -174,7 +174,7 @@ struct _Gathers:
 
         # out_ptr via origin-tied `view_mut` on the buffer.
         var buf_view = buf.view_mut()
-        var out_ptr = buf_view._unsafe_ptr().bitcast[Int32]()
+        var out_ptr = buf_view._unsafe_ptr().unsafe_bitcast[Int32]()
 
         # PERF-CRITICAL: cross-row SIMD gather
         # fast-path. comptime W = simd_width_of gives 4 on NEON, 8 on
@@ -183,9 +183,9 @@ struct _Gathers:
         # the loop fetches dict_values _DICT_PF_INT32 rows ahead to hide L2
         # miss latency on the random-access gather.
         var idx_view = indices.view_ro()
-        var idx_typed_ptr = idx_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var idx_typed_ptr = idx_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         var dict_view = dict_values.view_ro()
-        var dict_typed_ptr = dict_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var dict_typed_ptr = dict_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         comptime W: Int = simd_width_of[DType.int32]()
         var i = 0
 
@@ -197,7 +197,7 @@ struct _Gathers:
                     var pf_idx = Int(idx_typed_ptr.load[width=1](i + _DICT_PF_INT32))
                     # SAFETY: prefetch is a hint; OOB addresses silently ignored.
                     prefetch[params = PrefetchOptions().for_read().high_locality()](
-                        (dict_typed_ptr + pf_idx).bitcast[Scalar[DType.int32]]()
+                        (dict_typed_ptr + pf_idx).unsafe_bitcast[Scalar[DType.int32]]()
                     )
                 var lanes = SIMD[DType.int32, W](0)
 
@@ -241,7 +241,7 @@ struct _Gathers:
 
         # out_ptr via origin-tied `view_mut` on the buffer.
         var buf_view = buf.view_mut()
-        var out_ptr = buf_view._unsafe_ptr().bitcast[Int64]()
+        var out_ptr = buf_view._unsafe_ptr().unsafe_bitcast[Int64]()
 
         # PERF-CRITICAL: cross-row SIMD gather
         # fast-path. comptime W = simd_width_of[Int64] gives 2 on NEON,
@@ -252,9 +252,9 @@ struct _Gathers:
         # `_DICT_PF_INT64` rows ahead hides L2 miss latency on the
         # random-access gather.
         var idx_view = indices.view_ro()
-        var idx_ptr = idx_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var idx_ptr = idx_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         var dict_view = dict_values.view_ro()
-        var dict_ptr = dict_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+        var dict_ptr = dict_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
         comptime W: Int = simd_width_of[DType.int64]()
         var i = 0
 
@@ -276,7 +276,7 @@ struct _Gathers:
                     var pf_idx = Int((idx_ptr + i + _DICT_PF_INT64)[])
                     # SAFETY: prefetch is a hint; OOB addresses silently ignored.
                     prefetch[params = PrefetchOptions().for_read().high_locality()](
-                        (dict_ptr + pf_idx).bitcast[Scalar[DType.int64]]()
+                        (dict_ptr + pf_idx).unsafe_bitcast[Scalar[DType.int64]]()
                     )
                 var lanes = SIMD[DType.int64, W](0)
 
@@ -323,16 +323,16 @@ struct _Gathers:
 
         # out_ptr via origin-tied `view_mut` on the buffer.
         var buf_view = buf.view_mut()
-        var out_ptr = buf_view._unsafe_ptr().bitcast[Float32]()
+        var out_ptr = buf_view._unsafe_ptr().unsafe_bitcast[Float32]()
 
         # PERF-CRITICAL: see resolve_int32 above. W =
         # simd_width_of[Float32] is 4 on NEON / 8 on AVX2 / 16 on
         # AVX-512; gate condition is always satisfied (W>=4). On AVX-512
         # this lowers to `vgatherdps zmm{k1}` (16-lane gather).
         var idx_view = indices.view_ro()
-        var idx_typed_ptr = idx_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var idx_typed_ptr = idx_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         var dict_view = dict_values.view_ro()
-        var dict_typed_ptr = dict_view._unsafe_ptr().bitcast[Scalar[DType.float32]]()
+        var dict_typed_ptr = dict_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float32]]()
         comptime W: Int = simd_width_of[DType.float32]()
         var i = 0
 
@@ -378,7 +378,7 @@ struct _Gathers:
 
         # out_ptr via origin-tied `view_mut` on the buffer.
         var buf_view = buf.view_mut()
-        var out_ptr = buf_view._unsafe_ptr().bitcast[Float64]()
+        var out_ptr = buf_view._unsafe_ptr().unsafe_bitcast[Float64]()
 
         # PERF-CRITICAL: cross-row SIMD
         # gather fast-path. comptime W = simd_width_of[Float64] gives 2
@@ -388,9 +388,9 @@ struct _Gathers:
         # L1 prefetch `_DICT_PF_FLOAT64` rows ahead hides L2 miss
         # latency on the random-access gather.
         var idx_view = indices.view_ro()
-        var idx_ptr = idx_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var idx_ptr = idx_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         var dict_view = dict_values.view_ro()
-        var dict_ptr = dict_view._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+        var dict_ptr = dict_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
         comptime W: Int = simd_width_of[DType.float64]()
         var i = 0
 
@@ -406,7 +406,7 @@ struct _Gathers:
                     var pf_idx = Int((idx_ptr + i + _DICT_PF_FLOAT64)[])
                     # SAFETY: prefetch is a hint; OOB addresses silently ignored.
                     prefetch[params = PrefetchOptions().for_read().high_locality()](
-                        (dict_ptr + pf_idx).bitcast[Scalar[DType.float64]]()
+                        (dict_ptr + pf_idx).unsafe_bitcast[Scalar[DType.float64]]()
                     )
                 var lanes = SIMD[DType.float64, W](0)
 
@@ -532,13 +532,13 @@ struct _Gathers:
 
         # The dict-data source is an origin-tied view; the scalar tails
         # write via `set_typed[Float64]`, the SIMD bodies through out_ptr
-        # (origin-tied `view_mut() + _unsafe_ptr().bitcast[Float64]`), and
+        # (origin-tied `view_mut() + _unsafe_ptr().unsafe_bitcast[Float64]`), and
         # idx_typed_ptr is an origin-tied view_ro + bitcast (as in
         # resolve_int32 above).
         var dict_data_view = dict_flba.data.view_ro()
         var dict_data_ptr = dict_data_view._unsafe_ptr()
         var out_view = buf.view_mut()
-        var out_ptr = out_view._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+        var out_ptr = out_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
 
         # PERF-CRITICAL: cross-row SIMD fast-path
         # mirroring the PLAIN FLBA decimal SIMD body in plain_flba.mojo. Same
@@ -547,7 +547,7 @@ struct _Gathers:
         # FLBA widths that matter: 16 (DECIMAL P>=19) and 8 (DECIMAL P<=18
         # rare-FLBA-form).
         var idx_view = indices.view_ro()
-        var idx_typed_ptr = idx_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var idx_typed_ptr = idx_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
 
         if type_length == 16:
             comptime W: Int = simd_width_of[DType.float64]()
@@ -560,7 +560,7 @@ struct _Gathers:
                     var lane_ptr = dict_data_ptr + idx_k * 16 + 8
                     # SAFETY: idx in [0, dict_size); 16-byte stride
                     # bound-checked by the dict invariant.
-                    raw[k] = lane_ptr.bitcast[Scalar[DType.uint64]]().load[width=1]()
+                    raw[k] = lane_ptr.unsafe_bitcast[Scalar[DType.uint64]]().load[width=1]()
                 var be_swapped = _simd_bswap_u64[W](raw)
                 var as_i64 = be_swapped.cast[DType.int64]()
                 var as_f64 = as_i64.cast[DType.float64]() * SIMD[DType.float64, W](inv_divisor)
@@ -584,7 +584,7 @@ struct _Gathers:
                 comptime for k in range(W):
                     var idx_k = Int(idx_typed_ptr.load[width=1](i + k))
                     var lane_ptr = dict_data_ptr + idx_k * 8
-                    raw[k] = lane_ptr.bitcast[Scalar[DType.uint64]]().load[width=1]()
+                    raw[k] = lane_ptr.unsafe_bitcast[Scalar[DType.uint64]]().load[width=1]()
                 var be_swapped = _simd_bswap_u64[W](raw)
                 var as_i64 = be_swapped.cast[DType.int64]()
                 var as_f64 = as_i64.cast[DType.float64]() * SIMD[DType.float64, W](inv_divisor)

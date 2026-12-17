@@ -18,7 +18,7 @@
 #   - MpscSender / MpscReceiver public API uses ONLY typed scalars + status
 #     codes + List[T] (for batched recv).
 #   - `_shared: ArcPointer[_MpscShared[T]]` is the encapsulated internal field.
-#   - Zero UnsafePointer in public signatures; zero wildcard origins.
+#   - Zero Pointer in public signatures; zero wildcard origins.
 #
 # T bound: matches SPSC —
 # RELAXED to `Movable & Deinitable`. The value-slot store swaps
@@ -29,8 +29,9 @@
 # change).
 # =============================================================================
 
-from std.memory import ArcPointer, OwnedPointer, alloc
-from std.memory import UnsafePointer
+from std.memory import ArcPointer, OwnedPointer
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI32, AtomicU64
 
 from containers.slab import Slab
@@ -112,7 +113,7 @@ struct _MpscShared[
         # OwnedPointer absorbs ownership and frees on drop. Access goes
         # through `_seq_at(i)` helper which hands back `ref [_]
         # Atomic[uint64]` with the OwnedPointer's origin.
-        var seq_raw = alloc[AtomicU64](Int(capacity))
+        var seq_raw = unsafe_alloc[AtomicU64](Int(capacity))
         for i in range(Int(capacity)):
             (seq_raw + i)[] = AtomicU64(UInt64(i))
         self._seq_array = OwnedPointer[AtomicU64](
@@ -128,31 +129,31 @@ struct _MpscShared[
         for _ in range(Int(capacity)):
             self._slots.append(Optional[Self.T]())
 
-        var enq_raw = alloc[AtomicU64](1)
+        var enq_raw = unsafe_alloc[AtomicU64](1)
         enq_raw[] = AtomicU64(UInt64(0))
         self._enqueue_pos = OwnedPointer[AtomicU64](
             unsafe_from_raw_pointer=enq_raw
         )
 
-        var deq_raw = alloc[AtomicU64](1)
+        var deq_raw = unsafe_alloc[AtomicU64](1)
         deq_raw[] = AtomicU64(UInt64(0))
         self._dequeue_pos = OwnedPointer[AtomicU64](
             unsafe_from_raw_pointer=deq_raw
         )
 
-        var s_raw = alloc[AtomicI32](1)
+        var s_raw = unsafe_alloc[AtomicI32](1)
         s_raw[] = AtomicI32(Int32(0))
         self._sender_closed = OwnedPointer[AtomicI32](
             unsafe_from_raw_pointer=s_raw
         )
 
-        var r_raw = alloc[AtomicI32](1)
+        var r_raw = unsafe_alloc[AtomicI32](1)
         r_raw[] = AtomicI32(Int32(0))
         self._receiver_closed = OwnedPointer[AtomicI32](
             unsafe_from_raw_pointer=r_raw
         )
 
-        var wake_raw = alloc[AtomicI32](1)
+        var wake_raw = unsafe_alloc[AtomicI32](1)
         wake_raw[] = AtomicI32(Int32(0))
         self._wake_word = OwnedPointer[AtomicI32](
             unsafe_from_raw_pointer=wake_raw
@@ -217,7 +218,7 @@ struct MpscSender[
         # SAFETY: _seq_array is a capacity-sized contiguous allocation
         # owned by self._shared. Indexing within [0, capacity) is bounded
         # by the mask. Pointer arithmetic stays inside the channel module.
-        var seq_base = UnsafePointer(to=self._shared[]._seq_array[]).unsafe_bitcast[Scalar[DType.uint64]]()
+        var seq_base = Pointer(to=self._shared[]._seq_array[]).unsafe_bitcast[Scalar[DType.uint64]]()
         var max_attempts = Int(self._shared[]._capacity) * 2
         var attempts = 0
         while attempts < max_attempts:
@@ -272,7 +273,7 @@ struct MpscSender[
             return TrySendOutcome[Self.T].closed(value^)
         # SAFETY: see try_send — _seq_array is a capacity-sized contiguous
         # allocation owned by self._shared.
-        var seq_base = UnsafePointer(to=self._shared[]._seq_array[]).unsafe_bitcast[Scalar[DType.uint64]]()
+        var seq_base = Pointer(to=self._shared[]._seq_array[]).unsafe_bitcast[Scalar[DType.uint64]]()
         var max_attempts = Int(self._shared[]._capacity) * 2
         var attempts = 0
         while attempts < max_attempts:
@@ -321,7 +322,7 @@ struct MpscSender[
         explicitly call close() on a designated sender (matches the typical
         producer-coordinator pattern)."""
         AtomicI32.store(
-            UnsafePointer(to=self._shared[]._sender_closed[]).unsafe_bitcast[Scalar[DType.int32]](),
+            Pointer(to=self._shared[]._sender_closed[]).unsafe_bitcast[Scalar[DType.int32]](),
             Int32(1),
         )
 
@@ -361,7 +362,7 @@ struct MpscReceiver[
         """
         # SAFETY: see above; _seq_array is a capacity-sized contiguous
         # allocation owned by self._shared.
-        var seq_base = UnsafePointer(to=self._shared[]._seq_array[]).unsafe_bitcast[Scalar[DType.uint64]]()
+        var seq_base = Pointer(to=self._shared[]._seq_array[]).unsafe_bitcast[Scalar[DType.uint64]]()
         var pos = self._shared[]._dequeue_pos[].load()
         var idx = Int(pos & self._shared[]._mask)
         var slot_seq_ptr = seq_base + idx
@@ -428,7 +429,7 @@ struct MpscReceiver[
             )
             # Advance dequeue_pos.
             AtomicU64.store(
-                UnsafePointer(to=self._shared[]._dequeue_pos[]).unsafe_bitcast[Scalar[DType.uint64]](),
+                Pointer(to=self._shared[]._dequeue_pos[]).unsafe_bitcast[Scalar[DType.uint64]](),
                 pos + UInt64(1),
             )
             return TryRecvOutcome[Self.T].ok(taken_opt.take())
@@ -441,7 +442,7 @@ struct MpscReceiver[
         """Mark receiver-side closed. Subsequent sender try_send returns
         TRY_SEND_CLOSED."""
         AtomicI32.store(
-            UnsafePointer(to=self._shared[]._receiver_closed[]).unsafe_bitcast[Scalar[DType.int32]](),
+            Pointer(to=self._shared[]._receiver_closed[]).unsafe_bitcast[Scalar[DType.int32]](),
             Int32(1),
         )
 

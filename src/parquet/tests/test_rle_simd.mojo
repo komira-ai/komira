@@ -16,7 +16,8 @@
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_true
-from std.memory import alloc, unsafe_memset
+from std.memory import unsafe_memset
+from std.memory.alloc import unsafe_alloc
 
 from parquet import RleDecoder
 
@@ -43,7 +44,7 @@ def _encode_bitpacked_group(values: List[Int], bit_width: Int) -> List[UInt8]:
 
     var total_bits = num_groups * 8 * bit_width
     var total_bytes = (total_bits + 7) // 8
-    var packed = alloc[UInt8](max(total_bytes, 1))
+    var packed = unsafe_alloc[UInt8](max(total_bytes, 1))
     unsafe_memset(packed, 0, max(total_bytes, 1))
 
     var bit_pos = 0

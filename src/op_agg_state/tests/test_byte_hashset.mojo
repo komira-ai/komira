@@ -37,7 +37,7 @@ def _append_i64_le(mut row: List[UInt8], v: Int64):
 @always_inline
 def _append_f64_le(mut row: List[UInt8], v: Float64):
     """Append Float64 little-endian (8 bytes, via bitcast)."""
-    var u = UnsafePointer(to=v).bitcast[UInt64]()[]
+    var u = Pointer(to=v).unsafe_bitcast[UInt64]()[]
     var k = 0
     while k < 8:
         row.append(UInt8((u >> (UInt64(k) * 8)) & 0xFF))

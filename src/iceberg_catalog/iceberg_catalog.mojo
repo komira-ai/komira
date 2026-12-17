@@ -29,7 +29,7 @@
 # resolution that yields an EMPTY metadata_location is a hard error at the client
 # layer (fail loud, never a silent empty string).
 #
-# ENCAPSULATION. ZERO UnsafePointer in any signature; ZERO wildcard
+# ENCAPSULATION. ZERO Pointer in any signature; ZERO wildcard
 # origins; ZERO unsafe_from_address. Every field is an owned typed value
 # (`String` / `List[String]`). `def`-based, Mojo 1.0.0.
 # =============================================================================
@@ -127,7 +127,7 @@ trait IcebergCatalog(Movable, Deinitable):
     """The READ-path catalog every Iceberg-table resolution goes through. ONE
     method: `load_table(namespace, table) -> ResolvedTable`. A REST catalog
     resolves over HTTP; a storage-based catalog resolves by a known location.
-    No UnsafePointer crosses the boundary — two `String`s in, a `ResolvedTable`
+    No Pointer crosses the boundary — two `String`s in, a `ResolvedTable`
     out.
 
     Resolve only: creating and committing are methods of

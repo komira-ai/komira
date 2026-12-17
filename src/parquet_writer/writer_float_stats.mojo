@@ -79,7 +79,7 @@
 #
 # SAFETY: the only raw-pointer use is a read-only unit-stride scan inside
 # `_dense_minmax` and `_masked_minmax`, bounded by the array length and
-# confined to those functions. No UnsafePointer in any public signature.
+# confined to those functions. No Pointer in any public signature.
 # =============================================================================
 
 from std.sys import size_of

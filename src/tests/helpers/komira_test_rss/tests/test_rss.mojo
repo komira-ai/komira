@@ -20,7 +20,7 @@
 # =============================================================================
 
 from std.collections.optional import Optional
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.sys.info import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -41,7 +41,7 @@ def test_touched_pages_raise_the_resident_set_and_its_peak() raises:
     var peak_before = peak_resident_kib()
     assert_true(before > 0)
     assert_true(peak_before >= before)
-    var p = alloc[UInt8](_TOUCH_BYTES)
+    var p = unsafe_alloc[UInt8](_TOUCH_BYTES)
     for i in range(0, _TOUCH_BYTES, 4096):
         p[i] = UInt8(1)
     var after = resident_kib()

@@ -113,12 +113,12 @@ def hll_hash_float64(value: Float64) -> UInt64:
     var buf = value
     # SAFETY: `buf` is a stack-local Float64; pointer is origin-tied and
     # used only for a single bitcast load before the function returns.
-    var bits = UnsafePointer(to=buf).bitcast[UInt64]()[]
+    var bits = Pointer(to=buf).unsafe_bitcast[UInt64]()[]
     return _splitmix64(bits)
 
 
 @always_inline
-def _fnv1a_64(data: UnsafePointer[UInt8, _], length: Int) -> UInt64:
+def _fnv1a_64(data: Pointer[UInt8, _], length: Int) -> UInt64:
     """FNV-1a-64 over a byte range.
 
     Used as a streaming step before the splitmix64 finalizer below;

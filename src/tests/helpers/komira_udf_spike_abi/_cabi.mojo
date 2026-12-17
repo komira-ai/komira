@@ -20,9 +20,9 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 
-comptime Void = UnsafePointer[NoneType, MutUntrackedOrigin]
+comptime Void = Pointer[NoneType, MutUntrackedOrigin]
 """`void *`, and every other C pointer at this boundary."""
 
 # The table entries (komira_udf_runtime), in table order.
@@ -258,11 +258,11 @@ struct Word(ImplicitlyCopyable, Movable):
 def null_void() -> Void:
     """The NULL `void *`.
 
-    # SAFETY: `Optional[UnsafePointer]` has the pointer's layout and `None` is
+    # SAFETY: `Optional[Pointer]` has the pointer's layout and `None` is
     # its all-zero pattern; the result is compared or stored, never read.
     """
     var none: Optional[Void] = None
-    return UnsafePointer(to=none).bitcast[Void]()[]
+    return Pointer(to=none).unsafe_bitcast[Void]()[]
 
 
 def is_null(p: Void) -> Bool:
@@ -271,42 +271,42 @@ def is_null(p: Void) -> Bool:
 
 def as_release(w: Void) -> ReleaseFn:
     var x = w
-    return UnsafePointer(to=x).bitcast[ReleaseFn]()[]
+    return Pointer(to=x).unsafe_bitcast[ReleaseFn]()[]
 
 
 def as_get_next(w: Void) -> GetNextFn:
     var x = w
-    return UnsafePointer(to=x).bitcast[GetNextFn]()[]
+    return Pointer(to=x).unsafe_bitcast[GetNextFn]()[]
 
 
 def as_last_error(w: Void) -> LastErrorFn:
     var x = w
-    return UnsafePointer(to=x).bitcast[LastErrorFn]()[]
+    return Pointer(to=x).unsafe_bitcast[LastErrorFn]()[]
 
 
 def release_word(f: ReleaseFn) -> Void:
     var g = f
-    return UnsafePointer(to=g).bitcast[Void]()[]
+    return Pointer(to=g).unsafe_bitcast[Void]()[]
 
 
 def get_schema_word(f: GetSchemaFn) -> Void:
     var g = f
-    return UnsafePointer(to=g).bitcast[Void]()[]
+    return Pointer(to=g).unsafe_bitcast[Void]()[]
 
 
 def get_next_word(f: GetNextFn) -> Void:
     var g = f
-    return UnsafePointer(to=g).bitcast[Void]()[]
+    return Pointer(to=g).unsafe_bitcast[Void]()[]
 
 
 def last_error_word(f: LastErrorFn) -> Void:
     var g = f
-    return UnsafePointer(to=g).bitcast[Void]()[]
+    return Pointer(to=g).unsafe_bitcast[Void]()[]
 
 
 def memory_report_word(f: MemoryReportFn) -> Void:
     var g = f
-    return UnsafePointer(to=g).bitcast[Void]()[]
+    return Pointer(to=g).unsafe_bitcast[Void]()[]
 
 
 def zeroed(n: Int) -> Void:
@@ -317,10 +317,10 @@ def zeroed(n: Int) -> Void:
     # pointer is returned.
     """
     var words = (n + 7) // 8 if n > 0 else 1
-    var p = alloc[Int64](words).unsafe_origin_cast[MutUntrackedOrigin]()
+    var p = unsafe_alloc[Int64](words).unsafe_origin_cast[MutUntrackedOrigin]()
     for k in range(words):
         (p + k).unsafe_write(Int64(0))
-    return p.bitcast[NoneType]()
+    return p.unsafe_bitcast[NoneType]()
 
 
 def free_zeroed(p: Void):
@@ -328,7 +328,7 @@ def free_zeroed(p: Void):
 
     # SAFETY: `p` came from `zeroed` (an Int64 allocation) and is freed once.
     """
-    p.bitcast[Int64]().free()
+    p.unsafe_bitcast[Int64]().free()
 
 
 def read_cstr(p: Void, limit: Int = 1 << 20) -> String:
@@ -340,7 +340,7 @@ def read_cstr(p: Void, limit: Int = 1 << 20) -> String:
     """
     if is_null(p):
         return String("")
-    var b = p.bitcast[UInt8]()
+    var b = p.unsafe_bitcast[UInt8]()
     var out = List[UInt8]()
     var k = 0
     while k < limit and b[k] != 0:

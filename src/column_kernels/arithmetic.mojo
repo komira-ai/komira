@@ -11,7 +11,7 @@
 #     hold origin-tied `view_ro/mut()` ByteView locals in function scope and
 #     capture a typed pointer (`_unsafe_ptr()` + `bitcast[Scalar[T]]`) into
 #     the `vectorize` closure by value through an explicit
-#     `{var left_ptr, ...}` capture list (UnsafePointer is
+#     `{var left_ptr, ...}` capture list (Pointer is
 #     ImplicitlyCopyable + Movable). The borrow keeps the buffer alive across
 #     every closure invocation; SIMD codegen is the same as a raw pointer.
 # =============================================================================
@@ -144,8 +144,8 @@ def _scan_int_divisor[
     var n = left.length
     var lo = left.view_ro()
     var ro = right.view_ro()
-    var lp = lo._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var rp = ro._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var lp = lo._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var rp = ro._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     var zero = Scalar[dtype](0)
     var found_zero = False
     # Hoisted: with no bitmap on either side every row is valid and the
@@ -278,8 +278,8 @@ def _raise_first_overflow_cc[
     # pointers never leave this function.
     var lv = left.view_ro()
     var rv = right.view_ro()
-    var lp = lv._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var rp = rv._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var lp = lv._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var rp = rv._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     var any_nullable = left.validity.__bool__() or right.validity.__bool__()
     for i in range(n):
         if any_nullable and (left.is_null(i) or right.is_null(i)):
@@ -301,7 +301,7 @@ def _raise_first_overflow_cs[
     var n = col.length
     # SAFETY: as `_raise_first_overflow_cc`.
     var cv = col.view_ro()
-    var cp = cv._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var cp = cv._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     var nullable = col.validity.__bool__()
     for i in range(n):
         if nullable and col.is_null(i):
@@ -331,9 +331,9 @@ def _int_arith_cc[
     var lv = left.view_ro()
     var rv = right.view_ro()
     var ov = result.view_mut()
-    var lp = lv._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var rp = rv._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var op_ = ov._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var lp = lv._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var rp = rv._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var op_ = ov._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     # 4x the native width: the loop carries the accumulator (a dependency a
     # plain `vectorize` body does not have), and a 4-register-wide logical vector
     # lets LLVM keep four independent chains in flight. It measured faster than
@@ -408,8 +408,8 @@ def _int_arith_cs[
     # SAFETY: as `_int_arith_cc`.
     var cv = col.view_ro()
     var ov = result.view_mut()
-    var cp = cv._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var op_ = ov._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var cp = cv._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var op_ = ov._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     # 4x the native width, as `_int_arith_cc`.
     comptime W = simd_width_of[dtype]() * 4
     var sv = SIMD[dtype, W](scalar)
@@ -486,9 +486,9 @@ def eval_add[dtype: DType](left: PrimitiveArray[dtype], right: PrimitiveArray[dt
     var left_view = left.view_ro()
     var right_view = right.view_ro()
     var res_view = result.view_mut()
-    var left_ptr = left_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var right_ptr = right_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var res_ptr = res_view._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var left_ptr = left_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var right_ptr = right_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var res_ptr = res_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     comptime width = simd_width_of[dtype]()
 
     @always_inline
@@ -520,9 +520,9 @@ def eval_sub[dtype: DType](left: PrimitiveArray[dtype], right: PrimitiveArray[dt
     var left_view = left.view_ro()
     var right_view = right.view_ro()
     var res_view = result.view_mut()
-    var left_ptr = left_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var right_ptr = right_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var res_ptr = res_view._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var left_ptr = left_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var right_ptr = right_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var res_ptr = res_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     comptime width = simd_width_of[dtype]()
 
     @always_inline
@@ -554,9 +554,9 @@ def eval_mul[dtype: DType](left: PrimitiveArray[dtype], right: PrimitiveArray[dt
     var left_view = left.view_ro()
     var right_view = right.view_ro()
     var res_view = result.view_mut()
-    var left_ptr = left_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var right_ptr = right_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var res_ptr = res_view._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var left_ptr = left_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var right_ptr = right_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var res_ptr = res_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     comptime width = simd_width_of[dtype]()
 
     @always_inline
@@ -596,9 +596,9 @@ def eval_div[dtype: DType](left: PrimitiveArray[dtype], right: PrimitiveArray[dt
     var left_view = left.view_ro()
     var right_view = right.view_ro()
     var res_view = result.view_mut()
-    var left_ptr = left_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var right_ptr = right_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var res_ptr = res_view._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var left_ptr = left_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var right_ptr = right_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var res_ptr = res_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     comptime width = simd_width_of[dtype]()
 
     @always_inline
@@ -642,9 +642,9 @@ def _eval_div_int_guarded[
     var lo = left.view_ro()
     var ro = right.view_ro()
     var res_view = result.view_mut()
-    var lp = lo._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var rp = ro._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var res_ptr = res_view._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var lp = lo._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var rp = ro._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var res_ptr = res_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     var zero = Scalar[dtype](0)
     var nulls = 0
     # Hoisted: with no bitmap on either side the per-row validity test is
@@ -700,8 +700,8 @@ def eval_add_scalar[dtype: DType](col: PrimitiveArray[dtype], scalar: Scalar[dty
     # captures the typed pointer by value, preserving SIMD codegen).
     var col_view = col.view_ro()
     var res_view = result.view_mut()
-    var col_ptr = col_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var res_ptr = res_view._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var col_ptr = col_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var res_ptr = res_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     comptime width = simd_width_of[dtype]()
 
     @always_inline
@@ -731,8 +731,8 @@ def eval_mul_scalar[dtype: DType](col: PrimitiveArray[dtype], scalar: Scalar[dty
     # captures the typed pointer by value, preserving SIMD codegen).
     var col_view = col.view_ro()
     var res_view = result.view_mut()
-    var col_ptr = col_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var res_ptr = res_view._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var col_ptr = col_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var res_ptr = res_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     comptime width = simd_width_of[dtype]()
 
     @always_inline
@@ -762,8 +762,8 @@ def eval_sub_scalar[dtype: DType](col: PrimitiveArray[dtype], scalar: Scalar[dty
     # captures the typed pointer by value, preserving SIMD codegen).
     var col_view = col.view_ro()
     var res_view = result.view_mut()
-    var col_ptr = col_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var res_ptr = res_view._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var col_ptr = col_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var res_ptr = res_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     comptime width = simd_width_of[dtype]()
 
     @always_inline
@@ -797,8 +797,8 @@ def eval_rsub_scalar[dtype: DType](scalar: Scalar[dtype], col: PrimitiveArray[dt
     # across every `vectorize` closure invocation (same shape as eval_sub_scalar).
     var col_view = col.view_ro()
     var res_view = result.view_mut()
-    var col_ptr = col_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var res_ptr = res_view._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var col_ptr = col_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var res_ptr = res_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     comptime width = simd_width_of[dtype]()
 
     @always_inline
@@ -839,7 +839,7 @@ def eval_div_scalar[dtype: DType](col: PrimitiveArray[dtype], scalar: Scalar[dty
                 # perform, so it must not raise — but it must not reach `idiv`
                 # either, so it takes the per-row guarded loop below.
                 var probe = col.view_ro()
-                var pp = probe._unsafe_ptr().bitcast[Scalar[dtype]]()
+                var pp = probe._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
                 var nullable = col.validity.__bool__()
                 var min_at_null_row = False
                 for i in range(col.length):
@@ -857,7 +857,7 @@ def eval_div_scalar[dtype: DType](col: PrimitiveArray[dtype], scalar: Scalar[dty
                         col.length
                     )
                     var gv = guarded.view_mut()
-                    var gp = gv._unsafe_ptr().bitcast[Scalar[dtype]]()
+                    var gp = gv._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
                     var gnulls = 0
                     ref gbm = guarded.validity.value()
                     for i in range(col.length):
@@ -880,8 +880,8 @@ def eval_div_scalar[dtype: DType](col: PrimitiveArray[dtype], scalar: Scalar[dty
     # captures the typed pointer by value, preserving SIMD codegen).
     var col_view = col.view_ro()
     var res_view = result.view_mut()
-    var col_ptr = col_view._unsafe_ptr().bitcast[Scalar[dtype]]()
-    var res_ptr = res_view._unsafe_ptr().bitcast[Scalar[dtype]]()
+    var col_ptr = col_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
+    var res_ptr = res_view._unsafe_ptr().unsafe_bitcast[Scalar[dtype]]()
     comptime width = simd_width_of[dtype]()
 
     @always_inline

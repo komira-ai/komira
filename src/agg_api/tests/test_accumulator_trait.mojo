@@ -38,15 +38,15 @@ struct SumI64Acc(Accumulator):
 
     def update_batch(
         mut self,
-        gids_ptr: UnsafePointer[Int, MutUntrackedOrigin],
-        col_data_ptr: UnsafePointer[UInt8, MutUntrackedOrigin],
+        gids_ptr: Pointer[Int, MutUntrackedOrigin],
+        col_data_ptr: Pointer[UInt8, MutUntrackedOrigin],
         col_offset: Int,
         n: Int,
     ) raises:
         # SAFETY: the caller (`_drive`) keeps `gids` alive for n Ints and
         # `vals` for col_offset + n Int64s for the duration of this call;
         # neither pointer is stored.
-        var vals = col_data_ptr.bitcast[Int64]()
+        var vals = col_data_ptr.unsafe_bitcast[Int64]()
         for i in range(n):
             self.sums[gids_ptr[i]] += vals[col_offset + i]
 
@@ -79,7 +79,7 @@ def _drive[
     # forced (no implicit conversion from origin_of(gids) exists); the
     # pointers live only for this call.
     var gp = gids.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-    var vp = vals.unsafe_ptr().bitcast[UInt8]().unsafe_origin_cast[
+    var vp = vals.unsafe_ptr().unsafe_bitcast[UInt8]().unsafe_origin_cast[
         MutUntrackedOrigin
     ]()
     acc.update_batch(gp, vp, offset, len(gids))

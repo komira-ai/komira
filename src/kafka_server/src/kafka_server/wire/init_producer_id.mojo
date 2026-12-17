@@ -47,7 +47,7 @@
 # `parse_request_header(dec, init_producer_id_is_flexible(api_version))`
 # and then decodes the body at that version.
 #
-# Encapsulation: ZERO UnsafePointer in any signature — a pure wire edge like
+# Encapsulation: ZERO Pointer in any signature — a pure wire edge like
 # the rest of kafka_server.wire (Span in / owned List[UInt8] out).
 # =============================================================================
 

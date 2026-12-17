@@ -9,5 +9,5 @@
 #   * Filename basenames have no dots (a dotted `.mojoc` basename is
 #     unimportable).
 #   * Public function signatures take/return scalars + TrivialRegisterPassable
-#     PODs only; ZERO UnsafePointer / wildcard origins / unsafe_from_address.
+#     PODs only; ZERO Pointer / wildcard origins / unsafe_from_address.
 # =============================================================================

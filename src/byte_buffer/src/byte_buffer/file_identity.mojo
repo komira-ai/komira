@@ -65,13 +65,13 @@
 # ENCAPSULATION
 # -------------
 # `FileIdentity` is a POD value type — five `Int`s and a `Bool`. No pointer
-# crosses this module's boundary. The single `UnsafePointer` is the FFI
+# crosses this module's boundary. The single `Pointer` is the FFI
 # out-parameter for the C shim, taken over a STACK `Array` inside
 # `stat_path` and never stored.
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 
 
 comptime DEFAULT_STALENESS_MIN_AGE_NS: Int = 10_000_000_000
@@ -140,7 +140,7 @@ struct FileIdentity(ImplicitlyCopyable, Movable):
         # side. The pointer does not leave this function.
         var rc = external_call["komira_stat_identity", Int32](
             p.as_c_string_slice().unsafe_ptr(),
-            UnsafePointer(to=out).bitcast[Int64](),
+            Pointer(to=out).unsafe_bitcast[Int64](),
         )
         var ident = FileIdentity()
         if Int(rc) != 0:

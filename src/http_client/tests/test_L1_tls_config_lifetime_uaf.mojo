@@ -134,9 +134,9 @@ def _leaf_key() raises -> String:
 
 def _socketpair() raises -> Tuple[Int32, Int32]:
     var sv = Array[Int32, 2](fill=Int32(-1))
-    var sv_ptr = UnsafePointer(to=sv).unsafe_origin_cast[
+    var sv_ptr = Pointer(to=sv).unsafe_origin_cast[
         MutUntrackedOrigin
-    ]().bitcast[Int32]()
+    ]().unsafe_bitcast[Int32]()
     var rc = external_call["socketpair", Int32](
         _AF_UNIX, _SOCK_STREAM, Int32(0), sv_ptr,
     )
@@ -255,7 +255,7 @@ def _spray_quic_configs() raises -> List[Int]:
     var i = 0
     while i < _SPRAY_CONFIGS:
         var cfg = external_call[
-            "komira_s2n_config_new", UnsafePointer[NoneType, MutUntrackedOrigin]
+            "komira_s2n_config_new", Pointer[NoneType, MutUntrackedOrigin]
         ]()
         if Int(cfg) != 0:
             # Enable QUIC on the new config -> its `quic_enabled` byte becomes 1.
@@ -273,7 +273,7 @@ def _free_sprayed_configs(ptrs: List[Int]):
     while i < len(ptrs):
         var p = ptrs[i]
         if p != 0:
-            var raw = UnsafePointer[NoneType, MutUntrackedOrigin](
+            var raw = Pointer[NoneType, MutUntrackedOrigin](
                 unsafe_from_address=p
             )
             var _rc = external_call["komira_s2n_config_free", Int32](raw)

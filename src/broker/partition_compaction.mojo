@@ -67,7 +67,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation discipline
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any signature — surface is value / RecordBatch /
+#   * ZERO Pointer in any signature — surface is value / RecordBatch /
 #     Slab / BrokerCore (by ref) / POD.
 #   * ZERO wildcard origins / `unsafe_from_address` / `take_pointee`.
 #   * Every type here is a stack value, never a byte-slab element.

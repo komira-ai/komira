@@ -69,7 +69,7 @@
 # Encapsulation
 # -----------------------------------------------------------------------------
 # Generic over `ConditionalWriteStore` (the SAME trait the manifest + registry
-# use). ZERO UnsafePointer in any signature — bytes flow as owned `List[UInt8]`,
+# use). ZERO Pointer in any signature — bytes flow as owned `List[UInt8]`,
 # the precondition is a value POD, the returned etag rides by value. The
 # `TxnControl` decoded struct is POD-ish (Int64 scalars + a `List[(String,
 # Int64)]` of participating (topic, partition) pairs + one owned String etag);

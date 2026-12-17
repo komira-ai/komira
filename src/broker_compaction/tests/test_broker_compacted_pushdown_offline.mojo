@@ -23,7 +23,7 @@
 #   3. CORRECTNESS oracle: the pushdown decode's surviving rows are IDENTICAL to
 #      a full-decode-then-filter oracle (pruning never drops a matching row).
 #
-# Pointer rules: no UnsafePointer in any signature, no wildcard origins,
+# Pointer rules: no Pointer in any signature, no wildcard origins,
 # no unsafe_from_address / take_pointee.
 # =============================================================================
 

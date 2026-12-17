@@ -78,7 +78,7 @@
 #   * The trait surface is TYPED VALUES ONLY: owned values (CompactRange,
 #     CompactProduct[OutputRef], CompactSummary), Int64 watermarks/floors, an
 #     opaque Copyable+Movable OutputRef, an Int retire index, and a Bool. ZERO
-#     UnsafePointer / wildcard origin (MutAnyOrigin / ImmutAnyOrigin /
+#     Pointer / wildcard origin (MutAnyOrigin / ImmutAnyOrigin /
 #     MutExternalOrigin) / unsafe_from_address / take_pointee crosses ANY seam.
 #   * CompactProduct[OutputRef] + CompactSummary are POD-of-owned-bytes in plain
 #     Lists — they are NEVER stored as byte-slab elements (no OwnedSlab /
@@ -90,7 +90,7 @@
 #     handle INSIDE the conformer (only typed values cross out).
 #
 # ── ENCAPSULATION ────────────────────────────────────────────────────────────
-# ZERO UnsafePointer in any signature; ZERO wildcard origin; ZERO
+# ZERO Pointer in any signature; ZERO wildcard origin; ZERO
 # unsafe_from_address. The consumer's store / manifest / Parquet machinery stays
 # INSIDE the conformer — the trait exposes only get/plan/fold/advance/retire over
 # typed values. Mojo 1.0.0b1.
@@ -274,7 +274,7 @@ trait CompactionSource(Movable, Deinitable):
                   entry seq. The driver / helpers NEVER inspect it; the consumer
                   owns its meaning.
 
-    Pointer discipline: ZERO UnsafePointer / wildcard origin / unsafe_from_address
+    Pointer discipline: ZERO Pointer / wildcard origin / unsafe_from_address
     in ANY signature. The store / manifest stays INSIDE the conformer; only typed
     values (CompactRange / CompactProduct / Int64 / Int / Bool) cross the seam.
     """

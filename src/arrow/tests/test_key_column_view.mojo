@@ -30,23 +30,24 @@
 #                                    with identical reads.
 # =============================================================================
 
-from std.memory import UnsafePointer, alloc
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 from std.testing import assert_equal, assert_true, assert_false
 
 from arrow.key_column_view import KeyColumnView
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin (replaces the b2-removed null
-    UnsafePointer ctor / the `_unsafe_null=()` b1 idiom).
+    Pointer ctor / the `_unsafe_null=()` b1 idiom).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer (modular/mojo/proposals/non-null-pointer.md); `None` is the all-zero
     # (NULL) bit pattern. Origin `o` is concrete; the NULL sentinel is never
     # dereferenced (placeholder / explicit C-NULL arg).
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 
@@ -64,7 +65,7 @@ struct ColumnFixture[dtype: DType](Deinitable):
     requiring list-literal construction (Mojo 0.26.3 list literals
     don't accept variadic positional args).
     """
-    var _buf: UnsafePointer[Scalar[Self.dtype], MutUntrackedOrigin]
+    var _buf: Pointer[Scalar[Self.dtype], MutUntrackedOrigin]
     var _len: Int
 
     def __init__(out self, n: Int):
@@ -72,7 +73,7 @@ struct ColumnFixture[dtype: DType](Deinitable):
         if n == 0:
             self._buf = _null_ptr[Scalar[Self.dtype], MutUntrackedOrigin]()
             return
-        self._buf = alloc[Scalar[Self.dtype]](n).unsafe_origin_cast[
+        self._buf = unsafe_alloc[Scalar[Self.dtype]](n).unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         for i in range(n):
@@ -83,7 +84,7 @@ struct ColumnFixture[dtype: DType](Deinitable):
 
     def __deinit__(deinit self):
         if Int(self._buf) != 0:
-            self._buf.bitcast[UInt8]().free()
+            self._buf.unsafe_bitcast[UInt8]().free()
 
 
 # =============================================================================

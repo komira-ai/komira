@@ -26,7 +26,8 @@
 # =============================================================================
 
 from std.atomic import Atomic
-from std.memory import OwnedPointer, UnsafePointer, alloc, unsafe_memcpy
+from std.memory import OwnedPointer, Pointer, unsafe_memcpy
+from std.memory.alloc import unsafe_alloc
 from std.sys import size_of
 from std.testing import assert_equal, assert_true
 
@@ -63,12 +64,12 @@ struct _ProbeWork(Movable, Deinitable, ErasableWork):
     AND the heap field survives the erasure (no severed liveness)."""
 
     var _partials: List[Int]
-    var _sink: UnsafePointer[Int64, MutUntrackedOrigin]
+    var _sink: Pointer[Int64, MutUntrackedOrigin]
 
     def __init__(
         out self,
         var partials: List[Int],
-        sink: UnsafePointer[Int64, MutUntrackedOrigin],
+        sink: Pointer[Int64, MutUntrackedOrigin],
     ):
         self._partials = partials^
         self._sink = sink
@@ -96,7 +97,7 @@ def _make_partials(n: Int, base: Int) -> List[Int]:
 
 
 def test_owning_handle_runs_and_frees() raises:
-    var sink_raw = alloc[Int64](1)
+    var sink_raw = unsafe_alloc[Int64](1)
     sink_raw[] = Int64(0)
     var sink = sink_raw.unsafe_origin_cast[MutUntrackedOrigin]()
 
@@ -130,7 +131,7 @@ def test_owning_handle_runs_and_frees() raises:
 
 
 def test_borrowed_handle_runs_pool_owned_no_double_free() raises:
-    var sink_raw = alloc[Int64](1)
+    var sink_raw = unsafe_alloc[Int64](1)
     sink_raw[] = Int64(0)
     var sink = sink_raw.unsafe_origin_cast[MutUntrackedOrigin]()
 
@@ -138,7 +139,7 @@ def test_borrowed_handle_runs_pool_owned_no_double_free() raises:
     # dispatcher's `_shard_buf` shape — pool-owned, reused, never freed by the
     # handle. We populate it ONCE here (the "dispatch entry" write).
     comptime WSize = size_of[_ProbeWork]()
-    var pool = alloc[UInt8](WSize)
+    var pool = unsafe_alloc[UInt8](WSize)
 
     # Build the work and box its POD-or-not bytes into the pool. We use the SAME
     # boundary-laundering shape the dispatcher uses: build into a fresh staging
@@ -148,10 +149,10 @@ def test_borrowed_handle_runs_pool_owned_no_double_free() raises:
     # _ProbeWork; the pool is its single home and the CONSUMER runs the destructor
     # exactly once via the pool teardown below (NOT via the handle drop).
     var w = _ProbeWork(_make_partials(4, 10), sink)  # sum(10..13)=46
-    var staging = alloc[_ProbeWork](1)
-    UnsafePointer(to=staging[]).unsafe_write(w^)
-    unsafe_memcpy(dest=pool, src=staging.bitcast[UInt8](), count=WSize)
-    staging.bitcast[UInt8]().free()  # free staging as raw bytes; bits live in pool
+    var staging = unsafe_alloc[_ProbeWork](1)
+    Pointer(to=staging[]).unsafe_write(w^)
+    unsafe_memcpy(dest=pool, src=staging.unsafe_bitcast[UInt8](), count=WSize)
+    staging.unsafe_bitcast[UInt8]().free()  # free staging as raw bytes; bits live in pool
 
     var pair = mpsc_channel[ErasedHandle](UInt(8))
     var sender = pair.take_sender()
@@ -180,8 +181,8 @@ def test_borrowed_handle_runs_pool_owned_no_double_free() raises:
     # _ProbeWork destructor exactly ONCE (reconstruct an OwnedPointer over the
     # pool typed ptr + take) — proving the handle did NOT already free it (else
     # this is a double-free). Then free the pool buffer.
-    var pool_typed = pool.bitcast[_ProbeWork]()
-    var reclaimed = UnsafePointer(to=pool_typed[]).take_pointee()
+    var pool_typed = pool.unsafe_bitcast[_ProbeWork]()
+    var reclaimed = Pointer(to=pool_typed[]).unsafe_take_pointee()
     _ = reclaimed^  # runs _ProbeWork.__del__ (the List dtor) exactly once
     pool.free()
     sink_raw.free()
@@ -193,17 +194,17 @@ def test_borrowed_handle_runs_pool_owned_no_double_free() raises:
 
 
 def test_owning_and_borrowed_interleaved_one_channel() raises:
-    var sink_raw = alloc[Int64](1)
+    var sink_raw = unsafe_alloc[Int64](1)
     sink_raw[] = Int64(0)
     var sink = sink_raw.unsafe_origin_cast[MutUntrackedOrigin]()
 
     comptime WSize = size_of[_ProbeWork]()
-    var pool = alloc[UInt8](WSize)
+    var pool = unsafe_alloc[UInt8](WSize)
     var w_pool = _ProbeWork(_make_partials(3, 100), sink)  # sum(100..102)=303
-    var staging = alloc[_ProbeWork](1)
-    UnsafePointer(to=staging[]).unsafe_write(w_pool^)
-    unsafe_memcpy(dest=pool, src=staging.bitcast[UInt8](), count=WSize)
-    staging.bitcast[UInt8]().free()
+    var staging = unsafe_alloc[_ProbeWork](1)
+    Pointer(to=staging[]).unsafe_write(w_pool^)
+    unsafe_memcpy(dest=pool, src=staging.unsafe_bitcast[UInt8](), count=WSize)
+    staging.unsafe_bitcast[UInt8]().free()
 
     var pair = mpsc_channel[ErasedHandle](UInt(8))
     var sender = pair.take_sender()
@@ -232,8 +233,8 @@ def test_owning_and_borrowed_interleaved_one_channel() raises:
     assert_equal(sink_raw[], Int64(303 + 2001))
 
     # Pool teardown — single-owner reclaim.
-    var pool_typed = pool.bitcast[_ProbeWork]()
-    var reclaimed = UnsafePointer(to=pool_typed[]).take_pointee()
+    var pool_typed = pool.unsafe_bitcast[_ProbeWork]()
+    var reclaimed = Pointer(to=pool_typed[]).unsafe_take_pointee()
     _ = reclaimed^
     pool.free()
     sink_raw.free()

@@ -34,7 +34,7 @@
 # POD + owned-value state — so heap-reuse is N/A here; the field shape is identical to
 # the S3 conformer's so the trait surface is exercised the same way.
 #
-# Encapsulation: ZERO UnsafePointer in any signature; the reactor is a per-call
+# Encapsulation: ZERO Pointer in any signature; the reactor is a per-call
 # `mut reactor: Reactor[S]` borrow (never stored); AT MOST ONE poll-shaped op
 # in flight at a time (enforced by the single `_op` Optional).
 # =============================================================================

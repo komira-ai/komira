@@ -41,7 +41,6 @@
 # a hand-rolled C walk.
 # =============================================================================
 
-from std.memory import alloc
 
 from std.testing import TestSuite, assert_equal
 
@@ -57,6 +56,7 @@ from arrow_ipc.c_data_stream import (
 )
 from arrow.table import Table
 from scan_source.arrow_c_stream_sink import export_table_as_c_stream
+from std.memory.alloc import unsafe_alloc
 
 
 def _schema() raises -> Schema:
@@ -73,15 +73,15 @@ def _chunk(values: List[Scalar[DType.int64]]) raises -> RecordBatch:
     return b.build(_schema())
 
 
-def _out_ptr() -> UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]:
+def _out_ptr() -> Pointer[CArrowArrayStream, MutUntrackedOrigin]:
     """A heap-allocated `ArrowArrayStream` for the export to fill.
 
     HEAP, NOT STACK, and the reason is written down in
     `drain_record_batch_stream`: Mojo does not extend a stack `var`'s lifetime
-    through an `UnsafePointer` taken to it, so the slot may be reused before an
+    through a `Pointer` taken to it, so the slot may be reused before an
     FFI callback writes through the pointer.
     """
-    var sp = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var sp = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     sp.unsafe_write(CArrowArrayStream())
     return sp
 
@@ -170,10 +170,10 @@ def test_a_chunkless_table_still_exports_its_schema() raises:
 
     # `get_schema` into a heap-allocated struct — same shape, and the same
     # stack-lifetime reason, as `_out_ptr` above.
-    var cs = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var cs = unsafe_alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
     cs.unsafe_write(CArrowSchema())
     ref st = sp[]
-    var rc = st.get_schema(sp.bitcast[NoneType](), cs)
+    var rc = st.get_schema(sp.unsafe_bitcast[NoneType](), cs)
     assert_equal(Int(rc), 0, "get_schema rc")
     assert_equal(
         Int(cs[].n_children), 1, "the chunkless stream still declares 1 column"

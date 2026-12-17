@@ -15,7 +15,7 @@
 # builder kept its bloom (`uses_bloom()`).
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys.intrinsics import prefetch, PrefetchOptions
 
 from arrow.primitive_array import PrimitiveArray
@@ -121,7 +121,7 @@ def _probe_inner_into[
     # Origin-tied view of the key buffer (`view_ro`), bitcast to Int64.
     # `probe_key_view` keepalive holds the borrow through the probe loop.
     var probe_key_view = probe_keys.view_ro()
-    var probe_key_ptr = probe_key_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var probe_key_ptr = probe_key_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
 
     # SAFETY: Raw pointers for the entire probe loop. All four Lists
     # (hash_table, build_keys, build_indices, next_chain) are fields of
@@ -153,7 +153,7 @@ def _probe_inner_into[
             var future_slot = Int(fh & mask)
             # SAFETY: Prefetch is a hint -- invalid addresses silently ignored.
             prefetch[params = PrefetchOptions().for_read().high_locality()](
-                (ht_ptr + future_slot).bitcast[Scalar[DType.int64]]()
+                (ht_ptr + future_slot).unsafe_bitcast[Scalar[DType.int64]]()
             )
 
         # Stage 2 (half distance): the hash table bucket should be in L1
@@ -166,11 +166,11 @@ def _probe_inner_into[
             if mid_chain != _CHAIN_END:
                 comptime if fused:
                     prefetch[params = PrefetchOptions().for_read().high_locality()](
-                        (kn_ptr + 2 * mid_chain).bitcast[Scalar[DType.int64]]()
+                        (kn_ptr + 2 * mid_chain).unsafe_bitcast[Scalar[DType.int64]]()
                     )
                 else:
                     prefetch[params = PrefetchOptions().for_read().high_locality()](
-                        (bk_ptr + mid_chain).bitcast[Scalar[DType.int64]]()
+                        (bk_ptr + mid_chain).unsafe_bitcast[Scalar[DType.int64]]()
                     )
 
         var probe_key = Int64((probe_key_ptr + probe_idx)[])
@@ -322,7 +322,7 @@ def count_inner_matches(b: HashJoinBuilder, probe_keys: PrimitiveArray[DType.int
     # Origin-tied view of the key buffer (`view_ro`), bitcast to Int64.
     # `probe_key_view` keepalive holds the borrow through the probe body.
     var probe_key_view = probe_keys.view_ro()
-    var probe_key_ptr = probe_key_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var probe_key_ptr = probe_key_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
 
     for probe_idx in range(n):
         var probe_key = Int64((probe_key_ptr + probe_idx)[])
@@ -514,9 +514,9 @@ def _probe_inner_chunk[
     b: HashJoinBuilder,
     probe_keys: PrimitiveArray[DType.int64],
     mut state: ProbeInnerState,
-    build_buf: UnsafePointer[Int, o_build],
-    probe_buf: UnsafePointer[Int, o_probe],
-    pay_buf: UnsafePointer[Int64, o_pay],
+    build_buf: Pointer[Int, o_build],
+    probe_buf: Pointer[Int, o_probe],
+    pay_buf: Pointer[Int64, o_pay],
     chunk_capacity: Int,
 ) raises -> Int:
     """Emit the next chunk of inner join matches into caller-owned buffers.
@@ -572,7 +572,7 @@ def _probe_inner_chunk[
     # Origin-tied view of the key buffer (`view_ro`), bitcast to Int64.
     # `probe_key_view` keepalive holds the borrow through the probe body.
     var probe_key_view = probe_keys.view_ro()
-    var probe_key_ptr = probe_key_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var probe_key_ptr = probe_key_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
 
     # SAFETY: raw pointers for the chain walk. All four Lists are fields
     # of `self`, which is borrowed for the full duration of this method.
@@ -603,7 +603,7 @@ def _probe_inner_chunk[
                 var fh = _hash_join_key(future_key)
                 var future_slot = Int(fh & mask)
                 prefetch[params = PrefetchOptions().for_read().high_locality()](
-                    (ht_ptr + future_slot).bitcast[Scalar[DType.int64]]()
+                    (ht_ptr + future_slot).unsafe_bitcast[Scalar[DType.int64]]()
                 )
             if probe_idx + _PREFETCH_DISTANCE // 2 < n:
                 var mid_key = Int64((probe_key_ptr + probe_idx + _PREFETCH_DISTANCE // 2)[])
@@ -613,11 +613,11 @@ def _probe_inner_chunk[
                 if mid_chain != _CHAIN_END:
                     comptime if fused:
                         prefetch[params = PrefetchOptions().for_read().high_locality()](
-                            (kn_ptr + _KNW * mid_chain).bitcast[Scalar[DType.int64]]()
+                            (kn_ptr + _KNW * mid_chain).unsafe_bitcast[Scalar[DType.int64]]()
                         )
                     else:
                         prefetch[params = PrefetchOptions().for_read().high_locality()](
-                            (bk_ptr + mid_chain).bitcast[Scalar[DType.int64]]()
+                            (bk_ptr + mid_chain).unsafe_bitcast[Scalar[DType.int64]]()
                         )
 
             # A NULL probe key matches nothing -> skip this row.

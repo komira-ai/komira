@@ -30,7 +30,7 @@
 #         (mirror; semantic-only distinction -- bytes are NOT validated as UTF-8)
 #
 # Encapsulation invariants:
-# - No `UnsafePointer` in any public method signature.
+# - No `Pointer` in any public method signature.
 # - All borrows are tracked via `Pointer[RecordBatch, origin]` with a concrete
 #   `origin: Origin[mut=False]` parameter.
 # - The wrapped `RecordBatch` lifetime is bound by `origin`; the views cannot

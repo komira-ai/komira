@@ -16,7 +16,7 @@
 #   parquet conformer, so that a later cloud read names only its own FS.
 #
 # Pointers: `JsonlSource._fs` and `JsonlReader._fs` are plain owned values.
-#   No `UnsafePointer`, no wildcard origin, no `unsafe_from_address`.
+#   No `Pointer`, no wildcard origin, no `unsafe_from_address`.
 # =============================================================================
 
 from std.memory import ArcPointer

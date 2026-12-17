@@ -17,7 +17,7 @@
 #     (DuckDB lacks braces). Built in the Mojo layer.
 #
 # Pointer discipline:
-#   * NO UnsafePointer in any public signature.
+#   * NO Pointer in any public signature.
 #   * The ONE raw-pointer site is `_fnmatch_segment`, which derives a NUL-
 #     terminated C string from a caller-owned local `String` and hands it to
 #     libc `fnmatch` via `external_call`. The pointer lives and dies inside
@@ -302,7 +302,7 @@ def _fnmatch_segment(pattern: String, name: String) -> Bool:
     # `.as_c_string_slice()` materializes a NUL-terminated view backed by the
     # caller's owned String for the duration of the call). `fnmatch` READS
     # both and never retains either pointer. Neither pointer escapes this
-    # function — no UnsafePointer crosses the module boundary. Mirrors the
+    # function — no Pointer crosses the module boundary. Mirrors the
     # `external_call["fopen"...]` c-string idiom in `local_fs.mojo:88`.
 
     Returns:

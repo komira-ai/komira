@@ -28,7 +28,7 @@
 # `eval_scalar` only and pick up the default with no perf loss.
 #
 # Encapsulation invariants:
-#   - NO `UnsafePointer` in any method signature.
+#   - NO `Pointer` in any method signature.
 #   - NO wildcard origins — the `bo: Origin[mut=False]` per-batch lifetime
 #     witness threads through every method so the compiler tracks the
 #     BatchView's parent RecordBatch liveness end-to-end.

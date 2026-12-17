@@ -15,7 +15,7 @@
 #       round, then across the live/compacted boundary after producing more.
 #   (4) SLO back-pressure on the worker.
 #
-# Pointer rules: no UnsafePointer in any signature, no wildcard origins,
+# Pointer rules: no Pointer in any signature, no wildcard origins,
 # no unsafe_from_address / take_pointee.
 # =============================================================================
 

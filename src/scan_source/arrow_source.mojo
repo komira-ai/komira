@@ -14,7 +14,7 @@
 # `ParquetSource` handles 4 Parquet codec arms via runtime
 # dispatch over `ColumnMetaData.codec`).
 #
-# Encapsulation: no `UnsafePointer` in any public sig. Movable+Copyable
+# Encapsulation: no `Pointer` in any public sig. Movable+Copyable
 # + Deinitable per SourceLike trait bound.
 # =============================================================================
 

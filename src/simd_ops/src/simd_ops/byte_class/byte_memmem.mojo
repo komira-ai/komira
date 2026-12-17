@@ -31,7 +31,7 @@
 # stays rare even on adversarial input.
 #
 # Encapsulation: PUBLIC API takes borrowed `Span[UInt8, _]` views for both
-# haystack and needle — no UnsafePointer crosses the boundary.  The internal
+# haystack and needle — no Pointer crosses the boundary.  The internal
 # `unsafe_ptr()` + `load[width=W]` is confined to the kernel below with a
 # `# SAFETY:` comment, and never escapes.
 #

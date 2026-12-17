@@ -293,7 +293,7 @@ def _broadcast_to_array_int64(value: Int64, n: Int) -> PrimitiveArray[DType.int6
     # by NLL at last-use (the `ptr.store` loop tail) so the trailing
     # `return arr^` move compiles cleanly.
     var arr_view = arr.view_mut()
-    var ptr = arr_view._unsafe_ptr().bitcast[Scalar[DType.int64]]()
+    var ptr = arr_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int64]]()
     for i in range(n):
         ptr.store[width=1](i, value)
     return arr^
@@ -304,7 +304,7 @@ def _broadcast_to_array_float64(value: Float64, n: Int) -> PrimitiveArray[DType.
     var arr = PrimitiveArray[DType.float64].allocate(n)
     # See sibling above.
     var arr_view = arr.view_mut()
-    var ptr = arr_view._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+    var ptr = arr_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
     for i in range(n):
         ptr.store[width=1](i, value)
     return arr^

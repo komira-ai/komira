@@ -44,7 +44,7 @@
 #   Each TDOM is the MIN of the member relations' row counts at TPC-H scale
 #   factor 1 (the row-count fallback, which DuckDB also falls back to).
 #
-# Encapsulation rule: optimizer-internal module; no UnsafePointer
+# Encapsulation rule: optimizer-internal module; no Pointer
 # crosses any boundary. The provider's borrowed Slab[JoinRelation] ref is
 # the canonical access path; we use the trait-bound `P: ColumnStatsProvider`
 # parameter on `build_tdom_graph` so the production `DefaultColumnStatsProvider`
@@ -622,7 +622,7 @@ def build_tdom_graph[
 #
 # Encapsulation: this module is optimizer-internal; the trait-bound
 # `P: ColumnStatsProvider` keeps the production / test dispatch surface
-# unchanged. No UnsafePointer crosses any boundary.
+# unchanged. No Pointer crosses any boundary.
 # =============================================================================
 
 

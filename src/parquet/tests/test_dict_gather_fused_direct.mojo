@@ -37,7 +37,7 @@ def _in_bounds(
     codes: PrimitiveArray[DType.int32], start: Int, end: Int, dict_len: Int
 ) -> Bool:
     var view = codes.view_ro()
-    var ptr = view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var ptr = view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var ok = _block_in_bounds(ptr, start, end, dict_len)
     _ = view^
     return ok

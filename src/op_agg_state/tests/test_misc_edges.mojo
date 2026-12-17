@@ -51,7 +51,7 @@ from op_agg_state.aggregators_struct_builtin import (
 
 def _bytes_i64(mut vals: List[Int64]) -> Span[UInt8, origin_of(vals)]:
     return Span[UInt8, origin_of(vals)](
-        unsafe_ptr=vals.unsafe_ptr().bitcast[UInt8](), length=len(vals) * 8
+        unsafe_ptr=vals.unsafe_ptr().unsafe_bitcast[UInt8](), length=len(vals) * 8
     )
 
 
@@ -141,19 +141,19 @@ def test_row_thunk_count_nonnull_and_unknown_tag() raises:
     nn.call(Span(c), 8, 99.0)
     nn.call(Span(c), 8, -1.0)
     nn.call(Span(c), 8, 0.0)
-    assert_equal((c.unsafe_ptr() + 8).bitcast[Int64]()[], Int64(3))
-    assert_equal((c.unsafe_ptr()).bitcast[Int64]()[], Int64(0))
+    assert_equal((c.unsafe_ptr() + 8).unsafe_bitcast[Int64]()[], Int64(3))
+    assert_equal((c.unsafe_ptr()).unsafe_bitcast[Int64]()[], Int64(0))
 
     var q = _zeroed(32)
-    (q.unsafe_ptr() + 16).bitcast[Float64]()[] = Float64(1.0e300)
-    (q.unsafe_ptr() + 24).bitcast[Float64]()[] = Float64(-1.0e300)
+    (q.unsafe_ptr() + 16).unsafe_bitcast[Float64]()[] = Float64(1.0e300)
+    (q.unsafe_ptr() + 24).unsafe_bitcast[Float64]()[] = Float64(-1.0e300)
     var fallback = resolve_row_thunk(UInt8(200))
     fallback.call(Span(q), 0, 4.0)
     fallback.call(Span(q), 0, -2.0)
-    assert_equal((q.unsafe_ptr()).bitcast[Float64]()[], Float64(2.0))
-    assert_equal((q.unsafe_ptr() + 8).bitcast[Int64]()[], Int64(2))
-    assert_equal((q.unsafe_ptr() + 16).bitcast[Float64]()[], Float64(-2.0))
-    assert_equal((q.unsafe_ptr() + 24).bitcast[Float64]()[], Float64(4.0))
+    assert_equal((q.unsafe_ptr()).unsafe_bitcast[Float64]()[], Float64(2.0))
+    assert_equal((q.unsafe_ptr() + 8).unsafe_bitcast[Int64]()[], Int64(2))
+    assert_equal((q.unsafe_ptr() + 16).unsafe_bitcast[Float64]()[], Float64(-2.0))
+    assert_equal((q.unsafe_ptr() + 24).unsafe_bitcast[Float64]()[], Float64(4.0))
 
 
 # =============================================================================

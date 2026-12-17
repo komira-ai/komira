@@ -18,7 +18,7 @@
 # `date_format` per `Field._date_format`) are not accepted.
 #
 # Encapsulation:
-#   - `Span[UInt8, _]` + Int32 return; no UnsafePointer.
+#   - `Span[UInt8, _]` + Int32 return; no Pointer.
 #
 # Algorithm:
 #   1. Validate len == 10.

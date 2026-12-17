@@ -168,7 +168,7 @@ def decode_def_levels_to_bitmap(
     # Read 4-byte LE encoded length. We already checked data_len >= 4 above,
     # so this read is safe. Use pointer bitcast directly (ByteBuffer would add
     # try/except overhead for a guaranteed-safe 4-byte read).
-    var encoded_len = Int(data.unsafe_ptr().bitcast[Int32]()[])
+    var encoded_len = Int(data.unsafe_ptr().unsafe_bitcast[Int32]()[])
 
     # ROBUSTNESS GATE.
     #

@@ -108,7 +108,7 @@ def test_slab_replace_preserves_buffer_address() raises:
     # Sanity: row count + a few values preserved.
     assert_equal(taken_batch.num_rows(), 96, "row count preserved")
     var data_ptr = (taken_batch._columns._unsafe_ptr() + 0)[]._data.view_typed_ro[DType.uint8]()
-    var typed_ptr = data_ptr.bitcast[Scalar[DType.int64]]()
+    var typed_ptr = data_ptr.unsafe_bitcast[Scalar[DType.int64]]()
     assert_equal(Int((typed_ptr + 0)[]), 1, "row[0] = 3 * 0 + 1")
     assert_equal(Int((typed_ptr + 95)[]), 286, "row[95] = 3 * 95 + 1")
 

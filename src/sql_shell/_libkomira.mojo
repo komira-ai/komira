@@ -53,7 +53,7 @@ library already writes as `<step>: <reason>`.
 """
 
 from std.ffi import OwnedDLHandle, external_call
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.sys import CompilationTarget
 
 from arrow.table import Table
@@ -143,7 +143,7 @@ struct Libkomira(Movable):
     # value alone (it is not Copyable); `__deinit__` frees the slot and never
     # destroys the handle in it, so the library stays loaded. The untracked
     # origin is the slot's: it is no Mojo value's storage.
-    var handle: UnsafePointer[OwnedDLHandle, MutUntrackedOrigin]
+    var handle: Pointer[OwnedDLHandle, MutUntrackedOrigin]
     var path: String
     var version: Int
 
@@ -153,7 +153,7 @@ struct Libkomira(Movable):
         # allocated and wrote with an opened OwnedDLHandle; nothing else holds
         # it, so its sole ownership moves into this Libkomira, whose
         # `__deinit__` frees the slot exactly once.
-        handle: UnsafePointer[OwnedDLHandle, MutUntrackedOrigin],
+        handle: Pointer[OwnedDLHandle, MutUntrackedOrigin],
         var path: String,
         version: Int,
     ):
@@ -179,7 +179,7 @@ def open_libkomira(path: String) raises -> Libkomira:
     # Mojo scope here: the Libkomira takes it, or, when the library is refused
     # after it was opened, it is left to the process with the library in it
     # (a library is never dlclosed). Freed at once when the open fails.
-    var slot = alloc[OwnedDLHandle](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var slot = unsafe_alloc[OwnedDLHandle](1).unsafe_origin_cast[MutUntrackedOrigin]()
     try:
         # SAFETY: `slot` is a fresh one-element allocation, written once here.
         slot.unsafe_write(OwnedDLHandle(path))
@@ -336,12 +336,12 @@ def refusal(lib: Libkomira, ctx: Int, op: String, status: Int) -> ShellRefusal:
     return ShellRefusal.from_library(step, text)
 
 
-def _stream_box() -> UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]:
+def _stream_box() -> Pointer[CArrowArrayStream, MutUntrackedOrigin]:
     # SAFETY: one heap slot for the ArrowArrayStream, untracked because it is
     # no Mojo value's storage; it is written here with a released stream
     # (release NULL), read only through `box[]` by stream_plan, and freed by
     # it on every path.
-    var box = alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var box = unsafe_alloc[CArrowArrayStream](1).unsafe_origin_cast[MutUntrackedOrigin]()
     box.unsafe_write(CArrowArrayStream())
     return box
 
@@ -375,7 +375,7 @@ def stream_plan(
 # caller until it is passed here; this function frees it exactly once, on
 # every path, and the caller never touches it again.
 def _read_stream(
-    lib: Libkomira, ctx: Int, op: String, rc: Int, box: UnsafePointer[CArrowArrayStream, MutUntrackedOrigin]
+    lib: Libkomira, ctx: Int, op: String, rc: Int, box: Pointer[CArrowArrayStream, MutUntrackedOrigin]
 ) raises ShellRefusal -> Table:
     """The Table of the stream `op` wrote into `box` when it answered `rc`, or
     its refusal; `box` is freed on every path."""

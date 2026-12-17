@@ -46,7 +46,7 @@
 # value; the tests run both arms over the same input in one process and
 # assert element-wise equality plus the exact fire counts.
 #
-# SAFETY: `UnsafePointer` appears only INSIDE `_gather_range_*` /
+# SAFETY: `Pointer` appears only INSIDE `_gather_range_*` /
 # `_block_in_bounds`, all module-private, all reached through origin-tied
 # `view_ro()` / `view_mut()` borrows held live across the call. No public
 # signature in this module names a pointer.
@@ -89,7 +89,7 @@ comptime _DICT_PF_DISTANCE: Int = 16
 def _block_in_bounds[
     o: Origin[mut=False]
 ](
-    idx_ptr: UnsafePointer[Scalar[DType.int32], o],
+    idx_ptr: Pointer[Scalar[DType.int32], o],
     start: Int,
     end: Int,
     dict_len: Int,
@@ -156,9 +156,9 @@ def _gather_range_flat[
     o_d: Origin[mut=False],
     o_o: Origin[mut=True],
 ](
-    idx_ptr: UnsafePointer[Scalar[DType.int32], o_i],
-    dict_ptr: UnsafePointer[Scalar[T], o_d],
-    out_ptr: UnsafePointer[Scalar[T], o_o],
+    idx_ptr: Pointer[Scalar[DType.int32], o_i],
+    dict_ptr: Pointer[Scalar[T], o_d],
+    out_ptr: Pointer[Scalar[T], o_o],
     start: Int,
     end: Int,
 ):
@@ -199,9 +199,9 @@ def _gather_range_prefetched[
     o_d: Origin[mut=False],
     o_o: Origin[mut=True],
 ](
-    idx_ptr: UnsafePointer[Scalar[DType.int32], o_i],
-    dict_ptr: UnsafePointer[Scalar[T], o_d],
-    out_ptr: UnsafePointer[Scalar[T], o_o],
+    idx_ptr: Pointer[Scalar[DType.int32], o_i],
+    dict_ptr: Pointer[Scalar[T], o_d],
+    out_ptr: Pointer[Scalar[T], o_o],
     start: Int,
     end: Int,
     pf_limit: Int,
@@ -286,11 +286,11 @@ def resolve_gather_fused[
         return Optional[PrimitiveArray[T]](None)
 
     var idx_view = indices.view_ro()
-    var idx_ptr = idx_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var idx_ptr = idx_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var dict_view = dict_values.view_ro()
-    var dict_ptr = dict_view._unsafe_ptr().bitcast[Scalar[T]]()
+    var dict_ptr = dict_view._unsafe_ptr().unsafe_bitcast[Scalar[T]]()
     var buf_view = buf.view_mut()
-    var out_ptr = buf_view._unsafe_ptr().bitcast[Scalar[T]]()
+    var out_ptr = buf_view._unsafe_ptr().unsafe_bitcast[Scalar[T]]()
 
     # ⚠ THE ARM CHOICE IS A MODEL (see `_PF_MIN_DICT_BYTES` in the header):
     # dictionary BYTES is exact, "fits in L2" is a claim about a box.
@@ -397,11 +397,11 @@ def gather_flat_clamped[
     var dict_size = len(col_dict)
     var arr = PrimitiveArray[T].allocate_uninitialized(n_rows)
     var out_view = arr.view_mut()
-    var out_ptr = out_view._unsafe_ptr().bitcast[Scalar[T]]()
+    var out_ptr = out_view._unsafe_ptr().unsafe_bitcast[Scalar[T]]()
     var cview = codes.view_range_ro(0, nv * 4)
     # SAFETY: `cview` covers nv*4 bytes, checked against the buffer's length
     # above; every read below is bounded by `nv`.
-    var cptr = cview._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var cptr = cview._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
 
     var fill = Scalar[T](0)
     if dict_size > 0:

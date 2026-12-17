@@ -46,11 +46,11 @@
 #       completion."""
 #
 # Pointer discipline:
-#   * ZERO `UnsafePointer` in any public method signature.
+#   * ZERO `Pointer` in any public method signature.
 #   * ZERO new wildcard origins.
 #   * The driver holds a mutable REF to the worker's `Reactor[S]` via a
 #     `Pointer[Reactor[S], origin]` field with a concrete origin; this
-#     mirrors the IoOp pattern. No raw UnsafePointer in the public API.
+#     mirrors the IoOp pattern. No raw Pointer in the public API.
 # =============================================================================
 
 from async_rt.cancellation.token import CancellationToken
@@ -116,7 +116,7 @@ struct MorselStepCtx[
 
     The Pointer<Reactor> + Pointer<LocalIoBlock> shape mirrors the
     IoOp[T, S, ro] pattern (origin-parameterized field; concrete origin
-    threaded through monomorphization). No UnsafePointer in the public
+    threaded through monomorphization). No Pointer in the public
     surface.
     """
 

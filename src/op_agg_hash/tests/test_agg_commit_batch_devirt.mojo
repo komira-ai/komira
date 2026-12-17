@@ -22,13 +22,13 @@
 # as a value divergence, not just a crash.
 # =============================================================================
 
-from std.memory import alloc
 from std.testing import assert_equal, assert_true
 
 from op_agg_hash.flat_hash_agg import (
     FlatHashAggregator,
     EntryHandle,
 )
+from std.memory.alloc import unsafe_alloc
 from op_agg_hash.agg_commit import AggCommitPlan
 from agg_api.agg_layout import (
     AggLayout,
@@ -109,7 +109,7 @@ def test_commit_batch_sum_f64() raises:
         num_keys=1, layout=AggLayout(agg_tags^)
     )
 
-    var col_buf = alloc[Float64](num_rows)
+    var col_buf = unsafe_alloc[Float64](num_rows)
     for r in range(num_rows):
         (col_buf + r)[] = Float64(r) * 0.25 - 3.0
 
@@ -120,7 +120,7 @@ def test_commit_batch_sum_f64() raises:
 
     var plan = AggCommitPlan[ImmStaticOrigin](1)
     var col_ptr = (
-        col_buf.bitcast[Scalar[DType.float64]]()
+        col_buf.unsafe_bitcast[Scalar[DType.float64]]()
         .unsafe_mut_cast[False]()
         .unsafe_origin_cast[ImmStaticOrigin]()
     )
@@ -160,7 +160,7 @@ def test_commit_batch_sum_count_f64() raises:
         num_keys=1, layout=AggLayout.sum_count_f64(1)
     )
 
-    var col_buf = alloc[Float64](num_rows)
+    var col_buf = unsafe_alloc[Float64](num_rows)
     for r in range(num_rows):
         (col_buf + r)[] = Float64(r % 13) + 0.5
 
@@ -170,7 +170,7 @@ def test_commit_batch_sum_count_f64() raises:
 
     var plan = AggCommitPlan[ImmStaticOrigin](1)
     var col_ptr = (
-        col_buf.bitcast[Scalar[DType.float64]]()
+        col_buf.unsafe_bitcast[Scalar[DType.float64]]()
         .unsafe_mut_cast[False]()
         .unsafe_origin_cast[ImmStaticOrigin]()
     )
@@ -214,7 +214,7 @@ def test_commit_batch_quartet() raises:
     var agg = FlatHashAggregator(num_keys=1, num_aggs=1, initial_capacity=8)
 
     # Spread values so each group sees a distinct min and max.
-    var col_buf = alloc[Float64](num_rows)
+    var col_buf = unsafe_alloc[Float64](num_rows)
     for r in range(num_rows):
         (col_buf + r)[] = Float64((r * 7) % 1000) - 250.0
 
@@ -224,7 +224,7 @@ def test_commit_batch_quartet() raises:
 
     var plan = AggCommitPlan[ImmStaticOrigin](1)
     var col_ptr = (
-        col_buf.bitcast[Scalar[DType.float64]]()
+        col_buf.unsafe_bitcast[Scalar[DType.float64]]()
         .unsafe_mut_cast[False]()
         .unsafe_origin_cast[ImmStaticOrigin]()
     )
@@ -277,7 +277,7 @@ def test_commit_batch_i64_sum() raises:
         num_keys=1, layout=AggLayout.sum_count_f64(1)
     )
 
-    var col_buf = alloc[Int64](num_rows)
+    var col_buf = unsafe_alloc[Int64](num_rows)
     for r in range(num_rows):
         (col_buf + r)[] = Int64((r % 100) - 40)
 
@@ -287,7 +287,7 @@ def test_commit_batch_i64_sum() raises:
 
     var plan = AggCommitPlan[ImmStaticOrigin](1)
     var col_ptr = (
-        col_buf.bitcast[Scalar[DType.int64]]()
+        col_buf.unsafe_bitcast[Scalar[DType.int64]]()
         .unsafe_mut_cast[False]()
         .unsafe_origin_cast[ImmStaticOrigin]()
     )

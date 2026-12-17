@@ -26,7 +26,7 @@
 #
 # Encapsulation: the PUBLIC API takes a borrowed `Span[Bool, _]` (or
 # `Span[UInt8, _]`) source view and a mutable `Span[UInt8, _]` destination
-# bitmap view — NO raw UnsafePointer crosses this module boundary. Internal
+# bitmap view — NO raw Pointer crosses this module boundary. Internal
 # SIMD load/store uses concrete-origin pointers obtained from those spans with
 # `# SAFETY:` notes; they never escape.
 #
@@ -93,7 +93,7 @@ def pack_validity_from_null_flags[
     # `null_flags` span (origin `fo`); it is used only for bounded SIMD loads
     # inside this function and never escapes. Bool is 1 byte; bitcast to UInt8
     # reads the raw flag byte (0 = present, nonzero = null).
-    var src = null_flags.unsafe_ptr().bitcast[UInt8]()
+    var src = null_flags.unsafe_ptr().unsafe_bitcast[UInt8]()
     var null_count = 0
 
     var simd_chunks = n >> 4  # number of full 16-row groups

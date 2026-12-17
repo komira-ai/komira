@@ -26,7 +26,7 @@
 #   - `Self.T` / `Self.W` REQUIRED for struct-parameter refs inside alias
 #     and method bodies. Bare `T` / `W` fails "unqualified access to
 #     struct parameter" at parse time.
-#   - `(blob.unsafe_ptr() + sub_off).bitcast[T]().load[width=W]()` is the
+#   - `(blob.unsafe_ptr() + sub_off).unsafe_bitcast[T]().load[width=W]()` is the
 #     canonical typed-vector-load shape (NOT `.offset(N)`).
 #   - `Origin[mut=False]` / `Origin[mut=True]` canonical (NOT
 #     `ImmutableOrigin` / `MutableOrigin`).
@@ -112,8 +112,8 @@ struct SimdOf[T: AnyType & Copyable & Movable, W: Int](Copyable, Movable):
 
     # SAFETY: SimdOf uses `Array[UInt8, _total_simd_bytes[Self.T,
     # Self.W]()]` blob storage with comptime-derived per-field offsets.
-    # `UnsafePointer` is used ONLY inside this struct's typed accessors
-    # for `(blob.unsafe_ptr() + sub_off).bitcast[T]().load[width=W]()`
+    # `Pointer` is used ONLY inside this struct's typed accessors
+    # for `(blob.unsafe_ptr() + sub_off).unsafe_bitcast[T]().load[width=W]()`
     # — it does NOT escape the module boundary. The public API returns
     # typed `SIMD[T, W]` values only. The blob is POD (no heap-owning
     # sub-element); slab-safe by construction (no Movable struct field
@@ -140,56 +140,56 @@ struct SimdOf[T: AnyType & Copyable & Movable, W: Int](Copyable, Movable):
         """Load the W-lane Float64 vector at field index `i`."""
         comptime_field_validation[Self.T, i, DType.float64]()
         comptime sub_off = _sub_blob_offset[Self.T, Self.W, i]()
-        return (self._blob.unsafe_ptr() + sub_off).bitcast[Float64]().load[width=Self.W]()
+        return (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Float64]().load[width=Self.W]()
 
     @always_inline
     def set_f64[i: Int](mut self, v: SIMD[DType.float64, Self.W]):
         """Store the W-lane Float64 vector at field index `i`."""
         comptime_field_validation[Self.T, i, DType.float64]()
         comptime sub_off = _sub_blob_offset[Self.T, Self.W, i]()
-        (self._blob.unsafe_ptr() + sub_off).bitcast[Float64]().store(v)
+        (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Float64]().store(v)
 
     @always_inline
     def get_f32[i: Int](self) -> SIMD[DType.float32, Self.W]:
         """Load the W-lane Float32 vector at field index `i`."""
         comptime_field_validation[Self.T, i, DType.float32]()
         comptime sub_off = _sub_blob_offset[Self.T, Self.W, i]()
-        return (self._blob.unsafe_ptr() + sub_off).bitcast[Float32]().load[width=Self.W]()
+        return (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Float32]().load[width=Self.W]()
 
     @always_inline
     def set_f32[i: Int](mut self, v: SIMD[DType.float32, Self.W]):
         """Store the W-lane Float32 vector at field index `i`."""
         comptime_field_validation[Self.T, i, DType.float32]()
         comptime sub_off = _sub_blob_offset[Self.T, Self.W, i]()
-        (self._blob.unsafe_ptr() + sub_off).bitcast[Float32]().store(v)
+        (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Float32]().store(v)
 
     @always_inline
     def get_i64[i: Int](self) -> SIMD[DType.int64, Self.W]:
         """Load the W-lane Int64 vector at field index `i`."""
         comptime_field_validation[Self.T, i, DType.int64]()
         comptime sub_off = _sub_blob_offset[Self.T, Self.W, i]()
-        return (self._blob.unsafe_ptr() + sub_off).bitcast[Int64]().load[width=Self.W]()
+        return (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Int64]().load[width=Self.W]()
 
     @always_inline
     def set_i64[i: Int](mut self, v: SIMD[DType.int64, Self.W]):
         """Store the W-lane Int64 vector at field index `i`."""
         comptime_field_validation[Self.T, i, DType.int64]()
         comptime sub_off = _sub_blob_offset[Self.T, Self.W, i]()
-        (self._blob.unsafe_ptr() + sub_off).bitcast[Int64]().store(v)
+        (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Int64]().store(v)
 
     @always_inline
     def get_i32[i: Int](self) -> SIMD[DType.int32, Self.W]:
         """Load the W-lane Int32 vector at field index `i`."""
         comptime_field_validation[Self.T, i, DType.int32]()
         comptime sub_off = _sub_blob_offset[Self.T, Self.W, i]()
-        return (self._blob.unsafe_ptr() + sub_off).bitcast[Int32]().load[width=Self.W]()
+        return (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Int32]().load[width=Self.W]()
 
     @always_inline
     def set_i32[i: Int](mut self, v: SIMD[DType.int32, Self.W]):
         """Store the W-lane Int32 vector at field index `i`."""
         comptime_field_validation[Self.T, i, DType.int32]()
         comptime sub_off = _sub_blob_offset[Self.T, Self.W, i]()
-        (self._blob.unsafe_ptr() + sub_off).bitcast[Int32]().store(v)
+        (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Int32]().store(v)
 
     @always_inline
     def get_bool[i: Int](self) -> SIMD[DType.bool, Self.W]:
@@ -200,20 +200,20 @@ struct SimdOf[T: AnyType & Copyable & Movable, W: Int](Copyable, Movable):
         load-from-Arrow boundary (the RecordBatch bridge), NOT here.
 
         Mojo 1.0.0b1 idiom: bitcast for Bool SIMD load REQUIRES
-        `Scalar[DType.bool]`, NOT bare `Bool` — `UnsafePointer.bitcast[Bool]`
+        `Scalar[DType.bool]`, NOT bare `Bool` — `Pointer.unsafe_bitcast[Bool]`
         fails to unify with the SIMD load/store overload set
         (`Scalar[dtype]` is the load/store self-type).
         """
         comptime_field_validation[Self.T, i, DType.bool]()
         comptime sub_off = _sub_blob_offset[Self.T, Self.W, i]()
-        return (self._blob.unsafe_ptr() + sub_off).bitcast[Scalar[DType.bool]]().load[width=Self.W]()
+        return (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Scalar[DType.bool]]().load[width=Self.W]()
 
     @always_inline
     def set_bool[i: Int](mut self, v: SIMD[DType.bool, Self.W]):
         """Store the W-lane Bool vector at field index `i`."""
         comptime_field_validation[Self.T, i, DType.bool]()
         comptime sub_off = _sub_blob_offset[Self.T, Self.W, i]()
-        (self._blob.unsafe_ptr() + sub_off).bitcast[Scalar[DType.bool]]().store(v)
+        (self._blob.unsafe_ptr() + sub_off).unsafe_bitcast[Scalar[DType.bool]]().store(v)
 
     # ---- Mask helper — zero non-passing lanes across every field ----
 

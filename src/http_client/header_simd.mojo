@@ -17,7 +17,7 @@
 #   _simd_ci_eq[chunk]          — case-insensitive byte equality compare.
 #
 # Encapsulation discipline:
-#   * `UnsafePointer` is INTERNAL to this module. Callers use
+#   * `Pointer` is INTERNAL to this module. Callers use
 #     `Span[UInt8, _]` adapters (`bulk_copy_span` / `case_fold_copy_span`).
 #   * All origin parameters are concrete (no wildcard).
 #   * No `unsafe_from_address`. No `take_pointee`. No `ArcPointer`.
@@ -53,8 +53,8 @@ def _simd_bulk_copy_ptr[
     src_o: Origin[mut=False],
     dst_o: Origin[mut=True],
 ](
-    src: UnsafePointer[UInt8, src_o],
-    dst: UnsafePointer[UInt8, dst_o],
+    src: Pointer[UInt8, src_o],
+    dst: Pointer[UInt8, dst_o],
     n: Int,
 ):
     """PERF-CRITICAL: SIMD chunk-copy `n` bytes from `src` to `dst`.
@@ -110,8 +110,8 @@ def _simd_case_fold_copy_ptr[
     src_o: Origin[mut=False],
     dst_o: Origin[mut=True],
 ](
-    src: UnsafePointer[UInt8, src_o],
-    dst: UnsafePointer[UInt8, dst_o],
+    src: Pointer[UInt8, src_o],
+    dst: Pointer[UInt8, dst_o],
     n: Int,
 ):
     """PERF-CRITICAL: SIMD chunk-copy with ASCII upper→lower case-fold.
@@ -184,8 +184,8 @@ def _simd_ci_eq_ptr[
     a_o: Origin[mut=False],
     b_o: Origin[mut=False],
 ](
-    a: UnsafePointer[UInt8, a_o],
-    b: UnsafePointer[UInt8, b_o],
+    a: Pointer[UInt8, a_o],
+    b: Pointer[UInt8, b_o],
     n: Int,
 ) -> Bool:
     """PERF-CRITICAL: case-insensitive byte equality of `a` and `b` over

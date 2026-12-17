@@ -18,7 +18,6 @@
 #      by key from a plan; results match `update` fed directly.
 # =============================================================================
 
-from std.memory import alloc
 from std.testing import TestSuite, assert_equal
 
 from agg_api.agg_layout import AggLayout
@@ -29,6 +28,7 @@ from op_agg_hash.partitioned_flat_hash_agg import (
     NUM_PARTITIONS,
     PartitionedFlatHashAggregator,
 )
+from std.memory.alloc import unsafe_alloc
 
 
 def _value(r: Int) -> Float64:
@@ -39,7 +39,7 @@ def test_commit_batch_partitioned() raises:
     var pagg = PartitionedFlatHashAggregator(num_keys=1, num_aggs=1)
     var num_rows = 5_000
     var num_groups = 700
-    var col_buf = alloc[Float64](num_rows)
+    var col_buf = unsafe_alloc[Float64](num_rows)
     for r in range(num_rows):
         (col_buf + r)[] = _value(r)
 
@@ -54,7 +54,7 @@ def test_commit_batch_partitioned() raises:
     var plan = AggCommitPlan[ImmStaticOrigin](1)
     plan._push_f64(
         0,
-        col_buf.bitcast[Scalar[DType.float64]]()
+        col_buf.unsafe_bitcast[Scalar[DType.float64]]()
         .unsafe_mut_cast[False]()
         .unsafe_origin_cast[ImmStaticOrigin](),
         0,
@@ -88,7 +88,7 @@ def test_commit_batch_indexed() raises:
     var pagg = PartitionedFlatHashAggregator(num_keys=1, num_aggs=1)
     var num_rows = 4_000
     var num_groups = 333
-    var col_buf = alloc[Float64](num_rows)
+    var col_buf = unsafe_alloc[Float64](num_rows)
     for r in range(num_rows):
         (col_buf + r)[] = _value(r)
 
@@ -103,7 +103,7 @@ def test_commit_batch_indexed() raises:
     var plan = AggCommitPlan[ImmStaticOrigin](1)
     plan._push_f64(
         0,
-        col_buf.bitcast[Scalar[DType.float64]]()
+        col_buf.unsafe_bitcast[Scalar[DType.float64]]()
         .unsafe_mut_cast[False]()
         .unsafe_origin_cast[ImmStaticOrigin](),
         0,
@@ -138,13 +138,13 @@ def test_commit_batch_indexed() raises:
 
 def test_commit_row_ph() raises:
     var num_rows = 1_024
-    var col_buf = alloc[Float64](num_rows)
+    var col_buf = unsafe_alloc[Float64](num_rows)
     for r in range(num_rows):
         (col_buf + r)[] = _value(r)
     var plan = AggCommitPlan[ImmStaticOrigin](2)
     plan._push_f64(
         0,
-        col_buf.bitcast[Scalar[DType.float64]]()
+        col_buf.unsafe_bitcast[Scalar[DType.float64]]()
         .unsafe_mut_cast[False]()
         .unsafe_origin_cast[ImmStaticOrigin](),
         0,

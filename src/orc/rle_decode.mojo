@@ -32,7 +32,7 @@
 # same `decode_rle_*` surface.
 #
 # Encapsulation: every decoder reads a borrowed `Span[UInt8, _]` view and
-# returns an owned `List[Int64]` of decoded values. No UnsafePointer crosses
+# returns an owned `List[Int64]` of decoded values. No Pointer crosses
 # any module boundary; position threading is explicit via the cursor.
 # =============================================================================
 
@@ -270,7 +270,7 @@ def rlev2_decode_bit_width(n: Int) raises -> Int:
 # hand-staged via explicit SIMD[T, W]. Arbitrary widths fall back to the scalar
 # bit-cursor.
 #
-# Encapsulation: `dst` is a concrete-origin UnsafePointer used STRICTLY inside
+# Encapsulation: `dst` is a concrete-origin Pointer used STRICTLY inside
 # this module's bit-unpack functions for SIMD loads/stores; it never crosses a
 # module boundary (the public surface returns owned List[Int64]); this is the
 # SIMD inner-loop exception to the no-raw-pointer rule. Callers (`_decode_*`) pre-size their
@@ -297,9 +297,9 @@ def _bswap32[w: Int](v: SIMD[DType.uint32, w]) -> SIMD[DType.uint32, w]:
 def _unpack_w8_simd[
     so: Origin[mut=False], do: Origin[mut=True]
 ](
-    src: UnsafePointer[UInt8, so],
+    src: Pointer[UInt8, so],
     count: Int,
-    dst: UnsafePointer[Int64, do],
+    dst: Pointer[Int64, do],
 ):
     """8-bit DIRECT unpack: each input byte zero-extends to one Int64 lane.
 
@@ -322,9 +322,9 @@ def _unpack_w8_simd[
 def _unpack_w16_simd[
     so: Origin[mut=False], do: Origin[mut=True]
 ](
-    src: UnsafePointer[UInt8, so],
+    src: Pointer[UInt8, so],
     count: Int,
-    dst: UnsafePointer[Int64, do],
+    dst: Pointer[Int64, do],
 ):
     """16-bit DIRECT unpack: big-endian 16-bit value -> zero-extended Int64.
 
@@ -350,9 +350,9 @@ def _unpack_w16_simd[
 def _unpack_w32_simd[
     so: Origin[mut=False], do: Origin[mut=True]
 ](
-    src: UnsafePointer[UInt8, so],
+    src: Pointer[UInt8, so],
     count: Int,
-    dst: UnsafePointer[Int64, do],
+    dst: Pointer[Int64, do],
 ):
     """32-bit DIRECT unpack: big-endian 32-bit value -> zero-extended Int64.
 
@@ -378,9 +378,9 @@ def _unpack_w32_simd[
 def _unpack_w4_simd[
     so: Origin[mut=False], do: Origin[mut=True]
 ](
-    src: UnsafePointer[UInt8, so],
+    src: Pointer[UInt8, so],
     count: Int,
-    dst: UnsafePointer[Int64, do],
+    dst: Pointer[Int64, do],
 ):
     """4-bit DIRECT unpack: each byte = 2 nibbles (high nibble first, MSB-first).
 
@@ -414,7 +414,7 @@ def _unpack_w4_simd[
 def _unpack_scalar_into[
     do: Origin[mut=True]
 ](
-    mut reader: OrcIntReader, bits: Int, count: Int, dst: UnsafePointer[Int64, do]
+    mut reader: OrcIntReader, bits: Int, count: Int, dst: Pointer[Int64, do]
 ) raises:
     """Scalar MSB-first bit-cursor unpack into `dst[0..count]`.
 
@@ -477,7 +477,7 @@ def _unpack_scalar_into[
 def _unpack_bits_into[
     do: Origin[mut=True]
 ](
-    mut reader: OrcIntReader, bits: Int, count: Int, dst: UnsafePointer[Int64, do]
+    mut reader: OrcIntReader, bits: Int, count: Int, dst: Pointer[Int64, do]
 ) raises:
     """Unpack `count` MSB-first bit-packed values of `bits` width into `dst`.
 
@@ -745,7 +745,7 @@ def decode_rlev2_into_span[
     # alignment is guaranteed by the MmapAlignedBuffer[64] origin. The pointer is
     # concrete-origin (`so`), used only by this module's `_decode_*` helpers, and
     # never escapes.
-    var dst_base = dst_bytes.unsafe_ptr().bitcast[Int64]() + elem_start
+    var dst_base = dst_bytes.unsafe_ptr().unsafe_bitcast[Int64]() + elem_start
     _decode_rlev2_into_ptr(data, count, signed, dst_base)
 
 
@@ -755,7 +755,7 @@ def _decode_rlev2_into_ptr[
     data: Span[UInt8, _],
     count: Int,
     signed: Bool,
-    dst_base: UnsafePointer[Int64, do],
+    dst_base: Pointer[Int64, do],
 ) raises:
     """Core RLEv2 decode loop writing `count` values through `dst_base`.
 
@@ -798,7 +798,7 @@ def _decode_short_repeat[
     mut reader: OrcIntReader,
     first: Int,
     signed: Bool,
-    dst_base: UnsafePointer[Int64, do],
+    dst_base: Pointer[Int64, do],
     mut cursor: Int,
     count: Int,
 ) raises:
@@ -857,7 +857,7 @@ def _decode_direct[
     mut reader: OrcIntReader,
     first: Int,
     signed: Bool,
-    dst_base: UnsafePointer[Int64, do],
+    dst_base: Pointer[Int64, do],
     mut cursor: Int,
     count: Int,
 ) raises:
@@ -882,7 +882,7 @@ def _decode_direct[
 @always_inline
 def _zigzag_decode_inplace[
     do: Origin[mut=True]
-](dst: UnsafePointer[Int64, do], count: Int):
+](dst: Pointer[Int64, do], count: Int):
     """In-place zigzag-decode of `count` raw magnitudes, SIMD-wide.
 
     # SAFETY: `dst` has >= count slots (caller pre-sized). Internal only.
@@ -922,7 +922,7 @@ def _decode_patched_base[
 ](
     mut reader: OrcIntReader,
     first: Int,
-    dst_base: UnsafePointer[Int64, do],
+    dst_base: Pointer[Int64, do],
     mut cursor: Int,
     count: Int,
 ) raises:
@@ -1042,7 +1042,7 @@ def _decode_delta[
     mut reader: OrcIntReader,
     first: Int,
     signed: Bool,
-    dst_base: UnsafePointer[Int64, do],
+    dst_base: Pointer[Int64, do],
     mut cursor: Int,
     count: Int,
     mut scratch: List[Int64],
@@ -1326,7 +1326,7 @@ def decode_int_rle_into_span[
     # 64B-aligned buffer with >= (elem_start + count) Int64 slots — ENFORCED
     # by the raise above, not asserted. The pointer is concrete-origin (`so`)
     # and never leaves this function.
-    var dst_base = dst_bytes.unsafe_ptr().bitcast[Int64]() + elem_start
+    var dst_base = dst_bytes.unsafe_ptr().unsafe_bitcast[Int64]() + elem_start
     var n_write = count if count < len(tmp) else len(tmp)
     for i in range(n_write):
         dst_base[i] = tmp[i]

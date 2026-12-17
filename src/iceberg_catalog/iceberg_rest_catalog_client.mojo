@@ -41,7 +41,7 @@
 # `Authorization` header value (or "" for no auth); `StaticBearerToken` serves
 # a fixed token.
 #
-# ENCAPSULATION. ZERO UnsafePointer in any signature; ZERO wildcard
+# ENCAPSULATION. ZERO Pointer in any signature; ZERO wildcard
 # origins; ZERO unsafe_from_address. The client is parametric over
 # `T: IcebergRestTransport` and `P: CatalogCredentialProvider`. `def`-based,
 # Mojo 1.0.0.

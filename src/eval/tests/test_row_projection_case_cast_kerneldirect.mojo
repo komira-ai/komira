@@ -30,7 +30,7 @@
 # row-projection tests); the CASE/CAST/NULL LOGIC under test lives entirely in
 # these three evaluator arms.
 #
-# Encapsulation: NO UnsafePointer / wildcard origins /
+# Encapsulation: NO Pointer / wildcard origins /
 # unsafe_from_address / take_pointee. eval + arrow surface only. `fn` style.
 # =============================================================================
 

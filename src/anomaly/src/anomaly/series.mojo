@@ -37,7 +37,7 @@
 # real benchmark data, where 10 sweeps span an afternoon and a commit series
 # spans months.
 #
-# Encapsulation: value types only. ZERO UnsafePointer crosses this boundary,
+# Encapsulation: value types only. ZERO Pointer crosses this boundary,
 # no wildcard origins, no heap-owning raw pointer fields.
 # =============================================================================
 

@@ -16,7 +16,7 @@
 #
 # Encapsulation: the public surface is `scan_csv_phase1[Q: QuoteStyle](...)`
 # which takes a `Span[UInt8, _]` (origin-poly view) and returns
-# `List[Row]` (Movable struct list). NO UnsafePointer in any public
+# `List[Row]` (Movable struct list). NO Pointer in any public
 # signature. The 8-byte fast skip walks via Mojo's `bitcast` on a Span
 # byte-window inside a private helper that carries the SAFETY: comment.
 # =============================================================================
@@ -161,7 +161,7 @@ struct Row(Copyable, Movable, Deinitable):
 # n_workers) bytes per worker boundary, so the savings compound.
 #
 # Encapsulation: public surface is `find_first_newline_simd(bytes, start)
-# -> Int`. NO UnsafePointer in the signature. The internal
+# -> Int`. NO Pointer in the signature. The internal
 # `_load_u8x64` helper is module-internal (same as `scan_csv_phase{1,2,3}`).
 # =============================================================================
 
@@ -493,7 +493,7 @@ def _load_u64_le(bytes: Span[UInt8, _], pos: Int) -> UInt64:
 
     SAFETY: caller has verified `pos + 8 <= len(bytes)`. The 8-byte
     window stays within the Span's origin so this is encapsulation-safe
-    (read-only span access). NO UnsafePointer crosses a module boundary —
+    (read-only span access). NO Pointer crosses a module boundary —
     the bytes are read via the Span subscript inside this helper.
     """
     # Endian-independent load: pull 8 bytes via subscript and assemble.
@@ -542,7 +542,7 @@ def _load_u8x32(bytes: Span[UInt8, _], pos: Int) -> SIMD[DType.uint8, 32]:
 
     SAFETY: caller has verified `pos + 32 <= len(bytes)`. The 32-byte
     window stays within the Span's origin so this is encapsulation-safe
-    (read-only span access). The UnsafePointer materialized here is
+    (read-only span access). The Pointer materialized here is
     INTERNAL to this module — never crosses a public function boundary.
     Mirrors the JSON reader's structural-index 16-byte load idiom scaled
     to AVX2 width.
@@ -866,7 +866,7 @@ def _load_u8x64(bytes: Span[UInt8, _], pos: Int) -> SIMD[DType.uint8, 64]:
 
     SAFETY: caller has verified `pos + 64 <= len(bytes)`. The 64-byte
     window stays within the Span's origin so this is encapsulation-safe
-    (read-only span access). The UnsafePointer materialized here is
+    (read-only span access). The Pointer materialized here is
     INTERNAL to this module — never crosses a public function boundary.
     Mirror of `_load_u8x32`, scaled to AVX-512 BW width.
     """

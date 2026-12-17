@@ -21,7 +21,7 @@
 # that depends on it with no extra link wiring.
 #
 # ENCAPSULATION + destroy-recreate: the FFI surface is two scalar-only
-# `external_call`s (Int -> Int / () -> Int). NO UnsafePointer crosses the
+# `external_call`s (Int -> Int / () -> Int). NO Pointer crosses the
 # boundary; NO wildcard origins; NO unsafe_from_address; NO heap; NO Mojo struct
 # field. The shutdown state is a process-resident C static scalar, never a Mojo
 # struct field — so it is outside the destroy-recreate byte-slab/wildcard trap

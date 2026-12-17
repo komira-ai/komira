@@ -41,7 +41,7 @@ def test_no_environment_read() raises:
         "libc",
         "from komira",
         "import komira",
-        "UnsafePointer",
+        "Pointer",
         "unsafe_from_address",
     ]
     var files = materialize[_FILES]()

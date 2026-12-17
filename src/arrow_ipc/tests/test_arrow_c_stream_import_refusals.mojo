@@ -45,7 +45,6 @@
 #     export refusals of a type outside the subset; the NULL-tolerant helpers.
 # =============================================================================
 
-from std.memory import alloc
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from arrow.arrow_types import ArrowType
@@ -78,11 +77,12 @@ from arrow_ipc.c_data_stream import (
     _ImportedSchemaInfo,
 )
 from byte_buffer.heap_region import HeapRegion
+from std.memory.alloc import unsafe_alloc
 
-comptime _VP = UnsafePointer[NoneType, MutUntrackedOrigin]
-comptime _AP = UnsafePointer[CArrowArray, MutUntrackedOrigin]
-comptime _SP = UnsafePointer[CArrowSchema, MutUntrackedOrigin]
-comptime _CP = UnsafePointer[Int8, MutUntrackedOrigin]
+comptime _VP = Pointer[NoneType, MutUntrackedOrigin]
+comptime _AP = Pointer[CArrowArray, MutUntrackedOrigin]
+comptime _SP = Pointer[CArrowSchema, MutUntrackedOrigin]
+comptime _CP = Pointer[Int8, MutUntrackedOrigin]
 
 
 # --- hand-built structs (release NULL: nothing here is released, only read) ---
@@ -99,7 +99,7 @@ def _arr(length: Int, n_buffers: Int, n_children: Int = 0, null_count: Int = 0) 
 
 
 def _ha(var a: CArrowArray) -> _AP:
-    var p = alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var p = unsafe_alloc[CArrowArray](1).unsafe_origin_cast[MutUntrackedOrigin]()
     p.unsafe_write(a^)
     return p
 
@@ -112,7 +112,7 @@ def _sch(fmt: String, name: String = "") -> CArrowSchema:
 
 
 def _hs(var s: CArrowSchema) -> _SP:
-    var p = alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
+    var p = unsafe_alloc[CArrowSchema](1).unsafe_origin_cast[MutUntrackedOrigin]()
     p.unsafe_write(s^)
     return p
 
@@ -132,10 +132,10 @@ def _skids(mut s: CArrowSchema, kids: List[_SP]):
 
 
 def _bytes(values: List[Int]) -> _VP:
-    var p = alloc[UInt8](max(len(values), 1)).unsafe_origin_cast[MutUntrackedOrigin]()
+    var p = unsafe_alloc[UInt8](max(len(values), 1)).unsafe_origin_cast[MutUntrackedOrigin]()
     for i in range(len(values)):
         (p + i).unsafe_write(UInt8(values[i]))
-    return p.bitcast[NoneType]()
+    return p.unsafe_bitcast[NoneType]()
 
 
 def _null_c() -> _CP:

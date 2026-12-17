@@ -46,7 +46,7 @@
 # and a Postgres 16 server built on OpenSSL closes the connection before
 # ServerHello).
 #
-# Encapsulation: no UnsafePointer crosses a module boundary; no
+# Encapsulation: no Pointer crosses a module boundary; no
 # wildcard-origin FIELD; no `unsafe_from_address=Int`. The public surface is
 # `PgReactorStream` with send_all / recv_some over safe types (Span / List).
 # The raw s2n calls are confined behind komira_http's TLS shim `# SAFETY:`

@@ -32,14 +32,14 @@
 # very next poll_completions — EVERY cycle. The parks have no timeout, so a
 # cycle that does not wake while the byte is present hangs: the wakeup was LOST.
 #
-# Pointer / hard-ban discipline: the only UnsafePointer use is the socketpair /
+# Pointer / hard-ban discipline: the only Pointer use is the socketpair /
 # send / recv FFI thunk (confined to this file's helpers, concrete origins, no
 # wildcard, no cross-module pointer). Mirrors test_kqueue_wake.mojo.
 # =============================================================================
 
 from std.sys.info import CompilationTarget
 from std.ffi import external_call
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.testing import assert_true, assert_equal
 
 from async_rt.ops.waker_sink import NoopSink
@@ -52,17 +52,17 @@ from async_rt.reactor.reactor import (
 )
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin (replaces the b2-removed null
-    UnsafePointer ctor / the `_unsafe_null=()` b1 idiom).
+    Pointer ctor / the `_unsafe_null=()` b1 idiom).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer (modular/mojo/proposals/non-null-pointer.md); `None` is the all-zero
     # (NULL) bit pattern. Origin `o` is concrete; the NULL sentinel is never
     # dereferenced (placeholder / explicit C-NULL arg).
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 
@@ -81,11 +81,11 @@ def _socketpair() -> SIMD[DType.int32, 2]:
     """libc socketpair(2): connected AF_UNIX SOCK_STREAM pair. Returns
     (a_fd, b_fd), or (-1,-1) on failure. Both ends readable + writable.
     SAFETY: stack-local SIMD pair; libc writes 2 int32 into it; never escapes —
-    UnsafePointer confined to this FFI thunk per the encapsulation rule."""
+    Pointer confined to this FFI thunk per the encapsulation rule."""
     var fds = SIMD[DType.int32, 2](-1, -1)
     var rc = external_call["socketpair", Int32](
         _AF_UNIX, _SOCK_STREAM, Int32(0),
-        UnsafePointer(to=fds).bitcast[UInt8](),
+        Pointer(to=fds).unsafe_bitcast[UInt8](),
     )
     if rc < 0:
         return SIMD[DType.int32, 2](-1, -1)
@@ -108,7 +108,7 @@ def _send_byte(fd: Int32) -> Int64:
     """send(2) one byte (blocking). SAFETY: stack-local byte; pointer confined."""
     var byte: UInt8 = 0x42
     return external_call["send", Int64](
-        fd, UnsafePointer(to=byte).bitcast[UInt8](), UInt(1), Int32(0),
+        fd, Pointer(to=byte).unsafe_bitcast[UInt8](), UInt(1), Int32(0),
     )
 
 
@@ -122,7 +122,7 @@ def _drain_one(fd: Int32) -> Int64:
     else:
         flag = Int32(0x40)
     return external_call["recv", Int64](
-        fd, UnsafePointer(to=byte).bitcast[UInt8](), UInt(1), flag,
+        fd, Pointer(to=byte).unsafe_bitcast[UInt8](), UInt(1), flag,
     )
 
 
@@ -299,22 +299,22 @@ struct _SenderArg(Copyable, Movable, Deinitable):
 
 
 def _sender_entry(
-    raw: UnsafePointer[NoneType, MutUntrackedOrigin]
-) -> UnsafePointer[NoneType, MutUntrackedOrigin]:
+    raw: Pointer[NoneType, MutUntrackedOrigin]
+) -> Pointer[NoneType, MutUntrackedOrigin]:
     """Detached helper: sleep `delay_us`, then send one byte on `wfd`. ABI
     matches pthread start_routine `void* (*)(void*)`.
 
     SAFETY (FFI-BOUNDARY): `raw` is the heap _SenderArg this thread solely owns;
     we read its two POD fields, free it, then do a blocking usleep + send. No
     Mojo origin interaction beyond the confined cast."""
-    var arg = raw.bitcast[_SenderArg]()
+    var arg = raw.unsafe_bitcast[_SenderArg]()
     var wfd = arg[].wfd
     var delay_us = arg[].delay_us
-    arg.bitcast[UInt8]().free()
+    arg.unsafe_bitcast[UInt8]().free()
     _ = external_call["usleep", Int32](delay_us)
     var byte: UInt8 = 0x42
     _ = external_call["send", Int64](
-        wfd, UnsafePointer(to=byte).bitcast[UInt8](), UInt(1), Int32(0),
+        wfd, Pointer(to=byte).unsafe_bitcast[UInt8](), UInt(1), Int32(0),
     )
     return _null_ptr[NoneType, MutUntrackedOrigin]()
 
@@ -323,13 +323,13 @@ def _spawn_delayed_sender(wfd: Int32, delay_us: Int32):
     """pthread_create a DETACHED helper that sends a byte on `wfd` after
     `delay_us`. The thread frees its own arg + exits; we don't join (the byte
     delivery is the only observable). SAFETY: heap arg single-consumer."""
-    var raw = alloc[_SenderArg](1)
-    UnsafePointer(to=raw[]).unsafe_write(_SenderArg(wfd=wfd, delay_us=delay_us))
-    var raw_void = raw.bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
+    var raw = unsafe_alloc[_SenderArg](1)
+    Pointer(to=raw[]).unsafe_write(_SenderArg(wfd=wfd, delay_us=delay_us))
+    var raw_void = raw.unsafe_bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
     var tid: Int64 = 0
-    var slot = UnsafePointer(to=tid)
+    var slot = Pointer(to=tid)
     var rc = external_call["pthread_create", Int32](
-        slot.bitcast[UInt8](),
+        slot.unsafe_bitcast[UInt8](),
         _null_ptr[UInt8, MutUntrackedOrigin](),
         _sender_entry,
         raw_void,

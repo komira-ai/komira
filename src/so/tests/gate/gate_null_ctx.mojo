@@ -7,7 +7,7 @@
 # passed the same way on both supported targets); NULL is the word 0.
 
 from std.ffi import OwnedDLHandle
-from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from std.sys import CompilationTarget
 
 comptime LIB = "./libkomira.dylib" if CompilationTarget.is_macos() else "./libkomira.so"
@@ -16,8 +16,8 @@ comptime LIB = "./libkomira.dylib" if CompilationTarget.is_macos() else "./libko
 def main() raises:
     var lib = OwnedDLHandle(LIB)
     # SAFETY: allocated here and freed below; the library must not write them.
-    var out_len = alloc[UInt64](1)
-    var buf = alloc[UInt8](4)
+    var out_len = unsafe_alloc[UInt64](1)
+    var buf = unsafe_alloc[UInt8](4)
     out_len[0] = UInt64(77)
     buf[0] = UInt8(5)
     var rc = lib.call["komira_last_error", Int32](Int(0), buf, UInt64(4), out_len)

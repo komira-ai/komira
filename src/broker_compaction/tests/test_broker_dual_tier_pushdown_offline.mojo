@@ -36,7 +36,7 @@
 #   * value == offset by construction, so a `val <op> literal` predicate's
 #     surviving row set is a closed-form integer set the test checks exactly.
 #
-# No UnsafePointer in any signature, no wildcard origins, no
+# No Pointer in any signature, no wildcard origins, no
 # unsafe_from_address / take_pointee.
 # =============================================================================
 

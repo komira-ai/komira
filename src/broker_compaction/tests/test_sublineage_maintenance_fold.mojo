@@ -43,7 +43,7 @@
 #     retention; the sub-lineage consume resolver reads the resulting `_base`
 #     and serve tail.
 #
-# No UnsafePointer in any signature, no wildcard origins, no
+# No Pointer in any signature, no wildcard origins, no
 # unsafe_from_address / take_pointee. Substrate held / built by value.
 # =============================================================================
 

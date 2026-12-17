@@ -124,7 +124,7 @@ def _write_string_cell(mut sink: String, s: String):
     # `String.replace` produces a new String; for short result strings this
     # is an acceptable allocation.  A streaming char-by-char escape would
     # avoid the allocation but would require byte-level iteration that is
-    # awkward in Mojo 0.26 without UnsafePointer gymnastics.
+    # awkward in Mojo 0.26 without Pointer gymnastics.
     var escaped = s.replace('"', '""')
     sink.write(escaped)
     sink.write('"')

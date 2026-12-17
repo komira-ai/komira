@@ -32,7 +32,8 @@
 # once and dropped at teardown, never a pool member.
 # =============================================================================
 
-from std.memory import ArcPointer, OwnedPointer, UnsafePointer, alloc
+from std.memory import ArcPointer, OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 
 from metrics_reader.query import MetricsQuery
 from metrics_reader.series import MetricsPage
@@ -68,17 +69,17 @@ trait MetricsReader(Movable, Deinitable):
 # §2 — the manual vtable.
 # =============================================================================
 comptime _ReadFn = def (
-    UnsafePointer[UInt8, MutUntrackedOrigin],  # the erased R home
+    Pointer[UInt8, MutUntrackedOrigin],  # the erased R home
     MetricsQuery,
 ) raises thin -> MetricsPage
 
 comptime _RefusalFn = def (
-    UnsafePointer[UInt8, ImmUntrackedOrigin],  # the erased R home, read only
+    Pointer[UInt8, ImmUntrackedOrigin],  # the erased R home, read only
     MetricsQuery,
 ) thin -> String
 
 comptime _DropFn = def (
-    UnsafePointer[UInt8, MutUntrackedOrigin],  # the erased R home (consumed)
+    Pointer[UInt8, MutUntrackedOrigin],  # the erased R home (consumed)
 ) thin -> None
 
 
@@ -91,7 +92,7 @@ struct ErasedMetricsReader(MetricsReader, Movable, Deinitable):
     `ErasedMetricsReader.erase[R](reader^)`. It conforms to `MetricsReader`
     itself."""
 
-    # The bytes of the concrete R (`alloc[R](1)` + move + bitcast). Concrete
+    # The bytes of the concrete R (`unsafe_alloc[R](1)` + move + bitcast). Concrete
     # origin, ASAP-tracked; the only pointer field.
     var _home: OwnedPointer[UInt8]
     var _read_fn: _ReadFn
@@ -115,16 +116,16 @@ struct ErasedMetricsReader(MetricsReader, Movable, Deinitable):
         """Erase a concrete `R`. The one site where `R`, and its transport, is
         instantiated for a consumer.
 
-        SAFETY: `alloc[R](1)` + an in-place move puts `reader` on a fresh heap
+        SAFETY: `unsafe_alloc[R](1)` + an in-place move puts `reader` on a fresh heap
         slot; `OwnedPointer(unsafe_from_raw_pointer=...)` takes single
         ownership of its byte cast. The three trampolines are bound for the
         same `R`, so reinterpreting the home in their bodies is type-correct
         by construction."""
-        var home_typed = alloc[R](1)
+        var home_typed = unsafe_alloc[R](1)
         # SAFETY: a fresh allocation we own; move-construct `reader` into it.
-        UnsafePointer(to=home_typed[]).unsafe_write(reader^)
+        Pointer(to=home_typed[]).unsafe_write(reader^)
         var home = OwnedPointer[UInt8](
-            unsafe_from_raw_pointer=home_typed.bitcast[UInt8]()
+            unsafe_from_raw_pointer=home_typed.unsafe_bitcast[UInt8]()
         )
         var read_t: _ReadFn = _erased_read_for[R]
         var refusal_t: _RefusalFn = _erased_refusal_for[R]
@@ -165,29 +166,29 @@ struct ErasedMetricsReader(MetricsReader, Movable, Deinitable):
 def _erased_read_for[
     R: MetricsReader
 ](
-    home: UnsafePointer[UInt8, MutUntrackedOrigin], q: MetricsQuery
+    home: Pointer[UInt8, MutUntrackedOrigin], q: MetricsQuery
 ) raises -> MetricsPage:
     """SAFETY: `home` is the byte cast of a live R home bound at `erase[R]`;
     R is used in place, not moved or freed."""
-    var rp = home.bitcast[R]()
+    var rp = home.unsafe_bitcast[R]()
     return rp[].read(q)
 
 
 def _erased_refusal_for[
     R: MetricsReader
-](home: UnsafePointer[UInt8, ImmUntrackedOrigin], q: MetricsQuery) -> String:
+](home: Pointer[UInt8, ImmUntrackedOrigin], q: MetricsQuery) -> String:
     """SAFETY: as `_erased_read_for`."""
-    var rp = home.bitcast[R]()
+    var rp = home.unsafe_bitcast[R]()
     return rp[].refusal(q)
 
 
 def _erased_drop_for[
     R: MetricsReader
-](home: UnsafePointer[UInt8, MutUntrackedOrigin]):
+](home: Pointer[UInt8, MutUntrackedOrigin]):
     """Rebuild one `OwnedPointer[R]` over the home and let it destroy R and
     free the allocation. SAFETY: the facade's `__deinit__` gave up the home's
     own free, so this is the single owner."""
-    var owned = OwnedPointer[R](unsafe_from_raw_pointer=home.bitcast[R]())
+    var owned = OwnedPointer[R](unsafe_from_raw_pointer=home.unsafe_bitcast[R]())
     var r = owned^.into_inner()
     _ = r^
 

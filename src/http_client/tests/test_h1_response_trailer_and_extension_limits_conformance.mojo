@@ -37,7 +37,7 @@
 # INPUT IS AN UNBOUNDED SINK, and it is a cheaper sink than a supported one
 # because no limit was ever wired to it.
 #
-# No UnsafePointer crosses a module boundary here; no wildcard origin.
+# No Pointer crosses a module boundary here; no wildcard origin.
 # =============================================================================
 
 from std.sys.info import CompilationTarget

@@ -42,7 +42,7 @@
 #     5. resolve_compacted: head.chunk_seq stale-low -> misses the most-recently
 #        appended CompactedEntry(s) -> compacted_tail_offset lands too low.
 #
-# Hard-rule audit: no UnsafePointer in any signature, no wildcard origins,
+# Hard-rule audit: no Pointer in any signature, no wildcard origins,
 # no unsafe_from_address / take_pointee.
 # =============================================================================
 

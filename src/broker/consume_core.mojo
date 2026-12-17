@@ -62,7 +62,7 @@
 # -----------------------------------------------------------------------------
 # Encapsulation discipline
 # -----------------------------------------------------------------------------
-#   * ZERO UnsafePointer in any public signature (surface is value /
+#   * ZERO Pointer in any public signature (surface is value /
 #     RecordBatch / List / POD).
 #   * ZERO wildcard origins.
 #   * ZERO `unsafe_from_address`.

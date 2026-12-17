@@ -25,7 +25,7 @@
 # NaN (0x7FF8000000000000) is not the NULL sentinel (0x7FF8000000000001).
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys import size_of
 
 from arrow.bitmap import Bitmap
@@ -62,7 +62,7 @@ comptime _FNV1A_64_PRIME: UInt64 = 1099511628211
 @always_inline
 def _fnv1a_hash_bytes[
     o: Origin[mut=False]
-](data_ptr: UnsafePointer[Scalar[DType.uint8], o], length: Int) -> UInt64:
+](data_ptr: Pointer[Scalar[DType.uint8], o], length: Int) -> UInt64:
     """FNV-1a-family 64-bit hash over `length` bytes, a word at a time.
 
     Two lanes each take 8 bytes per multiply, the tail byte-at-a-time, and a
@@ -75,17 +75,17 @@ def _fnv1a_hash_bytes[
     var h1 = _FNV1A_64_OFFSET_BASIS ^ UInt64(0x9E3779B97F4A7C15)
     var i = 0
     while i + 16 <= length:
-        var w0 = (data_ptr + i).bitcast[Scalar[DType.uint64]]().load[
+        var w0 = (data_ptr + i).unsafe_bitcast[Scalar[DType.uint64]]().load[
             alignment=1
         ]()
-        var w1 = (data_ptr + i + 8).bitcast[Scalar[DType.uint64]]().load[
+        var w1 = (data_ptr + i + 8).unsafe_bitcast[Scalar[DType.uint64]]().load[
             alignment=1
         ]()
         h0 = (h0 ^ UInt64(w0)) * _FNV1A_64_PRIME
         h1 = (h1 ^ UInt64(w1)) * _FNV1A_64_PRIME
         i += 16
     if i + 8 <= length:
-        var w = (data_ptr + i).bitcast[Scalar[DType.uint64]]().load[
+        var w = (data_ptr + i).unsafe_bitcast[Scalar[DType.uint64]]().load[
             alignment=1
         ]()
         h0 = (h0 ^ UInt64(w)) * _FNV1A_64_PRIME
@@ -105,11 +105,11 @@ def _string_bytes_equal[
     oa_off: Origin[mut=False], oa_data: Origin[mut=False],
     ob_off: Origin[mut=False], ob_data: Origin[mut=False],
 ](
-    a_offsets: UnsafePointer[Scalar[DType.int32], oa_off],
-    a_data: UnsafePointer[Scalar[DType.uint8], oa_data],
+    a_offsets: Pointer[Scalar[DType.int32], oa_off],
+    a_data: Pointer[Scalar[DType.uint8], oa_data],
     a_idx: Int,
-    b_offsets: UnsafePointer[Scalar[DType.int32], ob_off],
-    b_data: UnsafePointer[Scalar[DType.uint8], ob_data],
+    b_offsets: Pointer[Scalar[DType.int32], ob_off],
+    b_data: Pointer[Scalar[DType.uint8], ob_data],
     b_idx: Int,
 ) -> Bool:
     """Compare two Arrow string slots for exact byte equality.
@@ -243,14 +243,14 @@ struct MultiKeyColumns(Movable):
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin: the placeholder a per-key
     pointer list holds for a key whose arm never reads it."""
-    var none: Optional[UnsafePointer[T, o]] = None
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
+    var none: Optional[Pointer[T, o]] = None
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
     # bare pointer and `None` is the all-zero bit pattern. The result is never
     # dereferenced.
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 comptime _COMPOSITE_HASH_SEED: UInt64 = _FIB_HASH_CONST
@@ -274,7 +274,7 @@ def _composite_hash_step(h: UInt64, v: Int64) -> UInt64:
 @always_inline
 def _composite_hash_int64[
     o: Origin
-](values: UnsafePointer[Int64, o], n: Int) -> UInt64:
+](values: Pointer[Int64, o], n: Int) -> UInt64:
     """Compute a composite hash over N Int64 values (FxHash-style chain).
 
     Args:
@@ -300,9 +300,9 @@ def _decode_dict_to_string_array(
     comptime int32_size = size_of[Int32]()
 
     var dict_off_view = da.dictionary.offsets.view_ro()
-    var dict_off_ptr = dict_off_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var dict_off_ptr = dict_off_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var idx_view = da.indices.view_ro()
-    var idx_ptr = idx_view._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+    var idx_ptr = idx_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
     var has_idx_validity = da.indices.validity.__bool__()
     var total_bytes = 0
     var null_count = 0
@@ -322,7 +322,7 @@ def _decode_dict_to_string_array(
     var data_buf = OwnedAlignedBuffer(max(total_bytes, 1))
 
     var dict_data_view = da.dictionary.data.view_ro()
-    var dict_data_ptr = dict_data_view._unsafe_ptr().bitcast[Scalar[DType.uint8]]()
+    var dict_data_ptr = dict_data_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.uint8]]()
     var validity_opt = Optional[Bitmap[HeapRegion]](None)
     var bm = Bitmap.create(n) if has_idx_validity else Bitmap.create(0)
     var offset = 0

@@ -31,7 +31,8 @@
 # STRING must concat to the same rows.
 # =============================================================================
 
-from std.memory import alloc, UnsafePointer
+from std.memory import Pointer
+from std.memory.alloc import unsafe_alloc
 from std.sys import size_of
 from std.testing import TestSuite, assert_equal, assert_true
 
@@ -166,7 +167,7 @@ def test_dict_concat_probe_bound_streaming_fold() raises:
     bound falsifies is the QUADRATIC-IN-CARDINALITY scan, which is the term
     that makes a multi-million-entry merge unable to finish at all.
     """
-    var staging = alloc[Optional[RecordBatch]](N_BATCHES)
+    var staging = unsafe_alloc[Optional[RecordBatch]](N_BATCHES)
     for k in range(N_BATCHES):
         (staging + k).unsafe_write(
             Optional[RecordBatch](
@@ -445,8 +446,8 @@ def test_dict_concat_matches_plain_control() raises:
     comptime n = 3
     comptime d = 64
 
-    var dict_staging = alloc[Optional[RecordBatch]](n)
-    var plain_staging = alloc[Optional[RecordBatch]](n)
+    var dict_staging = unsafe_alloc[Optional[RecordBatch]](n)
+    var plain_staging = unsafe_alloc[Optional[RecordBatch]](n)
     var expect = List[String]()
     for k in range(n):
         var vals = _disjoint_dict(k, d)

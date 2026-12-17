@@ -45,7 +45,7 @@
 #
 # # Encapsulation invariants
 #
-#   * ZERO UnsafePointer in public signatures (Span[UInt8, _] only).
+#   * ZERO Pointer in public signatures (Span[UInt8, _] only).
 #   * ZERO wildcards / unsafe_from_address / take_pointee.
 #   * ZERO new ArcPointer (all POD chains).
 # =============================================================================

@@ -12,7 +12,6 @@
 #     n = 1 still folds.
 # =============================================================================
 
-from std.memory import alloc
 from std.sys import simd_width_of
 from std.testing import TestSuite, assert_equal
 
@@ -22,12 +21,13 @@ from simd_ops.simd_helpers import (
     simd_min_arrays,
     simd_max_arrays,
 )
+from std.memory.alloc import unsafe_alloc
 
 
 def _sweep_min_max[dtype: DType]() raises:
     comptime width = simd_width_of[dtype]()
     var n = 4 * width + 3
-    var ptr = alloc[Scalar[dtype]](n)
+    var ptr = unsafe_alloc[Scalar[dtype]](n)
     for pos in range(n):
         for i in range(n):
             # 10..(10 + n), never the planted extremes.
@@ -55,15 +55,15 @@ def test_min_max_every_position() raises:
 
 
 def test_max_single() raises:
-    var ptr = alloc[Scalar[DType.int64]](1)
+    var ptr = unsafe_alloc[Scalar[DType.int64]](1)
     ptr.store[width=1](0, Scalar[DType.int64](-42))
     assert_equal(_simd_max[DType.int64](ptr, 1), Scalar[DType.int64](-42))
     ptr.free()
 
 
 def test_min_max_arrays_zero_and_one() raises:
-    var dst = alloc[Scalar[DType.int32]](1)
-    var src = alloc[Scalar[DType.int32]](1)
+    var dst = unsafe_alloc[Scalar[DType.int32]](1)
+    var src = unsafe_alloc[Scalar[DType.int32]](1)
     # n = 0: neither fold may touch dst, whichever way src compares.
     dst.store[width=1](0, Scalar[DType.int32](5))
     src.store[width=1](0, Scalar[DType.int32](1))

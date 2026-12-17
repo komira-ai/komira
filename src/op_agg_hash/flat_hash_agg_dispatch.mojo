@@ -12,7 +12,7 @@
 # =============================================================================
 
 from std.collections import Array
-from std.memory import unsafe_memcpy, unsafe_memset, UnsafePointer
+from std.memory import unsafe_memcpy, unsafe_memset, Pointer
 
 from udf.float_quotient_order import float_max_fold_f64, float_min_fold_f64
 
@@ -32,16 +32,16 @@ from agg_api.agg_layout import (
 
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with the given origin, to fill the inactive
     slots of the chunk arrays of `_merge_impl`.
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the
     # bare pointer; `None` is the all-zero NULL bit pattern. Every slot is
     # overwritten before use within the chunk loop.
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 # -----------------------------------------------------------------------------
@@ -81,12 +81,12 @@ def _worker_first_touch_impl(mut agg: FlatHashAggregator, target_cap: Int):
     agg._resize_threshold = cap * _LOAD_FACTOR_NUM // _LOAD_FACTOR_DEN
     agg._tags = List[UInt64](capacity=cap)
     agg._tags.resize(unsafe_uninit_length=cap)
-    unsafe_memset(agg._tags.unsafe_ptr().bitcast[UInt8](), 0, cap * 8)
+    unsafe_memset(agg._tags.unsafe_ptr().unsafe_bitcast[UInt8](), 0, cap * 8)
     # Fill `_slot_to_idx` with `_SLOT_EMPTY_IDX` (= -1): 0xFF * 4 bytes
     # is -1 in two's-complement Int32.
     agg._slot_to_idx = List[Int32](capacity=cap)
     agg._slot_to_idx.resize(unsafe_uninit_length=cap)
-    unsafe_memset(agg._slot_to_idx.unsafe_ptr().bitcast[UInt8](), 0xFF, cap * 4)
+    unsafe_memset(agg._slot_to_idx.unsafe_ptr().unsafe_bitcast[UInt8](), 0xFF, cap * 4)
 
 
 # -----------------------------------------------------------------------------
@@ -107,11 +107,11 @@ def _resize_impl(mut agg: FlatHashAggregator):
     var new_cap = agg._capacity * 2
     var new_tags = List[UInt64](capacity=new_cap)
     new_tags.resize(unsafe_uninit_length=new_cap)
-    unsafe_memset(new_tags.unsafe_ptr().bitcast[UInt8](), 0, new_cap * 8)
+    unsafe_memset(new_tags.unsafe_ptr().unsafe_bitcast[UInt8](), 0, new_cap * 8)
     var new_slot_to_idx = List[Int32](capacity=new_cap)
     new_slot_to_idx.resize(unsafe_uninit_length=new_cap)
     # 0xFF * 4 bytes = Int32(-1).
-    unsafe_memset(new_slot_to_idx.unsafe_ptr().bitcast[UInt8](), 0xFF, new_cap * 4)
+    unsafe_memset(new_slot_to_idx.unsafe_ptr().unsafe_bitcast[UInt8](), 0xFF, new_cap * 4)
     var new_mask = new_cap - 1
 
     # PERF-CRITICAL: extract raw pointers for the rehash loop. The inner
@@ -191,11 +191,11 @@ def _pre_grow_to_impl(mut agg: FlatHashAggregator, target_groups: Int):
     # `_resize()` but not limited to a single doubling.
     var new_tags = List[UInt64](capacity=new_cap)
     new_tags.resize(unsafe_uninit_length=new_cap)
-    unsafe_memset(new_tags.unsafe_ptr().bitcast[UInt8](), 0, new_cap * 8)
+    unsafe_memset(new_tags.unsafe_ptr().unsafe_bitcast[UInt8](), 0, new_cap * 8)
     var new_slot_to_idx = List[Int32](capacity=new_cap)
     new_slot_to_idx.resize(unsafe_uninit_length=new_cap)
     # 0xFF * 4 bytes = Int32(-1).
-    unsafe_memset(new_slot_to_idx.unsafe_ptr().bitcast[UInt8](), 0xFF, new_cap * 4)
+    unsafe_memset(new_slot_to_idx.unsafe_ptr().unsafe_bitcast[UInt8](), 0xFF, new_cap * 4)
     var new_mask = new_cap - 1
 
     # PERF-CRITICAL: rehash the old slot directory into the new one. No
@@ -282,8 +282,8 @@ def _fold_quartet_chunk[
     o_self_outer: Origin,
     o_src_outer: Origin,
 ](
-    self_aps: UnsafePointer[UnsafePointer[UInt8, o_self], o_self_outer],
-    src_aps: UnsafePointer[UnsafePointer[UInt8, o_src], o_src_outer],
+    self_aps: Pointer[Pointer[UInt8, o_self], o_self_outer],
+    src_aps: Pointer[Pointer[UInt8, o_src], o_src_outer],
     n: Int,
 ):
     """Tight typed inner loop for ACC_SUM_COUNT_MIN_MAX_F64 (32B quartet)
@@ -293,15 +293,15 @@ def _fold_quartet_chunk[
     for i in range(n):
         var self_ap = self_aps[i]
         var src_ap = src_aps[i]
-        var self_sum = self_ap.bitcast[Float64]()
-        self_sum[] = self_sum[] + src_ap.bitcast[Float64]()[]
-        var self_count = (self_ap + 8).bitcast[Int64]()
-        self_count[] = self_count[] + (src_ap + 8).bitcast[Int64]()[]
-        var self_min = (self_ap + 16).bitcast[Float64]()
-        var src_min = (src_ap + 16).bitcast[Float64]()[]
+        var self_sum = self_ap.unsafe_bitcast[Float64]()
+        self_sum[] = self_sum[] + src_ap.unsafe_bitcast[Float64]()[]
+        var self_count = (self_ap + 8).unsafe_bitcast[Int64]()
+        self_count[] = self_count[] + (src_ap + 8).unsafe_bitcast[Int64]()[]
+        var self_min = (self_ap + 16).unsafe_bitcast[Float64]()
+        var src_min = (src_ap + 16).unsafe_bitcast[Float64]()[]
         self_min[] = float_min_fold_f64(self_min[], src_min)
-        var self_max = (self_ap + 24).bitcast[Float64]()
-        var src_max = (src_ap + 24).bitcast[Float64]()[]
+        var self_max = (self_ap + 24).unsafe_bitcast[Float64]()
+        var src_max = (src_ap + 24).unsafe_bitcast[Float64]()[]
         self_max[] = float_max_fold_f64(self_max[], src_max)
 
 
@@ -312,18 +312,18 @@ def _fold_sum_count_chunk[
     o_self_outer: Origin,
     o_src_outer: Origin,
 ](
-    self_aps: UnsafePointer[UnsafePointer[UInt8, o_self], o_self_outer],
-    src_aps: UnsafePointer[UnsafePointer[UInt8, o_src], o_src_outer],
+    self_aps: Pointer[Pointer[UInt8, o_self], o_self_outer],
+    src_aps: Pointer[Pointer[UInt8, o_src], o_src_outer],
     n: Int,
 ):
     """Tight typed inner loop for ACC_SUM_COUNT_F64 (16B sum+count)."""
     for i in range(n):
         var self_ap = self_aps[i]
         var src_ap = src_aps[i]
-        var self_sum = self_ap.bitcast[Float64]()
-        self_sum[] = self_sum[] + src_ap.bitcast[Float64]()[]
-        var self_count = (self_ap + 8).bitcast[Int64]()
-        self_count[] = self_count[] + (src_ap + 8).bitcast[Int64]()[]
+        var self_sum = self_ap.unsafe_bitcast[Float64]()
+        self_sum[] = self_sum[] + src_ap.unsafe_bitcast[Float64]()[]
+        var self_count = (self_ap + 8).unsafe_bitcast[Int64]()
+        self_count[] = self_count[] + (src_ap + 8).unsafe_bitcast[Int64]()[]
 
 
 @always_inline
@@ -333,14 +333,14 @@ def _fold_sum_chunk[
     o_self_outer: Origin,
     o_src_outer: Origin,
 ](
-    self_aps: UnsafePointer[UnsafePointer[UInt8, o_self], o_self_outer],
-    src_aps: UnsafePointer[UnsafePointer[UInt8, o_src], o_src_outer],
+    self_aps: Pointer[Pointer[UInt8, o_self], o_self_outer],
+    src_aps: Pointer[Pointer[UInt8, o_src], o_src_outer],
     n: Int,
 ):
     """Tight typed inner loop for ACC_SUM_F64 (8B sum)."""
     for i in range(n):
-        var self_sum = self_aps[i].bitcast[Float64]()
-        self_sum[] = self_sum[] + src_aps[i].bitcast[Float64]()[]
+        var self_sum = self_aps[i].unsafe_bitcast[Float64]()
+        self_sum[] = self_sum[] + src_aps[i].unsafe_bitcast[Float64]()[]
 
 
 @always_inline
@@ -350,14 +350,14 @@ def _fold_count_chunk[
     o_self_outer: Origin,
     o_src_outer: Origin,
 ](
-    self_aps: UnsafePointer[UnsafePointer[UInt8, o_self], o_self_outer],
-    src_aps: UnsafePointer[UnsafePointer[UInt8, o_src], o_src_outer],
+    self_aps: Pointer[Pointer[UInt8, o_self], o_self_outer],
+    src_aps: Pointer[Pointer[UInt8, o_src], o_src_outer],
     n: Int,
 ):
     """Tight typed inner loop for ACC_COUNT_STAR/ACC_COUNT_NONNULL (8B count)."""
     for i in range(n):
-        var self_count = self_aps[i].bitcast[Int64]()
-        self_count[] = self_count[] + src_aps[i].bitcast[Int64]()[]
+        var self_count = self_aps[i].unsafe_bitcast[Int64]()
+        self_count[] = self_count[] + src_aps[i].unsafe_bitcast[Int64]()[]
 
 
 def _merge_impl(mut agg: FlatHashAggregator, other: FlatHashAggregator):
@@ -381,16 +381,16 @@ def _merge_impl(mut agg: FlatHashAggregator, other: FlatHashAggregator):
     # entry buffer it points into.
     var self_idxs = Array[Int, MERGE_CHUNK](fill=0)
     var src_ptrs = Array[
-        UnsafePointer[UInt8, origin_of(other._entries)], MERGE_CHUNK
+        Pointer[UInt8, origin_of(other._entries)], MERGE_CHUNK
     ](fill=_null_ptr[UInt8, origin_of(other._entries)]())
     var self_ptrs = Array[
-        UnsafePointer[UInt8, origin_of(agg._entries)], MERGE_CHUNK
+        Pointer[UInt8, origin_of(agg._entries)], MERGE_CHUNK
     ](fill=_null_ptr[UInt8, origin_of(agg._entries)]())
     var self_aps = Array[
-        UnsafePointer[UInt8, origin_of(agg._entries)], MERGE_CHUNK
+        Pointer[UInt8, origin_of(agg._entries)], MERGE_CHUNK
     ](fill=_null_ptr[UInt8, origin_of(agg._entries)]())
     var src_aps = Array[
-        UnsafePointer[UInt8, origin_of(other._entries)], MERGE_CHUNK
+        Pointer[UInt8, origin_of(other._entries)], MERGE_CHUNK
     ](fill=_null_ptr[UInt8, origin_of(other._entries)]())
 
     # Walk `other`'s entries in insertion order: no allocation, no slot

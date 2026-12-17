@@ -98,9 +98,9 @@ def _socketpair() raises -> Tuple[Int32, Int32]:
     # SAFETY: sv is a stack array; the libc syscall writes 2 ints and
     # returns 0 on success / -1 on error. The pointer is consumed
     # synchronously.
-    var sv_ptr = UnsafePointer(to=sv).unsafe_origin_cast[
+    var sv_ptr = Pointer(to=sv).unsafe_origin_cast[
         MutUntrackedOrigin
-    ]().bitcast[Int32]()
+    ]().unsafe_bitcast[Int32]()
     var rc = external_call["socketpair", Int32](
         AF_UNIX, SOCK_STREAM, Int32(0), sv_ptr
     )

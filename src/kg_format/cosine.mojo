@@ -55,8 +55,8 @@ struct Hit(Copyable, Movable):
 
 @always_inline
 def _simd_dot_and_norms(
-    a: UnsafePointer[Float64, _],
-    b: UnsafePointer[Float64, _],
+    a: Pointer[Float64, _],
+    b: Pointer[Float64, _],
     n: Int,
 ) -> Tuple[Float64, Float64, Float64]:
     """Fused dot(a,b), dot(a,a), dot(b,b) over `n` contiguous f64 elements.

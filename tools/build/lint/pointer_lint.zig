@@ -20,12 +20,15 @@
 //!                    occurrence. Not a site in a file the FFI ledger lists.
 //!   from_address     `unsafe_from_address=`: a pointer made from an integer.
 //!   partial_move     a move out of a field through its address:
-//!                    `UnsafePointer(to=<expr>.<field>).take_pointee()`, or
-//!                    `p.take_pointee()` where an earlier statement of the
-//!                    same function bound `p = UnsafePointer(to=<expr>.<field>)`
+//!                    `Pointer(to=<expr>.<field>).unsafe_take_pointee()`, or
+//!                    `p.unsafe_take_pointee()` where an earlier statement of
+//!                    the same function bound `p = Pointer(to=<expr>.<field>)`
 //!                    (the two-statement form; the site is the take).
-//!                    `UnsafePointer[...](to=...)` counts the same. A pointer
-//!                    to a whole value (`to=x`, `to=p[]`) is not a partial move.
+//!                    `Pointer[...](to=...)`, `MutPointer`, `ImmPointer`,
+//!                    `UnsafePointer` (Mojo 1.1's other name for `Pointer`)
+//!                    and `take_pointee` (1.1's name of the take) count the
+//!                    same. A pointer to a whole value (`to=x`, `to=p[]`) is
+//!                    not a partial move.
 //!   parallelize      the standard library's `parallelize[`.
 //!   libc_redeclare   `external_call["read", ...]` or `external_call["open", ...]`:
 //!                    a second declaration of a libc function the standard
@@ -36,8 +39,10 @@
 //!                    file outside it is not read for this rule). The name
 //!                    must start with `KGEN_CompilerRT_` right after the
 //!                    quote. Read like libc_redeclare.
-//!   public_pointer   a public function whose signature names UnsafePointer
-//!                    or OpaquePointer, in a library file: a file under the
+//!   public_pointer   a public function whose signature names a pointer
+//!                    type: Pointer, MutPointer, ImmPointer, OpaquePointer,
+//!                    MutOpaquePointer, ImmOpaquePointer or UnsafePointer, in
+//!                    a library file: a file under the
 //!                    public root, not under its package's `tests` directory
 //!                    (a package is <root>/<pkg> or, test-only,
 //!                    <root>/tests/<kind>/<pkg>), and with no path segment
@@ -111,7 +116,20 @@ pub const FileResult = struct {
 };
 
 const wild_names = [_][]const u8{ "MutAnyOrigin", "ImmutAnyOrigin", "MutExternalOrigin", "MutUntrackedOrigin" };
-const ptr_names = [_][]const u8{ "UnsafePointer", "OpaquePointer" };
+/// The pointer types a public signature must not name: `Pointer` and its
+/// aliases, and `UnsafePointer`, the name Mojo 1.1 still accepts for it.
+const ptr_names = [_][]const u8{ "UnsafePointer", "Pointer", "MutPointer", "ImmPointer", "OpaquePointer", "MutOpaquePointer", "ImmOpaquePointer" };
+
+/// The names a pointer is made with by `<name>(to=...)` or `<name>[...](to=...)`.
+const ctor_names = [_][]const u8{ "UnsafePointer", "Pointer", "MutPointer", "ImmPointer" };
+
+/// The end of `unsafe_take_pointee` or `take_pointee` (the Mojo 1.1 name)
+/// at `j` in `s`.
+fn takeNameEnd(s: []const u8, j: usize) ?usize {
+    if (startsWithAt(s, j, "unsafe_take_pointee")) return j + "unsafe_take_pointee".len;
+    if (startsWithAt(s, j, "take_pointee")) return j + "take_pointee".len;
+    return null;
+}
 
 fn isWord(c: u8) bool {
     return std.ascii.isAlphanumeric(c) or c == '_';
@@ -255,7 +273,8 @@ fn countRuntimeEntry(s: []const u8) usize {
     return n;
 }
 
-/// `(^|[^A-Za-z0-9_.])<name>`, blanks, `.`, blanks, `take_pointee`, blanks, `(`.
+/// `(^|[^A-Za-z0-9_.])<name>`, blanks, `.`, blanks, `(unsafe_)?take_pointee`,
+/// blanks, `(`.
 fn takesThrough(s: []const u8, name: []const u8) bool {
     var p: usize = 0;
     while (std.mem.indexOfPos(u8, s, p, name)) |k| {
@@ -264,8 +283,8 @@ fn takesThrough(s: []const u8, name: []const u8) bool {
         var j = skipBlank(s, k + name.len);
         if (j >= s.len or s[j] != '.') continue;
         j = skipBlank(s, j + 1);
-        if (!startsWithAt(s, j, "take_pointee")) continue;
-        j = skipBlank(s, j + "take_pointee".len);
+        const t = takeNameEnd(s, j) orelse continue;
+        j = skipBlank(s, t);
         if (j < s.len and s[j] == '(') return true;
     }
     return false;
@@ -324,13 +343,13 @@ fn isFieldAddress(arg: []const u8) bool {
     return b > 0 and arg[b - 1] == '.';
 }
 
-/// `^[ \t]*\.[ \t]*take_pointee[ \t]*\(`.
+/// `^[ \t]*\.[ \t]*(unsafe_)?take_pointee[ \t]*\(`.
 fn startsTake(after: []const u8) bool {
     var j = skipBlank(after, 0);
     if (j >= after.len or after[j] != '.') return false;
     j = skipBlank(after, j + 1);
-    if (!startsWithAt(after, j, "take_pointee")) return false;
-    j = skipBlank(after, j + "take_pointee".len);
+    const t = takeNameEnd(after, j) orelse return false;
+    j = skipBlank(after, t);
     return j < after.len and after[j] == '(';
 }
 
@@ -571,8 +590,8 @@ const Reader = struct {
         }
     }
 
-    /// Each `UnsafePointer(to=<expr>.<field>)` in `s`: a site when
-    /// `.take_pointee(` follows it; else, when it is the whole right-hand
+    /// Each `Pointer(to=<expr>.<field>)` in `s` (or a name of `ctor_names`):
+    /// a site when `.unsafe_take_pointee(` or `.take_pointee(` follows it; else, when it is the whole right-hand
     /// side of `[var] <name> = ...`, `name` is bound to a field's address.
     fn pointers(self: *Reader, s: []const u8, ln: usize) !void {
         var off: usize = 0;
@@ -608,16 +627,16 @@ const Reader = struct {
 
 const PointerMatch = struct { start: usize, bracket: usize };
 
-/// The leftmost `(^|[^A-Za-z0-9_])UnsafePointer[ \t]*[[(]` in `s` from
+/// The leftmost `(^|[^A-Za-z0-9_])(<ctor_names>)[ \t]*[[(]` in `s` from
 /// `off`, where `^` matches at `off`.
 fn findPointer(s: []const u8, off: usize) ?PointerMatch {
     var m = off;
     while (m < s.len) : (m += 1) {
         var e: ?usize = null;
-        if (m == off and startsWithAt(s, m, "UnsafePointer")) {
-            e = m + "UnsafePointer".len;
-        } else if (!isWord(s[m]) and startsWithAt(s, m + 1, "UnsafePointer")) {
-            e = m + 1 + "UnsafePointer".len;
+        if (m == off) {
+            e = nameEnd(s, m, &ctor_names);
+        } else if (!isWord(s[m])) {
+            e = nameEnd(s, m + 1, &ctor_names);
         }
         if (e) |end| {
             const j = skipBlank(s, end);

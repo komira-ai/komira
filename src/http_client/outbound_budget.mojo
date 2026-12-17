@@ -53,7 +53,7 @@
 # ── WHERE THE PLATFORM COMES FROM ────────────────────────────────────────────
 # PURE: every function here takes VALUES (`Int` microseconds, `String` platform
 # facts) and returns VALUES. It reads no environment, opens no fd, allocates no
-# buffer, and holds no state. ZERO `UnsafePointer` in any signature, NO wildcard
+# buffer, and holds no state. ZERO `Pointer` in any signature, NO wildcard
 # origin, no struct at all. The process's platform facts arrive from its own
 # configuration (command-line flags set by the deployer); the serving binary
 # passes them to `serving_request_ceiling_us` and builds its clients with

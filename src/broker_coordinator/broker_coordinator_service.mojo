@@ -20,7 +20,7 @@
 #
 # ENCAPSULATION: the service owns its HttpServer + dispatcher by value; the
 # dispatcher owns the BrokerHeartbeatCoordinator[Storage] (which owns the
-# ClusterAssignmentStore). No UnsafePointer crosses any boundary and no field
+# ClusterAssignmentStore). No Pointer crosses any boundary and no field
 # holds a wildcard-origin pointer; the per-request reactor is a `mut` borrow
 # threaded per-call. The `[Storage]` generic is comptime-monomorphized.
 # =============================================================================

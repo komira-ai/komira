@@ -64,14 +64,14 @@
 #
 # # Encapsulation
 #
-# Public API takes `Span[UInt8, origin]` — no `UnsafePointer` crosses a module
+# Public API takes `Span[UInt8, origin]` — no `Pointer` crosses a module
 # boundary. `Span.unsafe_ptr()` is extracted locally and confined to this
 # module's internal helpers.
 # =============================================================================
 
 from std.atomic import fence, Ordering
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys.info import CompilationTarget
 from std.sys._assembly import inlined_assembly
 from std.sys.intrinsics import llvm_intrinsic
@@ -278,8 +278,8 @@ comptime NT_MIN: Int = 4194304
 
 @always_inline
 def _copy_small(
-    d: UnsafePointer[UInt8, MutUntrackedOrigin],
-    s: UnsafePointer[UInt8, ImmUntrackedOrigin],
+    d: Pointer[UInt8, MutUntrackedOrigin],
+    s: Pointer[UInt8, ImmUntrackedOrigin],
     n: Int,
 ) -> None:
     """Branchy overlapping head/tail copy for `n` < 32. No loop, no scalar
@@ -298,17 +298,17 @@ def _copy_small(
         return
     if n >= 8:
         # 8..15 — two overlapping u64.
-        var a = s.bitcast[UInt64]().load[alignment=1](0)
-        var b = (s + (n - 8)).bitcast[UInt64]().load[alignment=1](0)
-        d.bitcast[UInt64]().store[alignment=1](0, a)
-        (d + (n - 8)).bitcast[UInt64]().store[alignment=1](0, b)
+        var a = s.unsafe_bitcast[UInt64]().load[alignment=1](0)
+        var b = (s + (n - 8)).unsafe_bitcast[UInt64]().load[alignment=1](0)
+        d.unsafe_bitcast[UInt64]().store[alignment=1](0, a)
+        (d + (n - 8)).unsafe_bitcast[UInt64]().store[alignment=1](0, b)
         return
     if n >= 4:
         # 4..7 — two overlapping u32.
-        var a = s.bitcast[UInt32]().load[alignment=1](0)
-        var b = (s + (n - 4)).bitcast[UInt32]().load[alignment=1](0)
-        d.bitcast[UInt32]().store[alignment=1](0, a)
-        (d + (n - 4)).bitcast[UInt32]().store[alignment=1](0, b)
+        var a = s.unsafe_bitcast[UInt32]().load[alignment=1](0)
+        var b = (s + (n - 4)).unsafe_bitcast[UInt32]().load[alignment=1](0)
+        d.unsafe_bitcast[UInt32]().store[alignment=1](0, a)
+        (d + (n - 4)).unsafe_bitcast[UInt32]().store[alignment=1](0, b)
         return
     if n <= 0:
         return
@@ -323,8 +323,8 @@ def _copy_small(
 
 @always_inline
 def _copy_mid(
-    d: UnsafePointer[UInt8, MutUntrackedOrigin],
-    s: UnsafePointer[UInt8, ImmUntrackedOrigin],
+    d: Pointer[UInt8, MutUntrackedOrigin],
+    s: Pointer[UInt8, ImmUntrackedOrigin],
     n: Int,
 ) -> None:
     """Straight-line overlapping 32 B vector blocks for 32 <= `n` <= 128.
@@ -353,8 +353,8 @@ def _copy_mid(
 def _copy_large_unrolled[
     nt: Bool
 ](
-    d: UnsafePointer[UInt8, MutUntrackedOrigin],
-    s: UnsafePointer[UInt8, ImmUntrackedOrigin],
+    d: Pointer[UInt8, MutUntrackedOrigin],
+    s: Pointer[UInt8, ImmUntrackedOrigin],
     n: Int,
 ) -> None:
     """4x-unrolled 32 B AVX2 main loop (128 B/iter) for `n` > 128.
@@ -423,8 +423,8 @@ def _copy_large_unrolled[
 
 @always_inline
 def _copy_libc(
-    d: UnsafePointer[UInt8, MutUntrackedOrigin],
-    s: UnsafePointer[UInt8, ImmUntrackedOrigin],
+    d: Pointer[UInt8, MutUntrackedOrigin],
+    s: Pointer[UInt8, ImmUntrackedOrigin],
     n: Int,
 ) -> None:
     """Delegate to the linked `memmove` (see `LIBC_MIN` for which one a
@@ -433,15 +433,15 @@ def _copy_libc(
     FFI-BOUNDARY: the untracked origins are confined to this FFI call.
     Neither pointer escapes it.
     """
-    _ = external_call["memmove", UnsafePointer[UInt8, MutUntrackedOrigin]](
+    _ = external_call["memmove", Pointer[UInt8, MutUntrackedOrigin]](
         d, s, n
     )
 
 
 @always_inline
 def _copy_erms(
-    d: UnsafePointer[UInt8, MutUntrackedOrigin],
-    s: UnsafePointer[UInt8, ImmUntrackedOrigin],
+    d: Pointer[UInt8, MutUntrackedOrigin],
+    s: Pointer[UInt8, ImmUntrackedOrigin],
     n: Int,
 ) -> None:
     """Copy `n` bytes with `rep movsb` (Enhanced REP MOVSB). NON-OVERLAPPING.

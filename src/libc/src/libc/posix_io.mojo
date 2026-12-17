@@ -29,7 +29,7 @@
 # # Encapsulation
 #
 # - Public API takes / returns: `String`, `Span[UInt8, _]`, `Int`.
-# - `UnsafePointer` and the raw `_IoVec` POD layout stay INSIDE this
+# - `Pointer` and the raw `_IoVec` POD layout stay INSIDE this
 #   module. The `_IoVec` storage is a stack-local `Array[UInt8, 16
 #   * N]` constructed inside `writev_spans` and never escapes.
 # - `_fd: Int32` field carries no origin; it's a small POD integer.
@@ -52,7 +52,7 @@
 # =============================================================================
 
 from std.ffi import external_call
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.sys.info import CompilationTarget
 
 
@@ -435,7 +435,7 @@ struct RawWriteFd(Movable):
 
         Encapsulation: `self` is borrowed `read` (the fd is just an
         Int32 POD; no mutation of the struct). `bytes` is a
-        borrowed Span; no UnsafePointer crosses the public sig.
+        borrowed Span; no Pointer crosses the public sig.
         Internal `bytes.unsafe_ptr()` arithmetic is confined to this
         function body (see SAFETY note below).
         """
@@ -586,7 +586,7 @@ struct RawWriteFd(Movable):
         # read before returning from the syscall (synchronous).
         # SAFETY: `iov_bytes` is stack-local and outlives the syscall, which
         # only reads it; the byte pointer stays inside this function.
-        var iov_base = UnsafePointer(to=iov_bytes).bitcast[UInt8]()
+        var iov_base = Pointer(to=iov_bytes).unsafe_bitcast[UInt8]()
         var total_bytes: Int = 0
         for i in range(n_iovs):
             var n_bytes = lens[i]
@@ -595,11 +595,11 @@ struct RawWriteFd(Movable):
             var slot_off = i * 16
             # SAFETY: i < n_iovs <= IOV_MAX, so [slot_off, slot_off + 16) lies
             # inside `iov_bytes` (16 * IOV_MAX bytes).
-            var slot_ptr_field = (iov_base + slot_off).bitcast[Int64]()
+            var slot_ptr_field = (iov_base + slot_off).unsafe_bitcast[Int64]()
             slot_ptr_field[0] = Int64(addrs[i])
             # Write iov_len (8 bytes) at slot_off + 8.
             # SAFETY: same slot as above, second 8 bytes; still in bounds.
-            var slot_len_field = (iov_base + slot_off + 8).bitcast[Int64]()
+            var slot_len_field = (iov_base + slot_off + 8).unsafe_bitcast[Int64]()
             slot_len_field[0] = Int64(n_bytes)
         # SAFETY: synchronous syscall; iov_bytes outlives the call
         # frame, source buffers are pinned alive by the caller's
@@ -655,7 +655,7 @@ def fsync_path(path: String) raises:
     previously-written bytes (via any fd, by any process) for the inode
     behind `path` are durably persisted.
 
-    Encapsulation contract: NO raw fd / UnsafePointer escapes this fn.
+    Encapsulation contract: NO raw fd / Pointer escapes this fn.
     Public surface is `path: String` -> `raises`. Internal RawWriteFd is
     opened, fsync'd, and dropped (closed) inside the fn body.
 
@@ -689,7 +689,7 @@ def fsync_path(path: String) raises:
 # permits fsync(2) on a directory fd to flush its dirent metadata. macOS APFS
 # honors this; Linux ext4/xfs/btrfs honor this.
 #
-# Encapsulation contract: NO raw fd / UnsafePointer escapes this fn. Public
+# Encapsulation contract: NO raw fd / Pointer escapes this fn. Public
 # surface is `dir: String` -> `raises`.
 # =============================================================================
 
@@ -711,7 +711,7 @@ comptime _O_RDONLY: Int32 = 0
 # the compute thread reads, the read faults the remaining pages itself:
 # correctness is never affected, only the IO/compute overlap.
 #
-# Encapsulation contract: NO raw fd / UnsafePointer escapes this fn. Public
+# Encapsulation contract: NO raw fd / Pointer escapes this fn. Public
 # surface is `path: String` + `max_bytes: Int` -> `None`. The open / advise /
 # read / close all happen inside the `komira_prefetch_file` C shim (which also
 # resolves POSIX_FADV_WILLNEED at the C level); the discarded read buffer is a

@@ -24,7 +24,7 @@
 # =============================================================================
 
 from std.atomic import Atomic, Ordering
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from hashing import fnv1a_32
 
 
@@ -171,7 +171,7 @@ struct NameRegistry(Deinitable):
             # `idx` masked into `[0, MAX_REGISTERED_NAMES)`. It is used for this
             # one atomic load and does not outlive the statement.
             var existing = Atomic[UInt32].load(
-                UnsafePointer(to=self.entries[idx].name_id)
+                Pointer(to=self.entries[idx].name_id)
             )
             var claimed = False
             if existing == UInt32(0):
@@ -182,7 +182,7 @@ struct NameRegistry(Deinitable):
                 # SAFETY: as for the load above; the pointer is made after
                 # `in_window` returns and does not outlive the statement.
                 claimed = Atomic[UInt32].compare_exchange(
-                    UnsafePointer(to=self.entries[idx].name_id),
+                    Pointer(to=self.entries[idx].name_id),
                     existing,
                     name_id,
                 )
@@ -227,7 +227,7 @@ struct NameRegistry(Deinitable):
             # one atomic load and does not outlive the statement. Relaxed: only
             # the id is compared, and a registration may claim slots meanwhile.
             var entry_id = Atomic[UInt32].load[ordering=Ordering.RELAXED](
-                UnsafePointer(to=self.entries[idx].name_id)
+                Pointer(to=self.entries[idx].name_id)
             )
             if entry_id == name_id:
                 var slen = Int(self.entries[idx].name_len)
@@ -265,7 +265,7 @@ struct NameRegistry(Deinitable):
             # one atomic load and does not outlive the statement. Relaxed: only
             # the id is compared, and a registration may claim slots meanwhile.
             var entry_id = Atomic[UInt32].load[ordering=Ordering.RELAXED](
-                UnsafePointer(to=self.entries[idx].name_id)
+                Pointer(to=self.entries[idx].name_id)
             )
             if entry_id == name_id:
                 return True

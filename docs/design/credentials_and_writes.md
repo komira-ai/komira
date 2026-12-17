@@ -789,11 +789,11 @@ Parquet objects of an `s3://`, `az://` or `gs://` location; see [Where is the co
 in the golden's spelling ([src/so/abi/komira.tsv](../../src/so/abi/komira.tsv)):
 
 ```text
-komira_credential_add	Int32	Handle,Int32,CStr,UnsafePointer[Int32]	1.2
+komira_credential_add	Int32	Handle,Int32,CStr,Pointer[Int32]	1.2
 komira_credential_set	Int32	Handle,Int32,Int32,ConstBytes,UInt64	1.2
 komira_credential_seal	Int32	Handle,Int32,Int32	1.2
 komira_add_sql_binding	Int32	Handle,CStr,ConstBytes,UInt64,Int32	1.10
-komira_last_error_code	Int32	Handle,UnsafePointer[UInt8],UInt64,UnsafePointer[UInt64]	1.7
+komira_last_error_code	Int32	Handle,Pointer[UInt8],UInt64,Pointer[UInt64]	1.7
 komira_last_error_step	Int32	Handle	1.7
 ```
 

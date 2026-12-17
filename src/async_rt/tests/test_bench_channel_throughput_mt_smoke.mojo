@@ -19,7 +19,8 @@
 
 from std.sys.info import CompilationTarget
 from std.ffi import external_call
-from std.memory import OwnedPointer, UnsafePointer, alloc
+from std.memory import OwnedPointer, Pointer
+from std.memory.alloc import unsafe_alloc
 from atomic_alias import AtomicI32
 from std.testing import assert_true
 
@@ -37,17 +38,17 @@ from async_rt.channel.spsc import (
 )
 
 @always_inline
-def _null_ptr[T: AnyType, o: Origin]() -> UnsafePointer[T, o]:
+def _null_ptr[T: AnyType, o: Origin]() -> Pointer[T, o]:
     """A NULL typed pointer with a concrete origin (replaces the b2-removed null
-    UnsafePointer ctor / the `_unsafe_null=()` b1 idiom).
+    Pointer ctor / the `_unsafe_null=()` b1 idiom).
 
-    # SAFETY: `Optional[UnsafePointer[...]]` is layout-compatible with the bare
+    # SAFETY: `Optional[Pointer[...]]` is layout-compatible with the bare
     # pointer (modular/mojo/proposals/non-null-pointer.md); `None` is the all-zero
     # (NULL) bit pattern. Origin `o` is concrete; the NULL sentinel is never
     # dereferenced (placeholder / explicit C-NULL arg).
     """
-    var none: Optional[UnsafePointer[T, o]] = None
-    return UnsafePointer(to=none).bitcast[UnsafePointer[T, o]]()[]
+    var none: Optional[Pointer[T, o]] = None
+    return Pointer(to=none).unsafe_bitcast[Pointer[T, o]]()[]
 
 
 
@@ -80,18 +81,18 @@ struct _SmokeConsArg(Copyable, Movable, Deinitable):
 # =============================================================================
 
 def _producer_entry(
-    arg: UnsafePointer[NoneType, MutUntrackedOrigin],
-) -> UnsafePointer[NoneType, MutUntrackedOrigin]:
-    var typed_arg = arg.bitcast[_SmokeProdArg]()
+    arg: Pointer[NoneType, MutUntrackedOrigin],
+) -> Pointer[NoneType, MutUntrackedOrigin]:
+    var typed_arg = arg.unsafe_bitcast[_SmokeProdArg]()
     var sender_addr = typed_arg[].sender_addr
     var atomics_addr = typed_arg[].atomics_addr
     var n_items = typed_arg[].n_items
-    typed_arg.bitcast[UInt8]().free()
+    typed_arg.unsafe_bitcast[UInt8]().free()
 
-    var sender_ptr = UnsafePointer[MpscSender[Int], MutUntrackedOrigin](
+    var sender_ptr = Pointer[MpscSender[Int], MutUntrackedOrigin](
         unsafe_from_address=sender_addr,
     )
-    var atomics_ptr = UnsafePointer[_SmokeAtomics, MutUntrackedOrigin](
+    var atomics_ptr = Pointer[_SmokeAtomics, MutUntrackedOrigin](
         unsafe_from_address=atomics_addr,
     )
 
@@ -108,14 +109,14 @@ def _producer_entry(
 
 
 def _consumer_entry(
-    arg: UnsafePointer[NoneType, MutUntrackedOrigin],
-) -> UnsafePointer[NoneType, MutUntrackedOrigin]:
-    var typed_arg = arg.bitcast[_SmokeConsArg]()
+    arg: Pointer[NoneType, MutUntrackedOrigin],
+) -> Pointer[NoneType, MutUntrackedOrigin]:
+    var typed_arg = arg.unsafe_bitcast[_SmokeConsArg]()
     var receiver_addr = typed_arg[].receiver_addr
     var total_items = typed_arg[].total_items
-    typed_arg.bitcast[UInt8]().free()
+    typed_arg.unsafe_bitcast[UInt8]().free()
 
-    var receiver_ptr = UnsafePointer[MpscReceiver[Int], MutUntrackedOrigin](
+    var receiver_ptr = Pointer[MpscReceiver[Int], MutUntrackedOrigin](
         unsafe_from_address=receiver_addr,
     )
 
@@ -134,12 +135,12 @@ def _consumer_entry(
 
 def _pthread_create(
     ref [_] thread_id_slot: Int64,
-    entry: def (UnsafePointer[NoneType, MutUntrackedOrigin]) thin -> UnsafePointer[NoneType, MutUntrackedOrigin],
-    arg_addr: UnsafePointer[NoneType, MutUntrackedOrigin],
+    entry: def (Pointer[NoneType, MutUntrackedOrigin]) thin -> Pointer[NoneType, MutUntrackedOrigin],
+    arg_addr: Pointer[NoneType, MutUntrackedOrigin],
 ) -> Int32:
-    var slot_addr = UnsafePointer(to=thread_id_slot)
+    var slot_addr = Pointer(to=thread_id_slot)
     return external_call["pthread_create", Int32](
-        slot_addr.bitcast[UInt8](),
+        slot_addr.unsafe_bitcast[UInt8](),
         _null_ptr[UInt8, MutUntrackedOrigin](),
         entry,
         arg_addr,
@@ -170,8 +171,8 @@ def test_channel_throughput_mt_smoke() raises:
     var receiver = pair.take_receiver()
 
     # Heap-stash receiver (leaked).
-    var recv_raw = alloc[MpscReceiver[Int]](1)
-    UnsafePointer(to=recv_raw[]).unsafe_write(receiver^)
+    var recv_raw = unsafe_alloc[MpscReceiver[Int]](1)
+    Pointer(to=recv_raw[]).unsafe_write(receiver^)
     var receiver_addr = Int(recv_raw)
 
     # Heap-stash N sender clones (leaked).
@@ -179,43 +180,43 @@ def test_channel_throughput_mt_smoke() raises:
     var p = 0
     while p < N_PRODUCERS:
         var sender_clone = sender.clone()
-        var sraw = alloc[MpscSender[Int]](1)
-        UnsafePointer(to=sraw[]).unsafe_write(sender_clone^)
+        var sraw = unsafe_alloc[MpscSender[Int]](1)
+        Pointer(to=sraw[]).unsafe_write(sender_clone^)
         sender_addrs.append(Int(sraw))
         p = p + 1
     _ = sender^
 
     # Heap-stash atomics (leaked, same as bench).
-    var atomics_raw = alloc[_SmokeAtomics](1)
+    var atomics_raw = unsafe_alloc[_SmokeAtomics](1)
     atomics_raw[] = _SmokeAtomics()
     var atomics_addr = Int(atomics_raw)
 
     # Per-pthread args.
-    var producer_args = List[UnsafePointer[NoneType, MutUntrackedOrigin]]()
+    var producer_args = List[Pointer[NoneType, MutUntrackedOrigin]]()
     var producer_tids = List[Int64](capacity=N_PRODUCERS)
     p = 0
     while p < N_PRODUCERS:
-        var arg_raw = alloc[_SmokeProdArg](1)
-        UnsafePointer(to=arg_raw[]).unsafe_write(
+        var arg_raw = unsafe_alloc[_SmokeProdArg](1)
+        Pointer(to=arg_raw[]).unsafe_write(
             _SmokeProdArg(
                 sender_addr=sender_addrs[p],
                 atomics_addr=atomics_addr,
                 n_items=N_PER_PRODUCER,
             ),
         )
-        var arg_void = arg_raw.bitcast[NoneType]().unsafe_origin_cast[
+        var arg_void = arg_raw.unsafe_bitcast[NoneType]().unsafe_origin_cast[
             MutUntrackedOrigin
         ]()
         producer_args.append(arg_void)
         producer_tids.append(Int64(0))
         p = p + 1
 
-    var cons_arg_raw = alloc[_SmokeConsArg](1)
-    UnsafePointer(to=cons_arg_raw[]).unsafe_write(
+    var cons_arg_raw = unsafe_alloc[_SmokeConsArg](1)
+    Pointer(to=cons_arg_raw[]).unsafe_write(
         _SmokeConsArg(receiver_addr=receiver_addr, total_items=TOTAL),
     )
     var cons_arg_void = (
-        cons_arg_raw.bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
+        cons_arg_raw.unsafe_bitcast[NoneType]().unsafe_origin_cast[MutUntrackedOrigin]()
     )
 
     var cons_tid: Int64 = 0
@@ -237,7 +238,7 @@ def test_channel_throughput_mt_smoke() raises:
     _ = _pthread_join(cons_tid)
 
     # Verify all N producers signaled done.
-    var atomics_ptr = UnsafePointer[_SmokeAtomics, MutUntrackedOrigin](
+    var atomics_ptr = Pointer[_SmokeAtomics, MutUntrackedOrigin](
         unsafe_from_address=atomics_addr,
     )
     var done_val = atomics_ptr[].done.load()

@@ -28,7 +28,7 @@ from std.sys import simd_width_of
 # =============================================================================
 
 
-def _simd_sum[dtype: DType](ptr: UnsafePointer[Scalar[dtype], _], n: Int) -> Scalar[dtype]:
+def _simd_sum[dtype: DType](ptr: Pointer[Scalar[dtype], _], n: Int) -> Scalar[dtype]:
     """Sum n elements using SIMD vectorization.
 
     SAFETY: Caller must ensure ptr points to at least n valid elements.
@@ -52,7 +52,7 @@ def _simd_sum[dtype: DType](ptr: UnsafePointer[Scalar[dtype], _], n: Int) -> Sca
     return acc
 
 
-def _simd_min[dtype: DType](ptr: UnsafePointer[Scalar[dtype], _], n: Int) -> Scalar[dtype]:
+def _simd_min[dtype: DType](ptr: Pointer[Scalar[dtype], _], n: Int) -> Scalar[dtype]:
     """Find minimum of n elements.
 
     SAFETY: Caller must ensure ptr points to at least n valid elements.
@@ -82,7 +82,7 @@ def _simd_min[dtype: DType](ptr: UnsafePointer[Scalar[dtype], _], n: Int) -> Sca
     return result
 
 
-def _simd_max[dtype: DType](ptr: UnsafePointer[Scalar[dtype], _], n: Int) -> Scalar[dtype]:
+def _simd_max[dtype: DType](ptr: Pointer[Scalar[dtype], _], n: Int) -> Scalar[dtype]:
     """Find maximum of n elements.
 
     SAFETY: Caller must ensure ptr points to at least n valid elements.
@@ -133,7 +133,7 @@ def _simd_max[dtype: DType](ptr: UnsafePointer[Scalar[dtype], _], n: Int) -> Sca
 # Scalar fallback: the final `while i < n` tail loop is unavoidable when
 # `n` is not a multiple of `width`, but never more than `width - 1` rows.
 # =============================================================================
-def _simd_min_max[dtype: DType](ptr: UnsafePointer[Scalar[dtype], _], n: Int) -> Tuple[Scalar[dtype], Scalar[dtype]]:
+def _simd_min_max[dtype: DType](ptr: Pointer[Scalar[dtype], _], n: Int) -> Tuple[Scalar[dtype], Scalar[dtype]]:
     """Find (min, max) of n elements in one pass.
 
     Returns (min, max) tuple. Undefined behavior if n == 0.
@@ -175,7 +175,7 @@ def _simd_min_max[dtype: DType](ptr: UnsafePointer[Scalar[dtype], _], n: Int) ->
     return (min_val, max_val)
 
 
-def _simd_count_if[dtype: DType](ptr: UnsafePointer[Scalar[dtype], _], n: Int, threshold: Scalar[dtype]) -> Int:
+def _simd_count_if[dtype: DType](ptr: Pointer[Scalar[dtype], _], n: Int, threshold: Scalar[dtype]) -> Int:
     """Count elements strictly greater than threshold.
 
     SAFETY: Caller must ensure ptr points to at least n valid elements.
@@ -207,7 +207,7 @@ def _simd_count_if[dtype: DType](ptr: UnsafePointer[Scalar[dtype], _], n: Int, t
 
 
 def _simd_fill[dtype: DType, o: Origin[mut=True]](
-    ptr: UnsafePointer[Scalar[dtype], o], n: Int, value: Scalar[dtype]
+    ptr: Pointer[Scalar[dtype], o], n: Int, value: Scalar[dtype]
 ):
     """Broadcast fill n elements with value.
 
@@ -232,7 +232,7 @@ def _simd_fill[dtype: DType, o: Origin[mut=True]](
 
 
 def _simd_iota[dtype: DType, o: Origin[mut=True]](
-    ptr: UnsafePointer[Scalar[dtype], o], n: Int, start: Scalar[dtype] = 0
+    ptr: Pointer[Scalar[dtype], o], n: Int, start: Scalar[dtype] = 0
 ):
     """Fill with sequential values: start, start+1, start+2, ...
 
@@ -275,8 +275,8 @@ def _simd_iota[dtype: DType, o: Origin[mut=True]](
 def simd_add_arrays[
     dtype: DType, o_dst: Origin[mut=True], o_src: Origin
 ](
-    dst: UnsafePointer[Scalar[dtype], o_dst],
-    src: UnsafePointer[Scalar[dtype], o_src],
+    dst: Pointer[Scalar[dtype], o_dst],
+    src: Pointer[Scalar[dtype], o_src],
     n: Int,
 ):
     """Element-wise dst[i] += src[i].
@@ -306,8 +306,8 @@ def simd_add_arrays[
 def simd_min_arrays[
     dtype: DType, o_dst: Origin[mut=True], o_src: Origin
 ](
-    dst: UnsafePointer[Scalar[dtype], o_dst],
-    src: UnsafePointer[Scalar[dtype], o_src],
+    dst: Pointer[Scalar[dtype], o_dst],
+    src: Pointer[Scalar[dtype], o_src],
     n: Int,
 ):
     """Element-wise dst[i] = min(dst[i], src[i]).
@@ -337,8 +337,8 @@ def simd_min_arrays[
 def simd_max_arrays[
     dtype: DType, o_dst: Origin[mut=True], o_src: Origin
 ](
-    dst: UnsafePointer[Scalar[dtype], o_dst],
-    src: UnsafePointer[Scalar[dtype], o_src],
+    dst: Pointer[Scalar[dtype], o_dst],
+    src: Pointer[Scalar[dtype], o_src],
     n: Int,
 ):
     """Element-wise dst[i] = max(dst[i], src[i]).

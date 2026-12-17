@@ -42,7 +42,7 @@
 # attempt (no double-write, no false-dedup). `producer_id == -1` means the
 # segment was produced by a NON-idempotent producer (no sequence state).
 #
-# Encapsulation: POD-ish (Int64/UInt32 + one owned String). ZERO UnsafePointer
+# Encapsulation: POD-ish (Int64/UInt32 + one owned String). ZERO Pointer
 # in any signature; encode/decode are pure value transforms.
 # =============================================================================
 

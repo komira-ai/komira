@@ -86,7 +86,7 @@ from op_agg_distinct.distinct_key_column import (
 # reads bytes via the StringColumnView, so no numeric-accessor path is taken.
 #
 # Encapsulation invariants (the pointer rules):
-#   - NO `UnsafePointer` in any signature; NO wildcard origins.
+#   - NO `Pointer` in any signature; NO wildcard origins.
 #   - `List[UInt8]` / `List[Int]` POD storage (mirror of
 #     `PartKeyCol_String`; no heap-owning Movable element).
 

@@ -15,7 +15,7 @@
 # WHAT IT IS. A `BandView[origin]` is a BORROWED bundle of typed spans
 # over ONE residency-sized row-band of the projected columns, decoded into the
 # producer's REUSED per-column scratch, plus the per-RG string-dict refs. It is
-# the moral analogue of `BatchView[origin]` (a typed borrow, NO UnsafePointer in
+# the moral analogue of `BatchView[origin]` (a typed borrow, NO Pointer in
 # the public surface) but backed by REUSED scratch spans, not a materialized
 # `RecordBatch` — so constructing it costs ZERO byte-copies.
 #
@@ -70,7 +70,7 @@
 # driver key's available rows) — a page-aligned lockstep. Every span in the
 # bundle must cover exactly `n_rows` values; the flat accessors debug-assert it.
 #
-# ENCAPSULATION: NO UnsafePointer in any PUBLIC signature. The
+# ENCAPSULATION: NO Pointer in any PUBLIC signature. The
 # per-column raw byte spans are stored as `ByteView[origin]` (already a safe
 # view: pointer+len behind an origin, no raw pointer surface). The typed-span
 # accessors REINTERPRET those bytes into `Span[Scalar[dt], origin]` inside
@@ -80,7 +80,7 @@
 # escape is in-scope.
 # =============================================================================
 
-from std.memory import UnsafePointer
+from std.memory import Pointer
 from std.collections import List, Optional
 from std.sys import size_of
 
@@ -96,7 +96,7 @@ struct BandView[origin: Origin[mut=False]](Movable):
     `SubrgAggPlan`/`HashAggSpec` already carry `key_proj_idx` + agg positions +
     filter col). The band exposes RAW typed span accessors BY INDEX; the fold
     drives them by role. All spans carry `Self.origin` (the producer decode-frame
-    origin). NO UnsafePointer in the public surface.
+    origin). NO Pointer in the public surface.
 
     Fields (all indexed by projection column 0..n_cols):
         _n_rows: rows in THIS band (<= the residency band width; the LAST band of
@@ -292,7 +292,7 @@ struct BandView[origin: Origin[mut=False]](Movable):
         # file is under the core packages, so `_unsafe_ptr` is in-scope.
         # The returned Span carries `Self.origin` — no wildcard.
         var n = bv.len() // 4
-        var ptr = bv._unsafe_ptr().bitcast[Scalar[DType.int32]]()
+        var ptr = bv._unsafe_ptr().unsafe_bitcast[Scalar[DType.int32]]()
         return Span[Scalar[DType.int32], Self.origin](unsafe_ptr=ptr, length=n)
 
     @always_inline
@@ -368,5 +368,5 @@ struct BandView[origin: Origin[mut=False]](Movable):
             bv.len() >= self._n_rows * size_of[Scalar[dt]](),
             "BandView._typed_span: backing view too short for n_rows",
         )
-        var ptr = bv._unsafe_ptr().bitcast[Scalar[dt]]()
+        var ptr = bv._unsafe_ptr().unsafe_bitcast[Scalar[dt]]()
         return Span[Scalar[dt], Self.origin](unsafe_ptr=ptr, length=self._n_rows)

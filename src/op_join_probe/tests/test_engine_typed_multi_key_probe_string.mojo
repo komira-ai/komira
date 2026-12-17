@@ -76,7 +76,7 @@ def _make_string_array_with_nulls(
             var s_len = s.byte_length()
             if s_len > 0:
                 var src_view = ByteView(
-                    s.unsafe_ptr().bitcast[UInt8](), s_len
+                    s.unsafe_ptr().unsafe_bitcast[UInt8](), s_len
                 )
                 data_buf.view_range_mut(offset, s_len).copy_from_view_at(
                     0, src_view

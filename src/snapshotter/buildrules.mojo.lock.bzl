@@ -48,7 +48,7 @@ GRAPH_JSON = r'''{
       "root": "src/snapshotter/src/snapshotter",
       "srcs": [
         {"path": "src/snapshotter/src/snapshotter/__init__.mojo", "sha256": "02bc281b36a6808b83813deb49226e2b1011570b4151e23dc9477127bf068c7b"},
-        {"path": "src/snapshotter/src/snapshotter/change_stream_trait.mojo", "sha256": "2b4415b3e88ecd0117d6d5cdbc916a9233ff63618c65a7a5616dd1ffdf88ebd1"}
+        {"path": "src/snapshotter/src/snapshotter/change_stream_trait.mojo", "sha256": "157cb96307e073fb142ddae0fa5c797caf5ac202fad5424313854db9fd42917b"}
       ],
       "deps": ["komira-ai/rowcell@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -125,7 +125,7 @@ GRAPH_JSON_LINUX_AARCH64 = r'''{
       "root": "src/snapshotter/src/snapshotter",
       "srcs": [
         {"path": "src/snapshotter/src/snapshotter/__init__.mojo", "sha256": "02bc281b36a6808b83813deb49226e2b1011570b4151e23dc9477127bf068c7b"},
-        {"path": "src/snapshotter/src/snapshotter/change_stream_trait.mojo", "sha256": "2b4415b3e88ecd0117d6d5cdbc916a9233ff63618c65a7a5616dd1ffdf88ebd1"}
+        {"path": "src/snapshotter/src/snapshotter/change_stream_trait.mojo", "sha256": "157cb96307e073fb142ddae0fa5c797caf5ac202fad5424313854db9fd42917b"}
       ],
       "deps": ["komira-ai/rowcell@0.1.0#mojo1.1.0/lib"],
       "natives": [],
@@ -199,7 +199,7 @@ GRAPH_JSON_OSX_ARM64 = r'''{
       "root": "src/snapshotter/src/snapshotter",
       "srcs": [
         {"path": "src/snapshotter/src/snapshotter/__init__.mojo", "sha256": "02bc281b36a6808b83813deb49226e2b1011570b4151e23dc9477127bf068c7b"},
-        {"path": "src/snapshotter/src/snapshotter/change_stream_trait.mojo", "sha256": "2b4415b3e88ecd0117d6d5cdbc916a9233ff63618c65a7a5616dd1ffdf88ebd1"}
+        {"path": "src/snapshotter/src/snapshotter/change_stream_trait.mojo", "sha256": "157cb96307e073fb142ddae0fa5c797caf5ac202fad5424313854db9fd42917b"}
       ],
       "deps": ["komira-ai/rowcell@0.1.0#mojo1.1.0/lib"],
       "natives": [],

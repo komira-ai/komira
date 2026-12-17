@@ -115,7 +115,7 @@ struct ListArray[K: MemoryRegion = HeapRegion](Movable, Sized):
             total_values += len(lists[i])
 
         # Build offsets buffer (N+1 entries of Int32)
-        # Migrated `_unsafe_data_ptr().bitcast[Int32]()` + init_pointee_copy
+        # Migrated `_unsafe_data_ptr().unsafe_bitcast[Int32]()` + init_pointee_copy
         # onto `MmapAlignedBuffer.set_typed[Int32]` — unchanged codegen at
         # @always_inline. `init_pointee_copy` on UInt32 was equivalent to
         # a store since Int32 is Movable+TrivialRegisterPassable.
@@ -305,7 +305,7 @@ struct ListArray[K: MemoryRegion = HeapRegion](Movable, Sized):
         Returns:
             The starting child index for this list element.
         """
-        # Migrated `_unsafe_data_ptr().bitcast[Int32]()` load onto
+        # Migrated `_unsafe_data_ptr().unsafe_bitcast[Int32]()` load onto
         # `MmapAlignedBuffer.get_typed[Int32]` — @always_inline preserves
         # codegen (one unaligned load).
         return Int(self.offsets.get_typed[Int32](index))

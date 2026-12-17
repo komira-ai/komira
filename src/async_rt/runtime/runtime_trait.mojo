@@ -34,7 +34,7 @@
 #
 # Pointer discipline
 # ----------------------------------------------------------------------------
-# - ZERO UnsafePointer in any signature on this file.
+# - ZERO Pointer in any signature on this file.
 # - ZERO wildcard origins on this file.
 # - ZERO `unsafe_from_address=Int(...)`.
 # - ZERO `take_pointee`.

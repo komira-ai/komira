@@ -376,9 +376,9 @@ def eval_math_unary(
     # Origin-tied view chain — locals pin both arrays alive
     # across the loop; mirrors int64_to_float64 in compiler_helpers.
     var src_view = arr.view_ro()
-    var src_ptr = src_view._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+    var src_ptr = src_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
     var dst_view = result.view_mut()
-    var dst_ptr = dst_view._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+    var dst_ptr = dst_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
     for i in range(arr.length):
         # ⛔ A NULL SLOT MAY NOT REACH THE DOMAIN GUARD. Its payload bytes are
         # arbitrary — typically 0.0 off parquet — so guarding them would turn
@@ -424,11 +424,11 @@ def eval_math_binary(
     var n = left.length
     var result = PrimitiveArray[DType.float64].allocate(n)
     var l_view = left.view_ro()
-    var l_ptr = l_view._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+    var l_ptr = l_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
     var r_view = right.view_ro()
-    var r_ptr = r_view._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+    var r_ptr = r_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
     var d_view = result.view_mut()
-    var d_ptr = d_view._unsafe_ptr().bitcast[Scalar[DType.float64]]()
+    var d_ptr = d_view._unsafe_ptr().unsafe_bitcast[Scalar[DType.float64]]()
     for i in range(n):
         var yv = Float64(l_ptr.load[width=1](i))
         var xv = Float64(r_ptr.load[width=1](i))

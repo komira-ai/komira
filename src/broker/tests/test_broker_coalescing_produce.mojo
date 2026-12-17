@@ -30,7 +30,7 @@
 #   (2) the EOS singleton invariant GUARD: an EOS append with no producer identity
 #       raises (the N==1 singleton contract — defense-in-depth).
 #
-# Hard-rule audit: no UnsafePointer in any signature, no wildcard origins, no
+# Hard-rule audit: no Pointer in any signature, no wildcard origins, no
 # unsafe_from_address / take_pointee.
 # =============================================================================
 
