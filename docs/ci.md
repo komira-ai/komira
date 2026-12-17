@@ -253,11 +253,14 @@ job is the way to run the step again.
 A run that stalls on a connection the farm no longer has (buck2 printing the
 same `Waiting on ... [re_execute]` line every few seconds while the farm has
 nothing for it) ends at its step's `timeout-minutes`. Every step of
-`pr / check` has one of its own, under the job's 330 minutes: 5 or 10 for a
+`pr / check` has one of its own, under the job's 350 minutes: 5 or 10 for a
 step that builds nothing, 30 for farm-connect and for a buck2 step whose
 longest run in 35 green checks took under a minute, 45 for the three whose
-longest took 5 to 6 minutes, and build, test and the macOS build keep 150, 90
-and 60 (`//:buck2_farm_cases` holds every step to a bound under the job's).
+longest took 5 to 6 minutes, and build, test and the macOS build keep 240, 90
+and 60 (`//:buck2_farm_cases` holds every step to a bound under the job's, and
+the job's under the merge queue's 360). The build's 240 is for a saturated
+farm, on which a full merge-group build took over 150 minutes while it still
+progressed: 240 lets such a build finish and still ends a real stall.
 
 #### What the step checks after buck2
 
@@ -469,9 +472,11 @@ Loading the addon in `node` on a Mac stays with `npm.yml`'s macOS job after the 
   queues the actions and the step waits: `pr / check` is in progress (pending), not failed. The step's
   `timeout-minutes: 60` bounds that: past it the step fails and the check is red, which takes a queued
   pull request out of the merge queue (it is queued again after a re-run). So the macOS part holds a merge
-  at most 60 minutes past the Linux part, and never past the job's own bound of 330 minutes, which ends
-  the check red before the queue's 360. The bounds of the three long steps add up to 300 minutes (build
-  150, test 90, macOS 60); the other steps are seconds each.
+  at most 60 minutes past the Linux part, and never past the job's own bound of 350 minutes, which ends
+  the check red before the queue's 360. The bounds of the three long steps add up to 390 minutes (build
+  240, test 90, macOS 60), more than the job's 350; the other steps are seconds each. A very slow check
+  is ended by the job's bound, not by the sum of its steps' bounds, and that still ends it before the
+  queue's 360.
 - **How much it costs.** Measured on the farm (four Mac Studios, 32 cores each, 27 of them booked per Mac
   by the farm's pool: 108 Mac action slots), with `./buck2 build --target-platforms
   komira//tools/build/platforms:darwin-arm64` from a checkout of `main`:
@@ -1861,8 +1866,8 @@ kept, so two runs never publish at once.
 | `test` | `build` | `contents: read`, `id-token: write` (the tailnet only) | on the farm: downloads the two artifacts, builds `//release:npm_packages[npm_set.json]` again with the build job's stamp and the release values, and runs `npm_smoke verify --built`: the kept directory is its record, and the record is the one this stamp builds, so the tarballs the install test installs (built from the same stamp, reproducible) are the kept ones. Then builds `//node:install_test` with the same stamp: npm installs the tarballs into an empty project and the package's tests import it by its name, on Node.js 22, 24 and 26. Then `//node/docs/tasks:install_from_registry` with the same stamp: the same tarballs served by a loopback registry, `npm install @komira-ai/komira` in an empty folder, and every TypeScript task example run there and held to its expected output. No npm identity. |
 | `build-macos-arm64` | `build` | `contents: read`, `id-token: write` (the tailnet only) | on the farm with its macOS workers, beside `test`, with the build job's stamp ([below](#the-macos-package-in-npmyml)): builds `//node:install_test_macos_arm64` and `//node/docs/tasks:install_from_registry_macos_arm64` for darwin-arm64, then `//release:npm_packages_macos_arm64` (with the release values as well), holds the directory to its record (`npm_smoke verify`), and keeps it as `npm-set-macos-arm64-<sha>` for 14 days. No npm identity. |
 | `publish` | `npm` | `contents: read`, `id-token: write` (trusted publishing) | only when `build`'s output `publish` is `true`, after `build` and `test` passed and `build-macos-arm64` ended, whatever its result (a cancelled run publishes nothing); no checkout, no farm, no build, no token. Downloads the set with the macOS package (`npm-set-macos-arm64-<sha>`) when `build-macos-arm64` succeeded and the set without it (`npm-set-<sha>`) otherwise, and the tools, and runs `npm_smoke publish`: holds the directory to `npm_set.json` again, then, for each platform package and last the main package (which names them in its `optionalDependencies`), asks the registry for that version and runs `npm publish <file> --access public --tag next` when it is absent. |
-| `smoke` | none | none | only when `publish` ran and succeeded, with the set `publish` took (its output `set`); no checkout, no identity. Runs `npm_smoke smoke`: waits until the registry serves every package of the set at the set's version (`npm view <name>@<version> version`, asked every 30 seconds for at most 10 minutes, since npmjs.com serves a version some minutes after its publish; a package not served by then fails the job, naming it and npm's last answer), then installs `@komira-ai/komira` at exactly that version from the registry into an empty project (`npm install --ignore-scripts --engine-strict --prefer-online`, tried up to five times, 30 seconds apart), holds the `integrity` npm recorded in `package-lock.json` for each package to `npm_set.json`, and, with no step between, runs `SELECT 1 AS n` through the installed package, which must print the set's version, `n` and `1`. The one job whose test reaches the network, and it reaches only the npm registry. |
-| `staged-test` | `build` | `contents: read`, `id-token: write` (the tailnet only) | only when `publish` ran and succeeded, with the set `publish` took. On the runner, `npm_smoke fetch` waits, as `smoke` does, until the registry serves every package of the set at its version, then downloads every package of it at its version from the registry by name into `node/docs/tasks/npmjs/` of the checkout, each held to `npm_set.json`; then, on the farm, `//node/docs/tasks:install_from_npmjs`: those bytes served by a loopback registry, `npm install @komira-ai/komira` in an empty folder, and every TypeScript task example run there and held to its expected output ([below](#staged-then-latest)). No npm identity. |
+| `smoke` | none | none | only when `publish` ran and succeeded, with the set `publish` took (its output `set`); no checkout, no identity. Runs `npm_smoke smoke`: waits until the registry serves every package of the set at the set's version and its tarball (`npm view <name>@<version> version`, then, once that names the version, `npm pack <name>@<version> --dry-run`, which downloads the tarball with an npm cache of its own and writes nothing; asked every 30 seconds for at most 10 minutes, since npmjs.com serves a version some minutes after its publish and can list it minutes before its tarball answers, when an install would skip the platform package; a package not served by then fails the job, naming it and npm's last answer), then installs `@komira-ai/komira` at exactly that version from the registry into an empty project (`npm install --ignore-scripts --engine-strict --prefer-online`, tried up to five times, 30 seconds apart), holds the `integrity` npm recorded in `package-lock.json` for each package to `npm_set.json`, and, with no step between, runs `SELECT 1 AS n` through the installed package, which must print the set's version, `n` and `1`. The one job whose test reaches the network, and it reaches only the npm registry. |
+| `staged-test` | `build` | `contents: read`, `id-token: write` (the tailnet only) | only when `publish` ran and succeeded, with the set `publish` took. On the runner, `npm_smoke fetch` waits, as `smoke` does, until the registry serves every package of the set at its version and its tarball, then downloads every package of it at its version from the registry by name into `node/docs/tasks/npmjs/` of the checkout, each held to `npm_set.json`; then, on the farm, `//node/docs/tasks:install_from_npmjs`: those bytes served by a loopback registry, `npm install @komira-ai/komira` in an empty folder, and every TypeScript task example run there and held to its expected output ([below](#staged-then-latest)). No npm identity. |
 | `staged-test-macos-arm64` | `build` | `contents: read`, `id-token: write` (the tailnet only) | the same on the farm's macOS workers (`//node/docs/tasks:install_from_npmjs_macos_arm64`, for darwin-arm64), only when `build-macos-arm64` succeeded as well, so the set `publish` took names the macOS package. No npm identity. |
 | `promote` | `npm` | `contents: read`, `id-token: write` (trusted publishing) | only when `smoke`, `staged-test` and `staged-test-macos-arm64` succeeded; no checkout, no farm, no build, no token. Runs `npm_smoke promote` on the set `publish` took: for each platform package and last the main package, the registry must hold the version with the set's integrity; a package whose `latest` names it already is not tagged again, one whose `latest` names a newer version stops the job, and otherwise `npm dist-tag add <name>@<version> latest`. |
 
@@ -1972,9 +1977,11 @@ the release.
    ([fetch.zig](../release/ci/npm_smoke/fetch.zig)) runs `npm pack <name>@<version>` for every package of the
    set `publish` took (npm resolves the name on the registry and holds the download to the registry's
    `dist.integrity`), after it has waited, as `smoke` does, until the registry serves every package of the
-   set at the version (`npm view <name>@<version> version`, asked every 30 seconds for at most 10 minutes; a
-   package not served by then fails the job, naming it, and nothing is downloaded); each download is tried up
-   to five times 30 seconds apart should the registry still lag, and it writes the
+   set at the version and its tarball (`npm view <name>@<version> version`, then `npm pack <name>@<version>
+   --dry-run` once the version is listed, since the registry can list a version minutes before its tarball
+   answers; asked every 30 seconds for at most 10 minutes; a package not served by then fails the job, naming
+   it, and nothing is downloaded); each download is tried up to five times 30 seconds apart should it still
+   fail, and it writes the
    tarballs into `node/docs/tasks/npmjs/` only when each has the set's SHA-256 and integrity, the bytes the
    `test` and macOS jobs built and tested. Then `//node/docs/tasks:install_from_npmjs` (or
    `:install_from_npmjs_macos_arm64` for darwin-arm64, on a macOS worker) serves those tarballs and the pinned
@@ -2179,7 +2186,7 @@ PR_TITLE` and `squash_merge_commit_message: BLANK`. Why each:
   and rebuilds the ones behind it without it; it comes back only when it is queued
   again, after a fix. A check that has not reported after
   `check_response_timeout_minutes` (360, the most GitHub allows) counts as
-  failed; `pr / check` ends at its `timeout-minutes` of 330 first, so the queue
+  failed; `pr / check` ends at its `timeout-minutes` of 350 first, so the queue
   sees a red check, not a silence.
 - **A merge group builds for macOS too.** Its `pr / check` has the same
   [macOS part](#the-macos-part-of-the-check): the libraries of the set and of the Python harness tests

@@ -102,7 +102,7 @@ The rulings that settled each item once open or departing, the table of parity g
 
 - **Rule.** `a IS DISTINCT FROM b` is FALSE when both are NULL, TRUE when exactly one is NULL, and `a <> b` otherwise; it is never NULL. `IS NOT DISTINCT FROM` is its negation. The same null-safe equality is what an `IS NOT DISTINCT FROM` join key (§3.17) needs.
 - **DuckDB.** As stated (DuckDB documentation, "comparison operators").
-- **Current behaviour.** The plan has no operator for it: the binary operators are ADD SUB MUL DIV MOD, EQ NE LT LE GT GE, AND OR (`src/plan_expr/expr.mojo:665-686`). The SQL parser refuses the spelling by name (`src/sql/sql_parser.mojo:1863-1868`). As a value it can be desugared to `(a IS NULL AND b IS NULL) OR (a IS NOT NULL AND b IS NOT NULL AND a = b)`; a null-safe hash-join key cannot use that form and needs a plan operator.
+- **Current behaviour.** The plan has no operator for it: the binary operators are ADD SUB MUL DIV MOD, EQ NE LT LE GT GE, AND OR (`src/plan_expr/expr.mojo:665-686`). The SQL binder serves the value form, in the SELECT list, WHERE and HAVING, by lowering it to `(a IS NULL AND b IS NULL) OR ((a IS NOT NULL AND b IS NOT NULL) AND a = b)` (`src/sql/sql_bind_ops.mojo`, `_lower_null_safe`), with `IS DISTINCT FROM` its NOT; `x IS DISTINCT FROM NULL` is `x IS NOT NULL`. `x IS [NOT] TRUE` and `x IS [NOT] FALSE` over a BOOLEAN operand are built from AND, OR, NOT and `IS [NOT] NULL` the same way and are never NULL; over any other operand they are refused by name, since DuckDB casts the operand to BOOLEAN first and the plan has no such cast. A null-safe hash-join key cannot use the lowered form and needs a plan operator.
 - **Mark.** PARITY GAP ([komira#1218](https://github.com/komira-ai/komira/issues/1218)).
 
 ### 1.7 CASE with a NULL condition
@@ -798,7 +798,7 @@ The type of every result column is in [the result-type table](query_semantics_ty
 
 - **Rule.** For PARTITION BY (windows and PARTITION_TOPN), NULL equals NULL: all rows whose partition key is NULL form one partition, as in grouping (§2.4). Multi-column keys compare column by column under the same rule, and float keys follow §2.6.
 - **DuckDB.** PARTITION BY groups rows like GROUP BY, NULLs together (DuckDB documentation, "window functions"; the oracle confirms).
-- **Current behaviour.** Served through `run_sql` for INT64, INT32, FLOAT64, BOOL and STRING partition keys; a NULL key is one partition (`test_run_sql_window` compares an INTEGER and a VARCHAR key with NULLs against DuckDB). Another key type (DATE, DECIMAL, timestamps, 8 and 16-bit integers) is refused by name at `lower`.
+- **Current behaviour.** Served through `run_sql` for INT64, INT32, FLOAT64, DECIMAL128, BOOL and STRING partition and order keys; a NULL key is one partition (`test_run_sql_window` compares an INTEGER, a VARCHAR and a BOOLEAN key with NULLs, and a DECIMAL order key, against DuckDB). DECIMAL128 is also the type of an integer `sum()` (§8.2), so a window can order the groups of a GROUP BY by one. Another key type (DATE, timestamps, 8 and 16-bit integers) is refused by name at `lower`.
 - **Mark.** MATCHES.
 
 ### 9.10 FIRST_VALUE, LAST_VALUE and NTH_VALUE over NULLs
