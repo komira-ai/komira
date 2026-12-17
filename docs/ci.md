@@ -253,11 +253,14 @@ job is the way to run the step again.
 A run that stalls on a connection the farm no longer has (buck2 printing the
 same `Waiting on ... [re_execute]` line every few seconds while the farm has
 nothing for it) ends at its step's `timeout-minutes`. Every step of
-`pr / check` has one of its own, under the job's 330 minutes: 5 or 10 for a
+`pr / check` has one of its own, under the job's 350 minutes: 5 or 10 for a
 step that builds nothing, 30 for farm-connect and for a buck2 step whose
 longest run in 35 green checks took under a minute, 45 for the three whose
-longest took 5 to 6 minutes, and build, test and the macOS build keep 150, 90
-and 60 (`//:buck2_farm_cases` holds every step to a bound under the job's).
+longest took 5 to 6 minutes, and build, test and the macOS build keep 240, 90
+and 60 (`//:buck2_farm_cases` holds every step to a bound under the job's, and
+the job's under the merge queue's 360). The build's 240 is for a saturated
+farm, on which a full merge-group build took over 150 minutes while it still
+progressed: 240 lets such a build finish and still ends a real stall.
 
 #### What the step checks after buck2
 
@@ -469,9 +472,11 @@ Loading the addon in `node` on a Mac stays with `npm.yml`'s macOS job after the 
   queues the actions and the step waits: `pr / check` is in progress (pending), not failed. The step's
   `timeout-minutes: 60` bounds that: past it the step fails and the check is red, which takes a queued
   pull request out of the merge queue (it is queued again after a re-run). So the macOS part holds a merge
-  at most 60 minutes past the Linux part, and never past the job's own bound of 330 minutes, which ends
-  the check red before the queue's 360. The bounds of the three long steps add up to 300 minutes (build
-  150, test 90, macOS 60); the other steps are seconds each.
+  at most 60 minutes past the Linux part, and never past the job's own bound of 350 minutes, which ends
+  the check red before the queue's 360. The bounds of the three long steps add up to 390 minutes (build
+  240, test 90, macOS 60), more than the job's 350; the other steps are seconds each. A very slow check
+  is ended by the job's bound, not by the sum of its steps' bounds, and that still ends it before the
+  queue's 360.
 - **How much it costs.** Measured on the farm (four Mac Studios, 32 cores each, 27 of them booked per Mac
   by the farm's pool: 108 Mac action slots), with `./buck2 build --target-platforms
   komira//tools/build/platforms:darwin-arm64` from a checkout of `main`:
@@ -2181,7 +2186,7 @@ PR_TITLE` and `squash_merge_commit_message: BLANK`. Why each:
   and rebuilds the ones behind it without it; it comes back only when it is queued
   again, after a fix. A check that has not reported after
   `check_response_timeout_minutes` (360, the most GitHub allows) counts as
-  failed; `pr / check` ends at its `timeout-minutes` of 330 first, so the queue
+  failed; `pr / check` ends at its `timeout-minutes` of 350 first, so the queue
   sees a red check, not a silence.
 - **A merge group builds for macOS too.** Its `pr / check` has the same
   [macOS part](#the-macos-part-of-the-check): the libraries of the set and of the Python harness tests
