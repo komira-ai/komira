@@ -17,6 +17,10 @@
 #     builder, so a grouped aggregation that outgrows the memory budget spills
 #     its group tables there instead of failing (`engine_execute`). It is not
 #     part of the host profile because it does not change the lowered plan;
+#   * `scan_kinds`, the resolvers of the open scan kinds this context can run
+#     (`register_scan_kind`); `engine_plan.run_plan_batch` learns and opens
+#     the scans of those kinds, and a context with none runs every plan as
+#     before;
 #   * `statements_parsed`, the number of SQL statements `run_sql` has started
 #     to parse on it. The plan door (`engine_plan.run_plan`) parses none, and
 #     its tests hold it to that by this count.
@@ -41,6 +45,10 @@ from async_rt.runtime.runtime import PerCoreAsyncRuntime
 from engine_runtime.engine_runtime_build import build_engine_runtime
 from engine_runtime.host_detect import detect_host_profile
 from host_profile.host_profile import HostProfile
+from morsel.scan_morsel_resolver import (
+    ErasedScanMorselResolver,
+    ScanMorselResolvers,
+)
 from parquet_footers.parquet_footers import ParquetFooters
 from sql.sql_catalog import SqlCatalog
 
@@ -74,6 +82,7 @@ struct EngineContext(Movable):
     var host_profile: HostProfile
     var runtime: PerCoreAsyncRuntime[NoopSink]
     var spill_directory: Optional[String]
+    var scan_kinds: ScanMorselResolvers
     var statements_parsed: Int
     """How many SQL statements `run_sql` has started to parse on this context,
     whether they then ran or were refused; 0 for a new context."""
@@ -121,7 +130,19 @@ struct EngineContext(Movable):
         self.tables = List[RegisteredTable]()
         self.footers = ParquetFooters()
         self.spill_directory = options.spill_directory
+        self.scan_kinds = ScanMorselResolvers()
         self.statements_parsed = 0
+
+    def register_scan_kind(
+        mut self, var resolver: ErasedScanMorselResolver
+    ) raises:
+        """Let this context run scans of `resolver`'s kind.
+
+        Raises:
+            `SCAN_KIND_ALREADY_REGISTERED` when the kind already has a
+            resolver here.
+        """
+        self.scan_kinds.register(resolver^)
 
     def begin_query(mut self):
         """Start a query: drop every footer the previous one cached."""

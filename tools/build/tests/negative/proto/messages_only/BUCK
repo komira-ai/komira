@@ -1,0 +1,15 @@
+load("@komira//tools/build/mojo:proto.bzl", "mojo_proto_library")
+
+# The control of ../../../functional/proto/messages_only (test 23): the same
+# svc.proto and the same `deps`, the message runtime alone, without
+# `messages_only`. The service's client is generated too, and it imports the
+# transport, so the package must fail to compile on `grpc`, which `deps` does
+# not name. A row of the self-test scenario
+# //tools/build/selftest:red_builds_proto; what it generates is checked by
+# tests//functional/proto/messages_only:svc_full_proto_client.
+mojo_proto_library(
+    name = "svc_full_proto",
+    srcs = ["svc/v1/svc.proto"],
+    visibility = ["//functional/proto/messages_only:"],
+    deps = ["//functional/proto:proto_codec"],
+)

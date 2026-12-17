@@ -12,19 +12,16 @@ Path("orders.csv").write_text(
     "5,Bo,west\n"
 )
 
-# SQL: DISTINCT for the values, count(DISTINCT ...) for how many there are.
-with komira.Session() as s:
-    s.register_csv("orders", "orders.csv")
-    values = s.sql("SELECT DISTINCT region FROM orders ORDER BY region")
-    print(values.to_arrow().to_pylist())
-    how_many = s.sql("SELECT count(DISTINCT region) AS regions FROM orders")
-    print(how_many.to_arrow().to_pylist())
-
 # pandas-shaped: keep the column, drop its duplicate rows, sort for a stable order.
 df = komira.read_csv("orders.csv")
-regions = df[["region"]].drop_duplicates().sort_values("region")
-print(regions.materialize().to_arrow().to_pylist())
+regions = df[["region"]].drop_duplicates()
+print(regions.sort_values("region").materialize().to_arrow().to_pylist())
 print(df.agg(regions=("region", "nunique")).materialize().to_arrow().to_pylist())
+
+# Or keep one whole row per value, then the column; and count the distinct rows.
+one_each = df.drop_duplicates(subset=["region"])[["region"]]
+print(one_each.sort_values("region").materialize().to_arrow().to_pylist())
+print(regions.agg(regions=("region", "size")).materialize().to_arrow().to_pylist())
 
 # polars-shaped: unique and n_unique.
 lf = pl.scan_csv("orders.csv")

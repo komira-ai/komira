@@ -42,6 +42,15 @@ from async_rt.reactor.socket_setup import (
 )
 
 from http_auth import AuthClock
+from websocket import (
+    WS_DECODE_ERROR,
+    WS_DECODE_FRAME,
+    WS_DECODE_NEED_MORE,
+    compute_accept_key,
+    decode_frame,
+    encode_close,
+    encode_pong,
+)
 
 from .relay_core import (
     RelayRegistry,
@@ -50,19 +59,7 @@ from .relay_core import (
     CONN_PHASE_CLOSING,
 )
 from .relay_service import Relay
-from .ws_handshake import (
-    compute_accept_key,
-    build_accept_response,
-    build_reject_response,
-)
-from .ws_frame import (
-    decode_frame,
-    encode_pong,
-    encode_close,
-    WS_DECODE_FRAME,
-    WS_DECODE_NEED_MORE,
-    WS_DECODE_ERROR,
-)
+from .ws_handshake import build_accept_response, build_reject_response
 
 
 # The most bytes read off one socket per iteration; a longer payload accumulates

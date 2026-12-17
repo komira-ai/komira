@@ -92,6 +92,7 @@ from plan_proto.plan import (
     WireColRef,
     WireCorrelatedSubquery,
     WireCseRefNode,
+    WireDateAdd,
     WireDistinctNode,
     WireExpr,
     WireExtract,
@@ -355,6 +356,12 @@ struct _Vocab(WireDecoder):
     def read_into_string_string_map(mut self, mut out: Dict[String, String]) raises:
         pass
 
+    def read_into_string_u32_map(mut self, mut out: Dict[String, UInt32]) raises:
+        pass
+
+    def read_into_string_u64_map(mut self, mut out: Dict[String, UInt64]) raises:
+        pass
+
     def read_into_string_i32_map(mut self, mut out: Dict[String, Int32]) raises:
         pass
 
@@ -424,6 +431,8 @@ def _fields_of(message: String) raises -> _Shape:
         return _vocabulary[WireWhen]()
     elif message == "WireAggFn":
         return _vocabulary[WireAggFn]()
+    elif message == "WireDateAdd":
+        return _vocabulary[WireDateAdd]()
     elif message == "WireExtract":
         return _vocabulary[WireExtract]()
     elif message == "WireMathFn":
