@@ -36,7 +36,8 @@
 #       column and the file: never a value.
 #   test_a_glob_a_list_and_a_missing_file_are_refused
 #       a glob is refused at bind by name, a list of files at parse (the
-#       tokenizer refuses its `[`), a path with no file at bind.
+#       tokenizer refuses the list `[...]` by name), a path with no file at
+#       bind.
 # =============================================================================
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -406,7 +407,12 @@ def test_a_glob_a_list_and_a_missing_file_are_refused() raises:
     var listed = _refusal(
         ctx, "SELECT * FROM read_avro(['a.avro', 'b.avro'])", STEP_PARSE
     )
-    assert_equal(listed, "SQL syntax error: unexpected character '['")
+    assert_equal(
+        listed,
+        "SQL not supported: a list `[...]`, such as the list of files of"
+        " `read_csv(['a.csv', 'b.csv'])`, is not implemented; name the files"
+        " with a glob pattern, as `read_csv('dir/*.csv')`",
+    )
     _ = _refusal(
         ctx,
         "SELECT * FROM read_avro('" + test_tmpdir() + "/absent.avro')",
