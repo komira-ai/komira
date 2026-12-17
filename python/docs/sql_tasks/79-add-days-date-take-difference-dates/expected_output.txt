@@ -5,6 +5,13 @@ id	month	day	days
 2	2	27	3
 3	3	5	0
 4	12	30	4
+id	week_on_day	next_month	next_month_day
+1	6	2	28
+2	5	3	27
+3	12	4	5
+4	6	1	30
+id
+4
 id
 2
 3

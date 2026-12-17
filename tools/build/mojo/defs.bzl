@@ -28,6 +28,7 @@ staged source directory can never shadow a package.
 load("@prelude//linking:link_info.bzl", "LinkStrategy", "MergedLinkInfo", "create_merged_link_info_for_propagation")
 load(":providers.bzl", "MojoInfo", "MojoPkgTSet", "mojo_pkg_children", "MojoProgramInfo", "MojoRunnableInfo", "MojoToolchainInfo", "welded_tests_info")
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
+load("@komira//tools/build/docs_readmes:defs.bzl", "docs_readmes_for")
 load("@komira//tools/build/package:conda.bzl", "conda_package")
 load(":coverage.bzl", "COVERAGE_ATTRS", "COVERAGE_SHARED_LIB_ATTRS", "COVERAGE_TEST_ATTRS", "coverage_gate", "coverage_kwargs", "coverage_link_dir", "coverage_readme", "coverage_run", "coverage_branch_of", "coverage_shared_lib", "coverage_shared_lib_macro", "coverage_sub_targets", "coverage_test", "coverage_test_kwargs")
 load(":test_deps.bzl", "check_test_deps", "test_c_link", "test_closure")
@@ -51,6 +52,7 @@ load(":test_limit.bzl", "HANG_LIMIT_ATTRS", "TEST_LIMIT_ATTRS", "deadline_flags"
 load("@komira//tools/build/rerun:rerun.bzl", "RERUN_ATTRS", "rerun_env", "rerun_info")
 load(":compile.bzl", _TOOLCHAIN_ATTR = "toolchain_attr", _build_executable = "build_executable", _c_link = "c_link", _check_deps = "check_deps", _dep_closure = "dep_closure", _dirname = "dirname", _join = "join", _link_tail = "link_tail", _main_src = "main_src", _stem = "stem", _toolchain = "toolchain", _mojo_compile_cmd = "mojo_compile_cmd", _mojo_precompile_cmd = "mojo_precompile_cmd")
 load(":shared_lib.bzl", _mojo_shared_lib_rule = "mojo_shared_lib_rule")
+load(":static.bzl", "STATIC_ATTRS", "static_link", "static_refusal")
 load("@komira//tools/build/bench_salt:bench_salt.bzl", "salted")
 
 # Re-exported: other files and BUCK files load these names from here.
@@ -341,19 +343,24 @@ def _library_impl(ctx):
 # dynamic action, which compiles and runs each example (the convention and
 # the gate are described there).
 
-def _readme_test_impl(actions, label, gate_label, examples, package, src, marker, objects, owner, tc, closure, opt_level, link_tail, env_args, rerun, hang_flags):
+def _readme_test_impl(actions, label, gate_label, examples, package, programs, src, marker, objects, owner, tc, closure, opt_level, link_tail, env_args, rerun, hang_flags):
     lines = [x.strip() for x in examples.read_string().split("\n") if x.strip()]
     if not lines:
         actions.write(marker, "NO EXAMPLE {}: no ```mojo example, so nothing was compiled or run\n".format(gate_label))
         actions.copied_dir(objects, {})
+        actions.copied_dir(programs, {})
         return []
     shim = struct(actions = actions, label = label)
     markers = []
     built = {}
+    # Each example's program and its build, which `:docs_readmes` runs (tools/build/docs_readmes, shim.zig).
+    gate = {}
     for line in lines:
         stem = "readme_{}_{}".format(package, line)
         program = src.project(stem + ".mojo")
         exe = _build_executable(shim, tc, "tests/readme/bin/" + stem, [program], program, [closure], opt_level, "mojo_build_test", "readme_" + line, None, link_extra = link_tail)
+        gate[stem + ".mojo"] = program
+        gate[stem] = exe
         if owner:
             built[stem + ".o"] = _build_executable(shim, tc, "tests/readme/obj/" + stem + ".o", [program], program, [closure], opt_level, "mojo_readme_object", "readme_" + line, None, emit_object = True)
         root, staged = _test_root(shim, "tests/readme/root/" + line, exe, {})
@@ -374,6 +381,7 @@ def _readme_test_impl(actions, label, gate_label, examples, package, src, marker
         category = "mojo_readme_join",
     )
     actions.copied_dir(objects, built)
+    actions.copied_dir(programs, gate)
     return []
 
 _readme_test = dynamic_actions(
@@ -389,6 +397,7 @@ _readme_test = dynamic_actions(
         "marker": dynattrs.output(),
         "opt_level": dynattrs.value(str),
         "package": dynattrs.value(str),
+        "programs": dynattrs.output(),
         "rerun": dynattrs.value(dict[str, str]),
         "objects": dynattrs.output(),
         "owner": dynattrs.value(bool),
@@ -504,7 +513,45 @@ def _shared(ctx, tc, levels, defines_seen):
     srcs = ctx.attrs.srcs if main in ctx.attrs.srcs else ctx.attrs.srcs + [main]
     return _build_executable(ctx, tc, "shared/lib{}.so".format(ctx.label.name), srcs, main, _dep_closure(ctx), ctx.attrs.optimization_level, "mojo_build_shared", None, _c_link(ctx), shared = True, defines = _exe_defines(ctx, True), levels = levels, define_record = defines_seen)
 
+def _static_binary_impl(ctx):
+    # `static = True` (static.bzl): the program's object, linked against musl
+    # and the static runtime. No `[shared]` and no lib/: the runnable
+    # directory holds the binary (and its `helpers`) only.
+    levels = {}
+    defines_seen = {}
+    tc = _toolchain(ctx)
+    triple = static_refusal(ctx, tc)
+    main = _main_src(ctx)
+    srcs = ctx.attrs.srcs if main in ctx.attrs.srcs else ctx.attrs.srcs + [main]
+    _check_deps(ctx)
+    obj = _build_executable(ctx, tc, "static/{}.o".format(ctx.label.name), srcs, main, _dep_closure(ctx), ctx.attrs.optimization_level, "mojo_build_static", None, None, defines = _exe_defines(ctx, True), levels = levels, emit_object = True, define_record = defines_seen)
+    exe, specs = static_link(ctx, tc, triple, obj)
+    name = exe.basename
+    run_dir = ctx.actions.copied_dir(ctx.label.name + ".runnable", {name: exe} | helper_files(ctx, name))
+    command = cmd_args(run_dir.project(name), hidden = run_dir)
+    run_check, validation = _run_check(ctx, tc, command)
+    for v in validation:
+        specs = specs + v.validations
+    return [
+        DefaultInfo(
+            default_output = exe,
+            sub_targets = {
+                "object": [DefaultInfo(default_output = obj)],
+                "run_check": [DefaultInfo(default_output = run_check)],
+                "runnable": [DefaultInfo(default_output = run_dir), RunInfo(args = command)],
+            } | program_sbom(ctx, _dep_closure(ctx), _c_link(ctx)),  # sbom.bzl
+        ),
+        RunInfo(args = command),
+        MojoRunnableInfo(binary = name, command = command, run_dir = run_dir),
+        MojoOptLevelInfo(levels = levels),
+        MojoDefinesInfo(defines = defines_seen),
+        ValidationInfo(validations = specs),
+        rerun_info(ctx),
+    ]
+
 def _binary_impl(ctx):
+    if ctx.attrs.static:
+        return _static_binary_impl(ctx)
     levels = {}
     defines_seen = {}
     tc, exe = _executable(ctx, "mojo_build", levels, True, defines_seen)
@@ -518,7 +565,7 @@ def _binary_impl(ctx):
                 "shared": [DefaultInfo(default_output = shared)],
                 "run_check": [DefaultInfo(default_output = run_check)],
                 "runnable": [DefaultInfo(default_output = run_dir), RunInfo(args = command)],
-            } | program_sbom(ctx, _dep_closure(ctx)),  # sbom.bzl
+            } | program_sbom(ctx, _dep_closure(ctx), _c_link(ctx)),  # sbom.bzl
         ),
         RunInfo(args = command),
         MojoRunnableInfo(binary = exe.basename, command = command, run_dir = run_dir),
@@ -537,7 +584,7 @@ _EXECUTABLE_ATTRS = {
 
 mojo_binary_rule = rule(
     impl = _binary_impl,
-    attrs = _EXECUTABLE_ATTRS | BINARY_DEFINE_ATTRS | HELPER_ATTRS | RUNS_ON_ATTRS | SBOM_ATTRS | {
+    attrs = _EXECUTABLE_ATTRS | BINARY_DEFINE_ATTRS | HELPER_ATTRS | RUNS_ON_ATTRS | SBOM_ATTRS | STATIC_ATTRS | {
         "optimization_level": attrs.string(default = SHIPPED_OPT_LEVEL),
         # When set, `[run_check]` fails unless the binary's stdout equals this;
         # it is then a validation, run by every build holding the binary.
@@ -627,6 +674,8 @@ def _mojo_library(**kwargs):
     mutation_kwargs(kwargs)
     native_reach_kwargs(kwargs)
     mojo_library_rule(**kwargs)
+    # docblocks over the README, held to its gate (tools/build/docs_readmes).
+    docs_readmes_for(kwargs["name"], kwargs.get("readme"), kwargs.get("readme_examples"))
     if kwargs.get("conda", True):
         name = kwargs["name"]
         conda_package(

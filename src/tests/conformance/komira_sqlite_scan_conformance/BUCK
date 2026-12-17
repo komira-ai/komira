@@ -1,0 +1,119 @@
+load("@komira//tools/build/mojo:defs.bzl", "mojo_binary", "mojo_library")
+load("@komira//tools/build/sql:defs.bzl", "sql_oracle")
+load(":cases.bzl", "CASES")
+load(":types_database.bzl", "sqlite_database")
+
+# Test-only: komira's SQLite table reader (db_source_sqlite) against the
+# answers of the pinned DuckDB's sqlite_scanner extension, over one table with
+# a column for every row of the declared-type table of
+# docs/design/database_source.md.
+#
+#   :types_writer    the program (runner/main.mojo) that writes types.db
+#                    through db_sqlite's SqliteDatabase: the table `t`, five
+#                    rows (ordinary values, limits, NULLs, the empty string,
+#                    text holding a TAB, a line feed and quotes)
+#   :types_database  that program as a build action; the file it writes is a
+#                    sub-target (`[types.db]`, types_database.bzl)
+#   :answers         oracle/cases.sql run by the pinned DuckDB with its
+#                    sqlite_scanner extension loaded (`extensions` of
+#                    sql_oracle) over the staged file: types.tsv (DuckDB's type
+#                    of each column), values.tsv and blobs.tsv
+#
+#   test_sqlite_scan_parity  the type komira reads each column as against
+#                            DuckDB's, and each value against DuckDB's text
+#
+# The checks are in the test (the library has no code of its own), so the test
+# is its own action. Nothing depends on this package.
+mojo_binary(
+    name = "types_writer",
+    srcs = ["runner/main.mojo"],
+    main = "runner/main.mojo",
+    deps = [
+        "//src/async_rt:async_rt",
+        "//src/db:db",
+        "//src/db_sqlite:db_sqlite",
+    ],
+)
+
+sqlite_database(
+    name = "types_database",
+    outputs = {"types.db": "types.db"},
+    writer = ":types_writer",
+)
+
+sql_oracle(
+    name = "answers",
+    srcs = ["oracle/cases.sql"],
+    extensions = [
+        "komira//third_party/duckdb:sqlite_scanner_extension[sqlite_scanner.duckdb_extension]",
+    ],
+    inputs = {"types.db": ":types_database[types.db]"},
+    outputs = [c + ".tsv" for c in CASES],
+)
+
+_PARITY_DATA = {
+    "cases.sql": "oracle/cases.sql",
+    "types.db": ":types_database[types.db]",
+}
+
+_PARITY_DATA.update({c + ".tsv": ":answers[" + c + ".tsv]" for c in CASES})
+
+mojo_library(
+    name = "komira_sqlite_scan_conformance",
+    srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo", "runner/**/*.mojo"]),
+    # The full transitive closure of the Mojo libraries the test builds on
+    # (db_source_sqlite's, morsel's and db_sqlite's, and the plan harness).
+    deps = [
+        "//src/arrow:arrow",
+        "//src/arrow_ipc:arrow_ipc",
+        "//src/async_api:async_api",
+        "//src/async_rt:async_rt",
+        "//src/atomic_alias:atomic_alias",
+        "//src/awslc:awslc",
+        "//src/byte_buffer:byte_buffer",
+        "//src/clock:clock",
+        "//src/column_kernels:column_kernels",
+        "//src/compression:compression",
+        "//src/containers:containers",
+        "//src/counters:counters",
+        "//src/crypto:crypto",
+        "//src/datetime:datetime",
+        "//src/db:db",
+        "//src/db_source:db_source",
+        "//src/db_source_sqlite:db_source_sqlite",
+        "//src/db_sqlite:db_sqlite",
+        "//src/dynamic_filter:dynamic_filter",
+        "//src/encoding:encoding",
+        "//src/exec_types:exec_types",
+        "//src/hashing:hashing",
+        "//src/host_probe:host_probe",
+        "//src/http_client:http_client",
+        "//src/http_core:http_core",
+        "//src/join_assembly:join_assembly",
+        "//src/json:json",
+        "//src/libc:libc",
+        "//src/log:log",
+        "//src/lz4:lz4",
+        "//src/metrics:metrics",
+        "//src/morsel:morsel",
+        "//src/name_registry:name_registry",
+        "//src/net:net",
+        "//src/physical_plan:physical_plan",
+        "//src/plan_expr:plan_expr",
+        "//src/plan_ir:plan_ir",
+        "//src/plan_stats:plan_stats",
+        "//src/scalar_arithmetic:scalar_arithmetic",
+        "//src/scan_source:scan_source",
+        "//src/simd_ops:simd_ops",
+        "//src/spsc_ring:spsc_ring",
+        "//src/tests/helpers/komira_plan_harness:komira_plan_harness",
+        "//src/trace:trace",
+        "//src/uuid:uuid",
+        "//src/zlib:zlib",
+        "//tools/build/mojo/runtime_paths:runtime_paths",
+    ],
+    conda = False,
+    test_srcs = ["tests/test_sqlite_scan_parity.mojo"],
+    test_data = {"tests/test_sqlite_scan_parity.mojo": _PARITY_DATA},
+    visibility = ["PUBLIC"],
+)
