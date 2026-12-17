@@ -5,15 +5,16 @@
 //! what it wrote on the farm (//node/docs/tasks:install_from_npmjs and its macOS twin): the examples run against
 //! the bytes npmjs.com serves for that version, before the promotion moves `latest` to it.
 //!
-//! The registry serves a version some minutes after its publish, so first the fetch waits as the smoke does
-//! (`smoke.waitForRegistry`): every package of the set is asked for with `npm view <name>@<version> version`
-//! every `delay_ms`, for at most `wait_ms` (10 minutes unless the cases give another bound), until each has
-//! answered with the set's version; one that has not by then is refused, naming it and npm's last answer, and
-//! nothing is downloaded. Then, for each package of the set, in the set's order,
-//! `npm pack <name>@<version> --pack-destination <work>/packed` in `<work>`: npm asks the registry for the name,
-//! resolves the exact version (not a tag: the staged version is not `latest` yet) and downloads its tarball,
-//! holding it to the registry's `dist.integrity` itself. The command is tried up to `attempts` times, `delay_ms`
-//! apart, should the registry still lag for the download after it answered `npm view`. Then the
+//! The registry serves a version some minutes after its publish, and can list it before its tarball answers, so
+//! first the fetch waits as the smoke does (`smoke.waitForRegistry`): every package of the set is asked for with
+//! `npm view <name>@<version> version` and then, once listed, its tarball with `npm pack <name>@<version>
+//! --dry-run` (an npm cache of its own, nothing written), every `delay_ms`, for at most `wait_ms` (10 minutes
+//! unless the cases give another bound), until each has answered both; one that has not by then is refused,
+//! naming it and npm's last answer, and nothing is downloaded. Then, for each package of the set, in the set's
+//! order, `npm pack <name>@<version> --pack-destination <work>/packed` in `<work>`: npm asks the registry for the
+//! name, resolves the exact version (not a tag: the staged version is not `latest` yet) and downloads its
+//! tarball, holding it to the registry's `dist.integrity` itself. The command is tried up to `attempts` times,
+//! `delay_ms` apart, should a download still fail after the wait's own one passed. Then the
 //! file npm wrote, `<file>` of the set, must have the set's SHA-256 and integrity: the registry serves the bytes
 //! that were built and tested before the publish. Only when every package held is anything written to `out`:
 //! each tarball under its set name. `out` must not exist or be empty, and so must `work`.

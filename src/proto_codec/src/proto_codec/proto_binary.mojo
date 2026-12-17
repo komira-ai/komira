@@ -949,6 +949,42 @@ struct PbDecoder(WireDecoder):
                 sub.skip()
         out[k] = val
 
+    def read_into_string_u32_map(
+        mut self, mut out: Dict[String, UInt32]
+    ) raises:
+        var sub = self._entry_decoder()
+        var k = String("")
+        var val = UInt32(0)
+        while True:
+            var key = sub.next_field()
+            if key.end:
+                break
+            if key.field_no == 1:
+                k = sub.read_string()
+            elif key.field_no == 2:
+                val = sub.read_u32()
+            else:
+                sub.skip()
+        out[k] = val
+
+    def read_into_string_u64_map(
+        mut self, mut out: Dict[String, UInt64]
+    ) raises:
+        var sub = self._entry_decoder()
+        var k = String("")
+        var val = UInt64(0)
+        while True:
+            var key = sub.next_field()
+            if key.end:
+                break
+            if key.field_no == 1:
+                k = sub.read_string()
+            elif key.field_no == 2:
+                val = sub.read_u64()
+            else:
+                sub.skip()
+        out[k] = val
+
     def read_into_string_i32_map(
         mut self, mut out: Dict[String, Int32]
     ) raises:
