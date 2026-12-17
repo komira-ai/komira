@@ -723,9 +723,10 @@ def test_every_name_in_the_module_table_raises_its_message_on_the_module():
         "get_dummies",
         "merge_ordered",
         "read_orc",
-        "to_datetime",
         "to_numeric",
     ]
+    # to_datetime is a verb (komira/_series_dates.py), not a refusal.
+    assert "to_datetime" not in _refusals.MODULE and callable(komira.to_datetime)
     for name, message in _refusals.MODULE.items():
         check_refused(komira, name, message.format(name=name), "module")
     check_refused(komira, "Index", "komira frames have no index", "module")
@@ -961,6 +962,7 @@ FRAME_MODULES = (
     "_cast.py",
     "_conditional.py",
     "_cut.py",
+    "_dates.py",
     "_display.py",
     "_fills.py",
     "_floor.py",
@@ -973,6 +975,7 @@ FRAME_MODULES = (
     "_replace.py",
     "_resample.py",
     "_series.py",
+    "_series_dates.py",
     "_unpivot.py",
     "_verbs.py",
     "_windows.py",
@@ -986,6 +989,7 @@ ALLOWED_IMPORTS = {
     ".:_accessors",
     ".:_cast",
     ".:_conditional",  # komira/_series.py: where, mask, case_when and between
+    ".:_dates",  # komira/_series_dates.py and komira/_accessors.py: the date lowering both skins share
     ".:_display",  # komira/_display.py: escapes HTML and formats a result's rows
     ".:_fills",  # komira/_series.py: ffill, bfill and interpolate
     ".:_floor",  # komira/_series.py: // and %
@@ -997,6 +1001,7 @@ ALLOWED_IMPORTS = {
     ".:_refusals",
     ".:_replace",  # komira/_replace.py: DataFrame.replace and Series.replace
     ".:_resample",  # komira/_resample.py: DataFrame.resample builds the bucket and a GroupBy
+    ".:_series_dates",  # komira/_series.py: date and timestamp arithmetic
     ".:_text",  # komira/_text.py: the whitespace and escapes of the strip and split verbs
     ".:_verbs",
     ".:_windows",
@@ -1040,6 +1045,7 @@ ALLOWED_IMPORTS = {
     "collections.abc:Callable",
     "collections.abc:Mapping",
     "collections.abc:Sequence",  # komira/_display.py: escapes HTML and formats a result's rows
+    "datetime",  # komira/_dates.py: literal dates, datetimes and timedeltas
     "hashlib",
     "html",  # komira/_display.py: escapes HTML and formats a result's rows
     "math",  # komira/_replace.py: NaN tests

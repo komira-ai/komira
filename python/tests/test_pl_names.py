@@ -48,6 +48,7 @@ PUBLIC = [
     "col",
     "concat",
     "concat_str",
+    "from_epoch",
     "len",
     "lit",
     "scan_csv",
@@ -99,8 +100,8 @@ GROUPBY_TABLE = {
 }
 
 DT_TABLE = {
-    name: ".dt.{}() is not supported yet: komira.pl's dt has truncate(every); "
-    "the pandas-shaped frame's .dt has the date parts".format(name)
+    name: ".dt.{}() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), "
+    "total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts".format(name)
     for name in ("year", "quarter", "month", "day", "weekday", "ordinal_day", "hour", "minute", "second")
 }
 

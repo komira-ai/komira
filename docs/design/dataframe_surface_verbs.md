@@ -114,18 +114,28 @@ polars-shaped (`kpl`):
 
 ### `cast`
 
-Plan: `EXPR_CAST`.
+Plan: `EXPR_CAST`. The date and timestamp verbs below are relabelling casts between int64 and a
+date, timestamp or duration, over integer arithmetic, with the text read by `regexp_extract`
+(python/komira/_dates.py); a text that does not match fails the query through the strict cast of
+a message, or is null when the verb is told not to be strict.
 
 Engine today: in its node.
 
 pandas-shaped (`km`):
 
 - `df.astype(dtype or {col: dtype})`
+- `km.to_datetime(s, format=...)` of text, ISO 8601 when no format, `errors="coerce"` for null
+- `km.to_datetime(s, unit=...)` of integer counts
 - `s.astype(dtype)`
 
 polars-shaped (`kpl`):
 
 - `expr.cast(dtype)`
+- `expr.dt.epoch(time_unit)`
+- `expr.str.strptime(dtype, format)`, `dtype` a pyarrow date32 or timestamp
+- `expr.str.to_date(format)`
+- `expr.str.to_datetime(format, time_unit=...)`
+- `kpl.from_epoch(column, time_unit)`
 
 ### `computed_column`
 
@@ -145,6 +155,7 @@ pandas-shaped (`km`):
 - `df["x"] = ...`
 - `isnull`, the alias of `isna`
 - `notnull`, the alias of `notna`
+- `s.dt.days` and `s.dt.total_seconds()` of a duration
 - `s.isna()`
 - `s.notna()`
 - `s.replace`
@@ -156,7 +167,9 @@ pandas-shaped (`km`):
 - operator `**` (not built)
 - operator `*`
 - operator `+`
+- operator `+` and `-` of a date or a timestamp and a `datetime.timedelta`
 - operator `-`
+- operator `-` of two dates or two timestamps of one unit, a duration
 - operator `//`
 - operator `/`
 - unary `-`
@@ -165,6 +178,7 @@ polars-shaped (`kpl`):
 
 - `&`
 - `abs`
+- `expr.dt.total_days()` and `expr.dt.total_seconds()` of a Duration
 - `fill_nan` (not built)
 - `fill_null`
 - `is_nan` (not built)
@@ -181,7 +195,9 @@ polars-shaped (`kpl`):
 - operator `**` (not built)
 - operator `*`
 - operator `+`
+- operator `+` and `-` of a Date or a Datetime and a `datetime.timedelta`
 - operator `-`
+- operator `-` of two Dates or two Datetimes of one unit, a Duration
 - operator `//`
 - operator `/`
 - unary `-`
@@ -821,6 +837,7 @@ Engine today: in its node.
 
 pandas-shaped (`km`):
 
+- `s.dt.date`
 - `s.dt.day`
 - `s.dt.dayofweek`
 - `s.dt.dayofyear`
@@ -1097,7 +1114,6 @@ A verb that does exist but refuses some arguments, or an unordered frame, is not
 | `MultiIndex` | `komira frames have no index` |
 | `NamedAgg` | `use a tuple: agg(out=("column", "func"))` |
 | `RangeIndex` | `komira frames have no index` |
-| `to_datetime` | `komira.<name>() is not supported; cast a column with s.astype(...)` |
 | `to_numeric` | `komira.<name>() is not supported; cast a column with s.astype(...)` |
 
 ### Module `komira.pl`
@@ -1200,23 +1216,23 @@ scan), the second points at `Session.register` of a table pyarrow reads.
 | `apply` | `Expr` | `Expr.apply is not a polars verb; use map_elements(f, return_dtype=...)` |
 | `cache` | `LazyFrame` | `.<name>() is not supported: komira runs a plan only at .collect()` |
 | `collect_async` | `LazyFrame` | `.<name>() is not supported: komira runs a plan only at .collect()` |
-| `day` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every); the pandas-shaped frame's .dt has the date parts` |
+| `day` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts` |
 | `explode` | `LazyFrame` | `.<name>() is not supported yet: the plan has no node for it` |
 | `fetch` | `LazyFrame` | `a LazyFrame is a plan: run it with .collect(), then convert the Result` |
 | `first` | `Expr`, `LazyGroupBy` | `.<name>() is not supported yet; use .min() or .max() of an ordered key` |
-| `hour` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every); the pandas-shaped frame's .dt has the date parts` |
+| `hour` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts` |
 | `last` | `Expr`, `LazyGroupBy` | `.<name>() is not supported yet; use .min() or .max() of an ordered key` |
 | `materialize` | `LazyFrame` | `.materialize() is the pandas-shaped skin's word; this frame runs at .collect()` |
-| `minute` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every); the pandas-shaped frame's .dt has the date parts` |
-| `month` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every); the pandas-shaped frame's .dt has the date parts` |
-| `ordinal_day` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every); the pandas-shaped frame's .dt has the date parts` |
+| `minute` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts` |
+| `month` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts` |
+| `ordinal_day` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts` |
 | `profile` | `LazyFrame` | `.<name>() is not supported: komira runs a plan only at .collect()` |
-| `quarter` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every); the pandas-shaped frame's .dt has the date parts` |
-| `second` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every); the pandas-shaped frame's .dt has the date parts` |
+| `quarter` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts` |
+| `second` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts` |
 | `sort_by` | `Expr` | `Expr.sort_by() is not supported: the plan carries no order inside an expression; sort the frame instead` |
 | `to_arrow` | `LazyFrame` | `a LazyFrame is a plan: run it with .collect(), then convert the Result` |
 | `to_pandas` | `LazyFrame` | `a LazyFrame is a plan: run it with .collect(), then convert the Result` |
 | `to_polars` | `LazyFrame` | `a LazyFrame is a plan: run it with .collect(), then convert the Result` |
-| `weekday` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every); the pandas-shaped frame's .dt has the date parts` |
+| `weekday` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts` |
 | `with_column` | `LazyFrame` | `with_column() is not a polars verb; use with_columns()` |
-| `year` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every); the pandas-shaped frame's .dt has the date parts` |
+| `year` | `ExprDateTimeNameSpace` | `.dt.<name>() is not supported yet: komira.pl's dt has truncate(every), epoch(time_unit), total_days() and total_seconds(); the pandas-shaped frame's .dt has the date parts` |
