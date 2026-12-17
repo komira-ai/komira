@@ -437,6 +437,7 @@ def test_the_source_scan_reads_every_file_of_komira_pl():
         "_schema.py",
         "_scope.py",
         "_sink.py",
+        "_struct.py",
         "_types.py",
         "_window.py",
     ], names

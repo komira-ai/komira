@@ -8,10 +8,10 @@ error. Nothing here holds a pointer.
 
 - `register_parquet`: bind Parquet files (one file, a glob or a directory)
   into a session's engine under a name, after reading their footers.
-- `register_csv`, `register_json`: bind a CSV or newline-delimited JSON
-  file, or every file a glob pattern matches, into a session's engine under
-  a name, schema inferred now across the files, as `read_csv` and
-  `read_json` bind it.
+- `register_csv`, `register_json`: bind a CSV or JSON (JSON Lines or an
+  array of records) file, or every file a glob pattern matches, into a
+  session's engine under a name, schema inferred now across the files, as
+  `read_csv` and `read_json` bind it.
 - `register_arrow`: bind a table already in memory (what
   `komira_register_arrow_stream` drained from an Arrow C stream) into a
   session's engine under a name, replacing a table of that name;
@@ -24,7 +24,8 @@ error. Nothing here holds a pointer.
   `WireParquetSource` bytes: the sorted files, their schema and the Hive
   partition columns a `KOMIRA_HIVE_*` mode asks for.
 - `csv_binding_bytes`, `json_binding_bytes`: the whole `WireScanBinding` of a
-  CSV or newline-delimited JSON file, schema inferred from a bounded prefix.
+  CSV or JSON (JSON Lines or an array of records) file, schema inferred from
+  a bounded prefix.
 - `arrow_binding_bytes`: the whole `WireScanBinding` of an Arrow IPC file (the
   File format, `ARROW1` magic), its schema read from the footer at exact
   types and its codec spelling from the first record batch.
@@ -87,8 +88,7 @@ from sql.sql_tvf_bind import (
     csv_files_schema,
     csv_tvf_schema,
     json_file_sources,
-    json_files_schema,
-    json_tvf_schema,
+    json_files_bind,
 )
 from sql.sql_tvf_files import CSV_GLOB_NO_MATCH, JSON_GLOB_NO_MATCH, tvf_files
 from sql.sql_url_path import refuse_url_path
@@ -189,8 +189,8 @@ def register_csv(
 
 
 def register_json(mut session: Session, name: String, path: String) raises:
-    """Bind the newline-delimited JSON file at `path`, or every file the
-    pattern `path` matches, into `session`'s engine as the table `name`.
+    """Bind the JSON file at `path` (JSON Lines, or one array of records), or
+    every file the pattern `path` matches, into `session`'s engine as the table `name`.
 
     `path` is one file or a pattern, as for `register_csv`. The table is the
     scan `read_json` builds for the same name (for one file,
@@ -298,13 +298,13 @@ def _csv_sources(
 
 
 def _json_sources(path: String) raises -> List[SourceVariant]:
-    """The sources of the newline-delimited JSON files `path` names (one file,
-    or every file a pattern matches, sorted), as `read_json` binds them: one
-    schema inferred across the files' leading records, and each file's mtime
-    as its snapshot."""
+    """The sources of the JSON files `path` names (one file, or every file a
+    pattern matches, sorted), as `read_json` binds them: each file JSON Lines
+    or one array of records, one schema inferred across the files' leading
+    records, and each file's mtime as its snapshot."""
     var files = tvf_files(path, JSON_GLOB_NO_MATCH)
-    var schema = json_files_schema(files)
-    return json_file_sources(files, schema)
+    var bound = json_files_bind(files)
+    return json_file_sources(files, bound)
 
 
 def _csv_source(
@@ -319,11 +319,11 @@ def _csv_source(
 
 
 def _json_source(path: String) raises -> SourceVariant:
-    """The source of the one newline-delimited JSON file `path`, as
-    `read_json` binds it."""
+    """The source of the one JSON file `path` (JSON Lines, or one array of
+    records), as `read_json` binds it."""
     var files = List[String]()
     files.append(path.copy())
-    var sources = json_file_sources(files, json_tvf_schema(path))
+    var sources = json_file_sources(files, json_files_bind(files))
     return sources.pop(0)
 
 
@@ -431,7 +431,8 @@ def csv_binding_bytes(
 
 
 def json_binding_bytes(path: String) raises -> List[UInt8]:
-    """The `WireScanBinding` of the newline-delimited JSON file at `path`.
+    """The `WireScanBinding` of the JSON file at `path`: JSON Lines, or one
+    array of records (then the binding's `format` param is "array").
 
     The schema is inferred from the leading records (a bounded prefix, cut at
     the last complete line).

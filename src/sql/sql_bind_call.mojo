@@ -151,6 +151,13 @@ def _bind_scalar_call(sx: SqlExpr, schema: Schema, scope: BindScope, catalog: Sq
             "SQL bind error: aggregate function '" + sx.text
             + "' is not allowed in this position"
         )
+    if sx.text == "unnest":
+        raise Error(
+            "SQL not supported: unnest() outside the SELECT list. Only"
+            " `SELECT unnest(s) FROM t` over a STRUCT column is built; an"
+            " unnest of a LIST, or an unnest inside an expression, WHERE or"
+            " another clause, needs a plan node this engine does not have"
+        )
     var spec = sql_scalar_fn_spec(sx.text)
     if not spec.lowers_to_a_node:
         # The UDF resolution step. The condition is `not

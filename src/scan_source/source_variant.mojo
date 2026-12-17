@@ -679,9 +679,9 @@ def _json_binding(var json: JsonSource) -> ScanBinding:
     and dropping their argument instead routes a row-major JSONL file at the
     column executor.
 
-    THE PARAMS ARE EXACTLY WHAT THE KIND HAS, AND NOTHING MORE — just `path`.
-    `JsonSource` is `AvroSource`'s closest sibling (identical fold, identical
-    field set) and takes the identical param set. Specifically NOT params:
+    THE PARAMS ARE EXACTLY WHAT THE KIND HAS — `path`, and `format` = "array"
+    only for a file that is one JSON array (absent, as in every older binding,
+    for JSON Lines; folded only then). Specifically NOT params:
 
       * `estimated_rows`. `JsonSource.estimate_rows()` returns -1
         unconditionally (a real count needs a full structural-index scan), and
@@ -700,6 +700,8 @@ def _json_binding(var json: JsonSource) -> ScanBinding:
     var fp = json.fingerprint()
     var params = ScanParams()
     params.put_str(String("path"), String(json.path))
+    if json.is_array:
+        params.put_str(String("format"), String("array"))
     return ScanBinding(
         kind_id=scan_kind_id(String(SCAN_KIND_NAME_JSON)),
         kind_name=String(SCAN_KIND_NAME_JSON),
@@ -750,11 +752,9 @@ def json_scan_identity_corpus() -> ScanIdentityCorpus:
     """The JSON kind's statement of what makes two of its scans different.
 
     ONE ENTRY PER INPUT `JsonSource.fingerprint()` FOLDS. `json_source.mojo`
-    folds exactly two things — the `path` (its LENGTH and its BYTES,
-    which one entry covers, since no two paths of different length share their
-    bytes) and `_mtime_ns`. The SCHEMA is not folded, so there is no schema
-    entry: a corpus that varied something the fingerprint cannot see would be
-    testing core against itself.
+    folds the `path` (LENGTH and BYTES: one entry), `_mtime_ns` and `is_array`
+    (when True). The SCHEMA is not folded, so there is no schema entry: a
+    corpus varying what the fingerprint cannot see tests core against itself.
 
     ⚠ THE `mtime` ENTRY is the one a plan-text-only fold would miss: two mtimes
     of one path with EQUAL `structural_hash`. Deleting the entry would delete
@@ -767,18 +767,17 @@ def json_scan_identity_corpus() -> ScanIdentityCorpus:
     var c = ScanIdentityCorpus(json_scan_descriptor())
     c.add(String("baseline"), _json_binding(_json_corpus_source(String("/t/a.json"), UInt64(0))))
     c.add(String("path"), _json_binding(_json_corpus_source(String("/t/b.json"), UInt64(0))))
-    c.add(
-        String("mtime"),
-        _json_binding(_json_corpus_source(String("/t/a.json"), UInt64(1700000000))),
-    )
+    var mt = _json_corpus_source(String("/t/a.json"), UInt64(1700000000))
+    c.add(String("mtime"), _json_binding(mt^))
+    c.add(String("array"), _json_binding(_json_corpus_source(String("/t/a.json"), UInt64(0), True)))
     return c^
 
 
-def _json_corpus_source(var path: String, mtime_ns: UInt64) -> JsonSource:
+def _json_corpus_source(var path: String, mtime_ns: UInt64, is_array: Bool = False) -> JsonSource:
     """Corpus fixture only. The SCHEMA is deliberately empty: `schema` is not an
     input `JsonSource.fingerprint()` folds, and a corpus that varied something
     the fingerprint cannot see would be testing core against itself."""
-    return JsonSource(path^, Schema(), mtime_ns=mtime_ns)
+    return JsonSource(path^, Schema(), mtime_ns=mtime_ns, is_array=is_array)
 
 
 def _arrow_binding(var arrow: ArrowSource, var codec: String) -> ScanBinding:
