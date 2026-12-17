@@ -69,12 +69,11 @@ _docs_readmes = rule(
     },
 )
 
-def docs_readmes_for(lib, readme, listed):
+def docs_readmes_for(lib, readme):
     """Declares `:docs_readmes` for the library `lib` (its target name) of this package, whose README is `readme` (None
-    without one) and whose README example files are `listed` (None for an inline README): only for a package of komira's
-    src/ with an inline README. A source-first README is not plain Markdown yet, and a package outside src/ (a fixture of
-    tools/build, the tests cell) has no README gate to compare with."""
-    if readme == None or listed != None:
+    without one): only for a package of komira's src/ with a README. A package outside src/ (a fixture of tools/build, the
+    tests cell) has no README gate to compare with."""
+    if readme == None:
         return
     if get_cell_name() != "komira" or not package_name().startswith("src/"):
         return

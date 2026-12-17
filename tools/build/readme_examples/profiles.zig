@@ -12,19 +12,18 @@
 //! Every profile has the same other files: `expected_output.txt` (shown in a
 //! ```text fence), `page.md`, and `probe_<name>.error.txt` beside each probe.
 //! The rules that read a profile are tasks.zig (the directory and the
-//! catalogue), task_page.zig and include.zig (the page). Pure: no I/O.
+//! catalogue) and task_page.zig (the page). Pure: no I/O.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 
-/// A file every page of a profile shows, kept once for the whole tree beside
-/// the task directories (`run_sql.py`), and not in any of them.
+/// A file every page of a profile links, kept once outside the task
+/// directories (`run_sql.py` beside them), and not in any of them.
 pub const Shared = struct {
-    /// The file's name, as an include names it (no `/`).
+    /// The file's name, as `tasks-check --shared` names it (no `/`).
     name: []const u8,
-    /// The extension an include of it has, and the fence word that shows it.
-    ext: []const u8,
-    word: []const u8,
+    /// The link that names it from a page, relative to the page.
+    link: []const u8,
 };
 
 pub const Profile = struct {
@@ -42,8 +41,8 @@ pub const Profile = struct {
     word: []const u8,
     /// A spelling of that word a task page refuses, naming `word` instead.
     near_miss: []const u8,
-    /// The files every page of the tree shows beside its example and its
-    /// expected output, each held to the file byte for byte; none for most.
+    /// The files every page of the tree links beside its example and its
+    /// expected output; none for most.
     shared: []const Shared = &.{},
     /// The text, whole lines each ended by a line feed, that every page of
     /// the tree holds word for word as consecutive lines, once; null for none.
@@ -61,13 +60,14 @@ pub const PROBE = "probe_";
 pub const PROBE_ERROR = ".error.txt";
 
 /// The steps every SQL page holds (docs/design/task_examples_languages.md,
-/// section 4): how a reader runs the statements with the two shared files.
+/// section 4): how a reader runs the statements with the two shared files,
+/// each named by its link.
 pub const SQL_STEPS =
     \\To run the statements:
     \\
-    \\1. Save them as `example.sql` in an empty folder.
-    \\2. Python: run `pip install komira`, save the lines below as `run_sql.py` in that folder, and run `python run_sql.py` there.
-    \\3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (the lines use top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save the lines below as `run_sql.ts`, and run `node run_sql.ts` there.
+    \\1. Save [example.sql](example.sql) in an empty folder.
+    \\2. Python: run `pip install komira`, save [run_sql.py](../run_sql.py) in that folder, and run `python run_sql.py` there.
+    \\3. TypeScript, on Node.js 22.18 or later: in that folder run `npm init -y`, then `npm pkg set type=module` (`run_sql.ts` uses top-level `await`, which needs an ES module), then `npm install @komira-ai/komira apache-arrow`; save [run_sql.ts](../../../../node/docs/run_sql.ts) in that folder, and run `node run_sql.ts` there.
 ++ "\n";
 
 /// Every profile, in the order of the site's tabs.
@@ -80,8 +80,8 @@ pub const PROFILES = [_]Profile{
         .word = "sql",
         .near_miss = "SQL",
         .shared = &.{
-            .{ .name = "run_sql.py", .ext = ".py", .word = "python" },
-            .{ .name = "run_sql.ts", .ext = ".ts", .word = "typescript" },
+            .{ .name = "run_sql.py", .link = "../run_sql.py" },
+            .{ .name = "run_sql.ts", .link = "../../../../node/docs/run_sql.ts" },
         },
         .steps = SQL_STEPS,
         .statements = true,

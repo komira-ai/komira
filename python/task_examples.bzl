@@ -44,8 +44,8 @@ docs.toml: a file under a root that none of them lists fails with
 `example-untested`. The tests are the wheel tests: this rule runs nothing
 of its own but `docblocks digest`, the marker doc_examples writes.
 
-The check of the catalogue against the directories, the pages' freshness
-check and the helpers `task_dirs(files)` and `task_probes(files, ext)` that
+The check of the catalogue against the directories, the pages' check
+and the helpers `task_dirs(files)` and `task_probes(files, ext)` that
 read the two lists off `files` are shared by every language's tree
 (tools/build/readme_examples/task_pages.bzl).
 """
