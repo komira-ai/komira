@@ -2,54 +2,7 @@
 
 Name the delimiter, `register_csv(..., delimiter="|")` in SQL or `komira.read_csv(..., sep=";")` on the pandas-shaped frame; read a file with no header line with `register_csv(..., header=False)` or `komira.read_csv(..., header=None)`, and skip lines above the header with `komira.read_csv(..., skiprows=n)`.
 
-<!-- include example.py -->
-```python
-from pathlib import Path
-
-import komira
-
-# A pipe-separated file and a semicolon-separated one, each with a header line.
-Path("orders.psv").write_text("id|name|qty\n1|Ana|3\n2|Bo|5\n")
-Path("orders_eu.csv").write_text("id;name;qty\n3;Cy;7\n4;Di;2\n")
-
-# SQL: name the delimiter when you register the file.
-with komira.Session() as s:
-    s.register_csv("orders", "orders.psv", delimiter="|")
-    print(s.sql("SELECT * FROM orders ORDER BY id").to_arrow().to_pylist())
-
-# pandas-shaped: sep= is the delimiter, as in pandas.
-eu = komira.read_csv("orders_eu.csv", sep=";")
-print(eu.sort_values("id").materialize().to_arrow().to_pylist())
-
-# A file with a note line above its header.
-Path("notes.csv").write_text("exported by the till\nid,name,qty\n5,Ed,1\n6,Flo,4\n")
-
-# pandas-shaped: skiprows= is the number of lines to skip, as in pandas.
-notes = komira.read_csv("notes.csv", skiprows=1)
-print(notes.sort_values("id").materialize().to_arrow().to_pylist())
-
-# No header line: every line is a row, and the columns are named column0,
-# column1, ... as DuckDB names them.
-Path("scores.csv").write_text('1,Ana,3\n2,"Bo, Jr.",5\n')
-
-with komira.Session() as s:
-    s.register_csv("scores", "scores.csv", header=False)
-    print(s.sql("SELECT * FROM scores ORDER BY column0").to_arrow().to_pylist())
-
-bare = komira.read_csv("scores.csv", header=None)
-print(bare.sort_values("column0").materialize().to_arrow().to_pylist())
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-[{'id': 1, 'name': 'Ana', 'qty': 3}, {'id': 2, 'name': 'Bo', 'qty': 5}]
-[{'id': 3, 'name': 'Cy', 'qty': 7}, {'id': 4, 'name': 'Di', 'qty': 2}]
-[{'id': 5, 'name': 'Ed', 'qty': 1}, {'id': 6, 'name': 'Flo', 'qty': 4}]
-[{'column0': 1, 'column1': 'Ana', 'column2': 3}, {'column0': 2, 'column1': 'Bo, Jr.', 'column2': 5}]
-[{'column0': 1, 'column1': 'Ana', 'column2': 3}, {'column0': 2, 'column1': 'Bo, Jr.', 'column2': 5}]
-```
+The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 

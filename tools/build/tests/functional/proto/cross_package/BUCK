@@ -1,0 +1,42 @@
+load("@komira//tools/build/mojo:proto.bzl", "mojo_proto_library")
+load("//functional/mojo_gcp_client:defs.bzl", "gen_check")
+
+# mojo_proto_library's `srcs` from another package and `strip_import_prefix`
+# (test 23). Two files are labels of ../vendored, at proto/agent/v1/host.proto
+# and proto/operator/v1/drain.proto there; the third is this package's
+# proto/fleet/v1/fleet.proto, which imports "agent/v1/host.proto". With
+# `strip_import_prefix = "proto"` all three are staged at their paths under
+# proto/, so protoc resolves that import, and the welded test reads a Fleet
+# that holds a Host. A source outside the prefix is refused:
+# ../../../negative/proto/strip_import_prefix.
+mojo_proto_library(
+    name = "fleet_proto",
+    srcs = [
+        "//functional/proto/vendored:proto/agent/v1/host.proto",
+        "//functional/proto/vendored:proto/operator/v1/drain.proto",
+        "proto/fleet/v1/fleet.proto",
+    ],
+    strip_import_prefix = "proto",
+    test_srcs = ["test_fleet.mojo"],
+    deps = ["//functional/proto:proto_codec"],
+)
+
+# Each file was generated from its import path under the prefix (the
+# generated header names it), and fleet.mojo imports Host from host.mojo.
+gen_check(
+    name = "fleet_proto_import_paths",
+    files = [
+        "_parts",
+        "__init__.mojo",
+        "drain.mojo",
+        "fleet.mojo",
+        "host.mojo",
+    ],
+    gen = ":fleet_proto_gen",
+    present = [
+        "# Source: agent/v1/host.proto",
+        "# Source: fleet/v1/fleet.proto",
+        "# Source: operator/v1/drain.proto",
+        "from fleet_proto.host import Host",
+    ],
+)

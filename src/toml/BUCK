@@ -5,8 +5,10 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 # the specification does not allow with a `TomlError` that names the refusal
 # and its line and column. Tables and arrays nest at most `MAX_NESTING` deep.
 # Floats are read with `proto_codec`'s correctly rounded decimal reader.
-# It reads only the text it is given: no file, network or clock, and no
-# writer. See __init__.mojo.
+# And a writer: `write_toml` writes a table of strings, integers, booleans,
+# arrays of strings and tables as the text Rust's `toml` crate writes for it.
+# It reads and writes text in memory: no file, network or clock. See
+# __init__.mojo.
 #
 # The welded tests:
 # - test_conformance_valid: every vector of tests/vectors/valid/ reads to what
@@ -27,6 +29,17 @@ load("@komira//tools/build/mojo:defs.bzl", "mojo_library")
 #   boundary and each ill-formed form, control characters, string forms.
 # - test_limits: the nesting bound for each way of nesting, held at the
 #   bound and one past it; a table with many keys; empty documents.
+# - test_write_golden: the two files hostkeeper-bootstrap writes
+#   (tests/golden/), byte for byte from their fixture tables, and each read
+#   back equal to its table.
+# - test_write_layout: key order, each table's values before its tables, the
+#   headers written and left out, integers, booleans and arrays of strings,
+#   by exact text and read back; `set` replacing a key in place.
+# - test_write_refusals: each kind the writer does not write refused with its
+#   place; a document and a `set` target that are not tables; the nesting
+#   bound for tables and for an array, at the bound and one past it.
+# - test_write_strings: each quoting of a string value and of a key, and
+#   each escape, by exact text and read back.
 mojo_library(
     name = "toml",
     srcs = glob(["**/*.mojo"], exclude = ["tests/**/*.mojo"]),
@@ -44,6 +57,10 @@ mojo_library(
         "tests/test_refusal_lines.mojo",
         "tests/test_scalars.mojo",
         "tests/test_value.mojo",
+        "tests/test_write_golden.mojo",
+        "tests/test_write_layout.mojo",
+        "tests/test_write_refusals.mojo",
+        "tests/test_write_strings.mojo",
     ],
     test_data = {
         "tests/test_conformance_invalid.mojo": glob(["tests/vectors/invalid/*.toml"]),
@@ -51,6 +68,7 @@ mojo_library(
             "tests/vectors/valid/*.json",
             "tests/vectors/valid/*.toml",
         ]),
+        "tests/test_write_golden.mojo": glob(["tests/golden/*.toml"]),
     },
     visibility = ["PUBLIC"],
 )

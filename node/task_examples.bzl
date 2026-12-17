@@ -39,14 +39,29 @@ must fail with the one line of its probe_<name>.error.txt. A tree with no
 directory is refused. `display` names the tree in a refusal,
 `python/docs/sql_tasks`.
 
-`npm_task_examples(name, files, tree, display)` declares one run per task
-directory of `files` (the package's `glob(["*/**"])`), named as the directory,
-and one per probe, `<task>__probe_<name>`, and `name`, a `ci_aggregate`
-(tools/build/ci/aggregate.bzl) of them all. Each run is a dependency of `name`,
-so none is a root of the check set, and adding or removing a task directory adds
-or deletes no root file. A failing run fails the build under its own label.
+`npm_task_examples(name, files, display)` declares one run per task directory
+of `files` (the package's `glob(["*/**"])`), named as the directory, and one per
+probe, `<task>__probe_<name>`, and `name`, a `ci_aggregate`
+(tools/build/ci/aggregate.bzl) of them all. Each run is a `doc_examples` target
+of buildrules (rules/docs): it lists the files of its directory it tests (a
+task: example.ts, expected_output.txt and page.md; a probe: probe_<name>.ts and
+probe_<name>.error.txt), and its run is `run-task-example` over them, the
+program `npm_task_run` (`<name>_run`) gives, so a docs.toml whose `[examples]`
+roots are the task directories holds every file of them to a target that ran
+(`example-untested`, rules/docs `doc_examples_check`). The run reads the
+directory from the package's own files, so a change to one directory runs that
+directory's examples alone. Each run is a dependency of `name`, so none is a
+root of the check set, and adding or removing a task directory adds or deletes
+no root file. A failing run fails the build under its own label.
+
+`npm_task_run(name, display)` is that program: `node_act run-task-example`
+with the pinned Node.js, npm and TypeScript, the package's tarballs and
+`--display`, and no `--out` (the run's exit status is its verdict, and the
+`doc_examples` target writes its own marker). The target that runs it gives
+`--tree`, the package's path, and `--task` or `--probe`.
 """
 
+load("@buildrules//rules/docs:defs.bzl", "doc_examples")
 load("@komira//node:install_test.bzl", "INSTALL_REGISTRY")
 load("@komira//tools/build/ci:aggregate.bzl", "ci_aggregate")
 load("@komira//tools/build/lint:doc_tree.bzl", "declares_docs")
@@ -118,6 +133,43 @@ _npm_task_example = rule(
     },
 )
 
+def _npm_task_run_impl(ctx):
+    dist = ctx.attrs.node[NodeDistInfo]
+    npm = ctx.attrs.npm[NpmPackageInfo]
+    cmd = cmd_args(
+        ctx.attrs.act[RunInfo],
+        "run-task-example",
+        "--node",
+        dist.root,
+        "--libs",
+        dist.native_libs,
+        "--npm",
+        npm.closure[npm.name][1],
+        "--tsc",
+        ctx.attrs.tsc[NodeModulesInfo].dir,
+        "--display",
+        ctx.attrs.display,
+        "--install",
+        ctx.attrs.install,
+    )
+    for t in ctx.attrs.tarballs:
+        cmd.add("--tarball", t)
+    return [DefaultInfo(), RunInfo(args = cmd)]
+
+_npm_task_run = rule(
+    impl = _npm_task_run_impl,
+    doc = "The program that runs one task example or probe of the package's task directories (tools/build/node_tools, `run-task-example`, with no --out): the pinned Node.js, npm and TypeScript and the package's tarballs are given; the caller gives --tree and --task or --probe, and the exit status is the verdict.",
+    attrs = {
+        "act": attrs.exec_dep(default = "komira//tools/build/node_tools:node_act", providers = [RunInfo]),
+        "display": attrs.string(),
+        "install": attrs.source(default = "komira//node:package"),
+        "node": attrs.exec_dep(default = "komira//third_party/node:node", providers = [NodeDistInfo]),
+        "npm": attrs.exec_dep(default = "komira//third_party/node:npm", providers = [NpmPackageInfo]),
+        "tarballs": attrs.list(attrs.source(), default = ["komira//node:package_linux_x64"] + INSTALL_REGISTRY),
+        "tsc": attrs.dep(default = "komira//node/devtools:modules", providers = [NodeModulesInfo]),
+    },
+)
+
 def _npm_registry_install_impl(ctx):
     dist = ctx.attrs.node[NodeDistInfo]
     npm = ctx.attrs.npm[NpmPackageInfo]
@@ -180,6 +232,12 @@ def _npm_task_example_macro(**kwargs):
 
 npm_task_example = declares_docs(_npm_task_example_macro)
 
+def _npm_task_run_macro(**kwargs):
+    kwargs.setdefault("exec_compatible_with", LINUX_X86_64)
+    _npm_task_run(**kwargs)
+
+npm_task_run = declares_docs(_npm_task_run_macro)
+
 def npm_sql_tasks(name, tree, run, display, run_display, expect_failure = None):
     """One run over every directory of the SQL tree `tree`, with `run` as the
     program (see the module's doc)."""
@@ -192,14 +250,37 @@ def npm_sql_tasks(name, tree, run, display, run_display, expect_failure = None):
         expect_failure = expect_failure,
     )
 
-def npm_task_examples(name, files, tree, display):
-    """One run per task directory and per probe of `files`, and `name`, the
-    aggregate of them all (see the module's doc)."""
+def npm_task_examples(name, files, display):
+    """One run per task directory and per probe of `files`, each a
+    doc_examples target that lists the files it tests, and `name`, the
+    aggregate of them all (see the module's doc). Returns the runs' labels."""
+    run = ":" + name + "_run"
+    npm_task_run(name = name + "_run", display = display)
+    tree = native.package_name()
+    probes = task_probes(files, ".ts")
+    probe_files = {}
     runs = []
-    for t in task_dirs(files):
-        npm_task_example(name = t, display = display, tree = tree, task = t)
-        runs.append(":" + t)
-    for p in task_probes(files, ".ts"):
-        npm_task_example(name = probe_target(p), display = display, tree = tree, probe = p)
+    for p in probes:
+        task, probe = p.split("/")
+        srcs = [task + "/probe_" + probe + ".ts", task + "/probe_" + probe + ".error.txt"]
+        for f in srcs:
+            probe_files[f] = True
+        doc_examples(
+            name = probe_target(p),
+            srcs = srcs,
+            run = run,
+            args = ["--tree", tree, "--probe", p],
+            exec_compatible_with = LINUX_X86_64,
+        )
         runs.append(":" + probe_target(p))
-    ci_aggregate(name = name, deps = runs)
+    for t in task_dirs(files):
+        doc_examples(
+            name = t,
+            srcs = [f for f in files if f.startswith(t + "/") and f not in probe_files],
+            run = run,
+            args = ["--tree", tree, "--task", t],
+            exec_compatible_with = LINUX_X86_64,
+        )
+        runs.append(":" + t)
+    ci_aggregate(name = name, deps = sorted(runs))
+    return sorted(runs)
