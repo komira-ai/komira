@@ -187,7 +187,7 @@ as released); the third lets a large test start under kcov at all:
    (`filter.cc`, `mangleSourcePath`: a `realpath`, a `std::regex` built from
    `--replace-src-path`'s pattern and applied, and a second `realpath`), then
    each of the collector and the reporter filters it (`runFilters`:
-   `--include-path` through a third `realpath`). `get_real_path` caches
+   `--include-path`, through one more `realpath` each). `get_real_path` caches
    only a path that resolves, and the names of every library a test is
    linked with (all but the measured library's and the test's own) resolve
    to nothing kcov can open, so each entry cost a regular expression
