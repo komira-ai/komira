@@ -49,7 +49,7 @@ BOTOCORE_MODELS = {
         api_version = "2012-08-10",
         sha256 = "95cd147c971cd46365849c08e8c596bfd557b31a448b0bbf494d91f65d0ac62f",
     ),
-    # Amazon EC2 (//src/aws_ec2), an ec2Query client of twelve of its
+    # Amazon EC2 (//src/aws_ec2), an ec2Query client of some of its
     # operations. Its latest api version; botocore keeps the
     # older ones beside it.
     "ec2": struct(
@@ -83,6 +83,13 @@ BOTOCORE_MODELS = {
         api_version = "2014-03-28",
         sha256 = "b3c6eb36bc6e4975bdbab2592fcea79c21ce323c29ddb7f40ff1b0d0a5838c30",
     ),
+    # AWS Price List (//src/aws_pricing), an awsJson 1.1 client of
+    # GetProducts. Its endpoint prefix is `api.pricing` and its signing
+    # name `pricing`.
+    "pricing": struct(
+        api_version = "2017-10-15",
+        sha256 = "30fabe5781519f16c8fce21ce30dff534b7a66dc4dd4b0d2b36df6241a6891a4",
+    ),
     # Amazon Route 53 (//src/aws_route53).
     "route53": struct(
         api_version = "2013-04-01",
@@ -104,6 +111,13 @@ BOTOCORE_MODELS = {
     "secretsmanager": struct(
         api_version = "2017-10-17",
         sha256 = "d568532fb0db48e0ce9c3c30b6f48aae734e1657105043990ef699ec48656671",
+    ),
+    # Service Quotas (//src/aws_servicequotas), an awsJson 1.1 client of
+    # GetServiceQuota. Its endpoint prefix and signing name are
+    # `servicequotas`; the directory is `service-quotas`.
+    "service-quotas": struct(
+        api_version = "2019-06-24",
+        sha256 = "6da3b94fe434f230fae145cf4a5c06e318928fa7c786fc5e69e88e88f4c4eda9",
     ),
     # Amazon SES, the classic API (//src/aws_ses), an awsQuery client
     # of its receipt rules, which SES API v2 does not have. Its endpoint

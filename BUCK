@@ -297,13 +297,16 @@ zig_test(
 # says what each catches): action.yml's shape, and its two run lines run
 # end to end over recorded buck2 output with the real //tools/build/ci:assert_remote:
 # each step runs buck2 once, and a run that failed, a cut connection to the
-# farm or a job the farm failed to start included, fails the step.
+# farm or a job the farm failed to start included, fails the step. They also
+# hold pr.yml's step bounds under its job's, and the job's under the merge
+# queue's check timeout that docs/ci.md gives.
 zig_test(
     name = "buck2_farm_cases",
     exec_compatible_with = LINUX_X86_64,
     src = ".github/actions/buck2-farm/action_test.zig",
     data = {
         "action.yml": ".github/actions/buck2-farm/action.yml",
+        "ci.md": "docs/ci.md",
         "pr.yml": ".github/workflows/pr.yml",
         "fixtures": "//tools/build/ci:assert_remote_fixtures",
     },
