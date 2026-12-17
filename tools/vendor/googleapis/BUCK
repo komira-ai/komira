@@ -317,6 +317,24 @@ _RUN_V2_CLOSURE = _RUN_V2_ROOTS + [
 # (mojo_gcp_client's `service_config`).
 _RUN_V2_SERVICE_CONFIG = ["google/cloud/run/v2/run_v2.yaml"]
 
+# Cloud Billing Catalog v1 (the SKUs of a service and their prices, for the
+# generated gcp_cloudbilling): the root and its import closure,
+# google/protobuf/* excepted. :cloudbilling_v1 refuses this list unless it is
+# exactly that closure.
+_CLOUDBILLING_V1_ROOTS = [
+    "google/cloud/billing/v1/cloud_catalog.proto",
+]
+
+_CLOUDBILLING_V1_CLOSURE = _CLOUDBILLING_V1_ROOTS + [
+    "google/api/annotations.proto",
+    "google/api/client.proto",
+    "google/api/field_behavior.proto",
+    "google/api/http.proto",
+    "google/api/launch_stage.proto",
+    "google/api/resource.proto",
+    "google/type/money.proto",
+]
+
 # Cloud Scheduler v1 (jobs, for the generated gcp_cloudscheduler): the
 # root and its import closure, google/protobuf/* excepted. :cloudscheduler_v1
 # refuses this list unless it is exactly that closure.
@@ -386,13 +404,14 @@ _MONITORING_V3_CLOSURE = _MONITORING_V3_ROOTS + [
     "google/rpc/status.proto",
 ]
 
-# Every client's closure; a new client appends its list here, and :googleapis
+# Every client's closure; a new client adds its list here, and :googleapis
 # extracts the union.
 _ALL_CLOSURES = (
     _LOGGING_V2_CLOSURE +
     _STORAGE_V2_CLOSURE +
     _COMPUTE_V1_CLOSURE +
     _ARTIFACTREGISTRY_V1_CLOSURE +
+    _CLOUDBILLING_V1_CLOSURE +
     _APIGATEWAY_V1_CLOSURE +
     _FIRESTORE_V1_CLOSURE +
     _API_HTTP_CLOSURE +
@@ -527,6 +546,15 @@ proto_check(
     name = "run_v2",
     roots = _RUN_V2_ROOTS,
     srcs = [":googleapis[{}]".format(f) for f in sorted(_RUN_V2_CLOSURE)],
+    strip_prefix = "files",
+    visibility = ["PUBLIC"],
+)
+
+# The Cloud Billing Catalog v1 protos, for a consumer, as :logging_v2 above.
+proto_check(
+    name = "cloudbilling_v1",
+    roots = _CLOUDBILLING_V1_ROOTS,
+    srcs = [":googleapis[{}]".format(f) for f in sorted(_CLOUDBILLING_V1_CLOSURE)],
     strip_prefix = "files",
     visibility = ["PUBLIC"],
 )

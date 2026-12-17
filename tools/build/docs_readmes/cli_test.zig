@@ -45,6 +45,8 @@ const Fake = struct {
     mojo_link: ?[]const u8 = null,
     exec_argv: ?[]const []const u8 = null,
     exec_env: ?[]const []const u8 = null,
+    /// The directory the exec'd program was to start in; null when exec was not asked to change it.
+    exec_cwd: ?[]const u8 = null,
 
     fn after(argv: []const []const u8, flag: []const u8) ?[]const u8 {
         for (argv, 0..) |a, i| {
@@ -72,10 +74,11 @@ const Fake = struct {
         return .{ .term = f.term, .stdout = f.stdout, .stderr = f.stderr };
     }
 
-    fn exec(ctx: ?*anyopaque, _: Allocator, argv: []const []const u8, env: []const []const u8) anyerror {
+    fn exec(ctx: ?*anyopaque, _: Allocator, argv: []const []const u8, env: []const []const u8, cwd: ?[]const u8) anyerror {
         const f: *Fake = @ptrCast(@alignCast(ctx.?));
         f.exec_argv = f.alloc.dupe([]const u8, argv) catch return error.OutOfMemory;
         f.exec_env = f.alloc.dupe([]const u8, env) catch return error.OutOfMemory;
+        f.exec_cwd = cwd;
         return error.AccessDenied;
     }
 
@@ -308,9 +311,32 @@ test "the Mojo program's run compiles nothing: it runs the gate's build of the b
     try t.expectEqual(@as(usize, 0), f.calls.items.len);
     try expectStrings(&.{"programs/readme_x_3"}, f.exec_argv.?);
     try expectStrings(&.{ "LD_LIBRARY_PATH=/c/lib:/s", "TMPDIR=/root" }, f.exec_env.?);
+    // No `@share`: the README's examples run with no data, and the program starts where docblocks started this one.
+    try t.expect(f.exec_cwd == null);
     // The fake exec fails, as a real one returns only when it fails.
     try t.expectEqual(@as(u8, 126), o.code);
     try t.expectEqualStrings("docs_readmes: cannot run programs/readme_x_3: AccessDenied\n", o.stderr);
+}
+
+test "the Mojo program's run of a README whose examples run with data starts the gate's build in the data's directory" {
+    var arena = Arena.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    try shimDir(tmp.dir);
+    try tmp.dir.writeFile(.{ .sub_path = "shim/mojo.args", .data = "@programs\nprograms\n@runtime-lib\n/c/lib\n@share\n/root/share\n@run\n--lib-dir\n/s\n" });
+    var f = Fake{ .alloc = a, .dir = tmp.dir };
+    const o = try cli.run(a, tmp.dir, &.{ "shim/mojo", "run", "-I", ".", "text/b3.mojo" }, f.host());
+    try expectStrings(&.{"programs/readme_x_3"}, f.exec_argv.?);
+    try expectStrings(&.{ "LD_LIBRARY_PATH=/c/lib:/s", "TMPDIR=/root" }, f.exec_env.?);
+    try t.expectEqualStrings("/root/share", f.exec_cwd.?);
+    try t.expectEqual(@as(u8, 126), o.code);
+    // `build` copies the build and starts nothing, so the directory plays no part.
+    var g = Fake{ .alloc = a, .dir = tmp.dir };
+    const b = try cli.run(a, tmp.dir, &.{ "shim/mojo", "build", "-I", ".", "-o", "out", "text/b3.mojo" }, g.host());
+    try t.expectEqual(@as(u8, 0), b.code);
+    try t.expect(g.exec_argv == null);
 }
 
 test "the Mojo program's build compiles nothing: it copies the gate's build of the block to -o, and runs nothing" {

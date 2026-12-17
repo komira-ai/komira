@@ -483,7 +483,7 @@ case-folded and offset names; and the plan-version pairs.
   `tasks-check` refuses a directory named after a gap entry (`docs/tasks/README.md:71-73`). The example uses the
   frame only: pandas `dt.tz_localize` and `dt.tz_convert`, and the polars verbs once slice (d2) lands. It has no
   SQL. The status becomes `works` once the pandas verbs are served (slice (d1)). The same change fixes the "(rank
-  78, gap; no page yet)" line of `python/docs/tasks/79-add-days-date-take-difference-dates/page.md:57`. The example
+  78, gap; no page yet)" line of `python/docs/tasks/79-add-days-date-take-difference-dates/page.md:19`. The example
   writes its own input and converts both ways. It prints only naive wall clocks (a to-local result), so its output
   does not depend on the venv having zone rules.
 - **Rank 82, Unix time (komira-ai/komira#2344).** `to_timestamp(seconds)` returns TIMESTAMPTZ in DuckDB, which is the

@@ -147,6 +147,7 @@ LIBRARIES = [
     "//src/fuse:fuse",
     "//src/gcp_apigateway:gcp_apigateway",
     "//src/gcp_artifactregistry:gcp_artifactregistry",
+    "//src/gcp_cloudbilling:gcp_cloudbilling",
     "//src/gcp_cloudresourcemanager:gcp_cloudresourcemanager",
     "//src/gcp_cloudscheduler:gcp_cloudscheduler",
     "//src/gcp_compute:gcp_compute",
