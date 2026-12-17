@@ -282,9 +282,11 @@ def _send_with_retries[
     extra: List[Header],
     s3_200_error: Bool,
     payload: AwsPayloadSigning,
+    s3express_session: Bool = False,
 ) raises -> HttpResult:
     """The attempts of every send: each one signed with `cred` at `clock`'s
-    time (`build_sigv4_signed_request`) or, with no `cred`, unsigned
+    time (`build_sigv4_signed_request`, as an S3 Express session when
+    `s3express_session`) or, with no `cred`, unsigned
     (`build_unsigned_request`), which reads neither `clock`, `region` nor
     `payload`; sent through `transport` and retried as the module header
     says."""
@@ -307,6 +309,7 @@ def _send_with_retries[
                 extra,
                 clock,
                 payload,
+                s3express_session=s3express_session,
             )
         else:
             req = build_unsigned_request(
@@ -359,6 +362,7 @@ def send_sigv4_signed_request_with[
     extra: List[Header],
     s3_200_error: Bool = False,
     payload: AwsPayloadSigning = AwsPayloadSigning.hashed(),
+    s3express_session: Bool = False,
 ) raises -> HttpResult:
     """`send_sigv4_signed_request` over the given seams (module header).
 
@@ -371,7 +375,9 @@ def send_sigv4_signed_request_with[
     that a 200 whose body is an <Error> is S3's error (the module
     header). A conditional write (`aws_request_is_conditional` over
     `method` and `extra`) is not resent once the service may have acted on
-    it."""
+    it. `s3express_session` states that `cred` is an S3 Express One Zone
+    session: every attempt sends and signs its token as
+    x-amz-s3session-token (`build_sigv4_signed_request`)."""
     return _send_with_retries(
         transport,
         clock,
@@ -388,6 +394,7 @@ def send_sigv4_signed_request_with[
         extra,
         s3_200_error,
         payload,
+        s3express_session,
     )
 
 
