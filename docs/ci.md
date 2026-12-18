@@ -3,7 +3,7 @@
 A pull request from a branch of this repository runs ONE check: `pr / check`,
 and the same check runs again on each pull request in [the merge queue](#the-merge-queue),
 on top of the ones ahead of it, before it reaches `main`. The check is
-the one job `check` of [`.github/workflows/pr.yml`](#pryml-the-pull-requests-check),
+the job `check` of [`.github/workflows/pr.yml`](#pryml-the-pull-requests-check),
 a workflow of its own, on a GitHub-hosted runner that reaches the build farm
 over a tailnet. The runner is
 a thin buck2 client: it checks the repository out and asks the farm to build
@@ -14,7 +14,7 @@ Nothing is compiled on the runner.
 |---|---|
 | push to `main` | [`release.yml`](#releaseyml-the-release): builds the release set and publishes the mopm packages to the prod registry, on every push (no schedule, no switch); when that run ends, [`main_red.yml`](#main_redyml-the-main-red-alert). And, when the push changes more than documentation, the TestPyPI half of [`pypi.yml`](#pypiyml-publishing-the-python-package): builds the `komira` wheel on the farm, installs the wheel file on a fresh runner per supported Python, uploads it to TestPyPI, installs it from there per supported Python and runs the quickstart, and records the version when all of that passed. And, on the same pushes, [the macOS arm64 wheel in `pypi.yml`](#the-macos-arm64-wheel-in-pypiyml): the same for the macOS arm64 wheel of the same version, in jobs of the same run. And, on the same pushes, [`npm.yml`](#npmyml-publishing-the-npm-packages): builds the npm packages on the farm and runs their install test on each pinned Node.js, the macOS arm64 package's on the farm's macOS workers ([the macOS package in `npm.yml`](#the-macos-package-in-npmyml)); it publishes them while `release/npm_publish.txt` says `publish: on`, which it does |
 | pull request from a branch of this repository | `pr / check`, whose [macOS part](#the-macos-part-of-the-check) builds the libraries of the macOS set and the macOS twins of the common-task examples the change reaches on the farm's Macs; and `coverage`, informational, not required ([below](#coverageyml-the-pull-requests-coverage-not-a-gate)) |
-| merge group of the [merge queue](#the-merge-queue) (`merge_group`) | `pr / check` on the group's head commit, which is what `main` becomes; `coverage` does not run |
+| merge group of the [merge queue](#the-merge-queue) (`merge_group`) | `pr / check` on the group's head commit, which is what `main` becomes, and in the same run the job `group_watch`, which cancels the run once the queue drops the group ([A dropped group's run stops](#a-dropped-groups-run-stops)); `coverage` does not run |
 | pull request from a fork | nothing: no farm job runs ([below](#pull-requests-from-forks)) |
 | manual (`workflow_dispatch`) | [`release.yml`](#releaseyml-the-release), on the chosen ref, with a reason |
 | daily at 05:17 UTC (schedule) and manual (`workflow_dispatch`), on `main` | [the promotion of `pypi.yml`](#the-promotion): the newest version whose TestPyPI smoke passed, downloaded from TestPyPI and held to the sha256 its build recorded, is uploaded to PyPI and installed from there per supported Python; no build. At the same time, [the macOS wheel's promotion jobs in `pypi.yml`](#the-macos-arm64-wheel-in-pypiyml): the same for the macOS arm64 wheel, smoked on a hosted macOS runner |
@@ -256,11 +256,13 @@ nothing for it) ends at its step's `timeout-minutes`. Every step of
 `pr / check` has one of its own, under the job's 350 minutes: 5 or 10 for a
 step that builds nothing, 30 for farm-connect and for a buck2 step whose
 longest run in 35 green checks took under a minute, 45 for the three whose
-longest took 5 to 6 minutes, and build, test and the macOS build keep 240, 90
+longest took 5 to 6 minutes, and build, test and the macOS build keep 320, 90
 and 60 (`//:buck2_farm_cases` holds every step to a bound under the job's, and
-the job's under the merge queue's 360). The build's 240 is for a saturated
-farm, on which a full merge-group build took over 150 minutes while it still
-progressed: 240 lets such a build finish and still ends a real stall.
+the job's under the merge queue's 360). The build's 320 sits just under the
+job's 350: on a busy farm a full merge-group build takes over 4 hours while it
+still progresses, and 320 lets such a build finish and still ends a real stall.
+The steps' bounds add up to more than the job's; the job's bound, not their
+sum, is what ends a very slow check, before the queue's 360.
 
 #### What the step checks after buck2
 
@@ -473,8 +475,8 @@ Loading the addon in `node` on a Mac stays with `npm.yml`'s macOS job after the 
   `timeout-minutes: 60` bounds that: past it the step fails and the check is red, which takes a queued
   pull request out of the merge queue (it is queued again after a re-run). So the macOS part holds a merge
   at most 60 minutes past the Linux part, and never past the job's own bound of 350 minutes, which ends
-  the check red before the queue's 360. The bounds of the three long steps add up to 390 minutes (build
-  240, test 90, macOS 60), more than the job's 350; the other steps are seconds each. A very slow check
+  the check red before the queue's 360. The bounds of the three long steps add up to 470 minutes (build
+  320, test 90, macOS 60), more than the job's 350; the other steps are seconds each. A very slow check
   is ended by the job's bound, not by the sum of its steps' bounds, and that still ends it before the
   queue's 360.
 - **How much it costs.** Measured on the farm (four Mac Studios, 32 cores each, 27 of them booked per Mac
@@ -2072,7 +2074,7 @@ watches `npm`); whether to `npm deprecate` that version is the owner's call. No 
 ## pr.yml: the pull request's check
 
 [`.github/workflows/pr.yml`](../.github/workflows/pr.yml) is workflow `pr` with
-one job `check`, so the status check is **`pr / check`** (GitHub lists the
+the job `check`, so the status check is **`pr / check`** (GitHub lists the
 context as `check`; the repository's ruleset requires that context, and only
 pr.yml has a job of that id). It runs named Buck2 targets on the farm and does
 not run kci (retired).
@@ -2080,18 +2082,21 @@ not run kci (retired).
 | | |
 |---|---|
 | trigger | `pull_request` into `main` and `merge_group` (`checks_requested`, into `main`) alone: no push, manual run, `pull_request_target`, `workflow_run` or any other event |
-| concurrency | one group per pull request, `pr-<number>`, where a newer push cancels the older check; a merge group has no number and takes its ref (`refs/heads/gh-readonly-queue/main/…`), which is its own, so merge groups never cancel each other |
+| concurrency | one group per pull request, `pr-<number>`, where a newer push cancels the older check; a merge group has no number and takes its ref (`refs/heads/gh-readonly-queue/main/…`), which is its own, so merge groups never cancel each other; a group the queue dropped is stopped by the job `group_watch` ([A dropped group's run stops](#a-dropped-groups-run-stops)) |
 | job | the one job `check`, for every merge group and for a pull request only from a branch of this repository (`github.event_name == 'merge_group' \|\| github.event.pull_request.head.repo.full_name == github.repository`; a fork's run gets no tailnet credential, and a maintainer reads the change and pushes it to a branch here; a merge group's event has no `pull_request`, and without its own term the job would be skipped there, which counts as passed), written bare or as exactly `${{ <condition> }}` (a block scalar or whitespace inside quotes makes GitHub read the `if:` as a format string, which is always true) |
 | runner | `runs-on: ubuntu-24.04`, written as that plain scalar: a GitHub-hosted machine, fresh per job. A self-hosted label, label list, runner group, expression (`${{ vars.X }}`) or quoted value is refused, so a pull request's code never reaches a runner that keeps state between jobs |
 | permissions | its own `permissions:` mapping, `contents: read` and `id-token: write` (for the farm connection, [farm-connect](#how-it-reaches-the-farm), only); no environment, no secret (no value of the job, nor of the workflow-level `env:`, names `secrets` other than `secrets.GITHUB_TOKEN`), no publish step |
 | steps | the pinned full-history checkout of the merge commit (a merge group: its head commit), `farm-connect`, and the farm assertion (`//tools/build/ci:assert_remote`). Then the change, written by `//tools/build/ci:change` (built on the farm like the assertion, run on the runner in the checkout, with the event, the merge group's `base_sha` and the output directory as flags; `tools/build/ci/change/change.zig` says what it runs and refuses, and its cases run its choice of base against a fake git): `git diff --name-only <base>...HEAD` and the coverage holds of both sides. A pull request's base is HEAD^1, the merge commit's first parent (the `main` the pull request is merged into; the step stops when HEAD has no second parent). Never the event's `github.event.pull_request.base.sha`: that is `main` when the event fired, and once `main` moves every change merged to it since then would count as the pull request's own and widen the check. A merge group's base is its `merge_group.base_sha`, the commit the group's head was built on (the step stops when it is not an ancestor of HEAD); the head is a squash commit on top of it, not a merge commit. Any other event stops the step. Then, each as the `buck2-farm` action (so each fails unless no action ran on the runner): the BXL selector `tools/build/ci/affected.bxl:affected` (the owners of the changed files and everything that depends on them, or `//ci:pr`, the whole check set, when a file cannot be mapped or touches the build system; the heavy checks of `HEAVY` in `tools/build/ci/rules.bzl`, today none since only `komira_base` reaches them, only when the change touches paths that row owns, so a change that owns none builds `//ci:pr_default` in place of `//ci:pr`), `build --keep-going` of its list, the checks only BXL can make over the whole graph (`test_weld.bxl:check` for each test_weld lint, `graph/checks.bxl:check` for each graph_check, `guard.bxl:check` that `//ci:pr` holds every check target, `python_guard.bxl:check` that it reaches no Python outside the SDK, `default_guard.bxl:check` that `//ci:pr_default` is `//ci:pr` without the roots of `HEAVY` and nothing else, `lock_graphs.bxl:check` that each package's `buildrules.mojo.lock.bzl` holds a unit graph for every platform subdir its `mopm.lock` records and that a package which loads a native shared library pins it in `system_libs` of that lock, `cases.bxl:run`, and `readme_e2e/cases.bxl:run`, the cases of the README e2e's completeness guard), and `test` of the list's targets that are not of the tests cell. Then [the macOS part](#the-macos-part-of-the-check): `tools/build/ci/darwin.bxl:select` over that list, its labels written by `//tools/build/ci:darwin_targets` (built on the farm like the change tool), and, when there is one, `build --config-file $RUNNER_TEMP/darwin.buckconfig --target-platforms komira//tools/build/platforms:darwin-arm64 --keep-going` of its labels (bounded at 60 minutes), skipped when an earlier step failed. Last, the analysis of the whole macOS set (`release/darwin_analysis.bxl:check`). A pull request that adds or deletes a package needs no edit to any release file; adding a root to the check set means adding its one empty file, `ci/roots/<cell>/<package>:<name>` (`ci/test_roots/...` for a test), and a new target that depends on an old root deletes the old root's file, so two pull requests that add targets never edit the same file (the guard fails, naming each file to add or delete and the command that writes them all, when they are out of date: [tools/build/ci/README.md](../tools/build/ci/README.md#the-aggregate-cipr)). Nothing ships. |
 | every `uses:` | pinned to a full commit id (the local farm-connect action excepted) |
+| the other job | `group_watch`, on a merge group only: it stops the run once the queue no longer builds the group ([A dropped group's run stops](#a-dropped-groups-run-stops)). It builds nothing but the watch, tests nothing and is not a required check |
 
 The repository's branch settings require the check **`pr / check`**.
 `//:pr_workflow_cases` (`.github/workflows/pr_workflow_test.zig`) holds the
 trigger, the job's condition, the concurrency group, that the change step runs
 the change tool with the event and the group base, and the job's bound below the
-queue's check timeout, and that no other workflow has a job `check`.
+queue's check timeout, that no other workflow has a job `check`, and that the job
+`group_watch` runs on every merge group and nothing else and runs the group watch
+with its flags.
 
 ### Selector agreement
 
@@ -2202,6 +2207,52 @@ this repository: a fork's change is read and pushed to a branch here first, as i
 [Pull requests from forks](#pull-requests-from-forks). The farm's trust
 credential accepts the tokens of this repository's runs; a merge group's token
 names the queue's branch, not `main`.
+
+### A dropped group's run stops
+
+The queue builds a pull request in one group at a time. When an entry ahead of
+it merges out of turn, fails or leaves the queue, the queue drops the groups
+behind it and makes new ones (new refs, new head commits, new runs) for as many
+as it builds at once (`max_entries_to_build`); the others wait with no group.
+GitHub cancels none of the dropped groups' runs: each `pr / check` there would
+build to its bound, taking the farm from the live groups, and nobody reads its
+answer. The job `group_watch` of the same run stops it:
+
+- every two minutes it asks GitHub (through `gh`, with the run's token) for the
+  status of the run's job `check`, and stops watching once that has completed;
+- and for the pull request's entry in the queue
+  (`repository.pullRequest(number).mergeQueueEntry.headCommit`, with the queue
+  itself, `repository.mergeQueue(branch)`, read in the same query);
+- when two reads in a row say the entry names another group, or none (the pull
+  request waits behind the ones the queue builds), or that the pull request is
+  no longer queued, it cancels the run (`POST /repos/{owner}/{repo}/actions/runs/{run_id}/cancel`),
+  which ends the job `check` with it.
+
+A live group is never cancelled: the run exists because the queue made this
+group (the `merge_group` event of its head), the queue keeps one entry per pull
+request, and while the group is live that entry names its head; a read that
+names it starts the count again. A read with no answer (gh failed, an answer
+that is not the JSON asked for, a GraphQL error, or a queue or pull request the
+token cannot read, which GraphQL answers with nulls) never counts as gone; when
+the first three reads all have no answer the job warns that the run would not
+be stopped. The watch starts after the job's checkout, farm connection and
+build of the tool, so a group dropped before that is cancelled on the watch's
+first two reads. It stops by itself after 320 minutes; the check's own bounds
+end it before that.
+
+The ways weighed:
+
+| | Stops a dropped group's run | Why not |
+|---|---|---|
+| a concurrency group per pull request for a merge group | only when the queue makes a new group for that pull request | an expression cannot form the number (no function takes part of a string, and the `merge_group` payload has no pull request), and a pull request that waits with no group, behind the ones the queue builds, starts no run that would cancel the old one |
+| a workflow on `delete` of the group's ref | when the ref is deleted | the queue leaves some refs of merged and dropped groups in place, and the run would have to find and cancel another workflow's run |
+| the group's ref, read by the watch | when the ref is deleted | the same refs left in place: such a run would never stop |
+| the pull request's entry in the queue, read by the watch (this) | two reads after the queue drops the group | a job on a runner for the group's life, and two API calls every two minutes |
+
+The job holds `actions: write` (the cancel, and the job's status), `pull-requests: read`
+(the entry), `contents: read` and the farm connection's `id-token: write`. The
+tool's cases are `//tools/build/ci:group_watch_unit` and
+`//tools/build/ci:group_watch_cli_cases`.
 
 ## coverage.yml: the pull request's coverage (not a gate)
 

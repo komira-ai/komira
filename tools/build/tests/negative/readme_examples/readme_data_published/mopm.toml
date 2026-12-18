@@ -1,0 +1,2 @@
+# A fixture: its presence makes the package one the release publishes
+# (tools/build/mojo/readme.bzl, readme_kwargs). Nothing reads its contents.
