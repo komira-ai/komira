@@ -158,7 +158,7 @@ def test_filter_refusal_order() raises:
         Expr.agg_fn(AGG_MEAN, Expr.binary(BIN_MUL, _c("a"), _two())),
     )
     var r = filter_refusal(computed, _schema(), False)
-    assert_true(r.find("an aggregate of a COMPUTED expression") != -1, r)
+    assert_true("an aggregate of a COMPUTED expression" in r, r)
     assert_equal(filter_refusal(computed, _schema(), True), "")
     # An aggregate of a plain column, and no aggregate at all, are served.
     var plain = _gt(_c("a"), Expr.agg_fn(AGG_MEAN, _c("b")))
