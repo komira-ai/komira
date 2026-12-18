@@ -72,8 +72,11 @@ action may run on the build farm, which then ends it with exit code 137 and no o
 
 The gate writes the arguments as `[tests][readme][docblocks]`, one per line and each path absolute. The sections are
 `@programs`, the directory of the gate's programs (each example's `readme_<package>_<line>.mojo` and its build,
-`readme_<package>_<line>`), `@runtime-lib` and `@run` (tools/build/mojo/readme.bzl, `_docblocks_mojo`). Each block runs
+`readme_<package>_<line>`), `@runtime-lib`, `@share` when the README's examples run with data (the library's
+`readme_data`: the directory holding it), and `@run` (tools/build/mojo/readme.bzl, `_docblocks_mojo`). Each block runs
 in the fresh directory docblocks gives it, inside docblocks' sandbox: no network, and writes only under that directory.
+With `@share`, the gate's build of the block starts in the data's directory instead, as the gate starts an example in its
+`share/`, so it opens the data by the paths the gate's run does; its `TMPDIR` is still the block's directory.
 
 ## The allow list
 

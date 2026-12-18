@@ -3,7 +3,8 @@
 # =============================================================================
 #
 # `PgConnection`'s wire I/O rides the shared `async_rt` reactor
-# (TcpStream + s2n TlsConnection over `Reactor[RT.Sink]`) via
+# (TcpStream + s2n TlsConnection over `Reactor[RT.Sink]`, or the TcpStream
+# alone under the `prefer` and `disable` modes) via
 # `PgReactorStream` — see pg_tls.mojo. Every would-block PARKS on the reactor
 # instead of blocking in-syscall.
 #
@@ -128,8 +129,9 @@ def _pg_error_from_fields(ef: ErrorFields) -> String:
 # PgConnection — one server session.
 # =============================================================================
 struct PgConnection(Movable, Deinitable):
-    """One Postgres server session over SCRAM-over-TLS, riding the shared
-    `async_rt` reactor. Owns the encrypted stream. NOT Copyable (single
+    """One Postgres server session over SCRAM-over-TLS (or SCRAM in
+    plaintext, under the `prefer` and `disable` modes), riding the shared
+    `async_rt` reactor. Owns the stream. NOT Copyable (single
     owner of the socket). Move via `^`.
 
     STRUCTURE: the wire I/O is METHOD-`[RT]`-parametric (every public
@@ -181,8 +183,9 @@ struct PgConnection(Movable, Deinitable):
         mut reactor: Reactor[RT.Sink], var config: PgConfig
     ) raises -> PgConnection:
         """Open a connection: TCP -> SSLRequest -> TLS 1.3 (in `config.tls`'s
-        mode) -> StartupMessage (with `config.session`'s startup options) ->
-        SCRAM-SHA-256 -> AuthenticationOk -> ReadyForQuery -> the session's
+        mode; no SSLRequest under `disable`, and no TLS under `prefer` when
+        the server answers `N`) -> StartupMessage (with `config.session`'s
+        startup options) -> SCRAM-SHA-256 -> AuthenticationOk -> ReadyForQuery -> the session's
         limits and checks (`open_session`). Returns a connection in the IDLE
         state, ready for execute / query.
 
@@ -695,7 +698,7 @@ struct PgConnection(Movable, Deinitable):
     ](
         mut self, mut reactor: Reactor[RT.Sink], data: Span[UInt8, _]
     ) raises:
-        """Send all `data` over the encrypted stream, driving the caller's
+        """Send all `data` over the stream, driving the caller's
         reactor. PARK-BUFFER: `data` is the caller's live pgwire encode buffer;
         no slice of it escapes the park inside PgReactorStream.send_all."""
         self._stream.send_all[RT](reactor, data)
