@@ -29,7 +29,7 @@ The table lists each family and the AWS-LC functions behind it.
 
 | Family | Public names | Backend |
 |---|---|---|
-| Hashes | `Sha256`, `Sha384`, `Sha512` (streaming), `sha256`, `sha256_string`, `Sha1`, `sha1`, `blake2b_256` | `EVP_Digest*`, `SHA256`, `SHA1`, `BLAKE2B256` |
+| Hashes | `Sha256`, `Sha384`, `Sha512` (streaming), `sha256`, `sha256_string`, `Sha1`, `sha1`, `Md5`, `blake2b_256` | `EVP_Digest*`, `SHA256`, `SHA1`, `BLAKE2B256` |
 | HMAC | `hmac_sha256`, `hmac_sha256_string`, `Hmac[H]` | `HMAC`, `HMAC_CTX_*` |
 | Key derivation | `Hkdf[H]`, `pbkdf2_hmac_sha256_32`, `pbkdf2_hmac_sha256` | `HKDF_extract`, `HKDF_expand`; PBKDF2 is a Mojo loop over `hmac_sha256` |
 | AEAD | `AesGcm128`, `AesGcm256`, `ChaCha20Poly1305` | `EVP_AEAD_CTX_*` |
@@ -54,7 +54,7 @@ Every AWS-LC call site in `crypto` is in `internal/asm/`. Outside that directory
 
 `Hmac[H: Hash]` (`hmac_streaming.mojo`) and `Hkdf[H: Hash]` (`hkdf.mojo`) are generic over the hash type, but the AWS-LC digest they use comes from `H.OUTPUT_SIZE`: 32 selects SHA-256, 48 SHA-384 and 64 SHA-512. A `comptime assert` rejects any other size. `Hkdf` has `extract` and `expand` (RFC 5869) and the TLS 1.3 helpers `hkdf_expand_label` and `derive_secret`. `derive_secret` is the one place either type uses `H`'s own implementation: it hashes the transcript with `H`'s `update` and `finalize_into` before the expand step.
 
-`Sha1` and `sha1` produce SHA-1 over AWS-LC, and `Sha1` is deliberately not a `Hash` conformer. `blake2b_256` is a one-shot BLAKE2b-256. The one-shot `sha256` and `hmac_sha256` functions call AWS-LC's one-shot `SHA256` and `HMAC`.
+`Sha1` and `sha1` produce SHA-1 over AWS-LC, and `Sha1` is deliberately not a `Hash` conformer. `Md5` is streaming MD5 over AWS-LC's `EVP_md5`, a checksum S3 demands (Content-MD5 and the single-part ETag), and is not a `Hash` conformer either. `blake2b_256` is a one-shot BLAKE2b-256. The one-shot `sha256` and `hmac_sha256` functions call AWS-LC's one-shot `SHA256` and `HMAC`.
 
 ### How do the AEAD types seal and open?
 
@@ -126,6 +126,8 @@ Between phases 1 and 2 the leaf is checked: a key usage, if present, must allow 
 
 **Revisit if.** A protocol this repository implements requires HMAC-SHA-1.
 
+`Md5` follows the same decision: MD5 is a checksum S3 demands, not a security primitive, and outside `Hash` nothing can build an HMAC, HKDF, signature or transcript over it. The same `comptime assert`s would reject a 16-byte output.
+
 ## What must always hold?
 
 - **In `crypto`, AWS-LC is called only from `internal/asm/`.** Outside that directory, the library's only `external_call` sites are the libc calls in `zeroize.mojo`, and no function signature outside `internal/asm/` names a pointer type; see [the pointer rule](mojo_safety_and_idioms.md#why-must-a-raw-pointer-stay-inside-one-module). Not enforced by any check in this library's build.
@@ -143,7 +145,7 @@ Between phases 1 and 2 the leaf is checked: a key usage, if present, must allow 
 | File | Holds | Key types and functions |
 |---|---|---|
 | `src/crypto/src/crypto/traits.mojo` | the `Hash`, `Aead` and `KeySchedule` traits | `Hash`, `Aead`, `KeySchedule` |
-| `src/crypto/src/crypto/hash.mojo` | streaming SHA-2 and SHA-1, one-shot SHA-1 and BLAKE2b-256 | `Sha256`, `Sha384`, `Sha512`, `Sha1`, `sha1`, `blake2b_256` |
+| `src/crypto/src/crypto/hash.mojo` | streaming SHA-2, SHA-1 and MD5, one-shot SHA-1 and BLAKE2b-256 | `Sha256`, `Sha384`, `Sha512`, `Sha1`, `sha1`, `Md5`, `blake2b_256` |
 | `src/crypto/src/crypto/sha256.mojo`, `hmac.mojo`, `hmac_streaming.mojo`, `hkdf.mojo`, `pbkdf2.mojo` | one-shot SHA-256 and HMAC, generic HMAC and HKDF, PBKDF2 | `sha256`, `hmac_sha256`, `constant_time_eq_32`, `Hmac`, `Hkdf`, `pbkdf2_hmac_sha256_32` |
 | `src/crypto/src/crypto/aes_gcm.mojo`, `chacha20_poly1305.mojo`, `aead.mojo` | the AEAD conformers and a variable-length constant-time compare | `AesGcm128`, `AesGcm256`, `ChaCha20Poly1305`, `constant_time_eq_n` |
 | `src/crypto/src/crypto/ed25519.mojo`, `ecdsa_p256.mojo`, `ecdsa_p384.mojo`, `rsa.mojo`, `rsa_pss.mojo` | signatures | `ed25519_sign`, `ecdsa_p256_sign_deterministic`, `rsa_sha256_sign`, `rsa_pss_verify` |
@@ -170,6 +172,7 @@ Entry points:
 |---|---|
 | `test_cavp_sha{256,384,512}_{short,long,monte}` | NIST CAVP vectors; the SHA-256 files check both the streaming and one-shot surfaces |
 | `test_sha*_kat`, `test_sha*_smoke`, `test_sha1_kat`, `test_blake2b_256_kat` | digest known answers |
+| `test_md5_kat` | MD5: the RFC 1321 suite, and every way of cutting a message into updates gives the one-update digest |
 | `test_hmac_kat`, `test_hmac_streaming_smoke`, `test_hkdf_*`, `test_wycheproof_hkdf_sha{256,384,512}`, `test_derive_secret` | HMAC and HKDF, including Wycheproof vectors |
 | `test_aes_gcm_kat`, `test_aes_gcm_smoke`, `test_chacha20_poly1305_kat` | AEAD known answers and tamper rejection |
 | `test_ed25519_rfc8032`, `test_ecdsa_p{256,384}_rfc6979`, `test_rsa_pkcs1_verify`, `test_rsa_pss_verify` | signature vectors |

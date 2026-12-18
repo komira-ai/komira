@@ -10,8 +10,9 @@ re-export them.
 Layout:
   - traits.mojo          Hash / Aead / KeySchedule trait surface
   - hash.mojo            Sha256 / Sha384 / Sha512
-                         (+ Sha1: a witness digest,
-                          NOT a `Hash` conformer)
+                         (+ Sha1: a witness digest, and
+                          Md5: a protocol checksum,
+                          NOT `Hash` conformers)
   - hmac.mojo            Hmac[H: Hash]
   - hkdf.mojo            Hkdf[H: Hash]
   - aead.mojo            AesGcm128 / AesGcm256 /
@@ -53,6 +54,11 @@ from .hash import Sha384, Sha512
 # conformer, so no HMAC / HKDF / signature / transcript can be built over it.
 # Streaming `Sha1` + one-shot `sha1`, both over AWS-LC.
 from .hash import Sha1, sha1
+
+# MD5 — a PROTOCOL CHECKSUM (S3's Content-MD5 and single-part ETag),
+# deliberately NOT a `Hash` conformer, for the reason SHA-1 is not. Streaming
+# `Md5` over AWS-LC's EVP_MD_CTX.
+from .hash import Md5
 
 # One-shot BLAKE2b-256 over AWS-LC: a package index's `blake2_256_digest`.
 from .hash import blake2b_256
