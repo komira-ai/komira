@@ -7,7 +7,8 @@
 # of komira-ai/jobscheduler (the release link's tests are in test_link.mojo):
 #   * `SystemUnits` runs `systemctl` with the exact command lines of the
 #     contract (the unit after `--`), reads `show`'s two properties in either
-#     order, refuses a missing, empty or doubled property by name, passes a
+#     order and only at the start of a line (a tab is not a line break),
+#     refuses a missing, empty or doubled property by name, passes a
 #     failed program on as a command error and reads a failed `is-active` as
 #     "not active";
 #   * `UnitState` says when a unit has crashed and how it is written;
@@ -206,6 +207,19 @@ def test_show_ignores_other_lines_and_names_that_only_start_alike() raises:
     var text = "Id=x.service\nActiveStateChange=7\nActiveState=active\nSubStateX\nSubState=running\n"
     var units = SystemUnits(_answering(_SHOW, True, text))
     assert_true(_shown(units, _UNIT) == _state("active", "running"))
+
+
+def test_show_reads_a_property_only_at_the_start_of_a_line() raises:
+    # A tab is part of the line it is in: the value keeps it, and a key that
+    # follows a tab is not at the start of a line.
+    var tabbed = SystemUnits(_answering(_SHOW, True, "ActiveState=active\tSubState=running\n"))
+    assert_true(_show_refusal(tabbed, _UNIT) == PortError.parse("systemctl show printed no SubState"))
+    var kept = SystemUnits(_answering(_SHOW, True, "ActiveState=active\tx\nSubState=running\n"))
+    assert_true(_shown(kept, _UNIT) == _state("active\tx", "running"))
+    # A line feed ends a line, with or without a carriage return before it,
+    # and the last line needs neither.
+    var crlf = SystemUnits(_answering(_SHOW, True, "ActiveState=active\r\nSubState=running"))
+    assert_true(_shown(crlf, _UNIT) == _state("active", "running"))
 
 
 def test_show_names_what_is_missing() raises:
