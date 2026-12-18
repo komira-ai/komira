@@ -257,11 +257,13 @@ nothing for it) ends at its step's `timeout-minutes`. Every step of
 `pr / check` has one of its own, under the job's 350 minutes: 5 or 10 for a
 step that builds nothing, 30 for farm-connect and for a buck2 step whose
 longest run in 35 green checks took under a minute, 45 for the three whose
-longest took 5 to 6 minutes, and build and test keep 240 and 90
+longest took 5 to 6 minutes, and build and test keep 320 and 90
 (`//:buck2_farm_cases` holds every step to a bound under the job's, and
-the job's under the merge queue's 360). The build's 240 is for a saturated
-farm, on which a full merge-group build took over 150 minutes while it still
-progressed: 240 lets such a build finish and still ends a real stall.
+the job's under the merge queue's 360). The build's 320 sits just under the
+job's 350: on a busy farm a full merge-group build takes over 4 hours while it
+still progresses, and 320 lets such a build finish and still ends a real stall.
+The steps' bounds add up to more than the job's; the job's bound, not their
+sum, is what ends a very slow check, before the queue's 360.
 
 #### What the step checks after buck2
 
