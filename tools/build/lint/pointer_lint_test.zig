@@ -149,6 +149,58 @@ test "libc read and open: the string kept, a trailing comment dropped" {
     });
 }
 
+test "runtime entry: a KGEN_CompilerRT_ name in external_call, at the first line of the statement" {
+    try expectSites(lib,
+        \\def _f():
+        \\    external_call["KGEN_CompilerRT_AlignedFree", NoneType](0)  # frees
+        \\    _ = external_call[
+        \\        "KGEN_CompilerRT_GetCurrentThread", Int
+        \\    ]()
+        \\    external_call[ "KGEN_CompilerRT_X" ](0)
+    , &.{
+        "2: runtime_entry: external_call[\"KGEN_CompilerRT_AlignedFree\", NoneType](0) ",
+        "3: runtime_entry: _ = external_call[ \"KGEN_CompilerRT_GetCurrentThread\", Int ]()",
+        "6: runtime_entry: external_call[ \"KGEN_CompilerRT_X\" ](0)",
+    });
+}
+
+test "runtime entry: not a site outside the public root" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const res = try pl.readFile(arena.allocator(), "stdlib/m.mojo", "def _f():\n    external_call[\"KGEN_CompilerRT_AlignedFree\", NoneType](0)\n", "src/");
+    try testing.expectEqual(@as(usize, 0), res.sites.len);
+}
+
+test "runtime entry: a test file under the root is a site" {
+    try expectSites("src/komira_a/tests/test_m.mojo",
+        \\def _f():
+        \\    external_call["KGEN_CompilerRT_AlignedFree", NoneType](0)
+    , &.{
+        "2: runtime_entry: external_call[\"KGEN_CompilerRT_AlignedFree\", NoneType](0)",
+    });
+}
+
+test "runtime entry: a comment, a docstring or a string naming it is not a site" {
+    try expectSites(lib,
+        \\"""The destructor calls external_call["KGEN_CompilerRT_AlignedFree", NoneType](0).
+        \\"""
+        \\# external_call["KGEN_CompilerRT_AlignedFree", NoneType](0)
+        \\comptime NOTE = "external_call[\"KGEN_CompilerRT_X\"]"
+        \\def _f():
+        \\    x = 1  # `lock decq` + `KGEN_CompilerRT_AlignedFree`
+    , &.{});
+}
+
+test "runtime entry: the prefix must start the name" {
+    try expectSites(lib,
+        \\def _f():
+        \\    external_call["my_KGEN_CompilerRT_x", Int](0)
+        \\    external_call["KGEN_CompilerRT", Int](0)
+        \\    external_call["KGEN_Compiler_RT_x", Int](0)
+        \\    KGEN_CompilerRT_x(0)
+    , &.{});
+}
+
 test "public pointer: a function, a return type, a dunder, a trait method, a long signature" {
     try expectSites(lib,
         \\def get(p: UnsafePointer[UInt8, o]) -> Int:
@@ -338,7 +390,7 @@ test "a malformed hold row: fields, rule, file, count, reason, repeat" {
         "from_address\tsrc/komira_a/held.mojo\t1\t  \n" ++
         "parallelize\tsrc/komira_a/held.mojo\t2\tagain\n", &.{
         "H:4: a row has 4 tab-separated fields (rule, file, count, reason), not 3",
-        "H:5: unknown rule `pointer_magic` (rules: wildcard_origin, from_address, partial_move, parallelize, libc_redeclare, public_pointer)",
+        "H:5: unknown rule `pointer_magic` (rules: wildcard_origin, from_address, partial_move, parallelize, libc_redeclare, runtime_entry, public_pointer)",
         "H:6: src/komira_a/gone.mojo is not a .mojo file of the tree; delete the row",
         "H:7: count `0` is not a positive whole number",
         "H:8: empty reason: say why this file still holds the sites",

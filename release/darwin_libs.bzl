@@ -27,12 +27,10 @@ whose closure reaches one is added here with that reason, which is the answer of
 
     ./buck2 uquery 'rdeps(<every :lib of packages.bzl>, <the third_party archives>)'
 
-so such a package fails the macOS part of the pull request check that reaches it (pr.yml builds the
-`:lib` of each package of this list the change reaches, tools/build/ci/darwin.bzl), and the
-`release-macos` job, until it is added here. A package whose closure says so at configuration or
-analysis (a target or toolchain incompatible with darwin-arm64) fails in the pull request that adds it
-too: pr.yml configures and analyses this whole set for darwin-arm64 (release/darwin_analysis.bxl),
-building nothing.
+so such a package fails the `release-macos` job, after the merge, until it is added here. A package
+whose closure says so at configuration or analysis (a target or toolchain incompatible with
+darwin-arm64) fails the last step of that job too: it configures and analyses this whole set for
+darwin-arm64 (release/darwin_analysis.bxl), building nothing.
 """
 
 load("//release/readme_e2e:packages.bzl", README_E2E_PACKAGES = "PACKAGES")
@@ -53,8 +51,8 @@ DARWIN_PACKAGES = darwin_packages()
 
 # The macOS Python harness tests: release-macos.yml's step `build the macOS Python harness tests`
 # builds exactly these, after the set, for darwin-arm64 (//:release_macos_cases holds the step's
-# args to this list), and pr.yml's analysis of the set analyses them too (release/darwin_analysis.bxl),
-# so a target of their closure that cannot run on a macOS worker fails in its pull request. Then
+# args to this list), and the job's last step analyses them too (release/darwin_analysis.bxl),
+# so a target of their closure that cannot run on a macOS worker fails there. Then
 # the aggregate of the common-task examples' macOS twins, every example and probe on the macOS
 # arm64 wheel on CPython 3.13, and one run of them all on each other supported minor
 # (python/docs/tasks/BUCK), and the aggregate of the SQL tasks' macOS twins
@@ -75,9 +73,9 @@ DARWIN_PYTHON_HARNESS = [
 # package and runs its install test and the TypeScript task examples against the packages installed from a
 # loopback registry, for darwin-arm64 (and its staged-test-macos-arm64 runs the examples against the staged
 # version as npmjs.com serves it, install_from_npmjs_macos_arm64), then builds the npm set with the macOS package
-# (DARWIN_NPM_SET, for Linux: its transition configures the macOS package inside it), and pr.yml's
-# analysis of the macOS set analyses them too (release/darwin_analysis.bxl), so a target of their closure that cannot run on a macOS worker fails in
-# its pull request.
+# (DARWIN_NPM_SET, for Linux: its transition configures the macOS package inside it), and
+# release-macos.yml's analysis of the macOS set analyses them too (release/darwin_analysis.bxl), so a target of
+# their closure that cannot run on a macOS worker fails there.
 DARWIN_NPM = [
     "komira//node:package_macos_arm64",
     "komira//node:install_test_macos_arm64",

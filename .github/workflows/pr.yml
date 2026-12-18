@@ -1,8 +1,9 @@
-# The pull request's check (docs/ci.md, "pr.yml"): the ONE job of this workflow,
-# so the required status check is `pr / check` (workflow name `pr`, job id
-# `check`) and a pull request never shows a skipped job of the release. The
-# release is .github/workflows/release.yml, which has no `pull_request`
-# trigger.
+# The pull request's check (docs/ci.md, "pr.yml"): the job `check` of this
+# workflow, so the required status check is `pr / check` (workflow name `pr`,
+# job id `check`) and a pull request never shows a skipped job of the release.
+# The release is .github/workflows/release.yml, which has no `pull_request`
+# trigger. The workflow's other job, `group_watch`, runs only on a merge group
+# and stops that run once the queue drops the group; it checks nothing.
 #
 # The same job is the check of a merge group (docs/ci.md, "The merge queue"):
 # main takes pull requests only through GitHub's merge queue, which builds each
@@ -27,23 +28,19 @@
 #      test_weld and graph_check lints, the completeness guard of //ci:pr, the
 #      guard that it reaches no Python, and the cases of the selector and the
 #      guard;
-#   5. `test` of the list's standalone tests;
-#   6. the macOS part (docs/ci.md, "The macOS part of the check"): the libraries
-#      of the macOS set and the macOS twins of the common-task examples the list
-#      reaches (tools/build/ci/darwin.bxl, its labels read by
-#      tools/build/ci/darwin_targets), or the whole set and every twin when the
-#      list is the aggregate, built for darwin-arm64 on the farm's macOS workers,
-#      their welded tests included, bounded at 60 minutes;
-#      only this step names the file of the macOS keys, so no other step
-#      configures a macOS platform;
-#   7. the configuration and analysis of the release's whole macOS set and its
-#      macOS Python harness tests, for their platform, with every Zig tool their
-#      actions run held to the platform it runs on: no action runs
-#      (release/darwin_analysis.bxl).
+#   5. `test` of the list's standalone tests.
+# Nothing is built, configured or analysed for macOS, on a pull request or on a
+# merge group: no step names a macOS platform or the farm's macOS workers.
+# macOS is checked after the merge, on every push to main, by
+# .github/workflows/release-macos.yml (docs/ci.md, "The macOS build of the
+# release"): it builds the whole macOS set with its welded tests, the macOS
+# Python harness tests (every common-task example's macOS twin among them) and
+# every //src library for darwin-arm64 on the farm's macOS workers, and
+# configures and analyses the release's macOS set (release/darwin_analysis.bxl).
 # Every Buck2 step is the buck2-farm action (.github/actions/buck2-farm), which
 # fails the step unless buck2 succeeded and no action ran on the runner. The
-# two other `./buck2 build`s are that action's own tool and the tool that
-# writes the change.
+# other `./buck2 build`s build the tools the steps run on the runner: that
+# action's own tool, the change tool, the agreement tool and its indexer, and, in the job group_watch, the group watch.
 #
 # The change base of a pull request is the first parent of the merge commit
 # checked out: exactly the main the pull request is merged into, so the change
@@ -56,8 +53,10 @@
 # Only for a pull request from a branch of this repository (a fork's run gets no
 # tailnet credential; a maintainer reads the change and pushes it to a branch
 # here), and for a merge group, which GitHub makes from a pull request a
-# maintainer queued; a GitHub-hosted runner; no environment and no secret; `contents: read`
-# and the `id-token: write` the farm connection exchanges, nothing else; every
+# maintainer queued; a GitHub-hosted runner; no environment and no secret; for
+# the job check `contents: read` and the `id-token: write` the farm connection
+# exchanges, nothing else; for the job group_watch, on a merge group only, those
+# and `actions: write` and `pull-requests: read` as its own comment says; every
 # action pinned; no publish step.
 name: pr
 
@@ -74,7 +73,8 @@ concurrency:
   # One group per pull request: a newer push to it cancels the older check. A
   # merge group has no pull request number; its ref
   # (refs/heads/gh-readonly-queue/main/pr-<n>-<base>) is its own, so merge
-  # groups never cancel each other or a pull request's check.
+  # groups never cancel each other or a pull request's check. A group the queue
+  # dropped is stopped by the job group_watch, not here.
   group: pr-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
@@ -92,7 +92,11 @@ jobs:
     # what nothing built.
     if: github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 330
+    # Under the merge queue's check timeout of 360 (docs/ci.md, "The merge
+    # queue"), so the queue sees the check end red, never a silence. The step
+    # bounds below add up to more than this: the job's bound, not their sum, is
+    # what ends a very slow check.
+    timeout-minutes: 350
     # No environment: no approval, and no environment secret reaches a pull
     # request's code.
     permissions:
@@ -104,8 +108,8 @@ jobs:
     # nothing; 30 for farm-connect (its wait for the farm is at most 20) and for
     # a buck2 step whose longest run in 35 green checks took under a minute; 45
     # for one whose longest took 5 to 6 minutes (test_weld of the cell, the
-    # python_closure and readme_coverage graph checks); build, test and the
-    # macOS build keep the bounds their comments give. A buck2-farm step runs
+    # python_closure and readme_coverage graph checks); build and test keep
+    # the bounds their comments give. A buck2-farm step runs
     # buck2 once and never again, so its bound is what ends a run that stalls
     # on a lost connection to the farm.
     steps:
@@ -125,14 +129,6 @@ jobs:
           farm-address: ${{ vars.FARM_ADDRESS }}
           farm-instance: ${{ vars.FARM_INSTANCE }}
           farm-properties: ${{ vars.FARM_LINUX_X86_64_PROPERTIES }}
-          # The farm's macOS workers, for the step `build for macOS` only: their keys go into
-          # a file of their own, which that step names with --config-file, so every other
-          # step configures no macOS platform (the configuration of the linux part is the
-          # one it had before the macOS part existed).
-          darwin-properties: ${{ vars.FARM_DARWIN_ARM64_PROPERTIES }}
-          darwin-macos-hosts: ${{ vars.FARM_DARWIN_MACOS_HOSTS }}
-          macos-library-dirs: ${{ vars.FARM_MACOS_LIBRARY_DIRS }}
-          darwin-config-file: ${{ runner.temp }}/darwin.buckconfig
           tls: ${{ vars.FARM_TLS || 'false' }}
       - name: the buckconfig names the farm
         timeout-minutes: 10
@@ -153,12 +149,6 @@ jobs:
         timeout-minutes: 30
         id: change
         run: echo "path=$(./buck2 build komira//tools/build/ci:change --show-full-simple-output)" >> "$GITHUB_OUTPUT"
-      # The tool that reads the macOS part's selection (tools/build/ci/darwin_targets),
-      # built on the farm like the change tool; its path is the step's output.
-      - name: build the macOS targets tool
-        id: darwin_tool
-        run: echo "path=$(./buck2 build komira//tools/build/ci:darwin_targets --show-full-simple-output)" >> "$GITHUB_OUTPUT"
-        timeout-minutes: 30
       # The change: the files the pull request (or the merge group) touches
       # (renames as a delete and an add) and the coverage holds of the base and
       # of the head, into changed.txt and held.txt. The base: a pull request's
@@ -183,14 +173,16 @@ jobs:
       - name: the targets to build
         timeout-minutes: 5
         run: grep -E '^[a-z_]+//[^ ]+$' "$RUNNER_TEMP/buck2-farm.log" > "$RUNNER_TEMP/targets.txt"
-      # Bounded well under the job's 330 minutes: the longest check of the
-      # recorded runs took 91 minutes end to end, so a build that waits longer
-      # is a stall (a saturated farm, a hung compile), and it ends red at 150
-      # minutes instead of holding its slot to the job's limit. While it runs,
+      # Bounded at 320 minutes, just under the job's 350: a full merge-group
+      # build on a busy farm takes over 4 hours while it still progresses, so
+      # 320 lets a slow build finish and still ends a real stall (a hung
+      # compile, a lost connection) red. With the later steps' bounds it adds
+      # up to more than the job's; the job's bound, not that sum, ends a very
+      # slow check, and it ends before the merge queue's 360. While it runs,
       # the buck2-farm action's console prints, every few seconds, one action
       # it waits on and how many others are left.
       - name: build
-        timeout-minutes: 150
+        timeout-minutes: 320
         uses: ./.github/actions/buck2-farm
         with:
           args: build --keep-going @${{ runner.temp }}/targets.txt
@@ -314,74 +306,73 @@ jobs:
       - name: test
         if: steps.tests.outputs.any == 'true'
         # The list's tests were welded into its build, so this runs what the
-        # build already ran: it is bounded by the same reasoning, at 90.
+        # build already ran: 90 minutes bound it.
         timeout-minutes: 90
         uses: ./.github/actions/buck2-farm
         with:
           args: test @${{ runner.temp }}/test_targets.txt
           assert-remote: ${{ steps.assert.outputs.path }}
-      # The macOS part (docs/ci.md, "The macOS part of the check"): of the targets above,
-      # the libraries of the macOS set (//release:mopm_darwin_libs) and the macOS twins of
-      # the common-task examples the change reaches, or the whole set and every twin when
-      # the change is built as the aggregate, built for darwin-arm64 on the farm's macOS
-      # workers. Building a library runs its welded tests there, and building a twin runs
-      # its example on the macOS wheel. After the linux part, so no step of it waits on a
-      # Mac; skipped when the linux part failed, so a red check spends no Mac time.
-      - name: select the macOS targets
-        uses: ./.github/actions/buck2-farm
-        with:
-          args: bxl komira//tools/build/ci/darwin.bxl:select @tools/build/ci/darwin_affected.args @${{ runner.temp }}/targets.txt
-          assert-remote: ${{ steps.assert.outputs.path }}
-        timeout-minutes: 30
-      # The labels of the selection's log into darwin_targets.txt, and `any` set when
-      # there is one (tools/build/ci/darwin_targets says what it refuses).
-      - name: the macOS targets to build
-        id: darwin
-        env:
-          DARWIN_TARGETS: ${{ steps.darwin_tool.outputs.path }}
-        run: '"$DARWIN_TARGETS" --log "$RUNNER_TEMP/buck2-farm.log" --out "$RUNNER_TEMP/darwin_targets.txt" --github-output "$GITHUB_OUTPUT"'
-        timeout-minutes: 5
-      # While every Mac is busy the farm queues the actions and this step waits: the check
-      # stays pending. 60 minutes bound the wait (the whole set with 1021 new actions took
-      # 14, docs/ci.md): past
-      # it the step fails, so the check is red and never holds the merge queue to its own
-      # limit.
-      - name: build for macOS
-        if: steps.darwin.outputs.any == 'true'
-        timeout-minutes: 60
-        uses: ./.github/actions/buck2-farm
-        with:
-          args: build --config-file ${{ runner.temp }}/darwin.buckconfig --target-platforms komira//tools/build/platforms:darwin-arm64 --keep-going @${{ runner.temp }}/darwin_targets.txt
-          assert-remote: ${{ steps.assert.outputs.path }}
-      # The release's macOS set (//release:mopm_darwin_libs) and its macOS Python
-      # harness tests (DARWIN_PYTHON_HARNESS of release/darwin_libs.bzl), built whole by
-      # release-macos.yml on the farm's macOS workers, configured for darwin-arm64
-      # and analysed, with their whole closure, and every Zig tool their actions run
-      # held to the platform it runs on: a change that makes them fail before
-      # anything is built fails here, in its own pull request. Configuring and
-      # analysing run no action, so nothing is built for macOS; the config file
-      # registers the macOS execution platform with a property set that names no
-      # worker (release/darwin_analysis.buckconfig). Last, because the config file
-      # changes the daemon's configuration; it runs whenever the farm assertion
-      # was built, so a red build above does not hide its answer.
-      # A step that ran out its timeout-minutes ended its buck2 client, not the
-      # daemon's command, which goes on building; a buck2 command of another
-      # configuration waits until that one ends. So after a failed step the
-      # daemon is stopped first, and the analysis starts at once in a fresh one
-      # (which Stop buck2 stops as it stops any). After a green run the daemon
-      # is idle, and the analysis runs in it.
-      - name: stop the daemon after a failed step
-        if: failure()
-        timeout-minutes: 10
-        run: ./buck2 kill
-      - name: the Mac release set configures and analyses
-        timeout-minutes: 30
-        if: ${{ !cancelled() && steps.assert.outcome == 'success' }}
-        uses: ./.github/actions/buck2-farm
-        with:
-          args: bxl --config-file release/darwin_analysis.buckconfig komira//release/darwin_analysis.bxl:check
-          assert-remote: ${{ steps.assert.outputs.path }}
       - name: Stop buck2
         timeout-minutes: 10
         if: always()
         run: ./buck2 kill || true
+
+  # A merge group's run stops once the queue no longer builds its group (docs/ci.md,
+  # "A dropped group's run stops"). When an entry ahead merges out of turn, fails or
+  # leaves the queue, the queue drops the groups behind it and makes new ones for as
+  # many as it builds at once (new refs, new heads, new runs); the others wait with no
+  # group. GitHub cancels none of the dropped groups' runs, and each would build to its
+  # bound on the farm the live groups need. The concurrency group cannot stop them: the
+  # expressions have no function that takes the pull request number out of the ref, and
+  # a pull request waiting with no group starts no run that could cancel the old one.
+  # So this job reads the pull request's entry in the queue every two minutes
+  # (tools/build/ci/group_watch) and cancels this run once two reads in a row say the
+  # queue builds another group for it, or none, or that it left the queue; no answer
+  # is never taken as gone, and a run whose job check has ended is left alone. Only
+  # on a merge group, and it is not a required check: it builds and tests nothing
+  # but the watch.
+  group_watch:
+    if: github.event_name == 'merge_group'
+    runs-on: ubuntu-24.04
+    # Above the steps' own bounds until the watch starts (10, 30 and 30) and the
+    # watch's own bound (320): the job ends by its steps, never by this.
+    timeout-minutes: 400
+    permissions:
+      # the cancel of this run, and the status of its job check. The token can
+      # cancel or re-run any run of this repository for the job's life; only the
+      # watch step is given it, the checkout keeps no credential, and the code
+      # it runs is the queued change, which a maintainer reviewed and queued and
+      # which the job check runs on the farm with the farm credential anyway.
+      actions: write
+      contents: read
+      # for farm-connect only: the token Tailscale trusts
+      id-token: write
+      # the pull request's entry in the queue
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 10
+        with:
+          ref: ${{ env.REVISION }}
+          persist-credentials: false
+      - uses: ./.github/actions/farm-connect
+        timeout-minutes: 30
+        with:
+          ts-client-id: ${{ vars.TS_CLIENT_ID }}
+          ts-audience: ${{ vars.TS_AUDIENCE }}
+          farm-address: ${{ vars.FARM_ADDRESS }}
+          farm-instance: ${{ vars.FARM_INSTANCE }}
+          farm-properties: ${{ vars.FARM_LINUX_X86_64_PROPERTIES }}
+          tls: ${{ vars.FARM_TLS || 'false' }}
+      # The watch (tools/build/ci/group_watch), built on the farm like the check's
+      # tools; its path is the step's output.
+      - name: build the group watch
+        timeout-minutes: 30
+        id: group_watch
+        run: echo "path=$(./buck2 build komira//tools/build/ci:group_watch --show-full-simple-output)" >> "$GITHUB_OUTPUT"
+      - name: stop when the queue drops the group
+        timeout-minutes: 325
+        env:
+          GROUP_WATCH: ${{ steps.group_watch.outputs.path }}
+          GH_TOKEN: ${{ github.token }}
+        run: '"$GROUP_WATCH" --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID" --ref "$GITHUB_REF" --head "$GITHUB_SHA" --every 120 --minutes 320'

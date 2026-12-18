@@ -53,7 +53,7 @@ few percent. The task row is `ls -d python/docs/tasks/*/ | wc -l` and
 | Python task directories in `python/docs/tasks/` / probes | 80 / 43 |
 | Whole repository: Markdown files / fenced blocks / `python` / `sh` | 488 / about 1,000 / about 65 / about 100 |
 
-Three mechanisms exist in this repository.
+These mechanisms exist in this repository.
 
 - **Inline Mojo README examples** ([README gate](../../tools/build/mojo/README.md#readme-examples)).
   The Zig tool `//tools/build/readme_examples:tool` cuts each `mojo` fence, with the `mojo-hidden`
@@ -65,7 +65,14 @@ Three mechanisms exist in this repository.
   optional probe pairs. `tasks-check` holds the catalogue to the directories and each page to the
   same include rules a README is held to (piece 5); `//python/docs/tasks:pages[check]` and
   `[fill]` are the same `check` and `fill` a README has; one wheel test per directory and per probe
-  runs the file against the built wheel; four fixtures prove those runs can fail.
+  runs the file against the built wheel; four fixtures prove those runs can fail. A page with
+  no include marker, which every page of `python/docs/tasks` now is, is plain Markdown that links its `example.py` and
+  `expected_output.txt`, and a fence it does not run says `ignore (<reason>)`
+  ([A page that links its files](../tasks/README.md#a-page-that-links-its-files)).
+  `//python/docs/tasks:docs_check` runs buildrules' `docs_site` over every page with
+  [python/docs/tasks/docs.toml](../../python/docs/tasks/docs.toml): docblocks reads each page's
+  blocks, checks its links, and holds every file of every task directory to the doc_examples target
+  whose marker is written after that directory's wheel tests passed (`example-untested` otherwise).
 - **The Python quickstart pair**: `python/smoke/src/readme.zig` holds the quickstart blocks of
   [python/README.md](../../python/README.md) and [docs/install.md](../install.md) equal to
   `python/examples/quickstart.{py,expected}`.
@@ -78,6 +85,12 @@ Three mechanisms exist in this repository.
   [README gate](../../tools/build/mojo/README.md#source-first-readmes)). The fixture is the README
   of `src/anomaly` migrated, in
   [`tests//functional/readme_examples/source_first`](../../tools/build/tests/functional/readme_examples/source_first/BUCK).
+- **docblocks beside the README gate** ([tools/build/docs_readmes](../../tools/build/docs_readmes/README.md)).
+  Each package of `src/` with an inline README has `:docs_readmes`. It runs buildrules' docblocks over the
+  README, with the root [docs.toml](../../docs.toml) as its manifest, and runs each ```mojo block as
+  the README gate's own build of that example, so it compiles nothing itself. It then holds the blocks docblocks finds, and the result of each, to
+  what the README examples tool finds and did. A disagreement fails the target, naming the README and
+  the line, unless `tools/build/docs_readmes/allow.bzl` waives it with a reason.
 
 What is missing: README examples cannot be copied and run (their imports are hidden), and the
 README gate does not map a failure back to `README.md:<line>` (`program.mapReport` exists; only
@@ -364,7 +377,7 @@ What each person sees:
   check passed. No dynamic action: the list is the `glob`. Each file is staged at its repository
   path, so a failure names `src/<pkg>/examples/<name>.mojo:<line>`.
 - **Both platforms.** On linux-x86_64 in the pull request's check; on darwin-arm64 for the libraries
-  of the macOS set, in the macOS part of the check, as the README gate builds them today.
+  of the macOS set, in `release-macos.yml` after the merge, as the README gate builds them today.
 - **Against the installed package.** `release/readme_e2e` keeps reading the README the staged set
   holds. Its filled fences are the files byte for byte, so each runs as a whole program (the
   `mojo module` path) against the installed `.conda`, with nothing from the source tree. Shipping
@@ -437,11 +450,10 @@ fences become ledger rows.
 `python/docs/tasks/22-read-json-file-write-records-database/` holds `example.py`,
 `expected_output.txt`, `page.md` and a probe, `probe_native_insert.py`, which writes the rows with
 one komira `INSERT ... SELECT` and must fail with the one line of `probe_native_insert.error.txt`.
-The page shows the two files through include markers; its Postgres variant is a fence marked
-`<!-- not-tested: needs a Postgres server, which the check does not have -->`. If `example.py`
-changes and the page does not, `tasks-check` names `page.md:<line>` and `:pages[fill]` is the patch
-that mends it; if the output changes, the wheel test names `expected_output.txt:<line>`; when komira gains `INSERT`, the probe goes red and
-the page and the catalogue status change together.
+The page links the two files; its Postgres variant is a fence that says
+`ignore (needs a Postgres server, which the check does not have)`. If the output changes, the wheel
+test names `expected_output.txt:<line>`; when komira gains `INSERT`, the probe goes red and the
+page and the catalogue status change together.
 
 ## What each check proves
 

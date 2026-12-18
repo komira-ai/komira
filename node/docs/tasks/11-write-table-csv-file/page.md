@@ -2,64 +2,7 @@
 
 Run `COPY (query) TO 'out.csv' (FORMAT csv, HEADER true)`: it writes the query's rows to the file and answers how many it wrote.
 
-<!-- include example.ts -->
-```typescript
-import { readFileSync, writeFileSync } from "node:fs";
-
-import { Session, type Result } from "@komira-ai/komira";
-
-// A small CSV file: an empty cell reads as NULL.
-writeFileSync("sales.csv", "id,region,qty,amount\n1,north,2,25\n2,south,5,\n3,north,3,45\n4,east,1,10\n");
-
-// Prints a result: a line of its column names, then a line per row, the
-// values separated by a tab.
-async function print(result: Result): Promise<void> {
-  const table = await result.toArrow();
-  const names = table.schema.fields.map((f) => f.name);
-  console.log(names.join("\t"));
-  for (const row of table) {
-    console.log(names.map((n) => { const v: unknown = row[n]; return v == null ? "NULL" : String(v); }).join("\t"));
-  }
-}
-
-const s = new Session();
-
-// COPY writes a query's rows to a CSV file and answers how many it wrote.
-await print(await s.sql(
-  "COPY (SELECT id, region, amount FROM read_csv('sales.csv')" +
-    " WHERE region <> 'east' ORDER BY id)" +
-    " TO 'out.csv' (FORMAT csv, HEADER true)",
-));
-process.stdout.write(readFileSync("out.csv", "utf8"));
-
-// Any query can be written: here the totals of each region.
-await print(await s.sql(
-  "COPY (SELECT region, sum(qty) AS qty FROM read_csv('sales.csv')" +
-    " GROUP BY region ORDER BY region)" +
-    " TO 'totals.csv' (FORMAT csv, HEADER true)",
-));
-process.stdout.write(readFileSync("totals.csv", "utf8"));
-
-s.close();
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-Count
-3
-id,region,amount
-1,north,25
-2,south,
-3,north,45
-Count
-3
-region,qty
-east,1
-north,5
-south,5
-```
+The whole program is [example.ts](example.ts), and what it prints is [expected_output.txt](expected_output.txt): every change to komira runs the program and compares its output with that file byte for byte.
 
 ## Notes
 

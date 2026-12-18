@@ -76,7 +76,7 @@ Which ranks have no tab, and which are not yet, is in [The gate](#the-gate).
    `expected_output.txt` and `page.md`, as today. The site design,
    [komira_dev.md](komira_dev.md), uses these names.
 2. **One page per form.** Each page shows its form's program and output through the include markers
-   that exist. The site joins a task's pages into one page with a tab per form. A form that does not
+   that exist, or, with no include marker, links them (docs/tasks/README.md). The site joins a task's pages into one page with a tab per form. A form that does not
    show a task says so in the catalogue, with a reason.
 3. **One expected output per form.** Each tree keeps its own `expected_output.txt`, because each
    language prints in its own way.
@@ -347,7 +347,8 @@ Output:
 
 - The first line is `# ` and the catalogue's question, the same on every form's page.
 - Every page includes its own example (`example.sql`, `example.py`, `example.ts` or `example.mojo`)
-  and `expected_output.txt`. The fences are `sql`, `python`, `typescript` or `mojo`, then `text`.
+  and `expected_output.txt`, or, with no include marker at all, links both. The fences are `sql`,
+  `python`, `typescript` or `mojo`, then `text`.
 - A fence that shows no file has `<!-- not-tested: <reason> -->` on the line before it. Today only
   `python` fences need an include or that marker. Under this design, every code word of every
   profile needs one, so a TypeScript page cannot slip in an unchecked Python or SQL fence. A `text`
@@ -414,7 +415,7 @@ every form:
 | The one target in the check's root files | `:examples` | `:examples` | `:examples` | `:examples` |
 | What the user gets | the built wheel in an empty environment of the hermetic CPython 3.13 | the packed npm package and the pinned `apache-arrow` closure, installed offline into an empty project | pull request: the `komira` package and the shared library, both as the same pull request builds them; release: the installed `.conda` | the built wheel, and the packed npm package, each as for its own form |
 | Before the run | none | `tsc --noEmit`, strict, over `example.ts` against the installed package's `.d.ts` | the compile, with the pinned Mojo | none |
-| Platforms in the pull request's check | linux-x86_64, and macOS arm64 for the examples the change reaches (`:<rank>-<slug>_macos_arm64`, the macOS part of the check) | linux-x86_64, the pinned Node 24 | linux-x86_64 | linux-x86_64 |
+| Platforms in the pull request's check | linux-x86_64 (the macOS twins, `:<rank>-<slug>_macos_arm64`, are built by `release-macos.yml` after the merge) | linux-x86_64, the pinned Node 24 | linux-x86_64 | linux-x86_64 |
 | After merge | `:examples_macos_arm64`, the aggregate of the twins, reporting | built: `:install_from_registry_macos_arm64`, every example against the packages installed by name from a loopback registry, in npm.yml's macOS job beside `//node:install_test_macos_arm64`; the set with the macOS package is kept only when it passes | the release's README e2e machinery, against the staged set | with its package's other macOS tests |
 
 **TypeScript.** `node_act` gets a verb `run-task-example`, written in Zig like the rest of the tool.
