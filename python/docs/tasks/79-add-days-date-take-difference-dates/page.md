@@ -2,50 +2,12 @@
 
 Take the difference in days with `date_diff('day', a, b)` in SQL, and add days to a date by adding a `datetime.timedelta` to the date once the rows are Python values.
 
-<!-- include example.py -->
-```python
-from datetime import timedelta
-from pathlib import Path
-
-import komira
-
-# Orders with the day each was placed and the day it shipped. A column of
-# YYYY-MM-DD values is read as a date.
-Path("orders.csv").write_text(
-    "id,order_date,ship_date\n"
-    "1,2024-01-30,2024-02-02\n"
-    "2,2024-02-27,2024-03-01\n"
-    "3,2024-03-05,2024-03-05\n"
-    "4,2023-12-30,2024-01-03\n"
-)
-
-# date_diff('day', a, b) is the number of days from a to b, as an integer.
-with komira.Session() as s:
-    s.register_csv("orders", "orders.csv")
-    rows = s.sql(
-        "SELECT id, order_date, date_diff('day', order_date, ship_date) AS days"
-        " FROM orders ORDER BY id"
-    ).to_arrow().to_pylist()
-
-# The rows are Python values, so a date plus a timedelta is a date a week on.
-for row in rows:
-    print(row["id"], row["days"], row["order_date"] + timedelta(days=7))
-```
-
-Output:
-
-<!-- include expected_output.txt -->
-```text
-1 3 2024-02-06
-2 3 2024-03-05
-3 0 2024-03-12
-4 4 2024-01-06
-```
+The program is [example.py](example.py). komira's tests run it against the built wheel and hold what it prints to [expected_output.txt](expected_output.txt), byte for byte.
 
 ## Notes
 
 - `date_diff('day', a, b)` counts the day boundaries crossed from `a` to `b`, so it is negative when `b` is before `a`; `'week'`, `'month'`, `'year'` and the units below a day work the same way, and `date_sub` counts complete units instead. Both take two dates or two timestamps, as columns or literals, and answer an integer (NULL when either is NULL). `datediff` is another spelling of `date_diff`.
-- Adding days inside SQL: `DATE '2024-03-01' + INTERVAL '30' DAY` (units day, week, month, year) is folded to a date when the query is bound. This page adds the days in Python, as above; a frame form that shifts a date column (a timedelta or an offset) is not built yet.
+- Adding days inside SQL: `DATE '2024-03-01' + INTERVAL '30' DAY` (units day, week, month, year) is folded to a date when the query is bound. This page's program adds the days in Python (a `timedelta` in `example.py`); a frame form that shifts a date column (a timedelta or an offset) is not built yet.
 - There is no interval value in a query, so `date - date` giving an interval is not available: use `date_diff`.
 - The pandas-shaped frame (`komira.read_csv`) has no timedelta type: `.dt.total_seconds`, `.dt.days` and the other timedelta accessors are refused by name, so take the difference with `date_diff` in SQL.
 
