@@ -15,6 +15,11 @@ never carries a user, a password or a connection string. The name moves the
 binding's identity and is not in its fingerprint, which is
 `db_source.db_binding_fingerprint` over the params.
 
+The name is a digest of `postgresql://<user>@<host>:<port>/<database>` (the
+Python SDK's `uri.<16 hex>`), with no password in it. Two connection strings
+with the same user, host, port and database but two passwords name one
+credential, and the password sealed later is the session's value for both.
+
 - `postgres_table_binding(host, port, database, tls, schema, table, credential,
   columns)`, `postgres_query_binding(host, port, database, tls, query,
   credential, columns)` and `postgres_binding_from_params(kind_id, params,
@@ -47,9 +52,16 @@ binding's identity and is not in its fingerprint, which is
     of `POSTGRES_SCAN_BATCH_ROWS`, COMMITs and closes. A table scan reads
     only the projected columns, in the projection's order, and stops at the
     request's row limit (`LIMIT n`); a query scan reads the query inside
-    `COPY (<query>` and a newline `)` and ignores both. One open is one
-    transaction and one split. A binding of the other kind is refused
-    (`SCAN_RESOLVER_FOREIGN_KIND`).
+    `COPY (<query>` and a newline `)` and ignores both, leaving out one
+    final `;` (and the spaces after it), which Postgres refuses inside the
+    parentheses. One open is one transaction and one split. A binding of the
+    other kind is refused (`SCAN_RESOLVER_FOREIGN_KIND`).
+  - The query is trusted SQL. It runs as written inside the COPY, in a
+    `READ ONLY` transaction that refuses writes to tables but is no sandbox:
+    a function the login may call still runs, so a query belongs in a scan
+    only when its author is trusted with the login.
+  - One open reads the whole result into memory, as Arrow batches, before
+    it returns them; a result larger than memory is not streamed.
   - The password is revealed only to the startup exchange, as a String that
     lives for that call. Every refusal is raised without the server's own
     text: a login failure is `DATABASE_AUTH_FAILED ... sqlstate=28P01
@@ -60,7 +72,9 @@ binding's identity and is not in its fingerprint, which is
 - `pg_columns_schema(columns)` and `pg_batch_to_record_batch(batch, columns)`
   are the Arrow shape of a COPY: boolean, int16, int32, int64, float32,
   float64, decimal128(p, s), string, binary, date32, time64[us],
-  timestamp[us] and timestamp[us, UTC], every column nullable.
+  timestamp[us] and timestamp[us, UTC], every column nullable. A `numeric(p,
+  s)` with p up to 38 is decimal128(p, s); a `numeric` with no precision, or
+  with p over 38, is float64 (DOUBLE).
 - `postgres_scan_identity_corpus()` lists what makes two scans of a kind
   different, for core's identity audit.
 
@@ -255,6 +269,9 @@ assert_equal(
 )
 assert_equal(
     pg_copy_query_sql("SELECT 1"), "COPY (SELECT 1\n) TO STDOUT (FORMAT binary)"
+)
+assert_equal(
+    pg_copy_query_sql("SELECT 1;"), "COPY (SELECT 1\n) TO STDOUT (FORMAT binary)"
 )
 
 # A server's own text never reaches a message: only its SQLSTATE does.

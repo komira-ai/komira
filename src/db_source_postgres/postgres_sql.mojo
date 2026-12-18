@@ -8,12 +8,15 @@
 #   probe of a query   the query text as written
 #   COPY of a table    COPY (SELECT "<c1>", "<c2>" FROM "<schema>"."<table>"
 #                          [LIMIT <n>]) TO STDOUT (FORMAT binary)
-#   COPY of a query    COPY (<query>\n) TO STDOUT (FORMAT binary)
+#   COPY of a query    COPY (<query without one final ;>\n) TO STDOUT
+#                          (FORMAT binary)
 #
 # An identifier is double-quoted with each `"` doubled, so its case is kept as
 # written and no name can end the quotes early. The query is the database's own
-# SQL: it is never parsed or changed, and it is followed by a newline so a
-# trailing `--` comment cannot swallow the closing parenthesis.
+# SQL: it is never parsed, and the only change made to it is that one final `;`
+# (and any spaces or control characters after it) is left out of the COPY,
+# where Postgres refuses it inside the parentheses (42601). It is followed by a
+# newline so a trailing `--` comment cannot swallow the closing parenthesis.
 # =============================================================================
 
 
@@ -69,5 +72,24 @@ def pg_copy_table_sql(
 
 
 def pg_copy_query_sql(query: String) -> String:
-    """The binary COPY of the result of `query`, as written."""
-    return String("COPY (") + query + String("\n) TO STDOUT (FORMAT binary)")
+    """The binary COPY of the result of `query`, as written but for one final
+    `;` and the spaces and control characters after it, which a statement may
+    end with and a COPY's parentheses may not hold."""
+    return (
+        String("COPY (")
+        + _without_final_semicolon(query)
+        + String("\n) TO STDOUT (FORMAT binary)")
+    )
+
+
+def _without_final_semicolon(query: String) -> String:
+    var b = query.as_bytes()
+    var end = len(b)
+    while end > 0 and b[end - 1] <= UInt8(32):
+        end -= 1
+    if end == 0 or b[end - 1] != UInt8(ord(";")):
+        return query.copy()
+    var out = List[UInt8]()
+    for i in range(end - 1):
+        out.append(b[i])
+    return String(unsafe_from_utf8=Span(out))

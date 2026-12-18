@@ -8,7 +8,7 @@
 #
 #   test_no_credential_leaves_identity_and_text_unchanged
 #       A binding with no credential has the render and the id it had before the
-#       field existed, and copy() keeps both.
+#       field existed (the id pinned as a literal), and copy() keeps both.
 #       Catches: every existing binding's `bid=` moving.
 # =============================================================================
 
@@ -58,6 +58,9 @@ def test_no_credential_leaves_identity_and_text_unchanged() raises:
         none.render(),
         "komira.postgres.table(postgres://db.example.com:5432/d table=public.t)",
     )
+    # The id this binding had before the field existed: the fold of main's
+    # identity_hash, which an empty credential leaves as it was.
+    assert_equal(none.identity_hash(), UInt64(6828644734141869561))
     var copy = none.copy()
     assert_equal(copy.credential, String())
     assert_equal(copy.identity_hash(), none.identity_hash())

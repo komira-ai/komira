@@ -5,7 +5,9 @@ builds (komira/_db.py) with no libkomira. Checked:
   user, password and TLS mode: `postgres`, `postgresql` and
   `postgresql+<driver>` in any case, the port 5432 when absent, `sslmode`
   `verify-full` (the default) or `require`, percent-escapes decoded as UTF-8
-  in the user, password, host and database, an IPv6 host in brackets;
+  in the user, password, host and database, an IPv6 host in brackets (also
+  one that starts with a hex letter, `fd00::1`, which the binding carries as
+  written);
 - every string that is refused, by type, code, step and full message, and no
   message holds the string, the user or the password: no user, no password
   (`CREDENTIAL_UNBOUND`), no database, a path of more than one segment, no
@@ -114,6 +116,8 @@ def test_every_spelling_of_the_string_gives_its_parsed_fields():
         "postgresql://app:pw@[::1]:6543/crm": ("::1", 6543, "crm", "app", "pw", "verify-full"),
         "postgresql://app:pw@[::1]/crm": ("::1", 5432, "crm", "app", "pw", "verify-full"),
         "postgresql://ann%20smith:p%40ss%2F%3A%23@[::1]:6543/my%5Fdb": ("::1", 6543, "my_db", "ann smith", "p@ss/:#", "verify-full"),
+        "postgresql://app:pw@[fd00::1]/crm": ("fd00::1", 5432, "crm", "app", "pw", "verify-full"),
+        "postgresql://app:pw@[fe80::1]:6543/crm": ("fe80::1", 6543, "crm", "app", "pw", "verify-full"),
         "postgresql://app:caf%C3%A9@db.example.com/d%C3%A9": ("db.example.com", 5432, "dé", "app", "café", "verify-full"),
         "postgresql://app:a:b@db.example.com/crm": ("db.example.com", 5432, "crm", "app", "a:b", "verify-full"),
         "postgresql://p:a@b@db.example.com/crm": ("db.example.com", 5432, "crm", "p", "a@b", "verify-full"),
@@ -199,7 +203,12 @@ def test_every_refusal_has_its_full_message_and_never_holds_the_string_the_user_
 
     shaped_host = "has a host that holds one of @ / ? # = a space or a control character"
     shaped_database = "has a database name that holds one of @ / ? # = a space or a control character"
-    unknown = "which komira does not read on postgres (only sslmode): remove it"
+    def unknown(position):
+        return refused(
+            f"has a query parameter other than sslmode at position {position}, "
+            "which komira does not read on postgres: remove it"
+        )
+
     other_mode = (
         "has an sslmode other than verify-full or require, which komira does not read: "
         "write sslmode=verify-full (the default) or sslmode=require"
@@ -250,11 +259,13 @@ def test_every_refusal_has_its_full_message_and_never_holds_the_string_the_user_
         (f"postgresql://{base}/d%3Db", refused(shaped_database)),
         (f"postgresql://{base}/d%23b", refused(shaped_database)),
         (f"postgresql://{base}/my%20db", refused(shaped_database)),
-        (f"postgresql://{base}/crm?application_name=x", refused(f"has the query parameter 'application_name', {unknown}")),
-        (f"postgresql://{base}/crm?connect_timeout=3", refused(f"has the query parameter 'connect_timeout', {unknown}")),
-        (f"postgresql://{base}/crm?user=other&password=hunter2", refused(f"has the query parameter 'user', {unknown}")),
-        (f"postgresql://{base}/crm?sslmode=require&host=elsewhere", refused(f"has the query parameter 'host', {unknown}")),
-        (f"postgresql://{base}/crm?application%5Fname=x", refused(f"has the query parameter 'application_name', {unknown}")),
+        (f"postgresql://{base}/crm?application_name=x", unknown(1)),
+        (f"postgresql://{base}/crm?connect_timeout=3", unknown(1)),
+        (f"postgresql://{base}/crm?user=other&password=hunter2", unknown(1)),
+        (f"postgresql://{base}/crm?sslmode=require&host=elsewhere", unknown(2)),
+        (f"postgresql://{base}/crm?application%5Fname=x", unknown(1)),
+        (f"postgresql://{base}/crm?hunter2", unknown(1)),
+        (f"postgresql://{base}/crm?sslmode=require&hunter%32", unknown(2)),
         (f"postgresql://{base}/crm?", refused("has an empty query parameter: remove it")),
         (f"postgresql://{base}/crm?&sslmode=require", refused("has an empty query parameter: remove it")),
         (f"postgresql://{base}/crm?=require", refused("has an empty query parameter: remove it")),
@@ -356,6 +367,16 @@ def test_the_table_binding_holds_the_typed_fields_of_the_read():
     assert binding.snapshot_policy == vocab.SNAPSHOT_NONE
     assert binding.orientation == vocab.SOURCE_KIND_COLUMNAR
     assert binding.variant_tag == vocab.SOURCE_VARIANT_BINDING
+
+
+def test_an_ipv6_host_that_starts_with_a_letter_is_the_bindings_host_as_written():
+    for host in ("fd00::1", "fe80::1"):
+        conn = parse(f"postgresql://app:pw@[{host}]/crm")
+        for binding in (
+            _db.postgres_table_binding(conn, "public", "orders", learned()),
+            _db.postgres_query_binding(conn, QUERY_TEXT, learned()),
+        ):
+            assert ("host", vocab.PARAM_STR, host, 0, 0.0) in wire_params(binding), (host, wire_params(binding))
 
 
 def test_the_query_binding_holds_the_typed_fields_of_the_read():

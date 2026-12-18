@@ -330,9 +330,10 @@ def parse_postgres_connection(con: str, reader: str) -> PostgresConnection:
 def _sslmode(query: str, reader: str) -> str:
     """The TLS mode of the query string `query`: `sslmode` is the only option
     read, once, as `verify-full` or `require`; `verify-full` when it is not
-    given."""
+    given. A parameter of another name is named by its position (from 1),
+    never by its text, which may be a password pasted in the wrong place."""
     tls = None
-    for pair in query.split("&"):
+    for position, pair in enumerate(query.split("&"), start=1):
         name, _, value = pair.partition("=")
         name = _decode(name, reader)
         if name == "":
@@ -340,7 +341,8 @@ def _sslmode(query: str, reader: str) -> str:
         if name != "sslmode":
             raise _refused(
                 reader,
-                f"has the query parameter '{name}', which komira does not read on postgres (only sslmode): remove it",
+                f"has a query parameter other than sslmode at position {position}, "
+                "which komira does not read on postgres: remove it",
             )
         if tls is not None:
             raise _refused(reader, "has sslmode more than once: write it once")

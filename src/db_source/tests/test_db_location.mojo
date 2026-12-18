@@ -121,6 +121,15 @@ def test_a_colon_that_is_not_after_a_scheme_is_accepted() raises:
     assert_equal(_host("abc"), "<no error>")
 
 
+def test_an_ipv6_host_that_starts_with_a_letter_is_accepted() raises:
+    assert_equal(_host("fd00::1"), "<no error>")
+    assert_equal(_host("fe80::1"), "<no error>")
+    assert_equal(_host("abcd::1"), "<no error>")
+    assert_equal(_host("abcd:0:0:0:0:0:0:1"), "<no error>")
+    assert_equal(_host("FD00::1"), "<no error>")
+    assert_equal(_database("a:b:c"), "<no error>")
+
+
 def test_the_port_boundaries() raises:
     assert_equal(_error("h", 1, "d", "require"), "<no error>")
     assert_equal(_error("h", 65535, "d", "require"), "<no error>")

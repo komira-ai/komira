@@ -445,6 +445,17 @@ def test_a_location_komira_will_not_connect_to_is_refused() raises:
     )
 
 
+def test_an_ipv6_host_that_starts_with_a_letter_is_decoded() raises:
+    var hosts: List[String] = ["fd00::1", "fe80::1"]
+    for host in hosts:
+        var t = _table_params()
+        t.put_str("host", host)
+        assert_equal(_table_error(t), "<no error>")
+        var q = _query_params()
+        q.put_str("host", host)
+        assert_equal(_query_error(q), "<no error>")
+
+
 def test_an_empty_schema_table_or_query_is_refused() raises:
     var s = _table_params()
     s.put_str("schema", "")

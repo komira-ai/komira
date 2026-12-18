@@ -1,8 +1,8 @@
 # The Postgres kinds read end to end through the real wire client against the
 # fake server (loopback, port 0, TLS in `require` mode): the probe, the open,
 # the typed rows as Arrow values, the statements each connection sent, the
-# projection and limit, a query read, an empty read, and a read of more rows
-# than one batch holds.
+# projection and limit, a query read, a query that ends in `;`, an empty read,
+# and a read of more rows than one batch holds.
 #
 # The fake logs every SQL text a connection sent, so these tests assert the
 # statements exactly: a probe sends one Parse of the SELECT (no BEGIN, no
@@ -13,6 +13,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from arrow.arrow_types import ArrowType
 from arrow.schema import Field, Schema
 from db_postgres.wire.pg_copy_types import I128
+from db_source_postgres.postgres_sql import pg_copy_query_sql
 from db_source_postgres import (
     POSTGRES_SCAN_BATCH_ROWS,
     PgLogin,
@@ -481,6 +482,53 @@ def test_a_query_is_described_and_copied_as_written_and_ignores_the_limit() rais
     ref batch = opened.batches[][0]
     assert_equal(batch.column_as_primitive[DType.int64](0).get(2), Int64(2))
     assert_equal(batch.column_as_string(1).get(1), "n1")
+
+
+def test_a_query_ending_in_a_semicolon_is_copied_without_it() raises:
+    var sql = String("SELECT id, note FROM t; \n")
+    var script = _script()
+    var cols = List[FakePgColumn]()
+    cols.append(FakePgColumn("id", 20))
+    cols.append(FakePgColumn("note", 25))
+    script.add_parse(FakePgParse.with_columns(sql.copy(), cols^))
+    var copy_sql = String("COPY (SELECT id, note FROM t\n") + _COPY_TAIL
+    var copy = FakePgCopy(copy_sql.copy(), 2)
+    var row = FakePgRow()
+    row.add(FakePgValue.int8(Int64(7)))
+    row.add(FakePgValue.text("seven"))
+    copy.add_row(row)
+    script.add_copy(copy^)
+    var body = _Body(query=True, sql=sql)
+    var log = run_fake_postgres(script^, body)
+    assert_equal(body.error, "")
+    var probe = log.statements(0)
+    assert_equal(len(probe), 1)
+    assert_equal(probe[0], sql)
+    var open = log.statements(1)
+    assert_equal(len(open), 4)
+    assert_equal(open[1], sql)
+    assert_equal(open[2], copy_sql)
+    var opened = body.opened.take()
+    assert_equal(opened.num_rows(), 1)
+    ref batch = opened.batches[][0]
+    assert_equal(batch.column_as_string(1).get(0), "seven")
+
+
+def test_only_one_final_semicolon_leaves_the_copy_of_a_query() raises:
+    assert_equal(pg_copy_query_sql("SELECT 1;"), "COPY (SELECT 1\n" + _COPY_TAIL)
+    assert_equal(
+        pg_copy_query_sql("SELECT 1 ;\t\r\n "), "COPY (SELECT 1 \n" + _COPY_TAIL
+    )
+    assert_equal(pg_copy_query_sql("SELECT 1;;"), "COPY (SELECT 1;\n" + _COPY_TAIL)
+    assert_equal(
+        pg_copy_query_sql("SELECT ';'"), "COPY (SELECT ';'\n" + _COPY_TAIL
+    )
+    assert_equal(
+        pg_copy_query_sql("SELECT 1 -- a;b"), "COPY (SELECT 1 -- a;b\n" + _COPY_TAIL
+    )
+    assert_equal(pg_copy_query_sql(";"), "COPY (\n" + _COPY_TAIL)
+    assert_equal(pg_copy_query_sql(" \n"), "COPY ( \n\n" + _COPY_TAIL)
+    assert_equal(pg_copy_query_sql(""), "COPY (\n" + _COPY_TAIL)
 
 
 def test_a_read_of_no_rows_is_no_batches() raises:

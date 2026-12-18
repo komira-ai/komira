@@ -337,7 +337,8 @@ and polars 1.44.2)*:
     not a URL (a libpq `key=value` string): `DATABASE_LOCATION_REFUSED`;
   - a query parameter other than `sslmode` on `postgresql://`, any query parameter on `mysql://` or
     `sqlite://`, and an `sslmode` other than `verify-full` or `require`: `DATABASE_LOCATION_REFUSED`,
-    naming the parameter, never ignored;
+    naming the parameter (on `postgresql://` by its position, never its text, which may be a
+    password pasted in the wrong place), never ignored;
   - a server string with no password: `CREDENTIAL_UNBOUND`. komira reads no `~/.pgpass` and no
     environment;
   - a host that is a Unix-domain socket path, or a SQLite path that starts with `file:`:

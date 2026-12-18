@@ -42,7 +42,8 @@ and opens no connection. The SQLite kinds are in `db_source_sqlite`.
   column the database has and the binding did not learn.
 - `check_server_location(kind, host, port, database, tls)` raises
   `DATABASE_LOCATION_REFUSED` for an empty host or database, one holding
-  `@`, `/`, `?`, `#`, `=` or a space or starting with a URL scheme, a port
+  `@`, `/`, `?`, `#`, `=` or a space or starting with a URL scheme (an IPv6
+  address such as `fd00::1`, which holds two or more `:`, is not one), a port
   outside 1 to 65535, or a tls mode other than `verify-full` or `require`.
   It checks host, port, database, tls in that order and never quotes the
   value it refused.

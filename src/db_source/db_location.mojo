@@ -25,7 +25,9 @@ def check_server_location(
 
     Raises:
         DATABASE_LOCATION_REFUSED: `host` or `database` is empty, holds one of
-            `@`, `/`, `?`, `#`, `=` or a space, or starts with a URL scheme;
+            `@`, `/`, `?`, `#`, `=` or a space, or starts with a URL scheme
+            (a letter, then letters, digits, `+`, `.` or `-`, then the only
+            `:` of the value: an IPv6 address holds two or more);
             `port` is outside 1 to 65535; `tls` is neither `verify-full` nor
             `require`.
     """
@@ -85,8 +87,16 @@ def _check_name(kind: String, param: String, value: String, what: String) raises
 
 
 def _starts_with_scheme(value: String) -> Bool:
-    """An ASCII letter, then letters, digits, `+`, `.` or `-`, then `:`."""
+    """An ASCII letter, then letters, digits, `+`, `.` or `-`, then `:`, in a
+    value that holds no other `:`. A value with two or more is an IPv6 address
+    (`fd00::1`, `abcd:0:0:0:0:0:0:1`), which may start with a hex letter."""
     var bytes = value.as_bytes()
+    var colons = 0
+    for i in range(len(bytes)):
+        if Int(bytes[i]) == 58:
+            colons += 1
+    if colons > 1:
+        return False
     for i in range(len(bytes)):
         var b = Int(bytes[i])
         var letter = (b >= 65 and b <= 90) or (b >= 97 and b <= 122)
