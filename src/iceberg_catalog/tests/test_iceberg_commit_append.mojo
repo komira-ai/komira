@@ -689,7 +689,7 @@ def test_concurrent_append_rebases_after_wait_and_keeps_both_snapshots() raises:
         >= 0
     )
     assert_true(retry_body.find(_ml(7001, 1)) >= 0)
-    assert_true(_ml(7001, 0) not in retry_body)
+    assert_equal(retry_body.find(_ml(7001, 0)), -1)
 
 
 def test_statement_that_read_its_target_fails_on_conflict() raises:
